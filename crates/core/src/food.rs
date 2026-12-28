@@ -9,6 +9,29 @@ use std::collections::{BTreeMap, BTreeSet};
 type Harvest = BTreeMap<CityId, Yields>;
 type Transfer = (PlayerId, PlayerId, i32);
 
+/// What one city puts on the roads this turn and what comes back to it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Flow {
+    /// Its share of the pool, and any Food it sells abroad.
+    pub sent: i32,
+    /// Its part of the pool, the road bonus and bought Food included.
+    pub received: i32,
+}
+
+impl Flow {
+    pub fn net(self) -> i32 {
+        self.received - self.sent
+    }
+}
+
+pub(crate) fn net_changes(flows: BTreeMap<CityId, Flow>) -> BTreeMap<CityId, i32> {
+    flows
+        .into_iter()
+        .map(|(id, flow)| (id, flow.net()))
+        .filter(|&(_, net)| net != 0)
+        .collect()
+}
+
 pub fn bonus_percent(state: &GameState, player: PlayerId) -> i32 {
     bonus_percent_for_techs(&state.player(player).techs)
 }
@@ -84,12 +107,15 @@ impl Network {
         local + pooled
     }
 
-    fn distribute(self, turn: u32, out: &mut BTreeMap<CityId, i32>) {
+    fn distribute(self, turn: u32, out: &mut BTreeMap<CityId, Flow>) {
         let count = self.cities.len();
-        let mut changes: Vec<_> = self
+        let mut flows: Vec<_> = self
             .cities
             .iter()
-            .map(|c| -c.contribution - c.retained_sale)
+            .map(|c| Flow {
+                sent: c.contribution + c.retained_sale,
+                received: 0,
+            })
             .collect();
         let mut pool = self.pool + self.bought;
         // First cover the most negative balances. Equal deficits and leftover
@@ -99,14 +125,14 @@ impl Network {
         order.sort_unstable_by_key(|&i| (self.cities[i].net, (i + count - start) % count));
         for i in order {
             let relief = pool.min(-self.cities[i].net);
-            changes[i] += relief;
+            flows[i].received += relief;
             pool -= relief;
         }
         for (i, city) in self.cities.into_iter().enumerate() {
             let odd = (i + count - start) % count < pool as usize % count;
-            let delta = changes[i] + pool / count as i32 + i32::from(odd);
-            if delta != 0 {
-                out.insert(city.id, delta);
+            flows[i].received += pool / count as i32 + i32::from(odd);
+            if flows[i] != Flow::default() {
+                out.insert(city.id, flows[i]);
             }
         }
     }
@@ -299,6 +325,14 @@ pub fn adjustments(
     yields: &Harvest,
     viewer: Option<PlayerId>,
 ) -> BTreeMap<CityId, i32> {
+    net_changes(flows(state, yields, viewer))
+}
+
+pub(crate) fn flows(
+    state: &GameState,
+    yields: &Harvest,
+    viewer: Option<PlayerId>,
+) -> BTreeMap<CityId, Flow> {
     let mut out = BTreeMap::new();
     for network in Plan::new(state, yields, viewer).networks.into_values() {
         network.distribute(state.turn, &mut out);
@@ -322,7 +356,7 @@ pub(crate) fn adjustments_visible(
     {
         network.distribute(state.turn, &mut out);
     }
-    out
+    net_changes(out)
 }
 
 /// One live Food trade contract involving the viewer, for [`viewer_adjustments_from`].
@@ -430,7 +464,7 @@ pub fn viewer_adjustments_from(
     for network in networks.into_values() {
         network.distribute(turn, &mut out);
     }
-    out
+    net_changes(out)
 }
 
 /// Reproduce the engine's pre-growth harvest, including Production already
@@ -499,29 +533,22 @@ fn harvest_with_visible(
 }
 
 pub fn forecast(state: &GameState, viewer: PlayerId) -> BTreeMap<CityId, i32> {
-    forecast_inner(state, viewer, None)
+    net_changes(forecast_flows(state, viewer, None))
 }
 
-pub fn forecast_with_exports(
-    state: &GameState,
-    viewer: PlayerId,
-    corridor_out: &BTreeMap<CityId, i32>,
-) -> BTreeMap<CityId, i32> {
-    forecast_inner(state, viewer, Some(corridor_out))
-}
-
-fn forecast_inner(
+/// What each of the viewer's cities sends and receives, for its Food breakdown.
+pub fn forecast_flows(
     state: &GameState,
     viewer: PlayerId,
     exports: Option<&BTreeMap<CityId, i32>>,
-) -> BTreeMap<CityId, i32> {
+) -> BTreeMap<CityId, Flow> {
     if !state.map.has_roads() {
         return BTreeMap::new();
     }
     let yields = harvest(state, &BTreeSet::from([viewer]), Some(viewer), exports);
-    let mut deltas = adjustments(state, &yields, Some(viewer));
-    deltas.retain(|id, _| state.cities[id].owner == viewer);
-    deltas
+    let mut flows = flows(state, &yields, Some(viewer));
+    flows.retain(|id, _| state.cities[id].owner == viewer);
+    flows
 }
 
 pub fn exportable(state: &GameState, from: PlayerId, to: PlayerId) -> i32 {

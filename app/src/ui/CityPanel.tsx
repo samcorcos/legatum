@@ -1,6 +1,6 @@
 import { cityMissionLines, MISSION_ICON } from '../missions/model';
 import { ProductionAdvice } from './ProductionAdvice';
-import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
+import { bearing, empireIfMet, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { rivalBuilders as rivalsOnWonder, rivalBuilderText } from '../wonderRace';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { liveResourceBlocker, pendingSupply, purchasePreviews, tilePurchasePreview } from './productionPurchases';
@@ -69,7 +69,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, corridorCityName, isIndustryMode, itemMachinesNeed } from '../industry';
 import { CityDispositionSection, CityProvinceSection } from './CityProvinces';
-import { isProvinceManagedMember } from '../provinces';
+import { foodEaten, isProvinceManagedMember } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -276,7 +276,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       <div className="cp-name">{city.name}</div>
       {city.visible && (() => {
         const hasWallsBar = (city.walls_max_hp ?? 0) > 0;
-        const breachedConstantinople = Boolean(city.constantinople_walls) && !hasWallsBar;
+        // Only Byzantium's Walls read "Breached", so before contact the row stays out (#2805).
+        const breachedConstantinople = Boolean(city.constantinople_walls) && !hasWallsBar && !unmetPlayer(contactView, city.owner);
         const showWallsMeta = hasWallsBar || breachedConstantinople;
         return <div className={showWallsMeta ? 'cp-meta cp-meta-walls' : 'cp-meta'}>
           <span className="cp-population" title={`${city.population} population`}>
@@ -332,7 +333,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {/* Mission trees: the mission this city hosts, and any that score while it is held. */}
       {cityMissionLines(view, city.id, orders).map((l) => <div key={l} className="cp-capital cp-goal-city" data-testid="city-mission"><Icon name={MISSION_ICON} size={16} /><span>{l}</span></div>)}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
-      {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
+      {goalCitiesAt(hideUnmetLandmarks(view, contactView), city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
       </div>)}
       {tombStopped && (() => {
@@ -440,6 +441,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : null;
   // The build, a Raze and the Royal Tomb as ordered this turn: the forecast every surface shows.
   const { planned: yields, surplus, growth, turns: buildTurns } = plannedGrowth(view, city, orders);
+  const eaten = foodEaten(city);
   // The Nile (core `economy::nile`): while an Egyptian city builds anything but Grow, its surplus Food is already
   // converted in the yields, so the Production total is the progress from Food and the converted Food is on its own line.
   // Food stored earlier can still cover the next growth (a trained Settler lowers the threshold), so it can grow then.
@@ -515,7 +517,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     <div className="bd">
       <div className="bd-title">Growth</div>
       <div className="bd-row"><span>Food per turn</span><span>{yields.total.food + nileSurplus}</span></div>
-      <div className="bd-row"><span>Eaten (2 per population)</span><span className="neg">−{2 * city.population}</span></div>
+      {eaten > 0 && <div className="bd-row"><span>Eaten (2 per population)</span><span className="neg">−{eaten}</span></div>}
       <div className="bd-row bd-total"><span>Surplus</span><span>{surplus + nileSurplus}</span></div>
       {nileSurplus > 0 && <div className="bd-row"><span>Goes into the {tombStopped ? 'Royal Tomb' : itemName(producing!, owner?.faction)}</span><span>−{nileSurplus} Food{tombStopped ? '' : `, +${egyptProgress} progress`}</span></div>}
       {nileSurplus > 0 && <div className="bd-row bd-total"><span>Left to grow</span><span>{surplus}</span></div>}
@@ -1233,9 +1235,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             <span className="cp-yield-l">Builds</span>
           </Tip>
         ) : (
-          <Tip key={k} content={<YieldSourceTable yields={yields} k={k} />} summary={<CityYieldHover yields={yields} k={k} eaten={k === 'food' && !unannexedOutpost ? 2 * city.population : undefined} />} className="cp-yield" placement="top">
-            {/* Food is what is left after the population eats, so a starving city reads negative (8.9.23 review: a gross "+2 Food" beside "losing population"). Unannexed outposts neither eat nor grow. */}
-            <span><YieldIcon k={k} size={15} /> <b className={k === 'food' && !unannexedOutpost && surplus < 0 ? 'neg' : undefined} data-testid={k === 'food' ? 'city-food-net' : undefined}>{k === 'food' ? (unannexedOutpost ? '0' : signed(surplus)) : yields.total[k]}</b></span>
+          <Tip key={k} content={<YieldSourceTable yields={yields} k={k} population={eaten ? city.population : undefined} />} summary={<CityYieldHover yields={yields} k={k} eaten={k === 'food' && eaten ? eaten : undefined} />} className="cp-yield" placement="top">
+            {/* Food is what is left after the population eats, so a starving city reads negative (8.9.23 review: a gross "+2 Food" beside "losing population"). Unannexed outposts and cities in resistance neither eat nor grow. */}
+            <span><YieldIcon k={k} size={15} /> <b className={k === 'food' && surplus < 0 ? 'neg' : undefined} data-testid={k === 'food' ? 'city-food-net' : undefined}>{k === 'food' ? signed(surplus) : yields.total[k]}</b></span>
             <span className="cp-yield-l">{YIELD_LABEL[k]}</span>
           </Tip>
         ))}

@@ -7,7 +7,7 @@ use std::f32::consts::TAU;
 
 /// The upper body tips about the waist. Keep the pelvis, legs and stone exactly as authored.
 /// Mounted packs have the rider after the horse. Guns (including the crew), vehicles,
-/// aircraft and the rigid chariot and elephant have no such rig.
+/// aircraft and the rigid chariot have no such rig.
 pub fn prepare(name: &str, bend: &mut Bend) -> Option<[u16; 2]> {
     if !name.starts_with("unit-") || name == "unit-gun" {
         return None;
@@ -182,6 +182,16 @@ mod tests {
         ("rifleman", &[[9, 19], [15, 19]]),
     ];
 
+    /// The animals with a clip of their own, with the bones that carry their weight.
+    const BEASTS: [(&str, std::ops::RangeInclusive<usize>); 6] = [
+        ("elephant", 1..=2),
+        ("horseman", 6..=18),
+        ("cataphract", 6..=18),
+        ("cavalry", 6..=18),
+        ("cuirassier", 6..=18),
+        ("rider", 5..=17),
+    ];
+
     fn own(piece: &str) -> Option<(pack::Pack, Clip, Idle)> {
         let pack = pack::Pack::read(&pack::files(&format!("unit-{piece}"))).unwrap();
         let clip = pack.manifest["clips"].get("idle")?;
@@ -191,29 +201,62 @@ mod tests {
         Some((pack, clip, Idle::own(clip, rows).expect(piece)))
     }
 
+    fn pose(b: &Bend, row: u16, bone: usize) -> &[f32] {
+        let at = (usize::from(row) * b.bones as usize + bone) * 12;
+        &b.poses[at..at + 12]
+    }
+
+    /// Where a corner is in a row.
+    fn place(pack: &pack::Pack, row: u16, at: usize) -> glam::Vec3 {
+        let b = pack.bend.as_ref().unwrap();
+        let (hold, p) = (&b.holds[at], glam::Vec3::from(pack.corners[at].position));
+        (hold.bones.into_iter().zip(hold.shares))
+            .map(|(bone, share)| {
+                let m = pose(b, row, bone.into());
+                let axis = |i| glam::Vec4::from_slice(&m[i..]).dot(p.extend(1.));
+                glam::vec3(axis(0), axis(4), axis(8)) * (f32::from(share) / 255.)
+            })
+            .sum()
+    }
+
+    #[test]
+    fn beasts_keep_their_legs_still_and_never_leap() {
+        for (piece, still) in BEASTS {
+            let (pack, clip, _) = own(piece).expect(piece);
+            let b = pack.bend.as_ref().unwrap();
+            let rows = clip.first..clip.first + clip.count;
+            for row in rows.clone() {
+                for bone in still.clone().chain([0]) {
+                    assert_eq!(pose(b, row, bone), pose(b, 0, bone), "{piece} row {row}");
+                }
+            }
+            let [mut farthest, mut step] = [0_f32; 2];
+            for (at, corner) in pack.corners.iter().enumerate() {
+                let path: Vec<_> = rows.clone().map(|row| place(&pack, row, at)).collect();
+                for (now, next) in path.iter().zip(path.iter().cycle().skip(1)) {
+                    let off = now.distance(corner.position.into());
+                    // Hooves and feet stand on the stone, whose top is at 2.77. The Knight's horse trails its tail to 4.8.
+                    assert!(corner.position[2] > 4.5 || off < 1e-3, "{piece}: {off}");
+                    farthest = farthest.max(off);
+                    step = step.max(now.distance(*next));
+                }
+            }
+            // An ear or a tail goes a little farther than any part of a person, and the loop closes.
+            assert!((1.9..3.6).contains(&farthest), "{piece}: {farthest}");
+            assert!(step < 2.6, "{piece}: {step}");
+        }
+    }
+
     #[test]
     fn feet_stay_planted_and_hands_keep_their_hold_through_a_clip() {
         let found: Vec<_> = (cast::PIECES.into_iter())
             .filter(|p| own(p).is_some())
             .collect();
-        assert_eq!(found.len(), OWN.len());
+        assert_eq!(found.len(), OWN.len() + BEASTS.len());
         for (piece, held) in OWN {
             let (pack, clip, _) = own(piece).expect(piece);
             let b = pack.bend.as_ref().unwrap();
-            let pose = |row: u16, bone: usize| {
-                let at = (usize::from(row) * b.bones as usize + bone) * 12;
-                &b.poses[at..at + 12]
-            };
-            let place = |row: u16, at: usize| {
-                let (hold, p) = (&b.holds[at], glam::Vec3::from(pack.corners[at].position));
-                (hold.bones.into_iter().zip(hold.shares))
-                    .map(|(bone, share)| {
-                        let m = pose(row, bone.into());
-                        let axis = |i| glam::Vec4::from_slice(&m[i..]).dot(p.extend(1.));
-                        glam::vec3(axis(0), axis(4), axis(8)) * (f32::from(share) / 255.)
-                    })
-                    .sum::<glam::Vec3>()
-            };
+            let pose = |row, bone| pose(b, row, bone);
             let mut farthest = 0_f32;
             for row in clip.first..clip.first + clip.count {
                 for foot in [0, 12, 18] {
@@ -223,7 +266,7 @@ mod tests {
                     assert_eq!(pose(row, hand), pose(row, thing), "{piece} row {row}");
                 }
                 for (at, corner) in pack.corners.iter().enumerate() {
-                    let off = place(row, at).distance(corner.position.into());
+                    let off = place(&pack, row, at).distance(corner.position.into());
                     farthest = farthest.max(off);
                     // The stone's top is at 2.77. The foot's bone never moves, but the Spearman's soles hang partly
                     // on his shins, and give 0.275 at the strength chosen for the clips: under 0.7 pixels at the
@@ -246,7 +289,7 @@ mod tests {
             let step = at * count;
             f32::from(end - count + (step >> 8)) + f32::from(step & 255) / 256.
         };
-        for (piece, _) in OWN {
+        for piece in (OWN.iter().map(|o| o.0)).chain(BEASTS.iter().map(|b| b.0)) {
             let (_, clip, idle) = own(piece).unwrap();
             for tick in 1..500 {
                 let seconds = tick as f32 / 9.;

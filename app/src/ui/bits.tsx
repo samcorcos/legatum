@@ -106,8 +106,10 @@ function CityDecadenceNote({ sources }: { sources: CityYields['sources'] }) {
   return line ? <OwnDecadenceNote fallback={decadenceLinePercent(line.label)} /> : null;
 }
 
-export function YieldSourceTable({ yields, k, context = true, title = true, focusNote = context }: { yields: CityYields; k: YieldKey; context?: boolean; title?: boolean; focusNote?: boolean }) {
+/** `population`: a city whose people eat. Its Food table then ends in what is left over, the figure the city panel shows. */
+export function YieldSourceTable({ yields, k, context = true, title = true, focusNote = context, population }: { yields: CityYields; k: YieldKey; context?: boolean; title?: boolean; focusNote?: boolean; population?: number }) {
   const rows = yields.sources.filter((s) => s.yields[k] !== 0);
+  const eaten = k === 'food' ? 2 * (population ?? 0) : 0;
   return (
     <div className="bd">
       {title && <div className="bd-title">
@@ -133,9 +135,10 @@ export function YieldSourceTable({ yields, k, context = true, title = true, focu
             <span>0</span>
           </div>
         ))}
+      {eaten > 0 && <div className="bd-row"><span>Eaten by {population} population</span><span className="neg">{signed(-eaten)}</span></div>}
       <div className="bd-row bd-total">
-        <span>Total per turn</span>
-        <span>{yields.total[k]}</span>
+        <span>{eaten > 0 ? 'Left over' : 'Total per turn'}</span>
+        <span>{eaten > 0 ? signed(yields.total.food - eaten) : yields.total[k]}</span>
       </div>
       {context && (k === 'food' ? <FoodDecadencePointer /> : <CityDecadenceNote sources={rows} />)}
     </div>
