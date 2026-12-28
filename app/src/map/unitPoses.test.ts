@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { hexAt, hexToPixel } from '../hex';
 import type { UnitView } from '../types';
 import { DEATH_MS, fxUnits, world, type CombatPlan } from './combatFx';
-import { HEX_SIZE } from './grid';
+import { HEX_SIZE, tokenHalf } from './grid';
 import type { RenderInput } from './render';
 import { POSE_WIDTH, unitPoser, type Walk } from './unitPoses';
 
@@ -346,8 +346,12 @@ it('has as much room for a shove as there was where the blow landed, wherever th
   // The bolt lands at 440. The one struck walks before or after it, and one of the two hexes is a town or holds a partner.
   const off = (from: number, to: number, t0: number, change: (v: RenderInput['view']) => void) => {
     const step = { t0, t1: t0 + 200, path: [pt(from), pt(to)], from: pt(from), to: pt(to) }, p = { ...plan(), moves: new Map([[4, [step]]]) };
-    const input = frame(p, 500, v => { v.units[3] = unit(4, 'Spearman', 1, to); change(v); });
-    return one(input, 4)!.x - input.unitPos.get(4)!.x - (input.unitShift!.get(4)?.x ?? 0);
+    // Against the same turn with a bolt that does nothing.
+    const x = (hit: boolean) => {
+      const input = frame({ ...p, shots: p.shots.map(s => ({ ...s, hit })) }, 500, v => { v.units[3] = unit(4, 'Spearman', 1, to); change(v); });
+      return one(input, 4)!.x - (input.unitShift!.get(4)?.x ?? 0);
+    };
+    return x(true) - x(false);
   };
   const town = (tile: number) => (v: RenderInput['view']) => { v.cities = [{ id: 1, pos: hex(tile) }] as never; };
   const partner = (tile: number, owner = 1) => (v: RenderInput['view']) => { v.units.push(unit(8, 'Settler', owner, tile)); };
@@ -359,4 +363,38 @@ it('has as much room for a shove as there was where the blow landed, wherever th
   }
   // An enemy who steps in as he strikes is no partner.
   expect(off(38, 39, 480, partner(38, 0))).toBeCloseTo(3, 1);
+});
+
+/** Seat 0's man at 33 attacks `to` beside a partner in his hex, in a lunge or in a step that takes the hex. `partner` is the other's number: a lower one stands on the right. */
+function attack(to: number, partner: number, charge: boolean, zoom = 1.25) {
+  const t = 1700, t0 = t - 140, step = { t0, t1: t0 + 280 * 0.94, path: [pt(33), pt(to)], from: pt(33), to: pt(to) };
+  const p = { ...plan(), shots: [], deaths: [], ghosts: new Map(), moves: new Map(charge ? [[5, [step]]] : []),
+    clashes: [{ ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(to), lunge: !charge }] } as CombatPlan;
+  const f = frame(p, 0, v => { v.units = [unit(5, 'Musketman', 0, charge ? to : 33), unit(partner, 'Infantry', 0, 33)]; });
+  return (time: number) => Object.assign(f.at(time), { cam: { zoom } });
+}
+
+it('lets a partner stand aside as a unit attacks out of the hex they share, and never outside that hex', () => {
+  // Every side of the hex, from either of the two places.
+  for (const to of [32, 34, 17, 18, 49, 50]) for (const partner of [1, 9]) for (const charge of [false, true]) for (const zoom of [0.62, 1.25, 2.4]) {
+    const at = attack(to, partner, charge, zoom), p = player(), what = `to ${to} past ${partner}, ${charge ? 'charge' : 'lunge'} at ${zoom}`;
+    let last: Row | undefined;
+    for (let t = 1000; t < 2900; t += 1000 / 60) {
+      const rows = p.show(at(t), 1000 / 60), a = rows.get(5)!, b = rows.get(partner)!;
+      // Their stones are 21.7 across together. They may brush, but no figure goes through the other.
+      expect(Math.hypot(a.x - b.x, a.y - b.y), `${what}, ${t} ms`).toBeGreaterThan(15);
+      const x = Math.abs(b.x - pt(33).x), y = Math.abs(b.y - pt(33).y);
+      expect(x, what).toBeLessThan(HEX_SIZE * Math.sqrt(3) / 2 - 4);
+      expect(y + x / Math.sqrt(3), what).toBeLessThan(HEX_SIZE - 4);
+      if (last) expect(Math.hypot(b.x - last.x, b.y - last.y), `${what}, partner's pace at ${t}`).toBeLessThan(4);
+      last = b;
+    }
+    // Back in his place, or in the middle once he has the hex to himself.
+    expect(Math.hypot(last!.x - pt(33).x, last!.y - pt(33).y)).toBeCloseTo(charge ? 0 : Math.hypot(1.16, 0.3) * tokenHalf(zoom * HEX_SIZE) / zoom, 1);
+  }
+});
+
+it('stands two in one hex beside each other until one of them sets off', () => {
+  const rows = player().show(attack(34, 9, true)(1000));
+  expect(rows.get(5)!.x - rows.get(9)!.x).toBeCloseTo(2 * 18 * 1.16 / 1.25, 3);
 });

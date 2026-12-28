@@ -37,6 +37,21 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   // An aircraft on its stand reaches as far back as up.
   return unitClass(kind) === 'Air' ? 41 : isRigid(kind, faction) ? 27 : 46;
 }
+/** Where a shot leaves a unit's weapon, in world units: ahead of the piece's middle, to the right of it, and over the ground. */
+interface ShotStart { reach: number; side: number; high: number }
+/** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, or of the crossbow. */
+const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
+  Crossbowman: { reach: 24, side: 5, high: 32.5 }, Arquebusier: { reach: 32, side: 1, high: 32 },
+  FieldCannon: { reach: 23, side: 0, high: 17 }, Howitzer: { reach: 20, side: 0, high: 27.5 }, Artillery: { reach: 30, side: 0, high: 18.5 },
+};
+/** The point of the arrow on the Chariot: its archer stands behind the horses, on the right. */
+const CHARIOT_SHOT: ShotStart = { reach: -3, side: 4, high: 25 };
+/** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
+export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
+  const kind = u.kind as UnitKind, usual = { reach: 14, side: 0, high: pieceHeight(view, u, faction, home) * 0.6 };
+  if (view.tiles[home >= 0 ? home : tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast') return usual;
+  return kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT : SHOT_START[kind] ?? usual;
+}
 /** Half the width of a piece's base, in world units. */
 const PIECE_BASE = 12;
 /** Half the width of a solid town, and how high its roofs are, as its models are made (the town packs' `radius` and `high`). */

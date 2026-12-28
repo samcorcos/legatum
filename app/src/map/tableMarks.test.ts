@@ -5,7 +5,7 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { BuildingKind, Faction, Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
-import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { FACTION_PALETTE } from '../theme';
 import { mapFactionColor, mapPlayerColor } from './style';
@@ -78,6 +78,16 @@ describe('a unit\'s badge', () => {
     const afoot = pieceHeight(v, at, 'Rome');
     v.tiles[21].terrain = 'Coast';
     expect(pieceHeight(v, at, 'Rome')).toBeLessThan(afoot);
+  });
+
+  it('lets a shot go from the weapon itself, and from the deck on the water', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6 };
+    expect(shotStart(v, at, 'Rome')).toEqual(usual);
+    // The Chariot's bow is behind its horses, not over them.
+    expect(shotStart(v, at, 'Egypt').reach).toBeLessThan(0);
+    expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(30);
+    v.tiles[21].terrain = 'Coast';
+    for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 17 * 0.6 });
   });
 
   it('stands clear of an aircraft, which reaches as far back as up', () => {
