@@ -2443,6 +2443,19 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         assert!(looks.iter().all(|l| differ(l, &still) > 200), "era {era}");
         looks.push(still);
     }
+    // A town's pennants beside the road ask for fewer frames, and take none from the caravans.
+    let mut board = open(true);
+    let town = serde_json::json!([
+        0,
+        [[from + SIZE[0] + 2, 7, 1, 1, "Rome", 0, 0, 0, [200, 40, 40]]]
+    ]);
+    board.update_cities(&town.to_string()).unwrap();
+    gpu.packs(&mut board);
+    shot(&mut board, 0.4);
+    assert_eq!(board.ambient(), 8, "the pennants alone");
+    send(&mut board, 40, 4);
+    shot(&mut board, 0.4);
+    assert_eq!(board.ambient(), 12, "the pennants slow the caravans");
     // With nothing else on the map that moves, the board itself asks for the frames that bring the next one, also when
     // goods come back to a road that had none.
     let mut board = open(true);

@@ -1558,7 +1558,7 @@ impl Board {
         self.spray.rise(d, q, &self.falls, seconds);
         if (self.flags).fly(d, q, &self.cities, &self.land, &sees, scale(&view, 1.)) && seconds > 0.
         {
-            self.ambient = 8;
+            self.ambient = self.ambient.max(8);
         }
         self.campfires.light(d, q, &self.fires);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
