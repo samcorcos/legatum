@@ -86,12 +86,24 @@ const fn t(
     }
 }
 
+/// A row only Industry (Beta) plays (`INDUSTRY_ONLY`), so the README's count of Standard's
+/// technologies leaves it out (`tools/gates/public-claims.py` counts the `t` rows).
+const fn industry(
+    id: TechId,
+    name: &'static str,
+    era: u8,
+    cost: i32,
+    prerequisites: &'static [TechId],
+) -> TechDef {
+    t(id, name, era, cost, prerequisites)
+}
+
 /// Every technology in `TechId` order (`TECHS[tech as usize]`), as Standard plays them; the Future
-/// rows at the bottom are the living part (see the module note on updating them). The rows marked
-/// Industry give nothing in Standard, so every Standard empire starts knowing them
+/// rows at the bottom are the living part (see the module note on updating them). The `industry`
+/// rows give nothing in Standard, so every Standard empire starts knowing them
 /// (`data::skipped_techs`). Industry (Beta) changes some rows: `INDUSTRY_TECHS`.
 #[rustfmt::skip]
-const TECHS_BASE: [TechDef; TechId::ALL.len()] = {
+pub static TECHS: [TechDef; TechId::ALL.len()] = {
     use TechId::*;
     [
         // Ancient
@@ -118,13 +130,13 @@ const TECHS_BASE: [TechDef; TechId::ALL.len()] = {
         // Renaissance
         // Upgrade lines run in order (user, 2026-12-16, #1996): Pikeman -> Musketman, pike and shot before massed muskets.
         t(Gunpowder, "Gunpowder", 3, 216, &[Machinery, IronWorking, Feudalism]),
-        t(PikeAndShot, "Pike and Shot", 3, 204, &[Gunpowder]), // Industry
+        industry(PikeAndShot, "Pike and Shot", 3, 204, &[Gunpowder]),
         // Knight -> Cuirassier: armoured horse before the cuirassier.
         t(Metallurgy, "Metallurgy", 3, 224, &[IronWorking, Machinery, Gunpowder, Chivalry]),
         t(MilitaryEngineering, "Military Engineering", 3, 230, &[Engineering, Gunpowder]),
         t(Banking, "Banking", 3, 238, &[Currency, CodeOfLaws, Gunpowder]),
         t(PrintingPress, "Printing Press", 3, 248, &[Writing, Machinery, Education]),
-        t(ScientificMethod, "Scientific Method", 3, 220, &[PrintingPress]), // Industry
+        industry(ScientificMethod, "Scientific Method", 3, 220, &[PrintingPress]),
         // Industrial
         t(Rifling, "Rifling", 4, 344, &[Gunpowder, Metallurgy, Industrialization]),
         t(MilitaryScience, "Military Science", 4, 352, &[Gunpowder, Chivalry, Industrialization]),
@@ -136,7 +148,7 @@ const TECHS_BASE: [TechDef; TechId::ALL.len()] = {
         t(ReplaceableParts, "Replaceable Parts", 5, 480, &[Industrialization, Rifling, Combustion]),
         // Cavalry -> Early Tank: the tank replaced the cavalry charge.
         t(Combustion, "Combustion", 5, 490, &[Industrialization, MilitaryScience]),
-        t(Automobile, "Automobile", 5, 468, &[Combustion, MilitaryScience]), // Industry
+        industry(Automobile, "Automobile", 5, 468, &[Combustion, MilitaryScience]),
         // Field Cannon -> Howitzer: steel barrels refined the field gun.
         t(Steel, "Steel", 5, 500, &[Metallurgy, Industrialization, Combustion, Cannonry]),
         t(AssemblyLine, "Assembly Line", 5, 510, &[ReplaceableParts]),
@@ -149,7 +161,7 @@ const TECHS_BASE: [TechDef; TechId::ALL.len()] = {
         t(ArmouredWarfare, "Armoured Warfare", 6, 720, &[Combustion, Steel]),
         t(AirPower, "Air Power", 6, 740, &[Flight]),
         t(Electronics, "Electronics", 6, 760, &[Electricity]),
-        t(Penicillin, "Penicillin", 6, 700, &[ScientificMethod, Electricity]), // Industry
+        industry(Penicillin, "Penicillin", 6, 700, &[ScientificMethod, Electricity]),
         t(Refrigeration, "Refrigeration", 6, 720, &[Electricity, Railways]),
         // Modern (5 techs, 1950 to 2010; ~1.40x per-tech step from World War, rules 116, #1061).
         t(MechanisedWarfare, "Mechanised Warfare", 7, 960, &[ArmouredWarfare, MassMobilisation]),
@@ -157,7 +169,7 @@ const TECHS_BASE: [TechDef; TechId::ALL.len()] = {
         t(GuidedMissiles, "Guided Missiles", 7, 1010, &[Rocketry, Electronics]),
         t(JetEngines, "Jet Engines", 7, 1035, &[Flight, AirPower]),
         t(GreenRevolution, "Green Revolution", 7, 1060, &[CropRotation, Combustion, Education]),
-        t(Semiconductors, "Semiconductors", 7, 860, &[Electronics]), // Industry
+        industry(Semiconductors, "Semiconductors", 7, 860, &[Electronics]),
         // Future: the living era. Update here (see the module note). (~1.42x per-tech step from
         // Modern, rules 116, #1061).
         // Main Battle Tank -> Autonomous Armour: the crewless tank follows the composite-armoured one.
@@ -168,8 +180,6 @@ const TECHS_BASE: [TechDef; TechId::ALL.len()] = {
         t(RecursiveAi, "Recursive AI", 8, 1510, &[Robotics, Electronics]),
     ]
 };
-
-pub static TECHS: [TechDef; TechId::ALL.len()] = TECHS_BASE;
 
 /// The rows Industry (Beta) plays differently (#3784): `(technology, cost, prerequisites)`. The
 /// Standard technologies that Industry leaves out (Military Engineering, Heavy Ordnance,
@@ -206,7 +216,7 @@ const INDUSTRY_CHANGES: &[(TechId, i32, &[TechId])] = {
 
 /// Every technology as Industry (Beta) plays it: `TECHS` with `INDUSTRY_CHANGES`.
 static INDUSTRY_TECHS: [TechDef; TechId::ALL.len()] = {
-    let mut techs = TECHS_BASE;
+    let mut techs = TECHS;
     let mut i = 0;
     while i < INDUSTRY_CHANGES.len() {
         let (tech, cost, prerequisites) = INDUSTRY_CHANGES[i];
