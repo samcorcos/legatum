@@ -208,7 +208,7 @@ function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void
     <div className="m-vp-boxes" role="img" aria-label={`${card.total} of ${card.target} VP`}>
       {boxes.map((b, i) => <span key={i} className={`m-vp-box ${b}`} style={{ ['--i' as string]: i }} />)}
     </div>
-    {card.mission?.prize && <PrizeRow prize={card.mission.prize} faction={card.mission.faction} rule={false} />}
+    {card.mission?.prize && <PrizeRow prize={card.mission.prize} faction={card.mission.faction} />}
     {card.mission && <p className="m-plate-history" data-testid="vp-mission">{card.mission.text.history}</p>}
     <ul className="m-plate-rows">
       <li data-testid="vp-how">{card.how}</li>

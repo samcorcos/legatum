@@ -17,6 +17,7 @@ import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
 import { withThe } from '../../resources';
 import { isUnannexedOutpost, outpostGarrisoned, pendingDispositionOrder, withoutCityDisposition } from '../../provinces';
 import { razeOffered, razeStep } from '../../razeOrders';
+import { missionAt, wonderToChoose } from '../../missions/model';
 import { useGame } from '../../store';
 import type { CityView, Faction, Order, OrderError, PlayerView, ProductionItem } from '../../types';
 import { loadedWasmModule, loadWasmModule } from '../../wasmClient';
@@ -102,8 +103,8 @@ function CardButton({ card, faction, onOpen }: { card: BuildCard; faction?: Fact
  * "then Upgrade Alpine Redoubt" won't fit, the line says how many are queued instead (#2176).
  */
 function NowLine({ status, mission, next }: { status: string; mission: string | null; next: (fits: boolean) => string | null }) {
-  // A mission's name says more than the count behind it, which the strip and the city page show.
-  const full = [mission, next(true)].filter(Boolean).join(' · ') || null;
+  // A mission's work comes before the queue, so the line names only the mission, and wraps rather than cut its name.
+  const full = mission ?? next(true);
   const text = `${status}${full ? ` · ${full}` : ''}`;
   const [tooLong, setTooLong] = useState<string | null>(null);
   const ref = useRef<HTMLElement>(null);
@@ -116,8 +117,8 @@ function NowLine({ status, mission, next }: { status: string; mission: string | 
     range.selectNodeContents(el);
     if (range.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.5) setTooLong(text);
   });
-  const shown = tooLong === text ? mission ?? next(false) : full;
-  return <small ref={ref} data-testid="city-now-next">{status}{shown ? ` · ${shown}` : ''}</small>;
+  const shown = tooLong === text && !mission ? next(false) : full;
+  return <small ref={ref} className={mission ? 'wrap' : undefined} data-testid="city-now-next">{status}{shown ? ` · ${shown}` : ''}</small>;
 }
 
 export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView; view: PlayerView; act: CityOrders; onDetail: (key: string) => void; onPage: () => void }) {
@@ -133,6 +134,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const pendingDisp = unannexed ? pendingDispositionOrder(orders, city.id) : undefined;
   const garrisoned = unannexed && disp === 'Occupied' ? outpostGarrisoned(view, city) : false;
   // The strip: what the city could start; what it makes now is the row above (a waiting first build too, #2152), and older units are on the page.
+  const at = city.owner === view.me ? missionAt(view, city.id, orders) : null, wonderFor = at && wonderToChoose(view, at, orders) === 'now' ? at.text.name : null;
   const cards = occupied || unannexed ? [] : buildCards({ view, city, orders, errors }, pick).filter((c) => c.state !== 'active' && !(now.waiting && sameItem(c.item, now.item)) && (!c.olderOf || c.pick));
   const strip = new Set(cards.filter((c) => c.queued > 0).map((c) => itemKey(c.item)));
   const onStrip = (item: ProductionItem) => strip.has(itemKey(item));
@@ -188,6 +190,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
         {now.cost !== null && <span className={`m-meter${now.waiting ? ' low' : ''}`} role="img" aria-label={`${now.stored} of ${now.cost}`}><i style={{ width: `${Math.min(100, Math.round((100 * now.stored) / Math.max(1, now.cost)))}%`, background: now.underAttack ? 'var(--muted)' : 'var(--y-production)' }} /></span>}
         {!view.finished && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} data-testid="production-stop" onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
       </div>}
+      {cards.length > 0 && wonderFor && <p className="m-line m-ask" data-testid="city-wonder-ask">Start the wonder for “{wonderFor}”</p>}
       {cards.length > 0 && <div className="m-bcards" role="group" aria-label={`What ${city.name} can build`} data-testid="build-cards">
         {cards.map((c) => <CardButton key={c.key} card={c} faction={faction} onOpen={() => onDetail(c.key)} />)}
       </div>}

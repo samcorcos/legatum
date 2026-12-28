@@ -1374,6 +1374,8 @@ export interface MissionView {
   city_name?: string;
   /** The turn it began, or for a finished one the turn it was first done. */
   since?: number;
+  /** Done once already: its prize comes only the first time, so doing it again gives only VP. */
+  prize_given?: boolean;
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
   /** What its city makes next for it, by itself; your own missions under way only. */

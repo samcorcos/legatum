@@ -73,18 +73,19 @@ export function MissionTree({ view, tree, rows, orders, mine, selected, onSelect
         <h3 className="ms-age">{ageName(age_name)}{!open && <small>Not begun</small>}</h3>
         {last && <Fork way={wayDown(rows[i - 1]!)} />}
         {row.map((node) => {
-          const finish = isFinish(node), on = !!selected && sameSlot(selected, node), { prize } = node.text, now = mine ? isYourMove(view, node, orders) : node.state === 'active';
+          const finish = isFinish(node), on = !!selected && sameSlot(selected, node), { prize } = node.text, won = !!node.view?.prize_given, now = mine ? isYourMove(view, node, orders) : node.state === 'active';
           const words = standWords(view, node, mine, orders);
           const city = node.state === 'active' || node.state === 'scored' ? cityOf(view, node.view) : null;
           const left = node.state === 'active' ? deedsLeft(node, mine) : null;
           return <button key={node.route} type="button" className={`ms-node ${node.state}${now ? ' now' : ''}${on ? ' on' : ''}${finish ? ' finish' : ''}`} aria-pressed={on} data-testid={`mission-${node.chapter}-${node.route}`} data-state={node.state} data-at={`${finish ? i + 1 : i}-${node.route}`}
-            aria-label={`${node.text.name}, ${node.text.vp} VP and ${prize.name}. ${[words, city].filter(Boolean).join(' in ')}${left ? `. To do: ${left}` : ''}`} onClick={() => onSelect({ chapter: node.chapter, route: node.route })}>
+            aria-label={`${node.text.name}, ${node.text.vp} VP${won ? '' : ` and ${prize.name}`}. ${[words, city].filter(Boolean).join(' in ')}${left ? `. To do: ${left}` : ''}`} onClick={() => onSelect({ chapter: node.chapter, route: node.route })}>
             <MissionArt faction={faction} text={node.text} seal={48} />
             {node.state === 'scored' && <span className="ms-stamp"><Icon name="ui-check" size={20} /></span>}
-            <span className="ms-chip"><PrizeArt prize={prize} faction={faction} size={finish ? 56 : 42} /></span>
+            {/* A prize is shown only while it can still be won. */}
+            {!won && <span className="ms-chip"><PrizeArt prize={prize} faction={faction} size={finish ? 56 : 42} /></span>}
             <span className="ms-node-text">
               <b>{node.text.name}</b>
-              <small className="ms-gives"><span className="ms-vp">{node.text.vp} VP</span> + {prize.name}</small>
+              <small className="ms-gives"><span className="ms-vp">{node.text.vp} VP</span>{!won && <> + {prize.name}</>}</small>
               <small className="ms-word">{node.state !== 'scored' && <StateMark state={node.state} />}{words}{city ? <span className="ms-in"> · {city}</span> : null}</small>
               {node.state === 'active' && <DeedPips node={node} />}
               {left && <small className="ms-left">To do: {left}</small>}

@@ -309,7 +309,7 @@ export interface CityNow {
   tomb: boolean;
   /** Progress kept for builds that are neither being made nor queued (the old panel's Banked line), and why one waits. */
   banked: { item: ProductionItem; name: string; progress: number; cost: number | null; why: string | null }[];
-  /** What this work has to do with the city's mission ("for Nine Ways", "then back to Nine Ways"). */
+  /** What this work has to do with the city's mission ("for Nine Ways", "then Nine Ways"). */
   mission: string | null;
   /** The mission's next item, which comes before every queued row. */
   then: { name: string; next: ProductionItem } | null;
@@ -345,7 +345,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const level = (nth: number) => manyWalls ? `To +${Math.min(MAX_WALL_UPGRADES, (city.walls_upgrades ?? 0) + nth) * WALL_UPGRADE_BONUS_PERCENT}% health` : '';
   // Banked progress is said once, on an item's first queued copy.
   const rows0 = new Set<string>();
-  const tag = city.owner === view.me && !tomb ? missionTag(view, city.id, orders, item) : null, mission = tag && `${tag.charAt(0).toLowerCase()}${tag.slice(1)}`;
+  const tag = city.owner === view.me && !tomb ? missionTag(view, city.id, orders, item, true) : null, mission = tag && `${tag.charAt(0).toLowerCase()}${tag.slice(1)}`;
   // A queued item is done after everything before it: the turns add up (at today's yields). A mission's own work comes
   // before the whole queue and has no known length, so then each row gives only its own time.
   let done = waiting || walls || tag ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;

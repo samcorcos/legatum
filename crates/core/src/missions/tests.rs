@@ -1271,6 +1271,73 @@ fn a_prize_is_given_once() {
     assert_eq!(complete(Some(1)), (true, false));
 }
 
+/// The view says whether the prize is still to win: through the loss, the second go and the second
+/// score. The event, the ledger and the total agree on the VP each time.
+#[test]
+fn the_view_says_a_lost_missions_prize_is_already_given() {
+    let (mut s, _, town) = game();
+    let third = found(&mut s, P0, at(12, 10));
+    finish(&mut s, slot(1, 2), town);
+    let x = slot(4, 1);
+    let shown = |s: &GameState, p| {
+        let v = crate::view::player_view(s, p);
+        let m = v
+            .missions
+            .iter()
+            .find(|m| m.player == P0 && (m.chapter, m.route) == (4, 1));
+        m.map(|m| (m.status, m.prize_given))
+    };
+    let ledger = |s: &GameState| {
+        let mut vp = 0;
+        each_vp(s, P0, |source, n| {
+            if matches!(
+                source,
+                VpSource::Mission {
+                    chapter: 4,
+                    route: 1
+                }
+            ) {
+                vp += n;
+            }
+        });
+        vp
+    };
+    begin(&mut s, x, town);
+    assert_eq!(shown(&s, P0), Some((Status::Active, false)));
+    finish(&mut s, x, town);
+    assert_eq!(shown(&s, P0), Some((Status::Scored, true)));
+    s.cities.get_mut(&town).unwrap().owner = P1;
+    let mut ev = Vec::new();
+    update(&mut s, &mut ev);
+    assert!(matches!(ev[..], [Event::MissionLost { vp: 1, .. }]));
+    assert_eq!((shown(&s, P0), ledger(&s)), (Some((Status::Lost, true)), 0));
+    apply_order(&mut s, P0, 4, 1, Some(third), None, &mut Vec::new());
+    assert_eq!(shown(&s, P0), Some((Status::Active, true)));
+    let rival = shown(&s, P1);
+    assert_eq!(
+        rival,
+        Some((Status::Active, false)),
+        "a rival's does not say"
+    );
+    let gold = s.player(P0).gold;
+    s.cities.get_mut(&town).unwrap().owner = P0;
+    ev.clear();
+    update(&mut s, &mut ev);
+    let [
+        Event::MissionCompleted {
+            vp,
+            again: true,
+            prize: None,
+            ..
+        },
+    ] = ev[..]
+    else {
+        panic!("{ev:?}")
+    };
+    assert_eq!((vp, s.player(P0).gold), (ledger(&s), gold), "VP only");
+    assert_eq!(scoring::vp_total(&s, P0), 2);
+}
+
 /// A mission made for a test, begun in `city` by a human or an AI empire.
 fn hand_made(s: &GameState, city: CityId, deeds: &'static [Deed]) -> (MissionRecord, Mission) {
     let m = Mission {

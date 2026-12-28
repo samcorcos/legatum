@@ -29,10 +29,10 @@ export function chooseWonder(view: PlayerView, node: MissionNode): void {
   setTimeout(() => WONDER_LIST.map((s) => document.querySelector(s)).find(Boolean)?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
 }
 
-/** What it gives beside its VP, large, whether or not it is yours to win yet. */
-export function PrizeRow({ prize, faction, rule = true }: { prize: PrizeText; faction: Faction; rule?: boolean }) {
+/** What it gives beside its VP, large, whether or not it is yours to win yet, with one line under it. */
+export function PrizeRow({ prize, faction, rule }: { prize: PrizeText; faction: Faction; rule?: string }) {
   return <div className="ms-prize" data-testid="mission-prize"><PrizeArt prize={prize} faction={faction} size={56} />
-    <span><b>{prize.name}</b>{rule && <small>{prize.rule}</small>}</span></div>;
+    <span><b>{prize.name}</b>{rule && <small>{rule}</small>}</span></div>;
 }
 
 /** What its city makes for it now, or after the build you picked by hand. */
@@ -62,7 +62,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
       {heading && <h3>{text.name}</h3>}
       <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}`}><StateMark state={node.state} />{standWords(view, node, mine, orders)}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
       <p className="ms-why-text">{text.why}</p>
-      <PrizeRow prize={text.prize} faction={tree.faction} />
+      <PrizeRow prize={text.prize} faction={tree.faction} rule={!node.view?.prize_given ? text.prize.rule : mine ? 'You already have this prize.' : 'They already have this prize.'} />
       {node.state !== 'active' && <><h4>Where to begin</h4>
         <ul className="ms-site">{(site.length ? site : [`any city of ${mine ? 'yours' : 'theirs'}`]).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul></>}
       <h4>What to do</h4>

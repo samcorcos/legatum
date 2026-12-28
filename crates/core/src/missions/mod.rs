@@ -1442,6 +1442,10 @@ pub struct MissionView {
     /// The turn it began, or for a finished one the turn it was first done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<u32>,
+    /// Done once already. Its prize comes only the first time, so doing it again gives only VP.
+    /// A rival's that is under way does not say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prize_given: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deeds: Vec<DeedProgress>,
     /// What its city builds next for it, by itself. Your own missions only.
@@ -1506,6 +1510,7 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                         r.done.unwrap_or(r.started)
                     }
                 }),
+                prize_given: r.is_some_and(|r| r.done.is_some() && (ours || !r.active)),
                 next: r
                     .filter(|r| own && r.active && r.auto)
                     .and_then(|r| auto::next_item(state, q.id, r, mission, Some(visible), &[])),

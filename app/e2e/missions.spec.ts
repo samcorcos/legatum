@@ -1,7 +1,11 @@
 // Mission trees (#3430) at the four window sizes: the whole tree is there, a mission is begun in a city chosen on the
 // map, a rival's tree is read only, and the turn can still end. No mission's name is written here: the engine owns them.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import type { Order } from '../src/types';
+import type { MissionTreeText } from '../src/missions/catalog';
+import type { Event, Order } from '../src/types';
+import { initSync, mission_trees } from '../src/wasm-pkg/legatum.js';
 import { expect, test } from './fixtures';
 import { openMissionGame } from './missionSave';
 
@@ -36,6 +40,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     expect(await orders(page)).toMatchObject([{ chapter: 2, route: 2, city: null }]);
     await page.getByTestId('mission-cancel').click();
     expect(await orders(page)).toEqual([]);
+    // What to do shows without scrolling the card, in a short window too.
+    await expect(page.getByTestId('mission-card').locator('.ms-deeds li').first()).toBeInViewport({ ratio: 1 });
     // Open: one click on a city over the map gives it the mission, and the sidebar shows it under way.
     await page.getByTestId('mission-3-2').click();
     await page.getByTestId('mission-choose').click();
@@ -64,7 +70,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await openMissionGame(page, { faction: 'Switzerland' });
     await page.getByTestId('open-missions').click();
     await expect(page.locator('.ms-node')).toHaveCount(16);
-    await expect(page.locator('.ms-chip .ms-prize-art')).toHaveCount(16);
+    // A prize shows only while it can still be won: this save has done five missions.
+    await expect(page.locator('.ms-chip .ms-prize-art')).toHaveCount(11);
     expect(await cut(page)).toEqual([]);
     // The bar goes to the last mission of all, however far down it is.
     await page.getByTestId('mission-todo').locator('.ms-goal').click();
@@ -84,6 +91,60 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(finish).toBeFocused();
     await page.keyboard.press('ArrowUp');
     await expect(partner).toBeFocused();
+  });
+});
+
+/** The mission with the longest history of all, and its people. */
+function longest() {
+  initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+  const trees = JSON.parse(mission_trees()) as MissionTreeText[];
+  return trees.flatMap((t) => t.missions.map((text) => ({ faction: t.faction, text }))).reduce((a, b) => (b.text.history.length > a.text.history.length ? b : a));
+}
+/** Hand the game a turn in which you completed this mission. */
+const complete = (page: Page, text: MissionTreeText['missions'][number]) => page.evaluate((text) => {
+  const s = (window as unknown as { legatum: { getState(): { seat: number; views: { me: number; turn: number; cities: { id: number; owner: number; name: string }[] }[]; select(x: null): void; set(x: object): void } } }).legatum.getState();
+  const v = s.views[s.seat]!, city = v.cities.find((c) => c.owner === v.me)!, { name: _, rule: __, ...prize } = text.prize;
+  const done = { type: 'MissionCompleted', player: v.me, chapter: text.chapter, route: text.route, city: city.id, name: city.name, vp: text.vp, prize } as unknown as Event;
+  s.select(null);
+  s.set({ report: { turn: v.turn - 1, hash: '', events: s.views.map((_v, i) => (i === s.seat ? [done] : [])), lines: s.views.map(() => []) }, alarmSeen: [], alarmStep: {}, reportOpen: false });
+}, text);
+// The prize row once pushed Continue out of a short window, with nothing to say that the screen scrolls.
+for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, { width: 1440, height: 900 }, { width: 390, height: 664 }, { width: 320, height: 568 }]) test.describe(`mission completed ${size.width}x${size.height}`, () => {
+  const phone = size.width < 500;
+  test.use({ viewport: size, hasTouch: phone, isMobile: phone, reducedMotion: 'reduce' });
+  test('Continue is inside the window with the longest history', async ({ page }) => {
+    test.setTimeout(90_000);
+    const { faction, text } = longest();
+    await openMissionGame(page, { faction, phone });
+    await complete(page, text);
+    await expect(page.getByTestId('mission-prize')).toContainText(text.prize.name);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const go = page.getByTestId(phone ? 'vp-plate' : 'vp-takeover').getByRole('button', { name: /^Continue/ });
+    await expect(go).toBeInViewport({ ratio: 1 });
+  });
+});
+
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`notice ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size });
+  test('the Undo notice covers no leader’s portrait, whatever it says', async ({ page }) => {
+    test.setTimeout(90_000);
+    await openMissionGame(page);
+    const clear = async () => {
+      const [notice, ribbon] = await Promise.all([page.locator('.decision-notice'), page.locator('.leader-ribbon')].map(async (l) => (await l.boundingBox())!));
+      expect(notice!.y >= ribbon!.y + ribbon!.height || notice!.x >= ribbon!.x + ribbon!.width || notice!.x + notice!.width <= ribbon!.x).toBe(true);
+    };
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId('mission-3-2').click();
+    await page.getByTestId('mission-choose').click();
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
+    await expect(page.locator('.decision-notice')).toContainText(/ (takes|works) on “/);
+    await clear();
+    await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { orders: Order[][]; seat: number; set(x: object): void } } }).legatum.getState();
+      s.set({ notice: { id: 9001, text: 'Peace from Switzerland declined', seat: s.seat, before: s.orders[s.seat], after: s.orders[s.seat] } });
+    });
+    await expect(page.locator('.decision-notice')).toContainText('declined');
+    await clear();
   });
 });
 
