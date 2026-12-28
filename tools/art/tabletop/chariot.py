@@ -3,14 +3,18 @@
     blender -b --factory-startup --python-exit-code 1 -P tools/art/tabletop/chariot.py [-- <folder>]
 
 Blender 4.0.2 with its NumPy and Pillow. The horses come from the shipped Horseman pack, the crew from the shipped
-Archer and the stone from the Elephant; everything else is made here. What it has to look like: chariot-parts.json.
+Archer; everything else is made here, except the stone and the fall. Those come from the first Elephant, which has since been
+rebuilt (#3499), so its six files are read from Git at the commit in PINNED: this needs a clone whose history reaches it, not a
+shallow one. What the piece has to look like: chariot-parts.json.
 
 A pack is left-handed: x east, y south, z up, and this team faces +y. Triangles run counter-clockwise from outside, so
 their cross product points inward.
 """
 import hashlib
+import io
 import json
 import math
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,7 +24,8 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image
 
-PACKS = Path(__file__).resolve().parents[3] / "assets/tabletop"
+ROOT = Path(__file__).resolve().parents[3]
+PACKS = ROOT / "assets/tabletop"
 CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("extra", "u1", 4)])
 HOLD = np.dtype([("bones", "u1", 4), ("shares", "u1", 4)])
 SHEET = 768
@@ -28,6 +33,8 @@ QUALITY = 86
 STONE = 2.772
 # How the SHA-256 of each `mesh.v` and `poses.f32` begins, so that the piece numbers and the rows below still mean the same.
 SOURCES = {"horseman": ("230bd326", "34b57d73"), "archer": ("76999d92", "531db7ba"), "elephant": ("60b1fb9e", "d65b2081")}
+# The packs read from Git as they were at a commit, not from the folder.
+PINNED = {"elephant": "6425f1a9e553733203d3432a723179bf9c7c253f"}
 
 # The bones, fewer than 20: the renderer reads 20 to 25 as a person on foot and 32 as a rider.
 BONES = ("stone team chest head arm forearm hand draw_arm draw_forearm draw_hand bow bow_top bow_foot string_top "
@@ -80,16 +87,15 @@ class Source:
     """The finest copy of a shipped model, welded, with its pieces and its paint."""
 
     def __init__(self, name):
-        d = PACKS / f"unit-{name}"
-        raw = (d / "mesh.v").read_bytes()
+        files = {file: self.read(name, file) for file in ("manifest.json", "mesh.v", "mesh.i", "skin.v", "poses.f32", "paint.webp")}
         for file, known in zip(("mesh.v", "poses.f32"), SOURCES[name]):
-            if not hashlib.sha256((d / file).read_bytes()).hexdigest().startswith(known):
+            if not hashlib.sha256(files[file]).hexdigest().startswith(known):
                 raise SystemExit(f"{file} of unit-{name} has changed: check the piece numbers and the rows in this script")
-        self.listed = json.loads((d / "manifest.json").read_text())
-        corners, holds = np.frombuffer(raw, CORNER), np.fromfile(d / "skin.v", HOLD)
-        index = np.fromfile(d / "mesh.i", "<u2")
-        self.paint = np.asarray(Image.open(d / "paint.webp").convert("RGB")).astype(np.float32)
-        self.poses = np.fromfile(d / "poses.f32", "<f4").reshape(-1, self.listed["bones"], 3, 4).astype(float)
+        self.listed = json.loads(files["manifest.json"])
+        corners, holds = np.frombuffer(files["mesh.v"], CORNER), np.frombuffer(files["skin.v"], HOLD)
+        index = np.frombuffer(files["mesh.i"], "<u2")
+        self.paint = np.asarray(Image.open(io.BytesIO(files["paint.webp"])).convert("RGB")).astype(np.float32)
+        self.poses = np.frombuffer(files["poses.f32"], "<f4").reshape(-1, self.listed["bones"], 3, 4).astype(float)
         self.levels = []
         for level in next(iter(self.listed["models"].values()))["levels"]:
             (a, n), (i, k) = level["corners"], level["indices"]
@@ -116,6 +122,16 @@ class Source:
         self.uv = c["uv"][t] / 65535.0
         self.bones, self.shares = np.zeros((len(spots), 4), int), np.zeros((len(spots), 4))
         self.bones[weld], self.shares[weld] = h["bones"], h["shares"] / 255.0
+
+    @staticmethod
+    def read(name, file):
+        place = f"assets/tabletop/unit-{name}/{file}"
+        if name not in PINNED:
+            return (ROOT / place).read_bytes()
+        got = subprocess.run(["git", "-C", str(ROOT), "show", f"{PINNED[name]}:{place}"], capture_output=True)
+        if got.returncode:
+            raise SystemExit(f"{place} can't be read at {PINNED[name]}. A shallow clone lacks it: run git fetch --unshallow\n{got.stderr.decode()}")
+        return got.stdout
 
     def take(self, pieces, colour=None):
         keep = np.isin(self.piece, pieces)
