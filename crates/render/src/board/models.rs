@@ -321,6 +321,8 @@ impl Models {
                 Some(Idle::own(clip, rows).ok_or_else(|| format!("{name}: invalid idle"))?)
             }
             (Some(_), _) => return Err(format!("{name}: invalid idle")),
+            // That breath knows only the bones of the first people. It would move a declared foot or axle.
+            (None, Some(_)) if gait.is_some() => None,
             (None, Some(bend)) => idle::prepare(name, bend).map(Idle::Breath),
             (None, None) => None,
         };

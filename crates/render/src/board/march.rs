@@ -47,6 +47,8 @@ const WHEEL: usize = 128;
 const WHEELS: usize = 64;
 /// The ground after which the count of it starts again, in map units. Every wheel turns a whole number of times on it, so none jumps.
 const LAP: f32 = 2048.;
+/// The largest wheel for which that is within 2% of its real rate.
+const BROAD: f32 = 13.;
 
 /// The ground covered, as the shader takes it: the low byte, then the high one.
 pub fn rolled(ground: f32) -> [u8; 2] {
@@ -86,18 +88,28 @@ impl Gait {
             return Err("a foot that is off the ground too long, or never".into());
         }
         if !self.feet.is_empty() {
-            let clip = march.ok_or("feet without a march")?;
+            let clip = march
+                .filter(|c| c.round)
+                .ok_or("feet without a march that goes round")?;
+            let down = |f: &Foot, row: u16| {
+                f.lifted(f32::from(row % clip.count) / f32::from(clip.count)) == 0.
+            };
+            if !(self.feet.iter()).all(|f| (0..clip.count).any(|row| !down(f, row))) {
+                return Err("a foot that no row of the march lifts".into());
+            }
             for row in 0..clip.count {
-                let phase = f32::from(row) / f32::from(clip.count);
-                let bear = self.feet.iter().filter(|f| f.lifted(phase) == 0.).count();
+                // Between two rows a foot stands only if it does in both.
+                let bears = |f: &&Foot| down(f, row) && down(f, row + 1);
+                let bear = self.feet.iter().filter(bears).count();
                 if 2 * bear < self.feet.len() {
                     return Err(format!(
-                        "only {bear} feet bear it in row {row} of the march"
+                        "only {bear} feet bear it after row {row} of the march"
                     ));
                 }
             }
         }
-        let round = |w: &Wheel| w.radius > 0.5 && w.axle.iter().all(|v| v.is_finite());
+        let round =
+            |w: &Wheel| (0.5..=BROAD).contains(&w.radius) && w.axle.iter().all(|v| v.is_finite());
         if self.wheels.len() > WHEELS || !self.wheels.iter().all(round) {
             return Err("a wheel that cannot turn".into());
         }
@@ -217,7 +229,7 @@ mod tests {
 
     // A point on the sole, measured in the same coordinates and with the
     // same two pose rows and standing weight as the vertex shader.
-    fn hoof_travel(pack: &pack::Pack, clip: &Clip, foot: usize) -> f32 {
+    fn hoof_travel(pack: &pack::Pack, clip: &Clip, foot: usize, declared: bool) -> f32 {
         let b = pack.bend.as_ref().unwrap();
         let (hold, corner) = b
             .holds
@@ -242,7 +254,13 @@ mod tests {
         };
         (0..=60)
             .map(|tick| {
-                let (phase, rest) = step(tick as f32 / 60., 1., b.bones);
+                let share = tick as f32 / 60.;
+                // The whole round, which may take a pack that says how it walks more than one hex.
+                let (phase, rest) = if declared {
+                    (share, 0)
+                } else {
+                    step(share, 1., b.bones)
+                };
                 let ([a, z], part) = clip.at(phase);
                 let moving = at(a).lerp(at(z), f32::from(part) / 255.);
                 moving.distance(at(0)) * (1. - f32::from(rest) / 255.)
@@ -276,7 +294,10 @@ mod tests {
         }
         for foot in &gait.feet {
             let sole = foot.bones[foot.bones.len() - 1];
-            assert!(hoof_travel(pack, clip, sole) > 1., "{name}: bone {sole}");
+            assert!(
+                hoof_travel(pack, clip, sole, true) > 1.,
+                "{name}: bone {sole}"
+            );
             // The stone's top is at 2.77.
             let low = |(h, c): &(&pack::Hold, &pack::Corner)| {
                 c.position[2] < 3.6 && usize::from(h.bones[0]) == sole
@@ -293,9 +314,9 @@ mod tests {
 
     fn walker(change: impl Fn(&mut serde_json::Value)) -> Result<(Gait, Clip, pack::Pack), String> {
         let pack = pack::Pack::read(&pack::files("unit-walker")).unwrap();
-        // The four beats of a walk: left hind, left fore, right hind, right fore.
-        let foot = |last: usize, lift: f32| serde_json::json!({"bones": [last - 2, last - 1, last], "lift": lift, "swing": 0.25});
-        let mut gait = serde_json::json!({"cycles": 1, "feet": [foot(6, 0.), foot(9, 0.25), foot(12, 0.5), foot(15, 0.75)]});
+        // One foot at a time, each where the clip lifts it.
+        let foot = |last: usize, lift: f32| serde_json::json!({"bones": [last - 2, last - 1, last], "lift": lift, "swing": 0.1875});
+        let mut gait = serde_json::json!({"cycles": 1, "feet": [foot(6, 0.125), foot(9, 0.3125), foot(15, 0.625), foot(12, 0.8125)]});
         change(&mut gait);
         let gait: Gait = serde_json::from_value(gait).map_err(|e| e.to_string())?;
         let clip: Clip = serde_json::from_value(pack.manifest["clips"]["march"].clone()).unwrap();
@@ -314,17 +335,18 @@ mod tests {
             assert!(gait.feet.iter().filter(|f| up(f)).count() <= 1);
         }
         assert_ne!(old, b.poses);
+        stands_on_its_feet("unit-walker", &pack, &clip, &gait, &old);
         for foot in &gait.feet {
             assert_eq!(foot.lifted(foot.lift), 0.);
-            assert_eq!(foot.lifted(foot.lift + 0.125), 1.);
-            assert_eq!(foot.lifted(foot.lift + 0.26), 0.);
+            assert_eq!(foot.lifted(foot.lift + 0.09), 1.);
+            assert_eq!(foot.lifted(foot.lift + 0.2), 0.);
         }
     }
 
     #[test]
     fn a_gait_nothing_could_walk_with_is_refused() {
         type Harm = fn(&mut serde_json::Value);
-        let harms: [(&str, Harm); 11] = [
+        let harms: [(&str, Harm); 14] = [
             ("nothing", |g| g["feet"] = serde_json::json!([])),
             ("the stone as a leg", |g| {
                 g["feet"][0]["bones"][0] = 0.into()
@@ -347,6 +369,22 @@ mod tests {
             ("a foot that is never up", |g| {
                 g["feet"][0]["swing"] = 0.into()
             }),
+            ("two feet that lift between the same rows", |g| {
+                // Each stands where the other has just left the stone, but between those rows neither does.
+                for (k, lift) in [(0, 0.99), (1, 0.01), (2, 0.99), (3, 0.01)] {
+                    g["feet"][k]["lift"] = lift.into();
+                    g["feet"][k]["swing"] = 0.5.into();
+                }
+            }),
+            ("a foot that lifts between two rows only", |g| {
+                g["feet"][0]["swing"] = 0.01.into()
+            }),
+            (
+                "a wheel too large to keep its rate",
+                |g| {
+                    g["wheels"] = serde_json::json!([{"bone": 1, "axle": [0, 0, 24], "radius": 24}])
+                },
+            ),
             ("a misspelt word", |g| g["feets"] = 4.into()),
             (
                 "a wheel without a rim",
@@ -365,6 +403,29 @@ mod tests {
         )
         .unwrap();
         assert_eq!(wheels.check(2, None), Ok(()));
+        let (gait, clip, pack) = walker(|_| ()).unwrap();
+        let bones = pack.bend.unwrap().bones;
+        assert!(gait.check(bones, None).is_err(), "feet without a march");
+        let once = Clip {
+            round: false,
+            ..clip
+        };
+        assert!(gait.check(bones, Some(&once)).is_err(), "a march that ends");
+        // The review's case: every row has a foot down, and between the first two there is none.
+        let pair = |lift, bone: usize| Foot {
+            bones: vec![bone],
+            lift,
+            swing: 0.5,
+        };
+        let short = Clip { count: 8, ..clip };
+        for (first, stands) in [(0., true), (0.0625, false)] {
+            let gait = Gait {
+                cycles: 1.,
+                feet: vec![pair(first, 1), pair(first + 0.5, 2)],
+                wheels: vec![],
+            };
+            assert_eq!(gait.check(3, Some(&short)).is_ok(), stands, "{first}");
+        }
     }
 
     #[test]
@@ -373,7 +434,7 @@ mod tests {
         assert_eq!([0., 1024., LAP, -LAP / 4.].map(read), [0, 32768, 0, 49152]);
         assert_eq!(read(-1e-9), 0);
         // A wheel is off by less than one part in a hundred for that.
-        for radius in [2., 5., 8., 12.] {
+        for radius in (5..=130).map(|r| r as f32 / 10.) {
             let turns = LAP / (TAU * radius);
             assert!((turns.round() / turns - 1.).abs() < 0.02, "{radius}");
         }
@@ -384,16 +445,19 @@ mod tests {
         for piece in cast::PIECES {
             let name = format!("unit-{piece}");
             let mut pack = pack::Pack::read(&pack::files(&name)).unwrap();
+            let gait: Option<Gait> = (pack.manifest.get("gait")).map(|g| {
+                serde_json::from_value(g.clone()).unwrap_or_else(|e| panic!("{name}: {e}"))
+            });
             let Some(march) = pack.manifest["clips"].get("march") else {
+                let bones = pack.bend.as_ref().unwrap().bones;
+                let whole = gait.map_or(Ok(()), |g| g.check(bones, None));
+                assert_eq!(whole, Ok(()), "{name}");
                 continue;
             };
             let clip: Clip = serde_json::from_value(march.clone()).unwrap();
             let b = pack.bend.as_mut().unwrap();
             let width = b.bones as usize * 12;
             let old = b.poses.clone();
-            let gait: Option<Gait> = (pack.manifest.get("gait")).map(|g| {
-                serde_json::from_value(g.clone()).unwrap_or_else(|e| panic!("{name}: {e}"))
-            });
             match &gait {
                 Some(gait) => {
                     gait.check(b.bones, Some(&clip)).expect(&name);
@@ -450,7 +514,7 @@ mod tests {
             if b.bones == 32 {
                 let moving = feet
                     .iter()
-                    .filter(|&&k| hoof_travel(&pack, &clip, k) > 1.)
+                    .filter(|&&k| hoof_travel(&pack, &clip, k, false) > 1.)
                     .count();
                 assert!(moving >= 2, "{name} moved only {moving} hooves in one hex");
             }

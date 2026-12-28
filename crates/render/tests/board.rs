@@ -1137,6 +1137,58 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
     }
 }
 
+/// The Barbarian Spearman has no clip for standing and breathes. Once his list says how he walks, nothing may move the feet it
+/// names, whichever bones they are: he stands still, and sets off and stops from there.
+#[test]
+fn a_declared_foot_never_breathes() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let folder = app().join("../../assets/tabletop/unit-barbarian-spearman");
+    let mut files: BTreeMap<_, _> = ["manifest.json", "mesh.i", "mesh.v", "skin.v", "poses.f32"]
+        .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
+        .into();
+    let mut list: serde_json::Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+    // A clip of his own would hide what this is about.
+    list["clips"].as_object_mut().unwrap().remove("idle");
+    let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
+        "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    board.update(&gpu.device, &land.to_string()).unwrap();
+    board
+        .update_units(r#"[0,[{"id":1,"kind":"Spearman","raider":true,"color":[20,80,100,255]}]]"#)
+        .unwrap();
+    board.set_view([x, y], 2.4, 35., 0., [128., 128.]).unwrap();
+    let mut shots = |list: &serde_json::Value| {
+        files.insert("manifest.json".into(), list.to_string().into_bytes());
+        let name = "unit-barbarian-spearman";
+        board
+            .install_pack(&gpu.device, &gpu.queue, name, &files, &|_, _, to| {
+                gpu.send(to, &paint);
+                Ok(())
+            })
+            .unwrap();
+        // Standing, and as he sets off and stops, at two moments of a breath.
+        [(0., 0.), (1., 0.), (1., 1.)].map(|(clip, share)| {
+            [1., 2.4].map(|seconds| {
+                let row = [0., tile as f32, x, y, 0., 0., clip, share, 1., 0., 0., x, y];
+                assert_eq!(board.pose_units(&row), [1]);
+                gpu.picture_at(&mut board, [256, 256], seconds)
+            })
+        })
+    };
+    assert!(shots(&list).iter().all(|[a, b]| a != b), "he breathes");
+    // Bone 2 is his chest, which the breath tips.
+    list["gait"] = serde_json::json!({"cycles": 0.5, "feet": [
+        {"bones": [2, 10, 11, 12], "lift": 0, "swing": 0.5},
+        {"bones": [16, 17, 18], "lift": 0.5, "swing": 0.5}]});
+    let now = shots(&list);
+    assert!(now.iter().flatten().all(|p| *p == now[0][0]));
+}
+
 /// A gleam passes over a ruin's gold while the seat sees it. A remembered one keeps still, and so does every one while the
 /// clock stands at 0, as it does when nothing may move.
 #[test]
