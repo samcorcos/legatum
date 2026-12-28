@@ -4,12 +4,13 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCombatFx } from '../feel';
-import { hexEq, tileIndex } from '../hex';
+import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
 import type { Event, Hex } from '../types';
 import { centerOnWorld } from './camera';
+import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
 import { MapCanvas } from './MapCanvas';
 import { createMapSurface, type MapSurface } from './mapSurface';
@@ -109,6 +110,29 @@ it('opens in the normal view and clicks land on the hex they appear to land on, 
     expect(useGame.getState().selection).toEqual({ kind: 'unit', id: other.id });
   }
   expect(checked).toBeGreaterThan(200);
+});
+
+it('stays exactly where it is when a unit in clear view is selected', () => {
+  act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas), createElement(TableControls))));
+  map = document.querySelector('canvas.map-canvas')!;
+  const at = hexToPixel(own.pos, HEX_SIZE);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    for (const s of STANCES) {
+      act(() => setStance(s));
+      for (let i = 0; i < 5; i++) { act(() => vi.advanceTimersByTime(500)); now += 400; frame(); }
+      for (let i = 0; i < 6; i++) {
+        act(() => useGame.setState({ selection: null }));
+        Object.assign(hook().camera, { x: at.x + 5.3 * i, y: at.y - 3.7 * i, zoom: 0.9 });
+        frame();
+        const before = { x: hook().camera.x, y: hook().camera.y };
+        act(() => useGame.getState().select({ kind: 'unit', id: own.id }));
+        act(() => vi.advanceTimersByTime(420));
+        for (let k = 0; k < 6; k++) { now += 100; frame(); }
+        expect({ x: hook().camera.x, y: hook().camera.y }).toEqual(before);
+      }
+    }
+  } finally { vi.useRealTimers(); }
 });
 
 it('ticks visible solid movement at idle speed and stops when it leaves the camera', () => {
