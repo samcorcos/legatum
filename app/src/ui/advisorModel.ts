@@ -11,6 +11,7 @@ import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
+import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
 import { revealedByTech, withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
@@ -293,6 +294,8 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     // Moving into your own undefended city at 0 health (rules 141): every hit there now kills population.
     const fallen = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, at) && cityExposed(view, c));
     if (fallen) return `Each hit on ${fallen.name} now kills 1 population. A unit inside takes the hits first.`;
+    // In sight and empty: a camp only remembered may have its guard.
+    if (order.type !== 'RangedAttack' && unit.military && emptyCampAt(view, at)) return 'Walking in clears the barbarian camp.';
     const home = nearestCity(view, at);
     if (home && distance(home.pos, at) <= 2 && view.units.some((u) => u.military && isThreat(view, u.owner) && distance(u.pos, home.pos) <= 6)) return `Guard ${home.name}: enemy units are near.`;
     if (home) return `Move closer to ${home.name}.`;

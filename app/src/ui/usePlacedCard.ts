@@ -18,8 +18,9 @@ export interface CardAnchor {
 }
 
 /** Measure the card, then place it beside its hex inside the map (see map/placeCard.ts). When it would cover the selected unit's
- * card (or an online game's connection banner) at its own width, it takes `narrow` px instead if nothing is cut off and that covers less of it (#2539). */
-export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefined, narrow?: number) {
+ * card (or an online game's connection banner) at its own width, it takes the first of the `narrow` widths (px) at which
+ * nothing is cut off and less of it is covered (#2539). */
+export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefined, narrow: readonly number[] = []) {
   const ref = useRef<T>(null);
   const [pos, setPos] = useState<{ left: number; top: number; width?: number } | null>(null);
   useLayoutEffect(() => {
@@ -63,10 +64,14 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
       return { at: { ...at, width }, over, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1 };
     };
     let next = place();
-    if (narrow && next.over > 0) {
-      const slim = place(narrow);
-      if (!slim.cut && slim.over < next.over) next = slim;
-      else { el.style.width = ''; el.removeAttribute('data-narrow'); }
+    if (next.over > 0) {
+      for (const width of narrow) {
+        const slim = place(width);
+        if (!slim.cut && slim.over < next.over) { next = slim; break; }
+      }
+      // Measuring leaves the card at the last width tried: put back the one chosen.
+      el.style.width = next.at.width ? `${next.at.width}px` : '';
+      el.toggleAttribute('data-narrow', !!next.at.width);
     }
     setPos((p) => (p && p.left === next.at.left && p.top === next.at.top && p.width === next.at.width ? p : next.at));
   });

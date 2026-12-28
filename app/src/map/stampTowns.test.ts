@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { CITY_GROUND, cityDrawDrop, cityDrawScale, cityPlacement } from './cityArt';
 import { worldOf } from './momentFx';
 import { wallGlintBox } from './momentFxDraw';
-import { CITY_WORLD, TerrainCache } from './terrain';
+import { CITY_WORLD, LEVELS, TerrainCache } from './terrain';
 
 describe('TerrainCache.stampTowns HiDPI transform', () => {
   it('applies CSS-pixel dpr scaling before translating and scaling towns (regression #484)', () => {
@@ -22,6 +22,8 @@ describe('TerrainCache.stampTowns HiDPI transform', () => {
       tiles: [{ explored: true, visible: true }],
       cityAt: new Map([[0, { id: 1, owner: 0, population: 3 }]]),
       hold: { towns: new Set<number>() },
+      chunks: new Map(), under: [],
+      townIsMark: (TerrainCache.prototype as unknown as { townIsMark: unknown }).townIsMark,
       drawTown: vi.fn(() => ops.push('drawTown')),
     };
 
@@ -40,6 +42,32 @@ describe('TerrainCache.stampTowns HiDPI transform', () => {
     expect(ops).toContain('drawTown');
     expect(ops[ops.length - 1]).toBe('restore');
     expect(ops.filter((o) => o === 'save').length).toBe(ops.filter((o) => o === 'restore').length);
+  });
+});
+
+describe('the cut-out of a town follows the land under it (#2322)', () => {
+  const STANDIN = LEVELS.length, near = 3, far = 2;
+  /** The town at 0,0 stamped at 0.85x (its painting), over the chunks given. */
+  const asMark = (levels: { level: number; stale?: boolean }[], under: number[]) => {
+    const paint = vi.fn();
+    const cache = Object.assign(Object.create(TerrainCache.prototype), {
+      w: 1, h: 1, dpr: 1, curLevel: near, under, hold: { towns: new Set() }, cityAt: new Map([[0, { id: 1 }]]), tiles: [{ explored: true, visible: true }], drawTown: paint,
+      chunks: new Map(levels.map(({ level, stale = false }) => [`${level}:0:0`, { level, stale }])),
+    }) as TerrainCache;
+    const g = { save() {}, restore() {}, translate() {}, scale() {}, setTransform() {} } as unknown as CanvasRenderingContext2D;
+    cache.stampTowns(g, { x: 0, y: 0, zoom: LEVELS[near] }, 1000, 600, 1, () => true);
+    return paint.mock.calls[0]![4];
+  };
+
+  it('is the far mark while a zoomed-out level stands in, and the painted town once the land is sharp', () => {
+    expect(asMark([{ level: STANDIN }, { level: far }], [STANDIN, far])).toBe(true);
+    expect(asMark([{ level: STANDIN }, { level: far }, { level: near }], [])).toBe(false);
+  });
+
+  it('is the painted town over the whole-map stand-in, and past a level left from an earlier turn', () => {
+    expect(asMark([{ level: STANDIN }], [STANDIN])).toBe(false);
+    expect(asMark([{ level: STANDIN, stale: true }, { level: far, stale: true }], [STANDIN, far])).toBe(false);
+    expect(asMark([], [])).toBe(false);
   });
 });
 

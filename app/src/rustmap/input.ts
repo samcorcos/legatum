@@ -68,7 +68,7 @@ function tagsOf(s: State, orders: Order[]): Turn['tags'] {
   if (!view || !unit || !s.client || s.pingMode || view.finished || s.mode === 'move') return [];
   try {
     const w = warForecast(s.client, view, orders, s.errors[s.seat] ?? []);
-    return unitTags(w.view, unit, orders, w.forecast, w.assault).map((t) => ({ hex: t.hex, text: t.text, tone: t.tone }));
+    return unitTags(w.view, unit, orders, w.forecast, w.assault, s.mode === 'ranged').map((t) => ({ hex: t.hex, text: t.text, tone: t.tone }));
   } catch {
     return [];
   }

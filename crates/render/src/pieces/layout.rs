@@ -724,8 +724,8 @@ impl Spots {
 
     /// Place `cues` (`cueSpot`, then `spreadCues`): figures `size` px tall that would cover one another step apart, a
     /// line at a time, away from what they are about. A city's own keeps its place. One that would step up into a
-    /// banner goes below instead. Pass every cue of the turn, shown or not: then none jumps when its neighbour appears
-    /// or fades.
+    /// banner goes below instead, and one below steps past a banner there. Pass every cue of the turn, shown or not:
+    /// then none jumps when its neighbour appears or fades.
     pub fn place(&self, cues: &mut [Cue], size: f64, cam: &CssCamera) {
         let city = |c: &Cue| c.unit.is_none() && self.covers.iter().any(|(hex, _)| *hex == c.hex);
         let (first, rest): (Vec<_>, Vec<_>) = cues.iter_mut().partition(|c| city(c));
@@ -739,10 +739,14 @@ impl Spots {
                 };
                 if let Some(hit) = placed.iter().find(meets) {
                     at.y = hit.1.y + if down { size } else { -size };
-                } else if let (false, Some(y)) = (down, under)
+                } else if let Some(y) = under
                     && self.meets_banner(at, half, size)
                 {
-                    (at.y, down) = (y, true);
+                    if down {
+                        at = self.past_banner(at, half, size);
+                    } else {
+                        (at.y, down) = (y, true);
+                    }
                 } else {
                     break;
                 }
@@ -754,12 +758,27 @@ impl Spots {
 
     /// `meetsBanner`: whether a figure `half` as wide as its words, its middle at `p`, would meet a banner, drift and all.
     fn meets_banner(&self, p: Pt, half: f64, size: f64) -> bool {
-        self.covers.iter().any(|&(_, (bx, by, bw, bh))| {
-            p.x + half > bx
-                && p.x - half < bx + bw
-                && p.y + size / 2.0 > by
-                && p.y - size / 2.0 - CUE_DRIFT < by + bh
-        })
+        self.covers.iter().any(|&(_, b)| meets(b, p, half, size))
+    }
+
+    /// `pastBanner`: the nearest place clear of the banners for a figure that hangs below what it is about: under the
+    /// one it meets or past its side, whichever is nearer.
+    fn past_banner(&self, p: Pt, half: f64, size: f64) -> Pt {
+        let far = |q: &Pt| (q.x - p.x).abs() + (q.y - p.y).abs();
+        self.covers
+            .iter()
+            .map(|c| c.1)
+            .filter(|&b| meets(b, p, half, size))
+            .flat_map(|(bx, by, bw, bh)| {
+                [
+                    Pt::new(p.x, by + bh + size / 2.0 + CUE_DRIFT + CLEAR),
+                    Pt::new(bx - half - CLEAR, p.y),
+                    Pt::new(bx + bw + half + CLEAR, p.y),
+                ]
+            })
+            .filter(|&q| !self.meets_banner(q, half, size))
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+            .unwrap_or(p)
     }
 
     /// `cueSpot`: the middle of a damage figure `size` px tall, before its drift, whether it hangs below what it is
@@ -804,6 +823,17 @@ impl Spots {
     }
 }
 
+/// Whether a figure `half` as wide as its words, its middle at `p`, would meet banner `b`, drift and all.
+fn meets((bx, by, bw, bh): Rect, p: Pt, half: f64, size: f64) -> bool {
+    p.x + half > bx
+        && p.x - half < bx + bw
+        && p.y + size / 2.0 > by
+        && p.y - size / 2.0 - CUE_DRIFT < by + bh
+}
+
+/// The gap left beside a banner (px): exactly on its edge, rounding would sometimes count as touching, and the figure
+/// would jump as the view pans.
+const CLEAR: f64 = 0.5;
 /// How far over a tile's or a unit's centre its damage figure is (hexes).
 pub(crate) const CUE_LIFT: f64 = 0.95;
 
@@ -1616,6 +1646,30 @@ mod tests {
         let [kept, moved] = place(vec![banner], 1.0);
         assert_eq!(kept, first);
         assert!(moved > 300.0 + token_half(HEX_SIZE * 1.2), "{moved}");
+    }
+
+    /// `cues.test.ts`: whatever fractions of a pixel a banner lies at, a figure below its unit goes the same way,
+    /// under it or past the side it is nearer: it never jumps as the view pans.
+    #[test]
+    fn a_figure_past_a_banner_does_not_jump_as_the_view_pans() {
+        let (size, half) = (13.0, 9.0 * 13.0 * 0.3);
+        for i in 0..4000 {
+            let (x, y) = (385.3 + i as f64 * 0.0371, 380.7 + i as f64 * 0.0259);
+            let spots = Spots {
+                covers: vec![(Hex::new(9, 9), (x, y, 151.4, 40.3))],
+                ..Spots::default()
+            };
+            for (way, dx, dy) in [(0.0, 60.0, 45.0), (-1.0, -25.0, 20.0), (1.0, 176.0, 20.0)] {
+                let from = Pt::new(x + dx, y + dy);
+                let at = spots.past_banner(from, half, size);
+                let went = if (at.x - from.x).abs() < 1.0 {
+                    0.0
+                } else {
+                    (at.x - from.x).signum()
+                };
+                assert_eq!(went, way, "{i}: {dx}, {dy}");
+            }
+        }
     }
 
     /// Zoomed right in, a big town's banner stands so high that it is on screen while its city is far below.

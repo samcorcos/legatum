@@ -35,36 +35,37 @@ function canShoot(view: PlayerView, unit: UnitView): boolean {
  * is free to shoot (not holding a city down, not embarked, not in closed foreign territory), and a target
  * at War is within range with a clear line. Ranged attacks land together with walled-city fire (core
  * `battle::resolve_ranged`), so a unit that city fire destroys this turn still gets this shot off.
+ * `camps` false leaves out empty barbarian camps, which are better walked into.
  */
-export function hasRangedShot(view: PlayerView, unit: UnitView): boolean {
+export function hasRangedShot(view: PlayerView, unit: UnitView, camps = true): boolean {
   if (!canShoot(view, unit)) return false;
-  const inSight = (h: Hex) => {
-    const d = distance(unit.pos, h);
-    return d >= 1 && d <= unit.range && !!view.tiles[tileIndex(h, view.width, view.height)]?.visible;
-  };
   const targets = [
     ...view.units.filter((u) => u.military && atWar(view, u.owner)).map((u) => u.pos),
     ...view.cities.filter((c) => atWar(view, c.owner)).map((c) => c.pos),
-    ...(view.barbarian_camps ?? []).filter((c) => emptyCampAt(view, c.pos)).map((c) => c.pos),
+    ...(camps ? view.barbarian_camps ?? [] : []).filter((c) => emptyCampAt(view, c.pos)).map((c) => c.pos),
   ];
-  return targets.some((h) => inSight(h) && !shotBlockReason(view, unit.pos, h, unit.kind));
+  return targets.some((h) => clearShot(view, unit, h));
+}
+
+/** The tile is in range, in sight (core `battle::check_visible`) and has a clear line, whatever stands on it. */
+export function clearShot(view: PlayerView, unit: UnitView, h: Hex): boolean {
+  const d = distance(unit.pos, h);
+  return d >= 1 && d <= unit.range && !!view.tiles[tileIndex(h, view.width, view.height)]?.visible
+    && !shotBlockReason(view, unit.pos, h, unit.kind);
 }
 
 /**
  * A tap or right-click on this tile shoots instead of charging (Civ 6): the unit is one of yours that fights only at range
  * (an Archer, not a Keshig, which can do both), and a target at War there is in range with a clear line. Out of range, or
- * with nothing to shoot, the order stays a move.
+ * with nothing to shoot, the order stays a move. So does an empty barbarian camp: walking in earns its Gold and a shot
+ * earns nothing, so only the Ranged Attack order shoots it (maintainer, 2026-12-27).
  */
 export function shootsOnTap(view: PlayerView, unit: UnitView, h: Hex, mode: 'normal' | 'move' | 'ranged' = 'normal'): boolean {
   if (mode === 'ranged') return true; // Explicit targeting reports invalid shots instead of moving.
   if (unit.owner !== view.me || unit.ranged <= 0 || attacksInMelee(unit.kind)) return false;
-  const d = distance(unit.pos, h);
-  // Core shoots only at a target in sight (`battle::check_visible`); a remembered city out of sight stays a move.
-  if (d < 1 || d > unit.range || !view.tiles[tileIndex(h, view.width, view.height)]?.visible) return false;
-  // Move protects against accidental charges in the field. Entering an empty camp pays a reward,
-  // and shooting a zero-health city can raze it, so keep both deliberate choices available.
+  // Move protects against accidental charges in the field. Shooting a zero-health city can raze it, so Move still enters one.
   const target = mode === 'move'
     ? canShoot(view, unit) && enemyMilitaryAt(view, h) && !view.cities.some((c) => hexEq(c.pos, h))
-    : rangedEnemyAt(view, h);
-  return target && !shotBlockReason(view, unit.pos, h, unit.kind);
+    : rangedEnemyAt(view, h) && !emptyCampAt(view, h);
+  return target && clearShot(view, unit, h);
 }
