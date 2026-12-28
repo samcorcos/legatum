@@ -214,7 +214,7 @@ function stacks(input: RenderInput): Map<string, UnitView[]> {
     if (steps?.some(s => fx!.t >= s.t0 && fx!.t <= s.t1)) passing.push([k, u]);
     else add(k, u);
   }
-  // One on his way in or out has his place kept by his partner there. An enemy stays where he is.
+  // One on the way in or out keeps a place beside its own side's unit there. An enemy on the hex doesn't move over.
   for (const [k, u] of passing) if (byTile.get(k)?.some(o => o.owner === u.owner)) add(k, u);
   const plane = shownPlane(input);
   if (plane) add(`${plane.pos.q},${plane.pos.r}`, plane);

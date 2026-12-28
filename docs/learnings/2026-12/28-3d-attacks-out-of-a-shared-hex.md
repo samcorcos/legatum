@@ -1,11 +1,11 @@
 ## 2026-12-28: attacks out of a shared hex, and where a shot leaves its weapon (3D map, #3484)
 
-- **Two faults looked like one.** An attacker that only lunges stands beside its partner, and its lunge runs through him. An attacker that
+- **Two faults looked like one.** An attacker that only lunges stands beside its partner, and its lunge runs through it. An attacker that
   takes the hex stood inside its partner from the first frame: `fxUnits` gives every unit that moves this turn a place in the middle of its
-  hex for the whole playback, and the partner, counted by the hex each unit *ends* in, had the hex to himself and stood in the middle too.
+  hex for the whole playback, and the partner, counted by the hex each unit *ends* in, had the hex to itself and stood in the middle too.
 - **A stack is counted at the moment, not at the end of the turn** (`stacks` in `app/src/map/unitPoses.ts`). A unit that waits for its step
   keeps its place beside its partner, and the partner moves to the middle only when the other is half-way out.
-- **The partner makes way, not the attacker** (`madeWay`). A lunge ends about where the partner stands, so an attacker that steps round him
+- **The partner makes way, not the attacker** (`madeWay`). A lunge ends about where the partner stands, so an attacker that steps round it
   would strike from the side, in a tenth of a second. The partner has time before the blow, needs at most 14 units, and stays in the hex.
 - **One distance for every weapon was wrong by up to 18 units.** `shotStart` in `app/src/map/tableMarks.ts` has the places, measured in the
   packs 0.35 of the way through each strike. That is when the page sends the shot off (`CONTACT`), and not the manifest's `hit`: at the
