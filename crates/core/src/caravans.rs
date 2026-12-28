@@ -127,10 +127,8 @@ pub(crate) fn caravans(
             continue;
         };
         let load = trade.food + trade.resources * RESOURCE_LOAD;
-        // What the nearest city hands on, or has to gather first.
-        if let Some(gain) = gains.get_mut(&own) {
-            *gain -= trade.food;
-        }
+        // What the nearest city hands on, or has to gather first. One that breaks even has no flow of its own.
+        *gains.entry(own).or_default() -= trade.food;
         if load > 0 {
             road.reverse();
         }
@@ -224,7 +222,13 @@ mod tests {
             sent: 50,
             received: 50 + n,
         };
-        (1..).map(CityId).zip(net.map(flow)).collect()
+        // As in the forecast, a city that breaks even has none.
+        (1..)
+            .map(CityId)
+            .zip(net)
+            .filter(|c| c.1 != 0)
+            .map(|(id, n)| (id, flow(n)))
+            .collect()
     }
 
     fn see(
@@ -341,6 +345,32 @@ mod tests {
         }
         want.sort_unstable();
         assert_eq!(rows, want);
+    }
+
+    /// The city by the border breaks even: what is bought goes through it to the one inland, and what is sold comes from there.
+    #[test]
+    fn goods_go_through_a_city_that_breaks_even() {
+        let (s, sight) = fork([A, B, A, A]);
+        let trade = |food| Trade {
+            with: B,
+            food,
+            resources: 0,
+        };
+        let gate = see(&s, &sight, [0; 4], &[trade(1)])[0].1;
+        let inland = if gate == 3 { 4 } else { 3 };
+        for food in [10, -10] {
+            let mut net = [0; 4];
+            net[inland - 1] = food;
+            let mut rows = see(&s, &sight, net, &[trade(food)]);
+            rows.sort_unstable();
+            let mut want = if food > 0 {
+                [(2, gate, 10), (gate, inland, 10)]
+            } else {
+                [(gate, 2, 10), (inland, gate, 10)]
+            };
+            want.sort_unstable();
+            assert_eq!(rows, want);
+        }
     }
 
     #[test]

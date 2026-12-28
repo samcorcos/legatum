@@ -43,7 +43,7 @@ const STEP: f32 = 5.;
 pub struct Route {
     /// The tiles of its road, from the sender's town to the receiver's.
     pub path: Vec<u32>,
-    /// Food a turn, or as much as leased resources count for.
+    /// Food a turn, or as much as leased resources count for. 0 for the last of an earlier era still on their way.
     pub load: i32,
     /// The sender's, 0 Ancient.
     pub era: u8,
@@ -175,26 +175,40 @@ impl Caravans {
     }
 
     pub fn set(&mut self, routes: Vec<Route>) {
-        if routes == self.routes {
+        if self.routes.iter().filter(|r| r.load > 0).eq(&routes) {
             return;
         }
-        // Whoever is on a road that goods still take goes on as before.
         let old = std::mem::replace(&mut self.routes, routes);
-        let same = |r: &Route| self.routes.iter().position(|n| n.path == r.path);
-        self.out.retain_mut(|w| match same(&old[w.route]) {
-            Some(k) => {
-                w.route = k;
-                w.gone >= 0.
-            }
-            None => false,
-        });
         let next = std::mem::take(&mut self.next);
-        self.next = (self.routes.iter())
-            .map(|r| match old.iter().position(|o| o.path == r.path) {
-                Some(k) => next.get(k).copied().unwrap_or(-1.),
-                None => -1.,
+        // Whoever is on a road that goods still take goes on as before. In a new era the old kind leaves no more, and
+        // those on their way end their trip as they are.
+        let place: Vec<Option<usize>> = (old.iter().enumerate())
+            .map(|(k, o)| {
+                let same = |r: &Route| r.path == o.path && r.kind() == o.kind();
+                if let Some(n) = self.routes.iter().position(same) {
+                    return Some(n);
+                }
+                let out = self.out.iter().any(|w| w.route == k && w.gone >= 0.);
+                (out && self.routes.iter().any(|r| r.path == o.path)).then(|| {
+                    self.routes.push(Route {
+                        load: 0,
+                        ..o.clone()
+                    });
+                    self.routes.len() - 1
+                })
             })
             .collect();
+        self.out.retain_mut(|w| {
+            let goes_on = place[w.route].filter(|_| w.gone >= 0.);
+            w.route = goes_on.unwrap_or(0);
+            goes_on.is_some()
+        });
+        self.next = vec![-1.; self.routes.len()];
+        for (k, n) in place.into_iter().enumerate() {
+            if let Some(n) = n.filter(|_| old[k].load > 0) {
+                self.next[n] = next[k];
+            }
+        }
         self.stale = true;
     }
 
@@ -218,7 +232,10 @@ impl Caravans {
         };
         self.ways = self.routes.iter().map(way).collect();
         self.every = (self.routes.iter())
-            .map(|r| (OFTEN / r.load as f32).min(SELDOM))
+            .map(|r| match r.load {
+                0 => f32::INFINITY,
+                load => (OFTEN / load as f32).min(SELDOM),
+            })
             .collect();
         self.compare();
         let on_road = |((r, w), t): ((&Route, &Way), &f32)| w.long / r.kind().1 / t;
@@ -230,6 +247,9 @@ impl Caravans {
         self.every.iter_mut().for_each(|t| *t *= fewer);
         let mut past = vec![];
         for k in 0..self.routes.len() {
+            if self.routes[k].load == 0 {
+                self.next[k] = f32::INFINITY;
+            }
             if self.next[k] >= 0. {
                 continue;
             }
@@ -803,6 +823,40 @@ mod tests {
         c.set(vec![]);
         c.lay(course);
         assert!(c.out.is_empty());
+    }
+
+    /// Longer wagons take the place of packhorses, or faster lorries that of wagons, only as they set off.
+    #[test]
+    fn a_new_era_leaves_no_convoy_in_a_heap() {
+        for (before, after) in [(2, 3), (4, 5), (6, 7)] {
+            let mut c = Caravans::default();
+            c.set(vec![route(0, 9, 40, before)]);
+            c.lay(course);
+            let old = route(0, 9, 40, before).kind().0;
+            let count = |c: &Caravans, model| c.shown(&[]).filter(|s| s.model == model).count();
+            let out = count(&c, old);
+            assert!(out > 5);
+            for load in [40, 30] {
+                c.set(vec![route(0, 9, load, after)]);
+                c.lay(course);
+            }
+            assert_eq!(count(&c, old), out, "nobody changes or goes on the way");
+            for k in 1..(200 * 12) {
+                c.go(k as f32 / 12.);
+                let left = |w: &Walker| w.gone.min(c.ways[w.route].long - w.gone);
+                let seen: Vec<_> = c.out.iter().filter(|w| left(w) > SHUT + STEP).collect();
+                for (i, a) in seen.iter().enumerate() {
+                    for b in &seen[i + 1..] {
+                        let long = c.routes[a.route].kind().2 + c.routes[b.route].kind().2;
+                        assert!(apart(a.at, b.at) > long, "{before}: {a:?} {b:?}");
+                    }
+                }
+            }
+            assert_eq!(count(&c, old), 0);
+            assert!(count(&c, route(0, 9, 1, after).kind().0) > 3);
+            c.set(vec![route(0, 9, 40, after)]);
+            assert_eq!(c.routes.len(), 1);
+        }
     }
 
     #[test]
