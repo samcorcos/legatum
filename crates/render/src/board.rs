@@ -11,6 +11,7 @@ pub mod cast;
 mod deposits;
 mod finish;
 mod fish;
+mod flight;
 mod gpu;
 mod ground;
 mod growth;
@@ -97,6 +98,8 @@ pub struct Board {
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
     falls: Vec<spray::Falls>,
+    /// The turning propellers in view.
+    discs: flight::Discs,
     campfires: campfire::Campfires,
     /// The fires of the Barbarian Camps in view and in sight.
     fires: Vec<campfire::Fire>,
@@ -313,6 +316,7 @@ impl Board {
             ground,
             finish: finish::Finish::new(d, &lit, format),
             spray: spray::Spray::new(d, &lit),
+            discs: flight::Discs::new(d, &lit),
             falls: vec![],
             campfires: campfire::Campfires::new(d, &lit),
             fires: vec![],
@@ -1601,6 +1605,7 @@ impl Board {
             self.ambient = self.ambient.max(8);
         }
         self.spray.rise(d, q, &self.falls, seconds);
+        self.discs.send(d, q);
         self.campfires.light(d, q, &self.fires);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = self.view_uniform(&view, &sun, density, seconds);
@@ -1657,6 +1662,7 @@ impl Board {
                 .draw(&mut pass, &self.shown[usize::from(sun)], sun);
             if !sun {
                 self.fish.draw(&mut pass, groups);
+                self.discs.draw(&mut pass);
                 self.spray.draw(&mut pass);
                 self.campfires.draw(&mut pass);
             }
@@ -1777,6 +1783,7 @@ impl Board {
         self.ambient = 0;
         self.rising = false;
         self.falls.clear();
+        self.discs.list.clear();
         self.fires.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
         let pieces: Vec<_> = (self.poses.iter())
@@ -1843,7 +1850,7 @@ impl Board {
             let at = [x, y, land.under(x, y, base).max(over) + on];
             let march = loaded.clips.get("march");
             // pose_units already rejects tiles that are only remembered.
-            // The War Elephant has no march, so it stands as it glides along.
+            // The War Elephant, aircraft and drones have no march, so they stand as they glide along.
             let clip = p.clip.filter(|&c| c != "march" || march.is_some());
             let idle = loaded.idle.filter(|_| self.drawn > 0. && clip.is_none());
             let mut blend = [0; 4];
@@ -1893,10 +1900,16 @@ impl Board {
                 if idle.is_some() {
                     let middle = [x, y, at[2] + model.high / 2.];
                     if sees(middle, model.radius.hypot(model.high / 2.)) {
-                        self.ambient = self.ambient.max(4);
+                        let flies = loaded.flight.is_some();
+                        let rate = if flies { flight::rate(near(middle)) } else { 4 };
+                        self.ambient = self.ambient.max(rate);
                     }
                 }
-                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
+                let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
+                if let Some(flight) = loaded.flight.as_ref().filter(|_| visible) {
+                    let discs = flight.discs(unit.id, &body, self.drawn);
+                    self.discs.list.extend(discs);
+                }
             }
             // A boat carries it out of sight.
             let gear = unit.gear.filter(|_| piece != "ship" && p.fade < 1.);
@@ -2567,7 +2580,7 @@ mod tests {
         }
         .make(d)
         .create_view(&Default::default());
-        for name in ["unit-foot", "unit-gun"] {
+        for name in ["unit-foot", "unit-gun", "unit-drones"] {
             board
                 .install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))
                 .unwrap();
@@ -2597,6 +2610,15 @@ mod tests {
         assert_eq!(draw("Spearman", true, [x, y], 0.), (0, true, true));
         assert_eq!(draw("FieldCannon", true, [x, y], 3.), (0, true, true));
         assert_eq!(draw("Spearman", false, [x, y], 4.), (0, false, false));
+        // A drone leans, and stands still on a stopped clock, in the shadow pass alone and out of sight.
+        assert_eq!(draw("CombatDrone", true, [x, y], 5.), (4, true, true));
+        assert_eq!(draw("CombatDrone", true, [x, y], 0.), (0, true, true));
+        assert_eq!(draw("CombatDrone", false, [x, y], 6.), (0, false, false));
+        assert_eq!(
+            draw("CombatDrone", true, [x + 122., y - 45.], 7.),
+            (0, false, true)
+        );
+        assert!(board.discs.list.is_empty());
     }
 
     #[test]

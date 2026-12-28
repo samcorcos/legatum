@@ -80,6 +80,13 @@ The page combines those requests with water on its existing slow idle tick.
 A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
 pose when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid chariot stay still.
 
+Aircraft and drones lean a little on their rods, each in its own time (`flight.rs`). Their packs hold only a base and a body, so
+the renderer finds the blades by their place when a pack arrives, gives each propeller and each drone of the swarm a bone, and
+adds a standing clip after the pack's own poses. Turning blades would jump about on the slow clock. So while they turn they are
+drawn into the hub, and a soft disc (`flight.wgsl`) shows instead, just as much of it as is missing of the blades. The blades
+come back as the aircraft falls, and on a stopped clock. A pack rebuilt with its blades elsewhere needs its hubs moved in
+`flight::FLEET`, and the tests there say so. Zoomed out below 0.6 device pixels to a map unit an aircraft asks for no frames.
+
 Nearly every person has a standing clip of their own (#3404), which replaces the breath and never adds to it. The Barbarian
 Spearman still breathes. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
 rebuilding one. The War Elephant and the horses with their riders have clips from the same script, with formulas of our own for the
