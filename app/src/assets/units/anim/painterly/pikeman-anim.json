@@ -9,7 +9,7 @@
     64,
     114
   ],
-  "figureHeightFrac": 0.3988,
+  "figureHeightFrac": 0.4022,
   "facings": [
     "se",
     "sw"
@@ -38,12 +38,12 @@
         "sw": 8.0
       },
       "loop": false,
-      "contactFrame": 3,
+      "contactFrame": 4,
       "sheet": "pikeman-attack-sheet.webp",
       "attackKind": "melee"
     }
   },
-  "figureWidthFrac": 0.5782,
+  "figureWidthFrac": 0.7657,
   "bodyHeightFrac": 0.3906,
-  "bodyWidthFrac": 0.3907
+  "bodyWidthFrac": 0.2032
 }

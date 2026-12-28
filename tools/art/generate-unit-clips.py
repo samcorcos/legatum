@@ -226,8 +226,8 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
         "attack": (
             "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the pikeman stays the exact same size in the frame throughout "
             "and both feet stay planted on the exact same spot. "
-            "He draws the long pike back a little, thrusts it sharply forward to the right with both arms in one crisp push, always the same full "
-            "length, then smoothly withdraws it to the exact starting ready pose."
+            "He draws the long pike well back past his ear, then jabs it forward in one crisp short push that ends only a hand's breadth beyond "
+            "where the point started, both elbows still bent, always the same full length, then smoothly returns it to the exact starting ready pose."
         ),
     },
     "crossbowman": {
