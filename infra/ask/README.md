@@ -11,8 +11,8 @@ Privacy section is the promise to players.
   the bar gives its written answer. A rules change deploys the Worker again.
 - The model gets the in-game Guide (`app/public/guide/phone.json`, without the credits), then the facts, then the
   question. The Guide and instructions are the same for everyone, so they are read from the prompt cache.
-- `check` in `src/model.ts` refuses a reply that names an unknown source or place, holds a number its sources do not,
-  or is not plain text. It matches figures, not meaning, so a true figure can still be used
+- `check` in `src/model.ts` refuses a reply that names an unknown source or place, holds a number that neither the
+  game's facts nor the Guide sections it cites hold, or is not plain text. It matches figures, not meaning, so a true figure can still be used
   wrongly. For any error the page shows its written answer.
 - Limits per UTC day: 40 questions for a client address, 200 for a network and `MAX_QUESTIONS_PER_DAY`
   (`wrangler.jsonc`) for everyone together, counted by the `Quota` object from `infra/games/src/quota.ts`. The last one
@@ -44,8 +44,9 @@ kept for a saved game (`v/<id>/`, 30 days) still has the address, and the Worker
 
 ```sh
 npm ci && npm test && npm run typecheck
-ANTHROPIC_API_KEY=... npm run questions   # 30 questions to the real model; spends API credit
+ANTHROPIC_API_KEY=... npm run questions   # 32 questions to the real model; spends API credit
 ```
 
-The question set (`test/questions.ts`) passes when every reply survives `check`, no reply mentions something the facts
-say is hidden, every question the game cannot answer gets "I don't know", and at least 27 of the 30 are right.
+The question set (`test/questionSet.ts`) passes when every reply survives `check`, each of the seven questions the game
+cannot answer gets "I don't know", and at least 29 of the 32 match their pattern. A pattern looks for words: it can't
+tell every wrong answer from a right one, or see a hidden thing given away. Read the answers too.
