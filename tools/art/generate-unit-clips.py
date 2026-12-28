@@ -51,18 +51,22 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     "spearman": {
         "idle": (
             "Animate this miniature standing idle in place in a subtle calm breathing loop: "
-            "chest rises and falls slightly, round wooden shield and upright spear shift a fraction, tunic hem and belt ends settle gently. "
+            "chest rises and falls slightly, round wooden shield and upright spear shift a fraction. No wind: the tunic hem and belt ends hang straight down and still. "
             "Both feet stay firmly planted on the exact same spot."
         ),
         "move": (
             "Game sprite animation on a treadmill: the bareheaded levy spearman in a plain linen tunic immediately "
             "marches in place and keeps marching steadily for the entire clip without slowing down or stopping. "
-            "Rhythmic heel-to-toe stride in place, round plank shield held steady on his left arm, upright wooden spear "
-            "bobbing slightly with each step, tunic hem swaying naturally. No cloak, no helmet, no armour."
+            "Rhythmic heel-to-toe stride in place, round plank shield held steady on his left arm, wooden spear carried "
+            "vertical in his right fist, never tilting, always the same full length from butt to point, bobbing slightly with "
+            "each step, tunic hem swaying naturally. No cloak, no helmet, no armour."
         ),
         "attack": (
-            "Perform one crisp forward spear thrust diagonally toward the bottom-right, bracing behind the round wooden "
-            "shield, then smoothly withdraw back to the exact starting ready pose. "
+            "Perform one crisp underarm spear thrust diagonally toward the bottom-right: his right hand swings the iron "
+            "spearhead forward and down until the spear is level at his hip, drives it straight out past the shield, then "
+            "raises the spearhead back up to the exact starting ready pose. The spear is one rigid straight pole of constant "
+            "length with its iron point always at the front end, held only in his right hand. The round wooden shield stays on "
+            "his left arm with its planked front and metal boss facing the viewer the whole time. "
             "Snappy anticipation, fast thrust, short controlled recovery. No cloak, no helmet, no armour."
         ),
     },
