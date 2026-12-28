@@ -186,14 +186,15 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
     setOpenDialog('none');
     show();
   };
+  const toggleFeedback = () => setLiveFeedbackEnabled(!liveFeedbackEnabled);
   const actions: MenuAction[] = [];
   if (kind !== 'remote') actions.push(
     { id: 'save', label: 'Save to file…', aliases: 'save game download export', run: saveGameToFile },
     { id: 'load', label: 'Load from file…', aliases: 'load game open import', run: loadFile.pick });
   else if (hostHere) actions.push({ id: 'save', label: 'Save to file…', aliases: 'save game download export', run: saveHostedGameToFile });
-  if (pausable) actions.push({ id: 'pause', label: paused ? 'Resume the game' : 'Pause the game', aliases: 'pause resume unpause stop break timer', run: () => setPaused(!paused) });
+  if (pausable) actions.push({ id: 'pause', label: paused ? 'Resume the game' : 'Pause the game', aliases: paused ? 'unpause continue timer' : 'stop break timer', run: () => setPaused(!paused) });
   if (!readOnly && !inOnlineGame && speechRecognitionSupported()) actions.push({ id: 'feedback', label: `Live game feedback · ${liveFeedbackEnabled ? 'On' : 'Off'}`,
-    aliases: 'voice microphone speak', run: () => setLiveFeedbackEnabled(!liveFeedbackEnabled) });
+    aliases: 'voice microphone speak', run: toggleFeedback });
   const leaving = 'exit quit leave main menu title new game restart surrender resign concede';
   actions.push(kind !== 'remote' ? { id: 'exit', label: 'Exit to title', aliases: leaving, run: () => goto('title') }
     : hostHere ? { id: 'exit', label: 'End the game for everyone', aliases: leaving, run: () => {
@@ -266,7 +267,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
               role="menuitemcheckbox"
               aria-checked={liveFeedbackEnabled}
               data-testid="menu-live-feedback"
-              onClick={() => { setLiveFeedbackEnabled(!liveFeedbackEnabled); setOpenDialog('none'); }}
+              onClick={() => { toggleFeedback(); setOpenDialog('none'); }}
             >
               Live game feedback · {liveFeedbackEnabled ? 'On' : 'Off'}
             </button>

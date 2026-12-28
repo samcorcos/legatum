@@ -19,8 +19,10 @@ export type MenuPage = 'menu' | 'settings' | 'account' | 'earlier';
  * ranks: the row must keep its place under the highlight.
  */
 export interface Destination { label: string; detail: string; aliases: string; name?: string; stays?: boolean; go(): void;
-  /** It does something at once, so Enter on words that only resemble it must not choose it: `mustPick`. */
+  /** It does something at once: see `mustPick`. */
   order?: boolean;
+  /** Too much to lose for typing alone: it always waits for the player to pick it. */
+  pick?: boolean;
   /** Something to look up, listed once the player types. */
   topic?: boolean;
   /** What it is, shown while it is highlighted. */
@@ -45,10 +47,18 @@ const hasWords = (text: string, words: string[]) => {
 export const asksWhatIs = (query: string, entry?: Destination) =>
   !!entry && normalize(query).replace(/^(what|who)('s| is| are) (an? |the )?|\?+$/g, '').trim() === normalize(entry.label);
 
-const UNDOES = /\b(cancel|stop|undo|remove)/i;
-/** "How do I quit?" doesn't ask to leave, nor "buy spearman" to cancel buying one: the player picks that row first. */
-export const mustPick = (query: string, entry?: Destination) =>
-  !!entry?.order && (isQuestion(query) || (UNDOES.test(entry.label) && !/\b(canc|stop|undo|remov)/i.test(query)));
+/**
+ * Finding is generous; doing is not. Enter at once does something only when its own name was typed, in whole or its first
+ * letters, and no other action begins so: "skip", "end turn". Reached any other way ("how do I quit?", "buy spearman" for
+ * Cancel buying Spearman), the player picks the row first.
+ */
+export function mustPick(query: string, [entry, ...rest]: Destination[]): boolean {
+  if (!entry?.order) return false;
+  const q = normalize(query);
+  const names = (e: Destination) => e.order ? [e.label, e.name ?? e.label].map(normalize) : [];
+  const typed = names(entry).includes(q) ? (e: Destination) => names(e).includes(q) : (e: Destination) => q.length > 2 && names(e).some((n) => n.startsWith(q));
+  return !!entry.pick || isQuestion(query) || !typed(entry) || rest.some(typed);
+}
 
 export function searchDestinations(rows: Destination[], query: string): Destination[] {
   const q = normalize(query);

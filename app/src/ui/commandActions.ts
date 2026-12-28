@@ -13,6 +13,7 @@ const WORDS: [start: string, words: string][] = [
   ['Cancel order', 'undo'], ['Strike', 'attack bomb'], ['Rebase', 'move base'], ['Build', 'produce train make'], ['Buy a tile', 'purchase land border'], ['Buy', 'purchase'],
   ['Automate', 'automatic governor'], ['Raze city', 'destroy burn'],
 ];
+/** The rest are a unit's: "Move Archer up" in a city's queue is no attack. */
 const CITY = new Set(['Build', 'Buy a tile', 'Buy', 'Automate', 'Raze city']);
 const starts = (label: string, start: string) => label.toLowerCase().startsWith(start.toLowerCase());
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -25,6 +26,7 @@ function nameOf(button: HTMLButtonElement): string {
   return text(copy);
 }
 
+const SELECTED_CITY = 'Selected city';
 const isOff = (button: HTMLButtonElement) => button.disabled || button.getAttribute('aria-disabled') === 'true';
 const pressable = (button: HTMLButtonElement) => button.isConnected && button.checkVisibility?.() !== false;
 
@@ -40,9 +42,9 @@ function cardActions(current: () => boolean): Destination[] {
     const on = button.getAttribute('aria-pressed') === 'true';
     const off = on || isOff(button);
     const why = on ? 'Already chosen. To change it, use the button on the card.' : off ? button.getAttribute('aria-description') || text(document.getElementById(button.getAttribute('aria-describedby') ?? '')) || "You can't do this now." : '';
+    const detail = button.closest('.goal-action') ? 'Faction goal' : button.closest('.city-panel') ? SELECTED_CITY : 'Selected unit';
     return [{
-      label, detail: button.closest('.goal-action') ? 'Faction goal' : button.closest('.city-panel') ? 'Selected city' : 'Selected unit',
-      aliases: WORDS.find(([start]) => starts(label, start))?.[1] ?? '', text: why ? [why] : undefined, stays: off, order: !off,
+      label, detail, aliases: WORDS.find(([start]) => starts(label, start) && (CITY.has(start) || detail !== SELECTED_CITY))?.[1] ?? '', text: why ? [why] : undefined, stays: off, order: !off,
       // The card may have moved on since the bar read it: press only the button the player chose.
       go: () => { if (!off && current() && pressable(button) && !isOff(button) && button.getAttribute('aria-pressed') !== 'true' && nameOf(button) === label) button.click(); },
     }];
@@ -53,7 +55,7 @@ function cardActions(current: () => boolean): Destination[] {
 export function actions(s: State, menu: readonly MenuAction[]): Destination[] {
   const view = s.views?.[s.seat];
   if (!view) return [];
-  const rows: Destination[] = menu.map(({ label, aliases, run }) => ({ label, detail: 'Menu', aliases, order: true, go: run }));
+  const rows: Destination[] = menu.map(({ id, label, aliases, run }) => ({ label, detail: 'Menu', aliases, order: true, pick: id === 'exit', go: run }));
   const ready = !!s.ready[s.seat];
   const chosen = (now: State) => now.selection && 'id' in now.selection ? now.selection.kind + now.selection.id : '';
   const current = () => {
@@ -62,19 +64,26 @@ export function actions(s: State, menu: readonly MenuAction[]): Destination[] {
   };
   const online = s.client?.kind === 'remote';
   rows.unshift({ label: ready ? 'Keep planning' : !online && s.humans.length === 1 ? 'End turn' : 'Ready', detail: 'This Turn',
-    aliases: 'end turn next finish done submit', order: true, go: () => { if (current()) requestReady(s.seat); } });
+    // Ready ends your turn, so "end turn" is its name too; taking Ready back is the opposite.
+    ...(ready ? { aliases: 'unready undo change orders' } : { name: 'End turn', aliases: 'next finish done submit ready' }), order: true, go: () => { if (current()) requestReady(s.seat); } });
   if (s.canPing()) rows.push({ label: 'Ping a tile', detail: 'For your teammate', aliases: 'mark point show', order: true, go: () => s.setPingMode(true) });
-  // Two buttons of one name do one thing: a queued purchase can be cancelled in two places.
-  const card = cardActions(current).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i);
+  const card = cardActions(current).flatMap((a, _, all) => {
+    const same = all.filter((b) => b.label === a.label), nth = same.indexOf(a);
+    if (same.length === 1) return [a];
+    // A queued purchase can be cancelled in two places. Any others are different things, as two Archers in a queue are.
+    return a.label.startsWith('Cancel buying') ? nth ? [] : [a] : [{ ...a, detail: `${a.detail} · ${nth + 1} of ${same.length}` }];
+  });
   rows.push(...card);
   const later = (label: string, detail: string, aliases: string, needs: string) =>
     rows.push({ label, detail, aliases, topic: true, text: [needs], stays: true, go: () => {} });
+  if (ready) later('End turn', 'This Turn', 'next finish done submit ready', 'You are Ready. The turn ends when every player is.');
   if (!menu.some((a) => a.id === 'pause')) later('Pause the game', 'Online games', 'resume stop break',
     online ? 'The game can’t be paused right now.' : 'There is no need to pause here: the next turn waits until you end this one.');
   if (!menu.some((a) => a.id === 'save')) later('Save to file', 'Menu', 'download export', 'Only the host can save an online game.');
   for (const [start, words] of WORDS) {
-    if (card.some((a) => starts(a.label, start))) continue;
-    const city = CITY.has(start), selected = city ? s.selection?.kind === 'city' : s.selection?.kind === 'unit' || s.selection?.kind === 'air';
+    const city = CITY.has(start);
+    if (card.some((a) => starts(a.label, start) && (city || !a.detail.startsWith(SELECTED_CITY)))) continue;
+    const selected = city ? s.selection?.kind === 'city' : s.selection?.kind === 'unit' || s.selection?.kind === 'air';
     later(start, city ? 'City order' : 'Unit order', words,
       selected ? `The selected ${city ? 'city' : 'unit'} can’t do this now.` : `Select ${city ? 'a city' : 'a unit'} first.`);
   }

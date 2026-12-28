@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
 import { onlinePlayTimeKey } from '../activePlayTime';
 import { RemoteClient } from '../remote';
 import { useGame } from '../store';
+import { citiesFixture } from '../test/citiesFixture';
+import { viewFromFixture } from '../test/fixtureEngine';
 import { GameMenu } from './GameMenu';
 
 afterEach(() => {
@@ -46,5 +49,35 @@ it.each(['observer', 'spectator', null])('offers Research in the menu only in Go
     expect(useGame.getState().techOpen).toBe(true);
     expect(useGame.getState().orders.flat()).toHaveLength(0);
   }
+  unmount();
+});
+
+it('leaves, pauses and resumes from the command bar only when that is what was typed or picked', async () => {
+  const remote = new RemoteClient(0, 'Guest');
+  vi.spyOn(remote, 'canPause').mockReturnValue(true);
+  const pause = vi.spyOn(remote, 'setPaused').mockResolvedValue(undefined as never), leaveOnline = vi.fn();
+  const net = { status: { mode: 'server' as const, has_game: true, turn: 2, seats: [], is_local: false }, mySeat: 0, seats: [], conn: 'open' as const };
+  useGame.setState({ client: remote, net, leaveOnline, views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
+  const { unmount } = render(<GameMenu />);
+  const enter = async (query: string, keys = '{Enter}') => {
+    if (!screen.queryByRole('combobox')) fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    await userEvent.clear(screen.getByRole('combobox'));
+    await userEvent.type(screen.getByRole('combobox'), query);
+    if (keys) await userEvent.keyboard(keys);
+  };
+  for (const query of ['seat', 'free', 'new', 'main menu', 'leave', 'how do I quit?']) await enter(query);
+  expect(leaveOnline).not.toHaveBeenCalled();
+  for (const query of ['resume', 'unpause', 'timer', 'stop']) await enter(query);
+  expect(pause).not.toHaveBeenCalled();
+  // Another player pauses while "pause" is typed: Enter must not resume the game.
+  await enter('pause', '');
+  act(() => useGame.setState({ net: { ...net, pausedBy: 'Ada' } as never }));
+  await userEvent.keyboard('{Enter}');
+  for (const query of ['pause', 'stop']) await enter(query);
+  expect(pause).not.toHaveBeenCalled();
+  await enter('resume');
+  expect(pause).toHaveBeenCalledOnce();
+  await enter('leave', '{ArrowDown}{Enter}');
+  expect(leaveOnline).toHaveBeenCalledOnce();
   unmount();
 });

@@ -392,7 +392,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       if (queuedRaze && queuedRaze.razing === false) {
         return <div className="raze-row">
           <p>Stopping raze this turn: remaining {city.population} population kept, growth resumes.</p>
-          <button className="btn" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Stop ordered · Undo</button>
+          <button className="btn" aria-label="Undo stop razing" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Stop ordered · Undo</button>
         </div>;
       }
       return <div className="raze-row">
@@ -403,7 +403,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     if (queuedRaze && queuedRaze.razing !== false) {
       return <div className="raze-row">
         <p>Razing starts this turn: −1 population/turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
-        <button className="btn" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
+        <button className="btn" aria-label="Undo raze" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
       </div>;
     }
     return <div className="raze-row">

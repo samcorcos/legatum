@@ -175,6 +175,41 @@ it('takes a deliberate pick to leave by a question, or to cancel by asking to bu
   card.remove();
 });
 
+it('acts at once only on an action’s own name, for each state it can be in', async () => {
+  cleanup();
+  const pressed: string[] = [], card = document.createElement('div');
+  card.className = 'city-panel';
+  card.innerHTML = '<button aria-label="Undo stop razing">Stop ordered · Undo</button><button>Move Archer up</button>'
+    + '<button>Remove Archer from queue</button><button>Remove Archer from queue</button><button>Build Archer</button><button>Build Forge</button>';
+  card.addEventListener('click', (e) => pressed.push((e.target as HTMLElement).getAttribute('aria-label') ?? (e.target as HTMLElement).textContent!));
+  document.body.append(card);
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
+  for (const query of ['stop', 'raze', 'attack', 'walk', 'go', 'charge', 'build', 'remove archer from queue']) {
+    await search(query);
+    await userEvent.keyboard('{Enter}');
+    expect(pressed, query).toEqual([]);
+  }
+  await search('remove archer from queue');
+  expect(screen.getAllByRole('option', { name: /Remove Archer/ }).map((o) => o.textContent)).toEqual([expect.stringContaining('1 of 2'), expect.stringContaining('2 of 2')]);
+  await search('build arc');
+  await userEvent.keyboard('{Enter}');
+  await search('undo stop razing');
+  await userEvent.keyboard('{Enter}');
+  expect(pressed).toEqual(['Build Archer', 'Undo stop razing']);
+  card.remove();
+});
+
+it('says you are Ready rather than taking it back, when asked to end the turn', async () => {
+  cleanup();
+  useGame.setState({ ready: [true] });
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
+  await search('end turn');
+  expect(document.querySelector('.command-text')?.textContent).toContain('You are Ready');
+  await userEvent.keyboard('{Enter}');
+  expect(close).not.toHaveBeenCalled();
+  expect(useGame.getState().ready).toEqual([true]);
+});
+
 it('lets only the raze prompt itself confirm', async () => {
   cleanup();
   const Panel = () => {

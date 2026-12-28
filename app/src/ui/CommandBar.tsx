@@ -113,7 +113,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     : !query.trim() || unanswered ? [...questions(suggested(context)), ...(unanswered ? [] : found)]
     : isQuestion(query) && !asksWhatIs(query, named[0]) ? [...typed, ...named, ...mentions] : [...named, ...typed, ...mentions];
   // Questions offered in place of an answer are not one: Enter takes one only once it is picked.
-  const unpicked = unanswered || mustPick(query, matches[0]) ? 1 : 0;
+  const unpicked = unanswered || mustPick(query, matches) ? 1 : 0;
   const active = Math.min(index - unpicked, matches.length - 1);
   const text = matches[active]?.text;
   useLayoutEffect(() => {

@@ -9,5 +9,6 @@
   says the next turn waits until you end this one.
 - **What it never does** (review of #3704): a confirmation is answered where its warning shows, not from the bar. It does not
   undo what is already on; a queued purchase is found as "Cancel buying". It closes when the turn or Ready changes.
-- **When Enter waits for a pick:** a question ("how do I quit?") never does anything by itself, and "buy spearman" never cancels
-  buying one. The player moves to that row first.
+- **When Enter waits for a pick:** finding is generous, doing is not. Enter gives an order or runs a menu action only when its own
+  name was typed ("skip", "end turn") and no other begins so. Reached any other way ("how do I quit?", "buy spearman" for
+  Cancel buying Spearman, "pause" while paused), the player moves to the row first. Leaving a game always waits for that.
