@@ -277,7 +277,7 @@ export interface State {
   /** The title opens on its Multiplayer menu the next time it shows; `host`: with Host Game as the main button. */
   titleMenu: 'multi' | 'host' | null;
   client: GameClient | null;
-  /** Grows each time a game is started, loaded or left, so a store of its own (`missions/state.ts`) clears with it. */
+  /** Grows each time a game starts or loads, or an online game is left, so a store of its own (`missions/state.ts`) clears with it. */
   sessionResets: number;
   /** Player ids known to the engine. This browser controls one seat. */
   humans: number[];
