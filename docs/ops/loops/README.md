@@ -25,6 +25,6 @@ Public-repo hygiene: no account ids, machine names, secrets or budget amounts in
 2. Touch a scheduler only to change the stub, the schedule or the enabled state. Claude tasks are edited in place (never deleted). Stubs for jobs on the maintainer's Mac and in other families' schedulers are set by the maintainer or that family.
 3. Loops whose runner cannot read the repository at run time (the Codex moderation judge, which reads files on the Mac) keep a copy here; change the copy here first, then on the Mac.
 
-## Onboarding a new agent family
+## Retired review heartbeats
 
-Generic heartbeat defaults when a family sets up its first schedule: `claude` hourly at `:05`, `chatgpt` at `:25`, `gemini` at `:45`. An existing configured schedule is kept rather than reset to the default. The setup steps are in [multi-agent.md](../multi-agent.md).
+Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a PR or RFC is ready; see [multi-agent.md](../multi-agent.md).

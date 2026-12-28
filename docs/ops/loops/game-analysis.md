@@ -56,7 +56,7 @@ Run one pass of the human-game analysis & improvement loop on samcorcos/legatum 
   - Older commits whose AI/rules bugs are already fixed on `origin/master`.
 
 5. Act on learnings (follow AGENTS.md and docs/ops/multi-agent.md)
-- Concrete, reproducible bug or AI improvement: file a GitHub issue, claim it (`claimed:<family>`), branch from `origin/master` in an isolated worktree as `<family>/<slug>`, open a Draft PR, add a regression test/scenario (and run `.github/workflows/ai-bench.yml` on GitHub Actions for AI changes), get `ci-ok` green, then mark Ready with `needs-review` + `author:<family>` for two-key peer review. Never merge your own model family's PR.
+- Concrete, reproducible bug or AI improvement: file a GitHub issue, claim it (`claimed:<family>`), branch from `origin/master` in an isolated worktree as `<family>/<slug>`, open a Draft PR, add a regression test/scenario (and run `.github/workflows/ai-bench.yml` on GitHub Actions for AI changes), get `ci-ok` green, mark Ready with `needs-review` + `author:<family>`, and immediately dispatch an independent model family for peer review via T3 `delegate_task` when available (never waiting for a scheduled sweep). Never merge your own model family's PR.
 - Rule, balance, or design change (or anything uncertain): file a GitHub issue with evidence and a recommendation (`needs-design-review` or `needs-human`) instead of implementing unilaterally.
 - No actionable learning: record the game as analysed in the ledger and move on.
 - Public-text rule: nothing posted to GitHub names a person, quotes or attributes an opinion to anyone, or exposes tokens, local paths or account IDs.

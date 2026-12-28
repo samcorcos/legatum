@@ -85,14 +85,21 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   act(() => root.render(<CityPanel city={city} view={view} />));
   const raze = container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!;
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('3 turns');
-  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('+10 Gold per population');
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('Gone in 3 turns · +10 Gold a turn');
   act(() => raze.click());
   expect(useGame.getState().orders[0]).toEqual([]);
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('1 VP');
-  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+30 Gold total');
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+30 Gold in all.');
   // Nothing else to lose: the city is named once, with no list. Return keeps the city.
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain(`Raze ${city.name}? It loses 1 population a turn and is destroyed in 3 turns.`);
   expect(document.activeElement).toBe(container.querySelector('[data-testid="raze-keep"]'));
+  // Keep it, and Escape, give the keyboard back to Raze city rather than dropping it on the page.
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="raze-keep"]')!.click());
+  expect(document.activeElement?.textContent).toBe('Raze city');
+  act(() => (document.activeElement as HTMLButtonElement).click());
+  act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  expect(document.activeElement?.textContent).toBe('Raze city');
+  act(() => (document.activeElement as HTMLButtonElement).click());
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="raze-confirm-go"]')!.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: true }]);
   act(() => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Undo'))!.click());
@@ -151,10 +158,10 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   }
   useGame.setState({ orders: [[]] });
   act(() => root.render(<CityPanel city={city} view={view} />));
-  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('1 turn to destroy');
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('Gone in 1 turn');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('It is destroyed at the end of this turn.');
-  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+10 Gold total');
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+10 Gold in all.');
 });
 
 it('hides raze Gold and Swiss capture-bounty Gold hints for moneyless Inca Mit’a', async () => {
@@ -1583,8 +1590,8 @@ it('shows Walls as Production only in the build list and disables its Buy contro
   const card = container.querySelector('.production-choice[data-item="b:Walls"]')!;
   const buy = card.querySelector<HTMLButtonElement>('.btn-buy')!;
   expect(buy.disabled).toBe(true);
-  expect(card.querySelector('.production-refusal')?.textContent).toBe("Walls must be built with Production; they can't be bought.");
-  expect(container.querySelector('.purchase-status')?.textContent).not.toContain("Walls must be built with Production; they can't be bought.");
+  expect(card.querySelector('.production-refusal')?.textContent).toBe("Walls can't be bought.");
+  expect(container.querySelector('.purchase-status')?.textContent).not.toContain("Walls can't be bought.");
   expect(card.querySelector<HTMLButtonElement>('.prod')?.disabled).toBe(false);
   act(() => buy.click());
   expect(useGame.getState().orders[0]).toEqual([]);
@@ -1599,8 +1606,8 @@ it('the Raze confirm of a city holding a world wonder lists what burns, with the
   const site = tileIndex(neighbors(city.pos)[1], view.width, view.height);
   view.tiles[site] = { ...view.tiles[site], landmark: { building: 'MaribDam', city: city.id, of: 0 } };
   act(() => root.render(<CityPanel city={city} view={view} />));
-  const idle = container.querySelector('[data-testid="city-raze"]')!.textContent!;
-  expect(idle).toContain('destroys the Marib Dam (−1 VP)');
+  // The row stays one short line: the confirm lists what burns, once.
+  expect(container.querySelector('[data-testid="city-raze"]')!.textContent).not.toContain('Marib Dam');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   const confirm = container.querySelector('[data-testid="raze-confirm"]')!;
   expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam (−1 VP)', '2 buildings: Granary, Workshop']);
@@ -1672,7 +1679,7 @@ it('while the Royal Tomb stops the city, build cards do not say "No output" (#26
   expect(turns()).toContain('No output');
   client.debugState().players[0].tombWork = true;
   show();
-  expect(container.querySelector('.cp-choose-title')!.textContent).toBe('Queue for after the tomb');
+  expect(container.querySelector('.cp-choose-title')!.textContent).toBe('Queue for after the Royal Tomb');
   expect(turns()).not.toContain('No output');
 });
 

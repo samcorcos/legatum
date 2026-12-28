@@ -342,7 +342,11 @@ fn course(at: vec2f, hex: vec4u, wonder: u32, rough: f32, pixel: f32) -> Course 
     // The gate is as large as its town.
     let town = f32(hex.x>>8u)/100.;
     let wide = select(2.55,1.9,(bits&TOWN) != 0u);
-    let gate = select(wide,mix(1.15*town,wide,smoothstep(2.5*town,5.5*town,abs(length(at)-21.*town))),(bits&WALLED) != 0u);
+    var gate = wide;
+    if (bits&WALLED) != 0u && (bits>>8u) != 0u {
+        let walls = 10.2*textureSampleLevel(yards,clamped,at/72.+.5,YARDS+(bits>>8u)-1u,0.).z;
+        gate = mix(1.15*town,wide,smoothstep(2.5*town,5.5*town,walls));
+    }
     let half_ = max(gate*mix(.45,1.,on),1.3*pixel);
     var way = 0.;
     if wonder == 0u { way = from_road(at,bits,square_of(hex)); } else { way = from_wonder_road(at,bits,wonder); }
@@ -976,22 +980,29 @@ fn hidden_line(p: vec3f) -> vec4f {
     let way = normalize(p-board.eye);
     // Low ground hides little: from a Hill the search is two or three steps long.
     let long = min(down/max(-way.z,.05),110.);
-    // Most ground has no line behind it, and a look at each block along the way tells.
+    // Most ground has no line behind it, and a look at each block along the way tells, and where to search.
     let blocks = vec2f(textureDimensions(lines));
     let begin = (p.xy-board.marks.xy)/board.marks.zw*blocks;
     let along = way.xy*(long+4.)/board.marks.zw*blocks;
     let looks = ceil(max(abs(along.x),abs(along.y)));
-    var some = 0.;
-    for (var i = .5; i < looks; i += 1.) {
-        some += textureLoad(lines,vec2i(clamp(begin+along*i/looks,vec2(0.),blocks-1.)),0).x;
+    var first = looks;
+    var last = -1.;
+    for (var i = 0.; i < looks; i += 1.) {
+        if textureLoad(lines,vec2i(clamp(begin+along*(i+.5)/looks,vec2(0.),blocks-1.)),0).x > 0. {
+            first = min(first,i);
+            last = i;
+        }
     }
-    if some == 0. { return vec4(0.); }
+    if last < 0. { return vec4(0.); }
     let step_ = way*max(4.,long/20.);
     let steps = min(i32(ceil(long/4.)),20);
-    var at = p;
-    var over = -.01;
+    let a_look = (long+4.)/looks/length(step_);
+    let start = max(i32(first*a_look)-1,0);
+    let end = min(i32(ceil((last+1.)*a_look))+1,steps);
+    var at = p+step_*f32(start);
+    var over = select(at.z-height_at(at.xy),-.01,start == 0);
     var line = vec4f(0.);
-    for (var i = 0; i < steps; i++) {
+    for (var i = start; i < end; i++) {
         at += step_;
         let next = at.z-height_at(at.xy);
         var q = at.xy;

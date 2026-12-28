@@ -153,7 +153,11 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
     await expect(card.or(urgent).first()).toBeVisible();
     if (await urgent.count()) await (phone ? urgent.tap() : urgent.click());
-    await expect(card).toContainText('For 125 Gold, they stop attacking and you can rebuild.');
+    // The price follows the AI's moves in the turn just played, so it is read from the tip; the queued offer must pay it.
+    const priced = /For ([\d,]+) Gold, they stop attacking and you can rebuild\./;
+    await expect(card).toContainText(priced);
+    const price = Number(priced.exec((await card.textContent())!)![1].replace(/,/g, ''));
+    expect(price).toBeGreaterThan(0);
     await picture(page, 'priced-1-tip');
     if (phone) {
       await followRing(page, phone, page.locator('.m-race'));
@@ -178,7 +182,7 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     // The phone's Offer deal ignores a double tap for 400 ms.
     await page.waitForTimeout(500);
     await press(page.getByTestId('deal-propose'));
-    await expect.poll(async () => (await queued(page)).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Peace' && o.to === 6 && (o.gold ?? 0) > 0)).toBe(true);
+    await expect.poll(async () => (await queued(page)).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Peace' && o.to === 6 && o.gold === price)).toBe(true);
   });
 
   test('the coalition: from the tip to War and an Alliance offer', async ({ page }) => {

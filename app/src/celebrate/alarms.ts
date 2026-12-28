@@ -4,15 +4,15 @@
 // and a lost city. Presentation only: every sentence about a rule comes from the turn report's own
 // line for the event (format.ts), so the same rule reads the same on every surface.
 import { itemName, pluralUnit } from '../data';
-import { bearing, empireHeadName, empireMembers, empireTitle, isTeamAlive, unmetTeam } from '../empires';
+import { bearing, empireHeadName, empireMembers, empireOfPlayer, empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { andList, NEAR_VP } from '../rivalWin';
 import { contextFromViews, formatEvent, nearRule, victoryNearLine, type HoldCard, type ReportLine } from '../format';
-import { distance } from '../hex';
+import { distance, hexEq } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
 import { peaceScope } from '../peaceScope';
 import { missionsOn } from '../missions/model';
-import { pluralPeople } from '../plural';
+import { counted, pluralPeople } from '../plural';
 import { listEmpires, withThe } from '../resources';
 
 type AlarmKind = 'war' | 'warByYou' | 'peace' | 'peaceDeclined' | 'peaceExpired' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
@@ -48,6 +48,8 @@ export interface Alarm {
   joined?: boolean;
   /** allyWar: whom your ally is now fighting. */
   enemy?: TeamId;
+  /** allyWar: nobody attacked a city of your team this turn, so the alarm can say so. */
+  citiesSafe?: boolean;
   /** The viewer's team answered this call; otherwise the pictured team did. */
   actorYou?: boolean;
   /** cityLost: the city taken, and which member of your team held it. */
@@ -131,6 +133,21 @@ function vpLoss(events: readonly Event[], city: number, from: PlayerId): { text:
   return { text: `You lose ${total} VP: ${why}.${retake ? ` Retake the city and the ${total === 1 ? 'point returns' : 'points return'}.` : ''}`, retake };
 }
 
+/** Whether anyone, barbarians included, attacked a city of the viewer's team in these events: its Walls, its people or the unit inside. */
+function ownCityAttacked(events: readonly Event[], before: PlayerView | null, after: PlayerView): boolean {
+  const ours = (id: PlayerId) => after.players.find((p) => p.id === id)?.team === after.team;
+  const cityAt = (h: Hex) => [...(before?.cities ?? []), ...after.cities].some((c) => ours(c.owner) && hexEq(c.pos, h));
+  return events.some((e) => {
+    switch (e.type) {
+      case 'Battle': return ours(e.defender.owner) && (e.defender.kind === 'City' || cityAt(e.at));
+      case 'CityCaptured': return ours(e.from);
+      case 'CityRazed': return ours(e.from) && !ours(e.by);
+      case 'CityBombarded': case 'CityLooted': case 'WallsBreached': return ours(e.owner);
+      default: return false;
+    }
+  });
+}
+
 export function alarmsForTurn(events: readonly Event[], before: PlayerView | null, after: PlayerView): Alarm[] {
   const me = after.team;
   if (after.finished || after.players.find((p) => p.id === after.me)?.alive === false) return [];
@@ -160,7 +177,7 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
         if (!war(e.team)) out.push({ kind: 'war', team: e.team, events: [i], line: line(e), surprise: r.effective_turn === ctx.turn, effectiveTurn: r.effective_turn, joined: true });
       } else if (e.team === me && r.declarers.includes(enemy)) {
         // Your ally was attacked, and you defend it at once.
-        out.push({ kind: 'allyWar', team: e.ally, enemy, events: [i], line: line(e) });
+        out.push({ kind: 'allyWar', team: e.ally, enemy, events: [i], line: line(e), citiesSafe: !ownCityAttacked(events, before, after) });
       }
     } else if (e.type === 'PeaceEstablished' && [e.relation.a, e.relation.b].includes(me)) {
       out.push({ kind: 'peace', team: e.relation.a === me ? e.relation.b : e.relation.a, events: [i], line: line(e), effectiveTurn: e.relation.effective_turn });
@@ -323,7 +340,8 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[], names:
     case 'callDeclined': return top.actorYou ? `You decline the call to arms` : `${who} ${verb(one, 'decline', 'declines')} your call to arms`;
     case 'breach': return top.allianceBreach ? `${who} ${verb(one, 'break their', 'breaks its')} Alliance with you` : `${who} betrayed you`;
     case 'cityLost': return `${top.city!.name} has fallen`;
-    case 'allyWar': return `${cap(head(top.enemy!))} attacked ${head(top.team)}, your ally, and you are at War with them too`;
+    // Empires by name on every surface ("Sparta attacked your ally Rome"): who fights whom is the news.
+    case 'allyWar': return `${cap(RACE_LABELS.name(view, top.enemy!))} attacked your ${empireMembers(view, top.team).length > 1 ? 'allies' : 'ally'} ${RACE_LABELS.name(view, top.team)}`;
     default: return '';
   }
 }
@@ -408,6 +426,24 @@ export function alarmFocus(view: PlayerView, alarms: readonly Alarm[]): Hex | nu
   return null;
 }
 
+/**
+ * Where an ally's war is: the attacker's city and the ally's city nearest each other, among the cities this view knows
+ * (explored ones; a city's owner stays public through fog). Null when the viewer knows no city of one side.
+ */
+export function closestCities(view: PlayerView, attacker: TeamId, ally: TeamId): string | null {
+  const of = (team: TeamId) => {
+    const members = new Set(empireMembers(view, team).map((p) => p.id));
+    return view.cities.filter((c) => members.has(c.owner));
+  };
+  const allied = of(ally);
+  const pairs = of(attacker).flatMap((a) => allied.map((b) => ({ a, b, tiles: distance(a.pos, b.pos) })));
+  if (!pairs.length) return null;
+  const { a, b, tiles } = pairs.reduce((best, p) => (p.tiles < best.tiles ? p : best));
+  // The owner beside each name: a captured city still has its old people's name.
+  const named = (c: typeof a) => `${c.name} (${empireOfPlayer(view, c.owner)})`;
+  return `Closest known cities: ${named(a)} and ${named(b)}, ${counted(tiles, 'tile')} apart.`;
+}
+
 export type AlarmTone = 'good' | 'bad' | 'neutral';
 /**
  * One line of what an alarm means now: good, bad or plain for the viewer, the lead one strong. The leader screen lists
@@ -485,6 +521,11 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     if (theirAllies.length) facts.push({ tone: 'neutral', act: true, text: `Allied with ${listEmpires(theirAllies.map(name))}, who may be called to join their war.` });
   } else if (a.kind === 'peaceDeclined' || a.kind === 'peaceExpired') {
     facts.push(...peaceOfferFacts(view, a));
+  } else if (a.kind === 'allyWar') {
+    facts.push({ tone: 'bad', strong: true, text: `You are now at War with ${withThe(name(a.enemy!))} too.${a.citiesSafe ? ' None of your cities was attacked.' : ''}` });
+    const where = closestCities(view, a.enemy!, a.team);
+    if (where) facts.push({ tone: 'neutral', text: where });
+    for (const d of a.line.details) facts.push({ tone: 'neutral', rule: true, text: d });
   } else {
     // A combined assault's capture line (its battles in the details) says again that the city fell, as the headline does.
     const assault = a.kind === 'cityLost' && a.line.details.length > 1;

@@ -2891,7 +2891,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
     {
         return Some((
             BuyBlock::WallsNeedProduction,
-            R::word(|| "Walls must be built with Production; they can't be bought.".into()),
+            R::word(|| "Walls can't be bought.".into()),
         ));
     }
     if item

@@ -4295,7 +4295,7 @@ dialog.gameover::backdrop {
 .city-panel .cp-now-name { font-size: 20px; }
 .cp-now-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .cp-now-turns { flex-shrink: 0; white-space: nowrap; }
-/* Egypt's longer lines, "12/50 so far · waits for the tomb" and "+12 from Food/turn · 130 turns", may wrap rather than clip. */
+/* Egypt's longer lines, "12/50 so far · waits for the Royal Tomb" and "+12 from Food/turn · 130 turns", may wrap rather than clip. */
 .cp-now-turns.wrap { display: block; flex-shrink: 1; white-space: normal; min-width: 0; text-align: right; }
 .cp-now-left { white-space: nowrap; }
 .cp-now-blocked { margin-top: 4px; color: var(--bad); font: 600 12px/1.35 var(--sans); }
@@ -4411,13 +4411,14 @@ dialog.gameover::backdrop {
 .production-choice .prod-upkeep { grid-column: 2 / 4; grid-row: 4; font-size: 10px; white-space: normal; }
 .prod-upkeep { text-wrap: pretty; }
 /* Raze: the idle row is the text and its button side by side; the confirm replaces it in place and lists what burns. */
-.cp-raze .raze-row { display: flex; align-items: center; gap: 8px; }
+.cp-raze .raze-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .cp-raze .raze-row p, .cp-raze [data-testid="raze-confirm"] p { margin: 0 0 4px; font: 500 12px/1.35 var(--sans); }
 .cp-raze .raze-row p { flex: 1; min-width: 0; margin: 0; text-wrap: pretty; }
 .cp-raze .raze-row .btn { flex: none; }
 .cp-raze .raze-loses { margin: 0 0 4px; padding-left: 16px; font: 500 12px/1.35 var(--sans); }
 .cp-raze .raze-loses .raze-vp { color: var(--bad); font-weight: 700; }
-.cp-raze .raze-buttons { display: flex; gap: 8px; margin-top: 2px; }
+/* Room for the focus ring above and below: it otherwise touches the text and the next heading. */
+.cp-raze .raze-buttons { display: flex; gap: 8px; margin: 6px 0; }
 .btn.danger { color: var(--bad); border-color: var(--bad); }
 .btn.danger.confirm { color: #fff; background: var(--bad); }
 @media (hover: hover) { .btn.danger.confirm:hover:not(:disabled) { background: var(--bad); filter: brightness(1.12); } }

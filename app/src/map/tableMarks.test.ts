@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { BUILDING_NAME } from '../data';
 import { hexToPixel, tileIndex } from '../hex';
-import type { Faction, Hex, PlayerView, UnitView } from '../types';
+import type { BuildingKind, Faction, Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
 import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
@@ -84,6 +85,75 @@ describe('a unit\'s badge', () => {
     expect(pieceHeight(v, { ...at, kind: 'StealthBomber' }, 'Rome')).toBeGreaterThan(pieceHeight(v, { ...at, kind: 'Tank' }, 'Rome') + 12);
   });
 
+  /** The outermost corners of both men on the War Elephant, arms and weapons aside, at every level. No other corner can be the highest on a screen. */
+  const men = () => {
+    const at = '../assets/tabletop/unit-elephant/', { bones } = JSON.parse(readFileSync('../tools/art/war-elephant/parts.json', 'utf8')) as { bones: string[] };
+    const { base } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8')) as { base: { rest: number } };
+    const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), all: number[][] = [];
+    for (let k = 0; k < mesh.length / 24; k++) {
+      const shares = [...skin.subarray(k * 8 + 4, k * 8 + 8)], bone = bones[skin[k * 8 + shares.indexOf(Math.max(...shares))]!];
+      if (bone === 'mahout' || bone === 'warrior') all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
+    }
+    expect(all.length).toBeGreaterThan(1000);
+    const outer = new Set<number[]>();
+    for (let k = 0; k < 2000; k++) {
+      const z = 1 - (2 * k + 1) / 2000, r = Math.sqrt(1 - z * z), a = k * 2.39996, far = (p: number[]) => p[0]! * r * Math.cos(a) + p[1]! * r * Math.sin(a) + p[2]! * z;
+      outer.add(all.reduce((best, p) => far(p) > far(best) ? p : best));
+    }
+    return { rest: base.rest, points: [...outer] };
+  };
+
+  // How board.rs lifts a stone: over a river's banks on a bridge, and onto a landmark by its pack's own number.
+  const rust = (file: string, name: string) => Number(new RegExp(`const ${name}: f32 = ([\\d.]+);`).exec(readFileSync(`../crates/render/src/board/${file}.rs`, 'utf8'))![1]);
+  const BANK = rust('land', 'BANK'), OVER = rust('bridges', 'OVER');
+  const lifts = (building: string) => (JSON.parse(readFileSync(`../assets/tabletop/landmark-${building.toLowerCase()}/manifest.json`, 'utf8')) as { place?: [number[], number] }).place?.[1] ?? 0;
+
+  it('counts every landmark and natural wonder that lifts a War Elephant', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), u = v.units[0]!, flat = pieceHeight(v, u, 'India');
+    const packs = readdirSync('../assets/tabletop').filter((p) => p.startsWith('landmark-')).map((p) => p.slice(9)), known = new Map((Object.keys(BUILDING_NAME) as BuildingKind[]).map((b) => [b.toLowerCase(), b]));
+    for (const pack of packs) {
+      v.tiles[21]!.landmark = { building: known.get(pack) ?? 'GreatLibrary', city: 0, of: 0 };
+      expect(pieceHeight(v, u, 'India') - flat, pack).toBeGreaterThanOrEqual(lifts(pack) - 1e-9);
+      expect(pieceHeight(v, u, 'Rome')).toBe(46);
+    }
+    delete v.tiles[21]!.landmark; v.tiles[21]!.wonder = 'HaLongBay';
+    const sunk = /pub fn sunk[\s\S]*?\n}/.exec(readFileSync('../crates/render/src/board/wonders.rs', 'utf8'))![0];
+    expect(pieceHeight(v, u, 'India') - flat).toBeGreaterThanOrEqual(Math.max(...[...sunk.matchAll(/=> ([\d.]+)/g)].map((m) => Number(m[1]))));
+  });
+
+  it.each([[1000, 600, 0, ''], [1000, 600, 40, ''], [1440, 900, 0, ''], [1440, 900, 40, ''], [1000, 600, 0, 'bridge'], [1000, 600, 40, 'MaribDam'], [1440, 900, 0, 'HighlandParkFordPlant'], [1000, 600, 0, 'GreatLibrary']])('covers neither man on a War Elephant anywhere on a %ix%i screen, whichever way it and the table are turned, on hills of %i %s', (w, h, hills, on) => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]);
+    if (on && on !== 'bridge') v.tiles[21]!.landmark = { building: on as BuildingKind, city: 0, of: 0 };
+    const high = pieceHeight(v, v.units[0]!, 'India'), { rest, points } = men();
+    const land = new Board(tableStandIn(20, 20, hills, undefined, true)), aim = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+    let least = Infinity, where = '';
+    for (const zoom of [0.62, 1.25, 2.4]) for (const lean of [20, 50, 70, 81, 90]) for (const turn of [0, 90, 180, 270, 334]) {
+      const c = { ...aim, zoom, table: { lean, turn, board: land } }, r = badgeRadius(HEX_SIZE * zoom);
+      for (const [x, y] of [[w / 2, h / 2], [w / 2, h * 0.87], [w * 0.1, h * 0.87], [w * 0.9, h * 0.3]] as const) {
+        const at = land.level(c, w, h, x, y), { badge } = pieceSpot(c, w, h, at, high), stone = on === 'bridge' ? BANK + OVER : land.under(at.x, at.y, 20) + (on ? lifts(on) : 0);
+        // On whole pixels a cloth can hang one lower.
+        const cloth = badge.y + 1 + Math.max(...[0, 1, 2, 3, 4, 5, 6].map((rank) => standardBox(r, rank).bottom));
+        // As models.wgsl turns it, at rest and to fight.
+        for (const heading of [rest, rest + 2, rest + 4]) for (const [px, py, pz] of points) {
+          const cos = Math.cos(heading), sin = Math.sin(heading);
+          const clear = land.at(c, w, h, at.x + cos * px! - sin * py!, at.y + sin * px! + cos * py!, stone + pz!).y - cloth;
+          if (clear < least) { least = clear; where = `zoom ${zoom}, lean ${lean}, turn ${turn}, heading ${heading}, at ${x},${y}`; }
+        }
+      }
+    }
+    expect(least, where).toBeGreaterThan(0);
+  });
+
+  it('goes no higher than before over the other teams and guns', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), at = v.units[0]!;
+    expect(pieceHeight(v, at, 'Rome')).toBe(46);
+    expect(pieceHeight(v, { ...at, kind: 'Archer' }, 'Egypt')).toBe(27);
+    expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBe(27);
+    // Turning the table moves only the War Elephant's.
+    const c = cam(50, 0), p = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+    for (const high of [17, 27, 40, 41, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);
+  });
+
   it.each([0, 1, 5, 6])('ends above the head at rank %i, however long its cloth', (rank) => {
     for (const zoom of [0.62, 1.25, 2.4]) {
       const c = cam(50, 0, zoom), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
@@ -108,6 +178,24 @@ describe('a unit\'s badge', () => {
     }
   });
 
+  it('stands with a War Elephant that made room for its siege gear', () => {
+    const pos = { q: 5, r: 5 }, at = (siege: boolean, faction: Faction, alone = true, town = false, tile = {}, met = true) => {
+      const v = { ...view([{ pos, kind: 'Knight', owner: 1, siege }, ...(alone ? [] : [{ pos }])]), players: [{ id: 1, team: 1, faction, era: 3 }], team: 0, finished: false, diplomacy: { met: met ? [0, 1] : [0], strangers: met ? [] : [1], relations: [] }, ...(town && { cities: [{ pos }] }) } as unknown as PlayerView;
+      Object.assign(v.tiles[tileIndex(pos, 20, 20)]!, tile);
+      return restingBadges(v, cam(), W, H, new Map(met ? [[1, faction]] : []), new Map([['5,5', { sorted: v.units }]]))[0]!.badge;
+    };
+    const usual = at(false, 'India'), aside = at(true, 'India');
+    expect(aside.x - usual.x).toBeCloseTo(-6 * 1.25, 0);
+    expect(aside.y).toBeLessThan(usual.y);
+    expect(at(true, 'India', false)).toEqual(at(false, 'India', false));
+    // Of an empire not met, it is any Knight. In a town, at sea, on a wonder or on a landmark it keeps any other rider's place.
+    expect(at(true, 'India', true, true)).toEqual(at(false, 'India', true, true));
+    expect(at(true, 'India', true, false, {}, false)).toEqual(at(true, 'Rome', true, false, {}, false));
+    expect(at(true, 'India', true, false, { terrain: 'Coast' })).toEqual(at(true, 'Rome', true, false, { terrain: 'Coast' }));
+    for (const tile of [{ wonder: 'Uluru' }, { landmark: { building: 'MaribDam', city: 1, of: 1 } }]) expect(at(true, 'India', true, false, tile)).toEqual(at(false, 'India', true, false, tile));
+    expect(at(true, 'Rome')).toEqual(at(false, 'Rome'));
+  });
+
   it('changes its symbol when the unit is upgraded within its class', () => {
     const u = view([{ pos: { q: 1, r: 1 } }]).units[0]!;
     vi.mocked(drawUnitStandard).mockClear();
@@ -124,9 +212,16 @@ describe('a unit\'s badge', () => {
     expect(held.x).toBeLessThanOrEqual(50 - half - side);
   });
 
-  it('is in the room the camera leaves over a piece, with the longest cloth', () => {
-    const c = cam(50, 0, 0.62), r = badgeRadius(HEX_SIZE * 0.62), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), { foot, badge } = pieceSpot(c, W, H, at, 46);
-    expect(foot.y - (badge.y + standardBox(r, 6).top)).toBeLessThanOrEqual(pieceRise(c) + 1);
+  it.each([false, true])('is in the room the camera leaves over a piece, with the longest cloth, at every zoom (the renderer\'s lens: %s)', (real) => {
+    const land = real ? new Board(tableStandIn(20, 20, 0, undefined, true)) : board;
+    for (const zoom of [0.28, 0.62, 1.25, 2.4]) for (const lean of [20, 50, 90]) for (const turn of [0, 90, 200]) {
+      const c = { ...cam(lean, turn, zoom), table: { lean, turn, board: land } }, room = pieceRise(c, W, H), top = standardBox(badgeRadius(HEX_SIZE * zoom), 6).top;
+      // The room matters only where the piece is in the upper half of the screen: below that there is always enough.
+      for (const y of [H / 2, H / 3, room + 8]) if (y <= H / 2) for (const x of [W / 4, W / 2, W * 0.75]) for (const high of [27, 46, 50]) {
+        const { foot, badge } = pieceSpot(c, W, H, land.level(c, W, H, x, y), high);
+        expect(foot.y - badge.y - top, `zoom ${zoom}, lean ${lean}, turn ${turn}, at ${x},${y}`).toBeLessThanOrEqual(room + 1);
+      }
+    }
   });
 
   it('has a symbol that stands out on every empire\'s cloth', () => {

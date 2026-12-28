@@ -20,6 +20,10 @@
 # Every build is also published at v/<id>/ and listed in versions.json, and the earlier builds the site lists stay
 # (tools/release/keep-builds.mjs), so a game always finishes on the version it started on. LEGATUM_BUILD_ID
 # overrides the id (default: the commit).
+# LEGATUM_SKIP_LICENSES=1 (CI only; requires a non-empty pre-generated app/public/THIRD_PARTY_LICENSES.txt)
+# reuses an already-generated licence notice file instead of invoking cargo metadata again.
+# LEGATUM_SKIP_VERSION_ARCHIVE=1 (CI map-3d only) skips copying dist/ to v/<id>/ and the teaser mp4; deploy and
+# local builds leave it unset so every shipped build still publishes v/<id>/ and media/legatum-teaser.mp4.
 # LEGATUM_RELAY_URL overrides the relay (default: the live one below); set it to "none" for a build without
 # online play (Multiplayer is disabled when there is no relay).
 # Needs: Rust (cargo + wasm-pack), Node/npm. Check the result with: cd app && npm run e2e:hosted

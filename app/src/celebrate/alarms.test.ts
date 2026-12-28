@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PeaceProposal, PlayerView, Relation, TreatyKind } from '../types';
-import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from './alarms';
+import { alarmFacts, closestCities, alarmFocus, alarmHeadline, alarmKicker, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from './alarms';
 import { FACTIONS } from '../data';
 import { nearRule, victoryNearLine } from '../format';
 import { empireTitle } from '../empires';
@@ -100,7 +100,7 @@ describe('alarmsForTurn', () => {
     // Team 1 attacked team 2; the Alliance carried us in. Only the join is yours to notice.
     const together = alarmsForTurn([war(1, 2, [1]), joined(0, 1, 2, [1])], allied, allied);
     expect(together).toMatchObject([{ kind: 'allyWar', team: 2, enemy: 1, events: [1] }]);
-    expect(alarmHeadline(allied, together)).toMatch(/ attacked .+, your ally, and you are at War with them too$/);
+    expect(alarmHeadline(allied, together)).toBe(`${upperFirst(withThe(empireTitle(allied, 1)))} attacked your ally ${withThe(empireTitle(allied, 2))}`);
     // Joining an ally's war by answering its call to arms is your own choice: no alarm.
     expect(alarmsForTurn([war(1, 2, [2]), joined(0, 1, 2, [0])], allied, allied)).toEqual([]);
     // Team 1 declared on us; its ally, team 3, joined.
@@ -118,6 +118,49 @@ describe('alarmsForTurn', () => {
     expect(lost).toMatchObject([{ kind: 'cityLost', team: 1, city: { name: 'Brasslock', owner: 1 } }]);
     expect(alarmHeadline(city, lost)).toBe('Brasslock has fallen');
     expect(alarmFocus(city, lost)).toEqual({ q: 3, r: 3 });
+  });
+
+  describe('an ally is attacked', () => {
+    const city = (id: number, owner: number, name: string, q: number, r = 0) => ({ id, owner, name, pos: { q, r } }) as unknown as PlayerView['cities'][number];
+    const seat = (team: number) => named(team).id;
+    // Team 1 attacks team 2, our ally. We hold Home, far from both.
+    const world = (cities: PlayerView['cities']): PlayerView => ({ ...structuredClone(view), cities });
+    const attack = () => [war(1, 2, [1]), joined(0, 1, 2, [1])];
+    const known = () => world([city(1, 0, 'Home', 30), city(2, seat(1), 'Laconia', 0), city(3, seat(1), 'Tenochtitlan', 9), city(4, seat(2), 'Rome', 24), city(5, seat(2), 'Ostia', 18)]);
+    const texts = (v: PlayerView, events: Event[] = attack()) => alarmFacts(v, alarmsForTurn(events, v, v)[0]).filter((f) => !f.rule).map((f) => f.text);
+    const enemy = () => withThe(empireTitle(view, 1));
+
+    it('says you are at War too, that your cities are untouched, and the closest cities with who holds them', () => {
+      const v = known();
+      expect(texts(v)).toEqual([`You are now at War with ${enemy()} too. None of your cities was attacked.`,
+        `Closest known cities: Tenochtitlan (${empireTitle(v, 1)}) and Ostia (${empireTitle(v, 2)}), 9 tiles apart.`]);
+      // The phone's plate says the same.
+      expect(phoneAlarmFacts(v, alarmsForTurn(attack(), v, v)[0]).map((f) => f.text)).toEqual(texts(v));
+    });
+
+    it('never says your cities are untouched on a turn one was attacked, by anyone', () => {
+      const v = known(), at = { q: 30, r: 0 };
+      const battle = (defender: object, where = at) => ({ type: 'Battle', attacker: 90, attacker_owner: 255, defender, at: where }) as unknown as Event;
+      const plain = `You are now at War with ${enemy()} too.`;
+      for (const hit of [battle({ kind: 'City', city: 1, owner: 0 }), battle({ kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Archer' }),
+        { type: 'CityLooted', city: 1, owner: 0, at, gold: 5, population_lost: 1 } as Event]) expect(texts(v, [...attack(), hit])[0]).toBe(plain);
+      // A fight in the field, or at someone else's city, leaves the line true.
+      for (const other of [battle({ kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Archer' }, { q: 27, r: 0 }), battle({ kind: 'City', city: 5, owner: seat(2) }, { q: 18, r: 0 })])
+        expect(texts(v, [...attack(), other])[0]).toBe(`${plain} None of your cities was attacked.`);
+    });
+
+    it('leaves the place out when you know no city of one side, and names only cities you know', () => {
+      const v = known();
+      for (const team of [1, 2]) {
+        const blind = world(v.cities.filter((c) => c.owner !== seat(team)));
+        expect(closestCities(blind, 1, 2)).toBeNull();
+        expect(texts(blind)).toHaveLength(1);
+      }
+      // Ostia not explored: the closest pair is among the cities on the map, and Ostia is never named.
+      const partly = world(v.cities.filter((c) => c.name !== 'Ostia'));
+      expect(closestCities(partly, 1, 2)).toMatch(/^Closest known cities: Tenochtitlan \(.+\) and Rome \(.+\), 15 tiles apart\.$/);
+      expect(texts(partly).join(' ')).not.toContain('Ostia');
+    });
   });
 
   it('nothing for a finished game or an eliminated viewer', () => {

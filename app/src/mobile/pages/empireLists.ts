@@ -59,7 +59,8 @@ export function doingOf(
   const turns = /^(\d+) turns?$/.exec(now.status);
   if (turns) return { item: now.item, text: now.name, turns: Number(turns[1]), bad: false };
   // A queued build that starts when the turn ends is not a problem; any other wait, a stall or no output is.
-  const status = now.status.replace(/^Waiting: /, '');
+  // The one-line row cuts the tomb's full name off on a phone, as in the native list (empire_lists.rs).
+  const status = now.status.replace(/^Waiting: /, '').replace('the Royal Tomb', 'the tomb');
   return { item: now.item, text: status ? `${now.name} · ${status}` : now.name, turns: null, bad: status !== 'starts at turn end' && /^(Stalled|Under attack|No output|Waiting)/.test(now.status) };
 }
 

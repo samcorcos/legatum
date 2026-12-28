@@ -77,7 +77,7 @@ it('while the Royal Tomb stops every city, a row waits for it and only offers Qu
   const list = render(view, item);
   expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('Your cities build nothing while you work on the Royal Tomb');
   for (const row of rows(list)) {
-    expect(turns(row)).toBe('Waits for the tomb');
+    expect(turns(row)).toBe('Waits for the Royal Tomb');
     expect(row.textContent).not.toContain('pauses');
     expect([...row.querySelectorAll('.wtb-act')].map((b) => b.textContent)).toEqual(['Queue here']);
   }
@@ -91,7 +91,7 @@ it('while the Royal Tomb stops every city, a row waits for it and only offers Qu
   const making = view.cities.find((c) => c.id === cityIds[1])!.detail!;
   making.producing = item;
   const row = rows(render(view, item)).find((r) => r.dataset.city === String(cityIds[1]))!;
-  expect([...row.querySelectorAll('.wtb-what > *')].map((x) => x.textContent)).toEqual(['Waits for the tomb', '40/400 kept']);
+  expect([...row.querySelectorAll('.wtb-what > *')].map((x) => x.textContent)).toEqual(['Waits for the Royal Tomb', '40/400 kept']);
 });
 
 it('shows a blocked city with a readable reason', async () => {

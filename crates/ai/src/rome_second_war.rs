@@ -298,20 +298,20 @@ impl Planner<'_> {
         if v.teams_at_war(v.team, against) {
             return None;
         }
-        if self.faction == Faction::Rome {
-            let staged = self
-                .ctx
-                .own_units
-                .iter()
-                .filter(|unit| {
-                    self.rome_second_fit(unit)
-                        && unit.pos.distance(city.pos) <= 4
-                        && (!city.walls || self.rome_unit_covers_walls(unit, city.walls_level))
-                })
-                .count();
-            if staged < 2 {
-                return None;
-            }
+        // The army marches up at Peace first: a war declared from afar only warns the victim,
+        // and calls in its allies, for no attack.
+        let staged = self
+            .ctx
+            .own_units
+            .iter()
+            .filter(|unit| {
+                self.rome_second_fit(unit)
+                    && unit.pos.distance(city.pos) <= 4
+                    && (!city.walls || self.rome_unit_covers_walls(unit, city.walls_level))
+            })
+            .count();
+        if staged < 2 {
+            return None;
         }
         v.diplomacy
             .actions
@@ -632,6 +632,42 @@ mod tests {
         assert_eq!(p.campaigns.rome_second_target, Some(CityId(2)));
         assert_eq!(p.campaigns.rome_second_enemy, Some(TeamId(2)));
         assert!(p.rome_second_refuses_peace(TeamId(2)));
+    }
+
+    /// Playtest 2026-12-27: Hard Sparta, at War with a neighbour, declared on a new open colony
+    /// nine hexes from its nearest city, never attacked it, and made Peace four turns later.
+    #[test]
+    fn sparta_marches_to_a_far_colony_before_declaring() {
+        let mut v = view();
+        v.players[0].faction = Faction::Sparta;
+        v.cities.retain(|c| c.id != CityId(3));
+        v.cities[1].pos = off(15, 8);
+        v.cities[1].population = 1;
+        let plan = |v: &PlayerView| {
+            let mut p = planner(v, 9);
+            p.difficulty = AiDifficulty::Hard;
+            p.choose_rome_second_war();
+            assert_eq!(p.campaigns.rome_second_target, Some(CityId(2)));
+            p.plan_diplomacy();
+            let declared = p
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { .. }));
+            p.orders.clear();
+            let army: Vec<_> = v.units.iter().collect();
+            p.march_rome_second_war(&army);
+            (declared, p.orders.len())
+        };
+        let (declared, marching) = plan(&v);
+        assert!(!declared, "no unit is within four hexes of the colony");
+        assert!(marching > 0, "the army marches up at Peace instead");
+        v.units[0].pos = off(12, 8);
+        assert!(!plan(&v).0, "one unit is not an assault");
+        v.units[1].pos = off(12, 9);
+        assert!(
+            plan(&v).0,
+            "two at the door: the opportunistic war still opens"
+        );
     }
 
     #[test]

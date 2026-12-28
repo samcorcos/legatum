@@ -12,14 +12,14 @@ import { progressWord } from '../../ui/productionChoices';
 import { siteOffers, turnsWord, whereNeedsTile, whereOrders, whereSummary, whereToBuild, type BuildSite } from '../../whereToBuild';
 import { LineIcon } from '../kit/lineIcons';
 
-/** "17 of 360 carried over": breaks only between the figure and its word. */
-const madeText = (s: BuildSite, cost: number) => `${s.stored}\u00a0of\u00a0${cost} ${progressWord(false, s.banked).replace(' ', '\u00a0')}`;
+/** "17 of 360 carried over": "360" stays with the word after it. */
+const madeText = (s: BuildSite, cost: number) => `${s.stored}\u00a0of\u00a0${cost}\u00a0${progressWord(false, s.banked).replace(' ', '\u00a0')}`;
 
 /** A site's second line, short: its turns and state, or why not. */
 export function siteLine(s: BuildSite, cost: number): string {
   if (s.state === 'blocked' || s.state === 'elsewhere') return s.reason ?? 'Not here';
   if (s.short) return `${s.reason} · queued #${s.position}`;
-  if (s.waits) return `Waits for the tomb${s.state === 'queued' || s.pending ? ` · queued #${s.position}` : s.stored > 0 ? ` · ${madeText(s, cost)}` : ''}`;
+  if (s.waits) return `Waits for the Royal Tomb${s.state === 'queued' || s.pending ? ` · queued #${s.position}` : s.stored > 0 ? ` · ${madeText(s, cost)}` : ''}`;
   const parts = [s.turns === null ? 'No output' : turnsWord(s.turns)];
   if (s.state === 'later') parts.push('once researched');
   else if (s.state === 'building') parts.push(s.pending ? 'chosen, starts at turn end' : 'building it now');

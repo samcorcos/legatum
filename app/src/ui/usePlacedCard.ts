@@ -48,8 +48,9 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     const settlement = el.classList.contains('settlement-card');
     const minimap = settlement ? boxes('.minimap, .minimap .lens-legend') : [];
     const avoid = settlement ? [...anchor.avoid, ...minimap, ...boxes('.hud-bottom-right')] : anchor.avoid;
-    // An online game's connection banner holds Rejoin and Leave, the only way on, so it is kept as clear as the unit's card.
-    const controls = [...boxes('.unit-panel, .conn-banner'), ...minimap];
+    // An online game's connection banner holds Rejoin and Leave, the only way on, and someone watching drives the game from
+    // the playback bar, so both are kept as clear as the unit's card.
+    const controls = [...boxes('.unit-panel, .conn-banner, .observer-bar'), ...minimap];
     const place = (width?: number) => {
       el.style.width = width ? `${width}px` : '';
       // The narrow shape lets a long Walls name sit above its figures (styles.css); it is measured that way, so it is marked here.
