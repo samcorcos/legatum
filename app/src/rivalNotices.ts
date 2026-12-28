@@ -10,6 +10,7 @@ import { withThe } from './resources';
 import type { Event, Faction, PlayerId, PlayerView } from './types';
 import { eraName } from './ui/eraResearch';
 import { missionText } from './missions/catalog';
+import { HELD_FROM } from './missions/model';
 
 export interface EraNoticeLine { key: string; /** 1-based, as the event. */ era: number; first: boolean; text: string }
 
@@ -73,14 +74,14 @@ export function rivalPointNotices(events: readonly Event[], view: PlayerView, tu
         const p = view.players.find((x) => x.id === e.player);
         // An empire not met: its city would tell which people it is, as the mission's name would.
         const met = !!p && !unmetTeam(view, p.team), text = met ? missionText(p.faction, e.chapter, e.route) : null;
-        const held = e.chapter >= 3 ? ' Take the city to end these VP.' : '';
+        const held = e.chapter >= HELD_FROM ? ' Take the city to end these VP.' : '';
         // A city you do not know comes without a name.
         const place = met && e.name ? e.name : '';
         add(i, e.player, e.vp, `${text ? `Mission: ${text.name}${place && `, in ${place}`}.` : `It completed a mission${place && ` in ${place}`}.`}${held}`);
         break;
       }
       case 'GreatWorkCompleted':
-        add(i, e.player, e.vp, `${e.again ? 'Took' : 'Built'} ${theName(BUILDING_NAME[e.building])}. Whoever holds its city has the points.`);
+        if (e.vp > 0) add(i, e.player, e.vp, `${e.again ? 'Took' : 'Built'} ${theName(BUILDING_NAME[e.building])}. Whoever holds its city has the points.`);
         break;
       case 'FactionGoalCompleted':
         // A goal city founded or built has its own public card; one taken by capture is told by the capture.

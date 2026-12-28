@@ -122,11 +122,12 @@ it('finds each of your missions, and opens it', () => {
   const view = useGame.getState().views![0]!;
   useGame.setState({ views: [{ ...view, rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view] });
   rows = [...destinations(useGame.getState(), () => {}, () => {}), ...guideTopics()];
-  const missions = missionTree(view.players.find((p) => p.id === view.me)!.faction)!.branches.flatMap((b) => b.missions);
-  expect(missions.length).toBe(12);
+  const missions = missionTree(view.players.find((p) => p.id === view.me)!.faction)!.missions;
+  expect(missions.length).toBe(16);
   for (const m of missions) {
     const hit = find(m.name).find((r) => r.detail.startsWith('Mission'))!;
     expect(hit.text!.join(' '), m.name).toContain(m.deeds[0]);
+    expect(hit.text!.join(' '), m.name).toContain('Prize: ' + m.prize.name);
     hit.go();
     expect(useMissionsUi.getState().slot).toEqual({ chapter: m.chapter, route: m.route });
   }

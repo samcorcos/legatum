@@ -13,6 +13,7 @@ import { citiesUnderAttack } from './siege';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { hasUnlimitedAirRange, isFighter, strikeRange } from './airText';
 import { goalDecisionText, readyGoalAction } from './goalDecision';
+import { missionWork, wonderWaits } from './missions/model';
 import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
 import { tombOnAfterOrders } from './goalCities';
 import { pluralName, verbFor } from './plural';
@@ -47,16 +48,20 @@ function waitingReason(city: CityView, item: ProductionItem, faction?: Faction):
   return why && `${city.name} can't start its ${itemName(item, faction)}: ${why}`;
 }
 
+/** The same words the missions' own lists use for a mission that waits for its world wonder. */
+export const WONDER_CHOICE = 'Start the wonder';
 /**
  * An idle city chooses a build; a waiting queue says what it waits for. Null when its queue starts by
  * itself: nothing to decide, unless the city lost a wonder race and waits for its owner's choice.
  */
 function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[]): string | null {
   const waiting = productionQueue(orders, city.id, city.detail?.producing ?? null, city.detail?.production_queue)[0];
+  // Its mission gives it work by itself.
+  if (!waiting && !city.detail?.wonder_lost && missionWork(view, city.id, orders)) return null;
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
   const blocked = waiting ? waitingReason(city, waiting, faction) : null;
   if (waiting && !blocked && !city.detail?.wonder_lost) return null;
-  return blocked ?? `Choose what ${city.name} builds`;
+  return blocked ?? (wonderWaits(view, city.id, orders) ? `${WONDER_CHOICE} in ${city.name}` : `Choose what ${city.name} builds`);
 }
 
 /**

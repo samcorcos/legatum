@@ -30,7 +30,7 @@ function nameOf(button: HTMLButtonElement): string {
   if (choice) return choice[1] + ' ' + text(button.firstElementChild);
   const group = button.closest('[role="radiogroup"]')?.getAttribute('aria-label');
   const copy = button.cloneNode(true) as Element;
-  for (const key of copy.querySelectorAll('kbd, svg')) key.remove();
+  for (const key of copy.querySelectorAll('kbd, svg, [aria-hidden="true"]')) key.remove();
   return (group ? group + ': ' : '') + (button.getAttribute('aria-label') || text(copy));
 }
 

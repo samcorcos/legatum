@@ -142,7 +142,7 @@ export const siegeBonusOf = (kind: UnitKind): number => UNIT_DATA[kind].siegeBon
 
 /** The plural of a unit's display name: "2 Spearmen", "3 Infantry", "4 Combat Drones", "5 Legionaries". */
 export function pluralUnit(name: string): string {
-  if (/(Infantry|Cavalry|Artillery|Armour)$/.test(name)) return name;
+  if (/(Infantry|Cavalry|Artillery|Armour)$|^(Reisläufer|Gaesatae)$/.test(name)) return name;
   if (/man$/.test(name)) return `${name.slice(0, -3)}men`;
   if (/[^aeiou]y$/.test(name)) return `${name.slice(0, -1)}ies`;
   return name.endsWith('s') ? name : `${name}s`;
@@ -652,6 +652,8 @@ export const SWARM_GOAL: FactionGoal = {
   detail: () => `Offer ${RULES.swarmPopulation} population in one rite, biggest cities first; every city keeps 1. Cities and borders shrink`,
 };
 
+/** Rome's deed; a missions game asks for a lower level. */
+const coloniaAsk = (level: number): string => `Found a city with a level ${level} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land`;
 export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Egypt: {
     name: 'The Royal Tomb', live: goalLive('Egypt'), held: goalHeld('Egypt'), heldItem: 'its city', icon: 'goal-royal-tomb', action: 'Build the Royal Tomb',
@@ -717,7 +719,7 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Rome: {
     name: 'Colonia Victrix', live: goalLive('Rome'), held: goalHeld('Rome'), heldItem: 'its city', icon: 'goal-colonia',
     rule: () => `Found a city with a level ${RULES.coloniaLevel} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land. Whoever holds it scores ${goalVp('Rome')} VP`,
-    ask: () => `Found a city with a level ${RULES.coloniaLevel} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land`,
+    ask: () => coloniaAsk(RULES.coloniaLevel),
     detail: () => `Found a city with a level ${RULES.coloniaLevel} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land. Whoever holds that city scores ${goalVp('Rome')} VP`,
   },
   Russia: {
@@ -738,7 +740,7 @@ const fmtInt = (n: number) => n.toLocaleString('en-US');
 /** The goal's short rule (the cards); the full condition is `FACTION_GOAL[f].detail`. */
 export const factionGoalRule = (faction: Faction): string => FACTION_GOAL[faction].rule();
 /** The goal's act without what it scores: in a missions game it is only a deed. */
-export const factionGoalDeed = (faction: Faction): string => (FACTION_GOAL[faction].ask ?? FACTION_GOAL[faction].rule)();
+export const factionGoalDeed = (faction: Faction): string => (faction === 'Rome' ? coloniaAsk(RULES.missionColoniaLevel) : (FACTION_GOAL[faction].ask ?? FACTION_GOAL[faction].rule)());
 /** What a goal scores, in words: "+2 VP once, kept for good" or "+2 VP while held". */
 export const factionGoalTerms = (faction: Faction): string => {
   const g = FACTION_GOAL[faction];
@@ -819,13 +821,14 @@ export const IMPROVEMENT_SUMMARY: Record<ImprovementKind, string> = {
   SaltpetreWorks: 'Adds tile yields and Niter supply',
 };
 /** A project's card text. Egypt's projects convert the build progress its surplus Food makes. */
-function projectCopy(project: 'Gold' | 'Science' | 'Food' | 'Grow', faction?: Faction): { summary: string; blurb: string } {
-  if (project === 'Grow') return { summary: 'Grows the city with its surplus Food instead of building', blurb: 'Surplus Food grows the city. Alone, it keeps growing; with a queued item after it, it grows once, then starts the next item.' };
+function projectCopy(project: 'Gold' | 'Science' | 'Food' | 'Grow', faction?: Faction, missions = false): { summary: string; blurb: string } {
+  const ours = missions ? ' A project your city runs for a mission stops by itself.' : '';
+  if (project === 'Grow') return { summary: 'Grows the city with its surplus Food instead of building', blurb: `Surplus Food grows the city. Alone, it keeps growing; with a queued item after it, it grows once, then starts the next item.${ours}` };
   const pct = projectPercent(faction, project);
   const from = faction === 'Egypt' ? 'the city’s Food-made build progress' : 'city Production';
   return {
     summary: `Turns ${pct}% of ${from} into ${project}`,
-    blurb: `While it runs, this city builds nothing else, and ${pct}% of ${faction === 'Egypt' ? 'the city’s Food-made build progress' : 'its Production'} comes out as ${project} every turn. It never finishes: pick another item to stop it.`,
+    blurb: `While it runs, this city builds nothing else, and ${pct}% of ${faction === 'Egypt' ? 'the city’s Food-made build progress' : 'its Production'} comes out as ${project} every turn. It never finishes: pick another item to stop it.${ours}`,
   };
 }
 export const improvementName = (kind: ImprovementKind, upgraded = false): string =>
@@ -951,15 +954,26 @@ export const MISSION_BUILDING: Partial<Record<BuildingKind, { summary: string; b
   WallsOfConstantinople: { summary: 'First capital only: Walls that grow and mend; they can count toward a mission', blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. Can count toward a mission; lost with the city.` },
   YamRelayStation: { summary: 'Links cities by road; it can count toward a mission', blurb: 'Each Mongol empire gets one. It lays roads to every city on the map, and it can count toward a mission.' },
 };
-export const missionBuilding = (item: ProductionItem, missions: boolean) => (missions && (item.kind === 'Building' || item.kind === 'Wonder') ? MISSION_BUILDING[item.building] : undefined);
+/** "+2 Gold": what a world wonder gives its city. */
+const wonderGives = (building: BuildingKind, faction?: Faction): string => nileWonder(faction, building) ? '0 Production in Egypt'
+  : Object.entries(faction ? buildingCardStats(faction, building).yields : BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0]!.toUpperCase()}${k.slice(1)}`).join(', ');
+/** A world wonder in a missions game: the work of a mission, with no VP and no race. */
+function missionWonder(building: BuildingKind, faction?: Faction): { summary: string; blurb: string } {
+  const gives = wonderGives(building, faction), needs = greatWorkRequirement(building);
+  const name = needs && itemName({ kind: 'Building', building: needs[0] }, faction);
+  const where = !needs ? '' : needs[1] > 1 ? ` Needs a ${name} in ${needs[1]} cities, this one included.` : ` Needs a ${name} in its city.`;
+  return { summary: `World wonder: ${gives}`, blurb: `Built for a mission. Its city gains ${gives}.${where}` };
+}
+export const missionBuilding = (item: ProductionItem, missions: boolean, faction?: Faction) => (!missions || (item.kind !== 'Building' && item.kind !== 'Wonder') ? undefined
+  : isGreatWork(item.building) ? missionWonder(item.building, faction) : MISSION_BUILDING[item.building]);
 
 export function itemCardText(item: ProductionItem, faction?: Faction, industry = false, missions = false): string {
-  const deed = missionBuilding(item, missions);
+  const deed = missionBuilding(item, missions, faction);
   if (deed) return deed.blurb;
   if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
     return itemDescription(item, faction, true);
   }
-  return (faction && CARD_TEXT[faction]?.[itemKey(item)]) || itemDescription(item, faction, industry);
+  return (faction && CARD_TEXT[faction]?.[itemKey(item)]) || itemDescription(item, faction, industry, missions);
 }
 
 /** A build card's More adds detail: drop the text's first sentence when it only restates a line the card already shows. */
@@ -985,7 +999,7 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
 
 /** One short description for every production kind; detail, blockers and forecasts are separate. */
 export function itemSummary(item: ProductionItem, faction?: Faction, industry = false, missions = false): string {
-  const deed = missionBuilding(item, missions);
+  const deed = missionBuilding(item, missions, faction);
   if (deed) return deed.summary;
   if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
     return '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
@@ -1003,7 +1017,7 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
 }
 
 export function itemDescription(item: ProductionItem, faction?: Faction, industry = false, missions = false): string {
-  const deed = missionBuilding(item, missions);
+  const deed = missionBuilding(item, missions, faction);
   if (deed) return deed.blurb;
   if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
     return '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft.';
@@ -1015,7 +1029,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
       : '';
     return `Improves a worked tile owned by this city.${upgradeNote}`;
   }
-  if (item.kind === 'Project') return projectCopy(item.project, faction).blurb;
+  if (item.kind === 'Project') return projectCopy(item.project, faction, missions).blurb;
   const piece = faction ? FACTION_PIECES[faction] : null;
   const pieceText = faction && (PIECE_TEXT[faction]?.[itemKey(item)] ?? (piece && sameItem(item, piece.item) ? FACTION_INFO[faction].unique : undefined));
   if (faction && pieceText) return pieceText;
@@ -1213,7 +1227,8 @@ export function standardBuildingStatsFor(faction: Faction, kind: BuildingKind) {
 /** The held VP of a completed world wonder (core `scoring::GREAT_WORK_VP`). */
 export const GREAT_WORK_VP = 1;
 /** A built world wonder's tile card: who scores it and what its city gets. */
-export function wonderTileText(building: BuildingKind, faction?: Faction): string {
+export function wonderTileText(building: BuildingKind, faction?: Faction, missions = false): string {
+  if (missions) return `Its city gets ${wonderGives(building, faction)}. The tile itself gives nothing.`;
   const gives = Object.entries(faction ? buildingCardStats(faction, building).yields : BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
   return `Its builder scores +${GREAT_WORK_VP} VP while holding it${gives.length ? `, and its city gets ${gives.join(', ')}` : ''}. The tile itself gives nothing.`;
 }
