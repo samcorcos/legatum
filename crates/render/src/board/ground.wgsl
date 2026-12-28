@@ -965,6 +965,14 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let whole = vec2f(textureDimensions(store).xy);
     return textureSampleGrad(store,repeated,at/whole,place.z,dx*scale/whole,dy*scale/whole);
 }
+// How the lie of soft land takes the light. People read a shape as lit from above. The sun stands still over the board, so in
+// some views it shines from below on the screen, and a hill's bright near side and dark far side would look like a pit. There
+// the two sides come closer together, and the pale top and dark foot of its paint tell the shape. Rock keeps its light.
+fn eased(n: vec3f, rock: f32) -> vec3f {
+    let up = normalize(vec2(board.view[0][1],board.view[1][1]));
+    let below = smoothstep(.2,.9,-dot(up,normalize(board.sun.xy)));
+    return normalize(vec3(n.xy*(1.-.75*below*(1.-smoothstep(.05,.3,rock))),n.z));
+}
 @fragment fn ground_color(v: Ground) -> @location(0) vec4f {
     let p = v.at.xy+v.hex;
     let own = near(p);
@@ -994,7 +1002,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     // Fine unevenness of the paint itself.
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
-    var n = normalize(normalize(lie.xyz*2.-1.)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
+    var n = normalize(eased(normalize(lie.xyz*2.-1.),lie.w)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
     var base = c.rgb;
     var gloss = c.a;
     if c.a > .004 {
