@@ -128,7 +128,7 @@ The film festival covers the daily protests led by women. [Film Fest Gent, Plogo
 
 **Disputed or uncertain** Breton identity was one motive among several. The project fell after a change of president, who had promised to cancel it.
 
-**Trade-off** Wall in a small town and keep four units at home when they could be raiding.
+**Trade-off** Wall in a small town, raise three units there and keep four at home when they could be raiding.
 
 ## Future Age
 

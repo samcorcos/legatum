@@ -404,6 +404,7 @@ pub(crate) fn determinize_with(
                 ran: None,
                 auto: false,
                 taken: Default::default(),
+                gifts: Default::default(),
                 done_in: None,
             },
         );

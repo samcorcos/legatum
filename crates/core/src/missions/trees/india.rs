@@ -11,8 +11,8 @@ pub(super) const TREE: Tree = Tree {
                 name: "Stock the storehouse",
                 why: "Fill a town’s store before the bad year comes, and keep the birds out.",
                 history: "The oldest inscription in Bengal orders a storehouse stocked with rice, oil and coins for people in distress. One line names the dangers it guards against. Scholars argue over whether the last of them is parrots.",
-                site: &[Provincial],
-                deeds: &[Build(Granary), Treasury(180)],
+                site: &[Provincial, Small(3)],
+                deeds: &[Build(Granary), Grow(2), Treasury(180)],
                 prize: Prize::Building {
                     building: Roadworks,
                 },
@@ -42,7 +42,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "After his war on Kalinga, Ashoka had his remorse carved in stone. He told peoples beyond the border to live without fear of him, and had healing herbs, for humans and for animals, planted in neighbouring kingdoms.",
                 site: &[Frontier(5)],
                 deeds: &[Build(Library), Gift(100), Peace(14)],
-                prize: Prize::Gold { amount: 500 },
+                prize: Prize::Building { building: Bank },
             },
             Mission {
                 name: "Feed a great school",
@@ -79,10 +79,10 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Open a school for girls",
-                why: "They will throw stones at the teacher. Send her anyway, and guard the road.",
+                why: "They will throw stones at the teacher. Send her anyway, and fill the school.",
                 history: "In 1848 Savitribai Phule helped open a school for girls in Pune. Opponents threw stones and dung at her as she walked to teach. Her biographer says she carried a second sari to change into.",
                 site: &[Provincial, Small(8)],
-                deeds: &[Road, Build(University), Work(Science, 7)],
+                deeds: &[Grow(2), Build(University), Work(Science, 7)],
                 prize: Prize::Gold { amount: 800 },
             },
             Mission {
@@ -117,10 +117,10 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "March to the sea",
-                why: "Break an unjust law in plain sight, without raising a hand to anyone.",
-                history: "In 1930 Gandhi and 78 companions walked about 385 kilometres to the sea to break the British monopoly on salt. He picked up a lump of it from the mud. More than 60,000 people were arrested as others did the same.",
+                why: "Break an unjust law without raising a hand, and let the whole world see it.",
+                history: "In 1930 Gandhi and 78 companions walked about 385 kilometres to the sea to break the British monopoly on salt. More than 60,000 people were arrested as others did the same. An American reporter told the world how police beat unarmed marchers.",
                 site: &[Coastal, Distant(6)],
-                deeds: &[Link(3), Peace(14), Grow(3)],
+                deeds: &[Link(3), Peace(14), Friends(1)],
                 prize: Prize::Gold { amount: 900 },
             },
         ],

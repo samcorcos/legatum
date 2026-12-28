@@ -19,11 +19,11 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Win foreign trade",
-                why: "Get your coins into your neighbours’ purses, and their Gold into yours.",
+                why: "Put your coins in your neighbours’ purses, and your town will grow on their trade.",
                 history: "From the early fifteenth century, traders led pack animals over three high passes to Italy. They took salt and hard cheese from central Switzerland, and came home with wine, spices and cloth.",
                 site: &[Provincial, Small(5)],
-                deeds: &[Build(Market), Gift(100), Friends(1)],
-                prize: Prize::Gold { amount: 300 },
+                deeds: &[Grow(2), Gift(100), Friends(1)],
+                prize: Prize::Building { building: Library },
             },
         ],
         [
@@ -31,7 +31,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Swear the oath",
                 why: "Bind the valleys together. Nobody takes one without fighting them all.",
                 history: "In 1291 the communities of Uri, Schwyz and Nidwalden pledged mutual aid against violence. Their charter also forbade anyone to buy the office of judge.",
-                site: &[Provincial],
+                site: &[Distant(4)],
                 deeds: &[Fortify(0), Garrison { units: 2, turns: 8 }],
                 prize: Prize::Units {
                     unit: Pikeman,
@@ -150,7 +150,9 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1864 a committee in Geneva, now the Red Cross, persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem.",
                 site: &[Provincial, Small(12)],
                 deeds: &[Gift(450), Build(University), Work(Food, 8)],
-                prize: Prize::Gold { amount: 1000 },
+                prize: Prize::Building {
+                    building: Supermarket,
+                },
             },
         ],
         [
