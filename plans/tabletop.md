@@ -121,7 +121,8 @@ pack lists their poses over one round of 24 seconds, and a corner names its part
 A finished land work, a founded or grown town, a wonder and each stage of its building rise out of the ground and come to rest
 in 0.7 seconds (`crates/render/src/board/settling.rs`). What stood nowhere before comes from under the ground. What takes the
 place of something else starts at most 2 units low. In a town that grows only the new houses move, and its Walls never do: the
-page runs its light along new ones. Several things in one frame set off up to 0.27 seconds apart.
+page runs its light along new ones. An upgraded improvement changes at once: the seat is told of its own upgrades alone, so one
+shows or goes as well when a city changes hands. Several things in one frame set off up to 0.27 seconds apart.
 
 The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So nothing
 settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of

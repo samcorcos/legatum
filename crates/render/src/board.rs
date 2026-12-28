@@ -761,16 +761,10 @@ impl Board {
     pub fn update_improvements(&mut self, json: &str) -> Result<(), String> {
         let improvements = packets::rows(json, self.sight()?, |i: &Improvement| i.tile)?;
         if improvements != self.improvements {
-            let model = |i: &Improvement| works::model(i.kind, i.upgraded);
             for new in &improvements {
-                let old = &self.improvements;
-                let old = old.binary_search_by_key(&new.tile, |i| i.tile);
-                let came = match old.map(|k| model(&self.improvements[k])) {
-                    Ok(old) if old == model(new) => continue,
-                    Ok(_) => Came::Other,
-                    Err(_) => Came::Nothing,
-                };
-                (self.settling).add(&self.land.sight, Kind::Work, new.tile, came);
+                if let Some(came) = settling::worked(&self.improvements, &self.sites, new) {
+                    (self.settling).add(&self.land.sight, Kind::Work, new.tile, came);
+                }
             }
             let field = |i: &Improvement| match (i.kind, i.upgraded) {
                 (ImprovementKind::Farm, false) => 1,

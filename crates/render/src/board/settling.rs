@@ -4,7 +4,7 @@
 //! game opens, when land comes back into sight, or when the view moves. A new piece's pack may still be on its way: it rises
 //! if it comes in time, and is at rest if it comes later.
 use super::landmarks::Landmark;
-use super::packets::{City, Sight};
+use super::packets::{City, Improvement, Sight, Site};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How long one thing takes, in seconds.
@@ -123,6 +123,15 @@ pub fn grown(before: &[City], city: &City) -> Option<Came> {
             let more = city.tier > old.tier || city.era > old.era;
             (more && (city.id, city.faction) == (old.id, old.faction)).then_some(Came::Other)
         }
+    }
+}
+
+/// Whether an improvement is new. An upgrade is not: the seat is told of its own alone, so one shows or goes as well when a
+/// city changes hands. Nor is one that comes to light where a camp or a tomb stood.
+pub fn worked(before: &[Improvement], sites: &[Site], new: &Improvement) -> Option<Came> {
+    match before.binary_search_by_key(&new.tile, |i| i.tile) {
+        Ok(k) => (before[k].kind != new.kind).then_some(Came::Other),
+        Err(_) => (sites.iter().all(|s| s.tile != new.tile)).then_some(Came::Nothing),
     }
 }
 
@@ -258,6 +267,25 @@ mod tests {
         ] {
             assert_eq!(now(same), None, "{same}");
         }
+    }
+
+    #[test]
+    fn an_improvement_settles_when_it_is_built_and_not_as_its_upgrade_shows_or_goes() {
+        let work = |tile: u32, kind: &str, upgraded: bool, pillaged: bool| {
+            let row = serde_json::json!({"tile": tile, "kind": kind, "upgraded": upgraded, "pillaged": pillaged});
+            serde_json::from_value::<Improvement>(row).unwrap()
+        };
+        let camp = serde_json::json!({"tile": 7, "kind": "Camp"});
+        let camp = [serde_json::from_value::<Site>(camp).unwrap()];
+        let old = [work(4, "Mine", true, false), work(5, "Mine", false, false)];
+        let now = |new| worked(&old, &camp, &new);
+        // A city taken by another people, and one taken from them. Then a raid, and a camp cleared from old works.
+        assert_eq!(now(work(4, "Mine", false, false)), None);
+        assert_eq!(now(work(5, "Mine", true, false)), None);
+        assert_eq!(now(work(5, "Mine", false, true)), None);
+        assert_eq!(now(work(7, "Farm", false, false)), None);
+        assert_eq!(now(work(5, "Farm", false, false)), Some(Came::Other));
+        assert_eq!(now(work(6, "Mine", false, false)), Some(Came::Nothing));
     }
 
     #[test]
