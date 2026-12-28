@@ -1002,7 +1002,9 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
                 Ok(())
             })
             .unwrap();
-        let pose = [0., tile, x, y, 0., 0., 2., 0.46, 1., rolled, 0., x, y];
+        let pose = [
+            0., tile, x, y, 0., 0., 2., 0.46, 1., rolled, 0., x, y, 0., 0.,
+        ];
         assert_eq!(board.pose_units(&pose), [1]);
         gpu.picture(&mut board, [256, 256])
     };
@@ -1117,6 +1119,8 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
             0.,
             x,
             y,
+            0.,
+            0.,
         ];
         assert_eq!(board.pose_units(&row), [1]);
         gpu.picture(&mut board, [256, 256])
@@ -1229,6 +1233,8 @@ fn a_declared_track_runs_by_the_ground_under_it() {
             0.,
             x,
             y,
+            0.,
+            0.,
         ];
         assert_eq!(board.pose_units(&row), [1]);
         gpu.picture(&mut board, [256, 256])
@@ -1289,7 +1295,23 @@ fn a_declared_foot_never_breathes() {
         // Standing, and as he sets off and stops, at two moments of a breath.
         [(0., 0.), (1., 0.), (1., 1.)].map(|(clip, share)| {
             [1., 2.4].map(|seconds| {
-                let row = [0., tile as f32, x, y, 0., 0., clip, share, 1., 0., 0., x, y];
+                let row = [
+                    0.,
+                    tile as f32,
+                    x,
+                    y,
+                    0.,
+                    0.,
+                    clip,
+                    share,
+                    1.,
+                    0.,
+                    0.,
+                    x,
+                    y,
+                    0.,
+                    0.,
+                ];
                 assert_eq!(board.pose_units(&row), [1]);
                 gpu.picture_at(&mut board, [256, 256], seconds)
             })
@@ -1849,6 +1871,16 @@ fn figure(
     kind: &str,
     people: Option<&str>,
 ) -> impl FnMut(f32, f32, f32) -> image::RgbaImage {
+    let mut draw = giving(gpu, kind, people);
+    move |seconds, clip, share| draw(seconds, clip, share, 0., 1.)
+}
+
+/// The same, as it leans this far east, on a way of so many hexes.
+fn giving(
+    gpu: &Gpu,
+    kind: &str,
+    people: Option<&str>,
+) -> impl FnMut(f32, f32, f32, f32, f32) -> image::RgbaImage {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
@@ -1862,10 +1894,93 @@ fn figure(
     board
         .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
         .unwrap();
-    move |seconds, clip, share| {
-        let row = [0., home as f32, x, y, 0., 0., clip, share, 1., 0., 0., x, y];
+    move |seconds, clip, share, lean, hexes| {
+        let row = [
+            0.,
+            home as f32,
+            x,
+            y,
+            0.,
+            0.,
+            clip,
+            share,
+            hexes,
+            0.,
+            0.,
+            x,
+            y,
+            lean,
+            0.,
+        ];
         assert_eq!(board.pose_units(&row).len(), 1);
         gpu.picture_at(&mut board, [320, 240], seconds)
+    }
+}
+
+/// A horse brings all four feet round on every hex, so a hex later it is in the same place of its stride.
+#[test]
+fn a_horse_goes_a_whole_round_to_a_hex() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut draw = giving(&gpu, "Cavalry", None);
+    let [first, half, next] = [0.5, 1., 1.5].map(|hexes| draw(0., 1., hexes, 0., 3.));
+    let apart = |b: &image::RgbaImage| {
+        let off = first
+            .iter()
+            .zip(b.iter())
+            .filter(|(a, b)| a.abs_diff(**b) > 8);
+        off.count()
+    };
+    let [half, next] = [half, next].map(|b| apart(&b));
+    assert!(half > 3000 && next * 20 < half, "{half} {next}");
+}
+
+/// People, a vehicle and an aircraft go the way they are pushed, and the stone under them stays where it is.
+#[test]
+fn a_struck_piece_leans_off_its_stone() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for (kind, lean, rows) in [
+        ("Spearman", 0.15, 10..60),
+        ("Tank", 0.1, 50..90),
+        ("Fighter", 0.15, 20..80),
+    ] {
+        let mut draw = giving(&gpu, kind, None);
+        let [still, east, west] = [0., lean, -lean].map(|lean| draw(0., 0., 0., lean, 1.));
+        let _ = std::env::var("LEGATUM_LEAN").map(|to| {
+            for (name, a) in [("still", &still), ("east", &east)] {
+                a.save(format!("{to}/{kind}-{name}.png")).unwrap();
+            }
+        });
+        let far = |a: &image::RgbaImage, x: u32, y: u32| {
+            let (now, rest) = (a.get_pixel(x, y), still.get_pixel(x, y));
+            (0..3).map(|k| now[k].abs_diff(rest[k])).max()
+        };
+        // From where to where across it changed.
+        let across = |a: &image::RgbaImage| {
+            let on = |x: &u32| rows.clone().any(|y| far(a, *x, y) > Some(60));
+            let mut changed = (0..a.width()).filter(on);
+            let first = changed.next().unwrap();
+            (first, changed.next_back().unwrap())
+        };
+        let [e, w] = [&east, &west].map(across);
+        assert!(w.0 + w.1 + 4 < e.0 + e.1, "{kind}: {e:?} {w:?}");
+        // Its owner's colour is on the rim of the stone. Nothing of the piece covers that on its left.
+        let rim = |a: &image::RgbaImage| {
+            let blue = |x: u32, y: u32| {
+                let p = a.get_pixel(x, y);
+                p[2] > p[0].saturating_add(60)
+            };
+            (0..a.width()).find(|x| (120..230).any(|y| blue(*x, y)))
+        };
+        let [before, e, w] = [&still, &east, &west].map(|a| rim(a).unwrap());
+        // A shadow may darken its last pixel.
+        assert!(
+            e.abs_diff(before) < 2 && w.abs_diff(before) < 2,
+            "{kind}: {before} {e} {w}"
+        );
     }
 }
 
@@ -1908,6 +2023,50 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
     }
 }
 
+/// A blow rolls a boat as far on a stopped clock and too far off for the swell as it does on the swell.
+#[test]
+fn a_struck_boat_rolls_as_far_with_the_swell_as_without() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let home = SIZE[0] * 4 + 5;
+    let [x, y] = middle(home);
+    let mut board = sea(&gpu, [-1, -1], -400.);
+    board
+        .update_units(r#"[0, [{"id": 1, "kind": "Spearman", "color": [20, 80, 100, 255]}]]"#)
+        .unwrap();
+    gpu.packs(&mut board);
+    let mut rolled = |zoom, seconds| {
+        let [still, struck] = [0., 0.06].map(|lean| {
+            board
+                .set_view([x, y - 6.], zoom, 50., 0., [160., 120.])
+                .unwrap();
+            let (home, clip, hexes) = (home as f32, 0., 1.);
+            let row = [
+                0., home, x, y, 0., 0., clip, 0., hexes, 0., 0., x, y, lean, 0.,
+            ];
+            assert_eq!(board.pose_units(&row).len(), 1);
+            gpu.picture_at(&mut board, [320, 240], seconds)
+        });
+        let far = still.iter().zip(struck.iter());
+        let far = far.map(|(a, b)| u64::from(a.abs_diff(*b))).sum::<u64>();
+        (far, board.ambient())
+    };
+    // The picture has two pixels to a point, so the swell starts at a zoom of a quarter.
+    for (name, without, with) in [
+        ("clock", rolled(2.4, 0.), rolled(2.4, 2.)),
+        ("far off", rolled(0.245, 2.), rolled(0.255, 2.)),
+    ] {
+        let ((without, calm), (with, swell)) = (without, with);
+        assert_eq!((calm, swell), (0, 8), "{name}");
+        assert!(with > 500, "{name}: {with}");
+        assert!(
+            without * 3 < with * 4 && with * 3 < without * 4,
+            "{name}: {without} {with}"
+        );
+    }
+}
+
 /// A boat in sight rides the swell and asks for the water's own frames. It holds still while the clock does, too far off to be seen
 /// moving, and on water that the seat only remembers; and it goes into a voyage, a shot and a sinking from where it lies.
 #[test]
@@ -1931,7 +2090,23 @@ fn a_boat_rides_the_swell_only_in_sight() {
         board
             .set_view([x, y - 6.], zoom, 50., 0., [160., 120.])
             .unwrap();
-        let row = [0., home as f32, x, y, 0., 0., clip, share, 1., 0., 0., x, y];
+        let row = [
+            0.,
+            home as f32,
+            x,
+            y,
+            0.,
+            0.,
+            clip,
+            share,
+            1.,
+            0.,
+            0.,
+            x,
+            y,
+            0.,
+            0.,
+        ];
         assert_eq!(board.pose_units(&row).len(), 1);
         (
             gpu.picture_at(&mut board, [320, 240], seconds),
@@ -1968,7 +2143,23 @@ fn a_boat_rides_the_swell_only_in_sight() {
 
     let mut board = sea(&gpu, [home, -1], -400.);
     board.update_units(units).unwrap();
-    let row = [0., home as f32, x, y, 0., 0., 0., 0., 1., 0., 0., x, y];
+    let row = [
+        0.,
+        home as f32,
+        x,
+        y,
+        0.,
+        0.,
+        0.,
+        0.,
+        1.,
+        0.,
+        0.,
+        x,
+        y,
+        0.,
+        0.,
+    ];
     assert!(board.pose_units(&row).is_empty(), "only remembered");
 }
 
@@ -4214,6 +4405,8 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
                 tile as f32,
                 mx,
                 my,
+                0.,
+                0.,
                 0.,
                 0.,
                 0.,

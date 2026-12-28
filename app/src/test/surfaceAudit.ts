@@ -29,7 +29,7 @@ import type { Event, PlayerView } from '../types';
  *   - Siege gear stands only by a unit the view lists with Siege, or by one that fell and had it in the seat's own view of the turn before
  *     (`told.seen`). A rival's is never finer than its public era allows.
  */
-export function leaks(view: PlayerView, method: string, args: readonly unknown[], before?: PlayerView, told?: { events?: readonly Event[]; last?: PlayerView; seen?: PlayerView }): string[] {
+export function leaks(view: PlayerView, method: string, args: readonly unknown[], before?: PlayerView, told?: { events?: readonly Event[]; last?: PlayerView; seen?: PlayerView }, poseWidth?: number): string[] {
   const found: string[] = [];
   const { width, height, tiles, me } = view, views = before ? [view, before] : [view];
   const at = (p: { q: number; r: number }) => p.r * width + Math.floor(p.r / 2) + p.q;
@@ -161,9 +161,10 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     return found;
   }
   if (method === 'pose_units') {
-    // unitPoses.ts sends thirteen numbers a unit, the second its tile.
+    // unitPoses.ts sends `POSE_WIDTH` numbers a unit, the second its tile. The caller passes it: this function also runs without its imports.
+    if (!poseWidth) return ['no width for the poses'];
     const rows = args[0] as Float32Array;
-    for (let i = 1; i < rows.length; i += 13) seen(rows[i], 'a unit placed');
+    for (let i = 1; i < rows.length; i += poseWidth) seen(rows[i], 'a unit placed');
     return found;
   }
   const [owner, rows] = JSON.parse(args[0] as string) as [number, unknown[]];

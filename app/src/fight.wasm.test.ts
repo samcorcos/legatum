@@ -105,6 +105,10 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
           expect(phone(call(view, u, to, f, alone)), where).toEqual(web(f, ranged, view, u, to, alone, []));
           if (city) cities++; else field++;
           if (!city) continue;
+          // Without a pooled forecast the entry rule and garrison note must still agree.
+          if (f.garrison && alone) {
+            expect(phone(call(view, u, to, f, null)), `${where} without assault`).toEqual(web(f, ranged, view, u, to, null, []));
+          }
           // The other units near the city attack it too: each as it fights, by a charge or a shot.
           const others: AlongsideAttack[] = [];
           const partners: PartnerForecast[] = [];

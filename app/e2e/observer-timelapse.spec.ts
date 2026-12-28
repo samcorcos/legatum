@@ -2,6 +2,7 @@ import type { useGame } from '../src/store';
 import { test, expect, skipPeopleIntro } from './fixtures';
 import { setMapSeed } from './mapSeed';
 import { openSaveFile } from './autosave';
+import { hexPoint } from './tour/helpers';
 
 type GameWindow = Window & { legatum: typeof useGame };
 
@@ -40,19 +41,41 @@ test('720x600: a spectator\'s bar covers neither the minimap nor the turn dock',
   await context.close();
 });
 
-test('1000x600: a watcher\'s tile card leaves the playback bar clear', async ({ page }) => {
+test('a watcher\'s tile card leaves both the playback bar and turn dock clear', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
   await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: false });
   await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ selection: null, spectator: { ...s.spectator, unlocked: true, perspective: 'god' } })));
   const bar = page.getByTestId('spectator-bar');
   await expect(bar).toBeVisible();
+  const frameCity = async (city: number) => {
+    const pos = await page.evaluate((city) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+      const pos = v.cities.filter((c) => c.owner === v.me)[city].pos;
+      s.jumpTo(pos);
+      return pos;
+    }, city);
+    await hexPoint(page, pos); // Wait for the camera glide to settle before hovering.
+  };
+  // At 720px the card cleared the bar by landing on Promote veteran instead (#2535).
+  await page.setViewportSize({ width: 720, height: 600 });
+  const dock = page.getByTestId('turn-action-dock');
+  await expect(dock).toBeVisible();
+  await frameCity(0);
+  for (const [x, y] of [[260, 230], [340, 230], [340, 360]]) {
+    await page.mouse.move(x, y);
+    const card = page.locator('.tilecard');
+    await expect(card).toBeVisible();
+    await expect.poll(async () => {
+      const [tile, playback, turn] = await Promise.all([card.boundingBox(), bar.boundingBox(), dock.boundingBox()]);
+      return { bar: rectsOverlap(tile!, playback!), dock: rectsOverlap(tile!, turn!) };
+    }, { message: `720×600 tile card overlap at (${x}, ${y})` }).toEqual({ bar: false, dock: false });
+    await page.mouse.move(5, 5);
+    await expect(card).toBeHidden();
+  }
+  await page.setViewportSize({ width: 1000, height: 600 });
   // Each of these framed a city's tall card over the bar.
   for (const [city, x, y] of [[0, 427, 535], [1, 571, 500], [2, 679, 500]]) {
-    await page.evaluate((city) => {
-      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
-      s.jumpTo(v.cities.filter((c) => c.owner === v.me)[city].pos);
-    }, city);
-    await page.waitForTimeout(700);
+    await frameCity(city);
     await page.mouse.move(x, y);
     const card = page.locator('.tilecard');
     await expect(card).toBeVisible();

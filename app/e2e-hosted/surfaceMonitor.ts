@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { POSE_WIDTH } from '../src/map/poseWidth';
 import { leaks } from '../src/test/surfaceAudit';
 
 type Audit = { leaks: string[]; stale: string[]; paints: number; draws: number; recorded: number; frozen: boolean; longestHold: number };
@@ -23,7 +24,7 @@ export async function monitorSurface(page: Page, modulePath: string) {
       export { default } from ${original};
       import { WebMap, open_map as open } from ${original};
       const leaks = ${leaks.toString()};
-      (${monitor.toString()})(WebMap, leaks);
+      (${monitor.toString()})(WebMap, leaks, ${POSE_WIDTH});
       export async function open_map(canvas, ...rest) {
         const map = await open(canvas, ...rest);
         window.mapCanvases.set(map, canvas);
@@ -51,7 +52,7 @@ export async function monitorSurface(page: Page, modulePath: string) {
 }
 
 /** Runs in the page, before the renderer opens. */
-function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unknown> }, check: typeof leaks) {
+function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unknown> }, check: typeof leaks, poseWidth: number) {
   type View = Parameters<typeof leaks>[0];
   type Told = NonNullable<Parameters<typeof leaks>[4]>;
   type Sent = Record<string, unknown[]>;
@@ -92,7 +93,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
     const upload = WebMap.prototype[method]!;
     WebMap.prototype[method] = function (this: object, ...args) {
       const v = view();
-      note(audit.leaks, method, v ? check(v, method, args, before(), told(v)) : ['no view']);
+      note(audit.leaks, method, v ? check(v, method, args, before(), told(v), poseWidth) : ['no view']);
       uploads.set(this, { ...uploads.get(this), [method]: args });
       return upload.apply(this, args);
     };
@@ -142,7 +143,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
     for (const [where, pictures] of [['layer', shown], ['recording', ground]] as const) for (const [canvas, sent] of pictures) {
       const last = checked.get(canvas);
       if (!canvas.isConnected || (last?.[0] === sent && last[1] === v && last[2] === old && last[3] === now.last)) continue;
-      const found = Object.entries(sent).flatMap(([method, args]) => check(v, method, args, old, now).map((x) => `${method}: ${x}`));
+      const found = Object.entries(sent).flatMap(([method, args]) => check(v, method, args, old, now, poseWidth).map((x) => `${method}: ${x}`));
       const turns = held.get(where) ?? 0;
       if (found.length && drawnFor.get(canvas) === viewer() && turns < HOLD) { held.set(where, turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); continue; }
       held.delete(where);

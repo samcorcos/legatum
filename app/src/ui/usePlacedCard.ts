@@ -28,8 +28,6 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     const el = ref.current;
     const parent = el?.offsetParent as HTMLElement | null;
     if (!el || !parent) return;
-    // The card stays over the map; the top-right ribbon and bottom-right turn dock are soft edges,
-    // covered only when the card would otherwise hide the selected unit, a panel, or its route.
     const parentRect = parent.getBoundingClientRect();
     const boxes = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)]
       .filter((node) => node.offsetWidth > 0 && node.offsetHeight > 0)
@@ -42,7 +40,10 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
           bottom: r.bottom - parentRect.top + 4,
         };
       });
-    const soft = boxes('.leader-ribbon, .lr-popover, .turn-action-dock');
+    // During playback the turn dock and bar share the bottom row. Protect both so clearing one
+    // doesn't just move the tile card onto the other (#2535). In ordinary play the dock stays a soft edge.
+    const playback = boxes('.observer-bar');
+    const soft = boxes('.leader-ribbon, .lr-popover');
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
     // The minimap and the legend docked outside its box are painted above the hover.
     // Settlement advice slides clear of both, and of the turn panel.
@@ -51,7 +52,8 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     const avoid = settlement ? [...anchor.avoid, ...minimap, ...boxes('.hud-bottom-right')] : anchor.avoid;
     // An online game's connection banner holds Rejoin and Leave, the only way on, and someone watching drives the game from
     // the playback bar, so both are kept as clear as the unit's card.
-    const controls = [...boxes('.unit-panel, .conn-banner, .observer-bar'), ...minimap];
+    const controls = [...boxes('.unit-panel, .conn-banner'), ...playback, ...minimap];
+    (playback.length ? controls : soft).push(...boxes('.turn-action-dock'));
     const place = (width?: number) => {
       el.style.width = width ? `${width}px` : '';
       // The narrow shape lets a long Walls name sit above its figures (styles.css); it is measured that way, so it is marked here.

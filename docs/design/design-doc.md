@@ -24,6 +24,10 @@ Target: 8 empires per game (2 humans + 6 AIs), Mac first, Windows and Linux from
 
 Let the outputs of one era become the inputs to the next. Give players a reason to imagine what they could do with what they just built. Victory should feel like the culmination of that work. A good ambition is worth pursuing in its own right and inconvenient enough to change the player’s plan. See [the Russia playtest and two questions for evaluating a goal](decisions/2026-12/27-investment-and-victory.md).
 
+### A world that feels alive
+
+Quiet, constant movement is part of how the game should feel: surf on a beach, wind in the crops, a mine at work. It must be something that would move there anyway, never call for attention, never say something false, and never make the player wait. The surf on the 3D map is the standard. See [the rules, and what was tried and dropped](decisions/2026-12/28-small-movements.md).
+
 ## Cut list
 
 These are out by default. A feature comes back only if playtests show the game feels hollow without it.

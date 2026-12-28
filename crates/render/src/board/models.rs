@@ -28,14 +28,15 @@ pub struct Stand {
     pub owner: [u8; 4],
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
-    /// (`march::rolled`), for its wheels.
+    /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`).
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
     /// instead carry the wheel interpolation and its two rows, independent of the crew.
     /// What grows has the wind here instead (`wind::give`), and a land work how far its parts are (`works::moved`).
     pub blend: [u8; 4],
-    /// How much higher it lies for each unit east and south of its foot, for a boat on the swell (`afloat::ride`).
+    /// How much higher it lies for each unit east and south of its foot, for a boat on the swell (`afloat::ride`) and for
+    /// what leans (`lean::give`).
     pub tip: [i16; 2],
 }
 
@@ -106,6 +107,8 @@ pub struct Loaded {
     pub flight: Option<Flight>,
     pub base: Option<Base>,
     pub gait: Option<Gait>,
+    /// How many it bends by, before `Gait::mount`.
+    pub bones: u32,
     corners: Buffer,
     order: Buffer,
     holds: Option<Buffer>,
@@ -351,6 +354,7 @@ impl Models {
         self.halver
             .run(d, &mut encoder, &self.halve, &paint, 0, None);
         q.submit([encoder.finish()]);
+        let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
         let mut across = 3;
         if let Some(bend) = &mut pack.bend {
             across *= match &gait {
@@ -383,6 +387,7 @@ impl Models {
             clips,
             base,
             gait,
+            bones,
             corners: make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX),
             order: make(bytemuck::cast_slice(&pack.indices), BufferUsages::INDEX),
             holds: pack
@@ -523,6 +528,7 @@ impl Models {
             flight: None,
             base: None,
             gait: None,
+            bones: 0,
             corners: buffer(
                 d,
                 name,
