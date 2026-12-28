@@ -204,11 +204,13 @@ function industryOilCrisisSave() {
     mkCity(2, 0, 'Munich', fromOffset(5, 12), false, ['Workshop', 'Forge', 'Factory']),
     mkCity(3, 0, 'Cologne', fromOffset(5, 16), false, ['Workshop', 'Forge', 'Factory']),
     mkCity(4, 1, 'Bern', fromOffset(14, 5), true, ['Workshop', 'Forge']),
+    mkCity(6, 1, 'Zurich', fromOffset(14, 10), false, ['Workshop', 'Forge']),
+    mkCity(7, 1, 'Geneva', fromOffset(18, 5), false, ['Workshop', 'Forge']),
   ];
-  s.nextCityId = 5;
+  s.nextCityId = 8;
 
   const spartaCity = mkCity(5, 2, 'Sparta', fromOffset(23, 12), true, ['Workshop', 'Forge']);
-  for (const c of [...s.cities, spartaCity]) {
+  for (const c of s.cities) {
     for (const h of within(c.pos, 1)) {
       const i = idxOf(s, h);
       s.owner[i] = c.owner;
@@ -227,7 +229,7 @@ function industryOilCrisisSave() {
   s.resource[idxOf(s, fromOffset(4, 8))] = 'Iron';
   s.resource[idxOf(s, fromOffset(4, 12))] = 'Iron';
   s.resource[idxOf(s, fromOffset(4, 16))] = 'Iron';
-  // Player 1 (Switzerland): 1 Oil (3 Oil total in Industry; 3 expiring lease = 0 ordinary spare, 3 renewable).
+  // Player 1 (Switzerland): 1 unimproved Oil (2 Oil in Industry; 2 expiring lease = 0 ordinary spare, 2 renewable).
   s.resource[idxOf(s, fromOffset(15, 5))] = 'Oil';
   // Player 2 (Sparta, no road): 1 Oil deposit; plus 1 unowned explored Oil deposit.
   s.resource[idxOf(s, fromOffset(22, 12))] = 'Oil';
@@ -235,15 +237,20 @@ function industryOilCrisisSave() {
 
   connectForTrade(s);
   s.cities.push(spartaCity);
-  s.nextCityId = 6;
+  for (const h of within(spartaCity.pos, 1)) {
+    const i = idxOf(s, h);
+    s.owner[i] = spartaCity.owner;
+    s.tileCity[i] = spartaCity.id;
+  }
 
   spawnUnit(s, 0, 'EarlyTank', fromOffset(5, 4), false);
-  spawnUnit(s, 1, 'Spearman', fromOffset(14, 5), false);
+  spawnUnit(s, 1, 'Rifleman', fromOffset(14, 5), false);
+  spawnUnit(s, 1, 'Rifleman', fromOffset(14, 10), false);
   spawnUnit(s, 2, 'Spearman', fromOffset(23, 12), false);
 
   if (s.diplomacy) {
     s.diplomacy.resource_deals = [
-      { from: 1, to: 0, resource: 'Oil', amount: 3, turns_left: 4 },
+      { from: 1, to: 0, resource: 'Oil', amount: 2, turns_left: 4 },
     ];
   }
   for (const p of s.players) p.explored.fill(1);
@@ -259,7 +266,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await loadSave(page, industryOilCrisisSave(), 80);
 
     // Click Machines chip in header -> Find Oil opens Quick Deals Buy pre-filtered to Oil.
-    const machinesChip = page.getByTestId('supply-chip-machines');
+    const machinesChip = page.getByTestId('supply-Machines');
     await expect(machinesChip).toBeVisible();
     await machinesChip.click();
     const findOil = page.getByTestId('machines-find-oil');
@@ -277,7 +284,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(panel.getByTestId('trade-known-deposits')).toBeVisible();
     await expect(panel.getByTestId('trade-deposit-row')).toHaveCount(3);
     // Sparta has no road, so its Buy row offers Show on map.
-    await expect(panel.getByTestId('trade-row-show-map').first()).toBeVisible();
+    await expect(panel.getByTestId('trade-res-show-road').first()).toBeVisible();
     if (process.env.LEGATUM_SHOTS) {
       await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/oil-crisis-find-oil-${width}x${height}.png` });
     }
