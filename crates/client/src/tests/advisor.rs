@@ -325,6 +325,25 @@ fn a_city_after_the_first_decision_is_reached_through_its_page() {
     assert_eq!(card.current, 1);
 }
 
+/// TS `advisorWhy`: the reason for walking into a camp seen empty, and not into one only remembered.
+#[test]
+fn a_soldier_walks_into_an_empty_camp_to_clear_it() {
+    let mut s = game(&[0, 1]);
+    city(&mut s, 0, hex(3, 3));
+    let u = unit(&mut s, 0, UnitKind::Archer, hex(5, 5));
+    let mut view = view_of(s, 0);
+    let to = hex(5, 6);
+    let plan = [Order::MoveUnit { unit: u, to }];
+    for (visible, why) in [
+        (true, "Walking in clears the barbarian camp."),
+        (false, "Keeps it near City 1."),
+    ] {
+        view.barbarian_camps = vec![legatum_core::view::BarbarianCampView { pos: to, visible }];
+        let card = ask(&view, &[], Some(&plan), Screen::default(), &schooled()).unwrap();
+        assert_eq!(card.why, why);
+    }
+}
+
 #[test]
 fn a_unit_is_moved_with_two_taps_then_its_button() {
     let mut s = game(&[0, 1]);

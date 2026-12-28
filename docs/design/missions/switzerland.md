@@ -22,7 +22,7 @@ From the early 15th century pack trains took salt and hard Sbrinz cheese from ce
 
 In 1291 the communities of Uri, Schwyz and Nidwalden pledged mutual aid against violence. Their charter also forbade anyone to buy the office of judge. [Swiss Confederation, Federal Charter of 1291](https://www.admin.ch/en/federal-charter-1291). The charter records a pact. Its later role as a national founding document is a separate matter.
 
-**Trade-off** Tie up local production on a redoubt that Swiss money cannot buy.
+**Trade-off** Tie up a town far from the capital on a redoubt that Swiss money cannot buy, and keep two units there.
 
 ### Take the duke’s treasure
 

@@ -140,19 +140,19 @@ fn problems(f: Faction) -> Vec<String> {
             match *d {
                 Deed::Work(p, turns) => {
                     work += 1;
-                    if turns > 12 || (p == IndustryProject::Gold && f == Faction::Inca) {
+                    if turns > 8 || (p == IndustryProject::Gold && f == Faction::Inca) {
                         say(format!("a {p:?} project for {turns} turns"));
                     }
                 }
                 Deed::Garrison { units, turns } => {
                     garrison += 1;
-                    if turns > 15 || units > 5 {
+                    if turns > 10 || units > 4 {
                         say(format!("garrison of {units} for {turns}"));
                     }
                 }
                 Deed::Peace(turns) => {
                     peace += 1;
-                    if turns > 20 {
+                    if turns > 14 {
                         say(format!("{turns} turns of Peace"));
                     }
                 }
@@ -222,6 +222,12 @@ fn problems(f: Faction) -> Vec<String> {
             Prize::Gold { amount } => {
                 if amount <= 0 || f == Faction::Inca {
                     say("a prize of Gold".into());
+                }
+                if m.deeds
+                    .iter()
+                    .any(|d| matches!(d, Deed::Gift(_) | Deed::Treasury(_)))
+                {
+                    say("a prize of Gold for giving or saving Gold".into());
                 }
                 continue;
             }
@@ -350,6 +356,7 @@ const PRIZE_PLURALS: &[(&str, &str)] = &[
     ("Hunter-Killer", "Hunter-Killers"),
     ("Infantry", "Infantry"),
     ("Keshig", "Keshigs"),
+    ("Knight", "Knights"),
     ("Legionary", "Legionaries"),
     ("Mechanised Infantry", "Mechanised Infantry"),
     ("Panzer", "Panzers"),
@@ -937,7 +944,7 @@ fn a_gift_received_is_not_a_hoard_and_a_deal_is_not_a_gift() {
     r.counts.clear();
     s.player_mut(P0).gold += 150;
     let gift = |from, to, amount| Event::GoldGiven { from, to, amount };
-    count(&s, P0, &mut r, &m, &[gift(P1, P0, 120), gift(P0, P1, 60)]);
+    count(&s, P0, &mut r, &m, &[gift(P1, P0, 120), gift(P0, P1, 180)]);
     let hoard = progress(&s, P0, &r, 0, m.deeds[0], None);
     assert_eq!((hoard.have, hoard.done), (30, false));
     assert!(progress(&s, P0, &r, 1, m.deeds[1], None).done);
@@ -963,9 +970,138 @@ fn a_colonia_is_the_city_that_keeps_the_points() {
     assert_eq!(record(&s, P0, x).unwrap().city, colonia);
     s.cities.get_mut(&colonia).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
-    // It is an Industrial or later mission: whoever takes the Colonia takes Rome's VP away.
+    // The Medieval Age comes before missions are held: a lost Colonia keeps Rome's VP.
+    assert!(!x.held());
+    assert_eq!(status(&s, P0, x), Status::Scored);
+    assert_eq!(scoring::vp_total(&s, P0), x.vp());
+}
+
+/// From the Industrial Age on, whoever takes the city of a great deed takes the VP away, even
+/// when the mission was begun in another city.
+#[test]
+fn a_held_great_deed_scores_in_the_city_it_stands_in() {
+    let mut s = test_game(&[(Faction::Egypt, 0), (Faction::Russia, 1)]);
+    s.setup.rule_experiments.missions = true;
+    let tomb = found(&mut s, P0, at(4, 4));
+    let host = found(&mut s, P0, at(12, 4));
+    let x = Slot::all()
+        .find(|x| x.mission(Faction::Egypt).deeds.contains(&Deed::GreatDeed))
+        .unwrap();
     assert!(x.held());
+    s.player_mut(P0).tomb_city = Some(tomb);
+    begin(&mut s, x, host);
+    // Its other deeds are friends and gifts: count them as done.
+    s.player_mut(P0).missions.get_mut(&x.key()).unwrap().gifts = [(s.team_of(P1), 10_000)].into();
+    let teams = (s.team_of(P0), s.team_of(P1));
+    let mut peace = crate::diplomacy::DiplomacyState::new([teams.0, teams.1].into_iter());
+    peace.open_borders.extend([teams, (teams.1, teams.0)]);
+    s.diplomacy = Some(peace);
+    update(&mut s, &mut Vec::new());
+    assert_eq!(status(&s, P0, x), Status::Scored);
+    assert_eq!(record(&s, P0, x).unwrap().city, tomb);
+    s.cities.get_mut(&host).unwrap().owner = P1;
+    update(&mut s, &mut Vec::new());
+    assert_eq!(
+        status(&s, P0, x),
+        Status::Scored,
+        "the host is not the tomb"
+    );
+    s.cities.get_mut(&tomb).unwrap().owner = P1;
+    update(&mut s, &mut Vec::new());
     assert_eq!(status(&s, P0, x), Status::Lost);
+}
+
+/// Gold that comes back was not given, whichever teammate sends or receives it.
+#[test]
+fn rivals_who_swap_gifts_have_given_nothing() {
+    let (p2, p3, p4) = (PlayerId(2), PlayerId(3), PlayerId(4));
+    let mut s = test_game(&[
+        (Faction::Russia, 0),
+        (Faction::Rome, 1),
+        (Faction::Athens, 0),
+        (Faction::India, 1),
+        (Faction::Egypt, 2),
+    ]);
+    s.setup.rule_experiments.missions = true;
+    let town = found(&mut s, P0, at(4, 4));
+    let (fresh, m) = hand_made(&s, town, &[Deed::Gift(100)]);
+    let gift = |from, to, amount| Event::GoldGiven { from, to, amount };
+    let given = |turns: &[&[Event]]| {
+        let mut r = fresh.clone();
+        for turn in turns {
+            count(&s, P0, &mut r, &m, turn);
+        }
+        progress(&s, P0, &r, 0, m.deeds[0], None).have
+    };
+    let out = gift(P0, P1, 100);
+    assert_eq!(given(&[std::slice::from_ref(&out)]), 100);
+    for back in [
+        gift(P1, P0, 100),
+        // Their teammate sends it, ours receives it, or both.
+        gift(p3, P0, 100),
+        gift(P1, p2, 100),
+        gift(p3, p2, 100),
+    ] {
+        assert_eq!(given(&[&[out.clone(), back.clone()]]), 0, "{back:?}");
+        let (ours, theirs) = (std::slice::from_ref(&out), std::slice::from_ref(&back));
+        assert_eq!(given(&[ours, theirs]), 0, "{back:?}");
+        assert_eq!(given(&[theirs, ours]), 0, "{back:?}");
+    }
+    // Part of it back, Gold from a third team, and Gold inside either team.
+    assert_eq!(given(&[&[out.clone(), gift(P1, P0, 30)]]), 70);
+    assert_eq!(given(&[&[out.clone(), gift(p4, P0, 500)]]), 100);
+    assert_eq!(
+        given(&[&[out.clone(), gift(P1, p3, 100), gift(p2, P0, 50)]]),
+        100
+    );
+    assert_eq!(given(&[&[out, gift(P0, p4, 40)]]), 140);
+    // A teammate's own gift is not this empire's.
+    assert_eq!(given(&[&[gift(p2, P1, 100)]]), 0);
+}
+
+#[test]
+fn a_save_from_before_rome_s_missions_moved_still_plays() {
+    let mut s = test_game(&[(Faction::Rome, 0), (Faction::Russia, 1)]);
+    s.setup.rule_experiments.missions = true;
+    let home = found(&mut s, P0, at(4, 4));
+    let [colonia, sail] = ["Settle among enemies", "Sail in winter"].map(|name| {
+        Slot::all()
+            .find(|x| x.mission(Faction::Rome).name == name)
+            .unwrap()
+    });
+    // Each slot as the other mission left it: "Sail in winter" half done, the Colonia finished.
+    let mut json = serde_json::to_value(&s).unwrap();
+    let rome = json["players"][0].as_object_mut().unwrap();
+    let record = |rest: serde_json::Value| {
+        let mut r = serde_json::json!({ "city": home, "city_name": "Rome", "started": 1, "base_population": 1 });
+        r.as_object_mut()
+            .unwrap()
+            .extend(rest.as_object().unwrap().clone());
+        r
+    };
+    rome.insert(
+        "missions".into(),
+        serde_json::json!({
+            colonia.key().to_string(): record(serde_json::json!({ "active": true, "counts": [0, 90, 1] })),
+            sail.key().to_string(): record(serde_json::json!({ "done": 1, "scoring": true, "counts": [] })),
+        }),
+    );
+    let mut s: GameState = serde_json::from_value(json).unwrap();
+    let mut events = vec![];
+    update(&mut s, &mut events);
+    let r = &s.player(P0).missions;
+    assert!(r[&colonia.key()].active && r[&colonia.key()].done.is_none());
+    assert!(r[&sail.key()].scoring);
+
+    // Gold given so far is saved with the game.
+    let gifts = BTreeMap::from([(s.team_of(P1), 70)]);
+    s.player_mut(P0)
+        .missions
+        .get_mut(&colonia.key())
+        .unwrap()
+        .gifts = gifts.clone();
+    let s: GameState = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+    assert_eq!(s.player(P0).missions[&colonia.key()].gifts, gifts);
 }
 
 #[test]

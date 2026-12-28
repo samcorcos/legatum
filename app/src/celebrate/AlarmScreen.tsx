@@ -210,7 +210,8 @@ function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm:
     <div className={`alarm-cols${showForces && facts.length ? '' : ' single'}`}>
       {facts.length > 0 && <div>
         <h3>What it means now</h3>
-        <ul className="alarm-facts">{facts.map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}><AlarmToneMark tone={f.tone} /><span className="alarm-fact-text"><Amounts text={f.text} /></span></li>)}</ul>
+        <ul className="alarm-facts">{facts.map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}><AlarmToneMark tone={f.tone} /><span className="alarm-fact-text"><Amounts text={f.text} /></span>
+          {f.at && <button className="link alarm-show" onClick={() => onShow(f.at!)}>Show on map</button>}</li>)}</ul>
       </div>}
       {showForces && <div>
         <h3>Where they are</h3>

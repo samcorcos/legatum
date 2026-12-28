@@ -705,6 +705,29 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         card_sack_held.why.block.as_ref().unwrap().result.text,
         "Lugano is not sacked this turn: its Spearman garrison survives with 61 health."
     );
+
+    // The core sends `sack_gold` with a melee forecast only: a ranged aim whose queued melee attack takes the city
+    // still says it is sacked (#2131).
+    vl.players
+        .iter_mut()
+        .find(|p| p.id == vl.me)
+        .unwrap()
+        .faction = Faction::Celts;
+    vl.cities
+        .iter_mut()
+        .find(|x| x.id == cl)
+        .unwrap()
+        .original_capital = false;
+    let shot = BattleForecast {
+        ranged: true,
+        sack_gold: None,
+        ..f_sack
+    };
+    let card_shot = fight_card(&vl, unit_view(&vl, ul), tol, &shot, Some(&fallen), 0);
+    assert_eq!(
+        card_shot.why.block.as_ref().unwrap().result.text,
+        "Lugano is sacked this turn."
+    );
 }
 
 #[test]

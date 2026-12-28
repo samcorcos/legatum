@@ -142,7 +142,7 @@ Chapters 1 to 6, done by fewer than 1 in 20 of the empires that saw their Age. N
 
 ## What would shorten the game
 
-Four variants of the new trees, 600 games each on seeds 440001 to 440600, compared with the same seeds of the new arm above. Every run finished with no crash: [three under way and less effort](https://github.com/samcorcos/legatum/actions/runs/52200918872), [the two AI variants](https://github.com/samcorcos/legatum/actions/runs/52201120566). They ran on scratch branches and none is in the game.
+Four variants of the new trees, 600 games each on seeds 440001 to 440600, compared with the same seeds of the new arm above. Every run finished with no crash: [three under way and less effort](https://github.com/samcorcos/legatum/actions/runs/52200918872), [the two AI variants](https://github.com/samcorcos/legatum/actions/runs/52201120566). They ran on scratch branches. **Less effort** was then adopted (rules 180); the other three are not in the game.
 
 - **Less effort:** about 30% less Gold, work, waiting and growth asked for ([all 193 numbers](2026-12-27-two-missions-each-age-lighter-numbers.md)).
 - **Three under way:** three missions at once instead of two.

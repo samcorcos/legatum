@@ -37,9 +37,12 @@ pub fn ranged_enemy_at(view: &PlayerView, h: Hex) -> bool {
 
 /// TS `shootsOnTap` (normal mode): a tap on `h` shoots instead of charging. The unit is one of
 /// the viewer's that fights only at range (an Archer, not a Keshig), and a target at War there
-/// is in sight, in range, with a clear line. Otherwise the tap stays a move.
+/// is in sight, in range, with a clear line. Otherwise the tap stays a move, as it does on an empty
+/// barbarian camp: walking in earns its Gold, and only the Ranged Attack order shoots it.
 pub fn shoots_on_tap(view: &PlayerView, unit: &UnitView, h: Hex) -> bool {
-    !legatum_core::data::attacks_in_melee(unit.kind) && shot_at(view, unit, h)
+    !legatum_core::data::attacks_in_melee(unit.kind)
+        && !empty_camp_at(view, h)
+        && shot_at(view, unit, h)
 }
 
 /// TS `hasRangedShot`'s test for one tile: the viewer's unit with a ranged strength, an Archer or a Keshig, can

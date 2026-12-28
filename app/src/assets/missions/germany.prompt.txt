@@ -2,24 +2,24 @@
 
 Files are `germany-<chapter>-<route>.webp`. The older ids and titles further down are historical.
 
-| Slot | Mission | Painting |
-| --- | --- | --- |
-| 1-1 | Power the mines | existing |
-| 1-2 | Guard the merchants | existing |
-| 2-1 | Take the straits castle | existing |
-| 2-2 | Open a university | existing |
-| 3-1 | Print the Bible | existing |
-| 3-2 | Bring clean water | existing |
-| 4-1 | Light the blast furnace | existing |
-| 4-2 | House the miners | existing |
-| 5-1 | Open a free port | existing |
-| 5-2 | Measure the light | existing |
-| 6-1 | Strike and be gone | existing |
-| 6-2 | Make bread from air | existing |
-| 7-1 | Keep Berlin fed | existing |
-| 7-2 | Rebuild German science | existing |
-| 8-1 | Build a fusion reactor | existing |
-| 8-2 | Reunite the country | existing |
+| Slot | Mission | Painting | Old id |
+| --- | --- | --- | --- |
+| 1-1 | Power the mines | existing | 1-1 |
+| 1-2 | Guard the merchants | existing | 2-1 |
+| 2-1 | Take the straits castle | existing | 2-2 |
+| 2-2 | Open a university | existing | 3-2 |
+| 3-1 | Print the Bible | existing | 3-1 |
+| 3-2 | Bring clean water | existing | 1-2 |
+| 4-1 | Light the blast furnace | existing | 1-3 |
+| 4-2 | House the miners | existing | 1-4 |
+| 5-1 | Open a free port | existing | 2-3 |
+| 5-2 | Measure the light | existing | 3-3 |
+| 6-1 | Strike and be gone | existing |  |
+| 6-2 | Make bread from air | existing |  |
+| 7-1 | Keep Berlin fed | existing | 2-4 |
+| 7-2 | Rebuild German science | existing | 3-4 |
+| 8-1 | Build a fusion reactor | existing |  |
+| 8-2 | Reunite the country | existing |  |
 
 ## OpenAI paintings for #3522
 

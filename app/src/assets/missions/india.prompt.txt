@@ -19,8 +19,14 @@ The prompts of the existing paintings are further down under their OLD ids (last
 | 6-2 | Dam the mountain river | existing |  |
 | 7-1 | Fly from a fishing town | existing | 3-4 |
 | 7-2 | Make one tax for all | existing |  |
-| 8-1 | Land on the Moon | existing |  |
+| 8-1 | Land on the Moon | OpenAI edit |  |
 | 8-2 | Share the sun | existing |  |
+
+## india-8-1.webp — art review edit for #3522
+
+2026-12-28 · OpenAI built-in image generation, opaque 1536 × 1024 PNG, resized with Lanczos to 768 × 512 WebP at quality 82. Reference: the previous india-8-1.webp at 6c2ed4f0d.
+
+Precise local retouch ONLY. Erase BOTH parallel tracks from the rover toward the bottom edge completely. All ground between the rover and viewer should be untouched virgin lunar dust with scattered pebbles, no lines or grooves. Keep two short parallel tracks BEHIND the rover between the ramp foot and rear wheels only. Preserve every detail of the six-wheeled rover, panel, gold lander, ramp, shadows, Earth, crater and black sky. Preserve the reference painting's refined naturalistic oil brushwork, colours and light. Full bleed landscape 3:2. No text, flags, logos, symbols or watermark.
 
 ## OpenAI paintings for #3522
 

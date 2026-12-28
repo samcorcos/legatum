@@ -13,7 +13,7 @@ import { sitesOf } from './constructionSites';
 import { unmetSeats } from '../empires';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
-import { MAX_CACHED_LEVELS, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
+import { MAX_CACHED_LEVELS, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, showLanded, shownLevel, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { getTerrainVariant, isOrganic } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, requestTerrainTexture, terrainArtSettlements, terrainArtEpoch, terrainTextureKey, terrainTexturePending, waterTexture, type GroundKind, type GroundTextureKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest, type Tree } from './forest';
@@ -365,6 +365,8 @@ export class TerrainCache {
   private frame = 0;
   /** The zoom (CSS px per world px) the chunk being rendered is drawn for; set by `renderChunk`. */
   private chunkZoom = 1;
+  /** The levels standing in under the last frame's missing chunks, the topmost last. */
+  private under: readonly number[] = [];
   private lastZoom = NaN;
   /** Which way the zoom last changed. */
   private zoomingIn = false;
@@ -1277,13 +1279,14 @@ export class TerrainCache {
       }
     };
     const gaps = visible.filter(([cx, cy]) => !this.chunks.has(`${level}:${cx}:${cy}`));
+    this.under = [];
     let exposed = 0;
     if (gaps.length) {
       const cwg = CHUNK / scaleOf(level);
       for (const [cx, cy] of gaps) gapRects.push([cx * cwg, cy * cwg, (cx + 1) * cwg, (cy + 1) * cwg]);
       const present = new Set<number>();
       for (const c of this.chunks.values()) if (c.level !== level && !c.stale) present.add(c.level);
-      const layers = fallbackLevels(level, present, OVERVIEW, STANDIN);
+      const layers = this.under = fallbackLevels(level, present, OVERVIEW, STANDIN);
       // Stand-ins are drawn only where a chunk is missing: the current level's chunks are opaque and cover the
       // rest, so drawing every stand-in level across the whole view was work nobody saw.
       const sxg = (x: number) => Math.round(((x - cam.x) * cam.zoom + w / 2) * dpr);
@@ -2724,7 +2727,7 @@ export class TerrainCache {
 
   /**
    * Stamps the towns `near` accepts onto a screen canvas in CSS pixels (applying `dpr` scaling), opaque: the shape of
-   * each painted town and its walls, for art drawn later over the land to cut itself away from or sit behind.
+   * each town as the land under it shows it (painted, or the far mark), for art drawn later over the land to cut itself away from or sit behind.
    * `remembered`: under the paper wash of land out of sight, on a canvas that holds nothing else there yet.
    */
   stampTowns(g: CanvasRenderingContext2D, cam: Camera, w: number, h: number,
@@ -2746,7 +2749,7 @@ export class TerrainCache {
       g.save();
       g.translate(x, y);
       g.scale(cam.zoom, cam.zoom);
-      this.drawTown(g, i, ci, cam.zoom * dpr, far);
+      this.drawTown(g, i, ci, cam.zoom * dpr, this.townIsMark(i) ?? far);
       g.restore();
       if (remembered) stamped.push([x - paintMargin, y - paintMargin]);
     }
@@ -2760,6 +2763,13 @@ export class TerrainCache {
       g.fill();
     }
     g.restore();
+  }
+
+  /** Whether the land shows town `i` as its far mark: its chunk may be painted for another zoom than the view's (a cached level standing in). Null where no chunk shows. */
+  private townIsMark(i: number): boolean | null {
+    const at = (lv: number) => { const cw = CHUNK / scaleOf(lv); return `${lv}:${Math.floor(centerX(i, this.w) / cw)}:${Math.floor(centerY(i, this.w) / cw)}`; };
+    const lv = shownLevel(this.chunks, this.curLevel, this.under, STANDIN, at);
+    return lv === null ? null : isFar(HEX_SIZE * (lv === STANDIN ? STANDIN_ZOOM : LEVELS[lv] / this.dpr));
   }
 
   /** One town in world units about its hex centre, at `s` device px per world px: the mark zoomed out, else the painted town in its ring. */

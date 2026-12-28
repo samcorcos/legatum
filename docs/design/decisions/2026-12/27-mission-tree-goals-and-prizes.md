@@ -2,6 +2,8 @@
 
 Sam, 2026-12-27 · [Issue #3520](https://github.com/samcorcos/legatum/issues/3520) · follows `27-mission-trees.md`
 
+Replaced in part by [`27-two-missions-each-age.md`](27-two-missions-each-age.md): the tree's shape, how many missions there are and what each is worth.
+
 **What was wrong.** Sam found the first mission screen "a bunch of cards that are in an order", then a stripped version "might as well just be a spreadsheet". He asked why Civ 5 and 6's technology trees and EU4's mission trees make you want to achieve them. Compared side by side, the difference was in the content more than the styling: ours had names that were captions about the past, the same prize everywhere (VP), and three lines that never met or ended.
 
 **Decided by Sam.** "Yes, real prizes too, build Switzerland with all four":

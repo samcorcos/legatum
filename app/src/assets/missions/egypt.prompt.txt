@@ -20,7 +20,17 @@ The prompts of the existing paintings are further down under their OLD ids (last
 | 7-1 | Keep bread cheap | existing | 1-4 |
 | 7-2 | Cross the canal | existing |  |
 | 8-1 | Harvest the desert sun | existing |  |
-| 8-2 | Reunite the treasure | existing |  |
+| 8-2 | Reunite the treasure | OpenAI edit |  |
+
+## egypt-8-2.webp — art review edit for #3522
+
+2026-12-28 · OpenAI built-in image generation, opaque 1536 × 1024 PNG, resized with Lanczos to 768 × 512 WebP at quality 82. Reference: the previous egypt-8-2.webp at 6c2ed4f0d.
+
+Replace only the gold exhibit. A museum reconstruction of Tutankhamun's light gilded two-wheeled Egyptian war chariot, seen almost directly from the side facing LEFT. ONE big near wheel at the right overlaps and hides almost all of the twin far wheel except a sliver of rim immediately behind it. Exactly six thin spokes radiating from a single hub. The hub must connect to the flat footboard just ABOVE the axle, at its RIGHT edge. No wheel under the LEFT end of the footboard! Remove the old left wheel completely. Low curved D-shaped gilded guard rail at waist height around the front (left) of the standing platform, open at the back on right, no seat. Single slender long pole from UNDER THE FLOOR of the chariot sweeps up to a yoke at far left. Keep the two visitors holding hands, hall, case, and pyramid exactly as painted. Landscape 3:2, same refined naturalistic oil paint, no text, logos, flags or watermark.
+
+Second edit using the first result as reference
+
+Correct one mechanical error in this museum oil painting. MOVE THE ENTIRE SIX-SPOKED WHEEL LEFT by half its diameter so it visibly overlaps the back half of the standing basket. The wheel HUB must sit directly below the rightmost upright gold rail support. We must see the blue and gold floor of the basket THROUGH the spokes in the upper left quadrant of the wheel. The basket floor is higher than the wheel hub. Keep the six evenly spaced spokes, a narrow glimpse of the second rim immediately behind this one, no other wheels. Preserve the open back rail, curved pole, yoke, gold and blue decoration, glass case, grandmother and girl holding hands, pyramid, painterly brushwork, colours, 3:2 landscape. No text logos or flags.
 
 ## OpenAI paintings for #3522
 

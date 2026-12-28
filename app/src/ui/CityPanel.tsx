@@ -1,4 +1,4 @@
-import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, savingWarning, wonderAskedIn } from '../missions/model';
+import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
 import { openMissions } from '../missions/state';
 import { ProductionAdvice } from './ProductionAdvice';
 import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
@@ -1345,7 +1345,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           : queue.length === 1
             ? <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this{!occupiedLine && ' · add from the list below'}</p>
           : <>
-            <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{queue.length - 1} item{queue.length === 2 ? '' : 's'} · {missionNote || missionNext ? 'after the mission’s work' : 'builds in this order'}</span></div>
+            <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{queue.length - 1} item{queue.length === 2 ? '' : 's'} · {(missionNote || missionNext) && !projectHolds(view, city.id, orders ?? [], producing) ? 'after the mission’s work' : 'builds in this order'}</span></div>
             {missionFirst}
             <ol aria-label="Production queue" start={2}>
               {queue.map((item, i) => {

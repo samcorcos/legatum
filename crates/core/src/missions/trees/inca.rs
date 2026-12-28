@@ -20,10 +20,10 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Freeze the harvest",
-                why: "Let the frost dry your potatoes, and one good year will feed you through ten.",
+                why: "Dry your potatoes in the frost, and they will feed settlers wherever they go.",
                 history: "Highland people left potatoes out in the frost, trod the water from them and dried them in the sun. The dried potatoes, called chuño, keep for years. Some found on the Peruvian coast had travelled down from the mountains.",
                 site: &[Highland, Small(3)],
-                deeds: &[Build(Granary), Grow(2)],
+                deeds: &[Build(Granary), Found(1)],
                 prize: Prize::Units {
                     unit: UnitKind::Spearman,
                     count: 2,

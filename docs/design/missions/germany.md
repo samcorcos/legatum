@@ -48,9 +48,9 @@ The trials in red and the buyers’ own craftsmen are in [Gutenberg Museum, The 
 
 ### Bring clean water
 
-The separation by 1545 is in [UNESCO, Water Management System of Augsburg](https://whc.unesco.org/en/list/1580). Raising spring water with river water is in [Augsburg water system, Lower Waterworks](https://wassersystem-augsburg.de/en/objects/lower-waterworks).
+The separation by 1545 is in [UNESCO, Water Management System of Augsburg](https://whc.unesco.org/en/list/1580). Raising spring water with river water is in [Augsburg water system, Lower Waterworks](https://wassersystem-augsburg.de/en/objects/lower-waterworks). At the Red Gate the Small Water Tower stands on a medieval defence tower, and the Large on a medieval fortified tower. [Augsburg water system, Waterworks at the Rotes Tor](https://wassersystem-augsburg.de/en/objects/waterworks-rotes-tor).
 
-**Trade-off** A border town builds a Forge and two farms that a rival can pillage.
+**Trade-off** A border town builds a Forge and two farms that a rival can pillage, and your army must fight for them there.
 
 ## Industrial
 
