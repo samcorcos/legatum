@@ -410,15 +410,18 @@ describe('Industry (Beta) Web UI', () => {
     expect(desktopText).toContain('Uses 1 Machines');
     expect(desktopHtml).toContain('amt-machines');
     expect(desktopHtml).toContain('machines-32.png');
+    expect(desktopHtml).toContain('machines-64.png');
 
     const phoneJetHtml = renderToStaticMarkup(<AirWingPage plane={view.aircraft![0]!} city={view.cities[0]!} view={view} rest={[]} onClose={() => {}} />);
     expect(phoneJetHtml).toContain('>57<');
     expect(phoneJetHtml).not.toContain('>56<');
     expect(phoneJetHtml).toContain('>Machines<');
+    expect(phoneJetHtml).toContain('machines-64.png');
     expect(phoneJetHtml).toContain('Frees a hangar slot and 1 Machines');
 
     const phoneStealthHtml = renderToStaticMarkup(<AirWingPage plane={view.aircraft![1]!} city={view.cities[0]!} view={view} rest={[]} onClose={() => {}} />);
     expect(phoneStealthHtml).toContain('>Machines<');
+    expect(phoneStealthHtml).toContain('machines-64.png');
     expect(phoneStealthHtml).toContain('>Silicon<');
     expect(phoneStealthHtml).toContain('Frees a hangar slot, 1 Machines and 1 Silicon');
   });

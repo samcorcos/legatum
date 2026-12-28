@@ -113,7 +113,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
     // Supply is a cost, so it reads as one: −1 Machines / −1 Oil / −1 Silicon.
     ...(industryMachines
       ? [
-          { key: 'machines', icon: 'yield-production', word: 'Machines', value: '−1', tip: 'Uses 1 Machines supply (1 Steel and 1 Oil) while based.' },
+          { key: 'machines', icon: 'resource-machines', word: 'Machines', value: '−1', tip: 'Uses 1 Machines supply (1 Steel and 1 Oil) while based.' },
           ...(supply === 'Silicon' ? [{ key: 'silicon', icon: 'resource-silicon', word: 'Silicon', value: '−1', tip: 'Uses 1 Silicon supply while based.' }] : []),
         ]
       : supply ? [{ key: 'supply', icon: `resource-${supply.toLowerCase()}`, word: supply, value: '−1', tip: `Uses 1 ${supply} supply while based.` }] : []),

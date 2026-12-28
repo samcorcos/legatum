@@ -172,7 +172,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <b>{hangar}/{hangarCap}</b>
         </Tip>
         {(supply || (isIndustryMode(view) && unitMachinesNeed(plane.kind))) && <Tip content={isIndustryMode(view) && unitMachinesNeed(plane.kind) ? `Uses 1 Machines supply${supply === 'Silicon' ? ' and 1 Silicon' : ''} while based.` : `Uses 1 ${supply} supply while based.`} className="up-stat up-stat-wide">
-          <span className="lbl"><RingMedallion icon={isIndustryMode(view) && unitMachinesNeed(plane.kind) ? 'yield-production' : `resource-${supply!.toLowerCase()}`} tone="neutral" size={22} />Supply</span>
+          <span className="lbl"><RingMedallion icon={isIndustryMode(view) && unitMachinesNeed(plane.kind) ? 'resource-machines' : `resource-${supply!.toLowerCase()}`} tone="neutral" size={22} />Supply</span>
           <b><Amounts text={isIndustryMode(view) && unitMachinesNeed(plane.kind) ? (supply === 'Silicon' ? 'Uses 1 Machines · 1 Silicon' : 'Uses 1 Machines') : needText(supply!)} /></b>
         </Tip>}
       </div>

@@ -974,7 +974,7 @@ it('reads the supply events: found, short and restored', () => {
     text: 'Short of Steel. Build or restore a Factory for +1 Steel.',
     details: ['1 armoured or air unit is idle (no working Factories; need 1).'],
     tone: 'bad',
-    icon: 'building-factory',
+    icon: 'resource-steel',
   });
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, ctx)).toMatchObject({ text: 'Steel supply restored', tone: 'good' });
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Steel supply is restored");
