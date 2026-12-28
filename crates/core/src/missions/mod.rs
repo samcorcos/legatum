@@ -292,12 +292,19 @@ pub struct MissionRecord {
     /// Running or total counts, one for each deed; 0 for deeds read from the board. The most
     /// Gold saved, or the growth asked for, for a deed that stays done once reached.
     pub counts: Vec<u32>,
+    /// The project its city ran this turn, from the cities' phase (`note_projects`) until `count`
+    /// reads it, so it is never in a save between turns.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ran: Option<IndustryProject>,
     /// The city works on it by itself (`auto`). Off for AI empires, which plan their own builds.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto: bool,
     /// Rival cities already counted, so trading one city back and forth counts once.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub taken: BTreeSet<CityId>,
+    /// `Gift` only: the Gold given to each rival team, less what that team gave this empire's team.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub gifts: BTreeMap<TeamId, i32>,
     /// While it is done again elsewhere: the city it was completed in, and its name. Giving up
     /// goes back to that city, so a new city never scores without its deeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -376,7 +383,10 @@ pub fn locked(state: &GameState, p: PlayerId, slot: Slot) -> Option<String> {
     let open = needs.peek().is_none()
         || needs.any(|s| record(state, p, s).is_some_and(|r| r.done.is_some()));
     (!open).then(|| {
-        let names: Vec<&str> = slot.needs().map(|s| s.mission(faction).name).collect();
+        let names: Vec<String> = slot
+            .needs()
+            .map(|s| format!("“{}”", s.mission(faction).name))
+            .collect();
         format!("Finish {} first", names.join(" or "))
     })
 }
@@ -484,19 +494,13 @@ pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<Str
         && !wonder_stands(state, p, c.id)
     {
         return Some(format!(
-            "Your one world wonder is elsewhere: the {}",
+            "You already have a world wonder in another city: {}",
             data::building_name_for(state.player(p).faction, b)
         ));
     }
-    let fresh = fresh_record(state, p, c, mission);
-    // What the city already has counts as done, so something must be left to do. A test keeps at
-    // least one deed in every mission that only new effort can finish.
-    mission
-        .deeds
-        .iter()
-        .enumerate()
-        .all(|(i, deed)| progress(state, p, &fresh, i, *deed, None).done)
-        .then(|| "Nothing left to do here".into())
+    // A city where everything is done already is welcome: the mission scores next turn. Refusing
+    // it could close a wonder's mission for good, for no other city may begin that one.
+    None
 }
 
 fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> MissionRecord {
@@ -510,8 +514,10 @@ fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> 
         done: None,
         scoring: false,
         counts: vec![0; mission.deeds.len()],
+        ran: None,
         auto: state.player(p).is_human,
         taken: BTreeSet::new(),
+        gifts: BTreeMap::new(),
         done_in: None,
     }
 }
@@ -541,15 +547,18 @@ pub fn check_order(
     }
 }
 
-/// Begin, move or stop a mission. The order has been checked.
+/// Begin, move or stop a mission. The order has been checked. `sight` is what the empire sees when
+/// the order is only being planned, None when the turn resolves.
 pub(crate) fn apply_order(
     state: &mut GameState,
     p: PlayerId,
     chapter: u8,
     route: u8,
     city: Option<CityId>,
+    sight: Option<&BitSet>,
     events: &mut Vec<Event>,
 ) {
+    let planning = sight.map(|v| (p, v));
     let slot = Slot::new(chapter, route).expect("checked");
     let (done, done_in) = record(state, p, slot).map_or((None, None), |r| {
         let here = || (r.city, r.city_name.clone());
@@ -562,7 +571,7 @@ pub(crate) fn apply_order(
     let freed = auto::project_city(state, p, slot);
     let Some(city) = city else {
         stop(state, p, slot);
-        auto::release(state, freed, events);
+        auto::release(state, freed, planning, events);
         return;
     };
     drop_great_deed(state, p, slot);
@@ -579,9 +588,9 @@ pub(crate) fn apply_order(
     });
     let auto = fresh.auto;
     state.player_mut(p).missions.insert(slot.key(), fresh);
-    auto::release(state, freed, events);
+    auto::release(state, freed, planning, events);
     if auto {
-        auto::take_up(state, p, slot, events);
+        auto::take_up(state, p, slot, sight, events);
     }
 }
 
@@ -610,6 +619,7 @@ fn stop(state: &mut GameState, p: PlayerId, slot: Slot) {
         } else {
             r.active = false;
             r.scoring = false;
+            r.ran = None;
             if let Some((city, name)) = r.done_in.take() {
                 (r.city, r.city_name) = (city, name);
             }
@@ -726,12 +736,29 @@ fn saved(state: &GameState, p: PlayerId, r: &MissionRecord) -> i32 {
     state.player(p).gold.saturating_sub(r.base_gold)
 }
 
-/// Gold the empire did not earn (a prize, a deal) does not fill a hoard: every hoard under way
+/// Gold the empire did not earn (a prize, a deal, Gold per turn from a deal) does not fill a hoard: every hoard under way
 /// starts that much higher.
 pub(crate) fn unearned(state: &mut GameState, p: PlayerId, amount: i32) {
     for r in state.player_mut(p).missions.values_mut() {
         if r.active {
             r.base_gold = r.base_gold.saturating_add(amount);
+        }
+    }
+}
+
+/// Each mission under way remembers the project its city runs this turn. Called when the cities'
+/// yields are fixed, before any of them can finish a build and turn to a project.
+pub(crate) fn note_projects(state: &mut GameState) {
+    let cities = &state.cities;
+    for p in &mut state.players {
+        for r in p.missions.values_mut().filter(|r| r.active) {
+            r.ran = cities
+                .get(&r.city)
+                .filter(|c| c.owner == p.id && c.resistance == 0)
+                .and_then(|c| match c.producing {
+                    Some(ProductionItem::Project { project }) => Some(project),
+                    _ => None,
+                });
         }
     }
 }
@@ -785,8 +812,8 @@ pub fn wonder_verdict(
         }
     }
     Some(match asked {
-        Some(name) => format!("Begin the mission {name} in this city first"),
-        None => "Not one of your missions".into(),
+        Some(name) => format!("Begin the mission “{name}” in this city first"),
+        None => "None of your missions asks for this wonder".into(),
     })
 }
 
@@ -873,7 +900,7 @@ pub fn great_deed_blocker(state: &GameState, p: PlayerId) -> Option<String> {
     }
     let faction = state.player(p).faction;
     Some(match Slot::all().find(|s| s.has_great_deed(faction)) {
-        Some(s) => format!("Begin the mission {} first", s.mission(faction).name),
+        Some(s) => format!("Begin the mission “{}” first", s.mission(faction).name),
         None => "Not used in a missions game".into(),
     })
 }
@@ -898,6 +925,9 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
         .map(|p| (p.id, p.faction))
         .collect();
     let mut news = Vec::new();
+    // What the cities start below. Kept apart from `events`, which `count` has read by then.
+    let mut started = Vec::new();
+    let mut running = BTreeSet::new();
     for (p, faction) in players {
         for slot in Slot::all() {
             let Some(r) = record(state, p, slot) else {
@@ -909,7 +939,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
             {
                 let freed = auto::project_city(state, p, slot);
                 stop(state, p, slot);
-                auto::release(state, freed, events);
+                auto::release(state, freed, None, &mut started);
             }
             let mut r = record(state, p, slot).expect("still there").clone();
             let freed = auto::project_city(state, p, slot);
@@ -948,6 +978,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     r.scoring = true;
                     r.counts.clear();
                     r.taken.clear();
+                    r.gifts.clear();
                     r.done_in = None;
                     let prize = (!again).then(|| award(state, p, r.city, mission.prize));
                     news.push(Event::MissionCompleted {
@@ -986,10 +1017,15 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
             }
             let over = !r.active;
             state.player_mut(p).missions.insert(slot.key(), r);
-            auto::release(state, freed.filter(|_| over), events);
+            if over {
+                auto::release(state, freed, None, &mut started);
+            } else {
+                running.extend(freed);
+            }
         }
     }
-    auto::tend(state, events);
+    auto::tend(state, &running, &mut started);
+    events.extend(started);
     events.extend(news);
 }
 
@@ -1059,6 +1095,20 @@ fn fought(events: &[Event], p: PlayerId, unit: UnitId) -> bool {
     })
 }
 
+/// Units of `class` that `city` trained or bought for `p`, in these events.
+fn trained(events: &[Event], p: PlayerId, city: CityId, class: UnitClass) -> u32 {
+    events
+        .iter()
+        .filter(|e| {
+            matches!(e, Event::ProductionCompleted {
+                city: at,
+                owner,
+                item: ProductionItem::Unit { unit },
+            } if *at == city && *owner == p && data::unit_class(*unit) == Some(class))
+        })
+        .count() as u32
+}
+
 /// Add this turn to the deeds that are counted. A run that has reached its target stays reached.
 fn count(
     state: &GameState,
@@ -1101,18 +1151,27 @@ fn count(
             Deed::Raid(_) => {
                 n + seen(&|e| matches!(e, Event::TilePillaged { raider, .. } if *raider == p))
             }
+            // Two rivals who swap the same Gold have given nothing.
             Deed::Gift(_) => {
-                n + events
-                    .iter()
-                    .map(|e| match e {
-                        Event::GoldGiven { from, to, amount }
-                            if *from == p && !state.same_team(p, *to) =>
-                        {
-                            (*amount).max(0) as u32
-                        }
-                        _ => 0,
-                    })
-                    .sum::<u32>()
+                let team = state.team_of(p);
+                for e in events {
+                    let Event::GoldGiven { from, to, amount } = e else {
+                        continue;
+                    };
+                    let (giver, taker) = (state.team_of(*from), state.team_of(*to));
+                    let (rival, change) = if *from == p && taker != team {
+                        (taker, *amount)
+                    } else if taker == team && giver != team {
+                        (giver, -*amount)
+                    } else {
+                        continue;
+                    };
+                    let net = r.gifts.entry(rival).or_insert(0);
+                    *net = net.saturating_add(change);
+                }
+                r.gifts
+                    .values()
+                    .fold(0, |sum: u32, net| sum.saturating_add((*net).max(0) as u32))
             }
             Deed::Camps(_) => {
                 n + seen(&|e| matches!(e, Event::BarbarianCampCleared { by, .. } if *by == p))
@@ -1157,15 +1216,7 @@ fn count(
             }
             Deed::Treasury(need) => n.max(saved(state, p, r).clamp(0, need) as u32),
             // Trained or bought in this city: a prize or a unit from elsewhere is not.
-            Deed::Muster { class, .. } => {
-                n + seen(&|e| {
-                    matches!(e, Event::ProductionCompleted {
-                        city,
-                        owner,
-                        item: ProductionItem::Unit { unit },
-                    } if *city == r.city && *owner == p && data::unit_class(*unit) == Some(class))
-                })
-            }
+            Deed::Muster { class, .. } => n + trained(events, p, r.city, class),
             // Once reached it stays, whatever hunger or a new Settler takes away.
             Deed::Grow(need) => {
                 if c.population - r.base_population >= need {
@@ -1175,18 +1226,16 @@ fn count(
                 }
             }
             Deed::Work(project, _) => {
-                let running = match c.producing {
-                    Some(ProductionItem::Project { project: now }) => {
-                        now == project
-                            || (now == IndustryProject::Grow && project == IndustryProject::Food)
-                    }
-                    _ => false,
-                };
-                n + u32::from(running && c.resistance == 0)
+                let ran = r.ran.is_some_and(|ran| {
+                    ran == project
+                        || (ran == IndustryProject::Grow && project == IndustryProject::Food)
+                });
+                n + u32::from(ran)
             }
             _ => n,
         };
     }
+    r.ran = None;
 }
 
 /// Whether some empire's finished mission scores only while it holds `city`.
@@ -1312,7 +1361,7 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                 }),
                 next: r
                     .filter(|r| own && r.active && r.auto)
-                    .and_then(|r| auto::next_item(state, q.id, r, mission)),
+                    .and_then(|r| auto::next_item(state, q.id, r, mission, Some(visible), &[])),
                 deeds,
                 cities: if own && open {
                     host_cities(state, me, slot, mission, visible)
@@ -1346,7 +1395,7 @@ fn host_cities(
             let deeds: Vec<DeedProgress> = if fits {
                 let fresh = fresh_record(state, p, c, mission);
                 if fresh.auto {
-                    next = auto::next_item(state, p, &fresh, mission);
+                    next = auto::next_item(state, p, &fresh, mission, Some(visible), &[]);
                 }
                 mission
                     .deeds

@@ -2424,6 +2424,167 @@ mod tests {
         assert_eq!(upgrade["prerequisite_building"], "Walls");
     }
 
+    /// A missions game whose first human city has Automate on and a mission that has only its
+    /// project left to run, begun last turn.
+    fn automated_mission_city() -> (Game, legatum_core::CityId, Order, u32) {
+        use legatum_core::missions::{Deed, Site, Slot};
+        let (faction, slot, turns) = Faction::ALL
+            .into_iter()
+            .filter(|f| *f != Faction::Egypt)
+            .flat_map(|f| Slot::all().map(move |s| (f, s)))
+            .find_map(|(f, s)| {
+                let deeds = s.mission(f).deeds;
+                let turns = deeds.iter().find_map(|d| match d {
+                    Deed::Work(_, n) => Some(*n),
+                    _ => None,
+                })?;
+                // Everything but the buildings and the project happens without the city's work.
+                let simple = s.mission(f).site.iter().all(|x| *x == Site::Capital)
+                    && deeds.iter().all(|d| {
+                        matches!(
+                            d,
+                            Deed::Build(_) | Deed::Work(..) | Deed::Grow(_) | Deed::Treasury(_)
+                        )
+                    });
+                simple.then_some((f, s, turns))
+            })
+            .expect("a capital's mission with a project");
+        let rival = Faction::ALL.into_iter().find(|f| *f != faction).unwrap();
+        let mut setup = GameSetup::standard(7, [faction, rival]);
+        setup.rule_experiments.missions = true;
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        let state = &mut game.session.state;
+        let me = legatum_core::PlayerId(0);
+        if !state.cities.values().any(|c| c.owner == me) {
+            let unit = state
+                .units
+                .values()
+                .find(|u| u.owner == me && u.kind == legatum_core::UnitKind::Settler)
+                .unwrap()
+                .id;
+            *state = legatum_core::resolve_turn(
+                state,
+                &std::collections::BTreeMap::from([(me, vec![Order::FoundCity { unit }])]),
+            )
+            .0;
+        }
+        let city = state.cities.values().find(|c| c.owner == me).unwrap().id;
+        for era in 2..=slot.age() {
+            state.players[0].eras.insert(era, Default::default());
+        }
+        state.players[0].techs.extend(
+            legatum_core::TechId::ALL
+                .into_iter()
+                .filter(|t| legatum_core::data::era_index(*t) <= slot.age()),
+        );
+        state.players[0].gold = 500;
+        for s in Slot::all().filter(|s| s.chapter < slot.chapter) {
+            // An earlier mission done opens the later Age's.
+            state.players[0].missions.insert(
+                s.key(),
+                serde_json::from_value(serde_json::json!({
+                    "city": city, "city_name": "Home", "started": 0, "base_population": 1,
+                    "done": 1, "scoring": true, "counts": [0, 0, 0, 0]
+                }))
+                .unwrap(),
+            );
+        }
+        let c = state.cities.get_mut(&city).unwrap();
+        c.population = 6;
+        c.food_stored = 50;
+        c.producing = None;
+        c.production_queue.clear();
+        c.build_automation = Some(legatum_core::CityBuildFocus::Economy);
+        for deed in slot.mission(faction).deeds {
+            if let Deed::Build(target) = deed {
+                let mut next = Some(*target);
+                while let Some(b) = next {
+                    c.buildings.insert(b);
+                    next = legatum_core::data::building_predecessor(b);
+                }
+            }
+        }
+        let begin = Order::PursueMission {
+            chapter: slot.chapter,
+            route: slot.route,
+            city: Some(city),
+        };
+        game.invalidate_view();
+        (game, city, begin, turns)
+    }
+
+    /// The orders Ready sends for the human: `orders`, then what Automate adds.
+    fn ready(game: &mut Game, orders: &[Order]) -> Vec<Order> {
+        game.invalidate_view();
+        let view = game.view_json(0).unwrap();
+        let plan: CityAutomationPlan = serde_json::from_str(
+            &city_automation_orders_json(&view, &to_json(&orders).unwrap()).unwrap(),
+        )
+        .unwrap();
+        let sent: Vec<Order> = orders.iter().cloned().chain(plan.orders.clone()).collect();
+        game.session.state = legatum_core::resolve_turn(
+            &game.session.state,
+            &std::collections::BTreeMap::from([(legatum_core::PlayerId(0), sent)]),
+        )
+        .0;
+        plan.orders
+    }
+
+    fn sets_production(orders: &[Order], city: legatum_core::CityId) -> bool {
+        orders.iter().any(|o| {
+            matches!(o, Order::SetProduction { city: id, .. }
+                | Order::SetProductionQueue { city: id, .. } if *id == city)
+        })
+    }
+
+    /// Automate used to replace a mission's project each Ready, so the mission never finished.
+    #[test]
+    fn a_mission_works_ahead_of_automate_and_gives_the_city_back() {
+        use legatum_core::ProductionItem;
+        let (mut game, city, begin, turns) = automated_mission_city();
+        // From the turn it begins, in the same Ready.
+        assert!(!sets_production(&ready(&mut game, &[begin]), city));
+        let mut worked = 1;
+        while matches!(
+            game.session.state.cities[&city].producing,
+            Some(ProductionItem::Project { .. })
+        ) && worked <= turns + 1
+        {
+            assert!(!sets_production(&ready(&mut game, &[]), city));
+            worked += 1;
+        }
+        assert_eq!(worked, turns, "the project ran for its turns and no longer");
+        assert!(
+            sets_production(&ready(&mut game, &[]), city),
+            "Automate again"
+        );
+    }
+
+    /// A project Automate chose gives way when the mission has work again; one the player picked
+    /// runs until the player changes it.
+    #[test]
+    fn a_mission_takes_over_from_automates_project_and_not_from_the_players() {
+        use legatum_core::{IndustryProject, ProductionItem};
+        for by_hand in [false, true] {
+            let (mut game, city, begin, _) = automated_mission_city();
+            ready(&mut game, &[begin]);
+            let work = game.session.state.cities[&city].producing;
+            let gold = ProductionItem::Project {
+                project: IndustryProject::Gold,
+            };
+            assert_ne!(work, Some(gold));
+            let c = game.session.state.cities.get_mut(&city).unwrap();
+            c.producing = Some(gold);
+            c.last_auto_pick = (!by_hand).then_some(gold);
+            let plan = ready(&mut game, &[]);
+            assert_eq!(sets_production(&plan, city), !by_hand);
+            assert_eq!(
+                game.session.state.cities[&city].producing,
+                if by_hand { Some(gold) } else { work }
+            );
+        }
+    }
+
     #[test]
     fn delegated_city_automation_orders_respect_player_queue_and_save_round_trip() {
         use legatum_core::{CityBuildFocus, ProductionItem, UnitKind};
@@ -3967,6 +4128,36 @@ pub fn explore_step_json(view_json: &str, unit: u32) -> Result<String, String> {
     to_json(&legatum_ai::explore_step(&view, UnitId(unit)))
 }
 
+/// What a city makes next for the mission it hosts, with this turn's orders laid over the view.
+fn mission_work(
+    view: &legatum_core::PlayerView,
+    orders: &[Order],
+    city: legatum_core::CityId,
+) -> Option<legatum_core::ProductionItem> {
+    use legatum_core::missions::Status;
+    view.missions
+        .iter()
+        .filter(|m| m.player == view.me)
+        .find_map(|m| {
+            let ordered = orders.iter().rev().find_map(|o| match *o {
+                Order::PursueMission {
+                    chapter,
+                    route,
+                    city,
+                } if chapter == m.chapter && route == m.route => Some(city),
+                _ => None,
+            });
+            match ordered {
+                Some(host) => (host == Some(city))
+                    .then(|| m.cities.iter().find(|c| c.city == city)?.next)
+                    .flatten(),
+                None => (m.status == Status::Active && m.city == Some(city))
+                    .then_some(m.next)
+                    .flatten(),
+            }
+        })
+}
+
 /// Production orders for delegated human cities, from the exact fogged view supplied by
 /// the client. `unchosen_cities` is the seam for the chooser's eventual per-city reason.
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
@@ -4049,6 +4240,27 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
             || (!detail.production_queue.is_empty() && !replacing_automatic_tail)
             || orders.iter().any(|o| matches!(o, Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. } if *id == city.id))
         { continue }
+        // A mission's work goes before Automate. Only a project Automate itself chose gives way to
+        // it here: a project never finishes, and one the player picked is theirs to change.
+        if let Some(work) = mission_work(&view, &orders, city.id) {
+            if matches!(
+                detail.producing,
+                Some(legatum_core::ProductionItem::Project { .. })
+            ) && detail.producing != Some(work)
+                && detail.producing == detail.last_auto_pick
+            {
+                result.orders.push(Order::SetProduction {
+                    city: city.id,
+                    item: work,
+                });
+                result.orders.push(Order::SetCityAutomation {
+                    city: city.id,
+                    focus: Some(focus),
+                    picked: Some(work),
+                });
+            }
+            continue;
+        }
         let next = match detail.producing {
             None => true,
             Some(legatum_core::ProductionItem::Project { .. }) => true,

@@ -242,7 +242,10 @@ fn step_price_for(
     };
     let mut b = Breakdown::default();
     b.add("Base upgrade Gold", base);
-    b.add("Faction", modified - base);
+    b.add(
+        crate::economy::own_cost_label(modified - base),
+        modified - base,
+    );
     if has_logistics {
         b.add("Military Engineering (50%)", b.total / 2 - b.total);
     }

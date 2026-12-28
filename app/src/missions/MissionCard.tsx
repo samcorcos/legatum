@@ -8,7 +8,7 @@ import { effectiveProduction } from '../orders';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { cannotBegin, cityOf, stateWords, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, cityOf, projectHolds, stateWords, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { pickCity } from './state';
 
@@ -40,12 +40,14 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   const city = view.cities.find((c) => c.id === node.view?.city), next = node.view?.next;
   if (node.state !== 'active' || !city?.detail || city.owner !== view.me) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction, now = effectiveProduction(orders, city.id, city.detail.producing);
+  // A mission never scores on the turn it begins.
+  if (allDone(node.view?.deeds)) return `Everything is done. It scores when ${node.order ? 'next' : 'this'} turn ends.`;
   const wonder = wonderToChoose(view, node, orders);
   if (wonder === 'none') return `${city.name} can’t build its world wonder yet.`;
   if (wonder) return wonder === 'soon' ? `Choose its world wonder in ${city.name} from next turn.` : `${city.name} waits for you to choose its world wonder.`;
-  if (node.view?.deeds?.length && node.done === node.view.deeds.length) return null;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
+  if (projectHolds(view, city.id, orders, now)) return `${city.name} runs ${itemName(now, faction)} until you change it. This mission waits.`;
   return `${city.name} finishes ${itemName(now, faction)} first, then ${itemName(next, faction)} for this mission.`;
 }
 
@@ -66,7 +68,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
       <h4>What to do</h4>
       <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} />
       {work && <p className="ms-keep" data-testid="mission-work">{work}</p>}
-      {other && after && <p className="ms-keep">This or {other.name} opens the {after.age_name} missions.</p>}
+      {other && after && <p className="ms-keep">This or “{other.name}” opens the {after.age_name} missions.</p>}
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>
       <p className="ms-history">{text.history}</p>
     </div>
@@ -78,7 +80,7 @@ export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primar
   if (view.finished) return node.view?.city !== undefined && city ? <button type="button" className={primary} onClick={() => showMissionCity(view, node)}>Show {city} on the map</button> : null;
   const slot = { chapter: node.chapter, route: node.route };
   if (node.order?.city === null) return <>
-    <p className="ms-why" role="status">Stopped. What you built stays; turns counted and Gold saved are lost when the turn ends.</p>
+    <p className="ms-why" role="status">Stopped. You keep your Gold and what you built, but the mission’s count starts over.</p>
     <button type="button" className={primary} onClick={() => cancelMission(node)} data-testid="mission-cancel">Keep going</button>
   </>;
   if (node.state === 'active') return <div className="ms-acts">

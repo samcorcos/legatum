@@ -864,3 +864,44 @@ fn a_treasury_begun_when_rich_and_spent_since_begins_again() {
     }
     assert!(stops(&v));
 }
+
+/// A mission can begin where everything is done already, and then only has to wait a turn: the AI
+/// takes it, and neither stops nor moves it.
+#[test]
+fn a_mission_with_everything_done_is_begun_and_kept() {
+    let mut v = fixture(|d| matches!(d, Deed::Work(..)));
+    let s = slot(&v.missions[0]);
+    v.missions.clear();
+    let mut base = fixture(|d| matches!(d, Deed::Work(..))).missions.remove(0);
+    base.deeds
+        .iter_mut()
+        .for_each(|d| (d.have, d.done) = (1, true));
+    let mut offered = base.clone();
+    (offered.status, offered.city, offered.since) = (Status::Available, None, None);
+    offered.cities = vec![MissionCity {
+        next: None,
+        city: CityId(1),
+        blocker: None,
+        deeds: std::mem::take(&mut offered.deeds),
+    }];
+    v.missions.push(offered);
+    let mut p = hard(&v);
+    p.choose_missions();
+    let begun = Order::PursueMission {
+        chapter: s.chapter,
+        route: s.route,
+        city: Some(CityId(1)),
+    };
+    assert!(p.orders.contains(&begun), "{:?}", p.orders);
+    v.missions = vec![base];
+    let mut p = hard(&v);
+    p.choose_missions();
+    p.mission_production();
+    assert!(
+        !p.orders
+            .iter()
+            .any(|o| matches!(o, Order::PursueMission { .. })),
+        "{:?}",
+        p.orders
+    );
+}

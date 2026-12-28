@@ -32,7 +32,7 @@ import { ageCards as playCards } from '../ageCards';
 import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
 import { isScoreGame, scoreTurnLimit, thousands } from '../score';
 import { isProvinceManagedMember } from '../provinces';
-import { missionSummary, missionsOn } from '../missions/model';
+import { allDone, cityOf, deedsLeft, missionSummary, missionsOn, savingFor, savingWarning, wonderToChoose } from '../missions/model';
 
 /** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -43,7 +43,7 @@ export { payDanger } from '../payDanger';
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { card: 8, goal: 20, mission: 25, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0, limit: 4 } as const;
+export const TIP_COOLDOWN = { card: 8, goal: 20, mission: 25, missionWonder: 10, missionRest: 25, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0, limit: 4 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -633,6 +633,8 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   // Swiss Gold earns interest in the treasury, so saving it is a real plan there; Inca has no Gold.
   if (v.turn < 10 || gold < 250 || isNoGoldPlayer(v) || v.players.find((p) => p.id === v.me)?.faction === 'Switzerland') return null;
   if (orders.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile')) return null;
+  // A mission under way asks for this Gold to be saved.
+  if (savingFor(v, orders)) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   // What the Hard plan would buy for this seat, when the city can buy it now.
   const buy = plan?.flatMap((o) => {
@@ -679,13 +681,16 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
     const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(check.cost)} Gold`;
     return { key: 'upgrade', kind: 'upgrade', title: `Upgrade your ${name}`,
-      why: `Your ${name} can upgrade to ${to} ${priceText}.`,
+      why: `Your ${name} can upgrade to ${to} ${priceText}.`, detail: spendingNote(v, orders),
       current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(unit.pos) },
         { instruction: `${click(touch)} Upgrade to ${to}.`, key: touch ? undefined : 'U', target: { kind: 'control', name: 'upgrade' } }] };
   }
   return null;
 }
+
+/** Said with any advice to spend while a mission saves Gold. */
+const spendingNote = (v: PlayerView, orders: readonly Order[]) => savingWarning(v, orders) ?? undefined;
 
 const turnsOf = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
 /** What paying costs you beyond the price, in one short sentence: said with every recommendation to pay. */
@@ -777,9 +782,33 @@ function missionTip(v: PlayerView, touch: boolean, orders: readonly Order[], she
   const { ready, active } = missionSummary(v, orders);
   if (!ready.length || active.length) return null;
   return { key: 'mission:begin', kind: 'mission', title: 'Begin a mission',
-    why: `Missions score VP. ${ready.length === 1 ? `${ready[0]!.text.name} is open to you` : `${ready.length} are open to you`}: choose one and the city to do it in.`,
-    detail: 'The city starts on it at once. You can work on two missions at a time.',
+    why: `Missions score VP. ${ready.length === 1 ? `“${ready[0]!.text.name}” is open to you` : `${ready.length} are open to you`}: choose one and the city to do it in.`,
+    detail: 'The city starts on it at once. You can work on two missions at a time. You can move or stop one from its card.',
     steps: [{ instruction: shell ? `${click(touch)} ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} to begin a mission.` : `${click(touch)} the mission line beside the map.`, target: { kind: 'control', name: 'missions' } }] };
+}
+
+/** The one step of a mission its city never takes by itself: which world wonder, and where. A city with other work queued asks nothing, so it is said here. */
+function missionWonderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], phone = false, shell: ShellPage = null): Tip | null {
+  if (!missionsOn(v) || v.finished) return null;
+  const node = missionSummary(v, orders).active.find((n) => wonderToChoose(v, n, orders) === 'now');
+  const city = node && v.cities.find((c) => c.id === node.view?.city);
+  if (!city) return null;
+  return { key: `missionWonder:${node.chapter}-${node.route}`, kind: 'missionWonder', title: `Choose the wonder for “${node.text.name}”`,
+    why: `${city.name} waits for you to choose its world wonder.`,
+    ...cityBuildSteps(v, touch, selection, orders, phone, shell, city, openCityStep(v, touch, selection, city),
+      { instruction: 'Choose a world wonder to build.', target: { kind: 'control', name: 'wonders' } }) };
+}
+
+/** Its city has done what it can: what is left of a mission is said once in a while, with the way to its card, where it is moved or stopped. */
+function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[], shell: ShellPage = null): Tip | null {
+  if (!missionsOn(v) || v.finished) return null;
+  const node = missionSummary(v, orders).active.find((n) => n.view?.deeds?.length && !allDone(n.view.deeds) && !n.view.next && !n.order && !wonderToChoose(v, n, orders));
+  const left = node && deedsLeft(node, true), city = node && cityOf(v, node.view);
+  if (!left || !city) return null;
+  return { key: `missionRest:${node.chapter}-${node.route}`, kind: 'missionRest', title: `Finish “${node.text.name}”`,
+    why: `${city} has nothing to build for it now. Still to do: ${left}.`,
+    detail: 'You can move or stop the mission from its card.',
+    steps: [{ instruction: shell ? `${click(touch)} ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} to see your mission.` : `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 
 /**
@@ -937,7 +966,7 @@ function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: r
     if (team === undefined || team === v.team || team === leader.team || !teamsAtWar(v, team, leader.team) || talking(v, orders, team)) continue;
     const name = withThe(empireTitle(v, team));
     return { key: 'aid', kind: 'aid', title: `Give Gold to ${name}`,
-      why: `${leads(v, leader)} ${thousands(o.amount)} Gold helps ${name} keep fighting ${withThe(empireTitle(v, leader.team))}.`,
+      why: `${leads(v, leader)} ${thousands(o.amount)} Gold helps ${name} keep fighting ${withThe(empireTitle(v, leader.team))}.`, detail: spendingNote(v, orders),
       ...diplomacySteps(touch, team, name, 'Gold for', `${click(touch).toLowerCase()} Give Gold and send ${thousands(o.amount)} Gold`, shell,
         { instruction: `${click(touch)} Give Gold and send ${thousands(o.amount)} Gold.`, target: { kind: 'control', name: 'giveGold', value: String(team) } }) };
   }
@@ -954,7 +983,7 @@ function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const owner = empireOfPlayer(v, city.owner);
   const inCity = selection?.kind === 'city' && selection.id === city.id;
   return { key: 'buy', kind: 'buy', title: `You can buy ${city.name}`,
-    why: `${city.name} touches your land and costs ${thousands(best.price)} Gold. ${upperFirst(withThe(owner))} ${verbFor(owner, 'get')} the Gold, and the city becomes yours when the turn ends.`,
+    why: `${city.name} touches your land and costs ${thousands(best.price)} Gold. ${upperFirst(withThe(owner))} ${verbFor(owner, 'get')} the Gold, and the city becomes yours when the turn ends.`, detail: spendingNote(v, orders),
     current: inCity ? 1 : 0,
     steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: `${click(touch)} Buy ${city.name}.`, target: { kind: 'control', name: 'buyCity' } }] };
@@ -978,7 +1007,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, orders, events, plan, phone, shell);
-  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, shell), missionTip(view, touch, orders, shell), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, orders, events, plan, phone, shell), airDefenseTip(view, touch, selection, orders, events, phone, shell), defenderTip(view, touch, selection, orders, plan, phone, shell), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders, phone, shell), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, shell, dealPrice), allyTip(view, touch, phone, orders, plan, shell, dealPrice), aidTip(view, touch, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan, phone, shell), limitTip(view)].filter((t): t is Tip => !!t);
+  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, shell), missionTip(view, touch, orders, shell), missionWonderTip(view, touch, selection, orders, phone, shell), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, orders, events, plan, phone, shell), airDefenseTip(view, touch, selection, orders, events, phone, shell), defenderTip(view, touch, selection, orders, plan, phone, shell), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders, phone, shell), resourceTip(view, touch, selection, orders, placingTile, preview), missionRestTip(view, touch, orders, shell), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, shell, dealPrice), allyTip(view, touch, phone, orders, plan, shell, dealPrice), aidTip(view, touch, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan, phone, shell), limitTip(view)].filter((t): t is Tip => !!t);
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

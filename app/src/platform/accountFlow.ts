@@ -138,7 +138,7 @@ export function useUnsyncedGame() {
 
   // Looked for again once syncing succeeds, and after each refresh or removal: an upload can learn that this device's
   // game was removed from the account, and a refresh or a × can settle the game offered here.
-  // Never while syncing fails, so a game whose Sync failed keeps its button.
+  // Not here while syncing fails, so a game whose Sync failed keeps its button: then a removal looks for itself (removeSave).
   const synced = syncState === 'synced' && !loadingSaves;
   useEffect(() => {
     if (!account || !synced) return;
@@ -450,6 +450,11 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
         }
       }
     }
+    // Which game here is in no account can change with a removal, and the page only looks again by itself while
+    // syncing works. Only a removal looks here: after a failed Sync the game keeps its button.
+    if (!ok) return;
+    const unsynced = await findImportableLocalSave();
+    if (getAccountSession() === startedSession && (unsynced || importable?.campaign === id)) setImportable(unsynced);
   };
 
   /** True once the account is gone. */

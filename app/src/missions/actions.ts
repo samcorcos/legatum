@@ -5,17 +5,18 @@ import { answerDecision } from '../notice';
 import { feel } from '../feel';
 import { useGame } from '../store';
 import type { Faction } from '../types';
-import type { CityChoice, MissionNode } from './model';
+import { allDone, type CityChoice, type MissionNode } from './model';
 import { beginIn, stopIn, withoutMission } from './plan';
 
 export function beginMission(node: MissionNode, city: CityChoice, faction: Faction | undefined): boolean {
   const first = city.next ? `, starting with ${itemName(city.next, faction)}` : '';
-  const done = answerDecision(`${city.name} works on ${node.text.name}${first}.`, (orders, view) => beginIn(orders, view, node, city.city));
+  const said = allDone(city.deeds) ? `“${node.text.name}” is all done in ${city.name}. It scores next turn.` : `${city.name} works on “${node.text.name}”${first}.`;
+  const done = answerDecision(said, (orders, view) => beginIn(orders, view, node, city.city));
   if (done) feel.queue();
   return done;
 }
 export function stopMission(node: MissionNode): void {
-  if (answerDecision(`${node.text.name} stopped.`, (orders, view) => stopIn(orders, view, node))) feel.queue();
+  if (answerDecision(`“${node.text.name}” stopped.`, (orders, view) => stopIn(orders, view, node))) feel.queue();
 }
 export function cancelMission(node: MissionNode): void {
   useGame.getState().editOrders((orders, view) => withoutMission(orders, view, node));

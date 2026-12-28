@@ -115,6 +115,39 @@ it('a figure that would step up into a banner goes below what it is about instea
   expect(spreadCues([under, ...figures], 14, [banner])[2]).toMatchObject({ y: 189, down: true });
 });
 
+it('a figure below its unit keeps clear of a banner there too (#2428)', () => {
+  const clear = (p: { x: number; y: number }, half: number, size: number, b: { x: number; y: number; w: number; h: number }) => p.x + half <= b.x || p.x - half >= b.x + b.w || p.y - size / 2 - 10 >= b.y + b.h || p.y + size / 2 <= b.y;
+  // Zoomed far out, "Destroyed" just east of a city: the seal, its name and its health bar are one block, and the word goes under it.
+  const size = 12, seal = { x: 85, y: 85, w: 110, h: 40 }, half = 'Destroyed'.length * size * 0.3;
+  const spot = cueSpot('Destroyed', size, 18, { x: 131, y: 100 }, undefined, 9, undefined, [seal], true);
+  expect(clear(spot, half, size, seal)).toBe(false);
+  const [word] = spreadCues([{ text: 'Destroyed', spot }], size, [seal]);
+  expect(word).toMatchObject({ x: 131, y: seal.y + seal.h + size / 2 + 10.5, down: true });
+  // One that only grazes the seal steps aside, and never onto a second banner.
+  const small = { x: 85, y: 85, w: 24, h: 40 }, second = { x: 141, y: 85, w: 60, h: 40 };
+  expect(spreadCues([{ text: 'Destroyed', spot }], size, [small])[0]).toMatchObject({ x: 109.5 + half, y: spot.y });
+  const between = spreadCues([{ text: 'Destroyed', spot }], size, [small, second])[0];
+  for (const b of [small, second]) expect(clear(between, half, size, b)).toBe(true);
+  // A city's own figure never changes sides, whatever is there.
+  const own = { x: 100, y: 100, down: true, under: null };
+  expect(spreadCues([{ text: '−35', spot: own }], size, [seal])[0]).toEqual(own);
+});
+
+it('a figure past a banner does not jump as the view pans (#2428)', () => {
+  // Whatever fractions of a pixel the banner lies at, the figure goes the same way: under it, or past the side it is nearer.
+  const size = 13, jumps: string[] = [];
+  for (let i = 0; i < 4000; i++) {
+    const b = { x: 385.3 + i * 0.0371, y: 380.7 + i * 0.0259, w: 151.4, h: 40.3 };
+    for (const [way, dx, dy] of [['under', 60, 45], ['left', -25, 20], ['right', 176, 20]] as const) {
+      const spot = { x: b.x + dx, y: b.y + dy, down: true, under: b.y + dy };
+      const [at] = spreadCues([{ text: 'Destroyed', spot }], size, [b]);
+      const went = Math.abs(at.x - spot.x) < 1 ? 'under' : at.x < spot.x ? 'left' : 'right';
+      if (went !== way) jumps.push(`${way} went ${went}`);
+    }
+  }
+  expect([...new Set(jumps)]).toEqual([]);
+});
+
 it('a figure keeps its place when its neighbour appears or fades', () => {
   const cues = battleCues([battle({})], view);
   const at = (elapsed: number) => {

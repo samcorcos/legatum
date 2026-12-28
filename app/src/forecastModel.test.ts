@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forecastHeadline, forecastModel, forecastStrip, targetTag } from './forecastModel';
+import { assaultText, forecastHeadline, forecastModel, forecastStrip, targetTag } from './forecastModel';
 import { addCity, addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, CityAssaultForecast } from './types';
 
@@ -91,6 +91,24 @@ describe('the phone: target tags and the forecast strip read the same model as t
     expect(targetTag(lone, forecastModel(lone, true, v, archer, city.pos, [], pooledWallsBreak))).toEqual({ text: 'Walls −100', tone: 'hit' });
     const pooledPastWalls = { attacks: 3, city_hp: 200, city_hp_after: 165, walls_hp: 100, walls_hp_after: 0, can_capture: false, capture_chance: 0 } as CityAssaultForecast;
     expect(targetTag(lone, forecastModel(lone, true, v, archer, city.pos, [], pooledPastWalls))).toEqual({ text: '−35', tone: 'hit' });
+  });
+
+  it('a Celtic ranged aim says the city is sacked when a queued melee attack takes it (#2131)', async () => {
+    const v = await arenaView('Celts');
+    const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
+    const city = addCity(v, 2, 'Geneva', { q: 8, r: 5 });
+    city.occupation_lock = 2;
+    v.players.find((p) => p.id === 2)!.cities = 2;
+    // The core sends `sack_gold` with a melee forecast only.
+    const shot = fight({ defender_hp: 10, expected_damage_to_defender: 10 });
+    const assault = { attacks: 2, city_hp: 10, city_hp_after: 0, can_capture: true, capture_chance: 100 } as CityAssaultForecast;
+    const m = forecastModel(shot, true, v, archer, city.pos, [], assault);
+    expect(m.headline.title).toBe('You will sack Geneva');
+    expect(assaultText(m, v)!.capture).toBe('Geneva is sacked this turn.');
+    expect(m.lockWarning).toBeNull();
+    // An original capital cannot burn.
+    city.original_capital = true;
+    expect(assaultText(forecastModel(shot, true, v, archer, city.pos, [], assault), v)!.capture).toBe('Geneva is captured this turn.');
   });
 
   it('the strip gives both health lines, the Walls first at a city, the strengths and one order', async () => {

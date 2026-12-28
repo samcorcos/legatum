@@ -205,6 +205,13 @@ it('a camp tile card promises Gold, or Food for the Inca unless Mit\u2019a is sw
   expect(text()).not.toContain('Gold');
   view.rule_experiments = { ...view.rule_experiments, faction_rules_off: ['inca_mita'] } as typeof view.rule_experiments;
   expect(text()).toMatch(/50\s*Gold/);
+  // In sight with nobody on it: no guard to talk about. Remembered, or with a unit on it, the guard is the thing to beat.
+  expect(text()).toMatch(/Nobody guards it\. Move a military unit in for 50\s*Gold\./);
+  view.barbarian_camps = [{ pos: campPos, visible: false }];
+  expect(text()).toMatch(/once its guard is gone/);
+  view.barbarian_camps = [{ pos: campPos, visible: true }];
+  view.units = [...view.units, { ...view.units[0], id: 9999, owner: 255, kind: 'Spearman', pos: campPos }];
+  expect(text()).toMatch(/once its guard is gone/);
 });
 
 it('shows public identity but no remembered city health or population under fog', async () => {
@@ -1679,7 +1686,7 @@ it('while the Royal Tomb stops the city, build cards do not say "No output" (#26
   expect(turns()).toContain('No output');
   client.debugState().players[0].tombWork = true;
   show();
-  expect(container.querySelector('.cp-choose-title')!.textContent).toBe('Queue for after the tomb');
+  expect(container.querySelector('.cp-choose-title')!.textContent).toBe('Queue for after the Royal Tomb');
   expect(turns()).not.toContain('No output');
 });
 

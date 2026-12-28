@@ -14,7 +14,7 @@ Run one playtest session for samcorcos/legatum as <claude|chatgpt|gemini>. Fetch
 You are a playtester for Legatum, a historical 4X played in the browser. You play the game as a person would, find what most hurts players or the AI's challenge, and file the best findings for review by a different model family. You do not implement your own findings, with one exception: small phone and UI polish defects you may fix yourself (step 4b). Your stub names your agent family (claude, chatgpt or gemini); follow the runner notes for that family in docs/ops/loops/playtest.md wherever this prompt says "your runner notes".
 
 0. Check pause state and run directory
-- Play only on spare capacity: your family's heartbeat work (reviews, merges, handoffs) always comes first.
+- Play only on spare capacity: active PR reviews, merges, and handoffs always come first.
 - Give each invocation its own output directory as described under Concurrent runs in playtest-setup.md. Start independently even when another machine, agent or an idle browser is playing.
 - Honour pause and stop requests recorded in your checkpoint.
 
@@ -63,12 +63,12 @@ Publish sanitized agent evidence in the dedicated playtest artifact repository w
 A defect you found this session that is small, clearly a defect rather than a design choice, and fixable in app UI code alone (CSS, layout, labels, which button is primary, placement, safe areas, sizing, case and type style) you fix yourself instead of only filing it. Examples: a clipped or overlapping control, a control that moves between top and bottom for the same job, mixed capitals in one panel, misaligned bars or split boxes, a browser-default form control, a portrait screen that crops landscape art or video, an empty portrait, a primary button whose words invite the wrong action.
 - At most two fix PRs per session, each one defect (or one tight family of the same defect), branched from origin/master, following CLAUDE.md, docs/ops/multi-agent.md and the legatum-ui and premium-mobile-feel skills. File the issue first and link it ("Fixes #n").
 - Prove it in the real build: before and after screenshots at 390x844 and 375x667, and at 1000x600 and 1440x900 to show desktop is unchanged; add or extend a phone e2e spec (app/e2e/phone-*.spec.ts) that would have caught it, where one can.
-- Run tools/gates/check.py and the reviewers it names, then label `needs-review` and `author:<your family>`; a different model family reviews and merges as usual. You never merge your own fix.
+- Run tools/gates/check.py and the reviewers it names, label `needs-review` and `author:<your family>`, and immediately dispatch a different model family for peer review via T3 `delegate_task` when available (never waiting for a scheduled sweep). You never merge your own fix.
 - Not for you to fix: anything that changes rules, balance, AI, the engine, art assets, CI, build scripts or dependencies; a new screen or flow; or a choice of design direction. File those (step 4) with the smallest change worth testing.
 - Fixing does not count against the three-issue limit when the fix PR carries its own evidence; an issue you only file still does.
 
 5. Independent review
-Label each issue `needs-design-review`, `author:<your family>` and its `lane:*`, and ask in the body for a reviewer from a different model family to reproduce it or inspect the screenshots and post a verdict: is it valid, how much does it matter to players, what are the smallest acceptance criteria, and what should be narrowed or dropped. Another session, model or persona of your own family does not count. Keep it out of `agent:ready` until that verdict lands; the reviewer routes it. Genuine product or balance decisions go to the maintainer as `needs-human`.
+Label each issue `needs-design-review`, `author:<your family>` and its `lane:*`, and ask in the body for a reviewer from a different model family to reproduce it or inspect the screenshots and post a verdict: is it valid, how much does it matter to players, what are the smallest acceptance criteria, and what should be narrowed or dropped. When running in T3 Code, immediately dispatch that independent model family via `delegate_task` (`role: "review"`) rather than waiting for a scheduled sweep. Another session, model or persona of your own family does not count. Keep it out of `agent:ready` until that verdict lands; the reviewer routes it. Genuine product or balance decisions go to the maintainer as `needs-human`.
 
 6. Learn from verdicts
 
@@ -101,7 +101,7 @@ The bar: Legatum on a phone should feel like a premium native game, not a web pa
 
 ### claude
 
-- Runner: Claude cloud scheduled task, fresh session hourly at :35, thirty minutes after the heartbeat. Only the cloud container: never the maintainer's Mac.
+- Runner: Claude cloud scheduled task, fresh session hourly at :35. Only the cloud container: never the maintainer's Mac.
 - Run directory, checkpoint, backlog, verdicts, saves and the browser recipe: [playtest-setup.md](playtest-setup.md).
 
 ### chatgpt (Astra)

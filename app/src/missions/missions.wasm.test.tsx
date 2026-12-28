@@ -13,7 +13,7 @@ import { hallCardText } from '../ui/goalText';
 import { contextFromViews, formatEvents, nearRule } from '../format';
 import { unlockHover, type BuildingHover } from '../ui/unlockCardModel';
 import { goalRow } from '../goalActionModel';
-import { describeOrder, productionQueue } from '../orders';
+import { describeOrder, productionQueue, setProductionQueue } from '../orders';
 import { pendingDecisions } from '../turnFlow';
 import { pointsAvailable } from '../pointsAvailable';
 import { rivalPointNotices } from '../rivalNotices';
@@ -23,13 +23,14 @@ import { FixtureClient } from '../test/fixtureEngine';
 import type { DeedProgress, Event, Faction, ProductionItem, MissionStatus, MissionView, Order, PlayerView } from '../types';
 import { stepInstruction, targetElement } from '../ui/Advisor';
 import { advisorSuggestion, howToWin } from '../ui/advisorModel';
+import { DISCOVERY_IDS, discoverySuggestion } from '../ui/advisorDiscovery';
 import { strategyTip } from '../ui/advisorTips';
 import { GuideContent } from '../ui/GuideContent';
 import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityChoices, forMission, goalRuleIn, goalVpIn, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionWork, savingWarning, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
+import { beforeMissions, cannotBegin, cityChoices, forMission, goalRuleIn, goalVpIn, handPickNote, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionWork, savingWarning, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
 import { MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
@@ -108,11 +109,60 @@ describe('the model', () => {
     expect(orders.map((o) => o.type)).toEqual(['PursueMission', 'SetProductionQueue']);
     expect(productionQueue(orders, home, warrior, [])).toEqual([granary, warrior]);
     expect(missionWork(v, home, orders)).toEqual({ name: text(1, 1).name, next: granary });
-    expect(missionTag(v, home, orders, granary)).toBe(`For ${text(1, 1).name}`);
-    expect(missionTag(v, home, orders, warrior)).toBe(`Then back to ${text(1, 1).name}`);
+    expect(missionTag(v, home, orders, granary)).toBe(`For “${text(1, 1).name}”`);
+    expect(missionTag(v, home, orders, warrior)).toBe(`Then back to “${text(1, 1).name}”`);
+    // A project never finishes, so nothing promises to go back after one; Automate's own gives way when the turn ends.
+    const gold: ProductionItem = { kind: 'Project', project: 'Gold' }, name = text(1, 1).name;
+    expect(handPickNote(v, home, orders, warrior)).toBe(` Then it goes back to “${name}”.`);
+    expect(handPickNote(v, home, orders, gold)).toBe(` “${name}” waits until you change it.`);
+    const on = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: granary }] }, base);
+    const auto: PlayerView = { ...on, cities: on.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, build_automation: 'Economy' as const, last_auto_pick: gold } } : c)) };
+    expect(missionTag(on, home, [], gold)).toBe(`Holds up “${name}” until you change it`);
+    expect(missionTag(auto, home, [], gold)).toBe(`Then back to “${name}”`);
+    expect(missionTag(auto, home, [{ type: 'SetProduction', city: home, item: gold }], gold)).toBe(`Holds up “${name}” until you change it`);
+    const running: PlayerView = { ...on, cities: on.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: gold } } : c)) };
+    expect(renderToStaticMarkup(<MissionCardBody view={running} node={missionNode(running, 0, text(1, 1))} tree={missionTree('Russia')!} mine />)).toContain('until you change it. This mission waits.');
     // Taking it back, from the page or from the turn's list, leaves nothing behind.
     expect(withoutMission(orders, v, one)).toEqual([]);
     expect(withoutOrderAt(orders, v, 0)).toEqual([]);
+  });
+  describe('the player’s own queue', () => {
+    const walls: ProductionItem = { kind: 'Building', building: 'UpgradeWalls' }, science: ProductionItem = { kind: 'Project', project: 'Science' };
+    const city = (producing: ProductionItem | null, queue: ProductionItem[], next: ProductionItem, status: MissionStatus = 'available') => stand(
+      { '1.1': [status, { ...(status === 'active' ? { city: home, next } : {}), cities: [{ city: home, deeds: [deed(0, 2)], next }] }] },
+      { ...view, cities: view.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing, production_queue: queue } } : c)) });
+    const line = (orders: Order[], v: PlayerView) => { const d = v.cities.find((c) => c.id === home)!.detail!; return productionQueue(orders, home, d.producing, d.production_queue); };
+    it('keeps every build: one matching item moves up, and taking it back restores the rest', () => {
+      const v = city(granary, [warrior, warrior, warrior, warrior], warrior), begun = beginIn([], v, one, home);
+      expect(line(begun, v)).toEqual([warrior, granary, warrior, warrior, warrior]);
+      expect(withoutMission(begun, v, one)).toEqual([]);
+      const up = city(granary, [walls, walls], walls);
+      expect(line(beginIn([], up, one, home), up)).toEqual([walls, granary, walls]);
+      const busy = city(warrior, [warrior, warrior], granary);
+      expect(line(beginIn([], busy, one, home), busy)).toEqual([granary, warrior, warrior, warrior]);
+    });
+    it('ordered this same turn comes back as it was, and an edit made since is kept', () => {
+      const v = city(granary, [], warrior), mine = setProductionQueue([], home, [granary, warrior, warrior], [granary]);
+      const begun = beginIn(mine, v, one, home);
+      expect(line(begun, v)).toEqual([warrior, granary, warrior]);
+      expect(line(withoutMission(begun, v, one), v)).toEqual([granary, warrior, warrior]);
+      const edited = setProductionQueue(begun, home, [...line(begun, v), walls], [granary]);
+      expect(line(withoutMission(edited, v, one), v)).toEqual([warrior, granary, warrior, walls]);
+      // The item only the mission wanted goes with it.
+      const plain = beginIn([], v, one, home), more = setProductionQueue(plain, home, [...line(plain, v), walls], [granary]);
+      expect(line(withoutMission(more, v, one), v)).toEqual([granary, walls]);
+      // Orders that came back from a saved turn are taken back too.
+      expect(withoutMission(JSON.parse(JSON.stringify(plain)) as Order[], v, one)).toEqual([]);
+    });
+    it('a hand-picked item the mission also wants is the player’s, and stays', () => {
+      const v = city(granary, [], warrior), mine = setProductionQueue([], home, [warrior], [granary]);
+      expect(withoutMission(beginIn(mine, v, one, home), v, one)).toEqual(mine);
+    });
+    it('stopping drops the mission’s project and keeps the player’s own', () => {
+      const v = city(science, [granary, science], science, 'active'), stopped = stopIn([], v, one);
+      expect(line(stopped, v)).toEqual([granary, science]);
+      expect(withoutMission(stopped, v, one)).toEqual([]);
+    });
   });
   it('a city with a mission is not reported idle', () => {
     const v = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: granary }] });
@@ -134,7 +184,7 @@ describe('the model', () => {
   });
   it('warns that spending Gold sets a saving back, until it is reached', () => {
     const [f, m] = saver();
-    expect(savingWarning(saving(f, m, 90, 150))).toBe(`Saving Gold for ${m.name}: 90 of 150. Spending slows it.`);
+    expect(savingWarning(saving(f, m, 90, 150))).toBe(`Saving Gold for “${m.name}”: 90 of 150. Spending slows it.`);
     expect(savingWarning(saving(f, m, 150, 150))).toBeNull();
     expect(savingWarning(view)).toBeNull();
   });
@@ -301,16 +351,69 @@ describe('the advisor', () => {
   it('offers a first mission, and is quiet once one is under way', () => {
     expect(tip(stand({ '1.1': ['available', open()] }))).toBe('tip:mission:begin');
     expect(tip(stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)] }], '1.2': ['available', open()] }))).not.toBe('tip:mission:begin');
+    expect(strategyTip({ ...stand({ '1.1': ['available', open()] }), turn: 30 }, {})?.detail).toContain('move or stop one from its card');
+  });
+  it('says what is left once its city has nothing to build for it, and where to stop it', () => {
+    const deeds = text(1, 1).deeds.map((_, i) => deed(i ? 0 : 1, 1));
+    const at = (more: Partial<MissionView>) => strategyTip({ ...stand({ '1.1': ['active', { city: home, deeds, ...more }] }), turn: 30 }, {});
+    expect(at({})).toMatchObject({ id: 'tip:missionRest:1-1', title: `Finish “${text(1, 1).name}”`, detail: 'You can move or stop the mission from its card.',
+      steps: [{ target: { kind: 'control', name: 'mission', value: '1-1' } }] });
+    expect(at({})!.why).toContain(`Still to do: ${text(1, 1).deeds[1]}`);
+    expect(at({ next: granary })?.id).not.toBe('tip:missionRest:1-1');
+    expect(at({ deeds: deeds.map(() => deed(1, 1)) })?.id).not.toBe('tip:missionRest:1-1');
+    document.body.innerHTML = '<section data-testid="sidebar-missions"><button data-testid="side-mission-1-1"></button></section>';
+    expect(targetElement({ kind: 'control', name: 'mission', value: '1-1' })?.dataset.testid).toBe('side-mission-1-1');
+    document.body.innerHTML = '';
+  });
+  it('says when a mission waits for its world wonder, whatever else its city builds', () => {
+    const [f, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.wonder !== undefined).map((y) => [x, y] as const))[0]!;
+    const wonder: ProductionItem = { kind: 'Wonder', building: 'GreatLibrary', tile: view.cities.find((c) => c.id === home)!.pos };
+    const base: PlayerView = { ...view, turn: 30, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)),
+      cities: view.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: warrior, options: [...c.detail!.options, { ...c.detail!.options[0]!, item: wonder }] } } : c)) };
+    const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }, base), key = `tip:missionWonder:${m.chapter}-${m.route}`;
+    expect(strategyTip(v, {})).toMatchObject({ id: key, title: `Choose the wonder for “${m.name}”`, steps: [{}, { target: { kind: 'control', name: 'wonders' } }] });
+    expect(strategyTip(v, {}, false, null, [{ type: 'SetProduction', city: home, item: wonder }])?.id).not.toBe(key);
+  });
+  it('never says to spend the Gold a mission saves, and adds the cost to advice that spends some', () => {
+    // Not a people that is never told to spend: Switzerland saves for interest.
+    const [f, m] = FACTIONS.filter((x) => x !== 'Switzerland' && x !== 'Inca').flatMap((x) => missionTree(x)!.missions.filter((y) => y.treasury !== undefined).map((y) => [x, y] as const))[0]!;
+    const rich = (have: number): PlayerView => { const v = saving(f, m, have, 150); return { ...v, turn: 30, economy: { ...v.economy, gold: 900 }, cities: v.cities.map((c) => ({ ...c, detail: c.detail && { ...c.detail, producing: warrior } })) }; };
+    // Every other tip has had its turn, so only Gold's is left to show.
+    const log = { missionRest: 25, '#missionRest': 1 };
+    expect(strategyTip(rich(150), log)?.id).toBe('tip:gold');
+    expect(strategyTip(rich(90), log)?.id).not.toBe('tip:gold');
+    const buys = (v: PlayerView): PlayerView => ({ ...v, city_buys: [{ city: home, buyer: 0, price: 100, blocker: null }] as never });
+    expect(strategyTip(buys(rich(90)), log)).toMatchObject({ id: 'tip:buy', detail: savingWarning(rich(90)) });
+    expect(strategyTip(buys(rich(150)), log)).toMatchObject({ id: 'tip:buy', detail: undefined });
+  });
+  it('leaves a mission’s city out of the lessons on Automate and of a new era’s builds', () => {
+    const base: PlayerView = { ...view, turn: 100, units: [], research: { ...view.research, era: 4 },
+      cities: view.cities.map((c) => (c.id === home ? { ...c, population: 6, detail: { ...c.detail!, producing: warrior, resistance: 0, build_automation: null } } : c)) };
+    const working = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: granary }] }, base);
+    const ctx = (v: PlayerView, more: object = {}) => ({ view: v, orders: [], selection: null, humans: 1, touch: false, plan: [], ...more }) as Parameters<typeof advisorSuggestion>[0];
+    const offer = (v: PlayerView) => discoverySuggestion(ctx(v), DISCOVERY_IDS.filter((id) => id !== 'cityAutomation'), [], {})?.id;
+    expect(offer(base)).toBe('cityAutomation');
+    expect(offer(working)).toBeUndefined();
+    const tech = view.research.catalog.find((t) => t.era === 4)!.tech;
+    const era = (v: PlayerView) => { const r = { ...v.research, known: [...v.research.known, tech], unlocks: [{ tech, name: 'Granary', item: granary } as never] };
+      return JSON.stringify(advisorSuggestion(ctx({ ...v, research: r }, { eraUp: { era: 5, hash: 'x' }, plan: [{ type: 'SetProduction', city: home, item: granary }] }), ['welcome', 'report', 'howToWin'], [], {})); };
+    expect(era(base)).toContain('You can now build Granary');
+    expect(era(working)).not.toContain('You can now build Granary');
   });
 });
 
 describe('the first lesson on winning', () => {
   it('rings the missions line on a computer, whose See all it names', () => {
     const s = howToWin(view).steps[0]!;
-    expect(s.target).toEqual({ kind: 'control', name: 'missions' });
+    const target = { kind: 'control', name: 'missionTree' } as const;
+    expect(s.target).toEqual(target);
     expect(s.instruction).toContain('See all');
     document.body.innerHTML = '<section data-testid="sidebar-missions"></section>';
-    expect(targetElement({ kind: 'control', name: 'missions' })?.dataset.testid).toBe('sidebar-missions');
+    expect(targetElement(target)?.dataset.testid).toBe('sidebar-missions');
+    // With a mission to begin as well, the lesson still rings See all; the tip to begin one rings its line.
+    document.body.innerHTML = '<section data-testid="sidebar-missions"><button data-testid="open-missions"></button><button data-testid="mission-ready"></button></section>';
+    expect(targetElement(target)?.dataset.testid).toBe('open-missions');
+    expect(targetElement({ kind: 'control', name: 'missions' })?.dataset.testid).toBe('mission-ready');
     document.body.innerHTML = '';
   });
   it('drops the way there once the phone’s race page is open', () => {
@@ -379,11 +482,27 @@ describe('the screens', () => {
     await act(async () => by(`mission-city-${home}`)!.click());
     const orders = useGame.getState().orders[0]!;
     expect(orders[0]).toEqual({ type: 'PursueMission', chapter: 1, route: 1, city: home });
-    expect(describeOrder(orders[0]!, v)).toContain(`begin the mission ${text(1, 1).name}`);
+    expect(describeOrder(orders[0]!, v)).toContain(`begin the mission “${text(1, 1).name}”`);
     expect(useMissionsUi.getState().picking).toBeNull();
     await show(<SidebarMissions view={v} />);
     expect(by('side-mission-1-1')!.textContent).toContain(`1 of ${text(1, 1).deeds.length}`);
     expect(host.textContent).not.toMatch(/turn end|Beginning/i);
+  });
+  it('a mission with everything done begins, and says when it scores', async () => {
+    const deeds = text(1, 1).deeds.map(() => deed(1, 1)), v = stand({ '1.1': ['available', { cities: [{ city: home, deeds }] }] });
+    load(v);
+    useMissionsUi.setState({ picking: one });
+    await show(<MissionPicker view={v} />);
+    expect(by(`mission-city-${home}`)!.textContent).toContain('All done: scores next turn');
+    await act(async () => by(`mission-city-${home}`)!.click());
+    const orders = useGame.getState().orders[0]!, tree = missionTree('Russia')!;
+    expect(orders).toEqual([{ type: 'PursueMission', chapter: 1, route: 1, city: home }]);
+    expect(useGame.getState().notice?.text).toMatch(/ is all done in .+\. It scores next turn\.$/);
+    await show(<MissionCardBody view={v} node={missionNode(v, 0, text(1, 1), orders)} tree={tree} mine orders={orders} />);
+    expect(by('mission-work')!.textContent).toBe('Everything is done. It scores when next turn ends.');
+    const later = stand({ '1.1': ['active', { city: home, deeds }] });
+    await show(<MissionCardBody view={later} node={missionNode(later, 0, text(1, 1))} tree={tree} mine />);
+    expect(by('mission-work')!.textContent).toBe('Everything is done. It scores when this turn ends.');
   });
   it('Cancel takes back this turn’s order; Stop mission is for one already running; neither is a cross', async () => {
     const begun = stand({ '1.1': ['available', open()] });

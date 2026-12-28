@@ -836,7 +836,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // A War declared this turn opens before the attacks resolve, so its targets are tagged too (#2099).
     const w = warForecast(client, view, orders ?? [], orderErrors);
     const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(w.view, selection.id, orders, w.forecast, w.assault)
-      : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast, w.assault) : [];
+      : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast, w.assault, mode === 'ranged') : [];
     return tags.length ? tags : null;
   }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, orderErrors, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
 

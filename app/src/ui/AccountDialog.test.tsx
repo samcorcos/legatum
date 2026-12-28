@@ -554,6 +554,26 @@ describe('AccountDialog', () => {
     await settled(() => expect(offered()).toBeUndefined());
   });
 
+  it('takes the row away after × while another game is still waiting to sync', async () => {
+    await keepRemovedGame();
+    // Every upload is refused, so syncing never reads as working again.
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => init?.method === 'PUT'
+      ? Response.json({ error: 'no' }, { status: 500 })
+      : Response.json(init?.method === 'DELETE' ? { ok: true } : { saves: [synced(4)] })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    await act(async () => { await uploadCloudSave({ campaign: 'camp-new', turn: 3, savedAt: '2026-12-14T13:00:00.000Z', label: 'Player', faction: 'Egypt', text: '{}' }); });
+    await flush();
+    expect(host.querySelector('.account-status')!.textContent).toBe('Could not sync');
+    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 9 on this device');
+    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
+    await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
+    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
+    await flush();
+    expect(host.querySelector('[data-testid="cloud-saves-list"]')).toBeNull();
+    expect(host.querySelector('[data-testid="import-local-save"]')).toBeNull();
+  });
+
   it("offers to sync this device's newest game again once its synced copy is removed with ×", async () => {
     signIn();
     vi.stubGlobal('indexedDB', new IDBFactory());

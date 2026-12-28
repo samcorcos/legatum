@@ -18,7 +18,7 @@ Night frost and day sun dry the potatoes, which keep for decades. Examples found
 
 **Disputed** Chuño is older than the Inca.
 
-**Trade-off** A tiny hill town is fed and grown while the plains are still open to settle.
+**Trade-off** A tiny hill town builds a Granary while a Settler, who costs Production and people, goes out to found a city.
 
 ## Medieval Age
 

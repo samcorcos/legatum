@@ -109,6 +109,12 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
     }
     // Tooling reads of an older state (upgrades, rehashes) convert the retired Castle and Star Fort.
     if !check_version && version.is_none_or(|n| n < u64::from(legatum_core::RULES_VERSION)) {
+        if version.is_none_or(|n| n < MISSIONS_REKEYED) && has_begun_missions(&v) {
+            return Err(format!(
+                "this game has missions saved before rules {MISSIONS_REKEYED}, which changed every \
+                 mission, so it can't be converted"
+            ));
+        }
         migrate_legacy_walls(&mut v);
     }
     if let Some(setup) = v.get_mut("setup") {
@@ -123,6 +129,23 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
     }
     legatum_core::validation::check_state(&state)?;
     Ok(state)
+}
+
+/// From these rules a mission record's key names another mission (`missions::Slot::key`), so an
+/// older record would be read as the wrong one.
+const MISSIONS_REKEYED: u64 = 180;
+
+/// Whether an empire of a saved state has a mission record.
+fn has_begun_missions(v: &Value) -> bool {
+    v.get("players")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|p| {
+            p.get("missions")
+                .and_then(Value::as_object)
+                .is_some_and(|m| !m.is_empty())
+        })
 }
 
 /// Earlier rules stored Castles and Star Forts as buildings. Rules 58 stores a city's
@@ -185,7 +208,8 @@ pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 /// Read a rules-49 to rules-179 saved state as a current (rules-180) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
 /// (`save_version` 49 to 179) or a bare state line with no `save_version` (`audit_states` output; a
-/// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
+/// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
+/// with missions begun before rules 180, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
     check_json_size(json)?;
@@ -329,6 +353,35 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Rules 180 gave every mission record's key another meaning.
+    #[test]
+    fn a_game_with_missions_from_before_rules_180_is_not_upgraded() {
+        let state = legatum_core::new_game(&GameSetup::all_ai(3));
+        let mut old = state_to_value(&state);
+        old["save_version"] = Value::from(179);
+        assert!(upgrade_from_49(&old.to_string()).is_ok(), "no missions");
+        old["players"][0]["missions"] = serde_json::json!({});
+        assert!(upgrade_from_49(&old.to_string()).is_ok(), "none begun");
+        old["players"][0]["missions"] = serde_json::json!({ "4": {
+            "city": 1, "city_name": "Rome", "started": 5, "base_population": 2, "counts": [0, 0]
+        }});
+        for version in [Some(179), Some(150), None] {
+            match version {
+                Some(n) => old["save_version"] = Value::from(n),
+                None => drop(old.as_object_mut().unwrap().remove("save_version")),
+            }
+            let text = old.to_string();
+            for refused in [upgrade_from_49(&text), parse_state_for_rehash(&text)] {
+                let why = refused.unwrap_err();
+                assert!(why.contains("missions saved before rules 180"), "{why}");
+            }
+        }
+        // A save of these rules, such as a playtest preview's, still loads.
+        old["save_version"] = Value::from(legatum_core::RULES_VERSION);
+        assert!(upgrade_from_49(&old.to_string()).is_ok());
+        assert!(parse_state(&old.to_string()).is_ok());
     }
 
     #[test]
