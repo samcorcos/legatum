@@ -91,7 +91,7 @@ interface HostedFeedback {
 
 const NO_FEEDBACK: HostedFeedback = { game: null, on: false, notes: [] };
 let feedback: HostedFeedback = NO_FEEDBACK;
-/** The host's choice in setup, for the next game this tab starts. */
+/** The host's choice in setup, for the next game started in this room. Closing the room forgets it: it is consent to the mic. */
 let nextGameFeedback = false;
 /** The newest record filed, and the notes it went with. */
 let filed: { json: string; notes: LiveFeedbackEntry[] } | null = null;
@@ -122,7 +122,7 @@ function withFeedback(json: string): string {
   return historyToRecord({ archive: () => json }, feedback.notes);
 }
 
-/** The hosted game is over: file notes changed since its last record, then forget them. */
+/** The hosted game is over, or never started: file notes changed since its last record, then forget them and the choice in setup. */
 function endFeedback() {
   if (filed && filed.notes !== feedback.notes && uploadsGames()) {
     const { json } = filed;
@@ -130,6 +130,7 @@ function endFeedback() {
   }
   filed = null;
   feedback = NO_FEEDBACK;
+  nextGameFeedback = false;
   sessionRemove(FEEDBACK_KEY);
 }
 

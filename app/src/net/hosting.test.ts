@@ -154,6 +154,22 @@ describe('hosting lifecycle', () => {
       expect(hostedFeedback()).toMatchObject({ on: false, notes: [] });
     });
 
+    it('never carries the choice made for a game that did not start over to another game', async () => {
+      await host();
+      hostNextGameWithFeedback(true);
+      stopHosting();
+      const other = await host();
+      recordings.push(record('web-b', 0));
+      other.pump();
+      expect(hostedFeedback()).toMatchObject({ on: false, notes: [] });
+      // The same when another room replaces this one without closing it first.
+      hostNextGameWithFeedback(true);
+      const replaced = await host();
+      recordings.push(record('web-c', 0));
+      replaced.pump();
+      expect(hostedFeedback()).toMatchObject({ on: false, notes: [] });
+    });
+
     it('files notes made since the last record when the host ends the game, once, then forgets them', async () => {
       const h = await host();
       recordings.push(record('web-a', 5));
