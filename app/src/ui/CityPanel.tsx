@@ -1,6 +1,6 @@
 import { cityMissionLines, MISSION_ICON } from '../missions/model';
 import { ProductionAdvice } from './ProductionAdvice';
-import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
+import { bearing, empireIfMet, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { rivalBuilders as rivalsOnWonder, rivalBuilderText } from '../wonderRace';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { liveResourceBlocker, pendingSupply, purchasePreviews, tilePurchasePreview } from './productionPurchases';
@@ -276,7 +276,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       <div className="cp-name">{city.name}</div>
       {city.visible && (() => {
         const hasWallsBar = (city.walls_max_hp ?? 0) > 0;
-        const breachedConstantinople = Boolean(city.constantinople_walls) && !hasWallsBar;
+        // Only Byzantium's Walls read "Breached", so before contact the row stays out (#2805).
+        const breachedConstantinople = Boolean(city.constantinople_walls) && !hasWallsBar && !unmetPlayer(contactView, city.owner);
         const showWallsMeta = hasWallsBar || breachedConstantinople;
         return <div className={showWallsMeta ? 'cp-meta cp-meta-walls' : 'cp-meta'}>
           <span className="cp-population" title={`${city.population} population`}>
@@ -332,7 +333,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {/* Mission trees: the mission this city hosts, and any that score while it is held. */}
       {cityMissionLines(view, city.id, orders).map((l) => <div key={l} className="cp-capital cp-goal-city" data-testid="city-mission"><Icon name={MISSION_ICON} size={16} /><span>{l}</span></div>)}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
-      {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
+      {goalCitiesAt(hideUnmetLandmarks(view, contactView), city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
       </div>)}
       {tombStopped && (() => {

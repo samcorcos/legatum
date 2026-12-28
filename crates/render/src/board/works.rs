@@ -205,6 +205,16 @@ impl Feet {
         nearest - 0.7 * self.step
     }
 
+    /// How far a place lies before a work, as the normal view from the south has it, also with the map turned a little to
+    /// either side. A thing there that hides no more ground than this hides none of the work. Beside it and behind it
+    /// nothing does.
+    pub fn before(&self, model: &str, turn: f32, [x, y]: [f32; 2]) -> f32 {
+        let behind = |[a, b]: &[f32; 2]| y > *b && (x - a).abs() < y - b + self.step;
+        let near = |[a, b]: [f32; 2]| (x - a).hypot(y - b);
+        let squares = self.turned(model, turn).filter(behind);
+        squares.map(near).fold(f32::MAX, f32::min) - 0.7 * self.step
+    }
+
     /// Whether places lie more than `room` from a work. It turns the work once, for many of them.
     pub fn clear(&self, model: &str, turn: f32, room: f32) -> impl Fn([f32; 2]) -> bool + use<> {
         let squares: Vec<_> = self.turned(model, turn).collect();
