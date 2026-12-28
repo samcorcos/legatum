@@ -3,7 +3,7 @@ import { isExploring } from '../../automation';
 import { campaignOf } from '../../campaigns';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
-import { builtInSiege, itemKey, itemName, isNoGoldPlayer, landMilitary, SIEGE_USES_IRON, TECH_NAME } from '../../data';
+import { builtInSiege, itemKey, itemName, isNoGoldPlayer, landMilitary, sameItem, SIEGE_USES_IRON, TECH_NAME } from '../../data';
 import { atWar } from '../../diplomacy';
 import { empireTitle } from '../../empires';
 import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
@@ -15,12 +15,13 @@ import { counted } from '../../plural';
 import { isProvinceManagedMember } from '../../provinces';
 import { fixClause, suppliesAny } from '../../resources';
 import { isScoreGame, scoreTurnLimit, thousands } from '../../score';
-import { effectiveResearchQueue, pendingUnitOrder } from '../../orders';
+import { effectiveResearchQueue, pendingUnitOrder, productionQueue } from '../../orders';
 import type { State } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
-import type { CityView, Order, OrderError, PlayerView, ProductionItem, UnitView } from '../../types';
+import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget } from '../advisorModel';
+import { unitLines } from '../productionChoices';
 import { productionAdvice, type ProductionFacts } from '../productionAdvice';
 import { liveResourceBlocker, pendingSpend, pendingSupply } from '../productionPurchases';
 import { improvementReason, siegeBlocker, upgradeCheck } from '../UnitImprovements';
@@ -77,6 +78,17 @@ function noBuilds({ view: v, orders }: AskContext, city: CityView): string | nul
   const seat = isProvinceManagedMember(v, city, orders) && v.cities.find((x) => x.id === city.detail?.province_of)?.name;
   return seat ? `${seat} chooses what ${city.name} builds.` : null;
 }
+/** What a city builds once this turn's orders apply, then what waits behind it. */
+const queueOf = ({ orders }: AskContext, city: CityView) => productionQueue(orders, city.id, city.detail!.producing, city.detail!.production_queue);
+/** The city's builds that could start now, by this turn's supply. What it builds already has no card to point at. */
+function startable(c: AskContext, city: CityView, pending = pendingSupply(c.view, c.orders, c.errors)): ProductionOption[] {
+  if (noBuilds(c, city)) return [];
+  const now = queueOf(c, city)[0];
+  return city.detail!.options.filter((o) => !o.no_room && !sameItem(o.item, now) && !liveResourceBlocker(c.view, city, o, pending))
+    .map((o) => ({ ...o, resource_blocker: null }));
+}
+const onTheWay = (c: AskContext, city: CityView, item: ProductionItem) => queueOf(c, city).some((q) => sameItem(q, item))
+  || accepted(c).some((o) => o.type === 'BuyItem' && o.city === city.id && sameItem(o.item, item));
 const pick = (u: UnitView, name: 'siege' | 'heal' | 'upgrade'): Show => ({ label: 'Show me', ring: { kind: 'control', name }, go: (s) => {
   const v = s.views?.[s.seat];
   // A phone shows a waiting promotion in place of the unit's orders: put it off, as its Later does. Next still asks for it.
@@ -95,8 +107,10 @@ function siege(c: AskContext): Answer {
   if (ready.length) text.push(`You already have ${list([...new Set(ready.map((u) => a(unitName(v, u))))].slice(0, 3))} with Siege.`);
   // What a city of yours can train now, by today's technology and supply.
   const pending = pendingSupply(v, orders, errors);
-  const trains = [...new Set(ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => x.detail!.options.flatMap((o) =>
-    o.item.kind === 'Unit' && landMilitary(o.item.unit) && !liveResourceBlocker(v, x, o, pending) && !o.no_room ? [itemName(o.item, factionOf(v))] : [])))];
+  const soldier = (o: ProductionOption | undefined) => o?.item.kind === 'Unit' && landMilitary(o.item.unit);
+  const training = ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => x.detail!.options.filter((o) => sameItem(o.item, queueOf(c, x)[0]) && soldier(o)).map((o) => ({ city: x, o })));
+  const choices = ownCities(v).map((city) => ({ city, options: startable(c, city, pending).filter(soldier) }));
+  const trains = [...new Set([...training.map((t) => t.o), ...choices.flatMap((x) => x.options)].map((o) => itemName(o.item, factionOf(v))))];
   if (trains.length) text.push(`You can train these now: ${list(trains)}.`);
   if (!siegeTier(v.research.known)) {
     text.push(effectiveResearchQueue(accepted(c), v.research)[0] === 'Mathematics' ? `You are researching ${TECH_NAME.Mathematics}.`
@@ -112,6 +126,23 @@ function siege(c: AskContext): Answer {
   if (open) {
     text.push(`Your ${where(v, open.u)} can equip Siege now. It uses ${SIEGE_USES_IRON ? '1 Iron and ' : ''}the unit’s turn.`);
     return { text, show: pick(open.u, 'siege'), next };
+  }
+  const equipping = army.find((u) => given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id));
+  if (equipping) return { text: [...text, `Your ${where(v, equipping)} equips Siege when the turn ends.`], next };
+  if (!offers.length && !ready.length) {
+    // No soldier to equip yet: train one first. A line's older units are folded away, so it points at the line's best.
+    const start = training[0] ?? choices.flatMap(({ city, options }) => unitLines(options, factionOf(v)!).map((line) => ({ city, o: line.main })))[0];
+    if (!start) return { text: [...text, 'None of your cities can train a soldier now.'], next: ['production', ...next.slice(0, 2)] };
+    const unit = itemName(start.o.item, factionOf(v)), under = start === training[0];
+    text.push(under ? `${start.city.name} is training ${a(unit)}.` : `Train ${a(unit)} in ${start.city.name}.`);
+    if (start.o.item.kind === 'Unit' && builtInSiege(start.o.item.unit)) text.push('It has Siege built in.');
+    else {
+      const iron = v.supply?.find((x) => x.resource === 'Iron');
+      // One already in training is in the supply; one not yet started still takes what it needs.
+      const spare = iron?.revealed ? Math.max(0, pending.effectiveSupply(iron).spare - (!under && start.o.supply_need === 'Iron' ? 1 : 0)) : 0;
+      text.push(`Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That uses 1 Iron, and you ${spare ? `have ${spare}` : 'have none'} to spare.` : ''}`);
+    }
+    return { text, show: openCity(start.city, under ? undefined : { kind: 'control', name: 'build', value: itemKey(start.o.item) }), next: ['iron', 'capture', 'war'] };
   }
   const first = offers.find((o) => !o.held);
   if (!first && offers[0]) text.push(offers[0].held!);
@@ -172,10 +203,11 @@ function gold(c: AskContext): Answer {
     + (best ? ` Your biggest income is ${best[0]} (+${best[1]}).` : '') + (worst ? ` Your biggest cost is ${worst[0]} (−${-worst[1]}).` : '')];
   const market: ProductionItem = { kind: 'Building', building: 'Market' };
   const name = itemName(market, factionOf(v));
-  const pending = pendingSupply(v, c.orders, c.errors);
-  const at = ownCities(v).find((x) => !noBuilds(c, x) && x.detail!.options.some((o) => itemKey(o.item) === itemKey(market) && !liveResourceBlocker(v, x, o, pending) && !o.no_room));
+  const planned = ownCities(v).find((x) => onTheWay(c, x, market));
+  const at = ownCities(v).find((x) => !onTheWay(c, x, market) && startable(c, x).some((o) => sameItem(o.item, market)));
   if (!v.research.known.includes('Currency')) return { text: [...text, `Research ${TECH_NAME.Currency} to build ${a(name)}, which makes Gold.`], show: tech('Currency'), next: ['production', 'iron', 'win'] };
   if (at) text.push(`${a(name).replace(/^a/, 'A')} in ${at.name} would make more Gold.`);
+  else if (planned) text.push(`${planned.name} already has ${a(name)} on the way.`);
   text.push('You can also sell spare resources in a deal.');
   return { text, show: at && openCity(at, { kind: 'control', name: 'build', value: itemKey(market) }), next: ['production', 'iron', 'win'] };
 }
@@ -230,7 +262,7 @@ function win({ view: v }: AskContext): Answer {
 function settle({ view: v }: AskContext): Answer {
   const rome = factionOf(v) === 'Rome';
   return {
-    text: ['Look for Food and Production nearby, and for resources you need. The Settle lens shades good sites on the map and rings the best three.',
+    text: [`${factionOf(v) === 'Egypt' ? 'Look for Food, Gold and resources you need. Egypt builds with surplus Food.' : 'Look for Food and Production nearby, and for resources you need.'} The Settle lens shades good sites on the map and rings the best three.`,
       rome ? 'Rome trains no Settlers. A full-health melee veteran founds a city.' : 'A city needs 2 population to train a Settler, and gives up 1 when it is done.'],
     show: { label: 'Show me good sites', go: (s) => {
       // An open city would cover the map.
@@ -259,10 +291,10 @@ function defend(c: AskContext): Answer {
   const name = itemName(wallsItem, faction);
   const text = [`Build ${name} and keep a unit inside. A city with ${name} shoots at enemies in range. One without can’t.`];
   if (!v.research.known.includes('Masonry')) return { text: [...text, `Research ${TECH_NAME.Masonry} first to build ${name}.`], show: tech('Masonry'), next };
-  const open = ownCities(v).filter((x) => !x.walls && !x.walls_building);
-  const can = open.find((x) => !noBuilds(c, x) && x.detail!.options.some((o) => itemKey(o.item) === itemKey(wallsItem)));
+  const open = ownCities(v).filter((x) => !x.walls && !onTheWay(c, x, wallsItem));
+  const can = open.find((x) => !x.detail!.walls_blocked && startable(c, x).some((o) => sameItem(o.item, wallsItem)));
   text.push(open.length ? `${counted(open.length, 'city', 'cities')} of yours ${open.length === 1 ? 'has' : 'have'} none: ${list(open.length > 4 ? [...open.slice(0, 3).map((c) => c.name), `${open.length - 3} more`] : open.map((c) => c.name))}.`
-    : `All your cities have ${name} or are building them.`);
+    : `All your cities have ${name}, or have them on the way.`);
   return { text, show: can && openCity(can, { kind: 'control', name: 'build', value: itemKey(wallsItem) }), next };
 }
 

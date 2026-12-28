@@ -23,7 +23,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await page.screenshot({ path: 'test-results/ask-button-' + width + '.png' });
     await ask.click();
     await page.screenshot({ path: 'test-results/ask-' + width + '.png' });
-    await bar.getByRole('option', { name: /build faster/ }).click();
+    await bar.getByRole('option', { name: /^How can .* build faster/ }).click();
     const production = await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState();
       const v = s.views![s.seat];
@@ -50,7 +50,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await page.getByTestId('menu-ask').click();
     const bar = page.locator('dialog.command-bar');
     await bar.getByRole('combobox').fill('how do I improve production?');
-    await bar.getByRole('option', { name: /build faster/ }).click();
+    await bar.getByRole('option', { name: /^How can .* build faster/ }).click();
     await expect(bar.getByRole('status')).toContainText('Consider the');
     await bar.getByRole('option', { name: 'Show me' }).click();
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
@@ -87,6 +87,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     test.skip(!phone, 'a desktop panel covers neither');
     test.setTimeout(150_000);
     const state = improvementCity(), home = state.cities[0];
+    state.players[0].techs = [...new Set([...state.players[0].techs, 'Masonry'] as const)];
     const id = spawnUnit(state, 0, 'Spearman', home.pos, false).id;
     await loadFixture(page, coreFixture(state), state.turn);
     await dismissCelebrations(page);
@@ -97,9 +98,10 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await page.getByTestId('city-tray-page').click();
     await page.getByRole('button', { name: 'Ask a question' }).click();
     await bar.getByRole('combobox').fill('where should I settle?');
-    await bar.getByRole('option', { name: /settle/ }).click();
+    await bar.getByRole('option', { name: /^Where should I settle/ }).click();
     await bar.getByRole('option', { name: 'Show me good sites' }).click();
     await expect(page.getByTestId('city-page')).toHaveCount(0);
+    await expect(page.getByText('Exceptional')).toBeVisible();
     await page.screenshot({ path: 'test-results/settle-' + width + '.png' });
     // A hurt veteran with a perk to choose, put into the view as the core would send it.
     await page.evaluate((unit) => {
@@ -110,11 +112,28 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await page.getByTestId('menu-medallion').click();
     await page.getByTestId('menu-ask').click();
     await bar.getByRole('combobox').fill('how do I heal?');
-    await bar.getByRole('option', { name: /heal my units/ }).click();
+    await bar.getByRole('option', { name: /^How do I heal my units/ }).click();
     await bar.getByRole('option', { name: 'Show me' }).click();
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    await expect(page.locator('[data-advisor-action="heal"]')).toBeFocused();
     await page.screenshot({ path: 'test-results/heal-show-' + width + '.png' });
     expect(await orders()).toEqual(before);
+    // Walls: ringed while the city can start them, then only reported.
+    const defend = async () => {
+      await page.getByTestId('menu-medallion').click();
+      await page.getByTestId('menu-ask').click();
+      await bar.getByRole('combobox').fill('how do I defend my cities?');
+      await bar.getByRole('option', { name: /^How do I defend/ }).click();
+    };
+    await defend();
+    await bar.getByRole('option', { name: 'Show me ' + home.name }).click();
+    await expect(page.locator('[data-advisor-build][data-item*="Walls"]')).toBeFocused();
+    await page.evaluate((city) => (window as unknown as GameWindow).legatum.getState()
+      .editOrders((list) => [...list, { type: 'SetProduction', city, item: { kind: 'Building', building: 'Walls' } }]), home.id);
+    await page.getByTestId('city-tray-close').click();
+    await defend();
+    await expect(bar.getByRole('status')).toContainText('on the way');
+    await expect(bar.getByRole('option', { name: /^Show me/ })).toHaveCount(0);
   });
 
   test('the Royal Tomb explains why the Granary is waiting', async ({ page }) => {
@@ -126,7 +145,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     if (phone) await page.getByTestId('city-tray-page').click();
     await page.getByRole('button', { name: 'Ask a question' }).click();
     const bar = page.locator('dialog.command-bar'), answer = bar.getByRole('status');
-    await bar.getByRole('option', { name: /build faster/ }).click();
+    await bar.getByRole('option', { name: /^How can .* build faster/ }).click();
     await expect(answer).toContainText('The Royal Tomb takes');
     await expect(answer).toContainText('Granary waits');
     await page.screenshot({ path: 'test-results/tomb-' + width + '.png' });
