@@ -116,7 +116,7 @@ def canyon(pack):
     HALF = 3.9
     half = lambda px: .15 + (HALF - .15) * smooth(26.6, 19, abs(px))
     # The far plateau rises toward the rim, but not where the roads and the bridge meet it.
-    rise = smooth(.98, .62, out) * smooth(-12, 2, x) * smooth(6, -1, y)
+    rise = smooth(.98, .28, out) * smooth(-12, 2, x) * smooth(6, -1, y)
     high = RIM * rise + .14 * mid + .05 * small
     # The bench falls away from the foot of the cliffs toward the gorge.
     fall = smooth(0, 7, rim_far) * 1.5

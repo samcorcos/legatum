@@ -236,6 +236,16 @@ impl Pose {
         self.fade * self.fade * (high + base / 2.)
     }
 
+    /// How much of a bridge's lift it takes. A river may wander close to where a wide piece rests: there it stands on the
+    /// ground, and is lifted only as it sets off, or as it lunges or is struck well away from every place to rest.
+    fn lifted(&self, width: i32) -> f32 {
+        if self.clip == Some("march") {
+            return relief::smooth(0., 0.15, self.share.min(1. - self.share) * self.steps);
+        }
+        let [a, b] = geom::center(self.home as i32 % width, self.home as i32 / width);
+        relief::smooth(20., 26., (self.at[0] - a).hypot(self.at[1] - b))
+    }
+
     /// Which way it faces, the short way round from how it rests.
     fn turn(&self, rest: f32) -> f32 {
         use std::f32::consts::{PI, TAU};
@@ -1592,7 +1602,7 @@ impl Board {
                 continue;
             };
             let base = loaded.base.map_or(0., |b| b.radius);
-            let over = match bridges::lift(&self.bridges, [x, y], base) {
+            let over = match bridges::lift(&self.bridges, [x, y], base) * p.lifted(land.width()) {
                 0. => f32::MIN,
                 up => land::BANK + up,
             };
@@ -2106,6 +2116,49 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A river may wander as near as this to a hex's middle. A tank that rests there stands on the ground and rises as it
+    /// sets off, while one in a fight on the bridge itself keeps its lift.
+    #[test]
+    fn a_unit_at_rest_near_a_bridge_is_not_lifted() {
+        let [x, y] = geom::center(2, 4);
+        let bridge = bridges::Bridge {
+            tile: 34,
+            at: [x + 24., y],
+            turn: 0.,
+            model: "bridge2",
+        };
+        let up = |clip: f32, done: f32, along: f32| {
+            let row = [0., 34., x + along, y, 0., 0., clip, done, 1., 0., 0., x, y];
+            let pose = Pose::read(&row).unwrap();
+            pose.lifted(8) * bridges::lift(std::slice::from_ref(&bridge), pose.at, 20.)
+        };
+        assert!(bridges::lift(std::slice::from_ref(&bridge), [x, y], 20.) > 1.);
+        for (clip, done) in [
+            (0., 0.),
+            (2., 0.5),
+            (3., 0.5),
+            (4., 0.5),
+            (1., 0.),
+            (1., 1.),
+        ] {
+            assert_eq!(up(clip, done, 0.), 0., "clip {clip}");
+        }
+        // In a place of its own in a shared hex too.
+        assert_eq!(up(0., 0., 18.4), 0.);
+        assert!(up(1., 0.4, 24.) > 2.8 && up(2., 0.5, 28.) > 2.8);
+        // No jump on the way over. The walk is eased as the page eases it.
+        let walk = |n: i32| {
+            let k = n as f32 / 200.;
+            let share = if k < 0.5 {
+                2. * k * k
+            } else {
+                1. - 2. * (1. - k) * (1. - k)
+            };
+            up(1., k, share * geom::HEX_W)
+        };
+        assert!((0..200).all(|n| (walk(n + 1) - walk(n)).abs() < 0.8));
     }
 
     #[test]

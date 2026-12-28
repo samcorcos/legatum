@@ -121,6 +121,11 @@ pub fn share(at: [f32; 2]) -> f32 {
     1. - smooth(0.93, 0.99, out(at))
 }
 
+/// How much of the way to level the open land has come at a place from a wonder's hex's middle, `uneven` further out.
+pub fn level(at: [f32; 2], uneven: f32) -> f32 {
+    1. - smooth(1., 1.18, out(at) + uneven)
+}
+
 /// Whether the wonder's paint covers all of the ground there (`wondered` in ground.wgsl).
 pub fn painted(at: [f32; 2]) -> bool {
     out(at) < 0.64
