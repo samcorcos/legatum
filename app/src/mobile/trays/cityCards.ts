@@ -19,7 +19,7 @@ import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { industryForecast, isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
-import { missionsOn } from '../../missions/model';
+import { missionsOn, missionTag, missionThen, missionWork } from '../../missions/model';
 import { liveResourceBlocker, pendingSupply } from '../../ui/productionPurchases';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
@@ -309,6 +309,10 @@ export interface CityNow {
   tomb: boolean;
   /** Progress kept for builds that are neither being made nor queued (the old panel's Banked line), and why one waits. */
   banked: { item: ProductionItem; name: string; progress: number; cost: number | null; why: string | null }[];
+  /** What this work has to do with the city's mission ("for Nine Ways", "then Nine Ways"). */
+  mission: string | null;
+  /** The mission's next item, which comes before every queued row. */
+  then: { name: string; next: ProductionItem } | null;
   /** A build changed this turn: what the old one keeps ("Forge keeps 30"). */
   setAside: { name: string; progress: number } | null;
 }
@@ -341,8 +345,10 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const level = (nth: number) => manyWalls ? `To +${Math.min(MAX_WALL_UPGRADES, (city.walls_upgrades ?? 0) + nth) * WALL_UPGRADE_BONUS_PERCENT}% health` : '';
   // Banked progress is said once, on an item's first queued copy.
   const rows0 = new Set<string>();
-  // A queued item is done after everything before it: the turns add up (at today's yields).
-  let done = waiting || walls ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
+  const tag = city.owner === view.me && !tomb ? missionTag(view, city.id, orders, item, true) : null, mission = tag && `${tag.charAt(0).toLowerCase()}${tag.slice(1)}`;
+  // A queued item is done after everything before it: the turns add up (at today's yields). A mission's own work comes
+  // before the whole queue and has no known length, so then each row gives only its own time.
+  let done = waiting || walls || tag ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
   // With several upgrades queued, "Under attack" is said once: an upgrade after the first Walls work keeps only its level.
   let attackSaid = walls && !tomb;
   const rows: QueueRow[] = queue.flatMap((q, i) => {
@@ -392,8 +398,8 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
     item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, raceLost, changed,
-    choose: city.owner === view.me && !item && !automated && !occupied && !unannexed && !provinceManaged,
-    provinceSeatName, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside,
+    choose: city.owner === view.me && !item && !mission && !automated && !occupied && !unannexed && !provinceManaged,
+    provinceSeatName, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside, mission, then: tag ? missionThen(view, city.id, orders, item) : null,
   };
 }
 
@@ -441,7 +447,7 @@ const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : n 
 
 /** A build detail's facts: the class in words, icon-and-number tiles (each with its one-line rule) and one line of effect. */
 export interface DetailTile { key: string; icon: string; yieldIcon?: 'food' | 'production' | 'gold' | 'science'; value: string; word: string; tip: string; bad?: boolean }
-export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): { classLine: string; tiles: DetailTile[]; effect: string } {
+export function detailFacts(card: BuildCard, view: PlayerView, city: CityView, orders: readonly Order[] = []): { classLine: string; tiles: DetailTile[]; effect: string } {
   const faction = factionOf(view, city.owner);
   const item = card.item;
   const tiles: DetailTile[] = [];
@@ -478,8 +484,8 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
     const gain = o?.improvement && nileYields(faction, o.improvement.gain);
     for (const k of ['food', 'production', 'gold', 'science'] as const) if (gain?.[k]) tiles.push({ key: k, icon: k, yieldIcon: k, value: `+${gain[k]}`, word: k.charAt(0).toUpperCase() + k.slice(1), tip: `+${gain[k]} ${k.charAt(0).toUpperCase() + k.slice(1)} on this tile when built.` });
   } else if (item.kind === 'Wonder') {
-    classLine = isGreatWork(item.building) ? 'World wonder · one in the world' : 'Built on a tile';
-  } else if (item.kind === 'Project') classLine = 'Project · runs until you change it';
+    classLine = isGreatWork(item.building) ? missionsOn(view) ? 'World wonder · for your mission' : 'World wonder · one in the world' : 'Built on a tile';
+  } else if (item.kind === 'Project') classLine = sameItem(missionWork(view, city.id, orders)?.next, item) ? 'Project · stops by itself' : 'Project · runs until you change it';
   const wallsName = itemName({ kind: 'Building', building: 'Walls' }, faction);
   const industry = isIndustryMode(view);
   const effect = isUpgradeWalls(item) ? (wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1) ? `Repairs the ${wallsName} to ${city.walls_max_hp}` : `+${WALL_UPGRADE_BONUS_PERCENT}% ${wallsName} health, up to +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%`)

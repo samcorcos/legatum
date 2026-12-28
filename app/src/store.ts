@@ -277,6 +277,8 @@ export interface State {
   /** The title opens on its Multiplayer menu the next time it shows; `host`: with Host Game as the main button. */
   titleMenu: 'multi' | 'host' | null;
   client: GameClient | null;
+  /** Grows each time a game starts or loads, or an online game is left, so a store of its own (`missions/state.ts`) clears with it. */
+  sessionResets: number;
   /** Player ids known to the engine. This browser controls one seat. */
   humans: number[];
   /** Per seat (index into `humans`). */
@@ -335,6 +337,8 @@ export interface State {
   /** A victory-hold card reopened from its turn-report line (shown over the game until closed). */
   holdReopen: HoldCard | null;
   techOpen: boolean;
+  /** A technology for Research to show as it opens; a new object each time, so the same one can be asked for again. */
+  techFocus: { tech: TechId } | null;
   /** The Cities overview (every city of yours in one table). */
   citiesOpen: boolean;
   citiesTab: 'cities' | 'army';
@@ -674,6 +678,7 @@ export function resetTransientOverlays(): Partial<State> {
     reportArrow: null,
     reportFocus: undefined,
     techOpen: false,
+    techFocus: null,
     citiesOpen: false,
     citiesTab: 'cities',
     diplomacyTab: 'inbox',
@@ -696,9 +701,11 @@ export function resetTransientOverlays(): Partial<State> {
   };
 }
 
+let sessionResets = 0;
 /** Resets all game-scoped UI, overlays, map tools, reports, animations, and per-game tracking flags. */
 export function resetSessionUi(): Partial<State> {
   return {
+    sessionResets: ++sessionResets,
     ...resetTransientOverlays(),
     report: null,
     reportHistory: [],
@@ -2306,6 +2313,7 @@ export const useGame = create<State>((set, get) => {
     setupMode: 'solo',
     titleMenu: null,
     client: null,
+    sessionResets: 0,
     humans: [],
     observer: INACTIVE_OBSERVER,
     views: null,
@@ -2328,6 +2336,7 @@ export const useGame = create<State>((set, get) => {
     siegeSeen: {},
     holdReopen: null,
     techOpen: false,
+    techFocus: null,
     citiesOpen: false,
     citiesTab: 'cities',
     diplomacyTab: 'inbox',

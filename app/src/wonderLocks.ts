@@ -28,7 +28,8 @@ export const ownWonder = (view: PlayerView): BuildingKind | null => view.great_w
  */
 export function lockedWonders(view: PlayerView, city: CityView, options: readonly ProductionOption[] = city.detail?.options ?? []): LockedWonder[] {
   const d = city.detail;
-  if (!d || ownWonder(view)) return [];
+  // In a missions game a wonder is offered only where a mission under way asks for it.
+  if (!d || ownWonder(view) || view.rule_experiments?.missions) return [];
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
   const other = otherWonderSite(view, city);
   const blocker = (building: BuildingKind): string => {
