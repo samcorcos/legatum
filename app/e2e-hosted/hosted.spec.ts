@@ -305,13 +305,14 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
   const picker = page.locator('dialog[data-testid="faction-stage"][open]');
   await picker.getByRole('option', { name: /Athens/ }).click();
+  // The open sheet shows Athens' portrait and crest, whatever became of the pictures they replaced.
+  for (const name of ['people-athens-360', 'crest-athens-128']) {
+    const picture = picker.locator(`.fs-portrait img[src*="${name}"], .fs-portrait img[srcset*="${name}"]`);
+    await expect(picture).toBeVisible();
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), { message: `${name} is loaded` }).toBe(true);
+  }
   await picker.getByTestId('faction-confirm').click();
   await expect(page.getByRole('button', { name: /^Seat 1 faction:/ })).toContainText('Athens');
-  // The new people's portrait and crest are drawn, whatever became of the replaced ones.
-  for (const picture of ['people-athens-360', 'crest-athens-128']) {
-    await expect.poll(() => page.locator('.pf img').evaluateAll((all, name) => (all as HTMLImageElement[])
-      .some((img) => img.currentSrc.includes(name) && img.complete && img.naturalWidth > 0), picture), { message: `${picture} is drawn` }).toBe(true);
-  }
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
   // A new game opens on the people's introduction; Begin starts the first turn.
