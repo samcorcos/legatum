@@ -118,7 +118,8 @@ place of something else starts at most 2 units low. In a town that grows only th
 page runs its light along new ones. Several things in one frame set off up to 0.27 seconds apart.
 
 The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So nothing
-settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. The page keeps the
+settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
+sight while it rises is at rest when it comes back. The page keeps the
 turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an earlier
 turn. While something rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at rest.
 

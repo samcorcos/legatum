@@ -72,15 +72,15 @@ impl Settling {
         due.or_else(|| self.under_way.get(&key).map(|r| &r.0))
     }
 
-    /// Start a frame at this time on the clock. What is due sets off if it `stands`, and on a stopped clock all is at rest.
+    /// Start a frame at this time on the clock. What is due sets off. What no longer `stands`, or has gone out of sight, is
+    /// at rest for good, and on a stopped clock all is.
     pub fn start(&mut self, now: f32, sight: Option<&Sight>, stands: impl Fn(Kind, u32) -> bool) {
-        let due = std::mem::take(&mut self.due);
+        let live = |tile| sight.and_then(|s| s.tile(tile)).is_some_and(|t| t.1);
+        let moves = |&(kind, tile): &(Kind, u32)| now > 0. && live(tile) && stands(kind, tile);
         self.under_way
-            .retain(|_, (_, since)| now > 0. && now - *since < RISE);
-        let due = due
-            .into_iter()
-            .filter(|((kind, tile), _)| stands(*kind, *tile));
-        for (n, (key, from)) in due.filter(|_| now > 0.).enumerate() {
+            .retain(|key, (_, since)| moves(key) && now - *since < RISE);
+        let due = std::mem::take(&mut self.due).into_iter();
+        for (n, (key, from)) in due.filter(|(key, _)| moves(key)).enumerate() {
             let wait = (n as f32 * APART[0]).min(APART[1]);
             self.under_way.insert(key, (from, now + wait));
         }
@@ -169,6 +169,28 @@ mod tests {
         all(&mut own, &then);
         own.start(8., then.as_ref(), |_, _| false);
         assert_eq!(below(&own, 8.), [None; 3]);
+    }
+
+    #[test]
+    fn what_goes_out_of_sight_or_is_gone_does_not_rise_again() {
+        let (light, dark) = (sight([true; 3]), sight([false, true, true]));
+        let mut own = Settling::default();
+        own.start(5., light.as_ref(), |_, _| true);
+        (0..2).for_each(|t| own.add(&light, Kind::Work, t, Came::Nothing));
+        own.start(6., light.as_ref(), |_, _| true);
+        assert!(
+            [0, 1]
+                .iter()
+                .all(|&t| own.below(Kind::Work, t, 6., 8.).is_some())
+        );
+        own.start(6.1, dark.as_ref(), |_, tile| tile != 1);
+        own.start(6.2, light.as_ref(), |_, _| true);
+        assert_eq!([0, 1].map(|t| own.below(Kind::Work, t, 6.2, 8.)), [None; 2]);
+        // It goes dark before its first frame.
+        own.add(&light, Kind::Work, 0, Came::Nothing);
+        own.start(6.3, dark.as_ref(), |_, _| true);
+        own.start(6.4, light.as_ref(), |_, _| true);
+        assert_eq!(own.below(Kind::Work, 0, 6.4, 8.), None);
     }
 
     #[test]

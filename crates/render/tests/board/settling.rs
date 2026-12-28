@@ -126,6 +126,50 @@ fn nothing_settles_on_a_stopped_clock_or_on_remembered_land() {
     }
 }
 
+/// A town with nothing in it to keep rises whole, and one that only changes its age keeps every house.
+#[test]
+fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let town = |board: &mut Board, tier: usize, era: usize| {
+        let cities = serde_json::json!([0, [[TOWN, 7, tier, era, "Sparta", 0, 0]]]);
+        board.update_cities(&cities.to_string()).unwrap();
+    };
+    let mut board = country(&gpu, 0, true);
+    let mut names = std::collections::BTreeSet::new();
+    for era in [1, 2, 5] {
+        town(&mut board, 0, era);
+        names.extend(board.packs_wanted());
+    }
+    gpu.install(&mut board, &names.into_iter().collect::<Vec<_>>());
+    let look = |board: &mut Board, seconds| {
+        let view = [360., 240.];
+        board.set_view(middle(TOWN), 2.4, 50., 0., view).unwrap();
+        gpu.picture_at(board, [720, 480], seconds)
+    };
+    // Founded, and then built anew in another age: there is nothing to keep either time.
+    board.update_cities("[0, []]").unwrap();
+    look(&mut board, 5.);
+    for (era, start) in [(1, 6.), (5, 8.)] {
+        town(&mut board, 0, era);
+        let [first, halfway] = [0., 0.35].map(|t| look(&mut board, start + t));
+        assert!(board.rising(), "{era}");
+        // The bare ground is there at once, so what differs is the houses, and a little grass in the wind.
+        let houses = differ(&first, &halfway);
+        println!("{era}: {houses}");
+        assert!(houses > 5000, "{era}: {houses}");
+        look(&mut board, start + 0.8);
+        assert!(!board.rising(), "{era}");
+    }
+    town(&mut board, 0, 1);
+    board.look_away();
+    look(&mut board, 10.);
+    town(&mut board, 0, 2);
+    look(&mut board, 11.);
+    assert!(!board.rising(), "every house was there before");
+}
+
 /// Strips to look at, in the folder `LEGATUM_BOARD`: a turn's works as they settle, at three zooms.
 #[test]
 #[ignore = "draws pictures to look at"]

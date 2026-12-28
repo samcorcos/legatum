@@ -469,7 +469,8 @@ impl Models {
         };
         let [kept, new] = parts;
         let own = [(TOWN, levels), (KEPT, kept), (FRESH, new)].into_iter();
-        let own = own.filter(|(_, levels)| !levels.is_empty());
+        // Nothing may be kept, or nothing new. Two parts that start at one index would draw as one.
+        let own = own.filter(|(_, levels)| levels.iter().any(|l| !l.indices.is_empty()));
         let loaded = Loaded {
             pack: Pack {
                 models: own.map(|(name, l)| (name.into(), model(l))).collect(),
