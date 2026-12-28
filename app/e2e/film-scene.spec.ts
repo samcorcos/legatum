@@ -67,12 +67,18 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       await film.getByRole('button', { name: /^Continue/ }).click();
       await expect(film).toHaveCount(0);
       await expect(page.locator('.moment-card, .m-plate')).toHaveCount(0);
-      // No film: the card says it all, once.
-      await inject(page, { eliminated: 'Aztecs', animations: false });
+      // No film: the card says it all, once, with every line in reach.
+      await inject(page, { eliminated: 'Byzantium', cascade: true });
       const card = page.locator('.moment-card, .m-plate');
-      await expect(card.getByRole('heading', { name: 'You defeated the Aztecs' })).toBeVisible();
+      await expect(card.getByRole('heading', { name: 'You defeated Byzantium' })).toBeVisible();
+      for (const line of [/fell with 2 more cities/, /^Cities taken: .+, 2 you had not seen\.$/, 'Gold taken: 45.', 'A warband camp was raised among the ruins.']) {
+        const row = card.getByText(line);
+        await row.scrollIntoViewIfNeeded();
+        await expect(row).toBeInViewport({ ratio: 1 });
+      }
       await page.waitForTimeout(800);
       await page.screenshot({ path: info.outputPath('fall-card.png') });
+      await card.getByRole('button', { name: /^Continue/ }).scrollIntoViewIfNeeded();
       const go = (await card.getByRole('button', { name: /^Continue/ }).boundingBox())!;
       expect(go.y + go.height).toBeLessThanOrEqual(viewport.height);
       await card.getByRole('button', { name: /^Continue/ }).click();

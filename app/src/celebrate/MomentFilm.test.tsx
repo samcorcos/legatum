@@ -243,7 +243,11 @@ it('folds Constantinople\u2019s summary into the scene and keeps its cities and 
   const told = momentsForTurn([take(view.me, false), fell, razed, out], view.me, view, after);
   expect(told).toHaveLength(1);
   expect(told[0]!.effect).toContain('fell with 1 more city');
-  expect(told[0]!.details[0]).toMatch(/^Cities taken: /);
+  // City 777 was never seen: it is counted, not named or called yours.
+  expect(told[0]!.details[0]).toBe(`Cities taken: ${view.cities[0]!.name}, 1 you had not seen.`);
+  expect(told[0]!.keepDetails).toBe(true);
+  const unseen = momentsForTurn([{ ...razed, bombed: true }, out], view.me, view, after)[0]!;
+  expect(unseen.effect).toMatch(/^Destroyed the last city · /);
   const alone = momentsForTurn([take(view.me), { ...fell, cities: [] }, out], view.me, view, after);
   expect(alone).toHaveLength(1);
   const point = momentsForTurn([take(view.me), { type: 'CapitalTaken', captor: view.me, capital: city, name: 'X' }, out], view.me, view, after);

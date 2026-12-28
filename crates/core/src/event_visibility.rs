@@ -592,14 +592,48 @@ mod tests {
             player: b,
             rebels: 0,
         };
+        let won = [take(near, a), out.clone()];
+        let plain = |events: &[Event]| serde_json::to_string(events).unwrap();
+        // The capture happens in front of the third empire, which is told of it without the marker.
+        let beside = Hex::new(10, 10);
+        spawn_unit(&mut state, c, UnitKind::Scout, beside);
+        // A fallen player's teammate can live on: it is no more told than anyone else.
+        let kin = state
+            .players
+            .iter()
+            .find(|p| ![a, b, c].contains(&p.id) && p.team != state.player(a).team)
+            .map(|p| p.id)
+            .expect("a fourth empire");
+        state.player_mut(kin).team = state.player(b).team;
+        let mate = PlayerId(1);
+        state.player_mut(mate).team = state.player(a).team;
+        update_explored(&mut state);
         let told = |events: &[Event], p| {
             let view = player_view(&state, p);
             serde_json::to_string(&visible_events(events, &view, &view)).unwrap()
         };
-        let won = [take(near, a), out.clone()];
-        assert!(told(&won, a).contains(r#""decisive":true"#));
-        assert_eq!(told(&won, b), serde_json::to_string(&won).unwrap());
-        assert!(!told(&won, c).contains("decisive"));
+        let sacked = Event::CityRazed {
+            city: near,
+            from: b,
+            by: mate,
+            at: Hex::new(8, 10),
+            original_capital: false,
+            sack_gold: None,
+            camp: None,
+            ordered: false,
+            bombed: false,
+            prize: false,
+            walled: false,
+        };
+        for blow in [won.clone(), [sacked, out.clone()]] {
+            for p in [a, mate] {
+                let told = told(&blow, p);
+                assert_eq!(told.matches(r#""decisive":true"#).count(), 1, "{told}");
+            }
+            for p in [b, kin, c] {
+                assert_eq!(told(&blow, p), plain(&blow), "player {}", p.0);
+            }
+        }
         // The rival's blow lands out of our sight: our report shows only our capture, and must not credit it.
         let lost = [take(near, a), take(far, c), out];
         let ours = told(&lost, a);

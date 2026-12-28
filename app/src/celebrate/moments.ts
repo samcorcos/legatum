@@ -367,6 +367,12 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
   const team = new Set(after.players.filter((p) => p.team === after.team).map((p) => p.id));
   const cities = new Map([...(before?.cities ?? []), ...after.cities].map((c) => [c.id, c]));
   const cityName = (id: number) => cities.get(id)?.name ?? 'your city';
+  // A rival's city can fall unseen: count those, never name one or call it yours.
+  const citiesTaken = (ids: readonly number[]) => {
+    const names = ids.flatMap((id) => cities.get(id)?.name ?? []);
+    const unseen = ids.length - names.length;
+    return `Cities taken: ${[...names, ...(unseen ? [`${unseen} you had not seen`] : [])].join(', ')}.`;
+  };
   const faction = (owner: PlayerId) => after.players.find((p) => p.id === owner)?.faction;
   const capital = (owner: number) => [...cities.values()].find((c) => c.owner === owner && c.is_capital)?.pos ?? null;
   const founded = new Map(after.players.map((p) => [p.id, before?.players.find((b) => b.id === p.id)?.cities ?? p.cities]));
@@ -827,7 +833,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         push(i, who, { tier: 'major', at: cities.get(e.capital)?.pos ?? null, title: cityName(e.capital), kicker: gain ? 'The fall of Constantinople' : 'Constantinople has fallen',
           effect: (gain ? `Taken from ${empire(e.player)}` : `Taken by ${empire(e.captor)}`) + (extra ? transfer : ''),
           lore: gain ? 'One capital, the whole empire.' : 'With the capital, every city fell.',
-          details: extra ? [`Cities taken: ${[e.capital, ...e.cities].map(cityName).join(', ')}.`] : [], deltas: [], loss: !gain, emblem: 'captured' });
+          details: extra ? [citiesTaken([e.capital, ...e.cities])] : [], deltas: [], loss: !gain, emblem: 'captured' });
         break;
       }
       // Your team ended a rival's war: one scene, with the capture that did it told inside.
@@ -838,6 +844,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (!fall || !player || !fallen) break;
         const { blow, capital: fell } = fall;
         const city = after.cities.find((c) => c.id === blow.city);
+        const named = (id: number) => cities.get(id)?.name;
         const d = blow.type === 'CityCaptured' ? city?.detail : undefined;
         const verb = blow.type === 'CityCaptured' ? 'Captured' : blow.bombed ? 'Destroyed' : 'Sacked';
         const others = fell?.cities.length ?? 0;
@@ -845,13 +852,13 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         out.push({ id: `${after.turn}:${i}:${player.id}`, eventIndex: i, tier: 'legendary', owner: player.id, faction: player.faction, partner: player.id !== viewer,
           at: null, eliminated: fallen, frame: fallen, noReward: true, kicker: 'An empire falls', title: `${You(player.id)} defeated ${empire(e.player)}`,
           effect: [
-            fell ? `${cityName(fell.capital)} fell${others ? ` with ${others} more ${others === 1 ? 'city' : 'cities'}` : ''}` : `${verb} ${cityName(blow.city)}, the last city`,
-            ...(d?.resistance ? [`${fell ? `${cityName(blow.city)} makes` : 'Makes'} nothing for ${turnsWord(d.resistance)}`.replaceAll(' ', '\u00a0')] : []),
+            fell ? `${named(fell.capital) ?? 'The capital'} fell${others ? ` with ${others} more ${others === 1 ? 'city' : 'cities'}` : ''}` : `${verb} ${named(blow.city) ? `${named(blow.city)}, ` : ''}the last city`,
+            ...(d?.resistance ? [`${fell && named(blow.city) ? `${named(blow.city)} makes` : 'Makes'} nothing for ${turnsWord(d.resistance)}`.replaceAll(' ', '\u00a0')] : []),
             ...(rebels ? [`${rebels} ${rebels === 1 ? 'unit' : 'units'} turned barbarian`.replaceAll(' ', '\u00a0')] : []),
           ].join(' · '),
-          lore: '', deltas: [],
+          lore: '', deltas: [], keepDetails: true,
           details: [
-            ...(others ? [`Cities taken: ${[fell!.capital, ...fell!.cities].map(cityName).join(', ')}.`] : []),
+            ...(others ? [citiesTaken([fell!.capital, ...fell!.cities])] : []),
             ...(d?.buildings.length ? [`Buildings kept: ${d.buildings.map((b) => itemName({ kind: 'Building', building: b }, player.faction)).join(', ')}.`] : []),
             ...(blow.type === 'CityRazed' && blow.sack_gold !== undefined ? [`Gold taken: ${blow.sack_gold}.`] : []),
             ...(blow.type === 'CityRazed' && blow.camp ? ['A warband camp was raised among the ruins.'] : []),

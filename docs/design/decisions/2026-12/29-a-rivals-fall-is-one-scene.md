@@ -6,4 +6,4 @@
 
 **One story:** the scene replaces that city's capture card and the fall of Constantinople's summary. Victory points, wonders regained and goals keep their own cards. It never plays for a spectator, on the turn you fall yourself, or once the game is over.
 
-**Films:** nine of the thirteen ship. Athens, Byzantium, Russia and Switzerland show an invented crest, a modern bridge, modern buildings or a national flag, so the still card stands in until new cuts pass art review.
+**Films:** nine of the thirteen ship. Athens, Byzantium, Russia and Switzerland show an invented crest, a modern bridge, modern buildings or a national flag, so the still card stands in until new cuts pass art review (#3855).

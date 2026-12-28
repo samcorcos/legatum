@@ -289,7 +289,7 @@ export function RevealPlate({ card, dismiss, reduced }: PhoneMomentProps) {
           <p className="m-plate-lines">{history.summary}</p>
         </> : <p className="m-plate-lines">{card.effect}</p>}
       </div>
-        : <ul className="m-plate-rows">{naturalWonderLines(card).map((line, i) => <li key={line} className={i === 0 && !card.noReward ? 'gain' : undefined}>{line}</li>)}</ul>}
+        : <ul className="m-plate-rows">{(card.eliminated ? [card.effect, ...card.details] : naturalWonderLines(card)).map((line, i) => <li key={line} className={i === 0 && !card.noReward ? 'gain' : undefined}>{line}</li>)}</ul>}
     </Plate>
   </PlateFilm>;
 }

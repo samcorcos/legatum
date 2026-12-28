@@ -14,7 +14,7 @@ export const identities = [...new Map(FACTIONS.flatMap(faction => UNIT_KINDS.fla
   const id = unitIntroId(kind, faction); return id ? [[id, { id, kind, faction }] as const] : [];
 }))).values()];
 let serial = 0;
-export async function inject(options: { kind?: UnitKind; faction?: Faction; mode?: 'build'|'buy'|'upgrade'|'failed'|'repeat'|'load'; era?: number; opening?: boolean; outcome?: 'victory'|'rival-victory'; meeting?: Faction; eliminated?: Faction; wonder?: BuildingKind; queue?: boolean; animations?: boolean; muted?: boolean } = {}) {
+export async function inject(options: { kind?: UnitKind; faction?: Faction; mode?: 'build'|'buy'|'upgrade'|'failed'|'repeat'|'load'; era?: number; opening?: boolean; outcome?: 'victory'|'rival-victory'; meeting?: Faction; eliminated?: Faction; /** Constantinople's cascade to the Celts: every line the card can have. */ cascade?: boolean; wonder?: BuildingKind; queue?: boolean; animations?: boolean; muted?: boolean } = {}) {
   const client = new FixtureClient();
   const setup = await client.standardSetup('42', options.faction ?? 'India', 'Rome', 'Player', 'Rival');
   setup.players[1].is_human = false;
@@ -58,7 +58,13 @@ export async function inject(options: { kind?: UnitKind; faction?: Faction; mode
     rival.faction = options.eliminated;
     after.winner = null;
     for (const v of [before, after]) if (v.diplomacy) v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), rival.team])];
-    events.push(
+    if (options.cascade) events.push(
+      { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me },
+      { type: 'CapitalFell', player: rival.id, captor: after.me, capital: city.id, cities: [7001, 7002] },
+      { type: 'CityRazed', city: 7002, from: rival.id, by: after.me, at: city.pos, sack_gold: 45, camp: city.pos, decisive: true },
+      { type: 'PlayerEliminated', player: rival.id, rebels: 3 },
+    );
+    else events.push(
       { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me, decisive: true },
       { type: 'PlayerEliminated', player: rival.id, rebels: 3 },
     );
