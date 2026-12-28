@@ -251,7 +251,7 @@ def artillery(fine):
     bore(g, turn, to, 17.32, 0.8, fine)
     g.add(beam(to(0, 0, -5.8), to(0, 0, -2.8), 2.9, 2.9, up=turn[:, 0]), 3)
     if fine:
-        g.add(beam(to(-1.7, 0.4, -5.0), to(-3.0, 0.9, -5.6), 0.4, 0.4, pic=IRON, up=turn[:, 0]), 3)
+        g.add(beam(to(-1.25, 0.4, -5.0), to(-3.0, 0.9, -5.6), 0.4, 0.4, pic=IRON, up=turn[:, 0]), 3)
         g.add(tube([(0.95, 0), (0.95, 0.45), (0, 0.45)], 10, ROD), 3, turn @ np.diag([1, -1, -1]), to(0, 0, -5.75))
     sleeve = [(1.2, -2.6), (1.62, -2.6), (1.62, -1.7), (1.48, -1.6), (1.48, 5.6), (1.66, 5.7), (1.66, 6.6), (1.1, 6.6)]
     g.add(tube(sleeve if fine else [sleeve[k] for k in (1, 6, 7)], n), 1, turn, trunnion)
@@ -406,7 +406,7 @@ def howitzer(fine):
     can = [(0, -1.0), (0.95, -0.9), (1.05, -0.4), (1.05, 6.4), (1.2, 6.5), (1.2, 7.4), (0.9, 8.1), (0.4, 8.5), (0, 8.6)]
     rod = [(0.55, -1.0), (0.55, 0), (0.3, 0.1), (0.3, 8.0), (0.6, 8.1), (0.6, 9.2), (0, 9.3)]
     for side in (-1, 1):
-        g.add(tube(can if fine else [can[k] for k in (0, 2, 5, 8)], 11 if fine else 6), 1, turn, to(side * 3.15, -3.1, 1.5))
+        g.add(tube(can if fine else [can[k] for k in (0, 2, 5, 8)], 11 if fine else 6), 1, turn, to(side * (3.15 if fine else 2.85), -3.1, 1.5))
         if fine:
             g.add(tube(rod, 7, ROD), 1, turn, to(side * 3.35, -0.9, 1.0))
 
@@ -433,7 +433,7 @@ def howitzer(fine):
         side = T.OUT @ np.diag([1, -1, -1])
         s = T.Solid()
         s.take(T.lathe([(1.25, 0), (1.6, 0.12), (1.6, 0.36), (1.25, 0.42), (1.25, 0)], 12, uv=round_(ROD, (0, 0.4)), crease=60))
-        s.take(T.lathe([(0.4, -0.4), (0.4, 0.6), (0, 0.65)], 6, uv=spot(NUT), crease=50))
+        s.take(T.lathe([(0.4, -0.95), (0.4, 0.6), (0, 0.65)], 6, uv=spot(NUT), crease=50))
         for k in range(4):
             t = k * math.tau / 4 + 0.4
             s.take(beam((0, 0, 0.2), (1.35 * math.cos(t), 1.35 * math.sin(t), 0.2), 0.3, 0.24, pic=IRON, skip="ab"))
