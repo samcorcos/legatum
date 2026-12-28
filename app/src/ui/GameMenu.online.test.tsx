@@ -81,3 +81,23 @@ it('leaves, pauses and resumes from the command bar only when that is what was t
   expect(leaveOnline).toHaveBeenCalledOnce();
   unmount();
 });
+
+it('names what the feedback switch will do, so typing its state never turns it over', async () => {
+  vi.stubGlobal('SpeechRecognition', class {});
+  useGame.setState({ views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
+  const { unmount } = render(<GameMenu />);
+  for (const [on, state] of [[false, 'Off'], [true, 'On']] as const) {
+    act(() => useGame.setState({ liveFeedbackEnabled: on }));
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    for (const query of ['Live game feedback · ' + state, 'feedback ' + state]) {
+      await userEvent.clear(screen.getByRole('combobox'));
+      await userEvent.type(screen.getByRole('combobox'), query + '{Enter}');
+      expect(useGame.getState().liveFeedbackEnabled, query).toBe(on);
+    }
+    await userEvent.clear(screen.getByRole('combobox'));
+    await userEvent.type(screen.getByRole('combobox'), `turn ${on ? 'off' : 'on'} live{Enter}`);
+    expect(useGame.getState().liveFeedbackEnabled).toBe(!on);
+  }
+  unmount();
+  vi.unstubAllGlobals();
+});

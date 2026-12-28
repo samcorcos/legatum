@@ -45,6 +45,8 @@ function cardActions(current: () => boolean): Destination[] {
     const detail = button.closest('.goal-action') ? 'Faction goal' : button.closest('.city-panel') ? SELECTED_CITY : 'Selected unit';
     return [{
       label, detail, aliases: WORDS.find(([start]) => starts(label, start) && (CITY.has(start) || detail !== SELECTED_CITY))?.[1] ?? '', text: why ? [why] : undefined, stays: off, order: !off,
+      // Production already under way: "stop" and "move" are far likelier to mean something else.
+      pick: button.matches('.queue-move, .queue-remove'),
       // The card may have moved on since the bar read it: press only the button the player chose.
       go: () => { if (!off && current() && pressable(button) && !isOff(button) && button.getAttribute('aria-pressed') !== 'true' && nameOf(button) === label) button.click(); },
     }];

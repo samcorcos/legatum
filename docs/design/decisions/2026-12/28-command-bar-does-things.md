@@ -11,4 +11,5 @@
   undo what is already on; a queued purchase is found as "Cancel buying". It closes when the turn or Ready changes.
 - **When Enter waits for a pick:** finding is generous, doing is not. Enter gives an order or runs a menu action only when its own
   name was typed ("skip", "end turn") and no other begins so. Reached any other way ("how do I quit?", "buy spearman" for
-  Cancel buying Spearman, "pause" while paused), the player moves to the row first. Leaving a game always waits for that.
+  Cancel buying Spearman, "pause" while paused), the player moves to the row first. Leaving a game, stopping a build and
+  changing the queue always wait for that.

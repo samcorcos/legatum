@@ -193,7 +193,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
     { id: 'load', label: 'Load from file…', aliases: 'load game open import', run: loadFile.pick });
   else if (hostHere) actions.push({ id: 'save', label: 'Save to file…', aliases: 'save game download export', run: saveHostedGameToFile });
   if (pausable) actions.push({ id: 'pause', label: paused ? 'Resume the game' : 'Pause the game', aliases: paused ? 'unpause continue timer' : 'stop break timer', run: () => setPaused(!paused) });
-  if (!readOnly && !inOnlineGame && speechRecognitionSupported()) actions.push({ id: 'feedback', label: `Live game feedback · ${liveFeedbackEnabled ? 'On' : 'Off'}`,
+  if (!readOnly && !inOnlineGame && speechRecognitionSupported()) actions.push({ id: 'feedback', label: `Turn ${liveFeedbackEnabled ? 'off' : 'on'} live game feedback`,
     aliases: 'voice microphone speak', run: toggleFeedback });
   const leaving = 'exit quit leave main menu title new game restart surrender resign concede';
   actions.push(kind !== 'remote' ? { id: 'exit', label: 'Exit to title', aliases: leaving, run: () => goto('title') }

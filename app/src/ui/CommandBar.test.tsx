@@ -179,23 +179,25 @@ it('acts at once only on an action’s own name, for each state it can be in', a
   cleanup();
   const pressed: string[] = [], card = document.createElement('div');
   card.className = 'city-panel';
-  card.innerHTML = '<button aria-label="Undo stop razing">Stop ordered · Undo</button><button>Move Archer up</button>'
-    + '<button>Remove Archer from queue</button><button>Remove Archer from queue</button><button>Build Archer</button><button>Build Forge</button>';
+  card.innerHTML = '<button aria-label="Undo stop razing">Stop ordered · Undo</button><button class="queue-remove">Stop building Forge</button><button class="queue-move">Move Archer up</button><button class="queue-move" disabled>Move Archer down</button>'
+    + '<button class="queue-remove">Remove Archer from queue</button><button class="queue-remove">Remove Archer from queue</button><button>Build Archer</button><button>Build Forge</button>';
   card.addEventListener('click', (e) => pressed.push((e.target as HTMLElement).getAttribute('aria-label') ?? (e.target as HTMLElement).textContent!));
   document.body.append(card);
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
-  for (const query of ['stop', 'raze', 'attack', 'walk', 'go', 'charge', 'build', 'remove archer from queue']) {
+  for (const query of ['stop', 'stop building forge', 'move', 'move archer', 'raze', 'attack', 'walk', 'go', 'charge', 'build', 'remove archer from queue']) {
     await search(query);
     await userEvent.keyboard('{Enter}');
     expect(pressed, query).toEqual([]);
   }
   await search('remove archer from queue');
   expect(screen.getAllByRole('option', { name: /Remove Archer/ }).map((o) => o.textContent)).toEqual([expect.stringContaining('1 of 2'), expect.stringContaining('2 of 2')]);
+  await search('move archer up');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
   await search('build arc');
   await userEvent.keyboard('{Enter}');
   await search('undo stop razing');
   await userEvent.keyboard('{Enter}');
-  expect(pressed).toEqual(['Build Archer', 'Undo stop razing']);
+  expect(pressed).toEqual(['Move Archer up', 'Build Archer', 'Undo stop razing']);
   card.remove();
 });
 
