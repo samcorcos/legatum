@@ -1127,10 +1127,79 @@ mod tests {
                 turns_left: 10,
             });
         }
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        // An offer is checked by the known roads: it can't promise the Gold of a payment that comes
+        // only because another customer's is stopped (review of #3705).
+        let to = s.team_of(P2);
+        let offered = |s: &GameState| {
+            let v = crate::player_view(s, P1);
+            assert!(v.diplomacy.commercial_partners.contains(&P2));
+            let most = v.economy.gold_per_turn.total;
+            let most = most.min(v.diplomacy.offer_gpt_cap.unwrap_or(i32::MAX));
+            let offer = |gold_per_turn| {
+                let order = crate::Order::ProposeTreaty {
+                    to,
+                    kind: crate::diplomacy::TreatyKind::Trade,
+                    gold: 0,
+                    gold_per_turn,
+                    food_per_turn: 0,
+                    resources: Vec::new(),
+                };
+                crate::rules::validate_orders(s, P1, &[order])
+            };
+            assert!(offer(most).is_empty(), "{:?}", offer(most));
+            assert!(!offer(most + 1).is_empty());
+            most
+        };
         assert_eq!(own(&s), without);
+        assert_eq!(offered(&s), without);
         crate::game::spawn_unit(&mut s, PlayerId(3), UnitKind::Spearman, mid);
         assert_eq!(own(&s), without + 4);
         assert_eq!(own(&s), crate::economy::player_income(&s, P1).gold.total);
+        assert_eq!(offered(&s), without);
+    }
+
+    /// Whether a partner's city runs a project is its own affair: the view of an empire it pays
+    /// is the same with one and without (review of #3705).
+    #[test]
+    fn a_gold_deal_does_not_tell_on_the_payers_project() {
+        use crate::types::IndustryProject;
+        let mut s = trade_world();
+        s.setup.industry = true;
+        s.setup.rule_experiments.industry = true;
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        let techs = TechId::ALL
+            .into_iter()
+            .filter(|t| *t != TechId::FusionPower);
+        s.player_mut(P0).techs.extend(techs);
+        s.player_mut(P0).gold = 100;
+        s.diplomacy.as_mut().unwrap().gpt_deals.push(ActiveGptDeal {
+            from: P0,
+            to: P1,
+            gold_per_turn: 1,
+            turns_left: 10,
+        });
+        for i in 0..s.map.len() {
+            s.player_mut(P1).explored.set(i);
+        }
+        let view = |s: &GameState| serde_json::to_value(crate::player_view(s, P1)).unwrap();
+        let before = view(&s);
+        let id = s.city_at(at(3, 6)).unwrap().id;
+        for project in [IndustryProject::Science, IndustryProject::Gold] {
+            s.cities.get_mut(&id).unwrap().producing =
+                Some(crate::ProductionItem::Project { project });
+            let now = view(&s);
+            for (key, was) in before.as_object().unwrap() {
+                // Everyone sees each empire's economy score, which counts a Gold project.
+                if project == IndustryProject::Gold && key == "players" {
+                    continue;
+                }
+                assert_eq!(&now[key], was, "{project:?}: {key}");
+            }
+        }
     }
 
     #[test]
@@ -1444,7 +1513,8 @@ mod tests {
                 vec![(P0, Resource::Iron, 1)]
             );
             assert_eq!(v.diplomacy.spare_supply[&P1][&Resource::Iron], iron);
-            assert_eq!(v.diplomacy.offer_gpt_cap.is_none(), open);
+            let cap = v.diplomacy.offer_gpt_cap.unwrap();
+            assert_eq!(cap == v.economy.gold_per_turn.total, open);
             let accept = Order::RespondToProposal {
                 proposal: v.diplomacy.proposals[0].id,
                 accept: true,

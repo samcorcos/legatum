@@ -1645,8 +1645,10 @@ pub struct DiplomacyView {
     /// the viewer's known roads say another amount.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub food_sent_fixed: Vec<PlayerId>,
-    /// The most Gold a turn an offer may promise by the roads the viewer knows, when income shows
-    /// something else. An offer can't promise more than either.
+    /// The most Gold a turn that the check on an offer lets the viewer promise. It goes by known
+    /// roads, so with a Gold deal running it can differ from income, and an offer keeps to the
+    /// lower one. Sent whenever the viewer has such a deal, never by whether the two differ: that
+    /// would say something about the partner.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offer_gpt_cap: Option<i32>,
     /// Own uncommitted Food deliverable to each partner.
@@ -2203,7 +2205,9 @@ pub(crate) fn view_detail_with_public(
         blocked_partners: blocked_partners(state, d, me),
         food_sent_fixed: crate::deal_start::DealStart::of(state, Some(me))
             .map_or_else(Vec::new, |s| s.food_sent_fixed()),
-        offer_gpt_cap: carried.then(|| available_gpt(given, me)),
+        offer_gpt_cap: (d.gpt_deals.iter())
+            .any(|g| g.turns_left > 0 && (g.from == me || g.to == me))
+            .then(|| available_gpt(given, me)),
         exportable_food,
         effective_food_transfers,
         food_deals: d

@@ -774,7 +774,7 @@ fn every_partys_view_agrees_with_settlement() {
         let teams = s.teams();
         s.diplomacy.as_mut().unwrap().meet_all(&teams);
         for p in [A, B, C] {
-            s.player_mut(p).gold = 50;
+            s.player_mut(p).gold = roll(30) as i32;
             s.player_mut(p).techs.extend(techs.iter().copied());
             for i in 0..s.map.len() {
                 if roll(12) > 0 {
@@ -835,7 +835,7 @@ fn every_partys_view_agrees_with_settlement() {
             d.gpt_deals.push(crate::diplomacy::ActiveGptDeal {
                 from: to,
                 to: from,
-                gold_per_turn: 1 + roll(12) as i32,
+                gold_per_turn: 1 + roll(30) as i32,
                 turns_left: 10,
             });
         }
