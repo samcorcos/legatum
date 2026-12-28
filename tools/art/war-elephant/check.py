@@ -154,6 +154,11 @@ def main(folder):
             last = pack.posed(k, clip["first"] + (clip["count"] - 1 if name == "fall" else round(clip["count"] * clip.get("hit", 0.5))))
             stray = loose(last, faces)
             say(f"loose parts in the {name}", stray or "none", not stray)
+            if name == "strike" and k == 0:
+                # He must not seem to stab the driver, who sits in front of him.
+                spear, man = np.flatnonzero(own("warrior.right.hand"))[::3], np.flatnonzero(own("mahout"))[::3]
+                gap = min(np.linalg.norm(q[spear][:, None] - q[man][None], axis=2).min() for q in (pack.posed(k, r) for r in rows))
+                say("the soldier's spear from the driver in the strike", f"{gap:.1f}", gap > 5)
             soles = {f"{a}.{b}": (bone == B[f"{a}.{b}.foot"]) & (z < top + 0.6) for a in ("hind", "fore") for b in ("left", "right")}
             if name != "fall":
                 # A foot is on the stone in its own place, or it is in the air. In a walk each goes up once a round, a hind foot and

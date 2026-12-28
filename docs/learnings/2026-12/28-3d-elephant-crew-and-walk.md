@@ -23,3 +23,5 @@
 - **Every bone that holds a corner is another look at the poses.** The drawing skips only shares of nothing, so a soft bend with a faint
   second or third bone costs as much as a strong one. Taking 0.12 from every share and scaling the rest back up (`build.py`, `FAINT`) took
   8% off with no visible change. A plain cut-off would leave a step in the bend. `check.py` holds the count to the old pack's.
+- **Judge a blow from the game's camera, not by the distance in space.** The spear passed 2.5 units from the driver and looked as if it stabbed
+  him. The soldier now turns and thrusts down over the rail on his right; `check.py` keeps the spear 5 units from the driver.

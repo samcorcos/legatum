@@ -244,7 +244,7 @@ def still():
 
 def strike(count, hit):
     """It gathers itself with its head low, stamps, and throws its tusks up into the blow. The driver sits back with the goad raised
-    and brings it down with the blow; the soldier levels his spear over the rail and thrusts. Each comes back in his own time."""
+    and brings it down with the blow; the soldier turns to his right and thrusts down over the rail. Each comes back in his own time."""
     times = [0, 0.09, 0.2, hit, 0.46, 0.62, 0.8, 1]
     rows = []
     rest = {who: ARMS[who]["right"]["hand"] for who in ARMS}
@@ -278,12 +278,13 @@ def strike(count, hit):
                 "place": rest["mahout"] + k((0, 0, 0), (-0.5, -0.8, 1.7), (-0.9, -1.4, 3.6), (0.7, 2.7, 1.0), (0.8, 2.9, 0.6), (0.2, 1.0, 0.8), (0, 0.1, 0.1), (0, 0, 0)),
                 "way": k(ways["mahout"], (-0.05, 0.05, 1), (-0.15, -0.45, 0.9), (0.38, 0.92, -0.05), (0.38, 0.9, -0.12), (0.3, 0.75, 0.5), (0.28, 0.45, 0.85), ways["mahout"]),
             },
+            # Out over the rail on his right and down past the elephant's shoulder: well clear of the driver, from any side.
             "warrior": {
-                "lean": [("x", k(0, -3, -7, 17, 15, 5, 0, 0, late=-0.01)), ("z", k(0, 8, 20, -20, -17, -5, 0, 0))],
-                "head": [("x", k(0, 2, 5, -7, -6, -2, 0, 0)), ("z", k(0, -6, -16, 17, 14, 4, 0, 0))],
-                "place": rest["warrior"] + k((0, 0, 0), (-0.5, -0.6, 1.6), (-1.5, -2.7, 2.6), (-1.7, 4.5, 1.6), (-1.7, 4.4, 1.4), (-0.8, 1.2, 1.6), (-0.2, 0.2, 0.4), (0, 0, 0)),
-                "way": k(ways["warrior"], (-0.1, 0.45, 0.9), (-0.12, 0.985, -0.04), (-0.10, 0.96, -0.22), (-0.10, 0.96, -0.20), (-0.05, 0.8, 0.55), (-0.1, 0.2, 0.97), ways["warrior"]),
-                "pole": k(ARMS["warrior"]["right"]["pole"], (-1, -0.5, -0.2), (-1, -0.6, 0.0), (-1, -0.3, -0.7), (-1, -0.3, -0.7), (-1, -0.3, -0.6), (-1, -0.2, -0.6), ARMS["warrior"]["right"]["pole"]),
+                "lean": [("z", k(0, 10, 24, 38, 36, 20, 5, 0)), ("x", k(0, -2, -5, 15, 13, 5, 0, 0, late=-0.01))],
+                "head": [("x", k(0, 2, 5, -4, -4, -2, 0, 0)), ("z", k(0, 8, 16, 2, 2, 3, 0, 0)), ("y", k(0, 0, 0, -9, -9, -3, 0, 0))],
+                "place": rest["warrior"] + k((0, 0, 0), (-2.6, 0.2, 3.4), (-1.5, -3.0, 3.4), (-3.9, 1.4, 0.4), (-3.8, 1.3, 0.2), (-3.0, 1.2, 4.0), (-0.5, 0.2, 3.6), (0, 0, 0)),
+                "way": k(ways["warrior"], (-0.30, 0.65, 0.70), (-0.72, 0.64, -0.26), (-0.55, 0.60, -0.58), (-0.55, 0.60, -0.58), (-0.36, 0.62, 0.68), (-0.2, 0.16, 0.96), ways["warrior"]),
+                "pole": k(ARMS["warrior"]["right"]["pole"], (-0.8, -0.8, -0.4), (-0.6, -1, -0.2), (-0.3, -1, -0.5), (-0.3, -1, -0.5), (-0.5, -0.8, -0.6), (-0.6, -0.6, -0.9), ARMS["warrior"]["right"]["pole"]),
             },
         }
         rows.append(rows_of(men, animal, feet))
