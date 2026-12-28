@@ -7,7 +7,7 @@ import { readSaveFile, seedSave } from './autosave';
 interface MissionRecord { city: number; city_name: string; started: number; base_population: number; base_gold?: number; active?: true; auto?: true; done?: number; scoring?: true; counts: number[] }
 /** `Slot::key`: chapter 1 to 8, route 1 or 2. */
 export const key = (chapter: number, route: number) => (chapter - 1) * 2 + route;
-const active = (city: number, city_name: string, base_population: number, counts: number[]): MissionRecord => ({ city, city_name, started: 195, base_population, active: true, auto: true, counts });
+export const active = (city: number, city_name: string, base_population: number, counts: number[]): MissionRecord => ({ city, city_name, started: 195, base_population, active: true, auto: true, counts });
 const done = (city: number, city_name: string, scoring = true): MissionRecord => ({ city, city_name, started: 60, base_population: 2, done: 90, ...(scoring ? { scoring: true as const } : {}), counts: [0, 0, 0] });
 
 /** A late game with missions scored, lost, under way, open and locked at once. */
