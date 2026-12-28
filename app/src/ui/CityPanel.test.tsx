@@ -1605,8 +1605,8 @@ it('summarizes when another city is building a wonder, and hides every wonder on
     .toBe("You built your world wonder: Marib Dam. Each empire builds only one.");
 });
 
-it('shows Walls as Production only in the build list and disables its Buy control with the reason', async () => {
-  const { client, city } = await renderCity('India');
+it.each([['India', 'Walls'], ['Switzerland', 'Alpine Redoubt']] as const)('names the %s fort in the queue and disabled Buy controls', async (faction, name) => {
+  const { client, city } = await renderCity(faction);
   const state = client.debugState();
   state.players[0].techs.push('Masonry');
   const view = client.view(0);
@@ -1617,8 +1617,9 @@ it('shows Walls as Production only in the build list and disables its Buy contro
   const card = container.querySelector('.production-choice[data-item="b:Walls"]')!;
   const buy = card.querySelector<HTMLButtonElement>('.btn-buy')!;
   expect(buy.disabled).toBe(true);
-  expect(card.querySelector('.production-refusal')?.textContent).toBe("Walls can't be bought.");
-  expect(container.querySelector('.purchase-status')?.textContent).not.toContain("Walls can't be bought.");
+  expect(card.querySelector('[data-testid="queue-all"]')?.textContent).toBe(`Queue ${name} + 5 upgrades`);
+  expect(card.querySelector('.production-refusal')?.textContent).toBe(`${name} can't be bought.`);
+  expect(container.querySelector('.purchase-status')?.textContent).not.toContain(`${name} can't be bought.`);
   expect(card.querySelector<HTMLButtonElement>('.prod')?.disabled).toBe(false);
   act(() => buy.click());
   expect(useGame.getState().orders[0]).toEqual([]);
