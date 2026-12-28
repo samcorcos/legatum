@@ -553,6 +553,12 @@ impl Board {
             .collect();
         for &tile in &moved {
             self.pages.change(land::around(tile, w, 40.));
+            // The wood on the next hexes keeps from before a ruin too, so it follows the way the ruin faces.
+            let ruin =
+                |works: &BTreeMap<u32, Work>| works.get(&tile).is_some_and(|w| w.model == "ruin");
+            if ruin(&before) || ruin(&self.works) {
+                self.replant(tile, 1);
+            }
         }
         self.hexes_changed |= !moved.is_empty();
         self.bare.extend(moved);
@@ -958,7 +964,7 @@ impl Board {
         files: &BTreeMap<String, Vec<u8>>,
         pictures: pack::Pictures,
     ) -> Result<(), String> {
-        let pack = pack::Pack::read(files).map_err(|e| format!("{name}: {e}"))?;
+        let pack = pack::Pack::named(name, files).map_err(|e| format!("{name}: {e}"))?;
         if name == "trees" {
             scatter::check(&pack)?;
         }
@@ -1242,10 +1248,10 @@ impl Board {
     }
 
     /// The hexes with something on them that no tree beside it may hide, each with how far from its middle that reaches.
+    /// A ruin is not among them: trees stand close about it, and only keep from before it ([`works::Feet::before`]).
     fn shown(&self) -> BTreeMap<usize, f32> {
         use packets::SiteKind::*;
-        // A ruin the seat only remembers opens the wood as well: a changed wood would tell that it was claimed.
-        let front = |s: &&Site| !matches!(s.kind, Camp);
+        let front = |s: &&Site| !matches!(s.kind, Camp | Ruin);
         let fronts = self.sites.iter().filter(front).map(|s| s.tile);
         let wonders = (self.land.sight.iter()).flat_map(|s| self.land.wonders.all(s));
         let courts = fronts.chain(wonders.map(|w| w.0)).map(|t| (t, COURT));
@@ -1310,6 +1316,12 @@ impl Board {
             })
         };
         let shown = self.shown();
+        // A ruin the seat only remembers opens the wood as well: a changed wood would tell that it was claimed.
+        let before_ruin = |i: usize, at| {
+            let work = self.works.get(&(i as u32)).zip(self.feet.as_ref());
+            let ruin = work.filter(|(w, _)| w.model == "ruin");
+            ruin.map_or(f32::MAX, |(w, feet)| feet.before(w.model, w.turn, at))
+        };
         let land = scatter::Land {
             size: sight.size,
             terrain: &|i| {
@@ -1317,14 +1329,19 @@ impl Board {
                 known.map(|t| if wonder(i) { Terrain::Mountains } else { t })
             },
             town: &|i| towns.contains(&i),
-            shown: &|i| shown.get(&i).copied(),
+            shown: &|i, at| {
+                let round = shown.get(&i).map_or(f32::MAX, |r| at[0].hypot(at[1]) - r);
+                round.min(before_ruin(i, at))
+            },
             road: &|i| self.roads[i],
             strays: &|i| self.strays(i),
             border: &|i| self.borders[i],
             works: &|i, at| {
                 let from = from_work(i, at).min(from_deposit(i, at));
-                // No tree stands in a field, inside a stockade or before a tomb or a ruin.
-                let site = self.sites.iter().any(|s| s.tile as usize == i);
+                // No tree stands in a field, inside a stockade or before a tomb. A ruin's wood comes close up to it, or its
+                // hex would look like open grass.
+                let site = |s: &Site| s.tile as usize == i && s.kind != packets::SiteKind::Ruin;
+                let site = self.sites.iter().any(site);
                 let open = site || kinds.get(&i) == Some(&ImprovementKind::Farm);
                 if open {
                     from.min(at[0].hypot(at[1]) - 27.)
@@ -1879,11 +1896,21 @@ impl Board {
                 under.sort_by(f32::total_cmp);
                 let z = under.get(under.len() / 2).copied().unwrap_or(0.);
                 let seen = live(tile);
+                // Nobody works in a pillaged one, and nobody knows of one that is only remembered.
+                let busy = seen && !work.pillaged && near([x, y, z]) > works::SHOWS;
+                let parts = loaded
+                    .pack
+                    .round
+                    .filter(|_| busy && works::busy(work.model));
                 let body = Stand {
                     rows: [works::fires(work.model, work.pillaged), 0],
+                    blend: parts.map_or([0; 4], |r| works::moved(r, tile, self.drawn)),
                     ..Stand::new([x, y, z], work.turn, seen)
                 };
                 let visible = stand(pack, model, body, [60., 0.], 1.);
+                if visible && body.blend != [0; 4] {
+                    self.ambient = self.ambient.max(works::RATE);
+                }
                 if visible && seen && work.model == "ruin" && self.drawn > 0. {
                     self.ambient = 8;
                 }
@@ -2753,10 +2780,10 @@ mod tests {
         );
     }
 
-    /// A wood opens before a ruin, on its own hex and the ones about it, and does so alike for a ruin in sight and one the
-    /// seat only remembers. Once the ruin is gone the wood closes again.
+    /// No tree hides a ruin in the normal view, and its hex still shows that it is a wood, also with open land all round.
+    /// The wood is the same for a ruin in sight and one the seat only remembers. Once the ruin is gone it closes again.
     #[test]
-    fn no_tree_stands_before_a_ruin() {
+    fn a_wood_stands_close_about_a_ruin_and_never_hides_it() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
             return eprintln!("skipped: no graphics here");
@@ -2765,34 +2792,102 @@ mod tests {
         const SIZE: [i32; 2] = [8, 7];
         const RUIN: i32 = 3 * SIZE[0] + 3;
         let [x, y] = geom::center(RUIN % SIZE[0], RUIN / SIZE[0]);
-        // How near the ruin's middle the ground is hidden by a tree, seen from any side in the normal view.
-        let hidden = |board: &Board| {
-            let trees = board.growth.iter().flat_map(|g| &g.trees);
-            let reach = trees.map(|(_, t)| {
+        // How many of these trees hide some of the ground the ruin covers, seen from the south.
+        let hiding = |wood: &[Growth], board: &Board| {
+            let (work, feet) = (board.works[&(RUIN as u32)], board.feet.as_ref().unwrap());
+            let covers: Vec<_> = feet.turned(work.model, work.turn).collect();
+            let hides = |t: &Tree| {
                 let high = scatter::HIGH[t.model as usize] * t.scale;
-                (t.at[0] - x).hypot(t.at[1] - y) - scatter::NORMAL * high
-            });
-            reach.fold(f32::MAX, f32::min)
+                covers.iter().any(|[a, b]| {
+                    let before = t.at[1] - y - b;
+                    (t.at[0] - x - a).abs() < 1.5 && (0. ..scatter::NORMAL * high).contains(&before)
+                })
+            };
+            let trees = wood.iter().flat_map(|g| &g.trees);
+            trees.filter(|(_, t)| hides(t)).count()
         };
-        let mut opened = Vec::new();
-        for live in [true, false] {
+        let files = pack::files("works");
+        for round in ["Forest", "Grassland"] {
+            let mut stood = Vec::new();
+            for live in [true, false] {
+                let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+                board
+                    .install_pack(d, q, "works", &files, &|_, _, _| Ok(()))
+                    .unwrap();
+                let land = |i: i32| (if i == RUIN { "Forest" } else { round }, live, 0);
+                let tiles: Vec<_> = (0..SIZE[0] * SIZE[1]).map(land).collect();
+                let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+                board.update(d, &land.to_string()).unwrap();
+                board.prepare(d, q);
+                let wood = board.growth.clone();
+                let ruin = serde_json::json!([0, [{"tile": RUIN, "kind": "Ruin"}]]);
+                board.update_sites(&ruin.to_string()).unwrap();
+                board.prepare(d, q);
+                assert!(hiding(&wood, &board) > 0, "no wood here to open");
+                assert_eq!(hiding(&board.growth, &board), 0);
+                let own = |wood: &[Growth]| wood[RUIN as usize].trees.len();
+                let (left, all) = (own(&board.growth), own(&wood));
+                assert!(left * 4 >= all, "{left} trees of {all} are left");
+                stood.push(board.growth.clone());
+                board.update_sites("[0, []]").unwrap();
+                board.prepare(d, q);
+                assert_eq!(board.growth, wood);
+            }
+            assert_eq!(stood[0], stood[1], "the wood tells what is in sight");
+        }
+    }
+
+    /// A road that turns a ruin moves the clearing before it, on the next hexes too, and so do models that come after the land:
+    /// the wood is the one a fresh board plants.
+    #[test]
+    fn the_wood_follows_a_ruin_that_turns() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        const SIZE: [i32; 2] = [8, 7];
+        const RUIN: usize = 27;
+        let files = pack::files("works");
+        let start = |late: bool| {
             let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
-            let tiles = vec![("Forest", live, 0); (SIZE[0] * SIZE[1]) as usize];
+            let install = |board: &mut Board| {
+                board
+                    .install_pack(d, q, "works", &files, &|_, _, _| Ok(()))
+                    .unwrap();
+            };
+            if !late {
+                install(&mut board);
+            }
+            let tiles = vec![("Forest", true, 0); 56];
             let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
             board.update(d, &land.to_string()).unwrap();
-            board.prepare(d, q);
-            let wood = board.growth.clone();
-            assert!(hidden(&board) < 0., "no wood here to open");
             let ruin = serde_json::json!([0, [{"tile": RUIN, "kind": "Ruin"}]]);
             board.update_sites(&ruin.to_string()).unwrap();
+            if late {
+                board.prepare(d, q);
+                install(&mut board);
+            }
+            board
+        };
+        let road = |board: &mut Board, edges: u8| {
+            let mut roads = [0u8; 56];
+            roads[RUIN] = edges;
+            board.update_roads(&roads).unwrap();
             board.prepare(d, q);
-            assert!(hidden(&board) >= COURT - 0.01, "{}", hidden(&board));
-            opened.push(board.growth.clone());
-            board.update_sites("[0, []]").unwrap();
-            board.prepare(d, q);
-            assert_eq!(board.growth, wood);
+            (board.works[&(RUIN as u32)].turn, board.growth.clone())
+        };
+        let mut old = start(true);
+        let mut turns = BTreeSet::new();
+        for edges in [0, 0b010000, 0b110000, 0b111000, 0b100001] {
+            let (turn, wood) = road(&mut old, edges);
+            assert!(wood == road(&mut start(false), edges).1, "{edges:06b}");
+            turns.insert(turn.to_bits());
         }
-        assert_eq!(opened[0], opened[1], "the wood tells what is in sight");
+        assert!(
+            turns.len() > 1,
+            "the ruin has to turn for this to show anything"
+        );
     }
 
     /// The last game's works face the way its own rivers had them. The next game's first frame may come before its rivers.

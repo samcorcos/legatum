@@ -1,6 +1,7 @@
-// tools/release/keep-builds.mjs: every build stays playable at v/<id>/ and is listed in versions.json, so a game
-// always finishes on the version it started on (app/src/platform/versions.ts reads the list).
+// tools/release/keep-builds.mjs: each build stays playable at v/<id>/ for a while and is listed in versions.json,
+// so an older save opens in the build that wrote it while that is kept, then in a kept build with matching rules (app/src/platform/versions.ts reads the list).
 import { execFile, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -84,6 +85,39 @@ describe('keep-builds', () => {
       await live.close();
     }
     expect(versions(next).builds.map((b) => b.id)).toEqual(['bbb2222', 'aaa1111']);
+  });
+
+  it('keeps every page in order when they are fetched together, and fails only on a page it needs', async () => {
+    const ago = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const ids = Array.from({ length: 40 }, (_, i) => `b${String(i).padStart(3, '0')}`);
+    const page = (id) => `<!doctype html><html><head><base href="../../" /></head><body>${id}</body></html>`;
+    const listed = ids.map((id, i) => ({ id, label: '', rules: 60, protocol: 1, deployedAt: ago(0.1 + i / 100), retiredAt: ago(0.05) }));
+    // Newest for rules 58 is good, so the older rules 58 page, which breaks, is never needed.
+    listed.push({ id: 'good58', label: '', rules: 58, protocol: 1, deployedAt: ago(11), retiredAt: ago(10) });
+    listed.push({ id: 'broken58', label: '', rules: 58, protocol: 1, deployedAt: ago(16), retiredAt: ago(15) });
+    let needBroken = false;
+    const server = createServer((req, res) => {
+      const id = /^\/v\/([^/]+)\//.exec(req.url)?.[1];
+      if (req.url === '/versions.json') {
+        res.end(JSON.stringify({ builds: needBroken ? listed.filter((b) => b.id !== 'good58') : listed, publicFiles: [] }));
+      } else if (id === 'broken58') req.socket.destroy();
+      // Later builds answer first.
+      else if (id) setTimeout(() => res.end(page(id)), Math.max(0, 40 - Number(id.slice(1) || 0)));
+      else { res.statusCode = 404; res.end(); }
+    });
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    const from = `http://127.0.0.1:${server.address().port}`;
+    try {
+      const dist = build('new0000');
+      await keep(dist, 'new0000', 61, from);
+      expect(versions(dist).builds.map((b) => b.id)).toEqual(['new0000', ...ids, 'good58']);
+      for (const id of ids) expect(readFileSync(join(dist, 'v', id, 'index.html'), 'utf8')).toContain(id);
+      needBroken = true;
+      await expect(keep(build('new0001'), 'new0001', 61, from)).rejects.toThrow();
+    } finally {
+      server.closeAllConnections();
+      await new Promise((done) => server.close(done));
+    }
   });
 
   it('keeps all deploys for 3 days plus the newest build per RULES_VERSION for 30 days, and carries only their assets', async () => {

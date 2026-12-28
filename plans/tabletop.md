@@ -65,9 +65,9 @@ was made, and which script made it where that script is here. `tools/art/tableto
 inside the finished pack, and `works.py` beside it builds the whole pack of land works. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
-(`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack
-(as the Cavalry), and the barbarian Scout, Pikeman, Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry,
-Mechanised Infantry, Field Cannon, Howitzer, Artillery and Rocket Artillery.
+(`crates/render/src/board/cast.rs::piece`): the Russian Cossack (as the Cavalry), and the barbarian Scout, Pikeman,
+Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Field Cannon, Howitzer, Artillery and
+Rocket Artillery.
 
 ## Standing movement on the 3D map
 
@@ -101,6 +101,10 @@ same clock. A page without a visible effect can rest.
 One wind blows over the board, the way the sea's swell runs. Trees, hedges and tufts of grass bend with it, and their shadows
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
+
+A Quarry and a Mine have parts that move while they are in sight and not pillaged: a hoist, an ore cart, a winding wheel. The works'
+pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
+8 Hz while a map unit is at least a device pixel.
 
 ## Walking on the 3D map
 
