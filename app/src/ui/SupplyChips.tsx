@@ -533,8 +533,10 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const coalRevealed = Boolean(coalView?.revealed || view.research.known.includes('Industrialization'));
   const steelSupply = Math.max(0, iv.steel_supply + (pending?.steelSupplyDelta ?? 0));
   const freedMachines = pending?.machinesFreed ?? 0;
+  const freedCoveredMachines = pending?.machinesCoveredFreed ?? 0;
   const freedSteel = pending?.steelFreed ?? 0;
   const freedMunitions = pending?.munitionsFreed ?? 0;
+  const freedCoveredMunitions = pending?.munitionsCoveredFreed ?? 0;
   const steelDirectUsed = Math.max(0, (iv.steel_direct_used ?? 0) - freedSteel);
   const steelReserved = iv.steel_reserved ?? 0;
   const steelDemandDelta = pending?.steelDemandDelta ?? 0;
@@ -561,7 +563,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const machinesNewCap = Math.min(factoryCount, steelForNewMachines, oilRevealed ? oilSupply : 0);
   const machinesSpareForNew = Math.max(0, machinesNewCap - machinesCommitted);
   const machinesCovered = Math.min(
-    Math.max(0, iv.machines_used - machinesIdle - freedMachines),
+    Math.max(0, iv.machines_used - machinesIdle - freedCoveredMachines),
     factoryCount,
     steelSupply,
     oilRevealed ? oilSupply : 0,
@@ -609,7 +611,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const munitionsNewCap = Math.min(munitionsWorksCount, niterForNewMunitions, coalAvailable);
   const munitionsSpareForNew = Math.max(0, munitionsNewCap - munitionsCommitted);
   const munitionsCovered = Math.min(
-    Math.max(0, (iv.munitions_used ?? 0) - munitionsIdle - freedMunitions),
+    Math.max(0, (iv.munitions_used ?? 0) - munitionsIdle - freedCoveredMunitions),
     munitionsWorksCount,
     niterTotalSupply,
     coalAvailable,

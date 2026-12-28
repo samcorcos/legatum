@@ -1132,6 +1132,8 @@ export interface PendingSupply {
   munitionsQueued: number;
   /** Count of existing-user Munitions releases this turn (disbands/upgrades). */
   munitionsFreed: number;
+  /** Count of covered (non-idle) Munitions allocations released this turn. */
+  munitionsCoveredFreed: number;
   /** Itemized breakdown rows for MunitionsTip. */
   munitionsEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[];
   /** Owned cities whose start-of-turn Munitions build was replaced or cleared this turn. */
@@ -1148,6 +1150,8 @@ export interface PendingSupply {
   machinesQueued: number;
   /** Count of existing-user Machines releases this turn (disbands). */
   machinesFreed: number;
+  /** Count of covered (non-idle) Machines allocations released this turn. */
+  machinesCoveredFreed: number;
   /** Itemized breakdown rows for MachinesTip. */
   machinesEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[];
   /** Owned cities whose start-of-turn Machines build was replaced or cleared this turn. */
@@ -1189,6 +1193,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   let munitionsDelta = 0;
   let munitionsQueued = 0;
   let munitionsFreed = 0;
+  let munitionsCoveredFreed = 0;
   const munitionsEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[] = [];
   const replacedMunitionsCities = new Set<number>();
   const boughtMunitionsWorksCities = new Set<number>();
@@ -1197,6 +1202,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   let machinesDelta = 0;
   let machinesQueued = 0;
   let machinesFreed = 0;
+  let machinesCoveredFreed = 0;
   const machinesEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[] = [];
   const replacedMachinesCities = new Set<number>();
   const add = (map: Map<Resource, number>, r: Resource, n: number) => map.set(r, (map.get(r) ?? 0) + n);
@@ -1290,11 +1296,16 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       if (unitMunitionsNeed(u.kind)) {
         munitionsDelta -= 1;
         munitionsFreed += 1;
+        if (u.unsupplied_manufactured !== 'Munitions') munitionsCoveredFreed += 1;
         munitionsEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
       }
       if (unitMachinesNeed(u.kind)) {
         machinesDelta -= 1;
         machinesFreed += 1;
+        const machineIdle = Boolean(u.unsupplied)
+          || u.unsupplied_manufactured === 'Machines'
+          || (!u.unsupplied_manufactured && !u.unsupplied_siege_steel && Boolean(u.unsupplied_steel));
+        if (!machineIdle) machinesCoveredFreed += 1;
         machinesEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
       }
     }
@@ -1342,6 +1353,9 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     if (usesMachines) {
       machinesDelta -= 1;
       machinesFreed += 1;
+      if (!a.unsupplied && !a.unsupplied_steel && a.unsupplied_manufactured !== 'Machines') {
+        machinesCoveredFreed += 1;
+      }
       machinesEntries.push({ label, count: -1, targets: target });
     }
   }
@@ -1384,6 +1398,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         } else if (oldMun && !newMun) {
           munitionsDelta -= 1;
           munitionsFreed += 1;
+          if (u.unsupplied_manufactured !== 'Munitions') munitionsCoveredFreed += 1;
           munitionsEntries.push({ label, count: -1, targets: target });
         }
         if (unitMachinesNeed(to) && !unitMachinesNeed(u.kind)) {
@@ -1571,6 +1586,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     munitionsDelta,
     munitionsQueued,
     munitionsFreed,
+    munitionsCoveredFreed,
     munitionsEntries,
     replacedMunitionsCities,
     boughtMunitionsWorksCities,
@@ -1579,6 +1595,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     machinesDelta,
     machinesQueued,
     machinesFreed,
+    machinesCoveredFreed,
     machinesEntries,
     replacedMachinesCities,
     effectiveSupply,

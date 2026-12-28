@@ -876,6 +876,64 @@ describe('Industry (Beta) Web UI', () => {
     expect(afterTankDisband.machines.supply).toBe(0);
     expect(afterTankDisband.machines.spare).toBe(0);
 
+    // Round 4 regression: disbanding an already-idle Rifleman or Tank must NOT deduct from the older unit's coverage.
+    const idleRifleView = makeView({
+      units: [
+        mkUnit(90, 'Rifleman'),
+        mkUnit(91, 'Musketman'),
+        mkUnit(92, 'Musketman'),
+        { ...mkUnit(93, 'Rifleman'), unsupplied_manufactured: 'Munitions' },
+      ],
+      supply: [supply('Iron', 2, 0), { ...supply('Niter', 2, 4), spare: -2 }, { ...supply('Coal', 2, 2), spare: 0 }],
+      industry: {
+        steel_supply: 0,
+        steel_used: 0,
+        munitions_supply: 1,
+        munitions_used: 2,
+        munitions_idle: 1,
+        niter_for_munitions: 1,
+        coal_available: 2,
+        machines_supply: 0,
+        machines_used: 0,
+        forge_cities: [],
+        munitions_cities: [1],
+        factory_cities: [],
+        active_corridors: [],
+      },
+    });
+    const afterIdleRifle = industryChips(idleRifleView, [{ type: 'DisbandUnit', unit: 93 }]);
+    expect(afterIdleRifle.munitions.supply).toBe(1);
+    expect(afterIdleRifle.munitions.spare).toBe(0);
+    expect(afterIdleRifle.munitions.summary).toContain('0 of 1 spare');
+
+    const idleTankView = makeView({
+      units: [
+        mkUnit(95, 'Tank'),
+        mkUnit(96, 'Knight'),
+        { ...mkUnit(97, 'Tank'), unsupplied_manufactured: 'Machines', unsupplied_steel: true },
+      ],
+      supply: [supply('Iron', 2, 1), supply('Oil', 2, 2)],
+      industry: {
+        steel_supply: 1,
+        steel_used: 3,
+        steel_direct_used: 1,
+        steel_idle: 1,
+        machines_supply: 1,
+        machines_used: 2,
+        machines_idle: 1,
+        steel_for_machines: 1,
+        oil_available: 2,
+        forge_cities: [1],
+        factory_cities: [1],
+        munitions_cities: [],
+        active_corridors: [],
+      },
+    });
+    const afterIdleTank = industryChips(idleTankView, [{ type: 'DisbandUnit', unit: 97 }]);
+    expect(afterIdleTank.machines.supply).toBe(1);
+    expect(afterIdleTank.machines.spare).toBe(0);
+    expect(afterIdleTank.machines.summary).toContain('0 of 1 spare');
+
     // 8. Industry rules text & Mathematics Siege hover use Steel and Indirect Fire.
     expect(artilleryRule(true)).toContain('From Indirect Fire');
     expect(siegeRule(true)).toContain('using 1 Steel supply');
