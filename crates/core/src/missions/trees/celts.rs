@@ -107,7 +107,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Win back the hill",
-                why: "The landlord took your grazing. Stop the rent and send his police home.",
+                why: "The landlord took your grazing. Stop paying rent, and send his police home.",
                 history: "Crofters at the Braes, on the Isle of Skye, had lost their grazing on Ben Lee, so they stopped paying rent. In April 1882 women and men threw stones at police brought from Glasgow. They got the hill back, but had to pay for it.",
                 site: &[Frontier(5)],
                 deeds: &[Raid(3), Repel(2)],
@@ -146,7 +146,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Hollow out a mountain",
-                why: "You need power at teatime. Put the power station where nobody will see it.",
+                why: "Everyone boils the kettle at once. Hide a power station in a mountain to keep up.",
                 history: "Around 1960 workers from Scotland, Ireland, Poland and beyond hollowed out Ben Cruachan for a power station. At least fifteen died. At night it pumps water up the mountain, then lets it fall when the kettles go on.",
                 site: &[Highland, Provincial],
                 deeds: &[Wonder(None), Grow(2)],
@@ -157,7 +157,14 @@ pub(super) const TREE: Tree = Tree {
                 why: "The capital wants your cliff for its power station. Stand there until it gives up.",
                 history: "In 1980 the French state sought approval for a nuclear power station at Plogoff in Brittany. The plans were burned at the town hall. For weeks villagers with stones faced armed police, women at the front, and the project was dropped in 1981.",
                 site: &[Provincial, Small(10)],
-                deeds: &[Fortify(1), Garrison { units: 4, turns: 8 }],
+                deeds: &[
+                    Fortify(1),
+                    Muster {
+                        class: Melee,
+                        units: 3,
+                    },
+                    Garrison { units: 4, turns: 8 },
+                ],
                 prize: Prize::Building {
                     building: Supermarket,
                 },

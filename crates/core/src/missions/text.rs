@@ -88,7 +88,7 @@ fn prize_text(faction: Faction, p: Prize) -> PrizeText {
         name: prize(faction, p),
         rule: match p {
             Prize::Gold { .. } => "Paid when you finish.".into(),
-            Prize::Units { .. } => "They appear in the mission’s city.".into(),
+            Prize::Units { .. } => "They appear in or near the mission’s city.".into(),
             Prize::Building { .. } => {
                 format!("Built in the mission’s city, or {price} Gold if the city already has one.")
             }
@@ -128,7 +128,7 @@ pub fn site(whose: Whose, site: Site) -> String {
         Site::Small(n) => format!("population {n} or less when {} begin", whose.subject()),
         Site::Coastal => "on the coast".into(),
         Site::River => "on a river".into(),
-        Site::Highland => "next to Hills or Mountains".into(),
+        Site::Highland => "on or next to Hills or Mountains".into(),
         Site::Conquered => "founded by a rival".into(),
     }
 }
@@ -172,7 +172,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                 ),
                 // Mass Conscription (`data::is_conscript_unit`).
                 if faction == Faction::Russia {
-                    " (1 citizen each)"
+                    " (1 population each)"
                 } else {
                     ""
                 }
@@ -261,7 +261,7 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
             format!("Raise the Walls of Constantinople in {own} first capital")
         }
         goals::GoalRule::Factories => format!(
-            "Have a Ruhr Foundry in every city, in at least {} cities",
+            "Own at least {} cities and have a Ruhr Foundry in every city {subject} own",
             data::GERMANY_GOAL_CITIES
         ),
         goals::GoalRule::Wild => {
@@ -291,7 +291,7 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
             goals::TOMB_TURNS
         ),
         goals::GoalRule::ImperialGranaries => format!(
-            "Make {} more Food a turn than {own} cities eat",
+            "Make {} more Food a turn than {own} cities and army eat",
             goals::INCA_GRANARIES_NET_FOOD
         ),
         goals::GoalRule::Swarm

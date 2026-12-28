@@ -45,7 +45,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Take the rebel city",
-                why: "A rebel city must fall. What you do with its people is still being argued.",
+                why: "Let one city defy you and more will follow. Take it now.",
                 history: "In 427 BC Athens voted to kill every man in rebel Mytilene, then changed its mind. A second ship chased the first, its crew eating at the oars, and arrived just in time. Athens still executed more than a thousand prisoners.",
                 site: &[Frontier(5)],
                 deeds: &[
@@ -190,7 +190,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Ask for the marbles back",
-                why: "You gave the world so much. Build a museum for what is left, with room for what is away.",
+                why: "Build a museum for the marbles you have, with room for the ones held abroad.",
                 history: "The museum below the Acropolis opened in 2009. Its top floor is turned to line up with the Parthenon, in full view through the glass. White plaster casts stand in for the sculptures in the British Museum, which Greece has asked to have back.",
                 site: &[Distant(5)],
                 deeds: &[Link(2), Treasury(1050), Garrison { units: 4, turns: 8 }],

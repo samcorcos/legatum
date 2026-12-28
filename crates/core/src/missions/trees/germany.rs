@@ -62,7 +62,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Print the Bible",
                 why: "Back an inventor with borrowed money, and put books in every town.",
-                history: "Gutenberg tried printing his Bible’s headings in red, gave up, and left gaps for each buyer to have coloured by hand. In 1455 his backer Johann Fust sued him for the money he had lent. Gutenberg probably lost the Bibles and much of his workshop.",
+                history: "Gutenberg tried printing his Bible’s headings in red, gave up, and left gaps for each buyer to have filled by hand. In 1455 his backer Johann Fust sued him for the money he had lent. Gutenberg probably lost the Bibles and much of his workshop.",
                 site: &[Small(6)],
                 deeds: &[Build(Library), Work(Science, 7), Treasury(210)],
                 prize: Prize::Building {
@@ -71,10 +71,10 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Bring clean water",
-                why: "A border town needs clean water of its own, in case a rival ever shuts its gates.",
-                history: "Augsburg used its river to drive pumps, which raised clean spring water into towers for the city. By 1545 it kept the river water and the spring water apart.",
+                why: "Clean water keeps a border town alive in a siege. Build the pumps, then guard them.",
+                history: "Augsburg used its river to drive pumps, which raised clean spring water into towers for the city. Two of those towers stood on older towers of the city’s defences. By 1545 it kept the river water and the spring water apart.",
                 site: &[Frontier(5)],
-                deeds: &[Build(Forge), Improve(Farm, 2), Grow(2)],
+                deeds: &[Build(Forge), Improve(Farm, 2), Repel(2)],
                 prize: Prize::Building { building: Bank },
             },
         ],
@@ -103,7 +103,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "Hamburg joined the German customs union but kept a free port, where goods paid no duty. To build its warehouses the city cleared 20,000 people, many of them dockers, from the harbour islands, and gave them no help to find new homes.",
                 site: &[River, Provincial],
                 deeds: &[Link(3), Build(StockExchange), Gift(350)],
-                prize: Prize::Gold { amount: 900 },
+                prize: Prize::Building { building: Factory },
             },
             Mission {
                 name: "Measure the light",

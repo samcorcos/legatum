@@ -28,7 +28,7 @@ pub enum Site {
 }
 
 /// One thing the chosen city (or the empire, from that city's mission) must do. What is read
-/// from the board (a building, a road, Walls, a population) may already be true; the rest counts
+/// from the board (a building, a road, Walls, improvements) may already be true; the rest counts
 /// from the turn the mission begins. Every mission has at least one of the second kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {

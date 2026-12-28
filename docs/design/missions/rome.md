@@ -18,7 +18,7 @@ The poor losing their farms and no longer being ready to serve in war, the speec
 
 **Disputed or uncertain** Plutarch wrote more than two centuries later. Historians doubt that the countryside was as empty as he says.
 
-**Trade-off** A town away from the capital feeds two more people and raises two units when it could be building.
+**Trade-off** A town raises two units while a veteran leaves the army for good to found a city.
 
 ## Medieval Age
 
@@ -30,13 +30,13 @@ His own war is in [Josephus](https://en.wikipedia.org/wiki/Josephus). The camp i
 
 **Trade-off** A far town pays for Walls and a road, and two units stand still when they could be on campaign.
 
-### Sail in winter
+### Settle among enemies
 
-[Suetonius, Claudius 18](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm).
+[Tacitus, Annals 14.31 to 32](https://classics.mit.edu/Tacitus/annals.10.xiv.html). That Colchester stands on the site: [Colchester](https://en.wikipedia.org/wiki/Colchester).
 
-**Disputed or uncertain** It is a biographer’s anecdote, so the card names him.
+**Disputed or uncertain** Tacitus wrote decades later and from the Roman side. The revolt is dated AD 60 or 61.
 
-**Trade-off** Build a Market, open your borders and give away 130 Gold that could buy units.
+**Trade-off** A veteran of level 2 or higher leaves the army for good to found the Colonia, while a city near the same rival pays for stronger Walls.
 
 ## Renaissance Age
 
@@ -76,13 +76,13 @@ The fund is in [Augustus, Res gestae 17](http://classics.mit.edu/Augustus/deeds.
 
 ## Machine Age
 
-### Settle among enemies
+### Sail in winter
 
-[Tacitus, Annals 14.31 to 32](https://classics.mit.edu/Tacitus/annals.10.xiv.html). That Colchester stands on the site: [Colchester](https://en.wikipedia.org/wiki/Colchester).
+[Suetonius, Claudius 18](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm).
 
-**Disputed or uncertain** Tacitus wrote decades later and from the Roman side. The revolt is dated AD 60 or 61.
+**Disputed or uncertain** It is a biographer’s anecdote, so the card names him.
 
-**Trade-off** A veteran of level 2 or higher leaves the army for good to found the Colonia, while a city near the same rival pays for stronger Walls.
+**Trade-off** A coastal city builds the whole line up to the Stock Exchange while 350 Gold goes to rivals.
 
 ### Carry water to the city
 
