@@ -141,11 +141,11 @@ def hoist(w, at, turn, high=9., wait=0):
     w.beam(put(-4.3, 0, high), put(4.3, 0, high), .85)
     hub, along = np.array(put(-3.4, 0, 2.4)), np.array([-s, c, 0])
     with w.moving(lambda t: spin(hub, along, (lift(t) - lift(0)) / .6)):
-        w.round(hub - 1.3 * along, [(0, .6), (2.6, .6)], 'board', 7, .8, axis=along)
+        w.round(hub - 1.3 * along, [(0, .6), (2.6, .6)], 'board', 7, .8, axis=along, fine=True)
         for k in (-1, 1):
             for a in (0, np.pi / 2):
                 arm = 1.5 * (np.cos(a) * np.array([c, s, 0]) + np.sin(a) * np.array([0, 0, 1]))
-                w.beam(hub + 1.45 * k * along - arm, hub + 1.45 * k * along + arm, .3, tint=1.1)
+                w.beam(hub + 1.45 * k * along - arm, hub + 1.45 * k * along + arm, .3, tint=1.1, fine=True)
     w.beam(put(-3.2, 0, 2.9), put(-.3, 0, high - .3), .16, 'iron', .6, fine=True)
     low, top = lift(0), np.array(put(0, 0, high))
     with w.moving(lambda t: np.c_[(m := spin(top, along, swing(t)))[:, :3], m[:, 3] + [0, 0, lift(t) - low]], lambda p: p[2] < low + 3):
