@@ -7,6 +7,7 @@ There is no list here of which loops are running, on what schedule or since when
 - **Claude:** claude.ai → Scheduled (cloud scheduled tasks).
 - **ChatGPT / Codex:** Scheduled tasks in ChatGPT/Codex; Codex jobs on the maintainer's Mac are launchd jobs under `~/Library/LaunchAgents/`.
 - **Gemini:** Antigravity Automations, or a Remote Agent `/schedule`.
+- **T3 Code:** scheduled tasks on the maintainer's machine.
 - **GitHub workflows:** each file's `on:` block in `.github/workflows/`, and live runs on the [Actions tab](https://github.com/samcorcos/legatum/actions).
 
 Public-repo hygiene: no account ids, machine names, secrets or budget amounts in these files.
@@ -27,4 +28,4 @@ Public-repo hygiene: no account ids, machine names, secrets or budget amounts in
 
 ## Retired review heartbeats
 
-Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a PR or RFC is ready; see [multi-agent.md](../multi-agent.md).
+Scheduled review sweeps and hourly agent heartbeats (including the former `claude-heartbeat.md` loop) are retired (2026-12-27). Peer reviews, code reviews, and design reviews are dispatched directly to an independent model family in T3 Code via `delegate_task` as soon as a PR or RFC is ready; see [multi-agent.md](../multi-agent.md). The one exception is the nightly [player feedback triage](feedback-triage.md) (maintainer, 2026-12-28).
