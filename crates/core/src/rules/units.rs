@@ -33,9 +33,8 @@ pub struct UnitPlan {
     pub pillage: Vec<(PlayerId, UnitId)>,
     /// Phase 5.
     pub found: Vec<(PlayerId, UnitId)>,
-    /// Attackers ordered onto a unit or city of a team their team declares War on this turn.
-    /// War begins next turn, so they hold until then instead of bouncing off a peaceful unit
-    /// or closed borders.
+    /// Attackers that must hold until War starts next turn. Surprise wars already started
+    /// before orders were collected, so their attackers can move this turn.
     pub awaiting_war: BTreeSet<UnitId>,
 }
 
@@ -742,7 +741,7 @@ pub(crate) fn validate_unit_order(
                 if declared.is_empty() {
                     return Err(err);
                 }
-                // Declared this turn: War begins next turn, when the move needs these borders.
+                // Check the route with the borders that apply when War starts.
                 let at_war = with_declarations(view, |team| declared.contains(&team));
                 check_known_move(&at_war, u.kind, u.pos, *to)
                     .map_err(|_| shelter_notice(&at_war, *to).map_or(err, String::from))
