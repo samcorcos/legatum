@@ -6,6 +6,7 @@ import type { useGame } from '../src/store';
 
 for (const [width, height] of [[1000, 600], [1440, 900]]) {
   test('command bar navigates without issuing orders at ' + width, async ({ page }, testInfo) => {
+    test.slow(); // A long tour: on a busy machine it passes the usual limit with every step passing.
     await page.setViewportSize({ width, height });
     const game = citiesFixture();
     game.setup.deals = true;

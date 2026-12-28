@@ -1,4 +1,5 @@
 /** The advisor explains one decision from a Hard plan made from this seat's own view. */
+import { isIndustryMode } from '../industry';
 import { missionsOn } from '../missions/model';
 import { create } from 'zustand';
 import { aimSteps } from './advisorAim';
@@ -126,7 +127,7 @@ const DEFENCE_TECHS = new Set<TechId>(['Masonry', 'Mathematics', 'Feudalism', 'M
 function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>, view: PlayerView): string {
   const tech = order.type === 'SetResearch' ? order.tech : order.techs[0];
   if (!tech) return RESEARCH_FALLBACK;
-  const unlocks = techCardUnlocks(view.research, tech, factionOf(view));
+  const unlocks = techCardUnlocks(view.research, tech, factionOf(view), isIndustryMode(view));
   const military = DEFENCE_TECHS.has(tech) && unlocks.find((u) => u.kind === 'Unit' || u.label === 'Walls');
   const nearArmy = view.units.some((u) => u.military && otherSide(view, u.owner) && ownCities(view).some((c) => distance(c.pos, u.pos) <= 6)
     && (isThreat(view, u.owner) || (view.players.find((p) => p.id === u.owner)?.army ?? 0) > (view.players.find((p) => p.id === view.me)?.army ?? 0)));
@@ -450,7 +451,7 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const plannedTechs = plan?.flatMap((order) => order.type === 'SetResearch' ? [order.tech]
     : order.type === 'SetResearchQueue' ? order.techs : []) ?? [];
   const tech = plannedTechs.find((planned) => eraTechs.has(planned) && !known.has(planned)) ?? null;
-  const techChoices = tech ? techCardUnlocks(v.research, tech, factionOf(v)) : [];
+  const techChoices = tech ? techCardUnlocks(v.research, tech, factionOf(v), isIndustryMode(v)) : [];
   const plannedBuilds = builds.flatMap((order) => {
     const choice = order.type === 'SetProduction' ? order.item : order.type === 'SetProductionQueue' ? order.queue[0] : null;
     return choice ? [itemName(choice, factionOf(v))] : [];
