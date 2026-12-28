@@ -2,7 +2,7 @@
 // Sell and Buy tabs for 30-turn strategic resource leases, sorted best-offer-first with
 // Lump Gold or Gold-a-turn payment toggle, 1-click Propose, and Customize in the Deal Table.
 import { useEffect, useMemo, useState } from 'react';
-import { freeGold, freeGpt, GPT_DEAL_TURNS, RESOURCE_DEAL_TURNS, withDealTerms } from '../deals';
+import { freeGold, freeGpt, GPT_DEAL_TURNS, RESOURCE_DEAL_TURNS, ROAD_REQUIRED, withDealTerms } from '../deals';
 import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
 import { withThe } from '../resources';
@@ -10,6 +10,8 @@ import {
   ASKING_FOR_PRICE,
   buildResourceTradeRows,
   buyableResources,
+  knownResourceDeposits,
+  nearestTeamCityHex,
   NO_HOST_REPLY,
   sellableResources,
   TRADE_TREATIES,
@@ -131,11 +133,33 @@ function ResourceTradeSection({
 }) {
   const client = useGame((s) => s.client);
   const errors = useGame((s) => s.errors[s.seat]);
+  const dealsResource = useGame((s) => s.dealsResource);
   const sellable = useMemo(() => sellableResources(view, orders), [view, orders]);
-  const buyable = useMemo(() => buyableResources(view, orders, errors), [view, orders, errors]);
+  const rawBuyable = useMemo(() => buyableResources(view, orders, errors), [view, orders, errors]);
+  // Keep an explicit pre-filtered resource (e.g. Find Oil) visible as a pill even when 0 met
+  // empires hold spare supply, so the player sees Oil's sellers & known map deposits instead of
+  // silently landing on Iron.
+  const buyable = useMemo(() => {
+    if (side !== 'buy' || !dealsResource) return rawBuyable;
+    if (rawBuyable.some((x) => x.resource === dealsResource)) return rawBuyable;
+    return [{ resource: dealsResource, totalSpare: 0, sellerCount: 0 }, ...rawBuyable];
+  }, [side, dealsResource, rawBuyable]);
   const items = side === 'sell' ? sellable.map((x) => x.resource) : buyable.map((x) => x.resource);
   const [picked, setPicked] = useState<Resource | null>(null);
-  const activeResource: Resource | null = picked && items.includes(picked) ? picked : (items[0] ?? null);
+  const preferred = side === 'buy' && dealsResource && items.includes(dealsResource) ? dealsResource : null;
+  const activeResource: Resource | null = picked && items.includes(picked) ? picked : (preferred ?? items[0] ?? null);
+  const selectResource = (r: Resource) => {
+    setPicked(r);
+    if (dealsResource && dealsResource !== r) useGame.getState().set({ dealsResource: null });
+  };
+  const jumpToMap = (hex: { q: number; r: number }) => {
+    useGame.getState().set({ diplomacyOpen: false, dealsResource: null });
+    useGame.getState().jumpTo(hex, true);
+  };
+  const knownDeposits = useMemo(
+    () => (side === 'buy' && activeResource ? knownResourceDeposits(view, activeResource) : []),
+    [side, activeResource, view],
+  );
 
   const hostQuote = useHostResourceQuotes(view, paymentMode === 'gpt');
   const rows = useMemo(
@@ -195,7 +219,7 @@ function ResourceTradeSection({
                   className={`trade-res-pill${activeResource === item.resource ? ' on' : ''}`}
                   aria-pressed={activeResource === item.resource}
                   data-testid={`trade-res-${item.resource.toLowerCase()}`}
-                  onClick={() => setPicked(item.resource)}
+                  onClick={() => selectResource(item.resource)}
                 >
                   <strong>{item.resource}</strong>
                   <span className="trade-res-count">{item.free}/{item.spare} spare</span>
@@ -208,10 +232,14 @@ function ResourceTradeSection({
                   className={`trade-res-pill${activeResource === item.resource ? ' on' : ''}`}
                   aria-pressed={activeResource === item.resource}
                   data-testid={`trade-res-${item.resource.toLowerCase()}`}
-                  onClick={() => setPicked(item.resource)}
+                  onClick={() => selectResource(item.resource)}
                 >
                   <strong>{item.resource}</strong>
-                  <span className="trade-res-count">{item.totalSpare} across {item.sellerCount} {item.sellerCount === 1 ? 'empire' : 'empires'}</span>
+                  <span className="trade-res-count">
+                    {item.sellerCount > 0
+                      ? `${item.totalSpare} across ${item.sellerCount} ${item.sellerCount === 1 ? 'empire' : 'empires'}`
+                      : '0 spare'}
+                  </span>
                 </button>
               ))}
         </div>
@@ -328,6 +356,19 @@ function ResourceTradeSection({
                                 Customize
                               </button>
                             )}
+                            {side === 'buy' && row.status === 'unavailable' && row.reason === ROAD_REQUIRED && (() => {
+                              const targetHex = nearestTeamCityHex(view, row.team);
+                              return targetHex ? (
+                                <button
+                                  type="button"
+                                  className="btn quiet trade-show-road-btn"
+                                  data-testid="trade-res-show-road"
+                                  onClick={() => jumpToMap(targetHex)}
+                                >
+                                  Show on map
+                                </button>
+                              ) : null;
+                            })()}
                           </>
                         )}
                       </div>
@@ -339,6 +380,25 @@ function ResourceTradeSection({
             </tbody>
           </table>
         </div>
+      )}
+      {side === 'buy' && knownDeposits.length > 0 && (
+        <section className="trade-known-deposits" aria-label={`Known ${activeResource} deposits`} data-testid="trade-known-deposits">
+          <h4 className="diplomacy-section">Known {activeResource} deposits on the map</h4>
+          <ul className="trade-deposits-list">
+            {knownDeposits.map((d) => (
+              <li key={`${d.at.q},${d.at.r}`} className="trade-deposit-row" data-testid="trade-deposit-row">
+                <span>
+                  <strong>{d.ownerLabel}</strong>
+                  {d.distance !== null && <> · {d.distance} {d.distance === 1 ? 'tile' : 'tiles'} away</>}
+                  {d.improved ? ' · improved' : ' · unimproved'}
+                </span>
+                <button type="button" className="link" data-testid="trade-deposit-show" onClick={() => jumpToMap(d.at)}>
+                  Show on map
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );
@@ -353,7 +413,7 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
   useEffect(() => { useAdvisor.getState().markSeen('quickTrade', view.turn); }, [view.turn]);
   const touch = useCoarsePointer();
   const subTab = useGame((s) => s.dealsTab);
-  const setSubTab = (dealsTab: typeof subTab) => useGame.getState().set({ dealsTab });
+  const setSubTab = (dealsTab: typeof subTab) => useGame.getState().set({ dealsTab, ...(dealsTab !== 'buy' ? { dealsResource: null } : {}) });
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('lump');
   const errors = useGame((s) => s.errors[s.seat]);
   const rows = useTradeRows(view, orders);

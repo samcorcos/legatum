@@ -979,6 +979,17 @@ it('reads the supply events: found, short and restored', () => {
     text: 'Short of Machines. Build a working Factory and secure Steel and Oil.',
     tone: 'bad',
     icon: 'resource-machines',
+    findResource: 'Oil',
+  });
+  expect(formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Oil', city: null, sources: 0, supply: 0 }, { ...ctx, industry: true })).toMatchObject({
+    text: 'Combustion reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit.',
+    findResource: 'Oil',
+  });
+  expect(formatEvent({ type: 'ResourceLeaseExpiring', player: 0, from: 1, resource: 'Oil', amount: 2, turns_left: 5 }, ctx)).toMatchObject({
+    text: 'Your 2 Oil lease from Bo ends in 5 turns. Renew it to keep your supply.',
+    tone: 'bad',
+    icon: 'resource-oil',
+    renewLease: { from: 1, resource: 'Oil', amount: 2 },
   });
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, ctx)).toMatchObject({ text: 'Steel supply restored', tone: 'good' });
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Steel supply is restored");

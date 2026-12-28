@@ -344,6 +344,8 @@ export interface State {
   citiesTab: 'cities' | 'army';
   diplomacyTab: 'inbox' | 'trade' | 'relations';
   dealsTab: 'treaties' | 'sell' | 'buy';
+  /** Optional strategic resource pre-filtered in Quick deals (e.g. 'Oil' from Find Oil). */
+  dealsResource: import('./types').Resource | null;
   /**
    * The city territory summary and the tile highlighted when the growth bar is hovered.
    */
@@ -683,6 +685,7 @@ export function resetTransientOverlays(): Partial<State> {
     citiesTab: 'cities',
     diplomacyTab: 'inbox',
     dealsTab: 'treaties',
+    dealsResource: null,
     diplomacyOpen: false,
     diplomacyTeam: null,
     diplomacyTakeover: null,
@@ -2341,6 +2344,7 @@ export const useGame = create<State>((set, get) => {
     citiesTab: 'cities',
     diplomacyTab: 'inbox',
     dealsTab: 'treaties',
+    dealsResource: null,
     territory: { open: false, claimHover: false },
     improve: { hover: null, pick: null },
     place: null,

@@ -3032,6 +3032,37 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         "Short of Machines. Build a working Factory and secure Steel and Oil."
     );
     assert_eq!(machines_short.tone, Tone::Bad);
+    let expiring = format_one(
+        &v,
+        Event::ResourceLeaseExpiring {
+            player: PlayerId(0),
+            from: PlayerId(1),
+            resource: Resource::Oil,
+            amount: 2,
+            turns_left: 5,
+        },
+    );
+    assert_eq!(
+        expiring.text,
+        "Your 2 Oil lease from Rome ends in 5 turns. Renew it to keep your supply."
+    );
+    assert_eq!(expiring.tone, Tone::Bad);
+    let mut ind_v = v.clone();
+    ind_v.rule_experiments.industry = true;
+    let oil_reveal = format_one(
+        &ind_v,
+        Event::ResourcesRevealed {
+            player: PlayerId(0),
+            resource: Resource::Oil,
+            city: None,
+            sources: 0,
+            supply: 0,
+        },
+    );
+    assert_eq!(
+        oil_reveal.text,
+        "Combustion reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit."
+    );
     assert_eq!(
         format_one(
             &levy_v,

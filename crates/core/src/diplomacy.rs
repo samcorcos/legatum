@@ -97,6 +97,9 @@ const FOOD_SHORTFALL: &str = "Insufficient connected Food surplus to complete th
 pub const NO_TRADE_ROUTE: &str = "Trade requires a road connection that avoids enemy territory";
 /// The most supply of one strategic resource an offer may lease either way.
 pub const MAX_DEAL_RESOURCE: i32 = 99;
+/// Strategic resource leases with at most this many turns left can be renewed atomically between
+/// the same supplier and buyer without requiring duplicate export capacity (#3691).
+pub const LEASE_RENEWAL_WINDOW: u32 = 5;
 pub use crate::data::{GPT_DEAL_TURNS, RESOURCE_DEAL_TURNS};
 
 /// The terms of an active Alliance.
@@ -1446,10 +1449,28 @@ fn validate_treaty_orders(
                     }
                 }
                 let out_resources: Vec<(crate::resources::Resource, i32)> = match o {
-                    Order::ProposeTreaty { resources, .. } => resources
+                    Order::ProposeTreaty { to, resources, .. } => resources
                         .iter()
                         .filter(|t| t.amount > 0)
-                        .map(|t| (t.resource, t.amount))
+                        .map(|t| {
+                            let credit = state
+                                .players
+                                .iter()
+                                .filter(|q| q.team == *to && q.alive)
+                                .map(|q| {
+                                    crate::resources::renewal_credit(
+                                        state,
+                                        player,
+                                        q.id,
+                                        t.resource,
+                                        Some(player),
+                                    )
+                                })
+                                .max()
+                                .unwrap_or(0);
+                            (t.resource, (t.amount - credit).max(0))
+                        })
+                        .filter(|&(_, extra)| extra > 0)
                         .collect(),
                     Order::RespondToProposal {
                         proposal,
@@ -1463,7 +1484,17 @@ fn validate_treaty_orders(
                             p.resources
                                 .iter()
                                 .filter(|t| t.amount < 0)
-                                .map(|t| (t.resource, -t.amount))
+                                .map(|t| {
+                                    let credit = crate::resources::renewal_credit(
+                                        state,
+                                        player,
+                                        p.proposer,
+                                        t.resource,
+                                        Some(player),
+                                    );
+                                    (t.resource, (-t.amount - credit).max(0))
+                                })
+                                .filter(|&(_, extra)| extra > 0)
                                 .collect()
                         })
                         .unwrap_or_default(),
@@ -1661,6 +1692,14 @@ pub struct DiplomacyView {
     /// only, populated when `GameSetup::deals` is on).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub spare_supply: BTreeMap<PlayerId, BTreeMap<crate::resources::Resource, i32>>,
+    /// Renewal-inclusive exportable spare per met supplier with an expiring lease (`turns_left <=
+    /// LEASE_RENEWAL_WINDOW`) to `me`, for mutually revealed resources. Omitted when empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub renewable_import_spare: BTreeMap<PlayerId, BTreeMap<crate::resources::Resource, i32>>,
+    /// Extra export capacity `me` unlocks specifically when renewing expiring leases to each met
+    /// buyer (`turns_left <= LEASE_RENEWAL_WINDOW`). Omitted when empty.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub renewable_export_credit: BTreeMap<PlayerId, BTreeMap<crate::resources::Resource, i32>>,
     /// Deals are on in this game (`GameSetup::deals`): Gold, GPT and strategic resource leases in
     /// offers, gifts to met empires not at War, Open Borders and standalone Trade.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1723,6 +1762,8 @@ pub(crate) fn tactical_view(state: &GameState) -> DiplomacyView {
         exportable_food: Vec::new(),
         effective_food_transfers: Vec::new(),
         spare_supply: BTreeMap::new(),
+        renewable_import_spare: BTreeMap::new(),
+        renewable_export_credit: BTreeMap::new(),
         deals: false,
         actions: Vec::new(),
     }
@@ -1885,6 +1926,8 @@ pub(crate) fn view_detail_with_public(
             exportable_food: Vec::new(),
             effective_food_transfers: Vec::new(),
             spare_supply: BTreeMap::new(),
+            renewable_import_spare: BTreeMap::new(),
+            renewable_export_credit: BTreeMap::new(),
             deals: false,
             actions: Vec::new(),
         };
@@ -2091,6 +2134,10 @@ pub(crate) fn view_detail_with_public(
             .collect(),
     };
     let mut spare_supply = BTreeMap::new();
+    let mut renewable_import_spare: BTreeMap<PlayerId, BTreeMap<crate::resources::Resource, i32>> =
+        BTreeMap::new();
+    let mut renewable_export_credit: BTreeMap<PlayerId, BTreeMap<crate::resources::Resource, i32>> =
+        BTreeMap::new();
     if state.setup.deals {
         spare_supply = spare_from(state, &transfers);
         if carried {
@@ -2100,6 +2147,72 @@ pub(crate) fn view_detail_with_public(
                 for (r, most) in counts {
                     if let Some(n) = spare_supply.get_mut(&p).and_then(|s| s.get_mut(&r)) {
                         *n = most.min(*n);
+                    }
+                }
+            }
+        }
+        let me_techs = &state.player(me).techs;
+        for deal in &d.resource_deals {
+            if deal.turns_left == 0
+                || deal.turns_left > LEASE_RENEWAL_WINDOW
+                || !d.contract_live(state, deal.from, deal.to, deal.turns_left)
+            {
+                continue;
+            }
+            if deal.to == me && deal.from != me {
+                let s = state.player(deal.from);
+                if (s.team == team || d.met(team, s.team))
+                    && crate::resources::known_to(deal.resource, me_techs)
+                    && crate::resources::known_to(deal.resource, &s.techs)
+                {
+                    let mut cap = crate::resources::renewable_exportable_spare(
+                        state,
+                        deal.from,
+                        me,
+                        deal.resource,
+                        Some(me),
+                    );
+                    if carried {
+                        cap = cap.min(crate::resources::renewable_exportable_spare(
+                            given,
+                            deal.from,
+                            me,
+                            deal.resource,
+                            Some(me),
+                        ));
+                    }
+                    renewable_import_spare
+                        .entry(deal.from)
+                        .or_default()
+                        .insert(deal.resource, cap);
+                }
+            } else if deal.from == me && deal.to != me {
+                let b = state.player(deal.to);
+                if (b.team == team || d.met(team, b.team))
+                    && crate::resources::known_to(deal.resource, me_techs)
+                    && crate::resources::known_to(deal.resource, &b.techs)
+                {
+                    let mut credit = crate::resources::renewal_credit(
+                        state,
+                        me,
+                        deal.to,
+                        deal.resource,
+                        Some(me),
+                    );
+                    if carried {
+                        credit = credit.min(crate::resources::renewal_credit(
+                            given,
+                            me,
+                            deal.to,
+                            deal.resource,
+                            Some(me),
+                        ));
+                    }
+                    if credit > 0 {
+                        renewable_export_credit
+                            .entry(deal.to)
+                            .or_default()
+                            .insert(deal.resource, credit);
                     }
                 }
             }
@@ -2225,6 +2338,8 @@ pub(crate) fn view_detail_with_public(
             .collect(),
         effective_resource_transfers,
         spare_supply,
+        renewable_import_spare,
+        renewable_export_credit,
         deals: state.setup.deals,
         actions,
     }
@@ -3635,6 +3750,9 @@ fn add_deal_gpt(d: &mut DiplomacyState, deal: Option<(PlayerId, PlayerId, i32)>)
 }
 
 /// Record new active 30-turn strategic resource supply leases upon deal acceptance.
+/// Any expiring leases (`1 <= turns_left <= LEASE_RENEWAL_WINDOW`) for the exact same
+/// `(from, to, resource)` pair are atomically consumed up to `amount` (shortest `turns_left`
+/// first) so renewing an expiring lease never double-reserves seller supply.
 fn add_deal_resources(
     d: &mut DiplomacyState,
     proposer: PlayerId,
@@ -3650,6 +3768,30 @@ fn add_deal_resources(
         } else {
             (accepter, proposer, -term.amount)
         };
+        let mut expiring: Vec<(u32, usize)> = d
+            .resource_deals
+            .iter()
+            .enumerate()
+            .filter(|(_, deal)| {
+                deal.from == from
+                    && deal.to == to
+                    && deal.resource == term.resource
+                    && deal.turns_left > 0
+                    && deal.turns_left <= LEASE_RENEWAL_WINDOW
+            })
+            .map(|(idx, deal)| (deal.turns_left, idx))
+            .collect();
+        expiring.sort_unstable();
+        let mut remaining_to_replace = amount;
+        for (_, idx) in expiring {
+            if remaining_to_replace <= 0 {
+                break;
+            }
+            let take = d.resource_deals[idx].amount.min(remaining_to_replace);
+            d.resource_deals[idx].amount -= take;
+            remaining_to_replace -= take;
+        }
+        d.resource_deals.retain(|deal| deal.amount > 0);
         d.resource_deals.push(ActiveResourceDeal {
             from,
             to,
@@ -3657,6 +3799,39 @@ fn add_deal_resources(
             amount,
             turns_left: RESOURCE_DEAL_TURNS,
         });
+    }
+}
+
+/// Emit team-private `Event::ResourceLeaseExpiring` warnings when an active strategic resource
+/// lease reaches `LEASE_RENEWAL_WINDOW` turns left and losing it would leave the buyer short of
+/// current demand. Multiple leases from the same supplier for the same resource are aggregated.
+pub fn emit_expiring_lease_warnings(state: &GameState, events: &mut Vec<Event>) {
+    let Some(d) = state.diplomacy.as_ref() else {
+        return;
+    };
+    let mut expiring: BTreeMap<(PlayerId, PlayerId, crate::resources::Resource), i32> =
+        BTreeMap::new();
+    for deal in &d.resource_deals {
+        if deal.turns_left == LEASE_RENEWAL_WINDOW
+            && deal.amount > 0
+            && d.contract_live(state, deal.from, deal.to, deal.turns_left)
+            && !crate::resources::levied(state, deal.from, deal.resource)
+        {
+            *expiring
+                .entry((deal.to, deal.from, deal.resource))
+                .or_insert(0) += deal.amount;
+        }
+    }
+    for ((buyer, from, resource), amount) in expiring {
+        if crate::resources::losing_lease_causes_shortage(state, buyer, resource, amount) {
+            events.push(Event::ResourceLeaseExpiring {
+                player: buyer,
+                from,
+                resource,
+                amount,
+                turns_left: LEASE_RENEWAL_WINDOW,
+            });
+        }
     }
 }
 
@@ -3676,13 +3851,31 @@ fn resource_capacity(
     resource: crate::resources::Resource,
     visible: bool,
 ) -> i32 {
+    let viewer = visible.then_some(player);
     let pending: i32 = state.diplomacy.as_ref().map_or(0, |d| {
         d.proposals
             .iter()
             .filter(|p| p.proposer == player)
-            .flat_map(|p| p.resources.iter())
-            .filter(|t| t.resource == resource && t.amount > 0)
-            .map(|t| t.amount)
+            .map(|p| {
+                // Only subtract the portion of a pending outgoing offer that exceeds the
+                // guaranteed renewal credit shared by every living member on `p.to`.
+                let guaranteed_credit = state
+                    .players
+                    .iter()
+                    .filter(|q| q.team == p.to && q.alive)
+                    .map(|q| {
+                        crate::resources::renewal_credit(state, player, q.id, resource, viewer)
+                    })
+                    .min()
+                    .unwrap_or(0);
+                let offered: i32 = p
+                    .resources
+                    .iter()
+                    .filter(|t| t.resource == resource && t.amount > 0)
+                    .map(|t| t.amount)
+                    .sum();
+                (offered - guaranteed_credit).max(0)
+            })
             .sum()
     });
     let capacity = if visible {
@@ -3903,13 +4096,15 @@ fn check_resource_terms_propose(
         return Ok(Vec::new());
     }
     let mut seen = BTreeSet::new();
+    let mut offered = Vec::new();
     let mut requested = Vec::new();
+    let viewer = visible.then_some(player);
     let public_spare = |seller, resource| {
-        if visible {
-            crate::resources::exportable_spare_visible(state, seller, resource, player)
-        } else {
-            crate::resources::exportable_spare(state, seller, resource)
-        }
+        crate::resources::renewable_exportable_spare(state, seller, player, resource, viewer)
+    };
+    let offer_avail_for = |buyer, resource| {
+        resource_capacity(state, player, resource, visible)
+            + crate::resources::renewal_credit(state, player, buyer, resource, viewer)
     };
     let proposer_techs = &state.player(player).techs;
     for term in terms {
@@ -3947,21 +4142,31 @@ fn check_resource_terms_propose(
             ));
         }
         if term.amount > 0 {
-            let avail = resource_capacity(state, player, term.resource, visible);
-            if avail < term.amount {
+            let best_avail = state
+                .players
+                .iter()
+                .filter(|p| {
+                    p.team == other
+                        && p.alive
+                        && crate::resources::known_to(term.resource, &p.techs)
+                })
+                .map(|p| offer_avail_for(p.id, term.resource))
+                .max()
+                .unwrap_or(0);
+            if best_avail < term.amount {
                 return Err(format!(
-                    "This offer leases {} {rname}; you have {avail} spare {rname} to export",
+                    "This offer leases {} {rname}; you have {best_avail} spare {rname} to export",
                     term.amount
                 ));
             }
+            offered.push((term.resource, term.amount));
         } else {
             requested.push((term.resource, -term.amount));
         }
     }
-    // Use public, mutually revealed spare supply (excluding private outgoing proposal
-    // reservations, which stay on the recipient's accept path) and require a single
-    // living member of `other` to know every resource in the offer and cover every
-    // requested resource.
+    // Use public, mutually revealed spare supply (plus atomic renewal capacity for expiring
+    // leases between the same pair) and require a single living member of `other` to know every
+    // resource in the offer and satisfy every requested and renewed term.
     for &(res, need) in &requested {
         let best_public = state
             .players
@@ -3990,6 +4195,9 @@ fn check_resource_terms_propose(
                 && requested
                     .iter()
                     .all(|&(res, need)| public_spare(p.id, res) >= need)
+                && offered
+                    .iter()
+                    .all(|&(res, amt)| offer_avail_for(p.id, res) >= amt)
         })
         .map(|p| p.id)
         .collect();
@@ -4022,7 +4230,14 @@ fn check_resource_terms_accept(
         }
         if term.amount < 0 {
             let need = -term.amount;
-            let avail = available_resource_for_new_deal(state, accepter, term.resource);
+            let avail = available_resource_for_new_deal(state, accepter, term.resource)
+                + crate::resources::renewal_credit(
+                    state,
+                    accepter,
+                    p.proposer,
+                    term.resource,
+                    Some(accepter),
+                );
             if avail < need {
                 return Err(format!(
                     "Accepting this offer leases {need} {rname}; you have {avail} spare {rname} to export"
@@ -4055,7 +4270,13 @@ fn deal_resources_short(
             || !rp.alive
             || !crate::resources::known_to(term.resource, &sp.techs)
             || !crate::resources::known_to(term.resource, &rp.techs)
-            || crate::resources::exportable_spare(state, supplier, term.resource) < amount
+            || crate::resources::renewable_exportable_spare(
+                state,
+                supplier,
+                receiver,
+                term.resource,
+                None,
+            ) < amount
         {
             return Some(format!(
                 "{} could not supply {amount} {rname}",

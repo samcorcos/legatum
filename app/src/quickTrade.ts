@@ -3,13 +3,14 @@
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
 import { isNoGoldPlayer } from './data';
-import { ROAD_REQUIRED, roadTo, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf } from './deals';
+import { ROAD_REQUIRED, roadTo, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, renewableSpareSupplyOf, renewalExportCreditForTeam, spareSupplyOf } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
-import { empireMembers, headNamesIfMet, isTeamAlive, upkeepPrice, upkeepWaiver } from './empires';
+import { distance, hexAt } from './hex';
+import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { STRATEGIC_RESOURCES } from './resources';
 import { thousands } from './score';
-import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
+import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 
 export type TradeSide = 'buy' | 'sell';
 export type PaymentMode = 'lump' | 'gpt';
@@ -399,13 +400,19 @@ export interface ResourceTradeRow {
   replaces: string | null;
 }
 
-/** Strategic resources the viewer has exportable spare supply for (in canonical era order). */
+/** Strategic resources the viewer has exportable spare supply (or expiring export renewal credit) for (in canonical era order). */
 export function sellableResources(view: PlayerView, orders: readonly Order[]): SellableResource[] {
   const out: SellableResource[] = [];
   for (const resource of STRATEGIC_RESOURCES) {
     const spare = spareSupplyOf(view, view.me, resource) ?? 0;
-    if (spare > 0) {
-      out.push({ resource, spare, free: freeExportableResource(view, orders, resource) });
+    const maxCredit = Object.values(view.diplomacy?.renewable_export_credit ?? {})
+      .reduce((m, byRes) => Math.max(m, byRes?.[resource] ?? 0), 0);
+    if (spare > 0 || maxCredit > 0) {
+      out.push({
+        resource,
+        spare: spare + maxCredit,
+        free: freeExportableResource(view, orders, resource) + maxCredit,
+      });
     }
   }
   return out;
@@ -420,11 +427,66 @@ function tradePartners(view: PlayerView, team: TeamId, resource: Resource, sign:
   const reachable = eligibleTeamRecipients(view, team, [{ resource, amount: sign }]);
   const knowing = view.players.filter((p) => p.team === team && p.alive && spareSupplyOf(view, p.id, resource) !== undefined);
   const holders = reachable.length ? reachable : knowing;
+  const spareOf = (id: number) => (sign < 0 ? renewableSpareSupplyOf(view, id, resource) : spareSupplyOf(view, id, resource)) ?? 0;
   return {
     revealed: knowing.length > 0,
     reachable: reachable.length > 0,
-    spare: Math.max(0, ...holders.map((p) => spareSupplyOf(view, p.id, resource) ?? 0)),
+    spare: Math.max(0, ...holders.map((p) => spareOf(p.id))),
   };
+}
+
+export interface KnownResourceDeposit {
+  at: Hex;
+  distance: number | null;
+  ownerLabel: string;
+  improved: boolean;
+}
+
+/** Up to `limit` nearest explored tiles holding `resource` outside the viewer's own territory. */
+export function knownResourceDeposits(view: PlayerView, resource: Resource, limit = 5): KnownResourceDeposit[] {
+  const ownCities = view.cities.filter((c) => c.owner === view.me);
+  const out: KnownResourceDeposit[] = [];
+  for (let i = 0; i < view.tiles.length; i++) {
+    const t = view.tiles[i];
+    if (!t || t.visibility === 'Unexplored' || t.resource !== resource) continue;
+    if (t.owner === view.me) continue;
+    const at = hexAt(i, view.width);
+    const dist = ownCities.length
+      ? Math.min(...ownCities.map((c) => distance(c.pos, at)))
+      : null;
+    const ownerLabel = t.owner === null || t.owner === undefined
+      ? 'Unclaimed'
+      : empireOfPlayer(view, t.owner);
+    out.push({
+      at,
+      distance: dist,
+      ownerLabel,
+      improved: Boolean(t.improvement && !t.improvement.pillaged),
+    });
+  }
+  out.sort((a, b) => (a.distance ?? 9999) - (b.distance ?? 9999) || a.at.q - b.at.q || a.at.r - b.at.r);
+  return out.slice(0, limit);
+}
+
+/** Nearest known living city of `team` to any of the viewer's cities (for "Show on map" on missing roads). */
+export function nearestTeamCityHex(view: PlayerView, team: TeamId): Hex | null {
+  const ownCities = view.cities.filter((c) => c.owner === view.me);
+  const theirCities = view.cities.filter((c) => {
+    const p = view.players.find((x) => x.id === c.owner);
+    return p && p.team === team && p.alive;
+  });
+  if (!theirCities.length) return null;
+  if (!ownCities.length) return theirCities[0].pos;
+  let best = theirCities[0].pos;
+  let bestDist = Infinity;
+  for (const tc of theirCities) {
+    const d = Math.min(...ownCities.map((oc) => distance(oc.pos, tc.pos)));
+    if (d < bestDist) {
+      bestDist = d;
+      best = tc.pos;
+    }
+  }
+  return best;
 }
 
 /** Strategic resources at least one met living rival has public exportable spare supply for. */
@@ -559,7 +621,7 @@ export function buildResourceTradeRows(
     const relation = relationWith(view, team);
     const { revealed, reachable, spare: theirSpare } = tradePartners(view, team, resource, sign);
     const rest = withoutOrdersTo(view, orders, team);
-    const ourSpare = freeExportableResource(view, rest, resource);
+    const ourSpare = freeExportableResource(view, rest, resource) + renewalExportCreditForTeam(view, team, resource);
     const action = proposeAction(view, team, 'Trade');
     const queuedOrder = orders.find((o) => isExactQueuedResourceTrade(o, team, resource, sign));
 

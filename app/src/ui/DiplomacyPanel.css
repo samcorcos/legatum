@@ -720,7 +720,11 @@ dialog.diplomacy-takeover::backdrop {
 .trade-empire-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .trade-spare-tag { font: 600 12px/1.2 var(--sans); color: var(--ink-2); }
 .trade-res-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.trade-propose-btn, .trade-customize-btn { min-height: 34px; padding: 5px 12px; font-size: 13px; }
+.trade-propose-btn, .trade-customize-btn, .trade-show-road-btn { min-height: 34px; padding: 5px 12px; font-size: 13px; }
+.trade-known-deposits { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--rule); display: flex; flex-direction: column; gap: 6px; }
+.trade-known-deposits h4 { margin: 0; }
+.trade-deposits-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.trade-deposit-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 
 /* The leader screen: what they would agree to, then a few clear actions */
 .leader-agree { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--rule); }

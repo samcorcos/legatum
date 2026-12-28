@@ -4,7 +4,7 @@
 // how they draw it. Pure apart from React state: no JSX.
 import { useState } from 'react';
 import {
-  clampDealFood, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, roadTo, ROAD_REQUIRED, eligibleTeamRecipients, clampDealGold, clampDealGpt, clampDealResource, dealsOn, freeExportableResource, freeGold, freeGpt, giftRecipient, MAX_DEAL_RESOURCE, mutuallyRevealedResources,
+  clampDealFood, FOOD_DEAL_TURNS, MAX_DEAL_FOOD, roadTo, ROAD_REQUIRED, eligibleTeamRecipients, clampDealGold, clampDealGpt, clampDealResource, dealsOn, freeExportableResource, freeGold, freeGpt, giftRecipient, MAX_DEAL_RESOURCE, mutuallyRevealedResources, renewalExportCreditForTeam,
   offerGoldForecast, offerGptForecast, offerResourcesForecast, theirExportableResource, withDealTerms, type DealForecast,
 } from './deals';
 import { actionLines, type ForYou } from './diplomacyTerms';
@@ -196,13 +196,14 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const inDeal = new Set(resources.map((t) => t.resource));
   // One forecast per lease, in the draft's order.
   const leaseForecast = (t: ResourceTerm) => resForecasts[resources.indexOf(t)];
+  const ourCap = (r: Resource) => freeExportableResource(view, rest, r) + renewalExportCreditForTeam(view, team, r);
   const ours = resources.filter((t) => t.amount > 0)
-    .map((t) => ({ resource: t.resource, amount: t.amount, forecast: leaseForecast(t), max: Math.min(MAX_DEAL_RESOURCE, Math.max(t.amount, freeExportableResource(view, rest, t.resource), 1)) }));
+    .map((t) => ({ resource: t.resource, amount: t.amount, forecast: leaseForecast(t), max: Math.min(MAX_DEAL_RESOURCE, Math.max(t.amount, ourCap(t.resource), 1)) }));
   const theirs = resources.filter((t) => t.amount < 0).map((t) => {
     const otherTerms = resources.filter((x) => x.resource !== t.resource);
     return { resource: t.resource, amount: -t.amount, forecast: leaseForecast(t), max: Math.min(MAX_DEAL_RESOURCE, Math.max(-t.amount, theirExportableResource(view, team, t.resource, otherTerms), 1)) };
   });
-  const ourAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: freeExportableResource(view, rest, r) })).filter((r) => r.spare > 0);
+  const ourAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: ourCap(r) })).filter((r) => r.spare > 0);
   const theirAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: theirExportableResource(view, team, r, resources) })).filter((r) => r.spare > 0);
   const kinds = DEAL_KINDS.filter((k) => deals || (k !== 'OpenBorders' && k !== 'Trade')).map((k) => {
     const a = proposeAction(view, team, k);

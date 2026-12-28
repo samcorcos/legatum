@@ -294,6 +294,59 @@ pub fn spare_supply_of(view: &PlayerView, player: PlayerId, resource: Resource) 
         .copied()
 }
 
+/// Renewal-inclusive spare supply `player` can lease to `view.me` (TS `renewableSpareSupplyOf`).
+pub fn renewable_spare_supply_of(
+    view: &PlayerView,
+    player: PlayerId,
+    resource: Resource,
+) -> Option<i32> {
+    if let Some(&cap) = view
+        .diplomacy
+        .renewable_import_spare
+        .get(&player)
+        .and_then(|m| m.get(&resource))
+    {
+        return Some(cap);
+    }
+    spare_supply_of(view, player, resource)
+}
+
+/// Extra export capacity `view.me` unlocks when renewing expiring leases to any member of `team`
+/// (TS `renewalExportCreditForTeam`).
+pub fn renewal_export_credit_for_team(view: &PlayerView, team: TeamId, resource: Resource) -> i32 {
+    view.players
+        .iter()
+        .filter(|p| p.team == team && p.alive)
+        .filter_map(|p| {
+            view.diplomacy
+                .renewable_export_credit
+                .get(&p.id)
+                .and_then(|m| m.get(&resource))
+                .copied()
+        })
+        .fold(0, i32::max)
+}
+
+fn guaranteed_renewal_export_credit_for_team(
+    view: &PlayerView,
+    team: TeamId,
+    resource: Resource,
+) -> i32 {
+    view.players
+        .iter()
+        .filter(|p| p.team == team && p.alive)
+        .map(|p| {
+            view.diplomacy
+                .renewable_export_credit
+                .get(&p.id)
+                .and_then(|m| m.get(&resource))
+                .copied()
+                .unwrap_or(0)
+        })
+        .min()
+        .unwrap_or(0)
+}
+
 /// Units of `resource` already pledged in open offers the viewer sent (TS `pendingOutgoingResources`).
 pub fn pending_outgoing_resources(view: &PlayerView, resource: Resource) -> i32 {
     view.diplomacy
@@ -301,10 +354,13 @@ pub fn pending_outgoing_resources(view: &PlayerView, resource: Resource) -> i32 
         .iter()
         .filter(|p| p.proposer == view.me)
         .map(|p| {
-            p.resources
+            let offered = p
+                .resources
                 .iter()
                 .find(|t| t.resource == resource)
-                .map_or(0, |t| t.amount.max(0))
+                .map_or(0, |t| t.amount.max(0));
+            let credit = guaranteed_renewal_export_credit_for_team(view, p.to, resource);
+            (offered - credit).max(0)
         })
         .sum()
 }
@@ -314,10 +370,14 @@ pub fn promised_resources(view: &PlayerView, orders: &[Order], resource: Resourc
     orders
         .iter()
         .map(|o| match o {
-            Order::ProposeTreaty { resources, .. } => resources
-                .iter()
-                .find(|t| t.resource == resource)
-                .map_or(0, |t| t.amount.max(0)),
+            Order::ProposeTreaty { to, resources, .. } => {
+                let offered = resources
+                    .iter()
+                    .find(|t| t.resource == resource)
+                    .map_or(0, |t| t.amount.max(0));
+                let credit = renewal_export_credit_for_team(view, *to, resource);
+                (offered - credit).max(0)
+            }
             Order::RespondToProposal {
                 proposal,
                 accept: true,
@@ -327,12 +387,20 @@ pub fn promised_resources(view: &PlayerView, orders: &[Order], resource: Resourc
                 .proposals
                 .iter()
                 .find(|p| p.id == *proposal)
-                .and_then(|p| {
-                    resources_for_viewer(view, p)
+                .map_or(0, |p| {
+                    let needed = resources_for_viewer(view, p)
                         .into_iter()
                         .find(|t| t.resource == resource)
-                })
-                .map_or(0, |t| (-t.amount).max(0)),
+                        .map_or(0, |t| (-t.amount).max(0));
+                    let credit = view
+                        .diplomacy
+                        .renewable_export_credit
+                        .get(&p.proposer)
+                        .and_then(|m| m.get(&resource))
+                        .copied()
+                        .unwrap_or(0);
+                    (needed - credit).max(0)
+                }),
             _ => 0,
         })
         .sum()
@@ -360,7 +428,7 @@ pub fn eligible_team_recipients<'v>(
                 && p.alive
                 && view.diplomacy.commercial_partners.contains(&p.id)
                 && terms.iter().filter(|t| t.amount != 0).all(|t| {
-                    match spare_supply_of(view, p.id, t.resource) {
+                    match renewable_spare_supply_of(view, p.id, t.resource) {
                         None => false,
                         Some(spare) => t.amount > 0 || spare >= -t.amount,
                     }
@@ -378,7 +446,7 @@ pub fn their_exportable_resource(
 ) -> i32 {
     eligible_team_recipients(view, team, terms)
         .iter()
-        .filter_map(|p| spare_supply_of(view, p.id, resource))
+        .filter_map(|p| renewable_spare_supply_of(view, p.id, resource))
         .fold(0, i32::max)
 }
 
@@ -424,7 +492,8 @@ pub fn offer_resources_forecast(
         });
         let name = resource_name(raw.resource);
         if amount > 0 {
-            let cap = free_exportable_resource(view, orders, raw.resource);
+            let cap = free_exportable_resource(view, orders, raw.resource)
+                + renewal_export_credit_for_team(view, team, raw.resource);
             let pending = pending_outgoing_resources(view, raw.resource);
             out.push(Forecast {
                 tone: "cost",

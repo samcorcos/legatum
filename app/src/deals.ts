@@ -14,6 +14,8 @@ export const MAX_DEAL_GOLD = 999;
 export const MAX_DEAL_GPT = 999;
 export const MAX_DEAL_FOOD = 999;
 export const FOOD_DEAL_TURNS = 30;
+/** Core `diplomacy::LEASE_RENEWAL_WINDOW`: strategic leases with at most this many turns left can be renewed atomically. */
+export const LEASE_RENEWAL_WINDOW = 5;
 export const ROAD_REQUIRED = 'Trade requires a road connection that avoids enemy territory';
 
 export function roadTo(view: PlayerView, team: TeamId): boolean {
@@ -32,7 +34,10 @@ export function activeTradeLines(view: PlayerView, team: TeamId) {
     const sender = !sending ? 'They' : deal.from === view.me ? 'You' : 'Your teammate';
     const kind = 'gold_per_turn' in deal ? 'gpt' : 'resource';
     const terms = 'gold_per_turn' in deal ? `${deal.gold_per_turn} Gold a turn` : `${deal.amount} ${deal.resource}`;
-    return { sending, kind, text: agreementLine(sender, terms, deal.turns_left) };
+    const renewable = !('gold_per_turn' in deal) && !sending && deal.to === view.me && deal.turns_left > 0 && deal.turns_left <= LEASE_RENEWAL_WINDOW
+      ? { resource: deal.resource, amount: deal.amount, turnsLeft: deal.turns_left }
+      : undefined;
+    return { sending, kind, text: agreementLine(sender, terms, deal.turns_left), renewable };
   });
 }
 
@@ -231,29 +236,57 @@ export function activeResourceDealsWith(view: Pick<PlayerView, 'diplomacy' | 'pl
   });
 }
 
+function guaranteedRenewalExportCreditForTeam(
+  view: Pick<PlayerView, 'diplomacy'> & Partial<Pick<PlayerView, 'players'>>,
+  team: TeamId,
+  resource: Resource,
+): number {
+  const living = (view.players ?? []).filter((p) => p.team === team && p.alive);
+  if (living.length === 0) return 0;
+  let min = Infinity;
+  for (const p of living) {
+    const credit = view.diplomacy?.renewable_export_credit?.[p.id]?.[resource] ?? 0;
+    if (credit < min) min = credit;
+  }
+  return Number.isFinite(min) ? min : 0;
+}
+
 /** Units of `resource` already promised to supply by queued orders (outgoing offers or accepting incoming requests). */
-export function promisedResources(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders: readonly Order[], resource: Resource): number {
+export function promisedResources(
+  view: Pick<PlayerView, 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'players'>>,
+  orders: readonly Order[],
+  resource: Resource,
+): number {
   return orders.reduce((n, o) => {
     if (o.type === 'ProposeTreaty') {
       const term = (o.resources ?? []).find((t) => t.resource === resource);
-      return n + Math.max(0, term?.amount ?? 0);
+      const offered = Math.max(0, term?.amount ?? 0);
+      const credit = view.players ? renewalExportCreditForTeam({ players: view.players, diplomacy: view.diplomacy }, o.to, resource) : 0;
+      return n + Math.max(0, offered - credit);
     }
     if (o.type === 'RespondToProposal' && o.accept) {
       const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
       if (!p) return n;
       const term = resourcesForViewer(view, p).find((t) => t.resource === resource);
-      return n + Math.max(0, -(term?.amount ?? 0));
+      const needed = Math.max(0, -(term?.amount ?? 0));
+      const credit = view.diplomacy?.renewable_export_credit?.[p.proposer]?.[resource] ?? 0;
+      return n + Math.max(0, needed - credit);
     }
     return n;
   }, 0);
 }
 
 /** Units of `resource` already pledged in open outgoing proposals sent by the viewer (core `available_resource_for_new_deal`). */
-export function pendingOutgoingResources(view: Pick<PlayerView, 'me' | 'diplomacy'>, resource: Resource): number {
+export function pendingOutgoingResources(
+  view: Pick<PlayerView, 'me' | 'diplomacy'> & Partial<Pick<PlayerView, 'players'>>,
+  resource: Resource,
+): number {
   return (view.diplomacy?.proposals ?? []).reduce((n, p) => {
     if (p.proposer !== view.me) return n;
     const term = (p.resources ?? []).find((t) => t.resource === resource);
-    return n + Math.max(0, term?.amount ?? 0);
+    const offered = Math.max(0, term?.amount ?? 0);
+    const credit = guaranteedRenewalExportCreditForTeam(view, p.to, resource);
+    return n + Math.max(0, offered - credit);
   }, 0);
 }
 
@@ -263,8 +296,31 @@ export function spareSupplyOf(view: Pick<PlayerView, 'diplomacy'>, playerId: Pla
   return view.diplomacy?.spare_supply?.[playerId]?.[resource];
 }
 
+/** Renewal-inclusive exportable spare supply `playerId` can lease to `view.me` (core `renewable_import_spare`). */
+export function renewableSpareSupplyOf(view: Pick<PlayerView, 'diplomacy'>, playerId: PlayerId | undefined, resource: Resource): number | undefined {
+  if (playerId === undefined) return undefined;
+  const renew = view.diplomacy?.renewable_import_spare?.[playerId]?.[resource];
+  if (renew !== undefined) return renew;
+  return spareSupplyOf(view, playerId, resource);
+}
+
+/** Extra export capacity `view.me` unlocks when renewing expiring leases to any member of `team`. */
+export function renewalExportCreditForTeam(view: Pick<PlayerView, 'players' | 'diplomacy'>, team: TeamId, resource: Resource): number {
+  let best = 0;
+  for (const p of view.players) {
+    if (p.team !== team || !p.alive) continue;
+    const credit = view.diplomacy?.renewable_export_credit?.[p.id]?.[resource] ?? 0;
+    if (credit > best) best = credit;
+  }
+  return best;
+}
+
 /** Free exportable units of `resource` the viewer can still lease out this turn after open proposals and queued orders. */
-export function freeExportableResource(view: Pick<PlayerView, 'me' | 'team' | 'diplomacy'>, orders: readonly Order[], resource: Resource): number {
+export function freeExportableResource(
+  view: Pick<PlayerView, 'me' | 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'players'>>,
+  orders: readonly Order[],
+  resource: Resource,
+): number {
   const spare = spareSupplyOf(view, view.me, resource) ?? 0;
   return Math.max(0, spare - pendingOutgoingResources(view, resource) - promisedResources(view, orders, resource));
 }
@@ -272,7 +328,7 @@ export function freeExportableResource(view: Pick<PlayerView, 'me' | 'team' | 'd
 /**
  * Living members of `team` that individually satisfy core's single-recipient rule for `terms`:
  * the same living member has revealed every resource in `terms` and holds enough public spare
- * supply to cover every requested resource (`amount < 0`).
+ * supply (including atomic renewal credit for expiring leases) to cover every requested resource (`amount < 0`).
  */
 export function eligibleTeamRecipients(
   view: Pick<PlayerView, 'players' | 'diplomacy'>,
@@ -284,7 +340,7 @@ export function eligibleTeamRecipients(
     if (p.team !== team || !p.alive) return false;
     if (view.diplomacy.commercial_partners && !view.diplomacy.commercial_partners.includes(p.id)) return false;
     return active.every((t) => {
-      const spare = spareSupplyOf(view, p.id, t.resource);
+      const spare = renewableSpareSupplyOf(view, p.id, t.resource);
       if (spare === undefined) return false;
       return t.amount < 0 ? spare >= -t.amount : true;
     });
@@ -292,8 +348,9 @@ export function eligibleTeamRecipients(
 }
 
 /**
- * Exportable spare units of `resource` available from `team`: the highest public spare held by any
- * living member of `team` that is also eligible for `existingTerms` (matching core's single-recipient rule).
+ * Exportable spare units of `resource` available from `team`: the highest public spare (including
+ * atomic renewal credit) held by any living member of `team` that is also eligible for
+ * `existingTerms` (matching core's single-recipient rule).
  */
 export function theirExportableResource(
   view: Pick<PlayerView, 'players' | 'diplomacy'>,
@@ -304,7 +361,7 @@ export function theirExportableResource(
   const candidates = eligibleTeamRecipients(view, team, existingTerms);
   let best = 0;
   for (const p of candidates) {
-    const sp = spareSupplyOf(view, p.id, resource);
+    const sp = renewableSpareSupplyOf(view, p.id, resource);
     if (sp !== undefined && sp > best) best = sp;
   }
   return best;
@@ -341,7 +398,8 @@ export function offerResourcesForecast(
     if (amount === 0) continue;
     active.push({ resource: raw.resource, amount });
     if (amount > 0) {
-      const cap = freeExportableResource(view, orders, raw.resource);
+      const cap = freeExportableResource(view, orders, raw.resource)
+        + renewalExportCreditForTeam(view, team, raw.resource);
       const pending = pendingOutgoingResources(view, raw.resource);
       out.push({
         tone: 'cost',

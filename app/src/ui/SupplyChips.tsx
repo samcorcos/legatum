@@ -10,6 +10,8 @@ import type { Breakdown, Faction, Hex, Order, OrderError, PlayerView, Resource, 
 
 import { placeName } from '../empires';
 import { BreakdownTable, Tip } from './index';
+import { closeTips } from './Tip';
+import { dealsOn } from '../deals';
 import { Icon, MaskIcon } from './bits';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { Amounts } from './Amounts';
@@ -886,6 +888,21 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
       <div className="bd-row bd-total"><span>Machines available</span><span>{machinesSupply}</span></div>
     </div>
     <div className="bd-note" data-testid="machines-bottleneck">{bottleneck}</div>
+    {dealsOn(view) && oilRevealed && (short || oilSupply < factoryCount || oilSupply === 0) && (
+      <div className="bd-row">
+        <button
+          type="button"
+          className="btn"
+          data-testid="machines-find-oil"
+          onClick={() => {
+            closeTips();
+            useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: 'Oil', reportOpen: false, techOpen: false });
+          }}
+        >
+          Find Oil
+        </button>
+      </div>
+    )}
     <div className="bd supply-used">
       <div className="bd-title">Units and aircraft using Machines</div>
       {users.map((e, i) => <UsedRow key={`${e.label}-${i}`} e={e} />)}

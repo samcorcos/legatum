@@ -3087,3 +3087,159 @@ fn industry_knight_body_and_siege_steel_shortages_stay_distinct_and_remove_siege
     ];
     assert!(!crate::rules::validate_orders(&s, p0, &reverse).is_empty());
 }
+
+#[test]
+fn atomic_lease_renewal_and_five_turn_expiry_warning_in_industry() {
+    let mut setup = make_industry_setup(9101, 20, 20, 2);
+    setup.deals = true;
+    setup.players[0].faction = Faction::Germany;
+    setup.players[1].faction = Faction::Rome;
+    let mut s = blank_game(&setup, Map::new(20, 20, Terrain::Grassland));
+    let (p0, p1) = (PlayerId(0), PlayerId(1));
+    for p in &mut s.players {
+        p.techs = TechId::ALL.into_iter().collect();
+        p.gold = 1000;
+    }
+    let c0 = CityId(1);
+    let c1 = CityId(2);
+    s.cities
+        .insert(c0, bare_city(1, p0, Hex::from_offset(3, 4), true, 8));
+    s.cities
+        .insert(c1, bare_city(2, p1, Hex::from_offset(7, 4), true, 8));
+    s.next_city_id = 3;
+    claim_ring(&mut s, c0);
+    claim_ring(&mut s, c1);
+    // Connect both cities by road (East = dir 0, West = dir 3, NODE = 1 << 6) and give direct sight.
+    s.map.roaded = true;
+    for col in 3..7 {
+        let a = Hex::from_offset(col, 4);
+        let b = Hex::from_offset(col + 1, 4);
+        s.map.get_mut(a).unwrap().road |= (1 << 6) | (1 << 0);
+        s.map.get_mut(b).unwrap().road |= (1 << 6) | (1 << 3);
+    }
+    spawn_unit(&mut s, p0, UnitKind::Scout, Hex::from_offset(6, 3));
+    spawn_unit(&mut s, p1, UnitKind::Scout, Hex::from_offset(4, 3));
+    s.cities.get_mut(&c0).unwrap().buildings = [
+        BuildingKind::Workshop,
+        BuildingKind::Forge,
+        BuildingKind::Factory,
+    ]
+    .into_iter()
+    .collect();
+    // P0 has Iron for Forge -> Steel, zero domestic Oil, and 1 Tank demanding 1 Machines (1 Oil).
+    put_deposit(&mut s, p0, c0, Hex::from_offset(3, 5), Resource::Iron);
+    spawn_unit(&mut s, p0, UnitKind::Tank, Hex::from_offset(3, 3));
+
+    // P1 (Rome) has 1 unimproved Oil deposit (3 Oil in Industry) and leases all 3 Oil to P0 with 6 turns left.
+    put_deposit(&mut s, p1, c1, Hex::from_offset(7, 5), Resource::Oil);
+
+    let d = s.diplomacy.as_mut().unwrap();
+    d.meet(TeamId(0), TeamId(1));
+    d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+        from: p1,
+        to: p0,
+        resource: Resource::Oil,
+        amount: 3,
+        turns_left: 6,
+    });
+    resources::update_supply(&mut s, &mut Vec::new());
+    crate::visibility::update_explored(&mut s);
+    let v1_before = player_view(&s, p1);
+
+    // 1. Advancing one turn decrements turns_left 6 -> 5 and emits team-private ResourceLeaseExpiring.
+    let (s, events) = resolve_turn(&s, &BTreeMap::new());
+    assert!(
+        events.iter().any(|e| matches!(
+            e,
+            crate::Event::ResourceLeaseExpiring {
+                player,
+                from,
+                resource: Resource::Oil,
+                amount: 3,
+                turns_left: 5,
+            } if *player == p0 && *from == p1
+        )),
+        "expected ResourceLeaseExpiring at 5 turns left, got {events:?}"
+    );
+    // Verify team-privacy: P1 must NOT see P0's private ResourceLeaseExpiring event.
+    let v1_after = player_view(&s, p1);
+    let vis_p1 = crate::event_visibility::visible_events(&events, &v1_before, &v1_after);
+    assert!(
+        !vis_p1.iter().any(|ve| matches!(
+            ve,
+            crate::event_visibility::VisibleEvent::Complete(
+                crate::Event::ResourceLeaseExpiring { .. }
+            )
+        )),
+        "ResourceLeaseExpiring must be strictly team-private"
+    );
+
+    // 2. Rome has 0 ordinary exportable_spare Oil, yet renewable_exportable_spare for P0 is 3!
+    assert_eq!(resources::exportable_spare(&s, p1, Resource::Oil), 0);
+    assert_eq!(
+        resources::renewable_exportable_spare(&s, p1, p0, Resource::Oil, None),
+        3
+    );
+    let v0 = player_view(&s, p0);
+    assert_eq!(
+        v0.diplomacy
+            .renewable_import_spare
+            .get(&p1)
+            .and_then(|m| m.get(&Resource::Oil)),
+        Some(&3)
+    );
+    let v1 = player_view(&s, p1);
+    assert_eq!(
+        v1.diplomacy
+            .renewable_export_credit
+            .get(&p0)
+            .and_then(|m| m.get(&Resource::Oil)),
+        Some(&3)
+    );
+
+    // 3. P0 proposes renewing 3 Oil for 150 Gold (allowed even though Rome's ordinary spare is 0!).
+    let propose = crate::orders::Order::ProposeTreaty {
+        to: TeamId(1),
+        kind: crate::diplomacy::TreatyKind::Trade,
+        gold: 150,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: vec![crate::diplomacy::ResourceTerm {
+            resource: Resource::Oil,
+            amount: -3,
+        }],
+    };
+    let prop_errs = crate::rules::validate_orders(&s, p0, std::slice::from_ref(&propose));
+    assert!(
+        prop_errs.is_empty(),
+        "renewal proposal must validate cleanly despite 0 ordinary seller spare: {prop_errs:?}"
+    );
+    let mut o1 = BTreeMap::new();
+    o1.insert(p0, vec![propose]);
+    let (s, _) = resolve_turn(&s, &o1);
+    let prop_id = s.diplomacy.as_ref().unwrap().proposals[0].id;
+
+    // 4. Rome accepts the renewal; atomic replacement swaps the expiring 3 Oil lease for a fresh 30-turn lease.
+    let accept = crate::orders::Order::RespondToProposal {
+        proposal: prop_id,
+        accept: true,
+        explanation: None,
+    };
+    let acc_errs = crate::rules::validate_orders(&s, p1, std::slice::from_ref(&accept));
+    assert!(
+        acc_errs.is_empty(),
+        "seller acceptance of atomic renewal must validate cleanly: {acc_errs:?}"
+    );
+    let mut o2 = BTreeMap::new();
+    o2.insert(p1, vec![accept]);
+    let (s, _) = resolve_turn(&s, &o2);
+    let deals = &s.diplomacy.as_ref().unwrap().resource_deals;
+    assert_eq!(
+        deals.len(),
+        1,
+        "expiring lease must be replaced, not doubled: {deals:?}"
+    );
+    assert_eq!(deals[0].amount, 3);
+    assert_eq!(deals[0].turns_left, crate::diplomacy::RESOURCE_DEAL_TURNS);
+    assert_eq!(resources::supplied(&s, p0, Resource::Oil), 3);
+}

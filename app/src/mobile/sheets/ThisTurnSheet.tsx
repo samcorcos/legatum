@@ -44,7 +44,7 @@ function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
 /** One report line: its emblem, the sentence with each health change coloured from your side, and where. */
 function ReportRowView({ line, icon, place, onGo }: { line: ReportLine; icon: string; place: string | null; onGo: () => void }) {
   const [open, setOpen] = useState(false);
-  const goes = !!line.at || !!line.reopenTech || !!line.reopenEra || line.openInboxTeam !== undefined || !!line.openLedger || !!line.reopenHold;
+  const goes = !!line.at || !!line.reopenTech || !!line.reopenEra || line.openInboxTeam !== undefined || !!line.findResource || !!line.renewLease || !!line.openLedger || !!line.reopenHold;
   const more = line.details.length > 0;
   const Tag = goes || more ? 'button' : 'div';
   return (
@@ -181,6 +181,23 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     if (l.reopenTech) { close(); s.reopenUnlock(l.reopenTech); return; }
     if (l.reopenEra) { close(); s.reopenEra(l.reopenEra.era, l.reopenEra.first, l.reopenEra.age); return; }
     if (l.openInboxTeam !== undefined) { close(); s.set({ diplomacyOpen: true, diplomacyTeam: l.openInboxTeam }); return; }
+    if (l.findResource && view.diplomacy?.deals) { close(); s.set({ diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: l.findResource }); return; }
+    if (l.renewLease && view.diplomacy?.deals) {
+      const partnerTeam = view.players.find((p) => p.id === l.renewLease!.from && p.alive)?.team;
+      if (partnerTeam !== undefined) {
+        close();
+        s.set({
+          diplomacyOpen: false,
+          diplomacyTakeover: {
+            mode: 'deal',
+            team: partnerTeam,
+            kind: 'Trade',
+            resources: [{ resource: l.renewLease!.resource, amount: -l.renewLease!.amount }],
+          },
+        });
+        return;
+      }
+    }
     if (l.openLedger) { close(); s.set({ vpExpanded: true }); return; }
     if (l.reopenHold) { close(); s.set({ holdReopen: l.reopenHold }); return; }
     if (!l.at) return;

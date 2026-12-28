@@ -533,3 +533,42 @@ it('online games price Sell and Buy from the host, in lump Gold and Gold a turn'
   for (let i = 0; i < 12; i++) await act(async () => {});
   expect(row(2).textContent).toContain('+8 Gold/turn');
 });
+
+it('Find Oil pre-filters Buy to Oil even with 0 sellers, shows known Oil deposits, and jumps on missing road', async () => {
+  const { view } = await start({ gold: 500 });
+  const t1 = view.players.find((p) => p.team === 1)!.id;
+  const tiles = view.tiles.map((t, idx) =>
+    idx === 10
+      ? { ...t, visibility: 'Visible' as const, resource: 'Oil' as const, owner: null, improvement: null }
+      : t,
+  );
+  const patched = {
+    ...view,
+    tiles,
+    diplomacy: {
+      ...view.diplomacy,
+      commercial_partners: [],
+      spare_supply: { [t1]: { Iron: 2 } },
+    },
+  };
+  useGame.setState({ views: [patched], diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: 'Oil' });
+  render(true);
+  // Oil stays pre-selected as a pill (0 spare) instead of silently falling back to Iron.
+  const oilPill = container.querySelector<HTMLButtonElement>('[data-testid=trade-res-oil]')!;
+  expect(oilPill).toBeTruthy();
+  expect(oilPill.getAttribute('aria-pressed')).toBe('true');
+  expect(oilPill.textContent).toContain('0 spare');
+  // Known unclaimed Oil deposit on the map is listed with a Show on map action.
+  const deposits = container.querySelector('[data-testid=trade-known-deposits]')!;
+  expect(deposits).toBeTruthy();
+  expect(deposits.textContent).toContain('Unclaimed');
+  expect(container.querySelector('[data-testid=trade-deposit-show]')).toBeTruthy();
+
+  // When a met seller has spare Oil but no road, Show on map appears on that row.
+  const withSeller = {
+    ...patched,
+    diplomacy: { ...patched.diplomacy, spare_supply: { [t1]: { Oil: 2 } } },
+  };
+  act(() => { useGame.setState({ views: [withSeller] }); });
+  expect(container.querySelector('[data-testid=trade-res-show-road]')).toBeTruthy();
+});
