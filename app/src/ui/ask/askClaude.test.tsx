@@ -134,13 +134,50 @@ it('comes after a thing asked for by name, and before the Guide where it only me
   expect(fetched).not.toHaveBeenCalled();
 });
 
+/** Another tab turns Claude off: its row goes, and the rest move up. */
+const off = () => act(() => { localStorage.setItem('legatum.askClaude', 'off'); window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude' })); });
+
+it('gives no order when the rows move between a press and its release', async () => {
+  const pressed = vi.fn(), card = document.createElement('div');
+  card.className = 'unit-panel';
+  card.innerHTML = '<button>Heal</button>';
+  card.addEventListener('click', pressed);
+  document.body.append(card);
+  const user = userEvent.setup();
+  start();
+  await type('how do I heal?');
+  const rows = () => screen.getAllByRole('option');
+  expect(rows()[1]!.textContent).toBe('How do I heal my units?Ask');
+  await user.pointer({ keys: '[MouseLeft>]', target: rows()[1]! });
+  off();
+  expect(rows()[1]!.textContent).toMatch(/^Heal/);
+  await user.pointer({ keys: '[/MouseLeft]', target: rows()[1]! });
+  expect(pressed).not.toHaveBeenCalled();
+  // A press and release on the row itself still does.
+  await user.click(rows()[1]!);
+  expect(pressed).toHaveBeenCalledOnce();
+  card.remove();
+});
+
+it('takes the unit that was picked, of two that read the same', async () => {
+  const view = viewFromFixture(citiesFixture(), 0), unit = view.units.find((u) => u.owner === view.me)!;
+  start({ views: [{ ...view, units: [{ ...unit, id: 901, name: 'Boudica' }, { ...unit, id: 902, name: 'Boudica' }] }] });
+  await type('how is boudica?');
+  const rows = screen.getAllByRole('option'), at = rows.findIndex((o) => o.textContent!.startsWith('Boudica'));
+  expect(rows[0]!.textContent).toContain('Claude');
+  expect(rows[at + 1]!.textContent).toBe(rows[at]!.textContent);
+  await userEvent.keyboard('{ArrowDown}'.repeat(at));
+  off();
+  await userEvent.keyboard('{Enter}');
+  expect(useGame.getState().selection).toMatchObject({ kind: 'unit', id: 901 });
+});
+
 it('never lets Enter take a row the player did not pick when the rows change under it', async () => {
   const pressed = vi.fn(), card = document.createElement('div');
   card.className = 'unit-panel';
   card.innerHTML = '<button>Heal</button>';
   card.addEventListener('click', pressed);
   document.body.append(card);
-  const off = () => act(() => { localStorage.setItem('legatum.askClaude', 'off'); window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude' })); });
   const highlighted = () => screen.queryByRole('option', { selected: true })?.textContent;
   start();
   await type('how do I heal?{ArrowDown}');

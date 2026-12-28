@@ -58,8 +58,17 @@ function useAskContext(): AskContext | null {
     local, ready: local.ready[local.seat] };
 }
 
-/** What a row is, wherever it moves to in the list. A switch keeps its name when it is turned. */
-const idOf = (row?: Destination) => row && (row.stays && row.name ? row.name : row.label + '\n' + row.detail);
+/** What each row is, wherever it moves to in the list. A switch keeps its name when it is turned; rows that read the same are numbered. */
+function idsOf(rows: Destination[]): string[] {
+  const ids = rows.map((r) => r.id ?? (r.stays && r.name ? r.name : r.label + '\n' + r.detail));
+  const count = new Map<string, number>(), seen = new Map<string, number>();
+  for (const id of ids) count.set(id, (count.get(id) ?? 0) + 1);
+  return ids.map((id) => {
+    const of = count.get(id)!, nth = (seen.get(id) ?? 0) + 1;
+    seen.set(id, nth);
+    return of === 1 ? id : `${id}\n${nth}/${of}`;
+  });
+}
 
 /** `places`: the desktop's screens, settings and names. Without it (a phone) the bar only answers questions. */
 export function CommandBar({ close, places }: { close(): void; places?: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void; actions?: readonly MenuAction[] } }) {
@@ -67,7 +76,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   const { dialogProps } = useModalDialog({ onClose: close, initialFocus: places ? input : undefined, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
   const [query, setQuery] = useState('');
   // The row the player moved to. Rows come and go under it (the Guide arrives, another tab turns Claude off), and Enter must not take another.
-  const [picked, setPicked] = useState<{ at: number; id?: string } | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
   // A question typed for Claude: waiting for the player's yes (`consent`: the view it was asked in), for the reply, or answered (null: it couldn't be).
   const [typedAsk, setTypedAsk] = useState<{ text: string; reply?: Reply | null; consent?: PlayerView } | null>(null);
@@ -157,9 +166,9 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   const unsure = !!places && !guide && !isQuestion(query) && matches[0] === toClaude[0];
   // Questions offered in place of an answer are not one, and a yes must be meant: Enter takes one only once it is picked.
   const mustChoose = unanswered || !!typedAsk?.consent || unsure || mustPick(query, matches);
-  const same = picked ? matches.flatMap((m, i) => idOf(m) === picked.id ? [i] : []) : [];
-  const active = !picked ? (mustChoose ? -1 : Math.min(0, matches.length - 1)) : same.includes(picked.at) ? picked.at : same.length === 1 ? same[0]! : -1;
-  const pick = (at: number) => setPicked({ at, id: idOf(matches[at]) });
+  const ids = idsOf(matches);
+  const active = picked !== null ? ids.indexOf(picked) : mustChoose ? -1 : Math.min(0, matches.length - 1);
+  const pick = (at: number) => setPicked(ids[at] ?? null);
   const text = matches[active]?.text;
   useLayoutEffect(() => {
     document.getElementById('destination-' + active)?.scrollIntoView?.({ block: 'nearest' });
@@ -203,7 +212,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
       {unanswered && <p>I don’t know that one yet. You can ask me these.</p>}
     </div>
     <div role="listbox" id="destinations" aria-label="Results" data-text={text ? '' : undefined}>
-      {matches.map((entry, i) => <div key={i} id={'destination-' + i} role="option" aria-selected={i === active} aria-describedby={i === active && text ? 'destination-text' : undefined}
+      {matches.map((entry, i) => <div key={ids[i]} id={'destination-' + i} role="option" aria-selected={i === active} aria-describedby={i === active && text ? 'destination-text' : undefined}
         onMouseMove={() => pick(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => { pick(i); choose(entry); }}>
         <strong>{entry.label}</strong><span>{entry.detail}</span>
       </div>)}
