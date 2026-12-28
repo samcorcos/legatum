@@ -40,6 +40,10 @@ export function deedCount(d: DeedProgress): string | null {
   return [count, now].filter(Boolean).join(' · ') || null;
 }
 
+/** How full a deed's bar is, 0 to 100: the same on the card, the tree and the sidebar. */
+const fill = (d: DeedProgress, total?: { gold: number; goal: number }): number => d.done ? 100
+  : Math.max(0, Math.min(100, total ? (100 * total.gold) / Math.max(1, total.goal) : (100 * d.have) / Math.max(1, d.need)));
+
 /** The checklist: every deed as an instruction, ticked when done, with its live number. */
 export function Deeds({ words, deeds, scored, saving, treasury }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean; /** Which deed saves Gold. */ saving?: number; /** Your treasury and the total that deed must bring it to; none for a rival. */ treasury?: { gold: number; goal: number } }) {
   return <ul className="ms-deeds">
@@ -49,7 +53,7 @@ export function Deeds({ words, deeds, scored, saving, treasury }: { words: reado
       return <li key={i} className={`${done ? 'done' : ''}${i === saving ? ' saving' : ''}`}>
         <span className="ms-box" role="img" aria-label={done ? 'Done' : 'Not done'}>{done && <Icon name="ui-check" size={12} />}</span>
         <span className="ms-deed">{deed}
-          {d && !done && d.need > 1 && <span className="ms-bar" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, total ? (100 * total.gold) / Math.max(1, total.goal) : (100 * d.have) / d.need))}%` }} /></span>}
+          {d && !done && d.need > 1 && <span className="ms-bar" aria-hidden="true"><i style={{ width: `${fill(d, total)}%` }} /></span>}
         </span>
         {count && <b className="ms-count">{count}</b>}
       </li>;
@@ -62,6 +66,6 @@ export function DeedPips({ node }: { node: MissionNode }) {
   const deeds = node.view?.deeds;
   if (!deeds?.length) return null;
   return <span className="ms-pips" role="img" aria-label={`${node.done} of ${deeds.length} deeds done`}>
-    {deeds.map((d, i) => <i key={i}><em style={{ width: `${d.done ? 100 : Math.min(96, (100 * d.have) / Math.max(1, d.need))}%` }} /></i>)}
+    {deeds.map((d, i) => <i key={i}><em style={{ width: `${d.done ? 100 : Math.min(96, fill(d, i === node.text.treasury ? node.treasury : undefined))}%` }} /></i>)}
   </span>;
 }

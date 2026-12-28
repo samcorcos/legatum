@@ -67,6 +67,8 @@ export interface MissionNode extends Slot {
   /** 0 to 100, for a mission under way whose deeds you can see. */
   percent: number;
   done: number;
+  /** Your treasury and the total a saving of Gold must bring it to, while the mission is under way. Never a rival's: it would show its treasury. */
+  treasury?: { gold: number; goal: number };
 }
 
 export const percentOf = (deeds: readonly DeedProgress[] | undefined): number => !deeds?.length ? 0
@@ -88,8 +90,11 @@ export function missionsLaid(view: PlayerView, orders: readonly Order[]): Player
 export function missionNode(view: PlayerView, player: PlayerId, text: MissionText, orders: readonly Order[] = []): MissionNode {
   const found = viewOf(view, player, text), order = player === view.me ? missionOrder(orders, text) : undefined;
   const v = found && order ? laid(view, found, order) : found;
+  const d = player === view.me && v?.status === 'active' && text.treasury !== undefined ? v.deeds?.[text.treasury] : undefined, gold = view.economy.gold;
   return { chapter: text.chapter, route: text.route, text, state: v?.status ?? 'unknown', was: found?.status ?? 'unknown', view: v, order,
-    percent: percentOf(v?.deeds), done: v?.deeds?.filter((d) => d.done).length ?? 0 };
+    percent: percentOf(v?.deeds), done: v?.deeds?.filter((d) => d.done).length ?? 0,
+    // `have` keeps the best, so once some is spent the total comes from what is saved now.
+    treasury: d && !d.done ? { gold, goal: gold - (d.saved ?? d.have) + d.need } : undefined };
 }
 
 /** The tree's 16 missions: a row for each Age, two in each. */
@@ -227,16 +232,11 @@ export const wonderWaits = (view: PlayerView, city: CityId, orders: readonly Ord
 /** Whether your mission under way in this city asks for a world wonder still to build. */
 export const wonderAskedIn = (view: PlayerView, city: CityId, orders: readonly Order[] = []): boolean => missionsOn(view)
   && ownNodes(view, orders).some((n) => n.state === 'active' && n.view?.city === city && n.text.wonder !== undefined && !n.view.deeds?.[n.text.wonder]?.done);
-/** Your treasury and the total a saving of Gold must bring it to. Your own missions only: a rival's total would show its treasury. */
-export const treasuryGoal = (view: PlayerView, d: DeedProgress): { gold: number; goal: number } => ({ gold: view.economy.gold, goal: view.economy.gold - (d.saved ?? d.have) + d.need });
 /** The saving of Gold a mission under way asks for, until it is reached. */
 export function savingFor(view: PlayerView, orders: readonly Order[] = []): { name: string; gold: number; goal: number } | null {
   if (!missionsOn(view)) return null;
-  for (const n of ownNodes(view, orders)) {
-    const d = n.state === 'active' && n.text.treasury !== undefined ? n.view?.deeds?.[n.text.treasury] : undefined;
-    if (d && !d.done) return { name: n.text.name, ...treasuryGoal(view, d) };
-  }
-  return null;
+  const n = ownNodes(view, orders).find((x) => x.treasury);
+  return n ? { name: n.text.name, ...n.treasury! } : null;
 }
 /** The one line beside anything that costs Gold, while a mission saves it. */
 export function savingWarning(view: PlayerView, orders: readonly Order[] = []): string | null {

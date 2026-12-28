@@ -8,7 +8,7 @@ import { effectiveProduction } from '../orders';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { allDone, cannotBegin, cityOf, inTheWay, projectHolds, standWords, treasuryGoal, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, cityOf, inTheWay, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { pickCity } from './state';
 
@@ -53,7 +53,6 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
 
 export function MissionCardBody({ view, node, tree, mine, orders = [], heading = true }: { view: PlayerView; node: MissionNode; tree: MissionTreeText; mine: boolean; orders?: Order[]; heading?: boolean }) {
   const { text } = node, site = mine ? text.site : text.rival_site;
-  const saved = text.treasury === undefined ? undefined : node.view?.deeds?.[text.treasury];
   const city = node.state === 'active' || node.state === 'scored' || node.state === 'lost' ? cityOf(view, node.view) : null;
   const work = mine ? cityWork(view, node, orders) : null;
   const home = mine && node.state !== 'scored' ? view.cities.find((c) => c.id === node.view?.stand_in)?.name : undefined;
@@ -63,11 +62,11 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
       {heading && <h3>{text.name}</h3>}
       <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}`}><StateMark state={node.state} />{standWords(view, node, mine, orders)}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
       <p className="ms-why-text">{text.why}</p>
-      <PrizeRow prize={text.prize} faction={tree.faction} rule={!node.view?.prize_given ? text.prize.rule : mine ? 'You already have this prize.' : 'They already have this prize.'} />
+      <PrizeRow prize={text.prize} faction={tree.faction} rule={!node.view?.prize_given ? text.prize.rule : mine ? 'You already got this prize.' : 'They already got this prize.'} />
       {node.state !== 'active' && <><h4>Where to begin</h4>
         <ul className="ms-site">{(site.length ? site : [`any city of ${mine ? 'yours' : 'theirs'}`]).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul></>}
       <h4>What to do</h4>
-      <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} treasury={mine && saved ? treasuryGoal(view, saved) : undefined} />
+      <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} treasury={mine ? node.treasury : undefined} />
       {home && <p className="ms-keep" data-testid="mission-home">{home} counts as your capital.</p>}
       {work && <p className="ms-keep" data-testid="mission-work">{work}</p>}
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>

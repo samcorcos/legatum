@@ -33,7 +33,7 @@ import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
 import { beforeMissions, cannotBegin, cityChoices, cityMissionLines, forMission, goalRuleIn, goalVpIn, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, savingWarning, standWords, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
-import { MissionArt } from './parts';
+import { DeedPips, MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
 import { MissionTree } from './MissionTree';
 import { SidebarMissions } from './SidebarMissions';
@@ -795,6 +795,11 @@ describe('the screens', () => {
     const v = holding(saving(f, m, 0, 150), 160);
     await show(<MissionCardBody view={v} node={missionNode(v, 0, m)} tree={missionTree(f)!} mine />);
     expect(host.textContent).toContain('160 of 310 Gold');
+    const bar = host.querySelector<HTMLElement>('.saving .ms-bar i')!.style.width;
+    expect(parseFloat(bar)).toBeCloseTo(100 * 160 / 310, 1);
+    await show(<DeedPips node={missionNode(v, 0, m)} />);
+    expect(host.querySelectorAll<HTMLElement>('.ms-pips em')[m.treasury!]!.style.width).toBe(bar);
+    await show(<MissionCardBody view={v} node={missionNode(v, 0, m)} tree={missionTree(f)!} mine />);
     expect(host.textContent).toMatch(/Raise your treasury by [\d,]+ Gold/);
     await show(<MissionCardBody view={v} node={missionNode(v, 0, m)} tree={missionTree(f)!} mine={false} />);
     expect(host.textContent).toMatch(/Raise their treasury by [\d,]+ Gold/);
@@ -806,7 +811,7 @@ describe('the screens', () => {
     const lost = stand({ '4.1': ['lost', { ...where, prize_given: true }] }), again = beginIn([], lost, m, home);
     for (const orders of [[], again]) {
       await show(page(lost, orders));
-      expect(by('mission-prize')!.textContent).toBe(`${m.prize.name}You already have this prize.`);
+      expect(by('mission-prize')!.textContent).toBe(`${m.prize.name}You already got this prize.`);
       const node = by('mission-4-1')!;
       expect(node.dataset.state).toBe(orders.length ? 'active' : 'lost');
       expect(node.querySelector('.ms-gives')!.textContent).toBe('1 VP');

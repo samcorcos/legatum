@@ -148,6 +148,8 @@
 .ms-box { display: grid; place-items: center; width: 16px; height: 16px; margin-top: 1px; border: 1.5px solid var(--ink); border-radius: 2px; }
 .ms-deeds .done .ms-box { background: var(--y-gold); border-color: var(--y-gold); color: var(--spend-ink); }
 .ms-count { font-size: 13px; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+/* A saving's count is long: it stands under its deed, so neither is squeezed. */
+.ms-deeds .saving .ms-count { grid-column: 2; text-align: left; }
 .ms-bar { display: block; height: 4px; margin-top: 4px; border-radius: 1px; background: var(--panel-3); overflow: hidden; }
 .ms-bar i { display: block; height: 100%; background: var(--y-gold); }
 .ms-foot { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--ink); background: var(--panel); }
@@ -232,6 +234,7 @@
 .ms-phone .ms-owners { flex: 0 1 auto; flex-wrap: wrap; }
 .ms-phone .ms-owners button { width: 44px; height: 44px; }
 .ms-mpage .m-nav h1 { white-space: normal; }
+@media (max-width: 340px) { .ms-mpage .m-nav h1 { font-size: 22px; } }
 .ms-mpage .m-page-body { padding: 0; }
 .ms-mpage .ms-card-body { overflow: visible; }
 .ms-mpage .ms-art.big { height: auto; aspect-ratio: 3 / 2; max-height: 34vh; width: 100%; }
