@@ -187,9 +187,10 @@ class Shot(unittest.TestCase):
         near = []
         for a, b in ((ones, others), (others, ones)):
             corners = sorted({c for t in a for c in t})
-            found = nearest([self.at(c, 0) for c in corners], [[self.at(c, 0) for c in t] for t in b])
+            found = nearest([self.at(c, 0) for c in corners], [[self.at(c, 0) for c in t] for t in b], 60)
             near += [(corners[i], b[j]) for _, i, j in found]
-        # One of the places nearest as he stands must touch in every pose.
+        # One of the places nearest as he stands must touch in every pose. With few of them all may be on his kilt, which stays with
+        # the car as he turns. More can only bring this down to the true gap, never under it.
         return max(min(apart(self.at(c, row), [self.at(k, row) for k in t]) for c, t in near) for row in rows)
 
     def off_his_back(self, level, rows):

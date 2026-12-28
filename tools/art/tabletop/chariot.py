@@ -181,7 +181,7 @@ class Model:
         self.uv.append(np.asarray(uv, float).reshape(-1, 3, 2))
         self.holds.append(np.asarray(holds, float))
         # The smaller copies bend smoothly over more, which also shares more corners.
-        self.crease.append(np.full(len(t), max(crease, self.sides(62, 80, 110))))
+        self.crease.append(np.full(len(t), max(crease, self.sides(80, 95, 110))))
         self.gloss.append(np.full(len(t), gloss))
         self.own.append(np.broadcast_to(own, (len(t), 3)))
         self.count += len(p)
@@ -759,8 +759,8 @@ def hit(tree, start, way, far=30):
 
 
 def blanket(model, sheet, horse, tree):
-    rows, across = model.sides(8, 5, 4), model.sides(12, 8, 7)
-    out, reachdown, axis = model.sides(0.5, 0.62, 1.05), 1.98, 19.6
+    rows, across = model.sides(5, 5, 4), model.sides(8, 7, 7)
+    out, reachdown, axis = model.sides(0.95, 0.95, 1.05), 1.98, 19.6
     p, uv = [], []
     for i in range(-1, rows + 1):
         k = min(max(i, 0), rows - 1) / (rows - 1)
@@ -787,9 +787,9 @@ def plume(model, sheet, horse, tree):
     crown = hit(tree, (middle[0], middle[1] - 0.2, 40), (0, 0, -1))
     foot = horse.place(crown)
     lathe(model, sheet, foot + (0, 0, -0.35), (0, -0.12, 1), [(0, 0.85), (0.35, 0.95), (0.7, 0.55), (1.25, 0.5)], "gold",
-          model.sides(8, 6, 4), horse.head, gloss=70)
+          model.sides(5, 4, 4), horse.head, gloss=70)
     # Three ostrich feathers, blue before and behind a white one, each opening upward and curling over at the tip.
-    rows, sides = model.sides(6, 5, 4), model.sides(6, 4, 3)
+    rows, sides = model.sides(5, 4, 4), model.sides(4, 4, 3)
     for lean_, high, colour in ((0.62, 4.6, "blue feather"), (-0.12, 5.6, "white feather"), (-0.86, 4.9, "blue feather")):
         p, w = [], []
         for i in range(rows):
@@ -853,7 +853,7 @@ def head_cloth(model, sheet, name, part, posed, holds, tail):
     """Linen wound over the hair to the brow, behind the ears and down to the nape. `posed` places the head's own points."""
     tree = part.tree()
     middle = CROWN
-    rows, around = model.sides(6, 4, 3), model.sides(14, 9, 7)
+    rows, around = model.sides(4, 3, 3), model.sides(9, 7, 7)
     p, uv = [], []
     for i in range(rows + 1):
         k = min(i / (rows - 1), 1)
@@ -865,7 +865,7 @@ def head_cloth(model, sheet, name, part, posed, holds, tail):
             way = np.array([math.sin(a) * math.sin(f), math.cos(a) * math.sin(f), math.cos(f)])
             got = hit(tree, middle + way * 9, -way, 9)
             far = np.linalg.norm(got - middle) if got is not None else 2.7
-            far = max(far, 2.2) + model.sides(0.24, 0.34, 0.5) + 0.10 * math.sin(k * 9)
+            far = max(far, 2.2) + model.sides(0.34, 0.44, 0.5) + 0.10 * math.sin(k * 9)
             if i == rows:
                 far -= 0.95
             p.append(middle + way * far)
@@ -976,7 +976,7 @@ def lean(p):
 def tunic(model, sheet, vest, put):
     """The driver's plain linen, drawn close over the Archer's vest from the hips to the neck."""
     tree, low, high = vest.tree(), vest.p[:, 2].min(), vest.p[:, 2].max()
-    rows, around = model.sides(8, 6, 5), model.sides(16, 11, 9)
+    rows, around = model.sides(6, 5, 5), model.sides(10, 9, 9)
     mid = (vest.p.min(0) + vest.p.max(0)) / 2
     far = np.empty((rows, around))
     angles = math.tau * np.arange(around) / around
@@ -990,7 +990,7 @@ def tunic(model, sheet, vest, put):
     whole = np.where(np.isnan(far), np.nanmedian(far), far)
     ring = np.stack([np.roll(whole, k, 1) for k in (-1, 0, 1)])
     near = np.concatenate([ring[:, [0, *range(rows - 1)]], ring, ring[:, [*range(1, rows), rows - 1]]])
-    whole = np.median(near, 0) + model.sides(0.35, 0.45, 0.55)
+    whole = np.median(near, 0) + model.sides(0.45, 0.5, 0.55)
     p = [(mid[0] + d * math.cos(a), mid[1] + d * math.sin(a), z) for z, row in zip(levels, whole) for d, a in zip(row, angles)]
     # Over the shoulders to the neck.
     for up, share in ((high - 0.4, 0.80), (high + 0.3, 0.36)):
@@ -1023,7 +1023,7 @@ def rail_height(y):
 
 
 def car(model, sheet):
-    n = model.sides(15, 10, 7)
+    n = model.sides(9, 8, 7)
     out, within = outline(n), outline(n, 0.28)
     top = rail_height(out[:, 1])
     low = np.full(n, FLOOR - 0.35)
@@ -1045,7 +1045,7 @@ def car(model, sheet):
     t += [q for k in range(n) for q in ((k, n + k, n + (k + 1) % n), (k, n + (k + 1) % n, (k + 1) % n))]
     t = outward(p, np.array(t))
     model.add(p, t, sheet.swatch("oak", p, t), "team", 40)
-    sides = model.sides(5, 4, 3)
+    sides = 3
     tube(model, sheet, np.c_[out, top + 0.05], 0.36, "tan", sides, gloss=30)
     tube(model, sheet, np.c_[out, low], 0.34, "tan", sides, gloss=45)
     for k in (0, -1):
@@ -1058,7 +1058,7 @@ def car(model, sheet):
 
 def wheel(model, sheet, side):
     middle = AXLE + (side * WHEEL, 0, 0)
-    seg = model.sides(24, 16, 10)
+    seg = model.sides(16, 12, 10)
     half, inner = 0.42, RADIUS - 0.85
     profile = [(-half, inner), (-half, RADIUS), (half, RADIUS), (half, inner)]
     n = len(profile)
@@ -1067,21 +1067,19 @@ def wheel(model, sheet, side):
         ((n - 1) * seg + k, (n - 1) * seg + (k + 1) % seg, (k + 1) % seg), ((n - 1) * seg + k, (k + 1) % seg, k))]])
     t = outward(p, t)
     model.add(p, t, sheet.swatch("tan", p, t), "team", 50, 30)
-    # Six spokes, bound with gold at the rim.
-    sides = model.sides(4, 4, 3)
+    # Six spokes.
+    sides = model.sides(4, 3, 3)
     for k in range(6):
         a = math.tau * (k + 0.5) / 6
         d = np.array([0, math.sin(a), math.cos(a)])
         tube(model, sheet, [middle + d * 0.5, middle + d * 2.4, middle + d * (inner + 0.15)], [0.42, 0.31, 0.38], "red", sides, cap=False)
-        if model.level == 0:
-            tube(model, sheet, [middle + d * (inner - 0.85), middle + d * (inner + 0.1)], [0.47, 0.53], "gold", sides, gloss=45)
-    hub = [(-0.95, 0.62), (-0.35, 1.05), (0.35, 1.05), (0.95, 0.68), (1.4, 0.4)]
-    lathe(model, sheet, middle, (side, 0, 0), model.sides(hub, hub[1:], hub[2:]), "gold", model.sides(10, 7, 5), gloss=70)
+    hub = [(-0.35, 1.05), (0.35, 1.05), (0.95, 0.68), (1.4, 0.4)]
+    lathe(model, sheet, middle, (side, 0, 0), model.sides(hub, hub, hub[1:]), "gold", model.sides(6, 5, 5), gloss=70)
 
 
 def harness(model, sheet, team, trees):
     """The yoke over both horses, its pads, and the four reins from the bits to the driver's hands."""
-    sides = model.sides(6, 5, 4)
+    sides = model.sides(5, 4, 4)
     y = 6.1
     tops = {s: horse.place(hit(trees, (0, y, 40), (0, 0, -1))) for s, horse in team.items()}
     peak = tops["left"][2] + 0.75
@@ -1093,14 +1091,14 @@ def harness(model, sheet, team, trees):
         lathe(model, sheet, np.array((s * 8.0, at - 0.5, peak - 1.0)), (s, -0.2, -0.3), [(-0.2, 0.3), (0, 0.6), (0.5, 0.6), (0.8, 0.25)], "gold", sides, gloss=70)
     for side, horse in team.items():
         # The yoke's pad: a red band over the withers and down both shoulders.
-        half = model.sides(9, 7, 5)
+        half = model.sides(7, 5, 5)
         p, n = [], 0
         for i, (dy, out) in enumerate(((-0.95, -0.3), (-0.95, 0.55), (0.95, 0.55), (0.95, -0.3))):
             for j in range(half):
                 a = (j / (half - 1) * 2 - 1) * 1.45
                 way = np.array([math.sin(a), 0, math.cos(a)])
                 got = hit(trees, np.array([0, y + dy, 20.5]) + way * 14, -way, 14)
-                p.append((got if got is not None else np.array([0, y + dy, 20.5]) + way * 5) + way * (out + 0.12 * model.level))
+                p.append((got if got is not None else np.array([0, y + dy, 20.5]) + way * 5) + way * (out + model.sides(0.12, 0.18, 0.24)))
         p = horse.place(p)
         t = grid(4, half)
         t = outward(p, t)
@@ -1116,12 +1114,9 @@ def harness(model, sheet, team, trees):
             holds = np.zeros((len(way), len(BONES)))
             for k, (h, tm, dr) in enumerate(((1, 0, 0), (0.7, 0.3, 0), (0.25, 0.75, 0), (0, 1, 0), (0, 0.66, 0.34), (0, 0.33, 0.67), (0, 0, 1), (0, 0, 1))):
                 holds[k, [B[horse.head], B["team"], B["driver"]]] = h, tm, dr
-            few = model.sides([0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 3, 4, 6, 7], [0, 2, 3, 6])
+            few = model.sides([0, 1, 3, 4, 6, 7], [0, 2, 3, 6], [0, 2, 3, 6])
             way, holds = way[few], holds[few]
-            tube(model, sheet, way, model.sides(0.17, 0.19, 0.24), "rein", model.sides(4, 3, 3), holds)
-            if model.level == 0:
-                lathe(model, sheet, ring + (0, -0.12, -0.05), (0, 1, 0), [(0, 0.36), (0.25, 0.36)], "gold", 5, gloss=70)
-                lathe(model, sheet, bit, (sideways, 0, 0), [(-0.1, 0.4), (0.25, 0.38)], "gold", 5, horse.head, gloss=70)
+            tube(model, sheet, way, model.sides(0.19, 0.21, 0.24), "rein", 3, holds)
 
 
 def lean_hand(hand):
@@ -1132,21 +1127,20 @@ def lean_hand(hand):
 
 def cases(model, sheet):
     """On each side of the car a red bow case laid aslant, and a quiver of arrows at the rear corner."""
-    sides = model.sides(7, 5, 4)
+    sides = 4
     for s in (-1, 1):
         a, b = np.array([s * 5.35, -8.3, 8.4]), np.array([s * 5.35, -11.6, 15.9])
         d = (b - a) / np.linalg.norm(b - a)
         far = np.linalg.norm(b - a)
-        lathe(model, sheet, a, d, model.sides([(0, 0.2), (0.5, 0.5), (far * 0.5, 0.68), (far, 0.55)], [(0, 0.4), (far * 0.5, 0.68), (far, 0.55)],
-                                              [(0, 0.5), (far, 0.62)]), "red", sides)
+        lathe(model, sheet, a, d, model.sides([(0, 0.4), (far * 0.5, 0.68), (far, 0.55)], [(0, 0.5), (far, 0.62)], [(0, 0.5), (far, 0.62)]), "red", sides)
         for k in model.sides((0.12, 0.92), (0.12, 0.92), (0.92,)):
             r = np.interp(k, (0, 0.07, 0.5, 0.9, 1), (0.3, 0.5, 0.68, 0.62, 0.5)) + 0.09
             lathe(model, sheet, a + d * far * k, d, [(-0.28, r), (0.28, r)], "gold", sides, gloss=70)
     a, d = np.array([4.1, -13.6, FLOOR]), np.array([0.05, -0.10, 1.0])
     lathe(model, sheet, a, d, [(0, 0.62), (5.6, 0.85), (6.0, 0.85), (6.0, 0.7), (5.7, 0.6)], "leather", sides)
     lathe(model, sheet, a + d * 5.5, d, [(-0.3, 0.95), (0.3, 0.95)], "gold", sides, gloss=70)
-    for k in range(model.sides(6, 4, 3)):
-        w = math.tau * k / model.sides(6, 4, 3)
+    for k in range(model.sides(4, 3, 3)):
+        w = math.tau * k / model.sides(4, 3, 3)
         foot = a + d * 5.4 + (0.42 * math.cos(w), 0.42 * math.sin(w), 0)
         tip = foot + d * (2.5 + 0.35 * (k % 3)) + (0.18 * math.cos(w), 0.18 * math.sin(w), 0)
         tube(model, sheet, [foot, foot * 0.4 + tip * 0.6], 0.10, "wood", 3, cap=False)
@@ -1226,15 +1220,15 @@ def build(level, sheet, parts, horseman, archer, elephant):
     model = Model(level)
     stone(model, sheet, elephant)
     team = {s: Horse(s, horseman) for s in HORSES}
-    # What the cloth covers is never seen.
+    # What the cloth covers is never seen, and thinned it would come out through the cloth.
     body = parts["body"]
     corner = body.p[body.t]
-    hidden = ((corner[:, :, 1] > -8.2) & (corner[:, :, 1] < 3.2) & (corner[:, :, 2] > 20.6)).all(1)
+    hidden = ((corner[:, :, 1] > -9.0) & (corner[:, :, 1] < 3.6) & (corner[:, :, 2] > 18.5)).all(1)
     parts["bare"] = only(body, ~hidden)
     skinned = horseman.take(BODY + BREAST).tree()
     for side, horse in team.items():
-        for name, ratio in (("bare", (0.40, 0.23, 0.18)), ("feet", (0.26, 0.16, 0.16)), ("breast", (0.30, 0.16, 0)),
-                            ("bridle", (0.60, 0.32, 0.22))):
+        for name, ratio in (("bare", (0.23, 0.19, 0.18)), ("feet", (0.16, 0.16, 0.16)), ("breast", (0.16, 0.16, 0)),
+                            ("bridle", (0.32, 0.27, 0.22))):
             if ratio[level]:
                 add_part(model, parts[name], horse.place(parts[name].p), spread(parts[name], horse.names), ratio[level], 75, horse.flip < 0)
         blanket(model, sheet, horse, skinned)
@@ -1243,14 +1237,14 @@ def build(level, sheet, parts, horseman, archer, elephant):
     car(model, sheet)
     for side in (-1, 1):
         wheel(model, sheet, side)
-    tube(model, sheet, [AXLE - (WHEEL + 0.6, 0, 0), AXLE + (WHEEL + 0.6, 0, 0)], 0.42, "wood", model.sides(7, 5, 4))
+    tube(model, sheet, [AXLE - (WHEEL + 0.6, 0, 0), AXLE + (WHEEL + 0.6, 0, 0)], 0.42, "wood", model.sides(5, 4, 4))
     cases(model, sheet)
 
-    ratios = {"face": (0.45, 0.24, 0.12), "vest": (0.16, 0.08, 0.035), "shirt": (0.42, 0.16, 0.10), "kilt": (0.30, 0.20, 0.14),
-              "arms": (0.32, 0.18, 0.18), "bracers": (0.24, 0.13, 0.10), "legs": (0.07, 0.035, 0.01), "quiver": (0.45, 0.30, 0.20),
-              "quiver feathers": (0.50, 0.50, 0.30),
-              "bow": (0.75, 0.45, 0.3), "strings": (1, 1, 0.6), "shaft": (1, 1, 0.6), "arrow": (1, 0.7, 0.6)}
-    welds = {"vest": (0.24, 0.42, 0.62), "face": (0, 0.16, 0.36), "quiver feathers": (0, 0.80, 0.80)}
+    ratios = {"face": (0.24, 0.17, 0.12), "vest": (0.065, 0.045, 0.035), "shirt": (0.16, 0.13, 0.10), "kilt": (0.20, 0.17, 0.14),
+              "arms": (0.18, 0.18, 0.18), "bracers": (0.13, 0.115, 0.10), "legs": (0.035, 0.02, 0.01), "quiver": (0.30, 0.25, 0.20),
+              "quiver feathers": (0.50, 0.40, 0.30),
+              "bow": (0.45, 0.37, 0.3), "strings": (1, 1, 0.6), "shaft": (1, 1, 0.6), "arrow": (0.7, 0.65, 0.6)}
+    welds = {"vest": (0.42, 0.52, 0.62), "face": (0.16, 0.26, 0.36), "quiver feathers": (0.80, 0.80, 0.80)}
     place, drawn = archer_place(), long_bow(archer)[0]
     for name, ratio in ratios.items():
         if name in ("bow", "strings", "shaft"):
@@ -1261,7 +1255,7 @@ def build(level, sheet, parts, horseman, archer, elephant):
         add_part(model, parts[name], p, spread(parts[name], ARCHER), ratio[level], 65, weld=welds.get(name, (0, 0, 0))[level])
     one = np.eye(len(BONES))
     head_cloth(model, sheet, "striped", parts["whole face"], place,
-               {"head": np.tile(one[B["head"]], (model.sides(7, 5, 4) * model.sides(14, 9, 7), 1)),
+               {"head": np.tile(one[B["head"]], (model.sides(5, 4, 4) * model.sides(9, 7, 7), 1)),
                 "fall": np.array([one[B["head"]] * (1 - k / 3) + one[B["chest"]] * k / 3 for k in range(4)])}, 0.9)
     place, pose = crew_place(*DRIVER_AT), driver_pose()
     whole = {**{k: "driver" for k in ARCHER if k > 4}, 1: "team", 2: ("team", 0.6, "driver", 0.4), 3: ("team", 0.25, "driver", 0.75), 4: "driver"}
@@ -1272,7 +1266,7 @@ def build(level, sheet, parts, horseman, archer, elephant):
                  weld=welds.get(name, (0, 0, 0))[level])
     top = pose[6]
     head_cloth(model, sheet, "plain", parts["whole face"], lambda p: place(lean(p @ top[:, :3].T + top[:, 3])),
-               {"head": np.tile(one[B["driver"]], (model.sides(7, 5, 4) * model.sides(14, 9, 7), 1)),
+               {"head": np.tile(one[B["driver"]], (model.sides(5, 4, 4) * model.sides(9, 7, 7), 1)),
                 "fall": np.tile(one[B["driver"]], (4, 1))}, 0.7)
     return model
 
@@ -1406,6 +1400,9 @@ def main():
         rows.append(c)
         order.append(i)
         at, start = at + len(c), start + len(i)
+    # Close up the map draws the finest copy, and the middle one again for its shadow. The pack before this one had 8,250 in the two.
+    drawn = sum(level["indices"][1] for level in levels[:2]) // 3
+    assert drawn <= 8250, f"{drawn} triangles in the two finer copies: the limit is 8,250 (#3476)"
     rows, order = np.concatenate(rows), np.concatenate(order)
     p = rows["c"]["p"].astype(float)
     first = p[:levels[0]["corners"][1]]

@@ -34,5 +34,5 @@
     "cloths": "fewer and broader stripes",
     "horses": "small beside the crew, as the New Kingdom's were; the painting draws them larger"
   },
-  "limits": {"bytes": 1000000, "bones": 19, "corners": "each copy fewer than the one before"}
+  "limits": {"bytes": 1000000, "bones": 19, "corners": "each copy fewer than the one before", "triangles in the two finer copies together": 8250}
 }

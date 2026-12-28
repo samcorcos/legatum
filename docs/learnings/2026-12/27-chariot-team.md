@@ -54,3 +54,17 @@
 - **Playing every second row doubles every turn.** The repaired Archer turns his arm by 54 degrees a row at most; at double speed that was 76.
   In three rows the arm now lags a pose or two of his behind the body (`LAGS`), carried on his chest so that the shoulder stays whole. Letting
   it lag in one row alone, just after the release, only moved the fast turn to the next row. `roll.py`'s own smoothing left 72 or more there.
+- **A model's cost close up is two copies, not one.** The map draws each piece again for its shadow with the next coarser copy (`board.rs`). At
+  2.4x and density 2 the first pack asked for 7,991 + 4,552 triangles against the old one's 4,497 + 3,753, and 30 of them cost 0.56 ms more a
+  frame, though it had fewer corners. At 1.25x the two packs asked for nearly the same number and cost the same. So the limit is on the sum: `chariot.py`
+  stops above 8,250 in the two finer copies. What paid for it was mostly what can't be seen at 2.4x: the reviewed middle copy, with the
+  thin bow and the round stone of the finest, overlaps the old finest outline by 96%.
+- **A builder that reads shipped packs breaks when one of them is rebuilt.** The War Elephant's rebuild (#3499) kept the stone's shape but moved its
+  paint and its fall by a hair, so new checksums would have changed a reviewed pack without a word. The first elephant is read from Git at a
+  fixed commit instead (`PINNED`), which needs a clone with that much history. Rebuild the reviewed pack byte for byte first, then change it.
+- **A contact check that follows only the nearest few places can lose them.** In the new middle copy the twelve places nearest the quiver at rest were
+  mostly on the kilt, which stays with the car as he turns, so the test saw a gap of 1.4 where the true one is under 0.2. It follows sixty now.
+- **A copy that is right at one zoom has to be looked at again at the zoom it moves to.** As the middle copy, the horses' cloth had hide standing up to
+  0.74 out through it, and at 1.25x nobody saw it. Made the finest copy, it showed as flecks at 4.8x. Lifting the cloth clear took more than
+  twice its height and looked puffy. Leaving out more of the hide that the cloth covers, and then lifting a little, took it to nothing for fewer
+  triangles. The outline of the whole piece doesn't show such a fault: it overlapped by 96% with and without it.
