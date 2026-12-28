@@ -1,0 +1,16 @@
+/* Send feedback (ui/FeedbackDialog.tsx). */
+dialog.feedback-dialog { width: min(600px, calc(100vw - 32px)); }
+.feedback-dialog label { display: block; margin: 4px 0 6px; font: 600 14px/1.35 var(--sans); }
+.feedback-dialog textarea {
+  display: block; width: 100%; box-sizing: border-box; min-height: 96px; padding: 9px 11px; resize: vertical;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: 400 15px/1.45 var(--sans);
+}
+.feedback-dialog textarea:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.feedback-dialog .feedback-public { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--ink); font-size: 14px; color: var(--ink); }
+.feedback-dialog dl { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font: 400 12px/1.4 var(--sans); color: var(--ink-2); }
+.feedback-dialog dl > div { display: flex; gap: 5px; min-width: 0; }
+.feedback-dialog dt { flex: none; }
+.feedback-dialog dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.feedback-dialog .feedback-trouble { margin: 12px 0 0; color: var(--accent); }
+.feedback-dialog a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+.feedback-dialog .feedback-trouble a { color: var(--ink); }

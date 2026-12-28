@@ -12,6 +12,7 @@ import { openGuide } from './guideState';
 import { ReplaceGameDialog } from './ReplaceGameDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { AccountDialog } from './AccountDialog';
+import { FeedbackDialog } from './FeedbackDialog';
 import { accountRow, keptLine, WATCHED_LINE } from '../mobile/sheets/menuRows';
 import { accountsEnabled, getCampaignOwner, useAccount } from '../platform/accounts';
 import { shownSync } from '../platform/accountFlow';
@@ -25,6 +26,7 @@ import { onlinePlayTimeKey, startActivePlayClock } from '../activePlayTime';
 import { RemoteClient } from '../remote';
 import { speechRecognitionSupported } from '../liveFeedback';
 import { canPause, isPaused, setPaused } from '../pause';
+import { canSendFeedback } from '../sendFeedback';
 
 export function saveGameToFile() {
   const { client, views } = useGame.getState();
@@ -196,6 +198,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
   if (pausable) actions.push({ id: 'pause', label: paused ? 'Resume the game' : 'Pause the game', aliases: paused ? 'unpause continue timer' : 'stop break timer', run: () => setPaused(!paused) });
   if (feedbackOffered) actions.push({ id: 'feedback', label: `Turn ${liveFeedbackEnabled ? 'off' : 'on'} live game feedback`,
     aliases: 'voice microphone speak', run: toggleFeedback });
+  if (canSendFeedback()) actions.push({ id: 'sendFeedback', label: 'Send feedback…', aliases: 'give us feedback suggestion suggest idea improve report bug problem issue github contact', run: () => setOpenDialog('feedback') });
   const leaving = 'exit quit leave main menu title new game restart surrender resign concede';
   actions.push(kind !== 'remote' ? { id: 'exit', label: 'Exit to title', aliases: leaving, run: () => goto('title') }
     : hostHere ? { id: 'exit', label: 'End the game for everyone', aliases: leaving, run: () => {
@@ -274,6 +277,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
             </button>
           )}
           <button onClick={openWindow(() => openGuide())}>How to Play <span className="menu-key">(?)</span></button>
+          {canSendFeedback() && <button onClick={openDialogFromMenu('feedback')}>Send feedback…</button>}
           {godView && <button onClick={openWindow(() => set({ techOpen: true }))}>Research</button>}
           <hr />
           {item('exit')}
@@ -305,6 +309,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
       )}
       {openDialog === 'settings' && <SettingsDialog onClose={() => setOpenDialog('none')} />}
       {openDialog === 'account' && <AccountDialog onClose={() => setOpenDialog('none')} />}
+      {openDialog === 'feedback' && <FeedbackDialog onClose={() => setOpenDialog('none')} />}
     </div>
   );
 }

@@ -64,7 +64,7 @@ describe('unitAnim', () => {
       ['Phalangite', 'phalangite', 'melee', 4],
       ['CompositeArcher', 'composite-archer', 'ranged', 1],
       ['Cataphract', 'cataphract', 'melee', 4],
-      ['Pikeman', 'pikeman', 'melee', 3],
+      ['Pikeman', 'pikeman', 'melee', 4],
       ['Crossbowman', 'crossbowman', 'ranged', 4],
       ['Knight', 'knight', 'melee', 4],
     ];

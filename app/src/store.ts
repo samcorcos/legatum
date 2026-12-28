@@ -1577,15 +1577,14 @@ export const useGame = create<State>((set, get) => {
     }
   };
 
-  /** Build a single turn's report for an Observer perspective without falling back to omniscient events. */
-  const buildObserverReport = (
+  /** Rebuild a report from already filtered events without replaying a turn or changing orders. */
+  const snapshotReport = (
     result: TurnResult,
-    perspective: ObserverPerspective,
-    prev: PlayerView | null,
+    events: TurnResult['events'],
     next: PlayerView,
+    watching: boolean,
   ): TurnReport => {
-    const events = observerEventsFor(result, perspective);
-    const lines = turnLines(events, prev, next, true);
+    const lines = turnLines(events, null, next, watching);
     return {
       turn: result.turn,
       lines: [lines],
@@ -1593,8 +1592,8 @@ export const useGame = create<State>((set, get) => {
       hash: result.hash,
       moments: [[]],
       alarms: [[]],
-      released: [releasedGarrison(prev, next)],
-      hits: [hitsForTurn(events, prev, next)],
+      released: [releasedGarrison(null, next)],
+      hits: [hitsForTurn(events, null, next)],
     };
   };
 
@@ -1610,7 +1609,7 @@ export const useGame = create<State>((set, get) => {
     for (let i = start; i <= cursor; i++) {
       const turnResult = history[i]?.turnResult;
       if (!turnResult) continue;
-      reportHistory = pushReport(reportHistory, buildObserverReport(turnResult, perspective, null, view));
+      reportHistory = pushReport(reportHistory, snapshotReport(turnResult, observerEventsFor(turnResult, perspective), view, true));
     }
     const report = cursor > 0 && reportHistory.length > 0 ? (reportHistory[reportHistory.length - 1] ?? null) : null;
     return { report, reportHistory };
@@ -2020,6 +2019,11 @@ export const useGame = create<State>((set, get) => {
         };
         // Run after RemoteClient has installed the view and completed its reconnect handshake.
         queueMicrotask(readyObserver);
+        // The host can restore one report even after a reload. Only live turns run applyTurn.
+        const recovered = rejoined && resetOrders && rc.lastTurn
+          ? snapshotReport(rc.lastTurn, rc.lastTurn.events, view, nextSpectator.watching)
+          : null;
+        const reportState = recovered ? { report: recovered, reportHistory: [recovered] } : {};
         if (!prev || get().client !== rc) {
           // First view after joining.
           const importedIntros = hostedIntroHistory ?? [];
@@ -2030,6 +2034,7 @@ export const useGame = create<State>((set, get) => {
           const hex = capitalOrUnit(view);
           set({
             ...resetSessionUi(),
+            ...reportState,
             ...hostFeedbackState(),
             airHeld: restoredAir,
             client: rc,
@@ -2066,6 +2071,7 @@ export const useGame = create<State>((set, get) => {
           onlineUnitIntros(rc.gameId, seatPlayer, unitIntros);
           set({
             ...resetSessionUi(),
+            ...reportState,
             ...hostFeedbackState(),
             airHeld: restoredAir,
             unitIntros,

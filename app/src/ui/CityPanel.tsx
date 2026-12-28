@@ -78,8 +78,7 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 const BUILD_RULE = 'Build replaces the current item. Shift+click Build to queue it, or tap + Queue.';
 /** Why a + Queue button is greyed out once the queue holds its 50 items. */
 const QUEUE_FULL = 'The queue is full (50 items)';
-/** The engine's refusal word for Walls (`economy::buy_block`): the card shows it, and a locked card says it itself. */
-const WALLS_NOT_BOUGHT = "Walls can't be bought.";
+const wallsRefusal = (name: string) => `${name} can't be bought.`;
 
 /**
  * Why reaching this population unlocks the item (legatum-ui: never let a change happen
@@ -706,9 +705,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   </div>;
   const industryFood = (item: ProductionItem) =>
     owner?.faction === 'Germany' && (item.kind === 'Building' || item.kind === 'Wonder') && isProductionBuilding(item.building);
+  const fortName = itemName({ kind: 'Building', building: 'Walls' }, owner?.faction);
   const renderOption = (o: ProductionOption, keeps?: string) => {
     // A tile-chosen build not yet placed stands for every eligible tile, so it goes by its plain name.
-    const name = o.item.kind === 'Building' && o.item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, owner?.faction), wallsRepairing(city, owner?.era ?? 1)) : o.item.kind === 'Wonder' && !siteChosen(o) ? baseItemName(o.item, owner?.faction) : itemName(o.item, owner?.faction);
+    const name = o.item.kind === 'Building' && o.item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, fortName, wallsRepairing(city, owner?.era ?? 1)) : o.item.kind === 'Wonder' && !siteChosen(o) ? baseItemName(o.item, owner?.faction) : itemName(o.item, owner?.faction);
     if (o.item.kind === 'Project') {
       const grow = isGrow(o.item);
       const positions = grow ? queue.flatMap((item, i) => sameItem(item, o.item) ? [i + 1] : []) : [];
@@ -746,7 +746,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const after = unlock?.cities?.find((c) => c.city === city.id);
     const afterYields = after && yieldsAfterTombOrder(view, city, orders, after.yields_after);
     const purchase = purchases.options.get(itemKey(o.item))!;
-    const { cost: price, reason, selected: selectedBuy } = purchase;
+    const { cost: price, selected: selectedBuy } = purchase;
+    // Keep higher-priority refusals (such as an earlier purchase) in the tooltip.
+    const refusedWalls = purchase.reason === "Walls can't be bought." && o.item.kind === 'Building' && buildingFamily(o.item.building) === 'Walls';
+    const reason = refusedWalls ? wallsRefusal(name) : purchase.reason;
     // Upgrade Walls stacks: it can be queued once per upgrade left, each copy starting when the last one completes.
     const duplicate = !terrainAuto && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && positions.length >= (isUpgradeWalls(o.item) ? wallsUpgradesLeft : 1);
     // G11: an item short of its strategic resource can't start now, but can wait behind other work.
@@ -788,9 +791,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // A card whose every copy was just queued stays for the confirmation, with nothing left to click.
     const spent = !!allFlash && allItems.length === 0;
     const allWhat = terrainAuto ? `${allItems.length} ${improvementName(imp!.improvement, null)}${imp!.improvement === 'Aquaculture' ? '' : 's'}, nearest first,`
-      : wallsUpgradeNext ? `${name} and ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `${allItems.length} Walls upgrades`;
+      : wallsUpgradeNext ? `${name} and ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `${allItems.length} ${fortName} upgrades`;
     // The label says what it counts where the card's name doesn't (a Walls card queues Walls and its upgrades).
-    const allLabel = terrainAuto ? `Queue all ${allItems.length}` : wallsUpgradeNext ? `Queue Walls + ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `Queue ${allItems.length} upgrades`;
+    const allLabel = terrainAuto ? `Queue all ${allItems.length}` : wallsUpgradeNext ? `Queue ${name} + ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `Queue ${allItems.length} upgrades`;
     const queueAll = allItems.length > 1 || allFlash ? <button className={`queue-all${allFlash?.startsWith('Queued') ? ' queued' : ''}`} data-testid="queue-all"
       aria-label={`Queue all: ${allWhat}`} title={queue.length >= 50 ? QUEUE_FULL : `Add ${allWhat} to the end of the queue`}
       disabled={queue.length >= 50 || allItems.length < 2} onClick={(event) => appendAll(allItems, allKey, event.currentTarget)}>
@@ -927,7 +930,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {d?.walls_blocked && isWallsWork(o.item) &&
         <div className="production-blocker prod-blocked" data-testid="walls-under-attack"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
       <EffectMore effect={cardLine}><Amounts text={moreText(detail, cardLine, summaryOf(o.item, owner?.faction))} />{vs && <PieceVsLine comparison={vs} />}</EffectMore>
-      {!noGold && reason === WALLS_NOT_BOUGHT && o.item.kind === 'Building' && buildingFamily(o.item.building) === 'Walls' &&
+      {!noGold && refusedWalls && reason &&
         <div className="production-refusal"><Amounts text={reason} /></div>}
       {o.item.kind === 'Building' && <WhereToBuild item={o.item} here={city.id} onEdit={keepInPlace} />}
       {flash?.key === key && flash.city === city.id && <span className="sr-only" role="status">{flash.label.startsWith('Queued') ? `${name}: ${flash.label} in the queue` : `${name}: ${flash.label}`}</span>}
@@ -959,7 +962,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const name = u.item.kind === 'Building' && u.item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, faction), wallsRepairing(city, owner?.era ?? 1)) : itemName(u.item, faction);
     const why = whyUnavailable(u);
     const wallsOnly = u.item.kind === 'Building' && buildingFamily(u.item.building) === 'Walls';
-    const buyReason = wallsOnly ? WALLS_NOT_BOUGHT : `Can't buy ${name} yet: ${lowerFirst(why.short)}.`;
+    const buyReason = wallsOnly ? wallsRefusal(name) : `Can't buy ${name} yet: ${lowerFirst(why.short)}.`;
     const key = itemKey(u.item);
     const hasBuy = !noGold && !(u.item.kind === 'Wonder' && isGreatWork(u.item.building));
     const hasSecondary = touch || hasBuy;

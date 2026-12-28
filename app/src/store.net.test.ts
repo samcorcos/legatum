@@ -51,6 +51,38 @@ describe('online order reconciliation in the store', () => {
     sockets[1].push({ type: 'view', view: view(turn) });
   };
 
+  it.each([false, true])('restores a filtered report and staged orders without live playback (reload=%s)', (reload) => {
+    if (reload) {
+      useGame.getState().leaveOnline();
+      useGame.getState().joinSeat(1, 'Ben');
+    } else {
+      sockets[0].drop();
+      vi.advanceTimersByTime(500);
+    }
+    const socket = sockets.at(-1)!;
+    socket.open();
+    const orders = [{ type: 'SleepUnit' as const, unit: 4 }];
+    const events = [{ type: 'OrderFailed' as const, player: 1, reason: 'Blocked' }];
+    const last_turn = { turn: 8, events, hash: 'masked', finished: false, winner: null };
+    socket.push({ type: 'welcome', seat: 1, game_id: 'g1', orders, last_turn });
+    socket.push({ type: 'view', view: view(8) });
+    const state = useGame.getState();
+    expect(state.report).toMatchObject({ turn: 7, events: [events], hash: 'masked' });
+    expect(state.report?.lines[0]).toHaveLength(1);
+    expect(state.reportHistory).toEqual([state.report]);
+    expect(state.orders).toEqual([orders]);
+    expect(state.anim).toBeNull();
+
+    socket.drop();
+    vi.advanceTimersByTime(500);
+    const again = sockets.at(-1)!;
+    again.open();
+    again.push({ type: 'welcome', seat: 1, game_id: 'g1', orders, last_turn });
+    again.push({ type: 'view', view: view(8) });
+    expect(useGame.getState().report).toBe(state.report);
+    expect(useGame.getState().reportHistory).toHaveLength(1);
+  });
+
   it.each([
     { gameId: 'g1', turn: 6, reason: 'a missed turn' },
     { gameId: 'g2', turn: 5, reason: 'a replacement game at the same turn' },

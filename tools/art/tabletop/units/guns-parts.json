@@ -1,0 +1,75 @@
+{
+  "about": "What the three guns on the 3D map are measured against. Metres. Along the ground y counts ahead from the axle, x out from the middle, z up from the ground. On the barrel, `along` counts from the trunnions towards the muzzle and `up` from their middle. `guns.py` measures its own finest model and stops if a size is more than 5% off, or a place more than 2% of the piece's length.",
+  "howitzer": {
+    "reference": "155 mm howitzer, model of 1918 (Schneider)",
+    "length": 5.78,
+    "elevation": 38,
+    "sources": [
+      "Handbook of Artillery, US Ordnance Department, May 1920, pages 211 to 221: table of dimensions, and scale drawings 'Traveling position' and 'Section, in battery'. https://archive.org/details/handbookofartill00unitrich",
+      "https://en.wikipedia.org/wiki/Canon_de_155_C_mod%C3%A8le_1917_Schneider (length, barrel) and its photographs, for the shield and the breech"
+    ],
+    "sizes": [
+      ["wheel", "z", 1.35, "table: 53 in"],
+      ["wheels", "track", 1.524, "table: 60 in"],
+      ["tube", "along", 2.33, "table: 91 in, 2.332 m overall"],
+      ["cradle", "along", 3.24, "section drawing, scaled"],
+      ["shield", "x", 1.5, "travelling drawing, scaled"],
+      ["shield", "z", 1.495, "travelling drawing, scaled"],
+      ["piece", "y", 5.78, "length in battery with the barrel level"]
+    ],
+    "places": [
+      ["tube", "along", "to", 1.761, "section drawing"],
+      ["cradle", "along", "from", -1.83, "section drawing"],
+      ["cradle", "along", "to", 1.405, "section drawing"],
+      ["sleigh", "along", "to", 1.531, "section drawing"],
+      ["trunnions", "z", "middle", 1.4, "section drawing"],
+      ["shield", "z", "to", 1.889, "travelling drawing"],
+      ["trail", "y", "from", -4.02, "length less the muzzle's reach"]
+    ]
+  },
+  "artillery": {
+    "reference": "105 mm howitzer M2A1 on carriage M2A1",
+    "length": 5.94,
+    "elevation": 40,
+    "sources": [
+      "TM 9-1325, Ordnance Maintenance: 105-mm Howitzers M2 and M2A1, US War Department, September 1944, pages 2 to 13: table of data and figures 2 to 6. https://archive.org/details/TM9-1325",
+      "TM 9-2005, Ordnance Materiel, General, 1942, section VII (howitzer, recoil and carriage described). https://www.bulletpicker.com/pdf/TM-9-2005.pdf",
+      "https://en.wikipedia.org/wiki/M101_howitzer (length, barrel) and its photographs"
+    ],
+    "sizes": [
+      ["tube", "along", 2.574, "table: muzzle to rear face of breech ring 101.35 in"],
+      ["wheel", "z", 1.016, "tyre 9.00 x 20: 40 in"],
+      ["hubs", "x", 2.146, "table: 84.5 in over the hub caps"],
+      ["recuperator", "along", 1.35, "figure 2, scaled on the wheel"],
+      ["cradle", "along", 2.45, "figure 2, scaled on the wheel"],
+      ["shield", "x", 1.78, "figure 6, scaled on the wheels"],
+      ["trail", "long", 3.3, "figure 2, scaled on the wheel"]
+    ],
+    "places": [
+      ["tube", "along", "to", 1.69, "figure 2"],
+      ["recuperator", "up", "middle", 0.185, "figure 2"],
+      ["trunnions", "z", "middle", 1.2, "figure 2"],
+      ["shield", "z", "to", 1.524, "table: height 60 in"]
+    ]
+  },
+  "gun": {
+    "reference": "French 12-pounder field gun of the Gribeauval system, 1765, its barrel in the firing place",
+    "length": 3.93,
+    "elevation": 2,
+    "sources": [
+      "S. Summerfield, 'Gribeauval', Smoothbore Ordnance Journal 4, table 5, page 68, after Decker (1994). https://www.napoleon-series.org/military-info/OrdnanceJournal/Issue4/SOJ_4-2c-Gribeauval.pdf",
+      "https://en.wikipedia.org/wiki/Canon_de_12_Gribeauval: three photographs of a gun of Year II in the Hotel des Invalides, for the shape of cheeks, trail, handles and mouldings"
+    ],
+    "sizes": [
+      ["tube", "along", 2.29, "table: total tube length 229 cm"],
+      ["barrel", "along", 2.11, "table: tube length 211 cm, base ring to muzzle"],
+      ["wheel", "z", 1.46, "table: 146 cm"],
+      ["axle", "x", 2.09, "table: 209 cm"],
+      ["cheek", "y", 3.03, "table: 303 cm"],
+      ["cheek", "thick", 0.108, "table: 10.8 cm"]
+    ],
+    "places": [
+      ["tube", "y", "to", 1.31, "18 calibres from the base ring to the muzzle, trunnions at three sevenths, just ahead of the axle"]
+    ]
+  }
+}

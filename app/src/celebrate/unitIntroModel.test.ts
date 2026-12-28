@@ -25,18 +25,18 @@ it('introduces a resolved own build exactly once, never a queued/failed build or
   expect(unitIntroMoments([], base, after, seen)).toEqual([]);
   const cards = unitIntroMoments([event, event], base, after, seen);
   expect(cards).toHaveLength(1);
-  expect(cards[0].unitIntro?.id).toBe('keshig');
+  expect(cards[0].unitIntro).toEqual({ id: 'keshig', kind: 'Cataphract', faction: 'Mongols' });
   expect(unitIntroMoments([event], base, after, seen)).toEqual([]);
   expect(heldMoment(cards[0])).toBe(true);
 });
 it('accepts bought Musketmen and real upgrades, not other owners or unchanged units', () => {
   const { after } = acquired('Musketman');
   const bought: Event = { type: 'ItemBought', owner: base.me, city: 0, item: { kind: 'Unit', unit: 'Musketman' }, gold: 10 };
-  expect(unitIntroMoments([bought], base, after, [])).toHaveLength(1);
+  expect(unitIntroMoments([bought], base, after, []).map((m) => m.unitIntro?.via)).toEqual(['bought']);
   expect(unitIntroMoments([{ ...bought, owner: 1 }], base, after, [])).toEqual([]);
   const before = structuredClone(after); before.units.find(u => u.id === 9000)!.kind = 'Pikeman';
   const upgrade: Event = { type: 'UnitUpgraded', owner: base.me, unit: 9000, to: 'Musketman', gold: 10 };
-  expect(unitIntroMoments([upgrade], before, after, [])).toHaveLength(1);
+  expect(unitIntroMoments([upgrade], before, after, []).map((m) => m.unitIntro?.via)).toEqual(['upgraded']);
   expect(unitIntroMoments([upgrade], after, after, [])).toEqual([]);
 });
 it('never calls a non-Mongol Cataphract a Keshig', () => {

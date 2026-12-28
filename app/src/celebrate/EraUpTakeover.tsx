@@ -8,6 +8,7 @@ import type { EraBring } from './eraUp';
 import { itemArtUrl } from '../unlockArt';
 import { eraArt } from './eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from './eraCinematic';
+import { ERA_FILM_KICKER } from './filmCaption';
 import { useFilmScope } from './filmScope';
 import { Cinematic } from './Cinematic';
 import { activateEraUp, FILM_SETTLE_MS } from './momentActions';
@@ -60,7 +61,7 @@ export function EraUpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): 
   const toUrl = urlOf(to.era), fromUrl = from ? urlOf(from.era) : null;
   return <div key={moment.id} className={`era-takeover ${reduced ? 'reduced' : ''} ${playing ? 'filming' : ''}`} data-settling={settling || undefined} role="dialog" aria-modal="true" aria-label={`The ${card.eraName} era begins`}
     data-testid="era-takeover" data-era={card.era} data-primary={card.primary} data-tier={moment.tier}>
-    {playing && playingUrl && <Cinematic src={playingUrl} started={markPlayed} testId="era-cinematic" title={`The ${card.eraName} Era`} done={finish} />}
+    {playing && playingUrl && <Cinematic src={playingUrl} started={markPlayed} testId="era-cinematic" kicker={ERA_FILM_KICKER} title={`The ${card.eraName} Era`} done={finish} />}
     <div className="et-art" aria-hidden="true">
       {art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" draggable={false} />}
     </div>

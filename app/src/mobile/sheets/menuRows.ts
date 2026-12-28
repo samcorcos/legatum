@@ -2,12 +2,12 @@
 // the desktop menu (ui/GameMenu.tsx) so nothing it offers is lost on a phone.
 
 export type MenuRowId =
-  | 'pause' | 'settings' | 'liveFeedback' | 'account' | 'ask' | 'guide' | 'research' | 'cities' | 'earlier' | 'save' | 'saveHosted' | 'listed' | 'more'
+  | 'pause' | 'settings' | 'liveFeedback' | 'account' | 'ask' | 'guide' | 'feedback' | 'research' | 'cities' | 'earlier' | 'save' | 'saveHosted' | 'listed' | 'more'
   | 'exit' | 'leave' | 'end';
 /** Rows that sit under the quiet More row: rarely used, still one tap away. */
 export type MoreRowId = 'load' | 'history';
 /** The older dialogs a row opens (increment 8 rebuilds them as pages). */
-export type MenuDialog = 'settings' | 'account' | 'earlier';
+export type MenuDialog = 'settings' | 'account' | 'earlier' | 'feedback';
 export type SyncState = 'syncing' | 'offline' | 'refused' | string;
 
 export interface MenuContext {
@@ -30,6 +30,8 @@ export interface MenuContext {
   hash: boolean;
   /** An online game this player can pause or resume (pause.ts::canPause). */
   pause?: boolean;
+  /** This build can post feedback (sendFeedback.ts). */
+  feedback?: boolean;
   /** Opt-in voice narration is available (your own game or one you host, with Web Speech API support). */
   liveFeedback?: boolean;
 }
@@ -44,6 +46,7 @@ export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[]
   if (c.accounts) rows.push('account');
   if (c.ask) rows.push('ask');
   rows.push('guide');
+  if (c.feedback) rows.push('feedback');
   rows.push(c.godView ? 'research' : 'cities');
   // Going back is for games on this screen only: an online game's host would rewind everyone.
   if (c.kind === 'wasm' && !c.watching && c.turn !== undefined && c.turn > 1) rows.push('earlier');

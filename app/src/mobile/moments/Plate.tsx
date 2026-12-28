@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { eraArt } from '../../celebrate/eraArt';
 import { FILM_SETTLE_MS } from '../../celebrate/momentActions';
-import { Cinematic } from '../shared';
+import { Cinematic, type FilmScene } from '../shared';
 
 /**
  * A picture: the 1x file and a sharper one for dense screens, by pixel density; or, for a painting across the screen
@@ -110,7 +110,7 @@ const played = new WeakSet<object>();
  * reduced motion or with Map animations off (`url` is null then). For a moment after it ends, Esc and Return are held
  * back from the plate (`data-settling`, which the moment lane's keys respect).
  */
-export function PlateFilm({ id, url, title, kicker, testId, onStart, children }: { id: object; url: string | null; title: string; kicker?: string; testId: string; onStart?(): void; children: ReactNode }) {
+export function PlateFilm({ id, url, title, kicker, note, scene, testId, onStart, children }: { id: object; url: string | null; title: string; kicker?: string; note?: string | null; /** The film and its plate as one scene; the plate shows only when the film can't. */ scene?: FilmScene; testId: string; onStart?(): void; children: ReactNode }) {
   // The film is chosen once: a film marked seen as it starts must not end itself by changing `url`.
   const [src] = useState(url);
   const [done, setDone] = useState(() => !src || played.has(id));
@@ -121,7 +121,7 @@ export function PlateFilm({ id, url, title, kicker, testId, onStart, children }:
     return () => window.clearTimeout(timer);
   }, [settling]);
   if (!done && src) return <div className="moment-film" data-game-overlay="film">
-    <Cinematic src={src} title={title} kicker={kicker} testId={testId} started={() => { played.add(id); onStart?.(); }}
+    <Cinematic src={src} title={title} kicker={kicker} note={note} scene={scene} testId={testId} started={() => { played.add(id); onStart?.(); }}
       done={() => { played.add(id); setDone(true); setSettling(true); }} />
   </div>;
   return <div className="m-plate-wrap" data-settling={settling || undefined}>{children}</div>;

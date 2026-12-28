@@ -1,0 +1,16 @@
+/* Send feedback on a phone (mobile/pages/FeedbackPage.tsx). */
+.m-feedback label { display: block; margin: 12px 0 8px; font: 600 15px/1.35 var(--sans); }
+/* 16px: smaller text makes iOS zoom the page on focus. */
+.m-feedback textarea {
+  display: block; width: 100%; box-sizing: border-box; padding: 10px 12px; resize: none;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: 400 16px/1.45 var(--sans);
+}
+.m-feedback textarea:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+.m-feedback p { font: 400 14px/1.45 var(--sans); }
+.m-feedback .m-feedback-public { margin: 12px 0; padding: 9px 12px; border: 1px solid var(--ink); border-radius: 8px; }
+.m-feedback dl { margin: 0; font: 400 13px/1.45 var(--sans); color: var(--ink-2); }
+.m-feedback dl > div { display: flex; gap: 8px; padding: 3px 0; }
+.m-feedback dt { flex: 0 0 76px; }
+.m-feedback dd { margin: 0; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.m-feedback .m-feedback-link { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.m-feedback .m-dock-note a { color: var(--ink); }

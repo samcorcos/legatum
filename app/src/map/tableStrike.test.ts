@@ -5,17 +5,22 @@ import { describe, expect, it } from 'vitest';
 const packs = resolve(__dirname, '../../../assets/tabletop');
 // Degrees between two rows, a sixtieth of a second. The fastest turn that belongs to a movement is an archer's as he looses (69).
 const LIMIT = 70;
-/** The bones of the body. Those after them are weapons, and arrows and flashes that jump out of sight on purpose. */
-const body = (bones: number) => (bones === 32 ? 28 : bones >= 20 ? 19 : 0);
+const upTo = (count: number, from = 0) => Array.from({ length: count }, (_, i) => from + i);
+/** The bones of the body. Those after them are weapons, and arrows and flashes that jump out of sight on purpose. A machine has none, and the tanks have 26 bones. */
+const body = (bones: number) => (bones === 44 ? CARRIER_CREW : upTo(bones === 32 ? 28 : bones >= 20 && bones <= 25 ? 19 : 0));
+/** The Mechanised Infantry is a vehicle with two soldiers beside it: 13 bones each, then a rifle and a flash. */
+const CARRIER_CREW = [...upTo(13, 6), ...upTo(13, 21)];
 
 /** The turns of the body's bones that are too fast to be a movement (tools/art/tabletop/roll.py takes them out). */
 function snaps(poses: Float32Array, bones: number, first: number, count: number): string[] {
   const out: string[] = [];
   for (let row = first; row < first + count - 1; row++) {
-    for (let bone = 0; bone < body(bones); bone++) {
+    for (const bone of body(bones)) {
       const a = (row * bones + bone) * 12, b = a + bones * 12;
       let trace = 0;
       for (const k of [0, 1, 2, 4, 5, 6, 8, 9, 10]) trace += poses[a + k] * poses[b + k];
+      // The carrier's soldiers are made small inside it on the march, which is no turn.
+      if (bones === 44) trace /= Math.hypot(poses[a], poses[a + 4], poses[a + 8]) * Math.hypot(poses[b], poses[b + 4], poses[b + 8]);
       const turn = (Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180) / Math.PI;
       if (turn > LIMIT) out.push(`bone ${bone} turns ${Math.round(turn)} degrees after row ${row - first}`);
     }
@@ -27,7 +32,7 @@ describe('people and riders on the 3D map', () => {
   const units = readdirSync(packs).filter((n) => n.startsWith('unit-')).map((name) => {
     const list = JSON.parse(readFileSync(join(packs, name, 'manifest.json'), 'utf8'));
     return { name, bones: list.bones as number, clips: list.clips as Record<string, { first: number; count: number }> };
-  }).filter((u) => body(u.bones) > 0);
+  }).filter((u) => body(u.bones).length > 0);
 
   it('finds them', () => expect(units.length).toBeGreaterThan(25));
 

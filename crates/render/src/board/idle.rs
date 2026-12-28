@@ -6,7 +6,7 @@ use crate::noise::hash3;
 use std::f32::consts::TAU;
 
 /// The upper body tips about the waist. Keep the pelvis, legs and stone exactly as authored.
-/// Guns (including the crew), vehicles, aircraft and the rigid chariot have no such rig, and every rider has a clip of his own.
+/// Guns (including the crew), vehicles and aircraft have no such rig, and every rider and the chariot have clips of their own.
 pub fn prepare(name: &str, bend: &mut Bend) -> Option<[u16; 2]> {
     if !name.starts_with("unit-") || name == "unit-gun" {
         return None;
@@ -98,6 +98,7 @@ fn round(clip: &Clip, id: u32, seconds: f32) -> f32 {
 pub fn kept(clip: &str, share: f32) -> u8 {
     let rest = match clip {
         "strike" => 1. - relief::smooth(0., 0.06, share) + relief::smooth(0.9, 1., share),
+        "hit" => 1. - relief::smooth(0., 0.1, share) + relief::smooth(0.8, 1., share),
         "fall" => 1. - relief::smooth(0., 0.15, share),
         _ => 0.,
     };
@@ -163,7 +164,7 @@ mod tests {
     }
 
     /// The pieces with a clip of their own, with each hand that holds something and a bone of what it holds.
-    const OWN: [(&str, &[[usize; 2]]); 22] = [
+    const OWN: [(&str, &[[usize; 2]]); 23] = [
         ("foot", &[[15, 19], [9, 20]]),
         ("archer", &[[9, 19], [15, 19], [15, 24]]),
         ("rifleman", &[[9, 19], [15, 19]]),
@@ -186,6 +187,7 @@ mod tests {
         ("trench-infantry", &[[15, 19]]),
         ("scout", &[[15, 20], [9, 6]]),
         ("settler", &[[15, 20]]),
+        ("gun", &[[17, 21], [11, 21]]),
     ];
 
     /// The animals with a clip of their own, and the walking machine, with the bones that carry their weight.
@@ -285,9 +287,11 @@ mod tests {
             let (pack, clip, _) = own(piece).expect(piece);
             let b = pack.bend.as_ref().unwrap();
             let pose = |row, bone| pose(b, row, bone);
+            // The Field Cannon's carriage and wheel come before its gunner.
+            let feet = if piece == "gun" { [14, 20] } else { [12, 18] };
             let mut farthest = 0_f32;
             for row in clip.first..clip.first + clip.count {
-                for foot in [0, 12, 18] {
+                for foot in [0, feet[0], feet[1]] {
                     assert_eq!(pose(row, foot), pose(0, foot), "{piece} row {row}");
                 }
                 for &[hand, thing] in held {
@@ -299,7 +303,8 @@ mod tests {
                     // The stone's top is at 2.77. The foot's bone never moves, and every sole now hangs on it alone, so
                     // they give next to nothing. The bound leaves room for a sole that hangs partly on the shin: 0.28
                     // is under 0.7 pixels at the closest zoom, 2.4.
-                    let sole = matches!(b.holds[at].bones[0], 12 | 18) && corner.position[2] < 3.6;
+                    let sole =
+                        feet.contains(&b.holds[at].bones[0].into()) && corner.position[2] < 3.6;
                     assert!(!sole || off < 0.28, "{piece} row {row}: {off}");
                     assert!(b.holds[at].bones[0] != 0 || off < 1e-3);
                 }
