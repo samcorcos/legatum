@@ -1856,11 +1856,12 @@ impl Board {
                 let mut here = Stand::new([x, y, z], 0., live(*tile));
                 if !known {
                     here.rows[0] = landmarks::PLOT;
-                } else if mark.wet() {
-                    here.rows[0] = landmarks::WATER;
                 }
                 let seen = live(*tile) && landmarks::stirs(near([x, y, z]));
                 let stirs = mark.wet() && seen && self.drawn > 0.;
+                if known && mark.wet() {
+                    here.rows = [landmarks::WATER, u16::from(stirs)];
+                }
                 if let Some(boats) = loaded.pack.round.filter(|_| stirs) {
                     here.blend = works::moved(boats, *tile, self.drawn);
                 }

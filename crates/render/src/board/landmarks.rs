@@ -24,7 +24,8 @@ pub const GROUND: u8 = 15;
 /// is built on it stands whole.
 pub const PLOT: u16 = 8;
 
-/// What one with water has there where the seat knows the land: `BASIN` in models.wgsl. The water stirs where the seat sees it now.
+/// What one with water has there where the seat knows the land: `BASIN` in models.wgsl. Its second row is 1 while the
+/// water stirs.
 pub const WATER: u16 = 14;
 
 /// Frames a second the water asks of the page's slow clock: the sea's own.

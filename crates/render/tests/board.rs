@@ -1996,7 +1996,10 @@ fn water_moves_at_the_wonders_somebody_built() {
                 if moves { changed > 60 } else { changed == 0 },
                 "{what}: {changed}"
             );
-            assert_eq!(look(0.2, 3.).1, 0, "{what} too far off");
+            // Something else may still have the map drawn again.
+            let (far, asked) = look(0.2, 3.);
+            assert_eq!(asked, 0, "{what} too far off");
+            assert!(far == look(0.2, 7.).0, "{what} moves too far off");
         }
     }
 }

@@ -15,7 +15,7 @@ const GIFTS = 5u;
 const WATER = 13u;
 // `landmarks::PLOT`: a wonder on its plain plot, on land the seat does not know.
 const PLOT = 8u;
-// `landmarks::WATER`: a wonder somebody built, whose corners say where it has water (`stirred`).
+// `landmarks::WATER`: a wonder somebody built, whose corners say where it has water. It stirs (`stirred`) where the second row is not 0.
 const BASIN = 14u;
 // `scatter::PROP`: something small that belongs to the ground, and goes into the fog of war as a tree does.
 const PROP = 16u;
@@ -233,7 +233,8 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     // Two sets of ripples, one a little across the other, so that the light breaks up instead of sliding by whole.
     let one = rushing(at*vec2(1.,2.6),1.7*board.seconds,vec2(.62,1.5),pixel);
     let two = rushing((at+vec2(.22*at.y,31.))*vec2(1.,2.2),-.8*board.seconds,vec2(.5,1.3),pixel);
-    let light = one+two-1.;
+    // It dies away before it is too far off to be seen (`landmarks::stirs`).
+    let light = (one+two-1.)*(1.-smoothstep(1.1,1.6,pixel));
     let wet = select(1.,smoothstep(0.,.012,own.b-own.r),painted);
     // Pale water catches less of it, or it would flare.
     return own*(1.+wet*(.4*light+.75*(1.-own.g)*smoothstep(.16,.42,light)));
@@ -248,9 +249,9 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     if v.fires == WATER {
         let wet = water_paint(v.uv,v.extra.x > .75,v.tint.w > .5,1./(v.clip.w*board.reach.w));
         c = select(own.rgb,wet,v.extra.x > .25);
-    } else if v.fires == BASIN {
+    } else if (v.fires&65535u) == BASIN {
         c = own.rgb;
-        if v.tint.w > .5 && board.seconds > 0. { c = stirred(c,v.extra.x*255.,v.p,1./(v.clip.w*board.reach.w)); }
+        if v.fires != BASIN { c = stirred(c,v.extra.x*255.,v.p,1./(v.clip.w*board.reach.w)); }
     } else if v.fires == GIFTS {
         if v.tint.w > .5 { fire = gilt(v.extra.y,v.p-v.foot,v.foot,c); }
     } else if v.fires != 0u && v.fires != TREE && v.fires != PLOT && v.fires != PROP {
