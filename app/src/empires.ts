@@ -1,7 +1,7 @@
 // Empire identity for diplomacy: who an empire is (faction, seat, map color) and where the
 // viewer knows it to be. Everything here reads only the viewer's PlayerView, so nothing fogged leaks:
 // cities are the visible and remembered ones, units only those in sight this turn.
-import { factionName, itemName } from './data';
+import { factionName, isGreatWork, itemName } from './data';
 import { distance, hexToPixel } from './hex';
 import type { Faction, Hex, Order, PlayerPublic, PlayerView, TeamId } from './types';
 
@@ -100,6 +100,43 @@ export function withDeclaredWars<V extends Pick<PlayerView, 'team' | 'diplomacy'
   const added = declaredWarTeams(orders, errors).filter((t) => !met.includes(t));
   if (!added.length) return view;
   return { ...view, diplomacy: { ...view.diplomacy!, met: [...met, ...added] } };
+}
+
+/**
+ * `view` without the marks that only one people can have and that you have not met: the Walls of Constantinople (drawn as
+ * ordinary Walls), the Yam Relay Station (its building site too), the Colonia Victrix and the Royal Tomb. The map and the tile card read this, so
+ * none of them names an empire before contact (#2805). A mark your team holds stays. `known` is the view that counts
+ * queued War declarations as contact (`withDeclaredWars`). The same view gives the same answer, and itself when it hides
+ * nothing: the turn's playback on the 3D map compares views. The view that watches the whole map counts everyone as met.
+ */
+export function hideUnmetLandmarks(view: PlayerView, known: PlayerView = view): PlayerView {
+  if (known !== view) return withoutLandmarks(view, known);
+  let out = shownViews.get(view);
+  if (!out) shownViews.set(view, out = withoutLandmarks(view, view));
+  return out;
+}
+const shownViews = new WeakMap<PlayerView, PlayerView>();
+function withoutLandmarks(view: PlayerView, known: PlayerView): PlayerView {
+  const unmet = unmetSeats(known);
+  if (!unmet.size) return view;
+  const mine = (id: number | null) => view.players.some((p) => p.id === id && p.team === view.team);
+  const hides = (of: number, holder: number | null) => unmet.has(of) && !mine(holder);
+  const keep = <T extends { of: number; holder: number }>(list?: T[]) => list?.filter((g) => !hides(g.of, g.holder));
+  const site = (c: PlayerView['cities'][number]) => !!c.construction && !isGreatWork(c.construction.building);
+  const marked = (c: PlayerView['cities'][number]) => unmet.has(c.owner) && !!(c.constantinople_walls || c.constantinople_walls_stage || site(c));
+  const station = (t: PlayerView['tiles'][number]) => !!t.landmark && !isGreatWork(t.landmark.building) && hides(t.landmark.of, t.owner);
+  const goals = [view.courier_halls, view.colonias, view.royal_tombs, view.tomb_sites];
+  if (!view.cities.some(marked) && !view.tiles.some(station) && !goals.some((list) => list?.some((g) => hides(g.of, g.holder)))) return view;
+  return {
+    ...view,
+    cities: view.cities.some(marked) ? view.cities.map((c) => (marked(c) ? {
+      ...c, constantinople_walls: false, constantinople_walls_stage: 0, walls_building: c.walls_building || !!c.constantinople_walls_stage,
+      construction: site(c) ? null : c.construction,
+    } : c)) : view.cities,
+    // The same array when nothing is hidden: the terrain cache and the minimap compare it.
+    tiles: view.tiles.some(station) ? view.tiles.map((t) => (station(t) ? { ...t, landmark: null } : t)) : view.tiles,
+    courier_halls: keep(view.courier_halls), colonias: keep(view.colonias), royal_tombs: keep(view.royal_tombs), tomb_sites: keep(view.tomb_sites),
+  };
 }
 
 /** A player's people, or undefined when this seat has not met it: for names only one people uses ("Legionary" gives Rome away). */

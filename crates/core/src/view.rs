@@ -3489,7 +3489,7 @@ fn build_player_view(
     let food = if lightweight || !state.map.has_roads() {
         BTreeMap::new()
     } else {
-        crate::food::forecast_with_exports(state, me, &corridor_out)
+        crate::food::forecast_flows(state, me, Some(&corridor_out))
     };
     let has_project_export = corridor_out.iter().any(|(&cid, &exported)| {
         exported > 0
@@ -3525,9 +3525,10 @@ fn build_player_view(
             None => economy::player_income(state, me),
         }
     });
-    let mut forecasts = income
-        .as_ref()
-        .map(|income| forecast::forecast_cities(state, me, income, &food));
+    let mut forecasts = income.as_ref().map(|income| {
+        let net = crate::food::net_changes(food.clone());
+        forecast::forecast_cities(state, me, income, &net)
+    });
     let military_units = forecasts.as_ref().map_or(0, |f| f.military_units);
     let gold_per_turn = income.as_ref().map_or(0, |i| i.gold.total);
     // Counted against the forecast's unit total, like a build card's upkeep preview.
@@ -3847,7 +3848,7 @@ fn build_player_view(
                         gold_per_turn,
                         corridor_in.get(&c.id).copied().unwrap_or(0),
                         corridor_out.get(&c.id).copied().unwrap_or(0),
-                        food.get(&c.id).copied().unwrap_or(0),
+                        food.get(&c.id).copied().unwrap_or_default(),
                         detail,
                         supply.as_ref().expect("city detail needs supply"),
                         cache.as_deref_mut().expect("city detail needs cache"),
@@ -4366,8 +4367,8 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
             let (gold_per_turn, forecasts, supply, cache) =
                 owner_ctx.entry(c.owner).or_insert_with(|| {
                     let income = economy::player_income(state, c.owner);
-                    let forecasts =
-                        forecast::forecast_cities(state, c.owner, &income, &snapshot.food);
+                    let net = crate::food::net_changes(snapshot.food.clone());
+                    let forecasts = forecast::forecast_cities(state, c.owner, &income, &net);
                     let supply = crate::resources::ViewSupply::new(state, c.owner);
                     let mut cache = crate::yields_cache::ViewCache::default();
                     cache.begin(state);
@@ -4389,7 +4390,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     *gold_per_turn,
                     snapshot.corridor_in.get(&c.id).copied().unwrap_or(0),
                     snapshot.corridor_out.get(&c.id).copied().unwrap_or(0),
-                    snapshot.food.get(&c.id).copied().unwrap_or(0),
+                    snapshot.food.get(&c.id).copied().unwrap_or_default(),
                     ViewDetail::Full,
                     supply,
                     cache,
@@ -4678,11 +4679,12 @@ fn city_detail(
     gold_per_turn: i32,
     corridor_in: i32,
     corridor_out: i32,
-    shared_food: i32,
+    road_food: crate::food::Flow,
     detail: ViewDetail,
     supply: &crate::resources::ViewSupply,
     cache: &mut crate::yields_cache::ViewCache,
 ) -> CityDetail {
+    let shared_food = road_food.net();
     let production_cost = if matches!(c.producing, Some(ProductionItem::Project { .. })) {
         None
     } else {
@@ -4722,18 +4724,19 @@ fn city_detail(
         }) {
             return;
         }
-        if shared_food != 0 {
-            y.total.food += shared_food;
-            if full {
-                y.sources.push(economy::YieldSource {
-                    label: if shared_food > 0 {
-                        "Food from road network"
-                    } else {
-                        "Food sent by road"
-                    }
-                    .into(),
-                    yields: Yields::new(shared_food, 0, 0, 0),
-                });
+        y.total.food += shared_food;
+        if full {
+            // Both halves, because the net alone looks like a city that shares too little.
+            for (label, food) in [
+                ("Sent by road", -road_food.sent),
+                ("Received by road", road_food.received),
+            ] {
+                if food != 0 {
+                    y.sources.push(economy::YieldSource {
+                        label: label.into(),
+                        yields: Yields::new(food, 0, 0, 0),
+                    });
+                }
             }
         }
     };
