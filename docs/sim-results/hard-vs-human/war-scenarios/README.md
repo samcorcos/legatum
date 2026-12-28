@@ -106,6 +106,8 @@ The user, playtest 8.9.2 (Switzerland, Hard, T149): "The Mongols had an actually
 
 ## How the start states were made (faithful replays, then today's rules)
 
+**The builder was removed on 2026-12-25 (#3161).** `legatum-sim war-build`, `extract-war-states.sh`, `war_extract.rs` and `war_memory.rs` are in the Git history only; the scenario files stay. Commands below that name them are a record. Cut a new position with `tools/scenarios/cut.sh`.
+
 Every state is the real game state, not a reconstruction: `tools/scenarios/extract-war-states.sh` replays each save with the engine build it was recorded on (a worktree at the save's engine commit), checks every turn against the hash recorded in the save (0 mismatches in all six games), and writes the state before the campaign's first turn. `legatum-sim war-build` then loads it into the current engine:
 
 - old technologies map to the seven-era tree through the save migrations, and old units keep their ids, which are now the A2 units (a Soldier is a Spearman, a Ranger an Archer, a Trooper a Pikeman);
@@ -138,7 +140,7 @@ Three scenarios from the designer's saves `japan-win-bombers-20261026` (engine d
 
 ### Round 2: his orders replayed for the German cases, the Japan window played in full (predictions written before this run)
 
-- **German scenarios:** Japan's seat replays the designer's recorded orders for the window (`scenarios/war/scripts/<id>.orders.json`: his air strikes, rebases and Armour moves, recorded from the tape by `extract-war-states.sh`, written by `war-build`, loaded by `crates/sim/examples/war_script` in `war_suite` and `war_trace`). The strikes name hexes and the Armour moves name tiles, so they replay on a position that differs from the real one; the engine skips an order that no longer fits. Everything else, Germany above all, is the Hard AI. A scenario carries a script only where the AI cannot play the attacker's side.
+- **German scenarios:** Japan's seat replays the designer's recorded orders for the window (`scenarios/war/scripts/<id>.orders.json`: his air strikes, rebases and Armour moves, recorded from the tape by `extract-war-states.sh`, written by `war-build`, loaded by crates/sim/examples/war_script in `war_suite` and `war_trace`). The strikes name hexes and the Armour moves name tiles, so they replay on a position that differs from the real one; the engine skips an order that no longer fits. Everything else, Germany above all, is the Hard AI. A scenario carries a script only where the AI cannot play the attacker's side.
 - **Japan scenario:** Sparta is a Hard AI with his army and 2,457 Gold, not him.
 
 | Scenario | Predicted | Measured (64 runs, commit of this README) |

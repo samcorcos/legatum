@@ -9,11 +9,25 @@ use std::iter::Zip;
 use std::ops::Index;
 use std::{fmt, slice, vec};
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub struct FlatMap<K, V> {
     /// Strictly ascending; `values[i]` belongs to `keys[i]`.
     keys: Vec<K>,
     values: Vec<V>,
+}
+
+impl<K: Clone, V: Clone> Clone for FlatMap<K, V> {
+    fn clone(&self) -> Self {
+        Self {
+            keys: self.keys.clone(),
+            values: self.values.clone(),
+        }
+    }
+
+    fn clone_from(&mut self, source: &Self) {
+        self.keys.clone_from(&source.keys);
+        self.values.clone_from(&source.values);
+    }
 }
 
 impl<K, V> Default for FlatMap<K, V> {
@@ -68,17 +82,24 @@ impl<K, V> FlatMap<K, V> {
     }
 
     pub fn retain(&mut self, mut keep: impl FnMut(&K, &mut V) -> bool) {
-        let kept: Vec<bool> = self.iter_mut().map(|(k, v)| keep(k, v)).collect();
-        let mut keys = kept.iter();
-        self.keys
-            .retain(|_| *keys.next().expect("one flag per entry"));
-        let mut values = kept.iter();
-        self.values
-            .retain(|_| *values.next().expect("one flag per entry"));
+        let len = self.keys.len();
+        let mut write = 0usize;
+        for read in 0..len {
+            if keep(&self.keys[read], &mut self.values[read]) {
+                if write != read {
+                    self.keys.swap(write, read);
+                    self.values.swap(write, read);
+                }
+                write += 1;
+            }
+        }
+        self.keys.truncate(write);
+        self.values.truncate(write);
     }
 }
 
 impl<K: Ord, V> FlatMap<K, V> {
+    #[inline]
     fn find<Q: Ord + ?Sized>(&self, key: &Q) -> Result<usize, usize>
     where
         K: Borrow<Q>,
@@ -86,6 +107,7 @@ impl<K: Ord, V> FlatMap<K, V> {
         self.keys.binary_search_by(|k| k.borrow().cmp(key))
     }
 
+    #[inline]
     pub fn contains_key<Q: Ord + ?Sized>(&self, key: &Q) -> bool
     where
         K: Borrow<Q>,
@@ -93,6 +115,7 @@ impl<K: Ord, V> FlatMap<K, V> {
         self.find(key).is_ok()
     }
 
+    #[inline]
     pub fn get<Q: Ord + ?Sized>(&self, key: &Q) -> Option<&V>
     where
         K: Borrow<Q>,
@@ -100,6 +123,7 @@ impl<K: Ord, V> FlatMap<K, V> {
         self.find(key).ok().map(|i| &self.values[i])
     }
 
+    #[inline]
     pub fn get_mut<Q: Ord + ?Sized>(&mut self, key: &Q) -> Option<&mut V>
     where
         K: Borrow<Q>,
@@ -108,7 +132,13 @@ impl<K: Ord, V> FlatMap<K, V> {
     }
 
     /// Adds `value` under `key`, returning the value it replaces.
+    #[inline]
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
+        if self.keys.last().is_none_or(|last| last < &key) {
+            self.keys.push(key);
+            self.values.push(value);
+            return None;
+        }
         match self.find(&key) {
             Ok(i) => Some(std::mem::replace(&mut self.values[i], value)),
             Err(i) => {
@@ -119,6 +149,7 @@ impl<K: Ord, V> FlatMap<K, V> {
         }
     }
 
+    #[inline]
     pub fn remove<Q: Ord + ?Sized>(&mut self, key: &Q) -> Option<V>
     where
         K: Borrow<Q>,
@@ -131,6 +162,7 @@ impl<K: Ord, V> FlatMap<K, V> {
 
 impl<K: Borrow<Q> + Ord, Q: Ord + ?Sized, V> Index<&Q> for FlatMap<K, V> {
     type Output = V;
+    #[inline]
     fn index(&self, key: &Q) -> &V {
         self.get(key).expect("no entry found for key")
     }

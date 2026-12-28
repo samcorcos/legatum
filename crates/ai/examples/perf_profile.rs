@@ -116,7 +116,7 @@ fn encode(order: &Order) -> Vec<i32> {
         Order::RenameUnit { .. } => {
             panic!("numeric profiling tape does not encode unit rename orders")
         }
-        Order::SetCampaign { .. } => {
+        Order::SetCampaign { .. } | Order::SetCampaignMaintain { .. } => {
             panic!("numeric profiling tape does not encode campaign orders")
         }
         Order::Pillage { unit } => [19, unit.0 as i32, 0, 0],
@@ -125,8 +125,16 @@ fn encode(order: &Order) -> Vec<i32> {
         Order::AirStrike { .. }
         | Order::Rebase { .. }
         | Order::AirRecon { .. }
+        | Order::AirHeal { .. }
         | Order::UpgradeAircraft { .. } => {
             panic!("numeric profiling tape does not encode air orders")
+        }
+        Order::PursueMission { .. }
+        | Order::SetProvinceSeat { .. }
+        | Order::SetProvinceProgramme { .. }
+        | Order::SetCityProvinceOverride { .. }
+        | Order::SetCityDisposition { .. } => {
+            panic!("numeric profiling tape does not encode province orders")
         }
     }
     .to_vec();
@@ -174,6 +182,7 @@ fn decode(encoded: impl AsRef<[i32]>) -> Order {
             },
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         },
         11 => Order::RespondToProposal {
@@ -529,6 +538,7 @@ mod codec_tests {
                 kind,
                 gold: 0,
                 gold_per_turn: 0,
+                food_per_turn: 0,
                 resources: Vec::new(),
             };
             assert_round_trip(order);

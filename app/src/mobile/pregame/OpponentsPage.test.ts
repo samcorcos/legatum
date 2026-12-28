@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newLobby, setMapSize, setSlot, addSlot, removeSlot } from '../../lobby';
-import { opponentsSummary } from './OpponentsPage';
+import { opponentsSummary, resolveOpponentModal } from './OpponentsPage';
 
 describe('opponentsSummary', () => {
   it('formats all-random lobbies at 1, 5, and 7 opponents', () => {
@@ -40,5 +40,16 @@ describe('opponentsSummary', () => {
     lobby = setMapSize(lobby, 'Small');
     // Small snaps 6 empires down to 4 empires (3 opponents: Sparta + 2 random), 3 teams (you+Sparta, opp2, opp3)
     expect(opponentsSummary(lobby)).toBe('Sparta and 2 random · 3 teams');
+  });
+});
+
+describe('resolveOpponentModal', () => {
+  it('guards teamFor and faction seat indices against out-of-bounds slots and disabled teams', () => {
+    expect(resolveOpponentModal({ kind: 'team', seat: 2 }, 4, true)).toEqual({ kind: 'team', seat: 2 });
+    expect(resolveOpponentModal({ kind: 'team', seat: 4 }, 4, true)).toEqual({ kind: 'none' });
+    expect(resolveOpponentModal({ kind: 'team', seat: -1 }, 4, true)).toEqual({ kind: 'none' });
+    expect(resolveOpponentModal({ kind: 'team', seat: 1 }, 4, false)).toEqual({ kind: 'none' });
+    expect(resolveOpponentModal({ kind: 'faction', seat: 3 }, 4, false)).toEqual({ kind: 'faction', seat: 3 });
+    expect(resolveOpponentModal({ kind: 'faction', seat: 4 }, 4, false)).toEqual({ kind: 'none' });
   });
 });

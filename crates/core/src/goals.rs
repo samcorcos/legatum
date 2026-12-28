@@ -162,14 +162,23 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
     }
 }
 
-/// Whether `rule`'s goal is switched off in `rules`: it scores nothing and cannot be reached.
-pub fn rule_switched_off(rules: RuleExperiments, rule: GoalRule) -> bool {
+/// Whether `--rule-off` switched the goal off.
+fn ablated(rules: RuleExperiments, rule: GoalRule) -> bool {
     goal_switch(rule).is_some_and(|r| rules.rule_off(r))
+}
+
+/// Whether `rule`'s goal is switched off in `rules`: it scores nothing and cannot be reached.
+/// With mission trees on every standalone goal is: a mission may still ask for its deed, and
+/// `switched_off` says whether one does now.
+pub fn rule_switched_off(rules: RuleExperiments, rule: GoalRule) -> bool {
+    rules.missions || ablated(rules, rule)
 }
 
 /// Whether empire `p`'s own goal is switched off.
 pub fn switched_off(state: &GameState, p: PlayerId) -> bool {
-    rule_switched_off(state.setup.rule_experiments, rule(state, p))
+    let rules = state.setup.rule_experiments;
+    ablated(rules, rule(state, p))
+        || (rules.missions && !crate::missions::great_deed_open(state, p))
 }
 
 /// The goal facts of a faction's own rule, as played under `rules`: a switched-off goal is worth
@@ -260,9 +269,27 @@ pub fn rule_target(rule: GoalRule) -> i32 {
 
 /// Whether the empire's own goal condition stands this turn (Permanent and Live goals).
 pub fn reached(state: &GameState, p: PlayerId) -> bool {
-    if switched_off(state, p) {
-        return false;
+    !switched_off(state, p) && met(state, p)
+}
+
+/// The city a held goal of `p`'s stands in, while `p` holds it: the Colonia, or the city with the
+/// Diwan, the Station or the tomb.
+pub fn standing_city(state: &GameState, p: PlayerId) -> Option<&crate::state::City> {
+    match rule(state, p) {
+        GoalRule::Hall => hall_city(state, p),
+        GoalRule::Diwan => state
+            .player(p)
+            .diwan_city
+            .and_then(|id| state.cities.get(&id)),
+        GoalRule::Colonia => colonia_city(state, p),
+        GoalRule::Tomb => tomb_city(state, p),
+        _ => None,
     }
+    .filter(|c| c.owner == p)
+}
+
+/// Whether the goal's condition holds, also while the goal is switched off.
+pub fn met(state: &GameState, p: PlayerId) -> bool {
     let player = state.player(p);
     match rule(state, p) {
         GoalRule::None => false,
@@ -297,7 +324,7 @@ pub fn reached(state: &GameState, p: PlayerId) -> bool {
 pub fn inca_net_food(state: &GameState, p: PlayerId) -> i32 {
     state
         .cities_of(p)
-        .filter(|c| c.resistance == 0)
+        .filter(|c| c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c))
         .map(|c| crate::economy::city_totals(state, c).food - data::FOOD_PER_POP * c.population)
         .sum()
 }
@@ -354,9 +381,14 @@ pub fn wild_camp_cities(state: &GameState, p: PlayerId) -> (i32, i32) {
     (with_camp, owned)
 }
 
+/// Population an empire with these city populations can offer: every city keeps at least 1.
+pub fn spare_population_from(populations: impl IntoIterator<Item = i32>) -> i32 {
+    populations.into_iter().map(|pop| (pop - 1).max(0)).sum()
+}
+
 /// Population the empire can offer: every city keeps at least 1.
 pub fn spare_population(state: &GameState, p: PlayerId) -> i32 {
-    state.cities_of(p).map(|c| (c.population - 1).max(0)).sum()
+    spare_population_from(state.cities_of(p).map(|c| c.population))
 }
 
 /// Russia, Scorched Earth: `(standing owned improvements, total owned improvements including
@@ -387,13 +419,12 @@ pub fn scorched_earth_counts(state: &GameState, p: PlayerId) -> (i32, i32, i32) 
     (standing, total, strategic)
 }
 
-/// What the New Fire takes from each city, as `(city, population lost)` in city-id order: one
-/// population at a time from the currently biggest city (ties: the lower city id), every city
-/// keeping at least 1. Short of `AZTEC_NEW_FIRE_POPULATION` in total when the empire can't spare
-/// that much (the action is then invalid). Validation, the view's preview and resolution all
-/// read this.
-pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
-    let mut left: Vec<(CityId, i32)> = state.cities_of(p).map(|c| (c.id, c.population)).collect();
+/// Pure New Fire allocation over `(city, population)` pairs: one population at a time from the
+/// currently biggest city (ties: the lower city id), every city keeping at least 1. Shared by
+/// `swarm_plan` and client forecasts.
+pub fn swarm_plan_from(cities: impl IntoIterator<Item = (CityId, i32)>) -> Vec<(CityId, i32)> {
+    let mut left: Vec<(CityId, i32)> = cities.into_iter().collect();
+    left.sort_by_key(|&(id, _)| id);
     let mut loss: std::collections::BTreeMap<CityId, i32> = Default::default();
     for _ in 0..AZTEC_NEW_FIRE_POPULATION {
         // `max_by_key` keeps the last maximum, so iterate ids in reverse to prefer the lower id.
@@ -409,6 +440,15 @@ pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
         *loss.entry(biggest.0).or_default() += 1;
     }
     loss.into_iter().collect()
+}
+
+/// What the New Fire takes from each city, as `(city, population lost)` in city-id order: one
+/// population at a time from the currently biggest city (ties: the lower city id), every city
+/// keeping at least 1. Short of `AZTEC_NEW_FIRE_POPULATION` in total when the empire can't spare
+/// that much (the action is then invalid). Validation, the view's preview and resolution all
+/// read this.
+pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
+    swarm_plan_from(state.cities_of(p).map(|c| (c.id, c.population)))
 }
 
 /// Cities of `p` with a Ruhr Foundry standing, including cities in resistance.
@@ -530,7 +570,8 @@ pub fn known_colonia_open(view: &crate::view::PlayerView) -> bool {
     view.players.iter().any(|p| {
         p.id == view.me
             && p.rule() == GoalRule::Colonia
-            && !rule_switched_off(view.rule_experiments, GoalRule::Colonia)
+            && !ablated(view.rule_experiments, GoalRule::Colonia)
+            && crate::missions::great_deed_allowed(view, p.faction)
     }) && !view.colonias.iter().any(|c| c.of == view.me)
 }
 
@@ -748,7 +789,8 @@ pub struct FactionGoalView {
     pub done: bool,
 }
 
-fn thousands(n: i32) -> String {
+/// Thousands grouped, as every price reads ("1,200").
+pub(crate) fn thousands(n: i32) -> String {
     let digits = n.abs().to_string();
     let mut out = String::new();
     for (i, ch) in digits.chars().enumerate() {
@@ -811,7 +853,8 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
             let city = constantinople_walls_city(state, p);
             let label = match city {
                 Some(c) => format!("The Walls of Constantinople stand in {}", c.name),
-                None => "The Walls of Constantinople are not built".to_string(),
+                // The goal's name, shown beside it, is the wonder's own.
+                None => "Not built".to_string(),
             };
             (i32::from(city.is_some()), 1, label)
         }
@@ -837,7 +880,13 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
         GoalRule::Hall => {
             // Held: whoever owns the Station's city scores; the owner's own meter says only whether it does.
             let holds = hall_holder(state, p) == Some(p);
+            let site = crate::landmarks::site(state, p, BuildingKind::YamRelayStation);
             let label = match hall_city(state, p).map(|c| (c.owner, c.name.as_str())) {
+                // No city holds it, but its tile still stands and nobody owns it.
+                _ if matches!(site, Some((_, None))) => {
+                    "The Yam Relay Station stands on unclaimed land: grow a city's borders over it"
+                        .to_string()
+                }
                 None => "The Yam Relay Station is not built".to_string(),
                 Some((o, name)) if o == p => format!("The Yam Relay Station stands in {name}"),
                 Some((_, name)) => format!("A rival holds the Yam Relay Station in {name}"),
@@ -851,7 +900,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 .diwan_city
                 .and_then(|id| state.cities.get(&id))
                 .filter(|c| data::has_building(&c.buildings, BuildingKind::ImperialDiwan))
-                .map_or("The Imperial Diwan is not built".to_string(), |c| {
+                .map_or("Not built".to_string(), |c| {
                     if c.owner == p {
                         format!("The Imperial Diwan stands in {}", c.name)
                     } else {
@@ -904,23 +953,30 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 // Not founded: the meter counts the best melee veteran's level toward the one
                 // the founder needs.
                 None => {
-                    let best = state
+                    // Between veterans of the same level, one at full health comes first: only it can found.
+                    let (best, healthy) = state
                         .units
                         .values()
                         .filter(|u| {
                             u.owner == p
                                 && crate::data::unit_class(u.kind) == Some(UnitClass::Melee)
                         })
-                        .map(|u| crate::rules::promotion::level_for(player.faction, u.xp))
+                        .map(|u| {
+                            let level = crate::rules::promotion::level_for(player.faction, u.xp);
+                            (level.min(COLONIA_LEVEL), u.hp >= crate::data::UNIT_HP)
+                        })
                         .max()
-                        .unwrap_or(0)
-                        .min(COLONIA_LEVEL);
+                        .unwrap_or((0, false));
                     let target = i32::from(COLONIA_LEVEL);
                     (
                         i32::from(best),
                         target,
-                        if best >= COLONIA_LEVEL {
-                            "A level 3 melee veteran is ready to found it".to_string()
+                        if best >= COLONIA_LEVEL && healthy {
+                            format!("A level {target} melee veteran is ready to found it")
+                        } else if best >= COLONIA_LEVEL {
+                            format!(
+                                "Your level {target} melee veteran must heal to full health first"
+                            )
                         } else {
                             format!("Your best melee veteran is level {best} of {target}")
                         },

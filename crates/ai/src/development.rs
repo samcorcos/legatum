@@ -6,57 +6,6 @@ use legatum_core::view::CityView;
 use legatum_core::{AiDifficulty, BuildingKind, CityFocus, Hex, data, economy};
 
 impl Planner<'_> {
-    /// Estimate an initial military build from the known founding ring. Production
-    /// focus can select very different workers from the balanced settlement score.
-    pub(crate) fn rush_capital_production(&self, pos: Hex, travel: i32) -> i32 {
-        let yields = |h| {
-            let tile = self.view().tile(h)?;
-            Some(
-                data::terrain_yields(self.faction, tile.terrain?)
-                    + legatum_core::resources::tile_bonus(tile.resource, |tech| {
-                        self.view().research.known.contains(&tech)
-                    }),
-            )
-        };
-        let center = data::CITY_CENTER_YIELDS + yields(pos).unwrap_or(legatum_core::Yields::ZERO);
-        let mut workers: Vec<_> = pos
-            .neighbors()
-            .into_iter()
-            .filter(|h| {
-                self.view()
-                    .tile(*h)
-                    .is_some_and(|t| t.explored && t.owner.is_none_or(|o| o == self.ctx.me))
-            })
-            .filter_map(|h| yields(h).map(|y| (h, y)))
-            .collect();
-        workers.sort_by_key(|(h, y)| {
-            (
-                std::cmp::Reverse(economy::tile_score(*y, CityFocus::Production)),
-                *h,
-            )
-        });
-        let mut population = 1;
-        let mut food = 0;
-        let mut production = 0;
-        for _ in travel..40 {
-            let y = workers
-                .iter()
-                .take(population as usize)
-                .fold(center, |total, (_, y)| total + *y);
-            production += y.production.max(data::CITY_MIN_PRODUCTION);
-            food += y.food - data::FOOD_PER_POP * population;
-            let growth = data::growth_threshold(population);
-            if food >= growth {
-                food -= growth;
-                population += 1;
-            } else if food < 0 {
-                population = (population - 1).max(1);
-                food = 0;
-            }
-        }
-        production
-    }
-
     /// Hard adds a short-term productivity preference to the shared suitability score.
     /// Only the initial ring can support the first citizens; a rich eventual radius-two
     /// territory does not repay a colony that starts on three production indefinitely.
@@ -289,9 +238,12 @@ impl Planner<'_> {
         if threatened {
             return 0;
         }
+        let egypt_stripped_workshop = self.view().rule_experiments.industry
+            && self.faction == legatum_core::Faction::Egypt
+            && self.view().rule_experiments.egypt_nile();
         match b {
             BuildingKind::Granary if due(30) && d.yields.total.food <= 2 * c.population + 2 => 1100,
-            BuildingKind::Workshop if due(40) => 1000,
+            BuildingKind::Workshop if due(40) && !egypt_stripped_workshop => 1000,
             BuildingKind::Library if due(64) && has(BuildingKind::Workshop) => {
                 let first_lab = self.difficulty == AiDifficulty::Hard
                     && !self.ctx.own_cities.iter().any(|city| {

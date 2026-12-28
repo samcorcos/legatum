@@ -8,6 +8,9 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_PHONE: AtomicU64 = AtomicU64::new(0);
 
 const TOKEN: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
@@ -115,8 +118,9 @@ struct Phone {
 
 impl Phone {
     fn new(name: &str) -> Phone {
+        let id = NEXT_PHONE.fetch_add(1, Ordering::Relaxed);
         let root =
-            std::env::temp_dir().join(format!("legatum-cloud-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("legatum-cloud-{name}-{}-{id}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let cloud = Cloud::new(&root.join("Autosaves"), &root.join("Cloud"));
         Phone { root, cloud }
@@ -599,6 +603,15 @@ fn a_synced_game_opens_on_another_phone_and_two_lines_of_play_never_overwrite() 
     assert_eq!(
         page["games"][0]["forecast"],
         "Turn 2 is played again. What you did in it is lost."
+    );
+    // Orders given in the turn left are lost as well.
+    let unit = s.call(r#"{"m":"next_unit"}"#).unwrap().units_needing_orders[0];
+    s.call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
+        .unwrap();
+    s.autosave(&one.saves(), 5_500).unwrap();
+    assert_eq!(
+        one.page()["games"][0]["forecast"],
+        "Turn 2 is played again. What you did in it, and your orders this turn, are lost."
     );
     // Opening the synced copy settles it.
     let mut u = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
@@ -1803,6 +1816,7 @@ fn continue_never_drops_orders_without_a_word() {
     one.list(&server);
     let page = one.page();
     assert_eq!(page["offer"]["turn"], 2);
+    assert_eq!(page["held_offer"], Value::Null);
     assert_eq!(page["games"][0]["forecast"], Value::Null);
 
     let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
@@ -1813,6 +1827,10 @@ fn continue_never_drops_orders_without_a_word() {
     let page = one.page();
     assert_eq!(page["offer"], Value::Null);
     assert_eq!(
+        page["held_offer"],
+        "Turn 2 is synced. Open it in Settings, under Account."
+    );
+    assert_eq!(
         page["games"][0]["forecast"],
         "Opening turn 2 loses the orders you gave here in turn 1."
     );
@@ -1822,11 +1840,232 @@ fn continue_never_drops_orders_without_a_word() {
     let mut other = game();
     two.keep(&mut other, 8_000, &mut server);
     one.list(&server);
-    assert_eq!(one.page()["offer"], Value::Null);
+    let page = one.page();
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(
+        page["held_offer"],
+        "Turn 2 is synced. Open it in Settings, under Account."
+    );
 
     // The orders taken back (or the turn ended): there is nothing to lose.
     let mut fresh = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
     one.opened(&campaign, true);
     one.keep(&mut fresh, 6_000, &mut server);
-    assert_eq!(one.page()["offer"]["campaign"], other.campaign());
+    let page = one.page();
+    assert_eq!(page["offer"]["campaign"], other.campaign());
+    assert_eq!(page["held_offer"], Value::Null);
+}
+
+/// Opening a synced game at the same turn warns about lost orders only when this phone actually holds orders or
+/// unsent progress.
+#[test]
+fn same_turn_synced_open_warns_only_with_orders_or_unsent_progress() {
+    let mut server = Server::default();
+    let mut phone = Phone::new("same-turn");
+    phone.sign_in("acc-1");
+    let mut s = game();
+    phone.keep(&mut s, 1_000, &mut server);
+    phone.list(&server);
+
+    // Same turn, synced, no orders given: no forecast warning.
+    assert_eq!(phone.page()["games"][0]["forecast"], Value::Null);
+
+    // Give an order on this phone without ending the turn: warn that those orders are lost.
+    let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
+    let unit = snap.units_needing_orders[0];
+    s.call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
+        .unwrap();
+    s.autosave(&phone.saves(), 2_000).unwrap();
+    assert_eq!(
+        phone.page()["games"][0]["forecast"],
+        "Turn 1 opens as it was synced. Orders you gave on this phone are lost."
+    );
+    // No newer synced turn exists, so the title does not show a held_offer notice.
+    assert_eq!(phone.page()["held_offer"], Value::Null);
+
+    // Clear the order and play an unsent divergent turn 2 against another device's synced turn 2.
+    let campaign = s.campaign().to_string();
+    let mut two = Phone::new("same-turn-2");
+    two.sign_in("acc-1");
+    two.list(&server);
+    let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    two.opened(&campaign, true);
+    end_turn(&mut t);
+    two.keep(&mut t, 3_000, &mut server);
+    end_turn(&mut s);
+    phone.keep(&mut s, 4_000, &mut server);
+    phone.list(&server);
+    assert_eq!(
+        phone.page()["games"][0]["forecast"],
+        "Turn 2 on this phone is not synced. Opening the synced copy replaces it."
+    );
+}
+
+/// Reproduces the AccountTour sequence (`account` -> `account-offer` -> `account-title-orders` -> `account-chosen`
+/// -> `account-refused` -> `account-remove`) on the tour's Turn 20 save fixture:
+/// - Continuing an already-synced turn does NOT re-mark it as unsent (`sync: false` on Continue), so giving an order
+///   and returning to the title keeps `status == "Synced"`, sets `offer == None`, and surfaces `held_offer`.
+/// - Then continuing again and ending the turn to Turn 22 DOES mark it unsent, hits 409 Conflict, and surfaces the
+///   refused detail and removal warning.
+#[test]
+fn continuing_a_synced_turn_to_give_orders_shows_held_offer_without_breaking_refused() {
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum");
+    let text = std::fs::read_to_string(&fixture).unwrap();
+    let mut server = Server::default();
+    let mut phone = Phone::new("tour-title-orders");
+
+    // 1. Open the tour save (Turn 20), sign in, sync it, and play 1 turn to Turn 21.
+    let mut s = ClientSession::open_file(&text).unwrap();
+    s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+    s.autosave(&phone.saves(), 1_000).unwrap();
+    phone.sign_in("acc-1");
+    phone.list(&server);
+    let campaign = phone.ok(json!({"m": "sync_local"}))["campaign"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(campaign, s.campaign());
+    assert_eq!(phone.push(&mut server), 1);
+    end_turn(&mut s);
+    phone.keep(&mut s, 2_000, &mut server);
+    assert_eq!(server.saves[&campaign].turn, 21);
+    assert_eq!(server.saves[&campaign].revision, 2);
+    assert_eq!(phone.page()["status"], "Synced");
+
+    // 2. Another phone updates Turn 21 (`account-offer`), then advances the server copy to Turn 22.
+    server.saves.get_mut(&campaign).unwrap().revision = 3;
+    phone.list(&server);
+    assert_eq!(phone.page()["offer"]["turn"], 21);
+
+    let stored = server.saves.get_mut(&campaign).unwrap();
+    stored.turn = 22;
+    stored.revision = 4;
+    stored.saved_at = legatum_client::envelope::iso_timestamp(3_000);
+
+    // 3. `account-title-orders`: continue local Turn 21 without marking it unsent, select a waiting unit, give a skip
+    //    order, save on backToTitle (also without marking unsent), and refresh.
+    let mut resumed = ClientSession::continue_newest(&phone.saves()).unwrap();
+    resumed.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+    resumed.autosave(&phone.saves(), 4_000).unwrap();
+    let snap = resumed.call(r#"{"m":"snapshot"}"#).unwrap();
+    let unit = snap.units_needing_orders[0];
+    resumed
+        .call(&json!({"m": "select_unit", "unit": unit}).to_string())
+        .unwrap();
+    let after_skip = resumed
+        .call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
+        .unwrap();
+    assert!(
+        !after_skip.orders.is_empty(),
+        "skipping the selected unit must queue an order"
+    );
+    resumed.autosave(&phone.saves(), 5_000).unwrap();
+
+    phone.list(&server);
+    assert_eq!(
+        phone.push(&mut server),
+        0,
+        "Continue must not re-upload Turn 21"
+    );
+    let page = phone.page();
+    assert_eq!(page["status"], "Synced");
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(
+        page["held_offer"],
+        "Turn 22 is synced. Open it in Settings, under Account."
+    );
+    assert_eq!(
+        page["games"][0]["forecast"],
+        "Opening turn 22 loses the orders you gave here in turn 21."
+    );
+
+    // 4. `account-refused` & `account-remove`: continue Turn 21 again, end turn to Turn 22 -> hits 409 Conflict.
+    let mut continued = ClientSession::continue_newest(&phone.saves()).unwrap();
+    continued.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+    end_turn(&mut continued);
+    phone.keep(&mut continued, 6_000, &mut server);
+    phone.list(&server);
+    let page = phone.page();
+    assert_eq!(page["status"], "1 game not synced");
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(page["held_offer"], Value::Null);
+    assert_eq!(
+        page["games"][0]["detail"],
+        "Turn 22 here is not synced. To keep it, remove the synced game, then tap Sync."
+    );
+    assert_eq!(
+        page["games"][0]["removal"],
+        "Tap × again. The synced game at turn 22 is removed from your account."
+    );
+}
+
+/// A newer turn of a *different* synced campaign must not trigger `held_offer` when this phone's newest game has
+/// local orders (opening the other game would leave the local orders unreachable without warning), while a newer turn
+/// of the *same* campaign still surfaces `held_offer`.
+#[test]
+fn a_newer_other_game_is_not_recommended_while_this_game_has_orders() {
+    let mut server = Server::default();
+    let (mut one, mut two) = (Phone::new("two-camp-one"), Phone::new("two-camp-two"));
+    one.sign_in("acc-1");
+    two.sign_in("acc-1");
+
+    // 1. Phone one syncs campaign A at turn 1, then queues a local SkipUnit order and autosaves without ending the turn.
+    let mut a = game();
+    let camp_a = a.campaign().to_string();
+    one.keep(&mut a, 1_000, &mut server);
+    let snap = a.call(r#"{"m":"next_unit"}"#).unwrap();
+    let unit = snap.units_needing_orders[0];
+    a.call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
+        .unwrap();
+    a.autosave(&one.saves(), 2_000).unwrap();
+
+    // 2. Phone two syncs a different campaign B at turn 2 later than A's autosave.
+    let mut b = game();
+    let camp_b = b.campaign().to_string();
+    assert_ne!(camp_a, camp_b);
+    end_turn(&mut b);
+    two.keep(&mut b, 5_000, &mut server);
+
+    // 3. Refresh phone one: neither `offer` nor `held_offer` recommends switching to B.
+    one.list(&server);
+    let page = one.page();
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(page["held_offer"], Value::Null);
+    assert_eq!(page["strands"], Value::Null);
+    let rows = page["games"].as_array().unwrap();
+    let row_b = rows.iter().find(|r| r["campaign"] == camp_b).unwrap();
+    assert_eq!(row_b["forecast"], Value::Null);
+    assert_eq!(row_b["newest_here"], false);
+    let row_a = rows.iter().find(|r| r["campaign"] == camp_a).unwrap();
+    assert_eq!(row_a["newest_here"], true);
+    assert_eq!(
+        row_a["forecast"],
+        "Turn 1 opens as it was synced. Orders you gave on this phone are lost."
+    );
+
+    // 4. When phone two advances campaign A itself to turn 2, phone one still surfaces `held_offer` for A.
+    two.list(&server);
+    let mut a2 = ClientSession::open_synced(&server.saves[&camp_a].text, &camp_a).unwrap();
+    two.opened(&camp_a, true);
+    end_turn(&mut a2);
+    two.keep(&mut a2, 6_000, &mut server);
+
+    one.list(&server);
+    let page = one.page();
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(
+        page["held_offer"],
+        "Turn 2 is synced. Open it in Settings, under Account."
+    );
+    let row_a = page["games"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["campaign"] == camp_a)
+        .unwrap();
+    assert_eq!(
+        row_a["forecast"],
+        "Opening turn 2 loses the orders you gave here in turn 1."
+    );
 }

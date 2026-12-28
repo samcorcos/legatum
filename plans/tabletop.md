@@ -1,0 +1,124 @@
+# Tabletop: the plan for the 3D map
+
+Refs #2353. Decision: `docs/design/decisions/2026-12/24-3d-map-is-a-tabletop.md`. 2D stays the default throughout. How to build
+and test the optional map: `map-surface.md`.
+
+## One view, owned by the renderer
+
+`crates/render` owns the camera: aim, zoom, lean, turn and field of view. It gives the matrix, turns a point on the board into a
+point on the screen, and turns a point on the screen into a hex by following the line of sight to the ground. The browser and
+later the native apps ask it; none has its own sum. The page's present flat view is the 2D map's and stays there.
+
+| What | How it is drawn |
+| --- | --- |
+| Ground, water, fog, fields, trees, mountains | Renderer. Ground that seldom changes is painted once into stored pages |
+| Flat marks: borders, roads, movement range, selection, routes, target rings | Step 1 lays the page's own drawing on the ground as one picture. The renderer draws them itself later, where they need to be sharper |
+| Towns, units, land works, camps, wonders | Solid models on the board |
+| Names, badges, bars, icons and fight numbers | The page, placed through the renderer's view. Always upright and readable |
+
+## Steps. Each one can be played
+
+1. **First playable.** An ordinary game on the new board: the view leans and turns, marks lie on the ground, clicks pick the
+   right hex, orders and End Turn work. Everything 2D shows appears, if need be as a stand-in carrying its 2D badge or icon, so a
+   Settler never looks like a Warrior. Fog, city banners, health, hover cards, forecasts, lenses, moving to the next unit, the
+   minimap (north up, with the view's outline and heading) and turn playback work. The user plays it.
+2. **Everything recognisable.** Each unit class, town age and land work has its own solid shape, however plain.
+3. **Quality in play order.** Ancient units and towns first, because every game starts there.
+4. **Motion.** March and strike for each unit class.
+5. **A whole game to victory** on this board, checked against 2D for the same hexes, picks and targets. Timing matrix, both
+   browsers, reviews. An advisor lesson and a Guide entry teach leaning, turning and resetting. Then the Settings switch, once the
+   user says yes.
+
+Art first went only as far as the pieces a new game opens with and one solid model per unit class, so that the user could play step 1
+and judge the normal view, the unit size and the controls. The full set of looks is built and lands with these packs.
+
+## Controls
+
+- Plain drag, wheel, pinch and the keys work as now, relative to the screen.
+- Option-drag leans and turns. A press with Option held never selects, routes or orders: it is checked before anything else.
+  Right-drag and Control-drag are not used, because a right press already orders a move.
+- Visible buttons lean, turn and reset. Lean runs from straight down to 20 degrees above the horizon.
+
+## Never hidden
+
+- A unit's badge (class, owner, health), city banners, selection, movement range, routes, target rings and borders always show. A
+  mark behind something solid shows through it as an outline.
+- A piece or town standing in front of the hovered hex, the selected unit or a target fades.
+- A garrison and a civilian with a soldier on one hex each keep their own badge, and each can be picked. Aircraft stay in their
+  city; the selected one also stands over it with its own badge.
+- The owner's colour never rests on the base's rim alone, which is thin from a low angle.
+
+## Pass marks
+
+- 2880 x 1800, opening to dense late game: 95 of 100 frames within 17 ms, 99 within 20, over three quiet 60-second runs. No
+  hitch in fast panning, zooming, leaning or turning.
+- The same point on the board gives the same hex, pick and target in both maps.
+- In the normal view the player can find everything 2D shows. Turning is never needed to learn something.
+- Both maps are built from the same seat view. No land shape, shore, shadow, tree, peak or mark depends on anything that seat has
+  not seen. Unexplored land and all past the map's edge lie under one fog of war, with a soft edge (`docs/design/decisions/2026-12/27-3d-fog-of-war.md`), and remembered land looks plainly different from land in sight. Shores and edges beside
+  unexplored hexes have their own test.
+
+## The packs of solid models
+
+The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
+was made, and which script made it where that script is here. `tools/art/tabletop/natural_wonders.py` builds a natural wonder anew
+inside the finished pack, and `works.py` beside it builds the whole pack of land works. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
+
+Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
+(`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack
+(as the Cavalry), and the barbarian Scout, Pikeman, Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry,
+Mechanised Infantry, Field Cannon, Howitzer, Artillery and Rocket Artillery.
+
+## Standing movement on the 3D map
+
+The page gives the tabletop one clock in seconds. Zero means hold still. Map animations Off and reduced motion stop it,
+and the page skips hidden time. A visible effect in `Board::crowd` reads `self.drawn` (in a shader, `board.seconds`) and
+sets `self.ambient` when it needs another frame. The board clears that request before each draw. Check the camera and
+the seat's current sight. Something drawn only for the sun or remembered from a previous turn cannot keep it running.
+The page combines those requests with water on its existing slow idle tick.
+
+Foot soldiers and riders breathe at slightly different rates. The renderer makes two variations of their standing pose
+when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid mounts stay still.
+
+The Spearman, Archer and Rifleman have a standing clip of their own (#3404), which replaces the breath and never adds to
+it. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
+rebuilding one. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
+for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
+strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
+
+A builder that rolls a forearm or a hand for each row alone can turn it over between two rows. `tools/art/tabletop/roll.py`
+spreads such turns out in a finished pack (#3551); run it before `idle.py`. `app/src/map/tableStrike.test.ts` refuses a pack in which
+the body still snaps.
+
+A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
+clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
+
+Visible water keeps the shared 8 Hz cadence. On a dry board, a breathing figure requests only 4 Hz on that
+same clock. A page without a visible effect can rest.
+
+One wind blows over the board, the way the sea's swell runs. Trees, hedges and tufts of grass bend with it, and their shadows
+with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
+its top to move about half a device pixel. Anything else the wind carries should drift the same way.
+
+## Walking on the 3D map
+
+A march row carries elapsed steps and total steps, plus the distance the wheels have rolled. A foot
+soldier takes one step per hex. A horse goes through a full cycle. A winner waiting at the edge takes
+a separate step for each half of the last hex.
+The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
+along the path. At either end the figure blends with its current standing pose over a quarter of a footfall.
+The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.
+
+## Fish
+
+A small school swims just below the surface of each Fish hex in sight (`crates/render/src/board/fish.rs`, `fish.wgsl`). The
+renderer draws the fish itself, so there is no pack. The page sends the tiles where the seat sees Fish now, and the board
+checks its sight again: remembered water has none. The school goes round open water in its own hex:
+`Haunt::find` tries the whole bodies of the outermost fish and the ripple all the way round, against the hex's edge, the shore,
+the Fishing Boats and the pens of Aquaculture. That search is kept for each hex, and done again only when its ground,
+its work or the seat's sight of it changes. A ship on the hex hides the fish under it. Now and then a faint ring spreads from
+one of the fish. There is no jump: it would last about five frames of the slow clock. On a stopped clock the fish are there and
+hold still. Far off they fade away as they get shorter than about five of the page's pixels (not the screen's, so that a plain
+screen and a sharp one show the same). While any show, `Board::ambient` asks for 8 Hz, also where the flat map is too far
+out to count its water. Once they are gone they ask for no frame. Beside
+unknown land they go into the fog of war with the water.

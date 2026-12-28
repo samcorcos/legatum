@@ -277,7 +277,7 @@ fn a_rider_storms_a_city_a_little_below_the_melee_lines_strength() {
     let mut s = game(&[0, 1]);
     let c = city(&mut s, 1, hex(5, 4), 3);
     let horse = unit(&mut s, 0, UnitKind::Horseman, hex(4, 4));
-    let fight = plan_fight(&s, 1, horse, Target::City(c), FightKind::Melee);
+    let fight = plan_fight(&s, horse, Target::City(c), FightKind::Melee);
     let penalty =
         data::unit_stats(UnitKind::Horseman).strength * combat::MOUNTED_CITY_PENALTY_PERCENT / 100;
     assert!(
@@ -351,7 +351,7 @@ fn india_rides_the_generic_mounted_rules() {
 type Parts = Vec<(String, i32)>;
 
 fn strengths(s: &GameState, a: UnitId, d: UnitId, kind: FightKind) -> (Parts, Parts) {
-    let fight = plan_fight(s, 1, a, Target::Unit(d), kind);
+    let fight = plan_fight(s, a, Target::Unit(d), kind);
     (fight.attacker_strength.parts, fight.defender_strength.parts)
 }
 
@@ -437,7 +437,7 @@ fn a_mounted_unit_under_fire_gets_no_bonus_but_keeps_it_charging() {
     assert!(att.iter().all(|(l, _)| !l.contains("against")), "{att:?}");
     let view = player_view(&s, PlayerId(0));
     let f = forecast_attack(&view, cannon, hex(5, 4)).unwrap();
-    let fight = plan_fight(&s, 1, cannon, Target::Unit(cavalry), FightKind::Ranged);
+    let fight = plan_fight(&s, cannon, Target::Unit(cavalry), FightKind::Ranged);
     assert_eq!(f.attacker_strength.parts, fight.attacker_strength.parts);
     assert_eq!(f.defender_strength.parts, fight.defender_strength.parts);
     assert_eq!(f.defender_strength.total, fight.defender_strength.total);
@@ -486,7 +486,7 @@ fn the_forecast_shows_the_same_class_bonus_as_the_fight() {
     let horse = unit(&mut s, 1, UnitKind::Horseman, hex(5, 4));
     let view = player_view(&s, PlayerId(0));
     let f = forecast_attack(&view, spear, hex(5, 4)).unwrap();
-    let fight = plan_fight(&s, 1, spear, Target::Unit(horse), FightKind::Melee);
+    let fight = plan_fight(&s, spear, Target::Unit(horse), FightKind::Melee);
     assert_eq!(f.attacker_strength.parts, fight.attacker_strength.parts);
     assert_eq!(f.defender_strength.parts, fight.defender_strength.parts);
     assert!(has(
@@ -693,7 +693,7 @@ fn the_triangle_ends_at_the_modern_era() {
     let (att, _) = strengths(&s, charger, cannon, FightKind::Melee);
     assert!(has(&att, mounted, pct(UnitKind::Cavalry)), "{att:?}");
     let f = forecast_attack(&player_view(&s, PlayerId(0)), rifle, hex(5, 6)).unwrap();
-    let fight = plan_fight(&s, 1, rifle, Target::Unit(cavalry), FightKind::Melee);
+    let fight = plan_fight(&s, rifle, Target::Unit(cavalry), FightKind::Melee);
     assert_eq!(f.attacker_strength.parts, fight.attacker_strength.parts);
     let f = forecast_attack(&player_view(&s, PlayerId(0)), infantry, hex(5, 4)).unwrap();
     assert!(none(&f.attacker_strength.parts) && none(&f.defender_strength.parts));

@@ -15,6 +15,14 @@ const UNSUPPLIED_UNIT_GOLD: i32 = 150;
 const PERSON_GOLD: i32 = 120;
 /// Max enemy threat (% of our military power) for `war_pay_ok`.
 const WAR_PAY_THREAT_PERCENT: i64 = 25;
+/// Hard-only: max turns for a winning multi-turn `Treatise` / `Food` Tribute to bypass `!safe`
+/// via the bounded `near_win` urgency tier (ranked strictly below instant wins).
+const NEAR_WIN_MAX_TURNS: i32 = 6;
+/// Hard-only: max turns to save Gold for an unpaid winning Tribute in `closing_tribute_reserve`
+/// (forwarded to `turn_gold_floor` for `win_plan` / `extend_air`). Kept bounded (`<= 6t`,
+/// matching `NEAR_WIN_MAX_TURNS`) so we protect the final sprint to victory without starving
+/// military/air upgrades for 10–15 turns.
+const CLOSING_TRIBUTE_MAX_TURNS: i32 = 6;
 
 /// The card the AI pays this turn.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,8 +30,13 @@ pub(crate) struct AgePayment {
     pub era: u8,
     pub units: Vec<UnitId>,
     pub gold: i32,
+    pub vp: u32,
+    /// Guaranteed to score on action resolution alone (instant card or already-banked Treatise).
+    pub certain_win: bool,
     pub wins: bool,
+    pub scores_this_turn: bool,
     pub closing: bool,
+    pub near_win: bool,
     pub closing_rank: u8,
     pub closing_reserve_gold: i32,
     pub cost: i32,
@@ -44,8 +57,11 @@ fn closing_rank(kind: Objective) -> u8 {
 /// Per-card victory/closing context passed into `card_payment`.
 #[derive(Clone, Copy)]
 struct CardUrgency {
+    certain_win: bool,
     wins: bool,
+    scores_this_turn: bool,
     closing: bool,
+    near_win: bool,
     closing_reserve_gold: i32,
     short: Option<u32>,
 }
@@ -113,6 +129,26 @@ impl Planner<'_> {
             .iter()
             .zip(&self.ctx.barbarian_threat)
             .any(|(all, barbarian)| all > barbarian)
+    }
+
+    /// A visible hostile aircraft (at War with us) is based within strike range of an own city.
+    fn city_air_threatened(&self) -> bool {
+        let v = self.view();
+        v.air_sightings.iter().any(|s| {
+            !s.owner.is_barbarian()
+                && v.at_war(v.me, s.owner)
+                && v.cities
+                    .iter()
+                    .find(|c| c.id == s.city)
+                    .is_some_and(|base| {
+                        let range =
+                            legatum_core::data::unit_stats_for(v.faction_of(s.owner), s.kind).range;
+                        self.ctx
+                            .own_cities
+                            .iter()
+                            .any(|own| own.pos.distance(base.pos) <= range)
+                    })
+        })
     }
 
     /// A rival at peace has an army gathered next to one of our cities.
@@ -230,7 +266,7 @@ impl Planner<'_> {
             .ctx
             .own_units
             .iter()
-            .filter(|u| candidates.contains(&u.id))
+            .filter(|u| candidates.contains(&u.id) && !self.unit_protected_by_allocation(u.id))
             .map(|u| {
                 let city = self.ctx.own_cities.iter().position(|c| c.pos == u.pos);
                 let need = match city {
@@ -331,7 +367,13 @@ impl Planner<'_> {
                     (amount, amount)
                 }
                 (Objective::Treatise, Price::Science { amount }) => {
-                    if p.current < *amount {
+                    let same_turn = if !self.city_threatened() {
+                        p.current
+                            .saturating_add(v.economy.science_per_turn.total.max(0) as u32)
+                    } else {
+                        p.current
+                    };
+                    if same_turn < *amount {
                         continue;
                     }
                     (*amount as i32, 0)
@@ -416,8 +458,12 @@ impl Planner<'_> {
             era: p.era,
             units: Vec::new(),
             gold: 0,
+            vp: card.vp,
+            certain_win: urgency.certain_win,
             wins: urgency.wins,
+            scores_this_turn: urgency.scores_this_turn,
             closing: urgency.closing,
+            near_win: urgency.near_win,
             closing_rank: closing_rank(card.objective),
             closing_reserve_gold: if card.objective == Objective::Tribute {
                 0
@@ -450,12 +496,19 @@ impl Planner<'_> {
                 } else {
                     i32::MAX
                 };
+                let urgent_same_turn = urgency.wins && income > 0 && turns <= 1;
+                let near_win_ok = urgency.near_win
+                    && turns <= self.decisions.treatise_max_turns.min(NEAR_WIN_MAX_TURNS);
                 let fast =
                     self.difficulty == legatum_core::AiDifficulty::Hard && !self.city_threatened();
-                (ready && turns <= self.decisions.treatise_max_turns && (safe || fast)).then(|| {
-                    pay.cost = *amount as i32;
-                    pay
-                })
+                (ready
+                    && (urgent_same_turn
+                        || near_win_ok
+                        || (turns <= self.decisions.treatise_max_turns && (safe || fast))))
+                    .then(|| {
+                        pay.cost = *amount as i32;
+                        pay
+                    })
             }
             (Objective::Treatise, Price::Science { amount }) => {
                 let left = (*amount as i32 - p.current as i32).max(0);
@@ -471,6 +524,10 @@ impl Planner<'_> {
                 } else {
                     i32::MAX
                 };
+                let urgent_same_turn =
+                    (urgency.wins || urgency.closing) && income > 0 && turns <= 1;
+                let near_win_ok = urgency.near_win
+                    && turns <= self.decisions.treatise_max_turns.min(NEAR_WIN_MAX_TURNS);
                 let fast_treatise = self.difficulty == legatum_core::AiDifficulty::Hard
                     && matches!(
                         self.faction,
@@ -480,7 +537,9 @@ impl Planner<'_> {
                     && turns <= 2;
                 let free_research = self.research_complete() && income > 0;
                 (ready
-                    && (free_research
+                    && (urgent_same_turn
+                        || near_win_ok
+                        || free_research
                         || (turns <= self.decisions.treatise_max_turns && (safe || fast_treatise))))
                     .then(|| {
                         pay.cost = *amount as i32;
@@ -541,14 +600,11 @@ impl Planner<'_> {
         }
     }
 
-    /// Card to pay this turn: winning card, closing sequence, then cheapest safe card.
-    pub(crate) fn age_payment(&self) -> Option<AgePayment> {
-        if self.decisions.objective_seek == 0 {
-            return None;
-        }
+    /// VP still needed to reach the team's victory target (crediting instant ready Athens
+    /// Broadcast or Celts Call the Wild on Hard when a hold fits the turn limit).
+    fn vp_short(&self) -> Option<u32> {
         let v = self.view();
-        let open_end = self.decisions.goal_open_end > 0;
-        let time_to_hold = crate::goal_actions::hold_fits_limit(v, open_end);
+        let time_to_hold = crate::goal_actions::hold_fits_limit(v);
         let goal_vp = if self.difficulty == legatum_core::AiDifficulty::Hard && time_to_hold {
             if self.faction == legatum_core::Faction::Athens
                 && v.actions
@@ -572,17 +628,27 @@ impl Planner<'_> {
         } else {
             0
         };
-        let short = v
-            .standings
+        v.standings
             .iter()
             .find(|s| s.team == v.team)
-            .map(|s| s.target.saturating_sub(s.vp).saturating_sub(goal_vp));
+            .map(|s| s.target.saturating_sub(s.vp).saturating_sub(goal_vp))
+    }
+
+    /// Card to pay this turn: winning card, closing sequence, bounded near-win Treatise/Food
+    /// Tribute, then cheapest safe card.
+    pub(crate) fn age_payment(&self) -> Option<AgePayment> {
+        if self.decisions.objective_seek == 0 {
+            return None;
+        }
+        let v = self.view();
+        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
+        let short = self.vp_short();
         let open = self.open_paid_cards();
         let closing_eras = short
             .map(|s| self.closing_plan(&open, s))
             .unwrap_or_default();
         // If a Tribute is part of the closing sequence, protect its Gold (plus any predictable
-        // turn-1 net Gold deficit) if an earlier card (banked Treatise) is paid first this turn.
+        // turn-1 net Gold deficit) if an earlier card (banked/same-turn Treatise) is paid first.
         let next_turn_deficit = (-self.planned_net_gold(0)).max(0);
         let closing_tribute_gold: i32 = open
             .iter()
@@ -594,21 +660,63 @@ impl Planner<'_> {
                 _ => None,
             })
             .sum();
+        let same_turn_science = v.economy.science_per_turn.total.max(0) as u32;
+        let same_turn_food = self.food_tribute_income().max(0) as u32;
+        let threatened = self.city_threatened();
+        let near_win_safe = hard && !threatened && !self.endangered();
+        let near_win_cap = self.decisions.treatise_max_turns.min(NEAR_WIN_MAX_TURNS);
         open.into_iter()
             .filter_map(|(p, card, price)| {
-                let wins = short.is_some_and(|short| short > 0 && card.vp >= short)
-                    // A Treatise scores this turn only when banked Science covers it.
-                    && !matches!(price, Price::Science { amount } if p.current < *amount)
-                    // A Food Tribute is paid by later turns' surplus, never at once.
-                    && !matches!(price, Price::Food { .. });
+                let reaches_target = short.is_some_and(|short| short > 0 && card.vp >= short);
+                // Already-covered certain wins (instant cards + banked Treatise) outrank
+                // projected same-turn Science/Food completions; drop projected same-turn
+                // Science/Food credit when an own city is under siege threat.
+                let certain_this_turn = match price {
+                    Price::Science { amount } => p.current >= *amount,
+                    Price::Food { .. } => false,
+                    _ => true,
+                };
+                let projected_this_turn = hard
+                    && !threatened
+                    && match price {
+                        Price::Science { amount } => {
+                            p.current.saturating_add(same_turn_science) >= *amount
+                        }
+                        Price::Food { amount } => same_turn_food >= *amount,
+                        _ => false,
+                    };
+                let scores_this_turn = certain_this_turn || projected_this_turn;
+                let certain_win = reaches_target && certain_this_turn;
+                let wins = reaches_target && scores_this_turn;
                 let closing = closing_eras.contains(&p.era);
+                // Bounded `<= 6t` winning Treatise / Food Tribute: bypasses routine `!safe`
+                // wartime block when unthreatened, ranked strictly below instant/same-turn wins.
+                let near_win = !wins
+                    && near_win_safe
+                    && reaches_target
+                    && near_win_cap > 0
+                    && match (card.objective, price) {
+                        (Objective::Treatise, Price::Science { amount }) => {
+                            let left = (*amount as i32 - p.current as i32).max(0);
+                            let income = v.economy.science_per_turn.total;
+                            income > 0 && (left + income - 1) / income <= near_win_cap
+                        }
+                        (Objective::Tribute, Price::Food { amount }) => {
+                            let income = self.food_tribute_income();
+                            income > 0 && (*amount as i32 + income - 1) / income <= near_win_cap
+                        }
+                        _ => false,
+                    };
                 self.card_payment(
                     p,
                     card,
                     price,
                     CardUrgency {
+                        certain_win,
                         wins,
+                        scores_this_turn,
                         closing,
+                        near_win,
                         closing_reserve_gold: if closing { closing_tribute_gold } else { 0 },
                         short,
                     },
@@ -616,8 +724,10 @@ impl Planner<'_> {
             })
             .min_by_key(|pay| {
                 (
+                    !pay.certain_win,
                     !pay.wins,
                     !pay.closing,
+                    !pay.near_win,
                     if pay.closing { pay.closing_rank } else { 0 },
                     pay.cost,
                     pay.era,
@@ -626,14 +736,32 @@ impl Planner<'_> {
     }
 
     /// Food a turn an Inca Tribute would take: every city's surplus above its people's upkeep.
+    /// On Hard, uses local non-razing annexed city surplus (subtracting `#3378` road
+    /// `shared_food` because Tribute suspends food sharing); Easy and Normal preserve the legacy
+    /// calculation.
     fn food_tribute_income(&self) -> i32 {
+        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
         self.ctx
             .own_cities
             .iter()
+            .filter(|c| !hard || !c.razing)
             .filter_map(|c| {
-                c.detail.as_ref().filter(|d| d.resistance == 0).map(|d| {
-                    (d.yields.total.food - legatum_core::data::FOOD_PER_POP * c.population).max(0)
-                })
+                c.detail
+                    .as_ref()
+                    .filter(|d| {
+                        d.resistance == 0
+                            && (!hard
+                                || d.disposition
+                                    == legatum_core::provinces::CityDisposition::Annexed)
+                    })
+                    .map(|d| {
+                        let food = if hard {
+                            d.yields.total.food - d.shared_food
+                        } else {
+                            d.yields.total.food
+                        };
+                        (food - legatum_core::data::FOOD_PER_POP * c.population).max(0)
+                    })
             })
             .sum()
     }
@@ -661,12 +789,75 @@ impl Planner<'_> {
             .unwrap_or(0)
     }
 
+    /// Hard-only: cheapest unpaid Gold Tribute reaching `short` VP within
+    /// `tribute_save_turns.min(CLOSING_TRIBUTE_MAX_TURNS)`.
+    fn closing_tribute_savings(
+        &self,
+        short: Option<u32>,
+        exclude_era: Option<u8>,
+    ) -> Option<(u8, i32)> {
+        let short = short.filter(|&s| s > 0)?;
+        let turns = self
+            .decisions
+            .tribute_save_turns
+            .min(CLOSING_TRIBUTE_MAX_TURNS);
+        if turns == 0 {
+            return None;
+        }
+        let income = self.planned_net_gold(0);
+        let have = self.gold_left.min(self.view().economy.gold);
+        self.open_paid_cards()
+            .into_iter()
+            .filter(|(p, card, _)| Some(p.era) != exclude_era && card.vp >= short)
+            .filter_map(|(p, _, price)| match price {
+                Price::Gold { amount } => Some((p.era, *amount as i32)),
+                _ => None,
+            })
+            .filter(|&(_, goal)| goal <= have || (income > 0 && goal - have <= income * turns))
+            .min_by_key(|&(era, goal)| (goal, era))
+    }
+
+    /// Closing-only Gold floor forwarded to `turn_gold_floor` (`win_plan` / `extend_air`).
+    /// Always zero when any own city is threatened, endangered, or within range of visible
+    /// hostile aircraft, or if the reserved Tribute era is already ordered in `orders` (so
+    /// `planned_gold_spent` is never double-reserved).
+    pub(crate) fn closing_tribute_reserve_for(&self, orders: &[Order]) -> i32 {
+        if self.closing_tribute_reserve <= 0
+            || self.city_threatened()
+            || self.endangered()
+            || self.city_air_threatened()
+        {
+            return 0;
+        }
+        if let Some(reserved_era) = self.closing_tribute_era
+            && orders.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::Action {
+                        action: Action::PayAgeCard { era, .. }
+                    } if *era == reserved_era
+                )
+            })
+        {
+            return 0;
+        }
+        self.closing_tribute_reserve
+    }
+
     /// Pay one Age card, or hold Gold toward a Tribute within reach.
     pub(crate) fn plan_age_cards(&mut self) {
         self.age_card_savings = 0;
+        self.closing_tribute_reserve = 0;
+        self.closing_tribute_era = None;
         if self.decisions.objective_seek == 0 {
             return;
         }
+        let short = self.vp_short();
+        let closing_safe = self.difficulty == legatum_core::AiDifficulty::Hard
+            && !self.no_gold()
+            && !self.city_threatened()
+            && !self.endangered()
+            && !self.city_air_threatened();
         match self.age_payment() {
             Some(pay) => {
                 self.gold_left -= pay.gold;
@@ -675,6 +866,25 @@ impl Planner<'_> {
                     // once in `gold_left` without also adding it to `age_card_savings`, so
                     // later passes can still spend genuine surplus above `gold_reserve()`.
                     self.gold_left = (self.gold_left - pay.closing_reserve_gold).max(0);
+                    if closing_safe {
+                        self.closing_tribute_reserve = pay.closing_reserve_gold;
+                    }
+                } else if !pay.wins && closing_safe {
+                    // Credit `pay.vp` against `short` only when the card actually scores this
+                    // turn; starting a multi-turn Treatise/Food Tribute must not drop the
+                    // closing reserve for an imminent Gold Tribute.
+                    let remaining = if pay.scores_this_turn {
+                        short.map(|s| s.saturating_sub(pay.vp))
+                    } else {
+                        short
+                    };
+                    if let Some((era, goal)) =
+                        self.closing_tribute_savings(remaining, Some(pay.era))
+                    {
+                        self.closing_tribute_reserve = goal;
+                        self.closing_tribute_era = Some(era);
+                        self.age_card_savings = self.age_card_savings.max(goal);
+                    }
                 }
                 self.orders.push(Order::Action {
                     action: Action::PayAgeCard {
@@ -683,7 +893,14 @@ impl Planner<'_> {
                     },
                 });
             }
-            None => self.age_card_savings = self.tribute_savings(),
+            None => {
+                if closing_safe && let Some((era, goal)) = self.closing_tribute_savings(short, None)
+                {
+                    self.closing_tribute_reserve = goal;
+                    self.closing_tribute_era = Some(era);
+                }
+                self.age_card_savings = self.tribute_savings().max(self.closing_tribute_reserve);
+            }
         }
     }
 
@@ -1916,6 +2133,589 @@ mod tests {
             legacy.age_payment(),
             None,
             "age_card_war_margin = 0 restores legacy Treatise gate even when research is complete"
+        );
+    }
+
+    #[test]
+    fn closing_tribute_reserve_protects_gold_from_win_plan_and_releases_when_threatened_or_paid() {
+        use crate::search::SearchConfig;
+        use legatum_core::Faction;
+
+        // Classical (era 2) Tribute costs 320 Gold.
+        let tribute_cost = 320;
+        let build_view = |gold: i32, vp: u32, threatened: bool| {
+            let mut b = neighbours().faction(Faction::India).gold(gold).unit(
+                10,
+                ME,
+                UnitKind::Spearman,
+                off(4, 8),
+            );
+            if threatened {
+                b = b.unit(50, ENEMY, UnitKind::Spearman, off(5, 8));
+            }
+            let mut v = if threatened {
+                b.build()
+            } else {
+                at_peace(b.build())
+            };
+            v.turn = 60;
+            v.economy.gold_per_turn.total = 60;
+            if let Some(u) = v.units.iter_mut().find(|u| u.id == UnitId(10)) {
+                u.upgrade_cost = Some(150);
+                u.upgrade_to = Some(UnitKind::Pikeman);
+            }
+            age_card(
+                &mut v,
+                2,
+                Objective::Tribute,
+                gold.max(0) as u32,
+                tribute_cost as u32,
+            );
+            if gold < tribute_cost {
+                v.objective_progress[0].ready = Some(false);
+                v.objective_progress[0].blocker = Some("need more Gold".into());
+            }
+            standing(&mut v, vp);
+            v
+        };
+
+        // 1. 1-VP-short saving for winning Tribute at peace (280g < 320g; 280 - 150 = 130 >= 80
+        //    default floor, so win_plan WOULD upgrade without closing_tribute_reserve):
+        //    closing_tribute_reserve stops win_plan::refine_gold_spending from draining treasury.
+        let saving = build_view(280, 9, false);
+        let mut p = hard_planner(&saving, 7);
+        p.plan_age_cards();
+        assert_eq!(p.closing_tribute_reserve, tribute_cost);
+        assert_eq!(p.closing_tribute_reserve_for(&p.orders), tribute_cost);
+
+        let mut brain =
+            crate::ScriptedBrain::with_difficulty(Faction::India, 7, ME, AiDifficulty::Hard)
+                .with_search(SearchConfig::experimental_full());
+        let orders = brain.orders(&saving);
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "closing_tribute_reserve must stop win_plan from spending saved winning-Tribute Gold: {orders:?}"
+        );
+        assert_eq!(crate::air::planned_gold_spent(&saving, &orders), 0);
+
+        // 2. Non-closing Tribute (5 VP short): ordinary 15-turn age_card_savings MUST NOT leak
+        //    into turn_gold_floor, so win_plan can still upgrade.
+        let ordinary = build_view(280, 5, false);
+        let mut p_ord = hard_planner(&ordinary, 7);
+        p_ord.plan_age_cards();
+        assert_eq!(p_ord.closing_tribute_reserve, 0);
+        assert!(p_ord.age_card_savings >= tribute_cost);
+        let mut brain_ord =
+            crate::ScriptedBrain::with_difficulty(Faction::India, 7, ME, AiDifficulty::Hard)
+                .with_search(SearchConfig::experimental_full());
+        let orders_ord = brain_ord.orders(&ordinary);
+        assert!(
+            orders_ord
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "ordinary non-closing age_card_savings must not freeze win_plan upgrades: {orders_ord:?}"
+        );
+
+        // 3. Threatened own city: closing_tribute_reserve MUST release to 0 so defense spending
+        //    always overrides Tribute savings.
+        let threatened = build_view(280, 9, true);
+        let mut p_thr = hard_planner(&threatened, 7);
+        p_thr.plan_age_cards();
+        assert_eq!(p_thr.closing_tribute_reserve, 0);
+        assert_eq!(p_thr.closing_tribute_reserve_for(&p_thr.orders), 0);
+
+        // 4. Winning Tribute IS paid this turn (600g >= 320g): closing_tribute_reserve stays 0
+        //    so planned_gold_spent (320g) is not double-reserved and genuine surplus (150g upgrade
+        //    leaving 130g >= 80g default floor) remains spendable.
+        let paying = build_view(600, 9, false);
+        let mut p_pay = hard_planner(&paying, 7);
+        p_pay.plan_age_cards();
+        assert_eq!(pay_order(&p_pay.orders), Some((2, Vec::new())));
+        assert_eq!(p_pay.closing_tribute_reserve, 0);
+        let mut brain_pay =
+            crate::ScriptedBrain::with_difficulty(Faction::India, 7, ME, AiDifficulty::Hard)
+                .with_search(SearchConfig::experimental_full());
+        let orders_pay = brain_pay.orders(&paying);
+        assert_eq!(pay_order(&orders_pay), Some((2, Vec::new())));
+        assert!(
+            orders_pay
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "paid winning Tribute must not double-reserve surplus above the 320g Tribute: {orders_pay:?}"
+        );
+
+        // 5. Multi-card closing_plan (banked Treatise + downstream 320g Tribute at 8/10 VP):
+        //    Treatise pays turn 1 while closing_tribute_reserve protects the 320g Tribute from
+        //    win_plan when treasury is 400g (150g upgrade would drop to 250g < 320g).
+        let mut multi = build_view(400, 8, false);
+        age_card(&mut multi, 3, Objective::Treatise, 10_000, 1);
+        let mut p_multi = hard_planner(&multi, 7);
+        p_multi.plan_age_cards();
+        assert_eq!(pay_order(&p_multi.orders), Some((3, Vec::new())));
+        assert_eq!(p_multi.age_card_savings, 0);
+        assert_eq!(p_multi.closing_tribute_reserve, tribute_cost);
+        let mut brain_multi =
+            crate::ScriptedBrain::with_difficulty(Faction::India, 7, ME, AiDifficulty::Hard)
+                .with_search(SearchConfig::experimental_full());
+        let orders_multi = brain_multi.orders(&multi);
+        assert_eq!(pay_order(&orders_multi), Some((3, Vec::new())));
+        assert!(
+            !orders_multi
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "downstream closing Tribute reserve must stop win_plan from dropping below 320g: {orders_multi:?}"
+        );
+
+        // 6. Distant winning Tribute (> CLOSING_TRIBUTE_MAX_TURNS = 6 turns away) must NOT
+        //    freeze turn_gold_floor (prevents starving military/air upgrades for 10-15 turns).
+        let mut distant = build_view(200, 9, false);
+        distant.economy.gold_per_turn.total = 10; // (320 - 200) / 10 = 12 turns > 6
+        let mut p_dist = hard_planner(&distant, 7);
+        p_dist.plan_age_cards();
+        assert_eq!(
+            p_dist.closing_tribute_reserve, 0,
+            "12-turn-away Tribute must not lock closing_tribute_reserve beyond <= 6t bound"
+        );
+    }
+
+    #[test]
+    fn same_resolution_treatise_finishes_in_core_resolver_and_marks_wins() {
+        use legatum_core::state::GameSetup;
+        use legatum_core::{Event, PlayerId, TeamId, TechId, new_game, player_view, resolve_turn};
+        use std::collections::BTreeMap;
+
+        let setup = (1u64..1000)
+            .map(|seed| {
+                let mut setup = GameSetup::all_ai(seed);
+                setup.width = 14;
+                setup.height = 10;
+                setup.players.truncate(2);
+                setup.players[0].faction = legatum_core::Faction::Rome;
+                setup.players[0].team = TeamId(0);
+                setup.players[1].team = TeamId(1);
+                setup
+            })
+            .find(|setup| legatum_core::objectives::card_of(setup, 2) == Some(Objective::Treatise))
+            .expect("a seed whose Classical card is Treatise");
+        let me = PlayerId(0);
+        let mut state = new_game(&setup);
+        for tech in TechId::ALL {
+            if legatum_core::eras::era_of_tech(tech) < 1 {
+                state.player_mut(me).techs.insert(tech);
+            }
+        }
+        // Keep at war with rival so `!safe` blocks ordinary Treatise payments.
+        state.diplomacy = None;
+        let (mut state, _) = resolve_turn(&state, &BTreeMap::new());
+        let (_, price) =
+            legatum_core::objectives::price_for(&state, me, 2).expect("Classical Treatise price");
+        let legatum_core::objectives::Price::Science { amount } = price else {
+            panic!("expected Science price");
+        };
+        let probe_view = player_view(&state, me);
+        let same_turn_sci = probe_view.economy.science_per_turn.total.max(1) as u32;
+        assert!(
+            same_turn_sci < amount,
+            "same-turn Science alone < full price"
+        );
+        // Strictly less than `amount` banked, but `banked + same_turn_sci == amount`.
+        state.player_mut(me).science_stored = (amount - same_turn_sci) as i32;
+        let vp_before = legatum_core::scoring::team_vp(&state, state.player(me).team);
+        state.setup.rule_experiments.vp_target = Some((vp_before + 1) as u8);
+
+        let view = player_view(&state, me);
+        let p = hard_planner(&view, setup.seed);
+        let pay = p
+            .age_payment()
+            .expect("Hard pays same-resolution winning Treatise even at war");
+        assert_eq!(pay.era, 2);
+        assert!(
+            pay.wins,
+            "banked + same-turn Science Treatise must mark wins=true"
+        );
+
+        let mut brain = crate::ScriptedBrain::with_difficulty(
+            state.player(me).faction,
+            setup.seed,
+            me,
+            AiDifficulty::Hard,
+        );
+        let orders = brain.orders(&view);
+        assert_eq!(pay_order(&orders), Some((2, Vec::new())));
+        let refused = legatum_core::rules::validate_orders(&state, me, &orders);
+        assert!(refused.is_empty(), "{refused:?}");
+        let (after, events) = resolve_turn(&state, &BTreeMap::from([(me, orders)]));
+        assert!(
+            events.iter().any(|e| matches!(
+                e,
+                Event::EraObjectiveScored { player, era: 2, .. } if *player == me
+            )),
+            "same-resolution Treatise must score in core on that exact turn: {events:?}"
+        );
+        assert!(
+            legatum_core::scoring::team_vp(&after, after.player(me).team) > vp_before,
+            "team must reach vp_target on the exact same resolution"
+        );
+    }
+
+    #[test]
+    fn bounded_near_win_treatise_bypasses_wartime_block_below_instant_wins() {
+        // Classical (era 2) Treatise costs 130 Science:
+        // - income 22 -> ceil(130/22) = 6 turns (fires via `near_win` on Hard at war)
+        // - income 21 -> ceil(130/21) = 7 turns (exceeds <=6t bound -> blocked at war)
+        // - income 35 -> ceil(130/35) = 4 turns (blocked when threatened; loses to instant win)
+        let make = |science_income: i32, threatened: bool| {
+            let mut b = neighbours();
+            if threatened {
+                b = b.unit(50, ENEMY, UnitKind::Spearman, off(5, 8));
+            }
+            let mut v = b.build();
+            v.economy.science_per_turn.total = science_income;
+            age_card(&mut v, 2, Objective::Treatise, 0, 130);
+            v.objective_progress[0].ready = Some(true);
+            v.objective_progress[0].blocker = None;
+            standing(&mut v, 9);
+            v
+        };
+
+        let six_t = make(22, false);
+        let p_six = hard_planner(&six_t, 7);
+        assert!(
+            !p_six.age_card_safe(),
+            "position must be !safe so routine wartime Treatise path would reject it"
+        );
+        let pay = p_six
+            .age_payment()
+            .expect("Hard unthreatened 1-VP-short <=6t Treatise fires via near_win at war");
+        assert_eq!((pay.era, pay.wins, pay.near_win), (2, false, true));
+        assert_eq!(
+            planner(&six_t, 7).age_payment(),
+            None,
+            "Normal must keep existing wartime Treatise block"
+        );
+
+        let seven_t = make(21, false);
+        assert_eq!(
+            hard_planner(&seven_t, 7).age_payment(),
+            None,
+            "7-turn Treatise exceeds the <=6t near_win bound"
+        );
+
+        let threatened = make(35, true);
+        assert_eq!(
+            hard_planner(&threatened, 7).age_payment(),
+            None,
+            "threatened city must still block multi-turn near_win Treatise"
+        );
+
+        // Projected same-turn Science Treatise must drop wins=true when city is threatened.
+        let proj_threatened = make(150, true);
+        assert_eq!(
+            hard_planner(&proj_threatened, 7).age_payment(),
+            None,
+            "threatened city must drop projected same-turn Science wins credit"
+        );
+
+        // Certain instant win (320g Tribute) strictly outranks cheaper projected same-turn win
+        // (130 Science Treatise with banked=0, income=150).
+        let mut certain_vs_proj = make(150, false);
+        certain_vs_proj.economy.gold = 500;
+        age_card(&mut certain_vs_proj, 3, Objective::Tribute, 500, 320);
+        let pick_certain = hard_planner(&certain_vs_proj, 7)
+            .age_payment()
+            .expect("certain Gold Tribute must outrank projected same-turn Science Treatise");
+        assert_eq!(
+            (
+                pick_certain.era,
+                pick_certain.certain_win,
+                pick_certain.wins
+            ),
+            (3, true, true)
+        );
+
+        // Instant-win card strictly outranks multi-turn near_win Treatise.
+        let mut both = make(35, false);
+        age_card(&mut both, 3, Objective::Levy, 2, 2);
+        both.objective_progress[1].units_hit = 2;
+        let pick = hard_planner(&both, 7)
+            .age_payment()
+            .expect("should pick instant-win Levy over 4t Treatise");
+        assert_eq!((pick.era, pick.wins, pick.near_win), (3, true, false));
+
+        // Near-win card outranks an ordinary non-closing safe card at peace (short = 2: 2-VP
+        // Era 8 Treatise finishing in 4t vs 1-VP Era 2 Tribute).
+        let mut peace = at_peace(neighbours().gold(1000).build());
+        age_card(&mut peace, 2, Objective::Tribute, 1000, 320);
+        age_card(&mut peace, 8, Objective::Treatise, 0, 1);
+        let era8_cost = match peace.eras[1].objectives[0].price {
+            Some(Price::Science { amount }) => amount as i32,
+            _ => panic!("expected Era 8 Treatise Science price"),
+        };
+        // Set science income so Era 8 Treatise completes in exactly 4 turns (<= 6t, > 1t).
+        peace.economy.science_per_turn.total = (era8_cost + 3) / 4;
+        peace.objective_progress[1].ready = Some(true);
+        peace.objective_progress[1].blocker = None;
+        standing(&mut peace, 8);
+        let pick_peace = hard_planner(&peace, 7)
+            .age_payment()
+            .expect("near_win 2-VP Treatise outranks ordinary 1-VP card");
+        assert_eq!(
+            (pick_peace.era, pick_peace.wins, pick_peace.near_win),
+            (8, false, true)
+        );
+    }
+
+    #[test]
+    fn near_win_treatise_preserves_closing_tribute_reserve_for_imminent_tribute() {
+        use crate::search::SearchConfig;
+        use legatum_core::Faction;
+
+        // 1 VP short, unthreatened at war (!safe): BOTH an imminent 1-turn Gold Tribute (280g of
+        // 320g at +60 gpt) AND a ready 6-turn near_win Treatise (130 Science at 22/t) are open.
+        // Starting the 6-turn Treatise does NOT score this turn, so `plan_age_cards` must keep
+        // `closing_tribute_reserve` and `age_card_savings` intact for next turn's Gold Tribute.
+        let mut v = neighbours()
+            .faction(Faction::India)
+            .gold(280)
+            .unit(10, ME, UnitKind::Spearman, off(4, 8))
+            .build();
+        v.turn = 60;
+        v.economy.gold_per_turn.total = 60;
+        v.economy.science_per_turn.total = 22;
+        if let Some(u) = v.units.iter_mut().find(|u| u.id == UnitId(10)) {
+            u.upgrade_cost = Some(150);
+            u.upgrade_to = Some(UnitKind::Pikeman);
+        }
+        age_card(&mut v, 2, Objective::Tribute, 280, 320);
+        v.objective_progress[0].ready = Some(false);
+        v.objective_progress[0].blocker = Some("need more Gold".into());
+        age_card(&mut v, 3, Objective::Treatise, 0, 130);
+        // Set Era 3 Treatise price to 130 so 22/t finishes in 6 turns (near_win).
+        v.eras[1].objectives[0].price = Some(Price::Science { amount: 130 });
+        v.objective_progress[1].ready = Some(true);
+        v.objective_progress[1].blocker = None;
+        standing(&mut v, 9);
+
+        let mut p = hard_planner(&v, 7);
+        assert!(!p.age_card_safe());
+        let pay = p
+            .age_payment()
+            .expect("6-turn near_win Treatise starts at war");
+        assert_eq!(
+            (pay.era, pay.wins, pay.near_win, pay.scores_this_turn),
+            (3, false, true, false)
+        );
+        p.plan_age_cards();
+        assert_eq!(pay_order(&p.orders), Some((3, Vec::new())));
+        assert_eq!(
+            p.closing_tribute_reserve, 320,
+            "starting a multi-turn Treatise must not drop closing_tribute_reserve for a 1t Tribute"
+        );
+        assert_eq!(p.closing_tribute_reserve_for(&p.orders), 320);
+        assert!(
+            p.age_card_savings >= 320,
+            "age_card_savings must stay in step with closing_tribute_reserve"
+        );
+
+        let mut brain =
+            crate::ScriptedBrain::with_difficulty(Faction::India, 7, ME, AiDifficulty::Hard)
+                .with_search(SearchConfig::experimental_full());
+        let orders = brain.orders(&v);
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "win_plan must not spend the 1-turn Tribute Gold while near_win Treatise runs: {orders:?}"
+        );
+    }
+
+    #[test]
+    fn closing_tribute_reserve_releases_on_endangered_alone_and_visible_air_threat() {
+        use legatum_core::Faction;
+        use legatum_core::view::AirSighting;
+
+        // Case A: `endangered()` is true even when `city_threatened()` is false (damaged capital
+        // hp <= 100 with an enemy military unit 5 hexes away — outside threat[] radius or with
+        // threat cleared — verifies the `!self.endangered()` guard independently).
+        let mut endang = neighbours()
+            .faction(Faction::India)
+            .gold(280)
+            .unit(50, ENEMY, UnitKind::Spearman, off(9, 8))
+            .build();
+        endang.economy.gold_per_turn.total = 60;
+        endang.cities[0].hp = 80;
+        endang.standings = vec![
+            TeamStanding {
+                team: endang.team,
+                members: vec![ME],
+                vp: 9,
+                target: 10,
+                victory_hold: None,
+            },
+            TeamStanding {
+                team: endang.team_of(ENEMY),
+                members: vec![ENEMY],
+                vp: 5,
+                target: 10,
+                victory_hold: None,
+            },
+        ]
+        .into();
+        age_card(&mut endang, 2, Objective::Tribute, 280, 320);
+        endang.objective_progress[0].ready = Some(false);
+        endang.objective_progress[0].blocker = Some("need more Gold".into());
+        let mut p_end = hard_planner(&endang, 7);
+        assert!(
+            !p_end.city_threatened() && p_end.endangered(),
+            "fixture must isolate endangered() without city_threatened()"
+        );
+        p_end.plan_age_cards();
+        assert_eq!(p_end.closing_tribute_reserve, 0);
+        assert_eq!(p_end.closing_tribute_reserve_for(&p_end.orders), 0);
+
+        // Case B: Visible hostile Bomber based within strike range of our capital (distance 8 <=
+        // Bomber range) with `!city_threatened() && !endangered()` must release the reserve.
+        let mut air_v = neighbours().faction(Faction::India).gold(280).build();
+        air_v.economy.gold_per_turn.total = 60;
+        air_v.air_sightings.push(AirSighting {
+            owner: ENEMY,
+            kind: UnitKind::Bomber,
+            city: CityId(2),
+        });
+        age_card(&mut air_v, 2, Objective::Tribute, 280, 320);
+        air_v.objective_progress[0].ready = Some(false);
+        air_v.objective_progress[0].blocker = Some("need more Gold".into());
+        standing(&mut air_v, 9);
+        let mut p_air = hard_planner(&air_v, 7);
+        assert!(
+            !p_air.city_threatened() && !p_air.endangered() && p_air.city_air_threatened(),
+            "fixture must isolate visible hostile air threat"
+        );
+        p_air.plan_age_cards();
+        assert_eq!(p_air.closing_tribute_reserve, 0);
+        assert_eq!(p_air.closing_tribute_reserve_for(&p_air.orders), 0);
+    }
+
+    #[test]
+    fn food_tribute_same_turn_wins_near_win_and_excludes_razing_and_shared_food() {
+        use legatum_core::Faction;
+
+        let make_inca =
+            |local_food: i32, shared_food: i32, amount: u32, razing: bool, threatened: bool| {
+                let mut b = neighbours().faction(Faction::Inca);
+                if threatened {
+                    b = b.unit(50, ENEMY, UnitKind::Spearman, off(5, 8));
+                }
+                let mut v = b.build();
+                v.cities[0].population = 5; // upkeep = 10
+                v.cities[0].razing = razing;
+                let d = v.cities[0].detail.as_mut().unwrap();
+                d.shared_food = shared_food;
+                // `yields.total.food` in PlayerView includes `shared_food` (#3378).
+                d.yields.total.food = local_food + shared_food;
+                age_card(&mut v, 2, Objective::Tribute, 0, amount);
+                v.eras[0].objectives[0].price = Some(Price::Food { amount });
+                v.objective_progress[0].ready = Some(true);
+                v.objective_progress[0].blocker = None;
+                standing(&mut v, 9);
+                v
+            };
+
+        // 1. Same-turn Food Tribute (local surplus = 60 - 10 = 50 >= 50) marks wins=true
+        //    (projected, certain_win=false, scores_this_turn=true) when unthreatened, and drops
+        //    wins when threatened.
+        let same_t = make_inca(60, 0, 50, false, false);
+        let p_same = hard_planner(&same_t, 7);
+        assert_eq!(p_same.food_tribute_income(), 50);
+        let pay_same = p_same
+            .age_payment()
+            .expect("same-turn Food Tribute pays on Hard");
+        assert_eq!(
+            (
+                pay_same.era,
+                pay_same.certain_win,
+                pay_same.wins,
+                pay_same.scores_this_turn
+            ),
+            (2, false, true, true)
+        );
+        let same_thr = make_inca(60, 0, 50, false, true);
+        assert_eq!(
+            hard_planner(&same_thr, 7).age_payment(),
+            None,
+            "threatened city must drop projected same-turn Food Tribute wins"
+        );
+
+        // 2. Bounded <= 6t near_win Food Tribute at war (!safe): 6 turns fires, 7 turns does not
+        //    get near_win (note Hard Food Tribute has `fast` up to treatise_max_turns, so test
+        //    `near_win` explicitly with `treatise_max_turns = 20`).
+        let six_t = make_inca(20, 0, 60, false, false); // surplus = 10, 60/10 = 6 turns
+        let p_six = hard_planner(&six_t, 7);
+        assert!(!p_six.age_card_safe());
+        let pay_six = p_six.age_payment().expect("6t Food Tribute fires");
+        assert_eq!((pay_six.wins, pay_six.near_win), (false, true));
+
+        let seven_t = make_inca(20, 0, 70, false, false); // surplus = 10, 70/10 = 7 turns
+        let pay_seven = hard_planner(&seven_t, 7)
+            .age_payment()
+            .expect("7t Food Tribute still eligible via ordinary fast path");
+        assert_eq!((pay_seven.wins, pay_seven.near_win), (false, false));
+
+        // 3. Razing city contributes 0 to food_tribute_income().
+        let razing = make_inca(60, 0, 50, true, false);
+        assert_eq!(hard_planner(&razing, 7).food_tribute_income(), 0);
+        assert_eq!(hard_planner(&razing, 7).age_payment(), None);
+
+        // 4. Shared road Food (#3378) is excluded because Food Tribute suspends food sharing:
+        //    local_food = 20 (surplus 10) + shared_food = +50 (total displayed 70) -> income is 10,
+        //    NOT 60, so a 50-Food Tribute is 5 turns (near_win), NOT same-turn `wins=true`.
+        let shared = make_inca(20, 50, 50, false, false);
+        let p_shared = hard_planner(&shared, 7);
+        assert_eq!(p_shared.food_tribute_income(), 10);
+        let pay_shared = p_shared.age_payment().expect("5t local Food Tribute fires");
+        assert_eq!((pay_shared.wins, pay_shared.near_win), (false, true));
+    }
+
+    #[test]
+    fn food_tribute_income_keeps_easy_normal_legacy_behavior() {
+        use legatum_core::Faction;
+
+        // Peaceful Inca with one ready 50-Food Tribute: pop-5 city (upkeep 10) has 20 local Food
+        // and exports 10 by road (`shared_food = -10`, displayed total = 10), no surplus elsewhere.
+        // Normal keeps the legacy displayed-total calculation (income = 0 -> skips PayAgeCard),
+        // while Hard restores local surplus (income = 10, 5t <= 20t -> emits PayAgeCard).
+        let mut v = at_peace(neighbours().faction(Faction::Inca).build());
+        v.cities[0].population = 5; // upkeep = 10
+        let d = v.cities[0].detail.as_mut().unwrap();
+        d.shared_food = -10;
+        d.yields.total.food = 10; // 20 local + (-10) road export
+        age_card(&mut v, 2, Objective::Tribute, 0, 50);
+        v.eras[0].objectives[0].price = Some(Price::Food { amount: 50 });
+        v.objective_progress[0].ready = Some(true);
+        v.objective_progress[0].blocker = None;
+        standing(&mut v, 4);
+
+        let mut normal = planner(&v, 7);
+        assert_eq!(normal.difficulty, AiDifficulty::Normal);
+        assert!(normal.age_card_safe());
+        assert_eq!(normal.food_tribute_income(), 0);
+        normal.plan_age_cards();
+        assert_eq!(
+            pay_order(&normal.orders),
+            None,
+            "Normal Inca must keep legacy food_tribute_income (0) and skip PayAgeCard"
+        );
+
+        let mut hard = hard_planner(&v, 7);
+        assert!(hard.age_card_safe());
+        assert_eq!(hard.food_tribute_income(), 10);
+        hard.plan_age_cards();
+        assert_eq!(
+            pay_order(&hard.orders),
+            Some((2, Vec::new())),
+            "Hard Inca must use local surplus (10, 5t <= 20t) and emit PayAgeCard"
         );
     }
 }

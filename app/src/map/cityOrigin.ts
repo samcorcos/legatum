@@ -1,0 +1,39 @@
+import { ERA_COUNT, FACTIONS } from '../data';
+import { unmetSeats } from '../empires';
+import type { CityView, Faction, PlayerView } from '../types';
+import { CITY_TIERS, cityTier, ringEraOf } from './cityArt';
+
+export type CityRow = [tile: number, id: number, tier: number, era: number, faction: Faction | null, walls: number, approaches: number, burnt: number];
+
+/**
+ * One town as the renderer reads it (legatum_render::board::packets), in sight or remembered. The view holds the size last seen; the rules
+ * make the owner and the Walls public through the fog. An empire not met yet has no people, nor Walls that would name it.
+ *
+ * Walls: 0 none, 1 to 4 standing, 5 being built with none standing. The Walls of Constantinople: 6 to 8 the stage they are
+ * built to with no others standing, 9 standing, 10 to 12 the stage with ordinary Walls standing.
+ *
+ * Burnt: 0 unhurt, 1 smoke alone, 2 to 4 one to three fires, as `drawTownFires` draws them. The view holds the health last seen, so a
+ * remembered town stays as black as it was left.
+ */
+export function cityRow(view: PlayerView, c: CityView, i: number): CityRow | undefined {
+  const tile = view.tiles[i];
+  if (!tile?.explored) return;
+  const owner = view.players.find(p => p.id === c.owner);
+  if (!owner || !Number.isInteger(owner.era) || owner.era < 1 || owner.era > ERA_COUNT ||
+      !FACTIONS.includes(owner.faction)) return;
+  const met = !unmetSeats(view).has(c.owner), stage = c.constantinople_walls_stage ?? 0;
+  // Swiss bastions use the Renaissance ring. Later levels share its geometry.
+  const walls = met && stage ? 5 + stage + (c.walls ? 4 : 0)
+    : !c.walls ? (c.walls_building || stage ? 5 : 0)
+    : met && c.constantinople_walls ? 9
+    : met && owner.faction === 'Switzerland' ? 4 : Math.min(4, ringEraOf(c.walls_level ?? 1) + 1);
+  // Bit six marks a road node, not an entrance through the walls.
+  const approaches = walls ? (tile.road ?? 0) & 63 : 0;
+  return [i, c.id, CITY_TIERS.indexOf(cityTier(c.population)), owner.era, met ? owner.faction : null, walls, approaches, burntBy(c.hp, c.max_hp)];
+}
+
+/** How far a town with this health left has burnt, as `CityRow` counts it. */
+export function burntBy(hp: number, max: number): number {
+  const hurt = (max - hp) / max;
+  return [.02, .35, .5].filter((from) => hurt > from).length + (hurt >= 1 ? 1 : 0);
+}

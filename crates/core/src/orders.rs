@@ -32,6 +32,9 @@ pub enum Order {
         /// from recipient. Omitted when 0.
         #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
         gold_per_turn: i32,
+        /// Food supplied each turn. The proposer gives a positive amount or asks for a negative one.
+        #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
+        food_per_turn: i32,
         /// Deals (`GameSetup::deals`): strategic resource supply leased for `RESOURCE_DEAL_TURNS`
         /// (30) turns after the deal takes effect. Positive: proposer supplies recipient; negative:
         /// recipient supplies proposer. Omitted when empty.
@@ -200,6 +203,17 @@ pub enum Order {
         unit: UnitId,
         city: Option<CityId>,
     },
+    /// Enable or disable automatic replacement feeding for an active campaign (`campaigns`, #3333).
+    /// Enabling requires `TechId::MassMobilisation` and at least one living member; disabling is
+    /// always allowed on an active campaign. Free action: never consumes a unit's turn. When
+    /// `suppliers` is empty, any eligible friendly city near the front may supply replacements;
+    /// when non-empty, only those owned cities do.
+    SetCampaignMaintain {
+        city: CityId,
+        maintain: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        suppliers: Vec<CityId>,
+    },
     /// Land military unit (not Scout, not occupation-locked) pillages an at-War empire's
     /// improved, non-pillaged resource tile (non-city-centre). Clears fortify; resolves after
     /// ranged fire and movement combat if the unit survives.
@@ -228,6 +242,10 @@ pub enum Order {
         plane: UnitId,
         target: Hex,
     },
+    /// Stand down for this turn, including during raids, to repair in the hangar.
+    AirHeal {
+        plane: UnitId,
+    },
     /// Upgrade a based aircraft to its newest researched form for Gold (and a spare of the new
     /// form's resource when it changes): a Fighter or Bomber to its Stealth form, a Biplane to a
     /// Fighter or a Bomber. `to` picks the line where there is a choice (the Biplane's: Fighter
@@ -255,6 +273,35 @@ pub enum Order {
     /// (`buy_city::blocker` says why an order is refused). One purchase per turn.
     BuyCity {
         city: CityId,
+    },
+    /// Mission trees (Beta, `missions`): begin a mission in one of your cities, move it to another
+    /// (it starts over), or stop it (`city: None`). Free, and counted from this turn.
+    PursueMission {
+        chapter: u8,
+        route: u8,
+        #[serde(default)]
+        city: Option<CityId>,
+    },
+    /// Provinces (#3333): designate or retire a city as a provincial Seat (requires `provinces`
+    /// experiment, `Feudalism`, and `Roadworks` / Inca `Tambos`).
+    SetProvinceSeat {
+        city: CityId,
+        active: bool,
+    },
+    /// Provinces (#3333): set the standing programme of an active provincial Seat.
+    SetProvinceProgramme {
+        seat: CityId,
+        programme: crate::provinces::ProvinceProgramme,
+    },
+    /// Provinces (#3333): toggle opt-in manual production override for a province member city.
+    SetCityProvinceOverride {
+        city: CityId,
+        manual: bool,
+    },
+    /// Provinces (#3333): choose conquest disposition (`Annex`, `Occupy`, or `Raze`) for a city.
+    SetCityDisposition {
+        city: CityId,
+        disposition: crate::provinces::CityDispositionChoice,
     },
 }
 

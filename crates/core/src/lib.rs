@@ -20,20 +20,24 @@ pub mod event_visibility;
 pub mod events;
 pub mod experiments;
 pub mod flat_map;
+pub mod food;
 pub mod forecast;
 pub mod game;
 pub mod goals;
 pub mod hex;
 pub mod history;
 pub mod improvements;
+pub mod industry;
 pub mod kind_set;
 pub mod landmarks;
 pub mod los;
 pub mod mapgen;
+pub mod missions;
 pub mod objectives;
 pub mod orders;
 pub mod path;
 pub mod projects;
+pub mod provinces;
 pub mod research;
 pub mod resources;
 pub mod rivers;
@@ -164,7 +168,20 @@ pub mod rules;
 /// 164: Air balance (maintainer, 2026-12-20): a Fighter or Biplane on guard intercepts strikes as far from its city as it strikes (`data::fighter_guard_radius`: Biplane 3, Fighter 5, Jet Fighter 6, Stealth Fighter 7; were 2, 4, 4, 5; `FIGHTER_RANGE` and `BIPLANE_GUARD_RANGE` are removed). Bomber strike design strength 64 becomes 61 (Bomber), 57 (Jet Bomber) and 62 (Stealth Bomber), the highest at which a level-3 one does not destroy a full-health level-1 same-era melee-line unit in the open and a level-4 one does (`bomber_veteran_tests`); `data::siege_city_bonus` design 20 becomes 23, 27 and 22, so strikes on city health are unchanged. Save shape is unchanged.
 /// 165: Sparta balance (#2303, maintainer 2026-12-22): removed Sparta's unit-kill heal (`rules/battle.rs::heal_sparta_killers` and `Event::SpartaKillHeal`); kept Sparta's city-capture heal (`Event::SpartaConquest`, `FactionRule::SpartaCaptureHeal`) for melee units within 2 tiles. Save shape is unchanged.
 /// 166: Units and cities are stored in flat sorted arrays (`flat_map::FlatMap`) and technology and building sets as bits (`kind_set::KindSet`), for faster simulations (#2553). No rule changes, and the saved JSON is the same.
-pub const RULES_VERSION: u32 = 166;
+/// 167: A Jet Fighter's strike design strength 58 becomes 52 (84 to 75 on the era curve), so a level-3 one no longer destroys a full-health level-1 Mechanised Infantry in one strike (#2292). Its strength in a duel, interception included, stays 84, and so does Air Defence's. Save shape is unchanged.
+/// 168: Mounted Tier 3 Pursuit raised from +15% to +25% attack against wounded units so it is no longer strictly dominated by Outflank (+15% attack; #3242). Save shape is unchanged.
+/// 169: A city that takes an unclaimed Yam Relay Station's tile by being founded, or by its Code of Laws claim, now holds the Station (`landmarks::attach_city`), as a growing or buying city already did (#3231). Save shape is unchanged.
+/// 170: Act III National Mobilization — opt-in Campaign `"Maintain this force"` replacement feeding (#3333, gated on `RuleExperiments::mobilization`, off by default in Standard and Blitz): `Order::SetCampaignMaintain { city, maintain, suppliers }` (free action, `campaigns::check_maintain` / `campaigns::apply_maintain`, gated on `RuleExperiments::mobilization` + `TechId::MassMobilisation`) snapshots a campaign's living force composition (`Campaign::maintain`, `target_composition`, `reinforcing_cities`, `explicit_suppliers`), automatically queues replacements in nearest eligible idle friendly cities (`City::campaign_reinforcement`, respecting strategic supply, Russia pop>=2, `occupation::city_freeze`, and explicit manual `SetProduction`/`SetProductionQueue` overrides including empty queues), cancels tagged builds before production if Call off or combat leaves no living members, and auto-enrolls completed replacements (`campaigns::enroll_reinforcement`) with team-visible `Event::CampaignReinforcement`. Save shape gains optional serde-default fields on `RuleExperiments`, `Campaign`, and `City` (omitted when off).
+/// 171: Industry (Beta) opt-in mode (`industry`, `GameSetup::industry`, `RuleExperiments::industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and contestable road production corridors (`industry` defaults off and its new setup/save/view fields are omitted when off). Also aligns `rules::validate_orders` with `resolve_units` across all modes by projecting unit disbands, upgrades, and Siege orders in list order so earlier freed strategic supply is credited.
+/// 172: Swiss Alpine Passes allow mountain movement, roads and melee without occupation (#3353).
+/// 173: Industry (Beta) Slice 2 (#3333, behind `RuleExperiments::provinces`): provincial Seats (Feudalism + Roadworks/Tambos, radius 6 / 10 with Railways), standing programmes (`Develop`, `Industrialize`, `Fortify`), paid Pattern blueprint mirroring, opt-in per-city manual override, and `Annex`/`Occupy`/`Raze` conquest disposition (`CityDisposition::Pending`/`Occupied`, zero yields/growth/upkeep/dormant supply drain, owner-garrisoned-only deposit & road supply, unanswered `Pending` auto-resolves to `Occupied`). All new save/view fields are omitted when default so standard games (`provinces = false`) are unchanged.
+/// 174: Strategic Industry adds Fertilizer Works and Haber–Bosch Plants (#3375).
+/// 175: Air superiority (#3355). Dogfights precede interceptions, Bombers cannot return fire, and AirHeal stands down for repairs.
+/// 176: Road-connected trade, automatic Food sharing, Food deals and Refrigeration (#3370, #3377).
+/// 177: Mission trees (#3430, opt-in beta, `RuleExperiments::missions`, off by default and omitted when off): 12 missions for each people, begun in a chosen city (`Order::PursueMission`), replace Age cards and the faction goal as VP sources. `Player` gains `missions`, omitted when empty; games without the switch play as before.
+/// 178: Counter-offers (#3450): `Order::ProposeTreaty` to an empire whose own offer to you is open replaces their offer with yours at the boundary (`Event::ProposalInvalidated`, reason `diplomacy::COUNTERED`, no cooldown). Save shape is unchanged.
+/// 179: A unit on a Mountain sees 4 tiles, over Forest and Hills (#3565); only Swiss units stand there. Lines of fire and the save shape are unchanged.
+pub const RULES_VERSION: u32 = 179;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -189,6 +206,7 @@ pub use forecast::{
 pub use game::{new_game, try_new_game};
 pub use hex::Hex;
 pub use orders::{Order, OrderError};
+pub use provinces::{CityDisposition, CityDispositionChoice, ProvinceProgramme, ProvinceView};
 pub use resources::{Resource, ResourceClass, SupplyUser};
 pub use rules::{resolve_turn, validate_orders};
 pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup, dice_reads};
@@ -230,6 +248,8 @@ pub use yields_cache::ViewCache;
 
 #[cfg(test)]
 mod aztecs_tests;
+#[cfg(test)]
+mod industry_tests;
 #[cfg(test)]
 mod pillage_tests;
 #[cfg(test)]

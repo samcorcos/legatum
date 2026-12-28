@@ -49,7 +49,7 @@ export const improvementGain = (r: Resource, known: readonly TechId[]): Yields =
   improvedResourceYields(r, (t) => known.includes(t) || t === RESOURCE_INFO[r].revealedBy);
 
 /** "2 tiles NE": distance and bearing kept together (non-breaking spaces, so they never wrap apart). */
-export function improvementWhere(item: Extract<ProductionItem, { kind: 'Improvement' }>, cityPos: Hex): string {
+export function improvementWhere(item: { tile: Hex }, cityPos: Hex): string {
   const away = distance(cityPos, item.tile);
   return `${away}\u00a0tile${away === 1 ? '' : 's'}\u00a0${bearing(cityPos, item.tile)}`;
 }

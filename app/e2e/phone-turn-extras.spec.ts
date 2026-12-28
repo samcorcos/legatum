@@ -165,6 +165,10 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     expect(mark).not.toBe('rgba(0, 0, 0, 0)');
     expect(ink).not.toBe('');
     await expect(pageEl.getByTestId('earlier-forecast')).toHaveText('Turn 1 is played again. What you did in it is lost.');
+    // Orders already given this turn go too: the dock says so, and its button stays on screen.
+    await page.evaluate(() => (window as unknown as { legatum: { setState(s: object): void } }).legatum.setState({ orders: [[{ type: 'SkipUnit', unit: 1 }]] }));
+    await expect(pageEl.getByTestId('earlier-forecast')).toHaveText('Turn 1 is played again. What you did in it, and your orders this turn, are lost.');
+    await expect(pageEl.getByRole('button', { name: 'Go back to turn 1' })).toBeInViewport({ ratio: 1 });
     const go = pageEl.getByRole('button', { name: 'Go back to turn 1' });
     await expect(go).toBeVisible();
     expect(await filled(pageEl)).toBe(1);
@@ -395,7 +399,6 @@ async function startOnline(host: Page, guest: Page) {
   const row = guest.locator('.online-room').filter({ hasText: await listedGameName(host) });
   await expect(row).toHaveCount(1, { timeout: 20_000 });
   await row.getByRole('button', { name: /^Join/ }).click();
-  await guest.getByRole('row').nth(2).getByRole('button', { name: 'Take seat', exact: true }).click();
   await guest.getByLabel('Your name', { exact: true }).fill('Alice');
   await guest.getByRole('button', { name: /^Ready Lock/ }).click();
   const start = host.getByRole('button', { name: /^Start game/ });
@@ -465,7 +468,7 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     // Armed: the label stays, and the row says what the second tap does.
     await expect(alice.locator('.m-seat-act')).toHaveText('Open seat');
     await expect(alice.locator('.m-seat-act')).toHaveClass(/armed/);
-    await expect(alice.locator('small')).toHaveText("Tap Open seat again: another device can take Alice's seat");
+    await expect(alice.locator('small')).toHaveText("Tap Open seat again: another player can take Alice's seat");
 
     // End turn anyway, with a player away: the first tap arms it and says who is away, in the sheet's foot.
     const anyway = sheet.getByTestId('phone-end-anyway');

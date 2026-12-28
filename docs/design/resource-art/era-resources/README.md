@@ -1,6 +1,6 @@
 # Late-era resource art review
 
-Chromium Playwright captures from `app/e2e/resource-art-review.spec.ts`, 1440 × 900 viewport. Each crop shows the asset on its resource tile in the live atlas map. The normal-zoom views show the painted medallion at the top of its hex; the close views show the engraved improvement inside the hex. The far-zoom tier continues to use category marks and improvement rings.
+Chromium Playwright captures, 1440 × 900 viewport. Each crop shows the asset on its resource tile in the live atlas map. The normal-zoom views show the painted medallion at the top of its hex; the close views show the engraved improvement inside the hex. The far-zoom tier continues to use category marks and improvement rings.
 
 | Resource | Medallion on the map | Improvement on the map |
 | --- | --- | --- |

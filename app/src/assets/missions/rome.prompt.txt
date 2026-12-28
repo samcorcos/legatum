@@ -1,0 +1,78 @@
+# Rome Mission Tree Paintings (Issue #3430)
+
+Date: 2026-12-27
+Tool: Antigravity `image-generator` (`generate_image`, Google Gemini Nano Banana / `gemini-nano-banana-3`, AspectRatio `3:2`, native output 1248x832 JPEG RGB converted losslessly to 1248x832 PNG masters and Lanczos-resized to 768x512 WebP at quality 82, method 6)
+Style anchors: `app/src/assets/art/people-rome-512.png`, `russia/russia-1-1.png`
+Provenance note: Generated via Google Gemini image generation (`gemini-nano-banana-3`); images carry Google's invisible SynthID watermark. No external artwork or stock imagery used.
+
+---
+
+## Branch 1: Bread for Rome
+
+### rome-1-1 — Tickets for grain
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+Inside the airy, sun-drenched travertine marble portico of a Roman public grain colonnade (Porticus Minucia) at warm Mediterranean midday. Beneath tall fluted cream travertine columns and coffered stone arches on the left, a Roman magistrate in a plain cream-and-terracotta-striped wool tunic sits at a heavy stone distribution table handing a small blank circular bone grain token (tessera — completely blank, no letters or numbers) to a dignified Roman citizen in a muted ochre tunic carrying a folded burlap grain sack, while two more citizens wait patiently behind him. On the right beside the columns stand plump woven hemp grain sacks spilling golden wheat ears and tall terracotta amphorae against a bright sunlit marble courtyard. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments. No lettering, Latin inscriptions, Roman numerals, SPQR, flags, eagles, portraits of Augustus, borders, or frames.
+
+### rome-1-2 — Winter sailings
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A broad-beamed Roman wooden grain freighter (corbita) with a high curved swan-neck sternpost, steering oars, and a single billowing square sail of plain weathered unbleached linen (plus bow artemon foresail; strictly no painted symbols, eyes, eagles, or letters) plunging stoutly through dark rolling winter Mediterranean swells. White foam breaks against the dark timber bow as tiny sailors in hooded woollen cloaks work the rope sheets on deck; a smaller cargo vessel sails in the misty distance under brooding pewter-grey winter storm clouds broken by a dramatic shaft of pale silver-ochre winter sunlight. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting matching the house palette. No flags, pennants, emblems, lettering, cannons, medieval sails, borders, or frames.
+
+### rome-1-3 — The sunken ship
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+An elevated, dramatic coastal view across the sparkling Tyrrhenian harbour mouth of Portus in crisp spring morning light, focused squarely on the monumental engineering act of sinking the giant Roman obelisk-freighter at the seaward tip of a newly built stone breakwater mole. Settling deep into the churning turquoise-blue sea right in the center of the frame is the colossal dark-timber wooden hull of the freighter, already low and heavy in the water so only its curved upper hull timbers, high sweeping curved wooden stempost, sheer rail, and open deck beams remain above the foaming waves — heavily ballasted and half-submerged in the sea, not sitting dry on rocks. Driven in a protective timber fence ring into the seabed around the sinking hull are rows of heavy vertical wooden retaining piles. Along the raw unfinished dressed-stone mole extending in from the right, wooden Roman treadwheel cranes swing heavy stone blocks overhead while small Roman work-barges moored closely alongside the sinking ship tip grey pozzolana concrete mortar and pale tufa rubble directly down into the flooded hold. Strictly no finished lighthouse or stone tower yet — only the low stone mole, timber cranes, piles, barges, and the colossal sinking ship dominating the center. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments. No lettering, Latin inscriptions, numerals, SPQR, flags, pennants, eagles, crosses, borders, or frames.
+
+### rome-1-4 — Water on arches
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A sweeping golden-hour late-afternoon vista across the sunlit Roman Campagna outside Rome. Marching dramatically from the right foreground diagonally toward distant misty Alban Hills is a monumental double-tiered Roman stone aqueduct (Aqua Claudia) built of warm honey-ochre travertine and tufa arches catching low golden sunlight along its rhythmic colonnade of piers. In the lower-left foreground at the aqueduct's terminus, clear water pours smoothly from three simple carved stone spouts into a broad marble-rimmed decorated receiving pool (nymphaeum basin) framed by dark Italian umbrella pines, slender cypresses, and two calm Roman citizens resting beside the water's edge. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No lettering, Latin inscriptions, SPQR, flags, emblems, portraits, borders, or frames.
+
+---
+
+## Branch 2: The veteran colonies
+
+### rome-2-1 — Land for service
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A sunlit spring afternoon across rolling Italian hills in Tuscany or Latium. In the left foreground, a Roman land surveyor (agrimensor) in a muted raw-umber wool tunic stands sighting carefully through a tall wooden-and-bronze groma surveying staff (offset horizontal cross-arms in clear three-quarter perspective with four brass plumb-bobs hanging by cords), while beside him a retired Roman veteran in a plain belted tunic and travelling cloak holds a rolled blank parchment deed and looks out over newly measured rectilinear farm plots. Across the sunlit rolling valley on the right, fresh geometric square estate allotments of dark ploughed loam, young silver-green olive groves, and golden wheat strips surround a modest terracotta-roofed stone Italian farmhouse bordered by tall cypresses. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No lettering, Latin inscriptions, flags, emblems, portraits of Augustus, borders, or frames.
+
+### rome-2-2 — The empty allotments
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A quiet, hushed late-autumn overcast afternoon along a southern Italian coastal terrace overlooking the pale Ionian Sea. Along a straight unpaved colonial lane running diagonally into the middle distance stands a neat row of newly built, modest Roman stucco-and-terracotta-tiled veteran cottages with closed wooden shutters and low drystone boundary walls marking square empty garden allotments. Wild dry golden grass and thistles creep over the unploughed plots; in the right foreground an unused wooden Roman ard plough sits idle leaning against a low limestone boundary wall beside an empty stone water trough. Far down the silent street, only a single small elderly couple walks quietly toward the pale misty sea horizon. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No lettering, inscriptions, flags, emblems, battle damage, fire, ruins, borders, or frames.
+
+### rome-2-3 — Camulodunum
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A cool, damp, misty morning over the unfortified Roman veteran colony of Camulodunum in lowland Britain. Standing boldly open on a low green ridge with strictly no city walls, no ditches, and no fortifications anywhere is the pale limestone podium and classical fluted colonnade of the newly built provincial Roman temple, surrounded by modest red-tiled plaster-and-timber Roman colonial houses and a gravel forum yard. In the lower-left foreground on a muddy country lane beside damp emerald English hedgerows and oaks, a displaced native British family in muted woollen cloaks leads a two-wheeled wooden ox-cart piled with household bundles quietly away from their former fields, while two Roman veteran colonists in dark cloaks stand watching from the unwalled edge of the town. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No city walls, lettering, inscriptions, flags, emblems, fire, violence, borders, or frames.
+
+### rome-2-4 — Cash on discharge
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+Inside a solemn, warm oil-lamp-lit vaulted stone chamber of Rome's military treasury (aerarium militare). Across a massive dark-oak counting table sit an open iron-bound cedar strongbox revealing neat gleaming stacks of muted brass sesterces and silver coins, a brass balance scale, and blank wooden hinged wax tablets (no writing, letters, or numerals). Behind the table, a Roman treasury clerk in a plain cream tunic hands a tied heavy leather coin pouch across to a weathered, grey-haired retiring Roman veteran in a plain terracotta tunic and woollen travelling cloak (no armour or weapons). Warm amber oil-lamp glow illuminates the coins, strongbox ironwork, and their calm hands against deep vaulted stone arches and stacked sealed chests behind. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No lettering, numerals, SPQR, flags, eagles, portraits of Augustus, weapons, borders, or frames.
+
+---
+
+## Branch 3: Under arms
+
+### rome-3-1 — The square camp
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+An elevated oblique afternoon view over a sun-baked rocky Mediterranean/Judean hillside where disciplined Roman soldiers are laying out and digging an exact geometric square marching camp (castrum). Forming crisp right-angled corners across the middle ground is a straight newly dug V-shaped defensive ditch and neat banked turf-and-earth rampart topped along its crest with a regular palisade of double-pointed wooden camp stakes (pila muralia). Small groups of Roman legionaries in plain muted terracotta woollen tunics and iron helmets work steadily with mattocks, turf-cutters, wicker earth baskets, and taut white surveying cords stretching along the straight rampart edge, while empty flattened ground inside the square awaits tents. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No flags, vexilla, eagles, standards, shields with emblems, lettering, battle, violence, borders, or frames.
+
+### rome-3-2 — A market under canvas
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+Inside a pitched imperial Roman marching camp along its wide straight central avenue (via principalis) in warm late-afternoon light. Stretching back symmetrically in neat orderly rows on both sides are dark warm-ochre tanned goatskin leather legionary tents (contubernia), framing a larger gabled cream canvas-and-timber general's headquarters tent (praetorium) anchored cleanly in the upper-center distance (no eagles, banners, or flags). In the left foreground, a camp smith hammers iron at a portable anvil beside glowing coals while a merchant sutler at a wooden table offers flatbreads, figs, and leather sandals to off-duty soldiers; on the right foreground, two calm unarmed officers sit on folding camp stools settling a quiet dispute between two traders. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No flags, standards, eagles, SPQR, lettering, combat, borders, or frames.
+
+### rome-3-3 — The crossing to Mona
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832 (repainted for final `rome.rs`: AD 60 crossing of the Menai Strait to Mona).
+Prompt:
+A dramatic, cool misty northern-Welsh coastal morning across the narrow choppy slate-green channel of the Menai Strait toward the dark ancient oak-wooded cliffs of the island of Mona (Anglesey) rising on the right horizon. In the middle-left foreground, two broad shallow flat-bottomed Roman wooden troop barges packed calmly with helmeted Roman infantrymen (plain dark-iron helmets, muted terracotta tunics, plain unadorned rectangular shields — strictly no emblems, eagles, lightning bolts, or SPQR) pole and row steadily across the grey-green tide. Closer in the right-center deeper water beside the boats, three Roman cavalrymen swim vigorously alongside their sturdy horses, holding the horses' reins and manes cleanly as the horses cut forward through swirling cold white-flecked strait water toward the misty dark oak-forested shore ahead. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No flags, vexilla, eagles, standards, shield emblems, SPQR, lettering, combat gore, burning trees, borders, or frames.
+
+### rome-3-4 — A gate every mile
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A dramatic late-afternoon northern-Britain vista along the sweeping basalt crags of Whin Sill where Hadrian's Wall of dressed pale-ochre sandstone snakes boldly from the lower-left foreground over undulating moorland ridges into hazy slate-blue distance. Anchoring the left-center crest is a solid, compact rectangular Roman stone milecastle fortified gatehouse with a clean arched stone gateway and simple tiled roof guarding a narrow pass; further along the snaking stone wall crest in the middle and far distance stand two small square stone watch-turrets spaced rhythmically along the ridge. Two tiny cloaked Roman frontier sentries walk along the wall parapet looking out across windswept heather moors and a dark tarn below, while golden-amber late-afternoon light breaks through brooding northern slate clouds. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No lettering, inscriptions over the gate, numerals, SPQR, flags, pennants, standards, eagles, borders, or frames.

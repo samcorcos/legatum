@@ -173,6 +173,7 @@ faction_rules! {
     // needs population 2 to train a land military unit, so a population-1 start left only a
     // Granary or a Scout on turn 1 (`game::try_new_game`). Later cities still found at 1.
     RussiaStartPopulation => ("russia_start_population", Russia, Strength),
+    SwissAlpinePasses => ("swiss_alpine_passes", Switzerland, Strength),
 }
 
 impl FactionRule {
@@ -352,11 +353,6 @@ pub struct RuleExperiments {
     /// Experimental listed Production price of Walls (default 100).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub walls_cost: Option<u16>,
-    /// Hard AI seats play Hard v2 (league-tuned openings, `legatum_ai::hard_v2`) instead of the
-    /// scripted Hard. An AI choice, not a rule; it lives here so saves and tapes reload the
-    /// same brains. Off in every app game (validation: harder for AIs, easier for humans).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub hard_v2_ai: bool,
     /// Extra starting Settlers per seat, placed around the already-founded capital.
     #[serde(skip_serializing_if = "is_zero")]
     pub start_settlers: u8,
@@ -401,6 +397,23 @@ pub struct RuleExperiments {
     /// (`scoring::score_parts`). A Blitz game sets it (`blitz::apply`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub score_victory: bool,
+    /// Industry (Beta) (`industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial
+    /// chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and
+    /// contestable road production corridors.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
+    /// Opt-in Industry (Beta) Slice 3A (#3333): enables Campaign `"Maintain this force"`
+    /// automatic replacement feeding once `TechId::MassMobilisation` is researched. Off by
+    /// default in Standard and Blitz games.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mobilization: bool,
+    /// Mission trees (Beta, #3430) replace Age cards and standalone faction goals in Standard.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub missions: bool,
+    /// Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern blueprint,
+    /// opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub provinces: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -481,13 +494,22 @@ impl RuleExperiments {
         self.faction_rules_off.contains(rule)
     }
 
-    /// `data::building_stats_for` with the switched-off faction rules applied.
+    /// `data::building_stats_for` with the switched-off faction rules and `industry` applied.
     pub fn building_stats_for(
         self,
         faction: crate::Faction,
         kind: crate::BuildingKind,
     ) -> crate::data::BuildingStats {
-        crate::data::building_stats_for_rules(self.faction_rules_off, faction, kind)
+        let mut stats =
+            crate::data::building_stats_for_rules(self.faction_rules_off, faction, kind);
+        if self.industry
+            && faction == crate::Faction::Egypt
+            && self.egypt_nile()
+            && crate::data::is_workshop_line_building(kind)
+        {
+            stats.yields.production = 0;
+        }
+        stats
     }
 
     /// `data::unit_stats_for` with the switched-off faction rules applied.
@@ -528,14 +550,14 @@ impl RuleExperiments {
         crate::data::min_city_gap_rules(self.faction_rules_off, faction)
     }
 
-    /// `data::available_to_player` with the switched-off faction rules applied.
+    /// `data::available_to_player` with the switched-off faction rules and `industry` applied.
     pub fn available_to_player(
         self,
         faction: crate::Faction,
         era: u8,
         item: crate::ProductionItem,
     ) -> bool {
-        crate::data::available_to_player_rules(self.faction_rules_off, faction, era, item)
+        crate::data::available_to_player_for(self, faction, era, item)
     }
 
     /// The proportional rate of decadence.
@@ -583,9 +605,12 @@ impl RuleExperiments {
             "frontier-cities" => self.frontier_cities = true,
             "market-plunder" => self.market_plunder = true,
             "wall-masonry" => self.wall_masonry = true,
-            "hard-v2-ai" => self.hard_v2_ai = true,
             "start-met" => self.start_met = true,
             "score-victory" => self.score_victory = true,
+            "industry" => self.industry = true,
+            "mobilization" => self.mobilization = true,
+            "missions" => self.missions = true,
+            "provinces" => self.provinces = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')
@@ -740,7 +765,7 @@ mod tests {
             serde_json::to_string(&r).unwrap(),
             r#"{"frontier_cities":false,"market_plunder":false,"wall_masonry":false}"#
         );
-        for flag in ["tech-cost-percent=65", "start-settlers=2"] {
+        for flag in ["tech-cost-percent=65", "start-settlers=2", "missions"] {
             r.apply(flag).unwrap();
         }
         assert_eq!(
@@ -759,9 +784,15 @@ mod tests {
 
     #[test]
     fn removed_opening_flags_no_longer_parse() {
-        for flag in ["opening-ramp", "capital-production"] {
+        for flag in ["opening-ramp", "capital-production", "hard-v2-ai"] {
             assert!(RuleExperiments::default().apply(flag).is_err(), "{flag}");
         }
+    }
+
+    #[test]
+    fn a_save_with_the_removed_hard_v2_switch_still_loads() {
+        let r: RuleExperiments = serde_json::from_str(r#"{"hard_v2_ai":true}"#).unwrap();
+        assert!(r.is_default());
     }
 
     #[test]

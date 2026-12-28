@@ -28,14 +28,18 @@ pub const MAX_TILES: usize = MAX_WIDTH * MAX_HEIGHT;
 pub const SPATIAL_CHANNELS: usize = 32;
 /// Total `f32` elements in one spatial observation (`[32, 48, 32]`, stride `(y * 48 + x) * 32 + ch`).
 pub const SPATIAL_LEN: usize = MAX_TILES * SPATIAL_CHANNELS;
-/// Total `f32` elements in one global empire observation (`[192]`).
-pub const GLOBAL_LEN: usize = 192;
+/// Total `f32` elements in one global empire observation (`[194]`).
+pub const GLOBAL_LEN: usize = 194;
 /// Maximum rival summary slots encoded in the global vector.
 pub const MAX_RIVAL_SLOTS: usize = 7;
 
+const _: () = assert!(TechId::ALL.len() == 51);
+
 #[inline]
 fn grid_base(state: &GameState, tile_idx: usize) -> Option<usize> {
-    let w = state.map.width as usize;
+    let Ok(w) = usize::try_from(state.map.width) else {
+        return None;
+    };
     if w == 0 {
         return None;
     }
@@ -89,6 +93,7 @@ fn owner_channel(state: &GameState, me: PlayerId, owner: Option<PlayerId>) -> us
         None => 13,
         Some(o) if o == me => 14,
         Some(o) if o.is_barbarian() => 18,
+        Some(o) if (o.0 as usize) >= state.players.len() => 16,
         Some(o) if state.same_team(me, o) || state.allied(me, o) => 15,
         Some(o) if state.at_war(me, o) => 17,
         Some(_) => 16,
@@ -102,6 +107,8 @@ fn owner_scalar(state: &GameState, me: PlayerId, owner: PlayerId) -> f32 {
         1.0
     } else if owner.is_barbarian() {
         -1.0
+    } else if (owner.0 as usize) >= state.players.len() {
+        0.0
     } else if state.same_team(me, owner) || state.allied(me, owner) {
         0.5
     } else if state.at_war(me, owner) {
@@ -113,7 +120,7 @@ fn owner_scalar(state: &GameState, me: PlayerId, owner: PlayerId) -> f32 {
 
 #[inline]
 fn city_walls_hp_feature(hp: i32, walls_hp: i32) -> f32 {
-    ((hp.max(0) + walls_hp.max(0)) as f32 / (CITY_HP as f32)).clamp(0.0, 5.0)
+    (hp.max(0).saturating_add(walls_hp.max(0)) as f32 / (CITY_HP as f32)).clamp(0.0, 5.0)
 }
 
 #[inline]
@@ -171,6 +178,10 @@ pub fn encode_observation(
 
     spatial[..SPATIAL_LEN].fill(0.0);
     global[..GLOBAL_LEN].fill(0.0);
+
+    if (me.0 as usize) >= state.players.len() || state.map.width <= 0 || state.map.height <= 0 {
+        return;
+    }
 
     let player = state.player(me);
     let team = player.team;
@@ -263,14 +274,16 @@ pub fn encode_observation(
         let Some(base) = grid_base(state, tile_idx) else {
             continue;
         };
-        let seen = state.team_of(unit.owner) == team
+        let valid_owner =
+            !unit.owner.is_barbarian() && (unit.owner.0 as usize) < state.players.len();
+        let seen = (valid_owner && state.team_of(unit.owner) == team)
             || visible.get(tile_idx)
             || visibility::attack_revealed_to(state, team, unit);
         if !seen {
             continue;
         }
 
-        let stats = if unit.owner.is_barbarian() {
+        let stats = if !valid_owner {
             data::unit_stats(unit.kind)
         } else {
             data::unit_stats_for_rules(
@@ -291,7 +304,7 @@ pub fn encode_observation(
         }
     }
 
-    // --- 4. Global empire vector [192] ---
+    // --- 4. Global empire vector [194] ---
     // [0..13]: Faction one-hot
     global[faction_index(player.faction)] = 1.0;
 
@@ -329,18 +342,18 @@ pub fn encode_observation(
         }
     }
 
-    // [33..83]: Known tech mask (50)
-    // [83..133]: Researchable tech mask (50)
+    // [33..84]: Known tech mask (51)
+    // [84..135]: Researchable tech mask (51)
     for (idx, &tech) in TechId::ALL.iter().enumerate() {
         if player.techs.contains(&tech) {
             global[33 + idx] = 1.0;
         }
         if player.alive && economy::tech_available(state, me, tech) {
-            global[83 + idx] = 1.0;
+            global[84 + idx] = 1.0;
         }
     }
 
-    // [133..189]: 7 rival summaries (7 x 8 = 56).
+    // [135..191]: 7 rival summaries (7 x 8 = 56).
     // Strictly gated on diplomatic contact (`met`): unmet rivals leave all 8 slots at 0.0
     // so live alive/cities/power/VP are never leaked before contact.
     let mut rival_slot = 0usize;
@@ -351,7 +364,7 @@ pub fn encode_observation(
         if rival_slot >= MAX_RIVAL_SLOTS {
             break;
         }
-        let base = 133 + rival_slot * 8;
+        let base = 135 + rival_slot * 8;
         let met = state
             .diplomacy
             .as_ref()
@@ -380,8 +393,8 @@ pub fn encode_observation(
         rival_slot += 1;
     }
 
-    // [189..192]: meta (3)
-    global[189] = if player.alive { 1.0 } else { 0.0 };
-    global[190] = state.map.width as f32 / MAX_WIDTH as f32;
-    global[191] = state.map.height as f32 / MAX_HEIGHT as f32;
+    // [191..194]: meta (3)
+    global[191] = if player.alive { 1.0 } else { 0.0 };
+    global[192] = state.map.width.max(0) as f32 / MAX_WIDTH as f32;
+    global[193] = state.map.height.max(0) as f32 / MAX_HEIGHT as f32;
 }

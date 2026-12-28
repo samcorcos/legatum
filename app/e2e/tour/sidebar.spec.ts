@@ -1,7 +1,6 @@
 // One set of states for both sides of the design review. Render staging never resolves a turn.
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import { expectSidebarGlance, expectSidebarReachable, expectSlimRail } from '../sidebarAssertions';
+import { openGame, openSave, readSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
 import { SIZES, shot, type GameWindow } from './helpers';
 import type { ReportLine } from '../../src/format';
@@ -25,12 +24,7 @@ for (const size of SIZES) test(`delegated city cannot choose after Ready ${size.
   for (const player of fixture.players.slice(1)) { player.isHuman = false; fixture.setup.players[player.id].is_human = false; }
   for (const relation of fixture.diplomacy!.relations) relation.state = 'Peace';
   await page.setViewportSize(size);
-  await page.addInitScript(({ game, turn }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(fixture), turn: fixture.turn });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, coreFixture(fixture), { turn: fixture.turn, names: ['Explorer'], waitTurn: false });
   await expect(page.getByTestId('turn-number')).toHaveText(String(fixture.turn));
   await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), own);
   await page.getByRole('button', { name: /^Automate / }).click();
@@ -52,14 +46,8 @@ for (const size of SIZES) for (const state of ['early', 'mid', 'holding', 'rival
     test.setTimeout(120_000);
     await page.setViewportSize(size);
     const file = state === 'early' ? 'p892-alliance-loop-t20' : state === 'mid' ? 'sidebar-mid-t117' : 'p892-race-panel-t203';
-    const save = gunzipSync(readFileSync(new URL(`../saves/${file}.current.legatum.gz`, import.meta.url))).toString();
-    await page.addInitScript((save) => {
-      localStorage.setItem('legatum.autosave.v1', save);
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, save);
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
-    await expect(page.getByTestId('turn-number')).toHaveText(state === 'early' ? '20' : state === 'mid' ? '117' : '203', { timeout: 90000 });
+    const save = readSaveFile(`${file}.current.legatum.gz`);
+    await openSave(page, save, { waitTurn: state === 'early' ? 20 : state === 'mid' ? 117 : 203, timeout: 90_000 });
     if (state === 'holding' || state === 'rival') {
       const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]; });
       const v = withV2(base, { era: 7, scored: [2, 3, 4, 5, 6] });

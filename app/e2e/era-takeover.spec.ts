@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
 import { endPlanning, skipEraFilm } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
@@ -17,15 +18,7 @@ const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }];
 const out = fileURLToPath(new URL('../../docs/design/era-art/in-game/', import.meta.url));
 
 async function load(page: Page, game: string, turn = 2, advisor = false) {
-  await page.addInitScript(({ game, turn, advisor }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: advisor, seen: advisor ? ['welcome', 'report', 'howToWin'] : [] }));
-  }, { game, turn, advisor });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, game, { turn, hints: advisor, seenHints: advisor ? ['welcome', 'report', 'howToWin'] : [] });
 }
 
 async function shot(page: Page, size: { width: number; height: number }, name: string, clip?: { x: number; y: number; width: number; height: number }) {

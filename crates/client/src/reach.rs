@@ -23,7 +23,8 @@ pub fn reach_tiles(view: &PlayerView, unit: &UnitView, moves_left: Option<i32>) 
     let Some(start) = view.index(unit.pos) else {
         return out;
     };
-    if unit.max_moves <= 0 || moves_left == Some(0) {
+    // A garrison held in a captured city cannot leave it until Peace.
+    if unit.max_moves <= 0 || moves_left == Some(0) || unit.occupation_lock.is_some() {
         return out;
     }
     let border = BorderSteps::new(view, unit.kind);
@@ -48,6 +49,12 @@ pub fn reach_tiles(view: &PlayerView, unit: &UnitView, moves_left: Option<i32>) 
                 continue;
             }
             let Some(step) = cost.cost(nb, Some(here)) else {
+                if view.can_attack_peak(unit.owner, unit.kind, nb)
+                    && let Some(step) = view.mountain_attack_cost(unit, here, nb)
+                    && legatum_core::rules::movement::can_step(mv, unit.max_moves, step)
+                {
+                    out.insert(n);
+                }
                 continue;
             };
             // The core's rule: one step is always allowed at full moves; otherwise moves >= cost.

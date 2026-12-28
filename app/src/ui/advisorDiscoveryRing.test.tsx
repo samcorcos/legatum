@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
@@ -16,6 +16,8 @@ import { RivalsTable } from './RivalsTable';
 import { buildVpModel } from '../vpModel';
 import { empireTitle } from '../empires';
 import { withThe } from '../resources';
+import { TableControls } from '../map/TableControls';
+import { NORMAL, setStance, useStance } from '../map/stance';
 import { LensSwitcher } from '../map/LensSwitcher';
 let view: PlayerView;
 beforeEach(async () => {
@@ -258,4 +260,18 @@ it('rings the coalition pledge when it shows, else the strip\'s Join the coaliti
   expect(targetElement({ kind: 'control', name: 'coalition' })?.getAttribute('data-testid')).toBe('pledge-coalition');
   container.querySelector('[data-testid="pledge-coalition"]')!.remove();
   expect(targetElement({ kind: 'control', name: 'coalition' })?.getAttribute('data-testid')).toBe('join-coalition');
+});
+
+it("rings the 3D map's buttons, then Reset view once the view has moved, and nothing in 2D", () => {
+  const target = () => targetElement({ kind: 'control', name: 'tableView' });
+  render(<TableControls />);
+  expect(target()).toBeNull();
+  act(() => useStance.setState({ stance: NORMAL }));
+  expect(target()?.getAttribute('aria-label')).toBe('Turn and tilt the map');
+  act(() => setStance({ lean: 60, turn: 30 }));
+  expect(target()?.textContent).toBe('Reset view');
+  act(() => setStance(NORMAL));
+  expect(target()?.getAttribute('aria-label')).toBe('Turn and tilt the map');
+  act(() => useStance.setState({ stance: null }));
+  expect(target()).toBeNull();
 });

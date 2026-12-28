@@ -24,3 +24,21 @@ pub fn press(snap: &Value, key: &str) -> Value {
         _ => json!({"m": "unit_order", "do": key, "unit": unit, "on": !pressed}),
     }
 }
+
+/// Choose the first promotion on offer for every unit the turn button asks about, so that its orders come next. `call`
+/// sends a request and answers with the snapshot.
+#[allow(dead_code)] // Not every test file that presses buttons has veterans.
+pub fn choose_promotions(mut call: impl FnMut(Value) -> Value) {
+    loop {
+        let snap = call(json!({"m": "snapshot"}));
+        if snap["decisions"][0]["kind"] != "promotion" {
+            return;
+        }
+        let snap = call(json!({"m": "next_decision"}));
+        let chosen = &snap["selected"];
+        let perk = &chosen["promotion"]["choices"][0]["perk"];
+        let snap =
+            call(json!({"m": "unit_order", "do": "promote", "unit": chosen["id"], "perk": perk}));
+        assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    }
+}

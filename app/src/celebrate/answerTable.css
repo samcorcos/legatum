@@ -1,0 +1,35 @@
+/* An offer to answer: one card, each people beside its own column. The card keeps one height while it is read and
+   while it is countered, so the buttons never move; the terms scroll above them. */
+.at-main { display: grid; justify-items: center; align-items: center; flex: 1; min-height: 0; }
+.pt-deal-card.dt-card.at-card { box-sizing: border-box; width: min(100%, 960px); height: min(100%, 500px); max-height: none; }
+.pt-deal-card.dt-card.at-card.at-call { height: auto; max-height: 100%; width: min(100%, 720px); }
+.at-head { flex: none; display: grid; gap: 4px; }
+.at-head h1 { margin: 0; font: 700 clamp(24px, 3.8vh, 34px)/1.1 var(--display); color: var(--ink); }
+.at-head blockquote { margin: 0; font: italic 500 16px/1.35 var(--display); color: var(--ink-2); }
+.at-theirs { margin: 0; font: 500 14px/1.35 var(--sans); color: var(--ink-2); }
+.at-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.at-party { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; }
+.at-face { --pw: 100px; --ph: 125px; }
+.at-party .dt-side { min-height: 125px; box-sizing: border-box; padding: 0; background: none; }
+.at-card .dt-side h2 { font: 700 13px/1.25 var(--sans); letter-spacing: 0; text-transform: none; }
+.at-card .dt-add { margin-top: 0; }
+.at-kinds { margin-bottom: 10px; }
+.at-sign, .at-term { margin: 0; font: 600 16px/1.35 var(--sans); color: var(--ink); }
+.at-sign { display: flex; align-items: flex-start; gap: 7px; }
+.at-sign .te { flex: none; margin-top: 2px; }
+.at-term.gain { color: var(--gain); }
+.at-term.cost { color: var(--bad); }
+.at-card .for-you-line.term { grid-template-columns: 28px minmax(0, 1fr); gap: 9px; align-items: center; padding: 3px 0; }
+.at-card .for-you-line.term .term-md { display: inline-grid; }
+.at-card .for-you-line.term.note { grid-template-columns: minmax(0, 1fr); }
+.at-card .for-you-line.term.note .for-you-mark { display: none; }
+.at-lines { display: grid; gap: 10px; }
+/* The chosen agreement is outlined; the filled button is the action. */
+.at-kinds .dt-kind { min-height: 36px; padding: 5px 12px; }
+.at-kinds .dt-kind.on { background: var(--panel-2); border: 2px solid var(--ink); color: var(--ink); }
+.at-card .pt-actions { justify-content: flex-start; }
+.at-card .pt-actions > :last-child { margin-left: auto; }
+.at-card .pt-actions .kbd { margin-left: 8px; }
+@media (min-height: 800px) { .pt-deal-card.dt-card.at-card { height: 580px; } .at-face { --pw: 140px; --ph: 175px; } .at-party .dt-side { min-height: 175px; } }
+/* A laptop window: smaller faces while countering leave room for what the treaty does. */
+@media (max-height: 799px) { .at-card[data-editing] .at-face { --pw: 80px; --ph: 100px; } .at-card[data-editing] .at-party .dt-side { min-height: 100px; } }

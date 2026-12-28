@@ -16,6 +16,7 @@ import { installSound } from './feel';
 import { installDisplay } from './platform/display';
 import { installPageZoomGuard } from './platform/pageZoom';
 import { setMusicForView } from './feel/sound';
+import { startArtClock } from './map/artWait';
 import { terrainSpritesReady } from './map/terrainVariant';
 import { loadWasmModule, wasmAvailable } from './wasmClient';
 import { CrashCard, RootErrorBoundary, installGlobalErrorHandlers } from './ui/CrashScreen';
@@ -62,6 +63,7 @@ void loadWasmModule().then(() => setBootPhase('engine'), (error: unknown) => {
   console.error('Legatum: the game engine did not load', error);
   engineFailure = error ?? new Error('The game engine did not load');
 }).then(() => {
+  startArtClock();
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       {engineFailure ? (

@@ -71,7 +71,8 @@ impl Planner<'_> {
     pub(crate) fn goal_techs(&self) -> &KindSet<legatum_core::TechId> {
         self.goal_techs.get_or_init(|| {
             let known = &self.view().research.known;
-            let (items, named) = self.goal_items();
+            let (mut items, named) = self.goal_items();
+            items.extend(self.mission_buildings());
             let mut techs = KindSet::new();
             let rules = self.view().rule_experiments;
             for tech in items
@@ -97,6 +98,9 @@ impl Planner<'_> {
     /// A goal is paid through normal quotes, reserve, upkeep and purchase limits. Begin
     /// before the endgame; no free building, upgrade, resource, population or army slot.
     pub(crate) fn plan_faction_goal(&mut self) {
+        if !legatum_core::missions::great_deed_allowed(self.view(), self.faction) {
+            return;
+        }
         let mut steps = Vec::new();
         self.hall_steps(&mut steps);
         self.diwan_steps(&mut steps);
@@ -114,7 +118,9 @@ impl Planner<'_> {
             let Some(d) = city.detail.as_ref() else {
                 continue;
             };
-            if d.resistance > 0 || self.ctx.threat[ci] > self.local_defense(city)
+            if d.resistance > 0
+                || self.defend_controls_production(id)
+                || self.ctx.threat[ci] > self.local_defense(city)
                 || self.orders.iter().any(|o| matches!(o, Order::SetProduction { city, .. } | Order::BuyItem { city, .. } if *city == id)) { continue; }
             match self.goal_need(city, item) {
                 GoalNeed::Build(first) => item = first,

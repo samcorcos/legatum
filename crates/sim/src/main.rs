@@ -3,26 +3,22 @@
 
 mod barbarian_telemetry;
 mod border_telemetry;
-mod card_loop;
 mod clock;
 mod goal_city_telemetry;
 mod hold_telemetry;
 mod lobby;
-mod openings;
-mod primitive_telemetry;
 mod proxy_benchmark;
 mod replay;
+mod rome_opening;
 mod runner;
 mod scenario;
-mod scenario_build;
 mod scenario_check;
 mod scenario_cut;
-mod scenario_reveal;
 mod scenario_told;
+mod seat_record;
 mod stats;
 mod telemetry;
 mod vp_race;
-mod war_build;
 
 use clap::Parser;
 
@@ -94,6 +90,19 @@ struct Cli {
     /// is given. Pair it with `--map-size small --players 4`, the lobby's Blitz game.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     blitz: bool,
+    /// Play Industry (Beta) (`legatum_core::industry`, #3333): uneven Coal/Oil fields,
+    /// Steel/Machines industrial chain, Factory-gated Armour/Aircraft, Egypt Workshop utility,
+    /// and contestable road corridors.
+    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    industry: bool,
+    /// Enable Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern
+    /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
+    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    provinces: bool,
+    /// Enable diplomatic deals (`GameSetup::deals`, rules 61): Gold in treaty offers, Gold gifts,
+    /// Open Borders, and resource/food/GPT trade deals (matches the live app default).
+    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    deals: bool,
     /// Optional design levers, saved in setups and tapes.
     #[arg(long = "rules-experiment", value_delimiter = ',',
         value_parser = parse_experiment,
@@ -105,37 +114,13 @@ struct Cli {
         value_parser = parse_rule_off,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     rule_off: Vec<legatum_core::experiments::FactionRule>,
-    /// Opening policy by zero-based seat; repeat or use all=Opening (left-to-right overrides).
-    #[arg(long, conflicts_with_all = ["proxy", "strategies", "strategy_matchups", "replay", "replay_export", "tape_in"])]
-    seat_opening: Vec<String>,
-    /// Enable composable behaviour primitives for Default scripted seats as well.
-    #[arg(long, conflicts_with_all = ["proxy", "strategies", "strategy_matchups", "replay", "replay_export", "tape_in"])]
-    ai_primitives: bool,
-    /// Hard seats that keep the scripted Hard AI under --hard-v2: `all` or seat numbers (comma
-    /// list). Scripted Hard is the default; Default seats in --seat-opening runs always are.
+    /// Hard seats that play the scripted Hard without the shipped search: `all` or seat numbers
+    /// (comma list).
     #[arg(long, value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     legacy_hard: Vec<String>,
-    /// Every Hard seat plays Hard v2 (league-tuned openings; the `hard-v2-ai` setup switch).
-    /// --legacy-hard seats stay scripted Hard.
-    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
-    hard_v2: bool,
-    /// Every Hard seat plays its tuned opening, then permanently switches to scripted Hard.
-    /// Simulator only; --legacy-hard seats and the --challenger retain their own policies.
-    #[arg(long, conflicts_with_all = ["hard_v2", "hard_v2_rotation", "seat_opening", "ai_primitives", "strategies", "strategy_matchups", "ai_params", "opponent_params", "replay", "replay_export", "tape_in"])]
-    hard_v2_handoff: bool,
-    /// One Hard v2 seat per game (seat = game index mod 8) against scripted Hard everywhere else.
-    #[arg(long, conflicts_with_all = ["legacy_hard", "seat_opening", "proxy", "replay", "replay_export", "tape_in"])]
-    hard_v2_rotation: bool,
-    /// One challenger seat per game (seat = game index mod 8) plays this opening with its
-    /// Hard v2 tuned genome against the lobby's AIs (Hard v2, or pre-v2 with --legacy-hard all).
-    #[arg(long, conflicts_with_all = ["hard_v2_rotation", "seat_opening", "proxy", "replay", "replay_export", "tape_in"])]
-    challenger: Option<String>,
-    /// Flat integer genome JSON for one opening, Opening=path.json (repeatable).
-    #[arg(long, requires = "seat_opening")]
-    opening_genome: Vec<String>,
-    /// Print opening genome bounds, built-in policies and vectors as JSON, then exit.
-    #[arg(long)]
-    opening_schema: bool,
+    /// Hide mission opportunities from these seats (comma-separated, zero-based or all).
+    #[arg(long, value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    ignore_missions: Vec<String>,
     /// Number of games (seeds with --mirror, which produces twice this many games).
     #[arg(long, default_value_t = 10)]
     games: usize,
@@ -165,16 +150,12 @@ struct Cli {
     /// Rotate the Proxy's seat and faction in a balanced 64-game cycle.
     #[arg(long, requires = "proxy")]
     rotate_proxy: bool,
-    /// Policy: 2 for legacy combat, 4 for alliances, 5/6/7 for versioned human playbooks (opt-in).
-    /// Legacy proxy protocol version retained for a clear compatibility error.
-    #[arg(long, default_value_t = legatum_ai::PROXY_VERSION, value_parser = parse_proxy_version, requires = "proxy")]
+    /// Policy: 6 or 7 for versioned human playbooks (default 7).
+    /// Retired proxy protocol versions (2-5) return a clear compatibility error.
+    #[arg(long, default_value_t = legatum_ai::PROXY_V7_VERSION, value_parser = parse_proxy_version, requires = "proxy")]
     proxy_version: u32,
-    /// Run a tuned opening in the Proxy harness for matched seeds, factions and telemetry.
-    #[arg(long, requires = "proxy", conflicts_with = "proxy_version")]
-    proxy_opening: Option<legatum_ai::openings::Opening>,
-    /// How Proxy benchmark games start: `war` (legacy all-war, as Proxy v2 was calibrated)
-    /// or `peace` (current diplomacy). Recorded in every report.
-    /// Defaults to Peace for v3/v4/v5/v6/v7, legacy all-war for v2.
+    /// How Proxy benchmark games start: `war` (legacy all-war) or `peace` (current diplomacy).
+    /// Recorded in every report. Defaults to Peace.
     #[arg(long, value_enum, requires = "proxy")]
     proxy_start: Option<proxy_benchmark::ProxyStart>,
     /// Barbarian camps (true/false). Default: on, except Proxy benchmarks, which stay
@@ -189,6 +170,23 @@ struct Cli {
     #[arg(long, value_parser = legatum_ai::search::SearchConfig::parse,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     search: Option<legatum_ai::search::SearchConfig>,
+    /// Non-focal Hard AI search profile (default: `fast_hard()` when omitted). Accepts the same
+    /// spec as `--search` (e.g. `live`, `fast`, `k=0,jt,jtd=3,jta,vf,wp`). With
+    /// `--search-rotation`, the focal rotated seat uses `--search` while other eligible scripted
+    /// Hard seats use `--rival-search`.
+    #[arg(long, value_parser = parse_search_spec,
+        conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    rival_search: Option<legatum_ai::search::SearchConfig>,
+    /// Fitted Phase 2 operation ranker weights JSON (from `fit_op_ranker.py --json-out`,
+    /// `train_op_ranker_nn.py`, or per-family JSON) applied to Hard seats with `--search ...,opr`
+    /// (enables G3 full-game benchmarks without recompiling; accepts a path or inline `{...}` JSON).
+    #[arg(long, requires = "search",
+        conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    op_ranker_weights: Option<PathBuf>,
+    /// Minimum score margin over `Continue` (in the weights' `score_unit`) when using
+    /// `--op-ranker-weights` (default 0: any strictly positive score beats `Continue`).
+    #[arg(long, default_value_t = 0, requires = "op_ranker_weights")]
+    op_ranker_margin: i64,
     /// Training mode: every Hard AI seat's battles are searched (`legatum_ai::training`), and
     /// each game's log goes to DIR/game-<seed>.jsonl (the app's format, source `selfplay`).
     #[arg(long, value_name = "DIR")]
@@ -207,23 +205,21 @@ struct Cli {
     /// With --training or --retrain: rollouts per battle (deterministic budget; 0 = until converged).
     #[arg(long, default_value_t = 4096)]
     training_budget: u64,
-    /// With --search: one search seat per game (seat = game index mod players), the rest plain.
+    /// With --search: one search seat per game (rotating across eligible scripted Hard seats),
+    /// the rest plain.
     #[arg(long, requires = "search")]
     search_rotation: bool,
     /// 1v1 over all 64 ordered faction pairs (needs --players 2): game i plays pair
     /// (i / 2) mod 64 on seed + i / 2, side A (the --search-rotation seat) in seat i mod 2.
     #[arg(long, conflicts_with_all = ["factions", "include_faction", "mirror", "proxy", "strategy_matchups"])]
     duel_matrix: bool,
-    /// With --duel-matrix: side B plays this opponent instead of plain Hard: a full-game
-    /// opening policy on Hard (e.g. rush) or a human-playbook proxy (proxy8o, proxy8g,
-    /// proxy7, proxy6, proxy5), an
-    /// opponent that exploits plain Hard.
-    #[arg(long, requires = "duel_matrix", conflicts_with = "seat_opening")]
+    /// With --duel-matrix: side B plays this opponent instead of plain Hard: a
+    /// human-playbook proxy (proxy8o, proxy8g, proxy7, proxy6).
+    #[arg(long, requires = "duel_matrix")]
     duel_opponent: Option<runner::DuelOpponent>,
     /// Tuned AI decision parameters (JSON, see docs/ai-evolution.md) for scripted seats.
     /// Knobs only: the file cannot express rules, yields, costs or vision (pillar 6).
-    /// Hard seats still play the shipped Hard, search included, except under --legacy-hard,
-    /// --seat-opening or --ai-primitives.
+    /// Hard seats still play the shipped Hard, search included, except under --legacy-hard.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     ai_params: Option<PathBuf>,
     /// Parameters for half the seats (seat s of game i when s + i is odd); the rest use
@@ -306,9 +302,9 @@ fn parse_experiment(flag: &str) -> Result<String, String> {
 
 fn parse_proxy_version(value: &str) -> Result<u32, String> {
     match value.parse::<u32>() {
-        Ok(v @ (2 | 4 | 5 | 6 | 7)) => Ok(v),
-        Ok(3) => Err("proxy protocol version 3 is no longer supported".into()),
-        _ => Err(format!("expected 2, 4, 5, 6 or 7, got {value}")),
+        Ok(v @ (6 | 7)) => Ok(v),
+        Ok(v @ 2..=5) => Err(format!("proxy protocol version {v} is no longer supported")),
+        _ => Err(format!("expected 6 or 7, got {value}")),
     }
 }
 
@@ -319,6 +315,14 @@ fn parse_difficulty(value: &str) -> Result<legatum_core::AiDifficulty, String> {
         "hard" => Ok(legatum_core::AiDifficulty::Hard),
         _ => Err("difficulty must be easy, normal, or hard".into()),
     }
+}
+
+pub(crate) fn parse_search_spec(spec: &str) -> Result<legatum_ai::search::SearchConfig, String> {
+    let trimmed = spec.trim();
+    if !trimmed.split(',').any(|part| !part.trim().is_empty()) {
+        return Err("search spec must not be empty".into());
+    }
+    legatum_ai::search::SearchConfig::parse(trimmed)
 }
 
 fn parse_entropy(value: &str) -> Result<f64, String> {
@@ -336,12 +340,8 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let sub: Option<Subcommand> = match args.get(1).map(String::as_str) {
         Some("scenario") => Some(scenario::main),
-        Some("card-loop") => Some(card_loop::main),
-        Some("scenario-build") => Some(scenario_build::main),
         Some("scenario-check") => Some(scenario_check::main),
         Some("scenario-cut") => Some(scenario_cut::main),
-        Some("scenario-reveal-migrate") => Some(scenario_reveal::main),
-        Some("war-build") => Some(war_build::main),
         _ => None,
     };
     if let Some(sub) = sub {
@@ -372,14 +372,6 @@ fn main() -> ExitCode {
                 ..Default::default()
             },
         });
-    }
-    if cli.opening_schema {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&legatum_ai::openings::OpeningPolicy::schema())
-                .expect("schema JSON")
-        );
-        return ExitCode::SUCCESS;
     }
     if cli.print_ai_genes {
         println!(
@@ -425,9 +417,15 @@ fn main() -> ExitCode {
         };
     }
     let threads = cli.threads.unwrap_or_else(|| {
-        std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(1)
+        std::env::var("RAYON_NUM_THREADS")
+            .ok()
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&n| n >= 1)
+            .unwrap_or_else(|| {
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(1)
+            })
     });
     let pool = match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
         Ok(p) => p,
@@ -469,6 +467,17 @@ fn load_params(path: &Path) -> Result<&'static legatum_ai::AiParams, String> {
     Ok(Box::leak(Box::new(params)))
 }
 
+/// Read and strictly validate fitted Phase 2 operation ranker weights JSON (file path or inline `{...}`).
+fn load_op_ranker_weights(path: &Path) -> Result<legatum_ai::op_ranker::OpRankerWeights, String> {
+    let inline = path.to_str().filter(|s| s.trim_start().starts_with('{'));
+    let text = match inline {
+        Some(json) => json.to_string(),
+        None => fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?,
+    };
+    legatum_ai::op_ranker::OpRankerWeights::from_json(&text)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// Keep labels filename-safe.
 fn sanitize(label: &str) -> String {
     let s: String = label
@@ -484,11 +493,72 @@ fn sanitize(label: &str) -> String {
     if s.is_empty() { "run".into() } else { s }
 }
 
-/// Write via a temp file + rename so readers never see a half-written file.
+/// Write via an exclusively created unique sibling temp file + rename so readers never see a
+/// half-written file, pre-existing sibling `.tmp` files are never clobbered, and an existing
+/// target's file permissions (e.g., `0600`) are preserved.
 fn write_atomic(path: &Path, contents: &str) -> std::io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, contents)?;
-    fs::rename(&tmp, path)
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let stem = path
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_else(|| std::ffi::OsString::from("atomic"));
+    let pid = std::process::id();
+    let existing_perms = fs::symlink_metadata(path)
+        .ok()
+        .filter(|m| m.is_file())
+        .map(|m| m.permissions());
+
+    let (tmp, mut file) = loop {
+        let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let mut name = std::ffi::OsString::from(".");
+        name.push(&stem);
+        name.push(format!(".tmp.{pid}.{seq}"));
+        let candidate = parent.join(name);
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        if existing_perms.is_some() {
+            use std::os::unix::fs::OpenOptionsExt;
+            // Create restrictively first so existing tight modes (e.g. 0600) are never widened
+            // even briefly before `set_permissions` applies the target's exact mode.
+            opts.mode(0o600);
+        }
+        match opts.open(&candidate) {
+            Ok(file) => break (candidate, file),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    };
+
+    if let Some(perms) = existing_perms
+        && let Err(err) = file.set_permissions(perms)
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+
+    if let Err(err) = file
+        .write_all(contents.as_bytes())
+        .and_then(|()| file.flush())
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    drop(file);
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
 }
 
 fn status_json(label: &str, total: usize, records: &[GameRecord], started_at: &str) -> String {
@@ -531,20 +601,10 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
     if cli.mirror && cli.brain != BrainMode::Scripted {
         return Err("--mirror requires --brain scripted".into());
     }
-    for value in &cli.seat_opening {
-        let (seat, _) = value
-            .split_once('=')
-            .ok_or("expected <seat|all>=<Opening>")?;
+    for seat in cli.legacy_hard.iter().chain(&cli.ignore_missions) {
         if seat != "all" && seat.parse::<usize>().map_or(true, |s| s >= players) {
             return Err(format!(
-                "opening seat {seat} outside this {players}-player lobby"
-            ));
-        }
-    }
-    for seat in &cli.legacy_hard {
-        if seat != "all" && seat.parse::<usize>().map_or(true, |s| s >= players) {
-            return Err(format!(
-                "legacy Hard seat {seat} outside this {players}-player lobby"
+                "AI seat {seat} outside this {players}-player lobby"
             ));
         }
     }
@@ -566,9 +626,6 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
 }
 
 fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
-    if cli.hard_v2_handoff && cli.brain != BrainMode::Scripted {
-        return Err("--hard-v2-handoff requires --brain scripted".into());
-    }
     let lobby = lobby_options(cli)?;
     if cli.all_factions
         && (lobby.players != runner::CENSUS_SEATS
@@ -599,6 +656,18 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         .as_deref()
         .map(load_params)
         .transpose()?;
+    if cli.op_ranker_weights.is_some() && !cli.search.is_some_and(|s| s.op_ranker) {
+        return Err(
+            "--op-ranker-weights requires `opr` in --search (e.g. --search k=0,jt,vf,wp,opr)"
+                .into(),
+        );
+    }
+    let op_ranker = cli
+        .op_ranker_weights
+        .as_deref()
+        .map(load_op_ranker_weights)
+        .transpose()?
+        .map(|w| legatum_ai::op_ranker::OpRankerConfig::new(w, cli.op_ranker_margin));
     if (!cli.strategies.is_empty() || cli.strategy_matchups) && cli.brain != BrainMode::Scripted {
         return Err("strategy biases require --brain scripted".into());
     }
@@ -617,20 +686,6 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     {
         return Err("assigned diversity checks require --strategies or --strategy-matchups".into());
     }
-    let openings = openings::Config {
-        ai_primitives: cli.ai_primitives,
-        seats: openings::seats(&cli.seat_opening)?,
-        policies: Some(openings::genomes(&cli.opening_genome)?),
-        legacy_hard: openings::legacy_seats(&cli.legacy_hard)?,
-        hard_v2: [false; 8],
-        hard_v2_rotation: cli.hard_v2_rotation,
-        hard_v2_handoff: cli.hard_v2_handoff,
-        challenger: cli
-            .challenger
-            .as_deref()
-            .map(str::parse::<legatum_ai::openings::Opening>)
-            .transpose()?,
-    };
     let mut rule_experiments = legatum_core::experiments::RuleExperiments::default();
     for flag in &cli.rules_experiment {
         rule_experiments.apply(flag)?;
@@ -641,7 +696,20 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     if cli.blitz {
         legatum_core::blitz::rules(&mut rule_experiments);
     }
-    rule_experiments.hard_v2_ai |= cli.hard_v2;
+    if cli.industry {
+        legatum_core::industry::rules(&mut rule_experiments);
+    }
+    if cli.provinces {
+        rule_experiments.provinces = true;
+    }
+    if (cli.deals || rule_experiments.missions)
+        && cli.proxy_start == Some(proxy_benchmark::ProxyStart::War)
+    {
+        return Err(
+            "diplomatic deals (--deals or --rules-experiment missions) conflict with --proxy-start war (legacy all-war disables diplomacy)"
+                .into(),
+        );
+    }
     let label = sanitize(&cli.label);
     let started_secs = clock::unix_secs();
     let started_at = clock::timestamp(started_secs);
@@ -656,6 +724,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     let opts = RunOpts {
         lobby,
         barbarians: cli.barbarians.unwrap_or(cli.proxy.is_none()),
+        deals: cli.deals,
         safety_cap: cli.safety_cap,
         turn_limit: cli
             .turn_limit
@@ -665,13 +734,10 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
             seat,
             rotate: cli.rotate_proxy,
             difficulty: cli.difficulty,
-            start: cli.proxy_start.unwrap_or(if cli.proxy_version == 2 {
-                proxy_benchmark::ProxyStart::War
-            } else {
-                proxy_benchmark::ProxyStart::Peace
-            }),
+            start: cli
+                .proxy_start
+                .unwrap_or(proxy_benchmark::ProxyStart::Peace),
             version: cli.proxy_version,
-            opening: cli.proxy_opening,
         }),
         difficulty_rotation: cli.difficulty_rotation,
         strategies: std::array::from_fn(|seat| {
@@ -684,7 +750,8 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         strategy_matchups: cli.strategy_matchups,
         rule_experiments,
         tuning: runner::Tuning {
-            openings,
+            ignore_missions: seat_record::legacy_seats(&cli.ignore_missions)?,
+            legacy_hard: seat_record::legacy_seats(&cli.legacy_hard)?,
             params,
             opponent,
             difficulty: (cli.proxy.is_none()
@@ -692,6 +759,8 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
                 && cli.difficulty != legatum_core::AiDifficulty::Normal)
                 .then_some(cli.difficulty),
             search: cli.search,
+            rival_search: cli.rival_search,
+            op_ranker,
             search_rotation: cli.search_rotation,
             duel_matrix: cli.duel_matrix,
             duel_opponent: cli.duel_opponent,
@@ -704,6 +773,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
             || cli.export_replays.is_some_and(|n| n > 0),
         determinism: cli.determinism,
     };
+    runner::validate_search_schedule(&opts, games)?;
     if let Some(dir) = &cli.tape_out {
         fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     }
@@ -711,7 +781,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     }
     eprintln!(
-        "legatum-sim: {} games from seed {}, {} threads, brain {}{}",
+        "legatum-sim: {} games from seed {}, {} threads, brain {}{}{}",
         games,
         cli.seed,
         threads,
@@ -719,6 +789,11 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
             "proxy-vs-ai"
         } else {
             cli.brain.name()
+        },
+        if opts.deals || opts.rule_experiments.missions {
+            ", deals"
+        } else {
+            ""
         },
         if cli.determinism { ", determinism" } else { "" }
     );
@@ -734,10 +809,10 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         if let Some(path) = &cli.status_file {
             let (done, finished, label, started_at) = (&done, &finished, &label, &started_at);
             scope.spawn(move || {
-                let mut last = Instant::now() - Duration::from_secs(10);
+                let mut last: Option<Instant> = None;
                 loop {
                     let stop = finished.load(Ordering::Acquire);
-                    if stop || last.elapsed() >= Duration::from_secs(2) {
+                    if stop || last.is_none_or(|t| t.elapsed() >= Duration::from_secs(2)) {
                         let body = {
                             let recs = done.lock().unwrap_or_else(|p| p.into_inner());
                             status_json(label, games, &recs, started_at)
@@ -745,7 +820,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
                         if let Err(e) = write_atomic(path, &body) {
                             eprintln!("status file {}: {e}", path.display());
                         }
-                        last = Instant::now();
+                        last = Some(Instant::now());
                     }
                     if stop {
                         break;
@@ -857,6 +932,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         min_entropy: cli.diversity_min_entropy,
         min_matchup_games: cli.diversity_min_matchup_games,
     });
+    let first_setup = runner::setup_for(cli.seed, &opts);
     let meta = RunMeta {
         label: label.clone(),
         date: clock::date(started_secs),
@@ -871,21 +947,20 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         }
         .into(),
         proxy: opts.proxy,
-        proxy_version: opts
-            .proxy
-            .filter(|p| p.opening.is_none())
-            .map(|p| p.version),
+        proxy_version: opts.proxy.map(|p| p.version),
         difficulty_rotation: cli.difficulty_rotation,
         strategies: cli.strategies.clone(),
         strategy_matchups: cli.strategy_matchups,
         all_factions: cli.all_factions,
+        deals: first_setup.deals,
+        rival_search: cli.rival_search.map(|c| c.label()),
         safety_cap: opts.safety_cap(),
         turn_limit: opts.turn_limit,
         determinism: cli.determinism,
         wall_ms,
         source,
         command: std::env::args().collect(),
-        first_setup: runner::setup_for(cli.seed, &opts),
+        first_setup,
     };
 
     fs::create_dir_all(&cli.out_dir)
@@ -907,8 +982,6 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         "ai_analysis": analysis,
         "diversity_classifier_version": legatum_sim::diversity::CLASSIFIER_VERSION,
         "ai_params": { "params": params, "opponent": opponent },
-        "opening_policies": openings.policies,
-        "ai_primitives": cli.ai_primitives,
     });
     fs::write(
         &json_path,
@@ -953,7 +1026,8 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     }
     eprintln!("wrote {}", md_path.display());
     eprintln!("wrote {}", json_path.display());
-    let tape_errors = tape_errors.into_inner().unwrap_or_else(|p| p.into_inner());
+    let mut tape_errors = tape_errors.into_inner().unwrap_or_else(|p| p.into_inner());
+    tape_errors.sort();
     for e in &tape_errors {
         eprintln!("tape write failed: {e}");
     }
@@ -1038,6 +1112,32 @@ fn replay_tapes(dir: &Path) -> Result<ExitCode, String> {
     }
 }
 
+/// Return true when `input` and `output` refer to the same underlying file (directly, via
+/// symlink, or via hard link on Unix) so callers can refuse before truncating.
+fn paths_refer_to_same_file(input: &Path, input_meta: &fs::Metadata, output: &Path) -> bool {
+    if input == output {
+        return true;
+    }
+    if let (Ok(ca), Ok(cb)) = (fs::canonicalize(input), fs::canonicalize(output))
+        && ca == cb
+    {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let Ok(out_meta) = fs::metadata(output)
+            && input_meta.dev() == out_meta.dev()
+            && input_meta.ino() == out_meta.ino()
+        {
+            return true;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = input_meta;
+    false
+}
+
 /// `--retrain LOG`: search every logged battle again, at full width, with variants.
 fn retrain(
     log: &std::path::Path,
@@ -1055,27 +1155,63 @@ fn retrain(
         source: "retrain".into(),
         ..Default::default()
     };
-    let input = match std::fs::File::open(log) {
-        Ok(f) => std::io::BufReader::new(f),
+    let (input, in_meta) = match std::fs::File::open(log) {
+        Ok(f) => {
+            let meta = match f.metadata() {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!("cannot stat {}: {e}", log.display());
+                    return ExitCode::FAILURE;
+                }
+            };
+            if meta.is_dir() {
+                eprintln!("cannot read {}: is a directory", log.display());
+                return ExitCode::FAILURE;
+            }
+            (std::io::BufReader::new(f), meta)
+        }
         Err(e) => {
             eprintln!("cannot read {}: {e}", log.display());
             return ExitCode::FAILURE;
         }
     };
-    let mut output =
-        std::io::BufWriter::new(std::fs::File::create(&out).expect("create retrain output"));
+    if paths_refer_to_same_file(log, &in_meta, &out) {
+        eprintln!(
+            "refusing to overwrite input {}: --retrain-out ({}) refers to the same file",
+            log.display(),
+            out.display()
+        );
+        return ExitCode::FAILURE;
+    }
+    let file = match std::fs::File::create(&out) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("cannot create {}: {e}", out.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut output = std::io::BufWriter::new(file);
     let (mut battles, mut written, mut failed) = (0, 0, 0);
-    for line in input
-        .lines()
-        .map_while(Result::ok)
-        .filter(|l| !l.trim().is_empty())
-    {
+    for line in input.lines() {
+        let line = match line {
+            Ok(line) => line,
+            Err(e) => {
+                eprintln!("read {}: {e}", log.display());
+                return ExitCode::FAILURE;
+            }
+        };
+        if line.trim().is_empty() {
+            continue;
+        }
         match legatum_ai::training::retrain_line(&line, &cfg, variants) {
             Ok(records) => {
                 battles += usize::from(!records.is_empty());
                 for r in records {
                     let line = legatum_ai::training::LogLine::Decision(Box::new(r)).json();
-                    writeln!(output, "{line}").expect("write retrain output");
+                    if let Err(e) = writeln!(output, "{line}") {
+                        eprintln!("write {}: {e}", out.display());
+                        return ExitCode::FAILURE;
+                    }
                     written += 1;
                 }
             }
@@ -1085,7 +1221,10 @@ fn retrain(
             }
         }
     }
-    output.flush().expect("flush retrain output");
+    if let Err(e) = output.flush() {
+        eprintln!("flush {}: {e}", out.display());
+        return ExitCode::FAILURE;
+    }
     eprintln!(
         "retrained {battles} battles into {written} lines ({failed} skipped): {}",
         out.display()
@@ -1105,6 +1244,104 @@ mod tests {
                 .threads,
             Some(2)
         );
+    }
+
+    #[test]
+    fn write_atomic_preserves_existing_tmp_siblings_and_cleans_up_on_error() {
+        use super::*;
+        let dir = std::env::temp_dir().join(format!("legatum-write-atomic-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let target = dir.join("existing.json");
+        let sentinel = dir.join("existing.json.tmp");
+        fs::write(&sentinel, "sentinel-json").unwrap();
+        write_atomic(&target, r#"{"ok":1}"#).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#"{"ok":1}"#);
+        assert_eq!(fs::read_to_string(&sentinel).unwrap(), "sentinel-json");
+
+        let tmp_target = dir.join("live.tmp");
+        let tmp_sentinel = dir.join("live.tmp.tmp");
+        fs::write(&tmp_sentinel, "sentinel-tmp").unwrap();
+        write_atomic(&tmp_target, r#"{"ok":2}"#).unwrap();
+        assert_eq!(fs::read_to_string(&tmp_target).unwrap(), r#"{"ok":2}"#);
+        assert_eq!(fs::read_to_string(&tmp_sentinel).unwrap(), "sentinel-tmp");
+
+        // Renaming over an existing directory fails and must clean up the unique temp file.
+        let dir_target = dir.join("as-dir");
+        fs::create_dir_all(&dir_target).unwrap();
+        assert!(write_atomic(&dir_target, "fail").is_err());
+        let leftovers: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with('.'))
+            .collect();
+        assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_atomic_preserves_existing_restrictive_permissions() {
+        use super::*;
+        use std::os::unix::fs::PermissionsExt;
+        let dir =
+            std::env::temp_dir().join(format!("legatum-write-atomic-perms-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let target = dir.join("secret-status.json");
+        fs::write(&target, "before").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+
+        write_atomic(&target, r#"{"ok":true}"#).unwrap();
+        assert_eq!(fs::read_to_string(&target).unwrap(), r#"{"ok":true}"#);
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o600,
+            "write_atomic must preserve existing 0600 mode"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn retrain_refuses_direct_symlink_and_hardlink_aliasing_without_truncating() {
+        use super::*;
+        let dir =
+            std::env::temp_dir().join(format!("legatum-retrain-alias-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let src = dir.join("battle.jsonl");
+        let payload = b"{\"sentinel\":true}\n{\"second\":42}\n";
+        fs::write(&src, payload).unwrap();
+
+        // Direct path aliasing.
+        assert_eq!(retrain(&src, Some(&src), 16, false), ExitCode::FAILURE);
+        assert_eq!(fs::read(&src).unwrap(), payload);
+
+        // Hard-link and symlink aliasing (hard-link identity uses Unix `(dev, ino)` in
+        // `paths_refer_to_same_file`).
+        #[cfg(unix)]
+        {
+            let hard = dir.join("battle-hard.jsonl");
+            fs::hard_link(&src, &hard).unwrap();
+            assert_eq!(retrain(&src, Some(&hard), 16, false), ExitCode::FAILURE);
+            assert_eq!(fs::read(&src).unwrap(), payload);
+
+            let sym = dir.join("battle-sym.jsonl");
+            std::os::unix::fs::symlink(&src, &sym).unwrap();
+            assert_eq!(retrain(&src, Some(&sym), 16, false), ExitCode::FAILURE);
+            assert_eq!(fs::read(&src).unwrap(), payload);
+        }
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1167,7 +1404,6 @@ mod tests {
         }
         for args in [
             vec!["sim", "--players", "2", "--factions", "India"],
-            vec!["sim", "--players", "2", "--seat-opening", "2=Rush"],
             vec!["sim", "--players", "2", "--legacy-hard", "3"],
             vec!["sim", "--players", "2", "--proxy", "0"],
             vec!["sim", "--mirror", "--brain", "mixed"],
@@ -1237,49 +1473,19 @@ mod tests {
     }
 
     #[test]
-    fn opening_cli_exports_schema_and_validates_genomes_before_play() {
+    fn rules_experiments_split_on_commas_and_reject_bad_values() {
         let cli = super::Cli::try_parse_from([
             "legatum-sim",
-            "--seat-opening",
-            "all=Rush",
-            "--seat-opening",
-            "1=Economic",
             "--rules-experiment",
-            "objective-scale=125,start-settlers=1",
+            "tech-cost-percent=65,start-settlers=1",
         ])
         .unwrap();
-        assert_eq!(
-            super::openings::seats(&cli.seat_opening).unwrap()[1],
-            legatum_ai::openings::Opening::Economic
-        );
         assert_eq!(cli.rules_experiment.len(), 2);
-        assert!(
-            super::Cli::try_parse_from(["legatum-sim", "--opening-schema"])
-                .unwrap()
-                .opening_schema
-        );
         for flag in ["tech-cost-percent=101", "start-settlers=9", "unknown"] {
             assert!(
                 super::Cli::try_parse_from(["legatum-sim", "--rules-experiment", flag]).is_err()
             );
         }
-        let dir =
-            std::env::temp_dir().join(format!("legatum-opening-genome-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("rush.json");
-        let genome =
-            legatum_ai::openings::OpeningPolicy::builtin(legatum_ai::openings::Opening::Rush)
-                .genome();
-        std::fs::write(&path, serde_json::to_string(&genome).unwrap()).unwrap();
-        let argument = format!("Rush={}", path.display());
-        let policies = super::openings::genomes(std::slice::from_ref(&argument)).unwrap();
-        assert_eq!(
-            policies[&legatum_ai::openings::Opening::Rush].genome(),
-            genome
-        );
-        assert!(super::openings::genomes(&[argument.clone(), argument.clone()]).is_err());
-        std::fs::write(&path, "[0.5]").unwrap();
-        assert!(super::openings::genomes(&[argument]).is_err());
     }
 
     use super::*;
@@ -1323,7 +1529,6 @@ mod tests {
         let cli = Cli::try_parse_from(["legatum-sim"]).unwrap();
         assert_eq!((cli.games, cli.seed), (10, 1));
         assert_eq!(cli.brain, BrainMode::Scripted);
-        assert!(!cli.hard_v2_handoff);
         assert_eq!(cli.difficulty_rotation, None);
         assert_eq!((cli.turn_limit, cli.safety_cap), (None, None));
         assert!(!cli.determinism && cli.tape_in.is_none() && cli.status_file.is_none());
@@ -1469,14 +1674,17 @@ mod tests {
         assert_eq!(cli.proxy, Some(7));
         assert!(cli.rotate_proxy);
         assert_eq!(cli.difficulty, legatum_core::AiDifficulty::Hard);
-        assert_eq!(cli.proxy_version, 4);
+        assert_eq!(cli.proxy_version, 7);
         assert_eq!(cli.proxy_start, None);
         let peace =
             Cli::try_parse_from(["legatum-sim", "--proxy", "0", "--proxy-start", "peace"]).unwrap();
         assert_eq!(peace.proxy_start, Some(proxy_benchmark::ProxyStart::Peace));
         for args in [
-            vec!["legatum-sim", "--proxy-version", "2"],
+            vec!["legatum-sim", "--proxy-version", "7"],
             vec!["legatum-sim", "--proxy", "0", "--proxy-version", "1"],
+            vec!["legatum-sim", "--proxy", "0", "--proxy-version", "2"],
+            vec!["legatum-sim", "--proxy", "0", "--proxy-version", "4"],
+            vec!["legatum-sim", "--proxy", "0", "--proxy-version", "5"],
             vec!["legatum-sim", "--proxy", "0", "--proxy-version", "8"],
             vec!["legatum-sim", "--proxy-start", "war"],
             vec!["legatum-sim", "--proxy", "8"],
@@ -1488,5 +1696,351 @@ mod tests {
         ] {
             assert!(Cli::try_parse_from(args).is_err());
         }
+    }
+
+    #[test]
+    fn cli_op_ranker_weights_validated_and_requires_opr() {
+        let dir = std::env::temp_dir().join(format!("legatum-opr-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let good = dir.join("opr.json");
+        let names = serde_json::to_string(&legatum_ai::op_ranker::FEATURE_NAMES).unwrap();
+        let zeros = serde_json::to_string(&[0i32; legatum_ai::op_ranker::NUM_FEATURES]).unwrap();
+        fs::write(
+            &good,
+            format!(
+                r#"{{"score_unit":"bps","feat_scale":1000,"feature_names":{names},"expand":{{"bias":40,"weights":{zeros}}}}}"#
+            ),
+        )
+        .unwrap();
+
+        let loaded = load_op_ranker_weights(&good).unwrap();
+        assert_eq!(loaded.expand.bias, 40);
+        assert_eq!(
+            loaded.score_unit,
+            legatum_ai::op_ranker::ScoreUnit::BasisPoints
+        );
+
+        // Missing --search rejected by clap.
+        assert!(
+            Cli::try_parse_from(["legatum-sim", "--op-ranker-weights", good.to_str().unwrap()])
+                .is_err()
+        );
+        // --search without `opr` rejected by run() before any game.
+        let no_opr = Cli::try_parse_from([
+            "legatum-sim",
+            "--search",
+            "k=0,jt,vf,wp",
+            "--op-ranker-weights",
+            good.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert!(run(&no_opr, 1).unwrap_err().contains("opr"));
+
+        // --search with `opr` and `--op-ranker-margin` parses cleanly.
+        let with_opr = Cli::try_parse_from([
+            "legatum-sim",
+            "--search",
+            "k=0,jt,jtd=1,vf,wp,opr",
+            "--op-ranker-weights",
+            good.to_str().unwrap(),
+            "--op-ranker-margin",
+            "25",
+        ])
+        .unwrap();
+        assert!(with_opr.search.unwrap().op_ranker);
+        assert_eq!(with_opr.search.unwrap().joint_tactics_depth, 1);
+        assert_eq!(with_opr.op_ranker_margin, 25);
+    }
+
+    #[test]
+    fn cli_rival_search_parses_presets_custom_specs_and_rejects_invalid() {
+        let default = Cli::try_parse_from(["legatum-sim"]).unwrap();
+        assert_eq!(default.rival_search, None);
+
+        let live = Cli::try_parse_from(["legatum-sim", "--rival-search", "live"]).unwrap();
+        assert_eq!(
+            live.rival_search,
+            Some(legatum_ai::search::SearchConfig::live_hard())
+        );
+
+        let fast = Cli::try_parse_from(["legatum-sim", "--rival-search", "fast"]).unwrap();
+        assert_eq!(
+            fast.rival_search,
+            Some(legatum_ai::search::SearchConfig::fast_hard())
+        );
+
+        let custom = Cli::try_parse_from([
+            "legatum-sim",
+            "--search",
+            "live",
+            "--search-rotation",
+            "--rival-search",
+            "k=0,jt,jtd=2,vf,wp",
+        ])
+        .unwrap();
+        assert_eq!(
+            custom.search,
+            Some(legatum_ai::search::SearchConfig::live_hard())
+        );
+        assert_eq!(
+            custom.rival_search,
+            Some(legatum_ai::search::SearchConfig::parse("k=0,jt,jtd=2,vf,wp").unwrap())
+        );
+
+        for bad in ["", "   ", ",", "bogus", "jta", "live=1"] {
+            assert!(
+                Cli::try_parse_from(["legatum-sim", "--rival-search", bad]).is_err(),
+                "expected --rival-search {bad:?} to fail"
+            );
+        }
+        for incompatible in [
+            ["--replay", "game.tape"],
+            ["--replay-export", "game.tape"],
+            ["--tape-in", "tapes"],
+        ] {
+            let err = Cli::try_parse_from([
+                "legatum-sim",
+                "--rival-search",
+                "live",
+                incompatible[0],
+                incompatible[1],
+            ])
+            .unwrap_err();
+            assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
+        }
+
+        // RunMeta omits rival_search when None and records canonical label when Some.
+        let mut meta = RunMeta {
+            label: "t".into(),
+            date: "2026-12-27".into(),
+            started_at: "2026-12-27T00:00:00Z".into(),
+            games: 1,
+            first_seed: "1".into(),
+            threads: 1,
+            brain: "scripted".into(),
+            difficulty_rotation: None,
+            proxy: None,
+            proxy_version: None,
+            strategies: vec![],
+            strategy_matchups: false,
+            all_factions: false,
+            deals: false,
+            rival_search: None,
+            safety_cap: 600,
+            turn_limit: None,
+            determinism: false,
+            wall_ms: 10,
+            source: stats::SourceRevision::default(),
+            command: vec![],
+            first_setup: legatum_core::GameSetup::all_ai(1),
+        };
+        let unset_json = serde_json::to_value(&meta).unwrap();
+        assert!(unset_json.get("rival_search").is_none());
+
+        meta.rival_search = Some(legatum_ai::search::SearchConfig::live_hard().label());
+        let set_json = serde_json::to_value(&meta).unwrap();
+        assert_eq!(
+            set_json["rival_search"],
+            legatum_ai::search::SearchConfig::live_hard().label()
+        );
+    }
+
+    #[test]
+    fn cli_deals_flag_parses_validates_and_records_metadata() {
+        let default = Cli::try_parse_from(["legatum-sim"]).unwrap();
+        assert!(!default.deals);
+
+        let enabled = Cli::try_parse_from(["legatum-sim", "--deals"]).unwrap();
+        assert!(enabled.deals);
+
+        let proxy_peace = Cli::try_parse_from([
+            "legatum-sim",
+            "--deals",
+            "--proxy",
+            "0",
+            "--proxy-start",
+            "peace",
+        ])
+        .unwrap();
+        assert!(proxy_peace.deals);
+
+        let proxy_war = Cli::try_parse_from([
+            "legatum-sim",
+            "--deals",
+            "--proxy",
+            "0",
+            "--proxy-start",
+            "war",
+        ])
+        .unwrap();
+        assert!(
+            run(&proxy_war, 1)
+                .unwrap_err()
+                .contains("--proxy-start war")
+        );
+
+        let missions_proxy_war = Cli::try_parse_from([
+            "legatum-sim",
+            "--players",
+            "8",
+            "--proxy",
+            "0",
+            "--proxy-start",
+            "war",
+            "--rules-experiment",
+            "missions",
+            "--games",
+            "1",
+            "--safety-cap",
+            "2",
+        ])
+        .unwrap();
+        assert!(!missions_proxy_war.deals);
+        assert!(
+            run(&missions_proxy_war, 1)
+                .unwrap_err()
+                .contains("--proxy-start war")
+        );
+
+        for incompatible in [
+            ["--replay", "game.tape"],
+            ["--replay-export", "game.tape"],
+            ["--tape-in", "tapes"],
+        ] {
+            let err =
+                Cli::try_parse_from(["legatum-sim", "--deals", incompatible[0], incompatible[1]])
+                    .unwrap_err();
+            assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
+        }
+
+        let mut setup = legatum_core::GameSetup::all_ai(1);
+        let mut meta = RunMeta {
+            label: "t".into(),
+            date: "2026-12-27".into(),
+            started_at: "2026-12-27T00:00:00Z".into(),
+            games: 1,
+            first_seed: "1".into(),
+            threads: 1,
+            brain: "scripted".into(),
+            difficulty_rotation: None,
+            proxy: None,
+            proxy_version: None,
+            strategies: vec![],
+            strategy_matchups: false,
+            all_factions: false,
+            deals: false,
+            rival_search: None,
+            safety_cap: 600,
+            turn_limit: None,
+            determinism: false,
+            wall_ms: 10,
+            source: stats::SourceRevision::default(),
+            command: vec![],
+            first_setup: setup.clone(),
+        };
+        let off_json = serde_json::to_value(&meta).unwrap();
+        assert!(off_json.get("deals").is_none());
+        assert!(off_json["first_setup"].get("deals").is_none());
+        let off_md = stats::render_markdown(&meta, &summarize(&[]), &[]);
+        assert!(!off_md.contains("Diplomatic deals"));
+
+        setup.deals = true;
+        meta.deals = true;
+        meta.first_setup = setup;
+        let on_json = serde_json::to_value(&meta).unwrap();
+        assert_eq!(on_json["deals"], json!(true));
+        assert_eq!(on_json["first_setup"]["deals"], json!(true));
+        let on_md = stats::render_markdown(&meta, &summarize(&[]), &[]);
+        assert!(on_md.contains("Diplomatic deals (`GameSetup::deals`): on."));
+        assert!(!on_md.contains("--deals"));
+
+        // End-to-end CLI run() wiring into written JSON + Markdown reports.
+        let dir = std::env::temp_dir().join(format!("legatum-sim-deals-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let cli_on = Cli::try_parse_from([
+            "legatum-sim",
+            "--deals",
+            "--players",
+            "2",
+            "--map-size",
+            "small",
+            "--games",
+            "1",
+            "--seed",
+            "91243",
+            "--safety-cap",
+            "2",
+            "--label",
+            "deals-on",
+            "--out-dir",
+            dir.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert_eq!(run(&cli_on, 1).unwrap(), ExitCode::SUCCESS);
+        let json_entry = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .find(|e| e.path().extension().is_some_and(|ext| ext == "json"))
+            .expect("json report written");
+        let md_entry = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .find(|e| e.path().extension().is_some_and(|ext| ext == "md"))
+            .expect("md report written");
+        let report: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(json_entry.path()).unwrap()).unwrap();
+        assert_eq!(report["meta"]["deals"], json!(true));
+        assert_eq!(report["meta"]["first_setup"]["deals"], json!(true));
+        let md_text = fs::read_to_string(md_entry.path()).unwrap();
+        assert!(md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
+        let _ = fs::remove_dir_all(&dir);
+
+        // Missions-only run (without --deals) must keep deals enabled in both setup and RunMeta
+        // without attributing it to an explicit `--deals` CLI flag.
+        let missions_dir =
+            std::env::temp_dir().join(format!("legatum-sim-missions-deals-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&missions_dir);
+        fs::create_dir_all(&missions_dir).unwrap();
+        let cli_missions = Cli::try_parse_from([
+            "legatum-sim",
+            "--rules-experiment",
+            "missions",
+            "--players",
+            "2",
+            "--map-size",
+            "small",
+            "--games",
+            "1",
+            "--seed",
+            "91244",
+            "--safety-cap",
+            "2",
+            "--label",
+            "missions-deals",
+            "--out-dir",
+            missions_dir.to_str().unwrap(),
+        ])
+        .unwrap();
+        assert!(!cli_missions.deals);
+        assert_eq!(run(&cli_missions, 1).unwrap(), ExitCode::SUCCESS);
+        let m_json_entry = fs::read_dir(&missions_dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .find(|e| e.path().extension().is_some_and(|ext| ext == "json"))
+            .expect("missions json report written");
+        let m_md_entry = fs::read_dir(&missions_dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .find(|e| e.path().extension().is_some_and(|ext| ext == "md"))
+            .expect("missions md report written");
+        let m_report: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(m_json_entry.path()).unwrap()).unwrap();
+        assert_eq!(m_report["meta"]["deals"], json!(true));
+        assert_eq!(m_report["meta"]["first_setup"]["deals"], json!(true));
+        let m_md_text = fs::read_to_string(m_md_entry.path()).unwrap();
+        assert!(m_md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
+        assert!(!m_md_text.contains("--deals"));
+        let _ = fs::remove_dir_all(&missions_dir);
     }
 }

@@ -56,6 +56,9 @@ describe('empires not met yet', () => {
   it('a War, or your own declaration, names an empire you have not met', async () => {
     const view = await start({ edit: (v) => unmet(v, 1) });
     expect(hiddenEmpire(view, 1, [{ type: 'DeclareWar', against: 1 }])).toBe(false);
+    expect(hiddenEmpire(view, 1, [{ type: 'DeclareWar', against: 1 }], [{ index: 0 }])).toBe(true);
+    expect(hiddenEmpire(view, 1, [{ type: 'DeclareWar', against: 1 }], [{ index: -1 }])).toBe(true);
+    expect(hiddenEmpire(view, 1, [{ type: 'DeclareWar', against: 1 }, { type: 'SleepUnit', unit: 1 }], [{ index: 1 }])).toBe(false);
     const war = structuredClone(view);
     war.diplomacy.relations = war.diplomacy.relations.map((r) => (r.a === 1 || r.b === 1) && (r.a === view.team || r.b === view.team) ? { ...r, state: 'War' } : r);
     expect(hiddenEmpire(war, 1)).toBe(false);
@@ -81,10 +84,9 @@ describe('an offer waiting for an answer', () => {
     expect(container.textContent).not.toContain('open offer with them');
   });
 
-  it('theirs: the offers point to the Inbox', async () => {
+  it('theirs: nothing waits, because a counter-offer replaces it', async () => {
     const view = await start({ proposals: [{ id: 1, kind: 'Peace', from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 0 }] });
-    expect(pendingOfferReason(view, 1)).toBe(`${possessiveName(empireTitle(view, 1))} Peace offer waits for your answer under Empires, due turn\u00a03.`);
-    expect(pendingOfferReason(view, 2)).toBeNull();
+    expect(pendingOfferReason(view, 1)).toBeNull();
   });
 
   it('names the possessive of a name ending in s with the apostrophe alone', () => {

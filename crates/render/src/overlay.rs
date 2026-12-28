@@ -59,6 +59,9 @@ pub struct Marks {
     /// The Settle lens: one per scored site, in tile order (row by row), as `buildLensTiles` lists them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settle: Vec<SettleMark>,
+    /// Friendly air superiority lens: explored hexes and the number of Fighters in reach.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coverage: Vec<(Hex, u16)>,
     /// The Yields overlay: one per explored tile that yields something (`legatum_client::lens::yield_tiles`). The
     /// web's Rust map only, for now.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -366,16 +369,68 @@ pub struct Overlay {
     /// The marks over the units and banners from the last build, until [`Overlay::top`] takes them.
     top: Option<(Mesh, Vec<SpriteQuad>)>,
     roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
-    /// The Settle badges by (rank, Colonia, compact, where the badge sits from its hex in CSS px).
-    badges: HashMap<(u8, bool, bool, i32, i32), Arc<Painted>>,
+    /// The Settle badges by (rank, Colonia, compact, where the badge sits and its leader in CSS px).
+    badges: HashMap<BadgeKey, Arc<Painted>>,
+    /// Painted campaign arrows for the zoom in `labels_zoom`.
+    campaign_arrows: Vec<CachedCampaignArrow>,
     /// The Yields overlay's clusters by (yields, Settle's heavier rim), for the zoom in `yields_zoom`.
     yield_clusters: HashMap<([i32; 4], bool), Option<Arc<Painted>>>,
     yields_zoom: u32,
 }
 
+type BadgeKey = (u8, bool, bool, i32, i32, Option<(i32, i32)>);
+type CachedCampaignArrow = (CampaignArrow, Option<(Arc<CampaignParts>, [f32; 2])>);
+
 struct Painted {
     pixels: Arc<Pixmap>,
     origin: (f64, f64),
+}
+
+/// One tile of an oversized campaign arrow: `pixels` holds the owned non-overlapping interior
+/// surrounded by a 1 px painted neighbor gutter (clear on outer arrow edges), and `bounds` gives
+/// the owned interior `[px0, py0, px1, py1]` in painted pixels relative to the arrow's origin.
+struct CampaignTile {
+    pixels: Arc<Pixmap>,
+    bounds: [f64; 4],
+}
+
+/// Painted campaign arrow: either the ordinary single-canvas sprite or seamlessly joined tiles
+/// with 1 px painted gutters, inset UVs, and optional uniform downscale (`scale_factor <= 1.0`).
+enum CampaignParts {
+    Single(Painted),
+    Tiled {
+        tiles: Vec<CampaignTile>,
+        scale_factor: f64,
+    },
+}
+
+impl CampaignParts {
+    fn push_quads(&self, at: [f32; 2], zoom: f32, quads: &mut Vec<SpriteQuad>) {
+        match self {
+            CampaignParts::Single(p) => quads.push(quad(p, at, zoom)),
+            CampaignParts::Tiled {
+                tiles,
+                scale_factor,
+            } => {
+                let px_per_world = zoom as f64 * *scale_factor;
+                for tile in tiles {
+                    let [bx0, by0, bx1, by1] = tile.bounds;
+                    let x0 = at[0] + (bx0 / px_per_world) as f32;
+                    let y0 = at[1] + (by0 / px_per_world) as f32;
+                    let x1 = at[0] + (bx1 / px_per_world) as f32;
+                    let y1 = at[1] + (by1 / px_per_world) as f32;
+                    let (tw, th) = (tile.pixels.width() as f32, tile.pixels.height() as f32);
+                    quads.push(SpriteQuad {
+                        pixels: tile.pixels.clone(),
+                        rect: [x0, y0, x1, y1],
+                        uv: [1.0 / tw, 1.0 / th, (tw - 1.0) / tw, (th - 1.0) / th],
+                        alpha: 1.0,
+                        turn: None,
+                    });
+                }
+            }
+        }
+    }
 }
 
 impl Overlay {
@@ -397,6 +452,7 @@ impl Overlay {
             top: None,
             roundels: HashMap::new(),
             badges: HashMap::new(),
+            campaign_arrows: Vec::new(),
             yield_clusters: HashMap::new(),
             yields_zoom: 0,
         }
@@ -407,6 +463,8 @@ impl Overlay {
         if *self.marks == marks {
             return false;
         }
+        self.campaign_arrows
+            .retain(|(k, _)| marks.campaign_arrows.contains(k));
         self.marks = Arc::new(marks);
         self.version += 1;
         true
@@ -437,17 +495,41 @@ impl Overlay {
     /// Build the overlay for a camera zoom of `zoom` device px per world px: the marks under the pieces. Those over
     /// them wait in [`Overlay::top`].
     pub fn build(&mut self, zoom: f32) -> (Mesh, Vec<SpriteQuad>) {
+        if !zoom.is_finite() || zoom <= 0.0 || !self.dpr.is_finite() || self.dpr <= 0.0 {
+            self.top = Some((Mesh::default(), Vec::new()));
+            return (Mesh::default(), Vec::new());
+        }
         let marks = self.marks.clone();
         // World px per CSS px.
         let k = (self.dpr / zoom as f64) as f32;
         let hex_px = HEX_SIZE as f64 * zoom as f64 / self.dpr;
+        let zoom_key = zoom.to_bits();
+        if self.labels_zoom != zoom_key {
+            self.labels_zoom = zoom_key;
+            self.confirm.clear();
+            self.chips.clear();
+            self.badges.clear();
+            self.campaign_arrows.clear();
+        }
         let mut m = Mesh::default();
         let mut quads = Vec::new();
         // Over the units and banners.
         let mut t = Mesh::default();
         let mut tq = Vec::new();
 
-        // The Settle lens (`drawLens`, its tint pass), under everything else here as on the web.
+        // The air and settlement lenses (`drawLens`, its tint pass), under everything else here as on the web.
+        for &(hex, count) in &marks.coverage {
+            let ink = if count == 1 {
+                Ink::hex(0x57c5ed)
+            } else {
+                Ink::hex(0x1353a1)
+            };
+            let wash = ink.alpha((0.26 + 0.12 * f32::from(count)).min(0.7));
+            m.polygon(
+                &hex_corners(geom::hex_center(hex), HEX_SIZE * 0.96),
+                rgba(wash),
+            );
+        }
         for site in &marks.settle {
             settle_site(&mut m, site, k, hex_px as f32);
         }
@@ -607,20 +689,37 @@ impl Overlay {
             );
         }
 
-        // The web's campaign arrows, under the order lines (`drawCampaignArrow`).
-        if !marks.campaign_arrows.is_empty() {
+        // The web's campaign arrows, under the order lines (`drawCampaignArrow`), cached per zoom
+        // and bounded to the arrows active in the current marks.
+        if marks.campaign_arrows.is_empty() {
+            self.campaign_arrows.clear();
+        } else {
             let art = self.art.clone();
             let face = art
                 .as_ref()
                 .and_then(|a| a.pieces.faces.as_ref())
                 .map(|f| &f.sans);
+            let mut prev = std::mem::take(&mut self.campaign_arrows);
+            let mut next: Vec<CachedCampaignArrow> =
+                Vec::with_capacity(marks.campaign_arrows.len());
             for c in &marks.campaign_arrows {
-                if let Some((p, at)) =
-                    paint_campaign_arrow(c, face, zoom as f64 / self.dpr, self.dpr)
-                {
-                    quads.push(quad(&p, at, zoom));
+                let painted = if let Some((_, cached)) = next.iter().find(|(k, _)| k == c) {
+                    cached.clone()
+                } else {
+                    let painted = if let Some(pos) = prev.iter().position(|(k, _)| k == c) {
+                        prev.swap_remove(pos).1
+                    } else {
+                        paint_campaign_arrow(c, face, zoom as f64 / self.dpr, self.dpr)
+                            .map(|(parts, at)| (Arc::new(parts), at))
+                    };
+                    next.push((c.clone(), painted.clone()));
+                    painted
+                };
+                if let Some((parts, at)) = painted {
+                    parts.push_quads(at, zoom, &mut quads);
                 }
             }
+            self.campaign_arrows = next;
         }
 
         // Pending moves of other units: a dashed line and a dot. The reach left the round cap set (render.ts).
@@ -727,18 +826,12 @@ impl Overlay {
 
         // The selection mark, over the route.
         if let Some(at) = marks.selected {
-            let p = self.selection(hex_px);
+            let p = self.selection(hex_px, zoom_key);
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
 
         // The phone's tile waiting for its second tap and the Gold prices (zoomed in far enough to read), over the
         // pieces.
-        let zoom_key = (hex_px as f32).to_bits();
-        if self.labels_zoom != zoom_key {
-            self.labels_zoom = zoom_key;
-            self.confirm.clear();
-            self.chips.clear();
-        }
         if let Some(p) = &marks.pickers {
             if let Some(mark) = p.place.as_ref().and_then(|pl| pl.mark) {
                 let dpr = self.dpr;
@@ -790,6 +883,7 @@ impl Overlay {
                 compact,
                 (x * 4.0).round() as i32,
                 (y * 4.0).round() as i32,
+                leader.map(|(lx, ly)| ((lx * 4.0).round() as i32, (ly * 4.0).round() as i32)),
             );
             let (art, dpr) = (self.art.clone(), self.dpr);
             let p = self
@@ -812,7 +906,7 @@ impl Overlay {
 
         // The advisor's ring, over everything it points at.
         if let Some(at) = marks.advisor {
-            let p = self.advisor_ring(hex_px);
+            let p = self.advisor_ring(hex_px, zoom_key);
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
         self.top = Some((t, tq));
@@ -825,7 +919,7 @@ impl Overlay {
         if marks.yields.is_empty() || crate::yields::detail(hex_px) == crate::yields::Detail::None {
             return;
         }
-        let key = (hex_px as f32).to_bits();
+        let key = zoom.to_bits();
         if self.yields_zoom != key {
             self.yields_zoom = key;
             self.yield_clusters.clear();
@@ -864,6 +958,19 @@ impl Overlay {
         h: f32,
         avoid: &[(f64, f64, f64, f64)],
     ) -> Vec<SpriteQuad> {
+        if !camera.zoom.is_finite()
+            || camera.zoom <= 0.0
+            || !w.is_finite()
+            || w <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !camera.center[0].is_finite()
+            || !camera.center[1].is_finite()
+            || !self.dpr.is_finite()
+            || self.dpr <= 0.0
+        {
+            return Vec::new();
+        }
         let marks = self.marks.clone();
         let Some(air) = &marks.air else {
             return Vec::new();
@@ -925,8 +1032,7 @@ impl Overlay {
             .clone()
     }
 
-    fn advisor_ring(&mut self, hex_px: f64) -> Arc<Painted> {
-        let key = (hex_px as f32).to_bits();
+    fn advisor_ring(&mut self, hex_px: f64, key: u32) -> Arc<Painted> {
         match &self.advisor {
             Some((k, p)) if *k == key => p.clone(),
             _ => {
@@ -937,8 +1043,7 @@ impl Overlay {
         }
     }
 
-    fn selection(&mut self, hex_px: f64) -> Arc<Painted> {
-        let key = (hex_px as f32).to_bits();
+    fn selection(&mut self, hex_px: f64, key: u32) -> Arc<Painted> {
         match &self.selection {
             Some((k, p)) if *k == key => p.clone(),
             _ => {
@@ -978,11 +1083,12 @@ const LABEL_ANGLES: [f32; 12] = [
     -60.0, -120.0, 0.0, 180.0, 60.0, 120.0, -30.0, -90.0, -150.0, 150.0, 90.0, 30.0,
 ];
 
-/// A closed hex ring of radius `r` about `c`, as a polyline.
-fn hex_ring(c: [f32; 2], r: f32) -> Vec<[f32; 2]> {
-    let mut ring = hex_corners(c, r).to_vec();
-    ring.push(ring[0]);
-    ring
+/// A closed hex ring of radius `r` about `c`, as a 7-point polyline on the stack.
+fn hex_ring(c: [f32; 2], r: f32) -> [[f32; 2]; 7] {
+    let corners = hex_corners(c, r);
+    [
+        corners[0], corners[1], corners[2], corners[3], corners[4], corners[5], corners[0],
+    ]
 }
 
 /// `drawTileCandidates`: dashed rings, the `hot` one heavy and washed. `wash` tints every tile and `ring` thickens the
@@ -1063,12 +1169,13 @@ fn place_tiles(m: &mut Mesh, pl: &PlaceMarks, (w, h): (i32, i32), k: f32) {
         let dim = rgba(picks::INK.alpha(0.22));
         // The web fills the world less a hex of 0.9 on each priced tile; here each other tile is filled whole, and a
         // priced tile only outside its 0.9 hex.
+        let priced: std::collections::HashSet<Hex> = prices.iter().map(|p| p.tile).collect();
         let band = HEX_SIZE * 0.1 * 30f32.to_radians().cos();
         for row in 0..h {
             for col in 0..w {
                 let tile = Hex::from_offset(col, row);
                 let c = geom::hex_center(tile);
-                if prices.iter().any(|p| p.tile == tile) {
+                if priced.contains(&tile) {
                     hex_outline(m, c, HEX_SIZE * 0.95, band, dim);
                 } else {
                     m.polygon(&hex_corners(c, HEX_SIZE), dim);
@@ -1324,16 +1431,40 @@ mod campaign {
     pub const MARKER: Ink = Ink::hex(0x9a3322);
 }
 
+/// Tile interior size (device px) used when an oversized campaign arrow exceeds `Pen`'s
+/// single-canvas budget. With a 1 px painted neighbor gutter on each side, each scratch canvas
+/// and emitted texture stays <= 2050 px per side (~16.8 MiB).
+const CAMPAIGN_TILE_DIM: u32 = 2048;
+/// Maximum virtual canvas span (device px per axis) tiled for one campaign arrow before uniformly
+/// downscaling rasterization so the full uncropped world path renders within bounded memory.
+const MAX_CAMPAIGN_SPAN: u64 = 65_536;
+/// Maximum estimated output pixels across all tiles of one campaign arrow (matches `Pen`'s
+/// 256 MiB pixel budget), keeping extreme high-DPR or stress-zoom diagonals bounded without
+/// truncating the path.
+const MAX_CAMPAIGN_OUTPUT_PIXELS: u64 = ink::MAX_PEN_PIXELS;
+
 /// `drawCampaignArrow`: a broad hatched arrow from the army's centre to its city, stopping short of the city, the
 /// campaign's name along it and its stage on a paper tag by its middle. Painted in CSS px about the army's centre
-/// for `css` CSS px per world px; returns the painting and the world point its origin goes on. None at the walls
-/// (the army within 1.6 tiles of the city) or with no army.
+/// for `css` CSS px per world px; returns either a single painting or seamlessly joined tiles (with 1 px painted
+/// neighbor gutters, inset UVs, and uniform downscaling past `MAX_CAMPAIGN_SPAN` / `MAX_CAMPAIGN_OUTPUT_PIXELS`
+/// so the full path is never truncated) and the world point their origin goes on. None at the walls (the army
+/// within 1.6 tiles of the city) or with no army.
 fn paint_campaign_arrow(
     c: &CampaignArrow,
     face: Option<&ink::Face>,
     css: f64,
     dpr: f64,
-) -> Option<(Painted, [f32; 2])> {
+) -> Option<(CampaignParts, [f32; 2])> {
+    paint_campaign_arrow_with_tile_dim(c, face, css, dpr, None)
+}
+
+fn paint_campaign_arrow_with_tile_dim(
+    c: &CampaignArrow,
+    face: Option<&ink::Face>,
+    css: f64,
+    dpr: f64,
+    force_tile_dim: Option<u32>,
+) -> Option<(CampaignParts, [f32; 2])> {
     use tiny_skia::{Paint, PathBuilder, Pattern, PixmapPaint, SpreadMode, Stroke, Transform};
     if c.from.is_empty() {
         return None;
@@ -1387,46 +1518,208 @@ fn paint_campaign_arrow(
     let ys = [a.1, b.1, ctl.1, tag_c.1 - 12.0, tag_c.1 + 12.0];
     let lo = |v: &[f64]| v.iter().copied().fold(f64::INFINITY, f64::min);
     let hi = |v: &[f64]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let mut pen = Pen::new(
-        lo(&xs) - pad,
-        lo(&ys) - pad,
-        hi(&xs) + pad,
-        hi(&ys) + pad,
-        dpr,
-    );
-    let ts = pen.ts();
-    let body = || {
+    let (x0, y0, x1, y1) = (lo(&xs) - pad, lo(&ys) - pad, hi(&xs) + pad, hi(&ys) + pad);
+    if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
+        return None;
+    }
+    let (_, _, raw_w, raw_h, safe_dpr) = Pen::canvas_layout(x0, y0, x1, y1, dpr);
+    let span_x = x1.max(0.0) - x0.min(0.0);
+    let span_y = y1.max(0.0) - y0.min(0.0);
+    if !span_x.is_finite() || !span_y.is_finite() {
+        return None;
+    }
+
+    let body_path = {
         let mut pb = PathBuilder::new();
         pb.move_to(a.0 as f32, a.1 as f32);
         pb.quad_to(ctl.0 as f32, ctl.1 as f32, neck.0 as f32, neck.1 as f32);
         pb.finish()
     };
-    let tip = |grow: f64| {
+    let tip_verts = |grow: f64| {
         let w = head * 0.62 + grow;
-        ink::polygon(&[
+        [
             (b.0 + hx * grow, b.1 + hy * grow),
             (neck.0 - hx * grow - hy * w, neck.1 - hy * grow + hx * w),
             (neck.0 - hx * grow + hy * w, neck.1 - hy * grow - hx * w),
-        ])
+        ]
     };
+    let paper_tip_verts = tip_verts(3.0);
+    let tip_paper = ink::polygon(&paper_tip_verts);
+    let tip_ink = ink::polygon(&tip_verts(0.0));
     let stroke = |width: f64| Stroke {
         width: width as f32,
         line_cap: tiny_skia::LineCap::Butt,
         ..Default::default()
     };
-    // The paper under-stroke and head.
-    if let Some(path) = body() {
-        let mut paint = Paint::default();
-        paint.set_color(campaign::PAPER.alpha(0.88).color());
-        paint.anti_alias = true;
-        pen.pm
-            .stroke_path(&path, &paint, &stroke(band + 6.0), ts, None);
+    let label_face = face.filter(|_| !far);
+    let label_spec = label_face.and_then(|face| {
+        // The name rides the middle of the band, kept upright, letter-spaced.
+        let mut angle = (neck.1 - a.1).atan2(neck.0 - a.0);
+        if !(-std::f64::consts::FRAC_PI_2..=std::f64::consts::FRAC_PI_2).contains(&angle) {
+            angle += std::f64::consts::PI;
+        }
+        let px = (band * 0.55).clamp(9.0, 13.0);
+        let spacing = (px * 0.2 * 10.0).round() / 10.0;
+        let text = c.label.to_uppercase();
+        let chars: Vec<String> = text.chars().map(String::from).collect();
+        // A canvas's letterSpacing follows every letter, the last included.
+        let width: f64 = chars.iter().map(|ch| face.width(ch, px) + spacing).sum();
+        if width + band * 2.0 >= (neck.0 - a.0).hypot(neck.1 - a.1) {
+            return None;
+        }
+        let radius = (width * 0.5 + 4.0).hypot(px + 2.0) + 2.0;
+        Some((chars, px, spacing, width, angle.to_degrees() as f32, radius))
+    });
+
+    let fits_single = force_tile_dim.is_none()
+        && -x0 * safe_dpr <= 1e9
+        && -y0 * safe_dpr <= 1e9
+        && raw_w <= u64::from(ink::MAX_PEN_DIM)
+        && raw_h <= u64::from(ink::MAX_PEN_DIM)
+        && raw_w.saturating_mul(raw_h) <= ink::MAX_PEN_PIXELS;
+
+    // Conservative CSS bounding boxes for tiled culling and output-budget estimation.
+    let mut boxes: Vec<[f64; 4]> = Vec::new();
+    let tile_dim = force_tile_dim
+        .unwrap_or(CAMPAIGN_TILE_DIM)
+        .clamp(1, ink::MAX_PEN_DIM);
+    let scale_factor = if fits_single {
+        1.0
+    } else {
+        boxes.reserve(35);
+        let stroke_pad = (band + 6.0) * 0.5 + 2.0;
+        let blossom = |u: f64, v: f64| -> (f64, f64) {
+            let ou = 1.0 - u;
+            let ov = 1.0 - v;
+            let w0 = ou * ov;
+            let w1 = ou * v + u * ov;
+            let w2 = u * v;
+            (
+                w0 * a.0 + w1 * ctl.0 + w2 * neck.0,
+                w0 * a.1 + w1 * ctl.1 + w2 * neck.1,
+            )
+        };
+        const SUBDIVISIONS: usize = 32;
+        for i in 0..SUBDIVISIONS {
+            let t0 = i as f64 / SUBDIVISIONS as f64;
+            let t1 = (i + 1) as f64 / SUBDIVISIONS as f64;
+            let p0 = blossom(t0, t0);
+            let p1 = blossom(t0, t1);
+            let p2 = blossom(t1, t1);
+            boxes.push([
+                p0.0.min(p1.0).min(p2.0) - stroke_pad,
+                p0.1.min(p1.1).min(p2.1) - stroke_pad,
+                p0.0.max(p1.0).max(p2.0) + stroke_pad,
+                p0.1.max(p1.1).max(p2.1) + stroke_pad,
+            ]);
+        }
+        let tip_x0 = paper_tip_verts
+            .iter()
+            .map(|p| p.0)
+            .fold(f64::INFINITY, f64::min);
+        let tip_y0 = paper_tip_verts
+            .iter()
+            .map(|p| p.1)
+            .fold(f64::INFINITY, f64::min);
+        let tip_x1 = paper_tip_verts
+            .iter()
+            .map(|p| p.0)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let tip_y1 = paper_tip_verts
+            .iter()
+            .map(|p| p.1)
+            .fold(f64::NEG_INFINITY, f64::max);
+        boxes.push([tip_x0 - 2.0, tip_y0 - 2.0, tip_x1 + 2.0, tip_y1 + 2.0]);
+        if let Some((_, _, _, _, _, r)) = &label_spec {
+            boxes.push([m.0 - r, m.1 - r, m.0 + r, m.1 + r]);
+        }
+        if label_face.is_some() {
+            boxes.push([
+                tag_c.0 - tag_w / 2.0 - 4.0,
+                tag_c.1 - 15.0,
+                tag_c.0 + tag_w / 2.0 + 4.0,
+                tag_c.1 + 15.0,
+            ]);
+        }
+
+        let max_span_px = (span_x * safe_dpr).max(span_y * safe_dpr);
+        let mut sf = if max_span_px > (MAX_CAMPAIGN_SPAN - 2) as f64 {
+            (MAX_CAMPAIGN_SPAN - 2) as f64 / max_span_px
+        } else {
+            1.0
+        };
+        if force_tile_dim.is_none() {
+            let step = u64::from(tile_dim);
+            let estimate_pixels = |factor: f64| -> u64 {
+                let (eox, eoy, ew, eh, edpr) =
+                    Pen::canvas_layout(x0, y0, x1, y1, safe_dpr * factor);
+                let mut total = 0u64;
+                let mut ty0 = 0u64;
+                while ty0 < eh {
+                    let th = (eh - ty0).min(step);
+                    let ty1 = ty0 + th;
+                    let cy0 = (ty0 as f64 - 1.0 - eoy) / edpr;
+                    let cy1 = (ty1 as f64 + 1.0 - eoy) / edpr;
+                    let mut tx0 = 0u64;
+                    while tx0 < ew {
+                        let tw = (ew - tx0).min(step);
+                        let tx1 = tx0 + tw;
+                        let cx0 = (tx0 as f64 - 1.0 - eox) / edpr;
+                        let cx1 = (tx1 as f64 + 1.0 - eox) / edpr;
+                        let mut ux0 = f64::INFINITY;
+                        let mut uy0 = f64::INFINITY;
+                        let mut ux1 = f64::NEG_INFINITY;
+                        let mut uy1 = f64::NEG_INFINITY;
+                        for b in &boxes {
+                            if cx0 <= b[2] && cx1 >= b[0] && cy0 <= b[3] && cy1 >= b[1] {
+                                ux0 = ux0.min(b[0].max(cx0));
+                                uy0 = uy0.min(b[1].max(cy0));
+                                ux1 = ux1.max(b[2].min(cx1));
+                                uy1 = uy1.max(b[3].min(cy1));
+                            }
+                        }
+                        if ux0 <= ux1 && uy0 <= uy1 {
+                            let bw = (((ux1 - ux0) * edpr).ceil() as u64).min(tw) + 2;
+                            let bh = (((uy1 - uy0) * edpr).ceil() as u64).min(th) + 2;
+                            total = total.saturating_add(bw.saturating_mul(bh));
+                        }
+                        tx0 += step;
+                    }
+                    ty0 += step;
+                }
+                total
+            };
+            for _ in 0..6 {
+                let est = estimate_pixels(sf);
+                if est <= MAX_CAMPAIGN_OUTPUT_PIXELS {
+                    break;
+                }
+                let shrink = (MAX_CAMPAIGN_OUTPUT_PIXELS as f64 / est as f64)
+                    .sqrt()
+                    .min(0.95);
+                sf *= shrink;
+                if safe_dpr * sf <= 1e-4 {
+                    break;
+                }
+            }
+        }
+        sf
+    };
+
+    let paint_dpr = safe_dpr * scale_factor;
+    if !paint_dpr.is_finite() || paint_dpr <= 0.0 {
+        return None;
     }
-    pen.fill(tip(3.0), campaign::PAPER.alpha(0.88));
-    // The hatched band: the ink crossed with darker diagonal strokes (`hatchPattern`).
+
+    // The hatched band tile: the ink crossed with darker diagonal strokes (`hatchPattern`).
     let size = (band * 0.42).round().max(5.0);
-    let cell = ((size * dpr).round() as u32).max(2);
-    if let (Some(mut tile), Some(path)) = (tiny_skia::Pixmap::new(cell, cell), body()) {
+    let cell = ((size * paint_dpr).round() as u32).max(2);
+    let hatch_scale = if scale_factor == 1.0 {
+        1.0 / paint_dpr as f32
+    } else {
+        (size / cell as f64) as f32
+    };
+    let hatch_tile = tiny_skia::Pixmap::new(cell, cell).map(|mut tile| {
         tile.fill(campaign::INK.color());
         let s = cell as f32;
         let mut pb = PathBuilder::new();
@@ -1444,80 +1737,262 @@ fn paint_campaign_arrow(
             };
             tile.stroke_path(&lines, &paint, &st, Transform::identity(), None);
         }
-        let paint = Paint {
-            anti_alias: true,
-            shader: Pattern::new(
-                tile.as_ref(),
-                SpreadMode::Repeat,
-                tiny_skia::FilterQuality::Nearest,
-                0.92,
-                Transform::from_scale(1.0 / dpr as f32, 1.0 / dpr as f32),
-            ),
-            ..Paint::default()
-        };
-        pen.pm.stroke_path(&path, &paint, &stroke(band), ts, None);
-    }
-    pen.fill(tip(0.0), campaign::INK);
-    if let Some(face) = face.filter(|_| !far) {
-        // The name rides the middle of the band, kept upright, letter-spaced.
-        let mut angle = (neck.1 - a.1).atan2(neck.0 - a.0);
-        if !(-std::f64::consts::FRAC_PI_2..=std::f64::consts::FRAC_PI_2).contains(&angle) {
-            angle += std::f64::consts::PI;
-        }
-        let px = (band * 0.55).clamp(9.0, 13.0);
-        let spacing = (px * 0.2 * 10.0).round() / 10.0;
-        let text = c.label.to_uppercase();
-        let chars: Vec<String> = text.chars().map(String::from).collect();
-        // A canvas's letterSpacing follows every letter, the last included.
-        let width: f64 = chars.iter().map(|ch| face.width(ch, px) + spacing).sum();
-        if width + band * 2.0 < (neck.0 - a.0).hypot(neck.1 - a.1) {
-            let mut line = Pen::new(-width / 2.0 - 2.0, -px, width / 2.0 + 2.0, px, dpr);
-            let mut x = -width / 2.0;
-            for ch in &chars {
-                line.text(
-                    face,
-                    ch,
-                    x,
-                    1.0,
-                    px,
-                    Align::Left,
-                    Baseline::Middle,
-                    campaign::LETTER,
-                    None,
-                );
-                x += face.width(ch, px) + spacing;
-            }
-            let (lx, ly) = (line.origin.0 as f32, line.origin.1 as f32);
-            let place = ts
-                .pre_translate(m.0 as f32, m.1 as f32)
-                .pre_concat(Transform::from_rotate(angle.to_degrees() as f32))
-                .pre_scale(1.0 / dpr as f32, 1.0 / dpr as f32)
-                .pre_translate(-lx, -ly);
+        tile
+    });
+    let label_line =
+        label_face
+            .zip(label_spec.as_ref())
+            .map(|(face, (chars, px, spacing, width, deg, _))| {
+                let mut line =
+                    Pen::new(-width / 2.0 - 2.0, -*px, width / 2.0 + 2.0, *px, paint_dpr);
+                let mut x = -width / 2.0;
+                for ch in chars {
+                    line.text(
+                        face,
+                        ch,
+                        x,
+                        1.0,
+                        *px,
+                        Align::Left,
+                        Baseline::Middle,
+                        campaign::LETTER,
+                        None,
+                    );
+                    x += face.width(ch, *px) + *spacing;
+                }
+                (line, *deg)
+            });
+
+    let paint_into = |pen: &mut Pen| {
+        let ts = pen.ts();
+        // The paper under-stroke and head.
+        if let Some(path) = &body_path {
+            let mut paint = Paint::default();
+            paint.set_color(campaign::PAPER.alpha(0.88).color());
+            paint.anti_alias = true;
             pen.pm
-                .draw_pixmap(0, 0, line.pm.as_ref(), &PixmapPaint::default(), place, None);
+                .stroke_path(path, &paint, &stroke(band + 6.0), ts, None);
         }
-        // The stage, on a paper tag beside the middle of the band, on the outside of its bend.
-        let (x0, y0) = (tag_c.0 - tag_w / 2.0, tag_c.1 - 11.0);
-        pen.fill(ink::rect(x0, y0, tag_w, 22.0), campaign::LETTER);
-        pen.stroke(
-            ink::rect(x0 + 0.5, y0 + 0.5, tag_w - 1.0, 21.0),
-            campaign::MARKER,
-            1.0,
-        );
-        pen.text(
-            face,
-            &c.tag,
-            tag_c.0,
-            tag_c.1 + 0.5,
-            11.0,
-            Align::Center,
-            Baseline::Middle,
-            campaign::MARKER,
-            None,
-        );
+        pen.fill(tip_paper.clone(), campaign::PAPER.alpha(0.88));
+        if let (Some(tile), Some(path)) = (&hatch_tile, &body_path) {
+            let paint = Paint {
+                anti_alias: true,
+                shader: Pattern::new(
+                    tile.as_ref(),
+                    SpreadMode::Repeat,
+                    tiny_skia::FilterQuality::Nearest,
+                    0.92,
+                    Transform::from_scale(hatch_scale, hatch_scale),
+                ),
+                ..Paint::default()
+            };
+            pen.pm.stroke_path(path, &paint, &stroke(band), ts, None);
+        }
+        pen.fill(tip_ink.clone(), campaign::INK);
+        if let Some(face) = label_face {
+            if let Some((line, deg)) = &label_line {
+                let (lx, ly) = (line.origin.0 as f32, line.origin.1 as f32);
+                let place = ts
+                    .pre_translate(m.0 as f32, m.1 as f32)
+                    .pre_concat(Transform::from_rotate(*deg))
+                    .pre_scale(1.0 / paint_dpr as f32, 1.0 / paint_dpr as f32)
+                    .pre_translate(-lx, -ly);
+                pen.pm
+                    .draw_pixmap(0, 0, line.pm.as_ref(), &PixmapPaint::default(), place, None);
+            }
+            // The stage, on a paper tag beside the middle of the band, on the outside of its bend.
+            let (tx0, ty0) = (tag_c.0 - tag_w / 2.0, tag_c.1 - 11.0);
+            pen.fill(ink::rect(tx0, ty0, tag_w, 22.0), campaign::LETTER);
+            pen.stroke(
+                ink::rect(tx0 + 0.5, ty0 + 0.5, tag_w - 1.0, 21.0),
+                campaign::MARKER,
+                1.0,
+            );
+            pen.text(
+                face,
+                &c.tag,
+                tag_c.0,
+                tag_c.1 + 0.5,
+                11.0,
+                Align::Center,
+                Baseline::Middle,
+                campaign::MARKER,
+                None,
+            );
+        }
+    };
+
+    if fits_single {
+        let mut pen = Pen::new(x0, y0, x1, y1, dpr);
+        paint_into(&mut pen);
+        let (pixels, origin) = pen.finish();
+        return Some((CampaignParts::Single(Painted { pixels, origin }), army));
     }
-    let (pixels, origin) = pen.finish();
-    Some((Painted { pixels, origin }, army))
+
+    // Oversized arrow: partition the virtual canvas `[0, full_w) x [0, full_h)` into strictly
+    // non-overlapping tile interiors `[tx0..tx1) x [ty0..ty1)`, painting each tile into a
+    // `(tw + 2) x (th + 2)` scratch canvas so internal joins keep exact neighboring texels for
+    // linear filtering while outer edges keep a clear transparent rim.
+    let (ox, oy, full_w, full_h, paint_dpr) = Pen::canvas_layout(x0, y0, x1, y1, paint_dpr);
+    let step = u64::from(tile_dim);
+    let mut raw_tiles: Vec<(Pixmap, [i64; 4])> = Vec::new();
+    let mut scratch: Option<Pixmap> = None;
+    let mut ty0 = 0u64;
+    while ty0 < full_h {
+        let th = (full_h - ty0).min(step) as u32;
+        let ty1 = ty0 + u64::from(th);
+        let cy0 = (ty0 as f64 - 1.0 - oy) / paint_dpr;
+        let cy1 = (ty1 as f64 + 1.0 - oy) / paint_dpr;
+        let mut tx0 = 0u64;
+        while tx0 < full_w {
+            let tw = (full_w - tx0).min(step) as u32;
+            let tx1 = tx0 + u64::from(tw);
+            let cx0 = (tx0 as f64 - 1.0 - ox) / paint_dpr;
+            let cx1 = (tx1 as f64 + 1.0 - ox) / paint_dpr;
+            let hits = boxes
+                .iter()
+                .any(|b| cx0 <= b[2] && cx1 >= b[0] && cy0 <= b[3] && cy1 >= b[1]);
+            if hits {
+                let sw = tw + 2;
+                let sh = th + 2;
+                let pm = match scratch.take() {
+                    Some(mut pm) if pm.width() == sw && pm.height() == sh => {
+                        pm.data_mut().fill(0);
+                        pm
+                    }
+                    _ => Pixmap::new(sw, sh).expect("campaign tile"),
+                };
+                let mut pen = Pen {
+                    pm,
+                    origin: (ox - tx0 as f64 + 1.0, oy - ty0 as f64 + 1.0),
+                    dpr: paint_dpr,
+                };
+                paint_into(&mut pen);
+                let clear_edges = [tx0 == 0, ty0 == 0, tx1 == full_w, ty1 == full_h];
+                if let Some((pixels, (ix0, iy0, ix1, iy1))) = pen.finish_tile(clear_edges) {
+                    let vx0 = tx0 as i64 + i64::from(ix0 - 1);
+                    let vy0 = ty0 as i64 + i64::from(iy0 - 1);
+                    let vx1 = tx0 as i64 + i64::from(ix1 - 1);
+                    let vy1 = ty0 as i64 + i64::from(iy1 - 1);
+                    raw_tiles.push((pixels, [vx0, vy0, vx1, vy1]));
+                }
+                scratch = Some(pen.pm);
+            }
+            tx0 += step;
+        }
+        ty0 += step;
+    }
+    sync_tile_gutters(&mut raw_tiles);
+    let tiles: Vec<CampaignTile> = raw_tiles
+        .into_iter()
+        .map(|(pixels, [vx0, vy0, vx1, vy1])| CampaignTile {
+            pixels: Arc::new(pixels),
+            bounds: [
+                vx0 as f64 - ox,
+                vy0 as f64 - oy,
+                vx1 as f64 - ox,
+                vy1 as f64 - oy,
+            ],
+        })
+        .collect();
+    (!tiles.is_empty()).then_some((
+        CampaignParts::Tiled {
+            tiles,
+            scale_factor,
+        },
+        army,
+    ))
+}
+
+/// Populate every tile's 1 px outer gutter strictly from the owned interiors of adjacent tiles
+/// (or transparent `[0, 0, 0, 0]` where no tile owns that virtual pixel). This guarantees that
+/// bilinear filtering across any internal tile join—including antialiased quadratic Bézier edges
+/// where `tiny-skia`'s viewport clipper can otherwise differ slightly between adjacent scratch
+/// buffers—samples the exact same neighboring texels from both sides of the seam.
+fn sync_tile_gutters(tiles: &mut [(Pixmap, [i64; 4])]) {
+    for i in 0..tiles.len() {
+        let (before, rest) = tiles.split_at_mut(i);
+        let ((dst_pm, a), after) = rest.split_first_mut().expect("valid index");
+        let [ax0, ay0, ax1, ay1] = *a;
+        let pw = dst_pm.width() as usize;
+        let ph = dst_pm.height() as usize;
+        let dst = dst_pm.data_mut();
+        // Clear all four 1 px gutter edges first so unowned exterior/trimmed edges are transparent.
+        dst[0..4 * pw].fill(0);
+        dst[4 * ((ph - 1) * pw)..4 * (ph * pw)].fill(0);
+        for py in 1..ph - 1 {
+            let l = 4 * (py * pw);
+            dst[l..l + 4].fill(0);
+            let r = 4 * (py * pw + (pw - 1));
+            dst[r..r + 4].fill(0);
+        }
+        for (src_pm, b) in before.iter().chain(after.iter()) {
+            let [bx0, by0, bx1, by1] = *b;
+            if ax0 > bx1 || ax1 < bx0 || ay0 > by1 || ay1 < by0 {
+                continue;
+            }
+            let sw = src_pm.width() as usize;
+            let src = src_pm.data();
+            // Top gutter row (includes top-left and top-right corners).
+            let top_vy = ay0 - 1;
+            if top_vy >= by0 && top_vy < by1 {
+                let x_lo = (ax0 - 1).max(bx0);
+                let x_hi = (ax1 + 1).min(bx1);
+                if x_lo < x_hi {
+                    let count = (x_hi - x_lo) as usize;
+                    let sy = (top_vy - by0 + 1) as usize;
+                    let sx = (x_lo - bx0 + 1) as usize;
+                    let dx = (x_lo - (ax0 - 1)) as usize;
+                    let s0 = 4 * (sy * sw + sx);
+                    let d0 = 4 * dx;
+                    dst[d0..d0 + 4 * count].copy_from_slice(&src[s0..s0 + 4 * count]);
+                }
+            }
+            // Bottom gutter row (includes bottom-left and bottom-right corners).
+            let bot_vy = ay1;
+            if bot_vy >= by0 && bot_vy < by1 {
+                let x_lo = (ax0 - 1).max(bx0);
+                let x_hi = (ax1 + 1).min(bx1);
+                if x_lo < x_hi {
+                    let count = (x_hi - x_lo) as usize;
+                    let sy = (bot_vy - by0 + 1) as usize;
+                    let sx = (x_lo - bx0 + 1) as usize;
+                    let dx = (x_lo - (ax0 - 1)) as usize;
+                    let s0 = 4 * (sy * sw + sx);
+                    let d0 = 4 * ((ph - 1) * pw + dx);
+                    dst[d0..d0 + 4 * count].copy_from_slice(&src[s0..s0 + 4 * count]);
+                }
+            }
+            // Left gutter column (interior rows).
+            let left_vx = ax0 - 1;
+            if left_vx >= bx0 && left_vx < bx1 {
+                let y_lo = ay0.max(by0);
+                let y_hi = ay1.min(by1);
+                let sx = (left_vx - bx0 + 1) as usize;
+                for vy in y_lo..y_hi {
+                    let sy = (vy - by0 + 1) as usize;
+                    let dy = (vy - (ay0 - 1)) as usize;
+                    let s0 = 4 * (sy * sw + sx);
+                    let d0 = 4 * (dy * pw);
+                    dst[d0..d0 + 4].copy_from_slice(&src[s0..s0 + 4]);
+                }
+            }
+            // Right gutter column (interior rows).
+            let right_vx = ax1;
+            if right_vx >= bx0 && right_vx < bx1 {
+                let y_lo = ay0.max(by0);
+                let y_hi = ay1.min(by1);
+                let sx = (right_vx - bx0 + 1) as usize;
+                for vy in y_lo..y_hi {
+                    let sy = (vy - by0 + 1) as usize;
+                    let dy = (vy - (ay0 - 1)) as usize;
+                    let s0 = 4 * (sy * sw + sx);
+                    let d0 = 4 * (dy * pw + (pw - 1));
+                    dst[d0..d0 + 4].copy_from_slice(&src[s0..s0 + 4]);
+                }
+            }
+        }
+    }
 }
 
 /// `drawAirLabels`' plate, centred on the origin: ink text on vellum with a rim in the ring's colour.
@@ -1557,6 +2032,7 @@ fn quad(p: &Painted, at: [f32; 2], zoom: f32) -> SpriteQuad {
     SpriteQuad {
         pixels: p.pixels.clone(),
         rect: [x0, y0, x0 + w / zoom, y0 + h / zoom],
+        uv: [0.0, 0.0, 1.0, 1.0],
         alpha: 1.0,
         turn: None,
     }
@@ -1867,7 +2343,11 @@ fn stroke(
 /// The "on" pieces of a dashed polyline.
 fn dashes(pts: &[[f32; 2]], pattern: &[f32]) -> Vec<Vec<[f32; 2]>> {
     let mut out = Vec::new();
-    if pattern.iter().sum::<f32>() <= 0.0 {
+    if pts.is_empty() || pattern.is_empty() || !pattern.iter().all(|v| v.is_finite() && *v > 0.0) {
+        return out;
+    }
+    let period: f32 = pattern.iter().sum();
+    if !period.is_finite() || period <= 0.0 {
         return out;
     }
     let (mut k, mut left, mut on) = (0usize, pattern[0], true);
@@ -1875,9 +2355,21 @@ fn dashes(pts: &[[f32; 2]], pattern: &[f32]) -> Vec<Vec<[f32; 2]>> {
     for w in pts.windows(2) {
         let (a, b) = (w[0], w[1]);
         let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+        if !len.is_finite() || len <= 0.0 {
+            continue;
+        }
+        // Guard against pathological dash counts at extreme zooms (period << segment length).
+        if len / period > 4096.0 {
+            out.push(vec![a, b]);
+            continue;
+        }
         let mut t = 0.0;
         while len - t > left {
-            t += left;
+            let next_t = t + left;
+            if left > 0.0 && next_t <= t {
+                break;
+            }
+            t = next_t;
             let p = [
                 a[0] + (b[0] - a[0]) * t / len,
                 a[1] + (b[1] - a[1]) * t / len,
@@ -1975,12 +2467,13 @@ fn stroke_open(m: &mut Mesh, pts: &[[f32; 2]], width: f32, color: Rgba, round: b
 
 /// A half disc of radius `r` at `c` bulging toward `d`.
 fn cap(m: &mut Mesh, c: [f32; 2], d: [f32; 2], r: f32, color: Rgba) {
-    let steps = 6;
+    const STEPS: usize = 6;
     let a0 = d[1].atan2(d[0]) - std::f32::consts::FRAC_PI_2;
-    let mut pts = vec![c];
-    for i in 0..=steps {
-        let a = a0 + std::f32::consts::PI * i as f32 / steps as f32;
-        pts.push([c[0] + r * a.cos(), c[1] + r * a.sin()]);
+    let mut pts = [c; STEPS + 2];
+    for i in 0..=STEPS {
+        let a = a0 + std::f32::consts::PI * i as f32 / STEPS as f32;
+        let (s, co) = a.sin_cos();
+        pts[i + 1] = [c[0] + r * co, c[1] + r * s];
     }
     m.polygon(&pts, color);
 }
@@ -2040,31 +2533,65 @@ fn paint_roundel(
     Painted { pixels, origin }
 }
 
-/// The advisor's ring on a tile: a gilt hex just outside the tile with a soft gilt halo, the web's
-/// `.advisor-ring.map-target` at rest (the web's pulse is left out: the map redraws only on change).
+/// Geometry of the advisor's ring in CSS px: `(circumradius, line_width, halo_spread)`.
+///
+/// The solid gilt stroke is placed outside both the selection hex's white halo (`0.97` hex + selection halo) and the
+/// Settle lens's top-three outline (`0.93` hex + paper outline), with 1 CSS px of clearance so anti-aliased fringes
+/// never cover either mark at any zoom or DPR.
+fn advisor_ring_geometry(hex_px: f64) -> (f64, f64, f64) {
+    // Big and unmissable at close zoom (~6 px, matching the web), thinning down to 1.5 px at far zoom.
+    let line = (hex_px * 0.14).clamp(1.5, 6.0);
+    // Graduated outer halo extending strictly outside the solid line, scaled with the hex.
+    let spread = line * 1.1;
+    let half_sqrt3 = 3.0_f64.sqrt() * 0.5;
+    let sel_halo = (hex_px * 0.2).clamp(3.0, 6.0);
+    let sel_hex_outer = hex_px * 0.97 * half_sqrt3 + sel_halo * 0.5;
+    let sel_circle_outer = hex_px * (24.0 / 27.0) * 0.92 + 1.5 + (sel_halo * 0.5 + 1.6) * 0.5;
+    let settle_outer_apothem = hex_px * 0.93 * half_sqrt3 + (lens::PEN_LINE as f64 + 2.4) * 0.5;
+    let inner_apothem = sel_hex_outer
+        .max(sel_circle_outer)
+        .max(settle_outer_apothem)
+        + 1.0;
+    let r = (inner_apothem + line * 0.5) / half_sqrt3;
+    (r, line, spread)
+}
+
+/// The advisor's ring on a tile: a gilt hex just outside the tile with a soft graduated outer gilt halo, the web's
+/// `.advisor-ring.map-target` at rest (the web's pulse is left out: the map redraws only on change). Both the solid
+/// gilt line and its outer halo stay strictly outside the selection's white hex stroke and the Settle lens's
+/// top-three outline at every zoom, and both line and halo thin smoothly at far zoom.
 fn paint_advisor_ring(hex_px: f64, dpr: f64) -> Painted {
-    let r = hex_px * 1.04;
-    // Big and unmissable (the user): about the web's 6 px line at a close zoom, thinner only far out.
-    let line = (hex_px * 0.14).clamp(3.0, 6.0);
-    let halo = line * 3.0;
-    let reach = r + halo;
+    let (r, line, spread) = advisor_ring_geometry(hex_px);
+    // Outermost halo corner sits at `r + (line * 0.5 + spread) * (1/sqrt(3) + 0.5)`; pad well past that so neither
+    // the solid stroke nor the outer halo ever clips against the pixmap edges at any zoom or DPR.
+    let reach = r + (line * 0.5 + spread) * 1.2 + 3.0;
     let mut pen = Pen::new(-reach, -reach, reach, reach, dpr);
-    let hex: Vec<(f64, f64)> = (0..6)
-        .map(|k| {
-            let d = geom::corner_dir(k);
-            (d[0] as f64 * r, d[1] as f64 * r)
-        })
-        .collect();
+    let ring = |radius: f64| -> Vec<(f64, f64)> {
+        (0..6)
+            .map(|k| {
+                let d = geom::corner_dir(k);
+                (d[0] as f64 * radius, d[1] as f64 * radius)
+            })
+            .collect()
+    };
+    let inv_sqrt3 = 1.0 / 3.0_f64.sqrt();
+    // Each halo band is stroked with width `w` at circumradius `r + w / sqrt(3)` so its inner edge sits right on the
+    // solid line's centerline `r` (covered by the opaque gilt stroke on top), never extending inward into the tile.
+    for &(frac, alpha) in &[(1.0, 0.10), (0.6, 0.16), (0.25, 0.24)] {
+        let w = line * 0.5 + spread * frac;
+        let pts = ring(r + w * inv_sqrt3);
+        pen.stroke_dashed(
+            ink::polygon(&pts),
+            inks::GILT.alpha(alpha),
+            w,
+            None,
+            LineJoin::Round,
+            LineCap::Butt,
+        );
+    }
+    let pts = ring(r);
     pen.stroke_dashed(
-        ink::polygon(&hex),
-        inks::GILT.alpha(0.45),
-        halo,
-        None,
-        LineJoin::Round,
-        LineCap::Butt,
-    );
-    pen.stroke_dashed(
-        ink::polygon(&hex),
+        ink::polygon(&pts),
         inks::GILT,
         line,
         None,
@@ -2529,9 +3056,12 @@ mod tests {
         };
         let art = test_art();
         let face = art.pieces.faces.as_ref().map(|f| &f.sans);
-        let (p, at) =
+        let (parts, at) =
             paint_campaign_arrow(&arrow(Hex::from_offset(8, 8)), face, 1.0, 1.0).expect("an arrow");
         assert_eq!(at, geom::hex_center(Hex::from_offset(8, 8)));
+        let CampaignParts::Single(p) = parts else {
+            panic!("expected single-canvas campaign arrow");
+        };
         // It reaches east, toward the city, well past the army.
         let w = p.pixels.width() as f64;
         assert!(
@@ -2540,6 +3070,300 @@ mod tests {
             w - p.origin.0
         );
         assert!(paint_campaign_arrow(&arrow(Hex::from_offset(14, 8)), face, 1.0, 1.0).is_none());
+    }
+
+    /// Software equivalent of `gpu.rs` (`FilterMode::Linear`, `AddressMode::Repeat`,
+    /// `PREMULTIPLIED_ALPHA_BLENDING`, top-left fill convention) for fractional-pan seam tests.
+    fn composite_quads_bilinear(
+        quads: &[SpriteQuad],
+        camera: &Camera,
+        w: u32,
+        h: u32,
+    ) -> Vec<[u8; 4]> {
+        let bg = crate::palette::BACKGROUND;
+        let mut out = Vec::with_capacity((w * h) as usize);
+        for sy in 0..h {
+            for sx in 0..w {
+                let mut dst = [
+                    bg[0] as f64 / 255.0,
+                    bg[1] as f64 / 255.0,
+                    bg[2] as f64 / 255.0,
+                    1.0,
+                ];
+                let world =
+                    camera.screen_to_world(sx as f32 + 0.5, sy as f32 + 0.5, w as f32, h as f32);
+                for q in quads {
+                    if world[0] < q.rect[0]
+                        || world[0] >= q.rect[2]
+                        || world[1] < q.rect[1]
+                        || world[1] >= q.rect[3]
+                    {
+                        continue;
+                    }
+                    let fx = (world[0] - q.rect[0]) as f64 / (q.rect[2] - q.rect[0]) as f64;
+                    let fy = (world[1] - q.rect[1]) as f64 / (q.rect[3] - q.rect[1]) as f64;
+                    let u = q.uv[0] as f64 + fx * (q.uv[2] - q.uv[0]) as f64;
+                    let v = q.uv[1] as f64 + fy * (q.uv[3] - q.uv[1]) as f64;
+                    let pw = q.pixels.width() as i64;
+                    let ph = q.pixels.height() as i64;
+                    let tx = u * pw as f64 - 0.5;
+                    let ty = v * ph as f64 - 0.5;
+                    let x0 = tx.floor() as i64;
+                    let y0 = ty.floor() as i64;
+                    let ax = tx - x0 as f64;
+                    let ay = ty - y0 as f64;
+                    let sample = |ix: i64, iy: i64| -> [f64; 4] {
+                        let cx = ix.rem_euclid(pw) as usize;
+                        let cy = iy.rem_euclid(ph) as usize;
+                        let i = 4 * (cy * pw as usize + cx);
+                        let d = q.pixels.data();
+                        [
+                            d[i] as f64 / 255.0,
+                            d[i + 1] as f64 / 255.0,
+                            d[i + 2] as f64 / 255.0,
+                            d[i + 3] as f64 / 255.0,
+                        ]
+                    };
+                    let p00 = sample(x0, y0);
+                    let p10 = sample(x0 + 1, y0);
+                    let p01 = sample(x0, y0 + 1);
+                    let p11 = sample(x0 + 1, y0 + 1);
+                    let alpha = q.alpha.clamp(0.0, 1.0) as f64;
+                    let mut src = [0.0f64; 4];
+                    for c in 0..4 {
+                        let top = p00[c] * (1.0 - ax) + p10[c] * ax;
+                        let bot = p01[c] * (1.0 - ax) + p11[c] * ax;
+                        src[c] = (top * (1.0 - ay) + bot * ay) * alpha;
+                    }
+                    let inv = 1.0 - src[3];
+                    for c in 0..4 {
+                        dst[c] = (src[c] + dst[c] * inv).clamp(0.0, 1.0);
+                    }
+                }
+                out.push([
+                    (dst[0] * 255.0).round() as u8,
+                    (dst[1] * 255.0).round() as u8,
+                    (dst[2] * 255.0).round() as u8,
+                    (dst[3] * 255.0).round() as u8,
+                ]);
+            }
+        }
+        out
+    }
+
+    /// Tiled campaign arrow painting preserves exact hatch pattern phase, arrowhead, label, tag,
+    /// non-overlapping interior pixel coverage, painted internal gutters, transparent outer rims,
+    /// and seamless fractional-pan bilinear compositing against single-canvas painting in both
+    /// directions.
+    #[test]
+    fn tiled_campaign_arrow_matches_single_canvas_pattern_and_coverage() {
+        let art = test_art();
+        let face = art.pieces.faces.as_ref().map(|f| &f.sans);
+        let dpr = 2.0;
+        let css = 1.8;
+        let zoom = (css * dpr) as f32;
+        for (from, to) in [
+            (Hex::from_offset(2, 2), Hex::from_offset(14, 9)),
+            (Hex::from_offset(14, 9), Hex::from_offset(2, 2)),
+        ] {
+            let arrow = CampaignArrow {
+                from: vec![from],
+                to,
+                label: "Campaign against Surat".into(),
+                tag: "Marching".into(),
+            };
+            let (single_parts, at_s) =
+                paint_campaign_arrow_with_tile_dim(&arrow, face, css, dpr, None).unwrap();
+            let (tiled_parts, at_t) =
+                paint_campaign_arrow_with_tile_dim(&arrow, face, css, dpr, Some(256)).unwrap();
+            assert_eq!(at_s, at_t);
+            let CampaignParts::Single(ref_p) = &single_parts else {
+                panic!("expected single-canvas reference");
+            };
+            let CampaignParts::Tiled {
+                tiles,
+                scale_factor,
+            } = &tiled_parts
+            else {
+                panic!("expected tiled arrow");
+            };
+            assert_eq!(*scale_factor, 1.0);
+            assert!(
+                tiles.len() > 2,
+                "expected multiple tiles, got {}",
+                tiles.len()
+            );
+
+            let rw = ref_p.pixels.width() as i64;
+            let rh = ref_p.pixels.height() as i64;
+            let mut stitched = vec![0u8; (rw * rh * 4) as usize];
+            let mut written = vec![false; (rw * rh) as usize];
+            for tile in tiles {
+                let pw = tile.pixels.width() as i64;
+                let ph = tile.pixels.height() as i64;
+                let data = tile.pixels.data();
+                // Owned interior width/height must match `pixels - 2`.
+                assert_eq!((tile.bounds[2] - tile.bounds[0]).round() as i64, pw - 2);
+                assert_eq!((tile.bounds[3] - tile.bounds[1]).round() as i64, ph - 2);
+                // Owned interior origin in `ref_p` coordinates:
+                let dx = (ref_p.origin.0 + tile.bounds[0] - 1.0).round() as i64;
+                let dy = (ref_p.origin.1 + tile.bounds[1] - 1.0).round() as i64;
+                for y in 1..ph - 1 {
+                    for x in 1..pw - 1 {
+                        let px = &data[4 * (y * pw + x) as usize..4 * (y * pw + x) as usize + 4];
+                        let rx = x + dx;
+                        let ry = y + dy;
+                        if px[3] == 0 {
+                            continue;
+                        }
+                        assert!(
+                            (0..rw).contains(&rx) && (0..rh).contains(&ry),
+                            "tile pixel ({rx},{ry}) outside single canvas ({rw}x{rh})"
+                        );
+                        let idx = (ry * rw + rx) as usize;
+                        assert!(!written[idx], "duplicate painted pixel at ({rx},{ry})");
+                        written[idx] = true;
+                        stitched[4 * idx..4 * idx + 4].copy_from_slice(px);
+                    }
+                }
+            }
+            // Stitched outer rim must be completely transparent.
+            for x in 0..rw as usize {
+                assert_eq!(stitched[4 * x + 3], 0, "stitched top outer rim not clear");
+                assert_eq!(
+                    stitched[4 * ((rh as usize - 1) * rw as usize + x) + 3],
+                    0,
+                    "stitched bottom outer rim not clear"
+                );
+            }
+            for y in 0..rh as usize {
+                assert_eq!(
+                    stitched[4 * (y * rw as usize) + 3],
+                    0,
+                    "stitched left outer rim not clear"
+                );
+                assert_eq!(
+                    stitched[4 * (y * rw as usize + (rw as usize - 1)) + 3],
+                    0,
+                    "stitched right outer rim not clear"
+                );
+            }
+
+            // Every pixel strictly inside the hatched band (all 3x3 neighbors at alpha == 253) must
+            // match bit-for-bit across all tile seams (zero pattern phase drift, zero seams).
+            let ref_data = ref_p.pixels.data();
+            let rw_u = rw as usize;
+            let rh_u = rh as usize;
+            let mut hatch_interior_diffs = 0usize;
+            let mut non_edge_diffs = 0usize;
+            let mut edge_diffs = 0usize;
+            for y in 0..rh_u {
+                for x in 0..rw_u {
+                    let i = 4 * (y * rw_u + x);
+                    let a = &stitched[i..i + 4];
+                    let b = &ref_data[i..i + 4];
+                    if a == b {
+                        continue;
+                    }
+                    let mut all_hatch_alpha = b[3] == 253;
+                    let mut on_edge = false;
+                    for dy in -1isize..=1 {
+                        for dx in -1isize..=1 {
+                            let nx = x as isize + dx;
+                            let ny = y as isize + dy;
+                            if nx >= 0 && nx < rw_u as isize && ny >= 0 && ny < rh_u as isize {
+                                let ni = 4 * (ny as usize * rw_u + nx as usize);
+                                if ref_data[ni + 3] != 253 {
+                                    all_hatch_alpha = false;
+                                }
+                                if &ref_data[ni..ni + 4] != b {
+                                    on_edge = true;
+                                }
+                            } else {
+                                all_hatch_alpha = false;
+                            }
+                        }
+                    }
+                    if all_hatch_alpha {
+                        hatch_interior_diffs += 1;
+                    }
+                    if on_edge {
+                        edge_diffs += 1;
+                    } else {
+                        non_edge_diffs += 1;
+                    }
+                }
+            }
+            assert_eq!(
+                hatch_interior_diffs, 0,
+                "tiled arrow hatch pattern interior differed on {hatch_interior_diffs} pixels"
+            );
+            assert_eq!(
+                non_edge_diffs, 0,
+                "tiled arrow had {non_edge_diffs} non-edge pixel diffs"
+            );
+            assert!(
+                edge_diffs * 100 < rw_u * rh_u,
+                "too many AA edge diffs: {edge_diffs} / {}",
+                rw_u * rh_u
+            );
+
+            // Fractional-pan bilinear + premultiplied compositing across an internal vertical tile
+            // join must match the single-canvas arrow seamlessly (zero seam at half-pixel offset).
+            let mut single_quads = Vec::new();
+            single_parts.push_quads(at_s, zoom, &mut single_quads);
+            let mut tiled_quads = Vec::new();
+            tiled_parts.push_quads(at_t, zoom, &mut tiled_quads);
+            let seam = tiled_quads
+                .iter()
+                .find_map(|a| {
+                    tiled_quads.iter().find_map(|b| {
+                        let same_x = (a.rect[2] - b.rect[0]).abs() < 1e-4;
+                        let y_lo = a.rect[1].max(b.rect[1]);
+                        let y_hi = a.rect[3].min(b.rect[3]);
+                        (same_x && y_hi - y_lo > 20.0 / zoom)
+                            .then_some((a.rect[2], (y_lo + y_hi) * 0.5))
+                    })
+                })
+                .expect("expected an internal vertical tile seam");
+            // Center the camera half a device pixel off the seam so bilinear filtering straddles
+            // the internal boundary at screen column x = 32.
+            let cam = Camera {
+                center: [seam.0 + 0.5 / zoom, seam.1 + 0.35 / zoom],
+                zoom,
+            };
+            let ref_img = composite_quads_bilinear(&single_quads, &cam, 64, 64);
+            let til_img = composite_quads_bilinear(&tiled_quads, &cam, 64, 64);
+            // Every pixel strictly inside the hatched ink band across the seam (including x = 32)
+            // must match the single-canvas reference within <= 2 channel levels (zero transparency
+            // seam under linear filtering + premultiplied blending).
+            let is_band_ink = |p: [u8; 4]| p[3] == 255 && p[0] > 100 && p[1] < 100 && p[2] < 80;
+            let mut seam_col_checked = 0usize;
+            for y in 1..63usize {
+                for x in 30..=34usize {
+                    let idx = y * 64 + x;
+                    let r = ref_img[idx];
+                    let t = til_img[idx];
+                    let interior = (0..=2).all(|dy| {
+                        (0..=2).all(|dx| is_band_ink(ref_img[(y + dy - 1) * 64 + (x + dx - 1)]))
+                    });
+                    if interior {
+                        if x == 32 {
+                            seam_col_checked += 1;
+                        }
+                        let max_d = (0..4).map(|c| r[c].abs_diff(t[c])).max().unwrap_or(0);
+                        assert!(
+                            max_d <= 2,
+                            "fractional-pan seam diff at ({x},{y}): ref={r:?} tiled={t:?} (diff={max_d})"
+                        );
+                    }
+                }
+            }
+            assert!(
+                seam_col_checked >= 15,
+                "expected to test >= 15 hatched-band pixels on seam column x=32, got {seam_col_checked}"
+            );
+        }
     }
 
     /// Zoomed out, a campaign's ring hugs the city's seal (the name prints right beside the seal), so it reaches no
@@ -2641,5 +3465,250 @@ mod tests {
             .filter(|p| p.alpha() == 255)
             .count();
         assert!(gilt > 100, "a solid gilt line ({gilt} opaque pixels)");
+    }
+
+    #[test]
+    fn advisor_ring_halo_stays_outside_the_line() {
+        let hex_px = 36.0;
+        let dpr = 2.0;
+        let p = paint_advisor_ring(hex_px, dpr);
+        let alpha_at = |x_css: f64| -> u8 {
+            let px = (x_css * dpr + p.origin.0).round() as u32;
+            let py = p.origin.1.round() as u32;
+            p.pixels.pixel(px, py).expect("in bounds").alpha()
+        };
+        let half_sqrt3 = 3.0_f64.sqrt() * 0.5;
+        let apothem = hex_px * half_sqrt3;
+        let (r, line, _) = advisor_ring_geometry(hex_px);
+        let ring_apothem = r * half_sqrt3;
+        // Settle's top-three ink ring (0.93 * hex) and the selection's white hex (0.97 * hex) must stay completely
+        // clear of both the solid gilt line and the halo.
+        assert_eq!(
+            alpha_at(apothem * 0.93),
+            0,
+            "Settle top-three ink ring must have no inward halo"
+        );
+        assert_eq!(
+            alpha_at(apothem * 0.97),
+            0,
+            "selection white hex must have no inward halo"
+        );
+        // The solid gilt line sits at `ring_apothem`.
+        assert_eq!(
+            alpha_at(ring_apothem),
+            255,
+            "solid gilt line at computed ring apothem"
+        );
+        // Outside the solid line (ring_apothem + line / 2), a soft graduated outer halo fades outward.
+        let outer_edge = ring_apothem + line * 0.5;
+        let near = alpha_at(outer_edge + 1.0);
+        let far = alpha_at(outer_edge + line * 0.85);
+        assert!(
+            near > 0 && near < 255,
+            "near outer halo should be translucent, got {near}"
+        );
+        assert!(
+            far > 0 && far < near,
+            "outer halo should fade outward (near={near}, far={far})"
+        );
+    }
+
+    #[test]
+    fn advisor_ring_clears_selection_and_settle_rings_without_clipping() {
+        let at = Hex::from_offset(8, 15);
+        let c = geom::hex_center(at);
+        let half_sqrt3 = 3.0_f64.sqrt() * 0.5;
+
+        let sample_quad = |q: &SpriteQuad, wx: f32, wy: f32| -> tiny_skia::PremultipliedColorU8 {
+            let w = q.pixels.width() as f32;
+            let h = q.pixels.height() as f32;
+            let u = (wx - q.rect[0]) / (q.rect[2] - q.rect[0]);
+            let v = (wy - q.rect[1]) / (q.rect[3] - q.rect[1]);
+            if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+                return tiny_skia::PremultipliedColorU8::TRANSPARENT;
+            }
+            let px = (u * w).floor().clamp(0.0, w - 1.0) as u32;
+            let py = (v * h).floor().clamp(0.0, h - 1.0) as u32;
+            q.pixels.pixel(px, py).expect("in bounds")
+        };
+
+        let assert_no_pixmap_clipping = |pm: &Pixmap, label: &str| {
+            let (w, h) = (pm.width(), pm.height());
+            for x in 0..w {
+                assert_eq!(pm.pixel(x, 0).unwrap().alpha(), 0, "{label}: top clipped");
+                assert_eq!(
+                    pm.pixel(x, h - 1).unwrap().alpha(),
+                    0,
+                    "{label}: bottom clipped"
+                );
+            }
+            for y in 0..h {
+                assert_eq!(pm.pixel(0, y).unwrap().alpha(), 0, "{label}: left clipped");
+                assert_eq!(
+                    pm.pixel(w - 1, y).unwrap().alpha(),
+                    0,
+                    "{label}: right clipped"
+                );
+            }
+        };
+
+        for dpr in [2.0_f64, 3.0_f64] {
+            for css_zoom in [0.35_f64, 0.5, 0.9, 1.5, 2.0] {
+                let zoom = (css_zoom * dpr) as f32;
+                let hex_px = HEX_SIZE as f64 * zoom as f64 / dpr;
+                let k = (dpr / zoom as f64) as f32;
+                let tag = format!("dpr={dpr} css_zoom={css_zoom}");
+
+                // 1. Overlapping selection + advisor quads on the same hex (e.g. "Tap Bern again.").
+                let mut o = Overlay::new(None, dpr);
+                o.set(Marks {
+                    selected: Some(at),
+                    advisor: Some(at),
+                    ..Marks::default()
+                });
+                let (_, quads) = o.build(zoom);
+                assert_eq!(quads.len(), 2, "{tag}: expected selection + advisor quads");
+                let sel = &quads[0];
+                let adv = &quads[1];
+                assert_no_pixmap_clipping(&adv.pixels, &tag);
+
+                // Every pixel painted by the selection quad (white halo + ink line + inner ring) must have zero
+                // gilt alpha in the overlapping advisor quad.
+                let mut sel_pixels = 0usize;
+                for py in 0..sel.pixels.height() {
+                    let wy = sel.rect[1]
+                        + ((py as f32 + 0.5) / sel.pixels.height() as f32)
+                            * (sel.rect[3] - sel.rect[1]);
+                    for px in 0..sel.pixels.width() {
+                        if sel.pixels.pixel(px, py).unwrap().alpha() == 0 {
+                            continue;
+                        }
+                        sel_pixels += 1;
+                        let wx = sel.rect[0]
+                            + ((px as f32 + 0.5) / sel.pixels.width() as f32)
+                                * (sel.rect[2] - sel.rect[0]);
+                        let adv_a = sample_quad(adv, wx, wy).alpha();
+                        assert_eq!(
+                            adv_a, 0,
+                            "{tag}: advisor ring overlaps selection pixel ({px},{py}) with alpha={adv_a}"
+                        );
+                    }
+                }
+                assert!(sel_pixels > 50, "{tag}: selection quad should be non-empty");
+
+                // Along the center row, verify the solid gilt stroke sits cleanly outside the white selection
+                // stroke, with the graduated outer halo strictly outside the solid gilt stroke.
+                let (r, line, _) = advisor_ring_geometry(hex_px);
+                let ring_apothem_world = (r * half_sqrt3) as f32 * k;
+                let line_half_world = (line * 0.5) as f32 * k;
+                assert_eq!(
+                    sample_quad(adv, c[0] + ring_apothem_world, c[1]).alpha(),
+                    255,
+                    "{tag}: solid gilt stroke should be opaque at its centerline"
+                );
+                let near_halo = sample_quad(
+                    adv,
+                    c[0] + ring_apothem_world + line_half_world + 0.8 * k,
+                    c[1],
+                )
+                .alpha();
+                let far_halo = sample_quad(
+                    adv,
+                    c[0] + ring_apothem_world + line_half_world + (line * 0.85) as f32 * k,
+                    c[1],
+                )
+                .alpha();
+                assert!(
+                    near_halo > 0 && near_halo < 255,
+                    "{tag}: near outer halo should be translucent, got {near_halo}"
+                );
+                assert!(
+                    far_halo > 0 && far_halo < near_halo,
+                    "{tag}: outer halo should fade outward (near={near_halo}, far={far_halo})"
+                );
+
+                // 2. Overlapping Settle 0.93 top-three outline + advisor quad on the same hex.
+                let mut o_settle = Overlay::new(None, dpr);
+                o_settle.set(Marks {
+                    settle: vec![SettleMark {
+                        hex: at,
+                        band: legatum_core::settlement::SiteBand::Exceptional,
+                        rank: Some(1),
+                        faded: false,
+                        colonia: false,
+                    }],
+                    advisor: Some(at),
+                    ..Marks::default()
+                });
+                let (mesh, s_quads) = o_settle.build(zoom);
+                assert_eq!(
+                    s_quads.len(),
+                    2,
+                    "{tag}: expected Settle badge + advisor quad"
+                );
+                let s_adv = &s_quads[1];
+                assert_no_pixmap_clipping(&s_adv.pixels, &format!("{tag} settle"));
+
+                // Measure the actual Settle 0.93 paper outline's outer apothem from the built mesh (for a pointy-top
+                // hex, the rightmost mesh vertex lies on the right flat edge) and confirm zero gilt alpha anywhere
+                // inside or on that stroke.
+                let settle_outer_world =
+                    HEX_SIZE * 0.93 * half_sqrt3 as f32 + (lens::PEN_LINE + 2.4) * 0.5 * k;
+                let mesh_right_on_row = mesh
+                    .vertices
+                    .iter()
+                    .map(|v| v.pos[0] - c[0])
+                    .fold(0.0_f32, f32::max);
+                assert!(
+                    (mesh_right_on_row - settle_outer_world).abs() < 0.25 * k,
+                    "{tag}: expected Settle paper outline outer edge near {settle_outer_world}, got {mesh_right_on_row}"
+                );
+                let steps = (settle_outer_world * zoom).ceil() as i32;
+                for step in 0..=steps {
+                    let wx = c[0] + step as f32 / zoom;
+                    let a = sample_quad(s_adv, wx, c[1]).alpha();
+                    assert_eq!(
+                        a, 0,
+                        "{tag}: advisor ring overlaps Settle 0.93 top-three outline at +{step} dev px (alpha={a})"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn advisor_ring_thins_at_far_zoom() {
+        let dpr = 2.0;
+        let measure_band = |hex_px: f64| -> (f64, f64) {
+            let p = paint_advisor_ring(hex_px, dpr);
+            let py = p.origin.1.round() as u32;
+            let cx = p.origin.0.round() as u32;
+            let mut opaque = 0usize;
+            let mut non_zero = 0usize;
+            for px in cx..p.pixels.width() {
+                let a = p.pixels.pixel(px, py).unwrap().alpha();
+                if a == 255 {
+                    opaque += 1;
+                }
+                if a > 0 {
+                    non_zero += 1;
+                }
+            }
+            (opaque as f64 / dpr, non_zero as f64 / dpr)
+        };
+        let (far_solid, far_total) = measure_band(10.0);
+        let (close_solid, close_total) = measure_band(40.0);
+        assert!(
+            far_solid <= 2.2,
+            "far-zoom solid line should thin toward 1.5 px floor, got {far_solid:.2} px"
+        );
+        assert!(
+            far_total < 4.5,
+            "far-zoom total ring + outer halo should scale with hex, got {far_total:.2} px"
+        );
+        assert!(
+            close_solid > far_solid * 2.0 && close_total > far_total * 2.0,
+            "ring should scale down at far zoom: far=({far_solid:.2}, {far_total:.2}), close=({close_solid:.2}, {close_total:.2})"
+        );
     }
 }

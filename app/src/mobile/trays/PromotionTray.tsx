@@ -3,7 +3,7 @@
 // by side, a tap selects one (marked in ink, with Choose inside it), a second tap on it or Choose takes it. × or a tap
 // on the map puts it off for the turn; the Promote orb, This turn's row and Next bring it back. Nothing else is blocked.
 import { useEffect, useState } from 'react';
-import { promoteUnit } from '../../commands';
+import { promoteUnit, releaseHeldUnit } from '../../commands';
 import { feel } from '../../feel';
 import { pendingPromoteOrder } from '../../orders';
 import { perkName, perkSummary } from '../../promotion';
@@ -15,7 +15,7 @@ import { unitCardUrl } from '../../unitArt';
 import { Icon } from '../../ui/index';
 
 /** A selected land unit or hangar aircraft with a veteran perk to choose (an aircraft climbs its own air ladder). */
-type Chooser = { id: number; owner: number; kind: UnitKind | string; promotions?: VeteranPerk[] | null; promotion_choices?: [VeteranPerk, VeteranPerk] | null; name?: string | null };
+type Chooser = { id: number; owner: number; kind: UnitKind | string; promotions?: VeteranPerk[] | null; promotion_choices?: [VeteranPerk, VeteranPerk] | null; name?: string | null; occupation_lock?: number | null };
 
 /** Whether the selected unit's (or aircraft's) tray is its promotion now: its own, a perk ready and not queued, and not put off this turn. */
 export function usePromotionOffer(unit: Chooser | undefined, view: PlayerView | undefined): boolean {
@@ -31,6 +31,7 @@ export function usePromotionOffer(unit: Chooser | undefined, view: PlayerView | 
 function putOff(view: PlayerView) {
   const s = useGame.getState();
   s.set({ promotionModalOpen: false, promotionModalDismissed: { ...s.promotionModalDismissed, [view.me]: view.turn } });
+  releaseHeldUnit();
 }
 
 export function PromotionTray({ unit, view, air = false }: { unit: Chooser; view: PlayerView; air?: boolean }) {
@@ -62,6 +63,7 @@ export function PromotionTray({ unit, view, air = false }: { unit: Chooser; view
   const choose = (perk: VeteranPerk) => {
     if (!promoteUnit(unit.id, perk)) return;
     useGame.getState().set({ promotionModalOpen: false });
+    releaseHeldUnit();
   };
   const tap = (perk: VeteranPerk) => {
     if (picked === perk) { choose(perk); return; }
@@ -93,7 +95,7 @@ export function PromotionTray({ unit, view, air = false }: { unit: Chooser; view
         ))}
       </div>
       {/* Under the cards, the full width: beside the miniature it would not fit one line at 320. */}
-      <p className="m-promo-note" data-testid="promo-tray-note">{promotionNote({ promotions: unit.promotions ?? undefined, name: unit.name, air })}</p>
+      <p className="m-promo-note" data-testid="promo-tray-note">{promotionNote({ promotions: unit.promotions ?? undefined, name: unit.name, air, occupation_lock: unit.occupation_lock })}</p>
     </section>
   );
 }

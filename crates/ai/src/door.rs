@@ -130,7 +130,7 @@ impl Planner<'_> {
                 .own_cities
                 .iter()
                 .enumerate()
-                .filter(|(_, c)| self.ctx.reachable(e.pos, c.pos))
+                .filter(|(_, c)| self.ctx.enemy_reachable(e, c.pos))
                 .map(|(i, c)| (i, e.pos.distance(c.pos), strike_turns(e, c.pos)))
                 .filter(|(_, _, turns)| *turns <= DOOR_TURNS)
                 .collect();
@@ -145,7 +145,7 @@ impl Planner<'_> {
                 }
             }
         }
-        if self.decisions.invasion_defense > 0 && self.view().turn >= 120 {
+        if self.view().turn >= 120 {
             let view = self.view();
             let peace: Vec<&UnitView> = self
                 .ctx
@@ -297,9 +297,7 @@ impl Planner<'_> {
                     .orders
                     .iter()
                     .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id));
-                let urgent = self.decisions.invasion_defense > 0
-                    && self.view().turn >= 120
-                    && f.arrival <= 2;
+                let urgent = self.view().turn >= 120 && f.arrival <= 2;
                 if self.door_part(DOOR_BUY)
                     && !bought_here
                     && d.resistance <= 0
@@ -317,12 +315,6 @@ impl Planner<'_> {
                         if !composition::is_combat(unit)
                             || o.buy_block.is_some()
                             || (self.difficulty == legatum_core::AiDifficulty::Hard
-                                && (self.decisions.no_obsolete_unit_buys > 0
-                                    || matches!(
-                                        self.faction,
-                                        legatum_core::Faction::Byzantium
-                                            | legatum_core::Faction::Switzerland
-                                    ))
                                 && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         {
                             continue;
@@ -343,13 +335,11 @@ impl Planner<'_> {
                             if urgent {
                                 Some(i64::from(gain.min(gap)) * 1_000_000 - i64::from(cost))
                             } else {
-                                (self.decisions.hard_purchase_scorer > 0
-                                    && self.difficulty == legatum_core::AiDifficulty::Hard)
-                                    .then(|| {
-                                        i64::from(self.military_purchase_score(unit, cost, c.pos))
-                                            * i64::from(gain.min(gap))
-                                            / i64::from(gain.max(1))
-                                    })
+                                (self.difficulty == legatum_core::AiDifficulty::Hard).then(|| {
+                                    i64::from(self.military_purchase_score(unit, cost, c.pos))
+                                        * i64::from(gain.min(gap))
+                                        / i64::from(gain.max(1))
+                                })
                             },
                             Order::BuyItem {
                                 city: c.id,
@@ -387,6 +377,7 @@ impl Planner<'_> {
                 continue;
             };
             if d.resistance > 0
+                || self.defend_controls_production(c.id)
                 || self
                     .orders
                     .iter()
@@ -396,9 +387,8 @@ impl Planner<'_> {
             }
             let producing_unit = matches!(d.producing, Some(ProductionItem::Unit { unit })
                 if composition::is_combat(unit));
-            let walls_under_way = self.decisions.keep_walls > 0
-                && matches!(d.producing, Some(ProductionItem::Building { building })
-                    if data::building_family(building) == BuildingKind::Walls);
+            let walls_under_way = matches!(d.producing, Some(ProductionItem::Building { building })
+                if data::building_family(building) == BuildingKind::Walls);
             if producing_unit || walls_under_way || self.keep_committed_settler(c) {
                 self.door_cities.push(c.id);
                 continue;
@@ -459,7 +449,7 @@ impl Planner<'_> {
         if fronts.is_empty() {
             return;
         }
-        if self.decisions.invasion_defense > 0 && self.view().turn >= 120 {
+        if self.view().turn >= 120 {
             self.invasion_sorties(army, &fronts);
         }
         self.rotate_exposed_garrisons(army, &fronts);
@@ -469,7 +459,7 @@ impl Planner<'_> {
         if self.door_part(DOOR_REINFORCE) {
             self.door_reinforce(army, &fronts);
         }
-        if self.decisions.invasion_defense > 0 && self.view().turn >= 120 {
+        if self.view().turn >= 120 {
             self.invasion_field_support(army, &fronts);
         }
     }

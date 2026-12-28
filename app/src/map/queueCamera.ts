@@ -11,13 +11,18 @@ import { beatAt, QUEUE_SAFE_FRAME } from './combatFx';
 import type { Pt } from './combatFx';
 import { HEX_SIZE } from './grid';
 import type { Box } from './placeCard';
+import { glideShare } from './tableMotion';
+import { panned, worldToScreen, type Camera } from './view';
 
 type Anim = NonNullable<ReturnType<typeof useGame.getState>['anim']>;
 export interface QueueCameraHost {
   canvas: HTMLElement;
-  cam: { x: number; y: number; zoom: number };
-  /** The map's own glide handle, so a queue glide replaces a focus glide and the other way round. */
-  glide: { current: number };
+  cam: Camera;
+  /**
+   * Starts a token-scoped queue glide on the map's camera driver, replacing any prior glide.
+   * Returns a cancel function scoped to this glide; `done()` releases ownership on landing or early exit.
+   */
+  glide(run: (isActive: () => boolean, setRaf: (raf: number) => void, done: () => void) => void): () => void;
   redraw(): void;
   /** The panels over the map, in its own px: a fight under one of them is not seen. */
   covers(): Box[];
@@ -51,10 +56,24 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   if (!q || q.skipped) return () => {};
   const { canvas, cam } = host;
   let taken = !!q.replay, shown = -1, frameId = 0;
+  let cancelGlide = () => {};
+  const releaseGlide = () => {
+    const cancel = cancelGlide;
+    cancelGlide = () => {};
+    cancel();
+  };
   /** When the last glide ends: a fight is judged where it stands, not on the way there. */
   let landed = 0;
-  const skip = () => { taken = true; useGame.getState().skipFights(); };
-  const take = () => { taken = true; };
+  const take = () => {
+    taken = true;
+    releaseGlide();
+  };
+  const skip = () => {
+    take();
+    useGame.getState().skipFights();
+  };
+  // An Option press only leans or turns the 3D table: the fights go on.
+  const press = (e: PointerEvent) => { if (!(cam.table && e.altKey)) skip(); };
   // Esc does one thing (#2428). One that closed something over the map (`handleOverlayKey`), or is about to close a
   // tooltip, a dialog or the open Lens sheet (wherever focus is), or is typed in a text field, leaves the fights playing. Otherwise, while fights are left to
   // play (the strip need not be up yet), it is the strip's Skip: the game does not also clear the selection, and
@@ -72,24 +91,38 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
     skip();
   };
   const unsubscribe = useGame.subscribe((s, p) => {
-    if (s.mode !== p.mode || (s.selection && s.selection !== p.selection)) taken = true;
+    if (s.mode !== p.mode || (s.selection && s.selection !== p.selection)) take();
     // An opened report can cover the fight on stage: look at it again.
     if (s.reportOpen && !p.reportOpen) shown = -1;
   });
   const glideTo = (p: Pt) => {
-    cancelAnimationFrame(host.glide.current);
+    releaseGlide();
     host.clearHover();
-    const start = { x: cam.x, y: cam.y }, t0 = performance.now();
+    const t0 = performance.now();
     landed = t0 + GLIDE_MS;
-    const step = (now: number) => {
-      if (taken) return;
-      const e = 1 - Math.pow(1 - Math.min(1, Math.max(0, now - t0) / GLIDE_MS), 3);
-      cam.x = start.x + (p.x - start.x) * e;
-      cam.y = start.y + (p.y - start.y) * e;
-      host.redraw();
-      if (e < 1) host.glide.current = requestAnimationFrame(step);
-    };
-    host.glide.current = requestAnimationFrame(step);
+    cancelGlide = host.glide((isActive, setRaf, done) => {
+      // Only now: whatever moved the view until here has been stopped.
+      const start = { x: cam.x, y: cam.y };
+      const step = (now: number) => {
+        if (!isActive()) return;
+        if (taken) {
+          cancelGlide = () => {};
+          done();
+          return;
+        }
+        const k = Math.min(1, Math.max(0, now - t0) / GLIDE_MS);
+        const e = glideShare(k, !!cam.table);
+        cam.x = start.x + (p.x - start.x) * e;
+        cam.y = start.y + (p.y - start.y) * e;
+        host.redraw();
+        if (k < 1) setRaf(requestAnimationFrame(step));
+        else {
+          cancelGlide = () => {};
+          done();
+        }
+      };
+      setRaf(requestAnimationFrame(step));
+    });
   };
   const tick = () => {
     if (useGame.getState().anim !== anim) return;
@@ -99,7 +132,7 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
       shown = k;
       const r = canvas.getBoundingClientRect(), p = q.beats[k].center;
       const mid = { x: r.width / 2, y: r.height / 2 };
-      const sx = (p.x - cam.x) * cam.zoom + mid.x, sy = (p.y - cam.y) * cam.zoom + mid.y;
+      const { x: sx, y: sy } = worldToScreen(cam, r.width, r.height, p.x, p.y);
       // A fight just under the strip would show its damage figures behind it (#2428): the frame's top edge is
       // measured over the map below the strip. Its other edges stay where they were.
       const cover = stripCover(r.top, r.height), m = (1 - QUEUE_SAFE_FRAME) / 2;
@@ -115,18 +148,20 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
         // With no clear spot at all, only a fight outside the frame moves.
         const clear = (tiles: number) => visibleTilePoint(mid, room * tiles, area, covers, { x: sx, y: sy });
         const to = clear(2.5) ?? clear(2) ?? clear(1) ?? (outside ? mid : null);
-        if (to) glideTo({ x: p.x + (mid.x - to.x) / cam.zoom, y: p.y + (mid.y - to.y) / cam.zoom });
+        if (to) glideTo(panned({ ...cam, ...p }, { w: r.width, h: r.height }, mid, to));
       }
     }
     if (t < q.end) frameId = requestAnimationFrame(tick);
   };
   frameId = requestAnimationFrame(tick);
-  canvas.addEventListener('pointerdown', skip);
+  canvas.addEventListener('pointerdown', press);
   canvas.addEventListener('wheel', take);
   window.addEventListener('keydown', key, true);
   return () => {
-    cancelAnimationFrame(frameId); unsubscribe();
-    canvas.removeEventListener('pointerdown', skip);
+    cancelAnimationFrame(frameId);
+    releaseGlide();
+    unsubscribe();
+    canvas.removeEventListener('pointerdown', press);
     canvas.removeEventListener('wheel', take);
     window.removeEventListener('keydown', key, true);
   };

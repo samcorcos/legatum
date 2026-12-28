@@ -1,7 +1,7 @@
 import { BUILDING_KINDS, UNIT_KINDS, UNIT_STATS, availableToPlayer, itemName, sameItem, unitStatsFor } from '../data';
 import type { GrowthProgress } from '../cityProgress';
 import { vowelSound } from '../plural';
-import type { Faction, ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
+import type { CityId, Faction, IndustryView, ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
 
 /**
  * Fold only real upgrade paths with no loss of combat or movement capability. A line leads with the
@@ -104,9 +104,9 @@ export function missingForQueue(path: ProductionItem[], buildings: readonly stri
  * follow another building of the line.
  */
 export function upgradeChain(options: readonly ProductionOption[], unavailable: readonly UnavailableOption[], faction: Faction | undefined,
-  buildings: readonly string[], queue: readonly ProductionItem[], item: ProductionItem, wallsLeft: number): { parent: ProductionItem; missing: ProductionItem[] } | null {
+  buildings: readonly string[], queue: readonly ProductionItem[], item: ProductionItem, wallsLeft: number, industry = false): { parent: ProductionItem; missing: ProductionItem[] } | null {
   const rows = withUnavailable(options.filter((o) => o.item.kind === 'Building'), (o) => o.item,
-    unavailable.filter((u) => u.item.kind === 'Building' && !isPermanentlyUnavailable(u, faction)));
+    unavailable.filter((u) => u.item.kind === 'Building' && !isPermanentlyUnavailable(u, faction, industry)));
   const node = (building: string | null | undefined) => building ? rows.find((r) => { const it = r.row ? r.row.item : r.unavailable!.item; return it.kind === 'Building' && it.building === building; }) : undefined;
   const start = rows.find((r) => r.unavailable && sameItem(r.unavailable.item, item))?.unavailable;
   const parentNode = node(start?.prerequisite_building);
@@ -121,9 +121,20 @@ export function upgradeChain(options: readonly ProductionOption[], unavailable: 
   return { parent: path[path.length - 2]!, missing: missingForQueue(path, buildings, queue, wallsLeft) };
 }
 
+/** Show the engine's local forecast alongside the permanent commitment on both pickers. */
+export function industryForecast(o: ProductionOption, city: CityId, industry?: IndustryView | null): string | null {
+  if (o.fertilizer_food != null) {
+    const farms = o.fertilizer_farms?.length;
+    return `+${o.fertilizer_food} Food${farms ? ` from ${farms} Farm${farms === 1 ? '' : 's'}` : ''} · +2 per working Farm · uses 1 Niter`;
+  }
+  if (o.plant_machines_after == null || !industry) return null;
+  const link = industry.active_corridors?.find(c => c.from === city && !c.blocked_at);
+  return `−1 Steel permanently · +2 Niter · Machines ${industry.machines_supply} → ${o.plant_machines_after}${link ? ` · ends ${link.production} Production by road` : ''}`;
+}
+
 /** Faction exclusions use structured eligibility; reason wording can change independently. */
-export function isPermanentlyUnavailable(u: UnavailableOption, faction: Faction | undefined): boolean {
-  return faction !== undefined && !availableToPlayer(faction, u.item);
+export function isPermanentlyUnavailable(u: UnavailableOption, faction: Faction | undefined, industry = false): boolean {
+  return faction !== undefined && !availableToPlayer(faction, u.item, industry);
 }
 
 /** Greyed-out items take their usual place in a section, without reordering the choosable ones. */
@@ -137,6 +148,9 @@ export function withUnavailable<T>(rows: T[], itemOf: (row: T) => ProductionItem
 }
 
 const turnsText = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
+
+/** Plain sentence starters safe to lowercase after a colon; proper nouns, unit/building names and acronyms stay untouched. */
+const SENTENCE_STARTER = /^(?:Build|Needs|Requires|Only|Already|Wait(?:s|ing)?|Can['’]t|Cannot|Not|Your|The|This|That|One|Must|No|Does|Choose)\b/;
 
 /**
  * Why an item can't be chosen here yet, in plain words with what fixes it. `short` fits the card;
@@ -160,14 +174,33 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
   }
   const tier = /^Requires (.+)$/.exec(u.reason)?.[1];
   const short = tier ? `Build ${tier} here first` : u.reason;
-  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${vowelSound(tier) ? 'an' : 'a'} ${tier} here first` : short}.` };
+  const reason = short.replace(/\.$/, '');
+  const afterColon = SENTENCE_STARTER.test(reason) ? `${reason.charAt(0).toLowerCase()}${reason.slice(1)}` : reason;
+  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${vowelSound(tier) ? 'an' : 'a'} ${tier} here first` : afterColon}.` };
 }
 
 /**
- * A card's progress, when there is any: the active build's own progress, an item's banked progress,
- * or unassigned Production (overflow, idle storage) that joins whatever starts next.
+ * The word for a build's progress: the active build's own is "so far", an item's banked progress is "kept", and
+ * unassigned Production (overflow, idle storage) that joins whatever starts next is "carried over".
  */
+export const progressWord = (active: boolean, banked: number): string => active ? 'so far' : banked > 0 ? 'kept' : 'carried over';
+
+/** A card's progress, when there is any. */
 export function progressText(stored: number, banked: number, cost: number, active: boolean): string | null {
   if (stored <= 0) return null;
-  return `${stored}/${cost} ${active ? 'so far' : banked > 0 ? 'banked' : 'carried over'}`;
+  return `${stored}/${cost} ${progressWord(active, banked)}`;
+}
+
+/** What an option with progress of its own (the build the turn began on, or one an earlier switch banked) would resume at, as its card
+ * shows it: unassigned Production in the city joins the banked part. 0 without any. */
+export const heldProgress = (o: ProductionOption, active: ProductionItem | null | undefined): number =>
+  sameItem(o.item, active) || (o.production_banked ?? 0) > 0 ? o.production_stored : 0;
+
+/**
+ * A tile-placed build (a world wonder) is one card per building, and progress belongs to one tile. The option the card
+ * stands for: the tile already chosen, else the one holding the most progress, else any eligible tile.
+ */
+export function siteOption(options: ProductionOption[], chosen: (o: ProductionOption) => boolean, active: ProductionItem | null | undefined): ProductionOption | undefined {
+  return options.find(chosen)
+    ?? options.reduce<ProductionOption | undefined>((best, o) => best && heldProgress(best, active) >= heldProgress(o, active) ? best : o, undefined);
 }

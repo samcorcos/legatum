@@ -12,9 +12,10 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { PlayerView } from '../types';
 import { buildVpModel, type VpRow } from '../vpModel';
 import { Amounts } from '../ui/Amounts';
+import { thousands } from '../score';
 import { signed } from '../ui/bits';
 import { DecadenceNote } from '../ui/DecadenceNote';
-import { queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from '../ui/eraResearch';
+import { allResearched, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from '../ui/eraResearch';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { BreakdownTable, Icon, Kbd, Tip, YieldIcon } from '../ui/index';
 import { PortraitRoundel } from '../ui/premium';
@@ -40,17 +41,17 @@ function Treasury({ view }: { view: PlayerView }) {
   // The Inca keep no treasury.
   if (view.players.find((p) => p.id === view.me)?.faction === 'Inca') return null;
   return (
-    <Tip className={`d-stat${warn ? ' warn' : ''}`} summary={`Gold ${gold}, ${signed(e.gold_per_turn.total)} a turn`}
+    <Tip className={`d-stat${warn ? ' warn' : ''}`} summary={`Gold ${thousands(gold)}, ${signed(e.gold_per_turn.total)} a turn`}
       content={<>
         {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
         <BreakdownTable b={e.gold_per_turn} title="Gold per turn" />
-        {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
+        {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
         <Decadence view={view} />
         <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
       </>}>
       {warn && <Icon name="ui-alert" size={13} label="Treasury warning" />}
       <YieldIcon k="gold" size={15} />
-      <b data-celebration-counter="gold">{gold.toLocaleString('en-US')}</b>
+      <b data-celebration-counter="gold">{thousands(gold)}</b>
       <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>{signed(e.gold_per_turn.total)}</span>
     </Tip>
   );
@@ -92,9 +93,10 @@ function Research({ view }: { view: PlayerView }) {
   const done = tech && tech === r.current && r.cost ? Math.min(1, Math.max(0, researchProgress(forecastView) / r.cost)) : 0;
   // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
   const goal = researchGoal(orders, r);
-  const name = tech ? TECH_NAME[tech] : goal ? `Heading for ${TECH_NAME[goal]}` : readOnly ? 'Idle' : 'Choose a technology';
+  const complete = allResearched(r);
+  const name = tech ? TECH_NAME[tech] : goal ? `Heading for ${TECH_NAME[goal]}` : complete ? 'Every technology is known' : readOnly ? 'Idle' : 'Choose a technology';
   return (
-    <button type="button" className={`d-research${tech || goal ? '' : ' needs'}`} data-advisor-target="research" aria-haspopup="dialog" title={treatiseNotice(forecastView) ?? undefined}
+    <button type="button" className={`d-research${tech || goal || complete ? '' : ' needs'}`} data-advisor-target="research" aria-haspopup="dialog" title={treatiseNotice(forecastView) ?? undefined}
       aria-label={tech ? `Research: ${name}${turns == null ? '' : `, ${counted(turns, 'turn')}`}` : `Research: ${name}`}
       onClick={() => { useGame.getState().set({ techOpen: true }); feel.select(); }}>
       <Icon name="milestone-six-techs" size={15} />
@@ -175,6 +177,12 @@ function Online() {
   return <Tip hoverOnly content={connectionTip(net)} className={`d-net${net.conn === 'open' ? '' : ' warn'}`}>{connectionWord(net)}</Tip>;
 }
 
+function Supplies({ view }: { view: PlayerView }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
+  return <SupplyChips view={view} orders={orders} errors={errors} />;
+}
+
 /** `menu` (with today's Cities button) and `extras` (a faction's own readout) are still the game's own parts until they
  * are rebuilt. The right end (the race and the menu) never gives way: the left end compacts and then clips. */
 export function Strip({ view, menu, extras, onOpenRace }: { view: PlayerView; menu: ReactNode; extras?: ReactNode; onOpenRace: () => void }) {
@@ -184,7 +192,7 @@ export function Strip({ view, menu, extras, onOpenRace }: { view: PlayerView; me
       <div className="d-strip-left">
         <Treasury view={view} />
         <Science view={view} />
-        <SupplyChips view={view} />
+        <Supplies view={view} />
         {extras}
         <Research view={view} />
       </div>

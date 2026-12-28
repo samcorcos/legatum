@@ -444,3 +444,103 @@ it('W stays available for panning, F sleeps and H heals without moving the camer
   press(map, 'h', { repeat: true }); press(map, 'h', { ctrlKey: true });
   expect(healSelected).toHaveBeenCalledOnce();
 });
+
+describe('Unified Escape dismissal order across active, observer, and spectator modes', () => {
+  const report = { turn: 2, lines: [[]], events: [[]], hash: 'h2' } as never;
+
+  it('peels bubble-phase overlays in canonical order (cities -> diplomacy -> victory -> report -> tool -> selection)', () => {
+    useGame.setState({
+      citiesOpen: true,
+      diplomacyOpen: true,
+      vpExpanded: true,
+      reportOpen: true,
+      report,
+      mode: 'ranged',
+      selection: { kind: 'unit', id: 1 },
+    });
+
+    press(map, 'Escape');
+    expect(useGame.getState()).toMatchObject({ citiesOpen: false, diplomacyOpen: true, vpExpanded: true, reportOpen: true, mode: 'ranged' });
+
+    press(map, 'Escape');
+    expect(useGame.getState()).toMatchObject({ diplomacyOpen: false, vpExpanded: true, reportOpen: true, mode: 'ranged' });
+
+    press(map, 'Escape');
+    expect(useGame.getState()).toMatchObject({ vpExpanded: false, reportOpen: true, mode: 'ranged' });
+
+    press(map, 'Escape');
+    expect(useGame.getState()).toMatchObject({ reportOpen: false, mode: 'ranged' });
+    expect(select).not.toHaveBeenCalled();
+
+    press(map, 'Escape');
+    expect(useGame.getState().mode).toBe('normal');
+    expect(select).not.toHaveBeenCalled();
+
+    press(map, 'Escape');
+    expect(select).toHaveBeenCalledWith(null);
+  });
+
+  it('observer Escape restores cleanHud first, then closes diplomacyOpen and other overlays in canonical order', () => {
+    useGame.setState({
+      observer: { active: true, playing: false, speed: 1, perspective: 'god', history: [], cursor: 0, cleanHud: true },
+      citiesOpen: true,
+      diplomacyOpen: true,
+      vpExpanded: true,
+      reportOpen: true,
+      report,
+      selection: { kind: 'city', id: 1 },
+    });
+
+    // Clean HUD restores chrome first without dismissing overlays underneath.
+    press(map, 'Escape');
+    expect(useGame.getState().observer.cleanHud).toBe(false);
+    expect(useGame.getState()).toMatchObject({ citiesOpen: true, diplomacyOpen: true, vpExpanded: true, reportOpen: true });
+
+    // Canonical overlay order: cities -> diplomacy -> victory -> report -> selection.
+    press(map, 'Escape');
+    expect(useGame.getState()).toMatchObject({ citiesOpen: false, diplomacyOpen: true, vpExpanded: true, reportOpen: true });
+
+    press(map, 'Escape');
+    expect(useGame.getState()).toMatchObject({ diplomacyOpen: false, vpExpanded: true, reportOpen: true });
+
+    press(map, 'Escape');
+    expect(useGame.getState()).toMatchObject({ vpExpanded: false, reportOpen: true });
+
+    press(map, 'Escape');
+    expect(useGame.getState().reportOpen).toBe(false);
+    expect(select).not.toHaveBeenCalled();
+
+    press(map, 'Escape');
+    expect(select).toHaveBeenCalledWith(null);
+  });
+
+  it('eliminated spectator Escape follows the exact same canonical overlay order before clearing selection', () => {
+    const view = useGame.getState().views![0];
+    const deadView = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, alive: false } : p)) };
+    useGame.setState({
+      views: [deadView],
+      citiesOpen: true,
+      diplomacyOpen: true,
+      vpExpanded: true,
+      reportOpen: true,
+      report,
+      selection: { kind: 'city', id: 1 },
+    });
+
+    press(map, 'Escape');
+    expect(useGame.getState()).toMatchObject({ citiesOpen: false, diplomacyOpen: true, vpExpanded: true, reportOpen: true });
+
+    press(map, 'Escape');
+    expect(useGame.getState()).toMatchObject({ diplomacyOpen: false, vpExpanded: true, reportOpen: true });
+
+    press(map, 'Escape');
+    expect(useGame.getState()).toMatchObject({ vpExpanded: false, reportOpen: true });
+
+    press(map, 'Escape');
+    expect(useGame.getState().reportOpen).toBe(false);
+    expect(select).not.toHaveBeenCalled();
+
+    press(map, 'Escape');
+    expect(select).toHaveBeenCalledWith(null);
+  });
+});

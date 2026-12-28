@@ -3,11 +3,9 @@
 // takeover. Each moment is staged as the turn's report on the turn-203 save; the end plates load the recorded
 // end states of real games. Shots at 390x664 and 320x568 go to test-results/phone-moments/.
 import type { Page } from '@playwright/test';
+import { openSave, readSaveFile } from './autosave';
 import { mkdir } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { gunzipSync } from 'node:zlib';
 import { test, expect } from './fixtures';
 import { meetingsForTurn, momentsForTurn, type Moment } from '../src/celebrate/moments';
 import { namingMoments } from '../src/celebrate/naming';
@@ -17,18 +15,10 @@ import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
 const out = path.resolve('test-results/phone-moments');
-const late = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const late = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 
 async function boot(page: Page, autosave: string, hints: { enabled: boolean; seen: string[] }) {
-  await page.addInitScript(({ autosave, hints }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', autosave);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
-  }, { autosave, hints });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).tap();
-  await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openSave(page, autosave, { phone: true, hints });
 }
 
 const view = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]; }) as Promise<PlayerView>;

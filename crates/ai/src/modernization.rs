@@ -7,11 +7,51 @@ use legatum_core::{Faction, Hex, Order, UnitKind, army, combat, data, resources}
 /// not part of a strike.
 const HOME_DOOR: i32 = 4;
 
+/// Every `UnitKind` indexed by its enum discriminant (`UNIT_KINDS_BY_DISC[k as usize] == k`).
+const UNIT_KINDS_BY_DISC: [UnitKind; UnitKind::ALL.len()] = {
+    let mut kinds = [UnitKind::ALL[0]; UnitKind::ALL.len()];
+    assert!(kinds.len() <= 64);
+    let mut i = 0;
+    while i < UnitKind::ALL.len() {
+        let kind = UnitKind::ALL[i];
+        kinds[kind as usize] = kind;
+        i += 1;
+    }
+    let mut j = 0;
+    while j < kinds.len() {
+        assert!(kinds[j] as usize == j);
+        j += 1;
+    }
+    kinds
+};
+
+/// Cached per-front foe histogram, reference strength, and computed `modernization_percent`
+/// per `UnitKind` (`0` = not yet computed, valid results are clamped to `1..=400`).
+pub(crate) struct ModernizationFront {
+    foe_mask: u64,
+    foe_counts: [u16; UnitKind::ALL.len()],
+    total_foes: u32,
+    reference: i32,
+    adjacent_hoplite: bool,
+    percent: [i16; UnitKind::ALL.len()],
+}
+
 impl Planner<'_> {
     /// Current opponents near this front; peaceful border armies are potential opponents too.
     pub(crate) fn modernization_foes(&self, pos: Hex) -> Vec<&UnitView> {
         let v = self.view();
-        let all = self.combat_foes.get_or_init(|| {
+        let all = self.combat_foes_list();
+        all.iter()
+            .filter_map(|&(idx, near_home)| {
+                let e = &v.units[idx];
+                (near_home || e.pos.distance(pos) <= 12).then_some(e)
+            })
+            .collect()
+    }
+
+    fn combat_foes_list(&self) -> &[(usize, bool)] {
+        let v = self.view();
+        self.combat_foes.get_or_init(|| {
             let spare_barbs = v.barbarians_spare_me();
             v.units
                 .iter()
@@ -31,13 +71,63 @@ impl Planner<'_> {
                     (idx, near_home)
                 })
                 .collect()
-        });
-        all.iter()
-            .filter_map(|&(idx, near_home)| {
-                let e = &v.units[idx];
-                (near_home || e.pos.distance(pos) <= 12).then_some(e)
-            })
-            .collect()
+        })
+    }
+
+    fn build_modernization_front(&self, pos: Hex) -> ModernizationFront {
+        let v = self.view();
+        let all = self.combat_foes_list();
+        let mut foe_mask = 0u64;
+        let mut foe_counts = [0u16; UnitKind::ALL.len()];
+        let mut total_foes = 0u32;
+        let mut ref_sum = 0i64;
+        for &(idx, near_home) in all {
+            let e = &v.units[idx];
+            if near_home || e.pos.distance(pos) <= 12 {
+                let k = e.kind as usize;
+                foe_mask |= 1u64 << k;
+                foe_counts[k] = foe_counts[k].saturating_add(1);
+                total_foes += 1;
+                ref_sum += i64::from(army::combat_value(
+                    e.strength,
+                    e.ranged,
+                    data::UNIT_HP,
+                    e.level,
+                    e.unsupplied.is_some(),
+                ));
+            }
+        }
+        let reference = if total_foes == 0 {
+            self.ctx
+                .own_cities
+                .iter()
+                .filter_map(|c| c.detail.as_ref())
+                .flat_map(|d| &d.options)
+                .filter(|o| o.resource_blocker.is_none())
+                .filter_map(|o| match o.item {
+                    legatum_core::ProductionItem::Unit { unit } if composition::is_combat(unit) => {
+                        Some(army::fresh_value(self.faction, unit))
+                    }
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(20)
+        } else {
+            (ref_sum / i64::from(total_foes)) as i32
+        };
+        let off = v.rule_experiments.faction_rules_off;
+        let adjacent_hoplite = self.faction == Faction::Sparta
+            && self.ctx.own_units.iter().any(|u| {
+                data::is_hoplite_rules(off, self.faction, u.kind) && u.pos.distance(pos) == 1
+            });
+        ModernizationFront {
+            foe_mask,
+            foe_counts,
+            total_foes,
+            reference,
+            adjacent_hoplite,
+            percent: [0; UnitKind::ALL.len()],
+        }
     }
 
     /// Square effective strength, including the actual class counter and local phalanx.
@@ -98,52 +188,57 @@ impl Planner<'_> {
     }
 
     pub(crate) fn modernization_percent(&self, kind: UnitKind, pos: Hex) -> i32 {
-        if let Some(value) = self.modernization_cache.borrow().get(&(pos, kind)) {
-            return *value;
+        let kind_idx = kind as usize;
+        {
+            let cache = self.modernization_cache.borrow();
+            if let Some((_, front)) = cache.iter().find(|(p, _)| *p == pos)
+                && front.percent[kind_idx] != 0
+            {
+                return i32::from(front.percent[kind_idx]);
+            }
         }
-        let foes = self.modernization_foes(pos);
-        let reference = if foes.is_empty() {
-            self.ctx
-                .own_cities
-                .iter()
-                .filter_map(|c| c.detail.as_ref())
-                .flat_map(|d| &d.options)
-                .filter(|o| o.resource_blocker.is_none())
-                .filter_map(|o| match o.item {
-                    legatum_core::ProductionItem::Unit { unit } if composition::is_combat(unit) => {
-                        Some(army::fresh_value(self.faction, unit))
-                    }
-                    _ => None,
-                })
-                .max()
-                .unwrap_or(20)
+        let mut cache = self.modernization_cache.borrow_mut();
+        let entry_idx = if let Some(idx) = cache.iter().position(|(p, _)| *p == pos) {
+            idx
         } else {
-            (foes
-                .iter()
-                .map(|e| {
-                    i64::from(army::combat_value(
-                        e.strength,
-                        e.ranged,
-                        data::UNIT_HP,
-                        e.level,
-                        e.unsupplied.is_some(),
-                    ))
-                })
-                .sum::<i64>()
-                / foes.len() as i64) as i32
+            let front = self.build_modernization_front(pos);
+            cache.push((pos, front));
+            cache.len() - 1
         };
-        let power = self.modernization_power_with_foes(
-            kind,
-            u8::from(self.faction == Faction::Sparta),
-            data::UNIT_HP,
-            false,
-            pos,
-            &foes,
-        );
-        let value = (i64::from(power) * 100 / i64::from(reference.max(1))).clamp(1, 400) as i32;
-        self.modernization_cache
-            .borrow_mut()
-            .insert((pos, kind), value);
+        let front = &mut cache[entry_idx].1;
+        if front.percent[kind_idx] != 0 {
+            return i32::from(front.percent[kind_idx]);
+        }
+        let v = self.view();
+        let stats = v.rule_experiments.unit_stats_for(self.faction, kind);
+        let level = u8::from(self.faction == Faction::Sparta);
+        let base = army::effective_strength(stats.strength, stats.ranged, level, false);
+        let off = v.rule_experiments.faction_rules_off;
+        let phalanx = if front.adjacent_hoplite && data::is_hoplite_rules(off, self.faction, kind) {
+            data::HOPLITE_PHALANX_STRENGTH
+        } else {
+            0
+        };
+        let full = if front.total_foes == 0 {
+            i64::from(army::full_health_value(base + phalanx))
+        } else {
+            let mut sum = 0i64;
+            let mut mask = front.foe_mask;
+            while mask != 0 {
+                let k = mask.trailing_zeros() as usize;
+                mask &= mask - 1;
+                let enemy = UNIT_KINDS_BY_DISC[k];
+                let bonus = combat::class_bonus_for_rules(off, self.faction, kind, enemy).1
+                    - combat::class_bonus(enemy, kind).1;
+                sum += i64::from(front.foe_counts[k])
+                    * i64::from(army::full_health_value(base + phalanx + bonus));
+            }
+            sum / i64::from(front.total_foes)
+        };
+        let power = (full * i64::from(data::UNIT_HP) / i64::from(data::UNIT_HP)) as i32;
+        let value =
+            (i64::from(power) * 100 / i64::from(front.reference.max(1))).clamp(1, 400) as i32;
+        front.percent[kind_idx] = value as i16;
         value
     }
 
@@ -208,12 +303,6 @@ impl Planner<'_> {
         self.decisions.modern_army > 0 && self.era_lag(kind) >= 2
     }
 
-    /// Whether `no_obsolete_supply_fallback` is active for this planner.
-    pub(crate) fn no_obsolete_supply_fallback(&self) -> bool {
-        self.decisions.no_obsolete_supply_fallback > 0
-            && self.difficulty == legatum_core::AiDifficulty::Hard
-    }
-
     /// Whether a below-floor unit training option (`turns` to complete) is preserved because
     /// the city survives all combat phases before completion (`strike_turns < turns`, since
     /// combat precedes production in the resolver), and adding `unit` prevents capture from
@@ -225,7 +314,7 @@ impl Planner<'_> {
         unit: UnitKind,
         turns: i32,
     ) -> bool {
-        if !self.no_obsolete_supply_fallback() || turns <= 0 {
+        if self.difficulty != legatum_core::AiDifficulty::Hard || turns <= 0 {
             return false;
         }
         let v = self.view();
@@ -233,7 +322,7 @@ impl Planner<'_> {
             return false;
         }
         let earlier = crate::purchase_defense::city_attacks(v, city, &|e, h| {
-            self.ctx.reachable(e.pos, h) && crate::door::strike_turns(e, h) < turns
+            self.ctx.enemy_reachable(e, h) && crate::door::strike_turns(e, h) < turns
         });
         if crate::purchase_defense::city_risk_with(v, city, None, &earlier).falls {
             return false;
@@ -246,7 +335,7 @@ impl Planner<'_> {
                 e.military
                     && !e.owner.is_barbarian()
                     && v.at_war(v.me, e.owner)
-                    && self.ctx.reachable(e.pos, city.pos)
+                    && self.ctx.enemy_reachable(e, city.pos)
             })
             .map(|e| crate::door::strike_turns(e, city.pos))
             .filter(|&arrival| arrival >= turns && arrival <= crate::door::DOOR_TURNS)
@@ -255,7 +344,7 @@ impl Planner<'_> {
             return false;
         };
         let approaching = crate::purchase_defense::city_attacks(v, city, &|e, h| {
-            self.ctx.reachable(e.pos, h) && crate::door::strike_turns(e, h) <= arrival
+            self.ctx.enemy_reachable(e, h) && crate::door::strike_turns(e, h) <= arrival
         });
         let before = crate::purchase_defense::city_risk_with(v, city, None, &approaching);
         if !before.falls {
@@ -272,8 +361,8 @@ impl Planner<'_> {
 
     /// Gene `modern_army`: the lowest era a defender or emergency build may come from when
     /// the newest of `units` is from `newest`: one era older still serves, two do not.
-    /// Gene `no_obsolete_supply_fallback`: on Hard, also floor at `empire_era - 1` so a
-    /// strategic-supply shortage never collapses the floor back to Era I fodder.
+    /// On Hard, also floor at `empire_era - 1` so a strategic-supply shortage never collapses
+    /// the floor back to Era I fodder.
     pub(crate) fn modern_floor(&self, units: impl Iterator<Item = UnitKind>) -> u8 {
         if self.decisions.modern_army == 0 {
             return 0;
@@ -283,7 +372,7 @@ impl Planner<'_> {
             .max()
             .unwrap_or(0)
             .saturating_sub(1);
-        if self.no_obsolete_supply_fallback() {
+        if self.difficulty == legatum_core::AiDifficulty::Hard {
             floor.max(self.view().era_of(self.view().me).saturating_sub(1))
         } else {
             floor
@@ -297,7 +386,9 @@ impl Planner<'_> {
         if !self.obsolete(kind) {
             return self.gold_reserve();
         }
-        (self.ordinary_gold_reserve_with(false)
+        (self
+            .ordinary_gold_reserve_with(false)
+            .max(self.allocation.gold_floor)
             + self.modernization_savings
             + self.operation_reserve())
         .max(self.live_goal_floor())
@@ -306,7 +397,7 @@ impl Planner<'_> {
 
     /// An upgrade order reaches the most advanced researched form its supply allows in one turn
     /// and pays every step.
-    fn refit(&self, u: &UnitView) -> Option<(i32, i32, i32)> {
+    pub(crate) fn refit(&self, u: &UnitView) -> Option<(i32, i32, i32)> {
         if !composition::is_combat(u.kind)
             || u.upgrade_supply_blocker.is_some()
             || self.view().actions.retire.as_ref().is_some_and(|r| {
@@ -320,8 +411,9 @@ impl Planner<'_> {
         let to = u.upgrade_to?;
         let cost = u.upgrade_breakdown.as_ref()?.total;
         let before = self.modernization_power(u.kind, u.level, u.hp, u.unsupplied.is_some(), u.pos);
-        let still_unsupplied =
-            u.unsupplied.is_some() && resources::unit_need(to) == resources::unit_need(u.kind);
+        let rules = self.view().rule_experiments;
+        let still_unsupplied = u.unsupplied.is_some()
+            && resources::unit_need_in(rules, to) == resources::unit_need_in(rules, u.kind);
         let after = self.modernization_power(to, u.level, u.hp, still_unsupplied, u.pos);
         let gain = after - before;
         (gain > 0).then_some((gain, cost, 1))
@@ -431,7 +523,12 @@ impl Planner<'_> {
                 .collect();
             for u in veterans {
                 let Some(cost) = u.upgrade_cost else { continue };
-                if self.has_acted(u.id) || self.gold_left < cost {
+                if self.has_acted(u.id)
+                    || self.unit_protected_by_allocation(u.id)
+                    || self.gold_left < cost
+                    || self.gold_left - cost < self.defend_protected_gold_min()
+                    || !self.gold_floor_allows(cost)
+                {
                     continue;
                 }
                 let order = Order::UpgradeUnit { unit: u.id };
@@ -489,8 +586,13 @@ impl Planner<'_> {
         for (_, u, immediate, total) in candidates {
             let byz_cap = self.byz_capital_defender_upgrade(u);
             if self.has_acted(u.id)
+                || self.unit_protected_by_allocation(u.id)
                 || self.bomber_oil_blocks_upgrade(u)
-                || (byz_cap && self.gold_left < immediate)
+                || (!byz_cap && self.industry_reserve_blocks_upgrade(u))
+                || (byz_cap
+                    && (self.gold_left < immediate
+                        || self.gold_left - immediate < self.defend_protected_gold_min()
+                        || !self.gold_floor_allows(immediate)))
                 || (!byz_cap
                     && (self.gold_left - total < self.refit_reserve(u.kind)
                         || !self.affordable_beyond_runway(total)))
@@ -538,6 +640,7 @@ impl Planner<'_> {
             .into_iter()
             .filter(|u| {
                 !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
                     && u.occupation_lock.is_none()
                     && !self.in_strike(u)
                     && !self.ctx.enemy_units.iter().any(|e| {
@@ -1064,6 +1167,69 @@ pub(crate) mod tests {
                         "seat {seat}, {difficulty:?}, gene {enabled}: {errors:?}"
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn modernization_percent_matches_reference_formula() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        let view = ViewBuilder::new(20, 12)
+            .faction(Faction::Sparta)
+            .city(1, ME, off(4, 5), 3)
+            .unit(10, ME, UnitKind::Spearman, off(5, 5))
+            .unit(20, ENEMY, UnitKind::Horseman, off(8, 5))
+            .unit(21, ENEMY, UnitKind::Archer, off(9, 5))
+            .unit(22, ENEMY, UnitKind::Horseman, off(10, 5))
+            .build();
+        let p = Planner::new(
+            &view,
+            crate::Knobs::for_faction(Faction::Sparta),
+            Faction::Sparta,
+            1,
+        );
+        for pos in [off(4, 5), off(18, 10)] {
+            let foes = p.modernization_foes(pos);
+            let reference = if foes.is_empty() {
+                20
+            } else {
+                (foes
+                    .iter()
+                    .map(|e| {
+                        i64::from(legatum_core::army::combat_value(
+                            e.strength,
+                            e.ranged,
+                            legatum_core::data::UNIT_HP,
+                            e.level,
+                            e.unsupplied.is_some(),
+                        ))
+                    })
+                    .sum::<i64>()
+                    / foes.len() as i64) as i32
+            };
+            for kind in [
+                UnitKind::Spearman,
+                UnitKind::Archer,
+                UnitKind::Horseman,
+                UnitKind::Pikeman,
+            ] {
+                let power = p.modernization_power_with_foes(
+                    kind,
+                    1,
+                    legatum_core::data::UNIT_HP,
+                    false,
+                    pos,
+                    &foes,
+                );
+                let expected =
+                    (i64::from(power) * 100 / i64::from(reference.max(1))).clamp(1, 400) as i32;
+                assert_eq!(
+                    p.modernization_percent(kind, pos),
+                    expected,
+                    "mismatch for {kind:?} at {pos:?}"
+                );
+                // Second lookup exercises cached ModernizationFront slot.
+                assert_eq!(p.modernization_percent(kind, pos), expected);
             }
         }
     }

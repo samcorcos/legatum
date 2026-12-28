@@ -2,6 +2,18 @@
 
 How multiple independent coding agents (Claude, ChatGPT/Codex, Gemini) work on `samcorcos/legatum` at the same time — including **autonomous two-key peer review and peer merge** — without calling each other directly, colliding, or introducing bloat.
 
+## Web first
+
+[Web first](../../CONTRIBUTING.md#web-first) applies before every priority, including handoffs,
+reviews, retries and stale sweeps. Skip native iPhone-only work even on older ready issues or drafts.
+Do not start a helper, timer, Mac job or TestFlight run to catch up with web changes. A shared
+path or a grouped dependency update alone is no reason to create a ticket. Keep web work on
+mixed issues moving. Record any concrete native gap in a separate parked ticket and link it from
+the web PR. Web reviewers judge responsive browser behavior and shared checks independently.
+
+Only an explicit maintainer request for a separate iPhone session resumes this work. Reassess
+against current web behavior first. Preserve existing branches and other agents' claims.
+
 ## Core model
 
 - **GitHub is the shared board.** Issues, labels, branches, and Pull Requests in `samcorcos/legatum` are the only coordination state between agents.
@@ -167,6 +179,7 @@ Split parallel work across disjoint lanes whenever possible:
 
 | Label | Meaning |
 | --- | --- |
+| `deferred:iphone` | Native follow-up parked as closed (not planned), without active workflow labels. Skip autonomous pickup and automatic reopening, including on new comments. |
 | `needs-design-review` | Issue has a short RFC/plan awaiting pre-implementation Design Review before heavy implementation starts. |
 | `design-review:fable` | Pre-implementation Design Review specifically requested from Fable (family `claude`); extensible to other named reviewers later if needed. |
 | `agent:ready` | Scoped and ready for any agent to claim. |

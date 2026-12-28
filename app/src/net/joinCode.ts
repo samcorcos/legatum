@@ -11,6 +11,10 @@ export function typedJoinCode(raw: string): string {
 
 /** A short plain note when the host's code cannot be used, else null. An empty box means an open game. */
 export function joinCodeProblem(code: string): string | null {
-  if (code === '') return null;
-  return code.length < JOIN_CODE_MIN ? `A private code needs at least ${JOIN_CODE_MIN} letters or digits.` : null;
+  const trimmed = code.trim();
+  if (trimmed === '') return null;
+  if (trimmed.length < JOIN_CODE_MIN) return `A private code needs at least ${JOIN_CODE_MIN} letters or digits.`;
+  if (trimmed.length > JOIN_CODE_MAX) return `A private code can be at most ${JOIN_CODE_MAX} letters or digits.`;
+  if (!/^[A-Za-z0-9]+$/.test(trimmed)) return 'A private code can use only letters and digits.';
+  return null;
 }

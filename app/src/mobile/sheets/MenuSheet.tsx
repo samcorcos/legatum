@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { endTurn } from '../../gameOutcome';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel, factionName } from '../../data';
+import { empireOfPlayer, possessiveOf } from '../../empires';
 import { feel } from '../../feel';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { hostedRoomId } from '../../net/hosting';
@@ -14,11 +15,12 @@ import { shownSync } from '../../platform/accountFlow';
 import { exportRetainedHistories } from '../../platform/archive';
 import { listCampaignTurns } from '../../platform/autosaveStore';
 import { connectionWord } from '../../connectionWords';
-import { currentCampaign, isReadOnlyObserver, useGame } from '../../store';
+import { canPause, isPaused, setPaused } from '../../pause';
+import { currentCampaign, isGodView, isReadOnlyObserver, useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon, type LineIconName } from '../kit/lineIcons';
 import { openGuide, saveGameToFile, saveHostedGameToFile } from '../shared';
-import { accountRow, keptLine, menuRows, onlineLine, type MenuDialog, type MenuRowId, type MoreRowId } from './menuRows';
+import { accountRow, keptLine, menuRows, onlineLine, WATCHED_LINE, type MenuDialog, type MenuRowId, type MoreRowId } from './menuRows';
 
 /** The menu medallion in the top row. */
 export function MenuMedallion({ open, onOpen }: { open: boolean; onOpen: () => void }) {
@@ -30,16 +32,20 @@ export function MenuMedallion({ open, onOpen }: { open: boolean; onOpen: () => v
   );
 }
 
-interface RowProps { icon: ReactNode; label: ReactNode; sub?: ReactNode; value?: ReactNode; onTap: () => void; className?: string; testid?: string; expanded?: boolean }
+interface RowProps {
+  icon: ReactNode; label: ReactNode; sub?: ReactNode; value?: ReactNode; onTap: () => void; className?: string; testid?: string; expanded?: boolean;
+  /** Does its job at the tap and opens nothing, so it has no chevron. */
+  acts?: boolean;
+}
 
-function Row({ icon, label, sub, value, onTap, className, testid, expanded }: RowProps) {
+function Row({ icon, label, sub, value, onTap, className, testid, expanded, acts }: RowProps) {
   return (
     <li>
       <button type="button" className={`m-row${className ? ` ${className}` : ''}`} data-testid={testid} aria-expanded={expanded} onClick={onTap}>
         <span className="m-row-art m-emblem">{icon}</span>
         <span className="m-row-text"><span className="m-row-line"><b>{label}</b></span>{sub && <small>{sub}</small>}</span>
         {value != null && <span className="m-row-val">{value}</span>}
-        {expanded === undefined ? <Icon name="ui-chevron-down" size={14} className="m-chev" />
+        {acts ? null : expanded === undefined ? <Icon name="ui-chevron-down" size={14} className="m-chev" />
           : <Icon name={expanded ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />}
       </button>
     </li>
@@ -53,9 +59,11 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const kind = useGame((s) => s.client?.kind);
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   const hostHere = !!net?.status.is_local;
-  // God view hides the Research medallion's own tree, so the menu is its way in (as on desktop).
-  const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
+  // God view has no Research medallion, so the menu is its way in (as on desktop).
+  const godView = useGame(isGodView);
+  const watching = useGame((s) => s.observer.active);
   const readOnly = useGame(isReadOnlyObserver);
+  const pausable = useGame(canPause);
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
   const hash = useGame((s) => s.lastHash);
@@ -92,10 +100,11 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const listed = room ? listedRoomName(room) : null;
   const signedIn = !!session && accountsEnabled();
   const { rows, more } = menuRows({
-    kind, hostHere, turn: view.turn, godView, accounts: accountsEnabled(), listed: !!listed, hash: !!hash,
+    kind, hostHere, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash, pause: pausable,
     liveFeedback: !readOnly && kind !== 'remote' && speechRecognitionSupported(),
   });
-  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  // God view is nobody's: no empire's name or portrait in the head.
+  const faction = godView ? undefined : view.players.find((p) => p.id === view.me)?.faction;
   const portrait = faction ? leaderPortraitUrl(faction, true) : null;
   const large = faction ? leaderPortraitUrl(faction) : null;
   const cities = view.cities.filter((c) => c.owner === view.me).length;
@@ -108,14 +117,17 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
 
   const row = (id: MenuRowId): ReactNode => {
     switch (id) {
+      case 'pause': return isPaused(net)
+        ? <Row key={id} acts testid="menu-pause" icon={line('play')} label="Resume the game" sub="For every player" onTap={go(() => setPaused(false))} />
+        : <Row key={id} acts testid="menu-pause" icon={line('pause')} label="Pause the game" sub="For every player" onTap={go(() => setPaused(true))} />;
       case 'settings': return <Row key={id} testid="menu-settings" icon={line('settings')} label="Settings" sub="Sound, advisor, display" onTap={dialog('settings')} />;
       case 'liveFeedback': return <Row key={id} testid="menu-live-feedback" icon={line('mic')} label="Live game feedback"
         sub="Voice notes saved with this game" value={liveFeedbackEnabled ? 'On' : 'Off'}
         onTap={go(() => setLiveFeedbackEnabled(!liveFeedbackEnabled))} />;
       case 'account': return <Row key={id} testid="menu-account" icon={line('account')} label={account.label} sub={account.sub} onTap={dialog('account')} />;
       case 'guide': return <Row key={id} testid="menu-guide" icon={line('guide')} label="How to Play" sub="The rulebook" onTap={go(openGuide)} />;
-      case 'research': return <Row key={id} icon={<Icon name="milestone-six-techs" size={20} />} label="Research" onTap={go(() => s().set({ techOpen: true }))} />;
-      case 'cities': return <Row key={id} testid="menu-cities" icon={<Icon name="city" size={20} />} label="Cities" sub="Your cities and army" value={cities} onTap={go(() => s().set({ citiesOpen: true }))} />;
+      case 'research': return <Row key={id} icon={<Icon name="milestone-six-techs" size={20} />} label="Research" sub={`${possessiveOf(empireOfPlayer(view, view.me))} technologies`} onTap={go(() => s().set({ techOpen: true }))} />;
+      case 'cities': return <Row key={id} testid="menu-cities" icon={<Icon name="city" size={20} />} label="Cities" sub={readOnly ? 'Cities and army' : 'Your cities and army'} value={cities} onTap={go(() => s().set({ citiesOpen: true }))} />;
       case 'earlier': return <Row key={id} testid="menu-earlier" icon={line('earlier')} label="Load an earlier turn" sub={earliest === undefined ? null : earliest === null ? 'None saved yet' : `Back as far as turn ${earliest}`} onTap={dialog('earlier')} />;
       case 'save': return <Row key={id} testid="menu-save" icon={line('save')} label="Save to file" onTap={go(saveGameToFile)} />;
       case 'saveHosted': return <Row key={id} testid="menu-save" icon={line('save')} label="Save to file" sub="To host this game again later" onTap={go(() => void saveHostedGameToFile())} />;
@@ -128,7 +140,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
           <Row icon={line('more')} className="quiet" testid="menu-more" label="More" expanded={moreOpen}
             sub={moreOpen || !more.length ? null : more.map((m) => moreLabel[m]).join(', ')} onTap={() => setMoreOpen(!moreOpen)} />
           {moreOpen && more.map((m) => <Row key={m} icon={line(m)} label={moreLabel[m]} testid={`menu-${m}`}
-            sub={m === 'load' ? 'Replaces this game' : 'A record for bug reports'}
+            sub={m === 'load' ? 'Opens in place of this game' : 'A record for bug reports'}
             onTap={m === 'load'
               ? go(onLoadFile)
               : go(() => void exportRetainedHistories(s().client?.archive?.()).catch(fail))} />)}
@@ -153,11 +165,11 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
     <section className="m-fl m-sheet m-menu-sheet" role="dialog" aria-label="Menu" data-testid="menu-sheet" data-game-overlay="">
       <header className="m-menu-head">
         {portrait ? <img className="m-menu-portrait" src={portrait} srcSet={large && large !== portrait ? `${portrait} 112w, ${large} 360w` : undefined} sizes="52px" alt="" width={52} height={52} draggable={false} />
-          : <span className="m-menu-portrait" />}
+          : !godView && <span className="m-menu-portrait" />}
         <span className="m-menu-who">
-          <h2>{faction ? factionName(faction) : 'Menu'}</h2>
+          <h2>{godView ? 'God view' : faction ? factionName(faction) : 'Menu'}</h2>
           <span className="m-mut">Turn {endTurn(view)} · {calendarLabel(endTurn(view))}</span>
-          <span className="m-mut" data-testid="menu-kept">{net ? onlineLine(connectionWord(net), hostHere) : keptLine(signedIn, owned, syncState)}</span>
+          <span className="m-mut" data-testid="menu-kept">{net ? onlineLine(connectionWord(net), hostHere) : watching ? WATCHED_LINE : keptLine(signedIn, owned, syncState)}</span>
         </span>
         <button type="button" className="m-x" aria-label="Close menu" onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>

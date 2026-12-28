@@ -1,6 +1,7 @@
 // A Pasture drawn into its meadow: one weathered timber/wattle paddock pen as the anchor piece, paired with low
 // all-era details (loose hayricks, water trough, haycocks, feed crib) and — on roughly half of pasture hexes —
 // one small rural shelter at quieter-than-town scale (terrain/library/pasture, cut by tools/art/mill_assets.py).
+import { counted } from './artWait';
 import { HEX_SIZE } from './grid';
 import { rnd } from './noise';
 import { treesReady } from './forest';
@@ -30,12 +31,12 @@ const SCALE: Record<keyof typeof PASTURE_SETS, number> = {
 const sets: Record<keyof typeof PASTURE_SETS, MillPiece[]> = { pen: [], shelter: [], detail: [] };
 
 function load(url: string, k: number): Promise<MillPiece | null> {
-  return new Promise((resolve) => {
+  return counted(new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve({ img, w: img.naturalWidth * PASTURE_WORLD_PER_PX * k, h: img.naturalHeight * PASTURE_WORLD_PER_PX * k });
     img.onerror = () => resolve(null);
     img.src = url;
-  });
+  }));
 }
 
 /** Called beside the tree library, before the first map draw. */

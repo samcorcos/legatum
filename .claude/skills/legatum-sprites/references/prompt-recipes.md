@@ -7,8 +7,7 @@ Adapted from Scenario's `iso-cycles` production findings and tailored to Legatum
 - **Canvas & headroom:** Composite the keyed unit still onto a `960×960` flat `#FF00FF` magenta canvas with the figure scaled to **58% of canvas height** and feet/wheels resting at **82% from the top** (18% bottom margin, ~24% top headroom). Tight crops (85–90% height) guarantee clipped spears, raised bows, and cannon recoil.
 - **No ground shadow in the still:** Ask for (or strip) cast shadows before I2V. Video models often add a faint purple shadow on magenta; the chroma keyer strips it cleanly as long as the backdrop stays flat and unlit.
 - **Stone base decision:**
-  - *Option A (no stone base, recommended for animated sprites):* Crop or paint out the cream stone disc before I2V so feet, horse hooves, and cannon wheels move naturally over the vellum terrain, with a subtle drawn umber contact ellipse rendered by `app/src/map/sprites.ts`.
-  - *Option B (with stone base):* Only viable for subtle `idle` / `attack` vignettes; walking legs on a rigid plinth read awkwardly.
+  - *No stone base (the only look the game draws):* Crop or paint out the cream stone disc before I2V so feet, horse hooves, and cannon wheels move naturally over the vellum terrain, with a subtle drawn umber contact ellipse rendered by `app/src/map/sprites.ts`.
 - **Turnarounds (only if generating extra facings beyond SE):**
   - Generate diagonal pairs (`SE` + `NE`) side by side in one `1536×1024` image to lock identity, **never** straight-on facings (`E`, `S`, `N`) in a multi-pose sheet (they drift a few degrees off-axis).
   - For hidden back-view props (quiver, shield strap, spear shaft), explicitly state what is visible and on which side of the image so the model does not invent a second weapon end.

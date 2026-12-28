@@ -1,4 +1,4 @@
-//! Bomber strikes against melee-line units of the Bomber's own era, at full health in the open
+//! Bomber and Jet Fighter strikes against melee-line units of the aircraft's own era, at full health in the open
 //! (maintainer, 2026-12-20). Combat has no roll, so these are the exact numbers a player sees.
 
 use crate::combat::{base_damage, unit_defense_strength_for, unit_ranged_strength_for};
@@ -98,4 +98,20 @@ fn a_fighter_guards_as_far_as_it_strikes() {
             data::unit_stats(kind).range
         );
     }
+}
+
+#[test]
+fn a_jet_fighter_strikes_ground_units_softer_than_a_jet_bomber_and_duels_as_before() {
+    let row =
+        |f, t| [(0, 0), (0, 1), (3, 1), (4, 1)].map(|(level, target)| strike(f, level, t, target));
+    let (jet, target) = (UnitKind::JetFighter, UnitKind::MechanisedInfantry);
+    assert_eq!(row(jet, target), [34, 26, 62, 85]);
+    for level in 0..=5 {
+        assert!(strike(jet, level, target, 1) < strike(UnitKind::JetBomber, level, target, 1));
+    }
+    // An interception is a duel at full strength, so only the strike is weaker.
+    let stats = data::unit_stats(jet);
+    assert_eq!((stats.strength, stats.ranged), (84, 75));
+    // Upgrading a Fighter still makes its strikes stronger.
+    assert!(stats.ranged > data::unit_stats(UnitKind::Fighter).ranged);
 }

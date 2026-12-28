@@ -12,12 +12,12 @@ After selection, `assign_faction_starts` (`crates/core/src/mapgen.rs::pick_start
 - **Mongols:** most flatland (`Grassland`/`Plains`) tiles within radius 5 (cavalry maneuverability).
 No other faction has a start preference; picked starts are only swapped, never regenerated, so map generation cannot fail due to the pass. An earlier broad terrain lean across all factions was measured and left out (`docs/sim-results/start-lean-2026-11-02.md`); rules 163 adds only Rome's frontier and Mongols' flatland swaps alongside India's existing land swap (see `docs/design/decisions/2026-12/18-faction-start-biases.md`).
 
-**Rivers (rules 106, #1013).** Deterministic hex-edge rivers are traced downhill from highlands (hills/mountains) to coastal vertices during map generation (`crates/core/src/rivers.rs::generate`, `LAYER_RIVERS = 9`, called in `mapgen.rs::try_generate` after Coast placement). Tributaries merge cleanly into existing rivers without loops or inland dead-end stubs (`rivers::validate`). Stored symmetrically as a 6-bit mask on `Tile::river` and exposed publicly on explored tiles via `TileView::river`.
+**Rivers (rules 112, #1013).** Deterministic hex-edge rivers are traced downhill from highlands (hills/mountains) to coastal vertices during map generation (`crates/core/src/rivers.rs::generate`, `LAYER_RIVERS = 9`, called in `mapgen.rs::try_generate` after Coast placement). Tributaries merge cleanly into existing rivers without loops or inland dead-end stubs (`rivers::validate`). Stored symmetrically as a 6-bit mask on `Tile::river` and exposed publicly on explored tiles via `TileView::river`.
 
 **Ruins**: trigger on landing for empires, never barbarians (`crates/core/src/rules/units.rs::explore_ruin`).
 The 24 equally likely roll slots pay Gold (9 slots, 40), Science (9 slots, 25), +1 population
 (2 slots, if a city exists), or a free Scout (4 slots, if a spawn tile exists); unavailable
-population or Scout rewards fall back to Gold (`crates/core/src/rules/units.rs::explore_ruin`).
+population or Scout rewards fall back to Gold — or to 25 stored Science (`RUIN_SCIENCE`) for a no-Gold empire such as the Inca (`data::no_gold_rules`), which also takes the 9 Gold slots as Science (`crates/core/src/rules/units.rs::explore_ruin`).
 Since rules 103 each ruin's slot is fixed when the map is made: it is drawn from the game seed and
 the ruin's tile alone (`rules/units.rs::ruin_roll`, `rng::purpose::RUINS`), never the turn, the
 continuation dice stream or which unit enters, so a seed always hides the same rewards. Players
@@ -33,7 +33,7 @@ with no worthwhile founding site may take a nearby own-border ruin on a short, s
 threatened city garrison retains its high defensive value (`crates/ai/src/military.rs::collect_ruins`,
 `crates/ai/src/civilians.rs::idle_settler_ruin`, `crates/ai/src/civilians.rs::choose_frontier`).
 
-**Vision**: unit sight is 2 by default, city sight 3 (4 with Flight); Hills give either source +1 sight. The Mongol
+**Vision**: unit sight is 2 by default, city sight 3 (4 with Flight); Hills give either source +1 sight, and a Mountain gives a unit +2 (`data::sight_bonus`; only Swiss units stand there, rules 179). The Mongol
 Scout no longer sees further (the Mongol Outrider and its sight 3 were removed with the Keshig, 2026-10-17):
 every unit sees `data::UNIT_SIGHT` (2). No technology extends sight (Salvage Protocols was removed).
 Each team always sees every tile owned by any of its members and every tile within one hex of that
@@ -42,7 +42,8 @@ land, regardless of terrain, line of sight or distance (`visibility.rs::native_v
 visibility, a tile within the radius is visible only when its hex line is unblocked. The blocking
 tile itself remains visible, and every
 tile adjacent to the sight source is always visible. This governs fog, including which targets a walled city may strike; a visible target within two tiles needs no separate line of sight for the city shot (§4 City strike). Mountains block everyone; Forest and Hills
-block beyond themselves from low ground; a Hills viewer sees over Forest and Hills. Edge-aligned
+block beyond themselves from low ground; a viewer on Hills or a Mountain sees over Forest and Hills (`los.rs::sees`).
+A shot from a Mountain does not gain this: Forest and Hills still block it (`los.rs::blocker`). Edge-aligned
 lines are blocked only when both edge tiles block. The line uses integer cube-coordinate
 interpolation and opposite fixed tie-break nudges (`crates/core/src/los.rs::blocker,rounded_step`,
 `visibility.rs::native_visible_tiles`, `data.rs::UNIT_SIGHT`, `CITY_SIGHT` (one more for an empire that knows Flight, rules 120, `visibility::city_sight`), `view.rs::unit_view`). On every explored
@@ -60,7 +61,7 @@ the exact cost and stored production (`view.rs::player_view_detail`, `app/src/ma
 (no progress; the map draws the era's Walls footings for the whole build, 2026-11-22).
 Walls are public through fog as well (2026-12-11, no `RULES_VERSION` bump: a view change only; hidden Walls led the AI
 to march on remembered open cities that had walled since): `view.rs::player_view_detail` overlays the
-city's current `walls`, `walls_level`, `walls_upgrades`, Citadel, Star Fort and Walls of Constantinople
+city's current `walls`, `walls_level`, `walls_upgrades`, Castle, Star Fort and Walls of Constantinople
 on the remembered observation, and the map draws the Walls ring on fogged cities (`data.ts::wallTierOf`).
 The Walls' damage stays as last seen, but a remembered breach (`walls_breached_by`) ends once the city has no breach now
 (rebuilt Walls are public too). `TileMemory` itself is unchanged (state hashes and saves are not
@@ -74,10 +75,11 @@ contact. The AI reads this same `PlayerView`. The map draws the land and cities 
 dashed border and a "?" for its emblem (`app/src/empires.ts::unmetSeats`, `crates/client/src/diplomacy.rs::people_hidden`).
 
 **Shared sight API:**
-`los::visible(from: Hex, to: Hex, terrain: impl FnMut(Hex) -> Option<Terrain>) -> bool`
-checks geometry only; it does not check range, team or fog. Unknown terrain
+`los::sees(from: Hex, to: Hex, terrain: impl FnMut(Hex) -> Option<Terrain>) -> bool`
+is the line of sight: a viewer on Hills or a Mountain looks over Forest and Hills. `los::visible`
+(same arguments) is the line of fire: only Hills look over them. Both check geometry only, never range, team or fog. Unknown terrain
 is opaque. Callers still check range and target visibility. `visibility::native_visible_tiles(&GameState,
-TeamId) -> BitSet` unions the team's own sight sources with their radii and hill bonuses.
+TeamId) -> BitSet` unions the team's own sight sources with their radii and terrain bonuses (`data::sight_bonus`: Hills 1, Mountain 2).
 `visibility::visible_tiles(&GameState, TeamId) -> BitSet` also includes active allies' native
 sight, without forwarding borrowed sight. Native sight includes owned territory and its adjacent
 ring. Bits are indexed by `state.map.index(hex)`.

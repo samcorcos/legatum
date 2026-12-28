@@ -8,7 +8,7 @@
 use super::{ClientSession, Picker, head_turns};
 use crate::art::{Price, RowArt, large, production_art};
 use legatum_client::city::{bearing, nile_yields, planned_yields};
-use legatum_client::diplomacy::empire_name;
+use legatum_client::diplomacy::player_name;
 use legatum_client::empire_lists::tomb_on;
 use legatum_client::pickers::{PickerRow, item_name, production_rows, site_of};
 use legatum_client::plan::{Plan, effective_production, queue_after_build, wonder_elsewhere};
@@ -781,11 +781,12 @@ impl<'a> Ctx<'a> {
             })
         };
         if let Some(from) = self.city.occupation_lock {
-            let team = self.view.players.iter().find(|p| p.id == from)?.team;
-            let with = with_the(&empire_name(self.view, team));
+            // Only the empire the city was taken from, not its whole team, as the web says.
+            let owner = self.view.players.iter().find(|p| p.id == from)?;
+            let with = with_the(&player_name(self.view, owner));
             return say(
                 "Occupied",
-                format!("It builds nothing until Peace with {with}."),
+                format!("It builds and buys nothing until Peace with {with}."),
             );
         }
         if !self.queue.is_empty() {
@@ -1023,7 +1024,7 @@ fn large_art(art: RowArt) -> RowArt {
     }
 }
 
-fn class_line(item: &ProductionItem) -> String {
+pub(super) fn class_line(item: &ProductionItem) -> String {
     match *item {
         ProductionItem::Unit { unit } => match unit_class(unit) {
             Some(UnitClass::Melee) => "Melee line",
@@ -1044,7 +1045,7 @@ fn class_line(item: &ProductionItem) -> String {
     .into()
 }
 
-/// The page of `city`. `advised` is the build the advisor points at: its row stands for the tile the advisor planned.
+/// The page of `city`. `advised` is the build the advisor points at: its row stands for the tile the advisor names.
 fn production_page(
     view: &PlayerView,
     plan: &Plan,
@@ -1581,14 +1582,19 @@ mod tests {
             .id;
         let public = s.view.players.iter_mut().find(|p| p.id == rival).unwrap();
         public.faction = legatum_core::types::Faction::Mongols;
+        // A teammate of theirs, whom the Peace line leaves out.
+        let mut ally = public.clone();
+        ally.id = legatum_core::PlayerId(99);
+        ally.faction = legatum_core::types::Faction::Rome;
+        s.view.players.push(ally);
         let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
         own.occupation_lock = Some(rival);
         let p = made(&s);
         let idle = p.idle.unwrap();
         assert_eq!(idle.head, "Occupied");
-        assert!(
-            idle.line
-                .starts_with("It builds nothing until Peace with the Mongols")
+        assert_eq!(
+            idle.line,
+            "It builds and buys nothing until Peace with the Mongols."
         );
         assert!(p.groups.is_empty() && p.now.is_none() && p.queue.is_empty());
     }
@@ -1836,7 +1842,20 @@ mod tests {
     /// A building whose first stage is missing is queued behind it.
     #[test]
     fn an_upgrade_brings_the_building_it_needs() {
-        let (mut s, city) = session(Faction::Switzerland);
+        let mut setup = solo_setup(7, Faction::Switzerland);
+        for p in setup.players.iter_mut().filter(|p| !p.is_human) {
+            p.difficulty = legatum_core::AiDifficulty::Easy;
+        }
+        let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        call(&mut s, json!({ "m": "plan_ahead", "on": false }));
+        let city = s
+            .view
+            .cities
+            .iter()
+            .find(|c| c.owner == s.view.me)
+            .unwrap()
+            .id;
+        call(&mut s, json!({ "m": "open_production", "city": city }));
         let mill = ProductionItem::Building {
             building: BuildingKind::Mill,
         };

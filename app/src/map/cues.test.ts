@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { battleCues, cueSpot, cuesAt, spreadCues, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
+import { battleCues, cueSpot, cuesAt, replayCues, spreadCues, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
+import { buildCombatPlan } from './combatFx';
 import type { Event, PlayerView } from '../types';
 
 const view = {
@@ -33,6 +34,21 @@ it('holds, then fades out, and never drifts with reduced motion', () => {
   expect(cuesAt(cues, 2000, true)[0].rise).toBe(0);
 });
 
+it('a replayed fight shows its own results and none of the turn\'s others (#2428)', () => {
+  // Unit 7 fought from (5,3) and has since moved to (3,3); a second fight and a bombing are far away.
+  const events = [
+    battle({ attacker_at: { q: 5, r: 3 }, attacker_hp_after: 94, defender_hp_after: 0 }),
+    { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Scout', at: { q: 4, r: 3 } } as Event,
+    battle({ attacker: 8, attacker_at: { q: 20, r: 9 }, defender: { kind: 'Unit', unit: 10, owner: 2, unit_kind: 'Scout' }, at: { q: 21, r: 9 }, damage_to_attacker: 0, damage_to_defender: 40, attacker_hp_after: 100, defender_hp_after: 60 }),
+    { type: 'CityBombarded', city: 5, owner: 2, population_lost: 1, at: { q: 30, r: 5 } } as unknown as Event,
+  ];
+  const map = { ...view, me: 0, width: 40, height: 30, cities: [], aircraft: [] } as unknown as PlayerView;
+  const beats = buildCombatPlan(events, map, map, { queue: true })!.queue!.beats;
+  const texts = beats.map((b) => replayCues(b, map).map((c) => c.text));
+  expect(texts).toEqual([['Destroyed', '−6'], ['−40']]);
+  expect(battleCues(events, map)).toHaveLength(4);
+});
+
 it('a city shot marks only the unit it hit', () => {
   const cues = battleCues([battle({ attacker: { city: 7 }, damage_to_attacker: 0 })], view);
   expect(cues).toEqual([expect.objectContaining({ hex: { q: 4, r: 3 }, text: '−31', tone: 'good' })]);
@@ -58,7 +74,7 @@ it('each figure belongs to the living unit that lost the health, wherever it now
 
 it('a figure keeps clear of every banner, and of the unit it is about', () => {
   const size = 18, hexPx = 43, tile = { x: 100, y: 100 }, unit = { x: 120, y: 90 }, reach = 44;
-  const spot = (u: typeof unit | undefined, own?: { x: number; y: number; w: number; h: number }, all = own ? [own] : [], far = false) => cueSpot('−35', size, hexPx, tile, u, reach, own, all, far);
+  const spot = (u: (typeof unit & { top?: number }) | undefined, own?: { x: number; y: number; w: number; h: number }, all = own ? [own] : [], far = false) => cueSpot('−35', size, hexPx, tile, u, reach, own, all, far);
   expect(spot(unit)).toEqual({ x: 120, y: 90 - hexPx * 0.95, down: false, under: 90 + reach + size / 2 + 10 });
   expect(spot(undefined)).toEqual({ x: 100, y: 100 - hexPx * 0.95, down: false, under: 100 + reach + size / 2 + 10 });
   // A city's own loss: above its whole banner block.
@@ -70,6 +86,8 @@ it('a figure keeps clear of every banner, and of the unit it is about', () => {
   expect(spot(unit, undefined, [banner]).y - size / 2 - 10).toBeGreaterThanOrEqual(unit.y + reach);
   // So does the word over a unit that fell there, clear of the victor's token on that tile.
   expect(spot(undefined, undefined, [banner]).y - size / 2 - 10).toBeGreaterThanOrEqual(tile.y + reach);
+  // On the 3D map it clears the whole of the unit's own banner, however long its rank makes that.
+  expect(spot({ ...unit, top: -60 }).y + size / 2).toBeLessThan(unit.y - 60);
   // Beside the banner there is room above.
   expect(spot({ ...unit, x: 200 }, undefined, [banner]).y).toBe(90 - hexPx * 0.95);
 });

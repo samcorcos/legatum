@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Event, Hex, Order, UnitKind } from '../types';
+import type { Event, Faction, Hex, Order, UnitKind } from '../types';
 import { fromOffset, hexEq, neighbors } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { previewRoute } from '../path';
@@ -16,10 +16,10 @@ import type { MCity, MState } from './fixtureState';
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 let makeCore: () => WasmClient;
 const middle = fromOffset(5, 5);
-function fixture(teams = [0, 1, 2], seed = '7') {
-  const setup = makeStandardSetup(seed, 'Switzerland', 'Switzerland', 'A', 'B');
+function fixture(teams = [0, 1, 2], seed = '7', faction: Faction = 'Switzerland') {
+  const setup = makeStandardSetup(seed, faction, faction, 'A', 'B');
   setup.width = 20; setup.height = 12;
-  setup.players = setup.players.slice(0, teams.length).map((p, i) => ({ ...p, faction: 'Switzerland', team: teams[i], is_human: true }));
+  setup.players = setup.players.slice(0, teams.length).map((p, i) => ({ ...p, faction, team: teams[i], is_human: true }));
   const s = createState(setup);
   // Combat scenarios assume War explicitly; Peace scenarios below override this.
   for (const relation of s.diplomacy!.relations) relation.state = 'War';
@@ -212,7 +212,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     expect(reports[0].some((e) => e.type === 'OrderFailed')).toBe(true);
   });
   it.each([false, true])('sequences own traffic, including a single-hex choke (%s)', (choke) => {
-    const s = fixture(); const starts = [neighbors(middle)[0], neighbors(middle)[5]], goals = [neighbors(middle)[2], neighbors(middle)[3]];
+    const s = fixture(undefined, undefined, 'Athens'); const starts = [neighbors(middle)[0], neighbors(middle)[5]], goals = [neighbors(middle)[2], neighbors(middle)[3]];
     const a = mover(s, 0, 'Archer', starts[0], goals[0]), b = mover(s, 0, 'Archer', starts[1], goals[1]);
     if (choke) { s.terrain.fill('Mountains'); for (const h of [...starts, ...goals, middle, ...s.cities.map((c) => c.pos)]) s.terrain[idxOf(s, h)] = 'Grassland'; }
     const { core } = play(s);
@@ -244,7 +244,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
       const { core, reports } = play(s);
       const owner = core.view(0).cities.find((c) => hexEq(c.pos, middle))!.owner;
       expect(owner).not.toBe(2);
-      if (hp[0] !== hp[1]) (expect(owner).toMatchSnapshot(), void (hp[0] > hp[1] ? a.owner : b.owner));
+      if (hp[0] !== hp[1]) expect(owner).toBe(hp[0] > hp[1] ? a.owner : b.owner);
       expect(reports[0].some((e) => e.type === 'Battle' || e.type === 'Bounce')).toBe(false);
     }
   });
@@ -371,7 +371,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
   });
   /** A one-tile corridor along row 4 with a Settler of each player parked far off it. */
   const corridor = () => {
-    const s = fixture();
+    const s = fixture(undefined, undefined, 'Athens');
     for (let col = 0; col < 20; col++) for (let row = 0; row < 12; row++) if (row !== 4) s.terrain[idxOf(s, fromOffset(col, row))] = 'Mountains';
     s.units = []; s.nextUnitId = 0;
     for (const p of s.players) spawnUnit(s, p.id, 'Settler', fromOffset(14 + p.id, 4), false);
@@ -430,8 +430,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
   });
   it('forecasts zero damage from an ungarrisoned defeated city', () => {
     const s = fixture(); addCity(s, 1); const a = mover(s, 0, 'Spearman', neighbors(middle)[0], middle);
-    refreshVision(s); const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s)); const core = makeCore(); core.load(coreFixture(s));
-    (expect(fixtureClient.forecast(0, a.id, middle, 'Melee')).toMatchSnapshot(), void (core.forecast(0, a.id, middle, 'Melee')));
+    refreshVision(s); const core = makeCore(); core.load(coreFixture(s));
     expect(core.forecast(0, a.id, middle, 'Melee')!.expected_damage_to_attacker).toBe(0);
   });
 });

@@ -41,6 +41,11 @@ it('waits for living online players and drops eliminated players from the waitin
   expect(container.querySelector('[role=timer]')?.textContent).toBe('Turn ends in 1:15');
   const label = () => container.querySelector('.cta-label')?.textContent;
   expect(label()).toBe(`Waiting for ${seats[1].name}, ${seats[2].name}…`);
+  // A pause is what holds the turn, not the players who aren't Ready, and the clock says it is stopped.
+  act(() => useGame.setState({ net: { ...useGame.getState().net!, pausedBy: 'Ben' } }));
+  expect(label()).toBe('Game paused');
+  expect(container.querySelector('[role=timer]')?.textContent).toBe('Paused with 1:15 left');
+  act(() => useGame.setState({ net: { ...useGame.getState().net!, pausedBy: null } }));
   act(() => useGame.setState({
     views: [{ ...view, players: view.players.map((p) => p.id === seats[1].player ? { ...p, alive: false } : p) }],
   }));
@@ -108,7 +113,7 @@ it('lets the host remove an open seat no guest has taken, so it stops holding up
   const remove = container.querySelector<HTMLButtonElement>(`[data-testid=online-seat-1] .remove-player`);
   expect(remove).not.toBeNull();
   act(() => remove!.click());
-  act(() => container.querySelector<HTMLButtonElement>(`[data-testid=online-seat-1] .remove-confirm .confirm`)!.click());
+  act(() => container.querySelector<HTMLButtonElement>(`[data-testid=online-seat-1] .seat-confirm .confirm`)!.click());
   // The store passes the request on: with no live connection in this test it asks to connect
   // first, where before it dropped the request for a seat with nobody connected.
   expect(useGame.getState().error).toBeTruthy();

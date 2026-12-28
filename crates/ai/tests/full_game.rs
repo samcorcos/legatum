@@ -284,6 +284,14 @@ fn scripted_orders_all_validate_and_succeed_in_a_real_game() {
     }
 }
 
+/// Guards against two friendly units bouncing off the same tile again and again (first pinned on seed 26).
+#[test]
+fn a_long_game_has_no_rejected_orders_or_bounce_loops() {
+    let s = play(26, 150, &[]);
+    assert!(s.rejected.is_empty(), "{}", s.rejected.join("\n"));
+    assert!(s.max_bounce_repeats <= 2, "{}", s.failed.join("\n"));
+}
+
 #[test]
 #[ignore]
 fn many_games_summary() {

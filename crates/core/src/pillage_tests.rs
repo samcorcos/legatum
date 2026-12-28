@@ -4,13 +4,13 @@ use crate::data::CITY_WORK_RADIUS;
 use crate::economy;
 use crate::event_visibility::{event_visibility_view, visible_events};
 use crate::events::Event;
-use crate::game::{blank_game, spawn_unit};
+use crate::game::spawn_unit;
 use crate::hex::Hex;
 use crate::improvements;
 use crate::orders::Order;
 use crate::resources::{self, Resource};
 use crate::rules::{resolve_turn, validate_orders};
-use crate::state::{GameSetup, GameState, Map, PlayerSetup};
+use crate::state::GameState;
 use crate::types::*;
 use crate::view::player_view;
 use std::collections::BTreeMap;
@@ -20,39 +20,8 @@ fn at(col: i32, row: i32) -> Hex {
 }
 
 fn war_game(factions: &[Faction]) -> GameState {
-    let players = factions
-        .iter()
-        .enumerate()
-        .map(|(i, &faction)| PlayerSetup {
-            name: format!("P{i}"),
-            faction,
-            team: TeamId(i as u8),
-            is_human: false,
-            difficulty: Default::default(),
-            search: false,
-            experimental: false,
-        })
-        .collect();
-    let setup = GameSetup {
-        seed: 42,
-        width: 14,
-        height: 12,
-        players,
-        turn_limit: Some(150),
-        legacy_all_war: false,
-        ai_alliances: false,
-        deals: false,
-        blitz: false,
-        barbarians: false,
-        rule_experiments: Default::default(),
-    };
-    let mut state = blank_game(&setup, Map::new(14, 12, Terrain::Grassland));
-    if let Some(d) = &mut state.diplomacy {
-        for r in &mut d.relations {
-            r.state = crate::diplomacy::RelationState::War;
-        }
-    }
-    state
+    let seats: Vec<_> = factions.iter().copied().zip(0..).collect();
+    crate::rules::test_support::war_game(42, 14, 12, &seats)
 }
 
 fn add_city(state: &mut GameState, _id: u32, owner: PlayerId, pos: Hex, _capital: bool) -> CityId {

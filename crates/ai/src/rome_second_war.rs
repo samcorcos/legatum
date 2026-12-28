@@ -19,15 +19,13 @@ impl Planner<'_> {
     pub(crate) fn rome_second_on(&self) -> bool {
         self.conquest_opening_faction()
             && self.difficulty == AiDifficulty::Hard
-            && self.decisions.rome_second_war > 0
             && self.view().turn <= LAST_TURN
             && (self.view().turn >= FIRST_TURN
                 || (self.conquest_opening_faction()
                     && self.view().turn >= 25
                     && !self.rome_opening_active()
                     && self.campaigns.rome_victim.is_none())
-                || (self.decisions.rome_walled_peace > 0
-                    && self.campaigns.rome_walled_peace_window))
+                || self.campaigns.rome_walled_peace_window)
     }
 
     fn rome_second_fit(&self, unit: &UnitView) -> bool {
@@ -156,7 +154,7 @@ impl Planner<'_> {
                 self.campaigns.rome_walled_peace_window = true;
             }
         }
-        if !self.rome_second_on() || self.takes_no_cities() {
+        if !self.rome_second_on() {
             return;
         }
         let v = self.view();
@@ -529,7 +527,6 @@ mod tests {
         let mut v = view();
         let mut p = planner(&v, 9);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.rome_second_war = 1;
         p.choose_rome_second_war();
         assert_eq!(p.campaigns.rome_second_target, Some(CityId(2)));
         // Units are 5 hexes away: Rome stages before declaring war.
@@ -539,7 +536,6 @@ mod tests {
         }
         let mut p = planner(&v, 9);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.rome_second_war = 1;
         p.choose_rome_second_war();
         assert_eq!(p.campaigns.rome_second_target, Some(CityId(2)));
         assert_eq!(
@@ -553,7 +549,6 @@ mod tests {
         v.units.retain(|unit| unit.id.0 != 4);
         let mut p = planner(&v, 9);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.rome_second_war = 1;
         p.choose_rome_second_war();
         assert_eq!(p.campaigns.rome_second_target, None);
     }
@@ -570,7 +565,6 @@ mod tests {
         }
         let mut p = planner(&v, 9);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.rome_second_war = 1;
         p.choose_rome_second_war();
         assert_eq!(p.campaigns.rome_second_target, Some(CityId(3)));
     }
@@ -591,7 +585,6 @@ mod tests {
         });
         let mut p = planner(&v, 9);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.rome_second_war = 1;
         p.choose_rome_second_war();
         assert!(p.rome_second_refuses_peace(TeamId(2)));
         assert!(!p.rome_second_refuses_peace(TeamId(3)));
@@ -599,7 +592,6 @@ mod tests {
         v.units.retain(|unit| unit.id.0 != 4);
         let mut continued = planner(&v, 9);
         continued.difficulty = AiDifficulty::Hard;
-        continued.decisions.rome_second_war = 1;
         continued.campaigns = memory;
         continued.choose_rome_second_war();
         assert!(continued.rome_second_refuses_peace(TeamId(2)));
@@ -610,7 +602,6 @@ mod tests {
             .walls = true;
         let mut p = planner(&v, 9);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.rome_second_war = 1;
         p.choose_rome_second_war();
         assert!(!p.rome_second_refuses_peace(TeamId(2)));
     }
@@ -634,9 +625,7 @@ mod tests {
         });
         let mut p = planner(&v, 9);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.rome_opening_march = 1;
         p.decisions.rome_opening_finish = 1;
-        p.decisions.rome_second_war = 1;
         p.campaigns.rome_victim = Some(PlayerId(2));
         p.choose_rome_opening();
         p.choose_rome_second_war();
@@ -663,10 +652,7 @@ mod tests {
         });
         let mut p = planner(&v, 9);
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.rome_opening_march = 1;
         p.decisions.rome_opening_finish = 1;
-        p.decisions.rome_second_war = 1;
-        p.decisions.sparta_rome_opening = 1;
         p.campaigns.rome_victim = Some(PlayerId(2));
         p.choose_rome_opening();
         p.choose_rome_second_war();
@@ -710,7 +696,6 @@ mod tests {
         // covers the city (1 < 2) -> target must be rejected.
         let mut p_low = planner(&v, 9);
         p_low.difficulty = AiDifficulty::Hard;
-        p_low.decisions.rome_second_war = 1;
         p_low.choose_rome_second_war();
         assert_eq!(
             p_low.campaigns.rome_second_target, None,
@@ -722,7 +707,6 @@ mod tests {
         v.research.known.push(legatum_core::TechId::Machinery);
         let mut p_ok = planner(&v, 9);
         p_ok.difficulty = AiDifficulty::Hard;
-        p_ok.decisions.rome_second_war = 1;
         p_ok.choose_rome_second_war();
         assert_eq!(p_ok.campaigns.rome_second_target, Some(CityId(3)));
         assert!(
@@ -745,7 +729,6 @@ mod tests {
             .pos = legatum_core::Hex::new(tpos.q - 6, tpos.r);
         let mut p_wait = planner(&v, 9);
         p_wait.difficulty = AiDifficulty::Hard;
-        p_wait.decisions.rome_second_war = 1;
         p_wait.choose_rome_second_war();
         assert_eq!(p_wait.campaigns.rome_second_target, Some(CityId(3)));
         assert_eq!(
@@ -774,7 +757,6 @@ mod tests {
         });
         let mut p_war = planner(&v, 9);
         p_war.difficulty = AiDifficulty::Hard;
-        p_war.decisions.rome_second_war = 1;
         p_war.campaigns.rome_second_enemy = Some(TeamId(3));
         p_war.choose_rome_second_war();
         let army: Vec<_> = p_war.ctx.own_units.clone();
@@ -842,7 +824,6 @@ mod tests {
 
         let mut p_hold = planner(&v, 9);
         p_hold.difficulty = AiDifficulty::Hard;
-        p_hold.decisions.rome_second_war = 1;
         p_hold.campaigns.rome_second_enemy = Some(TeamId(3));
         p_hold.choose_rome_second_war();
         let army: Vec<_> = p_hold.ctx.own_units.clone();
@@ -861,7 +842,6 @@ mod tests {
             .pos = legatum_core::Hex::new(tpos.q + 1, tpos.r);
         let mut p_strike = planner(&v, 9);
         p_strike.difficulty = AiDifficulty::Hard;
-        p_strike.decisions.rome_second_war = 1;
         p_strike.campaigns.rome_second_enemy = Some(TeamId(3));
         p_strike.choose_rome_second_war();
         let army: Vec<_> = p_strike.ctx.own_units.clone();
@@ -889,7 +869,6 @@ mod tests {
         }
         let mut p_blocked = planner(&v, 9);
         p_blocked.difficulty = AiDifficulty::Hard;
-        p_blocked.decisions.rome_second_war = 1;
         p_blocked.campaigns.rome_second_enemy = Some(TeamId(3));
         p_blocked.choose_rome_second_war();
         let army: Vec<_> = p_blocked.ctx.own_units.clone();
@@ -909,7 +888,6 @@ mod tests {
         v.units[0].hp = 60;
         let mut p_wait = planner(&v, 9);
         p_wait.difficulty = AiDifficulty::Hard;
-        p_wait.decisions.rome_second_war = 1;
         p_wait.choose_rome_second_war();
         assert_eq!(
             p_wait.campaigns.rome_second_target, None,
@@ -921,7 +899,6 @@ mod tests {
         v.units[0].hp = data::UNIT_HP;
         let mut p_full_no_site = planner(&v, 9);
         p_full_no_site.difficulty = AiDifficulty::Hard;
-        p_full_no_site.decisions.rome_second_war = 1;
         p_full_no_site.choose_rome_second_war();
         assert_eq!(
             p_full_no_site.campaigns.rome_second_target,
@@ -932,7 +909,6 @@ mod tests {
         // Once committed to a founding site, a full-health veteran does defer a new war.
         let mut p_full_committed = planner(&v, 9);
         p_full_committed.difficulty = AiDifficulty::Hard;
-        p_full_committed.decisions.rome_second_war = 1;
         p_full_committed
             .campaigns
             .rome_found_sites
@@ -943,7 +919,6 @@ mod tests {
         v.units[0].level = 0;
         let mut p_go = planner(&v, 9);
         p_go.difficulty = AiDifficulty::Hard;
-        p_go.decisions.rome_second_war = 1;
         p_go.choose_rome_second_war();
         assert_eq!(p_go.campaigns.rome_second_target, Some(CityId(2)));
     }

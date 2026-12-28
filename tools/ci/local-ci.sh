@@ -38,14 +38,16 @@ step() {
 rust_group() {
   # shellcheck disable=SC2046
   if cargo nextest --version >/dev/null 2>&1; then
-    cargo nextest run --cargo-profile release $(python3 tools/ci/rust_test_groups.py args "$1") --no-fail-fast
+    cargo nextest run --cargo-profile ci-test $(python3 tools/ci/rust_test_groups.py args "$1") --no-fail-fast
   else
-    cargo test --release --no-fail-fast $(python3 tools/ci/rust_test_groups.py args "$1")
+    cargo test --profile ci-test --no-fail-fast $(python3 tools/ci/rust_test_groups.py args "$1")
   fi
 }
 
+step "Gate & script regression tests" bash -c "python3 -m unittest discover -s tools/gates -p 'test_*.py' && python3 -m unittest discover -s scripts -p 'test_*.py'"
 step "Gates (check.py --checks-only)" python3 tools/gates/check.py HEAD --base "$base" --checks-only --skip art
 step "Test groups cover every target" python3 tools/ci/rust_test_groups.py check
+step "App test shards cover every test file" node tools/ci/app_test_shard.mjs check 5
 step "Rust format" cargo fmt --all --check
 step "Rust lint (clippy --all-targets)" cargo clippy --workspace --all-targets -- -D warnings
 step "Doctests" cargo test --workspace --doc
@@ -56,7 +58,8 @@ if ! command -v wasm-pack >/dev/null 2>&1; then
   # Same version as CI; a fresh cloud container has none (about a minute to build).
   step "Install wasm-pack 0.15.0" cargo install wasm-pack --version 0.15.0 --locked
 fi
-step "WASM build (playtest profile)" env LEGATUM_PLAYTEST_PROFILE=1 scripts/build-wasm.sh
+step "WASM build (ci profile)" env LEGATUM_CI_PROFILE=1 LEGATUM_WASM_NO_OPT=1 scripts/build-wasm.sh
+step "3D map build (ci profile)" env LEGATUM_CI_PROFILE=1 LEGATUM_WASM_NO_OPT=1 scripts/build-map-web.sh
 step "App dependencies" bash -c 'cd app && npm ci'
 if [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ] && [ ! -d /opt/pw-browsers ]; then
   step "Chromium for art render tests" bash -c 'cd app && npx playwright install chromium'
@@ -65,8 +68,9 @@ step "App tests" bash -c 'cd app && CI=true npm test'
 step "App build" bash -c 'cd app && npm run build'
 step "App build references" node tools/release/check-dist-refs.mjs app/dist
 step "Relay dependencies" bash -c 'cd infra/relay && npm ci'
-step "Browser smoke tests (site build)" env LEGATUM_RELAY_URL=http://127.0.0.1:8787 scripts/build-web.sh --skip-wasm
-step "Browser smoke tests" bash -c 'cd app && npx playwright test --trace off --reporter=list e2e/game.spec.ts e2e/exit-to-title.spec.ts e2e/turn-flow.spec.ts e2e/contrast.spec.ts'
+step "Browser smoke tests (site build)" env LEGATUM_RELAY_URL=http://127.0.0.1:8787 LEGATUM_WEB_MAP=1 scripts/build-web.sh --skip-wasm
+step "Browser smoke tests" bash -c 'cd app && npx playwright test --workers=4 --trace off --reporter=list e2e/game.spec.ts e2e/exit-to-title.spec.ts e2e/turn-flow.spec.ts e2e/contrast.spec.ts'
+step "3D map tests" bash -c 'cd app && LEGATUM_WEB_MAP=1 LEGATUM_HOSTED_WORKERS=2 npm run e2e:hosted -- mapSurface'
 
 {
   echo "### Local CI: $(git rev-parse --short HEAD) on $(uname -sm), $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo '?') cores"

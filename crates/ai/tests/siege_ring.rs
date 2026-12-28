@@ -2,8 +2,10 @@
 //! fixtures/siege-ring.md. Hard India plays from its own view and its restored memory; every
 //! other seat replays its recorded orders where they are still legal.
 
-use legatum_ai::{Brain, OpponentMemory, ScriptedBrain};
-use legatum_core::rng::{Rng, purpose};
+mod common;
+
+use common::{assert_valid, load_gz, seat_brain, unit_order};
+use legatum_ai::{Brain, OpponentMemory};
 use legatum_core::rules::units::order_unit;
 use legatum_core::*;
 use std::collections::BTreeMap;
@@ -36,10 +38,7 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
-    serde_json::from_reader(flate2::read::GzDecoder::new(
-        &include_bytes!("fixtures/siege-ring-t139-t145.json.gz")[..],
-    ))
-    .unwrap()
+    load_gz(include_bytes!("fixtures/siege-ring-t139-t145.json.gz"))
 }
 
 /// Recorded orders minus any that the changed position has made illegal.
@@ -66,20 +65,17 @@ fn play(
     turns: u32,
 ) -> Vec<Turn> {
     let mut state = start.state;
-    let p = state.setup.players[INDIA.0 as usize].clone();
-    let seed = Rng::derive(state.setup.seed, &[purpose::AI, INDIA.0 as u64]).next_u64();
-    let mut brain =
-        ScriptedBrain::with_difficulty(state.player(INDIA).faction, seed, INDIA, p.difficulty);
-    assert_eq!(p.difficulty, AiDifficulty::Hard);
+    assert_eq!(
+        state.setup.players[INDIA.0 as usize].difficulty,
+        AiDifficulty::Hard
+    );
+    let mut brain = seat_brain(&state, INDIA);
     brain.restore_opponent_memory(start.memory);
     let mut out = Vec::new();
     for _ in 0..turns {
         let turn = state.turn;
         let orders = brain.orders(&player_view(&state, INDIA));
-        assert!(
-            validate_orders(&state, INDIA, &orders).is_empty(),
-            "{orders:?}"
-        );
+        assert_valid(&state, INDIA, &orders);
         let mut all: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
         for (player, recorded) in others.get(&turn).cloned().unwrap_or_default() {
             all.insert(player, legal(&state, player, recorded));
@@ -117,7 +113,7 @@ fn summary(t: &Turn, after: &GameState) {
         let Some(u) = t.before.units.get(&id) else {
             continue;
         };
-        let order = t.orders.iter().find(|o| order_unit(o) == Some(id));
+        let order = unit_order(&t.orders, id);
         let end = after.units.get(&id).map(|u| (u.pos, u.hp));
         eprintln!(
             "  u{} {:?} {:?} hp{} -> {:?} attacked {} end {:?}",

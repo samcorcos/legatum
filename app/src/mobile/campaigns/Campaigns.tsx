@@ -5,13 +5,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   CAMPAIGN_GATHER_RADIUS, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignOf, campaignOffer, campaignPhase, campaignsOf,
-  canTakeCity, nearestReinforcement, phaseLabel, setCampaign, useCampaignOffers, type Campaign,
+  canTakeCity, effectiveCampaignMaintain, nearestReinforcement, phaseLabel, setCampaign, setCampaignMaintain, toggleCampaignMaintain, useCampaignOffers, type Campaign,
 } from '../../campaigns';
 import { armyWords, campaignUnitName, cityDefence, inTheWay, nextTarget, offerGroups, stageLine, useOpenDispatch, wallsWords } from '../../campaignView';
-import { unitIconName } from '../../data';
+import { itemName, unitIconName } from '../../data';
 import { feel } from '../../feel';
-import { useGame } from '../../store';
-import type { CityId, PlayerView, UnitId, UnitKind, UnitView } from '../../types';
+import { isReadOnlyObserver, useGame } from '../../store';
+import type { CityId, Faction, PlayerView, UnitId, UnitKind, UnitView } from '../../types';
 import { unitThumbUrl, unitCardUrl } from '../../unitArt';
 import { Icon } from '../../ui/index';
 import './campaign.css';
@@ -24,6 +24,161 @@ function edit(units: UnitId[], city: CityId | null) {
 }
 
 const selectUnit = (id: number) => { st().select({ kind: 'unit', id }, true); feel.select(); };
+
+function compositionWords(list: readonly [UnitKind, number][], faction?: Faction): string {
+  return list
+    .map(([kind, count]) => `${count} ${itemName({ kind: 'Unit', unit: kind }, faction)}`)
+    .join(', ');
+}
+
+function MobileCampaignMaintain({ view, c }: { view: PlayerView; c: Campaign }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const observer = useGame(isReadOnlyObserver);
+  const [suppliersOpen, setSuppliersOpen] = useState(false);
+  if (!view.rule_experiments?.mobilization) return null;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const m = effectiveCampaignMaintain(view, orders, c.city, c.members.length > 0);
+  const targetComp = c.record?.target_composition ?? [];
+  const missing = c.record?.missing_units ?? [];
+  const eligibleSuppliers = view.cities
+    .filter((city) => city.owner === view.me && !city.razing && (city.detail?.disposition ?? 'Annexed') === 'Annexed')
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const selectedNames = m.suppliers
+    .map((id) => view.cities.find((city) => city.id === id)?.name)
+    .filter((name): name is string => Boolean(name));
+  const done = observer || view.finished;
+
+  const update = (maintain: boolean, suppliers: CityId[] = m.suppliers) => {
+    st().editOrders((list, v) => setCampaignMaintain(list, v, c.city, maintain, suppliers), 'commit');
+    feel.select();
+  };
+  const toggleMaintain = (maintain: boolean) => {
+    st().editOrders((list, v) => toggleCampaignMaintain(list, v, c.city, maintain), 'commit');
+    feel.select();
+  };
+  const toggleSupplier = (cityId: CityId) => {
+    const next = m.suppliers.includes(cityId)
+      ? m.suppliers.filter((id) => id !== cityId)
+      : [...m.suppliers, cityId];
+    update(true, next);
+  };
+
+  return (
+    <div data-testid="campaign-maintain">
+      <h3 className="m-sec">Mobilization</h3>
+      <ul className="m-rows">
+        <li>
+          <button
+            type="button"
+            className="m-row m-switch-row"
+            role="switch"
+            data-testid="campaign-maintain-toggle"
+            aria-checked={m.maintain}
+            disabled={done || (!m.maintain && !m.canMaintain)}
+            onClick={() => toggleMaintain(!m.maintain)}
+          >
+            <span className="m-row-art m-emblem"><Icon name="mark-campaign" size={18} /></span>
+            <span className="m-row-text">
+              <span className="m-row-line"><b>Maintain this force</b></span>
+              <small data-testid={!m.maintain && m.blocker ? 'campaign-maintain-blocker' : 'campaign-maintain-target'}>
+                {!m.maintain && m.blocker
+                  ? `${m.blocker}.`
+                  : m.maintain
+                    ? targetComp.length > 0
+                      ? `Target: ${compositionWords(targetComp, faction)}`
+                      : 'Locks current army at turn end'
+                    : 'Auto-queue replacement units from chosen cities'}
+              </small>
+            </span>
+            <span className={`m-switch${m.maintain ? ' on' : ''}`} aria-hidden="true" />
+          </button>
+        </li>
+        {m.maintain && targetComp.length > 0 && (
+          <li data-testid="campaign-maintain-missing">
+            <div className="m-row">
+              <span className="m-row-text">
+                <span className="m-row-line"><b>Still to queue</b></span>
+                <small className={missing.length > 0 ? 'm-neg' : undefined}>
+                  {missing.length > 0 ? compositionWords(missing, faction) : 'None'}
+                </small>
+              </span>
+            </div>
+          </li>
+        )}
+        {m.maintain && m.suppliersPaused && (
+          <li data-testid="campaign-suppliers-paused">
+            <button type="button" className="m-row alarm" disabled={done} onClick={() => update(true, [])}>
+              <span className="m-row-art m-emblem alarm"><Icon name="ui-alert" size={18} /></span>
+              <span className="m-row-text">
+                <span className="m-row-line"><b>Replacement supply paused</b></span>
+                <small>Chosen supplier cities were lost · tap to use nearest cities</small>
+              </span>
+            </button>
+          </li>
+        )}
+        {m.maintain && !observer && eligibleSuppliers.length > 0 && (
+          <li data-testid="campaign-suppliers">
+            <button
+              type="button"
+              className="m-row"
+              aria-expanded={suppliersOpen}
+              data-testid="campaign-suppliers-toggle"
+              onClick={() => { setSuppliersOpen((open) => !open); feel.select(); }}
+            >
+              <span className="m-row-text">
+                <span className="m-row-line"><b>Suppliers</b></span>
+                <small>{m.suppliersPaused ? 'Paused' : selectedNames.length > 0 ? selectedNames.join(', ') : 'Automatic (near front)'}</small>
+              </span>
+              <Icon name={suppliersOpen ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} />
+            </button>
+          </li>
+        )}
+        {m.maintain && suppliersOpen && !observer && eligibleSuppliers.length > 0 && (
+          <>
+            <li>
+              <button
+                type="button"
+                className="m-row m-switch-row"
+                role="switch"
+                data-testid="campaign-suppliers-auto"
+                aria-checked={m.suppliers.length === 0 && !m.suppliersPaused}
+                disabled={view.finished}
+                onClick={() => update(true, [])}
+              >
+                <span className="m-row-text">
+                  <span className="m-row-line"><b>Automatic</b></span>
+                  <small>Nearest idle cities</small>
+                </span>
+                <span className={`m-switch${m.suppliers.length === 0 && !m.suppliersPaused ? ' on' : ''}`} aria-hidden="true" />
+              </button>
+            </li>
+            {eligibleSuppliers.map((sup) => {
+              const checked = m.suppliers.includes(sup.id);
+              return (
+                <li key={sup.id}>
+                  <button
+                    type="button"
+                    className="m-row m-switch-row"
+                    role="switch"
+                    data-testid={`campaign-supplier-${sup.id}`}
+                    aria-checked={checked}
+                    disabled={view.finished}
+                    onClick={() => toggleSupplier(sup.id)}
+                  >
+                    <span className="m-row-text">
+                      <span className="m-row-line"><b>{sup.name}</b></span>
+                    </span>
+                    <span className={`m-switch${checked ? ' on' : ''}`} aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </>
+        )}
+      </ul>
+    </div>
+  );
+}
 
 /** March, Gather, Assault, Taken: the campaign's place as a row of steps. */
 function Track({ c }: { c: Campaign }) {
@@ -106,6 +261,7 @@ export function CampaignSection({ view, unit, onClose }: { view: PlayerView; uni
         <span className="m-row-val"><Icon name="ui-siege" size={14} /><b>{d.now}</b><span className="m-mut">/{d.max}</span></span>
       </div></li>
     </ul>
+    <MobileCampaignMaintain view={view} c={c} />
     <div className="m-unit-foot">
       <button type="button" className={`m-link m-danger${armed ? ' armed' : ''}`} data-testid="campaign-call-off" onClick={callOff}>{armed ? 'Tap again to call off' : 'Call off'}</button>
       <span className="m-mut">{armed ? 'Every unit waits for your orders' : `To add a unit, send it to attack ${c.target.name}.`}</span>

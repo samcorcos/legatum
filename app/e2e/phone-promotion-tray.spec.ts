@@ -3,9 +3,7 @@
 // off, the unit left in view. The tray's More opens the unit page: its record, name and rules, nothing sideways; the
 // advisor teaches over it.
 import type { Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { openSave, readSaveFile } from './autosave';
 import { test, expect } from './fixtures';
 import type { GameWindow } from './tour/helpers';
 
@@ -14,7 +12,7 @@ import type { GameWindow } from './tour/helpers';
 // alarm, the reserve, a column of cities) already puts its unit tray right at the 65% and 57% floors.
 const SIZES = [{ width: 390, height: 664, cost: 5 }, { width: 320, height: 568, cost: 11 }] as const;
 // The turn-203 save (e2e/lateRaceSave.ts): its Field Cannon has its first promotion waiting.
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 const state = (page: Page) => page.evaluate(() => {
   const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
   return { selection: s.selection, orders: s.orders[s.seat] ?? [], promotable: v.units.filter((u) => u.owner === v.me && u.promotion_choices).map((u) => u.id) };
@@ -26,16 +24,8 @@ const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'pro
 /** The turn-203 save on the phone shell; `lesson` turns the advisor on with every other one-time lesson learned. */
 async function openLate(page: Page, lesson?: string) {
   const hints = lesson ? { enabled: true, seen: ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS.filter((id) => id !== lesson)] } : { enabled: false, seen: [] };
-  await page.addInitScript(({ save, hints }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
-  }, { save: save(), hints });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).tap();
-  await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
+  await openSave(page, save(), { phone: true, waitTurn: 203, hints });
   await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
   // A loaded game opens with its capital selected: put it away, as tapping the map does.
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 }
@@ -53,7 +43,7 @@ async function unitInView(page: Page, id: number) {
 }
 
 /** Everything the shell floats over the map, measured as `mobile-shell.spec.ts` does: the share of the screen under none of it. */
-const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';
+const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .map-lenses, .m-tools > .ping-row, .map-touch-card';
 const clearMap = (page: Page) => page.evaluate((selector) => {
   const W = innerWidth, H = innerHeight, cell = 2, cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
   const covered = new Uint8Array(cols * rows);
@@ -176,6 +166,22 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     await expect(unitTray.locator('[data-advisor-action="promote"]')).toHaveCount(0);
   });
 
+  test('Rename opens on the start of a long name, all of it selected', async ({ page }) => {
+    test.setTimeout(150_000);
+    await openLate(page);
+    const [unit] = (await state(page)).promotable;
+    await page.evaluate((id) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState();
+      store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, units: v.units.map((u) => (u.id === id ? { ...u, level: 3, name: 'Wardens of Constantinople', promotion_choices: null } : u)) } : v)) });
+      store.getState().select({ kind: 'unit', id: id! }, true);
+    }, unit);
+    await page.getByTestId('mobile-unit-tray').locator('[data-advisor-action="more"]').tap();
+    await page.getByTestId('unit-rename-btn').tap();
+    const field = page.getByTestId('unit-rename-input');
+    await expect(field).toBeFocused();
+    expect(await field.evaluate((i: HTMLInputElement) => ({ left: i.scrollLeft, picked: i.value.slice(i.selectionStart!, i.selectionEnd!) }))).toEqual({ left: 0, picked: 'Wardens of Constantinople' });
+  });
+
   test('More opens the unit page: record, name, rules; nothing sideways and every control a 44 px target', async ({ page }) => {
     test.setTimeout(150_000);
     await openLate(page);
@@ -186,6 +192,20 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     const sheet = page.getByTestId('unit-page');
     await expect(sheet).toBeVisible();
     await expect(sheet.locator('h2')).not.toBeEmpty();
+    // Name unit never squeezes the name until a word breaks: each word stays on one line.
+    expect(await sheet.locator('h2').evaluate((h2) => {
+      const text = h2.firstChild!, lines = (from: number, to: number) => {
+        const range = document.createRange();
+        range.setStart(text, from); range.setEnd(text, to);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      };
+      return [...text.textContent!.matchAll(/\S+/g)].filter((w) => lines(w.index, w.index + w[0].length) > 1).map((w) => w[0]);
+    })).toEqual([]);
+    // The class line wraps rather than cut, and its tap target keeps clear of Rename's.
+    expect(await sheet.locator('.m-unit-head').evaluate((head) => {
+      const line = head.querySelector('.m-unit-class')!, rename = head.querySelector('.m-rename-btn');
+      return { whole: line.scrollWidth <= line.clientWidth, clear: !rename || rename.getBoundingClientRect().bottom <= line.getBoundingClientRect().top + 0.5 };
+    })).toEqual({ whole: true, clear: true });
     // Stats are icon-and-number tiles, the record is words, the rules a paragraph; never "Not promoted".
     const tiles = sheet.locator('.m-tile');
     expect(await tiles.count()).toBeGreaterThanOrEqual(3);

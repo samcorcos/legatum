@@ -374,6 +374,7 @@ fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
             mined: true,
             pillaged: false,
             blocked: false,
+            unguarded_outpost: false,
             supply: 1,
         }],
         used,
@@ -1304,8 +1305,13 @@ fn scout_uses_the_only_pass_through_a_mountain_wall() {
             b = b.terrain(off(11, row), Terrain::Mountains);
         }
     }
-    let orders = scripted(&b.build());
-    assert_eq!(move_target(&orders, 1), Some(off(11, 9)));
+    let mut view = b.build();
+    // With Alpine Passes the scout can head straight for the nearby frontier.
+    assert_eq!(move_target(&scripted(&view), 1), Some(off(11, 2)));
+    view.rule_experiments
+        .faction_rules_off
+        .insert(legatum_core::experiments::FactionRule::SwissAlpinePasses);
+    assert_eq!(move_target(&scripted(&view), 1), Some(off(11, 9)));
 }
 
 #[test]
@@ -1439,21 +1445,8 @@ fn two_units_never_step_into_the_same_tile() {
     let orders = p.orders.clone();
     p.dedupe_first_steps();
     // The resolver gives the gap tile to unit 1 and unit 2 waits a round with its moves, so
-    // neither order is cancelled; with the gene `movement_wait` at 0 unit 2 loses its turn.
+    // neither order is cancelled.
     assert_eq!(p.orders, orders);
-    p.orders = orders;
-    p.decisions.movement_wait = 0;
-    p.dedupe_first_steps();
-    assert_eq!(
-        p.orders,
-        vec![
-            Order::MoveUnit {
-                unit: UnitId(1),
-                to: da
-            },
-            Order::SkipUnit { unit: UnitId(2) },
-        ]
-    );
 }
 
 #[test]
@@ -1484,13 +1477,6 @@ fn two_units_with_different_first_steps_do_not_collide_on_the_second() {
     p.dedupe_first_steps();
     // Unit 1 enters the middle first and unit 2 waits (the resolver's turn-taking).
     assert_eq!(p.orders, orders);
-    p.orders = orders;
-    p.decisions.movement_wait = 0;
-    p.dedupe_first_steps();
-    assert_eq!(
-        order_for(&p.orders, 2),
-        Some(&Order::SkipUnit { unit: UnitId(2) })
-    );
 }
 
 #[test]
@@ -1518,7 +1504,7 @@ fn movement_repaths_when_a_friend_arrives_before_the_next_round() {
 }
 
 #[test]
-fn yielding_rechecks_the_occupancy_of_the_yielding_units_start() {
+fn two_units_swap_through_a_gap_without_cancellation() {
     let gap = off(6, 6);
     let (a, b, exit) = (gap.neighbor(0), gap.neighbor(2), gap.neighbor(4));
     let mut builder = ViewBuilder::new(12, 12).patch(gap, 8, Terrain::Mountains);
@@ -1544,16 +1530,6 @@ fn yielding_rechecks_the_occupancy_of_the_yielding_units_start() {
     p.dedupe_first_steps();
     // Both enter the gap, unit 1 first, and swap places on the next round: no cancellation.
     assert_eq!(p.orders, orders);
-    p.orders = orders;
-    p.decisions.movement_wait = 0;
-    p.dedupe_first_steps();
-    assert_eq!(
-        p.orders,
-        vec![
-            Order::SkipUnit { unit: UnitId(1) },
-            Order::SkipUnit { unit: UnitId(2) },
-        ]
-    );
 }
 
 #[test]
@@ -1954,15 +1930,8 @@ fn research_responds_to_food_production_gold_and_army_bottlenecks() {
         .build();
     // The Ancient era is done: an enemy at the gates puts the Classical first tier first: Iron
     // Working, which reveals the Iron every Classical unit needs and, since rules 140, is
-    // Mathematics' prerequisite, so it leads with or without gene `reveal_tech_first`.
+    // Mathematics' prerequisite.
     assert_eq!(research(&view), Some(TechId::IronWorking));
-    let mut p = planner(&view);
-    p.decisions.reveal_tech_first = 0;
-    p.plan_research();
-    assert_eq!(
-        crate::fixture::research_head(&p.orders),
-        Some(TechId::IronWorking)
-    );
 }
 
 #[test]

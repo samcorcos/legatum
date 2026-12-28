@@ -1,6 +1,9 @@
 //! The deal table, the coalition's call and the Score ledger played only through the native screens' session
 //! requests, the way the SwiftUI pages do (`crates/native/src/deal.rs`, `NativeDeals.swift`).
 
+#[path = "support/trade.rs"]
+mod trade;
+
 use legatum_native::session::ClientSession;
 use serde_json::{Value, json};
 
@@ -19,6 +22,7 @@ fn with_deals(save: &str) -> ClientSession {
     let mut envelope: Value = serde_json::from_str(save).unwrap();
     let mut game: Value = serde_json::from_str(envelope["game"].as_str().unwrap()).unwrap();
     game["setup"]["deals"] = json!(true);
+    trade::connect(&mut game, INDIA);
     envelope["game"] = json!(game.to_string());
     ClientSession::load(&envelope.to_string()).expect("the save loads")
 }
@@ -146,13 +150,13 @@ fn a_trade_of_gold_a_turn_is_priced_checked_and_queued() {
     );
     assert_eq!(
         d["deal"]["verdict"]["text"],
-        "Add Gold, Gold a turn, or a strategic resource to see their price."
+        "Add Gold, Food or a strategic resource to see their price."
     );
     // Nothing on the table: Offer deal says why, and nothing is queued.
     let d = call(&mut s, json!({ "m": "offer_deal" }));
     assert_eq!(
         d["notice"],
-        "Add Gold, Gold a turn, or a strategic resource to propose a Trade deal."
+        "Add Gold, Food or a strategic resource to propose a Trade deal."
     );
     assert!(orders_of(&d, "ProposeTreaty").is_empty());
     // More Gold a turn than you can spare: the forecast says so, and the offer is refused with it.
@@ -219,7 +223,7 @@ fn a_trade_of_gold_a_turn_is_priced_checked_and_queued() {
 }
 
 #[test]
-fn an_empire_with_an_offer_waiting_says_to_answer_it_first() {
+fn a_deal_while_their_offer_waits_says_that_sending_it_ends_theirs() {
     let mut s = with_deals(ALLIANCE_LOOP);
     let d = call(&mut s, json!({ "m": "open_deal", "team": SWITZERLAND }));
     let deal = &d["deal"];
@@ -228,15 +232,12 @@ fn an_empire_with_an_offer_waiting_says_to_answer_it_first() {
             .as_array()
             .unwrap()
             .iter()
-            .all(|k| k["enabled"] == false)
+            .any(|k| k["enabled"] == true)
     );
-    assert_eq!(
-        deal["why"][0],
-        "Open Borders, Alliance, Trade: Answer Switzerland\u{2019}s Alliance offer first."
-    );
+    assert_eq!(deal["when"], "Sending a counter-offer ends their offer.");
     let d = call(&mut s, json!({ "m": "offer_deal" }));
-    assert!(d["notice"].is_string());
-    assert!(orders_of(&d, "ProposeTreaty").is_empty());
+    assert!(d["notice"].is_null(), "{}", d["notice"]);
+    assert_eq!(orders_of(&d, "ProposeTreaty").len(), 1);
 }
 
 #[test]
@@ -266,9 +267,41 @@ fn the_score_ledger_opens_from_the_race_yours_first() {
         .iter()
         .find(|x| x["kind"] == "goal")
         .unwrap();
-    assert_eq!(goal["value"], "Honour the Veterans · not yet");
+    // The progress line says it isn't done.
+    assert_eq!(goal["value"], "Honour the Veterans");
     assert_eq!(goal["progress"]["label"], "0 of 3 veterans retired");
     assert!(pages.iter().any(|p| p["name"] == "Switzerland"));
     let back = call(&mut s, json!({ "m": "open_rivals" }));
     assert!(back["ledger"].is_null() && back["rivals"].is_object());
+}
+
+#[test]
+fn a_food_request_reaches_the_engine_and_appears_in_the_turn_summary() {
+    let mut session = with_deals(ALLIANCE_LOOP);
+    let draft = call(
+        &mut session,
+        json!({"m":"open_deal","team":INDIA,"kind":"Trade"}),
+    );
+    assert!(
+        draft["deal"]["they_give"]["add"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|term| term["key"] == "food")
+    );
+    let edited = call(
+        &mut session,
+        json!({"m":"deal_term","key":"food","mine":false,"amount":2}),
+    );
+    assert_eq!(edited["deal"]["they_give"]["terms"][0]["value"], 2);
+    assert_eq!(
+        edited["deal"]["they_give"]["terms"][0]["forecast"]["tone"],
+        "gain"
+    );
+    let queued = call(&mut session, json!({"m":"offer_deal"}));
+    assert_eq!(orders_of(&queued, "ProposeTreaty")[0]["food_per_turn"], -2);
+    assert_eq!(
+        queued["empire"]["deal_queued"]["spoken"],
+        "Offering Trade: they give 2 Food a turn for 30 turns"
+    );
 }

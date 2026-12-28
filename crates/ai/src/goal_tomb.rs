@@ -6,7 +6,7 @@
 //! `goals::TOMB_TURNS` turn ends (Gold and Science go on, and so do Gold purchases); then the
 //! tomb stands in the capital (else the largest city), worth 2 VP to whoever holds that city.
 //! So the work is the moment Egypt is weakest and rivals can see it. Decisions, all from the
-//! fogged view (gene `egypt_tomb`):
+//! fogged view:
 //! - **start** when the 2 VP decide something (the rite test of `goal_actions::rite_pays`, with
 //!   the lead the team earns while the work runs, as the Courier Hall's build), the work can
 //!   finish with time to hold its points, no enemy army stands near a city, and the would-be
@@ -129,7 +129,7 @@ const NON_DECISIVE_CLEAR_HEXES: i32 = 8;
 /// target on our capital); and the work can still finish before the game ends. A count
 /// already started is worth finishing whenever it can still finish: the turns already given
 /// are sunk.
-pub(crate) fn tomb_wanted(view: &PlayerView, open_end: bool, hard: bool) -> bool {
+pub(crate) fn tomb_wanted(view: &PlayerView, hard: bool) -> bool {
     let Some(t) = open_tomb(view) else {
         return false;
     };
@@ -137,7 +137,7 @@ pub(crate) fn tomb_wanted(view: &PlayerView, open_end: bool, hard: bool) -> bool
         return false;
     };
     let left = i64::from(turns_left(t));
-    let end = i64::from(last_turn(view, open_end));
+    let end = i64::from(last_turn(view));
     let finishes = i64::from(view.turn) + left <= end;
     if !finishes {
         return false;
@@ -147,10 +147,9 @@ pub(crate) fn tomb_wanted(view: &PlayerView, open_end: bool, hard: bool) -> bool
     }
     let points = goals::spec_for(goals::GoalRule::Tomb).vp;
     let late = if hard {
-        is_late(view, TOMB_HARD_LATE_PERCENT, open_end)
-            && (view.turn_limit.is_some() || vp * 2 >= target)
+        is_late(view, TOMB_HARD_LATE_PERCENT) && (view.turn_limit.is_some() || vp * 2 >= target)
     } else {
-        is_late(view, TOMB_LATE_PERCENT, open_end)
+        is_late(view, TOMB_LATE_PERCENT)
     };
     let crosses = vp < target
         && vp + points + TOMB_LEAD_VP >= target
@@ -163,11 +162,11 @@ pub(crate) fn tomb_wanted(view: &PlayerView, open_end: bool, hard: bool) -> bool
 /// when the tomb does not immediately decide the game, require wider clear approaches, Walls
 /// on the tomb city, and at least 3 own cities so freezing empire-wide production does not
 /// hand rivals a free 2-VP capital.
-fn tomb_ready(view: &PlayerView, open_end: bool, hard: bool) -> bool {
+fn tomb_ready(view: &PlayerView, hard: bool) -> bool {
     let Some(t) = open_tomb(view) else {
         return false;
     };
-    if t.working || t.blocker.is_some() || !tomb_wanted(view, open_end, hard) {
+    if t.working || t.blocker.is_some() || !tomb_wanted(view, hard) {
         return false;
     }
     if enemies_near_cities(view, START_CLEAR_HEXES, None) > 0 {
@@ -195,7 +194,7 @@ fn tomb_ready(view: &PlayerView, open_end: bool, hard: bool) -> bool {
         }
     }
     let (guards, on_tile) = tomb_garrison(view, site);
-    let need = if decides || is_late(view, 90, open_end) {
+    let need = if decides || is_late(view, 90) {
         1
     } else {
         TOMB_GARRISON
@@ -206,7 +205,7 @@ fn tomb_ready(view: &PlayerView, open_end: bool, hard: bool) -> bool {
 /// The work should pause now: an enemy army has come near one of our cities (larger the more
 /// of the count is done) and the tomb is more than `TOMB_FINISH_THROUGH` turn ends from
 /// standing, or the game ends before it can.
-fn tomb_pause(view: &PlayerView, open_end: bool) -> bool {
+fn tomb_pause(view: &PlayerView) -> bool {
     let Some(t) = open_tomb(view) else {
         return false;
     };
@@ -214,7 +213,7 @@ fn tomb_pause(view: &PlayerView, open_end: bool) -> bool {
         return false;
     }
     let left = turns_left(t);
-    if i64::from(view.turn) + i64::from(left) > i64::from(last_turn(view, open_end)) {
+    if i64::from(view.turn) + i64::from(left) > i64::from(last_turn(view)) {
         return true;
     }
     // The count is kept across a pause, so the more of it is done the more it is worth
@@ -223,30 +222,22 @@ fn tomb_pause(view: &PlayerView, open_end: bool) -> bool {
     left > TOMB_FINISH_THROUGH && enemies_near_cities(view, THREAT_HEXES, None) > tolerated
 }
 
-/// This turn's tomb order, if any (gene `egypt_tomb`).
-pub(crate) fn tomb_action(
-    view: &PlayerView,
-    open_end: bool,
-    decisions: &crate::DecisionParams,
-    hard: bool,
-) -> Option<Action> {
-    if decisions.egypt_tomb == 0 {
-        return None;
-    }
-    if tomb_ready(view, open_end, hard) {
+/// This turn's tomb order, if any.
+pub(crate) fn tomb_action(view: &PlayerView, hard: bool) -> Option<Action> {
+    if tomb_ready(view, hard) {
         Some(Action::Tomb { build: true })
-    } else if tomb_pause(view, open_end) {
+    } else if tomb_pause(view) {
         Some(Action::Tomb { build: false })
     } else {
         None
     }
 }
 
-/// The city the tomb would stand in while the work is wanted or on (gene `egypt_tomb`): the
+/// The city the tomb would stand in while the work is wanted or on: the
 /// first city to garrison.
-pub(crate) fn tomb_guard_site(view: &PlayerView, open_end: bool, hard: bool) -> Option<CityId> {
+pub(crate) fn tomb_guard_site(view: &PlayerView, hard: bool) -> Option<CityId> {
     let t = open_tomb(view)?;
-    (t.working || tomb_wanted(view, open_end, hard))
+    (t.working || tomb_wanted(view, hard))
         .then_some(t.site)
         .flatten()
 }

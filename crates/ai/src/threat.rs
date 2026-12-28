@@ -134,12 +134,6 @@ pub struct ThreatTracker {
     /// The current top threat. Once named it stays until its score falls 20 below
     /// `TOP_THREAT`, so one lost sighting does not flip alliances and wars on and off.
     top_rival: Option<PlayerId>,
-    /// Gene `runaway_read`, set by the brain before each observation (never saved).
-    #[serde(skip)]
-    pub runaway_read: i32,
-    /// Gene `hollow_read`, set by the brain before each observation (never saved).
-    #[serde(skip)]
-    pub hollow_read: i32,
 }
 
 /// Public signs that the strict VP leader `team` is running away economically (gene
@@ -451,9 +445,7 @@ impl ThreatTracker {
         self.last_alive = alive;
         self.last_wars = now_wars;
         self.observed_turn = Some(view.turn);
-        if self.hollow_read > 0 {
-            self.read_hollow(view);
-        }
+        self.read_hollow(view);
         self.score(view, rivals);
     }
 
@@ -753,20 +745,8 @@ impl ThreatTracker {
                 .into_iter()
                 .flatten()
                 .min();
-                let signs = if self.runaway_read > 0 {
-                    runaway_signs(
-                        view,
-                        p.team,
-                        if self.hollow_read > 0 {
-                            self.hollow_floor(p.team)
-                        } else {
-                            0
-                        },
-                    )
-                } else {
-                    0
-                };
-                // Gene `runaway_read`: the strict VP leader's race is everyone's problem, so it
+                let signs = runaway_signs(view, p.team, self.hollow_floor(p.team));
+                // The strict VP leader's race is everyone's problem, so it
                 // is not discounted by distance (the Swiss leader stood 22 hexes from Sparta).
                 let proximity = match distance {
                     _ if signs > 0 => 100,
@@ -806,11 +786,9 @@ impl ThreatTracker {
                     .map(|s| (100 * s.vp / s.target) as i32)
                     .max()
                     .unwrap_or(0);
-                // Gene `runaway_read` starts the race at 30% of the target and adds the public
-                // signs of an economic runaway.
-                let start = if self.runaway_read > 0 { 30 } else { 40 };
-                let race =
-                    (progress - start).max(0) + (progress - runner_up).clamp(0, 30) / 2 + signs;
+                // Start the race at 30% of the target and add the public signs of an economic
+                // runaway.
+                let race = (progress - 30).max(0) + (progress - runner_up).clamp(0, 30) / 2 + signs;
                 // A team counting down to victory (public) is everyone's top threat, more so
                 // as its clock runs (`hold.rs`).
                 let race = race
@@ -902,16 +880,13 @@ impl Planner<'_> {
         self.fall_warning(city, false)
     }
 
-    /// Gene `neighbour_alarm`: the warning production answers (unit positioning, Gold
+    /// The warning production answers (unit positioning, Gold
     /// reserves and diplomacy keep `neighbour_fall_power`). It also starts from a public
     /// capture plus a sighting, grows with his pace, and does not hand over to live
     /// forecasts when the conqueror's army reaches our border:
     /// one-turn hold forecasts read a walled city under a multi-turn siege as safe until the
     /// turn it falls (Sparta 8.9.57, Gergovia T29 to T32), too late to build a defender.
     pub(crate) fn conqueror_alarm(&self, city: &CityView) -> i32 {
-        if self.decisions.neighbour_alarm == 0 {
-            return self.fall_warning(city, false);
-        }
         self.fall_warning(city, true)
     }
 
@@ -930,7 +905,7 @@ impl Planner<'_> {
         let seen_fronts = model.threats.records.iter().filter_map(|(rival, record)| {
             let (at, seen) = model.threats.approach_sightings.get(rival)?;
             let turn = *record.captures.last()?;
-            // Gene `neighbour_alarm`: a public capture with his army seen near us is enough;
+            // On the alarm, a public capture with his army seen near us is enough;
             // waiting for an elimination missed Rome 8.9.71 (Kabul fell T26 and Egypt, whose
             // capital stands six hexes from it, never knew the city).
             ((!record.eliminations.is_empty() || alarm)
@@ -1023,7 +998,7 @@ impl Planner<'_> {
                     return None;
                 }
                 let distance = front.distance(city.pos);
-                // Gene `neighbour_alarm`: the pace of his conquest is the evidence a person
+                // The pace of his conquest is the evidence a person
                 // reads first ("after athens, and then after celts... surely India knew").
                 let strength = if alarm {
                     let pace = model
@@ -1317,7 +1292,7 @@ impl<'a> Planner<'a> {
     pub(crate) fn walls_beat_arrival(&self, c: &CityView) -> bool {
         use legatum_core::{BuildingKind, ProductionItem};
         let aztec_walls = self.aztec_walls_playbook();
-        if !(self.hard_defense() || aztec_walls) || self.decisions.walls_before_shooter == 0 {
+        if !(self.hard_defense() || aztec_walls) {
             return false;
         }
         let walls = ProductionItem::Building {
@@ -1423,6 +1398,10 @@ impl<'a> Planner<'a> {
                         break;
                     }
                     if assigned.contains(&c.id) {
+                        continue;
+                    }
+                    if self.defend_controls_production(c.id) {
+                        assigned.insert(c.id);
                         continue;
                     }
                     let Some(d) = c.detail.as_ref().filter(|d| d.resistance == 0) else {
@@ -1539,7 +1518,11 @@ impl<'a> Planner<'a> {
                 Order::SetProduction { city, .. } | Order::BuyItem { city, .. } => *city == c.id,
                 _ => false,
             });
-            if busy || d.resistance > 0 || self.keep_committed_settler(c) {
+            if busy
+                || d.resistance > 0
+                || self.defend_controls_production(c.id)
+                || self.keep_committed_settler(c)
+            {
                 continue;
             }
             let defending = matches!(
@@ -1554,9 +1537,9 @@ impl<'a> Planner<'a> {
                     && o.buy_cost
                         .is_some_and(|cost| cost > 0 && self.gold_left - cost >= keep)
             };
-            // Gene `walls_under_way`: Walls in progress are the durable answer, so finish
-            // them with Production; a shooter two hexes out still covers the city.
-            let walls_kept = self.hard_defense() && self.decisions.walls_under_way > 0;
+            // On Hard, Walls in progress are the durable answer, so finish them with
+            // Production; a shooter two hexes out still covers the city.
+            let walls_kept = self.hard_defense();
             if walls_kept
                 && !c.walls
                 && let Some(ProductionItem::Building { building }) = d.producing
@@ -1592,9 +1575,7 @@ impl<'a> Planner<'a> {
                         _ => true,
                     })
                     .max_by_key(|o| {
-                        if self.decisions.hard_purchase_scorer == 0
-                            || self.difficulty != legatum_core::AiDifficulty::Hard
-                        {
+                        if self.difficulty != legatum_core::AiDifficulty::Hard {
                             return -(crate::composition::RANGED_LADDER
                                 .iter()
                                 .position(|unit| o.item == ProductionItem::Unit { unit: *unit })
@@ -1736,9 +1717,7 @@ impl<'a> Planner<'a> {
                                         d.options.iter().find(|o| o.item == item && affordable(o))
                                     })
                                     .max_by_key(|o| {
-                                        if self.decisions.hard_purchase_scorer == 0
-                                            || self.difficulty != legatum_core::AiDifficulty::Hard
-                                        {
+                                        if self.difficulty != legatum_core::AiDifficulty::Hard {
                                             return -(l
                                                 .iter()
                                                 .position(|unit| {
@@ -2011,33 +1990,23 @@ mod tests {
         model.update(&v);
         capture(&mut v, 4, ENEMY);
         model.update(&v);
-        let genes = |p: &mut Planner, alarm: i32| {
-            p.decisions.neighbour_fall = 100;
-            p.decisions.neighbour_alarm = alarm;
-        };
-        let mut on = planner(&v, &model, Faction::India);
-        genes(&mut on, 1);
-        let mut off_gene = planner(&v, &model, Faction::India);
-        genes(&mut off_gene, 0);
-        let city = on.ctx.own_cities[0];
-        // One capture in the last 20 turns: half as much again as the former warning.
-        let former = off_gene.neighbour_fall_power(off_gene.ctx.own_cities[0]);
-        assert!(former > 0);
-        assert!(on.conqueror_alarm(city) > former);
-        assert_eq!(off_gene.conqueror_alarm(off_gene.ctx.own_cities[0]), former);
+        let mut p = planner(&v, &model, Faction::India);
+        p.decisions.neighbour_fall = 100;
+        let city = p.ctx.own_cities[0];
+        // One capture in the last 20 turns: half as much again as the positioning warning.
+        let warning = p.neighbour_fall_power(city);
+        assert!(warning > 0);
+        assert!(p.conqueror_alarm(city) > warning);
         // His army at our border: unit positioning hands over to live forecasts, production
         // keeps the alarm.
         let door_view = ViewBuilder { view: v.clone() }
             .unit(70, ENEMY, UnitKind::Spearman, off(5, 8))
             .build();
         let mut door = planner(&door_view, &model, Faction::India);
-        genes(&mut door, 1);
+        door.decisions.neighbour_fall = 100;
         let home = door.ctx.own_cities[0];
         assert_eq!(door.neighbour_fall_power(home), 0);
         assert!(door.conqueror_alarm(home) > 0);
-        let mut door_off = planner(&door_view, &model, Faction::India);
-        genes(&mut door_off, 0);
-        assert_eq!(door_off.conqueror_alarm(door_off.ctx.own_cities[0]), 0);
     }
 
     #[test]
@@ -2165,10 +2134,10 @@ mod tests {
         let mut model = OpponentAssessments::default();
         model.update(&v);
         let t = model.threats.get(ENEMY).unwrap();
-        // 80% with a 40-point lead: 40 + 15, not scaled down by distance.
-        assert_eq!(t.race, 55);
+        // 80% with a 40-point lead (race starts at 30%): 50 + 15, not scaled down by distance.
+        assert_eq!(t.race, 65);
         assert!(t.score >= WATCH_THREAT, "{t:?}");
-        assert_eq!(model.threats.get(THIRD).unwrap().race, 0);
+        assert_eq!(model.threats.get(THIRD).unwrap().race, 10);
     }
 
     #[test]
@@ -2432,23 +2401,8 @@ mod tests {
         };
         let (v, model) = conqueror_next_door_with(&[TechId::Masonry]);
         let v = ViewBuilder { view: v }.producing(1, walls, 9999).build();
-        // Off (playtest 8.9.2's behaviour): no shooter next to the city, so Walls under way
-        // turn into an Archer.
+        // On Hard, Walls under way keep their place in the queue.
         let mut p = planner(&v, &model, Faction::India);
-        p.decisions.walls_under_way = 0;
-        p.plan_threat_defense();
-        assert_eq!(
-            p.orders,
-            vec![Order::SetProduction {
-                city: CityId(1),
-                item: ProductionItem::Unit {
-                    unit: UnitKind::Archer
-                }
-            }]
-        );
-        // On: the Walls keep their place in the queue.
-        let mut p = planner(&v, &model, Faction::India);
-        p.decisions.walls_under_way = 1;
         p.plan_threat_defense();
         assert!(p.orders.is_empty(), "{:?}", p.orders);
         assert!(!p.orders.iter().any(|o| matches!(
@@ -2466,7 +2420,6 @@ mod tests {
             .unit(9, ME, UnitKind::Archer, off(6, 8))
             .build();
         let mut p = planner(&open, &model, Faction::India);
-        p.decisions.walls_under_way = 1;
         p.plan_threat_defense();
         assert_eq!(
             p.orders,

@@ -6,7 +6,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Hex } from '../types';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from './fixtureEngine';
 import { spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 import type { MState } from './fixtureState';
@@ -17,13 +16,10 @@ import { MELEE_VS_MOUNTED_LABEL, MOUNTED_VS_RANGED_LABEL, classBonusStrength } f
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 let makeCore: () => WasmClient;
 
-const forecasts = (s: MState, id: number, to: Hex) => {
+const forecast = (s: MState, id: number, to: Hex) => {
   refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
   const core = makeCore(); core.load(coreFixture(s));
-  const f = core.forecast(0, id, to, 'Melee');
-  expect(fixtureClient.forecast(0, id, to, 'Melee')).toMatchSnapshot();
-  return f!;
+  return core.forecast(0, id, to, 'Melee')!;
 };
 
 describe.skipIf(!available)('triangle core behavior', () => {
@@ -33,7 +29,7 @@ describe.skipIf(!available)('triangle core behavior', () => {
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  it('a class bonus needs both units from before the Modern era, in the forecast of both engines', () => {
+  it('a class bonus needs both units from before the Modern era, in the forecast', () => {
     const at = { q: 8, r: 5 }, there = { q: 9, r: 5 };
     for (const [meleeKind, other, melee, mounted] of [
       ['Rifleman', 'Cavalry', true, false], ['Rifleman', 'Tank', false, false], ['Infantry', 'Cavalry', false, false], ['Infantry', 'Tank', false, false],
@@ -42,7 +38,7 @@ describe.skipIf(!available)('triangle core behavior', () => {
       const s = swissWarFixture();
       const attacker = spawnUnit(s, 0, meleeKind, at, false);
       spawnUnit(s, 1, other, there, false);
-      const parts = forecasts(s, attacker.id, there).attacker_strength.parts;
+      const parts = forecast(s, attacker.id, there).attacker_strength.parts;
       const label = `${meleeKind} vs ${other}`;
       const bonus = classBonusStrength(unitStatsFor('Switzerland', meleeKind).strength);
       expect(parts.some(([l, v]) => l === MELEE_VS_MOUNTED_LABEL && v === bonus), label).toBe(melee);

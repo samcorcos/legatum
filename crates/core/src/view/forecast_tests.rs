@@ -546,3 +546,35 @@ fn forecasts_serialize_and_do_not_expose_other_empires_private_queues() {
     );
     assert_eq!(serde_json::from_value::<PlayerView>(json).unwrap(), after);
 }
+
+#[test]
+fn switching_to_egyptian_construction_cannot_spend_the_network_harvest() {
+    use crate::experiments::FactionRule;
+    let mut s = test_state(24, 16);
+    s.player_mut(P0).faction = Faction::Egypt;
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::EgyptNile);
+    let valley = add_city(&mut s, P0, at(5, 5), 1);
+    let town = add_city(&mut s, P0, at(12, 5), 7);
+    crate::roads::connect(&mut s.map, s.cities[&valley].pos, &[s.cities[&town].pos]);
+    for i in 0..s.map.len() {
+        s.player_mut(P0).explored.set(i);
+    }
+    let city = detail(&s, town);
+    assert!(city.shared_food > 0);
+    let mut isolated = s.clone();
+    for tile in &mut isolated.map.tiles {
+        tile.road = 0;
+    }
+    assert_eq!(city.building_rate, detail(&isolated, town).building_rate);
+    let granary = ProductionItem::Building {
+        building: BuildingKind::Granary,
+    };
+    let preview = city.options.iter().find(|o| o.item == granary).unwrap();
+    let local = economy::city_yields_for(&s, &s.cities[&town], Some(granary));
+    assert_eq!(preview.yields.total.food, local.total.food);
+    s.cities.get_mut(&town).unwrap().producing = Some(granary);
+    assert_eq!(detail(&s, town).shared_food, 0);
+}

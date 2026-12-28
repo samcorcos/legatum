@@ -259,6 +259,28 @@ fn level_three_veteran_founds_the_colonia_beside_a_rival_border_and_it_scores() 
 }
 
 #[test]
+fn the_colonia_goal_label_calls_only_a_healthy_veteran_ready() {
+    let (mut state, id, site) = colonia_setup();
+    let label = |s: &GameState| crate::view::player_view(s, P0).faction_goal.unwrap().label;
+    let ready = "A level 3 melee veteran is ready to found it";
+    assert_eq!(label(&state), ready);
+    state.units.get_mut(&id).unwrap().hp = data::UNIT_HP - 1;
+    assert!(check_found_city(&state, id).is_err());
+    assert_eq!(
+        label(&state),
+        "Your level 3 melee veteran must heal to full health first"
+    );
+    // A second, healthy veteran makes it ready, but only at level 3.
+    let other = promoted(&mut state, UnitKind::Spearman, site.neighbors()[0]);
+    assert_eq!(
+        label(&state),
+        "Your level 3 melee veteran must heal to full health first"
+    );
+    state.units.get_mut(&other).unwrap().xp = state.units[&id].xp;
+    assert_eq!(label(&state), ready);
+}
+
+#[test]
 fn the_colonia_needs_level_three_a_melee_founder_and_a_rival_border() {
     // Level 2 is not enough.
     let (mut state, id, _) = colonia_setup();
@@ -392,7 +414,7 @@ fn roman_units_get_50_percent_bonus_attacking_barbarians_melee_and_ranged() {
     );
 
     // 1. Melee attack: plan_fight vs forecast_attack_mode
-    let melee_fight = plan_fight(&state, 1, roman_spear, Target::Unit(barb), FightKind::Melee);
+    let melee_fight = plan_fight(&state, roman_spear, Target::Unit(barb), FightKind::Melee);
     assert_eq!(melee_fight.attacker_strength.total, 30);
     assert!(
         melee_fight
@@ -430,13 +452,7 @@ fn roman_units_get_50_percent_bonus_attacking_barbarians_melee_and_ranged() {
     // 2. Ranged attack: plan_fight vs forecast_attack_mode
     let archer_base = data::unit_stats(UnitKind::Archer).ranged;
     let archer_bonus = archer_base * data::ROME_BARBARIAN_BONUS_PERCENT / 100;
-    let ranged_fight = plan_fight(
-        &state,
-        1,
-        roman_archer,
-        Target::Unit(barb),
-        FightKind::Ranged,
-    );
+    let ranged_fight = plan_fight(&state, roman_archer, Target::Unit(barb), FightKind::Ranged);
     assert_eq!(
         ranged_fight.attacker_strength.total,
         archer_base + archer_bonus
@@ -526,7 +542,7 @@ fn roman_units_get_50_percent_bonus_defending_against_barbarians() {
         barb_pos,
     );
 
-    let fight = plan_fight(&state, 1, barb, Target::Unit(roman_spear), FightKind::Melee);
+    let fight = plan_fight(&state, barb, Target::Unit(roman_spear), FightKind::Melee);
     assert_eq!(fight.attacker_strength.total, 20);
     assert_eq!(fight.defender_strength.total, 30);
     assert!(
@@ -569,7 +585,6 @@ fn rome_barbarian_bonus_does_not_leak_and_respects_ablation_switch() {
     // Roman vs non-Barbarian empire: +0% (no leak)
     let vs_empire = plan_fight(
         &state,
-        1,
         roman_spear,
         Target::Unit(athens_spear),
         FightKind::Melee,
@@ -584,13 +599,7 @@ fn rome_barbarian_bonus_does_not_leak_and_respects_ablation_switch() {
     );
 
     // Non-Roman vs Barbarian: +0% (no leak)
-    let non_rome_vs_barb = plan_fight(
-        &state,
-        1,
-        athens_spear,
-        Target::Unit(barb),
-        FightKind::Melee,
-    );
+    let non_rome_vs_barb = plan_fight(&state, athens_spear, Target::Unit(barb), FightKind::Melee);
     assert_eq!(non_rome_vs_barb.attacker_strength.total, 20);
     assert!(
         non_rome_vs_barb
@@ -599,13 +608,7 @@ fn rome_barbarian_bonus_does_not_leak_and_respects_ablation_switch() {
             .iter()
             .all(|(l, _)| l != ROME_VS_BARBARIANS_LABEL)
     );
-    let barb_vs_non_rome = plan_fight(
-        &state,
-        1,
-        barb,
-        Target::Unit(athens_spear),
-        FightKind::Melee,
-    );
+    let barb_vs_non_rome = plan_fight(&state, barb, Target::Unit(athens_spear), FightKind::Melee);
     assert_eq!(barb_vs_non_rome.defender_strength.total, 20);
 
     // Ablation switch disables the bonus for Rome vs Barbarian
@@ -614,7 +617,7 @@ fn rome_barbarian_bonus_does_not_leak_and_respects_ablation_switch() {
         .rule_experiments
         .faction_rules_off
         .insert(FactionRule::RomeBarbarianBonus);
-    let ablated = plan_fight(&state, 1, roman_spear, Target::Unit(barb), FightKind::Melee);
+    let ablated = plan_fight(&state, roman_spear, Target::Unit(barb), FightKind::Melee);
     assert_eq!(ablated.attacker_strength.total, 20);
     assert!(
         ablated

@@ -254,7 +254,7 @@ Raw tapes, states and runs are kept under `~/LegatumRuns/audit-round6/`, not com
 ### Reproduce
 
 Input hashes and historical export revisions: `audit-round6/inputs.json`. Build each tape with
-`tools/decision-audit/build_tape.py`; run `audit_states TAPE OUT.jsonl` on its listed historical engine,
+tools/decision-audit/build_tape.py; run `audit_states TAPE OUT.jsonl` on its listed historical engine,
 then gzip the result into `audit-round6-input/GAME.jsonl.gz`. The tape and optional Mongols T96 memory
 belong in `audit-round6-input/GAME/`. Do not regenerate recorded positions on the current engine.
 

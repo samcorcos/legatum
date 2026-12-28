@@ -3,9 +3,9 @@ import { coreFixture } from './coreFixture';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BUILDING_NAME, BUILDING_STATS, FACTIONS, GREAT_WORKS, TECHS, UNIT_KINDS, greatWorkRequirement } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, FACTIONS, GREAT_WORKS, TECHS, UNIT_KINDS, greatWorkRequirement, unitStatsFor } from '../data';
 import { fromOffset, hexEq, neighbors, within } from '../hex';
-import type { BuildingKind, Event, Order, ProductionItem, UnitKind } from '../types';
+import type { Breakdown, BuildingKind, Event, Order, ProductionItem, TechId, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
 import { FixtureClient } from './fixtureEngine';
 import { developmentForecast, keepAliveCity } from './fixtureEngine';
@@ -100,9 +100,7 @@ function tallGrowthFixture() {
 }
 
 
-// The fixtureClient engine has no hangar, so its production list omits aircraft (Fighter, Bomber).
-const notAircraft = (o: { item: ProductionItem }) =>
-  !(o.item.kind === 'Unit' && (o.item.unit === 'Fighter' || o.item.unit === 'Bomber'));
+const partsSum = (b: Breakdown) => b.parts.reduce((sum, [, amount]) => sum + amount, 0);
 const purchases = (events: Event[]) => events.filter((e) => e.type === 'ItemBought');
 const failures = (events: Event[]) => events.filter((e) => e.type === 'OrderFailed');
 const completions = (events: Event[]) => events.filter((e) => e.type === 'ProductionCompleted');
@@ -135,7 +133,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
   });
 
   // The tactical fixture models Production-funded buildings, so Egypt's Food economy is covered by native core tests.
-  it.each(FACTIONS.filter((f) => f !== 'Egypt'))('%s unit strengths and health-weighted Army metric agree with native scoring', (faction) => {
+  it.each(FACTIONS.filter((f) => f !== 'Egypt'))('%s units match the faction data the UI shows, and Army is the sum of its parts', (faction) => {
     const { s, a } = fixture();
     s.players[0].faction = faction;
     s.players[0].techs = [...TECHS];
@@ -143,18 +141,15 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       const unit = spawnUnit(s, 0, kind, a.pos, false);
       unit.hp = 63;
     }
-    const fixtureClient = new FixtureClient();
-    fixtureClient.load(JSON.stringify(s));
     const core = makeCore();
     core.load(coreFixture(s));
-    const units = (client: FixtureClient | WasmClient) => client.view(0).units.map((u) => ({
-      kind: u.kind, strength: u.strength, ranged: u.ranged, moves: u.max_moves, upgrade: u.upgrade_cost,
+    const view = core.view(0);
+    expect(view.units.map((u) => ({ kind: u.kind, strength: u.strength, ranged: u.ranged, moves: u.max_moves }))).toEqual(UNIT_KINDS.map((kind) => {
+      const { strength, ranged, moves } = unitStatsFor(faction, kind);
+      return { kind, strength, ranged, moves };
     }));
-    (expect(units(fixtureClient)).toMatchSnapshot(), void (units(core)));
-    const prices = (client: FixtureClient | WasmClient) => client.view(0).cities.find((c) => c.id === a.id)!.detail!.options
-      .filter((o) => o.item.kind === 'Unit' && notAircraft(o)).map((o) => ({ item: o.item, cost: o.cost }));
-    (expect(prices(fixtureClient)).toMatchSnapshot(), void (prices(core)));
-    (expect(fixtureClient.view(0).players[0].army).toMatchSnapshot(), void (core.view(0).players[0].army));
+    expect(view.players[0].army).toBeGreaterThan(0);
+    expect(view.army_breakdown!.reduce((sum, c) => sum + c.value, 0)).toBe(view.players[0].army);
   });
 
   it('Sparta healing forecasts resolve exactly on home, foreign and allied land', () => {
@@ -168,29 +163,24 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       a.buildings = [];
       a.resistance = 0;
       for (const kind of ['Spearman', 'Scout', 'Settler'] as const) spawnUnit(s, 0, kind, pos, false).hp = 40;
-      const fixtureClient = new FixtureClient();
-      fixtureClient.load(JSON.stringify(s));
       const core = makeCore();
       core.load(coreFixture(s));
-      const forecast = fixtureClient.view(0).units.filter((u) => u.owner === 0);
-      (expect(forecast.map((u) => u.resting_heal)).toMatchSnapshot(), void (core.view(0).units.filter((u) => u.owner === 0).map((u) => u.resting_heal)));
+      const forecast = core.view(0).units.filter((u) => u.owner === 0);
       for (const unit of forecast) {
         // Spartan soldiers, Scouts and civilians all rest-heal at the normal rate.
-        const expected = home ? 20 : 10;
-        (expect(unit.resting_heal!.total).toMatchSnapshot(), void (expected));
-        (expect(unit.resting_heal!.parts.reduce((sum, p) => sum + p[1], 0)).toMatchSnapshot(), void (expected));
+        expect(unit.resting_heal).toEqual(home
+          ? { total: 20, parts: [['Home territory', 20]] }
+          : { total: 15, parts: [['Field', 10], ['Replaceable Parts', 5]] });
       }
-      fixtureClient.endTurn({});
       core.endTurn({});
       for (const before of forecast) {
         const native = core.view(0).units.find((u) => u.id === before.id)!;
         expect(native.hp).toBe(40 + before.resting_heal!.total);
-        (expect(fixtureClient.view(0).units.find((u) => u.id === before.id)!.hp).toMatchSnapshot(), void (native.hp));
       }
     }
   });
 
-  it.each([6, 7, 8, 9])('India distant-city yields and their quoted boundary match native rules (distance %s)', (distance) => {
+  it.each([6, 7, 8, 9])('India distant-city yields name their corruption (distance %s)', (distance) => {
     const { s, a, b } = fixture();
     s.players[0].faction = 'India';
     a.producing = b.producing = null;
@@ -198,7 +188,6 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const core = makeCore();
     core.load(coreFixture(s));
     const native = core.view(0).cities.find((c) => c.id === b.id)!.detail!.yields;
-    (expect(cityYields(s, b)).toMatchSnapshot(), void (native));
     const loss = Math.min(100, (distance - RULES.indiaCapitalRadius) * RULES.indiaYieldPercentPerHex);
     expect(native.sources.some((x) => x.label === `Corruption: ${distance} tiles from the capital (−${loss}%)`)).toBe(distance > 4);
     expect(native.sources.find((x) => x.label === 'India network')?.yields).toEqual({ food: 1, production: 0, gold: 0, science: 0 }); // Population is territory: the city network adds Food.
@@ -213,7 +202,6 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const core = makeCore();
     core.load(coreFixture(s));
     const native = core.view(0).cities.find((c) => c.id === b.id)!.detail!.yields;
-    (expect(cityYields(s, b)).toMatchSnapshot(), void (native));
     expect(native.sources.find((x) => x.label === 'Mongols: long-road commerce')?.yields.gold ?? 0).toBe(distance >= 8 ? 2 : 0);
     b.resistance = 1;
     expect(cityYields(s, b).total.gold).toBe(0);
@@ -221,23 +209,18 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
 
   it.each([
     ['India', 'Walls'], ['Switzerland', 'Walls'],
-  ] as const)('%s cannot buy the Walls-line building %s and matches native', (faction, building) => {
+  ] as const)('%s cannot buy the Walls-line building %s', (faction, building) => {
     const { s, a } = fixture();
     s.players[0].faction = s.setup.players[0].faction = faction;
     s.players[0].techs = ['Masonry', 'Feudalism', 'Chivalry', 'Machinery'];
     a.producing = null;
     a.buildings = [];
     const item = { kind: 'Building' as const, building };
-    const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
     const core = makeCore(); core.load(coreFixture(s));
-    const pick = (view: ReturnType<typeof core.view>) => view.cities.find((c) => c.id === a.id)!.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === building)!;
-    const native = pick(core.view(0)), mocked = pick(fixtureClient.view(0));
-    expect([native.buy_cost, native.buy_quote, native.buy_blocker]).toEqual([
-      null, null, "Walls must be built with Production; they can't be bought.",
+    const option = core.view(0).cities.find((c) => c.id === a.id)!.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === building)!;
+    expect([option.buy_cost, option.buy_quote, option.buy_blocker, option.buy_block]).toEqual([
+      null, null, "Walls must be built with Production; they can't be bought.", 'walls_need_production',
     ]);
-    (expect([mocked.buy_cost, mocked.buy_quote, mocked.buy_blocker, mocked.buy_block]).toMatchSnapshot(), void ([
-      native.buy_cost, native.buy_quote, native.buy_blocker, native.buy_block,
-    ]));
     const { reports } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item }] }]);
     expect(failures(reports[0])[0].reason).toBe("Walls must be built with Production; they can't be bought.");
   });
@@ -259,18 +242,14 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(updated.walls_level).toBe(6);
   });
 
-  it.each(['Switzerland', 'India', 'Mongols'] as const)('Great Work purchase quotes in the city option list match native for %s', (faction) => {
+  it.each(['Switzerland', 'India', 'Mongols'] as const)('the city option list never quotes a price for a Great Work (%s)', (faction) => {
     const { s, a, item } = greatWorkFixture('HighlandParkFordPlant');
     s.players[0].faction = s.setup.players[0].faction = faction;
-    const fixtureClient = new FixtureClient();
-    fixtureClient.load(JSON.stringify(s));
     const core = makeCore();
     core.load(coreFixture(s));
-    const pick = (view: ReturnType<typeof core.view>) => view.cities.find((c) => c.id === a.id)!.detail!.options.find((o) => o.item.kind === 'Wonder' && o.item.building === item.building && hexEq(o.item.tile, item.tile))!;
-    const native = pick(core.view(0)), mocked = pick(fixtureClient.view(0));
+    const option = core.view(0).cities.find((c) => c.id === a.id)!.detail!.options.find((o) => o.item.kind === 'Wonder' && o.item.building === item.building && hexEq(o.item.tile, item.tile))!;
     // No empire can buy a world wonder.
-    expect([native.buy_cost, native.buy_quote]).toEqual([null, null]);
-    (expect([mocked.buy_cost, mocked.buy_quote, mocked.buy_blocker, mocked.buy_block]).toMatchSnapshot(), void ([native.buy_cost, native.buy_quote, native.buy_blocker, native.buy_block]));
+    expect([option.buy_cost, option.buy_quote, option.buy_blocker, option.buy_block]).toEqual([null, null, 'Highland Park Ford Plant cannot be bought', 'not_buyable']);
   });
 
   it('Swiss interest and public capital bounty match native capture resolution', () => {
@@ -300,7 +279,6 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       const line = (view: ReturnType<typeof core.view>) => view.economy.gold_per_turn.parts.find(([label]) => label === 'Switzerland: interest')?.[1] ?? 0;
       expect(line(core.view(0))).toBe(Math.floor(gold / 100));
       expect(line(fixtureClient.view(0))).toBe(Math.floor(gold / 100));
-      (expect(fixtureClient.view(0).economy.gold_per_turn).toMatchSnapshot(), void (core.view(0).economy.gold_per_turn));
       // After a turn the treasury has moved; both clients still pay interest on the new treasury.
       const { core: after, fixtureClient: mocked } = play(s, [{}]);
       expect(line(mocked.view(0))).toBe(Math.floor(mocked.view(0).economy.gold / 100));
@@ -308,7 +286,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     }
   });
 
-  it('Swiss flat upkeep reconciles with native income and resolution', () => {
+  it('Swiss flat upkeep is charged in the income forecast', () => {
     for (let count = 1; count <= 7; count++) {
       const { s, a, b } = fixture();
       s.players[0].faction = 'Switzerland';
@@ -318,8 +296,13 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       for (let i = 0; i < count; i++) spawnUnit(s, 0, 'Spearman', spots[i], false);
       const paid = Math.max(0, count - 2), raw = paid * 3;
       expect(upkeepBreakdown(s, 0).total).toBe(raw);
-      const { core, fixtureClient } = play(s, [{}]);
-      (expect(fixtureClient.view(0).economy.gold_per_turn).toMatchSnapshot(), void (core.view(0).economy.gold_per_turn));
+      const core = makeCore();
+      core.load(coreFixture(s));
+      const { gold, gold_per_turn: income, upkeep } = core.view(0).economy;
+      expect(upkeep).toBe(raw);
+      expect(partsSum(income)).toBe(income.total);
+      core.endTurn({});
+      expect(core.view(0).economy.gold).toBe(gold + income.total);
     }
   });
 
@@ -342,7 +325,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
   });
 
   // The Swarm, Sakoku and the Athens' broadcast are actions: fixtureClient/actions.wasm.test.ts.
-  it.each(['Mongols'] as const)('%s earns its Yam Relay Station goal award once, with fixtureClient and native VP parity', (faction) => {
+  it.each(['Mongols'] as const)('%s earns its Yam Relay Station goal award once', (faction) => {
     const { s, a } = fixture();
     s.players[0].faction = faction;
     s.players[0].techs = ['Philosophy'];
@@ -365,7 +348,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(result.reports.flat().filter((e) => e.type === 'FactionGoalCompleted')).toEqual([
       { type: 'FactionGoalCompleted', player: 0, faction, vp: factionGoalVp(faction) },
     ]);
-    expect(result.fixtureClient.view(0).standings).toMatchSnapshot();
+    expect(result.core.view(0).standings.map((t) => t.vp)).toEqual([factionGoalVp(faction), 0]);
   });
 
   it('pays the visible capital Production and Science on the founding turn for every faction', () => {
@@ -411,46 +394,34 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(cityYields(state, replacement).sources.find((source) => source.label === 'Capital')!.yields.science).toBe(2);
   });
 
-  it('research queue validation, advance, save/load and visibility match', () => {
+  it('a research queue is validated, advances one technology a turn, survives save and load, and is hidden from rivals', () => {
     const { s, a, b } = fixture();
     s.players[0].techs = [];
     s.players[0].science = 1000;
     a.producing = b.producing = null;
-    const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
     const core = makeCore(); core.load(coreFixture(s));
     const queue = ['BronzeWorking', 'Writing', 'Irrigation', 'Currency'] as const;
-    const invalid: Order[][] = [
-      [{ type: 'SetResearchQueue', techs: ['Mathematics'] }],
-      [{ type: 'SetResearchQueue', techs: ['Writing', 'Mathematics'] }],
-      [{ type: 'SetResearchQueue', techs: ['BronzeWorking', 'BronzeWorking'] }],
-    ];
-    for (const orders of invalid) {
-      (expect(fixtureClient.validate(0, orders)).toMatchSnapshot(), void (core.validate(0, orders)));
-      expect(fixtureClient.validate(0, orders)).toHaveLength(1);
-    }
+    const refusal = (techs: TechId[]) => core.validate(0, [{ type: 'SetResearchQueue', techs }]).map((e) => e.message);
+    expect(refusal(['Mathematics'])).toEqual(['Mathematics requires Writing, Irrigation, Iron Working queued before it']);
+    expect(refusal(['Writing', 'Mathematics'])).toEqual(['Mathematics requires Irrigation, Iron Working queued before it']);
+    expect(refusal(['BronzeWorking', 'BronzeWorking'])).toHaveLength(1);
     for (let i = 0; i < queue.length; i++) {
-      const orders: Turn = i === 0 ? { 0: [{ type: 'SetResearchQueue', techs: [...queue] }] } : {};
-      const actual = fixtureClient.endTurn(orders), expected = core.endTurn(orders);
+      const result = core.endTurn(i === 0 ? { 0: [{ type: 'SetResearchQueue', techs: [...queue] }] } : {});
       const events = (ev: Event[]) => ev.filter((e) => e.type === 'TechResearched' || e.type === 'ResearchQueueAdvanced');
-      (expect(events(actual.events)).toMatchSnapshot(), void (events(expected.events)));
-      expect(events(actual.events)).toContainEqual({ type: 'ResearchQueueAdvanced', player: 0, next: queue[i + 1] ?? null });
       for (const player of s.players) {
-        (expect(events(actual.events_by_player![player.id])).toMatchSnapshot(), void (events(expected.events_by_player![player.id])));
-        const research = (client: FixtureClient | WasmClient) => {
-          const r = client.view(player.id).research;
-          return { current: r.current, queue: r.queue, progress: r.progress, known: [...r.known].sort(), turns: r.turns_left };
-        };
-        (expect(research(fixtureClient)).toMatchSnapshot(), void (research(core)));
+        expect(events(result.events_by_player![player.id]), `player ${player.id}`).toEqual(player.team !== s.players[0].team ? [] : [
+          { type: 'TechResearched', player: 0, tech: queue[i] },
+          { type: 'ResearchQueueAdvanced', player: 0, next: queue[i + 1] ?? null },
+        ]);
+        const { queue: left, known } = core.view(player.id).research;
+        expect(left, `player ${player.id}`).toEqual(player.id === 0 ? queue.slice(i + 1) : []);
+        expect([...known].sort(), `player ${player.id}`).toEqual(player.id === 0 ? queue.slice(0, i + 1).sort() : []);
       }
-      expect(fixtureClient.view(0).research.queue).toEqual(queue.slice(i + 1));
-      const known: Order[] = [{ type: 'SetResearchQueue', techs: ['BronzeWorking'] }];
-      (expect(fixtureClient.validate(0, known)).toMatchSnapshot(), void (core.validate(0, known)));
-      fixtureClient.load(fixtureClient.save()); core.load(core.save());
+      expect(refusal(['BronzeWorking'])).toHaveLength(1);
+      core.load(core.save());
     }
-    const clear: Turn = { 0: [{ type: 'SetResearchQueue', techs: [] }] };
-    fixtureClient.endTurn(clear); core.endTurn(clear);
-    (expect(fixtureClient.view(0).research.progress).toMatchSnapshot(), void (core.view(0).research.progress));
-    expect(fixtureClient.view(0).research.queue).toEqual([]);
+    core.endTurn({ 0: [{ type: 'SetResearchQueue', techs: [] }] });
+    expect(core.view(0).research.queue).toEqual([]);
   });
 
   it.each(FACTIONS.filter((f) => f !== 'Egypt' && f !== 'Inca'))('Inheritance purchases and infantry upgrades retain %s', (faction) => {
@@ -506,46 +477,32 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(grown.food).toBe(1000 + food - threshold);
   });
 
-  it.each(FACTIONS.filter((f) => f !== 'Egypt'))('Full-tree quotes and faction effects match WASM for %s', (faction) => {
+  it.each(FACTIONS.filter((f) => f !== 'Egypt'))('every upkeep, technology, growth and upgrade price adds up for %s', (faction) => {
     const { s, a, b } = fixture(); s.players[0].faction = faction;
     a.population = 8; a.producing = null; b.producing = null;
     a.buildings = ['Mill', 'Factory', 'Bank', 'ResearchLab', 'Library', 'GreatLibrary'];
     spawnUnit(s, 0, 'Pikeman', b.pos, false);
     for (let i = 0; i < 6; i++) spawnUnit(s, 0, 'Scout', fromOffset(5 + i, 7), false);
-    const snapshot = () => {
+    const check = () => {
       const core = makeCore(); core.load(coreFixture(s));
-      const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-      const native = core.view(0), demo = fixtureClient.view(0);
-      (expect(demo.economy.upkeep).toMatchSnapshot(), void (native.economy.upkeep));
-      (expect(demo.economy.upkeep_breakdown).toMatchSnapshot(), void (native.economy.upkeep_breakdown));
-      for (const tech of TECHS.slice(25)) {
-        const actual = demo.research.catalog.find((t) => t.tech === tech)!;
-        const expected = native.research.catalog.find((t) => t.tech === tech)!;
-        (expect(actual.cost).toMatchSnapshot(), void (expected.cost));
-        (expect(actual.effects).toMatchSnapshot(), void (expected.effects));
-        (expect(actual.income_change).toMatchSnapshot(), void (expected.income_change));
-      }
-      for (const city of demo.cities.filter((c) => c.owner === 0)) {
-        const d = city.detail!, n = native.cities.find((c) => c.id === city.id)!.detail!;
-        (expect(d.yields.total).toMatchSnapshot(), void (n.yields.total));
-        (expect(d.growth_breakdown).toMatchSnapshot(), void (n.growth_breakdown));
-      }
-      for (const u of demo.units.filter((u) => u.owner === 0)) {
-        const n = native.units.find((x) => x.id === u.id)!;
-        (expect(u.upgrade_breakdown).toMatchSnapshot(), void (n.upgrade_breakdown));
-        (expect(u.upgrade_cost).toMatchSnapshot(), void (n.upgrade_cost));
-      }
+      const view = core.view(0);
+      const adds = (what: string, b: Breakdown, total = b.total) => { expect(partsSum(b), what).toBe(b.total); expect(b.total, what).toBe(total); };
+      adds('upkeep', view.economy.upkeep_breakdown!, view.economy.upkeep);
+      for (const t of view.research.catalog) adds(t.tech, t.cost);
+      for (const c of view.cities.filter((c) => c.owner === 0)) adds(`${c.name} growth`, c.detail!.growth_breakdown!, c.detail!.growth_threshold);
+      const upgrades = view.units.filter((u) => u.owner === 0 && u.upgrade_breakdown);
+      for (const u of upgrades) adds(`${u.kind} upgrade`, u.upgrade_breakdown!, u.upgrade_cost!);
+      return upgrades.length;
     };
-    snapshot();
+    expect(check(), 'the Pikeman has an upgrade price').toBeGreaterThan(0);
     s.players[0].techs = [...TECHS];
-    snapshot();
-    play(s, [{}]);
+    check();
   });
 
   // G53: every build card shows its ongoing cost. The preview (free slots left, paid rate, Gold/
-  // turn after) must agree between the demo engine and native core at every point around the
-  // two-free-unit threshold, for a faction with the ordinary rate and one with the higher rate.
-  it.each(['India', 'Switzerland'] as const)('unit card upkeep previews match WASM for %s around the free-slot threshold', (faction) => {
+  // turn after) must be right at every point around the two-free-unit threshold, for a faction
+  // with the ordinary rate and one with the higher rate.
+  it.each(['India', 'Switzerland'] as const)('unit card upkeep previews for %s around the free-slot threshold', (faction) => {
     const { s, a } = fixture();
     s.players[0].faction = faction;
     a.producing = null;
@@ -554,19 +511,19 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       s.units = s.units.filter((u) => u.owner !== 0);
       for (let i = 0; i < military; i++) spawnUnit(s, 0, 'Spearman', positions[i], false);
       const core = makeCore(); core.load(coreFixture(s));
-      const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-      const demo = fixtureClient.view(0).cities.find((c) => c.id === a.id)!.detail!;
-      const native = core.view(0).cities.find((c) => c.id === a.id)!.detail!;
-      const options = (detail: typeof demo) => detail.options
-        .filter((o) => o.item.kind === 'Unit' && notAircraft(o)).map((o) => ({ item: o.item, upkeep: o.upkeep ?? null }));
-      (expect(options(demo)).toMatchSnapshot(), void (options(native)));
-      (expect(fixtureClient.view(0).economy.gold_per_turn.total).toMatchSnapshot(), void (core.view(0).economy.gold_per_turn.total));
+      const view = core.view(0);
+      const upkeep = (unit: UnitKind) => view.cities.find((c) => c.id === a.id)!.detail!.options
+        .find((o) => o.item.kind === 'Unit' && o.item.unit === unit)!.upkeep ?? null;
+      const rate = faction === 'Switzerland' ? 3 : 1, free = military < 2;
+      const income = view.economy.gold_per_turn.total;
+      expect(upkeep('Spearman')).toEqual({ free, free_slots_left: Math.max(0, 2 - military), rate, gold_per_turn_after: income - (free ? 0 : rate) });
+      expect(upkeep('Settler')).toBeNull();
     }
   });
 
   // Scouts never pay upkeep and never use a free slot (user, 2026-10-06): the upkeep total, the
-  // card previews (a Scout's card says "No upkeep") and the Gold/turn forecast match core.
-  it.each(['India', 'Switzerland'] as const)('Scouts are upkeep-free and use no free slot, matching WASM for %s', (faction) => {
+  // card previews (a Scout's card says "No upkeep") and the free slots left.
+  it.each(['India', 'Switzerland'] as const)('Scouts are upkeep-free and use no free slot for %s', (faction) => {
     const { s, a } = fixture();
     s.players[0].faction = faction;
     a.producing = null;
@@ -576,27 +533,19 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
       for (let i = 0; i < military; i++) spawnUnit(s, 0, 'Spearman', positions[i], false);
       for (let i = 0; i < 2; i++) spawnUnit(s, 0, 'Scout', positions[3 + i], false);
       const core = makeCore(); core.load(coreFixture(s));
-      const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-      const demo = fixtureClient.view(0), native = core.view(0);
-      const options = (v: typeof demo) => v.cities.find((c) => c.id === a.id)!.detail!.options
-        .filter((o) => o.item.kind === 'Unit' && notAircraft(o)).map((o) => ({ item: o.item, upkeep: o.upkeep ?? null }));
-      (expect(options(demo)).toMatchSnapshot(), void (options(native)));
-      expect(options(demo).find((o) => o.item.kind === 'Unit' && o.item.unit === 'Scout')?.upkeep).toBeNull();
-      (expect(demo.economy.upkeep).toMatchSnapshot(), void (native.economy.upkeep));
-      (expect(demo.economy.upkeep_breakdown).toMatchSnapshot(), void (native.economy.upkeep_breakdown));
-      expect(demo.economy.upkeep).toBe(Math.max(0, military - 2) * (faction === 'Switzerland' ? 3 : 1));
-      (expect(demo.economy.gold_per_turn.total).toMatchSnapshot(), void (native.economy.gold_per_turn.total));
+      const view = core.view(0);
+      const upkeep = (unit: UnitKind) => view.cities.find((c) => c.id === a.id)!.detail!.options
+        .find((o) => o.item.kind === 'Unit' && o.item.unit === unit)!.upkeep ?? null;
+      expect(upkeep('Scout')).toBeNull();
+      expect(upkeep('Spearman')!.free_slots_left).toBe(Math.max(0, 2 - military));
+      expect(view.economy.upkeep).toBe(Math.max(0, military - 2) * (faction === 'Switzerland' ? 3 : 1));
     }
   });
 
-  it('a new game starts every empire with the starting Gold, matching WASM', async () => {
-    const setup = makeStandardSetup('700001', 'Switzerland', 'India', 'P0', 'P1');
-    const fixtureClient = new FixtureClient(); await fixtureClient.newGame(setup);
-    const core = makeCore(); await core.newGame(setup);
-    const expected = START_GOLD;
-    expect(expected).toBe(60);
-    (expect(fixtureClient.view(0).economy.gold).toMatchSnapshot(), void (expected));
-    (expect(core.view(0).economy.gold).toMatchSnapshot(), void (expected));
+  it('a new game starts every empire with the starting Gold', async () => {
+    const core = makeCore(); await core.newGame(makeStandardSetup('700001', 'Switzerland', 'India', 'P0', 'P1'));
+    expect(START_GOLD).toBe(60);
+    expect(core.view(0).economy.gold).toBe(START_GOLD);
   });
 
   it('astra-master-042c841: a city starves after resistance before its partner reaches eight', () => {
@@ -677,7 +626,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     s.players[0].gold = productionCost(s, 0, spearman) * 2;
     const { reports } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item: spearman }, { type: 'BuyItem', city: b.id, item: spearman }] },
       { 0: [{ type: 'BuyItem', city: a.id, item: spearman }] }]);
-    (expect(purchases(reports[0]).map((e) => e.city)).toMatchSnapshot(), void ([b.id]));
+    expect(purchases(reports[0]).map((e) => e.city)).toEqual([b.id]);
     expect(failures(reports[0])[0].reason).toContain('No room for the new unit');
     expect(failures(reports[1])[0].reason).toContain('No room for the new unit');
   });

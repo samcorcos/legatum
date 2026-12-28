@@ -106,10 +106,13 @@ describe('aircraft', () => {
     expect(pickerCandidates(v, city, fighter, 'strike').map((c) => c.at)).toEqual([NEXT]);
   });
 
-  it('a rival at War still wakes a Celtic plane', async () => {
+  it('a rival at War wakes a waiting Celtic Bomber while its Fighter stays on patrol', async () => {
     const { v, city, fighter } = await wing('Celts');
     addUnit(v, 2, 'Spearman', fromOffset(8, 10));
     const asleep: Hold = { turn: v.turn - 3, planes: [], asleep: [50] };
-    expect(airState(v, city, fighter, [], asleep).kind).toBe('ready');
+    expect(airState(v, city, fighter, [], asleep)).toMatchObject({ kind: 'guard', asleep: true, targets: 1 });
+    const bomber = { ...fighter, kind: 'Bomber' as const };
+    v.aircraft = [bomber];
+    expect(airState(v, city, bomber, [], asleep)).toMatchObject({ kind: 'ready', targets: 1 });
   });
 });

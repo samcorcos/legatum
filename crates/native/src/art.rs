@@ -82,6 +82,8 @@ fn building_slug(building: BuildingKind, faction: Faction) -> String {
     use BuildingKind as B;
     use Faction as F;
     let building = match building {
+        B::FertilizerWorks => return improvement_slug(ImprovementKind::Farm, true).into(),
+        B::HaberBoschPlant => B::Factory,
         B::UpgradeWalls => B::Walls,
         other => other,
     };
@@ -215,6 +217,9 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
     // The rule's own building, never a faction's replacement of it, as on the web.
     let building = |b: BuildingKind| unlock(format_args!("building-{}", lower(b)));
     let starts = |s: &str| label.starts_with(s);
+    if starts("Shared Food bonus") {
+        return unlock("project-food");
+    }
     match tech {
         T::RecursiveAi if starts("Reveal the whole map") => {
             return unlock("effect-recursiveai-map");
@@ -296,6 +301,44 @@ pub(crate) struct Benefit<'a> {
     pub(crate) label: String,
     /// The building or unit behind it; none for a rule.
     pub(crate) unlock: Option<&'a TechUnlock>,
+    /// What its line leaves out. A unit's own notes: "From Jet Fighter", "strikes 7 tiles, guards 7". A shortened
+    /// rule's full wording: "Quarries upgrade: Deep Quarry (+1 Production)".
+    pub(crate) notes: Vec<String>,
+}
+
+/// An upgrade line that tells of the unit it leads to: that unit, and what its own line adds (`parseUpgradeEffect`,
+/// `parseUpgradeDetail` and `unitNote`).
+fn upgrade_notes(label: &str, faction: Faction) -> Option<(UnitKind, Vec<String>)> {
+    let to = upgrade_target(label, faction)?;
+    let (from, rest) = label.split_once(" can upgrade to ")?;
+    let from = unit_name_for(faction, unit_by_word(from, faction)?);
+    let loses = if rest.ends_with(" and lose the bow") {
+        " (loses the bow)"
+    } else {
+        ""
+    };
+    let mut notes = vec![format!("From {from}{loses}")];
+    if let Some((_, rules)) = rest.split_once(": ") {
+        let rules: Vec<String> = rules
+            .split("; ")
+            .map(|rule| {
+                let between = |start, end| rule.strip_prefix(start)?.strip_suffix(end);
+                if let Some(n) = between("strike up to ", " tiles away") {
+                    format!("strikes {n} tiles")
+                } else if let Some(n) = between("guard ", " tiles around their city") {
+                    format!("guards {n}")
+                } else if let Some(who) = between("only ", " intercept them") {
+                    format!("only {who} stop it")
+                } else if rule == "strike and scout anywhere on the map" {
+                    "strikes and scouts anywhere on the map".into()
+                } else {
+                    rule.into()
+                }
+            })
+            .collect();
+        notes.push(rules.join("; ").replace("; guards ", ", guards "));
+    }
+    Some((to, notes))
 }
 
 /// `factionEffectLabel`: a rule of core's in the words the game shows this people.
@@ -397,27 +440,43 @@ pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -
             art: item_picture(&u.item, faction).art,
             label: u.name.clone(),
             unlock: Some(u),
+            notes: Vec::new(),
         })
         .collect();
     for label in tech_card_effects_for(faction, tech) {
         let label = &card_words(label, faction);
-        let upgrade = upgrade_target(label, faction).map(|unit| ProductionItem::Unit { unit });
-        if upgrade.is_some() && items.iter().any(|u| Some(u.item) == upgrade) {
+        if let Some((unit, notes)) = upgrade_notes(label, faction)
+            && let Some(row) = out.iter_mut().find(|b| {
+                b.unlock
+                    .is_some_and(|u| u.item == ProductionItem::Unit { unit })
+            })
+        {
+            row.notes = notes;
             continue;
         }
         // The Stealth aircraft's supply is on their own lines.
-        if label.starts_with("Stealth aircraft use ")
-            && items.iter().any(|u| u.name.starts_with("Stealth "))
-        {
-            continue;
+        if label.starts_with("Stealth aircraft use ") {
+            let mut users = out
+                .iter_mut()
+                .filter(|b| b.label.starts_with("Stealth "))
+                .peekable();
+            if users.peek().is_some() {
+                users.for_each(|b| b.notes.push("uses Silicon".into()));
+                continue;
+            }
         }
+        let line = short_line(label);
         out.push(Benefit {
             rank: if label.contains("can upgrade to") {
                 5
             } else {
                 4
             },
-            line: short_line(label),
+            notes: (line != *label)
+                .then(|| label.clone())
+                .into_iter()
+                .collect(),
+            line,
             art: effect_painting(tech, label, faction),
             label: label.clone(),
             unlock: None,
@@ -425,16 +484,23 @@ pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -
     }
     for r in Resource::ALL {
         if resources::is_strategic(r) && resources::stats(r).revealed_by == Some(tech) {
+            let twice = (faction == Faction::Germany && r == Resource::Iron)
+                .then_some("your deposits supply twice as much");
+            let label = format!("Reveals {} on the map", resources::name(r));
             out.push(Benefit {
                 rank: 3,
                 line: format!("Reveals {}", resources::name(r)),
                 art: Some(format!("resources/{}-256.png", lower(r))),
-                label: if faction == Faction::Germany && r == Resource::Iron {
-                    "Reveals Iron on the map · your deposits supply twice as much".into()
-                } else {
-                    format!("Reveals {} on the map", resources::name(r))
+                label: match twice {
+                    Some(twice) => format!("{label} · {twice}"),
+                    None => label,
                 },
                 unlock: None,
+                // "on the map" is no news under "Reveals Iron".
+                notes: twice
+                    .map(|_| "Your deposits supply twice as much".to_string())
+                    .into_iter()
+                    .collect(),
             });
         }
     }
@@ -577,7 +643,7 @@ mod tests {
                     .collect();
                 let rows: Vec<Value> = benefits(&view.research.unlocks, tech, faction)
                     .into_iter()
-                    .map(|b| json!([b.line, b.art]))
+                    .map(|b| json!([b.line, b.art, b.notes]))
                     .collect();
                 add(
                     &mut tech_rows,

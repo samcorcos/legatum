@@ -1,12 +1,17 @@
 // The production picker under per-item banking (Civ 6): greyed-out items say why and add no
 // order; banked progress shows on the cards. Runs the real engine (WASM) on an injected save.
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
+import { researchFixture } from '../src/test/researchFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { neighbors, tileIndex } from '../src/hex';
 import { TECHS } from '../src/data';
+import { loadFixture, selectThing } from './tour/helpers';
 
 type GameWindow = Window & { legatum: typeof useGame };
 
@@ -16,15 +21,8 @@ async function openCity(page: Page, edit: (city: ReturnType<typeof wallsFixture>
   editState?.(setup.fixture);
   setup.fixture.turn = turn;
   const game = coreFixture(setup.fixture);
-  await page.addInitScript(({ game, turn }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game, turn });
   await page.setViewportSize({ width: 1000, height: 600 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
+  await openGame(page, game, { turn });
   await page.evaluate((id) => {
     const s = (window as unknown as GameWindow).legatum.getState();
     s.set({ techOpen: false });
@@ -60,12 +58,12 @@ test('a population-1 city greys out its Settler, says why with the growth foreca
   await expect(panel).toBeVisible();
 });
 
-test('banked progress shows on its card and in the city, and switching says what stays banked', async ({ page }) => {
+test('kept progress shows on its card and in the city, and switching says what is kept', async ({ page }) => {
   const panel = await openCity(page, (c) => Object.assign(c, { population: 3, producing: { kind: 'Unit', unit: 'Spearman' }, prod: 12, productionQueue: [],
     productionBanked: [{ item: { kind: 'Unit', unit: 'Settler' }, progress: 38 }] }));
-  await expect(panel.locator('.production-choice[data-item="u:Settler"] .prod-cost')).toHaveText(/^38\/\d+ banked$/);
+  await expect(panel.locator('.production-choice[data-item="u:Settler"] .prod-cost')).toHaveText(/^38\/\d+ kept$/);
   await expect(panel.locator('.production-choice[data-item="u:Spearman"] .prod-cost')).toHaveText(/^12\/\d+ so far$/);
-  await expect(panel.getByTestId('city-banked')).toHaveText(/^Banked Settler 38\/\d+$/);
+  await expect(panel.getByTestId('city-banked')).toHaveText(/^Kept Settler\u00a038\/\d+$/);
   await panel.getByRole('button', { name: 'Build Settler', exact: true }).click();
   expect(await productionOrders(page)).toEqual([expect.objectContaining({ type: 'SetProductionQueue', queue: [{ kind: 'Unit', unit: 'Settler' }] })]);
   await page.evaluate(() => {
@@ -120,15 +118,8 @@ test('turn 1: the Improvements group comes after Buildings, and the Units cards 
   const near = neighbors(city.pos)[0];
   f.resource[tileIndex(near, f.width, f.height)] = 'Wheat';
   f.turn = 1;
-  await page.addInitScript(({ game }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(f) });
   await page.setViewportSize({ width: 1000, height: 600 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('1');
+  await openGame(page, coreFixture(f), { turn: 1 });
   await page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ techOpen: false }); s.select({ kind: 'city', id }, true); }, setup.own);
   const panel = page.locator('.city-panel');
   const group = page.getByTestId('improvements-group');
@@ -187,3 +178,143 @@ for (const faction of ['Switzerland', 'India'] as const) {
     }
   });
 }
+
+test.describe('build card summaries and unit class labels', () => {
+  const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }] as const;
+  const SUMMARY_SHOTS = path.resolve('test-results/build-card-text');
+  const CLASS_SHOTS = path.resolve('test-results/unit-class-label');
+
+  async function openResearchCapital(page: Page, techThrough: (typeof TECHS)[number] | null) {
+    const state = researchFixture('India');
+    const city = state.cities.find((c) => c.owner === 0 && c.isCapital)!;
+    city.buildings = [];
+    if (techThrough) state.players[0].techs = TECHS.slice(0, TECHS.indexOf(techThrough) + 1);
+    await loadFixture(page, coreFixture(state), 2);
+    await selectThing(page, 'city', city.id);
+    const panel = page.locator('.city-panel');
+    await expect(panel.locator('.production-choice').first()).toBeVisible();
+    return panel;
+  }
+
+  async function scrollToBuildList(panel: ReturnType<Page['locator']>) {
+    await panel.evaluate((el) => {
+      const target = el.querySelector('.cp-choose-title')!.getBoundingClientRect();
+      const head = el.querySelector('.cp-head')!.getBoundingClientRect();
+      el.scrollTop += target.top - head.bottom - 8;
+    });
+  }
+
+  for (const size of SIZES) {
+    test.describe(`${size.width}x${size.height}`, () => {
+      test.use({ viewport: size });
+
+      for (const era of ['modern', 'ancient'] as const) {
+        test(`${era} production list keeps descriptions behind More`, async ({ page }) => {
+          const panel = await openResearchCapital(page, era === 'modern' ? 'AirPower' : null);
+          const cutNames = await panel.locator('.production-choice .prod-name').evaluateAll((els) =>
+            els.map((el) => ({ text: el.textContent?.trim(), over: el.scrollWidth - el.clientWidth })).filter((x) => x.over > 0));
+          expect(cutNames, `no card name spills out of its column at ${size.width}x${size.height}`).toEqual([]);
+          await scrollToBuildList(panel);
+          await page.evaluate(() => document.fonts.ready.then(() => undefined));
+          await page.mouse.move(1, 330);
+          await page.waitForTimeout(400);
+          const dir = path.join(SUMMARY_SHOTS, 'after');
+          mkdirSync(dir, { recursive: true });
+          await page.screenshot({ path: path.join(dir, `${era}-${size.width}x${size.height}.png`), animations: 'disabled' });
+
+          const fighter = panel.locator('.production-choice[data-item="u:Fighter"]');
+          if (era === 'modern') {
+            await expect(fighter.locator('.prod-effect')).toContainText('Guards 5 tiles against air strikes');
+            for (const item of ['Fighter', 'Bomber']) {
+              const summary = panel.locator(`.production-choice[data-item="u:${item}"] .production-more > summary`);
+              expect(await summary.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${item} summary fits at ${size.width}x${size.height}`).toBe(true);
+            }
+            await expect(fighter.locator('.production-more-text')).toBeHidden();
+            const more = fighter.locator('.production-more > summary');
+            await more.focus();
+            await page.keyboard.press('Enter');
+            await expect(fighter.locator('.production-more-text')).toBeVisible();
+            await expect(fighter.locator('.production-more-text')).toContainText("Its targets can't hit back");
+            await more.click();
+            await expect(fighter.locator('.production-more-text')).toBeHidden();
+            await fighter.getByRole('button', { name: 'Build Fighter' }).hover();
+            await expect(page.locator('[role="tooltip"]:not([hidden])')).toContainText("Its targets can't hit back");
+          }
+          const lines = await panel.locator('.production-choice .production-more > summary').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().height > 0).map((el) => {
+            const style = getComputedStyle(el), effect = el.querySelector('.prod-effect')!, toggle = el.querySelector('.more-toggle')!.getBoundingClientRect();
+            const rows = new Set([...effect.getClientRects()].map((r) => Math.round(r.top))).size;
+            const first = [...effect.getClientRects()][0];
+            return { text: effect.textContent, rows, ellipsis: getComputedStyle(effect).textOverflow === 'ellipsis', toggleOnFirstLine: toggle.top < first.bottom && toggle.bottom > first.top,
+              contentHeight: el.getBoundingClientRect().height - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom), lineHeight: Number.parseFloat(style.lineHeight) };
+          }));
+          expect(lines.every(({ rows, ellipsis, toggleOnFirstLine, contentHeight, lineHeight }) => rows <= 2 && !ellipsis && toggleOnFirstLine && contentHeight <= rows * lineHeight + 3), JSON.stringify(lines)).toBe(true);
+          expect(lines.filter((l) => l.rows === 1).length, `a good share of summaries share one line with More; two-line ones: ${JSON.stringify(lines.filter((l) => l.rows > 1).map((l) => l.text))}`).toBeGreaterThanOrEqual(lines.length * 0.4);
+        });
+      }
+
+      test(`production list names each unit's class at ${size.width}x${size.height}`, async ({ page }) => {
+        const panel = await openResearchCapital(page, 'Gunpowder');
+        await scrollToBuildList(panel);
+        const label = (unit: string) => panel.locator(`.production-choice[data-item="u:${unit}"] [data-testid="class-label"]`);
+        await expect(label('Spearman')).toHaveText('Melee line');
+        await expect(label('Horseman')).toHaveText('Mounted');
+        const ranged = panel.locator('.production-choice[data-item^="u:"]').filter({ has: page.locator('[data-testid="class-label"]', { hasText: /^Ranged$/ }) }).first();
+        await expect(ranged).toBeVisible();
+        await expect(panel.locator('[data-better="u:Arquebusier"] [data-testid="class-label"]')).toHaveText('Ranged');
+        await expect(panel.locator('.production-choice[data-item="u:Scout"] [data-testid="class-label"]')).toHaveCount(0);
+        for (const el of await panel.locator('[data-testid="class-label"]').all()) {
+          const fits = await el.evaluate((n) => { const card = n.closest('.prod, .upgrade-line')!.getBoundingClientRect(), r = n.getBoundingClientRect(); return r.right <= card.right + 1 && r.left >= card.left - 1; });
+          expect(fits).toBe(true);
+        }
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await page.mouse.move(1, 330);
+        await page.waitForTimeout(300);
+        mkdirSync(CLASS_SHOTS, { recursive: true });
+        await page.screenshot({ path: path.join(CLASS_SHOTS, `list-${size.width}x${size.height}.png`), animations: 'disabled' });
+        await ranged.locator('.prod').hover();
+        const tip = page.locator('[role="tooltip"]:not([hidden])');
+        await expect(tip).toContainText('Ranged. Beats the melee line; weak to mounted units.');
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: path.join(CLASS_SHOTS, `tooltip-${size.width}x${size.height}.png`), animations: 'disabled' });
+      });
+    });
+  }
+});
+
+test('Strategic Industry shows all five Farms and the cost of ammonia in the city picker', async ({ page }) => {
+  const panel = await openCity(page, c => {
+    c.buildings = ['Mill', 'Factory'];
+    c.producing = null;
+    c.population = 8;
+  }, 150, f => {
+    Object.assign(f.setup, { industry: true, rule_experiments: { industry: true } });
+    f.players[0].techs = TECHS.slice(0, TECHS.indexOf('MassMobilisation') + 1);
+    const city = f.cities.find(c => c.owner === 0)!;
+    f.resource ??= f.terrain.map(() => null);
+    f.improved ??= f.terrain.map(() => 0);
+    f.resource[tileIndex(city.pos, f.width, f.height)] = 'Iron';
+    for (const [i, resource] of (['Coal', 'Oil'] as const).entries()) {
+      const tile = tileIndex({ q: city.pos.q + i + 2, r: city.pos.r }, f.width, f.height);
+      f.owner[tile] = 0;
+      f.tileCity[tile] = city.id;
+      f.resource[tile] = resource;
+    }
+    for (const [index, pos] of neighbors(city.pos).entries()) {
+      const i = tileIndex(pos, f.width, f.height);
+      f.resource[i] = index === 0 ? 'Niter' : index === 1 ? 'Wheat' : null;
+      f.improved[i] = 1;
+    }
+  });
+  for (const [width, height] of [[1000, 600], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    for (const kind of ['FertilizerWorks', 'HaberBoschPlant']) {
+      const card = panel.locator(`.production-choice[data-item="b:${kind}"]`);
+      await expect(card).toContainText(kind === 'FertilizerWorks' ? /10.*Food/ : /2 Niter.*Machines 1 → 0/);
+      await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await expect(card.locator('button.prod')).toBeEnabled();
+      if (process.env.NITER_SHOTS) await page.screenshot({ path: `/tmp/niter-${kind}-${width}.png`, animations: 'disabled' });
+    }
+  }
+  await panel.locator('[data-item="b:FertilizerWorks"] button.prod').click();
+  expect(await productionOrders(page)).toMatchObject([{ type: 'SetProductionQueue', queue: [{ building: 'FertilizerWorks' }] }]);
+});

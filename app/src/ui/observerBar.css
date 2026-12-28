@@ -152,7 +152,6 @@
 .game.observer-clean-hud .seat-frame,
 .game.observer-clean-hud .report,
 .game.observer-clean-hud .minimap,
-.game.observer-clean-hud .minimap-button,
 .game.observer-clean-hud .map-lenses {
   display: none !important;
 }

@@ -2,10 +2,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { createPortal } from 'react-dom';
 import type { Faction, ProductionItem } from '../types';
 import { costInFactionYield, costYield } from '../data';
+import { missionsOn } from '../missions/model';
+import { useGame } from '../store';
 import { unitPanelUrl, unitThumbUrl } from '../unitArt';
 import { Amount, Amounts, YieldAmounts } from './Amounts';
 import { Icon } from './bits';
-import { claimTip, noteTipClosed, releaseTip, tipPinnedElsewhere, tipWarm, type TipSlot } from './Tip';
+import { claimTip, noteTipClosed, pointerAtRest, releaseTip, tipPinnedElsewhere, tipWarm, type TipSlot } from './Tip';
 import type { TechCardUnlock } from './techCardUnlocks';
 import { PieceVsBlock } from './PieceVs';
 import { unlockHover, type BuildingHover, type EffectHover, type HoverStat, type UnitHover } from './unlockCardModel';
@@ -36,6 +38,11 @@ function placeUnlockCard(card: Box, row: Box, size: { width: number; height: num
 }
 
 type Mode = 'hover' | 'pinned' | null;
+type UnlockState =
+  | { mode: null }
+  | { mode: 'hover' | 'pinned'; host: Element; layoutTick: number };
+
+const CLOSED_UNLOCK: UnlockState = { mode: null };
 
 /**
  * One row of a tech card's unlock list, with the hovercard that sells it: the large art, what it is for, what it beats
@@ -48,8 +55,9 @@ export function UnlockItem({ entry, faction, className, children }: { entry: Tec
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const modeRef = useRef<Mode>(null);
   const lastPointer = useRef<string>('mouse');
-  const [mode, setMode] = useState<Mode>(null);
-  const [host, setHost] = useState<Element | null>(null);
+  const awaitsMove = useRef(false);
+  const [state, setState] = useState<UnlockState>(CLOSED_UNLOCK);
+  const mode = state.mode;
   const token = useRef<TipSlot>({ close: () => {}, mode: () => null }).current;
 
   const cancel = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
@@ -58,14 +66,13 @@ export function UnlockItem({ entry, faction, className, children }: { entry: Tec
     if (!li.current) return;
     claimTip(token);
     modeRef.current = next;
-    setHost(li.current.closest('dialog') ?? document.body);
-    setMode(next);
+    setState({ mode: next, host: li.current.closest('dialog') ?? document.body, layoutTick: 0 });
   };
   const close = () => {
     cancel();
     const was = modeRef.current;
     modeRef.current = null;
-    setMode(null);
+    setState(CLOSED_UNLOCK);
     releaseTip(token);
     if (was === 'hover') noteTipClosed();
   };
@@ -84,30 +91,48 @@ export function UnlockItem({ entry, faction, className, children }: { entry: Tec
     const dismiss = (e: KeyboardEvent | globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       close();
+      const modal = [...document.querySelectorAll('dialog')].find((d) => d.matches(':modal'));
+      if (modal && !modal.contains(li.current)) return;
       e.preventDefault();
       e.stopPropagation();
     };
     const outside = (e: globalThis.PointerEvent) => {
       if (!li.current?.contains(e.target as Node) && !document.getElementById(id)?.contains(e.target as Node)) close();
     };
-    const scrolled = () => close();
+    // Aligned with Tip: scrolling inside a pinned unlock card keeps it open, outside scroll
+    // dismisses hover cards and repositions pinned ones, and resize repositions without closing.
+    const scrolled = (e: Event) => {
+      if (!modeRef.current || document.getElementById(id)?.contains(e.target as Node)) return;
+      if (modeRef.current === 'hover') close();
+      else setState((prev) => (prev.mode ? { ...prev, layoutTick: prev.layoutTick + 1 } : prev));
+    };
+    const reposition = () => {
+      if (!modeRef.current) return;
+      setState((prev) => (prev.mode ? { ...prev, layoutTick: prev.layoutTick + 1 } : prev));
+    };
     document.addEventListener('keydown', dismiss, true);
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('scroll', scrolled, true);
-    window.addEventListener('resize', scrolled);
+    window.addEventListener('resize', reposition);
     return () => {
       document.removeEventListener('keydown', dismiss, true);
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('scroll', scrolled, true);
-      window.removeEventListener('resize', scrolled);
+      window.removeEventListener('resize', reposition);
     };
   }, [mode]);
-  useEffect(() => () => { cancel(); releaseTip(token); }, [token]);
+  useEffect(() => () => {
+    cancel();
+    modeRef.current = null;
+    releaseTip(token);
+  }, [token]);
 
   return <li ref={li} className={className} tabIndex={0} data-enter-activates aria-describedby={mode ? id : undefined}
     data-unlock-hover={entry.kind.toLowerCase()}
-    onPointerEnter={(e: PointerEvent) => { if (e.pointerType === 'mouse') hoverIn(); }}
-    onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') hoverOut(); }}
+    // The click that brings the details back can put this row under a still pointer: that is not a hover until it moves.
+    onPointerEnter={(e: PointerEvent) => { if (e.pointerType !== 'mouse') return; awaitsMove.current = pointerAtRest(); if (!awaitsMove.current) hoverIn(); }}
+    onPointerMove={() => { if (awaitsMove.current) { awaitsMove.current = false; hoverIn(); } }}
+    onPointerLeave={(e: PointerEvent) => { if (e.pointerType === 'mouse') { awaitsMove.current = false; hoverOut(); } }}
     // Pressing is a decision about the card (it researches): the hover steps aside. A touch tap pins instead.
     onPointerDown={(e: PointerEvent) => { lastPointer.current = e.pointerType; cancel(); if (e.pointerType === 'mouse' && modeRef.current === 'hover') close(); }}
     onClick={(e) => {
@@ -125,20 +150,21 @@ export function UnlockItem({ entry, faction, className, children }: { entry: Tec
       if (modeRef.current === 'pinned') close(); else open('pinned');
     }}>
     {children}
-    {mode && host && createPortal(<UnlockCard id={id} anchor={li} mode={mode} entry={entry} faction={faction} onClose={close} />, host)}
+    {state.mode && createPortal(<UnlockCard id={id} anchor={li} mode={state.mode} layoutTick={state.layoutTick} entry={entry} faction={faction} onClose={close} />, state.host)}
   </li>;
 }
 
-function UnlockCard({ id, anchor, mode, entry, faction, onClose }: { id: string; anchor: { current: HTMLElement | null }; mode: Exclude<Mode, null>; entry: TechCardUnlock; faction: Faction; onClose: () => void }) {
+function UnlockCard({ id, anchor, mode, layoutTick, entry, faction, onClose }: { id: string; anchor: { current: HTMLElement | null }; mode: Exclude<Mode, null>; layoutTick: number; entry: TechCardUnlock; faction: Faction; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; side: string } | null>(null);
-  const hover = unlockHover(entry, faction);
+  const missions = useGame((s) => missionsOn(s.views?.[s.seat]));
+  const hover = unlockHover(entry, faction, missions);
   useLayoutEffect(() => {
     const el = ref.current, row = anchor.current;
     if (!el || !row) return;
     const card = row.closest('.tree-inspector') ?? row;
     setPos(placeUnlockCard(card.getBoundingClientRect(), row.getBoundingClientRect(), el.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }));
-  }, [anchor, entry, mode]);
+  }, [anchor, entry, mode, layoutTick]);
   const pinned = mode === 'pinned';
   return <div ref={ref} id={id} role={pinned ? 'dialog' : 'tooltip'} aria-label={pinned ? `${entry.label}: details` : undefined}
     className={`unlock-card ${pinned ? 'pinned' : 'hovering'}`} data-testid="unlock-card" data-side={pos?.side} data-type={hover.type}

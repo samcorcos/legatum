@@ -51,34 +51,13 @@ pub struct TechUnlock {
 pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem) -> Breakdown {
     let base = data::item_cost(item);
     let faction = state.player(player).faction;
-    let modified = match item {
-        ProductionItem::Unit { unit } => {
-            state
-                .setup
-                .rule_experiments
-                .unit_stats_for(faction, unit)
-                .cost
-        }
-        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
-            state
-                .setup
-                .rule_experiments
-                .building_stats_for(faction, building)
-                .cost
-        }
-        ProductionItem::Project { .. } => 0,
-        ProductionItem::Improvement { improvement, .. } => {
-            crate::improvements::base_cost(improvement)
-        }
-    };
-    let mut result = Breakdown::default();
-    result.add("Listed cost", base);
-    result.add("Faction", modified - base);
-    let experimental = state
+    let own = state
         .setup
         .rule_experiments
         .base_production_cost(faction, item);
-    result.add("Balance override", experimental - modified);
+    let mut result = Breakdown::default();
+    result.add("Listed cost", base);
+    result.add(economy::own_cost_label(own - base), own - base);
     if item
         == (ProductionItem::Unit {
             unit: UnitKind::Settler,
@@ -240,7 +219,11 @@ pub(crate) fn tech_unlocks_for(
                         let city = base.city;
                         if !full {
                             let yields = base.cached.yields(state, city, installed, false);
-                            let food = yields.total.food - data::FOOD_PER_POP * city.population;
+                            let food = if crate::provinces::is_unannexed_outpost(state, city) {
+                                0
+                            } else {
+                                yields.total.food - data::FOOD_PER_POP * city.population
+                            };
                             return UnlockCity {
                                 turns_to_six_after: None,
                                 turns_to_eight_after: None,
@@ -256,8 +239,12 @@ pub(crate) fn tech_unlocks_for(
                             | ProductionItem::Wonder { building, .. } => {
                                 economy::building_blocker(state, city, building, true)
                             }
-                            ProductionItem::Unit { .. } => {
-                                if economy::consumes_population(state, city.owner, item)
+                            ProductionItem::Unit { unit } => {
+                                if let Some(reason) =
+                                    crate::industry::factory_blocker(state, city, unit)
+                                {
+                                    Some(reason.into())
+                                } else if economy::consumes_population(state, city.owner, item)
                                     && city.population < 2
                                 {
                                     Some("Needs population 2".into())
@@ -271,6 +258,10 @@ pub(crate) fn tech_unlocks_for(
                         };
                         if city.resistance > 0 {
                             blocker = Some("Resisting occupation".into());
+                        } else if crate::provinces::is_occupied_outpost(state, city) {
+                            blocker = Some("Occupied outpost".into());
+                        } else if crate::provinces::is_pending_disposition(state, city) {
+                            blocker = Some("Awaiting conquest disposition".into());
                         }
                         let focus = economy::auto_focus(city, Some(item));
                         let production = match base.production.iter().find(|(f, _)| *f == focus) {
@@ -294,9 +285,15 @@ pub(crate) fn tech_unlocks_for(
                             .then(|| (cost + production - 1) / production.max(1));
                         let yields_after = base.cached.yields(state, city, installed, true);
                         let food_surplus_after =
-                            yields_after.total.food - data::FOOD_PER_POP * city.population;
+                            if crate::provinces::is_unannexed_outpost(state, city) {
+                                0
+                            } else {
+                                yields_after.total.food - data::FOOD_PER_POP * city.population
+                            };
                         // Growth forecasts (human views only) walk a copy with the item built.
-                        let (turns_to_eight_after, turns_to_six_after) = if unlock.yields.food > 0 {
+                        let (turns_to_eight_after, turns_to_six_after) = if unlock.yields.food > 0
+                            || installed == Some(BuildingKind::FertilizerWorks)
+                        {
                             let mut completed = city.clone();
                             if let Some(building) = installed {
                                 economy::install_building(&mut completed, building);

@@ -81,9 +81,9 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     client.endTurn({ 0: sent }); refresh(client, 1);
     expect(container.textContent).toContain('India offers Peace');
     expect(container.textContent).toContain('Answer by turn 5');
+    click('Answer');
     expect(container.textContent).toContain('Peace guaranteed through turn 13');
-    expect(container.textContent).toContain('Peace starts in turn 4.');
-    click('Accept Peace');
+    click('Accept');
     const accepted = useGame.getState().orders[1];
     expect(client.validate(1, accepted)).toEqual([]);
     expect(client.view(1).diplomacy.relations[0].state).toBe('War');
@@ -97,6 +97,7 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     const client = await start();
     client.endTurn({ 0: [{ type: 'DeclareWar', against: 1 }] });
     client.endTurn({ 0: [{ type: 'ProposeTreaty', to: 1, kind: 'Peace' }] }); refresh(client, 1);
+    click('Answer');
     click('Decline');
     const result = client.endTurn({ 1: useGame.getState().orders[1] }); refresh(client, 1);
     expect(result.events.some((e) => e.type === 'ProposalRejected')).toBe(true);
@@ -124,8 +125,9 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     click('Propose deal');
     client.endTurn({ 0: useGame.getState().orders[0] }); refresh(client, 1);
     expect(container.textContent).toContain('India offers an Alliance');
-    expect(container.querySelector('.offer-for-you')!.textContent).toContain(`Upkeep ${upkeep} Gold a turn`);
-    click('Accept Alliance');
+    click('Answer');
+    expect(container.querySelector('[data-testid=answer-table]')!.textContent).toContain(`Upkeep ${upkeep} Gold a turn`);
+    click('Accept');
     client.endTurn({ 1: useGame.getState().orders[1] }); refresh(client);
     act(() => container.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
     expect(container.querySelector('.rv-rel')?.getAttribute('data-relation')).toBe('Alliance');

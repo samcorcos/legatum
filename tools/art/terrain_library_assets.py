@@ -4,9 +4,10 @@
 Usage: terrain_library_assets.py RAW_DIR [--sheet OUT_PREFIX]
 
 RAW_DIR holds the image-generated sheets (kept outside Git): trees-<species>.png
-(grids painted on plain white, keyed here) and tex-<name>.png (opaque square paintings). Output goes to
-app/public/terrain/library/: trees/<species>-NN.png at 64 px plus 128 px masters
-in trees/128/, and rock/<name>-512.png seamless textures with identical opposite edges.
+(grids painted on plain white, keyed here) and tex-rock.png (opaque square painting). Tree sprites
+go to app/public/terrain/library/trees/ (64 px plus 128 px masters in trees/128/); the rock master
+goes to assets/terrain-sources/library/rock/rock-512.png with identical opposite edges, and
+web_copies.py writes app/public/terrain/library/rock/rock-512.webp.
 """
 import argparse
 import random
@@ -17,15 +18,17 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageEnhance
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import web_copies  # noqa: E402
 from ground_assets import seam_blend  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 LIB = ROOT / 'app/public/terrain/library'
+ROCK_SOURCES = ROOT / 'assets/terrain-sources/library/rock'
 VELLUM = '#ece4ce'
 # species: (grid cols, rows, tallest tree height in the 128 px master)
 TREES = {'conifer': (4, 3, 114), 'broadleaf': (4, 3, 104), 'scrub': (4, 3, 78), 'bare': (3, 2, 104)}
 # texture: saturation factor (the rock painting came out sandy; the code tints it per biome anyway)
-TEXTURES = {'rock': 0.45, 'snow': 1.0, 'grass': 0.65}
+TEXTURES = {'rock': 0.45}
 
 
 def key_white(sheet: Image.Image, lo: float = 18, hi: float = 52) -> Image.Image:
@@ -97,7 +100,8 @@ def wrap_seamless(img: Image.Image) -> Image.Image:
 
 
 def make_textures(raw: Path):
-    (LIB / 'rock').mkdir(parents=True, exist_ok=True)
+    ROCK_SOURCES.mkdir(parents=True, exist_ok=True)
+    wrote = False
     for name, saturation in TEXTURES.items():
         src = raw / f'tex-{name}.png'
         if not src.exists():
@@ -109,8 +113,11 @@ def make_textures(raw: Path):
         img = ImageEnhance.Color(img).enhance(saturation)
         img = wrap_seamless(img).resize((512, 512), Image.Resampling.LANCZOS)
         img = seam_blend(img, 24)
-        img.save(LIB / 'rock' / f'{name}-512.png', optimize=True)
+        img.save(ROCK_SOURCES / f'{name}-512.png', optimize=True)
+        wrote = True
         print(f'texture {name}')
+    if wrote:
+        web_copies.main()
 
 
 def check():
@@ -123,7 +130,7 @@ def check():
             bad.append(f'{p.name}: opaque corner')
         if any(a.getpixel((x, 0)) or a.getpixel((0, x)) or a.getpixel((w - 1, x)) for x in range(w)):
             bad.append(f'{p.relative_to(LIB)}: touches the top or side edge')
-    for p in sorted((LIB / 'rock').glob('*.png')):
+    for p in sorted(ROCK_SOURCES.glob('*.png')):
         im = Image.open(p).convert('RGB')
         n = im.width
         if any(im.getpixel((0, y)) != im.getpixel((n - 1, y)) or im.getpixel((y, 0)) != im.getpixel((y, n - 1))
@@ -135,7 +142,7 @@ def check():
 
 def contact_sheet(prefix: Path):
     trees = sorted((LIB / 'trees').glob('*.png'))
-    texes = sorted((LIB / 'rock').glob('*.png'))
+    texes = sorted(ROCK_SOURCES.glob('*.png'))
     for s in (1, 2):
         cell, cols, tex, grove = 72 * s, 12, 256 * s, 200 * s
         rows = (len(trees) + cols - 1) // cols

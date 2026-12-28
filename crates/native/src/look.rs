@@ -103,6 +103,12 @@ pub struct LookSnapshot {
     pub unit: Option<UnitCard>,
 }
 
+impl LookSnapshot {
+    pub(crate) fn is_open(&self) -> bool {
+        self.tile.is_some() || self.city.is_some() || self.unit.is_some()
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct TileCard {
     #[serde(flatten)]
@@ -399,10 +405,32 @@ impl ClientSession {
         let mut out = LookSnapshot::default();
         match self.look.at {
             Some(LookAt::Tile(hex)) => {
-                out.tile = client::tile_look(view, hex, self.tap.is_some()).map(|look| TileCard {
-                    picture: look.picture.map(tile_picture),
-                    rows: rows(&look.here),
-                    look,
+                out.tile = client::tile_look(view, hex, self.tap.is_some()).map(|mut look| {
+                    let unit = self.selected_unit().map(|u| u.id);
+                    if look.explored
+                        && self.lens.resolve(view, unit) == legatum_client::lens::Lens::Air
+                    {
+                        let count = self
+                            .lens
+                            .coverage(view, unit, &self.plan.orders)
+                            .into_iter()
+                            .find(|&(at, _)| at == hex)
+                            .map_or(0, |(_, n)| n);
+                        look.about.push(client::LookLine {
+                            text: match count {
+                                0 => "None of your Fighters can reach this tile.".into(),
+                                1 => "One of your Fighters can reach this tile.".into(),
+                                _ => format!("{count} of your Fighters can reach this tile."),
+                            },
+                            tone: client::Tone::Plain,
+                            icon: None,
+                        });
+                    }
+                    TileCard {
+                        picture: look.picture.map(tile_picture),
+                        rows: rows(&look.here),
+                        look,
+                    }
                 });
             }
             Some(LookAt::City(id)) => {

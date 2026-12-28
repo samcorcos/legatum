@@ -86,6 +86,7 @@ function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: re
       case 'city': {
         const city = view.cities.find((c) => c.id === d.id);
         const name = city?.name ?? 'A city';
+        if (d.disposition) return { key, icon: 'city', subject: name, rest: 'conquered', sub: 'Choose Annex, Occupy, or Raze' };
         if (d.label.includes(AUTOMATION_NO_CHOICE)) return { key, icon: 'city', subject: name, rest: 'needs a choice', sub: AUTOMATION_NO_CHOICE };
         if (d.refused) return { key, icon: 'city', subject: name, rest: 'cannot build that', sub: d.refused };
         // A queued build that cannot start says why ("Bern can't start its Castle: choose another build").

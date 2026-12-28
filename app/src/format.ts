@@ -1,9 +1,11 @@
+import { thousands } from './score';
 import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
 import { RESOURCE_INFO, fixClause, idleCountText, idleEntries, levyClause, levyUntil, withThe } from './resources';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
+import { COUNTERED } from './offerStatus';
 import { ALLIANCE_SHARES, allianceTerms } from './treaties';
 import { ruinText, TILE_BUY_LOST_NEXT, tileBuyLostReason } from './celebrate/moments';
 import { STOP_REASON } from './automation';
@@ -19,7 +21,7 @@ import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR
 import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
-import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
+import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
@@ -31,10 +33,12 @@ import { foundCityBlocker } from './settlement';
 import { claimedTile, growthUnlocks } from './milestones';
 import { eventIcon } from './reportIcons';
 import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
-import { isAircraft, isFighter, readyNotice } from './airText';
+import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { wonderLostLine } from './wonderRace';
 import { renameSeats } from './buyCity';
 import { pluralName, pluralPeople, upperFirst, verbFor } from './plural';
+import { missionText } from './missions/catalog';
+import { missionsOn } from './missions/model';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
 export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
@@ -127,6 +131,8 @@ export interface ReportContext {
   team: PlayerId[];
   playerName(id: PlayerId | null): string;
   playerFaction?(id: PlayerId): Faction | undefined;
+  /** Mission trees: an Age has no card to open. */
+  missions?: boolean;
   /** The viewer uses no Gold (the Inca's Mit'a): rewards are paid as Food. */
   noGold?: boolean;
   /** An era's name from the core ("Consolidation"), for the era events. */
@@ -220,6 +226,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     me: after.me,
     unitKindBefore: (id) => kindsBefore.get(id) ?? null,
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
+    missions: missionsOn(after),
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
@@ -302,8 +309,6 @@ export function formatBreakdown(b: Breakdown): string {
   return `${total} (${parts.join(', ')})`;
 }
 
-/** "Sparta's" and "Mongols'". */
-const possessiveOf = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 /** "Rome is", "Mongols are": the verb after an empire's name. */
 const isOrAre = (name: string) => (pluralName(name) ? 'are' : 'is');
 /** A player as a sentence names them: "You", or their empire ("the Celts", "Sparta"), never a raw seat name. */
@@ -567,7 +572,7 @@ export function wallsBarLine(city: Pick<CityView, 'walls' | 'walls_level' | 'wal
   const n = Math.min(city.walls_upgrades ?? 0, MAX_WALL_UPGRADES);
   return `${bar} (level ${level}, ${n} of ${MAX_WALL_UPGRADES} upgrades).`;
 }
-export const WALLS_UNDER_ATTACK_NOTE = "Not while the city is under attack. Production waits.";
+export const WALLS_UNDER_ATTACK_NOTE = "Not while the city is under attack. The build waits.";
 
 /**
  * Your own damaged city's healing, for the city card: how much it regains and how soon it is
@@ -640,8 +645,7 @@ function cityShotLine(e: Battle, city: number, ctx: ReportContext, mine: Mine): 
  * attacker's order ("Needs orders"), and a unit hit while pulling back either got away (the attacker takes its tile) or was stopped.
  */
 /**
- * A Fighter on guard met an air strike (core `air::resolve_ranged_phase`): the strike did not land and the two
- * aircraft traded damage. Aircraft never stand on the map, so this is the only report of the meeting. A rival's
+ * Only a Fighter duel trades damage. A Bomber caught by a free Fighter cannot fire back. A rival's
  * hangar is hidden, so the striker's kind may be unknown ("an air strike").
  */
 function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
@@ -649,25 +653,32 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
   const attacker = e.attacker as number;
   const fighterOwner = d.owner, strikerOwner = e.attacker_owner;
   const city = ctx.place?.(e.at);
-  const home = city && !city.includes(' of ') ? ` from ${city}` : '';
+  const home = !e.meeting && city && !city.includes(' of ') ? ` from ${city}` : '';
   const kind = ctx.unitKind(attacker);
   const striker = (owner: PlayerId) => (kind ? `${unitLabel(ctx, attacker, owner, kind)}` : `${possessive(ctx, owner)} air strike`);
   const lowerStriker = (owner: PlayerId) => striker(owner).replace(/^Your /, 'your ');
   const fighter = (owner: PlayerId) => `${owner === ctx.me ? 'your' : possessiveOf(who(ctx, owner))} ${UNIT_NAME[d.unit_kind]}${home}`;
   const toFighter = hpLoss(e.damage_to_defender, fighterOwner, strikerOwner, mine);
   const toStriker = hpLoss(e.damage_to_attacker, strikerOwner, fighterOwner, mine);
-  const lost = e.defender_hp_after <= 0 ? ` The ${UNIT_NAME[d.unit_kind]} was shot down.` : e.attacker_hp_after <= 0 ? ` The ${kind ? UNIT_NAME[kind] : 'aircraft'} was shot down.` : '';
-  const text = mine(fighterOwner)
+  const lost = e.defender_hp_after <= 0 && e.attacker_hp_after <= 0 ? ' Both aircraft were shot down.'
+    : e.defender_hp_after <= 0 ? ` The ${UNIT_NAME[d.unit_kind]} was shot down.` : e.attacker_hp_after <= 0 ? ` The ${kind ? UNIT_NAME[kind] : 'aircraft'} was shot down.` : '';
+  const dogfight = isDogfight(e);
+  const text = dogfight
+    ? `${kind ? cap(lowerStriker(strikerOwner)) : cap(possessive(ctx, strikerOwner)) + ' Fighter'} fought ${fighter(fighterOwner)} in a dogfight.${lost}`
+    : mine(fighterOwner)
     ? `${cap(fighter(fighterOwner))} intercepted ${lowerStriker(strikerOwner).replace(/^your /, '')}: the strike did not land.${lost}`
     : mine(strikerOwner)
       ? `${cap(lowerStriker(strikerOwner))} was intercepted by ${fighter(fighterOwner)}: the strike did not land.${lost}`
       : `${cap(lowerStriker(strikerOwner))} was intercepted by ${fighter(fighterOwner)}.${lost}`;
-  const tone: Tone = mine(fighterOwner) === mine(strikerOwner) ? 'neutral' : mine(fighterOwner) ? 'good' : 'bad';
+  const evenDuel = dogfight && (e.defender_hp_after <= 0) === (e.attacker_hp_after <= 0);
+  const defenderWon = !dogfight || e.attacker_hp_after <= 0;
+  const tone: Tone = evenDuel || mine(fighterOwner) === mine(strikerOwner) ? 'neutral' : mine(fighterOwner) === defenderWon ? 'good' : 'bad';
   return line('combat', text, {
-    at: e.at, players: [strikerOwner, fighterOwner], weight: mine(fighterOwner) || mine(strikerOwner) ? 2 : 1, tone, hp: [toFighter, toStriker],
-    details: [`The ${UNIT_NAME[d.unit_kind]} and the striking aircraft traded damage: ${UNIT_NAME[d.unit_kind]} ${toFighter.text}, striker ${toStriker.text}.`,
+    at: e.at, players: [strikerOwner, fighterOwner], weight: mine(fighterOwner) || mine(strikerOwner) ? 2 : 1, tone, hp: e.damage_to_defender ? [toFighter, toStriker] : [toStriker],
+    details: [dogfight ? `Both Fighters spent their turn. ${UNIT_NAME[d.unit_kind]} ${toFighter.text}, opponent ${toStriker.text}.`
+      : `The intercepted aircraft lost ${e.damage_to_attacker} health.${e.meeting ? ' Bombers cannot fire back.' : ''}`,
       `Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,
-      'A Fighter on guard meets one air strike a turn within its range; only a Stealth Fighter can meet a Stealth Bomber. A Fighter that strikes does not intercept.'],
+      'Fighters duel first. Each free Fighter can stop one Bomber. Only Stealth Fighters can stop Stealth Bombers.'],
   });
 }
 
@@ -873,6 +884,13 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   });
 }
 
+/** A mission's line in parts: ": its name" from the engine's catalog, and its city. An empire not met has neither, since both tell which people it is; a city you do not know comes without a name. */
+function missionParts(e: { player: PlayerId; chapter: number; route: number; name: string }, ctx: ReportContext): { met: boolean; title: string; place: string; lost: string } {
+  const people = ctx.playerFaction?.(e.player), met = people !== undefined;
+  const name = missionText(people, e.chapter, e.route)?.name;
+  return { met, title: name ? `: ${name}` : '', place: met && e.name ? ` in ${e.name}` : '', lost: met && e.name ? e.name : 'a city' };
+}
+
 type GoalEvent = Extract<Event, { type: 'FactionGoalCompleted' | 'FactionGoalLost' }>;
 
 /** The Byzantium's live goal: the Walls of Constantinople stand in its first capital, and fall with it. */
@@ -1006,6 +1024,9 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
   }
 }
 
+/** What a one-time act scored: nothing in a missions game, where it is only a deed. */
+const actVp = (ctx: ReportContext): string => (ctx.missions ? '' : ' (+2 VP, kept for good)');
+
 /** Rules and reasons that end in advice to a player, without the advice. */
 const plainFor = (text: string) => text
   .replace('declaring war on an empire you owe Gold a turn to is', 'declaring war on an empire while paying it Gold each turn is')
@@ -1034,7 +1055,12 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
   if (e.type === 'SupplyShortage') {
     const resource = RESOURCE_INFO[e.resource].name;
     text = e.idle > 0 ? `${name} ${isOrAre(name)} short of ${resource}: ${idleCountText(e.idle)}`
-      : e.used > 0 ? `${whose} ${resource} supply is restored: all ${pluralName(name) ? 'their' : 'its'} buildings and units work again` : `${whose} buildings and units no longer use ${resource}`;
+      : e.used > 0 ? `${whose} ${resource} supply is restored` : `${whose} buildings and units no longer use ${resource}`;
+  }
+  if (e.type === 'SteelShortage') {
+    const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Steel: ${e.idle} armoured or air ${unitWord} idle`
+      : e.used > 0 ? `${whose} Steel supply is restored` : `${whose} units no longer use Steel`;
   }
   return { ...l, text: capEmpire(text), details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map((d) => capEmpire(plain(d))) };
 }
@@ -1058,7 +1084,7 @@ export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine 
   const subject = own ? ((ctx.teamPlayers?.(near.team).length ?? 1) > 1 ? 'Your team is' : 'You are') : `${named} ${pluralName(label) ? 'are' : 'is'}`;
   return line('victory', `${subject} ${near.target - near.vp} VP from victory: ${near.vp} of ${near.target}`, {
     weight: 2, tone: own ? 'good' : ally ? 'neutral' : 'bad', icon: 'vp', empire: near.team,
-    details: [nearRule(own ? 'self' : ally ? 'ally' : 'rival')],
+    details: [nearRule(own ? 'self' : ally ? 'ally' : 'rival', ctx.missions)],
     reopenHold: { ...near, near: true },
   });
 }
@@ -1066,9 +1092,12 @@ export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine 
 /** What stops a team near its target, from rules that exist: some of its VP are held, and held VP moves with the city that holds it; a captured wonder only denies its builder's point. */
 const NEAR_RULE = 'Rival capitals and some faction goals score for whoever holds them. Capture a city to take or deny the VP it holds.';
 
+/** The same in a missions game, where no goal scores. */
+const NEAR_RULE_MISSIONS = 'Rival capitals and later missions score only while held. Capture a city to take or deny the VP it holds.';
+
 /** `NEAR_RULE` for a rival; for your own team or an ally, what they stand to lose, since neither is yours to attack. */
-export function nearRule(stance: 'self' | 'ally' | 'rival'): string {
-  if (stance === 'rival') return NEAR_RULE;
+export function nearRule(stance: 'self' | 'ally' | 'rival', missions = false): string {
+  if (stance === 'rival') return missions ? NEAR_RULE_MISSIONS : NEAR_RULE;
   const who = stance === 'self' ? 'you' : 'they';
   return `If ${who} lose a city that holds VP, ${who} lose that VP.`;
 }
@@ -1377,7 +1406,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'ProposalCreated': return diplomacyLine(`${offerFrom(e.proposal)}${dealGold(e.proposal)} · ${answerWords(e.proposal)} by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });
     case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired':
       return diplomacyLine(`${offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
-    case 'ProposalInvalidated': return diplomacyLine(`${offer(e.proposal)} invalidated: ${rename(e.reason)}`, { weight: 1 });
+    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${offerFrom(e.proposal)} answered with a counter-offer` : `${offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1 });
     case 'OrderSuperseded': return diplomacyLine(`${possessive(ctx, e.decision.player)} diplomatic order was dropped; ${whom(ctx, e.decision.winner)} gave the order that was used`, {
       weight: 1, players: [e.decision.player, e.decision.winner], details: [
         `The lower-numbered seat's order is used. ${e.decision.winner_order.type} was used; ${e.decision.order.type} was dropped.`,
@@ -1584,6 +1613,27 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('orders', `${e.owner === ctx.me ? 'Your' : possessiveOf(who(ctx, e.owner))} campaign on ${e.city_name} has stalled: no damage to the city for ${turnsWord(CAMPAIGN_STALL_TURNS)}.${e.owner === ctx.me ? ' Send more units, bring Siege, or give orders yourself.' : ''}`, {
         players: [e.owner], weight: 2, tone: toneFor(e.owner, false), icon: 'mark-campaign',
       });
+    case 'CampaignReinforcement': {
+      const unit = unitName(ctx, e.unit, e.player, e.kind);
+      const from = ctx.cityName(e.from_city);
+      const dest = ctx.cityName(e.target);
+      const text = e.player === ctx.me
+        ? `${from} reinforced your campaign on ${dest} with ${unit}.`
+        : `${from} reinforced ${possessiveOf(who(ctx, e.player))} campaign on ${dest} with ${unit}.`;
+      return line('orders', text, {
+        players: [e.player], weight: 1, tone: toneFor(e.player), icon: 'mark-campaign',
+      });
+    }
+    case 'ProvinceFormed':
+      return line('cities', `${who(ctx, e.owner)} formed a province seated at ${e.name}`, {
+        at: e.at, players: [e.owner], weight: 2, tone: toneFor(e.owner),
+      });
+    case 'CityDispositionSet': {
+      const verb = e.disposition === 'Annex' ? 'annexed' : e.disposition === 'Occupy' ? 'occupied' : 'began razing';
+      return line('cities', `${who(ctx, e.owner)} ${verb} ${ctx.cityName(e.city)}`, {
+        at: ctx.cityPos(e.city), players: [e.owner], weight: 2, tone: toneFor(e.owner),
+      });
+    }
     case 'UnitDisbanded':
       // The reason is the news: never hide it behind the expander (F10).
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} was disbanded${e.reason === 'Disbanded by order' ? '' : `: ${e.reason}`}`, {
@@ -1713,7 +1763,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'WonderRaceLost':
       // One wording with the city's decision and the moment card (`wonderRace.ts`).
-      return line('cities', wonderLostLine(who(ctx, e.winner), e.building, ctx.cityName(e.city), e.production, e.gold, e.active ?? true), {
+      return line('cities', wonderLostLine(who(ctx, e.winner), e.building, ctx.cityName(e.city), e.production, e.gold, e.active ?? true, ctx.playerFaction?.(e.owner)), {
         players: [e.owner], at: ctx.cityPos(e.city), weight: 2, tone: mine(e.owner) ? 'bad' : 'good',
       });
     case 'TechResearched':
@@ -1840,10 +1890,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // World Ages: the engine's one announcement of an Age. It names no player, so every report filter shows it. It stands in for the first empire's `EraEntered` line (`formatEvents`).
       const era = ctx.eraName?.(e.era) ?? eraName(e.era - 1);
       const mineFirst = e.first === ctx.me;
-      return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first. Its card is open to every empire.`, {
-        players: [], weight: 2, tone: toneFor(e.first), openLedger: true,
+      return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first.${ctx.missions ? '' : ' Its card is open to every empire.'}`, {
+        players: [], weight: 2, tone: toneFor(e.first), ...(ctx.missions ? {} : { openLedger: true,
         // Every player can see the Age's score check again (the opener its own era-up first).
-        reopenEra: { era: e.era, first: mineFirst, age: e.first },
+        reopenEra: { era: e.era, first: mineFirst, age: e.first } }),
       });
     }
     case 'EraObjectiveScored': {
@@ -1859,14 +1909,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'TreatiseBegun': {
       const name = ctx.eraName?.(e.era);
       const own = e.player === ctx.me;
-      return line('victory', `${who(ctx, e.player)} began the Treatise of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${e.paid} of ${e.price} Science paid. ${own ? 'Your' : 'Its'} research waits until the rest is paid.`, {
+      return line('victory', `${who(ctx, e.player)} began the Treatise of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${thousands(e.paid)} of ${thousands(e.price)} Science paid. ${own ? 'Your' : 'Its'} research waits until the rest is paid.`, {
         players: [e.player], weight: 1, tone: 'neutral',
       });
     }
     case 'TributeBegun': {
       const name = ctx.eraName?.(e.era);
       const own = e.player === ctx.me;
-      return line('victory', `${who(ctx, e.player)} began paying the Tribute of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${e.price} Food. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.`, {
+      return line('victory', `${who(ctx, e.player)} began paying the Tribute of ${name ? `the ${ageName(name)}` : `Age ${e.era}`}: ${thousands(e.price)} Food. ${own ? 'Your' : 'Its'} cities don't grow until it is paid.`, {
         players: [e.player], weight: 1, tone: 'neutral',
       });
     }
@@ -1882,6 +1932,23 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('victory', `${who(ctx, e.player)} lost ${theName(BUILDING_NAME[e.building])} (−${e.vp} VP)`, {
         players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good',
       });
+    case 'MissionBegun': {
+      const m = missionParts(e, ctx);
+      return line('victory', `${who(ctx, e.player)} began a mission${m.place}${m.title}`, { at: m.met ? ctx.cityPos(e.city) : undefined, players: [e.player], openLedger: true });
+    }
+    case 'MissionCompleted': {
+      const m = missionParts(e, ctx);
+      return line('victory', `${who(ctx, e.player)} ${e.again ? 'scored a mission again' : 'completed a mission'}${m.place}${m.title} (+${e.vp} VP)`, {
+        at: m.met ? ctx.cityPos(e.city) : undefined, players: [e.player], weight: 2, tone: toneFor(e.player), openLedger: true,
+      });
+    }
+    case 'MissionLost': {
+      const m = missionParts(e, ctx);
+      return line('victory', e.vp === 0 ? `${who(ctx, e.player)} lost ${m.lost}, so the mission there ended${m.title}`
+        : `${who(ctx, e.player)} lost ${m.lost} and its mission${m.title} (−${e.vp} VP)`, {
+        players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good', openLedger: true,
+      });
+    }
     case 'FactionGoalCompleted':
       if (goalCityKindOf(e.faction)) return goalCityGoalLine(e, ctx);
       if (e.faction === 'Byzantium') return wallsGoalLine(e, ctx);
@@ -1927,7 +1994,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'SwarmUnleashed': {
       const lost = e.cities.reduce((n, c) => n + c.lost, 0), tiles = e.cities.reduce((n, c) => n + c.tiles, 0);
       const cities = e.cities.map((c) => `${ctx.cityName(c.city)} −${c.lost}`).join(', ');
-      return line('victory', `${who(ctx, e.player)} kindled the New Fire: ${lost} population sacrificed across ${e.cities.length} ${e.cities.length === 1 ? 'city' : 'cities'}, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'} released${mine(e.player) ? ' (+2 VP, kept for good)' : ': its cities are thin'}`, {
+      return line('victory', `${who(ctx, e.player)} kindled the New Fire: ${lost} population sacrificed across ${e.cities.length} ${e.cities.length === 1 ? 'city' : 'cities'}, ${tiles} ${tiles === 1 ? 'tile' : 'tiles'} released${mine(e.player) ? actVp(ctx) : ': its cities are thin'}`, {
         players: [e.player],
         weight: 2,
         tone: mine(e.player) ? 'good' : 'neutral',
@@ -1936,7 +2003,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'ScorchedEarth': {
       const strat = e.strategic_destroyed > 0 ? ` (${e.strategic_destroyed} strategic supply ${e.strategic_destroyed === 1 ? 'bonus' : 'bonuses'} lost until rebuilt)` : '';
-      return line('victory', `${who(ctx, e.player)} enacted Scorched Earth: ${e.improvements_destroyed} tile ${e.improvements_destroyed === 1 ? 'improvement' : 'improvements'} destroyed${strat}${mine(e.player) ? ' (+2 VP, kept for good)' : ': its countryside lies bare'}`, {
+      return line('victory', `${who(ctx, e.player)} enacted Scorched Earth: ${e.improvements_destroyed} tile ${e.improvements_destroyed === 1 ? 'improvement' : 'improvements'} destroyed${strat}${mine(e.player) ? actVp(ctx) : ': its countryside lies bare'}`, {
         players: [e.player],
         weight: 2,
         tone: mine(e.player) ? 'good' : 'neutral',
@@ -1964,8 +2031,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'SakokuClosed': {
       const turns = sakokuTarget();
       return line('victory', mine(e.player)
-        ? `You closed the country (Sakoku): no war, no Alliances, no tech diffusion, and nobody may cross your land at Peace. After ${turns} turns closed, you hold +2 VP`
-        : `${who(ctx, e.player)} closed the country (Sakoku): it can't declare war or ally, learns nothing from abroad, and nobody may cross its land at Peace. After ${turns} turns closed it holds 2 VP`, {
+        ? `You closed the country (Sakoku): no war, no Alliances, no tech diffusion, and nobody may cross your land at Peace${ctx.missions ? '' : `. After ${turns} turns closed, you hold +2 VP`}`
+        : `${who(ctx, e.player)} closed the country (Sakoku): it can't declare war or ally, learns nothing from abroad, and nobody may cross its land at Peace${ctx.missions ? '' : `. After ${turns} turns closed it holds 2 VP`}`, {
         players: [e.player],
         weight: 2,
         tone: 'neutral',
@@ -1973,8 +2040,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'SakokuReopened':
       return line('victory', mine(e.player)
-        ? `You reopened the country after ${e.turns} ${e.turns === 1 ? 'turn' : 'turns'} closed: Sakoku and its VP are lost, and the count restarts`
-        : `${who(ctx, e.player)} reopened the country after ${e.turns} ${e.turns === 1 ? 'turn' : 'turns'} closed: its Sakoku VP is gone, and it can declare war and ally again`, {
+        ? `You reopened the country after ${e.turns} ${e.turns === 1 ? 'turn' : 'turns'} closed: ${ctx.missions ? 'the count restarts' : 'Sakoku and its VP are lost, and the count restarts'}`
+        : `${who(ctx, e.player)} reopened the country after ${e.turns} ${e.turns === 1 ? 'turn' : 'turns'} closed: ${ctx.missions ? '' : 'its Sakoku VP is gone, and '}it can declare war and ally again`, {
         players: [e.player],
         weight: 2,
         tone: mine(e.player) ? 'neutral' : 'good',
@@ -1983,7 +2050,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const names = e.receivers.map((r) => who(ctx, r));
       const received = e.receivers.includes(ctx.me);
       const text = e.from === ctx.me
-        ? `You shared learning: ${names.length ? `${names.join(', ')} each gain` : 'nobody gains'} ${e.techs_each} free technologies of their choice (+2 VP, kept for good)`
+        ? `You shared learning: ${names.length ? `${names.join(', ')} each gain` : 'nobody gains'} ${e.techs_each} free technologies of their choice${actVp(ctx)}`
         : received
           ? `${who(ctx, e.from)} shared learning: you gain ${e.techs_each} free technologies of your choice. Choose them.`
           : `${who(ctx, e.from)} shared learning: ${names.length ? `${names.join(', ')} each gain` : 'nobody gains'} ${e.techs_each} free technologies`;
@@ -1997,7 +2064,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const city = ctx.cityName(e.city);
       return line('victory', mine(e.owner)
         ? `The Yam Network: roads now link every city to ${city}`
-        : `${who(ctx, e.owner)} built the Yam Relay Station: roads now link every city to ${city}. Capture it for its 2 VP.`, {
+        : `${who(ctx, e.owner)} built the Yam Relay Station: roads now link every city to ${city}.${ctx.missions ? '' : ' Capture it for its 2 VP.'}`, {
         players: [e.owner],
         at: e.at,
         weight: 2,
@@ -2007,7 +2074,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'VeteranRetired': {
       const last = e.retired >= e.of, name = unitName(ctx, e.unit, e.player, e.kind);
-      return line('victory', `${who(ctx, e.player)} retired a ${name} with honour in ${ctx.cityName(e.city)}: ${e.retired} of ${e.of} toward ${FACTION_GOAL.Sparta.name}${last ? ' (+2 VP, kept for good)' : ''}`, {
+      return line('victory', `${who(ctx, e.player)} retired a ${name} with honour in ${ctx.cityName(e.city)}: ${e.retired} of ${e.of} toward ${FACTION_GOAL.Sparta.name}${last ? actVp(ctx) : ''}`, {
         players: [e.player],
         weight: last ? 2 : 1,
         tone: 'good',
@@ -2016,7 +2083,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'WildCalled':
       return line('victory', e.player === ctx.me || ctx.team.includes(e.player)
         ? `${e.player === ctx.me ? 'You' : who(ctx, e.player)} called the warbands: ${e.camps} wild ${e.camps === 1 ? 'camp now stands' : 'camps now stand'} in ${e.camps === 1 ? 'your territory' : 'your cities'}`
-        : `${who(ctx, e.player)} called the warbands: ${e.camps} wild ${e.camps === 1 ? 'camp now stands' : 'camps now stand'} in its land. Clearing one takes its VP away, and pays the usual Gold`, {
+        : `${who(ctx, e.player)} called the warbands: ${e.camps} wild ${e.camps === 1 ? 'camp now stands' : 'camps now stand'} in its land. Clearing one ${ctx.missions ? 'pays' : 'takes its VP away, and pays'} the usual Gold`, {
         players: [e.player],
         weight: 2,
         tone: e.player === ctx.me || ctx.team.includes(e.player) ? 'good' : 'neutral',
@@ -2079,7 +2146,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // Idle fell to 0 because the last user was lost, not because supply came back: no restoration claim.
       if (e.idle === 0 && e.used === 0) return line('economy', `No building or unit uses ${name} any more`, { players: [e.player], weight: 0, tone: 'neutral' });
       return e.idle === 0
-        ? line('economy', `${name} supply restored: every building and unit works again`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
+        ? line('economy', `${name} supply restored`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
         : levy !== null
         ? line('economy', `Short of ${name}: ${idleCountText(e.idle)}, because ${levyClause(e.resource, levy).replace(/^T/, 't')}${users}`, {
           at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: 2, tone: toneFor(e.player, false),
@@ -2087,6 +2154,18 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         : line('economy', `Short of ${name}: ${idleCountText(e.idle)}.${users} You have ${e.supplied > 0 ? `${e.supplied} ${name}` : `no ${name}`} and need ${e.used}. ${fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`, {
           at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false),
         });
+    }
+    case 'SteelShortage': {
+      if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Steel any more', { players: [e.player], weight: 0, tone: 'neutral' });
+      if (e.idle === 0) return line('economy', 'Steel supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
+      const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+      const have = e.supplied === 0 ? 'no working Factories' : e.supplied === 1 ? '1 working Factory' : `${e.supplied} working Factories`;
+      return line('economy', 'Short of Steel. Build or restore a Factory for +1 Steel.', {
+        players: [e.player],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player, false),
+        details: [`${e.idle} armoured or air ${unitWord} idle (${have}; need ${e.used}).`],
+      });
     }
     case 'SiegeBought':
       return line('economy', e.gold > 0
@@ -2259,7 +2338,7 @@ function cityProductionFailure(reason: string): { city: string; text: string } |
   const stopped = /^(.+?) can no longer produce (.+?): (.+?)(?:; its (\d+) Production stays banked)?$/s.exec(reason);
   if (stopped) {
     const [, city, item, why, banked] = stopped;
-    return { city, text: `${city} can no longer build ${item}: ${plainBlocker(why)}. ${banked ? `Its ${banked} Production stays banked for the ${item}. ` : ''}Choose a new build.` };
+    return { city, text: `${city} can no longer build ${item}: ${plainBlocker(why)}. ${banked ? `Its ${banked} Production is kept for the ${item}. ` : ''}Choose a new build.` };
   }
   const skipped = /^(.+?) skipped queued (.+?): (.+?)(; kept in queue)?$/s.exec(reason);
   if (skipped) {

@@ -96,24 +96,20 @@ fn a_rich_empty_empire_reads_hollow_at_a_vp_tie() {
 }
 
 #[test]
-fn the_hollow_leader_becomes_the_top_threat_only_with_the_gene() {
+fn the_hollow_leader_becomes_the_top_threat() {
     let v = hollow_view(30);
-    let score = |hollow: i32| {
-        let mut model = OpponentAssessments::default();
-        model.threats.runaway_read = 1;
-        model.threats.hollow_read = hollow;
-        model.update(&v);
-        (
-            model.threats.get(ENEMY).unwrap().score,
-            model.threats.top().map(|t| t.rival),
-        )
-    };
-    let (off_score, off_top) = score(0);
-    let (on_score, on_top) = score(1);
-    assert!(off_score < TOP_THREAT, "off: {off_score}");
-    assert_eq!(off_top, None);
-    assert!(on_score >= TOP_THREAT, "on: {on_score}");
-    assert_eq!(on_top, Some(ENEMY));
+    let mut model = OpponentAssessments::default();
+    model.update(&v);
+    let score = model.threats.get(ENEMY).unwrap().score;
+    assert!(score >= TOP_THREAT, "hollow leader: {score}");
+    assert_eq!(model.threats.top().map(|t| t.rival), Some(ENEMY));
+
+    let armed = hollow_view(900);
+    let mut armed_model = OpponentAssessments::default();
+    armed_model.update(&armed);
+    let armed_score = armed_model.threats.get(ENEMY).unwrap().score;
+    assert!(armed_score < TOP_THREAT, "armed rival: {armed_score}");
+    assert_eq!(armed_model.threats.top().map(|t| t.rival), None);
 }
 
 #[test]
@@ -122,9 +118,6 @@ fn the_hollow_leader_is_containable_and_wars_on_it_persist() {
     let enemy = v.team_of(ENEMY);
     let mut p = crate::fixture::planner(&v, 7);
     p.difficulty = AiDifficulty::Hard;
-    p.decisions.hollow_read = 0;
-    assert_eq!(p.contain_leader(), None, "a VP tie has no strict leader");
-    p.decisions.hollow_read = 1;
     assert_eq!(p.contain_leader(), Some(enemy));
     // Persistence follows the read only with `persist_hollow`.
     let third = v.team_of(THIRD);
@@ -138,8 +131,6 @@ fn the_hollow_leader_is_containable_and_wars_on_it_persist() {
 #[test]
 fn one_bought_defender_does_not_end_the_hollow_read() {
     let mut model = OpponentAssessments::default();
-    model.threats.runaway_read = 1;
-    model.threats.hollow_read = 1;
     let mut v = hollow_view(30);
     let enemy = v.team_of(ENEMY);
     model.update(&v);

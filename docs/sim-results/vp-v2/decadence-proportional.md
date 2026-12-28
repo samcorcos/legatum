@@ -42,7 +42,7 @@ Sampling error is about 2 points on a win share and 0.4 on lead changes.
 
 ## Human-seat benchmark (AI-impact gate)
 
-`tools/sim/hard-vs-human.sh`, all seats (a rule change applies to every seat, so there is no seat-only or opponents-only arm; the same reasoning as the Swiss-interest change), 8 maps, same salts, master control against the branch:
+tools/sim/hard-vs-human.sh, all seats (a rule change applies to every seat, so there is no seat-only or opponents-only arm; the same reasoning as the Swiss-interest change), 8 maps, same salts, master control against the branch:
 
 | Brain | Salts per map | Control | Proportional decadence | Difference |
 |---|---:|---:|---:|---:|

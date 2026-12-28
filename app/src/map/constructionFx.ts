@@ -43,11 +43,11 @@ export function drawSite(ctx: CanvasRenderingContext2D, site: ConstructionSite, 
   if (stage === 4) { const finished = landmarkImage(site.building, faction); if (finished) ctx.drawImage(finished, box.x, box.y, box.s, box.s); }
 }
 
-export function drawConstructionSites(ctx: CanvasRenderingContext2D, view: PlayerView, toScreen: (p: Pt) => Pt, hexPx: number, w: number, h: number, dpr: number, overrides?: ReadonlyMap<number, number>, boxes: ReadonlyMap<number, LandmarkBox> = new Map(), extras: readonly ConstructionSite[] = [], hidden: ReadonlySet<number> = new Set()) {
+export function drawConstructionSites(ctx: CanvasRenderingContext2D, view: PlayerView, toScreen: (p: Pt) => Pt, hexPx: number, w: number, h: number, dpr: number, overrides?: ReadonlyMap<number, number>, boxes: ReadonlyMap<number, LandmarkBox> = new Map(), extras: readonly ConstructionSite[] = [], hidden: ReadonlySet<number> = new Set(), solid?: ReadonlySet<number>) {
   const far = isFar(hexPx);
   ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = true;
   for (const site of [...sitesOf(view), ...extras]) {
-    if (hidden.has(site.city)) continue;
+    if (hidden.has(site.city) || solid?.has(site.tile)) continue;
     const p = toScreen(hexToPixel(site.hex, HEX_SIZE));
     if (p.x < -hexPx * 3 || p.x > w + hexPx * 3 || p.y < -hexPx * 3 || p.y > h + hexPx * 3) continue;
     const k = overrides?.get(site.city) ?? site.k;

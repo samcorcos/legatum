@@ -1,4 +1,5 @@
 import { revealSidebar } from './sidebarAssertions';
+import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { chooseCapitalProduction } from './opening';
 import { writeFile } from 'node:fs/promises';
@@ -108,6 +109,7 @@ const GALLERY = `
 
 // The audit forces pseudo-states through the Chrome DevTools Protocol, which only Chromium has.
 test.skip(({ browserName }) => browserName !== 'chromium', 'contrast audit needs CDP (Chromium only)');
+test.describe.configure({ mode: 'parallel' });
 
 test(`${look}: every button variant keeps AA label contrast in every state, disabled included`, async ({ page }, testInfo) => {
   test.setTimeout(120_000);
@@ -230,14 +232,7 @@ test(`${look}: the tech unlock card and city build list keep AA label contrast i
   const state = researchFixture('India');
   state.players[0].research = 'Currency';
   state.players[0].science = 5000;
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(state));
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await openGame(page, coreFixture(state), { turn: 2 });
   await endPlanning(page);
   const card = page.locator('.moment-card.unlock');
   await expect(card).toBeVisible();

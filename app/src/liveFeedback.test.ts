@@ -291,4 +291,54 @@ describe('liveFeedback (#1888)', () => {
       focus: { hex: [1, 2], panel: 'city' },
     });
   });
+
+  it('preserves offline error during retry probation while offlineSince !== null and resets networkFailures in stop() (#3256)', () => {
+    FakeRecognition.instances = [];
+    const states: LiveFeedbackSnapshot[] = [];
+    const timers: Array<{ id: number; fn: () => void; ms: number }> = [];
+    let nextId = 0;
+    let clock = 50_000;
+    const ctrl = createLiveFeedbackController({
+      ctor: FakeRecognition,
+      onState: (s) => states.push(s),
+      onFinalText: () => {},
+      setTimer: (fn, ms) => { const id = ++nextId; timers.push({ id, fn, ms }); return id as unknown as ReturnType<typeof setTimeout>; },
+      clearTimer: (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
+      now: () => clock,
+    });
+
+    ctrl.start();
+    FakeRecognition.instances[0]!.onstart?.();
+    FakeRecognition.instances[0]!.onerror?.({ error: 'network' });
+    expect(states.at(-1)).toMatchObject({ status: 'restarting', error: 'Speech service offline', offlineSince: 50_000 });
+
+    // Backoff retry launches a new instance: error must NOT be wiped while offlineSince !== null.
+    const retryTimer1 = timers.shift()!;
+    expect(retryTimer1.ms).toBe(1000);
+    clock += retryTimer1.ms;
+    retryTimer1.fn();
+    expect(states.at(-1)).toMatchObject({ status: 'restarting', error: 'Speech service offline', offlineSince: 50_000 });
+
+    // During probation (onstart fired, waiting 5s before markOnline), error remains consistent with offlineSince.
+    FakeRecognition.instances[1]!.onstart?.();
+    expect(states.at(-1)).toMatchObject({ status: 'listening', error: 'Speech service offline', offlineSince: 50_000 });
+
+    // Escalate networkFailures further, then stop() and restart: backoff must reset to 1000ms.
+    FakeRecognition.instances[1]!.onerror?.({ error: 'network' });
+    expect(timers.at(-1)?.ms).toBe(2000);
+    const retryTimer2 = timers.shift()!;
+    clock += retryTimer2.ms;
+    retryTimer2.fn();
+    FakeRecognition.instances[2]!.onerror?.({ error: 'network' });
+    expect(timers.at(-1)?.ms).toBe(5000);
+
+    ctrl.stop();
+    expect(timers).toHaveLength(0);
+    expect(states.at(-1)).toMatchObject({ status: 'off', error: null, offlineSince: null });
+
+    ctrl.start();
+    FakeRecognition.instances[3]!.onerror?.({ error: 'network' });
+    expect(timers.at(-1)?.ms).toBe(1000);
+    ctrl.stop();
+  });
 });

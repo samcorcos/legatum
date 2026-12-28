@@ -39,7 +39,6 @@ fn siege(city_hp: i32, xp: &[u32], last_level: u8) -> PlayerView {
 fn hard(v: &PlayerView, gene: i32) -> Planner<'_> {
     let mut p = planner(v, 7);
     p.difficulty = AiDifficulty::Hard;
-    p.decisions.roman_founders = 1;
     p.decisions.rome_drill_rotation = gene;
     p
 }

@@ -3,11 +3,12 @@
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
 import { isNoGoldPlayer } from './data';
-import { bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf, theirExportableResource } from './deals';
+import { ROAD_REQUIRED, roadTo, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf, theirExportableResource } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { empireMembers, headNamesIfMet, isTeamAlive, upkeepPrice, upkeepWaiver } from './empires';
-import { hiddenEmpire, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
+import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { STRATEGIC_RESOURCES } from './resources';
+import { thousands } from './score';
 import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 
 export type TradeSide = 'buy' | 'sell';
@@ -87,7 +88,7 @@ const prices = new WeakMap<PlayerView, Map<string, DealSuggestion>>();
  */
 export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | undefined, view: PlayerView, orders: readonly Order[], team: TeamId, kind: TreatyKind): number | 'refused' | null {
   if (typeof client?.suggestDealGold !== 'function') return null;
-  const target = aiDealTarget(view, team);
+  const target = aiDealTargetForTerms(view, team);
   if (!target) return null;
   const known = prices.get(view) ?? new Map<string, DealSuggestion>();
   prices.set(view, known);
@@ -97,12 +98,13 @@ export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | u
   if (quote.unavailable) return null;
   if (quote.no_answer || !quote.acceptable) return 'refused';
   const gold = Math.max(0, clampDealGold(quote.gold));
+  if (gold && kind !== 'Peace' && !roadTo(view, team)) return 'refused';
   return gold > 0 && (!quote.affordable || gold > freeGold(view, withoutOrdersTo(view, orders, team))) ? 'refused' : gold;
 }
 
 /**
  * The living AI seat on `team` that satisfies core's single-recipient rule for `resources`.
- * Falls back to `aiDealTarget` when `resources` is empty or no member is eligible yet.
+ * Prefer a connected seat even for Food alone. Fall back for treaties that need no route.
  */
 export function aiDealTargetForTerms(
   view: PlayerView,
@@ -110,7 +112,7 @@ export function aiDealTargetForTerms(
   resources: readonly ResourceTerm[] = [],
 ): PlayerView['players'][number] | undefined {
   const base = aiDealTarget(view, team);
-  if (!base || resources.length === 0) return base;
+  if (!base) return undefined;
   const eligible = eligibleTeamRecipients(view, team, resources);
   return eligible.find((p) => !p.is_human) ?? base;
 }
@@ -120,7 +122,7 @@ function syntheticTradeAction(view: PlayerView, team: TeamId): DiplomaticAction 
   if (!dealsOn(view) || team === view.team) return undefined;
   const rel = relationWith(view, team);
   const met = view.diplomacy.met === undefined || view.diplomacy.met.includes(team);
-  const outstanding = view.diplomacy.proposals != null && pendingOffer(view, team) !== undefined;
+  const outstanding = view.diplomacy.proposals != null && pendingOffer(view, team)?.from === view.team;
   const blocked_reason = !met
     ? 'Not met yet.'
     : !rel || rel.state === 'War'
@@ -140,8 +142,9 @@ function syntheticTradeAction(view: PlayerView, team: TeamId): DiplomaticAction 
 /** The treaty offer we could send `team` now, if any. */
 export function proposeAction(view: PlayerView, team: TeamId, kind: TreatyKind): DiplomaticAction | undefined {
   const existing = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind);
-  if (existing) return existing;
-  return kind === 'Trade' ? syntheticTradeAction(view, team) : undefined;
+  const action = existing ?? (kind === 'Trade' ? syntheticTradeAction(view, team) : undefined);
+  return action && kind === 'Trade' && !action.blocked_reason && !roadTo(view, team)
+    ? { ...action, blocked_reason: ROAD_REQUIRED } : action;
 }
 
 /** The agreement the deal table opens on: the asked one, else the first we can offer. */
@@ -160,12 +163,12 @@ export function joinWarText(action: DiplomaticAction | undefined, view: PlayerVi
  * Why an agreement can't be offered to `team` now, in the player's terms. A treaty that doesn't
  * fit the relation ("Already at Peace.") says so first, before any refusal the core gives.
  */
-export function unavailableReason(view: PlayerView, team: TeamId, kind: TreatyKind, relation: Relation | undefined, action: DiplomaticAction | undefined, phone = false): string {
+export function unavailableReason(view: PlayerView, team: TeamId, kind: TreatyKind, relation: Relation | undefined, action: DiplomaticAction | undefined): string {
   const misfit = relationMisfit(view, team, kind, relation);
   if (misfit) return misfit;
   if (action?.blocked_reason) {
     return action.blocked_reason === OUTSTANDING
-      ? pendingOfferReason(view, team, phone) ?? action.blocked_reason
+      ? pendingOfferReason(view, team) ?? action.blocked_reason
       : action.blocked_reason;
   }
   return 'Not available right now.';
@@ -225,9 +228,10 @@ export function buildQuickTradeRows(
   kind: TreatyKind,
   /** Online games: the host's quotes so far (undefined = asked, not answered yet; null = no reply). */
   hostQuote?: (to: number) => DealSuggestion | null | undefined,
+  errors?: readonly { index: number }[],
 ): TradeRow[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
   const canQuery = typeof client?.suggestDealGold === 'function' || !!hostQuote;
 
   const rows = metTeams.map((standing): TradeRow => {
@@ -285,7 +289,7 @@ export function buildQuickTradeRows(
       upkeep: action.upkeep && !isNoGoldPlayer(view) ? action.upkeep : undefined,
       waiver: upkeepWaiver(view, team),
     };
-    const aiTarget = aiDealTarget(view, team);
+    const aiTarget = aiDealTargetForTerms(view, team);
 
     if (!aiTarget) {
       return { ...row, status: 'human', reason: 'Human empire — negotiate directly.' };
@@ -312,6 +316,9 @@ export function buildQuickTradeRows(
     }
 
     const gold = clampDealGold(quote.gold);
+    if (gold && kind !== 'Peace' && !roadTo(view, team)) {
+      return { ...row, status: 'unavailable', reason: ROAD_REQUIRED };
+    }
     if (side === 'sell') {
       if (gold < 0) {
         return { ...row, status: 'willing', gold, reason: null, canQuickOffer: row.canOpenDeal };
@@ -320,7 +327,7 @@ export function buildQuickTradeRows(
         ...row,
         status: 'wont_pay',
         gold,
-        reason: gold === 0 ? 'Accepts for free.' : `Asks ${gold} Gold.`,
+        reason: gold === 0 ? 'Accepts for free.' : `Asks ${thousands(gold)} Gold.`,
       };
     }
 
@@ -405,9 +412,9 @@ export function sellableResources(view: PlayerView, orders: readonly Order[]): S
 }
 
 /** Strategic resources at least one met living rival has public exportable spare supply for. */
-export function buyableResources(view: PlayerView, orders: readonly Order[]): BuyableResource[] {
+export function buyableResources(view: PlayerView, orders: readonly Order[], errors?: readonly { index: number }[]): BuyableResource[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
   const out: BuyableResource[] = [];
   for (const resource of STRATEGIC_RESOURCES) {
     let totalSpare = 0;
@@ -501,9 +508,10 @@ export function buildResourceTradeRows(
   side: TradeSide,
   resource: Resource,
   paymentMode: PaymentMode,
+  errors?: readonly { index: number }[],
 ): ResourceTradeRow[] {
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders));
+  const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
   const canQuery = typeof client?.suggestTradeGold === 'function';
   const sign: 1 | -1 = side === 'sell' ? 1 : -1;
   const terms: ResourceTerm[] = [{ resource, amount: sign }];
@@ -622,7 +630,7 @@ export function buildResourceTradeRows(
     );
     const replaces = view.finished
       ? null
-      : (replacesText(view, orders, action.order) ?? (otherQueuedTrade ? describeReplacedTrade(otherQueuedTrade) : null));
+      : (replacesText(view, orders, action.order) ?? (otherQueuedTrade ? describeReplacedTrade(otherQueuedTrade) : endsTheirOffer(view, team)));
 
     const baseRow = {
       team,
@@ -697,7 +705,7 @@ export function buildResourceTradeRows(
           status: 'wont_pay',
           gold,
           gpt: 0,
-          reason: gold === 0 ? 'Won’t pay Gold.' : `Asks ${gold} Gold.`,
+          reason: gold === 0 ? 'Won’t pay Gold.' : `Asks ${thousands(gold)} Gold.`,
         });
       }
       continue;

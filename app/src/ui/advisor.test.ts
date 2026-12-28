@@ -10,7 +10,7 @@ import { itemName } from '../data';
 import { ownerName } from '../barbarians';
 import { warForecast } from '../map/targetTags';
 import type { DiplomaticAction } from '../types';
-import { advisorSuggestion, advisorWhy, eraEntryFromReport, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
+import { addTurnItems, advisorSuggestion, advisorWhy, EMPTY_TURN_SCOPE, eraEntryFromReport, itemsForTurn, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
 import type { TurnReport } from '../store';
 
 async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
@@ -241,8 +241,8 @@ describe('one decision at a time', () => {
     const people = withThe(ownerName(view, rival.id));
     const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
     expect(advisorSuggestion(ctx(), seen, [])).toEqual({
-      id: 'garrisonLock', title: `Your ${name} holds ${city.name}`,
-      why: `Your garrison cannot take orders or shoot until Peace with ${people} or their elimination.`,
+      id: 'garrisonLock', title: `Your ${name} is garrisoning ${city.name}`,
+      why: `It cannot leave or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: { kind: 'control', name: 'diplomacy', value: undefined } }],
       current: 0, acknowledge: true,
     });
@@ -256,6 +256,30 @@ describe('one decision at a time', () => {
     view.actions.free_techs = { pending: 0, from: null, choices: [] };
     unit.occupation_lock = null;
     expect(advisorSuggestion(ctx(), seen, [])?.id).not.toBe('garrisonLock');
+  });
+  it('sends a held garrison to its promotion by the turn button, since it cannot be clicked', async () => {
+    const { view, city, unit, ctx } = await opening();
+    view.turn = 5;
+    Object.assign(unit, { kind: 'Spearman', military: true, pos: city.pos, occupation_lock: view.players.find((p) => p.team !== view.team)!.id, promotions: [], promotion_choices: ['Bulwark', 'Shock'] });
+    const seen = ['welcome', 'report', 'howToWin', 'garrisonLock', 'promotion', 'rivers'];
+    const plan: Order[] = [{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }];
+    const prompt = advisorSuggestion({ ...ctx([], null, plan), turnLabel: 'Promote veteran' }, seen, []);
+    expect(prompt).toMatchObject({ id: `promotion:${unit.id}`, steps: [{ instruction: 'Click Promote veteran.', target: { kind: 'control', name: 'turn' } }] });
+    expect(advisorSuggestion(ctx([], null, plan), seen, [`promotion:${unit.id}`])?.id).not.toBe(`promotion:${unit.id}`);
+    // Its choice is open: the perk itself, without saying it still acts.
+    const open = advisorSuggestion(ctx([], { kind: 'unit', id: unit.id }, plan), seen, []);
+    expect(open?.steps[open.current]?.target).toMatchObject({ kind: 'control', name: 'promote' });
+    expect(open?.why).toMatch(/Promoting is a free action\.$/);
+  });
+  it('Not now on a promotion puts that promotion off', async () => {
+    const { view, unit, ctx } = await opening();
+    view.turn = 5;
+    Object.assign(unit, { kind: 'Spearman', military: true, promotions: [], promotion_choices: ['Bulwark', 'Shock'] });
+    const seen = ['welcome', 'report', 'howToWin', 'promotion', 'rivers'];
+    const plan: Order[] = [{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }];
+    const card = advisorSuggestion(ctx([], null, plan), seen, [])!;
+    expect(card.title).toMatch(/^Promote your /);
+    expect(advisorSuggestion(ctx([], null, plan), seen, [card.id])?.title).not.toBe(card.title);
   });
   it('teaches once that barbarian guns fire over terrain, near a camp after half the empires know Steel', async () => {
     const { view, ctx } = await opening();
@@ -515,6 +539,20 @@ describe('one decision at a time', () => {
     view.units.push({ ...ownMilitary, id: ownMilitary.id + 1000 });
     view.cities.push({ ...city, id: city.id + 1000 });
     expect(advisorWhy(military, view, city)).toBe('You have 2 military units for 2 cities.');
+    const wonder: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Wonder', building: 'GrandCanal', tile: city.pos } };
+    expect(advisorWhy(wonder, view, city)).toBe(`${city.name} can put its Production to work.`);
+    const egyptView = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Egypt' as const } : p)) };
+    expect(advisorWhy(wonder, egyptView, city)).toBe(`${city.name} can put its Food to work.`);
+    // Industry (Beta) (#3333): Egypt's Workshop/Forge/Factory have 0 Production and must explain
+    // the strategic Steel/Machines prerequisite rather than promising 2/3/5 Production.
+    const egyptIndustry = { ...egyptView, rule_experiments: { ...egyptView.rule_experiments, industry: true } };
+    for (const building of ['Workshop', 'Forge', 'Factory'] as const) {
+      const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building } };
+      const why = advisorWhy(order, egyptIndustry, city);
+      expect(why).toContain('no Production for Egypt');
+      expect(why).not.toMatch(/adds \d+ Production/);
+      expect(advisorWhy(order, { ...view, rule_experiments: { ...view.rule_experiments, industry: true } }, city)).toMatch(/adds \d+ Production/);
+    }
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
@@ -533,7 +571,7 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Repair Walls in ${city.name}`);
     // Under attack, Walls work waits.
     const besieged = { ...capped, detail: { ...capped.detail!, walls_blocked: true } };
-    expect(advisorWhy(upgrade, view, besieged)).toBe(`No Walls work can finish while ${city.name} is under attack. Production waits.`);
+    expect(advisorWhy(upgrade, view, besieged)).toBe(`No Walls work can finish while ${city.name} is under attack. The build waits.`);
     expect(advisorWhy({ ...upgrade, item: { kind: 'Building', building: 'WallsOfConstantinople' } }, view, besieged)).toMatch(/^No Walls of Constantinople work can finish while /);
     const unlockable = view.research.available.find((option) => view.research.unlocks.some((u) => u.tech === option.tech))?.tech;
     expect(advisorWhy({ type: 'SetResearch', tech: unlockable ?? tech }, view))
@@ -587,6 +625,24 @@ describe('one decision at a time', () => {
     expect(view.turn).toBeGreaterThan(0);
   });
 
+  it('sends a world wonder back to the tile that holds its progress, not the tile the plan picked', async () => {
+    const { city, ctx } = await opening();
+    const base = city.detail!.options[0];
+    const lost = { food: 0, production: 0, gold: 0, science: 0 };
+    const planned = { q: city.pos.q - 1, r: city.pos.r }, held = { q: city.pos.q + 1, r: city.pos.r }, other = { q: city.pos.q, r: city.pos.r + 1 };
+    const site = (tile: typeof held, building: 'GreatLibrary' | 'MaribDam', banked: number) =>
+      ({ ...base, item: { kind: 'Wonder' as const, tile, building }, wonder: { tile, lost }, cost: 360, production_stored: banked, production_banked: banked });
+    const heldSite = site(held, 'GreatLibrary', 0);
+    city.detail!.options.push(site(planned, 'GreatLibrary', 0), heldSite, site(other, 'MaribDam', 90));
+    const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Wonder', tile: planned, building: 'GreatLibrary' } };
+    const steps = () => advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [order]), placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, ['welcome', 'tileImprovements'], [])?.steps;
+    // With no progress on this wonder, the plan's tile stands (another wonder's progress doesn't count).
+    expect(steps()?.[2].target).toEqual({ kind: 'tile', hex: planned });
+    Object.assign(heldSite, { production_stored: 60, production_banked: 60 });
+    expect(steps()?.[1].target).toMatchObject({ name: 'build', value: `w:GreatLibrary:${held.q},${held.r}` });
+    expect(steps()?.[2].target).toEqual({ kind: 'tile', hex: held });
+  });
+
   it('on the phone shell, walks a terrain improvement with several free tiles through its tile aim', async () => {
     const { city, ctx } = await opening();
     const base = city.detail!.options[0];
@@ -636,6 +692,7 @@ describe('one decision at a time', () => {
     const { view, plan, ctx } = await opening();
     const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
     expect(advisorSuggestion({ ...ctx(orders), remote: true }, ['welcome'], [])).toMatchObject({ id: 'endTurn', why: 'Your orders are set. The turn ends when everyone is ready or the timer runs out.', steps: [{ instruction: 'Click Ready.' }] });
+    expect(advisorSuggestion({ ...ctx(orders), remote: true, paused: true }, ['welcome'], [])).toMatchObject({ id: 'endTurn', why: 'Your orders are set. The game is paused, so the turn can’t end until someone chooses Resume.', steps: [{ instruction: 'Click Ready.' }] });
     expect(advisorSuggestion(ctx(orders), ['welcome'], [])).toMatchObject({ steps: [{ instruction: 'Click End turn.' }] });
   });
 
@@ -771,7 +828,7 @@ describe('one decision at a time', () => {
     expect(lines()).toEqual([
       `Upgrade Alpine Redoubt adds +10% health to ${city.name}'s Alpine Redoubt.`,
       `This build repairs ${city.name}'s damaged Alpine Redoubt right away.`,
-      `No Alpine Redoubt work can finish while ${city.name} is under attack. Production waits.`,
+      `No Alpine Redoubt work can finish while ${city.name} is under attack. The build waits.`,
     ]);
     me.faction = 'Rome';
     expect(lines()[1]).toBe(`This build repairs ${city.name}'s damaged Castrum right away.`);
@@ -962,6 +1019,9 @@ describe('only new things once the basics are known', () => {
     const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
     expect(advisorSuggestion(ctx(orders), ['welcome'], [], { endTurn: PRACTICE_TURNS - 1 })?.id).toBe('endTurn');
     expect(advisorSuggestion(ctx(orders), ['welcome'], [], { endTurn: PRACTICE_TURNS })).toBeNull();
+    const many = { ...ctx(orders), view: { ...view, cities: [...view.cities, ...[91, 92].map((id) => ({ ...view.cities[0], id, owner: 1 }))] } };
+    expect(advisorSuggestion(many, ['welcome'], [], { endTurn: PRACTICE_TURNS })?.id).toBe('commandBar');
+    expect(advisorSuggestion(many, ['welcome', 'commandBar'], [], { endTurn: PRACTICE_TURNS })).toBeNull();
     const research: Order[] = [{ type: 'SetResearch', tech: view.research.available[0].tech }];
     expect(advisorSuggestion({ ...ctx(research), techOpen: true }, ['welcome'], [], { closeResearch: PRACTICE_TURNS })?.id).not.toBe('closeResearch');
   });
@@ -994,7 +1054,7 @@ describe('practice counting', () => {
   it('counts each routine once per turn, persists it, and can be reset', () => {
     const store = new Map<string, string>();
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
-    useAdvisor.setState({ practice: {}, practised: [], practisedTurn: -1 });
+    useAdvisor.setState({ practice: {}, turnPractised: { kind: 'empty' } });
     const { practise } = useAdvisor.getState();
     practise(['move', 'move'], 3);
     practise(['move', 'skip'], 3);
@@ -1165,5 +1225,222 @@ it('names enemy units using the enemy owner faction rather than the viewer facti
     [],
   );
   expect(athensRangedCard?.steps[2].instruction).toBe('Click the Spartan Hoplite.');
+});
+
+describe('turn-scoped advisor state & new-game resets', () => {
+  it('pairs skipped and practised items with their turn and expires them on other turns', () => {
+    let scope = addTurnItems(EMPTY_TURN_SCOPE, 4, ['a', 'a']);
+    expect(scope).toEqual({ kind: 'active', turn: 4, items: ['a'] });
+    expect(itemsForTurn(scope, 4)).toEqual(['a']);
+    expect(itemsForTurn(scope, 5)).toEqual([]);
+    scope = addTurnItems(scope, 4, ['b']);
+    expect(itemsForTurn(scope, 4)).toEqual(['a', 'b']);
+    // Moving to a new turn replaces prior turn items atomically.
+    scope = addTurnItems(scope, 5, ['c']);
+    expect(scope).toEqual({ kind: 'active', turn: 5, items: ['c'] });
+  });
+
+  it('preserves occupation lock start when resuming the same game and clears per-game history when switching games on the same turn', async () => {
+    const { view, unit, city } = await opening();
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+    try {
+      const rival = view.players.find((p) => p.team !== view.team)!;
+      view.diplomacy.relations = [{ ...view.diplomacy.relations[0], a: view.team, b: rival.team, state: 'War' as const, declarers: [view.team] }];
+      unit.pos = city.pos;
+      unit.occupation_lock = rival.id;
+      const lockKey = `${unit.id}:${rival.id}`;
+
+      useAdvisor.setState({ seen: [], tips: {}, locks: {}, discoveryTurn: -1, turnSkipped: EMPTY_TURN_SCOPE, turnPractised: EMPTY_TURN_SCOPE, gameKey: null, lastObservedTurn: null });
+      useAdvisor.getState().observeGame({ ...view, turn: 10 }, 'campaign:c1');
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+      expect(readAdvisorPreferences().gameKey).toBe('campaign:c1');
+
+      // Resuming the same campaign on turn 19 (even after reload / fresh in-memory state) preserves turn 10 start.
+      useAdvisor.setState({ ...readAdvisorPreferences(), lastObservedTurn: null });
+      useAdvisor.getState().observeGame({ ...view, turn: 19 }, 'campaign:c1');
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+      const { strategyTip } = await import('./advisorTips');
+      expect(strategyTip({ ...view, turn: 19 }, {}, false, null, [], null, useAdvisor.getState().locks)?.id).not.toBe(`tip:garrison:${rival.id}`);
+
+      // Reaching turn 20 triggers "Free your army" at the documented 10-turn mark.
+      useAdvisor.getState().observeGame({ ...view, turn: 20 }, 'campaign:c1');
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+      expect(strategyTip({ ...view, turn: 20 }, {}, false, null, [], null, useAdvisor.getState().locks)).toMatchObject({
+        id: `tip:garrison:${rival.id}`,
+        title: 'Free your army',
+      });
+
+      // Record tips, discoveryTurn, skips, and practice in campaign:c1 on turn 20.
+      useAdvisor.getState().noteTip('gold', 20);
+      useAdvisor.getState().markSeen('cities', 20);
+      useAdvisor.getState().skip('city:1', 20);
+      useAdvisor.getState().practise(['move'], 20);
+      expect(useAdvisor.getState().tips).toEqual({ gold: 20, '#gold': 1 });
+      expect(useAdvisor.getState().discoveryTurn).toBe(20);
+      expect(itemsForTurn(useAdvisor.getState().turnSkipped, 20)).toEqual(['city:1']);
+      expect(itemsForTurn(useAdvisor.getState().turnPractised, 20)).toEqual(['move']);
+
+      // Switching to a different game on the SAME turn (turn 20 -> turn 20) clears tips, locks, discoveryTurn, and turn scopes.
+      useAdvisor.getState().observeGame({ ...view, turn: 20 }, 'campaign:c2');
+      expect(useAdvisor.getState().gameKey).toBe('campaign:c2');
+      expect(useAdvisor.getState().tips).toEqual({});
+      expect(readAdvisorPreferences().tips).toEqual({});
+      expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 20 });
+      expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+      expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
+      expect(useAdvisor.getState().turnPractised).toEqual(EMPTY_TURN_SCOPE);
+
+      // Turn regression within the same game also resets discoveryTurn and turn scopes.
+      useAdvisor.getState().markSeen('mapYields', 20);
+      useAdvisor.getState().skip('city:1', 20);
+      useAdvisor.getState().practise(['skip'], 20);
+      useAdvisor.getState().observeGame({ ...view, turn: 1 }, 'campaign:c2');
+      expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+      expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
+      expect(useAdvisor.getState().turnPractised).toEqual(EMPTY_TURN_SCOPE);
+    } finally {
+      useAdvisor.setState({ locks: {}, tips: {}, gameKey: null, lastObservedTurn: null });
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('suppresses production prompts on Pending/Occupied cities and deliberately skips Slice 2 province AI orders', async () => {
+    const { PROVINCE_ADVISOR_SKIP_ORDERS } = await import('./advisorModel');
+    expect(PROVINCE_ADVISOR_SKIP_ORDERS.has('SetCityDisposition')).toBe(true);
+    expect(PROVINCE_ADVISOR_SKIP_ORDERS.has('SetProvinceProgramme')).toBe(true);
+    const client = new FixtureClient();
+    await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+    const view = client.view(0);
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    city.occupation_lock = null;
+    city.detail!.resistance = 0;
+    city.detail!.producing = null;
+    city.detail!.disposition = 'Occupied';
+    const plan: Order[] = [
+      { type: 'SetCityDisposition', city: city.id, disposition: 'Annex' },
+      { type: 'SetProvinceProgramme', seat: city.id, programme: 'Industrialize' },
+    ];
+    const s = advisorSuggestion(
+      { view, orders: [], errors: [], selection: null, humans: 1, touch: false, plan },
+      ['welcome', 'report', 'howToWin'],
+      ['endTurn'],
+    );
+    expect(s?.id).not.toBe(`city:${city.id}`);
+  });
+
+  it('never suggests Automate on Pending or Occupied cities, and preserves the Automate lesson after Annex', async () => {
+    const { discoverySuggestion } = await import('./advisorDiscovery');
+    const client = new FixtureClient();
+    await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+    const view = client.view(0);
+    view.turn = 100;
+    view.research.era = 4;
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    city.population = 6;
+    city.occupation_lock = null;
+    city.detail!.resistance = 0;
+    city.detail!.producing = null;
+    city.detail!.options = [];
+    const ctx = {
+      view,
+      orders: [],
+      errors: [],
+      selection: { kind: 'city', id: city.id },
+      humans: 1,
+      touch: false,
+      plan: [] as Order[],
+    };
+    const seen = ['welcome', 'report', 'howToWin'];
+    for (const disposition of ['Pending', 'Occupied'] as const) {
+      city.detail!.disposition = disposition;
+      expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('cityAutomation');
+      expect(advisorSuggestion(ctx, seen, [])?.id).not.toBe('cityAutomation');
+    }
+    city.detail!.disposition = 'Annexed';
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('cityAutomation');
+  });
+
+  it('guides desktop idle province-managed members through Manage city manually before Build, and skips that step once overridden or on phone', async () => {
+    const client = new FixtureClient();
+    await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+    const view = client.view(0);
+    view.rule_experiments = { ...view.rule_experiments, provinces: true };
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    const seat = {
+      ...city,
+      id: 901,
+      name: 'Delhi',
+      detail: { ...city.detail!, producing: { kind: 'Unit', unit: 'Spearman' } as const, province_seat: true, province_of: null },
+    };
+    const buildOpt = city.detail!.options.find((o) => o.item.kind === 'Building' && !o.resource_blocker && o.turns >= 0)
+      ?? city.detail!.options.find((o) => !o.resource_blocker && o.turns >= 0)!;
+    city.name = 'Agra';
+    city.is_capital = false;
+    city.occupation_lock = null;
+    city.detail!.resistance = 0;
+    city.detail!.producing = null;
+    city.detail!.production_queue = [];
+    city.detail!.disposition = 'Annexed';
+    city.detail!.province_seat = false;
+    city.detail!.province_of = seat.id;
+    city.detail!.province_manual_override = false;
+    city.detail!.province_scheduled_programmes = []; // Exhausted programme -> city is idle and needs player choice.
+    view.cities = [seat, city];
+    view.provinces = [{
+      seat: seat.id,
+      name: 'Delhi',
+      programme: 'Develop',
+      members: [city.id],
+      pattern: [],
+      remaining_pattern_production: 0,
+      estimated_turns: null,
+      manual_overrides: [],
+    }];
+    const plan: Order[] = [{ type: 'SetProduction', city: city.id, item: buildOpt.item }];
+    const seen = ['welcome', 'report', 'howToWin', 'tileImprovements', 'projects', 'productionQueue', 'mapYields', 'cities', 'cityAutomation'];
+
+    // Desktop, selected while managed: step 1 points at Manage city manually (provinceOverride).
+    const managed = advisorSuggestion(
+      { view, orders: [], errors: [], selection: { kind: 'city', id: city.id }, humans: 1, touch: false, plan },
+      seen,
+      [],
+    );
+    expect(managed?.id).toBe(`city:${city.id}`);
+    expect(managed?.current).toBe(1);
+    expect(managed?.steps[1]).toEqual({
+      instruction: 'Click Manage city manually.',
+      target: { kind: 'control', name: 'provinceOverride', value: undefined },
+    });
+    expect(managed?.steps[2]?.target).toMatchObject({ kind: 'control', name: 'build' });
+
+    // Desktop, once manual override is queued: collapses directly to Build step.
+    const overridden = advisorSuggestion(
+      {
+        view,
+        orders: [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }],
+        errors: [],
+        selection: { kind: 'city', id: city.id },
+        humans: 1,
+        touch: false,
+        plan,
+      },
+      seen,
+      [],
+    );
+    expect(overridden?.id).toBe(`city:${city.id}`);
+    expect(overridden?.current).toBe(1);
+    expect(overridden?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
+
+    // Phone shell shows build cards directly without a Manage city manually gate.
+    const phone = advisorSuggestion(
+      { view, orders: [], errors: [], selection: { kind: 'city', id: city.id }, humans: 1, touch: true, phone: true, shell: true, plan },
+      seen,
+      [],
+    );
+    expect(phone?.id).toBe(`city:${city.id}`);
+    expect(phone?.current).toBe(1);
+    expect(phone?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
+  });
 });
 

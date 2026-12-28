@@ -13,7 +13,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 legatum-core.workspace = true
 legatum-ai.workspace = true
-legatum-client.workspace = true
+legatum-client = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 wasm-bindgen.workspace = true
@@ -31,6 +31,10 @@ rayon.workspace = true
 getrandom = "0.4"
 
 [features]
+default = ["browser"]
+# Browser and native UI helpers (`client`, `host`, `lobby_call`, `music_call`). Headless
+# simulator/archive/analysis crates disable this so `legatum-sim` skips `legatum-client`.
+browser = ["dep:legatum-client"]
 # Measurement builds: time each AI seat's planning in `Session::ai_orders` (docs/sim-results/perf).
 seat-timing = []
 

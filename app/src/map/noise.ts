@@ -197,7 +197,7 @@ function acklam(p: number): number {
   return ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
 }
 
-const blurRadius = (sigma: number) => Math.max(1, Math.ceil(sigma * 3));
+export const blurRadius = (sigma: number) => Math.max(1, Math.ceil(sigma * 3));
 
 /** Separable gaussian blur of a scalar field in place (edges clamp). */
 export function blurField(f: Float32Array, w: number, h: number, sigma: number) {
@@ -265,7 +265,7 @@ export function coastGrid(w: number, h: number, tiles: number, tileAt: (x: numbe
  * inputs, so blurField only clamps at real map edges for outputs we keep.
  */
 export function updateCoastField(
-  field: Float32Array, edgeSum: Int32Array, grid: ReturnType<typeof coastGrid>,
+  field: Float32Array, edgeSum: Int32Array | null, grid: ReturnType<typeof coastGrid>,
   sigma: number, previous: Uint8Array | null, land: Uint8Array,
 ) {
   const { w, h, samples, bounds } = grid;
@@ -309,6 +309,7 @@ export function updateCoastField(
       field.set(patch.subarray(start, start + right - left), y * w + left);
     }
   }
+  if (!edgeSum) return;
   // Prefix counts above the first affected row remain valid. Propagate all
   // the way to the bottom because later chunks query cumulative counts.
   const stride = w + 1;

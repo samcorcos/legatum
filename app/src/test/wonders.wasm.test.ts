@@ -69,12 +69,16 @@ it.skipIf(!available)('matches WASM wonder visibility, city bonus and one-time d
   expect(fixtureClient.debugState().tileCity[index]).toBe(1);
   expect(mockTile.wonder).toBe('GrandCanyon');
   expect(mockTile.wonder).toBe(coreTile.wonder);
-  (expect(fixtureClient.view(0).cities[0].detail?.yields.sources).toMatchSnapshot(), void (cityYields(fixtureClient.debugState(), fixtureClient.debugState().cities[0]).sources));
-  (expect(fixtureClient.view(0).cities[0].detail?.yields.sources).toMatchSnapshot(), void (core.view(0).cities[0].detail?.yields.sources));
-  (expect(fixtureClient.view(0).cities[0].detail?.yields.total).toMatchSnapshot(), void (core.view(0).cities[0].detail?.yields.total));
+  const { sources, total } = core.view(0).cities[0].detail!.yields;
+  // A quarter more Science: 3 from the other lines, rounded up to 1, and it is in the total.
+  const science = sources.map((source) => [source.label, source.yields.science] as const);
+  expect(science.at(-1)).toEqual(['Grand Canyon (+25%)', 1]);
+  expect(science.reduce((n, [, v]) => n + v, 0)).toBe(total.science);
+  expect(total.science).toBe(4);
   const a = fixtureClient.endTurn({}), b = core.endTurn({});
-  (expect(a.events.filter((e) => e.type === 'WonderDiscovered')).toMatchSnapshot(), void (b.events.filter((e) => e.type === 'WonderDiscovered')));
-  expect(a.events.filter((e) => e.type === 'WonderDiscovered')).toHaveLength(1);
+  for (const { events } of [a, b]) expect(events.filter((e) => e.type === 'WonderDiscovered')).toEqual([
+    { type: 'WonderDiscovered', owner: 0, wonder: 'GrandCanyon', at: landmark, gold: 0, science: 50 },
+  ]);
   expect(fixtureClient.endTurn({}).events.filter((e) => e.type === 'WonderDiscovered')).toEqual([]);
   expect(core.endTurn({}).events.filter((e) => e.type === 'WonderDiscovered')).toEqual([]);
 });

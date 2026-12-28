@@ -12,10 +12,14 @@ import { ambienceFor, setAmbience, type Ambience } from '../feel/sound';
  * readings in a row agree, so one hill in a meadow or a pan along a coast does not flip it back and forth.
  */
 export function useLandSound(): void {
+  const client = useGame((s) => s.client);
+  const seat = useGame((s) => s.seat);
+  useEffect(() => () => setAmbience(null), []);
   useEffect(() => {
     let seen: Ambience | null | undefined;
     const listen = () => {
-      const v = useGame.getState().views?.[useGame.getState().seat];
+      const state = useGame.getState();
+      const v = state.views?.[state.seat];
       const vp = mapViewport();
       if (!vp) return;
       const mid = pixelToHex(vp.x, vp.y, HEX_SIZE);
@@ -26,12 +30,12 @@ export function useLandSound(): void {
         counts.set(a, (counts.get(a) ?? 0) + 1);
       }
       const now = [...counts].sort((x, y) => y[1] - x[1])[0][0];
-      // The first reading counts at once, so a new map does not start silent.
+      // The first reading counts at once, so a new map or seat does not start silent or lag behind hysteresis.
       if (seen === undefined || now === seen) setAmbience(now);
       seen = now;
     };
     listen();
     const id = setInterval(listen, 1500);
-    return () => { clearInterval(id); setAmbience(null); };
-  }, []);
+    return () => { clearInterval(id); };
+  }, [client, seat]);
 }

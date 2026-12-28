@@ -342,14 +342,14 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
         fatalError = info.message;
         cancelRestart();
         detach();
-        emit({ status: 'error', speaking: false, interim: '', error: info.message });
+        emit({ status: 'error', speaking: false, interim: '', error: info.message, offlineSince: null });
       } else {
         consecutiveErrors += 1;
         if (consecutiveErrors >= MAX_CONSECUTIVE_RESTART_ERRORS) {
           fatalError = info.message;
           cancelRestart();
           detach();
-          emit({ status: 'error', speaking: false, interim: '', error: info.message });
+          emit({ status: 'error', speaking: false, interim: '', error: info.message, offlineSince: null });
         } else {
           emit({ speaking: false, interim: '' });
         }
@@ -359,16 +359,17 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     inst.onend = () => {
       if (rec !== inst) return;
       rec = null;
+      cancelRestart();
       if (!wanted) {
-        emit({ status: 'off', speaking: false, interim: '', error: null });
+        emit({ status: 'off', speaking: false, interim: '', error: null, offlineSince: null });
         return;
       }
       if (paused) {
-        emit({ status: 'paused', speaking: false, interim: '', error: null });
+        emit({ status: 'paused', speaking: false, interim: '', error: null, offlineSince: null });
         return;
       }
       if (fatalError) {
-        emit({ status: 'error', speaking: false, interim: '', error: fatalError });
+        emit({ status: 'error', speaking: false, interim: '', error: fatalError, offlineSince: null });
         return;
       }
       // Chrome ends continuous recognition after ~60s of silence: drop the red dot immediately
@@ -382,14 +383,19 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     };
 
     try {
-      emit({ status: snap.status === 'restarting' ? 'restarting' : 'starting', speaking: false, interim: '', error: null });
+      emit({
+        status: snap.status === 'restarting' ? 'restarting' : 'starting',
+        speaking: false,
+        interim: '',
+        ...(snap.offlineSince === null ? { error: null } : {}),
+      });
       inst.start();
     } catch {
       consecutiveErrors += 1;
       detach();
       if (consecutiveErrors >= MAX_CONSECUTIVE_RESTART_ERRORS) {
         fatalError = 'Could not start mic';
-        emit({ status: 'error', speaking: false, interim: '', error: fatalError });
+        emit({ status: 'error', speaking: false, interim: '', error: fatalError, offlineSince: null });
       } else {
         emit({ status: 'restarting', speaking: false, interim: '' });
         restartTimer = setTimer(() => {
@@ -406,7 +412,7 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
     if (!wanted || paused) return;
     if (!ctor) {
       fatalError = 'Browser unsupported';
-      emit({ status: 'error', speaking: false, interim: '', error: fatalError });
+      emit({ status: 'error', speaking: false, interim: '', error: fatalError, offlineSince: null });
       return;
     }
     startInstance(ctor);
@@ -451,6 +457,7 @@ export function createLiveFeedbackController(opts: LiveFeedbackControllerOptions
       paused = false;
       fatalError = null;
       consecutiveErrors = 0;
+      networkFailures = 0;
       cancelRestart();
       detach();
       emit({ ...INITIAL_LIVE_FEEDBACK_SNAPSHOT });

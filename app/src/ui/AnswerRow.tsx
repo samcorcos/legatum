@@ -1,0 +1,49 @@
+// An offer or a call to arms in Diplomacy's list, in one line: who offers what, by when to answer, and Answer, which
+// opens it full screen (celebrate/AnswerTable.tsx). Once answered it is a ready line with Cancel.
+import { counterTo, incomingCalls, offerEnding, plannedByTeammate, proposalCounterparty, sameDiplomaticAction, treatyLabel } from '../diplomacy';
+import { callHeadline, callOutlook, endingText, offerHeadline, queuedCallText, treatyName } from '../diplomacyTerms';
+import { empireMembers, empireTitle } from '../empires';
+import { withThe } from '../resources';
+import { useGame } from '../store';
+import { playerInk } from '../theme';
+import type { Order, PlayerView } from '../types';
+import { Icon } from './bits';
+import { EmpireMark } from './EmpireIdentity';
+import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
+import { TreatyEmblem } from './ringMedallion';
+
+export function AnswerRow({ id, view, forecastView, orders, current }: {
+  id: number; view: PlayerView; forecastView: PlayerView; orders: Order[];
+  /** The first one still waiting: the panel's one filled button. */
+  current: boolean;
+}) {
+  const p = view.diplomacy.proposals.find((x) => x.id === id);
+  const call = incomingCalls(view).find((c) => c.id === id);
+  const reply = view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)))?.order;
+  const counter = p && counterTo(view, orders.map((order) => ({ order })), p);
+  const queued = reply ?? counter;
+  const just = useJustQueued(!!queued);
+  if (!p && !call) return null;
+  const team = call ? call.ally : proposalCounterparty(view, p!, view.team);
+  const accepting = reply?.type === 'RespondToProposal' && reply.accept;
+  const outlook = call && callOutlook(call, view, forecastView, !!reply && !accepting);
+  const ending = p && offerEnding(view, forecastView.diplomacy.queued, p);
+  const ended = ending ? `${endingText(ending, empireTitle(view, team), plannedByTeammate(forecastView, ending))}. You don’t need to reply.` : outlook?.ended ? outlook.line : null;
+  const lapses = !!accepting && !!ended;
+  const name = counter && !reply ? `${treatyLabel(counter.kind)} counter-offer to ${withThe(empireTitle(view, team))}`
+    : call ? queuedCallText(!!accepting, call, view) : `${accepting ? 'Accept' : 'Decline'} ${treatyName(p!)}`;
+  const cancel = () => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, queued!)));
+  return <article className="diplomacy-item answer-row" data-testid="answer-row" aria-labelledby={`offer-${id}`} style={{ ['--empire' as string]: playerInk(empireMembers(view, team)[0]?.id) }}>
+    <EmpireMark view={view} team={call ? team : p!.from} size={30} />
+    <div className="answer-row-text">
+      <h4 id={`offer-${id}`}>{call ? <Icon name="unit-spearman" size={18} /> : <TreatyEmblem kind={p!.kind ?? 'Peace'} size={18} />}{call ? callHeadline(call, view) : offerHeadline(p!, view)}</h4>
+      {queued ? <QueuedDiplomacyLine name={name} testId="diplomacy-queued" focus={just} lapses={lapses} onCancel={cancel}>
+        {lapses ? 'won’t happen.' : counter && !reply ? 'sent when you end the turn. Their offer then ends.' : 'when you end the turn.'}
+      </QueuedDiplomacyLine>
+        : <p role={ended ? 'status' : undefined}>{ended ?? `${outlook?.line ? `${outlook.line} ` : ''}Answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
+      {queued && ended && <p role="status">{ended}</p>}
+    </div>
+    {!queued && !ended && <button type="button" className={`btn${current ? ' primary' : ''}`} data-testid="answer-open" disabled={view.finished}
+      onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id } })}>Answer</button>}
+  </article>;
+}

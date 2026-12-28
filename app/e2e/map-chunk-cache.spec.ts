@@ -27,7 +27,7 @@
 //
 // The saves are copies of the user's autosaves (crates/wasm/tests/fixtures/saves/p892-*.legatum). The check: after zooms,
 // a pan and a turn, the cache fills every visible chunk, goes quiet, and the map equals the same map drawn fresh.
-import { newestAutosave } from './autosave';
+import { newestAutosave, openSave } from './autosave';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Browser, Page } from '@playwright/test';
@@ -47,12 +47,7 @@ type Win = Window & { legatum: any; legatumMap: any };
 
 async function open(page: Page, save: string) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.addInitScript((s) => {
-    localStorage.setItem('legatum.autosave.v1', s);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, save);
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openSave(page, save);
   await page.waitForFunction(() => (window as unknown as Win).legatum?.getState().views?.length);
   // The game screen loads as its own chunk after the save opens: wait for the map to mount its test hook.
   await page.waitForFunction(() => !!(window as unknown as Win).legatumMap);

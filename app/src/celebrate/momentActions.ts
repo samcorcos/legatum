@@ -2,6 +2,7 @@
 // `EraUpTakeover.tsx`, `MeetingTakeover.tsx`, `NamingCeremony.tsx`) and the phone plates (`mobile/moments/`).
 // No JSX: one rule, two presentations.
 import type { EmpireLocation } from '../empires';
+import { openMissions } from '../missions/state';
 import { useGame } from '../store';
 import type { EraUpCard } from './eraUp';
 import type { Moment } from './moments';
@@ -41,6 +42,7 @@ export function momentPrimary(card: Moment): { label: string; act(): void } {
     const city = card.choose;
     return { label: 'Choose production', act: () => { s.set({ reportOpen: false }); s.select({ kind: 'city', id: city }, true); } };
   }
+  if (card.chapter) return { label: 'See your missions', act: () => openMissions({ slot: { chapter: card.chapter!.chapter, route: 1 } }) };
   if (card.wonder) return { label: 'Continue', act: () => { if (card.at) s.jumpTo(card.at, true); } };
   if (card.at) { const at = card.at; return { label: 'Show on map', act: () => s.jumpTo(at, true) }; }
   return { label: 'Continue', act: () => {} };

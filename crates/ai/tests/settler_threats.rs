@@ -1,7 +1,12 @@
 //! A settler must remember a defender after retreat takes it out of sight.
+mod common;
+
+use common::{
+    assert_valid, explore_all, fail_all_sites_except, flat_game_with, found_city_at, load_gz,
+    normal_brain, resolve_player, roundtrip, unit_orders, war_all,
+};
 use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::rules::cities::found_city;
+use legatum_core::game::spawn_unit;
 use legatum_core::state::Map;
 use legatum_core::visibility::update_explored;
 use legatum_core::*;
@@ -11,43 +16,32 @@ const ME: PlayerId = PlayerId(0);
 const ENEMY: PlayerId = PlayerId(1);
 
 fn scenario() -> (GameState, UnitId, UnitId) {
-    let mut setup = GameSetup::all_ai(7);
     // Scripted threat scenarios: no barbarian camps wandering in.
-    setup.barbarians = false;
-    setup.width = 24;
-    setup.height = 16;
-    setup.players.truncate(2);
-    setup.players[0].faction = Faction::Switzerland;
-    setup.players[1].faction = Faction::Byzantium;
-    let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+    let mut state = flat_game_with(
+        7,
+        24,
+        16,
+        Map::new(24, 16, Terrain::Grassland),
+        &[Faction::Switzerland, Faction::Byzantium],
+        |setup| setup.barbarians = false,
+    );
     // This hazard fixture assumes War explicitly; ordinary new games begin at Peace.
-    for relation in &mut state.diplomacy.as_mut().unwrap().relations {
-        relation.state = legatum_core::diplomacy::RelationState::War;
-    }
-    for (owner, pos) in [(ME, Hex::new(3, 8)), (ENEMY, Hex::new(16, 8))] {
-        let unit = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
-        let city = found_city(&mut state, unit, &mut Vec::new()).unwrap();
-        if owner == ENEMY {
-            // Population is territory: a growing rival would claim ring two toward the settler
-            // and put a foreign border in its sight. A city in resistance neither grows nor
-            // claims, which keeps this hazard fixture's geometry fixed.
-            state.cities.get_mut(&city).unwrap().resistance = 1_000;
-        }
-    }
+    war_all(&mut state);
+    found_city_at(&mut state, ME, Hex::new(3, 8));
+    let enemy_city = found_city_at(&mut state, ENEMY, Hex::new(16, 8));
+    // Population is territory: a growing rival would claim ring two toward the settler
+    // and put a foreign border in its sight. A city in resistance neither grows nor
+    // claims, which keeps this hazard fixture's geometry fixed.
+    state.cities.get_mut(&enemy_city).unwrap().resistance = 1_000;
     let settler = spawn_unit(&mut state, ME, UnitKind::Settler, Hex::new(7, 8));
     let defender = spawn_unit(&mut state, ENEMY, UnitKind::Spearman, Hex::new(9, 8));
     state.units.get_mut(&settler).unwrap().goto = Some(Hex::new(12, 8));
     // Known terrain is legitimate earlier exploration; current enemy units remain fogged.
-    for i in 0..state.map.len() {
-        state.players[0].explored.set(i);
-        // Isolate the travel decision: all but two candidate sites were previously
-        // rejected. The nearby site requires re-entering the defender's reach;
-        // the more distant northern site has a known safe route.
-        let h = state.map.hex_at(i);
-        if h != Hex::new(7, 8) && h != Hex::new(3, 3) {
-            state.players[0].failed_city_sites.insert(h);
-        }
-    }
+    // Isolate the travel decision: all but two candidate sites were previously
+    // rejected. The nearby site requires re-entering the defender's reach;
+    // the more distant northern site has a known safe route.
+    explore_all(&mut state, ME);
+    fail_all_sites_except(&mut state, ME, &[Hex::new(7, 8), Hex::new(3, 3)]);
     state.turn = 20;
     update_explored(&mut state);
     (state, settler, defender)
@@ -55,12 +49,11 @@ fn scenario() -> (GameState, UnitId, UnitId) {
 
 fn orders(state: &GameState, settler: UnitId) -> Vec<Order> {
     let view = player_view(state, ME);
-    let generated: Vec<_> = ScriptedBrain::new(view.faction_of(ME), state.setup.seed, ME)
-        .orders(&view)
-        .into_iter()
-        .filter(|o| legatum_core::rules::units::order_unit(o) == Some(settler))
-        .collect();
-    assert!(validate_orders(state, ME, &generated).is_empty());
+    let generated = unit_orders(
+        ScriptedBrain::new(view.faction_of(ME), state.setup.seed, ME).orders(&view),
+        settler,
+    );
+    assert_valid(state, ME, &generated);
     generated
 }
 
@@ -73,7 +66,7 @@ fn settler_makes_progress_after_losing_sight_of_a_stationary_defender() {
         let mut lost_sight = false;
         for step in 0..20 {
             if reload {
-                state = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+                state = roundtrip(&state);
             }
             let Some(unit) = state.units.get(&settler) else {
                 break;
@@ -123,7 +116,7 @@ fn settler_uses_safe_waypoints_when_the_only_site_needs_a_detour() {
         let mut left_sight = false;
         for step in 0..24 {
             if reload {
-                state = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+                state = roundtrip(&state);
             }
             let Some(unit) = state.units.get(&settler) else {
                 break;
@@ -163,7 +156,7 @@ fn only_observed_removal_allows_the_rejected_site_again() {
     let original = state.units[&settler].pos;
     // Decision-time visibility must be recorded before retreat hides it.
     state.players[0].observed_threats.clear();
-    state = resolve_turn(&state, &BTreeMap::from([(ME, orders(&state, settler))])).0;
+    state = resolve_player(&state, ME, orders(&state, settler)).0;
     assert!(
         !player_view(&state, ME)
             .units
@@ -186,7 +179,7 @@ fn only_observed_removal_allows_the_rejected_site_again() {
     )));
     spawn_unit(&mut state, ME, UnitKind::Scout, Hex::new(10, 8));
     update_explored(&mut state); // Reconnaissance sees the former defender's empty tile.
-    state = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+    state = roundtrip(&state);
     assert!(
         state.players[0]
             .observed_threats
@@ -198,7 +191,7 @@ fn only_observed_removal_allows_the_rejected_site_again() {
         [Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }]
         if *unit == settler && *to == original
     ));
-    let (returned, events) = resolve_turn(&state, &BTreeMap::from([(ME, returning)]));
+    let (returned, events) = resolve_player(&state, ME, returning);
     assert_eq!(returned.units[&settler].pos, original);
     assert!(
         !events
@@ -209,11 +202,7 @@ fn only_observed_removal_allows_the_rejected_site_again() {
 
 #[test]
 fn archived_windows_break_the_loop_with_fresh_brains_and_save_load() {
-    use legatum_core::rng::{Rng, purpose};
-    let fixture: serde_json::Value = serde_json::from_reader(flate2::read::GzDecoder::new(
-        &include_bytes!("fixtures/settler-hazards.json.gz")[..],
-    ))
-    .unwrap();
+    let fixture: serde_json::Value = load_gz(include_bytes!("fixtures/settler-hazards.json.gz"));
     for case in fixture["cases"].as_array().unwrap() {
         let mut state: GameState = serde_json::from_value(case["state"].clone()).unwrap();
         let settler: UnitId = serde_json::from_value(case["settler"].clone()).unwrap();
@@ -221,7 +210,6 @@ fn archived_windows_break_the_loop_with_fresh_brains_and_save_load() {
         let player = state.units[&settler].owner;
         let original_pos = state.units[&settler].pos;
         let hazard = state.units[&defender].pos;
-        let seed = Rng::derive(state.setup.seed, &[purpose::AI, player.0 as u64]).next_u64();
         let mut positions = Vec::new();
         let mut founded = false;
         let cities_before: Vec<Hex> = state.cities_of(player).map(|c| c.pos).collect();
@@ -230,18 +218,13 @@ fn archived_windows_break_the_loop_with_fresh_brains_and_save_load() {
                 break;
             };
             positions.push(unit.pos);
-            let decision = |state: &GameState| {
-                ScriptedBrain::new(state.player(player).faction, seed, player)
-                    .orders(&player_view(state, player))
-            };
+            let decision =
+                |state: &GameState| normal_brain(state, player).orders(&player_view(state, player));
             let generated = decision(&state);
-            let loaded = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
+            let loaded = roundtrip(&state);
             assert_eq!(generated, decision(&loaded));
-            let generated: Vec<_> = generated
-                .into_iter()
-                .filter(|o| legatum_core::rules::units::order_unit(o) == Some(settler))
-                .collect();
-            assert!(validate_orders(&state, player, &generated).is_empty());
+            let generated = unit_orders(generated, settler);
+            assert_valid(&state, player, &generated);
             founded |= generated.contains(&Order::FoundCity { unit: settler });
             // Historical BuyItem funded the active build. Translate that explicit intent
             // for this current-rules counterfactual.
@@ -276,7 +259,7 @@ fn archived_windows_break_the_loop_with_fresh_brains_and_save_load() {
             ours.extend(generated);
             let next = resolve_turn(&state, &all).0;
             assert_eq!(next, resolve_turn(&loaded, &all).0);
-            state = serde_json::from_str(&serde_json::to_string(&next).unwrap()).unwrap();
+            state = roundtrip(&next);
             assert_eq!(state.units[&defender].pos, hazard, "fixture defender moved");
         }
         // The only return permitted is the initial escape from the first encounter.

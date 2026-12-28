@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Faction, Order } from '../types';
+import type { CityYields, Event, Faction, Order } from '../types';
+import { unitStatsFor } from '../data';
 import { distance, fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
-import { idxOf, loadFixturePair } from './fixtureEngine';
+import { coreFixture } from './coreFixture';
+import { idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -33,7 +35,16 @@ function city(s: MState, owner: number, col: number, row: number) {
   return c;
 }
 
-const pair = (s: MState) => loadFixturePair(s, makeCore);
+function load(s: MState) {
+  refreshVision(s);
+  const core = makeCore(); core.load(coreFixture(s));
+  return core;
+}
+/** Every yield breakdown adds up to the total beside it. */
+function expectSums(y: CityYields) {
+  for (const k of ['food', 'production', 'gold', 'science'] as const)
+    expect(y.sources.reduce((n, src) => n + src.yields[k], 0), k).toBe(y.total[k]);
+}
 
 describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
   beforeAll(async () => {
@@ -42,7 +53,7 @@ describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  it('researches normally and keeps the core economy in sync', () => {
+  it('earns the Science its city breakdown shows, and none from units in rival land', () => {
     const s = fixture('Byzantium', 'Mongols');
     const home = city(s, 0, 4, 4);
     home.buildings = ['University'];
@@ -52,23 +63,21 @@ describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
     spawnUnit(s, 0, 'Scout', fromOffset(10, 11), false);
     s.players[0].techs = ['Writing', 'Education'];
     s.players[1].techs = ['BronzeWorking', 'Writing', 'Currency'];
-    const { fixtureClient, core } = pair(s);
-    const coreView = core.view(0), mockView = fixtureClient.view(0);
-    expect(mockView.economy.science_per_turn).toMatchSnapshot();
-    (expect(fixtureClient.view(1).cities.find((c) => c.id === owned.id)?.detail?.yields).toMatchSnapshot(), void (core.view(1).cities.find((c) => c.id === owned.id)?.detail?.yields));
-    expect(mockView.cities.find((c) => c.id === home.id)?.detail?.yields).toMatchSnapshot();
-    const card = (v: typeof coreView, b: string) => v.research.unlocks.find((u) => u.item.kind === 'Building' && u.item.building === b);
-    for (const b of ['Library', 'University', 'ResearchLab']) {
-      const [m, c] = [card(mockView, b), card(coreView, b)];
-      expect(c, `${b} card`).toBeDefined();
-      expect([m?.name, m?.yields], b).toMatchSnapshot();
-    }
-    expect(card(coreView, 'Library')!.name).toBe('Library');
-    expect(card(coreView, 'Library')!.yields.science).toBeGreaterThan(0);
-    const a = fixtureClient.endTurn({}), b = core.endTurn({});
-    (expect(a.events).toMatchSnapshot(), void (b.events));
-    (expect(fixtureClient.view(0).research.progress).toMatchSnapshot(), void (core.view(0).research.progress));
-    (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
+    const core = load(s), v = core.view(0);
+    const mine = v.cities.find((c) => c.id === home.id)!.detail!.yields;
+    const theirs = core.view(1).cities.find((c) => c.id === owned.id)!.detail!.yields;
+    expectSums(mine); expectSums(theirs);
+    // The home city is the only source: the Spearman and Scout beside the rival's city add nothing.
+    const income = v.economy.science_per_turn;
+    expect(income.parts).toEqual([[home.name, mine.total.science]]);
+    expect(income.total).toBe(mine.total.science);
+    const card = (b: string) => v.research.unlocks.find((u) => u.item.kind === 'Building' && u.item.building === b)!;
+    const science = ['Library', 'University', 'ResearchLab'].map((b) => card(b).yields.science);
+    expect(science[0]).toBeGreaterThan(0);
+    expect(science).toEqual([...science].sort((a, b) => a - b));
+    expect(card('Library').name).toBe('Library');
+    core.endTurn({});
+    expect(core.view(0).research.progress).toBe(income.total);
   });
 
   it('keeps a foreign unit at full strength during Peace and shows Celtic archers normally', () => {
@@ -76,11 +85,9 @@ describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
     city(s, 0, 4, 4); city(s, 1, 16, 16);
     const intruderTile = fromOffset(5, 4);
     const intruder = spawnUnit(s, 1, 'Spearman', intruderTile, false); intruder.hp = 50;
-    const { fixtureClient, core } = pair(s);
-    const a = fixtureClient.endTurn({}), b = core.endTurn({});
-    (expect(a.events).toMatchSnapshot(), void (b.events));
+    const core = load(s);
+    expect(core.endTurn({}).events.some((e) => e.type === 'Battle')).toBe(false);
     // A Mongol Spearman does not rest-heal during Peace.
-    expect(fixtureClient.view(1).units.find((u) => u.id === intruder.id)?.hp).toBe(50);
     expect(core.view(1).units.find((u) => u.id === intruder.id)?.hp).toBe(50);
 
     const fight = fixture('Celts', 'Mongols');
@@ -88,12 +95,16 @@ describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
     for (const relation of fight.diplomacy?.relations ?? []) relation.state = 'War';
     const archer = spawnUnit(fight, 0, 'Archer', fromOffset(10, 10), false);
     const target = spawnUnit(fight, 1, 'Spearman', fromOffset(11, 10), false);
-    const clients = pair(fight);
-    for (const client of [clients.fixtureClient, clients.core])
-      expect(client.view(1).units.some((u) => u.id === archer.id)).toBe(true);
+    const war = load(fight);
+    expect(war.view(1).units.some((u) => u.id === archer.id)).toBe(true);
     const shot: Record<number, Order[]> = { 0: [{ type: 'RangedAttack', unit: archer.id, target: target.pos }] };
-    const mockAttack = clients.fixtureClient.endTurn(shot); clients.core.endTurn(shot);
-    expect(mockAttack.events.filter((e) => e.type === 'Battle')).toMatchSnapshot();
+    const battles = war.endTurn(shot).events.filter((e): e is Extract<Event, { type: 'Battle' }> => e.type === 'Battle');
+    expect(battles).toHaveLength(1);
+    // A shot takes no return damage, and no Celtic bonus is added to either side.
+    expect(battles[0]).toMatchObject({ attacker: archer.id, ranged: true, damage_to_attacker: 0, defender: { unit: target.id } });
+    expect(battles[0].attacker_strength.parts.map(([label]) => label)).toEqual(['Archer (ranged)']);
+    expect(battles[0].defender_strength.parts.map(([label]) => label)).toEqual(['Spearman']);
+    expect(battles[0].damage_to_defender).toBeGreaterThan(0);
   });
 
   it('sacks a Celtic conquest and releases its territory', () => {
@@ -102,37 +113,30 @@ describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
     const captured = city(s, 1, 10, 10); captured.hp = 0;
     for (const relation of s.diplomacy?.relations ?? []) relation.state = 'War';
     const spearman = spawnUnit(s, 0, 'Spearman', fromOffset(9, 10), false);
-    const { fixtureClient, core } = pair(s);
+    const core = load(s);
     const order: Order = { type: 'MoveUnit', unit: spearman.id, to: captured.pos };
-    (expect(fixtureClient.validate(0, [order])).toMatchSnapshot(), void (core.validate(0, [order])));
-    const a = fixtureClient.endTurn({ 0: [order] }), b = core.endTurn({ 0: [order] });
-    (expect(a.events.filter((e) => e.type === 'CityRazed')).toMatchSnapshot(), void (b.events.filter((e) => e.type === 'CityRazed')));
-    expect(a.events.some((e) => e.type === 'CityRazed')).toBe(true);
-    for (const client of [fixtureClient, core]) {
-      expect(client.view(0).cities.some((c) => c.id === captured.id)).toBe(false);
-      expect(client.view(0).tiles[idxOf(s, captured.pos)].owner).toBeNull();
-    }
+    expect(core.validate(0, [order])).toEqual([]);
+    const razed = core.endTurn({ 0: [order] }).events.filter((e) => e.type === 'CityRazed');
+    expect(razed).toEqual([expect.objectContaining({ city: captured.id, at: captured.pos, by: 0, from: 1 })]);
+    expect(core.view(0).cities.some((c) => c.id === captured.id)).toBe(false);
+    expect(core.view(0).tiles[idxOf(s, captured.pos)].owner).toBeNull();
   });
 
   describe('a Celtic sack takes Gold and raises a warband camp', () => {
-    const SACK = ['CityRazed', 'TechResearched', 'EraEntered', 'BarbarianCampSpawned'];
-    /** The Celts (P0) sack P1's city at (10, 10) on the first turn; core must agree on events and views. */
+    /** The Celts (P0) sack P1's city at (10, 10) on the first turn. */
     function sack(s: MState, home = true) {
       if (home) city(s, 0, 4, 4);
       const captured = city(s, 1, 10, 10); captured.hp = 0;
       for (const relation of s.diplomacy?.relations ?? []) relation.state = 'War';
       const spearman = spawnUnit(s, 0, 'Spearman', fromOffset(9, 10), false);
-      const { fixtureClient, core } = pair(s);
-      const orders: Record<number, Order[]> = { 0: [{ type: 'MoveUnit', unit: spearman.id, to: captured.pos }] };
-      const a = fixtureClient.endTurn(orders), b = core.endTurn(orders);
-      const only = (events: { type: string }[]) => events.filter((e) => SACK.includes(e.type));
-      (expect(only(a.events)).toMatchSnapshot(), void (only(b.events)));
-      for (const player of [0, 1]) {
-        (expect(only(a.events_by_player?.[player] ?? [])).toMatchSnapshot(), void (only(b.events_by_player?.[player] ?? [])));
-        (expect(fixtureClient.view(player).barbarian_camps).toMatchSnapshot(), void (core.view(player).barbarian_camps));
-      }
+      const core = load(s);
+      const b = core.endTurn({ 0: [{ type: 'MoveUnit', unit: spearman.id, to: captured.pos }] });
       const razed = b.events.find((e) => e.type === 'CityRazed') as Extract<typeof b.events[number], { type: 'CityRazed' }>;
-      return { fixtureClient, core, events: b.events, razed, captured };
+      // Both sides read the sack, camp included; only the Celts, who see the land, have the camp on their map.
+      for (const player of [0, 1]) expect(b.events_by_player![player]).toContainEqual(razed);
+      expect(core.view(0).barbarian_camps!.map((c) => c.pos)).toEqual([razed.camp]);
+      expect(core.view(1).barbarian_camps ?? []).toEqual([]);
+      return { core, events: b.events, razed, captured };
     }
 
     it('changes no technology: the victim keeps its own and the Celts gain none', () => {
@@ -192,18 +196,19 @@ describe.skipIf(!available)('Germany industry core behavior', () => {
     city(s, 1, 15, 15);
     spawnUnit(s, 0, 'Settler', fromOffset(5, 4), false);
     spawnUnit(s, 0, 'Scout', fromOffset(4, 5), false);
-    const { fixtureClient, core } = pair(s);
-    (expect(fixtureClient.view(0).units.map((u) => u.max_moves)).toMatchSnapshot(), void (core.view(0).units.map((u) => u.max_moves)));
-    for (const project of ['Gold', 'Science'] as const) {
+    const core = load(s);
+    for (const u of core.view(0).units) expect(u.max_moves, u.kind).toBe(unitStatsFor('Germany', u.kind).moves);
+    // Germany's rates: half of Production as Gold, a quarter as Science, rounded down.
+    for (const [project, percent] of [['Gold', 50], ['Science', 25]] as const) {
       const orders: Record<number, Order[]> = { 0: [{ type: 'SetProduction', city: c.id, item: { kind: 'Project', project } }] };
-      const a = fixtureClient.endTurn(orders), b = core.endTurn(orders);
-      (expect(a.events).toMatchSnapshot(), void (b.events));
-      const m = fixtureClient.view(0).cities.find((x) => x.id === c.id)!.detail!;
-      const w = core.view(0).cities.find((x) => x.id === c.id)!.detail!;
-      (expect(m.yields).toMatchSnapshot(), void (w.yields));
-      (expect(m.production_stored).toMatchSnapshot(), void (w.production_stored));
-      expect(m.production_cost).toBeNull();
-      expect(m.yields.total[project.toLowerCase() as 'gold' | 'science']).toBeGreaterThan(0);
+      core.endTurn(orders);
+      const { yields, production_cost, production_stored } = core.view(0).cities.find((x) => x.id === c.id)!.detail!;
+      expect(production_cost).toBeNull();
+      expect(production_stored).toBe(0);
+      expectSums(yields);
+      const line = yields.sources.find((src) => src.label.startsWith(`${project} project`))!;
+      const key = project.toLowerCase() as 'gold' | 'science';
+      expect(line.yields).toEqual({ food: 0, production: 0, gold: 0, science: 0, [key]: Math.floor(yields.total.production * percent / 100) });
     }
   });
 });

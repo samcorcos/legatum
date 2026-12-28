@@ -1,6 +1,7 @@
 // A Saltpetre Works drawn into its land: one sheltered nitre bed as the anchor piece, one modest Renaissance boiling
 // house with a short brick flue at town world scale, and two low details (leaching vats with crystalline crust,
 // stave tubs, casks, or firewood/barrow) scattered loose with no ground patch (terrain/library/saltpetre).
+import { counted } from './artWait';
 import { HEX_SIZE } from './grid';
 import { rnd } from './noise';
 import { treesReady } from './forest';
@@ -29,12 +30,12 @@ const SCALE: Record<keyof typeof SALTPETRE_SETS, number> = {
 const sets: Record<keyof typeof SALTPETRE_SETS, MillPiece[]> = { bed: [], shed: [], detail: [] };
 
 function load(url: string, k: number): Promise<MillPiece | null> {
-  return new Promise((resolve) => {
+  return counted(new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve({ img, w: img.naturalWidth * SALTPETRE_WORLD_PER_PX * k, h: img.naturalHeight * SALTPETRE_WORLD_PER_PX * k });
     img.onerror = () => resolve(null);
     img.src = url;
-  });
+  }));
 }
 
 /** Called beside the tree library, before the first map draw. */

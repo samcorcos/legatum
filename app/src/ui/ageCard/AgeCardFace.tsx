@@ -2,6 +2,7 @@
 // and one gilt Pay button when the price can be paid. Render only: the card says what the core says (`ageCards.ts`).
 import { Icon } from '../bits';
 import { nextPriceLine, payLabel, vpWords, type AgeCard } from '../../ageCards';
+import { thousands } from '../../score';
 import './ageCard.css';
 
 const STATE_WORD: Record<AgeCard['status'], string> = {
@@ -27,9 +28,9 @@ export function progressWords(card: AgeCard): string | null {
   if (!price) return null;
   const shown = Math.min(card.current, card.target);
   switch (price.price) {
-    case 'Gold': return card.blocker ? null : `${shown} of ${card.target} Gold`;
-    case 'Food': return card.status === 'paying' ? `${shown} of ${card.target} Food` : null;
-    case 'Science': return `${shown} of ${card.target} Science`;
+    case 'Gold': return card.blocker ? null : `${thousands(shown)} of ${thousands(card.target)} Gold`;
+    case 'Food': return card.status === 'paying' ? `${thousands(shown)} of ${thousands(card.target)} Food` : null;
+    case 'Science': return `${thousands(shown)} of ${thousands(card.target)} Science`;
     case 'Captures': return `${shown} of ${card.target} ${card.target === 1 ? 'capture' : 'captures'}`;
     default: return null;
   }
@@ -41,23 +42,29 @@ export interface AgeCardFaceProps {
   onPay?: (era: number) => void;
   /** Withdraw the payment ordered this turn. */
   onCancel?: () => void;
+  /** Fold the card back to its row: its top line becomes the button. Absent where the card can't fold. */
+  onFold?: (era: number) => void;
   /** The engine's refusal of the payment ordered this turn. */
   refusal?: string | null;
 }
 
 /** The card, face up. */
-export function AgeCardFace({ card, onPay, onCancel, refusal }: AgeCardFaceProps) {
+export function AgeCardFace({ card, onPay, onCancel, onFold, refusal }: AgeCardFaceProps) {
   const next = nextPriceLine(card);
   const progress = progressWords(card);
   // Gold short of the price, a Treatise or Food Tribute being paid and a capture card count up; the other prices are paid whole.
   const kind = card.price?.price;
   const counts = progress !== null && ((kind === 'Gold' && card.status === 'open') || ((kind === 'Science' || kind === 'Food') && card.status === 'paying') || (kind === 'Captures' && card.status !== 'scored'));
   const blocker = card.blocker;
-  return <article className={`agc is-${card.status}`} data-testid="age-card" data-advisor="age-card" data-era={card.era} data-status={card.status} aria-label={`${card.age}: ${card.name}, ${vpWords(card.vp)}`}>
-    <header className="agc-age">
-      <span>{card.age} · {vpWords(card.vp)}</span>
-      <span className="agc-state">{STATE_WORD[card.status]}</span>
-    </header>
+  const top = <>
+    <span>{card.age} · {vpWords(card.vp)}</span>
+    <span className="agc-state">{STATE_WORD[card.status]}{onFold && <> <span className="agc-mark" aria-hidden="true">▴</span></>}</span>
+  </>;
+  return <article tabIndex={-1} className={`agc is-${card.status}`} data-testid="age-card" data-advisor="age-card" data-era={card.era} data-status={card.status} aria-label={`${card.age}: ${card.name}, ${vpWords(card.vp)}`}>
+    {onFold
+      ? <button type="button" className="agc-age agc-fold" data-testid="age-card-fold" onClick={() => onFold(card.era)}
+          aria-label={`${card.age} · ${vpWords(card.vp)}, ${STATE_WORD[card.status].toLowerCase()}. Fold the card`}>{top}</button>
+      : <header className="agc-age">{top}</header>}
     <h4 className="agc-name">{card.name}</h4>
     <p className="agc-rule">{card.rule}</p>
     {counts && <div className="agc-count"><PriceMeter card={card} label={progress!} /><small>{progress}</small></div>}
@@ -76,12 +83,13 @@ export function AgeCardFace({ card, onPay, onCancel, refusal }: AgeCardFaceProps
   </article>;
 }
 
-/** A card face down in the stack: one line that turns it up. */
-export function AgeCardTab({ card, onOpen }: { card: AgeCard; onOpen: (era: number) => void }) {
+/** A card face down in the stack: one line that turns it up. With `count`, an open card that counts up says how far it is instead of "Open". */
+export function AgeCardTab({ card, onOpen, count = false }: { card: AgeCard; onOpen: (era: number) => void; count?: boolean }) {
+  const progress = count && (card.status === 'open' || card.status === 'paying') ? progressWords(card) : null;
   return <button type="button" className={`agc-tab is-${card.status}`} data-testid="age-card-tab" data-advisor="age-card" data-era={card.era} data-status={card.status} onClick={() => onOpen(card.era)}
-    aria-label={`${card.age}: ${card.name}, ${vpWords(card.vp)}, ${STATE_WORD[card.status].toLowerCase()}. Show the card`}>
+    aria-label={`${card.age}: ${card.name}, ${vpWords(card.vp)}, ${STATE_WORD[card.status].toLowerCase()}${progress ? `, ${progress}` : ''}. Show the card`}>
     <span className="agc-tab-age">{card.age} · {vpWords(card.vp)}</span>
     <span className="agc-tab-name">{card.name}</span>
-    <span className="agc-state">{STATE_WORD[card.status]} <span aria-hidden="true">›</span></span>
+    <span className={`agc-state${progress ? ' agc-tab-count' : ''}`}>{progress ?? STATE_WORD[card.status]} <span className="agc-mark" aria-hidden="true">▾</span></span>
   </button>;
 }

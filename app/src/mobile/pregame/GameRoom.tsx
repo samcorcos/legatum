@@ -7,7 +7,7 @@ import { FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
 import { MAX_PLAYERS } from '../../gameSetup';
 import { leaderPortraitUrl } from '../../brand/ornaments';
-import { addSlot, LEVEL_LABEL, levelOf, lockedFor, mapSizeLabel, MAP_SIZES, offeredLevels, setDifficulty, setMapSize, setSlot, type Lobby, type MapSizeId, type Slot, type SlotKind } from '../../lobby';
+import { addSlot, INDUSTRY_DESCRIPTION, LEVEL_LABEL, levelOf, lockedFor, mapSizeLabel, MAP_SIZES, MISSIONS_DESCRIPTION, MOBILIZATION_DESCRIPTION, offeredLevels, PROVINCES_DESCRIPTION, setDifficulty, setIndustry, setMapSize, setMissions, setMobilization, setProvinces, setSlot, type Lobby, type MapSizeId, type Slot, type SlotKind } from '../../lobby';
 import { useLobbyFlow } from '../../lobbyFlow';
 import { teamLabels } from '../../lobbySeats';
 import { hostedJoinCode, hostedRoomId } from '../../net/hosting';
@@ -19,7 +19,7 @@ import { connectionFirst, HOST_AWAY } from '../../platform/relayLobby';
 import { canTakeSeat, everyoneReady, lobbyFromStaging, type StagingState } from '../../staging';
 import { useGame } from '../../store';
 import { Icon } from '../../ui/index';
-import { Page, Portrait } from '../kit/Page';
+import { Page, Portrait, SwitchRow } from '../kit/Page';
 import { PeopleRoster } from './PeopleRoster';
 import './pregame.css';
 
@@ -27,7 +27,10 @@ const TIMERS = [0, 60, 120, 300, 600];
 const timerText = (s: number) => s === 0 ? 'no turn timer' : s < 60 ? `${s} s turns` : `${s / 60} min turns`;
 const timerShort = (s: number) => s === 0 ? 'Off' : s < 60 ? `${s} s` : `${s / 60} min`;
 /** The room's settings in one line: "Standard map · Hard AI · no turn timer". */
-const settingsLine = (l: Lobby) => `${mapSizeLabel(l.mapSize)} map · ${LEVEL_LABEL[levelOf(l)]} AI · ${timerText(l.turnTimerSeconds ?? 0)}`;
+const settingsLine = (l: Lobby) => {
+  const beta = [l.industry ? 'Industry' : null, l.provinces ? 'Provinces' : null, l.mobilization ? 'Mobilization' : null, l.missions ? 'Missions' : null].filter(Boolean);
+  return `${beta.length ? `${beta.join(' + ')} (Beta) · ` : ''}${mapSizeLabel(l.mapSize)} map · ${LEVEL_LABEL[levelOf(l)]} AI · ${timerText(l.turnTimerSeconds ?? 0)}`;
+};
 const people = (s: Slot) => s.faction === 'Random' ? 'Random people' : FACTION_INFO[s.faction].name;
 const art = (s: Slot) => s.faction === 'Random' ? null : leaderPortraitUrl(s.faction, true);
 type Occupant = StagingState['occupants'][number];
@@ -38,7 +41,7 @@ function seatText(s: Slot, o: Occupant | undefined, i: number, mine: boolean): {
   if (s.kind === 'closed') return { title: 'Closed seat', who: 'Closed', open: false };
   const open = s.kind === 'human' && !o && !mine;
   const who = mine ? (i === 0 ? 'You · host' : 'You') : i === 0 ? `${o?.name ?? 'The host'} · host` : s.kind === 'ai' ? 'AI'
-    : o ? (o.connected ? o.name : `${o.name} · reserved`) : 'Waiting for a player';
+    : o ? (o.connected ? o.name : `${o.name} · not connected`) : 'Waiting for a player';
   return { title: open ? 'Open seat' : people(s), who, open };
 }
 
@@ -55,7 +58,7 @@ export function HostRoom() {
     </Page>;
   }
   if (picking !== null) {
-    return <PeopleRoster value={lobby.slots[picking]!.faction} seat={{ title: picking === 0 ? 'Your people' : 'Choose an empire', own: picking === 0, locked: lockedFor(lobby.slots[picking]!) }}
+    return <PeopleRoster value={lobby.slots[picking]!.faction} seat={{ title: picking === 0 ? 'Your people' : 'Choose an empire', own: picking === 0, locked: lockedFor(lobby.slots[picking]!), missions: lobby.missions && !lobby.blitz }}
       onPick={(faction) => { setLobby(setSlot(lobby, picking, { faction })); setPicking(null); }} onClose={() => setPicking(null)} />;
   }
   const label = teamLabels(lobby);
@@ -185,6 +188,37 @@ function SettingsSheet({ lobby, onChange, onClose }: { lobby: Lobby; onChange: (
         onClick={() => { touchHaptic('select'); onChange({ ...lobby, turnTimerSeconds: t }); }}>{timerShort(t)}</button>)}
     </div>
     <p className="m-hint">When time runs out, the turn ends with the orders given.</p>
+    <div className="m-sec">Optional rules</div>
+    <ul className="m-rows m-setup-teams">
+      <li><SwitchRow
+        label={<>Industry <span className="m-seg-tag" data-testid="industry-beta">Beta</span></>}
+        sub={INDUSTRY_DESCRIPTION}
+        on={Boolean(lobby.industry)}
+        testid="room-industry"
+        onChange={(on) => onChange(setIndustry(lobby, on))}
+      /></li>
+      <li><SwitchRow
+        label={<>Provinces &amp; Outposts <span className="m-seg-tag" data-testid="beta-tag-provinces">Beta</span></>}
+        sub={PROVINCES_DESCRIPTION}
+        on={Boolean(lobby.provinces)}
+        testid="room-provinces"
+        onChange={(on) => onChange(setProvinces(lobby, on))}
+      /></li>
+      <li><SwitchRow
+        label={<>Campaign Mobilization <span className="m-seg-tag" data-testid="beta-tag-mobilization">Beta</span></>}
+        sub={MOBILIZATION_DESCRIPTION}
+        on={Boolean(lobby.mobilization)}
+        testid="room-mobilization"
+        onChange={(on) => onChange(setMobilization(lobby, on))}
+      /></li>
+      <li><SwitchRow
+        label={<>Mission trees <span className="m-seg-tag" data-testid="beta-tag-missions">Beta</span></>}
+        sub={MISSIONS_DESCRIPTION}
+        on={Boolean(lobby.missions)}
+        testid="room-missions"
+        onChange={(on) => onChange(setMissions(lobby, on))}
+      /></li>
+    </ul>
   </Sheet>;
 }
 
@@ -209,6 +243,7 @@ export function GuestRoom() {
   const staging = useGame((s) => s.staging);
   const mySeat = useGame((s) => s.stagingSeat);
   const connected = useGame((s) => s.stagingConnected);
+  const claiming = useGame((s) => s.stagingClaiming);
   const leaving = useGame((s) => s.stagingLeaving);
   const error = useGame((s) => s.error);
   const locked = useGame((s) => !!s.net?.locked);
@@ -220,7 +255,7 @@ export function GuestRoom() {
   const [picking, setPicking] = useState(false);
   useEffect(() => { if (mySeat !== null && staging?.occupants[mySeat]) setName(staging.occupants[mySeat]!.name); }, [mySeat, staging?.room_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { g().enterStaging(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const back = () => { g().exitStaging(); g().goto('title'); };
+  const back = () => { g().exitStaging(true); g().goto('title'); };
 
   if (!staging) {
     return <Page title="Game room" onBack={back} className="m-room" testid="game-room">
@@ -231,30 +266,32 @@ export function GuestRoom() {
   const lobby = lobbyFromStaging(staging);
   const me = mySeat !== null ? staging.occupants[mySeat] : null;
   if (picking && mySeat !== null && me) {
-    return <PeopleRoster value={me.faction} seat={{ title: 'Your people', own: true, locked: lockedFor({ kind: 'human' }) }}
+    return <PeopleRoster value={me.faction} seat={{ title: 'Your people', own: true, locked: lockedFor({ kind: 'human' }), missions: lobby.missions && !lobby.blitz }}
       onPick={(faction) => { g().updateStagingSeat({ faction }); setPicking(false); }} onClose={() => setPicking(false)} />;
   }
   const label = teamLabels(lobby);
   const allReady = everyoneReady(staging);
+  const seated = mySeat !== null && !!me;
+  const isClaiming = claiming && mySeat !== null && !me;
   const leaveReason = !connected ? connectionFirst('leave') : leaving ? 'Leaving your seat…' : null;
   const wrong = rejected !== null && codeText === rejected;
   // Once you hold a seat, Ready and its sub-line say what to do and what you wait for: no note above them.
   const readySub = !me?.ready ? 'Lock in your seat and people' : allReady ? 'Everyone is ready. Waiting for the host' : 'Waiting for the others. Tap to change your mind';
-  const needCode = locked && mySeat === null;
+  const needCode = locked && !seated;
   // One filled button: the first open seat's Take seat.
-  const firstOpen = mySeat === null ? lobby.slots.findIndex((s, i) => s.kind !== 'closed' && canTakeSeat(staging, i)) : -1;
+  const firstOpen = !seated && !isClaiming ? lobby.slots.findIndex((s, i) => s.kind !== 'closed' && canTakeSeat(staging, i)) : -1;
 
   return (
     <Page title="Game room" onBack={back} className="m-room" testid="game-room"
       dock={<>
-        {mySeat === null && <p className="m-dock-note" role="status">Take an open seat to play.</p>}
-        {mySeat !== null && me && <div className="m-dock-row">
+        {!seated && <p className="m-dock-note" role="status">{isClaiming ? 'Taking your seat…' : 'Take an open seat to play.'}</p>}
+        {seated && me && <div className="m-dock-row">
           <button type="button" className="m-btn" disabled={!!leaveReason} onClick={() => { touchHaptic('select'); g().leaveStagingSeat(); }}>Leave seat</button>
           <button type="button" className={`m-go${me.ready ? ' quiet' : ''}`} data-testid="room-ready" onClick={() => { touchHaptic(me.ready ? 'select' : 'commit'); g().setStagingReady(!me.ready); }}>
             {me.ready ? 'Ready ✓' : 'Ready'}<small role="status">{readySub}</small>
           </button>
         </div>}
-        {leaveReason && mySeat !== null && <p className="m-dock-note">{leaveReason}</p>}
+        {leaveReason && seated && <p className="m-dock-note">{leaveReason}</p>}
       </>}>
       {error && <p className={`m-alert${error === HOST_AWAY ? ' info' : ''}`} role="alert">{error}</p>}
       {needCode && <>
@@ -268,16 +305,16 @@ export function GuestRoom() {
         {lobby.slots.map((s, i) => {
           if (s.kind === 'closed') return null;
           const o = staging.occupants[i] ?? undefined;
-          const mine = i === mySeat;
-          const takeable = mySeat === null && canTakeSeat(staging, i);
+          const mine = seated && i === mySeat;
+          const takeable = !seated && canTakeSeat(staging, i);
           const t = seatText(s, o, i, mine);
           return <li key={i}>
             <div className={`m-row${mine ? ' mine' : ''}`} data-testid="room-seat">
               <Portrait url={t.open ? null : art(s)} large={s.faction === 'Random' || t.open ? null : leaderPortraitUrl(s.faction)} size={40} />
               <span className="m-row-text"><span className="m-row-line"><b>{t.title}</b></span><small>{t.who} · team {label(s.team)}</small></span>
               {mine ? <button type="button" className="m-btn" onClick={() => { touchHaptic('select'); setPicking(true); }}>Change</button>
-                : takeable ? <button type="button" className={`m-btn${i === firstOpen ? ' pri' : ''}`} disabled={needCode && !codeText} data-testid="room-take"
-                  onClick={() => { touchHaptic('commit'); g().takeStagingSeat(i, name.trim() || 'Player'); }}>Take seat</button>
+                : takeable ? <button type="button" className={`m-btn${i === firstOpen ? ' pri' : ''}`} disabled={isClaiming || !connected || (needCode && !codeText)} data-testid="room-take"
+                  onClick={() => { touchHaptic('commit'); g().takeStagingSeat(i, name.trim() || 'Player'); }}>{isClaiming && i === mySeat ? 'Taking seat…' : 'Take seat'}</button>
                 : (o?.ready || o?.is_host) && o.connected ? <Icon name="ui-check" size={18} className="m-good" /> : null}
             </div>
           </li>;

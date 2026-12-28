@@ -6,7 +6,7 @@ import { resourceThumbUrls } from './icons';
 import { midUnitArtUrls, smallUnitArtUrls } from './unitArt';
 import { midArtUrls, thumbArtUrls } from './unlockArt';
 import { RANDOM_PORTRAIT_URL, leaderPortraitUrl, smallCrestUrl } from './brand/ornaments';
-import { newLobby } from './lobby';
+import { FACTIONS } from './data';
 import { eraArt, worldEra } from './celebrate/eraArt';
 import { techTreeArtUrls } from './ui/techTreeArt';
 import type { PlayerView } from './types';
@@ -114,7 +114,7 @@ let setupWarmed = false;
 export function warmSetupArt(): void {
   if (setupWarmed || typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   setupWarmed = true;
-  const you = newLobby('solo', 'warm').slots[0]?.faction;
+  const you = FACTIONS[0];
   const urls = [you ? leaderPortraitUrl(you) : null, RANDOM_PORTRAIT_URL].filter((u): u is string => !!u);
   queueWarm(urls);
 }

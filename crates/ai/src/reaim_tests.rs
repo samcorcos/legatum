@@ -265,21 +265,15 @@ fn fights_enemy(v: &PlayerView, gene: i32) -> Planner<'_> {
 #[test]
 fn peace_with_the_planned_enemy_ignores_a_third_wars_pressure() {
     let v = peace_view(false);
-    let mut off = fights_enemy(&v, 0);
-    off.decisions.peace_pair_scope = 0;
-    assert!(
-        off.endangered(),
-        "the third empire's army at our city counts as danger"
-    );
-    assert!(
-        off.wants_peace(v.team_of(ENEMY)),
-        "legacy pair scope: the third war's pressure ends the war the plan fights"
-    );
     let on = fights_enemy(&v, 1);
+    assert!(
+        on.endangered(),
+        "the third empire's army at our city counts as global danger"
+    );
     assert!(!on.endangered_by(v.team_of(ENEMY)));
     assert!(
         !on.wants_peace(v.team_of(ENEMY)),
-        "gene on: Peace with the planned enemy would not remove that pressure"
+        "Peace with the planned enemy would not remove the third empire's pressure"
     );
     // The war the plan does not fight still ends as before.
     assert!(on.wants_peace(v.team_of(THIRD)));

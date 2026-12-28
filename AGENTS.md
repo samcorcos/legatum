@@ -1,5 +1,7 @@
 # Legatum
 
+**[Web first](CONTRIBUTING.md#web-first).** Ship and verify on the web. Park actual native iPhone follow-ups in separate closed `deferred:iphone` tickets. Skip iPhone-only work, builds, Simulator reviews and TestFlight until the maintainer explicitly requests a separate session. Keep responsive browser and shared CI checks.
+
 The full project instructions for AI agents are in [CLAUDE.md](CLAUDE.md) and `.claude/skills/`; this is the short version.
 
 A historical 4X on a hex map. Rust engine, React/TypeScript UI. Read [CONTRIBUTING.md](CONTRIBUTING.md) for
@@ -28,7 +30,7 @@ cargo test --workspace --release
 - Deterministic: integer maths, seeded RNG streams, no hash-map iteration order. Rule changes that change
   outcomes re-pin tapes with `tools/sim/repin.sh`.
 - Saves and tapes from another rules version are refused and there are no migrations: bump `crates/core/src/lib.rs::RULES_VERSION` when a change alters saved state or results; update the matching file under `.claude/skills/legatum-rules/references/` with any rule change; delete dead code instead of commenting it out.
-- AI simulations: run multi-game `legatum-sim` benchmarks on GitHub Actions via `.github/workflows/ai-bench.yml` (`ubuntu-latest` runners, up to 16 × 4-vCPU shards; see `.claude/skills/legatum-ai-bench/SKILL.md`) whenever Actions is healthy; reserve local `legatum-sim` runs for tiny 1–2 game smoke/debug checks or when Actions is unavailable.
+- AI simulations: run multi-game `legatum-sim` benchmarks on GitHub Actions via `.github/workflows/ai-bench.yml` (`ubuntu-24.04-arm` runners, up to 20 × 4-vCPU shards; see `.claude/skills/legatum-ai-bench/SKILL.md`) whenever Actions is healthy; reserve local `legatum-sim` runs for tiny 1–2 game smoke/debug checks or when Actions is unavailable.
 
 ## Multi-agent coordination
 

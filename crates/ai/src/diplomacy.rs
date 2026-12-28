@@ -61,6 +61,9 @@ fn betrayed(view: &PlayerView, by: TeamId, against: TeamId) -> bool {
 /// it per turn. AI empires plan independently from the same public state, so each alive
 /// AI-controlled team gets its own turn slot (turn mod count, in team order).
 pub fn offer_slot_open(view: &PlayerView, to: TeamId) -> bool {
+    if would_counter(view, to) {
+        return false;
+    }
     if !slot_limited(view, to) {
         return true;
     }
@@ -76,6 +79,15 @@ pub fn offer_slot_open(view: &PlayerView, to: TeamId) -> bool {
         .iter()
         .position(|t| *t == view.team)
         .is_none_or(|rank| view.turn as usize % senders.len() == rank)
+}
+
+/// Whether an offer to `to` would counter one it has open to us. The AI answers offers yes or
+/// no and never counters, so a counter-offer can't start a haggling loop.
+pub(crate) fn would_counter(view: &PlayerView, to: TeamId) -> bool {
+    view.diplomacy
+        .proposals
+        .iter()
+        .any(|p| p.from == to && p.to == view.team)
 }
 
 fn slot_limited(view: &PlayerView, to: TeamId) -> bool {
@@ -667,15 +679,13 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard (gene `coalition_alliance`): the leader both we and `other` are at war with, as
+    /// Hard: the leader both we and `other` are at war with, as
     /// its victory progress (100 for a team counting down to victory). A leader is a team
     /// counting down, our diplomatic target, or the strict public VP leader at half its target
     /// or more. Playtest 8.4: two AIs at war with the same 6-VP leader refused each other an
     /// Alliance eight times on the 20-turn treasury test and allied 49 turns later.
     pub(crate) fn shared_leader_war(&self, other: TeamId) -> Option<u32> {
-        if self.difficulty != legatum_core::AiDifficulty::Hard
-            || self.decisions.coalition_alliance == 0
-        {
+        if self.difficulty != legatum_core::AiDifficulty::Hard {
             return None;
         }
         let v = self.view();
@@ -705,6 +715,9 @@ impl Planner<'_> {
     }
 
     pub(crate) fn diplomatic_action_legal(&self, order: &Order) -> bool {
+        if matches!(order, Order::ProposeTreaty { to, .. } if would_counter(self.view(), *to)) {
+            return false;
+        }
         self.view()
             .diplomacy
             .actions
@@ -836,6 +849,13 @@ impl Planner<'_> {
                         -p.gold_per_turn
                     };
                     self.gpt_committed += (-gpt_pays_us).max(0);
+                    let grain = if p.from == other {
+                        p.food_per_turn
+                    } else {
+                        -p.food_per_turn
+                    };
+                    self.food_sold += (-grain).max(0);
+                    self.food_bought += grain.max(0);
                     for term in &p.resources {
                         let signed_for_us = if p.from == other {
                             term.amount
@@ -1003,6 +1023,7 @@ impl Planner<'_> {
                                 kind,
                                 gold,
                                 gold_per_turn,
+                                food_per_turn: 0,
                                 resources: Vec::new(),
                             }
                         };
@@ -1010,6 +1031,9 @@ impl Planner<'_> {
                     }
                 }
                 Order::DeclareWar { against, breach } if !handled.contains(&against) => {
+                    if self.mission_peace() && crate::hold::rival_hold_of(v, against).is_none() {
+                        continue;
+                    }
                     // An open city can wall itself before a five-regiment field army
                     // finishes assembling. After a first capture, start this local
                     // follow-up while the army is already on its border.
@@ -1494,29 +1518,25 @@ impl Planner<'_> {
     /// units, the enemy's known cities.
     pub(crate) fn helper_reach_percent(&self, helper: TeamId, enemy: TeamId) -> i32 {
         let v = self.view();
-        let mine: Vec<_> = v
-            .cities
-            .iter()
-            .filter(|c| v.team_of(c.owner) == helper)
-            .map(|c| c.pos)
-            .chain(
-                v.units
-                    .iter()
-                    .filter(|u| u.military && v.team_of(u.owner) == helper)
-                    .map(|u| u.pos),
-            )
-            .collect();
-        let theirs: Vec<_> = v
-            .cities
-            .iter()
-            .filter(|c| v.team_of(c.owner) == enemy)
-            .map(|c| c.pos)
-            .collect();
-        let distance = mine
-            .iter()
-            .flat_map(|a| theirs.iter().map(move |b| a.distance(*b)))
-            .min();
-        match distance {
+        let mut min_dist: Option<i32> = None;
+        for tc in v.cities.iter().filter(|c| v.team_of(c.owner) == enemy) {
+            for c in v.cities.iter().filter(|c| v.team_of(c.owner) == helper) {
+                let d = c.pos.distance(tc.pos);
+                min_dist = Some(min_dist.map_or(d, |m| m.min(d)));
+            }
+            for u in v
+                .units
+                .iter()
+                .filter(|u| u.military && v.team_of(u.owner) == helper)
+            {
+                let d = u.pos.distance(tc.pos);
+                min_dist = Some(min_dist.map_or(d, |m| m.min(d)));
+            }
+            if min_dist.is_some_and(|d| d <= 8) {
+                return 100;
+            }
+        }
+        match min_dist {
             Some(d) if d <= 8 => 100,
             Some(d) if d <= 16 => 100 * (16 - d) / 8,
             _ => 0,
@@ -1694,9 +1714,6 @@ impl Planner<'_> {
         if kind == TreatyKind::Alliance && self.containment_target() == Some(other) {
             return Err(TreatyVeto::Private);
         }
-        if kind == TreatyKind::Peace && self.primitive_persist_siege(other) {
-            return Err(TreatyVeto::Private);
-        }
         let v = self.view();
         if self.strategy == Some(crate::Strategy::Rush) {
             // Preserve the opening attack window: no Alliance with an observed neighbour.
@@ -1803,6 +1820,10 @@ impl Planner<'_> {
                 let unready = (self.ctx.own_cities.len() + 1).saturating_sub(field) as i32;
                 let terms = [
                     ("Base score", -10),
+                    (
+                        "Mission partners",
+                        if self.wants_friends() { 35 } else { 0 },
+                    ),
                     ("Shared enemy", 25 * i32::from(shared_enemy)),
                     ("Wars joined by either side", war_value),
                     (
@@ -1876,7 +1897,8 @@ impl Planner<'_> {
                     .iter()
                     .map(|(_, x)| x)
                     .sum();
-                floor.max(sum) - self.vp_peace_cost(other)
+                floor.max(sum + if self.mission_peace() { 60 } else { 0 })
+                    - self.vp_peace_cost(other)
             }
             TreatyKind::OpenBorders | TreatyKind::Trade => return Err(TreatyVeto::Private),
         };
@@ -1998,6 +2020,7 @@ impl Planner<'_> {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let age = v
@@ -2027,8 +2050,6 @@ impl Planner<'_> {
             && !self.severe_war_reversal(against)
         {
             Some("diplomatic target")
-        } else if self.primitive_persist_siege(against) {
-            Some("persistent siege")
         } else {
             Some("other treaty veto")
         };
@@ -2060,11 +2081,7 @@ impl Planner<'_> {
         let horizon = self.plan_horizon();
         let truce = legatum_core::diplomacy::PEACE_TRUCE_TURNS as i32;
         let dead = self.dead_war(other);
-        let danger_from_party = if self.decisions.peace_pair_scope > 0 {
-            self.endangered_by(other)
-        } else {
-            self.endangered()
-        };
+        let danger_from_party = self.endangered_by(other);
         let reversal = !danger_from_party && self.severe_war_reversal(other);
         let mut terms = vec![
             ("base", 10),
@@ -2130,13 +2147,11 @@ impl Planner<'_> {
         ];
         // A separate Peace removes one army from a coalition without ending the remaining war.
         // Keep the value small: the surviving ally still threatens us.
-        if self.decisions.peace_pair_scope > 0
-            && v.diplomacy.relations.iter().any(|r| {
-                r.state == RelationState::Alliance
-                    && (r.a == other || r.b == other)
-                    && v.teams_at_war(v.team, if r.a == other { r.b } else { r.a })
-            })
-        {
+        if v.diplomacy.relations.iter().any(|r| {
+            r.state == RelationState::Alliance
+                && (r.a == other || r.b == other)
+                && v.teams_at_war(v.team, if r.a == other { r.b } else { r.a })
+        }) {
             terms.push(("separate alliance peace", 15));
         }
         // Gene `dead_war_peace`: a war nobody fights is worth ending, the more so while a
@@ -2298,7 +2313,7 @@ impl Planner<'_> {
                         && !e.owner.is_barbarian()
                         && v.team_of(e.owner) == team
                         && e.pos.distance(c.pos) <= 5
-                        && self.ctx.reachable(e.pos, c.pos)
+                        && self.ctx.enemy_reachable(e, c.pos)
                 };
                 let pressure: i32 = self
                     .ctx
@@ -2371,7 +2386,7 @@ impl Planner<'_> {
                     e.military
                         && !e.owner.is_barbarian()
                         && e.pos.distance(c.pos) <= 5
-                        && self.ctx.reachable(e.pos, c.pos)
+                        && self.ctx.enemy_reachable(e, c.pos)
                 };
                 let pressure: i32 = self
                     .ctx
@@ -2426,7 +2441,7 @@ impl Planner<'_> {
                             e.military
                                 && !e.owner.is_barbarian()
                                 && e.pos.distance(c.pos) <= 5
-                                && self.ctx.reachable(e.pos, c.pos)
+                                && self.ctx.enemy_reachable(e, c.pos)
                         })
                         .map(|e| crate::analysis::threat_power(v, e))
                         .sum();
@@ -2603,7 +2618,7 @@ impl Planner<'_> {
                     && !e.owner.is_barbarian()
                     && v.team_of(e.owner) == against
                     && c.pos.distance(e.pos) <= 8
-                    && self.ctx.reachable(e.pos, c.pos)
+                    && self.ctx.enemy_reachable(e, c.pos)
             }) {
                 advancing_count += 1;
                 advancing_power += crate::analysis::threat_power(v, e);
@@ -2630,11 +2645,7 @@ impl Planner<'_> {
 
     /// `wants_peace` with the gate that decided it (diagnostics: `peace_diagnosis`).
     pub(crate) fn wants_peace_why(&self, against: TeamId) -> (bool, &'static str) {
-        let danger_from_party = if self.decisions.peace_pair_scope > 0 {
-            self.endangered_by(against)
-        } else {
-            self.endangered()
-        };
+        let danger_from_party = self.endangered_by(against);
         let reversal = self.severe_war_reversal(against);
         let acute_danger = danger_from_party || reversal;
         if self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against) {
@@ -2661,6 +2672,9 @@ impl Planner<'_> {
             }
         } else if self.vp_peace_cost(against) > self.vp_war_loss(against) {
             return (false, "VP cost of peace");
+        }
+        if self.mission_peace() && crate::hold::rival_hold_of(self.view(), against).is_none() {
+            return (true, "Peace mission");
         }
         if self.view().cities.iter().any(|city| {
             self.view().team_of(city.owner) == against
@@ -2825,9 +2839,6 @@ impl Planner<'_> {
         if self.hard_defense() && self.diplomatic_target() == Some(against) && !acute_danger {
             return (false, "diplomatic target");
         }
-        if self.primitive_persist_siege(against) {
-            return (false, "persist siege");
-        }
         let v = self.view();
         let age = v
             .diplomacy
@@ -2942,52 +2953,67 @@ impl Planner<'_> {
     }
 
     /// Units in newly closed borders take a legal step toward an exit before other planning.
+    /// Reads `attack_view()` so units inside a rival's borders on a `DeclareWar` turn stay
+    /// available for the assault instead of stepping back out.
     pub fn plan_egress(&mut self) {
-        let v = self.view();
-        let trapped: Vec<_> = self
-            .ctx
-            .own_units
-            .iter()
-            .copied()
-            .filter(|u| !v.passage_allowed(u.owner, u.kind, v.tile(u.pos).and_then(|t| t.owner)))
-            .collect();
-        if trapped.is_empty() {
-            return;
-        }
-        let mut map =
-            legatum_core::state::Map::new(v.width, v.height, legatum_core::Terrain::Mountains);
-        for (i, t) in v.tiles.iter().enumerate() {
-            if let Some(terrain) = t.terrain {
-                map.tiles[i].terrain = terrain;
-            }
-        }
-        for u in trapped {
-            let open = |h| {
-                v.tile(h)
-                    .is_some_and(|t| v.passage_allowed(v.me, u.kind, t.owner))
-            };
-            let exits = v.exit_distances(&map, open);
-            let destination = u
-                .pos
-                .neighbors()
-                .into_iter()
-                .filter(|h| map.move_cost(*h).is_some())
-                .filter(|h| legatum_core::path::border_step(&map, u.pos, *h, open, Some(&exits)))
-                .filter(|h| {
-                    !v.units.iter().any(|other| {
-                        other.pos == *h
-                            && other.id != u.id
-                            && (!v.same_team(u.owner, other.owner) || other.military == u.military)
-                    })
+        let egress_orders: Vec<(legatum_core::UnitId, Order)> = {
+            let v = self.attack_view();
+            let trapped: Vec<_> = self
+                .ctx
+                .own_units
+                .iter()
+                .copied()
+                .filter(|u| {
+                    !v.passage_allowed(u.owner, u.kind, v.tile(u.pos).and_then(|t| t.owner))
                 })
-                .min_by_key(|h| (exits[map.index(*h).expect("on map")], *h));
-            self.unit_order(
-                u.id,
-                destination.map_or(Order::SkipUnit { unit: u.id }, |to| Order::MoveUnit {
-                    unit: u.id,
-                    to,
-                }),
-            );
+                .collect();
+            if trapped.is_empty() {
+                return;
+            }
+            let mut map =
+                legatum_core::state::Map::new(v.width, v.height, legatum_core::Terrain::Mountains);
+            for (i, t) in v.tiles.iter().enumerate() {
+                if let Some(terrain) = t.terrain {
+                    map.tiles[i].terrain = terrain;
+                }
+            }
+            trapped
+                .into_iter()
+                .map(|u| {
+                    let open = |h| {
+                        v.tile(h)
+                            .is_some_and(|t| v.passage_allowed(v.me, u.kind, t.owner))
+                    };
+                    let exits = v.exit_distances(&map, open);
+                    let destination = u
+                        .pos
+                        .neighbors()
+                        .into_iter()
+                        .filter(|h| map.move_cost(*h).is_some())
+                        .filter(|h| {
+                            legatum_core::path::border_step(&map, u.pos, *h, open, Some(&exits))
+                        })
+                        .filter(|h| {
+                            !v.units.iter().any(|other| {
+                                other.pos == *h
+                                    && other.id != u.id
+                                    && (!v.same_team(u.owner, other.owner)
+                                        || other.military == u.military)
+                            })
+                        })
+                        .min_by_key(|h| (exits[map.index(*h).expect("on map")], *h));
+                    (
+                        u.id,
+                        destination.map_or(Order::SkipUnit { unit: u.id }, |to| Order::MoveUnit {
+                            unit: u.id,
+                            to,
+                        }),
+                    )
+                })
+                .collect()
+        };
+        for (id, order) in egress_orders {
+            self.unit_order(id, order);
         }
     }
 }
@@ -3075,6 +3101,7 @@ mod tests {
                 deadline: None,
                 expected_value: 100,
                 target_was_unwalled: true,
+                target_owner: None,
             });
             p.campaigns.plan.active = Some(Plan {
                 kind: PlanKind::Peace { with: rival },
@@ -3222,6 +3249,7 @@ mod tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         p.decisions.peace_withdraw_price = 0;
@@ -3253,6 +3281,7 @@ mod tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let score = |plan: Option<PlanKind>, gene: i32| {
@@ -3619,21 +3648,21 @@ mod tests {
 
     #[test]
     fn separate_peace_prices_only_the_named_enemy_alliance_member() {
-        let mut v = coalition_view(500, &[(0, 2), (0, 3)]);
+        let unallied = coalition_view(500, &[(0, 2), (0, 3)]);
+        let unallied_terms = planner_for(&unallied).peace_terms(TeamId(2), 10, 0, false);
+        assert!(
+            !unallied_terms
+                .iter()
+                .any(|(name, _)| *name == "separate alliance peace")
+        );
+
+        let mut v = unallied;
         let mut alliance = war(2, 3);
         alliance.state = RelationState::Alliance;
         alliance.war_id = None;
         v.diplomacy.relations.push(alliance);
-        let mut planner = planner_for(&v);
-        let terms = planner.peace_terms(TeamId(2), 10, 0, false);
+        let terms = planner_for(&v).peace_terms(TeamId(2), 10, 0, false);
         assert!(terms.contains(&("separate alliance peace", 15)));
-        planner.decisions.peace_pair_scope = 0;
-        let legacy_terms = planner.peace_terms(TeamId(2), 10, 0, false);
-        assert!(
-            !legacy_terms
-                .iter()
-                .any(|(name, _)| *name == "separate alliance peace")
-        );
     }
 
     /// An ally's help in our war counts for what it can reach: all of it within 8 hexes of the
@@ -3744,6 +3773,7 @@ mod tests {
                     deadline: None,
                     expected_value: 100,
                     target_was_unwalled: true,
+                    target_owner: None,
                 });
             }
             p.inherited_front_cost(TeamId(2))
@@ -3784,6 +3814,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let score = |price: bool| {
@@ -3849,12 +3880,12 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
-        let score = |v: &PlayerView, gene| {
+        let score = |v: &PlayerView| {
             let mut p = Planner::new(v, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.decisions.coalition_alliance = gene;
             p.treaty_score(
                 TeamId(3),
                 TreatyKind::Alliance,
@@ -3862,8 +3893,7 @@ mod tests {
                 &TreatyBudget::of(v),
             )
         };
-        assert!(score(&v, 1).is_some_and(|s| s >= 0));
-        assert_eq!(score(&v, 0), None);
+        assert!(score(&v).is_some_and(|s| s >= 0));
         // A partner at 70% (the leave threshold) is too close to winning itself.
         let mut close = v.clone();
         close.standings = [(0, 1), (2, 9), (3, 7)]
@@ -3876,7 +3906,7 @@ mod tests {
             })
             .to_vec()
             .into();
-        assert_eq!(score(&close, 1), None);
+        assert_eq!(score(&close), None);
     }
 
     /// During an active rival VP hold, a Hard AI not yet at war with the holder still refuses
@@ -3911,6 +3941,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Celts), Faction::Celts, 1);
@@ -4106,6 +4137,7 @@ mod redeclare_risk_tests {
                         kind: TreatyKind::Alliance,
                         gold: 0,
                         gold_per_turn: 0,
+                        food_per_turn: 0,
                         resources: Vec::new(),
                     }],
                 )]),
@@ -4301,6 +4333,7 @@ mod multifront_tests {
                         kind: TreatyKind::Peace,
                         gold: 0,
                         gold_per_turn: 0,
+                        food_per_turn: 0,
                         resources: Vec::new(),
                     }
                 } else {
@@ -4387,6 +4420,7 @@ mod multifront_tests {
             relation_version: 1,
             gold,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
             consents: Vec::new(),
             needs: vec![TeamId(0)],
@@ -4427,6 +4461,7 @@ mod multifront_tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let base = p.treaty_score(TeamId(2), TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
@@ -4633,6 +4668,7 @@ mod multifront_tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         assert!(

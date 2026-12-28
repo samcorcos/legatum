@@ -78,6 +78,7 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
         barbarians: !view.diplomacy.legacy,
         deals: false,
         blitz: false,
+        industry: false,
     }
 }
 
@@ -222,6 +223,22 @@ pub(crate) fn determinize_with(
         player.failed_city_sites = view.failed_city_sites.clone();
         player.observed_threats = view.observed_threats.clone();
         player.supply = own_supply(view);
+        if view.rule_experiments.industry {
+            let mut steel_idle: Vec<UnitId> = view
+                .units
+                .iter()
+                .filter(|u| u.owner == view.me && u.unsupplied_steel)
+                .map(|u| u.id)
+                .chain(
+                    view.aircraft
+                        .iter()
+                        .filter(|a| a.owner == view.me && a.unsupplied_steel)
+                        .map(|a| a.id),
+                )
+                .collect();
+            steel_idle.sort();
+            player.steel_idle = steel_idle;
+        }
         // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.
         player.wild_called_turn = view.actions.wild.as_ref().and_then(|w| w.called_turn);
     }
@@ -327,6 +344,12 @@ pub(crate) fn determinize_with(
                     founded_turn: 1,
                     resistance: 0,
                     razing: false,
+                    campaign_reinforcement: None,
+                    province_seat: false,
+                    province_programme: None,
+                    province_pattern: Vec::new(),
+                    province_manual_override: false,
+                    disposition: legatum_core::CityDisposition::Annexed,
                 },
             );
         }
@@ -712,6 +735,7 @@ pub(crate) fn determinize_with(
         s.superseded = d.superseded.clone();
         s.peace_cooldowns = d.peace_cooldowns.clone();
         s.gpt_deals = d.gpt_deals.clone();
+        s.food_deals = d.food_deals.clone();
         s.resource_deals = d.resource_deals.clone();
         // The rules the game runs under: this team's open calls are public to it, the others' unknown.
         s.calls = d.calls.clone();
@@ -935,6 +959,18 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         founded_turn: 1,
         resistance: 0,
         razing: c.razing,
+        campaign_reinforcement: c.detail.as_ref().and_then(|d| d.campaign_reinforcement),
+        province_seat: c.detail.as_ref().is_some_and(|d| d.province_seat),
+        province_programme: None,
+        province_pattern: Vec::new(),
+        province_manual_override: c
+            .detail
+            .as_ref()
+            .is_some_and(|d| d.province_manual_override),
+        disposition: c
+            .detail
+            .as_ref()
+            .map_or(legatum_core::CityDisposition::Annexed, |d| d.disposition),
     };
     if let Some(d) = &c.detail {
         city.food_stored = d.food_stored;
@@ -1185,8 +1221,9 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 /// idle. `since` is unknown to the view, so idle users keep their place by staying idle.
 fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     use legatum_core::resources::{
-        SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need, fusion_waives, unit_need,
+        Resource, SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need_with_techs, unit_need_in,
     };
+    let rules = view.rule_experiments;
     let has_fusion = view
         .research
         .known
@@ -1195,10 +1232,7 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     for c in view.cities.iter().filter(|c| c.owner == view.me) {
         let Some(d) = c.detail.as_ref() else { continue };
         for tier in SUPPLY_TIERS {
-            if has_fusion && fusion_waives(tier) {
-                continue;
-            }
-            let Some(resource) = building_need(tier) else {
+            let Some(resource) = building_need_with_techs(rules, has_fusion, tier) else {
                 continue;
             };
             if !d
@@ -1224,13 +1258,26 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
         }
     }
     for u in view.units.iter().filter(|u| u.owner == view.me) {
-        if let Some(resource) = unit_need(u.kind) {
+        if let Some(resource) = unit_need_in(rules, u.kind) {
+            let unit_idle = u.unsupplied == Some(resource);
             out.push(SupplyRecord {
                 user: SupplyUser::Unit { unit: u.id },
                 resource,
-                since: if u.unsupplied.is_some() { view.turn } else { 0 },
-                idle: u.unsupplied.is_some(),
+                since: if unit_idle { view.turn } else { 0 },
+                idle: unit_idle,
             });
+            if rules.industry
+                && resource != Resource::Oil
+                && legatum_core::industry::unit_machines_need(u.kind)
+            {
+                let machines_idle = u.unsupplied == Some(Resource::Oil);
+                out.push(SupplyRecord {
+                    user: SupplyUser::Machines { unit: u.id },
+                    resource: Resource::Oil,
+                    since: if machines_idle { view.turn } else { 0 },
+                    idle: machines_idle,
+                });
+            }
         }
     }
     out.sort_by_key(|r| r.user);

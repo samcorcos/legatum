@@ -69,7 +69,7 @@ One line per event: a round started or ended, a candidate gated, banked or rejec
 
 **Goal.** On a 4-player Small map (40x26, barbarians on, every AI Hard), each faction's Hard AI in a seat reaches the user's milestones for that faction and wins at least his win rate against the field. Then a league: every faction's best plays the others' bests, and the hall of fame (each faction's champion) becomes the field the next climbs must beat.
 
-**The targets** ([`targets.json`](targets.json), rebuilt by `python3 tools/ai-quality/climb-targets.py` after each playtest): his win rate for the faction when he finished at least two games with it, else his 4-player Small rate (80%); and his median cities at T50 / T100 / T150 for that faction, falling back to his 4-player Small medians where he has no game that long.
+**The targets** ([`targets.json`](targets.json), was rebuilt by `tools/ai-quality/climb-targets.py`, since deleted, after each playtest): his win rate for the faction when he finished at least two games with it, else his 4-player Small rate (80%); and his median cities at T50 / T100 / T150 for that faction, falling back to his 4-player Small medians where he has no game that long.
 
 | Faction | His win rate (finished games) | Cities T50 / T100 / T150 used |
 |---|---|---|

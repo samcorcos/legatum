@@ -3,7 +3,7 @@
 // cities are the visible and remembered ones, units only those in sight this turn.
 import { factionName, itemName } from './data';
 import { distance, hexToPixel } from './hex';
-import type { Faction, Hex, PlayerPublic, PlayerView, TeamId } from './types';
+import type { Faction, Hex, Order, PlayerPublic, PlayerView, TeamId } from './types';
 
 export function empireMembers(view: PlayerView, team: TeamId): PlayerPublic[] {
   return view.players.filter((p) => p.team === team);
@@ -82,6 +82,26 @@ export function unmetSeats(view: Pick<PlayerView, 'team' | 'diplomacy' | 'player
   return new Set(view.finished ? [] : view.players.filter((p) => unmetTeam(view, p.team)).map((p) => p.id));
 }
 
+/** Teams you have queued a valid War declaration on this turn: once declared, every screen names them (#2805). */
+export function declaredWarTeams(orders?: readonly Order[], errors?: readonly { index: number }[]): TeamId[] {
+  if (!orders?.length || errors?.some((e) => e.index < 0)) return [];
+  const out: TeamId[] = [];
+  for (let i = 0; i < orders.length; i++) {
+    const o = orders[i];
+    if (o.type === 'DeclareWar' && !errors?.some((e) => e.index === i) && !out.includes(o.against)) out.push(o.against);
+  }
+  return out;
+}
+
+/** `view` with queued War declarations counted as contact (for `unmetTeam`, `unmetPlayer`, `unmetSeats` and map rendering). */
+export function withDeclaredWars<V extends Pick<PlayerView, 'team' | 'diplomacy'>>(view: V, orders?: readonly Order[], errors?: readonly { index: number }[]): V {
+  const met = view.diplomacy?.met;
+  if (!met) return view;
+  const added = declaredWarTeams(orders, errors).filter((t) => !met.includes(t));
+  if (!added.length) return view;
+  return { ...view, diplomacy: { ...view.diplomacy!, met: [...met, ...added] } };
+}
+
 /** A player's people, or undefined when this seat has not met it: for names only one people uses ("Legionary" gives Rome away). */
 export function factionIfMet(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, id: number): Faction | undefined {
   return unmetPlayer(view, id) ? undefined : view.players.find((p) => p.id === id)?.faction;
@@ -121,6 +141,9 @@ export function upkeepWaiver(view: PlayerView, team: TeamId | null): string | nu
 }
 /** An Alliance's upkeep with its waiver: "3 Gold a turn (none for now: one of you is at War with the Romans)". */
 export const upkeepPrice = (upkeep: number, waiver?: string | null): string => `${upkeep} Gold a turn${waiver ? ` (${waiver})` : ''}`;
+
+/** "Sparta's" and "Mongols'". */
+export const possessiveOf = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 
 /** One player's empire in text ("Switzerland", or "Switzerland · AI 7" when two teams share the faction). */
 export function empireOfPlayer(view: Pick<PlayerView, 'players'>, id: number): string {

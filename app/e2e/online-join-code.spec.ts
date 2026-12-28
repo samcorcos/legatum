@@ -80,17 +80,19 @@ test('Online: a locked game asks the guest for its code, and the host can remove
   await seat.getByRole('button', { name: 'Keep' }).click();
   await expect(seat).toContainText('Alice');
   await seat.getByRole('button', { name: 'Remove Alice' }).click();
-  await snap(host, 'host-seats-remove-ask');
+  await snap(host, 'host-seats-asks-remove');
   await seat.getByRole('button', { name: 'Remove', exact: true }).click();
 
   // The seat stays closed: the guest is told, and cannot take it again.
   await expect(guest.getByText('The host removed you from this game.')).toBeVisible();
-  await expect(seat).toContainText('disconnected');
+  await expect(seat).toContainText('not connected');
   await expect(seat.getByRole('button', { name: 'Remove Alice' })).toHaveCount(0);
   await expect(guest.getByRole('row').nth(2).getByRole('button', { name: 'Take seat', exact: true })).toHaveCount(0);
 
   // The host opens the seat again and the guest can take it with the code.
-  host.once('dialog', (d) => void d.accept());
+  await seat.getByRole('button', { name: 'Open seat' }).click();
+  await expect(seat.getByRole('button', { name: 'Keep it' })).toBeFocused();
+  await snap(host, 'host-seats-asks-open');
   await seat.getByRole('button', { name: 'Open seat' }).click();
   await guest.getByRole('row').nth(2).getByRole('button', { name: 'Take seat', exact: true }).click();
   await expect(guest.getByLabel('Your name', { exact: true })).toBeVisible();

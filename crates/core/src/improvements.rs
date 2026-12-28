@@ -355,14 +355,40 @@ pub fn check<R: economy::Reason>(
             )
         }));
     }
-    if t.landmark.is_some() {
+    let player = state.player(city.owner);
+    let known_resource = t
+        .resource
+        .filter(|r| resources::known_to(*r, &player.techs));
+    tile_improvement_check(
+        t.terrain,
+        known_resource,
+        t.landmark.is_some(),
+        t.improved,
+        t.pillaged,
+        t.terrain_improvement,
+        kind,
+        |tech| player.techs.contains(&tech),
+    )
+}
+
+/// Pure tile-level improvement legality check shared by [`check`] (core) and client-side
+/// production forecasts (`crates/client/src/plan.rs`). Caller checks map bounds, city ownership,
+/// and work radius (`tile != city.pos && tile.distance(city.pos) <= CITY_WORK_RADIUS`).
+#[allow(clippy::too_many_arguments)]
+pub fn tile_improvement_check<R: economy::Reason>(
+    terrain: Terrain,
+    known_resource: Option<Resource>,
+    has_landmark: bool,
+    improved: bool,
+    pillaged: bool,
+    terrain_improvement: Option<ImprovementKind>,
+    kind: ImprovementKind,
+    knows: impl Fn(TechId) -> bool,
+) -> Option<R> {
+    if has_landmark {
         return Some(R::word(|| "A wonder occupies that tile".into()));
     }
-    let player = state.player(city.owner);
-    if let Some(resource) = t
-        .resource
-        .filter(|r| resources::known_to(*r, &player.techs))
-    {
+    if let Some(resource) = known_resource {
         if kind_for(resource) != kind {
             return Some(R::word(|| {
                 format!(
@@ -373,14 +399,14 @@ pub fn check<R: economy::Reason>(
                 )
             }));
         }
-        if has_resource_improvement(t, resource) && !t.pillaged {
+        if improved && terrain_improvement.is_none_or(|k| k == kind_for(resource)) && !pillaged {
             return Some(R::word(|| {
                 format!("{} is already improved", resources::name(resource))
             }));
         }
         return None;
     }
-    let Some(expected) = terrain_kind(t.terrain) else {
+    let Some(expected) = terrain_kind(terrain) else {
         return Some(R::word(|| "That terrain cannot be improved".into()));
     };
     if expected != kind {
@@ -393,7 +419,7 @@ pub fn check<R: economy::Reason>(
         }));
     }
     if let Some(tech) = terrain_unlock_tech(kind)
-        && !player.techs.contains(&tech)
+        && !knows(tech)
     {
         return Some(R::word(|| {
             format!(
@@ -403,7 +429,7 @@ pub fn check<R: economy::Reason>(
             )
         }));
     }
-    if t.improved && !t.pillaged {
+    if improved && !pillaged {
         return Some(R::word(|| "That tile is already improved".into()));
     }
     None
@@ -411,26 +437,22 @@ pub fn check<R: economy::Reason>(
 
 /// Whether `item` would give `owner` nothing it can use, so the city panel leaves it out. Egypt
 /// (the Nile) has no Production: the Quarry, the bare-Hill Mine and the Lumber Mill give it
-/// nothing. The Inca (Mit'a) have no Gold: a Copper Mine gives them nothing until Steam Power
-/// adds Production to it. A Mine on Iron or Coal still supplies its resource. View-only: the
-/// order stays legal.
-pub fn gives_nothing(state: &GameState, owner: PlayerId, item: ProductionItem) -> bool {
-    let ProductionItem::Improvement { improvement, tile } = item else {
-        return false;
-    };
-    let player = state.player(owner);
-    let rules = state.setup.rule_experiments;
-    let no_production = player.faction == Faction::Egypt && rules.egypt_nile();
-    let no_gold = data::no_gold_rules(rules.faction_rules_off, player.faction);
+/// Pure yield-nothingness check for an improvement given rules, faction, tech predicate, and
+/// matching known resource (if any). Shared by [`gives_nothing`] and client-side province
+/// scheduling (`crates/client/src/plan.rs`).
+pub fn gives_nothing_for(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    knows: impl Fn(TechId) -> bool,
+    known_resource: Option<Resource>,
+    improvement: ImprovementKind,
+) -> bool {
+    let no_production = faction == Faction::Egypt && rules.egypt_nile();
+    let no_gold = data::no_gold_rules(rules.faction_rules_off, faction);
     if !no_production && !no_gold {
         return false;
     }
-    let knows = |tech: TechId| player.techs.contains(&tech);
-    let resource = state
-        .map
-        .get(tile)
-        .and_then(|t| t.resource)
-        .filter(|r| resources::known(*r, knows) && kind_for(*r) == improvement);
+    let resource = known_resource.filter(|r| kind_for(*r) == improvement);
     if resource.is_some_and(resources::is_strategic) {
         return false;
     }
@@ -445,6 +467,30 @@ pub fn gives_nothing(state: &GameState, owner: PlayerId, item: ProductionItem) -
         y.gold = 0;
     }
     y == Yields::ZERO
+}
+
+/// True when `item` is an improvement that yields nothing for `owner` under faction rules: Egypt
+/// (The Nile) turns Production off, so a bare-Hill Mine, Quarry or Lumber Mill adds nothing; a Mine
+/// on Iron or Coal still supplies its resource. The Inca (Mit'a) have no Gold: a Copper Mine gives
+/// them nothing until Steam Power adds Production to it. View-only: the order stays legal.
+pub fn gives_nothing(state: &GameState, owner: PlayerId, item: ProductionItem) -> bool {
+    let ProductionItem::Improvement { improvement, tile } = item else {
+        return false;
+    };
+    let player = state.player(owner);
+    let knows = |tech: TechId| player.techs.contains(&tech);
+    let known_resource = state
+        .map
+        .get(tile)
+        .and_then(|t| t.resource)
+        .filter(|r| resources::known(*r, knows));
+    gives_nothing_for(
+        state.setup.rule_experiments,
+        player.faction,
+        knows,
+        known_resource,
+        improvement,
+    )
 }
 
 /// Every improvement this city could build or repair now, nearest ring first then hex order:

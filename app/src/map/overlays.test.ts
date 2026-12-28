@@ -43,7 +43,7 @@ describe('overlay state', () => {
 
 describe('lens and Yields', () => {
   it('keeps one lens per seat and auto-activates Settle for a selected founder', () => {
-    expect(LENSES).toEqual(['default', 'settle']);
+    expect(LENSES).toEqual(['default', 'settle', 'air']);
     expect(OVERLAYS).toEqual(['yields']);
     expect(resolveLens(0, null, { 0: 'settle', 1: 'default' }, null)).toBe('settle');
     expect(resolveLens(1, null, { 0: 'settle', 1: 'default' }, null)).toBe('default');

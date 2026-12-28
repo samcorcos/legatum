@@ -9,7 +9,7 @@ import { feel } from '../../feel';
 import { effectiveResearchQueue, researchGoal } from '../../orders';
 import { freeTechGrant, freeTechTarget, techCount } from '../../goalActions';
 import { holdWhen, holdWords } from '../../raceView';
-import { isReadOnlyObserver, useGame } from '../../store';
+import { isGodView, isReadOnlyObserver, useGame } from '../../store';
 import type { PlayerView } from '../../types';
 import { unlockEntryArt } from '../../unlockArt';
 import { isScoreGame, myScoreRow, ordinal, scoreChip, scoreTurnLimit, teamScores, thousands } from '../../score';
@@ -20,7 +20,8 @@ import { Amounts } from '../../ui/Amounts';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../ui/index';
 import { signed } from '../../ui/bits';
 import { pendingSpend } from '../../ui/productionPurchases';
-import { chipSupplies, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
+import { chipSupplies, industryChips, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
+import { showIndustryChips } from '../../industry';
 import { techCardUnlocks } from '../../ui/techCardUnlocks';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { compactNumber, tinyNumber } from '../kit/format';
@@ -51,7 +52,7 @@ function Treasury({ view }: { view: PlayerView }) {
       content={<>
         {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
         {hoard && <div className="bd" data-testid="reserve-note">
-          <div className="bd-title">The Reserve · +{hoard.vp} VP</div>
+          <div className="bd-title">The Reserve{hoard.vp > 0 && ` · +${hoard.vp} VP`}</div>
           <p className="m-reserve-rule">{hoard.rule}.</p>
           <div className="bd-row"><span>{hoard.held ? 'Held' : 'In your treasury'}</span><span>{hoard.value.toLocaleString('en-US')} / {hoard.target.toLocaleString('en-US')}</span></div>
         </div>}
@@ -71,8 +72,8 @@ function Treasury({ view }: { view: PlayerView }) {
 }
 
 function Race({ view }: { view: PlayerView }) {
-  // Someone watching AI empires has no side: the pill is the leader's alone.
-  const watching = useGame((s) => s.observer.active);
+  // Someone watching AI empires, or on after their own fell, has no side: the pill is the leader's alone.
+  const watching = useGame((s) => s.observer.active || s.spectator.unlocked);
   const model = useMemo(() => buildVpModel(view, { neutral: watching }), [view, watching]);
   const mine = model.rows.find((row) => row.isMine);
   const leader = model.rows[0];
@@ -166,20 +167,38 @@ function Research({ view }: { view: PlayerView }) {
   );
 }
 
-function SupplyRail({ view, extras }: { view: PlayerView; extras?: ReactNode }) {
-  const chips = chipSupplies(view);
+function SupplyRail({ view, chips, ind, extras }: { view: PlayerView; chips: ReturnType<typeof chipSupplies>; ind: ReturnType<typeof industryChips> | null; extras?: ReactNode }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
+  const hasCoins = chips.length > 0 || Boolean(ind);
   return (
     <div className="m-rail">
       {extras && <div className="m-extras">{extras}</div>}
-      {chips.map((s) => {
-        const { name, short, missing, tip, summary } = supplyChip(view, s);
-        return <Tip key={s.resource} rich content={tip} summary={summary} className={`m-fl m-coin${short || missing ? ' short' : ''}`}>
-          <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${Math.max(0, s.spare)} spare of ${s.supplied.total}`}>
-            <SupplyIcon resource={s.resource} size={24} />
-            <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={Math.max(0, s.spare)}>{Math.max(0, s.spare)}</i>
-          </span>
-        </Tip>;
-      })}
+      {hasCoins && <div className={`m-coins${ind ? ' has-ind' : ''}`}>
+        {chips.map((s) => {
+          const { name, short, missing, tip, summary, spare, supplied } = supplyChip(view, s, orders, errors);
+          return <Tip key={s.resource} rich content={tip} summary={summary} className={`m-fl m-coin${short || missing ? ' short' : ''}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${spare} spare of ${supplied}`}>
+              <SupplyIcon resource={s.resource} size={24} />
+              <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={spare}>{spare}</i>
+            </span>
+          </Tip>;
+        })}
+        {ind && <>
+          <Tip key="Steel" rich content={ind.steel.tip} summary={ind.steel.summary} className={`m-fl m-coin${ind.steel.short ? ' short' : ''}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`Steel: ${ind.steel.used} used of ${ind.steel.supply} supplied`}>
+              <Icon name="building-factory" size={20} label="Steel" />
+              <i className="m-badge" data-testid="supply-Steel" data-spare={ind.steel.spare}>{ind.steel.used}/{ind.steel.supply}</i>
+            </span>
+          </Tip>
+          <Tip key="Machines" rich content={ind.machines.tip} summary={ind.machines.summary} className={`m-fl m-coin${ind.machines.short ? ' short' : ''}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`Machines: ${ind.machines.used} used of ${ind.machines.supply} supplied`}>
+              <Icon name="yield-production" size={20} label="Machines" />
+              <i className="m-badge" data-testid="supply-Machines" data-spare={ind.machines.spare}>{ind.machines.used}/{ind.machines.supply}</i>
+            </span>
+          </Tip>
+        </>}
+      </div>}
     </div>
   );
 }
@@ -201,18 +220,23 @@ function Alarm() {
 /** `menu` is the menu medallion's content and `extras` any faction readouts for the supply rail (both still the game's own until rebuilt). */
 export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
   const view = useGame((s) => s.views?.[s.seat]);
+  const godView = useGame(isGodView);
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   if (!view) return null;
-  const rail = chipSupplies(view).length > 0;
+  // God view is nobody's: no one empire's Gold, Research or supplies (as on the desktop bar). Research is in the menu.
+  const chips = godView ? [] : chipSupplies(view);
+  const ind = !godView && showIndustryChips(view) ? industryChips(view, orders, errors) : null;
   return <>
     <header className="m-top" data-overlay-slot="top-bar">
-      <Treasury view={view} />
+      {!godView && <Treasury view={view} />}
       <Race view={view} />
       <span className="m-grow" />
       {isScoreGame(view) && <TurnCounter view={view} />}
-      <Research view={view} />
+      {!godView && <Research view={view} />}
       <span className="m-menu-slot">{menu}</span>
     </header>
-    <SupplyRail view={view} extras={extras} />
-    <span style={rail ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm /></span>
+    <SupplyRail view={view} chips={chips} ind={ind} extras={extras} />
+    <span style={(chips.length || ind) ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm /></span>
   </>;
 }

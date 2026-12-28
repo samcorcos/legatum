@@ -7,7 +7,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 | Civ-6-style system | Status |
 |---|---|
-| Trade routes / caravans | **Absent** — no match in `crates/` |
+| Manually routed caravans | **Absent** — automatic road connections carry Food and trade (rules 176, `diplomacy.md`) |
 | Districts | **Absent** |
 | Builders / worker units | **Absent** — improvements are built by cities as production items (§3, Tile improvements) |
 | Religion | **Absent** |
@@ -16,10 +16,10 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Espionage / spies | **Absent** |
 | Naval units | **Absent** — Guide: "There is no navy yet" |
 | Aircraft on the map / airbases as tiles | **Absent** — aircraft live in a city's hangar (Eras and technologies, "The air layer"); no airfields, carriers, air movement or air superiority over open ground |
-| Mounted/ranged/melee class bonus beyond the triangle | **Absent** — only +40% of base strength (`combat::CLASS_BONUS_PERCENT`) melee line vs mounted and mounted vs ranged (in melee only: none when the mounted unit is shot at, designer 2026-11-10), none from the Modern era (`combat::triangle_applies`), and the mounted −33% charging a city; no ranged-vs-melee bonus (the cavalry experiment's +27 backfired). A Keshig's shot fights as ranged (`combat::fight_class`), so it gets no ranged-vs-melee bonus either |
+| Mounted/ranged/melee class bonus beyond the triangle | **Absent** — only +40% of base strength (`combat::CLASS_BONUS_PERCENT`) melee line vs mounted and mounted vs ranged (in melee only: none when the mounted unit is shot at, designer 2026-11-10), none from the World War era (`combat::TRIANGLE_END_ERA_TIER` 6, `combat::triangle_applies`), and the mounted −33% charging a city; no ranged-vs-melee bonus (the cavalry experiment's +27 backfired). A Keshig's shot fights as ranged (`combat::fight_class`), so it gets no ranged-vs-melee bonus either |
 | Loyalty | **Absent** |
-| Road-laying units / tile-by-tile road building | **Absent** — roads come only from the Yam Relay Station (the Courier Hall, §8) and the Roadworks building (`roads::extend_roadworks`) |
-| Military Engineer, Forts | **Removed 2026-10-22** — Siege is a Gold upgrade on an ordinary unit (§4); units laying roads or building Forts are roadmap only |
+| Road-laying units / tile-by-tile road building | **Absent** — roads come only from the Yam Relay Station (§8) and the Roadworks / Inca Tambos building (`roads::extend_roadworks`) |
+| Military Engineer, Forts | **Removed 2026-10-22** — Siege is an Iron-supply upgrade (0 Gold since rules 75) on a pre-Industrial land military unit (§4); units laying roads or building Forts are roadmap only |
 | City-states | **Absent** |
 | Tech trading | **Absent** — only passive diffusion (−10% per other living empire that knows it, max −50%); a closed country (Sakoku) gets none |
 | Tech boosts (Eurekas) | **Removed 2026-10-17** — a technology's price depends only on the table and diffusion |
@@ -39,7 +39,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Manual tile-worker assignment | **Absent** — a city works every tile it owns within 3 hexes (§3) |
 | Luxury resources / amenities | **Absent** — luxuries are planned as flavour tiles only, like natural wonders (user 2026-10-22); no empire-wide rule |
 | Gifts of anything but Gold; Gold to a non-teammate in a game without deals | **Absent** — `Order::GiveGold` goes to a living teammate, or, with `GameSetup::deals` on (rules 61), to any living empire your team has met and is not at War with (`turn-and-orders.md` "Co-op Gold gifts", `diplomacy.md` "Deals", `rules/gifts.rs::gift_blocker`) |
-| Trading cities, technologies or units in offers | **Absent** — deals (rules 61, 107) put Gold, 30-turn GPT, and 30-turn strategic resource supply leases in offers (`diplomacy.md` "Deals") |
+| Trading cities, technologies or units in offers | **Absent** — deals (rules 61, 107, 176) put Gold, Gold per turn, Food per turn and strategic resource supply leases in offers (`diplomacy.md` "Deals") |
 | Resource stockpile | **Absent** — supply only (§3), with 30-turn strategic supply leases when deals are on (rules 107); resource-specific objectives were rejected (user 2026-10-22) |
 | A conquest requirement for winning by VP | **Absent**: no rule demands a captured city for the ten-turn VP hold (§6). A separate win by capitals exists: the only team still holding an original capital of its own wins (rules 37, §6) |
 | A game that never ends | **Absent for deciding a winner since rules 62**: with no configured turn limit the game ends at turn 500 (`data::DEFAULT_TURN_LIMIT`), most VP wins, a tie draws (§6); a Blitz game ends after turn 40 on score. **Exception (rules 76, #649):** after a local single-player victory, the living winner may choose **One more turn** (online since #855: the host chooses for everyone when a living human's team won) to continue playing past victory and the turn limit while preserving the original result |

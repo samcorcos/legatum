@@ -1,5 +1,7 @@
 # Imminent city defense on and off: paired Hard games (#366)
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 `docs/status/state-of-the-ai.md` lists `imminent_city_defense` (PR #617) as an opt-in gene whose
 "paired full-game and short-warning-cohort validation ... has not been run yet". This is that run:
 600 paired games, shipped Hard (`imminent_city_defense=0`, "off") against the gene set to `1`

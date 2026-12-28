@@ -448,10 +448,12 @@ pub enum BuildingKind {
     BletchleyPark,
     /// Kennedy Space Center (Modern): a world wonder.
     KennedySpaceCenter,
+    FertilizerWorks,
+    HaberBoschPlant,
 }
 
 impl BuildingKind {
-    pub const ALL: [BuildingKind; 30] = [
+    pub const ALL: [BuildingKind; 32] = [
         BuildingKind::RiceStorehouse,
         BuildingKind::Granary,
         BuildingKind::Workshop,
@@ -482,6 +484,8 @@ impl BuildingKind {
         BuildingKind::WallsOfConstantinople,
         BuildingKind::BletchleyPark,
         BuildingKind::KennedySpaceCenter,
+        BuildingKind::FertilizerWorks,
+        BuildingKind::HaberBoschPlant,
     ];
 }
 
@@ -534,6 +538,7 @@ pub enum TechId {
     ArmouredWarfare,
     AirPower,
     Electronics,
+    Refrigeration,
     MechanisedWarfare,
     CompositeArmour,
     GuidedMissiles,
@@ -547,7 +552,7 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 50] = [
+    pub const ALL: [TechId; 51] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
@@ -588,6 +593,7 @@ impl TechId {
         TechId::ArmouredWarfare,
         TechId::AirPower,
         TechId::Electronics,
+        TechId::Refrigeration,
         TechId::MechanisedWarfare,
         TechId::CompositeArmour,
         TechId::GuidedMissiles,
@@ -645,6 +651,7 @@ impl TechId {
             "ArmouredWarfare" => TechId::ArmouredWarfare,
             "AirPower" => TechId::AirPower,
             "Electronics" => TechId::Electronics,
+            "Refrigeration" => TechId::Refrigeration,
             "MechanisedWarfare" => TechId::MechanisedWarfare,
             "CompositeArmour" => TechId::CompositeArmour,
             "GuidedMissiles" => TechId::GuidedMissiles,
@@ -772,6 +779,8 @@ pub enum VpSource {
     /// The faction goal of empire `of`. Usually scored by `of` itself; a held goal (a
     /// capturable item) scores for whoever holds the item.
     FactionGoal { of: PlayerId },
+    /// A mission of the holder's own tree (`missions`), Mission trees beta only.
+    Mission { chapter: u8, route: u8 },
 }
 
 /// Derived citizen priorities for the current build; never a player setting.

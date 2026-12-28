@@ -4,10 +4,9 @@
 // unit page section and plates. No desktop card, tile card or campaign dialog shows in the shell.
 import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
+import { seedSave, readSaveFile } from './autosave';
 import type { GameWindow } from './tour/helpers';
 import type { Hex } from '../src/types';
 import { assaultFixture } from '../src/test/assaultFixture';
@@ -18,18 +17,14 @@ import { airWarCoreSave, warPromptCoreSave } from '../src/test/warPromptFixture'
 import { fromOffset } from '../src/hex';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
-const load = (name: string) => gunzipSync(readFileSync(fileURLToPath(new URL(`./saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8');
+const load = (name: string) => readSaveFile(`${name}.current.legatum.gz`);
 const out = fileURLToPath(new URL('../test-results/phone-combat-leftovers/', import.meta.url));
 type MapWindow = GameWindow & { legatumMap: { targetTags: { hex: Hex; text: string }[] | null; toScreen(h: Hex): { x: number; y: number }; camera: { x: number; y: number; zoom: number }; redraw(): void } };
 const S = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { orders: s.orders[s.seat] ?? [] }; });
 
 async function boot(page: Page, save: string, turn: number) {
   await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, save);
+  await seedSave(page, save);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });

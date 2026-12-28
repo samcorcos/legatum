@@ -1,3 +1,4 @@
+import { isPaused } from '../pause';
 import { GoalActionRow } from './GoalActions';
 import { FactionGoalProgressLine } from './FactionGoalProgress';
 import { keepTurns } from '../format';
@@ -19,15 +20,14 @@ import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, u
 import { useStoryWaits } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
-import { teamName } from '../diplomacy';
+import { teamName, withLocalDiplomacy } from '../diplomacy';
 import { describeOrder, removeOrderAt } from '../orders';
 import { playerColor, playerInk } from '../theme';
 import { Icon, Kbd, Tip } from './index';
 import { CrestMedallion, PanelHead } from '../brand/ornaments';
 import { CityList } from './CityList';
 import { AirWatch } from './AirWatch';
-import { OpenSeatButton } from './OpenSeatButton';
-import { RemoveSeatButton } from './RemoveSeatButton';
+import { OpenSeatButton, RemoveSeatButton } from './HostSeatButtons';
 import { BUILDING_NAME, itemName } from '../data';
 import { empireIfMet } from '../empires';
 import { withThe } from '../resources';
@@ -42,8 +42,10 @@ import { counted } from '../plural';
 import { foreignCityChoice } from './ForeignCityActions';
 import { buyIsPrimary } from './CityBuy';
 import { Amounts } from './Amounts';
+import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
 import { useCityAlarms } from './useCityAlarms';
+import { missionsOn } from '../missions/model';
 
 class OrderListBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -69,7 +71,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
       const err = errors.find((e) => e.index === i);
       const description = describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
-        <span><Amounts text={description} /></span>
+        <span><OrderText order={o} view={view} text={description} /></span>
         <button className="x" disabled={view.finished || eliminated} onClick={() => editOrders((ord) => removeOrderAt(ord, i))} title="Cancel" aria-label={`Cancel ${description}`}>
           <Icon name="ui-cross" size={11} />
         </button>
@@ -196,7 +198,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
     cta = { label: connectionWord(net), sub: '', onClick: () => {}, kind: 'waiting', disabled: true };
   } else if (ready[seat]) {
     cta = {
-      label: waitingOn.length === 0 ? 'Resolving…' : `Waiting for ${waitingOn.join(', ')}…`,
+      label: isPaused(net) ? 'Game paused' : waitingOn.length === 0 ? 'Resolving…' : `Waiting for ${waitingOn.join(', ')}…`,
       sub: coarsePointer() ? 'Tap to keep planning' : 'Click to keep planning',
       onClick: () => toggleReady(seat),
       kind: 'waiting',
@@ -222,7 +224,12 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       // The label already says to fix it; the sub says what is wrong, in one sentence.
       sub: (next.kind === 'unit' ? next.fix ?? (next.healed ? `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === next.id)?.kind ?? 'Spearman' }, view.players.find((p) => p.id === view.me)?.faction)}: healed to full, needs orders` : next.released ? `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === next.id)?.kind ?? 'Spearman' }, view.players.find((p) => p.id === view.me)?.faction)}: ${next.released} is secure, needs orders` : undefined) : next.label) ?? 'Next decision', onClick: goToPending, kind: 'todo' };
   } else if (nextCity) {
-    cta = {
+    cta = next?.kind === 'city' && next.disposition ? {
+      label: 'Decide conquered city',
+      sub: `${nextCity.name} · Annex, Occupy, or Raze`,
+      onClick: goToPending,
+      kind: 'todo',
+    } : {
       label: 'Choose production',
       sub: automationNeedsChoice ? `${nextCity.name} · ${AUTOMATION_NO_CHOICE}`
         : next?.kind === 'city' && next.refused ? `${nextCity.name} · ${next.refused}`
@@ -249,7 +256,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   // "0 orders": it hides (sidebar.css also waits for no siege or air card) until it has something to show.
   const quiet = eliminated
     ? !remote && !report && !phoneDetails
-    : !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && seatOrders.length + automated.length === 0 && !hasCampaigns(view, seatOrders);
+    : !showOrders && !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && seatOrders.length + automated.length === 0 && !hasCampaigns(view, seatOrders);
   const details = eliminated ? (
     <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       <PanelHead title={remote ? 'Room Progress' : 'Observing'} sub={report ? <LastTurnButton /> : undefined} />
@@ -277,7 +284,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <CampaignRows view={view} />
-      {!race && <><GoalActionRow /><FactionGoalProgressLine view={view} /></>}
+      {!race && !missionsOn(view) && <><GoalActionRow /><FactionGoalProgressLine view={view} /></>}
       <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(seatOrders.length + automated.length, 'order')}</summary>
       <AirWatch view={view} />
       {remote && net && <OnlineSeats />}
@@ -291,7 +298,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
           {myErrors.length > 0 && <span className="err-count">{myErrors.length} issue{myErrors.length > 1 ? 's' : ''}</span>}
         </button>
         <div id="pending-orders" className="orders-list" hidden={!showOrders}>
-          <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={view}
+          <OrderListBoundary><PendingOrderList orders={seatOrders} errors={seatErrors} automated={automated} view={withLocalDiplomacy(view, humans, orders, errors)}
             busy={busy} eliminated={eliminated} editOrders={editOrders} /></OrderListBoundary>
         </div>
       </div>}
@@ -315,7 +322,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
     </button>
   );
   const countdown = remote && !view.finished && net?.turnSecondsLeft != null && <div className="turn-countdown" role="timer">
-    {disconnected ? held && !eliminated ? 'Timer unavailable' : `Timer unavailable · ${connectionWord(net).toLowerCase()}` : `Turn ends in ${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}
+    {disconnected ? held && !eliminated ? 'Timer unavailable' : `Timer unavailable · ${connectionWord(net).toLowerCase()}` : `${isPaused(net) ? 'Paused with' : 'Turn ends in'} ${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}${isPaused(net) ? ' left' : ''}`}
   </div>;
   const phoneEndAnyway = phoneDetails && decisions.length > 0 && !ready[seat] && !view.finished && (
     <div className="phone-turn-anyway-foot">
@@ -332,7 +339,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   const selectedCity = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;
   const selectedOwnUnit = (selection?.kind === 'unit' && view.units.some((u) => u.id === selection.id && u.owner === view.me))
     || (selection?.kind === 'air' && !!view.aircraft?.some((a) => a.id === selection.id && a.owner === view.me));
-  const stepped = returnOwned || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders)?.canAttack || buyIsPrimary(view, selectedCity, seatOrders)) && !next?.issue)
+  const stepped = returnOwned || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders, errors[seat] ?? [])?.canAttack || buyIsPrimary(view, selectedCity, seatOrders)) && !next?.issue)
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection, view))
     // The campaign offer's Launch is the one primary while it is open.

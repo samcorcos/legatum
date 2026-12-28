@@ -38,10 +38,7 @@ pub(crate) enum Kept {
 impl Planner<'_> {
     /// Gene `rome_found_now` is on for this (Hard Roman) planner.
     pub(crate) fn rome_found_now(&self) -> bool {
-        self.faction == Faction::Rome
-            && self.hard_defense()
-            && self.decisions.roman_founders > 0
-            && self.decisions.rome_found_now > 0
+        self.faction == Faction::Rome && self.hard_defense() && self.decisions.rome_found_now > 0
     }
 
     /// A melee unit the rules let found a city this turn.
@@ -96,7 +93,7 @@ impl Planner<'_> {
                 return Some(Kept::Siege);
             }
         }
-        // Gene `roman_finish_siege`: a capture that forecasts only with this unit keeps it.
+        // A capture that forecasts only with this unit keeps it.
         if let Some((city, ids)) = self.roman_live_siege()
             && ids.contains(&u.id)
         {
@@ -166,6 +163,7 @@ impl Planner<'_> {
                     && u.hp < data::UNIT_HP
                     && data::unit_class(u.kind) == Some(UnitClass::Melee)
                     && !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
                     && u.upgrade_supply_blocker.is_none()
                     && u.upgrade_cost.is_some()
                     && self
@@ -221,7 +219,11 @@ impl Planner<'_> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| Self::rome_veteran(u) && !self.has_acted(u.id))
+            .filter(|u| {
+                Self::rome_veteran(u)
+                    && !self.has_acted(u.id)
+                    && !self.unit_protected_by_allocation(u.id)
+            })
             .collect();
         if veterans.is_empty() {
             return;
@@ -261,27 +263,28 @@ impl Planner<'_> {
                     && !self.enemy_war_tile(h)
                     && !near_war_city
                     && !near_war_unit
-                    && self.ctx.site_score[i].unwrap_or(0) >= min_score
+                    && self.ctx.site_score.get(i).unwrap_or(0) >= min_score
                     && self.rome_fresh_city_loss(h) < MAX_FRESH_CITY_LOSS
             })
             .collect();
         let mut colonia_claimed = false;
         let colonia_open = legatum_core::goals::known_colonia_open(v);
-        let colonia_hopeful: Option<UnitId> =
-            if self.decisions.rome_colonia_holdback > 0 && colonia_open && own_cities >= 3 {
-                self.ctx
-                    .own_units
-                    .iter()
-                    .filter(|u| {
-                        data::unit_class(u.kind) == Some(UnitClass::Melee)
-                            && u.level >= 2
-                            && !legatum_core::goals::known_colonia_founder(v, u)
-                    })
-                    .max_by_key(|u| (u.level, u.xp, std::cmp::Reverse(u.id)))
-                    .map(|u| u.id)
-            } else {
-                None
-            };
+        let colonia_hopeful: Option<UnitId> = if self.plays_missions() {
+            self.colonia_student()
+        } else if self.decisions.rome_colonia_holdback > 0 && colonia_open && own_cities >= 3 {
+            self.ctx
+                .own_units
+                .iter()
+                .filter(|u| {
+                    data::unit_class(u.kind) == Some(UnitClass::Melee)
+                        && u.level >= 2
+                        && !legatum_core::goals::known_colonia_founder(v, u)
+                })
+                .max_by_key(|u| (u.level, u.xp, std::cmp::Reverse(u.id)))
+                .map(|u| u.id)
+        } else {
+            None
+        };
         let colonia_sites: Vec<bool> = if colonia_open && has_colonia_founder {
             (0..v.tiles.len())
                 .map(|i| {
@@ -358,10 +361,12 @@ impl Planner<'_> {
                             .filter(|&i| colonia_sites[i] && field[i] != UNREACHABLE)
                             .map(|i| (i, (field[i] + moves - 1) / moves))
                             .filter(|&(i, turns)| {
-                                turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i))
+                                turns
+                                    <= MAX_TRAVEL_TURNS * if self.plays_missions() { 2 } else { 1 }
+                                    && free(self.ctx.hex_at(i))
                             })
                             .min_by_key(|&(i, turns)| {
-                                let score = self.ctx.site_score[i].unwrap_or(0);
+                                let score = self.ctx.site_score.get(i).unwrap_or(0);
                                 (turns, std::cmp::Reverse(score), i)
                             })
                             .map(|(i, _)| self.ctx.hex_at(i))
@@ -374,7 +379,7 @@ impl Planner<'_> {
             }
             // Its own tile ends the walk at once; else the remembered site while it stands.
             let site = colonia_pick.or_else(|| {
-                if !ordinary_ok {
+                if !ordinary_ok || (is_colonia && self.plays_missions()) {
                     return None;
                 }
                 let held = Some(u.pos).filter(|h| usable(*h)).or_else(|| {
@@ -390,7 +395,7 @@ impl Planner<'_> {
                         .map(|i| (i, (field[i] + moves - 1) / moves))
                         .filter(|&(i, turns)| turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i)))
                         .min_by_key(|&(i, turns)| {
-                            let score = self.ctx.site_score[i].unwrap_or(0);
+                            let score = self.ctx.site_score.get(i).unwrap_or(0);
                             (std::cmp::Reverse(score - turns * 20), turns, i)
                         })
                         .map(|(i, _)| self.ctx.hex_at(i))

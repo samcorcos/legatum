@@ -8,7 +8,7 @@ import { FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
 import { MAX_PLAYERS } from '../../gameSetup';
 import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
-import { activeCount, addSlot, DIFFICULTY_INFO, gameLine, LEVEL_LABEL, levelOf, lockedFor, MAP_SIZES, mapSizeLabel, MIN_SEATS, notes, offeredLevels, removeSlot, setBlitz, setDifficulty, setMapSize, setSlot, type AiLevel, type FactionChoice, type Lobby, type MapSizeId } from '../../lobby';
+import { activeCount, addSlot, DIFFICULTY_INFO, gameLine, INDUSTRY_DESCRIPTION, LEVEL_LABEL, levelOf, lockedFor, MAP_SIZES, mapSizeLabel, MIN_SEATS, MISSIONS_DESCRIPTION, MOBILIZATION_DESCRIPTION, notes, offeredLevels, PROVINCES_DESCRIPTION, removeSlot, setBlitz, setDifficulty, setIndustry, setMapSize, setMissions, setMobilization, setProvinces, setSlot, type AiLevel, type FactionChoice, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed, useLobbyFlow } from '../../lobbyFlow';
 import { sharedTeams, watchingAll } from '../../lobbySeats';
 import { blitzCardLines } from '../../score';
@@ -65,14 +65,14 @@ export function SoloSetup() {
   };
   const pickYou = (faction: FactionChoice) => { setLobby(setSlot(lobby, 0, { faction })); setPickingYou(false); };
   const goLabel = busy ? busy : replacing ? 'Tap again to replace' : lobby.observer ? 'Watch AI vs AI' : 'Start game';
-  const goSub = replacing ? `Replaces the saved game: ${replacing.label}, turn ${replacing.turn}` : `${lobby.blitz ? 'Blitz · ' : ''}${activeCount(lobby)} empires · ${mapSizeLabel(lobby.mapSize).toLowerCase()} map`;
+  const goSub = replacing ? `Replaces the saved game: ${replacing.label}, turn ${replacing.turn}` : `${lobby.blitz ? 'Blitz · ' : lobby.industry ? 'Industry · ' : ''}${activeCount(lobby)} empires · ${mapSizeLabel(lobby.mapSize).toLowerCase()} map`;
   const problem = blockers[0];
 
   if (pickingYou) {
     return (
       <PeopleRoster
         value={you.faction}
-        seat={{ title: watching ? 'Choose an empire' : 'Your people', own: !watching, locked: !watching ? lockedFor(you) : undefined }}
+        seat={{ title: watching ? 'Choose an empire' : 'Your people', own: !watching, locked: !watching ? lockedFor(you) : undefined, missions: lobby.missions && !lobby.blitz }}
         onPick={pickYou}
         onClose={() => setPickingYou(false)}
       />
@@ -132,7 +132,7 @@ export function SoloSetup() {
         </button>
         <button type="button" role="radio" aria-checked={!!lobby.blitz} className={lobby.blitz ? 'on' : ''}
           onClick={() => { touchHaptic('select'); setLobby(setBlitz(lobby, true)); }}>
-          <b>Blitz</b><small>{blitzSub}</small>
+          <b>Blitz<span className="m-seg-tag" data-testid="blitz-beta">Beta</span></b><small>{blitzSub}</small>
         </button>
       </div>
       {lobby.blitz && <ul className="m-rows m-setup-more">
@@ -197,7 +197,7 @@ export function SoloSetup() {
 
       <ul className="m-rows m-setup-more">
         <li><button type="button" className="m-row quiet" aria-expanded={more} onClick={() => { touchHaptic('select'); setMore(!more); }} data-testid="setup-more">
-          <span className="m-row-text"><span className="m-row-line">More options</span><small>{watching ? 'Watching every AI' : lobby.liveFeedback ? 'Live game feedback on' : 'Watch the AI play, map seed, voice notes'}</small></span>
+          <span className="m-row-text"><span className="m-row-line">More options</span><small>{[watching ? 'Watching every AI' : null, lobby.industry && !lobby.blitz ? 'Industry on' : null, lobby.provinces && !lobby.blitz ? 'Provinces on' : null, lobby.missions && !lobby.blitz ? 'Missions on' : null, lobby.mobilization && !lobby.blitz ? 'Mobilization on' : null, lobby.liveFeedback ? 'Live game feedback on' : null].filter(Boolean).join(' · ') || 'Beta rules, watch the AI play, map seed'}</small></span>
           <Icon name={more ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />
         </button></li>
       </ul>
@@ -213,6 +213,41 @@ function MoreOptions({ lobby, onChange }: { lobby: Lobby; onChange: (l: Lobby) =
   const speechSupported = speechRecognitionSupported();
   return (
     <div className="m-more-opts" data-testid="setup-more-options">
+      <div className="m-sec">Optional rules</div>
+      <ul className="m-rows m-setup-teams">
+        <li><SwitchRow
+          label={<>Industry <span className="m-seg-tag" data-testid="industry-beta">Beta</span></>}
+          sub={lobby.blitz ? 'Available in Standard games.' : INDUSTRY_DESCRIPTION}
+          on={Boolean(lobby.industry && !lobby.blitz)}
+          disabled={Boolean(lobby.blitz)}
+          testid="setup-industry"
+          onChange={(on) => onChange(setIndustry(lobby, on))}
+        /></li>
+        <li><SwitchRow
+          label={<>Provinces &amp; Outposts <span className="m-seg-tag" data-testid="beta-tag-provinces">Beta</span></>}
+          sub={lobby.blitz ? 'Available in Standard games.' : PROVINCES_DESCRIPTION}
+          on={Boolean(lobby.provinces && !lobby.blitz)}
+          disabled={Boolean(lobby.blitz)}
+          testid="setup-provinces"
+          onChange={(on) => onChange(setProvinces(lobby, on))}
+        /></li>
+        <li><SwitchRow
+          label={<>Campaign Mobilization <span className="m-seg-tag" data-testid="beta-tag-mobilization">Beta</span></>}
+          sub={lobby.blitz ? 'Available in Standard games.' : MOBILIZATION_DESCRIPTION}
+          on={Boolean(lobby.mobilization && !lobby.blitz)}
+          disabled={Boolean(lobby.blitz)}
+          testid="setup-mobilization"
+          onChange={(on) => onChange(setMobilization(lobby, on))}
+        /></li>
+        <li><SwitchRow
+          label={<>Mission trees <span className="m-seg-tag" data-testid="beta-tag-missions">Beta</span></>}
+          sub={lobby.blitz ? 'Available in Standard games.' : MISSIONS_DESCRIPTION}
+          on={Boolean(lobby.missions && !lobby.blitz)}
+          disabled={Boolean(lobby.blitz)}
+          testid="setup-missions"
+          onChange={(on) => onChange(setMissions(lobby, on))}
+        /></li>
+      </ul>
       {/* Reachable while watching too, so nothing here says "your" (legatum-ui). */}
       <div className="m-sec">First empire<small>{watching ? 'Every empire is AI' : 'You lead it'}</small></div>
       <div className="m-seg" role="radiogroup" aria-label="First empire: play or watch">

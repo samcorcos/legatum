@@ -212,8 +212,24 @@ fn step_price(
     to: UnitKind,
     assume_logistics: bool,
 ) -> Breakdown {
-    let faction = state.player(player).faction;
-    if data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, faction) {
+    let p = state.player(player);
+    step_price_for(
+        p.faction,
+        state.setup.rule_experiments.faction_rules_off,
+        assume_logistics || p.techs.contains(&TechId::MilitaryEngineering),
+        kind,
+        to,
+    )
+}
+
+fn step_price_for(
+    faction: Faction,
+    faction_rules_off: crate::experiments::FactionRuleSet,
+    has_logistics: bool,
+    kind: UnitKind,
+    to: UnitKind,
+) -> Breakdown {
+    if data::no_gold_rules(faction_rules_off, faction) {
         let mut b = Breakdown::default();
         b.add("Mit'a: free upgrade", 0);
         return b;
@@ -227,12 +243,7 @@ fn step_price(
     let mut b = Breakdown::default();
     b.add("Base upgrade Gold", base);
     b.add("Faction", modified - base);
-    if assume_logistics
-        || state
-            .player(player)
-            .techs
-            .contains(&TechId::MilitaryEngineering)
-    {
+    if has_logistics {
         b.add("Military Engineering (50%)", b.total / 2 - b.total);
     }
     b
@@ -256,6 +267,26 @@ pub fn upgrade_plan_via(
     from: UnitKind,
     via: Option<UnitKind>,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
+    let p = state.player(player);
+    upgrade_plan_for(
+        p.faction,
+        state.setup.rule_experiments.faction_rules_off,
+        &p.techs,
+        from,
+        via,
+    )
+}
+
+/// State-free [`upgrade_plan_via`]: the newest researched form and every paid step along `via`
+/// (`None` = default line) for `(faction, faction_rules_off, techs)`. Shared with client-side
+/// order projection.
+pub fn upgrade_plan_for(
+    faction: Faction,
+    faction_rules_off: crate::experiments::FactionRuleSet,
+    techs: &crate::kind_set::KindSet<TechId>,
+    from: UnitKind,
+    via: Option<UnitKind>,
+) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
     let first = match via {
         Some(choice) => data::upgrade_choices(from)
             .contains(&choice)
@@ -267,7 +298,7 @@ pub fn upgrade_plan_via(
     while let Some(to) = next {
         if data::unit_stats(to)
             .requires
-            .is_some_and(|tech| !state.player(player).techs.contains(&tech))
+            .is_some_and(|tech| !techs.contains(&tech))
         {
             break;
         }
@@ -275,21 +306,25 @@ pub fn upgrade_plan_via(
         next = data::unit_stats(to).upgrades_to;
     }
     let to = *steps.last()?;
-    let price = steps_price(state, player, from, &steps);
+    let price = steps_price_for(faction, faction_rules_off, techs, from, &steps);
     Some((to, steps, price))
 }
 
 /// The summed price of the paid steps from `from` through `steps`.
-fn steps_price(
-    state: &GameState,
-    player: PlayerId,
+fn steps_price_for(
+    faction: Faction,
+    faction_rules_off: crate::experiments::FactionRuleSet,
+    techs: &crate::kind_set::KindSet<TechId>,
     from: UnitKind,
     steps: &[UnitKind],
 ) -> Breakdown {
+    let has_logistics = techs.contains(&TechId::MilitaryEngineering);
     let mut kind = from;
     let mut price = Breakdown::default();
     for &to in steps {
-        for (label, value) in step_price(state, player, kind, to, false).parts {
+        for (label, value) in
+            step_price_for(faction, faction_rules_off, has_logistics, kind, to).parts
+        {
             price.add(label, value);
         }
         kind = to;
@@ -311,6 +346,31 @@ pub fn supplied_upgrade_plan(
     supplied_upgrade_plan_with_supply(state, player, unit, earlier, None)
 }
 
+/// State-free [`supplied_upgrade_plan`]: picks the most advanced researched form of `from`'s
+/// upgrade line whose additional strategic supply is satisfied by `has_supply(to)`, falling
+/// back to the newest researched form when no form can be supplied. Shared with client-side order
+/// projection.
+pub fn supplied_upgrade_plan_for(
+    faction: Faction,
+    faction_rules_off: crate::experiments::FactionRuleSet,
+    techs: &crate::kind_set::KindSet<TechId>,
+    from: UnitKind,
+    has_supply: impl Fn(UnitKind) -> bool,
+) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
+    let (newest, steps, price) = upgrade_plan_for(faction, faction_rules_off, techs, from, None)?;
+    for k in (1..=steps.len()).rev() {
+        let to = steps[k - 1];
+        if has_supply(to) {
+            if k == steps.len() {
+                return Some((newest, steps, price));
+            }
+            let price = steps_price_for(faction, faction_rules_off, techs, from, &steps[..k]);
+            return Some((to, steps[..k].to_vec(), price));
+        }
+    }
+    Some((newest, steps, price))
+}
+
 pub(crate) fn supplied_upgrade_plan_with_supply(
     state: &GameState,
     player: PlayerId,
@@ -318,21 +378,14 @@ pub(crate) fn supplied_upgrade_plan_with_supply(
     earlier: impl Fn(crate::resources::Resource) -> i32,
     supply: Option<&crate::resources::ViewSupply>,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
-    let (newest, steps, price) = upgrade_plan(state, player, unit.kind)?;
-    for k in (1..=steps.len()).rev() {
-        let to = steps[k - 1];
-        let supplied = crate::resources::unit_upgrade_need_to(unit, to).is_none_or(|need| {
-            crate::resources::upgrade_has_supply(state, player, unit, to, earlier(need), supply)
-        });
-        if supplied {
-            if k == steps.len() {
-                return Some((newest, steps, price));
-            }
-            let price = steps_price(state, player, unit.kind, &steps[..k]);
-            return Some((to, steps[..k].to_vec(), price));
-        }
-    }
-    Some((newest, steps, price))
+    let p = state.player(player);
+    supplied_upgrade_plan_for(
+        p.faction,
+        state.setup.rule_experiments.faction_rules_off,
+        &p.techs,
+        unit.kind,
+        |to| crate::resources::upgrade_has_supply_with(state, player, unit, to, &earlier, supply),
+    )
 }
 
 /// When the upgrade stops short of the newest researched form for want of supply: that form
@@ -359,7 +412,20 @@ pub(crate) fn upgrade_held_back_with_supply(
     if to == newest {
         return None;
     }
-    let need = crate::resources::unit_upgrade_need_to(unit, newest)?;
+    let rules = state.setup.rule_experiments;
+    if rules.industry && crate::industry::unit_machines_need(newest) {
+        // `UpgradeHeldBack` names a single raw `Resource`; when `Machines` (Steel + Oil) is the
+        // missing link, omit the raw-resource hint instead of blaming Silicon or Oil falsely.
+        let machines_ok = if crate::industry::unit_machines_need(unit.kind) {
+            crate::industry::existing_machines_covered(state, player, unit.id, supply)
+        } else {
+            crate::industry::machines_shortage::<String>(state, player, None, 0, supply).is_none()
+        };
+        if !machines_ok {
+            return None;
+        }
+    }
+    let need = crate::resources::unit_upgrade_need_to_in(rules, unit, newest)?;
     let reason =
         crate::resources::upgrade_blocker_with_supply(state, player, unit, newest, 0, supply)?;
     Some((newest, need, supply_headline(&reason)))
@@ -387,12 +453,48 @@ pub(crate) fn lowercase_first(s: &str) -> String {
         .map_or_else(String::new, |c| c.to_lowercase().chain(chars).collect())
 }
 
+/// Whether `pos` is a valid location for `player` to upgrade a land unit (shared by validation and view previews).
+pub(crate) fn upgrade_location_blocker(
+    state: &GameState,
+    player: PlayerId,
+    pos: Hex,
+) -> Option<String> {
+    if crate::provinces::in_unannexed_outpost_territory(state, player, pos) {
+        return Some("units cannot upgrade in an occupied outpost".into());
+    }
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(player).faction,
+    ) {
+        if !state.cities_of(player).any(|c| c.pos == pos) {
+            return Some("Units upgrade only in your own cities.".into());
+        }
+    } else if state.map.get(pos).and_then(|t| t.owner) != Some(player) {
+        return Some("units upgrade only in own territory".into());
+    }
+    None
+}
+
 /// Why this unit cannot upgrade now with `gold`, or (new kind, cost).
 pub fn check_upgrade(
     state: &GameState,
     player: PlayerId,
     unit: UnitId,
     gold: i32,
+) -> Result<(UnitKind, i32), String> {
+    check_upgrade_with(state, player, unit, gold, |_| 0, None)
+}
+
+/// Like [`check_upgrade`], accounting for strategic supply already claimed by earlier upgrades
+/// in the same order list (`earlier`) so validation picks the exact same fallback form and Gold
+/// price as resolution.
+pub(crate) fn check_upgrade_with(
+    state: &GameState,
+    player: PlayerId,
+    unit: UnitId,
+    gold: i32,
+    earlier: impl Fn(crate::resources::Resource) -> i32,
+    supply: Option<&crate::resources::ViewSupply>,
 ) -> Result<(UnitKind, i32), String> {
     let u = &state.units[&unit];
     let Some(first) = data::unit_stats(u.kind).upgrades_to else {
@@ -407,23 +509,18 @@ pub fn check_upgrade(
             data::tech_name(t)
         ));
     }
-    if data::no_gold_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(player).faction,
-    ) {
-        if !state.cities_of(player).any(|c| c.pos == u.pos) {
-            return Err("Units upgrade only in your own cities.".into());
-        }
-    } else if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
-        return Err("units upgrade only in own territory".into());
+    if let Some(reason) = upgrade_location_blocker(state, player, u.pos) {
+        return Err(reason);
     }
-    let (to, _, price) =
-        supplied_upgrade_plan(state, player, u, |_| 0).expect("researched upgrade");
+    let (to, _, price) = supplied_upgrade_plan_with_supply(state, player, u, &earlier, supply)
+        .expect("researched upgrade");
     let cost = price.total;
     if gold < cost {
         return Err(format!("upgrade costs {cost} Gold, you have {gold}"));
     }
-    if let Some(reason) = crate::resources::upgrade_blocker(state, player, u, to, 0) {
+    if let Some(reason) =
+        crate::resources::upgrade_blocker_with_fn(state, player, u, to, &earlier, supply)
+    {
         return Err(format!(
             "upgrading to {}: {}",
             data::unit_name(to),
@@ -478,8 +575,9 @@ fn check_auto_fire(state: &GameState, u: &crate::state::Unit, enabled: bool) -> 
 }
 
 /// Validation for one unit-action order. `acted` tracks units already ordered in this list,
-/// `gold` the treasury left after earlier upgrades in the list. `declared` holds the teams this
-/// list validly declares War on.
+/// `gold` the treasury left after earlier upgrades in the list, and `projected` the lazy
+/// post-order state reflecting earlier accepted upgrades, Siege purchases, and disbands in list
+/// order (matching `resolve_units`). `declared` holds the teams this list validly declares War on.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn validate_unit_order(
     state: &GameState,
@@ -488,6 +586,7 @@ pub(crate) fn validate_unit_order(
     declared: &BTreeSet<TeamId>,
     acted: &mut BTreeSet<UnitId>,
     gold: &mut i32,
+    projected: &mut Option<GameState>,
     vision: &mut Option<BitSet>,
     view: &mut Option<PlayerView>,
 ) -> Result<(), String> {
@@ -496,6 +595,8 @@ pub(crate) fn validate_unit_order(
         && let Ok((aircraft, _)) = super::air::own_plane(state, player, id)
     {
         return if acted.insert(id) {
+            let proj = projected.get_or_insert_with(|| state.clone());
+            remove_disbanded(proj, id);
             Ok(())
         } else {
             Err(format!(
@@ -532,7 +633,9 @@ pub(crate) fn validate_unit_order(
     match order {
         Order::MoveUnitPath { to, path, .. } => {
             let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
-            check_known_path(view, u.kind, u.pos, *to, path)?;
+            check_declared_path(view, u.kind, u.pos, *to, path, |team| {
+                declared.contains(&team)
+            })?;
             allied_city_destination(view, player, *to)
         }
         Order::SetAutomation {
@@ -552,15 +655,9 @@ pub(crate) fn validate_unit_order(
                     return Err(err);
                 }
                 // Declared this turn: War begins next turn, when the move needs these borders.
-                let mut at_war = view.clone();
-                for r in &mut at_war.diplomacy.relations {
-                    if (r.a == view.team && declared.contains(&r.b))
-                        || (r.b == view.team && declared.contains(&r.a))
-                    {
-                        r.state = crate::diplomacy::RelationState::War;
-                    }
-                }
-                check_known_move(&at_war, u.kind, u.pos, *to).map_err(|_| err)
+                let at_war = with_declarations(view, |team| declared.contains(&team));
+                check_known_move(&at_war, u.kind, u.pos, *to)
+                    .map_err(|_| shelter_notice(&at_war, *to).map_or(err, String::from))
             })?;
             allied_city_destination(view, player, *to)
         }
@@ -594,14 +691,48 @@ pub(crate) fn validate_unit_order(
         Order::SleepUnit {
             until_healed: true, ..
         } => check_heal(state, u),
+        Order::DisbandUnit { .. } => {
+            let proj = projected.get_or_insert_with(|| state.clone());
+            remove_disbanded(proj, id);
+            Ok(())
+        }
         Order::UpgradeUnit { .. } => {
-            let (_, cost) = check_upgrade(state, player, id, *gold)?;
+            let cur = projected.as_ref().unwrap_or(state);
+            let (to, cost) = check_upgrade_with(
+                cur,
+                player,
+                id,
+                *gold,
+                |_| 0,
+                crate::resources::ViewSupply::planning(cur, player).as_ref(),
+            )?;
             *gold -= cost;
+            let proj = projected.get_or_insert_with(|| state.clone());
+            proj.player_mut(player).gold = *gold;
+            if let Some(u) = proj.units.get_mut(&id) {
+                u.kind = to;
+                if data::built_in_siege(to) {
+                    u.siege = false;
+                }
+            }
             Ok(())
         }
         Order::UpgradeSiege { .. } => {
-            let price = super::siege::check(state, player, id, *gold, 0)?;
+            let cur = projected.as_ref().unwrap_or(state);
+            let price = super::siege::check_with_supply(
+                cur,
+                player,
+                id,
+                *gold,
+                0,
+                crate::resources::ViewSupply::planning(cur, player).as_ref(),
+            )?;
             *gold -= price.total;
+            let proj = projected.get_or_insert_with(|| state.clone());
+            proj.player_mut(player).gold = *gold;
+            if let Some(u) = proj.units.get_mut(&id) {
+                u.siege = true;
+            }
             Ok(())
         }
         Order::Pillage { .. } => match pillage_blocker(state, player, u) {
@@ -818,6 +949,39 @@ fn closed_borders(view: &PlayerView, what: &str, at: Hex) -> String {
     what.to_string()
 }
 
+fn with_declarations(view: &PlayerView, declares: impl Fn(TeamId) -> bool) -> PlayerView {
+    let mut at_war = view.clone();
+    for r in &mut at_war.diplomacy.relations {
+        if (r.a == view.team && declares(r.b)) || (r.b == view.team && declares(r.a)) {
+            r.state = crate::diplomacy::RelationState::War;
+        }
+    }
+    at_war
+}
+
+fn check_declared_path(
+    view: &PlayerView,
+    kind: UnitKind,
+    from: Hex,
+    to: Hex,
+    path: &[Hex],
+    declares: impl Fn(TeamId) -> bool,
+) -> Result<(), String> {
+    // A confirmed peak attack needs the same hostility as a direct attack.
+    // Do not change border or path validation for unrelated destinations.
+    if view
+        .tile(to)
+        .is_some_and(|t| t.terrain == Some(Terrain::Mountains))
+        && view
+            .units
+            .iter()
+            .any(|u| u.pos == to && !u.owner.is_barbarian() && declares(view.team_of(u.owner)))
+    {
+        return check_known_path(&with_declarations(view, declares), kind, from, to, path);
+    }
+    check_known_path(view, kind, from, to, path)
+}
+
 fn check_known_path(
     view: &PlayerView,
     kind: UnitKind,
@@ -834,7 +998,14 @@ fn check_known_path(
         if prev.distance(h) != 1 || !seen.insert(h) {
             return Err("route must step between neighbouring tiles without loops".into());
         }
-        if view.tile_move_cost_for(view.me, h).is_none() {
+        if view.tile_move_cost_for(view.me, h).is_none()
+            && !(h == to && view.can_attack_peak(view.me, kind, to))
+        {
+            if h == to
+                && let Some(reason) = shelter_notice(view, to)
+            {
+                return Err(reason.into());
+            }
             return Err("route must use explored, passable terrain".into());
         }
         if !view.can_step_borders(view.me, kind, prev, h) {
@@ -853,13 +1024,34 @@ fn check_known_path(
     Ok(())
 }
 
+/// A lone Settler cannot be taken without entering its tile. A military escort
+/// is still a valid attack target, so the preview must not refuse that fight.
+pub fn shelter_notice(view: &PlayerView, to: Hex) -> Option<&'static str> {
+    (view
+        .tile(to)
+        .is_some_and(|t| t.visible && t.terrain == Some(Terrain::Mountains))
+        && !view.can_cross_mountains(view.me)
+        && !view
+            .rule_experiments
+            .rule_off(crate::experiments::FactionRule::SwissAlpinePasses)
+        && view
+            .units
+            .iter()
+            .any(|u| u.pos == to && u.kind == UnitKind::Settler && view.at_war(view.me, u.owner))
+        && !view.units.iter().any(|u| u.pos == to && u.military))
+    .then_some("The Settler is sheltered in the Mountains. Only Swiss units can capture it there.")
+}
+
 fn check_known_move(view: &PlayerView, kind: UnitKind, from: Hex, to: Hex) -> Result<(), String> {
     let tile = view.tile(to).ok_or("destination is off the map")?;
     if tile.terrain.is_none() {
         // An unknown destination is an exploration order, never a terrain probe.
         return Ok(());
     }
-    if view.tile_move_cost_for(view.me, to).is_none() {
+    if view.tile_move_cost_for(view.me, to).is_none() && !view.can_attack_peak(view.me, kind, to) {
+        if let Some(reason) = shelter_notice(view, to) {
+            return Err(reason.into());
+        }
         return Err("destination is impassable".into());
     }
     // find_path uses Map only for coordinates/dimensions. Every movement cost comes
@@ -919,26 +1111,117 @@ fn check_automation(
     Ok(())
 }
 
-fn check_move(state: &GameState, owner: PlayerId, from: Hex, to: Hex) -> Result<(), String> {
+/// Fast-path verification of a `MoveUnitPath` directly against `GameState` without building
+/// an `order_check_view`. Returns `true` only when every tile along `path` is guaranteed to pass
+/// `check_known_path(order_check_view(state, player), ...)`; returns `false` on any edge case
+/// (unexplored tile, closed border, hostile unit/city, or invalid path) so the caller falls back
+/// to the full view check and preserves exact error strings and fog-of-war rules.
+fn check_known_path_fast(
+    state: &GameState,
+    player: PlayerId,
+    kind: UnitKind,
+    from: Hex,
+    to: Hex,
+    path: &[Hex],
+) -> bool {
+    let n = state.map.len();
+    if path.is_empty() || path.len() > n || path.last() != Some(&to) {
+        return false;
+    }
+    let p = state.player(player);
+    let check_enemies = p.faction != Faction::Mongols;
+    let mut prev = from;
+    for (step_idx, &h) in path.iter().enumerate() {
+        if prev.distance(h) != 1 || h == from || path[..step_idx].contains(&h) {
+            return false;
+        }
+        let Some(hi) = state.map.index(h) else {
+            return false;
+        };
+        if !p.explored.get(hi) {
+            return false;
+        }
+        let tile = &state.map.tiles[hi];
+        if state.tile_move_cost_at_for(player, hi).is_none() {
+            return false;
+        }
+        if !state.passage_allowed(player, kind, tile.owner) {
+            return false;
+        }
+        if check_enemies && h != to {
+            if state
+                .units
+                .values()
+                .any(|u| u.pos == h && state.at_war(player, u.owner))
+            {
+                return false;
+            }
+            if state
+                .cities
+                .values()
+                .any(|c| c.pos == h && state.at_war(player, c.owner))
+            {
+                return false;
+            }
+            if p.tile_memory
+                .get(hi)
+                .and_then(Option::as_ref)
+                .and_then(|m| m.city.as_ref())
+                .is_some_and(|c| state.at_war(player, c.owner))
+            {
+                return false;
+            }
+        }
+        prev = h;
+    }
+    true
+}
+
+fn check_move(
+    state: &GameState,
+    owner: PlayerId,
+    from: Hex,
+    to: Hex,
+    target: Option<UnitId>,
+    terrain_regions: &mut [Option<path::TerrainRegions>; 2],
+) -> Result<(), String> {
     if !state.map.contains(to) {
         return Err("destination is off the map".into());
     }
-    if state.tile_move_cost_for(owner, to).is_none() {
+    let attack_peak = state
+        .map
+        .get(to)
+        .is_some_and(|t| t.terrain == Terrain::Mountains)
+        && target
+            .and_then(|id| state.units.get(&id))
+            .is_some_and(|u| is_military(u.kind));
+    if state.tile_move_cost_for(owner, to).is_none() && !attack_peak {
         return Err("destination is impassable".into());
     }
     if from == to || (from.distance(to) == 1 && state.map.contains(from)) {
         return Ok(());
     }
     let can_embark = state.can_embark_coast(owner);
-    if path::find_path_by_index(&state.map, from, to, |_, bi| {
-        if can_embark && state.map.tiles[bi].terrain == Terrain::Coast {
-            Some(1)
-        } else {
-            state.map.move_cost_at(bi)
+    // A combat-only endpoint must never connect regions on opposite sides of a ridge.
+    if state.map.len() <= 256 || attack_peak {
+        let end = state.map.index(to).expect("on map");
+        let reachable = path::find_path_by_index(&state.map, from, to, |_, bi| {
+            if attack_peak && bi == end {
+                Some(crate::data::mountain_cost(state.map.tiles[bi].is_road()))
+            } else {
+                state.tile_move_cost_at_for(owner, bi)
+            }
+        })
+        .is_some();
+        if !reachable {
+            return Err("destination cannot be reached".into());
         }
-    })
-    .is_none()
-    {
+        return Ok(());
+    }
+    let alpine = state.can_cross_mountains(owner);
+    let regions = terrain_regions[usize::from(alpine)]
+        .get_or_insert_with(|| path::TerrainRegions::for_movement(&state.map, alpine));
+    if !regions.connected(&state.map, from, to, can_embark) {
         return Err("destination cannot be reached".into());
     }
     Ok(())
@@ -994,154 +1277,210 @@ pub fn apply_unit_orders(
 ) -> UnitPlan {
     let mut plan = UnitPlan::default();
     let declared = declared_wars(state, orders);
+    let mut has_promote = false;
+    let mut has_rename = false;
+    let mut has_campaign = false;
+    for os in orders.values() {
+        for order in os.iter() {
+            match order {
+                Order::PromoteUnit { .. } => has_promote = true,
+                Order::RenameUnit { .. } => has_rename = true,
+                Order::SetCampaign { .. } | Order::SetCampaignMaintain { .. } => {
+                    has_campaign = true
+                }
+                _ => {}
+            }
+        }
+    }
     // Free-action veteran promotions resolve first so perk bonuses (including +1 movement)
     // and +20 HP healing apply immediately before the unit's normal action this turn.
-    for (&player, os) in orders {
-        let mut promoted = BTreeSet::new();
-        for order in os.iter() {
-            let Order::PromoteUnit { unit: id, perk } = order else {
-                continue;
-            };
-            let fail = |reason: String| Event::OrderFailed { player, reason };
-            if !promoted.insert(*id) {
-                events.push(fail(format!(
-                    "Unit {} already had a promotion order this turn; extra order ignored",
-                    id.0
-                )));
-                continue;
-            }
-            match super::promotion::check_promote(state, player, *id, *perk) {
-                Ok(()) if !state.units.contains_key(id) => {
-                    // A based aircraft (`rules::air`): its perks, name and record live in the hangar.
-                    let plane = state
-                        .aircraft
-                        .iter_mut()
-                        .find(|a| a.id == *id)
-                        .expect("validated aircraft");
-                    plane.promotions.push(*perk);
-                    let took_third = plane.promotions.len()
-                        == usize::from(super::promotion::MAX_VETERAN_TIERS)
-                        && plane.name.is_none();
-                    let (kind, city) = (plane.kind, plane.city);
-                    let pos = state.cities[&city].pos;
-                    events.push(Event::UnitSpecialized {
-                        unit: *id,
-                        owner: player,
-                        unit_kind: kind,
-                        perk: *perk,
-                        at: pos,
-                    });
-                    if took_third
-                        && let Some((name, deed, place)) =
-                            super::battle_record::earned_air_name(state, *id)
-                    {
-                        if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
-                            a.name = Some(name.clone());
+    if has_promote {
+        for (&player, os) in orders {
+            let mut promoted = BTreeSet::new();
+            for order in os.iter() {
+                let Order::PromoteUnit { unit: id, perk } = order else {
+                    continue;
+                };
+                let fail = |reason: String| Event::OrderFailed { player, reason };
+                if !promoted.insert(*id) {
+                    events.push(fail(format!(
+                        "Unit {} already had a promotion order this turn; extra order ignored",
+                        id.0
+                    )));
+                    continue;
+                }
+                match super::promotion::check_promote(state, player, *id, *perk) {
+                    Ok(()) if !state.units.contains_key(id) => {
+                        // A based aircraft (`rules::air`): its perks, name and record live in the hangar.
+                        let plane = state
+                            .aircraft
+                            .iter_mut()
+                            .find(|a| a.id == *id)
+                            .expect("validated aircraft");
+                        plane.promotions.push(*perk);
+                        let took_third = plane.promotions.len()
+                            == usize::from(super::promotion::MAX_VETERAN_TIERS)
+                            && plane.name.is_none();
+                        let (kind, city) = (plane.kind, plane.city);
+                        let pos = state.cities[&city].pos;
+                        events.push(Event::UnitSpecialized {
+                            unit: *id,
+                            owner: player,
+                            unit_kind: kind,
+                            perk: *perk,
+                            at: pos,
+                        });
+                        if took_third
+                            && let Some((name, deed, place)) =
+                                super::battle_record::earned_air_name(state, *id)
+                        {
+                            if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
+                                a.name = Some(name.clone());
+                            }
+                            events.push(Event::UnitNamed {
+                                unit: *id,
+                                owner: player,
+                                unit_kind: kind,
+                                name,
+                                deed,
+                                place,
+                                at: pos,
+                            });
                         }
-                        events.push(Event::UnitNamed {
+                    }
+                    Ok(()) => {
+                        let u = state.units.get_mut(id).expect("unit");
+                        let kind = u.kind;
+                        let pos = u.pos;
+                        u.promotions.push(*perk);
+                        let took_third = u.promotions.len()
+                            == usize::from(super::promotion::MAX_VETERAN_TIERS)
+                            && u.name.is_none();
+                        u.moves_left += super::promotion::movement_bonus(&[*perk]);
+                        events.push(Event::UnitSpecialized {
                             unit: *id,
                             owner: player,
                             unit_kind: kind,
-                            name,
-                            deed,
-                            place,
+                            perk: *perk,
                             at: pos,
                         });
+                        if took_third
+                            && let Some((name, deed, place)) =
+                                super::battle_record::earned_name(state, *id)
+                        {
+                            state.units.get_mut(id).expect("unit").name = Some(name.clone());
+                            events.push(Event::UnitNamed {
+                                unit: *id,
+                                owner: player,
+                                unit_kind: kind,
+                                name,
+                                deed,
+                                place,
+                                at: pos,
+                            });
+                        }
                     }
+                    Err(r) => events.push(fail(format!("Promotion of unit {} failed: {r}", id.0))),
                 }
-                Ok(()) => {
-                    let u = state.units.get_mut(id).expect("unit");
-                    let kind = u.kind;
-                    let pos = u.pos;
-                    u.promotions.push(*perk);
-                    let took_third = u.promotions.len()
-                        == usize::from(super::promotion::MAX_VETERAN_TIERS)
-                        && u.name.is_none();
-                    u.moves_left += super::promotion::movement_bonus(&[*perk]);
-                    events.push(Event::UnitSpecialized {
-                        unit: *id,
-                        owner: player,
-                        unit_kind: kind,
-                        perk: *perk,
-                        at: pos,
-                    });
-                    if took_third
-                        && let Some((name, deed, place)) =
-                            super::battle_record::earned_name(state, *id)
-                    {
-                        state.units.get_mut(id).expect("unit").name = Some(name.clone());
-                        events.push(Event::UnitNamed {
-                            unit: *id,
-                            owner: player,
-                            unit_kind: kind,
-                            name,
-                            deed,
-                            place,
-                            at: pos,
-                        });
-                    }
-                }
-                Err(r) => events.push(fail(format!("Promotion of unit {} failed: {r}", id.0))),
             }
         }
     }
     // Free-action veteran renames resolve right after promotions so a unit picking its 3rd perk
     // and receiving a custom name on the same turn keeps the player's chosen name.
-    for (&player, os) in orders {
-        let mut renamed = BTreeSet::new();
-        for order in os.iter() {
-            let Order::RenameUnit { unit: id, name } = order else {
-                continue;
-            };
-            let fail = |reason: String| Event::OrderFailed { player, reason };
-            match super::promotion::check_rename(state, player, *id, name) {
-                Err(r) => events.push(fail(format!("Rename of unit {} failed: {r}", id.0))),
-                Ok(_) if !renamed.insert(*id) => {
-                    events.push(fail(format!(
-                        "Unit {} already had a rename order this turn; extra order ignored",
-                        id.0
-                    )));
-                }
-                Ok(clean) => {
-                    if let Some(u) = state.units.get_mut(id) {
-                        u.name = Some(clean);
-                    } else if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
-                        a.name = Some(clean);
+    if has_rename {
+        for (&player, os) in orders {
+            let mut renamed = BTreeSet::new();
+            for order in os.iter() {
+                let Order::RenameUnit { unit: id, name } = order else {
+                    continue;
+                };
+                let fail = |reason: String| Event::OrderFailed { player, reason };
+                match super::promotion::check_rename(state, player, *id, name) {
+                    Err(r) => events.push(fail(format!("Rename of unit {} failed: {r}", id.0))),
+                    Ok(_) if !renamed.insert(*id) => {
+                        events.push(fail(format!(
+                            "Unit {} already had a rename order this turn; extra order ignored",
+                            id.0
+                        )));
+                    }
+                    Ok(clean) => {
+                        if let Some(u) = state.units.get_mut(id) {
+                            u.name = Some(clean);
+                        } else if let Some(a) = state.aircraft.iter_mut().find(|a| a.id == *id) {
+                            a.name = Some(clean);
+                        }
                     }
                 }
             }
         }
     }
-    // Campaign membership is a free action (`campaigns`): it resolves before the unit orders and
-    // never uses the unit's one order this turn.
-    for (&player, os) in orders {
-        let team = state.team_of(player);
-        let at_war_now: BTreeSet<TeamId> = declared
-            .iter()
-            .filter_map(|(a, b)| (*a == team).then_some(*b))
-            .collect();
-        let mut joined = BTreeSet::new();
-        for order in os.iter() {
-            let Order::SetCampaign { unit, city } = order else {
-                continue;
-            };
-            let fail = |reason: String| Event::OrderFailed { player, reason };
-            if !joined.insert(*unit) {
-                events.push(fail(format!(
-                    "Unit {} already had a campaign order this turn; extra order ignored",
-                    unit.0
-                )));
+    // Campaign membership and Maintain toggles are free actions (`campaigns`): they resolve
+    // before the unit orders and never use any unit's one order this turn.
+    if has_campaign {
+        for (&player, os) in orders {
+            if !os.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::SetCampaign { .. } | Order::SetCampaignMaintain { .. }
+                )
+            }) {
                 continue;
             }
-            match crate::campaigns::check(state, player, *unit, *city, &at_war_now) {
-                Ok(()) => crate::campaigns::apply(state, player, *unit, *city),
-                Err(reason) => events.push(fail(reason)),
+            let team = state.team_of(player);
+            let at_war_now: BTreeSet<TeamId> = declared
+                .iter()
+                .filter_map(|(a, b)| (*a == team).then_some(*b))
+                .collect();
+            let mut joined = BTreeSet::new();
+            for order in os.iter() {
+                let Order::SetCampaign { unit, city } = order else {
+                    continue;
+                };
+                let fail = |reason: String| Event::OrderFailed { player, reason };
+                if !joined.insert(*unit) {
+                    events.push(fail(format!(
+                        "Unit {} already had a campaign order this turn; extra order ignored",
+                        unit.0
+                    )));
+                    continue;
+                }
+                match crate::campaigns::check(state, player, *unit, *city, &at_war_now) {
+                    Ok(()) => crate::campaigns::apply(state, player, *unit, *city),
+                    Err(reason) => events.push(fail(reason)),
+                }
+            }
+            let mut maintained = BTreeSet::new();
+            for order in os.iter() {
+                let Order::SetCampaignMaintain {
+                    city,
+                    maintain,
+                    suppliers,
+                } = order
+                else {
+                    continue;
+                };
+                let fail = |reason: String| Event::OrderFailed { player, reason };
+                match crate::campaigns::check_maintain(state, player, *city, *maintain, suppliers) {
+                    Err(reason) => events.push(fail(reason)),
+                    Ok(()) if !maintained.insert(*city) => {
+                        events.push(fail(format!(
+                            "Campaign for city {} already had a maintain order this turn; extra order ignored",
+                            city.0
+                        )));
+                    }
+                    Ok(()) => {
+                        crate::campaigns::apply_maintain(state, player, *city, *maintain, suppliers)
+                    }
+                }
             }
         }
+        crate::campaigns::cancel_empty_campaign_reinforcements(state);
     }
+    let mut terrain_regions = [None, None];
     for (&player, os) in orders {
         let mut acted = BTreeSet::new();
         let mut view = None;
+        let mut checked_path = false;
         let mut vision = None;
         for order in os.iter() {
             let Some(id) = order_unit(order) else {
@@ -1169,6 +1508,9 @@ pub fn apply_unit_orders(
                 continue;
             }
             let Some(u) = unit else {
+                if checked_path && view.is_none() {
+                    view = Some(crate::view::order_check_view(state, player));
+                }
                 disband(state, player, id, events);
                 vision = None;
                 continue;
@@ -1213,13 +1555,24 @@ pub fn apply_unit_orders(
                     stop_on_block,
                     ..
                 } => {
-                    match check_known_path(
-                        view.get_or_insert_with(|| crate::view::order_check_view(state, player)),
-                        kind,
-                        pos,
-                        *to,
-                        path,
-                    ) {
+                    checked_path = true;
+                    let check = if view.is_none()
+                        && check_known_path_fast(state, player, kind, pos, *to, path)
+                    {
+                        Ok(())
+                    } else {
+                        check_declared_path(
+                            view.get_or_insert_with(|| {
+                                crate::view::order_check_view(state, player)
+                            }),
+                            kind,
+                            pos,
+                            *to,
+                            path,
+                            |team| declared.contains(&(state.team_of(player), team)),
+                        )
+                    };
+                    match check {
                         Ok(()) => {
                             let target = explicit_attack_target(
                                 state,
@@ -1273,33 +1626,35 @@ pub fn apply_unit_orders(
                         });
                     }
                 }
-                Order::MoveUnit { to, .. } => match check_move(state, player, pos, *to) {
-                    Ok(()) => {
-                        let target = explicit_attack_target(
-                            state,
-                            player,
-                            kind,
-                            pos,
-                            *to,
-                            &declared,
-                            &mut vision,
-                        );
-                        plan.note_attack(state, id, *to, target, &declared);
-                        let u = state.units.get_mut(&id).expect("unit");
-                        u.attack_target = target;
-                        // Re-confirming the same destination keeps counting blocked turns.
-                        if u.goto != (*to != pos).then_some(*to) {
-                            u.blocked_turns = 0;
+                Order::MoveUnit { to, .. } => {
+                    let target = explicit_attack_target(
+                        state,
+                        player,
+                        kind,
+                        pos,
+                        *to,
+                        &declared,
+                        &mut vision,
+                    );
+                    match check_move(state, player, pos, *to, target, &mut terrain_regions) {
+                        Ok(()) => {
+                            plan.note_attack(state, id, *to, target, &declared);
+                            let u = state.units.get_mut(&id).expect("unit");
+                            u.attack_target = target;
+                            // Re-confirming the same destination keeps counting blocked turns.
+                            if u.goto != (*to != pos).then_some(*to) {
+                                u.blocked_turns = 0;
+                            }
+                            u.goto = (*to != pos).then_some(*to);
+                            u.path.clear();
+                            u.path_stop_on_block = false;
+                            u.needs_orders = false;
                         }
-                        u.goto = (*to != pos).then_some(*to);
-                        u.path.clear();
-                        u.path_stop_on_block = false;
-                        u.needs_orders = false;
+                        // The true obstruction may still be hidden. Do not reveal its terrain
+                        // or connectivity in a client-facing resolution event either.
+                        Err(_) => events.push(fail(format!("Move of unit {} failed", id.0))),
                     }
-                    // The true obstruction may still be hidden. Do not reveal its terrain
-                    // or connectivity in a client-facing resolution event either.
-                    Err(_) => events.push(fail(format!("Move of unit {} failed", id.0))),
-                },
+                }
                 Order::SleepUnit { .. } | Order::SkipUnit { .. } => {
                     let heal = matches!(
                         order,
@@ -1339,6 +1694,9 @@ pub fn apply_unit_orders(
                     }
                 }
                 Order::DisbandUnit { .. } => {
+                    if checked_path && view.is_none() {
+                        view = Some(crate::view::order_check_view(state, player));
+                    }
                     disband(state, player, id, events);
                     vision = None;
                 }
@@ -1385,6 +1743,9 @@ pub fn apply_unit_orders(
                     plan.pillage.push((player, id));
                 }
                 Order::UpgradeUnit { .. } => {
+                    if checked_path && view.is_none() {
+                        view = Some(crate::view::order_check_view(state, player));
+                    }
                     vision = None;
                     let gold = state.player(player).gold;
                     match check_upgrade(state, player, id, gold) {
@@ -3548,3 +3909,149 @@ mod tests {
 #[cfg(test)]
 #[path = "ruins_tests.rs"]
 mod ruins_tests;
+
+#[cfg(test)]
+mod alpine_order_tests {
+    use super::*;
+    use crate::rules::test_support::*;
+
+    #[test]
+    fn peak_attack_uses_hills_cost_for_each_unit_and_shore_transition() {
+        for (faction, kind, expected) in [
+            (Faction::Athens, UnitKind::Spearman, 2),
+            (Faction::Egypt, UnitKind::Archer, 4),
+            (Faction::Inca, UnitKind::Spearman, 1),
+        ] {
+            let mut s = war_game(7, 12, 10, &[(faction, 0), (Faction::Switzerland, 1)]);
+            let foot = hex(4, 4);
+            let peak = foot.neighbor(0);
+            let id = unit(&mut s, 0, kind, foot);
+            set_terrain(&mut s, peak, Terrain::Mountains);
+            for (terrain, cost) in [(Terrain::Plains, expected), (Terrain::Coast, 1)] {
+                set_terrain(&mut s, foot, terrain);
+                let view = crate::player_view(&s, PlayerId(0));
+                let u = view.units.iter().find(|u| u.id == id).unwrap();
+                assert_eq!(
+                    s.mountain_attack_cost(&s.units[&id], foot, peak),
+                    Some(cost)
+                );
+                assert_eq!(view.mountain_attack_cost(u, foot, peak), Some(cost));
+                assert_eq!(view.unit_step_cost_from(u, foot, peak), None);
+            }
+        }
+    }
+
+    #[test]
+    fn confirmed_peak_attack_accepts_a_declaration_and_stays_in_the_valley() {
+        let mut s = war_game(
+            7,
+            12,
+            10,
+            &[(Faction::Athens, 0), (Faction::Switzerland, 1)],
+        );
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+        city(&mut s, 0, hex(1, 1), 1);
+        city(&mut s, 1, hex(10, 8), 1);
+        let foot = hex(4, 4);
+        let peak = foot.neighbor(0);
+        set_terrain(&mut s, peak, Terrain::Mountains);
+        let attacker = unit(&mut s, 0, UnitKind::Spearman, foot);
+        unit(&mut s, 1, UnitKind::Settler, peak);
+        crate::visibility::update_explored(&mut s);
+        let errors = crate::validate_orders(
+            &s,
+            PlayerId(0),
+            &[
+                Order::DeclareWar {
+                    against: TeamId(1),
+                    breach: false,
+                },
+                Order::MoveUnit {
+                    unit: attacker,
+                    to: peak,
+                },
+            ],
+        );
+        assert!(
+            errors.iter().any(|e| e.message.contains("sheltered")),
+            "{errors:?}"
+        );
+        unit(&mut s, 1, UnitKind::Archer, peak);
+        crate::visibility::update_explored(&mut s);
+        let path = Order::MoveUnitPath {
+            unit: attacker,
+            to: peak,
+            path: vec![peak],
+            stop_on_block: false,
+        };
+        assert!(!crate::validate_orders(&s, PlayerId(0), std::slice::from_ref(&path)).is_empty());
+        let os = orders(
+            0,
+            vec![
+                Order::DeclareWar {
+                    against: TeamId(1),
+                    breach: false,
+                },
+                path,
+            ],
+        );
+        let errors = crate::validate_orders(&s, PlayerId(0), &os[&PlayerId(0)]);
+        assert!(errors.is_empty(), "{errors:?}");
+        let (next, events) = crate::rules::resolve_turn(&s, &os);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e,Event::Battle{at,..} if *at==peak)),
+            "{events:?}"
+        );
+        assert_eq!(next.units[&attacker].pos, foot);
+    }
+
+    #[test]
+    fn ridge_connectivity_is_separate_for_each_movement_rule() {
+        let mut s = war_game(
+            7,
+            20,
+            20,
+            &[(Faction::Switzerland, 0), (Faction::Athens, 1)],
+        );
+        for r in 0..20 {
+            set_terrain(&mut s, hex(8, r), Terrain::Mountains);
+        }
+        let mut cache = [None, None];
+        for id in [0, 1, 0, 1] {
+            let result = check_move(&s, PlayerId(id), hex(6, 7), hex(10, 7), None, &mut cache);
+            assert_eq!(result.is_ok(), id == 0);
+        }
+    }
+
+    #[test]
+    fn a_sheltered_settler_can_neither_found_nor_be_taken_from_the_valley() {
+        let mut s = war_game(
+            7,
+            12,
+            10,
+            &[(Faction::Switzerland, 0), (Faction::Athens, 1)],
+        );
+        let peak = hex(6, 4);
+        set_terrain(&mut s, peak, Terrain::Mountains);
+        let settler = unit(&mut s, 0, UnitKind::Settler, peak);
+        let from = peak.neighbor(0);
+        unit(&mut s, 1, UnitKind::Spearman, from);
+        assert!(crate::rules::cities::check_found_city(&s, settler).is_err());
+        let view = crate::player_view(&s, PlayerId(1));
+        assert!(
+            check_known_move(&view, UnitKind::Spearman, from, peak)
+                .unwrap_err()
+                .contains("sheltered")
+        );
+        unit(&mut s, 0, UnitKind::Archer, peak);
+        let view = crate::player_view(&s, PlayerId(1));
+        assert!(check_known_move(&view, UnitKind::Spearman, from, peak).is_ok());
+        assert!(check_known_path(&view, UnitKind::Spearman, from, peak, &[peak]).is_ok());
+        let far = peak.neighbor(3);
+        assert!(check_known_path(&view, UnitKind::Spearman, from, far, &[peak, far]).is_err());
+    }
+}

@@ -20,14 +20,13 @@ fn mongol(enemy: impl FnOnce(ViewBuilder) -> ViewBuilder) -> PlayerView {
     enemy(b).build()
 }
 
-fn plan(view: &PlayerView, dual_choice: bool) -> Vec<Order> {
+fn plan(view: &PlayerView) -> Vec<Order> {
     let mut p = Planner::new(
         view,
         Knobs::for_faction(Faction::Mongols),
         Faction::Mongols,
         7,
     );
-    p.decisions.dual_attack_choice = i32::from(dual_choice);
     p.decisions.capitals = 0;
     p.plan_military();
     p.orders
@@ -35,14 +34,13 @@ fn plan(view: &PlayerView, dual_choice: bool) -> Vec<Order> {
 
 /// The Keshig's own choice when it is free (`dual_fire`, after the plan's moves): the shot or
 /// the charge, by value.
-fn choose(view: &PlayerView, dual_choice: bool) -> Vec<Order> {
+fn choose(view: &PlayerView) -> Vec<Order> {
     let mut p = Planner::new(
         view,
         Knobs::for_faction(Faction::Mongols),
         Faction::Mongols,
         7,
     );
-    p.decisions.dual_attack_choice = i32::from(dual_choice);
     let army: Vec<&legatum_core::view::UnitView> = p.ctx.own_units.clone();
     p.dual_fire(&army);
     p.orders
@@ -89,18 +87,10 @@ fn an_own_keshig_charges_an_exposed_archer() {
     let view = mongol(|b| b.unit(50, ENEMY, UnitKind::Archer, archer));
     // Within its bow's range too, but the charge (mounted against ranged) is worth more.
     assert_eq!(
-        keshig_order(&choose(&view, true)),
+        keshig_order(&choose(&view)),
         Some(Order::MoveUnit {
             unit: KESHIG,
             to: archer
-        })
-    );
-    // Gene off: the bow always wins.
-    assert_eq!(
-        keshig_order(&choose(&view, false)),
-        Some(Order::RangedAttack {
-            unit: KESHIG,
-            target: archer
         })
     );
 }
@@ -115,7 +105,7 @@ fn an_own_keshig_shoots_a_fortified_spearman_instead_of_charging_it() {
         .unwrap()
         .fortify = data::FORTIFY_MAX;
     assert_eq!(
-        keshig_order(&choose(&view, true)),
+        keshig_order(&choose(&view)),
         Some(Order::RangedAttack {
             unit: KESHIG,
             target: spear
@@ -133,7 +123,7 @@ fn an_own_keshig_rides_into_a_fallen_city_rather_than_shoot() {
     });
     view.cities.iter_mut().find(|c| c.pos == city).unwrap().hp = 0;
     assert_eq!(
-        keshig_order(&plan(&view, true)),
+        keshig_order(&plan(&view)),
         Some(Order::MoveUnit {
             unit: KESHIG,
             to: city

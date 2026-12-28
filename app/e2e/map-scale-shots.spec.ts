@@ -1,8 +1,9 @@
 // Review shots for the map's world scale: a large town with a world wonder, painted improvements and a unit around it,
 // at the opening zoom and close up, on a 2x screen. Run on the cloud box with MAP_SCALE_SHOTS set to an output folder:
 //   MAP_SCALE_SHOTS=/tmp/scale npx playwright test e2e/map-scale-shots.spec.ts
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
+import { openGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { coreFixture } from '../src/test/coreFixture';
@@ -16,19 +17,6 @@ const output = process.env.MAP_SCALE_SHOTS;
 /** The world wonder to stand beside the town (MAP_SCALE_WONDER, default the Grand Canal). */
 const wonder = (process.env.MAP_SCALE_WONDER ?? 'GrandCanal') as BuildingKind;
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; terrain: { missing: number; level: number; wanted: number } } };
-
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false } });
-    await server.listen();
-    try {
-      const address = server.httpServer!.address();
-      if (!address || typeof address === 'string') throw new Error('Vite did not bind');
-      await use(`http://127.0.0.1:${address.port}`);
-    } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => { await use(devURL); },
-});
 
 function scene() {
   const s = improvementCity({ techs: ['Education', 'Gunpowder', 'Industrialization', 'Combustion', 'Electricity'] as TechId[] });
@@ -62,16 +50,7 @@ function scene() {
 }
 
 async function open(page: Page, game: string) {
-  await page.addInitScript(({ game }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    localStorage.setItem('legatum.intro.v1', 'off');
-  }, { game });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
-  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await openGame(page, game, { turn: 12, storage: { 'legatum.intro.v1': 'off' }, fonts: true });
 }
 
 /** Waits until the zoom's own chunk level is drawn with none missing or stale. A failure carries the cache's counters. */

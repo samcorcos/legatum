@@ -4,6 +4,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GameOver, winReason } from './GameOver';
+import { eraAt, postGame, timelineByEra } from '../postgame';
 import { eraArt } from '../celebrate/eraArt';
 import type { TeamTrack } from '../vp';
 import { saveFile, useGame } from '../store';
@@ -22,8 +23,8 @@ let host: HTMLDivElement;
 let opener: HTMLButtonElement;
 let finishedSave: SaveFile;
 let unfinishedSave: SaveFile;
+const skipEndFilms = () => { finishMomentFilm('victory'); finishMomentFilm('defeat'); };
 beforeEach(async () => {
-  finishMomentFilm('victory'); finishMomentFilm('defeat');
   useCombatFx.getState().update({ enabled: true });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   document.body.innerHTML = '';
@@ -39,6 +40,7 @@ beforeEach(async () => {
   Object.assign(client.debugState(), { finished: true, winner: 0 });
   finishedSave = saveFile(client, [client.view(0)]);
   await useGame.getState().loadSave(finishedSave);
+  skipEndFilms();
   act(() => root.render(<StrictMode><GameOver /></StrictMode>));
 });
 afterEach(() => {
@@ -105,14 +107,14 @@ it('restores focus when View the map is clicked or the component unmounts', () =
 it('resets dismissal when the same finished save is loaded again without unmounting', async () => {
   dismiss();
   expect(host.querySelector('dialog')).toBeNull();
-  await act(async () => { await useGame.getState().loadSave(finishedSave); });
+  await act(async () => { await useGame.getState().loadSave(finishedSave); skipEndFilms(); root.render(<StrictMode><GameOver /></StrictMode>); });
   expect(host.querySelector('dialog')!.open).toBe(true);
   expect(document.activeElement?.textContent).toBe('View the map');
 });
 
 it('shows the eventual outcome after loading an unfinished save', async () => {
   dismiss();
-  await act(async () => { await useGame.getState().loadSave(unfinishedSave); });
+  await act(async () => { await useGame.getState().loadSave(unfinishedSave); skipEndFilms(); });
   expect(host.querySelector('dialog')).toBeNull();
   expect(useGame.getState().outcomeDismissed).toBe(false);
   // The next turn finishes the installed game, retaining the same client and screen.
@@ -121,6 +123,8 @@ it('shows the eventual outcome after loading an unfinished save', async () => {
 });
 
 it('resets dismissal for an installed online session and a replacement game on the same socket', () => {
+  finishMomentFilm('victory', 'remote:g1');
+  finishMomentFilm('victory', 'remote:g2');
   const socket = new FakeSocket('ws://host/ws');
   vi.stubGlobal('WebSocket', class { constructor() { return socket; } });
   const view = useGame.getState().views![0];
@@ -145,6 +149,7 @@ it('resets dismissal for an installed online session and a replacement game on t
 async function showDefeat(dead = [0]) {
   await act(async () => {
     await useGame.getState().loadSave(unfinishedSave);
+    skipEndFilms();
     useGame.setState({
       views: useGame.getState().views!.map((v) => ({ ...v, turn: 9,
         players: v.players.map((p) => ({ ...p, alive: !dead.includes(p.id) })),
@@ -161,7 +166,8 @@ it('shows an unfinished eliminated empire a labelled Defeat modal with turn, cau
   expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)?.textContent).toBe('Defeat');
   expect(dialog.textContent).toContain('Your empire has fallen');
   expect(dialog.textContent).toContain('Eliminated on turn 7');
-  expect(dialog.textContent).toContain('No cities remain.');
+  // Said once: no second line without a rank at elimination.
+  expect([...dialog.querySelectorAll('.gr-reason p')].map((p) => p.textContent)).toEqual(['Your empire has fallen.']);
   expect(document.activeElement?.textContent).toBe('Watch the rest of the game');
   // Your own leader, drained of colour, under a red ribbon.
   expect(dialog.querySelector('.go-hero .pf')!.classList.contains('fallen')).toBe(true);
@@ -193,7 +199,7 @@ it('returns to title from Defeat and resets dismissal when an eliminated save is
   client.debugState().players[0].alive = false;
   const defeatedSave = saveFile(client, [client.view(0)]);
   dismiss();
-  await act(async () => { await useGame.getState().loadSave(defeatedSave); });
+  await act(async () => { await useGame.getState().loadSave(defeatedSave); skipEndFilms(); root.render(<StrictMode><GameOver /></StrictMode>); });
   expect(host.querySelector('dialog')!.open).toBe(true);
   expect(host.querySelector('h1')?.textContent).toBe('Defeat');
   // Saves have no elimination history: show the current turn, not an invented elimination turn.
@@ -215,8 +221,8 @@ it('names how the game was won: VP target, last team standing, or turn limit', (
   expect(winReason(done, [done, track(1, 3, true)], 10)).toBe('You held the 10 VP target for 10 turns.');
   expect(winReason(done, [done, track(1, 3, true)], 5)).toBe('You held the 10 VP target for 5 turns.');
   const reason = "Ada holds the last capital: every rival's capital has fallen";
-  expect(winReason(done, [done, track(1, 3, true)], 10, reason)).toBe("You hold the last original capital: every rival's has been taken or destroyed.");
-  expect(winReason(rival, [rival, track(0, 2, true, true)], 10, reason)).toBe("P1 holds the last original capital: every rival's has been taken or destroyed.");
+  expect(winReason(done, [done, track(1, 3, true)], 10, reason)).toBe("You won. Every rival's original capital has been taken or destroyed.");
+  expect(winReason(rival, [rival, track(0, 2, true, true)], 10, reason)).toBe("P1 won. Every rival's original capital has been taken or destroyed.");
   // The GameWon reason decides: a team over its target at the turn limit had not finished holding.
   expect(winReason(done, [done, track(1, 3, true)], 10, 'Ada held 10 of 10 VP for 10 turns')).toBe('You held the 10 VP target for 10 turns.');
   expect(winReason(done, [done, track(1, 3, true)], 10, 'Ada has the most VP (11) at the turn limit')).toBe('You had the most VP at the turn limit.');
@@ -860,4 +866,45 @@ it('in a Blitz score game, the report legend lists final scores in score order a
   act(() => useGame.setState({ views: [held] }));
   expect(report.textContent).toContain('Target 10 VP');
   expect(report.querySelector('.pg-note')!.textContent).toMatch(/^Final scores are on the right\./);
+});
+
+it('lists the winner above you when the win was not on VP', () => {
+  const v = useGame.getState().views![0];
+  const rival = v.standings.find((s) => s.team !== v.team)!.team;
+  const standings = v.standings.map((s) => ({ ...s, vp: s.team === rival ? 3 : s.team === v.team ? 8 : 0 }));
+  const names = () => [...host.querySelectorAll('.gr-table .go-name')].map((n) => n.textContent);
+  act(() => useGame.setState({ views: [{ ...v, standings, winner: rival }], outcomeDismissed: false }));
+  expect(names()[1]).toBe('You');
+  expect(host.querySelector('.gr-table .go-row')!.classList.contains('win')).toBe(true);
+});
+
+it('groups the timeline by era with each era\'s exact turn bounds', () => {
+  const base = useGame.getState().views![0]!;
+  const players = base.players.slice(0, 3);
+  const sample = (vp: number[], era: number[]) => ({
+    vp, cities: vp.map(() => 2), population: vp.map(() => 5), science: vp.map(() => 3),
+    gold: vp.map(() => 50), army: vp.map((_, i) => 10 + i), techs: vp.map(() => 4), era,
+  });
+  const pg = postGame({
+    ...base,
+    players,
+    finished: true,
+    winner: players[0]!.team,
+    history: {
+      first_turn: 1,
+      empires: [
+        sample([0, 1, 2, 4, 8, 10], [1, 1, 2, 2, 3, 3]),
+        sample([0, 1, 2, 3, 3, 4], [1, 1, 1, 2, 2, 3]),
+        sample([0, 0, 1, 1, 0, 0], [1, 1, 1, 2, 2, 2]),
+      ],
+      chronicle: [
+        { kind: 'Founded', turn: 1, player: players[0]!.id, city: 'Bern' },
+        { kind: 'Era', turn: 3, player: players[0]!.id, era: 2, first: true },
+        { kind: 'Won', turn: 6, team: players[0]!.team, reason: 'Player 1 held 10 of 10 VP for 10 turns' },
+      ],
+    },
+  })!;
+  expect(eraAt(pg.eras, 2)).toBe(1);
+  expect(eraAt(pg.eras, 4)).toBe(2);
+  expect(timelineByEra(pg, pg.timeline).map((g) => [g.era, g.from, g.to])).toEqual([[1, 1, 2], [2, 3, 4], [3, 5, 6]]);
 });

@@ -3,21 +3,22 @@
 // one sentence, a podium of the first three with their VP, Game report as the one filled button and the quiet ways
 // out under it. An empire that falls while the game goes on gets the same plate with Watch the rest of the game.
 // The words are the desktop reveal's own (`gameOutcome.ts`).
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { eraArt, worldEra } from '../../celebrate/eraArt';
+import { useFilmScope } from '../../celebrate/filmScope';
 import { finishMomentFilm, momentFilm, type MomentFilm } from '../../celebrate/momentFilms';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
-import { canKeepPlaying, endTurn, gameWonReason, outcomeFor } from '../../gameOutcome';
+import { canKeepPlaying, endTurn, finalPlace, gameWonReason, outcomeFor, winnerFirst } from '../../gameOutcome';
 import { pluralName, upperFirst } from '../../plural';
-import { postGame } from '../../postgame';
+import { hasPostGame, postGame } from '../../postgame';
 import { hostingHere } from '../../remote';
 import { withThe } from '../../resources';
 import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../../store';
 import { HOLD_TURNS } from '../../victoryHold';
 import { buildTracks } from '../../vp';
-import { isScoreGame, teamScores, thousands, type ScoreRow } from '../../score';
+import { isScoreGame, ordinal, teamScores, thousands, type ScoreRow } from '../../score';
 import { useCelebration } from '../shared';
 import { ScoreParts } from '../../ui/ScoreParts';
 import { GameReportPage } from './GameReportPage';
@@ -55,12 +56,15 @@ export default function EndGamePlate() {
   // Someone watching AI empires has no side: no defeat, no film of one, and nobody is "You" (as on the desktop, GameOver.tsx).
   const watching = useGame((s) => s.observer.active);
   const { reduced } = useCelebration();
-  // One film token per showing: dismissing the plate and coming back to it never replays the film.
-  const [filmId] = useState(() => ({}));
+  const filmScope = useFilmScope();
   const myId = view ? seatPlayerId(view, spectator) : null;
   const defeated = !watching && !!view && !view.finished && isSeatEliminated(view, spectator);
   const visible = !!view && (view.finished ? !dismissed : defeated && myId !== null && !defeatDismissed.includes(myId));
-  const pg = useMemo(() => (view?.finished ? postGame(view, { neutral: watching }) : null), [view, watching]);
+  const hasReport = Boolean(view?.finished && hasPostGame(view));
+  const pg = useMemo(() => (hasReport && stage === 'report' && view ? postGame(view, { neutral: watching }) : null), [hasReport, stage, view, watching]);
+  const filmKind: MomentFilm | null = !visible || !view || watching ? null : defeated ? 'defeat' : view.winner !== null ? (view.winner === view.team ? 'victory' : 'defeat') : null;
+  // One film token per game & outcome: dismissing and reopening in the same game never replays, while a new game replays cleanly.
+  const filmId = useMemo(() => ({}), [filmScope, filmKind]);
   if (!visible || !view) return null;
   const s = useGame.getState();
   const leave = client?.kind === 'remote' ? 'Leave game' : 'Back to title';
@@ -72,8 +76,7 @@ export default function EndGamePlate() {
     myId, defeated, observer: watching, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon),
     eliminationTurn: myId !== null ? eliminationTurns[myId] : undefined, eliminationRank: myId !== null ? eliminationRanks[myId] : undefined, scores,
   });
-  const filmKind: MomentFilm | null = watching ? null : defeated ? 'defeat' : view.winner !== null ? (o.won ? 'victory' : 'defeat') : null;
-  const film = !reduced && filmKind ? momentFilm(filmKind) : null;
+  const film = !reduced && filmKind ? momentFilm(filmKind, filmScope) : null;
   const canContinue = canKeepPlaying(view, client, { observer: watching, won: o.won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
   // One name per empire: the race's own label ("Switzerland · AI 5"), never the people's name, which two empires can share.
   const winnerName = o.winner?.label ?? null;
@@ -82,9 +85,8 @@ export default function EndGamePlate() {
   const title = (watching || o.tone === 'lost') && winnerName ? `${upperFirst(winnerName.split(' & ').map(withThe).join(' & '))} ${pluralName(winnerName) ? 'win' : 'wins'}` : o.title;
   // The world's era, as every phone plate paints it (the core's own era lags: `worldEra`).
   const art = eraArt(worldEra(view, Math.max(1, ...o.hero.map((m) => m.era ?? 1))));
-  // The winner stands first even on a tie (the race sorts you first among equals), then the rest by the race.
   const byScore = scores ? scores.map((r) => tracks.find((t) => t.team === r.team)!).filter(Boolean) : tracks;
-  const ranked = o.winner ? [o.winner, ...byScore.filter((t) => t !== o.winner)] : byScore;
+  const ranked = winnerFirst(byScore, o.winner);
   const podium = ranked.filter((t) => t.alive || t.isMine || t === o.winner).slice(0, 3);
   const top = o.winner ?? podium[0];
   // The winner (or first) stands in the middle, a step up.
@@ -97,7 +99,7 @@ export default function EndGamePlate() {
   const kicker = o.kicker.startsWith('Turn ') ? `${o.kicker} · ${calendarLabel(endTurn(view))}` : o.kicker;
   const toTitle = () => s.exitToTitle();
   const go = (act: () => void) => () => { feel.select(); act(); };
-  return <PlateFilm id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind)}>
+  return <PlateFilm key={`${filmScope}:${filmKind ?? 'end'}`} id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind, filmScope)}>
     <Plate testId="end-plate" label={title} reduced={reduced} grey={o.tone === 'lost' || o.tone === 'fallen'} className={`end ${o.tone}${title.includes(' & ') ? ' team' : ''}`}
       art={art ? { src: art.small, x2: art.large, wide: true } : null}
       kicker={kicker} title={<SeatLines name={title} />}
@@ -108,10 +110,10 @@ export default function EndGamePlate() {
           <PlateLink onClick={go(toTitle)}>{leave}</PlateLink>
         </div>
       </div> : <div className="m-end-acts">
-        {pg ? <PlateButton testId="end-report" onClick={go(() => s.set({ outcomeStage: 'report' }))}>Game report</PlateButton>
+        {hasReport ? <PlateButton testId="end-report" onClick={go(() => s.set({ outcomeStage: 'report' }))}>Game report</PlateButton>
           : <PlateButton testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateButton>}
         <div className="m-end-links">
-          {pg && <PlateLink testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateLink>}
+          {hasReport && <PlateLink testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateLink>}
           {canContinue && <PlateLink testId="end-continue" onClick={go(() => s.continueAfterVictory())}>One more turn</PlateLink>}
           <PlateLink testId="end-title" onClick={go(toTitle)}>{leave}</PlateLink>
         </div>
@@ -122,7 +124,7 @@ export default function EndGamePlate() {
         {order.map((t) => {
           const lead = t.members[0]!;
           const small = leaderPortraitUrl(lead.faction, true), big = leaderPortraitUrl(lead.faction);
-          return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={scoreOf(t) ? `${t.label}: score ${thousands(scoreOf(t)!.score)}, ${['first', 'second', 'third'][ranked.indexOf(t)] ?? ''}` : `${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
+          return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={`${t.label}: ${scoreOf(t) ? `score ${thousands(scoreOf(t)!.score)}` : `${t.vp} VP`}, ${ordinal(finalPlace(scores ?? tracks, o.winner, scoreOf(t) ?? t))}`}>
             {small ? <img src={small} srcSet={big && big !== small ? `${small} 1x, ${big} 2x` : undefined} alt="" loading="eager" draggable={false} /> : <span className="m-podium-blank" />}
             <b>{scoreOf(t) ? thousands(scoreOf(t)!.score) : t.vp}</b><small>{t.isMine ? 'You' : <SeatLines name={t.label} stack />}</small>
           </li>;

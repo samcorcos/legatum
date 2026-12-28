@@ -1,5 +1,7 @@
 # Multi-front war cap on and off: paired Hard games (#608)
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 PR #612 added `multifront_war_cap` as an opt-in gene and deferred its measurement: "paired
 `hill_suite` acceptance required by #608 is pending before any default promotion"
 (`docs/status/state-of-the-ai.md`). `hill_suite` needs recorded tapes that are kept outside Git,

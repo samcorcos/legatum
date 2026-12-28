@@ -5,7 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { findImportableLocalSave, importLocalSaveToAccount, resetAccountStateForTest, setAccountsUrlForTest } from '../../platform/accounts';
+import { findImportableLocalSave, importLocalSaveToAccount, refreshCloudSaves, resetAccountStateForTest, setAccountsUrlForTest } from '../../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../../platform/autosaveStore';
 import { settled } from '../../test/settled';
 import { AccountPage } from './AccountPage';
@@ -211,4 +211,85 @@ it('says on Settings that a game only this phone has is not synced, until it is'
   await settled(() => expect(line()).toBe('1 game not synced'));
   await act(async () => { await importLocalSaveToAccount((await findImportableLocalSave())!); });
   await settled(() => expect(line()).toBe('Your games are kept across devices'));
+});
+
+it('disables Sync, Delete account, and Refresh during resume while keeping Sign out available, and resets two-tap confirmations on session change', async () => {
+  const signInPhone = () => {
+    localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'f'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
+    resetAccountStateForTest();
+  };
+  signInPhone();
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  resetAutosaveStoreForTests();
+  await writeAutosave({ campaign: 'camp-local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
+  const save = { campaignId: 'camp-1', revision: 1, turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };
+  let getCount = 0;
+  let expireGet = false;
+  let answerDownload!: (r: Response) => void;
+  globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/v1/saves')) {
+      getCount++;
+      return Promise.resolve(expireGet ? new Response('unauthorized', { status: 401 }) : Response.json({ saves: [save] }));
+    }
+    if (url.endsWith('/v1/auth/sign-out')) return Promise.resolve(Response.json({ ok: true }));
+    return new Promise<Response>((r) => { answerDownload = r; });
+  }) as unknown as typeof fetch;
+
+  await act(async () => root.render(<AccountPage onClose={vi.fn()} />));
+  const continueRow = () => host.querySelector<HTMLButtonElement>('[aria-label="Continue Athens, turn 18"]')!;
+  const syncBtn = () => host.querySelector<HTMLButtonElement>('[data-testid="import-local-save"] button')!;
+  const delBtn = () => host.querySelector<HTMLButtonElement>('[data-testid="account-delete"]')!;
+  const signOutBtn = () => button('Sign out');
+  const refreshBtn = () => button('Refresh');
+
+  await settled(() => expect(continueRow()).toBeTruthy());
+  await settled(() => expect(syncBtn()).toBeTruthy());
+  await settled(() => expect(refreshBtn().getAttribute('aria-disabled')).toBe('false'));
+
+  // Arm both Delete account and × across session changes to ensure both two-tap states reset on session loss.
+  await act(async () => delBtn().click());
+  expect(delBtn().textContent).toContain('Tap again to delete your account');
+  expireGet = true;
+  await act(async () => { await refreshCloudSaves(); });
+  await settled(() => expect(host.querySelector('#m-account-email')).toBeTruthy());
+
+  expireGet = false;
+  await act(async () => signInPhone());
+  await settled(() => expect(continueRow()).toBeTruthy());
+  expect(delBtn().textContent).not.toContain('Tap again to delete your account');
+  expect(host.querySelector('.m-save.armed')).toBeNull();
+
+  // Arm × and lose session -> × must also be disarmed when signing back in.
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="cloud-save-remove"]')!.click());
+  expect(host.querySelector('.m-save.armed')).toBeTruthy();
+  expireGet = true;
+  await act(async () => { await refreshCloudSaves(); });
+  await settled(() => expect(host.querySelector('#m-account-email')).toBeTruthy());
+  expireGet = false;
+  await act(async () => signInPhone());
+  await settled(() => expect(continueRow()).toBeTruthy());
+  await settled(() => expect(syncBtn()).toBeTruthy());
+  expect(host.querySelector('.m-save.armed')).toBeNull();
+
+  // Start resuming a cloud save: Sync, Delete account, Continue, ×, and manual Refresh must all be disabled/guarded,
+  // while Sign out stays enabled so the player can escape a stalled download.
+  await act(async () => continueRow().click());
+  expect(syncBtn().disabled).toBe(true);
+  expect(delBtn().disabled).toBe(true);
+  expect(continueRow().disabled).toBe(true);
+  expect(host.querySelector<HTMLButtonElement>('[data-testid="cloud-save-remove"]')!.disabled).toBe(true);
+  expect(refreshBtn().getAttribute('aria-disabled')).toBe('true');
+  expect(signOutBtn().disabled).toBe(false);
+
+  const getsBeforeRefresh = getCount;
+  await act(async () => refreshBtn().click());
+  expect(getCount).toBe(getsBeforeRefresh);
+
+  // Sign out works immediately while the download is still stalled.
+  await act(async () => signOutBtn().click());
+  await settled(() => expect(host.querySelector('#m-account-email')).toBeTruthy());
+  await act(async () => answerDownload(new Response('', { status: 500 })));
+  await flush();
+  expect(host.querySelector('[role="alert"]')).toBeNull();
 });

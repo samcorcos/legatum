@@ -24,7 +24,6 @@ impl Planner<'_> {
     pub(crate) fn rome_finish(&self) -> bool {
         self.conquest_opening_faction()
             && self.difficulty == AiDifficulty::Hard
-            && self.decisions.rome_opening_march > 0
             && self.decisions.rome_opening_finish > 0
     }
 
@@ -41,8 +40,7 @@ impl Planner<'_> {
     /// Whether this seat may chain the opening to another unwalled capital after eliminating
     /// its first victim.
     fn rome_can_chain_opening(&self) -> bool {
-        self.faction == Faction::Rome
-            || (self.faction == Faction::Sparta && self.decisions.sparta_chain_opening > 0)
+        matches!(self.faction, Faction::Rome | Faction::Sparta)
     }
 
     /// The last turn the opening runs.
@@ -70,14 +68,13 @@ impl Planner<'_> {
             && !(self.rome_walled_peace(against) || self.rome_walled_no_siege_peace(against))
     }
 
-    /// Hard Rome / Hard Sparta (`sparta_rome_opening`): even before taking a city, if every known
+    /// Hard Rome / Hard Sparta: even before taking a city, if every known
     /// city of the opening victim has finished Walls (with none about to fall) and we have no
     /// Siege unit, end the unwinnable opening war instead of stalling until turn 50.
     pub(crate) fn rome_walled_no_siege_peace(&self, against: TeamId) -> bool {
         let v = self.view();
         if !self.conquest_opening_faction()
             || !self.rome_finish()
-            || self.decisions.rome_walled_peace == 0
             || !v.teams_at_war(v.team, against)
             || self.ctx.own_units.iter().any(|u| u.siege)
         {
@@ -103,10 +100,7 @@ impl Planner<'_> {
     /// reachable by the Roman army.
     pub(crate) fn rome_walled_peace(&self, against: TeamId) -> bool {
         let v = self.view();
-        if !self.rome_finish()
-            || self.decisions.rome_walled_peace == 0
-            || !v.teams_at_war(v.team, against)
-        {
+        if !self.rome_finish() || !v.teams_at_war(v.team, against) {
             return false;
         }
         let Some(victim) = self.rome_victim() else {
@@ -295,7 +289,7 @@ impl Planner<'_> {
 
     /// This turn's hits on the opening's city: every fit melee unit that can strike it does.
     pub(crate) fn rome_finish_assault(&mut self, army: &[&UnitView]) {
-        if !self.rome_finish() || self.takes_no_cities() {
+        if !self.rome_finish() {
             return;
         }
         let Some(city) = self.rome_opening_city() else {

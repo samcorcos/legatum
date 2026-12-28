@@ -104,6 +104,21 @@ pub fn encode_memories(memories: &AiMemories) -> EncodedMemory {
     }
 }
 
+fn read_gzip_bounded(bytes: &[u8], label: &str) -> Result<String, String> {
+    let mut raw = Vec::new();
+    flate2::read::GzDecoder::new(bytes)
+        .take(json::MAX_SAVE_BYTES as u64 + 1)
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("{label} is not gzip JSON: {e}"))?;
+    if raw.len() > json::MAX_SAVE_BYTES {
+        return Err(format!(
+            "{label} exceeds the {} MiB decompressed limit",
+            json::MAX_SAVE_BYTES / 1024 / 1024
+        ));
+    }
+    String::from_utf8(raw).map_err(|e| format!("{label} is not UTF-8 JSON: {e}"))
+}
+
 pub fn decode_memories(encoded: &EncodedMemory) -> Result<AiMemories, String> {
     if encoded.encoding != "gzip-base64" {
         return Err(format!("unknown AI memory encoding {:?}", encoded.encoding));
@@ -111,10 +126,7 @@ pub fn decode_memories(encoded: &EncodedMemory) -> Result<AiMemories, String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded.data.trim())
         .map_err(|e| format!("scenario AI memory is not base64: {e}"))?;
-    let mut json = String::new();
-    flate2::read::GzDecoder::new(&bytes[..])
-        .read_to_string(&mut json)
-        .map_err(|e| format!("scenario AI memory is not gzip JSON: {e}"))?;
+    let json = read_gzip_bounded(&bytes, "scenario AI memory")?;
     serde_json::from_str(&json).map_err(|e| format!("invalid scenario AI memory: {e}"))
 }
 
@@ -190,16 +202,15 @@ pub fn decode_state_unchecked(encoded: &EncodedState) -> Result<GameState, Strin
 
 fn state_json(encoded: &EncodedState) -> Result<String, String> {
     match encoded.encoding.as_str() {
-        "json" => Ok(encoded.data.clone()),
+        "json" => {
+            json::check_json_size(&encoded.data)?;
+            Ok(encoded.data.clone())
+        }
         "gzip-base64" => {
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(encoded.data.trim())
                 .map_err(|e| format!("scenario state is not base64: {e}"))?;
-            let mut out = String::new();
-            flate2::read::GzDecoder::new(&bytes[..])
-                .read_to_string(&mut out)
-                .map_err(|e| format!("scenario state is not gzip JSON: {e}"))?;
-            Ok(out)
+            read_gzip_bounded(&bytes, "scenario state")
         }
         other => Err(format!("unknown scenario state encoding {other:?}")),
     }
@@ -216,6 +227,7 @@ fn decode_state_payload(encoded: &EncodedState, for_rehash: bool) -> Result<Game
 
 impl ScenarioFile {
     pub fn parse(json: &str) -> Result<Self, String> {
+        json::check_json_size(json)?;
         let file: ScenarioFile =
             serde_json::from_str(json).map_err(|e| format!("invalid scenario: {e}"))?;
         if file.format != FORMAT {
@@ -254,13 +266,31 @@ impl ScenarioFile {
                 self.faction
             ));
         }
-        if let Some(r) = &self.rusher
-            && ((r.player.0 as usize) >= state.players.len() || r.player == self.seat)
-        {
-            return Err(format!(
-                "the rusher {} is not an AI empire of this scenario",
-                r.player.0
-            ));
+        if let Some(r) = &self.rusher {
+            if (r.player.0 as usize) >= state.players.len() || r.player == self.seat {
+                return Err(format!(
+                    "the rusher {} is not an AI empire of this scenario",
+                    r.player.0
+                ));
+            }
+            if let Some(bad) = r
+                .wars
+                .iter()
+                .find(|w| (w.against.0 as usize) >= state.players.len())
+            {
+                return Err(format!(
+                    "the rusher war target {} is not a player of this scenario",
+                    bad.against.0
+                ));
+            }
+            if let Some(target) = r.target
+                && (target.0 as usize) >= state.players.len()
+            {
+                return Err(format!(
+                    "the rusher target {} is not a player of this scenario",
+                    target.0
+                ));
+            }
         }
         for (i, setup) in state.setup.players.iter_mut().enumerate() {
             let me = PlayerId(i as u8) == self.seat;

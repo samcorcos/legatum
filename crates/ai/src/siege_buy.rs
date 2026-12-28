@@ -3,8 +3,7 @@
 //! city's HP unless the attacking unit bought Siege (`rules::siege`: Gold, 1 Iron, in own land).
 //! The AI reads the rule, never a shortcut:
 //! - forecasts treat a force unit with Siege as covered, and one it could buy Siege for now (own
-//!   land, Gold and Iron to spare) as covered at its price (`add_siege_cover`, gene
-//!   `siege_for_walls`);
+//!   land, Gold and Iron to spare) as covered at its price (`add_siege_cover`);
 //! - before the army leaves, `plan_siege_buys` buys Siege for the force near a walled war
 //!   target, the units that stand at home first, as far as the treasury keeps its reserve;
 //! - Industrial and later land units have Siege built in through their own era tier
@@ -20,7 +19,8 @@ use legatum_core::{Order, PlayerView, UnitId, UnitKind};
 const SIEGE_RADIUS: i32 = 9;
 /// Most Siege units an army wants at once.
 const MAX_SIEGE: i32 = 6;
-/// Turns of Gold income a forecast may count on for the Siege it would buy (the army saves for it).
+/// Siege Gold is set aside in advance only when it is at most this many turns of income away.
+/// A forecast (`siege_budget`) counts only Gold in hand.
 const SIEGE_SAVING_TURNS: i32 = 6;
 
 /// What a forecast counted on for cover.
@@ -57,7 +57,11 @@ impl<'a> Planner<'a> {
             .own_units
             .iter()
             .copied()
-            .filter(|u| u.military && !data::has_siege(u.kind, u.siege))
+            .filter(|u| {
+                u.military
+                    && !data::has_siege(u.kind, u.siege)
+                    && !self.unit_protected_by_allocation(u.id)
+            })
             .filter(|u| {
                 u.siege_offer
                     .as_ref()
@@ -68,12 +72,7 @@ impl<'a> Planner<'a> {
 
     /// Gold a forecast may count on for Siege at the moment the army could equip.
     fn siege_budget(&self) -> i32 {
-        let future = if self.decisions.siege_timeline == 0 {
-            SIEGE_SAVING_TURNS * self.view().economy.gold_per_turn.total.max(0)
-        } else {
-            0
-        };
-        self.gold_left + future - self.ordinary_gold_reserve()
+        self.gold_left - self.ordinary_gold_reserve()
     }
 
     /// The Iron supply left for more Siege units, `i32::MAX` when Siege uses none (or the view
@@ -90,10 +89,9 @@ impl<'a> Planner<'a> {
     }
 
     /// Whether Walls are a price this AI can pay rather than a reason to look elsewhere: it reads
-    /// them through Siege (gene `siege_for_walls`) and has Siege units or can buy two.
+    /// them through Siege and has Siege units or can buy two.
     pub(crate) fn walls_are_a_price(&self) -> bool {
         self.hard_defense()
-            && self.decisions.siege_for_walls > 0
             && self.siege_useful()
             && (!self.own_siege().is_empty() || {
                 let mut gold = self.siege_budget();
@@ -159,7 +157,7 @@ impl<'a> Planner<'a> {
             })
             .count();
         used.real = real as i32;
-        if !allow_planned || self.decisions.siege_for_walls == 0 {
+        if !allow_planned {
             return used;
         }
         // The Gold we may spend and the Iron we can spare, buying the cheapest units first.
@@ -299,12 +297,12 @@ impl<'a> Planner<'a> {
         (gold, refits.into_iter().map(|(_, id)| id).collect())
     }
 
-    /// Buy Siege for the force near the walled city our war marches on (gene `siege_for_walls`):
+    /// Buy Siege for the force near the walled city our war marches on:
     /// one per unit of it, charging units first, units that stand at home (Siege is bought in own
     /// land, and the bought unit rests a turn) before the army leaves, while the treasury keeps
     /// its reserve and Iron is spare. A bought unit holds its tile this turn.
     pub(crate) fn plan_siege_buys(&mut self) {
-        if !self.hard_defense() || self.decisions.siege_for_walls == 0 || !self.siege_useful() {
+        if !self.hard_defense() || !self.siege_useful() {
             return;
         }
         let Some(target) = self.walled_war_target() else {
@@ -395,8 +393,8 @@ impl<'a> Planner<'a> {
             iron -= 1;
             have += 1;
         }
-        // Set aside what is still to pay, so other purchases leave it (never more than a few turns of
-        // income away: `siege_budget` is what a forecast counts on).
+        // Set aside what is still to pay, so other purchases leave it (only when it is at most
+        // `SIEGE_SAVING_TURNS` turns of income away).
         let reachable =
             self.gold_left + SIEGE_SAVING_TURNS * self.view().economy.gold_per_turn.total.max(0);
         if saving > 0 && saving <= reachable {
@@ -412,7 +410,6 @@ impl<'a> Planner<'a> {
     pub(crate) fn plan_rome_peace_siege_buys(&mut self) {
         if self.faction != legatum_core::Faction::Rome
             || !self.hard_defense()
-            || self.decisions.siege_for_walls == 0
             || !self.siege_useful()
             || self.walled_war_target().is_some()
         {
@@ -422,10 +419,30 @@ impl<'a> Planner<'a> {
         if have >= 3 {
             return;
         }
-        let mut iron = self.siege_iron_spare();
+        let mut iron = if self.view().rule_experiments.industry
+            && data::SIEGE_USES_IRON
+            && self
+                .view()
+                .supply
+                .iter()
+                .any(|s| s.resource == legatum_core::Resource::Iron)
+        {
+            self.remaining_spare_resource(legatum_core::Resource::Iron)
+        } else {
+            self.siege_iron_spare()
+        };
         if iron < 1 {
             return;
         }
+        let industry_floor = if self.view().rule_experiments.industry && data::SIEGE_USES_IRON {
+            crate::supply_value::industry_building_reserve_after(
+                self.view(),
+                &self.orders,
+                legatum_core::Resource::Iron,
+            )
+        } else {
+            0
+        };
         let keep = self.ordinary_gold_reserve();
         let mut buyers: Vec<&UnitView> = self
             .siege_buyable()
@@ -454,7 +471,7 @@ impl<'a> Planner<'a> {
             )
         });
         for u in buyers {
-            let reserve_iron = i32::from(self.view().turn < 45 && have >= 1);
+            let reserve_iron = i32::from(self.view().turn < 45 && have >= 1).max(industry_floor);
             if have >= 3 || iron <= reserve_iron {
                 break;
             }
@@ -568,17 +585,18 @@ mod tests {
         let p = planner(&view);
         let mut sim = view.clone();
         assert_eq!(p.add_siege_cover(&mut sim, city, &ids, true).planned, 0);
-        let mut old = planner(&view);
-        old.decisions.siege_timeline = 0;
+        // With that Gold in hand it can.
+        view.economy.gold += 600;
+        let city = view.cities.iter().find(|c| c.id.0 == 9).unwrap();
         let mut sim = view.clone();
-        assert_eq!(old.add_siege_cover(&mut sim, city, &ids, true).planned, 2);
+        let p = planner(&view);
+        assert_eq!(p.add_siege_cover(&mut sim, city, &ids, true).planned, 2);
     }
 
     #[test]
     fn the_army_buys_siege_before_it_leaves_for_the_walled_city_it_marches_on() {
         let view = staged(160, 2000);
         let mut p = planner(&view);
-        p.decisions.siege_for_walls = 1;
         p.campaigns.active = Some(crate::campaign::Campaign {
             target: legatum_core::CityId(9),
             start_turn: 1,
@@ -586,6 +604,7 @@ mod tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: false,
+            target_owner: None,
         });
         p.plan_siege_buys();
         let bought: Vec<UnitId> = p
@@ -601,12 +620,8 @@ mod tests {
     }
 
     #[test]
-    fn no_siege_is_bought_without_the_gene_without_a_walled_war_or_past_the_reserve() {
+    fn no_siege_is_bought_without_a_walled_war_or_past_the_reserve() {
         let view = staged(160, 2000);
-        let mut off_gene = planner(&view);
-        off_gene.decisions.siege_for_walls = 0;
-        off_gene.plan_siege_buys();
-        assert!(off_gene.orders.is_empty());
         let mut peace = view.clone();
         peace.cities.retain(|c| c.id.0 != 9);
         let mut p = planner(&peace);
@@ -629,7 +644,6 @@ mod tests {
     }
 
     fn marching(p: &mut Planner<'_>, gene: i32) {
-        p.decisions.siege_for_walls = 1;
         p.decisions.refit_before_siege = gene;
         p.campaigns.active = Some(crate::campaign::Campaign {
             target: legatum_core::CityId(9),
@@ -638,6 +652,7 @@ mod tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: false,
+            target_owner: None,
         });
     }
 
@@ -776,7 +791,6 @@ mod tests {
         );
         assert!(p.walls_are_a_price());
         let mut p = planner(&view);
-        p.decisions.siege_for_walls = 1;
         p.campaigns.active = Some(crate::campaign::Campaign {
             target: legatum_core::CityId(9),
             start_turn: 1,
@@ -784,6 +798,7 @@ mod tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: false,
+            target_owner: None,
         });
         p.plan_siege_buys();
         assert!(p.orders.is_empty(), "{:?}", p.orders);
@@ -851,7 +866,6 @@ mod tests {
             1,
         );
         normal.difficulty = legatum_core::AiDifficulty::Normal;
-        normal.decisions.siege_for_walls = 1;
         normal.plan_rome_peace_siege_buys();
         assert!(
             siege_bought(&normal).is_empty(),
@@ -866,7 +880,6 @@ mod tests {
             1,
         );
         hard.difficulty = legatum_core::AiDifficulty::Hard;
-        hard.decisions.siege_for_walls = 1;
         hard.plan_rome_peace_siege_buys();
         assert_eq!(
             siege_bought(&hard).len(),
@@ -953,6 +966,99 @@ mod tests {
                 .any(|o| matches!(o, Order::UpgradeSiege { unit } if *unit == UnitId(2))),
             "alternate recruit in own land should still receive 0-Gold peace UpgradeSiege: {:?}",
             orders
+        );
+    }
+
+    #[test]
+    fn industry_rome_peace_siege_does_not_displace_forge() {
+        use legatum_core::{BuildingKind, CityId, ProductionItem, Resource};
+
+        let home = off(6, 5);
+        let unit_pos = off(7, 5);
+        let mut view = ViewBuilder::new(16, 12)
+            .faction(legatum_core::Faction::Rome)
+            .known_techs(&[
+                TechId::BronzeWorking,
+                TechId::IronWorking,
+                TechId::Mathematics,
+            ])
+            .city_with_detail(1, ME, home, 6)
+            .unit(2, ME, UnitKind::Musketman, unit_pos)
+            .build();
+        view.rule_experiments.industry = true;
+        // `PlayerPublic::era` is 1-based (4 = Renaissance -> `view.era_of(me) == 3`).
+        view.players[ME.0 as usize].era = 4;
+        view.turn = 110;
+        view.diplomacy.legacy = false;
+        view.diplomacy.relations.clear();
+        view.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::Workshop];
+        view.units
+            .iter_mut()
+            .find(|u| u.id == UnitId(2))
+            .unwrap()
+            .siege_offer = Some(
+            SiegeOffer {
+                price: Breakdown::default(),
+                blocker: None,
+                waits_for_gold: false,
+            }
+            .into(),
+        );
+        view.supply.push(legatum_core::resources::SupplyView {
+            resource: Resource::Iron,
+            revealed_by: Some(TechId::IronWorking),
+            revealed: true,
+            supplied: Breakdown {
+                total: 1,
+                parts: Vec::new(),
+            },
+            deposits: Vec::new(),
+            used: Breakdown::default(),
+            idle: Vec::new(),
+            held: Vec::new(),
+            spare: 1,
+        });
+
+        // Case 1: Forge already ordered in `p.orders` with 1 spare Iron -> peace Siege must not
+        // append `UpgradeSiege` (which `within_budget` resolves ahead of `SetProduction`).
+        let mut p = planner(&view);
+        p.orders.push(Order::SetProduction {
+            city: CityId(1),
+            item: ProductionItem::Building {
+                building: BuildingKind::Forge,
+            },
+        });
+        p.plan_rome_peace_siege_buys();
+        let budgeted = crate::supply::within_budget(&view, p.orders);
+        assert!(
+            !budgeted
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeSiege { .. })),
+            "Rome peacetime Siege must not steal committed Forge Iron in Industry mode: {budgeted:?}"
+        );
+        assert!(
+            budgeted.iter().any(|o| matches!(
+                o,
+                Order::SetProduction {
+                    city: CityId(1),
+                    item: ProductionItem::Building {
+                        building: BuildingKind::Forge
+                    }
+                }
+            )),
+            "queued Forge must survive final supply budgeting: {budgeted:?}"
+        );
+
+        // Case 2: Even before Forge is queued, the Industry Iron reserve protects the pop-6
+        // Workshop city from discretionary peacetime Siege.
+        let mut p2 = planner(&view);
+        p2.plan_rome_peace_siege_buys();
+        assert!(
+            !p2.orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeSiege { .. })),
+            "Rome peacetime Siege must respect Industry Iron reserve for waiting Forge: {:?}",
+            p2.orders
         );
     }
 }

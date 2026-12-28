@@ -6,6 +6,9 @@
 // No suggestions: this model has no routes, no "fastest", no ranked next points. It says what is
 // held, by whom, and what each empire's public number is.
 import type { Faction, Hex, ObjectiveFamily, PlayerId, PlayerView } from './types';
+import { hexAt } from './hex';
+import { missionText } from './missions/catalog';
+import { cityOf, MISSION_ICON, missionsOn, viewOf } from './missions/model';
 import {
   BUILDING_NAME, FACTION_GOAL, FACTION_INFO, GREAT_WORK_ICON, GREAT_WORK_NAME, GREAT_WORK_RULE, GREAT_WORK_VP,
   factionGoalRule, factionGoalTerms, factionGoalVp, decadenceRules, factionObjectiveText, isGreatWork, type DecadenceRules,
@@ -26,7 +29,7 @@ import { ageEffects, cardName, cardVp, type AgeEffect } from './ageCards';
 /** How every score screen names an empire this seat has not met. */
 export const UNMET_NAME = 'Unknown empire';
 
-type SourceKind = 'work' | 'goal' | 'era' | 'capital';
+type SourceKind = 'work' | 'goal' | 'era' | 'capital' | 'mission';
 /** From the viewer's side: mine (or my team's), a rival's, or nobody's yet. */
 type Own = 'mine' | 'theirs' | 'open';
 
@@ -177,6 +180,9 @@ export interface VpModel {
   empires: VpEmpire[];
   works: Source[];
   capitalSources: Source[];
+  /** Mission trees (Beta): every mission that scores now. A missions game has these in place of `eras` and `goals`. */
+  missions: Source[];
+  missionsOn: boolean;
   /** Every era after the first (VP v2), in order. */
   eras: Source[];
   goals: Source[];
@@ -263,7 +269,8 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
   // VP v2 eras: the public objectives drawn at game start. An era is a way to score for every empire that enters it.
   const myEra = mePublic?.era ?? 1;
   const progress = view.objective_progress ?? [];
-  const eras: Source[] = (view.eras ?? []).map((ev) => {
+  const missionsGame = missionsOn(view);
+  const eras: Source[] = (missionsGame ? [] : view.eras ?? []).map((ev) => {
     const scored = ev.scored_by.filter((x) => isAlive(x.player));
     const owners = [...new Set(scored.map((x) => x.player))];
     const objectives: EraObjective[] = ev.objectives.map((o) => {
@@ -324,13 +331,25 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
     return s;
   });
 
-  const byId = new Map<string, Source>([...works, ...capitalSources, ...eras, ...goals].map((s) => [s.id, s]));
+  const missions: Source[] = !missionsGame ? [] : alive.flatMap((p) => p.vp_sources.flatMap(([src, vp]): Source[] => {
+    if (src.kind !== 'Mission') return [];
+    // An empire not met keeps its people hidden, so its missions have no name either.
+    const text = hidden(p.id) ? null : missionText(p.faction, src.chapter, src.route);
+    const city = hidden(p.id) ? null : cityOf(view, viewOf(view, p.id, src));
+    const held = src.chapter >= 3;
+    return [{ id: `mission-${p.id}-${src.chapter}-${src.route}`, kind: 'mission', name: text?.name ?? 'A mission', icon: MISSION_ICON, vp,
+      rule: text ? `${text.name}${city ? `, in ${city}` : ''}` : 'A mission of its own tree', terms: held ? 'Held · lost with its city' : 'Kept for good',
+      live: held, held: held || undefined, owners: [p.id], own: own([p.id]), facts: [{ id: p.id, value: 1, label: city ?? '' }], unit: '' }];
+  }));
+
+  const byId = new Map<string, Source>([...works, ...capitalSources, ...missions, ...eras, ...goals].map((s) => [s.id, s]));
   const nameOf = nameOfId;
   const empires: VpEmpire[] = alive.map((p) => {
     const goal = byId.get(goalId(p.id))!;
     // A held goal sits with its holder, not its faction: any goal the empire's colours score for counts as its own token.
-    const kept = [...works, ...capitalSources, ...eras, ...goals].filter((s) => s.owners.includes(p.id) && !s.live);
-    const live = [...works, ...capitalSources, ...goals].filter((s) => s.owners.includes(p.id) && s.live);
+    const scoring = missionsGame ? missions : goals;
+    const kept = [...works, ...capitalSources, ...eras, ...scoring].filter((s) => s.owners.includes(p.id) && !s.live);
+    const live = [...works, ...capitalSources, ...scoring].filter((s) => s.owners.includes(p.id) && s.live);
     return {
       id: p.id, team: p.team, name: nameOf(p.id), faction: p.faction, aiLevel: shownAiLevel(p, [...alive, ...fallen]), color: playerColor(p.id), ink: playerInk(p.id),
       isMe: isMe(p.id), unmet: hidden(p.id), isMine: team.has(p.id), power: p.power ?? 0, lead: p.lead_percent ?? 0, decadence: p.decadence_percent ?? 0, gold: p.gold ?? 0, capitalStands: p.capital_stands ?? true, sakoku: sakokuStatus(p), tomb: p.goal_rule === 'Tomb' ? tombStatus(p) : null, effects: hidden(p.id) ? [] : ageEffects(p, nameOf(p.id), isMe(p.id)), held: [...kept, ...live], goal,
@@ -375,21 +394,21 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
       return {
         team: t.team, label: t.isMine ? (t.members.length > 1 ? 'Your team' : 'You') : unmetTeam(view, t.team) ? 'Unknown' : t.label, members, unmet: unmetTeam(view, t.team), vp: t.vp, target: t.target, rank: t.rank, isMine: t.isMine,
         tokens: members.flatMap((e) => e.held.map((source): Token => ({ source, owner: e, of: source.kind === 'goal' ? empires.find((x) => x.id === source.only) ?? fallenEmpire(source.only) : undefined }))),
-        pendingGoals: members.filter((e) => e.goal.own === 'open').map((e) => ({ source: e.goal, owner: e })),
+        pendingGoals: missionsGame ? [] : members.filter((e) => e.goal.own === 'open').map((e) => ({ source: e.goal, owner: e })),
         capitalStands: members.some((e) => e.capitalStands),
         hold: (() => { const st = view.standings.find((x) => x.team === t.team); return st ? teamHold(st) : null; })(),
       };
     })
     .filter((r) => r.members.length > 0);
 
-  const ordered = rows.flatMap((r) => r.members.map((e) => e.goal));
+  const ordered = missionsGame ? missions : rows.flatMap((r) => r.members.map((e) => e.goal));
   const raceEras = eras.filter(eraInRace);
   const all = [...works, ...capitalSources, ...raceEras, ...ordered];
   const open = [...works, ...raceEras].filter((s) => s.own === 'open');
-  return { me, turn: view.turn, rows, empires, works, eras, capitalSources,
+  return { me, turn: view.turn, rows, empires, works, eras, capitalSources, missions, missionsOn: missionsGame,
     capitals: view.players.map((p) => ({ owner: p.id, names: (p.capitals_taken ?? []).map(([, name]) => name) })),
     gold: view.economy.gold, raceRules: { era: myEra, decadence: mePublic?.decadence_percent ?? 0, rules: decadenceRules(view.rule_experiments) },
-    goals, all, open, byId,
+    goals: missionsGame ? [] : goals, all, open, byId,
     holds: rows.filter((r) => r.hold).sort((a, b) => a.hold!.left - b.hold!.left || Number(b.isMine) - Number(a.isMine)) };
 }
 
@@ -399,12 +418,15 @@ function ownGoalProgress(view: PlayerView): Progress | undefined {
   return g ? { value: g.value, target: g.target, label: cappedGoalLabel(g.label) } : undefined;
 }
 
-/** Where a held goal's item stands, when the viewer can place it: the Station's city while it is on the viewer's map (`seen` says whether it is in sight now). Public facts only. */
+/** Where a held goal's item stands, when the viewer can place it: the Station's city while it is on the viewer's map, or its own tile on unclaimed land the viewer has explored (`seen` says whether it is in sight now). Public facts only. */
 export function heldPlace(view: PlayerView, of: PlayerId, faction: Faction): { pos: Hex; seen: boolean; city?: string } | undefined {
   if (faction === 'Mongols') {
     const hall = view.courier_halls?.find((h) => h.of === of);
     const city = hall && view.cities.find((c) => c.id === hall.city);
-    return city ? { pos: city.pos, seen: city.visible, city: city.name } : undefined;
+    if (city) return { pos: city.pos, seen: city.visible, city: city.name };
+    // No city holds it, but its tile still stands and nobody owns it.
+    const i = hall ? -1 : view.tiles.findIndex((t) => t.explored && t.owner == null && t.landmark?.building === 'YamRelayStation' && t.landmark.of === of);
+    return i < 0 ? undefined : { pos: hexAt(i, view.width), seen: !!view.tiles[i]?.visible };
   }
   if (faction === 'India') {
     const diwan = view.imperial_diwans?.find((d) => d.of === of);
@@ -426,7 +448,7 @@ function heldHoldNote(view: PlayerView, faction: Faction, holders: PlayerId[], a
   const list = listEmpires(holders.map(name)), names = upperFirst(list);
   const verb = holders.length > 1 || holders.includes(view.me) ? 'hold' : verbFor(list, 'hold');
   if (faction === 'Mongols') {
-    if (!holders.length) return 'Nobody holds the Yam Relay Station: it is not built, its tile is unclaimed, or it was destroyed';
+    if (!holders.length) return at ? 'The Yam Relay Station stands on unclaimed land' : 'Nobody holds the Yam Relay Station';
     return `${names} ${verb} the Yam Relay Station${at?.city ? ` in ${at.city}` : ''}${at ? (at.seen ? ' · in view' : ' · last seen') : ''}`;
   }
   if (faction === 'India') {

@@ -1,6 +1,10 @@
 // Choosing a map size snaps the number of empires into that size's recommended range; a new
 // Single Player lobby starts at Standard's default of 6 (you and 5 AIs).
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { newestAutosave } from './autosave';
+import { openRivals } from './rivalsDrawer';
+import { FACTIONS, FACTION_INFO } from '../src/data';
 
 test('lobby: size changes reset untouched seats to 4, 6 or 8 empires, and the warning clears', async ({ page }) => {
   await page.goto('/?client=wasm');
@@ -89,9 +93,9 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
   });
 }
 
-// Faction picker: the click is the selection. No hover preview, no confirm button, Close keeps the choice.
+// Faction picker: the click is the selection. No hover preview; the one button names the choice and keeps it.
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
-  test(`lobby: clicking a faction picks it live, hover never previews, and Close keeps the choice at ${width}x${height}`, async ({ page }) => {
+  test(`lobby: clicking a faction picks it live, hover never previews, and the button names and keeps the choice at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
@@ -107,10 +111,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await stage.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     };
 
-    // There is no confirm button, only Close.
     await open();
-    await expect(stage.getByRole('button', { name: /^Play( as| Random)/ })).toHaveCount(0);
-    const close = stage.getByRole('button', { name: 'Close faction picker' });
+    const close = stage.getByTestId('faction-confirm');
     await expect(close).toBeVisible();
 
     // Hovering never changes the sheet or the seat, however long the pointer rests.
@@ -126,7 +128,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(stage).toBeVisible();
     await expect(sheetName).toContainText('Mongols');
     await expect(tile(/Mongols/)).toHaveAttribute('aria-selected', 'true');
-    await expect(stage.getByTestId('faction-chosen')).toContainText('Mongols');
+    await expect(close).toContainText('Play as Mongols');
     await expect(seat).toHaveAccessibleName(/Mongols/);
 
     // Clicking another entry toggles the choice, Random included.
@@ -153,7 +155,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(/Byzantium/);
 
-    // The picker fills the window, so there is no backdrop to click; Close keeps the choice.
+    // The picker fills the window, so there is no backdrop to click; the button keeps the choice.
     await open();
     expect(await stage.boundingBox()).toMatchObject({ x: 0, y: 0, width, height });
     await tile(/Mongols/).click();
@@ -161,7 +163,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(/Mongols/);
 
-    // Tab stays inside the dialog (Close and the chosen tile are the only stops), and Return still closes.
+    // Tab stays inside the dialog (the button and the chosen tile are the only stops), and Return still closes.
     await open();
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => !!document.activeElement?.closest('dialog[open]'))).toBe(true);
@@ -182,4 +184,151 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(new RegExp(picked.trim()));
   });
+
+  test(`lobby: faction picker restores focus to its seat button when activated without moving focus at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible();
+
+    const seat = page.locator('.faction-current').first();
+    const other = page.getByRole('button', { name: '+ Add an AI empire' });
+    const stage = page.locator('dialog[data-testid="faction-stage"][open]');
+    const selectedTile = stage.locator('[role="option"][aria-selected="true"]');
+    const close = stage.getByTestId('faction-confirm');
+
+    for (const dismiss of [
+      () => page.keyboard.press('Escape'),
+      () => page.keyboard.press('Enter'),
+      () => close.click(),
+    ]) {
+      await other.focus();
+      await expect(other).toBeFocused();
+      // Programmatic .click() activates the seat button without transferring focus (as in WebKit/Safari).
+      await seat.evaluate((el) => (el as HTMLElement).click());
+      await expect(stage).toBeVisible();
+      await expect(selectedTile).toBeFocused();
+      await dismiss();
+      await expect(stage).toHaveCount(0);
+      await expect(seat).toBeFocused();
+    }
+  });
+
+  test(`lobby: every faction on a seat row fits the row and the panel at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    const pick = async (seat: number, faction: (typeof FACTIONS)[number]) => {
+      await page.getByRole('button', { name: new RegExp(`^Seat ${seat} faction:`) }).click();
+      await page.getByRole('option', { name: FACTION_INFO[faction].name }).click();
+      await page.locator('dialog[data-testid="faction-stage"][open]').getByTestId('faction-confirm').click();
+    };
+    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: '+ Add an AI empire' }).click();
+    const SEATS = 8;
+    const check = () => page.evaluate(() => {
+      const out: string[] = [];
+      const card = document.querySelector('.seat-table')!.closest('.lobby-card')!.getBoundingClientRect();
+      for (const row of document.querySelectorAll<HTMLElement>('.seat-row:not(.head)')) {
+        const r = row.getBoundingClientRect();
+        if (row.scrollWidth > row.clientWidth + 1) out.push(`row overflows (${row.scrollWidth} > ${row.clientWidth})`);
+        if (r.right > card.right + 1) out.push('row passes the panel edge');
+        const button = row.querySelector<HTMLElement>('.faction-current');
+        if (!button) continue;
+        const b = button.getBoundingClientRect();
+        for (const el of button.querySelectorAll<HTMLElement>('.faction-current-name, .faction-current-identity')) {
+          const e = el.getBoundingClientRect();
+          if (e.right > b.right - 4 || e.bottom > b.bottom + 0.5 || el.scrollWidth > el.clientWidth + 1) out.push(`"${el.textContent}" is clipped in its button`);
+        }
+      }
+      return out;
+    });
+    for (const [i, faction] of FACTIONS.slice(0, SEATS).entries()) await pick(i + 1, faction);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const issues = await check();
+    for (const faction of FACTIONS.slice(SEATS)) {
+      await pick(1, faction);
+      issues.push(...await check());
+    }
+    expect(issues).toEqual([]);
+  });
 }
+
+test.describe('lobby AI difficulty and training migration', () => {
+  test.use({ viewport: { width: 1000, height: 600 } });
+
+  const level = (page: Page) => page.getByRole('radiogroup', { name: 'AI level', exact: true });
+
+  async function openLobby(page: Page, url: string) {
+    await page.goto(url);
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible();
+  }
+
+  async function expectPlayerLevels(page: Page) {
+    await expect(level(page).getByRole('radio')).toHaveText([/^Easy/, /^Normal/, /^Hard/]);
+    await expect(page.getByTestId('ai-level-note')).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
+    await expect(level(page).getByRole('radio', { name: /Training/ })).toHaveCount(0);
+  }
+
+  test('an 8.9.11 Hard profile starts a game with every AI on Hard', async ({ page }) => {
+    await page.addInitScript(() => {
+      const oldGame = { setup: { players: [{ is_human: true }, { is_human: false, difficulty: 'Hard' }, { is_human: false, difficulty: 'Hard' }] } };
+      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', savedAt: '2026-10-25T12:00:00.000Z', turn: 20, names: ['Player 1'], game: JSON.stringify(oldGame) }));
+    });
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
+    await expect(level(page).getByRole('radio', { name: /^Hard\s+Ruthless/ })).toBeChecked();
+    await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
+
+    await page.getByRole('button', { name: /^Start game/ }).click();
+    await page.getByTestId('replace-game').getByRole('button', { name: 'Start new game' }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('1');
+    const difficulties = await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { seat: number; views: { players: { is_human: boolean; difficulty?: string }[] }[] } } }).legatum.getState();
+      return s.views[s.seat].players.filter((player) => !player.is_human).map((player) => player.difficulty);
+    });
+    expect(difficulties).toEqual(['Hard', 'Hard', 'Hard']);
+    await openRivals(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
+    await expect(rivals.locator('.rv-row')).toHaveCount(2);
+    await expect(rivals.getByTestId('rivals-unmet-fold')).toContainText('3 empires');
+    await expect(rivals.locator('.rv-row:not(.mine):not(.rv-unmet-fold)')).toHaveCount(0);
+    await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+    await expect(page.locator('.empire-pick-level')).toHaveCount(0);
+    await expect(page.getByTestId('unmet-empires')).toContainText('3 empires not met yet');
+    await page.getByRole('button', { name: 'Close diplomacy' }).click();
+    await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
+    const ledger = page.getByTestId('objective-sheet');
+    await expect(ledger).toBeVisible();
+    await expect(ledger.locator('.sl-ai-level')).toHaveText(['Not met yet', 'Not met yet', 'Not met yet']);
+  });
+
+  test('the lobby offers the player levels only, even with the developer switch in the URL', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('legatum.dev.training', '1'));
+    await openLobby(page, '/?client=wasm&training=1');
+    await expectPlayerLevels(page);
+  });
+
+  for (const stored of ['Training', 'HardSearch', 'HardExperimental']) {
+    test(`a remembered ${stored} level opens as Hard and starts a game without the search flag`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.addInitScript((level) => {
+        if (!sessionStorage.getItem('seeded')) localStorage.setItem('legatum.lobby.difficulty', JSON.stringify({ level, seats: { 'solo:2': level } }));
+        sessionStorage.setItem('seeded', '1');
+      }, stored);
+      await openLobby(page, '/?client=wasm');
+      await expectPlayerLevels(page);
+      await expect(level(page).getByRole('radio', { name: /^Hard/ })).toBeChecked();
+      await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
+      await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
+      await page.getByRole('button', { name: /^Start game/ }).click();
+      await expect(page.getByTestId('turn-number')).toHaveText('1');
+      const saved = (await newestAutosave(page))!;
+      expect(JSON.parse(saved.game).setup.players.filter((p: { search?: boolean }) => p.search)).toHaveLength(0);
+      expect(errors).toEqual([]);
+    });
+  }
+});

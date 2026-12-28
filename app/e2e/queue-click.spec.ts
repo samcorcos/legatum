@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 
@@ -17,11 +18,7 @@ async function openCity(page: Page, size: { width: number; height: number }) {
   Object.assign(setup.fixture.cities.find((c) => c.id === setup.own)!, { population: 3, buildings: [], producing: null, prod: 0, food: 0, productionQueue: [], productionBanked: [] });
   setup.fixture.turn = 2;
   const game = coreFixture(setup.fixture);
-  await page.addInitScript(({ game }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game });
+  await seedGame(page, game, { turn: 2 });
   await page.setViewportSize(size);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();

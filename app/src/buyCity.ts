@@ -7,6 +7,7 @@ import { RULES } from './data';
 import { freeGold } from './deals';
 import { empireOfPlayer, unmetPlayer } from './empires';
 import { withThe } from './resources';
+import { thousands } from './score';
 import type { Breakdown, CityBuyView, CityView, CapitalFallView, Order, PlayerView } from './types';
 
 /** Core `buy_city` constants (exported with the rules). */
@@ -88,7 +89,7 @@ export function cityBuyTileLines(view: PlayerView, city: CityView): { key: strin
   if (mine) {
     // A capital is never for sale: its line is the fall above, not a price.
     if (!city.is_capital && !city.original_capital) {
-      out.push({ key: 'city-buy', text: mine.blocker ? `${/^Make Peace/.test(buyBlocker(view, city, mine)) ? '' : 'Not now: '}${buyBlocker(view, city, mine)}.` : `Buy for ${mine.price} Gold. Select the city to buy it.`, icon: 'yield-gold' });
+      out.push({ key: 'city-buy', text: mine.blocker ? `${/^Make Peace/.test(buyBlocker(view, city, mine)) ? '' : 'Not now: '}${buyBlocker(view, city, mine)}.` : `Buy for ${thousands(mine.price)} Gold. Select the city to buy it.`, icon: 'yield-gold' });
     }
     return out;
   }
@@ -96,8 +97,8 @@ export function cityBuyTileLines(view: PlayerView, city: CityView): { key: strin
   if (pub) {
     const buyer = empireOfPlayer(view, pub.buyer);
     out.push({ key: 'city-buy', text: city.owner === view.me
-      ? `${buyer} can buy this city for ${pub.price} Gold. Military units and Walls raise the price.`
-      : `${buyer} can buy it for ${pub.price} Gold.`, icon: 'yield-gold' });
+      ? `${buyer} can buy this city for ${thousands(pub.price)} Gold. Military units and Walls raise the price.`
+      : `${buyer} can buy it for ${thousands(pub.price)} Gold.`, icon: 'yield-gold' });
   }
   return out;
 }
@@ -117,7 +118,7 @@ export function buyChoice(view: PlayerView, city: CityView, orders: readonly Ord
   let reason = buy.blocker ? buyBlocker(view, city, buy) : null;
   if (!reason && !queued) {
     if (mine) reason = `Already buying ${view.cities.find((c) => c.id === mine.city)?.name ?? 'another city'}: one purchase per turn`;
-    else if (free < buy.price) reason = `Costs ${buy.price} Gold. You have ${Math.max(0, free)}.`;
+    else if (free < buy.price) reason = `Costs ${thousands(buy.price)} Gold. You have ${thousands(Math.max(0, free))}.`;
   }
   return { price: buy.price, gold: buy.price, free, reason, queued, never };
 }

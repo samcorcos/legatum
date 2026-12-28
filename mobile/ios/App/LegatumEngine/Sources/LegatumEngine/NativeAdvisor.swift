@@ -79,8 +79,49 @@ enum AdvisorStore {
 }
 
 extension NativeGame {
-    /// The control the advisor rings now, if any.
-    var ringed: String? { snapshot?.advisor?.ringed }
+    /// An online-only modal page is open over the map.
+    var onlinePageOpen: Bool {
+        guard let online = snapshot?.online else { return false }
+        return onlineSeatsOpen || (watchPerspectivesOpen && online.watch != nil)
+    }
+
+    /// A page of the session's own that carries the advisor's tip in its dock.
+    static func hasAdvisorPage(_ s: Snapshot) -> Bool {
+        s.cityPage != nil || s.researchPage != nil || s.productionPage != nil
+    }
+
+    /// A page of the session's own that covers the map without an advisor tip.
+    static func hasSilentPage(_ s: Snapshot) -> Bool {
+        if s.unitPage != nil || s.airPage != nil || s.warPrompt != nil { return true }
+        if s.report != nil || s.gameReport != nil { return true }
+        if s.rivals != nil || s.empire != nil || s.deal != nil || s.ledger != nil { return true }
+        if s.citiesPage != nil || s.armyPage != nil || s.turnList?.page != nil { return true }
+        if s.supply?.page != nil || s.top?.goldPage != nil { return true }
+        return s.economy?.pageOpen == true || s.team?.pageOpen == true
+    }
+
+    /// A page of the session's own is open.
+    static func hasPage(_ s: Snapshot) -> Bool {
+        hasAdvisorPage(s) || hasSilentPage(s)
+    }
+
+    /// The advisor's tip currently shown on screen, or nil whenever another overlay or page hides it.
+    /// Single source of truth for the tip line (`GameView`), UI control rings (`ringed`, `advisedRow`),
+    /// and the map's tile ring (`syncMapAdvisor` -> `legatum_map_set_advisor_hidden`).
+    var advice: AdvisorCard? {
+        if guideOpen || fighting || !summary.isEmpty || strip != nil || mapTool != nil { return nil }
+        if sidePage != nil || onlinePageOpen { return nil }
+        guard let snapshot else { return nil }
+        if snapshot.moment != nil { return nil }
+        if snapshot.airAim != nil || snapshot.campaignOffer != nil { return nil }
+        if snapshot.look?.open == true { return nil }
+        if let selected = snapshot.selected, selected.isUnit, selected.promotion?.open == true { return nil }
+        if Self.hasSilentPage(snapshot) { return nil }
+        return snapshot.advisor
+    }
+
+    /// The control the advisor rings now, if any: shown and hidden together with `advice`.
+    var ringed: String? { advice?.ringed }
 
     /// Got it: a lesson is learned.
     func advisorSeen(_ id: String) {

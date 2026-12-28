@@ -62,4 +62,53 @@ describe('Training search never holds the turn', () => {
     await expect(driver.finish()).resolves.toBeNull();
     expect(driver.done).toBe(true);
   });
+
+  it('cancel() marks settled, clears pending slice and watchdog timers, and never runs steps afterwards', async () => {
+    vi.useFakeTimers();
+    try {
+      const step = vi.fn(() => ({ ...p0 }));
+      const finish = vi.fn(() => null);
+      const onProgress = vi.fn();
+      const driver = new TrainingDriver({ trainingBegin: () => p0, trainingStep: step, trainingFinish: finish }, p0, 15_000, onProgress);
+      expect(driver.done).toBe(false);
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+      const pending = driver.finish();
+      driver.cancel();
+      expect(driver.done).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+      await expect(pending).resolves.toBeNull();
+
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(step).not.toHaveBeenCalled();
+      expect(finish).not.toHaveBeenCalled();
+      expect(onProgress).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the pending watchdog timer when the search completes normally', async () => {
+    vi.useFakeTimers();
+    try {
+      const doneProgress: TrainingProgress = { ...p0, current: null, done: true };
+      const driver = new TrainingDriver(
+        {
+          trainingBegin: () => p0,
+          trainingStep: () => doneProgress,
+          trainingFinish: () => ({ turn: 44, progress: doneProgress, lines: [] }),
+        },
+        p0,
+        15_000,
+        () => {},
+      );
+      const resultPromise = driver.finish();
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(resultPromise).resolves.toMatchObject({ turn: 44 });
+      expect(driver.done).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

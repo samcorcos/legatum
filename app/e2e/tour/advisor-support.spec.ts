@@ -2,7 +2,10 @@
 // Spearmen can strike, with a Spearman beside it, from the Hard plan; and the second-defender tip when only the garrison holds.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { SIZES, shot, type GameWindow } from './helpers';
+import { openGame } from '../autosave';
+import { coreFixture } from '../../src/test/coreFixture';
+import { citiesFixture } from '../../src/test/citiesFixture';
+import { SIZES, selectThing, shot, type GameWindow } from './helpers';
 import type { PlayerView, UnitView } from '../../src/types';
 import { setMapSeed } from '../mapSeed';
 
@@ -108,5 +111,35 @@ for (const size of SIZES) test.describe(`advisor support ${size.name}`, () => {
     await park(page, size.height);
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     await shot(page, size, '06-buy-defender-step-2');
+  });
+
+  test('established city automation is explained and its real toggle is highlighted', async ({ page }) => {
+    test.setTimeout(90_000);
+    const state = citiesFixture();
+    state.turn = 80;
+    const city = state.cities.find((c) => c.owner === 0 && c.population >= 4)!;
+    await openGame(page, coreFixture(state), {
+      turn: 80, timeout: 60_000, waitLoaded: false,
+      hints: { enabled: true, seen: ['welcome', 'report', 'howToWin'], practice: {}, tips: {} },
+    });
+    await selectThing(page, 'city', city.id);
+    const card = page.locator('[data-testid="advisor"][data-advisor-id="cityAutomation"]');
+    const toggle = page.getByRole('button', { name: `Automate ${city.name}`, exact: true });
+    await expect(card).toBeVisible();
+    await expect(card).toContainText('tile improvements');
+    await expect(card).toContainText('Click Automate');
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    await shot(page, size, '01-automate-lesson');
+    const cardBox = await card.boundingBox(), buttonBox = await toggle.boundingBox();
+    expect(cardBox).toBeTruthy(); expect(buttonBox).toBeTruthy();
+    if (cardBox && buttonBox) expect(cardBox.x < buttonBox.x + buttonBox.width && cardBox.x + cardBox.width > buttonBox.x
+      && cardBox.y < buttonBox.y + buttonBox.height && cardBox.y + cardBox.height > buttonBox.y, 'advisor does not cover Automate').toBe(false);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await expect(card).toHaveCount(0);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(card).toHaveCount(0);
+    await shot(page, size, '02-learned-once');
   });
 });

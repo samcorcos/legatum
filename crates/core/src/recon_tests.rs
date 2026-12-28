@@ -269,37 +269,8 @@ mod recon {
     #[test]
     fn every_aircraft_recons_within_its_own_range_and_is_refused_beyond_it() {
         for kind in UnitKind::ALL.into_iter().filter(|k| data::is_aircraft(*k)) {
-            let players = [0u8, 1]
-                .iter()
-                .enumerate()
-                .map(|(i, t)| PlayerSetup {
-                    name: format!("P{i}"),
-                    faction: Faction::Switzerland,
-                    team: TeamId(*t),
-                    is_human: false,
-                    difficulty: Default::default(),
-                    search: false,
-                    experimental: false,
-                })
-                .collect();
-            let setup = GameSetup {
-                seed: 7,
-                width: 28,
-                height: 10,
-                players,
-                turn_limit: Some(150),
-                legacy_all_war: false,
-                ai_alliances: false,
-                barbarians: false,
-                rule_experiments: Default::default(),
-                deals: false,
-                blitz: false,
-            };
-            let mut s =
-                crate::game::blank_game(&setup, crate::state::Map::new(28, 10, Terrain::Grassland));
-            for relation in &mut s.diplomacy.as_mut().unwrap().relations {
-                relation.state = crate::diplomacy::RelationState::War;
-            }
+            let seats = [(Faction::Switzerland, 0), (Faction::Switzerland, 1)];
+            let mut s = crate::rules::test_support::war_game(7, 28, 10, &seats);
             let a = city(&mut s, 0, hex(3, 4), 3);
             city(&mut s, 1, hex(7, 4), 3);
             air::base_new(&mut s, a, kind);

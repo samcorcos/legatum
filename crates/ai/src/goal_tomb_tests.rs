@@ -132,7 +132,7 @@ fn the_tomb_waits_for_its_city_to_be_garrisoned() {
     v.units.retain(|u| u.id.0 != 10);
     assert_eq!(tomb_orders(&v), (false, false), "no guard");
     // Wanted, so the site is the city to guard first.
-    assert_eq!(tomb_guard_site(&v, false, true), Some(CAPITAL));
+    assert_eq!(tomb_guard_site(&v, true), Some(CAPITAL));
     // When the 2 VP decide the game one guard on the tile is enough.
     let mut decisive = egypt(100, 8, 10);
     decisive.units.retain(|u| u.id.0 != 11);
@@ -237,7 +237,7 @@ fn barbarians_that_spare_no_one_count_only_at_two_hexes() {
 }
 
 #[test]
-fn nothing_is_ordered_when_the_tomb_stands_is_blocked_or_the_gene_is_off() {
+fn nothing_is_ordered_when_the_tomb_stands_or_is_blocked() {
     let mut v = egypt(240, 5, 10);
     v.actions.tomb.as_mut().unwrap().tomb = Some(CAPITAL);
     assert_eq!(tomb_orders(&v), (false, false));
@@ -245,15 +245,7 @@ fn nothing_is_ordered_when_the_tomb_stands_is_blocked_or_the_gene_is_off() {
     v.actions.tomb.as_mut().unwrap().blocker = Some("no".into());
     assert_eq!(tomb_orders(&v), (false, false));
     let v = egypt(240, 5, 10);
-    let off_gene = crate::DecisionParams {
-        egypt_tomb: 0,
-        ..Default::default()
-    };
-    assert_eq!(tomb_action(&v, false, &off_gene, true), None);
-    assert_eq!(
-        tomb_action(&v, false, &crate::DecisionParams::default(), true),
-        Some(Action::Tomb { build: true })
-    );
+    assert_eq!(tomb_action(&v, true), Some(Action::Tomb { build: true }));
 }
 
 #[test]

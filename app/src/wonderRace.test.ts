@@ -55,7 +55,10 @@ describe('a lost wonder race', () => {
     expect(formatEvents([event], contextFromViews(view, view))[0].text).toContain(said);
     const [card] = momentsForTurn([event], view.me, view, view);
     expect(card.effect).toBe('The Mongols completed it first');
-    expect(card.details[0]).toContain(said);
+    expect(card.lore).toBe('');
+    expect(card.keepDetails).toBe(true);
+    expect(card.details[0]).toBe(`You got 15 Gold back, half the 30 Production ${city.name} had put into it.`);
+    expect(card.details[0]).not.toContain('completed');
   });
 
   it('says the same in the turn report and on a moment card', () => {
@@ -70,8 +73,28 @@ describe('a lost wonder race', () => {
     expect(formatEvents([queuedOnly], contextFromViews(view, view))[0].text).toContain("so it was taken out of");
     const cards = momentsForTurn([queuedOnly, event], view.me, view, view);
     expect(cards).toHaveLength(1);
-    expect(cards[0]).toMatchObject({ tier: 'major', title: 'Grand Canal', kicker: 'Wonder race lost', place: city.name, choose: city.id, loss: true });
-    expect(cards[0].details.join(' ')).toContain(`Choose what ${city.name} builds next.`);
+    expect(cards[0]).toMatchObject({ tier: 'major', title: 'Grand Canal', kicker: 'Wonder race lost', place: city.name, choose: city.id, loss: true, lore: '', keepDetails: true });
+    expect(cards[0].details).toEqual([
+      `You got 15 Gold back, half the 30 Production ${city.name} had put into it.`,
+      `Choose what ${city.name} builds next.`,
+    ]);
+    // A queued-only loss card says it was taken out of the queue without repeating the headline.
+    const [queuedCard] = momentsForTurn([{ ...event, production: 0, gold: 0, active: false }], view.me, view, view);
+    expect(queuedCard.details[0]).toBe(`Taken out of ${city.name}'s queue.`);
+  });
+
+  it('says Food to Egypt, and tells the Inca it is lost: they get no Gold', () => {
+    stop();
+    const lost = (gold: number): Event => ({ type: 'WonderRaceLost', city: city.id, owner: view.me, winner: rival, building: 'GrandCanal', production: 30, gold, active: true });
+    const everywhere = (faction: 'Egypt' | 'Inca', gold: number, said: string) => {
+      view = playAs(view, view.me, faction);
+      city.detail!.wonder_lost!.gold = gold;
+      expect(cityProductionWarning(city, [], faction, view)).toContain(`${said} Choose what`);
+      expect(formatEvents([lost(gold)], contextFromViews(view, view))[0].text.endsWith(said)).toBe(true);
+      expect(momentsForTurn([lost(gold)], view.me, view, view)[0].details[0].endsWith(said)).toBe(true);
+    };
+    everywhere('Egypt', 15, `You got 15 Gold back, half the 30 Food ${city.name} had put into it.`);
+    everywhere('Inca', 0, `The 30 Production ${city.name} had put into it is lost.`);
   });
 
   it('a queued item that is genuinely blocked says its own reason, not that it resumes', () => {
@@ -95,7 +118,9 @@ describe('a wonder race in progress', () => {
     view.great_works = [{ player: rival, completed: null, building: 'MaribDam', city: null, progress: 200, cost: 240, production_per_turn: 20, turns: null, blocker: null }];
     const warning = cityProductionWarning(city, [], 'Switzerland', view)!;
     expect(warning).toContain(`${empireOfPlayer(view, rival)} is also building the Marib Dam and should finish in about 2 turns`);
-    expect(warning).toContain('gets half its Production on it back as Gold');
+    expect(warning).toContain('stops and you get back half the Production it put in, as Gold.');
+    expect(cityProductionWarning(city, [], 'Egypt', playAs(view, view.me, 'Egypt'))).toContain('stops and you get back half the Food it put in, as Gold.');
+    expect(cityProductionWarning(city, [], 'Inca', playAs(view, view.me, 'Inca'))).toContain('stops and loses the Production it put in.');
     // Ahead of the rival: say so first.
     city.detail!.options = [...city.detail!.options, { ...city.detail!.options[0], item: city.detail!.producing!, turns: 1 }];
     expect(cityProductionWarning(city, [], 'Switzerland', view)).toContain(`${city.name} should finish the Marib Dam first (1 turn; ${empireOfPlayer(view, rival)} about 2 turns).`);

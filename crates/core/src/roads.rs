@@ -14,13 +14,14 @@
 //! where its new road plus the trip along the existing network to the Station is cheapest, so
 //! branches share trunks and every road leads towards the Station (a shortest-path tree grown
 //! outward). Costs, in 64ths of a move: a new road tile costs 64 x its terrain cost (water and
-//! mountains are impassable, so roads use passes), a step along existing road costs 48 (joining
+//! mountains are impassable except for Swiss city pairs, where peaks cost as much as Hills), a step along existing road costs 48 (joining
 //! a trunk beats building a parallel one), and a tile off the straight line from the city to
 //! the Station costs a little more (about 1 per 0.4 tile of distance), so a road runs as a
 //! straight line rather than a zig-zag or an L.
 
 use crate::hex::Hex;
-use crate::state::Map;
+use crate::state::{GameState, Map};
+use crate::types::PlayerId;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -63,7 +64,7 @@ pub fn linked(map: &Map, from: Hex, to: Hex) -> bool {
 
 /// Steps along the existing network from every road tile to `hub` (BFS over links); -1 where
 /// a road tile is not joined to it.
-fn network_steps(map: &Map, hub: Hex) -> Vec<i32> {
+fn network_steps(map: &Map, hub: Hex, alpine: bool) -> Vec<i32> {
     let mut steps = vec![-1; map.len()];
     let Some(start) = map.index(hub) else {
         return steps;
@@ -79,6 +80,7 @@ fn network_steps(map: &Map, hub: Hex) -> Vec<i32> {
             }
             if let Some(i) = map.index(nb)
                 && steps[i] < 0
+                && (alpine || map.tiles[i].terrain != crate::types::Terrain::Mountains)
             {
                 steps[i] = here + 1;
                 queue.push_back(nb);
@@ -90,12 +92,12 @@ fn network_steps(map: &Map, hub: Hex) -> Vec<i32> {
 
 #[cfg(test)]
 pub fn network_steps_for_tests(map: &Map, hub: Hex) -> Vec<i32> {
-    network_steps(map, hub)
+    network_steps(map, hub, false)
 }
 
 /// Lays the road from `city` to the network rooted at `hub`: the cheapest new road plus network
 /// trip (see the module doc). Returns false when no road tile is reachable over land.
-fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32]) -> bool {
+fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32], alpine: bool) -> bool {
     let n = map.len();
     let (ax, ay) = plane(city);
     let (hx, hy) = plane(hub);
@@ -136,7 +138,12 @@ fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32]) -> bool {
         }
         for nb in here.neighbors() {
             let Some(j) = map.index(nb) else { continue };
-            let Some(terrain) = map.tiles[j].terrain.move_cost() else {
+            let terrain = map.tiles[j].terrain;
+            let Some(terrain) = (if alpine && terrain == crate::types::Terrain::Mountains {
+                Some(crate::data::mountain_cost(false))
+            } else {
+                terrain.move_cost()
+            }) else {
                 continue;
             };
             let step = if map.tiles[j].is_road() {
@@ -166,43 +173,563 @@ fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32]) -> bool {
 /// Joins every city of `cities` that is not yet on a road to the network rooted at `hub`
 /// (marked as road itself), nearest to the hub first. Returns how many it joined.
 pub fn connect(map: &mut Map, hub: Hex, cities: &[Hex]) -> usize {
+    connect_for(map, hub, cities.iter().map(|&city| (city, false)).collect())
+}
+
+fn connect_for(map: &mut Map, hub: Hex, mut pending: Vec<(Hex, bool)>) -> usize {
     if let Some(t) = map.get_mut(hub) {
         t.road |= NODE;
         map.roaded = true;
     }
-    let mut pending: Vec<Hex> = cities.to_vec();
-    pending.sort_by_key(|&c| (c.distance(hub), c));
-    if pending.is_empty() {
-        return 0;
-    }
-    let mut net = network_steps(map, hub);
+    pending.sort_by_key(|&(c, _)| (c.distance(hub), c));
+    // Keep nearest-first trunk sharing across both kinds of destination. Each
+    // new link can change either network, so rebuild lazily on the next query.
+    let mut networks = [None, None];
     let mut joined = 0;
-    for city in pending {
+    for (city, alpine) in pending {
+        let net =
+            networks[usize::from(alpine)].get_or_insert_with(|| network_steps(map, hub, alpine));
         // Already on the hub's network (a road laid for an earlier city may pass through it).
         if map.index(city).is_some_and(|i| net[i] >= 0) {
             continue;
         }
-        if connect_one(map, hub, city, &net) {
+        if connect_one(map, hub, city, net, alpine) {
             joined += 1;
-            net = network_steps(map, hub);
+            networks = [None, None];
         }
     }
     joined
+}
+
+/// Reuse one sight calculation across a network forecast. Resolution uses true state.
+type NetworkLabels = std::rc::Rc<[Option<usize>]>;
+type NetworkCache = std::cell::RefCell<Vec<(crate::bitset::BitSet, NetworkLabels)>>;
+
+#[derive(Default)]
+pub(crate) struct CommercialSight {
+    viewer: Option<(PlayerId, crate::bitset::BitSet)>,
+    /// Memoizes `commercial_components_from` by exact `closed` bitset within one snapshot.
+    cache: NetworkCache,
+}
+
+impl CommercialSight {
+    pub(crate) fn new(state: &GameState, viewer: Option<PlayerId>) -> Self {
+        Self {
+            viewer: viewer
+                .filter(|_| state.map.has_roads())
+                .map(|p| (p, crate::visibility::visible_tiles(state, state.team_of(p)))),
+            cache: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+
+    pub(crate) fn with_visible(
+        state: &GameState,
+        viewer: PlayerId,
+        visible: crate::bitset::BitSet,
+    ) -> Self {
+        Self {
+            viewer: state.map.has_roads().then_some((viewer, visible)),
+            cache: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+
+    pub(crate) fn visible_mask(&self) -> Option<&crate::bitset::BitSet> {
+        self.viewer.as_ref().map(|(_, v)| v)
+    }
+
+    /// Commercial roads carry goods across peaceful borders without granting military passage.
+    /// Each usable tile gets the lowest map index of its linked component. A single traversal
+    /// serves every city pair in a food network. As in TileView, explored roads and their
+    /// current owners are public under fog. Hidden military units are not.
+    pub(crate) fn components(
+        &self,
+        state: &GameState,
+        a: PlayerId,
+        b: PlayerId,
+    ) -> std::rc::Rc<[Option<usize>]> {
+        self.networks(state, Some((a, b)))
+    }
+
+    /// Roads remain physically linked while a war or a raider suspends deliveries.
+    pub(crate) fn physical_components(&self, state: &GameState) -> std::rc::Rc<[Option<usize>]> {
+        self.networks(state, None)
+    }
+
+    fn networks(
+        &self,
+        state: &GameState,
+        parties: Option<(PlayerId, PlayerId)>,
+    ) -> std::rc::Rc<[Option<usize>]> {
+        let map = &state.map;
+        if !map.has_roads() || parties.is_some_and(|(a, b)| state.at_war(a, b)) {
+            return std::rc::Rc::from(vec![None; map.len()]);
+        }
+        let sight = self.viewer.as_ref().map(|(p, v)| (state.player(*p), v));
+        let mut closed = crate::bitset::BitSet::new(map.len());
+        if let Some((a, b)) = parties {
+            for u in state.units.values() {
+                if crate::rules::is_military(u.kind)
+                    && let Some(i) = map.index(u.pos)
+                    && map.tiles[i].is_road()
+                    && (crate::rules::is_threat(state, a, u.owner)
+                        || crate::rules::is_threat(state, b, u.owner))
+                    && sight.as_ref().is_none_or(|(p, visible)| {
+                        visible.get(i) || crate::visibility::attack_revealed_to(state, p.team, u)
+                    })
+                {
+                    closed.set(i);
+                }
+            }
+        }
+        for (i, tile) in map.tiles.iter().enumerate() {
+            if !tile.is_road()
+                || tile.owner.is_some_and(|o| {
+                    parties.is_some_and(|(a, b)| state.at_war(a, o) || state.at_war(b, o))
+                })
+                || sight.as_ref().is_some_and(|(p, visible)| {
+                    !visible.get(i)
+                        && !p.explored.get(i)
+                        && p.tile_memory.get(i).is_none_or(Option::is_none)
+                })
+            {
+                closed.set(i);
+            }
+        }
+        if let Some(hit) = self
+            .cache
+            .borrow()
+            .iter()
+            .find(|(k, _)| *k == closed)
+            .map(|(_, v)| std::rc::Rc::clone(v))
+        {
+            debug_assert_eq!(
+                &*hit,
+                &commercial_components_from(
+                    map.width,
+                    map.height,
+                    |i| map.tiles[i].road,
+                    |i| closed.get(i),
+                )[..],
+                "CommercialSight memo hit"
+            );
+            return hit;
+        }
+        let components: std::rc::Rc<[Option<usize>]> =
+            std::rc::Rc::from(commercial_components_from(
+                map.width,
+                map.height,
+                |i| map.tiles[i].road,
+                |i| closed.get(i),
+            ));
+        self.cache
+            .borrow_mut()
+            .push((closed, std::rc::Rc::clone(&components)));
+        components
+    }
+
+    pub(crate) fn endpoint(&self, state: &GameState, c: &crate::state::City, i: usize) -> bool {
+        if let Some((p, visible)) = &self.viewer
+            && *p != c.owner
+        {
+            // Even in sight, foreign resistance and disposition are private.
+            if visible.get(i) {
+                return !c.razing;
+            }
+            // Razing is remembered until next sight.
+            return !state
+                .player(*p)
+                .tile_memory
+                .get(i)
+                .and_then(Option::as_ref)
+                .and_then(|memory| memory.city.as_ref())
+                .is_some_and(|m| m.id == c.id && m.owner == c.owner && m.razing);
+        }
+        !c.razing && c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c)
+    }
+}
+
+/// Pure connected-component walk over `Tile::road` links on a `width x height` map, assigning
+/// each non-closed tile the lowest map index in its linked component. Shared by
+/// `CommercialSight::networks` and client-side forecasts (`crates/client/src/plan.rs`).
+pub fn commercial_components_from(
+    width: i32,
+    height: i32,
+    road_at: impl Fn(usize) -> u8,
+    closed_at: impl Fn(usize) -> bool,
+) -> Vec<Option<usize>> {
+    let len = (width.max(0) as usize).saturating_mul(height.max(0) as usize);
+    let mut components = vec![None; len];
+    let mut pending = Vec::new();
+    for root in 0..len {
+        if closed_at(root) || components[root].is_some() {
+            continue;
+        }
+        components[root] = Some(root);
+        pending.push(root);
+        while let Some(i) = pending.pop() {
+            let mask = road_at(i);
+            let h = Hex::from_offset((i as i32) % width, (i as i32) / width);
+            for (d, tile) in h.neighbors().into_iter().enumerate() {
+                if mask & (1 << d) == 0 {
+                    continue;
+                }
+                let (col, row) = tile.to_offset();
+                if col < 0 || col >= width || row < 0 || row >= height {
+                    continue;
+                }
+                let j = (row * width + col) as usize;
+                if !closed_at(j) && components[j].is_none() {
+                    components[j] = Some(root);
+                    pending.push(j);
+                }
+            }
+        }
+    }
+    components
+}
+
+/// Gold and strategic goods can use any active city at either end.
+pub fn commercial_connected(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
+    commercial_connected_inner(state, a, b, None)
+}
+
+/// As [`commercial_connected`] for a viewer's forecast.
+pub fn commercial_connected_visible(
+    state: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+    viewer: PlayerId,
+) -> bool {
+    commercial_connected_inner(state, a, b, Some(viewer))
+}
+
+pub(crate) fn commercial_connected_inner(
+    state: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+    viewer: Option<PlayerId>,
+) -> bool {
+    commercial_connected_with_sight(state, a, b, &CommercialSight::new(state, viewer))
+}
+
+pub(crate) fn commercial_connected_with_visible(
+    state: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+    viewer: PlayerId,
+    visible: &crate::bitset::BitSet,
+) -> bool {
+    commercial_connected_with_sight(
+        state,
+        a,
+        b,
+        &CommercialSight::with_visible(state, viewer, visible.clone()),
+    )
+}
+
+pub(crate) fn commercial_connected_with_sight(
+    state: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+    sight: &CommercialSight,
+) -> bool {
+    if !state.map.has_roads()
+        || !state.player(a).alive
+        || !state.player(b).alive
+        || state.at_war(a, b)
+    {
+        return false;
+    }
+    let groups = sight.components(state, a, b);
+    let component = |c: &crate::state::City| {
+        let i = state.map.index(c.pos)?;
+        groups[i].filter(|_| sight.endpoint(state, c, i))
+    };
+    let starts: Vec<_> = state.cities_of(a).filter_map(component).collect();
+    state
+        .cities_of(b)
+        .filter_map(component)
+        .any(|g| starts.contains(&g))
+}
+
+/// Result of checking a contestable road link between two tiles for `player`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RoadLinkStatus {
+    /// Connected by an unblocked road path (`from` to `to`, inclusive).
+    Connected { path: Vec<Hex> },
+    /// Connected by road through passable territory, but every road route is interrupted by at-War
+    /// military units (or hostile barbarians) standing on these road tiles.
+    Blocked { blockers: Vec<Hex> },
+    /// No road path exists through allowed territory.
+    Disconnected,
+}
+
+/// Deterministic contestable road connectivity check (`industry`, #3333): traverses `Tile::road`
+/// links through tiles owned by `player`, a teammate, an ally/open-borders/Yam-open empire (never
+/// at-War enemy land), or unowned tiles. Any at-War military unit (or hostile barbarian) standing
+/// on a road tile interrupts that tile for the turn: if an unblocked alternate road route exists,
+/// returns `Connected { path }`; otherwise if a road route exists only through interdicted tiles,
+/// returns `Blocked { blockers }` naming the blocking hexes; otherwise returns `Disconnected`.
+///
+/// Uses true world state; call during turn resolution only. Views and forecasts must use
+/// [`connected_unblocked_visible`] so unexplored roads and hidden hostile units never leak.
+pub fn connected_unblocked(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+) -> RoadLinkStatus {
+    connected_unblocked_inner(state, player, from, to, None)
+}
+
+/// Fog-of-war-safe variant of [`connected_unblocked`] for `PlayerView` and turn forecasts:
+/// traverses only road tiles explored by `player` (`visible`, `explored`, or `tile_memory`) and
+/// treats only hostile military units currently visible to `player`'s team (or attack-revealed
+/// this turn) as blockers.
+pub fn connected_unblocked_visible(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+    visible: &crate::bitset::BitSet,
+) -> RoadLinkStatus {
+    connected_unblocked_inner(state, player, from, to, Some(visible))
+}
+
+fn connected_unblocked_inner(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+    visible: Option<&crate::bitset::BitSet>,
+) -> RoadLinkStatus {
+    let map = &state.map;
+    if !map.has_roads() || !map.is_road(from) || !map.is_road(to) {
+        return RoadLinkStatus::Disconnected;
+    }
+    let Some(start) = map.index(from) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    let Some(goal) = map.index(to) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    let owner_player = state.player(player);
+    let team = owner_player.team;
+    let can_cross_mountains = state.can_cross_mountains(player);
+    let tile_allowed = |idx: usize| -> bool {
+        if let Some(vis) = visible {
+            let known = vis.get(idx)
+                || owner_player.explored.get(idx)
+                || owner_player
+                    .tile_memory
+                    .get(idx)
+                    .and_then(Option::as_ref)
+                    .is_some();
+            if !known {
+                return false;
+            }
+        }
+        let t = &map.tiles[idx];
+        road_tile_passable(t.road, Some(t.terrain), can_cross_mountains, t.owner, |o| {
+            state.same_team(player, o)
+                || (!state.at_war(player, o)
+                    && state.passage_allowed(player, crate::types::UnitKind::Settler, Some(o)))
+        })
+    };
+    if !tile_allowed(start) || !tile_allowed(goal) {
+        return RoadLinkStatus::Disconnected;
+    }
+
+    let n = map.len();
+    let mut interdicted = vec![false; n];
+    for u in state.units.values() {
+        if crate::rules::is_military(u.kind)
+            && crate::rules::is_threat(state, player, u.owner)
+            && let Some(idx) = map.index(u.pos)
+        {
+            let seen = match visible {
+                None => true,
+                Some(vis) => vis.get(idx) || crate::visibility::attack_revealed_to(state, team, u),
+            };
+            if seen {
+                interdicted[idx] = true;
+            }
+        }
+    }
+
+    connected_unblocked_from(
+        map.width,
+        map.height,
+        from,
+        to,
+        |idx| map.tiles[idx].road,
+        tile_allowed,
+        |idx| interdicted[idx],
+    )
+}
+
+/// Pure tile-passability predicate for contestable road links shared by [`connected_unblocked`],
+/// [`connected_unblocked_visible`], and client-side corridor forecasts (`crates/client/src/plan.rs`).
+#[inline]
+pub fn road_tile_passable(
+    road_mask: u8,
+    terrain: Option<crate::types::Terrain>,
+    can_cross_mountains: bool,
+    owner: Option<crate::types::PlayerId>,
+    owner_allowed: impl FnOnce(crate::types::PlayerId) -> bool,
+) -> bool {
+    road_mask != 0
+        && (terrain != Some(crate::types::Terrain::Mountains) || can_cross_mountains)
+        && owner.is_none_or(owner_allowed)
+}
+
+/// Pure road-link connectivity & interdiction search shared by [`connected_unblocked`],
+/// [`connected_unblocked_visible`], and client-side corridor forecasts (`crates/client/src/plan.rs`).
+pub fn connected_unblocked_from(
+    width: i32,
+    height: i32,
+    from: Hex,
+    to: Hex,
+    road_mask: impl Fn(usize) -> u8,
+    tile_allowed: impl Fn(usize) -> bool,
+    interdicted: impl Fn(usize) -> bool,
+) -> RoadLinkStatus {
+    if width <= 0 || height <= 0 {
+        return RoadLinkStatus::Disconnected;
+    }
+    let index_of = |h: Hex| -> Option<usize> {
+        let (c, r) = h.to_offset();
+        if c < 0 || r < 0 || c >= width || r >= height {
+            None
+        } else {
+            Some((r * width + c) as usize)
+        }
+    };
+    let hex_at = |idx: usize| -> Hex {
+        let i = idx as i32;
+        Hex::from_offset(i % width, i / width)
+    };
+    let Some(start) = index_of(from) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    let Some(goal) = index_of(to) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    if !tile_allowed(start) || !tile_allowed(goal) {
+        return RoadLinkStatus::Disconnected;
+    }
+    let n = (width * height) as usize;
+
+    if start == goal {
+        return if interdicted(start) {
+            RoadLinkStatus::Blocked {
+                blockers: vec![from],
+            }
+        } else {
+            RoadLinkStatus::Connected { path: vec![from] }
+        };
+    }
+
+    // Pass 1: shortest unblocked road path via deterministic BFS over Tile::road links.
+    if !interdicted(start) && !interdicted(goal) {
+        let mut prev = vec![usize::MAX; n];
+        let mut visited = vec![false; n];
+        visited[start] = true;
+        let mut queue = std::collections::VecDeque::from([start]);
+        while let Some(cur) = queue.pop_front() {
+            if cur == goal {
+                let mut path = Vec::new();
+                let mut at = goal;
+                while at != usize::MAX {
+                    path.push(hex_at(at));
+                    at = prev[at];
+                }
+                path.reverse();
+                return RoadLinkStatus::Connected { path };
+            }
+            let h = hex_at(cur);
+            let mask = road_mask(cur);
+            for (d, nb) in h.neighbors().into_iter().enumerate() {
+                if mask & (1 << d) == 0 {
+                    continue;
+                }
+                if let Some(j) = index_of(nb)
+                    && !visited[j]
+                    && tile_allowed(j)
+                    && !interdicted(j)
+                {
+                    visited[j] = true;
+                    prev[j] = cur;
+                    queue.push_back(j);
+                }
+            }
+        }
+    }
+
+    // Pass 2: minimum-blockers Dijkstra over allowed road tiles to distinguish Blocked vs
+    // Disconnected and report the deterministic blocking hexes.
+    let mut best = vec![(u32::MAX, u32::MAX); n];
+    let mut prev = vec![usize::MAX; n];
+    let start_cost = (u32::from(interdicted(start)), 0u32);
+    best[start] = start_cost;
+    let mut open: BinaryHeap<Reverse<((u32, u32), usize)>> = BinaryHeap::new();
+    open.push(Reverse((start_cost, start)));
+    while let Some(Reverse((cost, cur))) = open.pop() {
+        if cost > best[cur] {
+            continue;
+        }
+        if cur == goal {
+            let mut blockers = Vec::new();
+            let mut at = goal;
+            while at != usize::MAX {
+                if interdicted(at) {
+                    blockers.push(hex_at(at));
+                }
+                at = prev[at];
+            }
+            blockers.sort();
+            blockers.dedup();
+            return RoadLinkStatus::Blocked { blockers };
+        }
+        let h = hex_at(cur);
+        let mask = road_mask(cur);
+        for (d, nb) in h.neighbors().into_iter().enumerate() {
+            if mask & (1 << d) == 0 {
+                continue;
+            }
+            if let Some(j) = index_of(nb)
+                && tile_allowed(j)
+            {
+                let next = (cost.0 + u32::from(interdicted(j)), cost.1 + 1);
+                if next < best[j] {
+                    best[j] = next;
+                    prev[j] = cur;
+                    open.push(Reverse((next, j)));
+                }
+            }
+        }
+    }
+
+    RoadLinkStatus::Disconnected
 }
 
 /// Every standing Roadworks city links itself to every city within `ROADWORKS_RANGE` hexes, any
 /// empire's, that its road network does not reach yet. Run every turn, so a city founded or
 /// captured later within range is linked automatically. Roads outlive their Roadworks.
 pub fn extend_roadworks(state: &mut crate::state::GameState) {
-    let works: Vec<(Hex, i32)> = state
+    let works: Vec<_> = state
         .cities
         .values()
-        .filter(|c| crate::data::has_building(&c.buildings, crate::types::BuildingKind::Roadworks))
+        .filter(|c| {
+            crate::data::has_building(&c.buildings, crate::types::BuildingKind::Roadworks)
+                && crate::provinces::road_hub_active(state, c)
+        })
         .map(|c| {
             let owner = state.player(c.owner);
             let has_railways = owner.techs.contains(&crate::types::TechId::Railways);
             (
                 c.pos,
+                c.owner,
                 crate::data::roadworks_range_rules(
                     state.setup.rule_experiments.faction_rules_off,
                     owner.faction,
@@ -214,14 +741,15 @@ pub fn extend_roadworks(state: &mut crate::state::GameState) {
     if works.is_empty() {
         return;
     }
-    let cities: Vec<Hex> = state.cities.values().map(|c| c.pos).collect();
-    for (hub, range) in works {
-        let near: Vec<Hex> = cities
-            .iter()
-            .copied()
-            .filter(|c| *c != hub && c.distance(hub) <= range)
+    for (hub, owner, range) in works {
+        let alpine = state.can_cross_mountains(owner);
+        let near = state
+            .cities
+            .values()
+            .filter(|c| c.pos != hub && c.pos.distance(hub) <= range)
+            .map(|c| (c.pos, alpine && c.owner == owner))
             .collect();
-        connect(&mut state.map, hub, &near);
+        connect_for(&mut state.map, hub, near);
     }
 }
 
@@ -242,7 +770,7 @@ pub fn extend(state: &mut crate::state::GameState, events: &mut Vec<crate::event
     let hub = state.map.road_hub.unwrap_or(pos);
     let cities: Vec<Hex> = state.cities.values().map(|c| c.pos).collect();
     if !first && state.map.roaded {
-        let net = network_steps(&state.map, hub);
+        let net = network_steps(&state.map, hub, false);
         if cities
             .iter()
             .all(|&c| state.map.index(c).is_some_and(|i| net[i] >= 0))
@@ -266,6 +794,342 @@ pub fn extend(state: &mut crate::state::GameState, events: &mut Vec<crate::event
 mod tests {
     use super::*;
     use crate::types::Terrain;
+
+    use crate::diplomacy::{ActiveGptDeal, ActiveResourceDeal, RelationState};
+    use crate::resources::Resource;
+    use crate::rules::cities::tests::{P0, P1, P2, at, found, test_game};
+    use crate::types::{Faction, TechId, UnitKind};
+
+    fn trade_world() -> GameState {
+        let mut state = test_game(&[
+            (Faction::Athens, 0),
+            (Faction::Rome, 1),
+            (Faction::India, 2),
+        ]);
+        state.setup.deals = true;
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            r.state = RelationState::Peace;
+        }
+        found(&mut state, P0, at(3, 6));
+        found(&mut state, P1, at(15, 6));
+        found(&mut state, P2, at(9, 16));
+        state
+    }
+
+    fn transit_war(state: &mut GameState) {
+        let a = state.team_of(P1);
+        let b = state.team_of(P2);
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            if (r.a, r.b) == (a, b) || (r.a, r.b) == (b, a) {
+                r.state = RelationState::War;
+            }
+        }
+    }
+
+    fn add_iron_sale(s: &mut GameState) {
+        s.player_mut(P1).gold = 20;
+        s.map.get_mut(at(3, 6)).unwrap().resource = Some(Resource::Iron);
+        for p in [P0, P1] {
+            s.player_mut(p)
+                .techs
+                .extend([TechId::BronzeWorking, TechId::IronWorking]);
+        }
+        let d = s.diplomacy.as_mut().unwrap();
+        d.resource_deals.push(ActiveResourceDeal {
+            from: P0,
+            to: P1,
+            resource: Resource::Iron,
+            amount: 1,
+            turns_left: 10,
+        });
+        d.gpt_deals.push(ActiveGptDeal {
+            from: P1,
+            to: P0,
+            gold_per_turn: 4,
+            turns_left: 10,
+        });
+    }
+
+    #[test]
+    fn hidden_interdiction_stops_settlement_but_not_the_buyers_forecast() {
+        let mut s = trade_world();
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        transit_war(&mut s);
+        add_iron_sale(&mut s);
+        for i in 0..s.map.len() {
+            s.player_mut(P1).explored.set(i);
+        }
+        let before = crate::player_view(&s, P1);
+        assert_eq!(
+            before.diplomacy.effective_resource_transfers,
+            vec![(P0, Resource::Iron, 1)]
+        );
+        crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, at(9, 6));
+        let fog = crate::player_view(&s, P1);
+        assert_eq!(fog.economy.gold_per_turn, before.economy.gold_per_turn);
+        assert_eq!(
+            fog.diplomacy.effective_resource_transfers,
+            before.diplomacy.effective_resource_transfers
+        );
+        assert_eq!(fog.supply, before.supply);
+        assert_eq!(crate::economy::effective_gpt_transfers(&s, |_| 20), vec![0]);
+        assert!(crate::resources::effective_resource_transfers(&s).is_empty());
+        crate::game::spawn_unit(&mut s, P1, UnitKind::Scout, at(10, 6));
+        let seen = crate::player_view(&s, P1);
+        assert!(seen.diplomacy.effective_resource_transfers.is_empty());
+        assert_eq!(
+            seen.economy.gold_per_turn,
+            crate::economy::player_income(&s, P1).gold
+        );
+        assert_eq!(
+            seen.supply
+                .iter()
+                .find(|s| s.resource == Resource::Iron)
+                .unwrap()
+                .supplied
+                .total,
+            0
+        );
+    }
+
+    fn assert_hidden_cutoff(state: &mut GameState, orders: &[crate::Order]) {
+        use crate::rules::{resolve_turn, validate_orders};
+        for i in 0..state.map.len() {
+            state.player_mut(P1).explored.set(i);
+        }
+        state.player_mut(P1).gold = 10_000;
+        for order in orders {
+            let errors = validate_orders(state, P1, std::slice::from_ref(order));
+            assert!(errors.is_empty(), "open {order:?}: {errors:?}");
+        }
+        let before = crate::player_view(state, P1);
+        crate::game::spawn_unit(state, P2, UnitKind::Spearman, at(9, 6));
+        let fog = crate::player_view(state, P1);
+        assert_eq!(before.industry, fog.industry);
+        assert_eq!(before.cities, fog.cities);
+        for order in orders {
+            let errors = validate_orders(state, P1, std::slice::from_ref(order));
+            assert!(errors.is_empty(), "fog {order:?}: {errors:?}");
+            let (_, events) = resolve_turn(
+                state,
+                &std::collections::BTreeMap::from([(P1, vec![order.clone()])]),
+            );
+            assert!(
+                events
+                    .iter()
+                    .any(|event| matches!(event, crate::events::Event::OrderFailed { .. })),
+                "actual {order:?}: {events:?}"
+            );
+        }
+        crate::game::spawn_unit(state, P1, UnitKind::Scout, at(10, 6));
+        for order in orders {
+            assert!(
+                !validate_orders(state, P1, std::slice::from_ref(order)).is_empty(),
+                "visible {order:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn planning_iron_orders_does_not_probe_the_fog() {
+        use crate::{Order, ProductionItem};
+        let mut s = trade_world();
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        transit_war(&mut s);
+        add_iron_sale(&mut s);
+        s.player_mut(P1).techs.insert(TechId::Mathematics);
+        let city = s.city_at(at(15, 6)).unwrap().id;
+        let unit = crate::game::spawn_unit(&mut s, P1, UnitKind::Spearman, at(15, 6));
+        let item = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        assert_hidden_cutoff(
+            &mut s,
+            &[
+                Order::SetProduction { city, item },
+                Order::SetProductionQueue {
+                    city,
+                    queue: vec![item],
+                },
+                Order::BuyItem { city, item },
+                Order::UpgradeUnit { unit },
+                Order::UpgradeSiege { unit },
+            ],
+        );
+    }
+
+    #[test]
+    fn visible_foreign_endpoints_only_disclose_razing() {
+        let mut s = trade_world();
+        s.setup.rule_experiments.provinces = true;
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        for i in 0..s.map.len() {
+            s.player_mut(P1).explored.set(i);
+        }
+        crate::game::spawn_unit(&mut s, P1, UnitKind::Scout, at(4, 6));
+        let id = s.city_at(at(3, 6)).unwrap().id;
+        assert!(commercial_connected(&s, P0, P1));
+        s.cities.get_mut(&id).unwrap().resistance = 1;
+        assert!(commercial_connected_visible(&s, P0, P1, P1));
+        assert!(!commercial_connected(&s, P0, P1));
+        s.cities.get_mut(&id).unwrap().resistance = 0;
+        s.cities.get_mut(&id).unwrap().disposition = crate::provinces::CityDisposition::Pending;
+        assert!(commercial_connected_visible(&s, P0, P1, P1));
+        assert!(!commercial_connected(&s, P0, P1));
+        s.cities.get_mut(&id).unwrap().razing = true;
+        assert!(!commercial_connected_visible(&s, P0, P1, P1));
+    }
+
+    #[test]
+    fn planning_machines_and_aircraft_uses_visible_oil() {
+        use crate::{BuildingKind, Order, ProductionItem};
+        let mut s = trade_world();
+        s.setup.industry = true;
+        s.setup.rule_experiments.industry = true;
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        transit_war(&mut s);
+        add_iron_sale(&mut s);
+        s.diplomacy.as_mut().unwrap().resource_deals[0].resource = Resource::Oil;
+        s.map.get_mut(at(3, 6)).unwrap().resource = Some(Resource::Oil);
+        s.map.get_mut(at(15, 6)).unwrap().resource = Some(Resource::Iron);
+        s.map.get_mut(at(16, 6)).unwrap().resource = Some(Resource::Coal);
+        s.player_mut(P0).techs.insert(TechId::Combustion);
+        s.player_mut(P1).techs.extend(TechId::ALL);
+        for u in [UnitKind::JetFighter, UnitKind::JetBomber] {
+            s.player_mut(P1)
+                .techs
+                .remove(&crate::data::unit_stats(u).requires.unwrap());
+        }
+        let city = s.city_at(at(15, 6)).unwrap().id;
+        crate::economy::install_building(s.cities.get_mut(&city).unwrap(), BuildingKind::Factory);
+        crate::resources::update_supply(&mut s, &mut Vec::new());
+        // Diverting one of two factories leaves one Steel dependent on the Oil road.
+        let mut plants = s.clone();
+        found(&mut plants, P1, at(15, 12));
+        let second = plants.city_at(at(15, 12)).unwrap().id;
+        crate::economy::install_building(
+            plants.cities.get_mut(&second).unwrap(),
+            BuildingKind::Factory,
+        );
+        for i in 0..plants.map.len() {
+            plants.player_mut(P1).explored.set(i);
+        }
+        // Move an existing unit so the public army score stays constant.
+        let guard = crate::game::spawn_unit(&mut plants, P2, UnitKind::Spearman, at(9, 7));
+        let before = crate::player_view(&plants, P1);
+        let detail = before
+            .cities
+            .iter()
+            .find(|c| c.id == city)
+            .unwrap()
+            .detail
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            detail
+                .options
+                .iter()
+                .find(|o| o.item == crate::industry::PLANT)
+                .unwrap()
+                .plant_machines_after,
+            Some(1)
+        );
+        plants.units.get_mut(&guard).unwrap().pos = at(9, 6);
+        assert_eq!(
+            crate::industry::supply_summary(&plants, P1).machines_supply,
+            0
+        );
+        assert_eq!(before, crate::player_view(&plants, P1));
+        let item = ProductionItem::Unit {
+            unit: UnitKind::Tank,
+        };
+        assert_hidden_cutoff(
+            &mut s.clone(),
+            &[
+                Order::SetProduction { city, item },
+                Order::BuyItem { city, item },
+            ],
+        );
+        // A Biplane already holds the one available Machine.
+        crate::rules::air::base_new(&mut s, city, UnitKind::Biplane);
+        let plane = s.aircraft[0].id;
+        crate::resources::update_supply(&mut s, &mut Vec::new());
+        assert_hidden_cutoff(
+            &mut s,
+            &[Order::UpgradeAircraft {
+                plane,
+                to: Some(UnitKind::Fighter),
+            }],
+        );
+    }
+
+    #[test]
+    fn peaceful_transit_needs_no_treaty_and_a_detour_restores_both_halves_of_trade() {
+        let mut s = trade_world();
+        let hub = at(3, 6);
+        let destination = at(15, 6);
+        let pass = at(9, 6);
+        s.map.get_mut(pass).unwrap().owner = Some(P2);
+        add_iron_sale(&mut s);
+        let check = |s: &GameState, open: bool| {
+            for (a, b) in [(P0, P1), (P1, P0)] {
+                assert_eq!(commercial_connected(s, a, b), open);
+            }
+            assert_eq!(
+                crate::economy::effective_gpt_transfers(s, |_| 20),
+                vec![if open { 4 } else { 0 }]
+            );
+            assert_eq!(
+                crate::resources::net_resource_transfer(s, P1, Resource::Iron),
+                i32::from(open)
+            );
+            let own = crate::resources::supplied_ignoring_levy(s, P0, Resource::Iron);
+            assert_eq!(
+                crate::resources::exportable_spare(s, P0, Resource::Iron),
+                own - 1
+            );
+        };
+        check(&s, false);
+        connect(&mut s.map, hub, &[destination]);
+        assert!(!s.borders_open(P0, P2));
+        check(&s, true);
+        transit_war(&mut s);
+        // Only the buyer is at war with the empty transit tile's owner.
+        check(&s, false);
+        let domestic = CommercialSight::default().components(&s, P0, P0);
+        assert_eq!(
+            domestic[s.map.index(hub).unwrap()],
+            domestic[s.map.index(destination).unwrap()]
+        );
+        let bypass = [at(8, 6), at(8, 7), at(9, 7), at(10, 6)];
+        for pair in bypass.windows(2) {
+            link(&mut s.map, pair[0], pair[1]);
+        }
+        check(&s, true);
+    }
+
+    #[test]
+    fn a_commercial_forecast_respects_fog_and_does_not_reveal_a_hidden_blocker() {
+        let mut s = trade_world();
+        let (hub, pass, end) = (at(3, 6), at(9, 6), at(15, 6));
+        connect(&mut s.map, hub, &[end]);
+        transit_war(&mut s);
+        assert!(commercial_connected(&s, P0, P1));
+        assert!(!commercial_connected_visible(&s, P0, P1, P0));
+        for i in 0..s.map.len() {
+            s.player_mut(P0).explored.set(i);
+        }
+        assert!(commercial_connected_visible(&s, P0, P1, P0));
+        // The owner of an explored tile is public even if the tile is currently fogged.
+        s.map.get_mut(pass).unwrap().owner = Some(P2);
+        assert!(!commercial_connected_visible(&s, P0, P1, P0));
+        s.map.get_mut(pass).unwrap().owner = None;
+        crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, pass);
+        assert!(!commercial_connected(&s, P0, P1));
+        assert!(commercial_connected_visible(&s, P0, P1, P0));
+        crate::game::spawn_unit(&mut s, P0, UnitKind::Scout, at(8, 6));
+        assert!(!commercial_connected_visible(&s, P0, P1, P0));
+    }
 
     fn road_tiles(map: &Map) -> Vec<Hex> {
         map.hexes().filter(|&h| map.is_road(h)).collect()

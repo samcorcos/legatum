@@ -13,6 +13,7 @@ import { empireTitle, unmetPlayer } from '../../../empires';
 import { feel } from '../../../feel';
 import { chooseFreeTechs, freeTechAllowed, freeTechGrant, freeTechTarget, pickState, techCount, togglePick } from '../../../goalActions';
 import { answerDecision } from '../../../notice';
+import { thousands } from '../../../score';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import type { PlayerView, TechId } from '../../../types';
 import { Amounts } from '../../../ui/Amounts';
@@ -96,7 +97,7 @@ function FreeTechPage({ view }: { view: PlayerView }) {
               <Art entry={lead(entries, faction)} faction={faction} size={44} />
               <span className="m-tc-text">
                 <b>{TECH_NAME[tech]}</b>
-                {!isOpen && <small><YieldIcon k="science" size={12} /> <s className="m-num">{cost.total}</s> free{head ? ' · ' : ''}<Amounts text={head} /></small>}
+                {!isOpen && <small><YieldIcon k="science" size={12} /> <s className="m-num">{thousands(cost.total)}</s> free{head ? ' · ' : ''}<Amounts text={head} /></small>}
               </span>
               {isChosen ? <i className="m-tc-qn m-ft-n" aria-hidden="true">{chosen.indexOf(tech) + 1}</i> : !full && !isOpen && <span className="m-tc-mark">{PLUS}</span>}
             </button>

@@ -10,6 +10,7 @@ import math
 import os
 import sys
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 
 
 def mcnemar_two_sided_p(gained: int, lost: int) -> float:
@@ -96,7 +97,41 @@ def resolve_target_players(seed: int, bg: dict, cg: dict) -> tuple[dict, dict]:
     return bsp, csp
 
 
-def load_prefix(directory: str, prefix: str, expected_shards: int | None = None) -> dict[int, dict]:
+def _compact_game(game: dict) -> dict:
+    """Keep only the fields read by `summarize` so multi-process shard IPC stays tiny."""
+    slim: dict = {"seed": game["seed"]}
+    if "index" in game:
+        slim["index"] = game["index"]
+    if "panic" in game:
+        slim["panic"] = game["panic"]
+    players = game.get("players")
+    if players is not None:
+        slim_players = []
+        for p in players:
+            sp: dict = {}
+            for key in ("id", "faction", "brain", "won", "vp", "rank", "alive", "decision_ms"):
+                if key in p:
+                    sp[key] = p[key]
+            # `detect_search_player_id` only checks whether `search_events` is truthy.
+            if p.get("search_events"):
+                sp["search_events"] = [1]
+            slim_players.append(sp)
+        slim["players"] = slim_players
+    return slim
+
+
+def _load_shard_file(path: str) -> tuple[str, list[tuple[int, dict]]]:
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    return path, [(int(g["seed"]), _compact_game(g)) for g in data.get("games", [])]
+
+
+def load_prefix(
+    directory: str,
+    prefix: str,
+    expected_shards: int | None = None,
+    workers: int | None = None,
+) -> dict[int, dict]:
     paths = sorted(glob.glob(os.path.join(directory, f"{prefix}_*.json")))
     if expected_shards is not None:
         expected_files = [os.path.join(directory, f"{prefix}_{i:02d}.json") for i in range(expected_shards)]
@@ -105,12 +140,20 @@ def load_prefix(directory: str, prefix: str, expected_shards: int | None = None)
             raise ValueError(f"Missing {prefix} shard file(s): {', '.join(missing_files)}")
         paths = expected_files
 
+    if workers is None:
+        total_bytes = sum(os.path.getsize(p) for p in paths)
+        cpu_count = os.cpu_count() or 1
+        workers = min(len(paths), cpu_count) if len(paths) >= 2 and total_bytes >= 256 * 1024 else 1
+
+    if workers > 1 and len(paths) >= 2:
+        with ProcessPoolExecutor(max_workers=min(workers, len(paths))) as pool:
+            loaded = list(pool.map(_load_shard_file, paths))
+    else:
+        loaded = [_load_shard_file(path) for path in paths]
+
     games: dict[int, dict] = {}
-    for path in paths:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-        for g in data.get("games", []):
-            seed = int(g["seed"])
+    for path, entries in loaded:
+        for seed, g in entries:
             if seed in games:
                 raise ValueError(f"Duplicate seed {seed} in {prefix} shard {os.path.basename(path)}")
             games[seed] = g

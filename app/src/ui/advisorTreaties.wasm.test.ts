@@ -69,12 +69,17 @@ describe('treaty offers in the advisor’s plan', () => {
 
   it('checks what they ask for an Alliance against the Gold your queued orders leave', () => {
     const base = JSON.parse(humanGame('sidebar-mid-t117', 2, 2).view(2)) as PlayerView;
+    const partner = base.players.find((p) => p.team === 5)!.id;
+    base.diplomacy.commercial_partners = [partner];
     const have = base.economy.gold;
     expect(have).toBeGreaterThan(40);
     // A fresh view each time: the price is remembered for the view it was asked on.
     const price = (asked: number, orders: Order[] = []) =>
       dealPrice({ suggestDealGold: () => ({ acceptable: true, gold: asked, affordable: asked <= have }) }, structuredClone(base), orders, 5, 'Alliance');
     const gift: Order = { type: 'GiveGold', to: base.players.find((p) => p.team === 4)!.id, amount: 30 };
+    const cut = structuredClone(base);
+    cut.diplomacy.commercial_partners = [];
+    expect(dealPrice({ suggestDealGold: () => ({ acceptable: true, gold: 1, affordable: true }) }, cut, [], 5, 'Alliance')).toBe('refused');
     expect(price(have)).toBe(have);
     expect(price(have + 1)).toBe('refused');
     expect(price(have - 30, [gift])).toBe(have - 30);

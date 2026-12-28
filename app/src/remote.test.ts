@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MSG_STILL_TOO_FAST, MSG_TOO_FAST, MSG_TOO_MANY_WINDOWS, RemoteClient, fetchStatus, hostGame, keptSeat, rememberSeat, rememberedSeat, rememberedSeatFor, roomOfWsUrl, setLocalEndpoint, setServerBase } from './remote';
+import { MSG_STILL_TOO_FAST, MSG_TOO_FAST, MSG_TOO_MANY_WINDOWS, RemoteClient, TURN_VIEW_TIMEOUT_MS, fetchStatus, hostGame, keptSeat, rememberSeat, rememberedSeat, rememberedSeatFor, roomOfWsUrl, setLocalEndpoint, setServerBase } from './remote';
 import { FakeSocket } from './test/fakeSocket';
 import type { PlayerView } from './types';
 
@@ -46,6 +46,17 @@ describe('RemoteClient', () => {
       sockets[0].push({ type: 'deal_quote', req_id: (ask.req_id as number) + 99, quote: { acceptable: false, gold: 0, affordable: false } });
       sockets[0].push({ type: 'deal_quote', req_id: ask.req_id as number, quote: { acceptable: true, gold: 80, affordable: true } });
       await expect(quote).resolves.toEqual({ acceptable: true, gold: 80, affordable: true });
+
+      await expect(client.requestDealGold(1, 4, 'Trade', 0, [], -3)).rejects.toThrow('cannot price');
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], deal_quotes: true, deal_quote_trade: true });
+      sockets[0].push({ type: 'view', view: view(4) });
+      const food = client.requestDealGold(1, 4, 'Trade', 0, [{ resource: 'Iron', amount: 1 }], -3);
+      const request = sockets[0].sent.at(-1)!;
+      expect(request).toMatchObject({
+        type: 'deal_quote', to: 4, kind: 'Trade', resources: [{ resource: 'Iron', amount: 1 }], food_per_turn: -3,
+      });
+      sockets[0].push({ type: 'deal_quote', req_id: request.req_id as number, quote: { acceptable: true, gold: 3, affordable: true } });
+      await expect(food).resolves.toMatchObject({ acceptable: true, gold: 3 });
 
       const silent = client.requestDealGold(1, 4, 'Alliance');
       vi.advanceTimersByTime(8000);
@@ -832,6 +843,42 @@ describe('online game status', () => {
       expect(sockets[0].sent.filter((m) => m.type === 'combined_forecast')).toHaveLength(0);
     });
 
+    it('asks the host which aircraft a raze destroys, and says "not known" until it answers', () => {
+      const { client, sockets, log } = setup();
+      client.connect();
+      sockets[0].open();
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], raze_aircraft: true });
+      sockets[0].push({ type: 'view', view: view(1) });
+      const asked = () => sockets[0].sent.filter((m) => m.type === 'raze_aircraft') as { req_id: number; city: number; orders: unknown }[];
+      const rebase = [{ type: 'Rebase' as const, plane: 5, to: 3 }];
+      expect(client.razeLostAircraft(1, 7, [])).toBeNull();
+      expect(client.razeLostAircraft(1, 7, [])).toBeNull();
+      expect(client.razeLostAircraft(1, 7, rebase)).toBeNull();
+      expect(asked()).toMatchObject([{ city: 7, orders: [] }, { city: 7, orders: rebase }]);
+      sockets[0].push({ type: 'raze_aircraft', req_id: asked()[1].req_id, lost: [] });
+      expect(client.razeLostAircraft(1, 7, rebase)).toEqual([]);
+      expect(client.razeLostAircraft(1, 7, [])).toBeNull();
+      sockets[0].push({ type: 'raze_aircraft', req_id: asked()[0].req_id, lost: [5] });
+      expect(client.razeLostAircraft(1, 7, [])).toEqual([5]);
+      // An unknown (`null`) answer from the host is cached and does not re-request.
+      const freeTech = [{ type: 'Action' as const, action: { action: 'ChooseFreeTechs' as const, techs: ['AutonomousSystems' as const] } }];
+      expect(client.razeLostAircraft(1, 7, freeTech)).toBeNull();
+      expect(asked()).toHaveLength(3);
+      sockets[0].push({ type: 'raze_aircraft', req_id: asked()[2].req_id, lost: null });
+      expect(client.razeLostAircraft(1, 7, freeTech)).toBeNull();
+      expect(asked()).toHaveLength(3);
+      // A new view drops every answer.
+      sockets[0].push({ type: 'view', view: view(2) });
+      expect(client.razeLostAircraft(1, 7, [])).toBeNull();
+      expect(log).not.toContain('error');
+    });
+
+    it('never asks a host that does not answer raze_aircraft', () => {
+      const { client, sockets } = joined();
+      expect(client.razeLostAircraft(1, 7, [])).toBeNull();
+      expect(sockets[0].sent.filter((m) => m.type === 'raze_aircraft')).toHaveLength(0);
+    });
+
     it('keys combined_forecast replies to (turn, queue_revision) and ignores stale replies', () => {
       const { client, sockets } = setup();
       client.connect();
@@ -861,6 +908,233 @@ describe('online game status', () => {
       const fresh = { ...stale, hp_after: 0, melee_damage: 25, killed: true };
       sockets[0].push({ type: 'combined_forecast', req_id: req2.req_id, turn: 1, queue_revision: 2, forecast: fresh });
       expect(client.combinedForecast(0, target, a2, 2)).toEqual(fresh);
+    });
+
+    it('tracks explicit protocol phases across handshake, turn wait, rate-limit, takeover, and disconnect', () => {
+      const { client, sockets } = setup();
+      client.token = null;
+      expect(client.phase).toBe('closed');
+      client.connect();
+      expect(client.phase).toBe('claiming');
+      sockets[0].open();
+      sockets[0].push({ type: 'seat_token', seat: 1, game_id: 'g1', token: 'tok' });
+      expect(client.phase).toBe('joining');
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      expect(client.phase).toBe('awaiting-view');
+      sockets[0].push({ type: 'view', view: view(1) });
+      expect(client.phase).toBe('open');
+      sockets[0].push({ type: 'turn', turn: 2, events: [], hash: 'h', finished: false, winner: null });
+      expect(client.phase).toBe('turn-pending-view');
+      sockets[0].push({ type: 'view', view: view(2) });
+      expect(client.phase).toBe('open');
+      sockets[0].drop(4029, 'too many messages');
+      expect(client.phase).toBe('rate-limited');
+      vi.advanceTimersByTime(30_000);
+      expect(client.phase).toBe('joining');
+      sockets[1].open();
+      sockets[1].push({ type: 'error', code: 'seat_taken', message: 'taken' });
+      sockets[1].drop();
+      expect(client.phase).toBe('taken');
+      client.disconnect();
+      expect(client.phase).toBe('closed');
+    });
+
+    it('stops pingTimer and clears reconnectTimer on restart() and disconnect()', () => {
+      const { client, sockets } = setup();
+      client.connect();
+      sockets[0].open();
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      sockets[0].push({ type: 'view', view: view(1) });
+      // rejoin() while open must stop the previous socket's pingTimer immediately.
+      client.rejoin();
+      sockets[1].open();
+      vi.advanceTimersByTime(60_000);
+      expect(sockets[0].types().filter((t) => t === 'ping')).toHaveLength(0);
+      expect(sockets[1].types().filter((t) => t === 'ping')).toHaveLength(0);
+
+      // rejoin() while reconnecting must clear the pending reconnect timer so no duplicate socket opens.
+      sockets[1].drop();
+      expect(client.phase).toBe('reconnecting');
+      client.rejoin();
+      expect(sockets).toHaveLength(3);
+      vi.advanceTimersByTime(10_000);
+      expect(sockets).toHaveLength(3);
+
+      // disconnect() while open stops pingTimer and creates no further sockets.
+      sockets[2].open();
+      sockets[2].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      sockets[2].push({ type: 'view', view: view(1) });
+      client.disconnect();
+      vi.advanceTimersByTime(60_000);
+      expect(sockets[2].types().filter((t) => t === 'ping')).toHaveLength(0);
+      expect(sockets).toHaveLength(3);
+    });
+
+    it('resets combinedQueueRev when a new turn or game view arrives', () => {
+      const { client, sockets } = setup();
+      client.connect();
+      sockets[0].open();
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], combined_forecast: true });
+      sockets[0].push({ type: 'view', view: view(1) });
+      const target = { q: 6, r: 6 };
+      const attacks = [{ unit: 1, kind: 'Ranged' as const }, { unit: 2, kind: 'Ranged' as const }];
+      expect(client.combinedForecast(0, target, attacks, 5)).toBeNull();
+      expect(sockets[0].sent.at(-1)).toMatchObject({ type: 'combined_forecast', turn: 1, queue_revision: 5 });
+
+      // Turn advances: queueRevision resets back to 1 in the store and must not be rejected as < 5.
+      sockets[0].push({ type: 'view', view: view(2) });
+      expect(client.combinedForecast(0, target, attacks, 1)).toBeNull();
+      const req = sockets[0].sent.at(-1) as { req_id: number; turn: number; queue_revision: number };
+      expect(req).toMatchObject({ type: 'combined_forecast', turn: 2, queue_revision: 1 });
+      const reply = {
+        defender: 10, defender_owner: 1, defender_kind: 'Spearman' as const, defender_hp: 50,
+        hp_after_ranged: 20, hp_after: 20, ranged_damage: 30, city_fire_damage: 0, melee_damage: 0,
+        killed_in_ranged: false, killed: false, total_reply: 0, attacks: [],
+      };
+      sockets[0].push({ type: 'combined_forecast', req_id: req.req_id, turn: 2, queue_revision: 1, forecast: reply });
+      expect(client.combinedForecast(0, target, attacks, 1)).toEqual(reply);
+    });
+
+    it('closes cleanly instead of leaving a zombie socket when joining without a token', () => {
+      const { client, sockets, log } = setup();
+      client.token = null;
+      client.connect();
+      sockets[0].open();
+      expect(sockets[0].types()).toEqual(['game_take']);
+      sockets[0].drop();
+      vi.advanceTimersByTime(500);
+      sockets[1].open();
+      expect(sockets[1].sent).toEqual([]);
+      expect(sockets[1].readyState).toBe(3);
+      expect(client.state).toBe('closed');
+      expect(client.phase).toBe('closed');
+      expect(log).toContain('error The seat claim was interrupted. Join again to retry.');
+      vi.advanceTimersByTime(60_000);
+      expect(sockets).toHaveLength(2);
+    });
+
+    it('breaks out of turn-pending-view deadlock via reconnect if the follow-up view never arrives', () => {
+      const { client, sockets } = setup();
+      client.connect();
+      sockets[0].open();
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      sockets[0].push({ type: 'view', view: view(4) });
+      sockets[0].push({ type: 'turn', turn: 5, events: [], hash: 'h', finished: false, winner: null });
+      expect(client.phase).toBe('turn-pending-view');
+      expect(client.setReady(true)).toBe(false);
+
+      // No view arrives before the watchdog fires: close stalled socket and resync.
+      vi.advanceTimersByTime(TURN_VIEW_TIMEOUT_MS);
+      expect(sockets[0].readyState).toBe(3);
+      expect(client.phase).toBe('reconnecting');
+      expect(client.state).toBe('reconnecting');
+
+      vi.advanceTimersByTime(500);
+      expect(sockets).toHaveLength(2);
+      sockets[1].open();
+      sockets[1].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      sockets[1].push({ type: 'view', view: view(5) });
+      expect(client.phase).toBe('open');
+      expect(client.setReady(true)).toBe(true);
+    });
+
+    it('cancels the turn-view watchdog on explicit seat_taken so a delayed first close cannot steal the seat back', () => {
+      class DeferredCloseSocket extends FakeSocket {
+        closeCalls = 0;
+        override close() {
+          this.closeCalls++;
+          this.readyState = 3;
+          // Defer onclose until explicitly delivered so the first close event arrives past the watchdog timeout.
+        }
+      }
+      const sockets: DeferredCloseSocket[] = [];
+      const client = new RemoteClient(1, 'Ben', 'ws://host/ws', (url) => {
+        const s = new DeferredCloseSocket(url);
+        sockets.push(s);
+        return s;
+      });
+      client.token = 'seat-token';
+      client.connect();
+      sockets[0].open();
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      sockets[0].push({ type: 'view', view: view(4) });
+      sockets[0].push({ type: 'turn', turn: 5, events: [], hash: 'h', finished: false, winner: null });
+      expect(client.phase).toBe('turn-pending-view');
+
+      // Another window takes the seat while the view is still missing, before the watchdog fires.
+      sockets[0].push({ type: 'error', code: 'seat_taken', message: 'Another window took this seat.' });
+      expect(sockets[0].closeCalls).toBe(1);
+      expect(client.phase).toBe('taken');
+      expect(client.state).toBe('taken');
+
+      // Advance past the turn-view timeout and past normal reconnect delays BEFORE the first onclose arrives.
+      vi.advanceTimersByTime(TURN_VIEW_TIMEOUT_MS + 60_000);
+      expect(sockets).toHaveLength(1);
+      expect(client.phase).toBe('taken');
+      expect(client.state).toBe('taken');
+
+      // Now deliver the delayed first close event from the old socket: ignored and schedules no reconnect.
+      sockets[0].drop(1000);
+      vi.advanceTimersByTime(60_000);
+      expect(sockets).toHaveLength(1);
+      expect(client.phase).toBe('taken');
+      expect(client.state).toBe('taken');
+
+      // Manual rejoin opens a new socket cleanly.
+      client.rejoin();
+      expect(sockets).toHaveLength(2);
+      sockets[1].open();
+      expect(sockets[1].sent[0]).toEqual({ type: 'join', seat: 1, name: 'Ben', token: 'seat-token' });
+    });
+
+    it('preserves a reconnecting socket when a 1013 too-many-connections error listener calls rejoin()', () => {
+      const { client, sockets } = joined();
+      client.on({
+        error: (_msg, code) => {
+          if (code === 'too_many_connections') client.rejoin();
+        },
+      });
+      sockets[0].drop(1013, 'too many connections');
+      expect(sockets).toHaveLength(2);
+      expect(client.phase).toBe('joining');
+      expect(client.state).toBe('connecting');
+
+      sockets[1].open();
+      expect(sockets[1].sent[0]).toEqual({ type: 'join', seat: 1, name: 'Ben', token: 'seat-token' });
+      sockets[1].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      sockets[1].push({ type: 'view', view: view(4) });
+      expect(client.phase).toBe('open');
+      expect(client.state).toBe('open');
+    });
+
+    it('does not schedule a 30s retry when a 4029 error listener calls disconnect()', () => {
+      const { client, sockets } = joined();
+      client.on({
+        error: (_msg, code) => {
+          if (code === 'too_fast') client.disconnect();
+        },
+      });
+      sockets[0].drop(4029, 'too many messages');
+      expect(client.phase).toBe('closed');
+      expect(client.state).toBe('closed');
+      vi.advanceTimersByTime(120_000);
+      expect(sockets).toHaveLength(1);
+      expect(client.phase).toBe('closed');
+    });
+
+    it('does not open a socket when a connecting callback synchronously calls disconnect()', () => {
+      const { client, sockets } = setup();
+      client.on({
+        connection: (state) => {
+          if (state === 'connecting') client.disconnect();
+        },
+      });
+      client.connect();
+      expect(client.phase).toBe('closed');
+      expect(client.state).toBe('closed');
+      expect(sockets).toHaveLength(0);
+      vi.advanceTimersByTime(60_000);
+      expect(sockets).toHaveLength(0);
     });
   });
 });

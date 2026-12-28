@@ -1421,7 +1421,8 @@ impl Plan<'_> {
                     }
                     University => 530,
                     Forge => 450,
-                    Mill | Supermarket => 420,
+                    Mill | Supermarket | FertilizerWorks => 420,
+                    HaberBoschPlant => crate::supply_value::plant_value(self.ctx.view, &[]),
                     Bank | StockExchange => 430,
                     RiceStorehouse => {
                         if c.is_capital && self.goal_pending(Faction::Germany) {
@@ -1538,7 +1539,7 @@ impl Plan<'_> {
                 let d = h.distance(e.pos);
                 if e.ranged > 0 && d <= e.range {
                     e.ranged
-                } else if d <= e.max_moves && self.ctx.reachable(e.pos, h) {
+                } else if d <= e.max_moves && self.ctx.enemy_reachable(e, h) {
                     e.strength
                 } else {
                     0

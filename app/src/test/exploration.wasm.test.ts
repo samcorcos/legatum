@@ -29,10 +29,11 @@ it.skipIf(!available)('WASM agree on fog-safe decisions, moves, ruin finds, and 
     const view = core.view(0); const order = plan(view, 0);
     expect(exploreStep(view, 0)).toEqual(order);
     const a = fixtureClient.endTurn({ 0: [order] }); const b = core.endTurn({ 0: [order] });
-    const notable = (events: typeof a.events) => events.filter((e) => ['UnitMoved', 'RuinExplored', 'AutomationStopped'].includes(e.type));
-    (expect(notable(a.events)).toMatchSnapshot(), void (notable(b.events)));
+    expect(a.events).toEqual(b.events);
     const au = fixtureClient.view(0).units.find((u) => u.id === 0)!; const bu = core.view(0).units.find((u) => u.id === 0)!;
     expect([au.pos, au.automation, au.fortify, au.needs_orders]).toEqual([bu.pos, bu.automation, bu.fortify, bu.needs_orders]);
+    // The Scout ends the turn where its planned path does.
+    if (order.type === 'SetAutomation' && order.path?.length) expect(bu.pos).toEqual(order.path.at(-1));
     found ||= b.events.some((e) => e.type === 'RuinExplored');
     if (b.events.some((e) => e.type === 'AutomationStopped')) { stopped = true; break; }
   }
@@ -73,8 +74,7 @@ it.skipIf(!available)('automated rest retains normal fortification and healing i
   fixtureClient.endTurn({ 0: [order] }); core.endTurn({ 0: [order] });
   const a = fixtureClient.view(0).units.find((u) => u.id === 0)!;
   const b = core.view(0).units.find((u) => u.id === 0)!;
-  (expect([a.hp, a.fortify, a.automation]).toMatchSnapshot(), void ([b.hp, b.fortify, b.automation]));
-  expect(a.fortify).toBe(6);
+  for (const u of [a, b]) expect(u).toMatchObject({ hp: 80, fortify: 6, automation: 'Explore' });
 });
 
 it.skipIf(!available).each(['complete', 'manual'] as const)('%s auto-explore stop preserves fortification and requests orders in both engines', (stop) => {
@@ -87,8 +87,10 @@ it.skipIf(!available).each(['complete', 'manual'] as const)('%s auto-explore sto
   fixtureClient.endTurn({ 0: [order] }); core.endTurn({ 0: [order] });
   const a = fixtureClient.view(0).units.find((u) => u.id === 0)!;
   const b = core.view(0).units.find((u) => u.id === 0)!;
-  (expect([a.pos, a.hp, a.fortify, a.automation, a.needs_orders]).toMatchSnapshot(), void ([b.pos, b.hp, b.fortify, b.automation, b.needs_orders]));
-  expect(a).toMatchObject({ pos: scout.pos, hp: 80, fortify: 6, needs_orders: true });
+  for (const u of [a, b]) {
+    expect(u).toMatchObject({ pos: scout.pos, hp: 80, fortify: 6, needs_orders: true });
+    expect(u.automation ?? null).toBeNull();
+  }
 
   for (const client of [fixtureClient, core]) {
     client.load(client.save());

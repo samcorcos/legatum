@@ -11,6 +11,7 @@ import { distance } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
 import { peaceScope } from '../peaceScope';
+import { missionsOn } from '../missions/model';
 import { pluralPeople } from '../plural';
 import { listEmpires, withThe } from '../resources';
 
@@ -95,6 +96,7 @@ function scoredLines(events: readonly Event[], after: PlayerView, team: TeamId, 
   const members = new Set(empireMembers(after, team).map((p) => p.id));
   return events.filter((e) => (e.type === 'GreatWorkCompleted' && members.has(e.player))
     || (e.type === 'EraObjectiveScored' && members.has(e.player))
+    || (e.type === 'MissionCompleted' && members.has(e.player))
     || (e.type === 'FactionGoalCompleted' && members.has(e.player))).map(line);
 }
 
@@ -120,9 +122,10 @@ function vpLoss(events: readonly Event[], city: number, from: PlayerId): { text:
   // A wonder or goal lost in a turn with several captures cannot be placed in one city from the events alone.
   const works = captures === 1 ? events.reduce((n, x) => n + (x.type === 'GreatWorkLost' && x.player === from ? x.vp : 0), 0) : 0;
   const goal = captures === 1 ? events.reduce((n, x) => n + (x.type === 'FactionGoalLost' && x.player === from ? x.vp : 0), 0) : 0;
-  const total = capital + works + goal;
+  const missions = captures === 1 ? events.reduce((n, x) => n + (x.type === 'MissionLost' && x.player === from ? x.vp : 0), 0) : 0;
+  const total = capital + works + goal + missions;
   if (!total) return null;
-  const why = [capital ? 'it was a rival capital you held' : '', works ? 'its world wonder went with it' : '', goal ? 'your faction goal stood there' : ''].filter(Boolean).join(', and ');
+  const why = [capital ? 'it was a rival capital you held' : '', works ? 'its world wonder went with it' : '', goal ? 'your faction goal stood there' : '', missions ? 'its mission scored only while you held it' : ''].filter(Boolean).join(', and ');
   // A goal that stood there may be destroyed with the capture (the Walls of Constantinople), so only promise the rest back.
   const retake = !goal;
   return { text: `You lose ${total} VP: ${why}.${retake ? ` Retake the city and the ${total === 1 ? 'point returns' : 'points return'}.` : ''}`, retake };
@@ -394,11 +397,11 @@ export function threatFrom(view: PlayerView, team: TeamId): Threat {
   };
 }
 
-/** Where "To arms" centres the map: their nearest force in sight, else their nearest city, else the lost city. */
+/** Where an alarm's map jump centres the map: the lost city, else their nearest force in sight, else their nearest known city. */
 export function alarmFocus(view: PlayerView, alarms: readonly Alarm[]): Hex | null {
   for (const a of alarms) {
     if (a.kind === 'cityLost') return a.city!.pos;
-    if (a.kind !== 'war' && a.kind !== 'breach') continue;
+    if (a.kind !== 'war' && a.kind !== 'warByYou' && a.kind !== 'breach') continue;
     const t = threatFrom(view, a.team);
     if (t.nearest || t.city) return (t.nearest ?? t.city)!.at;
   }
@@ -448,11 +451,11 @@ export function nearFacts(a: Alarm, view: PlayerView): AlarmFact[] {
   else {
     const kinds = new Map<string, number>();
     for (const p of view.players.filter((p) => members.has(p.id))) for (const [src, vp] of p.vp_sources) kinds.set(src.kind, (kinds.get(src.kind) ?? 0) + vp);
-    const names: Record<string, string> = { GreatWork: 'world wonders', FactionGoal: 'faction goals', EraObjective: 'Age cards', CapitalTaken: 'held rival capitals' };
+    const names: Record<string, string> = { GreatWork: 'world wonders', Mission: 'missions', FactionGoal: 'faction goals', EraObjective: 'Age cards', CapitalTaken: 'held rival capitals' };
     const text = [...kinds].filter(([, vp]) => vp > 0).map(([k, vp]) => `${vp} from ${names[k] ?? k}`).join(', ');
     if (text) facts.push({ tone: 'neutral', text: `${own ? 'Your' : 'Their'} VP: ${text}.` });
   }
-  facts.push({ tone: 'neutral', act: true, text: nearRule(n.stance) });
+  facts.push({ tone: 'neutral', act: true, text: nearRule(n.stance, missionsOn(view)) });
   return facts;
 }
 

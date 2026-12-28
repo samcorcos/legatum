@@ -7,8 +7,7 @@
 //! retaliation (and any city shot), and a winning charge advances into the victim's tile (core
 //! `rules/movement.rs`), into the fire that reaches there. So a Keshig charges an exposed Archer
 //! (the mounted bonus wins the fight) and a city it can take, and shoots a fortified Spearman (its
-//! arrows draw no spear bonus and no retaliation). Gene `dual_attack_choice` (0: the bow always
-//! wins when it has a target).
+//! arrows draw no spear bonus and no retaliation).
 
 use crate::composition;
 use crate::scripted::Planner;
@@ -24,12 +23,12 @@ const CAPTURE_STAKE: i64 = 2 * data::CITY_HP as i64;
 impl Planner<'_> {
     /// Whether this unit picks between its charge and its bow by value this turn.
     pub(crate) fn weighs_dual(&self, u: &UnitView) -> bool {
-        self.decisions.dual_attack_choice != 0 && composition::dual(u.kind, u.ranged)
+        composition::dual(u.kind, u.ranged)
     }
 
     /// Whether a unit should charge `target` rather than shoot. Always for a unit without a bow,
     /// or a dual unit with nothing to shoot. Otherwise the charge must be worth more than its
-    /// best shot (gene off: the bow wins).
+    /// best shot.
     pub(crate) fn charge_over_shot(&self, u: &UnitView, target: Hex) -> bool {
         if !composition::dual(u.kind, u.ranged) {
             return true;
@@ -37,10 +36,8 @@ impl Planner<'_> {
         let Some((shot, _)) = self.dual_shot_net(u, &self.committed_fire()) else {
             return true;
         };
-        self.decisions.dual_attack_choice != 0
-            && self
-                .charge_worth(u, target)
-                .is_some_and(|charge| charge > shot)
+        self.charge_worth(u, target)
+            .is_some_and(|charge| charge > shot)
     }
 
     /// The unit's best shot this turn (`best_shot`) and what it is worth, net of the fire the

@@ -47,20 +47,12 @@ impl Planner<'_> {
     }
 
     pub(crate) fn expansion_room(&self) -> bool {
-        self.ctx.site_score.iter().enumerate().any(|(i, score)| {
-            let h = self.ctx.hex_at(i);
-            score.is_some_and(|s| s >= self.decisions.settler_min_site_score)
-                && self.ctx.own_cities.iter().any(|home| {
-                    home.pos.distance(h) <= self.decisions.settler_max_site_distance
-                        && self.ctx.reachable(home.pos, h)
-                })
-                && !self.ctx.in_danger(h)
-        })
+        self.count_good_sites(1) > 0
     }
 
     /// Germany's Ruhr Foundries goal scores (an ablation can switch it off).
     pub(crate) fn germany_goal_on(&self) -> bool {
-        !goals::rule_switched_off(self.view().rule_experiments, goals::GoalRule::Factories)
+        crate::missions::goal_on(self.view(), goals::GoalRule::Factories)
     }
 
     pub(crate) fn forge_open(&self) -> bool {
@@ -75,7 +67,7 @@ impl Planner<'_> {
             return 0;
         }
         -LAST_FACTORY_VALUE_PER_VP
-            * goals::spec_in(self.view().rule_experiments, self.faction).vp as i32
+            * self.great_deed_points()
             * (1 + self.foundries_held_or_bought())
             / data::GERMANY_GOAL_CITIES
     }
@@ -112,7 +104,7 @@ impl Planner<'_> {
         {
             return 0;
         }
-        let vp = goals::spec_in(self.view().rule_experiments, self.faction).vp as i32;
+        let vp = self.great_deed_points();
         let missing = self.foundries_to_goal();
         LAST_FACTORY_VALUE_PER_VP * vp / missing
     }
@@ -133,9 +125,7 @@ impl Planner<'_> {
         if need <= spare {
             0
         } else {
-            LAST_FACTORY_VALUE_PER_VP
-                * goals::spec_in(self.view().rule_experiments, self.faction).vp as i32
-                / self.foundries_to_goal()
+            LAST_FACTORY_VALUE_PER_VP * self.great_deed_points() / self.foundries_to_goal()
         }
     }
 

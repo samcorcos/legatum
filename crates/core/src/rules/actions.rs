@@ -404,15 +404,13 @@ pub fn validate_actions_with(
     errors
 }
 
-/// Resolve a player's actions: spending free techs first (a broadcast resolving this turn gives
-/// receivers a choice for next turn), then the rites. Invalid actions are skipped and reported as
-/// `OrderFailed`. Called once per player in id order by `resolve_turn`.
-pub fn apply_actions(
-    state: &mut GameState,
-    player: PlayerId,
+/// Deduplicate `Order::Action` items in `orders` by `action_key` (keeping the first of each
+/// key, notifying `on_duplicate` for skipped duplicates) and order `ChooseFreeTechs` first
+/// (stable otherwise), matching `apply_actions`.
+pub fn ordered_unique_actions(
     orders: &[Order],
-    events: &mut Vec<Event>,
-) {
+    mut on_duplicate: impl FnMut(&'static str),
+) -> Vec<&Action> {
     // gate-allow: duplicate check, lookups only, never iterated
     let mut seen = std::collections::HashSet::new();
     let mut actions: Vec<&Action> = Vec::new();
@@ -423,14 +421,29 @@ pub fn apply_actions(
         if seen.insert(action_key(action)) {
             actions.push(action);
         } else {
-            events.push(Event::OrderFailed {
-                player,
-                reason: duplicate_reason(action).into(),
-            });
+            on_duplicate(duplicate_reason(action));
         }
     }
     // Spending free techs first (stable sort keeps list order otherwise).
     actions.sort_by_key(|a| !matches!(a, Action::ChooseFreeTechs { .. }));
+    actions
+}
+
+/// Resolve a player's actions: spending free techs first (a broadcast resolving this turn gives
+/// receivers a choice for next turn), then the rites. Invalid actions are skipped and reported as
+/// `OrderFailed`. Called once per player in id order by `resolve_turn`.
+pub fn apply_actions(
+    state: &mut GameState,
+    player: PlayerId,
+    orders: &[Order],
+    events: &mut Vec<Event>,
+) {
+    let actions = ordered_unique_actions(orders, |reason| {
+        events.push(Event::OrderFailed {
+            player,
+            reason: reason.into(),
+        });
+    });
     for action in actions {
         if let Err(reason) = validate_action(state, player, action) {
             events.push(Event::OrderFailed { player, reason });
@@ -465,6 +478,10 @@ fn complete_goal(state: &mut GameState, player: PlayerId, events: &mut Vec<Event
     let p = state.player_mut(player);
     p.faction_goal_done = true;
     p.faction_goal_reached_before = true;
+    // In a missions game the act is only a deed: the mission it counts toward tells of the VP.
+    if crate::missions::enabled(state) {
+        return;
+    }
     events.push(Event::FactionGoalCompleted {
         player,
         faction,
@@ -701,7 +718,7 @@ pub struct ColoniaFoundersView {
     /// The highest level among the empire's melee units.
     pub best: u8,
     /// Melee veterans of that level, in id order: each founds the Colonia on a site beside a
-    /// rival's border.
+    /// rival's border. Wounded ones are included, though founding takes full health.
     pub founders: Vec<UnitId>,
 }
 

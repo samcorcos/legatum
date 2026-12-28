@@ -1,5 +1,7 @@
 # Check results
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 - Requested Vitest command: **PASS**, 4 files, 16 tests; 1.56s test duration. Cloud upload timed out before execution; automatic local fallback ran the tests.
 - Wall loader/construction Vitest: **PASS**, 2 files, 12 tests; 1.10s. Same automatic fallback. The existing loader expectation was updated for the four new wall families.
 - PNG validation: **PASS**, 372 RGBA files decoded at expected dimensions. See `asset-validation.txt`.

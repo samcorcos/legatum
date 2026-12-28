@@ -11,7 +11,7 @@ import { hallCardText, hallStands } from './goalText';
 import { peaceBorders } from './DiplomacyPanel';
 import { buildVpModel } from '../vpModel';
 import { canEnter } from '../diplomacy';
-import { tileIndex } from '../hex';
+import { hexAt, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 
 let host: HTMLElement, root: Root, view: PlayerView, client: FixtureClient;
@@ -46,9 +46,20 @@ describe('the Station in the race panel', () => {
     view.courier_halls = [];
     view.players.find((p) => p.id === view.me)!.vp_sources = [];
     const g = buildVpModel(view).goals.find((x) => x.only === glass().id)!;
-    expect(g.holdNote).toBe('Nobody holds the Yam Relay Station: it is not built, its tile is unclaimed, or it was destroyed');
+    expect(g.holdNote).toBe('Nobody holds the Yam Relay Station');
     expect(g.heldAt).toBeUndefined();
     expect(g.own).toBe('open');
+  });
+
+  it('places a Station on unclaimed land you have explored, and says nothing of one you have not (#2428)', () => {
+    view.courier_halls = [];
+    const i = view.tiles.findIndex((t) => t.explored && t.owner == null);
+    const goal = () => buildVpModel(view).goals.find((g) => g.only === glass().id)!;
+    view.tiles[i] = { ...view.tiles[i], visible: true, landmark: { building: 'YamRelayStation', city: 999, of: glass().id } };
+    expect(goal()).toMatchObject({ holdNote: 'The Yam Relay Station stands on unclaimed land', heldAt: hexAt(i, view.width), owners: [] });
+    view.tiles[i].explored = false;
+    expect(goal().holdNote).toBe('Nobody holds the Yam Relay Station');
+    expect(goal().heldAt).toBeUndefined();
   });
 
   it('follows the Station to a captor and keeps its card in the holder’s row when the Mongols has fallen', () => {

@@ -20,6 +20,11 @@ describe('menuRows', () => {
     expect(menuRows({ ...local, kind: 'remote', hash: false }).rows).toEqual(['settings', 'guide', 'cities', 'leave']);
   });
 
+  it('an online game that can be paused leads with Pause', () => {
+    expect(menuRows({ ...local, kind: 'remote', pause: true }).rows[0]).toBe('pause');
+    expect(menuRows(local).rows).not.toContain('pause');
+  });
+
   it('an online host saves the hosted game, sees its public name, and ends the game for everyone', () => {
     expect(menuRows({ ...local, kind: 'remote', hostHere: true, listed: true }).rows)
       .toEqual(['settings', 'guide', 'cities', 'saveHosted', 'listed', 'more', 'end']);
@@ -30,6 +35,10 @@ describe('menuRows', () => {
     const { rows } = menuRows({ ...local, godView: true });
     expect(rows).toContain('research');
     expect(rows).not.toContain('cities');
+  });
+
+  it('a watched game keeps no earlier turns', () => {
+    expect(menuRows({ ...local, watching: true }).rows).toEqual(['settings', 'guide', 'cities', 'save', 'more', 'exit']);
   });
 
   it('liveFeedback adds a row directly under Settings when enabled', () => {

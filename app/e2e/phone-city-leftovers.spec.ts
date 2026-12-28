@@ -5,9 +5,7 @@
 // queued after its building. A terrain improvement is aimed on the map like a tile purchase, and the Army list
 // upgrades a unit in place.
 import type { Page, TestInfo } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { openGame, openSave, readSaveFile } from './autosave';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
 import { buyCityState } from '../src/test/buyCityState';
@@ -15,7 +13,7 @@ import { goalCitiesFixture } from '../src/test/goalCitiesFixture';
 import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
-const save = (name: string) => gunzipSync(readFileSync(fileURLToPath(new URL(`./saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8');
+const save = (name: string) => readSaveFile(`${name}.current.legatum.gz`);
 
 /** Ink-filled controls that act. */
 const filled = (page: Page) => page.locator('.m-btn.pri:visible:not(:disabled), .m-orb.pri:visible:not(:disabled), .m-next:visible:not(.quiet)').count();
@@ -58,32 +56,14 @@ const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock
 const hintsFor = (except: string | null, tips: Record<string, number> = {}) => except === null ? { enabled: false, seen: [] } : { enabled: true, seen: LESSONS.filter((l) => l !== except), tips };
 
 async function openLate(page: Page, name = 'p892-race-panel-t203', turn = '203', advisor: string | null = null, tips: Record<string, number> = {}) {
-  await page.addInitScript(({ save, hints }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
-  }, { save: save(name), hints: hintsFor(advisor, tips) });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).tap();
-  await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
-  await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return String(s.views?.[s.seat]?.turn ?? ''); }), { timeout: 90_000 }).toBe(turn);
+  await openSave(page, save(name), { phone: true, waitTurn: Number(turn), hints: hintsFor(advisor, tips) });
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
 }
 
 /** A built game (src/test fixtures) in the phone shell, with the advisor teaching `advisor` (null: advisor off). */
 async function openFixture(page: Page, game: string, turn: number, advisor: string | null, tips: Record<string, number> = {}) {
-  await page.addInitScript(({ game, turn, hints }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
-  }, { game, turn, hints: hintsFor(advisor, tips) });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).tap();
-  await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
-  await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; }), { timeout: 90_000 }).toBe(turn);
+  await openGame(page, game, { turn, phone: true, hints: hintsFor(advisor, tips) });
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
 }
 
 /** Your cities no enemy military unit is within 6 tiles of (the advisor teaches only there: advisorDiscovery.ts `safe`). */

@@ -2,7 +2,7 @@ import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast
 import { verbFor } from '../plural';
 import { isAircraft } from '../airText';
 import { damage } from '../combat';
-import { attacksInMelee, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
+import { attacksInMelee, costYield, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
 import { Game } from '../engineGame';
 import { effectiveProduction } from '../orders';
@@ -14,6 +14,7 @@ import { withThe } from '../resources';
 import { empireIfMet, factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
+import { provinceWillScheduleBuild } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
 
@@ -79,27 +80,27 @@ export function occupiedCityName(view: PlayerView, unit: UnitView): string {
 export function occupationRefusal(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down and cannot leave until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
+  return `${name} is garrisoning ${occupiedCityName(view, unit)} and cannot leave until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
 }
 
 /** Occupation lock: why a locked unit cannot shoot or auto-fire, matching core `occupation::ranged_refusal`. Null when the unit is free. */
 export function occupationRangedRefusal(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down: no shooting until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
+  return `${name} is garrisoning ${occupiedCityName(view, unit)}: no shooting until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
 }
 
 /** Occupation lock: toast notice shown when clicking a non-selectable occupation-locked unit on the map or in the Army overview. */
 export function occupationSelectionNotice(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down: no orders until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
+  return `${name} is garrisoning ${occupiedCityName(view, unit)}: it cannot leave or shoot until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
 /** Occupation lock: the unit card's lead line, the map's lock mark and the tile card say the same thing: the unit is the city's garrison. Null when the unit is free. */
 export function occupationLead(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  return `Garrisoning ${occupiedCityName(view, unit)}: holding the city down until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
+  return `Garrisoning ${occupiedCityName(view, unit)} until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
 /** The muted line under the lead: the reason, and what the lock costs. */
@@ -434,7 +435,7 @@ function waitingQueueText(detail: CityDetail, cityName: string, faction?: Factio
   if (!block) return `${name} starts by itself when the turn ends.`;
   const wasted = detail.idle_production_waste > 0 ? `${detail.idle_production_waste} Production is wasted next turn.` : '';
   if (block.kind === 'gone') return `${cityName} can't build ${name}. Choose another build.${wasted && ` Otherwise ${wasted}`}`;
-  const held = `${detail.production_stored} Production is saved for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}`;
+  const held = `${detail.production_stored} ${costYield(faction ?? 'India')} is kept for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}`;
   if (block.kind === 'resource') return `${name} is waiting: ${block.why.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}`;
   if (head.kind === 'Unit' && isAircraft(head.unit)) return `${name} is waiting: the hangar in ${cityName} is full. Move or disband an aircraft and it starts once there is room. ${held}`;
   return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}`;
@@ -448,17 +449,24 @@ export function waitingTag(detail: CityDetail): string | null {
   if (!block) return 'starts when the turn ends';
   if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built"
     : head.kind === 'Unit' && isAircraft(head.unit) ? 'waiting for a hangar slot' : 'waiting for room to appear';
-  const match = /^(?:Needs \d+ (\w+)|No (\w+) to spare)/.exec(block.why);
-  const resource = match?.[1] ?? match?.[2];
+  if (/^Needs a working Factory\b/.test(block.why)) return 'waiting for a working Factory';
+  const match = /^(?:Needs \d+ (\w+)|Needs (\w+)|No (\w+) to spare)/.exec(block.why);
+  const resource = match?.[1] ?? match?.[2] ?? match?.[3];
   return resource ? `waiting for ${resource}` : 'waiting';
+}
+
+/** An unannexed city (`Pending` or `Occupied` under Provinces Beta) cannot start production. */
+export function isUnannexedOutpost(city: Pick<CityView, 'detail'>): boolean {
+  const d = city.detail?.disposition;
+  return d === 'Pending' || d === 'Occupied';
 }
 
 /** A queued replacement should not inherit the old item's stall or an idle warning. */
 export function cityProductionWarning(city: CityView, orders: Order[] = [], faction?: Faction, view?: PlayerView): string | null {
   const detail = city.detail;
   if (!detail) return null;
-  // A frozen city has nothing to choose: its panel and card say it is occupied, never "no production chosen".
-  if (city.occupation_lock != null) return null;
+  // A frozen or unannexed outpost city has nothing to choose: never ask for production it cannot start.
+  if (city.occupation_lock != null || isUnannexedOutpost(city)) return null;
   const producing = effectiveProduction(orders, city.id, detail.producing);
   if (!sameItem(producing, detail.producing) && (producing || detail.producing)) return null;
   if (view && cityAutomationPreview(view, orders)?.unchosen_cities.includes(city.id)) return AUTOMATION_NO_CHOICE;
@@ -479,7 +487,7 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
     const race = wonderRaceWarning(view, city.name, producing.building, own);
     if (race) return race;
   }
-  return focus ? null : idleProductionWarning(detail);
+  return focus || (view && provinceWillScheduleBuild(view, city, orders)) ? null : idleProductionWarning(detail);
 }
 
 /** Bring a city that lost a wonder race, then the one wasting the most production, to the front of the Choose production CTA. */
@@ -489,7 +497,7 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   const unchosen = new Set(cityAutomationPreview(view, orders)?.unchosen_cities ?? []);
   // A city on its final raze turn burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
   // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
-  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
+  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isUnannexedOutpost(c) && !provinceWillScheduleBuild(view, c, orders) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
     || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
     .sort((a, b) => Number(!!b.detail?.wonder_lost) - Number(!!a.detail?.wonder_lost)
       || (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);

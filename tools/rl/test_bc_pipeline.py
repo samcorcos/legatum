@@ -1,4 +1,4 @@
-"""Stdlib unittest suite for the Legatum RL Spike 3 BC pipeline (SCHEMA_VERSION = 2)."""
+"""Stdlib unittest suite for the Legatum RL Spike 3 BC pipeline (SCHEMA_VERSION = 3)."""
 
 from __future__ import annotations
 
@@ -73,16 +73,16 @@ class TestColabNotebook(unittest.TestCase):
 
 
 class TestModelActionContract(unittest.TestCase):
-    """Validate SCHEMA_VERSION = 2 matches crates/rl/src/{encoder,action}.rs byte-for-byte."""
+    """Validate SCHEMA_VERSION = 3 matches crates/rl/src/{encoder,action}.rs byte-for-byte."""
 
     def test_exact_action_shape_contract(self) -> None:
         cfg = model.ModelConfig()
         cfg.validate()
-        self.assertEqual(cfg.schema_version, 2)
+        self.assertEqual(cfg.schema_version, 3)
         self.assertEqual((cfg.map_height, cfg.map_width, cfg.spatial_c), (32, 48, 32))
         self.assertEqual((model.MAP_HEIGHT, model.MAP_WIDTH, model.SPATIAL_C), (32, 48, 32))
-        self.assertEqual(cfg.global_dim, 192)
-        self.assertEqual(cfg.research_actions, 50)
+        self.assertEqual(cfg.global_dim, 194)
+        self.assertEqual(cfg.research_actions, 51)
         self.assertEqual((cfg.max_cities, cfg.city_actions), (16, 8))
         self.assertEqual((cfg.max_rivals, cfg.diplo_actions), (7, 4))
         self.assertEqual((cfg.max_units, cfg.unit_actions), (32, 10))
@@ -191,8 +191,8 @@ class TestShardRoundTripStdlib(unittest.TestCase):
             self.assertEqual(len(rt_shard["spatial"][0]), 32)
             self.assertEqual(len(rt_shard["spatial"][0][0]), 48)
             self.assertEqual(len(rt_shard["spatial"][0][0][0]), 32)
-            self.assertEqual(len(rt_shard["global_obs"][0]), 192)
-            self.assertEqual(len(rt_shard["mask_research"][0]), 50)
+            self.assertEqual(len(rt_shard["global_obs"][0]), 194)
+            self.assertEqual(len(rt_shard["mask_research"][0]), 51)
             self.assertEqual((len(rt_shard["mask_economy"][0]), len(rt_shard["mask_economy"][0][0])), (16, 8))
             self.assertEqual((len(rt_shard["mask_diplomacy"][0]), len(rt_shard["mask_diplomacy"][0][0])), (7, 4))
             self.assertEqual((len(rt_shard["mask_tactics"][0]), len(rt_shard["mask_tactics"][0][0])), (32, 10))
@@ -312,9 +312,9 @@ class TestPyTorchPipeline(unittest.TestCase):
         self.assertAlmostEqual(float(conv_in[0, 7, 0, 32]), 2.50)
         self.assertAlmostEqual(float(conv_in[0, 11, 1, 0]), 3.75)
 
-        global_obs = torch.randn(2, 192)
+        global_obs = torch.randn(2, 194)
         out = net(spatial, global_obs)
-        self.assertEqual(tuple(out["research"].shape), (2, 50))
+        self.assertEqual(tuple(out["research"].shape), (2, 51))
         self.assertEqual(tuple(out["economy"].shape), (2, 16, 8))
         self.assertEqual(tuple(out["diplomacy"].shape), (2, 7, 4))
         self.assertEqual(tuple(out["tactics"].shape), (2, 32, 10))
@@ -323,7 +323,7 @@ class TestPyTorchPipeline(unittest.TestCase):
 
         flat_act = model.select_masked_flat_actions(
             out,
-            torch.ones(2, 50, dtype=torch.bool),
+            torch.ones(2, 51, dtype=torch.bool),
             torch.ones(2, 16, 8, dtype=torch.bool),
             torch.ones(2, 7, 4, dtype=torch.bool),
             torch.ones(2, 32, 10, dtype=torch.bool),
@@ -337,7 +337,7 @@ class TestPyTorchPipeline(unittest.TestCase):
         cfg = model.ModelConfig(entity_aligned=True)
         net = model.LegatumPolicyValueNet(cfg)
         spatial = torch.randn(2, 32, 48, 32)
-        global_obs = torch.randn(2, 192)
+        global_obs = torch.randn(2, 194)
         city_tiles = torch.full((2, 16), -1, dtype=torch.int32)
         city_tiles[0, 0] = 0
         city_tiles[0, 1] = 48 * 5 + 7
@@ -357,10 +357,10 @@ class TestPyTorchPipeline(unittest.TestCase):
 
         net = model.LegatumPolicyValueNet()
         spatial = torch.randn(3, 32, 48, 32)
-        global_obs = torch.randn(3, 192)
+        global_obs = torch.randn(3, 194)
         out = net(spatial, global_obs)
 
-        mask_res = torch.zeros(3, 50, dtype=torch.bool)
+        mask_res = torch.zeros(3, 51, dtype=torch.bool)
         mask_res[0, [1, 2]] = True
         mask_res[1, [5, 6]] = True
         target_res = torch.tensor([1, 5, -1], dtype=torch.long)
@@ -405,7 +405,7 @@ class TestPyTorchPipeline(unittest.TestCase):
             manifest_len = struct.unpack("<I", raw[4:8])[0]
             manifest = json.loads(raw[8 : 8 + manifest_len].decode("utf-8"))
             self.assertEqual(manifest["format"], "LQW2")
-            self.assertEqual(manifest["schema_version"], 2)
+            self.assertEqual(manifest["schema_version"], 3)
             self.assertGreater(len(manifest["tensors"]), 10)
 
     def test_smoke_train_end_to_end(self) -> None:

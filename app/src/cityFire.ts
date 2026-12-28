@@ -3,7 +3,7 @@
 // that city's shot where it stands. The move preview names that shot, and the walled enemy city
 // a multi-turn route stops in range of for the night.
 import { Game } from './engineGame';
-import type { CityView, Hex, PlayerView, UnitView } from './types';
+import type { CityView, Hex, PlayerView, UnitKind, UnitView } from './types';
 import { cityCanFire } from './combat';
 import { isThreat } from './diplomacy';
 import { distance, hexEq } from './hex';
@@ -51,22 +51,30 @@ export function cityFireIsLethal(view: PlayerView, unit: UnitView): boolean {
   return shots.length > 0 && shots.reduce((sum, shot) => sum + shot.damage, 0) >= unit.hp;
 }
 
-const upgradeCache = new WeakMap<PlayerView, Map<number, boolean>>();
+const upgradeCache = new WeakMap<PlayerView, Map<string, boolean>>();
 
 /**
- * True when city fire destroys `unit` this turn as it stands, but an upgrade the engine allows now
- * (`upgrade_cost` is null on every failure) makes it survive. Upgrades resolve before the ranged phase
- * and the shot uses the new kind's defense (core `unit_phases_before_cities`, then `resolve_ranged`),
- * plus Rome's Castrum heal for a melee unit upgraded in its own walled city. The forecast reruns core
- * `city_strike_target` + `forecast_city_strike` on a copy of the view with the unit already upgraded.
+ * True when city fire destroys `unit` this turn as it stands, but an upgrade to `liveTarget`
+ * (or the turn-start legal target when `liveTarget` is omitted) makes it survive. Upgrades resolve
+ * before the ranged phase and the shot uses the new kind's defense (core `unit_phases_before_cities`,
+ * then `resolve_ranged`), plus Rome's Castrum heal for a melee unit upgraded in its own walled city.
+ * The forecast reruns core `city_strike_target` + `forecast_city_strike` on a copy of the view with
+ * the unit already upgraded, cached by `(unit.id, to)` so queue changes stay fresh.
  */
-export function upgradeSaves(view: PlayerView, unit: UnitView): boolean {
+export function upgradeSaves(view: PlayerView, unit: UnitView, liveTarget?: UnitKind | null): boolean {
   if (!cityFireIsLethal(view, unit)) return false;
-  const to = unit.upgrade_to ?? UNIT_STATS[unit.kind]?.upgradesTo;
-  if (!to || unit.upgrade_cost == null || unit.upgrade_supply_blocker) return false;
+  let to: UnitKind | null | undefined;
+  if (liveTarget !== undefined) {
+    if (liveTarget === null) return false;
+    to = liveTarget;
+  } else {
+    to = unit.upgrade_to ?? UNIT_STATS[unit.kind]?.upgradesTo;
+    if (!to || unit.upgrade_cost == null || unit.upgrade_supply_blocker) return false;
+  }
   let cache = upgradeCache.get(view);
   if (!cache) upgradeCache.set(view, cache = new Map());
-  const hit = cache.get(unit.id);
+  const key = `${unit.id}:${to}`;
+  const hit = cache.get(key);
   if (hit !== undefined) return hit;
   const castrum = view.players.find((p) => p.id === unit.owner)?.faction === 'Rome' && unitClass(unit.kind) === 'Melee'
     && view.cities.some((c) => c.owner === unit.owner && hexEq(c.pos, unit.pos) && c.detail?.buildings.includes('Walls'));
@@ -74,7 +82,7 @@ export function upgradeSaves(view: PlayerView, unit: UnitView): boolean {
   const after = { ...view, units: view.units.map((u) => (u.id === unit.id ? upgraded : u)) };
   const raw = engineWork(() => JSON.parse(Game.city_fire_on_unit(JSON.stringify(after), unit.id))) as { damage: number }[];
   const saves = raw.reduce((sum, shot) => sum + shot.damage, 0) < upgraded.hp;
-  cache.set(unit.id, saves);
+  cache.set(key, saves);
   return saves;
 }
 

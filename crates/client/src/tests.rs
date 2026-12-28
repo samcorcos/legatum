@@ -54,6 +54,7 @@ pub(crate) fn game_with(teams: &[u8], factions: &[Faction], relation: RelationSt
         rule_experiments: Default::default(),
         deals: false,
         blitz: false,
+        industry: false,
     };
     let mut state = legatum_core::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
     for r in &mut state.diplomacy.as_mut().unwrap().relations {
@@ -125,6 +126,12 @@ pub(crate) fn city(s: &mut GameState, owner: u8, at: Hex) -> CityId {
             founded_turn: 1,
             resistance: 0,
             razing: false,
+            campaign_reinforcement: None,
+            province_seat: false,
+            province_programme: None,
+            province_pattern: Vec::new(),
+            province_manual_override: false,
+            disposition: legatum_core::CityDisposition::Annexed,
         },
     );
     for h in at.within(1) {
@@ -171,6 +178,12 @@ fn reach_covers_two_open_steps_and_never_the_start() {
         .collect();
     assert_eq!(reach, expected);
     assert!(reach_tiles(&view, mover, Some(0)).is_empty());
+    let mut held = mover.clone();
+    held.occupation_lock = Some(PlayerId(1));
+    assert!(
+        reach_tiles(&view, &held, None).is_empty(),
+        "a held garrison cannot leave"
+    );
     assert_eq!(
         reach_tiles(&view, mover, Some(1)),
         tiles(&view, &at.neighbors())
@@ -686,6 +699,7 @@ fn decisions_list_units_then_idle_cities_then_research() {
         d.iter()
             .map(|d| match d {
                 Decision::Unit { id, .. } => format!("unit {}", id.0),
+                Decision::Promotion { id, .. } => format!("promotion {}", id.0),
                 Decision::Air { id, .. } => format!("air {}", id.0),
                 Decision::City { id, .. } => format!("city {}", id.0),
                 Decision::Research { .. } => "research".into(),
@@ -1371,4 +1385,21 @@ fn an_attack_on_a_strangers_unit_never_names_its_people() {
     assert!(said(&view).contains("the enemy Legionary "));
     view.diplomacy.met = vec![TeamId(0)];
     assert!(said(&view).contains("the enemy Phalangite "));
+}
+
+/// Egypt pays in Food, and the Inca, who get no Gold, are told it is lost (the web's `wonderLostRefund`).
+#[test]
+fn a_lost_wonder_race_names_what_was_paid_and_what_came_back() {
+    let said = |production, gold, faction| {
+        crate::report::wonder_lost_refund(production, gold, "Bern", Some(faction))
+    };
+    assert_eq!(
+        said(2480, 1240, Faction::Egypt).as_deref(),
+        Some("You got 1,240 Gold back, half the 2,480 Food Bern had put into it.")
+    );
+    assert_eq!(
+        said(30, 0, Faction::Inca).as_deref(),
+        Some("The 30 Production Bern had put into it is lost.")
+    );
+    assert_eq!(said(0, 0, Faction::Switzerland), None);
 }

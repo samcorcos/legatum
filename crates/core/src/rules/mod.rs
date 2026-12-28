@@ -146,18 +146,22 @@ pub(crate) fn project_unit_orders_before_cities(
         }
     }
     let mut acted = BTreeSet::new();
-    let start_gold = unit_state.player(player).gold;
     let mut vision = None;
     let mut view = None;
     let diplomacy_errors = crate::diplomacy::validate_orders(state, player, orders);
-    let mut gold = start_gold;
+    let mut gold = unit_state.player(player).gold;
     // An attack ordered with this turn's valid War declaration may target that team's land.
     let declared: BTreeSet<TeamId> =
         units::declared_wars(state, &BTreeMap::from([(player, orders)]))
             .into_iter()
             .filter_map(|(team, other)| (team == state.team_of(player)).then_some(other))
             .collect();
-    // Campaign membership is a free action: at most one per unit, checked on its own.
+    // Campaign membership and Maintain toggles are free actions: at most one SetCampaign per
+    // unit and one SetCampaignMaintain per target city. Project valid SetCampaign,
+    // SetCampaignMaintain, and resulting empty-campaign cancellations onto `unit_state` and
+    // `after_units` so subsequent upgrade and city orders see the exact released supply and
+    // production state that `resolve_turn` sees.
+    let mut campaign_state: Option<GameState> = None;
     let mut joined = BTreeSet::new();
     for (index, order) in orders.iter().enumerate() {
         let Order::SetCampaign { unit, city } = order else {
@@ -170,8 +174,48 @@ pub(crate) fn project_unit_orders_before_cities(
                 index,
                 message: format!("Unit {} already has a campaign order this turn", unit.0),
             });
+        } else {
+            let proj = campaign_state.get_or_insert_with(|| unit_state.clone());
+            crate::campaigns::apply(proj, player, *unit, *city);
         }
     }
+    if orders
+        .iter()
+        .any(|o| matches!(o, Order::SetCampaignMaintain { .. }))
+    {
+        let mut maintained = BTreeSet::new();
+        for (index, order) in orders.iter().enumerate() {
+            let Order::SetCampaignMaintain {
+                city,
+                maintain,
+                suppliers,
+            } = order
+            else {
+                continue;
+            };
+            let check_state = campaign_state.as_ref().unwrap_or(unit_state);
+            if let Err(message) =
+                crate::campaigns::check_maintain(check_state, player, *city, *maintain, suppliers)
+            {
+                errors.push(OrderError { index, message });
+            } else if !maintained.insert(*city) {
+                errors.push(OrderError {
+                    index,
+                    message: format!(
+                        "Campaign for city {} already has a maintain order this turn",
+                        city.0
+                    ),
+                });
+            } else {
+                let proj = campaign_state.get_or_insert_with(|| unit_state.clone());
+                crate::campaigns::apply_maintain(proj, player, *city, *maintain, suppliers);
+            }
+        }
+    }
+    if let Some(proj) = campaign_state.as_mut() {
+        crate::campaigns::cancel_empty_campaign_reinforcements(proj);
+    }
+    let unit_state = campaign_state.as_ref().unwrap_or(unit_state);
     // Resolution opens valid surprise wars before ranged fire. Validate ranged and air orders against
     // that same relationship snapshot, without changing the state used by other orders.
     let mut ranged_state = None;
@@ -202,6 +246,10 @@ pub(crate) fn project_unit_orders_before_cities(
             ranged_state = Some(projected);
         }
     }
+    // Upgrades, Siege, and disbands mutate a lazy projected state in exact list order, matching
+    // `resolve_units` (including resources freed by earlier upgrades or removed Siege) so later
+    // upgrades, purchases, and city builds see the exact resulting gold, supply, and unit forms.
+    let mut projected: Option<GameState> = None;
     for (index, order) in orders.iter().enumerate() {
         if units::order_unit(order).is_none() {
             if let Some(plane) = air::mission_plane(order)
@@ -222,6 +270,7 @@ pub(crate) fn project_unit_orders_before_cities(
             &declared,
             &mut acted,
             &mut gold,
+            &mut projected,
             &mut vision,
             &mut view,
         );
@@ -229,103 +278,7 @@ pub(crate) fn project_unit_orders_before_cities(
             errors.push(OrderError { index, message });
         }
     }
-    // Upgrades also take strategic supply, in list order; production sees what is left.
-    let mut upgraded: Vec<(UnitId, UnitKind)> = Vec::new();
-    let mut taken: BTreeMap<crate::resources::Resource, i32> = BTreeMap::new();
-    for (index, order) in orders.iter().enumerate() {
-        let Order::UpgradeUnit { unit } = order else {
-            continue;
-        };
-        if errors.iter().any(|e| e.index == index) {
-            continue;
-        }
-        let Some(u) = state.units.get(unit) else {
-            continue;
-        };
-        // The form this list can supply: an earlier upgrade that took the last Niter leaves this
-        // one at its Iron form, as resolution will.
-        let Some((to, _, _)) =
-            units::supplied_upgrade_plan(state, player, u, |r| taken.get(&r).copied().unwrap_or(0))
-        else {
-            continue;
-        };
-        if let Some(need) = crate::resources::unit_upgrade_need_to(u, to) {
-            let earlier = taken.entry(need).or_default();
-            if let Some(reason) = crate::resources::upgrade_blocker(state, player, u, to, *earlier)
-            {
-                errors.push(OrderError {
-                    index,
-                    message: format!(
-                        "upgrading to {}: {}",
-                        data::unit_name(to),
-                        units::lowercase_first(&reason)
-                    ),
-                });
-                continue;
-            }
-            *earlier += 1;
-        }
-        upgraded.push((*unit, to));
-    }
-    // Siege uses supply too: the purchases are counted after the upgrades, in list order.
-    for (index, order) in orders.iter().enumerate() {
-        let Order::UpgradeSiege { .. } = order else {
-            continue;
-        };
-        if errors.iter().any(|e| e.index == index) {
-            continue;
-        }
-        if let Some(need) = crate::resources::siege_need() {
-            let earlier = taken.entry(need).or_default();
-            if let Some(reason) = siege::iron_blocker(state, player, *earlier, None) {
-                errors.push(OrderError {
-                    index,
-                    message: format!("Siege: {}", units::lowercase_first(&reason)),
-                });
-                continue;
-            }
-            *earlier += 1;
-        }
-    }
-    // Upgrades and disbands resolve before city orders, so purchases see the resulting gold and supply.
-    let disbanded: Vec<_> = orders
-        .iter()
-        .enumerate()
-        .filter_map(|(i, o)| match o {
-            Order::DisbandUnit { unit } if !errors.iter().any(|e| e.index == i) => Some(*unit),
-            _ => None,
-        })
-        .collect();
-    let sieged: Vec<UnitId> = orders
-        .iter()
-        .enumerate()
-        .filter_map(|(i, o)| match o {
-            Order::UpgradeSiege { unit } if !errors.iter().any(|e| e.index == i) => Some(*unit),
-            _ => None,
-        })
-        .collect();
-    let supply_unchanged = taken.is_empty() && sieged.is_empty();
-    let after_units = if gold == start_gold && disbanded.is_empty() && supply_unchanged {
-        None
-    } else {
-        let mut after = state.clone();
-        after.player_mut(player).gold = gold;
-        for (unit, to) in &upgraded {
-            if let Some(u) = after.units.get_mut(unit) {
-                u.kind = *to;
-                u.siege &= !crate::data::built_in_siege(*to);
-            }
-        }
-        for unit in sieged {
-            if let Some(u) = after.units.get_mut(&unit) {
-                u.siege = true;
-            }
-        }
-        for unit in disbanded {
-            units::remove_disbanded(&mut after, unit);
-        }
-        Some(after)
-    };
+    let after_units = projected.or(campaign_state);
     PreCityUnitProjection {
         errors,
         diplomacy_errors,
@@ -481,7 +434,8 @@ pub fn resolve_turn(
         return (s, events);
     }
     let capture_vp = crate::objectives::CaptureVpSnapshot::new(state);
-    let turn_start: BTreeMap<UnitId, Hex> = state.units.values().map(|u| (u.id, u.pos)).collect();
+    let turn_start: crate::flat_map::FlatMap<UnitId, Hex> =
+        state.units.values().map(|u| (u.id, u.pos)).collect();
     // A landmark already in starting sight pays through this first turn's visible report.
     crate::wonders::discover(&mut s, &mut events);
     // A coalition pact that is due launches now: its members' declarations join their orders.
@@ -504,7 +458,9 @@ pub fn resolve_turn(
     // 0. Surprise wars at plain Peace begin now, before ranged fire and movement (G20).
     let resource_deals_before = s.diplomacy.as_ref().map_or(0, |d| d.resource_deals.len());
     let surprise = crate::diplomacy::declare_surprise_wars(&mut s, &orders, &mut events);
-    if s.diplomacy.as_ref().map_or(0, |d| d.resource_deals.len()) != resource_deals_before {
+    // A war against a transit state suspends third-party supply even when
+    // the contract survives. Combat must use the new supply immediately.
+    if resource_deals_before > 0 && !surprise.is_empty() {
         crate::resources::update_supply(&mut s, &mut events);
     }
     // 1. Orders (barbarians choose their moves from the same start-of-turn state).
@@ -525,25 +481,28 @@ pub fn resolve_turn(
     // Same-turn bids on one tile are tried in their line of succession, not by empire id.
     let first_bought_unit = s.next_unit_id;
     let mut evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
+    let mut manual_production: BTreeSet<CityId> = BTreeSet::new();
     match cities::defer_contested_tile_buys(&s, &orders) {
         None => {
             for (p, os) in &orders {
-                cities::apply_city_orders_with_evacuations(
+                cities::apply_city_orders_with_manual(
                     &mut s,
                     *p,
                     os,
                     &mut evacuated,
+                    &mut manual_production,
                     &mut events,
                 );
             }
         }
         Some((kept, deferred)) => {
             for (p, os) in &kept {
-                cities::apply_city_orders_with_evacuations(
+                cities::apply_city_orders_with_manual(
                     &mut s,
                     *p,
                     os,
                     &mut evacuated,
+                    &mut manual_production,
                     &mut events,
                 );
             }
@@ -552,6 +511,9 @@ pub fn resolve_turn(
             }
         }
     }
+    // Any city that entered the turn Pending and received no SetCityDisposition / Raze order
+    // defaults cleanly to Occupied before movement captures any new cities this turn.
+    crate::provinces::resolve_unanswered_pending(&mut s, &mut events);
     let standby = bought_standby(&s, first_bought_unit);
     for (p, os) in &orders {
         actions::apply_actions(&mut s, *p, os, &mut events);
@@ -570,15 +532,28 @@ pub fn resolve_turn(
         &mut events,
     );
     // 3-4. Movement rounds with combat (held shots at fallen cities fire at whoever enters).
-    movement::resolve_movement_with_standby(
+    let initial_public_dirty = s.turn == 1
+        || orders.values().any(|os| {
+            os.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::BuyTile { .. }
+                        | Order::Raze { .. }
+                        | Order::SetCityDisposition { .. }
+                        | Order::Action { .. }
+                )
+            })
+        });
+    movement::resolve_movement_with_standby_dirty(
         &mut s,
         &plan.automation_paths,
         &plan.awaiting_war,
         &mut sleeping_threats,
-        Some(&turn_start),
+        Some(movement::TurnStart::Flat(&turn_start)),
         held,
         &standby,
         true,
+        initial_public_dirty,
         &mut events,
     );
     barbarians::clear_camps(&mut s, &mut events);
@@ -615,7 +590,12 @@ pub fn resolve_turn(
     units::wake_healed(&mut s, &mut events);
     units::finish_automation(&mut s, &plan);
     // 6-10. Cities (including city healing), gold and upkeep, research, borders.
-    let production = cities::process_cities_recorded(&mut s, &mut events);
+    // Cancel tagged campaign replacement builds if combat or membership changes left no living
+    // members or ended hostility against the target, so a finishing replacement never resurrects
+    // a called-off or wiped-out campaign.
+    crate::campaigns::cancel_empty_campaign_reinforcements(&mut s);
+    let production =
+        cities::process_cities_recorded_with_manual(&mut s, &manual_production, &mut events);
     cities::process_research(&mut s, &mut events);
     // Empires entering the same era this turn: the first is drawn, not the lowest id.
     crate::eras::draw_same_turn_firsts(&mut s, &mut events);
@@ -645,7 +625,8 @@ pub fn resolve_turn(
     // (breach cost, deal Gold/GPT/resources) are identical in both `boundary_war_pairs` and
     // `diplomacy::resolve_boundary` (a city sale can never fund a breach war or paid alliance
     // that should veto it).
-    let pre_sale = (!reserved_city_buys.is_empty()).then(|| s.clone());
+    let had_city_buys = !reserved_city_buys.is_empty();
+    let pre_sale = had_city_buys.then(|| s.clone());
     let boundary_wars = match &pre_sale {
         Some(snap) => crate::diplomacy::boundary_war_pairs(state, snap, &orders),
         None => BTreeSet::new(),
@@ -665,6 +646,19 @@ pub fn resolve_turn(
         .diplomacy
         .as_ref()
         .is_some_and(|d| !d.resource_deals.is_empty());
+    let sight_shares = |st: &GameState| -> Vec<(crate::TeamId, crate::TeamId)> {
+        st.diplomacy
+            .as_ref()
+            .map(|d| {
+                d.relations
+                    .iter()
+                    .filter(|r| crate::diplomacy::shares_sight(r))
+                    .map(|r| (r.a, r.b))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let sight_before = sight_shares(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     if had_resource_deals
         || s.diplomacy
@@ -676,16 +670,29 @@ pub fn resolve_turn(
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.
-    cities::scale_walls_to_era(&mut s);
+    let walls_changed = cities::scale_walls_to_era(&mut s);
     // Campaigns end, stall or prepare only after every ownership and peace change of the turn.
-    crate::campaigns::end_of_turn(&mut s, &mut events);
+    crate::campaigns::end_of_turn_with_manual(&mut s, &manual_production, &mut events);
     // An attack reveal lasts one planning turn.
     visibility::expire_attack_reveals(&mut s);
     // Newly allied sight must enter observation memory before its sources can disappear.
     // update_explored records borrowed tiles without awarding native exploration credit.
     let need_seen_end = units::has_sleeping_units(&s);
-    let seen_end = visibility::update_explored_and_seen(&mut s, need_seen_end, true);
-    crate::wonders::discover(&mut s, &mut events);
+    let public_end_dirty =
+        had_city_buys || raze_outcome.ticked || raze_outcome.destroyed || walls_changed;
+    let sight_changed = sight_before != sight_shares(&s);
+    let seen_end = if public_end_dirty || sight_changed {
+        let seen = visibility::update_explored_and_seen_incremental(
+            &mut s,
+            need_seen_end,
+            public_end_dirty,
+            seen_mid.as_ref(),
+        );
+        crate::wonders::discover(&mut s, &mut events);
+        seen
+    } else {
+        seen_mid
+    };
     // A declaration makes an already-visible peaceful army a new threat. Reuse the
     // movement baseline so re-slept units still accept enemies they already knew.
     units::wake_threatened_sleepers_with_sight(
@@ -710,6 +717,7 @@ pub fn resolve_turn(
     units::wake_unhealable(&mut s, &mut events);
     occupation::clear_released(&mut s);
     occupation::hold_locked_units(&mut s);
+    crate::provinces::schedule_member_builds_except(&mut s, &manual_production);
     battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
     crate::history::record(state, &mut s, &events, &production);
@@ -754,28 +762,36 @@ fn tactical_phases(
     remember: bool,
     events: &mut Vec<Event>,
 ) {
-    let turn_start: BTreeMap<UnitId, Hex> = s.units.values().map(|u| (u.id, u.pos)).collect();
+    let turn_start: crate::flat_map::FlatMap<UnitId, Hex> =
+        s.units.values().map(|u| (u.id, u.pos)).collect();
     let orders = live_orders(s, orders);
-    let plan = unit_phases_before_cities(s, &orders, events);
+    let mut plan = unit_phases_before_cities(s, &orders, events);
     let mut sleeping_threats = units::sleeping_threats(s);
-    let held = air::resolve_ranged_phase(s, &orders, plan.ranged.clone(), events);
-    movement::resolve_movement_with_standby(
+    let held = air::resolve_ranged_phase(s, &orders, std::mem::take(&mut plan.ranged), events);
+    movement::resolve_movement_with_standby_dirty(
         s,
         &plan.automation_paths,
         &plan.awaiting_war,
         &mut sleeping_threats,
-        Some(&turn_start),
+        Some(movement::TurnStart::Flat(&turn_start)),
         held,
         &BTreeMap::new(),
         remember,
+        remember,
         events,
     );
-    units::resolve_pillage(s, &plan.pillage, events);
-    let _ = units::found_city_candidates(s, &plan.found, events);
+    if !plan.pillage.is_empty() {
+        units::resolve_pillage(s, &plan.pillage, events);
+    }
+    if !plan.found.is_empty() {
+        let _ = units::found_city_candidates(s, &plan.found, events);
+    }
     units::heal_and_fortify(s);
     units::wake_healed(s, events);
     units::finish_automation(s, &plan);
-    crate::campaigns::end_of_turn(s, events);
+    if s.players.iter().any(|p| !p.campaigns.is_empty()) {
+        crate::campaigns::end_of_turn(s, events);
+    }
 }
 
 /// Keep only aircraft facts in a battle report visible to a participating or sighted team.
@@ -885,26 +901,26 @@ pub(crate) mod test_support {
     use crate::state::{City, GameSetup, Map, PlayerSetup};
     use crate::types::*;
 
-    /// A small all-grassland game with `teams.len()` players on the given teams.
-    pub fn game(teams: &[u8]) -> GameState {
-        let players = teams
-            .iter()
-            .enumerate()
-            .map(|(i, t)| PlayerSetup {
-                name: format!("P{i}"),
-                faction: Faction::Switzerland,
-                team: TeamId(*t),
-                is_human: false,
-                difficulty: Default::default(),
-                search: false,
-                experimental: false,
-            })
-            .collect();
+    /// An all-grassland game with one AI empire per (faction, team) and no units or cities.
+    /// Every foreign team starts at War, as the tactical tests expect.
+    pub fn war_game(seed: u64, width: i32, height: i32, seats: &[(Faction, u8)]) -> GameState {
         let setup = GameSetup {
-            seed: 7,
-            width: 12,
-            height: 10,
-            players,
+            seed,
+            width,
+            height,
+            players: seats
+                .iter()
+                .enumerate()
+                .map(|(i, &(faction, team))| PlayerSetup {
+                    name: format!("P{i}"),
+                    faction,
+                    team: TeamId(team),
+                    is_human: false,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                })
+                .collect(),
             turn_limit: Some(150),
             legacy_all_war: false,
             ai_alliances: false,
@@ -912,15 +928,20 @@ pub(crate) mod test_support {
             rule_experiments: Default::default(),
             deals: false,
             blitz: false,
+            industry: false,
         };
-        {
-            let mut state = crate::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
-            // These pre-diplomacy tactical fixtures assume every foreign team is at War.
-            for relation in &mut state.diplomacy.as_mut().unwrap().relations {
-                relation.state = crate::diplomacy::RelationState::War;
-            }
-            state
+        let mut state =
+            crate::game::blank_game(&setup, Map::new(width, height, Terrain::Grassland));
+        for relation in &mut state.diplomacy.as_mut().unwrap().relations {
+            relation.state = crate::diplomacy::RelationState::War;
         }
+        state
+    }
+
+    /// A small `war_game` with a Swiss empire on each of the given teams.
+    pub fn game(teams: &[u8]) -> GameState {
+        let seats: Vec<_> = teams.iter().map(|t| (Faction::Switzerland, *t)).collect();
+        war_game(7, 12, 10, &seats)
     }
 
     pub fn hex(col: i32, row: i32) -> Hex {
@@ -949,46 +970,63 @@ pub(crate) mod test_support {
         s.units.get_mut(&u).unwrap().goto = Some(to);
     }
 
+    /// A size-1 city with nothing stored, built or damaged. It isn't on any map yet.
+    pub fn bare_city(id: CityId, owner: PlayerId, pos: Hex, capital: bool) -> City {
+        City {
+            last_attacked_turn: None,
+            id,
+            owner,
+            founder: owner,
+            name: format!("City {}", id.0),
+            pos,
+            population: 1,
+            food_stored: 0,
+            production_stored: 0,
+            producing: None,
+            bought: None,
+            production_queue: Vec::new(),
+            build_automation: None,
+            last_auto_pick: None,
+            auto_queued: None,
+            production_banked: Vec::new(),
+            production_queue_notified: Default::default(),
+            wonder_lost: None,
+            last_purchase_turn: None,
+            buildings: Default::default(),
+            walls_level: 0,
+            walls_upgrades: 0,
+            walls_damage: 0,
+            hp: data::CITY_HP,
+            grown_tiles: Vec::new(),
+            tiles_claimed: 0,
+            is_capital: capital,
+            original_capital: capital,
+            greece_captive_paid: Default::default(),
+            occupied_from: None,
+            walls_breached_by: None,
+            founded_turn: 1,
+            resistance: 0,
+            razing: false,
+            campaign_reinforcement: None,
+            province_seat: false,
+            province_programme: None,
+            province_pattern: Vec::new(),
+            province_manual_override: false,
+            disposition: crate::provinces::CityDisposition::Annexed,
+        }
+    }
+
     /// Insert a city directly, owning its radius-1 tiles.
     pub fn city(s: &mut GameState, owner: u8, at: Hex, pop: i32) -> CityId {
         let id = s.alloc_city_id();
+        let first = !s.cities.values().any(|c| c.founder == PlayerId(owner));
         s.cities.insert(
             id,
             City {
-                last_attacked_turn: None,
-                id,
-                owner: PlayerId(owner),
-                founder: PlayerId(owner),
-                name: format!("City {}", id.0),
-                pos: at,
                 population: pop,
                 food_stored: 5,
                 production_stored: 7,
-                producing: None,
-                bought: None,
-                production_queue: Vec::new(),
-                build_automation: None,
-                last_auto_pick: None,
-                auto_queued: None,
-                production_banked: Vec::new(),
-                production_queue_notified: Default::default(),
-                wonder_lost: None,
-                last_purchase_turn: None,
-                buildings: Default::default(),
-                walls_level: 0,
-                walls_upgrades: 0,
-                walls_damage: 0,
-                hp: data::CITY_HP,
-                grown_tiles: Vec::new(),
-                tiles_claimed: 0,
-                is_capital: !s.cities.values().any(|c| c.founder == PlayerId(owner)),
-                original_capital: !s.cities.values().any(|c| c.founder == PlayerId(owner)),
-                greece_captive_paid: Default::default(),
-                occupied_from: None,
-                walls_breached_by: None,
-                founded_turn: 1,
-                resistance: 0,
-                razing: false,
+                ..bare_city(id, PlayerId(owner), at, first)
             },
         );
         for h in at.within(1) {
@@ -1149,6 +1187,7 @@ mod tests {
     #[test]
     fn move_validation_does_not_reveal_unknown_terrain_or_connectivity() {
         let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::Athens;
         let spearman = unit(&mut s, 0, UnitKind::Spearman, hex(1, 4));
         let target = hex(9, 4);
         let order = Order::MoveUnit {
@@ -1204,6 +1243,7 @@ mod tests {
     #[test]
     fn validate_rejects_bad_unit_orders() {
         let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::Athens;
         let spearman = unit(&mut s, 0, UnitKind::Spearman, hex(2, 2));
         let enemy = unit(&mut s, 1, UnitKind::Spearman, hex(9, 8));
         let archer = unit(&mut s, 0, UnitKind::Archer, hex(5, 5));

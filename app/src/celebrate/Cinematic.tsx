@@ -3,34 +3,63 @@ import { busGain, setFilmPlaying } from '../feel/sound';
 import { useSound } from '../feel/soundPreferences';
 import './eraTakeover.css';
 
-/** Shared film playback: effects volume, music ducking, and immediate skip/error fallback. */
-type FilmProps = { src: string; title: string; kicker?: string; done(): void; started?(): void; testId?: string };
+/** If a film fails to begin playing or stalls without recovering within this window, fall through to the card. */
+export const FILM_LOAD_TIMEOUT_MS = 8000;
+
+export type CinematicPhase = 'loading' | 'playing' | 'stalled' | 'done';
+
+/** Shared film playback: effects volume, music ducking, and immediate skip/error/stall fallback. */
+type FilmProps = { src: string; title: string; kicker?: string; done(): void; started?(): void; testId?: string; loadTimeoutMs?: number };
 export function Cinematic(props: FilmProps) {
   return <Film key={props.src} {...props} />;
 }
 
-function Film({ src, title, kicker, done, started, testId = 'cinematic' }: FilmProps) {
+function Film({ src, title, kicker, done, started, testId = 'cinematic', loadTimeoutMs = FILM_LOAD_TIMEOUT_MS }: FilmProps) {
   const video = useRef<HTMLVideoElement>(null);
   const skip = useRef<HTMLButtonElement>(null);
   const callbacks = useRef({ done, started });
   callbacks.current = { done, started };
   const finished = useRef(false);
+  const ducking = useRef(false);
   // Live once the first frame plays: until then a phone shows the card under the film, so a film that never loads
-  // (offline, blocked) never blanks the screen.
+  // (offline, blocked) never blanks the screen. Watchdog stays armed until actual playback time advances.
+  const [phase, setPhase] = useState<CinematicPhase>('loading');
   const [live, setLive] = useState(false);
+  const lastTime = useRef(0);
   const autoplayMuted = useRef(false);
+  const releaseDucking = useCallback(() => {
+    if (!ducking.current) return;
+    ducking.current = false;
+    setFilmPlaying(false);
+  }, []);
   const finish = useCallback(() => {
     if (finished.current) return;
     finished.current = true;
+    releaseDucking();
+    setPhase('done');
     video.current?.pause();
     callbacks.current.done();
-  }, []);
+  }, [releaseDucking]);
   useEffect(() => { skip.current?.focus({ preventScroll: true }); }, []);
   const gain = useSound((s) => busGain(s, 'sfx'));
   useEffect(() => {
     if (video.current) { video.current.volume = gain; video.current.muted = autoplayMuted.current || gain === 0; }
   }, [gain]);
-  useEffect(() => { setFilmPlaying(true); return () => setFilmPlaying(false); }, []);
+  useEffect(() => {
+    if (!finished.current && !ducking.current) {
+      ducking.current = true;
+      setFilmPlaying(true);
+    }
+    return () => releaseDucking();
+  }, [releaseDucking]);
+  // Hung media guard: a film that never starts or stalls indefinitely cannot permanently trap keys or music ducking.
+  // Keyed on `armed` (not `phase`) so loading -> stalled or repeated waiting/stalled events never reset the deadline.
+  const armed = phase === 'loading' || phase === 'stalled';
+  useEffect(() => {
+    if (!armed) return;
+    const timer = setTimeout(finish, loadTimeoutMs);
+    return () => clearTimeout(timer);
+  }, [armed, loadTimeoutMs, finish]);
   useEffect(() => {
     let active = true;
     callbacks.current.started?.();
@@ -48,6 +77,7 @@ function Film({ src, title, kicker, done, started, testId = 'cinematic' }: FilmP
     };
     void play();
     const key = (e: KeyboardEvent) => {
+      if (finished.current) return;
       const modal = document.querySelector('dialog[open]');
       if (modal && !modal.contains(v)) return;
       if (e.key === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); skip.current?.focus(); return; }
@@ -59,14 +89,40 @@ function Film({ src, title, kicker, done, started, testId = 'cinematic' }: FilmP
     window.addEventListener('keydown', key, true);
     return () => { active = false; v?.pause(); window.removeEventListener('keydown', key, true); };
   }, [src, finish]);
-  return <div className={`et-cine${live ? ' live' : ''}`} data-game-overlay data-testid={testId} onClick={finish}>
+  const noteProgress = () => {
+    if (finished.current) return;
+    const t = video.current?.currentTime ?? 0;
+    if (!Number.isFinite(t) || t <= lastTime.current) return;
+    lastTime.current = t;
+    setLive(true);
+    setPhase((p) => (p === 'done' ? p : 'playing'));
+  };
+  const noteStall = () => {
+    if (finished.current) return;
+    const t = video.current?.currentTime ?? 0;
+    if (Number.isFinite(t) && t > lastTime.current) lastTime.current = t;
+    setPhase((p) => (p === 'done' || p === 'loading' ? p : 'stalled'));
+  };
+  return <div className={`et-cine${live ? ' live' : ''}`} data-game-overlay data-testid={testId} data-phase={phase} onClick={finish}>
     {/* Portrait screens (a phone) show the whole landscape film letterboxed, captioned above; landscape hides this. */}
     <div className="et-cine-cap" aria-hidden="true">
       {kicker && <div className="et-cine-kicker">{kicker}</div>}
       <div className="et-cine-title">{title}</div>
       <span className="et-cine-rule" />
     </div>
-    <video ref={video} src={src} playsInline preload="auto" onPlaying={() => setLive(true)} onEnded={finish} onError={finish} aria-label={title} />
+    <video
+      ref={video}
+      src={src}
+      playsInline
+      preload="auto"
+      onPlaying={() => { if (finished.current) return; setLive(true); noteProgress(); }}
+      onWaiting={noteStall}
+      onStalled={noteStall}
+      onTimeUpdate={noteProgress}
+      onEnded={finish}
+      onError={finish}
+      aria-label={title}
+    />
     <button ref={skip} className="btn quiet et-skip" onClick={(e) => { e.stopPropagation(); finish(); }}>Skip <span className="kbd">Esc</span></button>
   </div>;
 }

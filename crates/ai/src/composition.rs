@@ -98,7 +98,7 @@ pub fn worth(unit: UnitKind, strength: i32, ranged: i32) -> i32 {
     }
 }
 
-/// The melee line, then the ranged line: what the Sparta and rush openings reach for.
+/// The melee line, then the ranged line: what early prize assaults reach for.
 pub fn melee_first() -> Vec<UnitKind> {
     MELEE_LADDER.into_iter().chain(RANGED_LADDER).collect()
 }
@@ -106,14 +106,6 @@ pub fn melee_first() -> Vec<UnitKind> {
 /// The ranged line, then the melee line.
 pub fn ranged_first() -> Vec<UnitKind> {
     RANGED_LADDER.into_iter().chain(MELEE_LADDER).collect()
-}
-
-/// The ranged line, then the cheapest melee unit.
-pub fn ranged_then_spearman() -> Vec<UnitKind> {
-    RANGED_LADDER
-        .into_iter()
-        .chain([UnitKind::Spearman])
-        .collect()
 }
 
 /// Quality of a unit's generation, as an extra production value: the era of the technology that

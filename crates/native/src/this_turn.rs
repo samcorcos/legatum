@@ -579,6 +579,10 @@ impl ClientSession {
                 picture: seal(view, *team),
             },
             Decision::Unit { id, .. } => unit(view.units.iter().find(|u| u.id == *id)?.kind),
+            Decision::Promotion { id, .. } => NextCard {
+                kicker: "Promote".into(),
+                ..unit(view.units.iter().find(|u| u.id == *id)?.kind)
+            },
             Decision::Air { id, .. } => unit(view.aircraft.iter().find(|a| a.id == *id)?.kind),
             Decision::City { id, .. } => card(
                 "Choose production",

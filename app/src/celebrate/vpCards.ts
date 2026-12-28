@@ -1,7 +1,8 @@
 // The victory point takeover's card (`VpTakeover`): every point the viewer's team gains, from any source, is told
 // full screen with how it was earned, the new count on the public track, and the next point within reach. A point
 // gained without the player noticing is a point she cannot plan around, so this is never folded into "+N more".
-import type { PlayerId, PlayerView } from '../types';
+import type { MissionText } from '../missions/catalog';
+import type { Faction, PlayerId, PlayerView } from '../types';
 import { cardStatus, priceLabel, scoresByItself, unpaidCards } from './ageCardText';
 import { otherLines, scoreVpOf, trackFor, type TrackSpace } from './scoreCheckCards';
 
@@ -13,6 +14,8 @@ export interface VpGain {
   how: string;
   /** Whether it can be lost: "Kept for good. Nobody can take it." or who can take it. */
   keep: string;
+  /** Mission trees: the mission that scored; its card shows the painting and the history in place of the next point. */
+  mission?: { faction: Faction; text: MissionText };
 }
 
 /** The next point within reach, as a small card on the takeover. */
@@ -90,5 +93,6 @@ export function vpCardFor(view: PlayerView, gain: VpGain, amount: number, total:
   const hold = total >= target ? (left !== null && left > 0
     ? `${you} ${target} VP. Keep it for ${left} more ${left === 1 ? 'turn' : 'turns'} to win.`
     : `${you} ${target} VP. Keep it to win.`) : null;
+  if (gain.mission) return { ...gain, amount, total, target, scoreVp: scoreVpOf(view), teammate, track, ours, next: null, also: null, hold };
   return { ...gain, amount, total, target, scoreVp: scoreVpOf(view), teammate, track, ours, next, also, hold };
 }

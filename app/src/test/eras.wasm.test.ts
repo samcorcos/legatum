@@ -2,11 +2,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { TECHS, TECH_ERA } from '../data';
-import type { BuildingKind, Event, Order, TechId } from '../types';
+import { TECHS, TECH_ERA, unitStatsFor } from '../data';
+import type { BuildingKind, Order, TechId } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
-import { idxOf, loadFixturePair, type FixtureClient } from './fixtureEngine';
+import { coreFixture } from './coreFixture';
+import { idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -37,10 +38,12 @@ function city(s: MState, owner: number, col: number, row: number, population: nu
   return c;
 }
 
-const pair = (s: MState) => loadFixturePair(s, makeCore);
+function load(s: MState) {
+  refreshVision(s);
+  const core = makeCore(); core.load(coreFixture(s));
+  return core;
+}
 
-const era = (events: Event[]) => events.filter((e) => e.type === 'EraEntered' || e.type === 'TechResearched' || e.type === 'ResearchQueueAdvanced');
-const research = (client: FixtureClient | WasmClient, p: number) => client.view(p).research;
 
 describe.skipIf(!available)('eras: core behavior', () => {
   beforeAll(async () => {
@@ -49,7 +52,7 @@ describe.skipIf(!available)('eras: core behavior', () => {
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  it('the research view, catalog and schedule agree', () => {
+  it('the research view, catalog and schedule agree with each other', () => {
     const s = fixture();
     city(s, 0, 5, 5, 4, ['Workshop', 'Library'], true);
     city(s, 0, 12, 5, 2, ['Granary']);
@@ -62,31 +65,44 @@ describe.skipIf(!available)('eras: core behavior', () => {
     s.players[0].research = 'Currency'; s.players[0].research_queue = ['Currency', 'Writing'];
     s.players[1].techs = ['Irrigation', 'BronzeWorking', 'Currency'];
     s.eraFirsts = { 1: 1 };
-    const { fixtureClient, core } = pair(s);
+    const core = load(s);
     for (const p of [0, 1]) {
-      const a = research(fixtureClient, p), b = research(core, p);
-      (expect({ era: a.era, era_name: a.era_name, era_total: a.era_total, era_known: a.era_known, era_firsts: a.era_firsts, schedule: a.schedule, queue: a.queue, known: a.known, cost: a.cost, turns_left: a.turns_left }).toMatchSnapshot(), void ({ era: b.era, era_name: b.era_name, era_total: b.era_total, era_known: b.era_known, era_firsts: b.era_firsts, schedule: b.schedule, queue: b.queue, known: b.known, cost: b.cost, turns_left: b.turns_left }));
-      (expect(a.catalog.map((o) => ({ tech: o.tech, cost: o.cost, turns: o.turns, era: o.era, researchable: o.researchable, known_by: o.known_by }))).toMatchSnapshot(), void (b.catalog.map((o) => ({ tech: o.tech, cost: o.cost, turns: o.turns, era: o.era, researchable: o.researchable, known_by: o.known_by }))));
-      (expect(a.available.map((o) => o.tech)).toMatchSnapshot(), void (b.available.map((o) => o.tech)));
-      (expect(fixtureClient.view(p).players.map((x) => x.era)).toMatchSnapshot(), void (core.view(p).players.map((x) => x.era)));
+      const { research: r, players } = core.view(p), known = s.players[p].techs;
+      // Both know only Ancient technologies, so both are still in that era.
+      expect(r).toMatchObject({ era: 0, era_name: 'Ancient', era_total: 6, era_known: known.length, era_firsts: [[1, 1]], known });
+      expect(players.slice(0, 2).map((x) => x.era)).toEqual([1, 1]); // the public era counts from 1
+      for (const o of r.catalog) {
+        expect(o.era, o.tech).toBe(TECH_ERA[o.tech]);
+        expect(o.cost.parts.reduce((n, [, v]) => n + v, 0), o.tech).toBe(o.cost.total);
+        expect(o.known_by, o.tech).toBe(s.players.filter((x) => x.id !== p && x.techs.includes(o.tech)).length);
+        if (known.includes(o.tech)) expect(o.researchable, o.tech).toBe(false);
+      }
+      expect(r.catalog.map((o) => o.tech).sort()).toEqual([...TECHS].sort());
+      expect(r.available.map((o) => o.tech)).toEqual(r.catalog.filter((o) => o.researchable).map((o) => o.tech));
+      // The schedule is the queue, priced as the catalog prices it, and it arrives in order.
+      expect(r.schedule.map((x) => x.tech)).toEqual(r.queue ?? []);
+      for (const x of r.schedule) {
+        expect(x.cost).toBe(r.catalog.find((o) => o.tech === x.tech)!.cost.total);
+        expect(x.arrival_turn).toBe(s.turn + x.turns!);
+      }
+      expect([r.cost ?? null, r.turns_left ?? null]).toEqual([r.schedule[0]?.cost ?? null, r.schedule[0]?.turns ?? null]);
     }
   });
 
-  it('refuses and accepts research orders with the same words', () => {
+  it('refuses research orders and says why', () => {
     const s = fixture();
     city(s, 0, 5, 5, 3, [], true); city(s, 1, 22, 22, 3, [], true);
     s.players[0].techs = ['Irrigation'];
-    const { fixtureClient, core } = pair(s);
-    const orders: Order[][] = [
-      [{ type: 'SetResearch', tech: 'Mathematics' }],
-      [{ type: 'SetResearch', tech: 'Irrigation' }],
-      [{ type: 'SetResearch', tech: 'Currency' }],
-      [{ type: 'SetResearchQueue', techs: ['Currency', 'Engineering'] }],
-      [{ type: 'SetResearchQueue', techs: ['Currency', 'Currency'] }],
-      [{ type: 'SetResearchQueue', techs: ['Currency', 'Writing', 'Masonry', 'BronzeWorking'] }],
+    const core = load(s);
+    const orders: [Order, string[]][] = [
+      [{ type: 'SetResearch', tech: 'Mathematics' }, ['Mathematics requires Writing, Iron Working']],
+      [{ type: 'SetResearch', tech: 'Irrigation' }, ['Irrigation is already researched']],
+      [{ type: 'SetResearch', tech: 'Currency' }, []],
+      [{ type: 'SetResearchQueue', techs: ['Currency', 'Engineering'] }, ['Engineering requires Masonry, Mathematics queued before it']],
+      [{ type: 'SetResearchQueue', techs: ['Currency', 'Currency'] }, ['Currency appears more than once in the research queue']],
+      [{ type: 'SetResearchQueue', techs: ['Currency', 'Writing', 'Masonry', 'BronzeWorking'] }, []],
     ];
-    for (const o of orders) (expect(fixtureClient.validate(0, o)).toMatchSnapshot(), void (core.validate(0, o)));
-    expect(fixtureClient.validate(0, orders[0])[0].message).toBe('Mathematics requires Writing, Iron Working');
+    for (const [order, why] of orders) expect(core.validate(0, [order]).map((e) => e.message)).toEqual(why);
   });
 
   it('entering the next era and the first-into-era mark happen in the same turn', () => {
@@ -97,26 +113,29 @@ describe.skipIf(!available)('eras: core behavior', () => {
     city(s, 2, 22, 5, 3, [], true);
     for (const p of [0, 1]) { s.players[p].techs = ['Irrigation', 'BronzeWorking', 'Masonry', 'Sailing', 'Currency']; s.players[p].science = 500; s.players[p].research = 'Writing'; s.players[p].research_queue = ['Writing']; }
     s.players[2].techs = ['Irrigation']; s.players[2].research = 'Masonry'; s.players[2].research_queue = ['Masonry'];
-    const { fixtureClient, core } = pair(s);
-    for (let turn = 0; turn < 3; turn++) {
-      const a = fixtureClient.endTurn({}), b = core.endTurn({});
-      (expect(era(a.events)).toMatchSnapshot(), void (era(b.events)));
-      for (const p of [0, 1, 2]) {
-        (expect(era(a.events_by_player![p])).toMatchSnapshot(), void (era(b.events_by_player![p])));
-        const x = research(fixtureClient, p);
-        expect({ era: x.era, firsts: x.era_firsts, known: x.known, queue: x.queue, costs: x.catalog.map((o) => o.cost.total) })
-          .toMatchSnapshot();
-      }
+    const core = load(s);
+    const { events, events_by_player } = core.endTurn({});
+    // `EraEntered` counts eras from 1, so 2 is Classical; the view counts from 0.
+    const entered = events.flatMap((e) => (e.type === 'EraEntered' && e.era === 2 ? [e] : []));
+    expect(entered.map((e) => e.player).sort()).toEqual([0, 1]);
+    expect(entered.filter((e) => e.first)).toHaveLength(1);
+    // The researcher hears of the technology; the third empire does not.
+    for (const p of [0, 1]) {
+      const learned = expect.objectContaining({ type: 'TechResearched', player: p, tech: 'Writing' });
+      expect(events_by_player![p]).toContainEqual(learned);
+      expect(events_by_player![2]).not.toContainEqual(learned);
+      expect(core.view(p).research.era).toBe(1);
     }
-    expect(research(core, 0).era).toBe(1);
+    expect(core.view(2).research.era).toBe(0);
     // Both entered on the same turn: the first is drawn by seed, so either seat can hold it.
-    const firsts = research(core, 0).era_firsts;
+    const firsts = core.view(0).research.era_firsts;
+    expect(firsts[0][1]).toBe(entered.find((e) => e.first)!.player);
     expect(firsts).toHaveLength(1);
     expect(firsts[0][0]).toBe(1);
     expect([0, 1]).toContain(firsts[0][1]);
   });
 
-  it('Railways, Code of Laws, Printing Press and Walls levels resolve the same', () => {
+  it('Railways, Printing Press and Walls show in the city, unit and build cards', () => {
     const s = fixture();
     const c = city(s, 0, 5, 5, 5, ['Library', 'Walls', 'ResearchLab'], true);
     c.wallsLevel = 3;
@@ -124,33 +143,39 @@ describe.skipIf(!available)('eras: core behavior', () => {
     const spearman = spawnUnit(s, 0, 'Spearman', c.pos, false);
     s.road = new Array(s.terrain.length).fill(0); s.road[idxOf(s, c.pos)] = 64; s.roaded = true;
     s.players[0].techs = ['Irrigation', 'CodeOfLaws', 'PrintingPress', 'Railways', 'FusionPower', 'StealthTechnology', 'RecursiveAi'];
-    const { fixtureClient, core } = pair(s);
-    const a = fixtureClient.endTurn({}), b = core.endTurn({});
-    (expect(era(a.events)).toMatchSnapshot(), void (era(b.events)));
-    const sources = (client: FixtureClient | WasmClient) => client.view(0).cities.find((x) => x.id === c.id)!.detail!.yields.sources;
-    (expect(sources(fixtureClient)).toMatchSnapshot(), void (sources(core)));
-    (expect(fixtureClient.view(0).units.find((u) => u.id === spearman.id)!.moves_left).toMatchSnapshot(), void (core.view(0).units.find((u) => u.id === spearman.id)!.moves_left));
-    const cv = (client: FixtureClient | WasmClient) => { const v = client.view(0).cities.find((x) => x.id === c.id)!; return [v.strength, v.walls_level, v.walls]; };
-    (expect(cv(fixtureClient)).toMatchSnapshot(), void (cv(core)));
+    const core = load(s);
+    core.endTurn({});
+    const v = core.view(0), mine = v.cities.find((x) => x.id === c.id)!;
+    const line = (label: string) => mine.detail!.yields.sources.find((x) => x.label === label)?.yields;
+    expect(line('Printing Press')).toEqual({ food: 0, production: 0, gold: 0, science: 1 });
+    // A building with no Iron still shows its yield, and an idle line that takes it away again.
+    expect(line('Research Lab')!.science + line('Research Lab idle: no Iron')!.science).toBe(0);
+    // Railways: two more moves for a unit that starts its turn on a road.
+    expect(v.units.find((u) => u.id === spearman.id)!.moves_left).toBe(unitStatsFor('Athens', 'Spearman').moves + 2);
+    // Of the build cards, only Walls says it adds city strength.
+    expect(v.research.unlocks.filter((u) => u.city_strength).map((u) => u.item)).toEqual([{ kind: 'Building', building: 'Walls' }]);
     // Standing Walls sync to the owner's current era (Ancient = tier 1).
-    expect(core.view(0).cities.find((x) => x.id === c.id)!.walls_level).toBe(1);
-    const unlocks = (client: FixtureClient | WasmClient) => client.view(0).research.unlocks.map((u) => [u.tech, u.item, u.cost, u.yields, u.city_strength]);
-    (expect(unlocks(fixtureClient)).toMatchSnapshot(), void (unlocks(core)));
+    expect(mine).toMatchObject({ walls: true, walls_level: 1 });
   });
 
-  it('a received free-technology grant is limited to the current era in both engines', () => {
+  it('a received free-technology grant is limited to the current era', () => {
     const s = fixture();
     city(s, 0, 5, 5, 3, [], true); city(s, 1, 22, 22, 3, [], true);
     s.players[1].techs = ['Irrigation', 'BronzeWorking', 'Masonry', 'Sailing', 'Currency'];
     s.players[1].freeTechsPending = 3; s.players[1].freeTechsFrom = 0;
-    const { fixtureClient, core } = pair(s);
+    const core = load(s);
     const pick = (techs: TechId[]): Order[] => [{ type: 'Action', action: { action: 'ChooseFreeTechs', techs } }];
-    for (const techs of [['Mathematics'], ['Writing', 'Mathematics'], ['Writing']] as TechId[][]) (expect(fixtureClient.validate(1, pick(techs))).toMatchSnapshot(), void (core.validate(1, pick(techs))));
-    (expect(fixtureClient.view(1).actions!.free_techs).toMatchSnapshot(), void (core.view(1).actions!.free_techs));
-    const a = fixtureClient.endTurn({ 1: pick(['Writing']) }), b = core.endTurn({ 1: pick(['Writing']) });
-    (expect(era(a.events)).toMatchSnapshot(), void (era(b.events)));
-    expect(a.events.some((e) => e.type === 'EraEntered')).toBe(true);
-    (expect(fixtureClient.view(1).actions).toMatchSnapshot(), void (core.view(1).actions));
+    const messages = (techs: TechId[]) => core.validate(1, pick(techs)).map((e) => e.message);
+    for (const techs of [['Mathematics'], ['Writing', 'Mathematics']] as TechId[][]) expect(messages(techs)).toEqual(['Mathematics requires Writing, Iron Working']);
+    expect(messages(['Writing'])).toEqual([]);
+    // The last Ancient technology, or a Classical one whose prerequisites are known.
+    expect(core.view(1).actions!.free_techs).toEqual({ pending: 3, from: 0, choices: ['Writing', 'IronWorking'] });
+    const { events } = core.endTurn({ 1: pick(['Writing']) });
+    // `EraEntered` counts eras from 1, so 2 is Classical.
+    expect(events).toContainEqual({ type: 'EraEntered', player: 1, era: 2, first: true });
+    const next = core.view(1).actions!.free_techs!;
+    expect(next.pending).toBe(2);
+    expect(next.choices.map((t) => TECH_ERA[t])).toEqual(next.choices.map(() => 1));
     expect(TECHS.filter((t) => TECH_ERA[t] === 0)).toHaveLength(6);
   });
 });

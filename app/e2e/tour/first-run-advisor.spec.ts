@@ -1,7 +1,5 @@
 // A new player's advisor at both desktop sizes. Each shot keeps the live recommendation and its ring together.
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { gunzipSync } from 'node:zlib';
+import { openSaveFile } from '../autosave';
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
@@ -240,7 +238,7 @@ test.describe('locked garrison lesson 1000x600', () => {
       await expect(advisor).not.toHaveAttribute('data-advisor-id', id!);
     }
     await expect(card).toBeVisible();
-    await expect(card).toContainText('Your garrison cannot take orders or shoot until Peace with Switzerland or their elimination.');
+    await expect(card).toContainText('It cannot leave or shoot until Peace with Switzerland or their elimination.');
     await expect(card).toContainText('Make Peace with Switzerland in Diplomacy to free your garrison.');
     // With Rivals closed, the Advisor points at the control that reveals Diplomacy.
     const rivals = page.getByTestId('leader-ribbon-toggle');
@@ -294,15 +292,7 @@ for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { 
 // Late in a game the race sidebar's rival portraits and Age cards reach the middle of a narrow window (#2504).
 for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { width: 820, height: 1180 }]) test(`late in a game at ${size.width}x${size.height} the advisor uses the free side of the map`, async ({ page }) => {
   await page.setViewportSize(size);
-  const save = gunzipSync(readFileSync(fileURLToPath(new URL('../saves/sidebar-mid-t117.current.legatum.gz', import.meta.url)))).toString('utf8');
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen: ['welcome'] }));
-  }, save);
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('117', { timeout: 60_000 });
+  await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: true, seenHints: ['welcome'] });
   // The small windows with nothing selected; the tablet with a city open, which leaves room on the right.
   await page.evaluate((tablet) => {
     const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
@@ -330,18 +320,18 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
   }), { message: 'the card stays centred above the turn button' }).toBe(true);
   // A tall card about a unit in the middle of the smallest window, with another unit's panel open, never covers that unit.
   const card = page.getByTestId('advisor');
-  for (let i = 0; i < 6 && !/^unit:/.test((await card.getAttribute('data-advisor-id')) ?? ''); i++) {
+  for (let i = 0; i < 6 && !/^(unit|promotion):/.test((await card.getAttribute('data-advisor-id')) ?? ''); i++) {
     const id = await card.getAttribute('data-advisor-id');
     await card.getByRole('button', { name: /^(Not now|Got it)/ }).click();
     await expect(card).not.toHaveAttribute('data-advisor-id', id!);
   }
-  const unit = Number((await card.getAttribute('data-advisor-id'))!.split(':')[1]);
+  const about = (await card.getAttribute('data-advisor-id'))!, unit = Number(about.split(':')[1]);
   await page.evaluate((id) => {
     const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
     s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me && u.id !== id)!.id });
     s.jumpTo(v.units.find((u) => u.id === id)!.pos);
   }, unit);
-  await expect(card).toHaveAttribute('data-advisor-id', `unit:${unit}`);
+  await expect(card).toHaveAttribute('data-advisor-id', about);
   await expect(card).toContainText(/Step 1 of 2\s*Click your/);
   await expect(page.locator('[data-testid="advisor-ring"].map-target'), 'the unit to click is marked').toBeVisible();
   await page.waitForTimeout(1000);

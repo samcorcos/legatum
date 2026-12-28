@@ -70,7 +70,7 @@ impl Collector {
                 if self
                     .last_allied
                     .get(&pair)
-                    .is_some_and(|turn| resolved_turn <= turn + FORMER_ALLY_TURNS)
+                    .is_some_and(|turn| resolved_turn <= turn.saturating_add(FORMER_ALLY_TURNS))
                 {
                     t.former_ally_wars += 1;
                 }
@@ -106,7 +106,8 @@ impl Collector {
                 .iter()
                 .filter(|r| r.state == RelationState::Alliance)
             {
-                self.last_allied.insert((r.a.0, r.b.0), resolved_turn);
+                let pair = (r.a.0.min(r.b.0), r.a.0.max(r.b.0));
+                self.last_allied.insert(pair, resolved_turn);
                 for p in state
                     .players
                     .iter()

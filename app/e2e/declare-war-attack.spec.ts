@@ -1,4 +1,5 @@
 import { revealSidebar } from './sidebarAssertions';
+import { seedGame } from './autosave';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
@@ -15,11 +16,7 @@ type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex
 const shots = process.env.G2_SHOTS;
 
 async function start(page: Page, war = false, ranged = false) {
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, warPromptCoreSave(war, ranged));
+  await seedGame(page, warPromptCoreSave(war, ranged), { turn: 1 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');
@@ -92,11 +89,16 @@ async function afterConfirm(page: Page, spearman: number) {
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   await acknowledgeWarDeclaredByYou(page);
-  // The report says what the Spearman is doing instead of a silent bounce.
+  // Show on map dismisses the alarm straight to the map with the report shut (#3263); reopen it to verify what the Spearman did.
   const report = page.getByRole('complementary', { name: 'Turn report' });
   await expect.poll(async () => {
+    if (await report.isVisible()) return true;
     // A moment card holds the report back; L opens it (the card has no Turn report button).
     if (await page.getByTestId('moment-lane').locator('.moment-card').isVisible()) await page.keyboard.press('l');
+    else {
+      const lastTurn = page.locator('button.last-turn[aria-expanded="false"]').first();
+      if (await lastTurn.isVisible()) await lastTurn.click({ timeout: 2_000 }).catch(() => undefined);
+    }
     return report.isVisible();
   }).toBe(true);
   // War started this turn and the attack resolved now: the Scout was hit (standing or pulling

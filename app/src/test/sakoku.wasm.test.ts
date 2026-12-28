@@ -1,4 +1,4 @@
-// Japan's Sakoku vow: the fixtureClient and the Rust core agree on the action, what a closed country blocks (war, Alliances, tech
+// Japan's Sakoku vow through the WASM boundary: the action, what a closed country blocks (war, Alliances, tech
 // diffusion), the public countdown, and holding and losing the live VP.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +6,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { Faction, GameAction, Order, PlayerView } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
-import { idxOf, loadFixturePair } from './fixtureEngine';
+import { coreFixture } from './coreFixture';
+import { idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -44,7 +45,12 @@ function city(s: MState, owner: number, col: number, row: number, population = 3
   return c;
 }
 
-const pair = (s: MState) => loadFixturePair(s, makeCore);
+function load(s: MState) {
+  refreshVision(s);
+  const core = makeCore(); core.load(coreFixture(s));
+  return core;
+}
+const messages = (core: WasmClient, player: number, orders: Order[]) => core.validate(player, orders).map((e) => e.message);
 
 const action = (a: GameAction): Order => ({ type: 'Action', action: a });
 const close: Order = action({ action: 'Sakoku', close: true });
@@ -66,75 +72,56 @@ describe.skipIf(!available)('Sakoku core behavior', () => {
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  it('shows a legacy scenario the vow and nobody else, the same way', () => {
-    const { fixtureClient, core } = pair(world());
+  it('shows a legacy scenario the vow and nobody else', () => {
+    const core = load(world());
     const view = core.view(0).actions!.sakoku!;
     expect(view).toMatchObject({ closed: false, turns: 0, target: 30, holding: false, blocker: null });
-    (expect(fixtureClient.view(0).actions).toMatchSnapshot(), void (core.view(0).actions));
     expect(core.view(1).actions!.sakoku ?? null).toBeNull();
-    (expect(fixtureClient.view(1).actions).toMatchSnapshot(), void (core.view(1).actions));
-    (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
     expect(core.view(0).faction_goal).toMatchObject({ value: 0, target: 30, live: true, done: false });
     // Public: the country is open.
-    expect(core.view(1).players[0].sakoku_turns ?? null).toBeNull();
-    (expect(fixtureClient.view(1).players.map((p) => p.sakoku_turns ?? null)).toMatchSnapshot(), void (core.view(1).players.map((p) => p.sakoku_turns ?? null)));
+    expect(core.view(1).players.map((p) => p.sakoku_turns ?? null)).toEqual([null, null]);
   });
 
-  it('validates the vow the same way: Alliance, riders, other factions', () => {
-    const s = world();
-    const { fixtureClient, core } = pair(s);
-    (expect(fixtureClient.validate(0, [close])).toMatchSnapshot(), void (core.validate(0, [close])));
-    expect(core.validate(0, [close])).toEqual([]);
-    expect(core.validate(1, [close])[0].message).toContain('Only an empire with Sakoku');
-    (expect(fixtureClient.validate(1, [close])).toMatchSnapshot(), void (core.validate(1, [close])));
-    (expect(fixtureClient.validate(0, [reopen])).toMatchSnapshot(), void (core.validate(0, [reopen])));
-    expect(core.validate(0, [reopen])[0].message).toContain('already open');
+  it('validates the vow: Alliance, riders, other factions', () => {
+    const core = load(world());
+    expect(messages(core, 0, [close])).toEqual([]);
+    expect(messages(core, 1, [close])).toEqual([expect.stringContaining('Only an empire with Sakoku')]);
+    expect(messages(core, 0, [reopen])).toEqual([expect.stringContaining('already open')]);
     const war: Order = { type: 'DeclareWar', against: 1, breach: false };
-    (expect(fixtureClient.validate(0, [war, close])).toMatchSnapshot(), void (core.validate(0, [war, close])));
-    expect(core.validate(0, [war, close]).some((e) => e.message.includes("can't declare war"))).toBe(true);
+    // The declaration stands; the vow beside it is what is refused.
+    expect(core.validate(0, [war, close])).toEqual([{ index: 1, message: expect.stringContaining("can't declare war") }]);
     const ally: Order = { type: 'ProposeTreaty', to: 1, kind: 'Alliance' };
-    (expect(fixtureClient.validate(0, [ally, close])).toMatchSnapshot(), void (core.validate(0, [ally, close])));
-    (expect(fixtureClient.validate(0, [close, close])).toMatchSnapshot(), void (core.validate(0, [close, close])));
+    expect(messages(core, 0, [ally, close])).toEqual([expect.stringContaining("haven't met"), expect.stringContaining("can't join an Alliance")]);
+    expect(messages(core, 0, [close, close])).toEqual(['That action is already ordered this turn']);
     // In an Alliance the vow is refused until it is left.
     const allied = world();
     for (const r of allied.diplomacy?.relations ?? []) r.state = 'Alliance';
-    const a = pair(allied);
-    expect(a.core.validate(0, [close])[0]?.message ?? '').toContain('Leave your Alliance');
-    (expect(a.fixtureClient.validate(0, [close])).toMatchSnapshot(), void (a.core.validate(0, [close])));
+    expect(messages(load(allied), 0, [close])).toEqual([expect.stringContaining('Leave your Alliance')]);
   });
 
-  it('closes, blocks war and Alliances, counts publicly and holds the VP after 30 turn ends, as core does', () => {
-    const { fixtureClient, core } = pair(world());
-    const a = fixtureClient.endTurn({ 0: [close] }), b = core.endTurn({ 0: [close] });
-    (expect(goalEvents(a.events)).toMatchSnapshot(), void (goalEvents(b.events)));
-    expect(b.events.find((e) => e.type === 'SakokuClosed')).toMatchObject({ player: 0 });
-    for (const me of [0, 1]) {
-      (expect(fixtureClient.view(me).players.map((p) => p.sakoku_turns ?? null)).toMatchSnapshot(), void (core.view(me).players.map((p) => p.sakoku_turns ?? null)));
-    }
-    expect(core.view(1).players[0].sakoku_turns).toBe(1);
+  it('closes, blocks war and Alliances, counts publicly and holds the VP after 30 turn ends', () => {
+    const core = load(world());
+    expect(goalEvents(core.endTurn({ 0: [close] }).events)).toEqual([{ type: 'SakokuClosed', player: 0 }]);
+    for (const me of [0, 1]) expect(core.view(me).players.map((p) => p.sakoku_turns ?? null)).toEqual([1, null]);
     // A closed country can't declare war or ally, and nobody can ally with it; the reasons agree.
     const war: Order = { type: 'DeclareWar', against: 1, breach: false };
     const ally: Order = { type: 'ProposeTreaty', to: 1, kind: 'Alliance' };
-    const asIndia = [war, ally];
-    (expect(fixtureClient.validate(0, asIndia)).toMatchSnapshot(), void (core.validate(0, asIndia)));
-    expect(core.validate(0, [war])[0].message).toContain('closed the country');
-    expect(core.validate(0, [ally])[0].message).toContain('closed the country');
+    const refused = messages(core, 0, [war, ally]);
+    expect(refused).toEqual([expect.stringContaining('closed the country'), expect.stringContaining('closed the country')]);
     const toIndia: Order = { type: 'ProposeTreaty', to: 0, kind: 'Alliance' };
-    (expect(fixtureClient.validate(1, [toIndia])).toMatchSnapshot(), void (core.validate(1, [toIndia])));
-    expect(core.validate(1, [toIndia])[0].message).toContain("haven't met");
-    (expect(fixtureClient.view(0).diplomacy.actions.map((x) => x.blocked_reason ?? null)).toMatchSnapshot(), void (core.view(0).diplomacy.actions.map((x) => x.blocked_reason ?? null)));
+    expect(messages(core, 1, [toIndia])).toEqual([expect.stringContaining("haven't met")]);
+    // The Diplomacy page gives the same reasons beside its buttons.
+    const shown = core.view(0).diplomacy.actions.map((x) => x.blocked_reason ?? null);
+    expect(shown).toEqual(expect.arrayContaining(refused));
     // The countdown: 29 more turn ends reach 30, and the VP holds then, not before.
     for (let n = 2; n <= 30; n++) {
-      const x = fixtureClient.endTurn({}), y = core.endTurn({});
-      expect(goalEvents(x.events)).toEqual(goalEvents(y.events));
+      const { events } = core.endTurn({});
+      expect(events.some((e) => e.type === 'FactionGoalCompleted')).toBe(n === 30);
       expect(core.view(0).players[0].faction_goal_done).toBe(n >= 30);
-      expect(fixtureClient.view(0).players[0].faction_goal_done).toBe(n >= 30);
     }
-    expect(core.view(0).players[0].vp_sources).toContainEqual([{ kind: 'FactionGoal', of: 0 }, 2]);
-    (expect(fixtureClient.view(0).players[0].vp_sources).toMatchSnapshot(), void (core.view(0).players[0].vp_sources));
-    (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
+    expect(core.view(0).players[0].vp_sources).toEqual([[{ kind: 'FactionGoal', of: 0 }, 2]]);
+    expect(core.view(0).faction_goal).toMatchObject({ value: 30, target: 30, live: true, done: true });
     expect(core.view(0).actions!.sakoku).toMatchObject({ closed: true, turns: 30, holding: true });
-    (expect(fixtureClient.view(0).actions).toMatchSnapshot(), void (core.view(0).actions));
   });
 
   it('keeps the VP while an enemy unit stands in the land', () => {
@@ -145,28 +132,24 @@ describe.skipIf(!available)('Sakoku core behavior', () => {
     // A tile beside India's first city, in its sight and its land.
     const inside = within(s.cities[0].pos, 1).find((h) => h.q !== s.cities[0].pos.q || h.r !== s.cities[0].pos.r)!;
     spawnUnit(s, 1, 'Spearman', inside, false);
-    const { fixtureClient, core } = pair(s);
-    const x = fixtureClient.endTurn({}), y = core.endTurn({});
-    expect(goalEvents(x.events)).toEqual(goalEvents(y.events));
-    expect(goalEvents(y.events).some((e) => e.type === 'FactionGoalLost')).toBe(false);
+    const core = load(s);
+    expect(goalEvents(core.endTurn({}).events)).toEqual([]);
     expect(core.view(0).players[0].faction_goal_done).toBe(true);
-    (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
-    expect(core.view(0).actions!.sakoku!.holding).toBe(true);
-    (expect(fixtureClient.view(0).actions).toMatchSnapshot(), void (core.view(0).actions));
+    expect(core.view(0).faction_goal).toMatchObject({ value: 30, done: true });
+    expect(core.view(0).actions!.sakoku).toMatchObject({ holding: true, turns: 31 });
   });
 
-  it('reopening loses the VP and restarts the count, identically', () => {
+  it('reopening loses the VP and restarts the count', () => {
     const s = world();
     s.players[0].sakokuTurns = 33; s.players[0].factionGoalDone = true; s.players[0].factionGoalReachedBefore = true;
-    const { fixtureClient, core } = pair(s);
-    const x = fixtureClient.endTurn({ 0: [reopen] }), y = core.endTurn({ 0: [reopen] });
-    expect(goalEvents(x.events)).toEqual(goalEvents(y.events));
-    expect(y.events.find((e) => e.type === 'SakokuReopened')).toMatchObject({ player: 0, turns: 33 });
+    const core = load(s);
+    const { events } = core.endTurn({ 0: [reopen] });
+    expect(events.find((e) => e.type === 'FactionGoalLost')).toMatchObject({ player: 0 });
+    expect(events.find((e) => e.type === 'SakokuReopened')).toMatchObject({ player: 0, turns: 33 });
     expect(core.view(1).players[0].sakoku_turns ?? null).toBeNull();
     expect(core.view(0).players[0].faction_goal_done).toBe(false);
-    (expect(fixtureClient.view(0).players[0].vp_sources).toMatchSnapshot(), void (core.view(0).players[0].vp_sources));
-    const again = fixtureClient.endTurn({ 0: [close] }), core2 = core.endTurn({ 0: [close] });
-    expect(goalEvents(again.events)).toEqual(goalEvents(core2.events));
+    expect(core.view(0).players[0].vp_sources).toEqual([]);
+    core.endTurn({ 0: [close] });
     expect(core.view(1).players[0].sakoku_turns).toBe(1);
   });
 
@@ -175,24 +158,24 @@ describe.skipIf(!available)('Sakoku core behavior', () => {
     // A Mongol Scout is already barred at Peace; a closed country bars foreign units too.
     spawnUnit(s, 1, 'Scout', fromOffset(10, 4), false);
     // The rival knows a technology India could research: with the country open the price drops, closed it does not.
-    const tech = pair(world()).core.view(0).research.available[0].tech;
+    const tech = load(world()).view(0).research.available[0].tech;
     s.players[1].techs = [tech];
-    const open = pair(s);
+    const open = load(s);
     const priceOf = (v: PlayerView) => v.research.available.find((t) => t.tech === tech)?.cost.total;
-    const openCore = priceOf(open.core.view(0)), openMock = priceOf(open.fixtureClient.view(0));
+    const openPrice = priceOf(open.view(0));
     s.players[0].sakokuTurns = 4;
-    const closed = pair(s);
-    const closedPrice = priceOf(closed.core.view(0));
-    // Closed, both engines charge the full price; open, each charges less (it knows the rival has it).
-    expect(priceOf(closed.fixtureClient.view(0))).toBe(closedPrice);
-    expect(closedPrice).toBeGreaterThan(openCore!);
-    expect(closedPrice).toBeGreaterThan(openMock!);
-    const scout = closed.core.view(1).units.find((u) => u.kind === 'Scout' && u.owner === 1)!;
+    const closed = load(s);
+    const closedPrice = priceOf(closed.view(0));
+    // Closed, it costs the full price; open, less, because the rival knows it.
+    expect(closedPrice).toBeGreaterThan(openPrice!);
+    const scout = closed.view(1).units.find((u) => u.kind === 'Scout' && u.owner === 1)!;
     const into: Order = { type: 'MoveUnit', unit: scout.id, to: s.cities[0].grownTiles[0] ?? fromOffset(5, 4) };
-    (expect(closed.fixtureClient.validate(1, [into])).toMatchSnapshot(), void (closed.core.validate(1, [into])));
-    for (const c of [closed.core, closed.fixtureClient]) {
-      for (let i = 0; i < 4; i++) c.endTurn({ 1: [into] });
-    }
-    (expect(closed.fixtureClient.view(1).units.map((u) => [u.id, u.pos])).toMatchSnapshot(), void (closed.core.view(1).units.map((u) => [u.id, u.pos])));
+    expect(messages(closed, 1, [into])).toEqual([]);
+    // The goal lies inside the closed land, so there is no route and the Scout stays put.
+    for (let i = 0; i < 4; i++) expect(closed.endTurn({ 1: [into] }).events).toContainEqual(expect.objectContaining({ type: 'MoveBlocked', unit: scout.id, reason: 'no route to the destination' }));
+    expect(closed.view(1).units.find((u) => u.id === scout.id)!.pos).toEqual(scout.pos);
+    // At War the same Scout sets off: only the border stopped it.
+    for (const r of s.diplomacy!.relations) r.state = 'War';
+    expect(load(s).endTurn({ 1: [into] }).events).toContainEqual(expect.objectContaining({ type: 'UnitMoved', unit: scout.id }));
   });
 });

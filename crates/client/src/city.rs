@@ -269,6 +269,15 @@ fn land_yields(view: &PlayerView, faction: Faction, at: Hex, improved: bool) -> 
     nile_yields(view, faction, y)
 }
 
+/// TS `data.ts::costYield`: what a faction pays for its builds with. Egypt has no Production, so its surplus Food builds.
+pub fn cost_yield(faction: Option<Faction>) -> &'static str {
+    if faction == Some(Faction::Egypt) {
+        "Food"
+    } else {
+        "Production"
+    }
+}
+
 /// TS `resources.ts::nileYields`: a tile's yields under the Nile (Egypt) or the Mit'a (Inca).
 pub fn nile_yields(view: &PlayerView, faction: Faction, mut y: Yields) -> Yields {
     let rules = view.rule_experiments;

@@ -1,0 +1,44 @@
+import type { Faction, UnitKind } from '../types';
+
+// Guns, armour, vehicles and the two animal teams are rigid models. The 2D layer reads these too, so
+// they stay apart from the lazily loaded map surface.
+const artillery = {
+  FieldCannon: true, Howitzer: true, Artillery: true, RocketArtillery: true,
+} satisfies Partial<Record<UnitKind, true>>;
+const armour = {
+  EarlyTank: true, Tank: true, MainBattleTank: true, AutonomousArmour: true,
+} satisfies Partial<Record<UnitKind, true>>;
+
+const vehicles = {
+  MechanisedInfantry: true, HunterKiller: true, CombatDrone: true,
+} satisfies Partial<Record<UnitKind, true>>;
+
+// These unit kinds normally use the animated field kits. Only the
+// matching public faction uses a chariot or an elephant.
+export const mountFactions = {
+  Archer: 'Egypt', Knight: 'India',
+} as const satisfies Partial<Record<UnitKind, Faction>>;
+export type StaticMountBase = keyof typeof mountFactions;
+export function isStaticMountBase(kind: UnitKind): kind is StaticMountBase {
+  return Object.hasOwn(mountFactions, kind);
+}
+
+export type VehicleKind = keyof typeof vehicles;
+export type ArmourKind = keyof typeof armour;
+export type GunKind = keyof typeof artillery | ArmourKind | VehicleKind;
+
+export function isArmourKind(kind: UnitKind): kind is ArmourKind {
+  return Object.hasOwn(armour, kind);
+}
+
+export function isVehicleKind(kind: UnitKind): kind is VehicleKind {
+  return Object.hasOwn(vehicles, kind);
+}
+
+export function isArtilleryKind(kind: UnitKind | undefined): kind is keyof typeof artillery {
+  return kind !== undefined && Object.hasOwn(artillery, kind);
+}
+
+export function isGunKind(kind: UnitKind): kind is GunKind {
+  return isArtilleryKind(kind) || isArmourKind(kind) || isVehicleKind(kind);
+}

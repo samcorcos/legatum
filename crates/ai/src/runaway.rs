@@ -121,7 +121,6 @@ impl Planner<'_> {
     /// a funded siege exists, provided no enemy army is threatening our own cities.
     pub(crate) fn busy_leader_front(&self, target: TeamId) -> bool {
         if self.difficulty != AiDifficulty::Hard
-            || self.decisions.busy_leader_front == 0
             || self.runaway_read().is_none_or(|r| {
                 !r.members.contains(&target)
                     || (r.recent_captures == 0
@@ -634,7 +633,6 @@ impl Planner<'_> {
         let v = self.view();
         let pact = v.diplomacy.pact.as_ref()?;
         if self.difficulty != AiDifficulty::Hard
-            || self.decisions.coalition_pact == 0
             || pact.members.contains(&v.team)
             || pact.join_blocked.is_some()
         {
@@ -684,16 +682,31 @@ impl Planner<'_> {
 
     /// The empire we are most wary of, with how much (any wariness above 0).
     pub(crate) fn top_wariness(&self) -> Option<(TeamId, i32)> {
-        let v = self.view();
-        v.players
-            .iter()
-            .filter(|p| p.alive && p.team != v.team)
-            .map(|p| p.team)
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .map(|t| (t, self.wariness(v.team, t)))
-            .filter(|(_, w)| *w > 0)
-            .max_by_key(|(t, w)| (*w, std::cmp::Reverse(*t)))
+        *self.top_wariness_cache.get_or_init(|| {
+            let v = self.view();
+            let mut seen = [0u64; 4];
+            let mut best: Option<(TeamId, i32)> = None;
+            for p in &v.players {
+                if !p.alive || p.team == v.team {
+                    continue;
+                }
+                let word = (p.team.0 >> 6) as usize;
+                let bit = 1u64 << (p.team.0 & 63);
+                if (seen[word] & bit) != 0 {
+                    continue;
+                }
+                seen[word] |= bit;
+                let w = self.wariness(v.team, p.team);
+                if w > 0
+                    && best.is_none_or(|(bt, bw)| {
+                        (w, std::cmp::Reverse(p.team)) > (bw, std::cmp::Reverse(bt))
+                    })
+                {
+                    best = Some((p.team, w));
+                }
+            }
+            best
+        })
     }
 
     /// A yes/no choice for one purpose, drawn from a seeded stream that holds for `HOLD` turns
@@ -821,16 +834,14 @@ impl Planner<'_> {
             return 0;
         }
         let v = self.view();
-        let theirs: Vec<_> = v
-            .cities
-            .iter()
-            .filter(|c| v.team_of(c.owner) == threat)
-            .map(|c| c.pos)
-            .collect();
         self.ctx
             .own_cities
             .iter()
-            .filter(|c| theirs.iter().any(|t| t.distance(c.pos) <= 10))
+            .filter(|c| {
+                v.cities
+                    .iter()
+                    .any(|tc| v.team_of(tc.owner) == threat && tc.pos.distance(c.pos) <= 10)
+            })
             .count() as i32
     }
 
@@ -875,7 +886,7 @@ impl Planner<'_> {
     /// Bit 2: start a second-front operation on the runaway when its main army is committed
     /// away from its cities. Called before the operation review, so the roster fills this turn.
     pub(crate) fn start_second_front(&mut self) {
-        if !(self.runaway_gene(2) || self.runaway_gene(16)) || self.opening.is_some() {
+        if !(self.runaway_gene(2) || self.runaway_gene(16)) {
             return;
         }
         let v = self.view();
@@ -883,13 +894,21 @@ impl Planner<'_> {
             if op.running() {
                 return;
             }
-            if op
-                .log
-                .end_turn
-                .is_some_and(|t| v.turn < t.saturating_add(FRONT_COOLDOWN))
+            if matches!(op.kind, OperationKind::Strike { .. })
+                && op
+                    .log
+                    .end_turn
+                    .is_some_and(|t| v.turn < t.saturating_add(FRONT_COOLDOWN))
             {
                 return;
             }
+        }
+        if self
+            .campaigns
+            .last_strike_end_turn
+            .is_some_and(|t| v.turn < t.saturating_add(FRONT_COOLDOWN))
+        {
+            return;
         }
         let Some((against, target)) = self.second_front_target() else {
             return;
@@ -1250,9 +1269,6 @@ mod tests {
         v.players[ENEMY.0 as usize].gold = 2_097;
         assert!(!planner(&v, 1).reachable_war_force(leader));
         assert_eq!(planner(&v, 1).runaway_join_bonus(leader), 120);
-        let mut no_busy_front = planner(&v, 1);
-        no_busy_front.decisions.busy_leader_front = 0;
-        assert_eq!(no_busy_front.runaway_join_bonus(leader), 0);
         let me = v.team;
         let third = v.team_of(THIRD);
         for relation in &mut v.diplomacy.relations {
@@ -1263,9 +1279,8 @@ mod tests {
         assert_eq!(planner(&v, 3).second_front_why(), Err("unready leader war"));
         let mut off = planner(&v, 1);
         off.decisions.reachable_wars = 0;
-        off.decisions.busy_leader_front = 0;
         assert!(off.reachable_war_force(leader));
-        assert_eq!(off.runaway_join_bonus(leader), 40);
+        assert_eq!(off.runaway_join_bonus(leader), 120);
         v.players[ENEMY.0 as usize].gold = 0;
         assert_eq!(planner(&v, 1).runaway_join_bonus(leader), 120);
         let mut fog = v.clone();
@@ -1290,16 +1305,8 @@ mod tests {
         }
         let mut on = planner(&v, 1);
         on.decisions.reachable_wars = 1;
-        on.decisions.leader_war = 1;
-        on.decisions.busy_leader_front = 0;
         assert!(!on.reachable_war_force(leader));
         assert!(on.reachable_war_force_by(leader, 10));
-
-        let mut off = planner(&v, 1);
-        off.decisions.reachable_wars = 1;
-        off.decisions.leader_war = 0;
-        off.decisions.busy_leader_front = 0;
-        assert!(!off.reachable_war_force(leader));
     }
 
     #[test]
@@ -1369,6 +1376,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let budget = crate::diplomacy::TreatyBudget::of(&v);
@@ -1407,10 +1415,6 @@ mod tests {
         let mut marginal = v.clone();
         standings(&mut marginal, [(0, 2), (2, 3), (3, 1)]);
         assert!(!planner(&marginal, 1).busy_leader_front(target));
-        let mut off = planner(&v, 1);
-        off.decisions.busy_leader_front = 0;
-        assert!(!off.busy_leader_front(target));
-        assert_eq!(off.busy_front_prize(target), 0);
         let third = v.team_of(THIRD);
         for relation in &mut v.diplomacy.relations {
             if relation.between(target, third) {

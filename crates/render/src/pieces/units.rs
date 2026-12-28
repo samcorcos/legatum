@@ -80,6 +80,15 @@ pub struct Chip {
     pub neutral: bool,
 }
 
+/// How a stronger/weaker comparison mark looks (`drawStrengthChip`), painted on its own piece so it is drawn after
+/// all unit roundels and miniatures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct StrengthLook {
+    pub chip: Chip,
+    /// Zoomed out: smaller (0.8×) with the direction mark only (no numeral).
+    pub far: bool,
+}
+
 /// Everything that sets how a unit looks zoomed in: the key of its painted piece.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct UnitLook {
@@ -105,8 +114,6 @@ pub struct UnitLook {
     pub rank: u8,
     pub fortified: bool,
     pub badge: Badge,
-    /// The strength cue, on an enemy the selected unit could attack.
-    pub strength: Option<Chip>,
     /// A stack of three or more shows its count on this unit.
     pub stack: u8,
     /// Standing on Coast: it rides the painted hull.
@@ -130,8 +137,8 @@ pub struct PipLook {
     pub military: bool,
     pub rank: u8,
     pub hp: i32,
-    /// The strength cue's direction only.
-    pub strength: Option<Chip>,
+    /// Whether this unit carries a stronger/weaker comparison mark (drawn in a later pass, in place of its rank badge).
+    pub has_strength: bool,
 }
 
 /// `PIP_HALF`.
@@ -558,9 +565,6 @@ pub fn paint_unit(art: &PieceArt, look: &UnitLook, dpr: f64) -> Pen {
         pen.image(&ic, bx - 5.0, w * 0.35, 12.0, 12.0, 1.0);
     }
     let by = -w * 0.85;
-    if let Some(chip) = look.strength {
-        strength_chip(&mut pen, art, chip, bx + 5.0, by - 5.0, 1.0, false);
-    }
     match look.badge {
         Badge::None => {}
         Badge::Unsupplied => badge(&mut pen, art, bx, by, w * 0.42, "", true, Some("ui-alert")),
@@ -717,7 +721,7 @@ pub fn paint_pip(art: &PieceArt, look: &PipLook, dpr: f64) -> Pen {
             pen.stroke(ink::circle(0.0, 0.0, half + 2.0), A::CHEVRON, 2.4);
         }
         // A unit you could attack carries the strength mark there instead: it already counts promotions.
-        if look.strength.is_none() {
+        if !look.has_strength {
             let (left, top, width) = far_rank(half);
             rank_insignia(&mut pen, look.rank, left, top, width);
         }
@@ -725,9 +729,34 @@ pub fn paint_pip(art: &PieceArt, look: &PipLook, dpr: f64) -> Pen {
     if look.hp < 100 {
         health(&mut pen, look.hp, 0.0, 0.0, half, 0.0);
     }
-    if let Some(chip) = look.strength {
-        strength_chip(&mut pen, art, chip, half + 6.0, -half, 0.8, true);
-    }
+    pen
+}
+
+/// A unit's stronger/weaker comparison mark (`drawStrengthChip`), centred at (0, 0).
+pub fn paint_strength(art: &PieceArt, look: &StrengthLook, dpr: f64) -> Pen {
+    let scale = if look.far { 0.8 } else { 1.0 };
+    let h = 14.0 * scale;
+    let dir = (look.chip.theirs - look.chip.yours).signum();
+    let px = js_round(11.0 * scale);
+    let text = if look.far || dir == 0 {
+        String::new()
+    } else {
+        (look.chip.theirs - look.chip.yours).abs().to_string()
+    };
+    let tw = match (art.faces.as_ref().map(|f| &f.sans), text.is_empty()) {
+        (Some(f), false) => f.width(&text, px),
+        _ => 0.0,
+    };
+    let tri = 8.0 * scale;
+    let pw = tw + tri + if text.is_empty() { 8.0 } else { 10.0 } * scale;
+    let mut pen = Pen::new(
+        -pw / 2.0 - 3.0,
+        -h / 2.0 - 3.0,
+        pw / 2.0 + 3.0,
+        h / 2.0 + 3.0,
+        dpr,
+    );
+    strength_chip(&mut pen, art, look.chip, 0.0, 0.0, scale, look.far);
     pen
 }
 

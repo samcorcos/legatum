@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { JoinScreen } from './JoinScreen';
 import { FACTIONS } from '../data';
 import { rememberSeat, serverBase } from '../remote';
+import { missionTree } from '../missions/catalog';
 import { useGame } from '../store';
 import { FakeSocket } from '../test/fakeSocket';
 import type { PlayerView } from '../types';
@@ -217,4 +218,26 @@ it('shows a guest the seats it can take first, and the rest as shut, with the ho
   show([seat(0, true, true), seat(1, true, true), seat(2, false, false), seat(3, true, true), seat(4, true, true)]);
   expect(cards()[0]).toBe('P2 Open');
   expect(cards().slice(1).every((c) => c.endsWith('shut, disabled'))).toBe(true);
+});
+
+it('renders a loading view with Back and error alert instead of a blank screen when net is null', () => {
+  act(() => useGame.setState({ screen: 'join', net: null, error: 'Could not reach the game.' }));
+  expect(host.querySelector('h2')?.textContent).toBe('Choose your seat');
+  expect(host.querySelector('.waiting-host')?.textContent).toContain('Connecting to the game');
+  expect(host.querySelector('.toast[role="alert"]')?.textContent).toBe('Could not reach the game.');
+  const back = host.querySelector<HTMLButtonElement>('.setup-top button')!;
+  expect(back.textContent).toContain('Back');
+  act(() => back.click());
+  expect(useGame.getState().screen).toBe('title');
+});
+
+it('a game with Mission trees shows each people’s tree in place of its goal; any other game keeps the goal', () => {
+  const rows = () => [...host.querySelectorAll('.join-rule b')].map((b) => b.textContent);
+  expect(rows()).toContain('Goal:');
+  expect(rows()).not.toContain('Missions:');
+  const net = useGame.getState().net!;
+  act(() => useGame.setState({ net: { ...net, status: { ...net.status, missions: true } } }));
+  expect(rows()).toContain('Missions:');
+  expect(rows()).not.toContain('Goal:');
+  expect(host.textContent).toContain(missionTree('India')!.title);
 });

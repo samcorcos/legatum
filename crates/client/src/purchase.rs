@@ -6,6 +6,7 @@
 //! `app/src/ui/TechPanel.tsx` (the goal order) and the research page's `Conversion`. Prices and legality are
 //! the core's: these read the view's quotes and the session validates every order before it is kept.
 
+use crate::deals::thousands;
 use crate::founding::empire_of_player;
 use crate::pickers::item_name;
 use crate::report::with_the;
@@ -143,7 +144,11 @@ pub fn buy_offer(
     let reason = if other {
         Some(ONE_PURCHASE.to_string())
     } else if let Some(price) = price.filter(|p| *p > gold) {
-        Some(format!("Costs {price} Gold. You have {}.", gold.max(0)))
+        Some(format!(
+            "Costs {} Gold. You have {}.",
+            thousands(price),
+            thousands(gold.max(0))
+        ))
     } else if let Some(b) = option
         .buy_blocker
         .clone()
@@ -177,6 +182,15 @@ pub fn buy_offer(
 
 /// TS `cityAutomationFocus`: whether the city picks its own builds after this turn's edit.
 pub fn city_automated(view: &PlayerView, orders: &[Order], city: CityId) -> bool {
+    if let Some(target) = view.cities.iter().find(|c| c.id == city)
+        && (target
+            .detail
+            .as_deref()
+            .is_some_and(crate::plan::is_unannexed_outpost)
+            || crate::plan::is_province_managed_member(view, target, orders))
+    {
+        return false;
+    }
     match orders.iter().rev().find_map(|o| match o {
         Order::SetCityAutomation { city: c, focus, .. } if *c == city => Some(focus.is_some()),
         _ => None,
@@ -325,8 +339,8 @@ pub fn city_buy_offer(view: &PlayerView, orders: &[Order], city: CityId) -> Opti
         } else if free < buy.price {
             reason = Some(format!(
                 "Costs {} Gold. You have {}.",
-                buy.price,
-                free.max(0)
+                thousands(buy.price),
+                thousands(free.max(0))
             ));
         }
     }

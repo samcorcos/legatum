@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildQuickTradeRows, buildResourceTradeRows, canQuoteDeal } from './quickTrade';
+import { aiDealTargetForTerms, buildQuickTradeRows, buildResourceTradeRows, canQuoteDeal, dealPrice } from './quickTrade';
 import type { Order, PlayerView, TreatyKind } from './types';
 
 function makeView(gold = 100): PlayerView {
@@ -39,6 +39,29 @@ function makeView(gold = 100): PlayerView {
     },
   } as unknown as PlayerView;
 }
+
+it('prices Food against a connected AI teammate and keeps a fallback for diplomacy', () => {
+  const view = makeView();
+  view.players[2].team = 1;
+  view.diplomacy.commercial_partners = [2];
+  expect(aiDealTargetForTerms(view, 1, [])?.id).toBe(2);
+  view.diplomacy.commercial_partners = [];
+  expect(aiDealTargetForTerms(view, 1, [])?.id).toBe(1);
+});
+
+it('asks the connected teammate for paid Alliance and Open Borders prices', () => {
+  const view = makeView();
+  view.players[2].team = 1;
+  view.diplomacy.commercial_partners = [2];
+  const client = { suggestDealGold: (_from: number, to: number) => ({
+    acceptable: to === 2, gold: 10, affordable: true,
+  }) };
+  for (const kind of ['Alliance', 'OpenBorders'] as const) {
+    expect(dealPrice(client, view, [], 1, kind)).toBe(10);
+    const rows = buildQuickTradeRows(view, [], client, 'buy', kind);
+    expect(rows.find((r) => r.team === 1)?.status).toBe('willing');
+  }
+});
 
 describe('buildQuickTradeRows target-specific replacement budget', () => {
   it('allows an affordable replacement offer to the same empire by excluding the replaced order commitment', () => {

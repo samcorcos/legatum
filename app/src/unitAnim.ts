@@ -4,7 +4,7 @@ import type { Faction, UnitKind } from './types';
 import { iconLoaded } from './icons';
 import { barbarianArtSlug, unitArtSlug } from './unitArt';
 
-export type UnitSpriteMode = 'off' | 'painterly' | 'pixel' | 'base';
+export type UnitSpriteMode = 'off' | 'painterly';
 export type UnitAnimCycle = 'idle' | 'move' | 'attack';
 export type UnitAnimFacing = 'se' | 'sw';
 
@@ -22,8 +22,7 @@ export type FigureClass = 'foot' | 'kneel' | 'prone' | 'mounted' | 'gun' | 'armo
 
 export interface UnitAnimMeta {
   slug: string;
-  mode: 'painterly' | 'pixel';
-  stoneBase?: boolean;
+  mode: 'painterly';
   cell: [number, number];
   pivot: [number, number];
   /** Standing figure height as a fraction of cell height, so map scale matches the static miniature. */
@@ -59,7 +58,7 @@ export interface UnitAnimFrame {
 
 const SPRITE_MODE_KEY = 'legatum.sprites-exp';
 const SPRITE_IDLE_KEY = 'legatum.sprites-idle';
-const VALID_MODES = new Set<UnitSpriteMode>(['off', 'painterly', 'pixel', 'base']);
+const VALID_MODES = new Set<UnitSpriteMode>(['off', 'painterly']);
 
 const animMetaFiles = import.meta.glob<UnitAnimMeta>('./assets/units/anim/*/*-anim.json', {
   eager: true,
@@ -101,7 +100,7 @@ for (const [path, url] of Object.entries(animSheetUrls)) {
   if (m) sheetUrlByKey.set(`${m[1]}|${m[2]}`, url);
 }
 
-/** Current spritesheet mode (`?sprites=off|painterly|pixel|base` or localStorage). Defaults to `'painterly'`. */
+/** Current spritesheet mode (`?sprites=off|painterly` or localStorage). Defaults to `'painterly'`. */
 export function unitSpriteMode(): UnitSpriteMode {
   try {
     const q = typeof globalThis.location?.search === 'string'

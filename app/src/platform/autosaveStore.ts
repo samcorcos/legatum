@@ -273,14 +273,22 @@ export async function gamesKeptHere(): Promise<Set<string> | null> {
   try { return new Set((await readAllTurns()).map((r) => r.campaign)); } catch { return null; }
 }
 
-/** One kept turn's save text, unpacking a compacted one; null when it is gone or cannot be read. */
-export async function readAutosaveText(id: string): Promise<string | null> {
+/** One kept turn's full record, unpacking a compacted one; null when it is gone or cannot be read. */
+export async function readAutosaveRecord(id: string): Promise<AutosaveRecord | null> {
   try {
     const record = await transact('readonly', (saves) => { const request = saves.get(id); return () => request.result as unknown; });
-    if (isRecord(record)) return record.text;
-    if (isCompact(record)) return await gunzip(record.gz);
+    if (isRecord(record)) return record;
+    if (isCompact(record)) {
+      const { gz, ...rest } = record;
+      return { ...rest, text: await gunzip(gz) };
+    }
   } catch { /* gone, or no database */ }
-  return (await listAutosaves()).find((r) => r.id === id)?.text ?? null;
+  return (await listAutosaves()).find((r) => r.id === id) ?? null;
+}
+
+/** One kept turn's save text, unpacking a compacted one; null when it is gone or cannot be read. */
+export async function readAutosaveText(id: string): Promise<string | null> {
+  return (await readAutosaveRecord(id))?.text ?? null;
 }
 
 // ---------- Writing ----------

@@ -22,8 +22,8 @@ PR #2383, issue 2374. `mobile/ios/screens/run.sh` photographs the SwiftUI pages.
   share them, and start one at a time.
 - **`LEGATUM_ENGINE_LIB` skips building the engine** when a built one is at hand, as in the CI job.
 - **Missing art draws nothing and says nothing.** The tour first carried `terrain` without `wonders`, and no picture
-  showed it, as the map leaves natural wonders out until you zoom in. `mobile/ios/screens/art.sh` now lays out all of it, a
-  test paints the map from that, and the page `map-near` shows Ha Long Bay.
+  showed it, as the map used to open too far out to draw natural wonders until you zoomed in. `mobile/ios/screens/art.sh` now lays out all of it, a
+  test paints the map from that, and the page `map-near` shows Ha Long Bay (at 390 pt only).
 - **Two jobs that fetch a branch by its name can get two commits.** A push landed between them, the Swift expected a field
   the older engine did not send, and the page said "The game stopped working." (run 50944900899). The first job now looks
   the commit up, and both jobs merge that one.

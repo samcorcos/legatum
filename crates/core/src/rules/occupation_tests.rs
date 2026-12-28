@@ -38,7 +38,7 @@ fn a_move_out_is_refused_with_the_reason_and_the_unit_stays() {
     assert_eq!(errors.len(), 1);
     assert_eq!(
         errors[0].message,
-        "Spearman is holding City 1 down and cannot leave until Peace with Switzerland"
+        "Spearman is garrisoning City 1 and cannot leave until Peace with Switzerland"
     );
     let (next, _) = resolve_units(&s, &orders(0, step(u)));
     assert_eq!(next.units[&u].pos, hex(AT.0, AT.1));
@@ -55,7 +55,7 @@ fn disband_is_refused_so_it_cannot_dodge_the_lock() {
     let (s, _, u) = occupied();
     let errors = validate_orders(&s, PlayerId(0), &[Order::DisbandUnit { unit: u }]);
     assert_eq!(errors.len(), 1);
-    assert!(errors[0].message.contains("is holding City 1 down"));
+    assert!(errors[0].message.contains("is garrisoning City 1"));
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn fortify_and_heal_are_allowed_but_ranged_attack_and_autofire_are_refused() {
     assert_eq!(shot_errors.len(), 1, "{shot_errors:?}");
     assert_eq!(
         shot_errors[0].message,
-        "Archer is holding City 1 down: no shooting until Peace with Switzerland"
+        "Archer is garrisoning City 1: no shooting until Peace with Switzerland"
     );
     assert!(
         super::battle::ranged_target(&s, PlayerId(0), archer, hex(AT.0 + 2, AT.1), &mut None,)
@@ -104,7 +104,7 @@ fn fortify_and_heal_are_allowed_but_ranged_attack_and_autofire_are_refused() {
     assert_eq!(af_errors.len(), 1, "{af_errors:?}");
     assert_eq!(
         af_errors[0].message,
-        "Archer is holding City 1 down: no shooting until Peace with Switzerland"
+        "Archer is garrisoning City 1: no shooting until Peace with Switzerland"
     );
     let (next, _) = resolve_units(&s, &orders(0, autofire));
     assert_ne!(
@@ -363,7 +363,7 @@ fn a_relief_unit_that_becomes_the_garrison_of_an_occupied_city_is_locked() {
     assert_eq!(next.units[&relief].pos, at);
     let errors = validate_orders(&next, PlayerId(0), &step(relief));
     assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].message.contains("is holding City 1 down"));
+    assert!(errors[0].message.contains("is garrisoning City 1"));
 }
 
 #[test]

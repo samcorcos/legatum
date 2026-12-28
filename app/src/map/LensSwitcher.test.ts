@@ -169,6 +169,12 @@ it('the Settle legend names the selected unit, and a Colonia founder is shown it
     expect(host.querySelector('[data-testid="settle-colonia-none"]')?.textContent).toMatch(/^No site you know founds your Colonia Victrix\. A site counts if/);
     render([site(1, false)], false);
     expect(host.querySelector('[data-testid="settle-top-key"]')?.textContent).toBe('Top three for this Settler, marked on the map:');
+    // Known Colonia sites, none of them safe and near: the line is about those, not about every spot.
+    const unranked = (colonia: boolean) => ({ ...site(1, colonia), rank: null });
+    render([unranked(true), unranked(false)], true, 'Spearman');
+    expect(host.querySelector('.lens-legend')?.textContent).toContain('No safe Colonia site within reach. Move closer to a gilt ring, or clear nearby threats.');
+    render([unranked(false)], true, 'Spearman');
+    expect(host.querySelector('.lens-legend')?.textContent).toContain('No safe spot within reach. Explore more or clear nearby threats.');
     // No founder selected: the sites are for the first one on the map.
     render([site(1, false)], false, undefined, false);
     expect(host.querySelector('[data-testid="settle-top-key"]')?.textContent).toBe('Top three for your Settler, marked on the map:');

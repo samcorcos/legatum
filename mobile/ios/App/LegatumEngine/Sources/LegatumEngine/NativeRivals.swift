@@ -72,7 +72,7 @@ struct EmpirePage: Decodable {
     let dealQueued: QueuedDeal?
 
     /// The first offer or call still to answer: the page's foot answers it.
-    var waiting: AnswerCard? { answers.first { $0.answered == nil } }
+    var waiting: AnswerCard? { answers.first { $0.answered == nil && $0.ended != true } }
 }
 
 /// A queued deal's trace (`QueuedDeal`): short, with the whole sentence spoken.
@@ -97,10 +97,14 @@ struct AnswerCard: Decodable {
     let lines: [String]
     let accept: String
     let answered: Bool?
-    /// The queued answer in words ("Peace accepted when you end the turn").
+    /// The queued answer in words ("Accept Peace: when you end the turn").
     let answeredLine: String?
+    /// The queued Join will do nothing: its line says why, with an alert mark.
+    let lapses: Bool?
     /// Accepting replaces the order queued toward them ("Replaces your declaration of War.").
     let replaces: String?
+    /// Your queued War or exit already ends it: its line says so, and there is nothing to answer.
+    let ended: Bool?
 }
 
 struct OfferRow: Decodable {
@@ -429,9 +433,7 @@ struct EmpirePageView: View {
         PageFrame(title: page.name, kicker: kicker, dismiss: .back, onBack: { game.openRivals() }) {
             PeopleBanner(faction: page.faction, fades: true)
                 .padding([.horizontal, .top], -16)
-                // With nothing to answer, the next line sits in the painting's fade, so that the first screen at
-                // 320 pt ends inside a card.
-                .padding(.bottom, page.answers.isEmpty ? -24 : -10)
+                .padding(.bottom, -6)
             if !page.answers.isEmpty { answers }
             standingView
             figures
@@ -515,26 +517,33 @@ struct EmpirePageView: View {
     private var answers: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(page.answers, id: \.id) { card in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(card.title)
-                        .font(Atlas.title(17))
-                        .foregroundColor(Atlas.ink)
-                    ForEach(card.lines, id: \.self) { line in
-                        Text(line).font(Atlas.body(14)).foregroundColor(Atlas.muted)
+                if let line = card.answeredLine {
+                    QueuedLine(text: line, lapses: card.lapses ?? false, cancelSpoken: cancelAnswerLabel(line)) {
+                        if card.call { game.cancelAnswer(card.id) } else { game.cancelDiplomacy(team: page.team) }
                     }
-                    if let line = card.answeredLine {
-                        QueuedLine(text: line) {
-                            if card.call { game.cancelAnswer(card.id) } else { game.cancelDiplomacy(team: page.team) }
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(card.title)
+                            .font(Atlas.title(17))
+                            .foregroundColor(Atlas.ink)
+                        ForEach(card.lines, id: \.self) { line in
+                            Text(line).font(Atlas.body(14)).foregroundColor(Atlas.muted)
                         }
-                    } else if let replaces = card.replaces {
-                        RivalsNote(text: replaces)
+                        if let replaces = card.replaces {
+                            RivalsNote(text: replaces)
+                        }
                     }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(card.id == page.waiting?.id ? Atlas.accent : Atlas.rule, lineWidth: 1))
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(card.id == page.waiting?.id ? Atlas.accent : Atlas.rule, lineWidth: 1))
             }
         }
+    }
+
+    /// The ×'s VoiceOver label for a queued answer ("Cancel: Accept Alliance" rather than repeating "when you end the turn").
+    private func cancelAnswerLabel(_ line: String) -> String {
+        "Cancel: \(line.split(separator: ":", maxSplits: 1).first.map(String.init) ?? line)"
     }
 
     private var offers: some View {
@@ -670,13 +679,15 @@ struct EmpirePageView: View {
     }
 }
 
-/// A queued order's line: a check, what happens, and × to cancel it (`QueuedTrace`, NativeDeals.swift).
+/// A queued order's line: a check or an alert mark, what happens, and × to cancel it (`QueuedTrace`, NativeDeals.swift).
 private struct QueuedLine: View {
     let text: String
+    var lapses = false
+    var cancelSpoken: String? = nil
     let cancel: () -> Void
 
     var body: some View {
-        QueuedTrace(text: text, cancel: cancel)
+        QueuedTrace(text: text, cancelSpoken: cancelSpoken, lapses: lapses, cancel: cancel)
     }
 }
 

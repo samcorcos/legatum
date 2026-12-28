@@ -1,7 +1,7 @@
 import { factionGoalVp } from '../data';
 
 /** The Yam Relay Station's build card in plain words: what it scores, what it opens, and the one-per-empire rule. */
-export const hallCardText = () => `+${factionGoalVp('Mongols')} VP while you hold it · every empire crosses all your land at Peace · one per empire, rebuilt only if destroyed`;
+export const hallCardText = (missions = false) => `${missions ? 'E' : `+${factionGoalVp('Mongols')} VP while you hold it · e`}very empire crosses all your land at Peace · one per empire, rebuilt only if destroyed`;
 
 /** The core's reason for a Station that already stands (here or in another of your cities): the card reads as Built, not as a wait. */
 export const hallStands = (reason: string) => reason.startsWith('The Yam Relay Station already stands in');

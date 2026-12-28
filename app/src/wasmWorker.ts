@@ -10,6 +10,8 @@ import type {
 
 export interface WorkerWasmGame {
   view(p: number): string;
+  player_city_fire_snapshot?(player: number): string;
+  player_game_report?(player: number, neutral: boolean, compact: boolean): string;
   observer_view?(): string;
   end_turn(humanOrdersJson: string): string;
   plan_ahead?(): number;
@@ -83,6 +85,21 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
           const g = requireGame();
           const args = req.args as WorkerEndTurnRequest;
           const resultJson = g.end_turn(args.humanOrdersJson);
+          // Record the resolved views before archive timing clears Rust's view cache.
+          // The save and archives below still include both timing records.
+          const cityFireJson: (string | null)[] = [];
+          const viewsJson = args.observerView
+            ? [typeof g.observer_view === 'function' ? g.observer_view() : g.view(0)]
+            : args.viewsFor.map((p) => {
+              const view = g.view(p);
+              // Read immediately, while this seat's fogged view is still cached in Rust.
+              try {
+                cityFireJson.push(g.player_city_fire_snapshot?.(p) ?? null);
+              } catch {
+                cityFireJson.push(null); // Optional forecast, never replay a committed turn for it.
+              }
+              return view;
+            });
           if (args.turnTime && typeof g.record_turn_time === 'function') {
             try {
               const t = args.turnTime;
@@ -101,12 +118,28 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
           } catch (e) {
             saveError = e instanceof Error ? e.message : String(e);
           }
-          const viewsJson = args.observerView
-            ? [typeof g.observer_view === 'function' ? g.observer_view() : g.view(0)]
-            : args.viewsFor.map((p) => g.view(p));
           const parsedFinished = (() => {
             try { return Boolean((JSON.parse(resultJson) as { finished?: boolean }).finished); } catch { return false; }
           })();
+          let gameReportsJson: (string | null)[] | undefined;
+          let neutralGameReportJson: string | null | undefined;
+          if (parsedFinished && typeof g.player_game_report === 'function') {
+            const reportPlayers = args.observerView ? [0] : args.viewsFor;
+            gameReportsJson = reportPlayers.map((p) => {
+              try {
+                const raw = g.player_game_report!(p, false, true);
+                return raw && raw !== 'null' ? raw : null;
+              } catch {
+                return null;
+              }
+            });
+            try {
+              const raw = g.player_game_report(reportPlayers[0] ?? 0, true, true);
+              neutralGameReportJson = raw && raw !== 'null' ? raw : null;
+            } catch {
+              neutralGameReportJson = null;
+            }
+          }
           let archiveJson: string | null = null;
           let publicArchiveJson: string | null = null;
           if (args.includeArchive || parsedFinished) {
@@ -124,6 +157,9 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
             save,
             saveError,
             viewsJson,
+            cityFireJson: args.observerView ? undefined : cityFireJson,
+            gameReportsJson,
+            neutralGameReportJson,
             archiveJson,
             publicArchiveJson,
           };

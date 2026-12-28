@@ -4,8 +4,8 @@
 import { answerDecision } from './notice';
 import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
-import { bringsWar, callEnding, incomingCalls, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
-import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
+import { bringsWar, callEnding, incomingCalls, joinedCall, joinPlannedBy, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel, willJoin } from './diplomacy';
+import { bordersOpen, goldForViewer, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
 import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
@@ -150,34 +150,27 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
   }
 }
 
-// A teammate's lower-numbered seat can win this call with a decline.
-export function willJoin(view: PlayerView, call: WarCall): boolean {
-  const plans = view.diplomacy.queued;
-  const reply = plans.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === call.id)?.order;
-  return reply?.type === 'RespondToProposal' && reply.accept && !callEnding(view, plans, call);
-}
-/** Another call you already plan to join that brings War with this call's target (the first to resolve). */
-const joinedCall = (forecastView: PlayerView, call: WarCall): WarCall | undefined =>
-  incomingCalls(forecastView).filter((c) => c.id !== call.id && willJoin(forecastView, c)
-    && (c.target === call.target || bringsWar(forecastView, { type: 'RespondToProposal', proposal: c.id, accept: true }, call.target)))
-    .sort((a, b) => a.id - b.id)[0];
 /**
- * How your other plans change a call to arms: `ended` when a war or an exit ends it before you can join, `lapses` when
- * a Join would do nothing, `why`, and the `line` that says so to someone still answering.
+ * How your other plans change a call to arms: `ended` when a war, an exit or an earlier Join settles it before you can
+ * join, `why`, and the `line` that says so to someone still answering.
  */
-export function callOutlook(call: WarCall, view: PlayerView, forecastView: PlayerView, declining: boolean): { ended: boolean; lapses: boolean; why: string | null; line: string | null } {
+export function callOutlook(call: WarCall, view: PlayerView, forecastView: PlayerView, declining: boolean): { ended: boolean; why: string | null; line: string | null } {
   const ally = withThe(empireTitle(view, call.ally)), target = withThe(empireTitle(view, call.target));
+  const settled = (why: string, declined: string) => ({ ended: true, why, line: `${why}${declining ? declined : ' You don’t need to reply.'}` });
   const ending = callEnding(view, forecastView.diplomacy.queued, call);
   if (ending) {
-    const why = ending.type === 'DeclareWar' && ending.against !== call.ally
-      ? `Your declaration ${ending.against === call.target ? 'starts the war' : 'puts you at War'} with ${target} before you can join.`
-      : `Your Alliance with ${ally} ends before you can join.`;
-    return { ended: true, lapses: true, why, line: `${why} ${declining ? 'Your decline takes effect first.' : 'You don’t need to reply.'}` };
+    const mate = plannedByTeammate(forecastView, ending);
+    return settled(ending.type === 'DeclareWar' && ending.against !== call.ally
+      ? `${mate ? upperFirst(possessiveName(mate)) : 'Your'} declaration ${ending.against === call.target ? 'starts the war' : 'puts you at War'} with ${target} before you can join.`
+      : `Your Alliance with ${ally} ends before you can join.`, ' Your decline takes effect first.');
   }
   const other = joinedCall(forecastView, call);
-  const war = other && `${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}`;
-  const why = other ? other.target === call.target ? `You already plan to join ${war}.` : `Your plan to join ${war} also puts you at War with ${target}.` : null;
-  return { ended: false, lapses: !!other && other.id < call.id, why, line: why };
+  // A later Join adds nothing once this call's own Join is queued: this one brings the war.
+  if (!other || (other.id > call.id && willJoin(forecastView, call))) return { ended: false, why: null, line: null };
+  const war = `${possessiveName(withThe(empireTitle(view, other.ally)))} war on ${withThe(empireTitle(view, other.target))}`;
+  const mate = joinPlannedBy(forecastView, other);
+  const why = other.target === call.target ? `${mate ? `${upperFirst(mate)} already ${verbFor(mate, 'plan')}` : 'You already plan'} to join ${war}.` : `${mate ? upperFirst(possessiveName(mate)) : 'Your'} plan to join ${war} also puts you at War with ${target}.`;
+  return other.id < call.id ? settled(why, '') : { ended: false, why, line: why };
 }
 /** "The Mongols call you to war with Athens". */
 export function callHeadline(call: WarCall, view: PlayerView): string {
@@ -189,13 +182,16 @@ export function callLines(call: WarCall, view: PlayerView, forecastView: PlayerV
   const join = view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === call.id && a.order.accept);
   const ally = withThe(empireTitle(view, call.ally)), target = withThe(empireTitle(view, call.target));
   // An Alliance you plan to accept can bring that war too; another call is `joinedCall`'s.
-  const peaceEnds = !!joinedCall(forecastView, call) || forecastView.diplomacy.queued.some(({ order }) => order.type === 'RespondToProposal' && order.accept
+  const other = joinedCall(forecastView, call);
+  const peaceEnds = !!other || forecastView.diplomacy.queued.some(({ order }) => order.type === 'RespondToProposal' && order.accept
     && !incomingCalls(forecastView).some((c) => c.id === order.proposal) && bringsWar(forecastView, order, call.target));
   const defenders = (join?.new_wars ?? []).map((w) => w.team);
+  const keeps: ForYou = { tone: 'gain', icon: 'ui-check', text: peaceEnds ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` };
   return [
-    { tone: 'cost', icon: 'unit-spearman', text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` },
+    // Another Join already brings this War: it is no cost of this one, unless this one is queued too and comes first.
+    ...(other && !willJoin(forecastView, call) ? [] : [{ tone: 'cost' as const, icon: 'unit-spearman' as const, text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` }]),
     ...(defenders.length ? [{ tone: 'cost' as const, icon: 'unit-spearman', text: `${leadNames(view, defenders)}, ${defenders.length > 1 ? 'allies' : 'an ally'} of ${target}, would be at War with you too` }] : []),
-    { tone: 'gain', icon: 'ui-check', text: peaceEnds ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` },
+    keeps,
   ];
 }
 
@@ -256,6 +252,8 @@ export function goldTerm(p: PeaceProposal, view: PlayerView): ForYou[] {
   else if (g < 0) out.push({ tone: 'cost', text: `You pay ${-g} Gold.`, icon: 'yield-gold' });
   if (gpt > 0) out.push({ tone: 'gain', text: `You get ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
   else if (gpt < 0) out.push({ tone: 'cost', text: `You pay ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
+  const food = (p.from === view.team ? -1 : 1) * (p.food_per_turn ?? 0);
+  if (food) out.push({ tone: food > 0 ? 'gain' : 'cost', text: `You ${food > 0 ? 'get' : 'supply'} ${Math.abs(food)} Food a turn for ${FOOD_DEAL_TURNS} turns.`, icon: 'yield-food' });
   for (const r of resourcesForViewer(view, p)) {
     if (r.amount > 0) out.push({ tone: 'gain', text: `You get ${r.amount} ${r.resource} for ${RESOURCE_DEAL_TURNS} turns.` });
     else if (r.amount < 0) out.push({ tone: 'cost', text: `You supply ${-r.amount} ${r.resource} for ${RESOURCE_DEAL_TURNS} turns.` });
@@ -322,26 +320,24 @@ export const RESOLUTION_RULE = 'Your choices take effect when the turn ends. The
 
 /**
  * G17: answering completes the decision. Queue the reply, confirm it over the map with Undo, then
- * go to the next offer still awaiting a reply, or close the inbox so the map shows.
+ * open the next offer still awaiting a reply, or close the inbox so the map shows.
  */
-export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forecastView: PlayerView): void {
+export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forecastView: PlayerView, chain = true): void {
   const accepting = action.order.type === 'RespondToProposal' && action.order.accept;
   const what = offerLabel(p);
   const other = proposalCounterparty(forecastView, p, forecastView.team);
   const scope = isPeace(p) ? peaceScope(forecastView, p) : null;
   const done = answerDecision(scope ? [accepting ? `Accepted ${scope.subject}; when both teams agree, it ${scope.ending}.` : `Declined ${scope.subject}; your wars continue.`, scope.reason].filter(Boolean).join(' ') : `${what} from ${withThe(empireTitle(forecastView, other))} ${accepting ? 'accepted' : 'declined'}`,
-    (orders) => queueDiplomacy(orders, action.order, forecastView), other);
-  if (done) goToNextAnswer();
+    (orders) => queueDiplomacy(orders, action.order, forecastView), p.id);
+  if (done && chain) goToNextAnswer();
 }
 
-/** After an answer: the next decision awaiting a reply, or close the inbox so the map shows. */
+/** After an answer: open the next offer or call awaiting a reply, or close the inbox so the map shows. */
 export function goToNextAnswer() {
   const s = useGame.getState();
   const view = s.views?.[s.seat];
   const next = view && pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).find((d) => d.kind === 'diplomacy');
-  if (!next || next.kind !== 'diplomacy') { s.set({ diplomacyOpen: false }); return; }
-  s.set({ diplomacyTeam: next.team });
-  requestAnimationFrame(() => scrollToTopWithin(document.getElementById(`offer-${next.id}`)?.closest('article')));
+  s.set(next?.kind === 'diplomacy' ? { diplomacyTakeover: { mode: 'offer', id: next.id } } : { diplomacyOpen: false });
 }
 
 /** Your queued answer to a call to arms, as its line names it. */
@@ -353,14 +349,16 @@ export function respondToCall(call: WarCall, action: DiplomaticAction, forecastV
   const joining = action.order.type === 'RespondToProposal' && action.order.accept;
   const ally = withThe(empireTitle(forecastView, call.ally)), target = withThe(empireTitle(forecastView, call.target));
   const done = answerDecision(joining ? `Joining ${possessiveName(ally)} war on ${target}` : `Declined the war on ${target}`,
-    (orders) => queueDiplomacy(orders, action.order, forecastView), call.ally);
+    (orders) => queueDiplomacy(orders, action.order, forecastView), call.id);
   if (done) goToNextAnswer();
 }
 
 
-/** Why an offer needs no reply: the queued order toward its sender that ends it. */
-export function endingText(o: Order, empire: string): string {
-  return o.type === 'DeclareWar' ? `Ended by your War on ${withThe(empire)}` : `Ended by leaving the Alliance with ${withThe(empire)}`;
+/** Why an offer needs no reply: the queued order toward its sender that ends it. `mate`: the teammate whose plan it is. */
+export function endingText(o: Order, empire: string, mate: string | null): string {
+  const them = withThe(empire);
+  if (o.type !== 'DeclareWar') return `Ended by leaving the Alliance with ${them}`;
+  return mate ? `Ended by ${possessiveName(mate)} War on ${them}` : `Ended by your War on ${them}`;
 }
 
 

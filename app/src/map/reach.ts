@@ -5,17 +5,18 @@ import type { PlayerView, UnitView } from '../types';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from '../diplomacy';
 import { hexAt, tileIndex } from '../hex';
 import { unitTileMoveCost } from '../data';
-import { hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from '../path';
+import { peakAttackCost, hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from '../path';
 import { neighborIndex } from './grid';
 
 /** Tile indices the unit can enter this turn (its own tile excluded). */
 /** `movesLeft`: start part-way through the turn (the end of a route being built) instead of at full moves; no start-of-turn road bonus then. */
-export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_moves' | 'kind'> & { owner?: number }, movesLeft?: number): Set<number> {
+export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_moves' | 'kind'> & { owner?: number; occupation_lock?: number | null }, movesLeft?: number): Set<number> {
   const W = view.width;
   const H = view.height;
   const start = tileIndex(u.pos, W, H);
   const out = new Set<number>();
-  if (start < 0 || u.max_moves <= 0 || movesLeft === 0) return out;
+  // A garrison held in a captured city cannot leave it until Peace.
+  if (start < 0 || u.max_moves <= 0 || movesLeft === 0 || u.occupation_lock != null) return out;
   const canStep = borderSteps(view, u.kind, u.pos);
   const ignoresRough = u.owner !== undefined && ignoresRoughTerrain(view, { kind: u.kind, owner: u.owner });
   const best = new Map<number, number>([[start, movesLeft ?? u.max_moves + standingBonus(view, u.pos, u.owner)]]);
@@ -30,7 +31,11 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       const t = view.tiles[nb];
       if (!t.explored || neutralBlocker(view, hexAt(nb, W))) continue;
       const baseCost = unitTileMoveCost(view, t.terrain, t.road, u.owner);
-      if (baseCost === null) continue;
+      if (baseCost === null) {
+        const attack = peakAttackCost(view, u, hexAt(nb, W), hexAt(i, W));
+        if (attack !== null && (mv === u.max_moves || mv >= attack)) out.add(nb);
+        continue;
+      }
       const terrainCost = ignoresRough && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : baseCost;
       const shore = view.tiles[i].terrain === 'Coast' || t.terrain === 'Coast';
       const river = shore ? 0 : (hasUnbridgedRiver(view, hexAt(i, W), hexAt(nb, W)) ? 1 : 0);

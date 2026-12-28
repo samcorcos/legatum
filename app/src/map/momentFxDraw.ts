@@ -9,6 +9,7 @@ import { CITY_DROP, CITY_WORLD } from './terrain';
 import { buildingIconName, itemName } from '../data';
 import { tintedIcon } from '../icons';
 import { ATLAS } from './style';
+import { HEX_SIZE } from './grid';
 import { ring } from './combatFxDraw';
 import { FONTS } from './sprites';
 import { landmarkBox, type LandmarkBox } from './landmarks';
@@ -24,7 +25,9 @@ const VELLUM = ATLAS.tone.vellum;
 const GOLD = ATLAS.tone.gold;
 
 export interface MomentView {
-  toScreen(p: Pt): Pt;
+  /** `rise`: map units above the ground there, on the 3D table. */
+  toScreen(p: Pt, rise?: number): Pt;
+  table: boolean;
   /** Hex radius on screen (CSS px), and CSS px per world px. */
   hexPx: number;
   zoom: number;
@@ -38,10 +41,14 @@ export interface MomentView {
   factionOf(owner: number): Faction | undefined;
   /** Where a unit is drawn (world px, after any march or playback), and the counter's half size on screen. */
   unitAt(id: number): Pt | null;
+  /** On the 3D table, the middle of the unit's badge, half its height and its outline, in screen px; omitted in 2D. */
+  unitGlint?(id: number): { at: Pt; r: number; trace: (ctx: CanvasRenderingContext2D) => void } | null;
   tokenHalf: number;
   /** Where a city's world wonder stands as a landmark (landmarks.ts), once built. */
   landmarkAt(city: number, building: string): Pt | null;
   landmarkBoxes?: ReadonlyMap<number, LandmarkBox>;
+  /** The wonders that stand on the 3D table, finished or being built, by tile. */
+  solidLandmarks?: ReadonlySet<number>;
   /** A city's population now, its owner, the wall ring it stands in (a `cityArt` stem: finished Walls or footings), and its terrain-cache placement offset/scale. */
   city(id: number): { population: number; owner: number; ring?: string | null; placement?: CityPlacement } | null;
 }
@@ -215,20 +222,19 @@ function drawTile(ctx: CanvasRenderingContext2D, x: FxTile, t: number, v: Moment
   const dt = t - x.t;
   const lead = 220;
   if (dt < -lead || dt > TILE_MS || x.to == null) return;
-  const c = v.toScreen(worldOf(x.hex));
-  const o = v.toScreen(worldOf(x.origin));
-  const R = v.hexPx;
-  const d = Math.hypot(o.x - c.x, o.y - c.y);
+  // Laid out on the map, so that the 3D table leans and turns it with the hex.
+  const c = worldOf(x.hex), o = worldOf(x.origin), d = Math.hypot(o.x - c.x, o.y - c.y);
   // Anchor on the hex's edge toward the city (its middle for the city's own tile).
-  const ax = d > 1 ? c.x + (o.x - c.x) / d * R * 0.86 : c.x, ay = d > 1 ? c.y + (o.y - c.y) / d * R * 0.86 : c.y;
+  const reach = d > 0 ? HEX_SIZE * 0.86 / d : 0;
+  const ax = c.x + (o.x - c.x) * reach, ay = c.y + (o.y - c.y) * reach;
   const grow = easeOut(clamp01((dt + lead) / (lead + 140)));
   const fade = dt <= 60 ? 1 : 1 - easeInOut(clamp01((dt - 60) / (TILE_MS - 60)));
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const a = (Math.PI / 3) * i - Math.PI / 6;
-    const px = c.x + Math.cos(a) * R, py = c.y + Math.sin(a) * R;
-    const qx = ax + (px - ax) * grow, qy = ay + (py - ay) * grow;
-    if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy);
+    const px = c.x + Math.cos(a) * HEX_SIZE, py = c.y + Math.sin(a) * HEX_SIZE;
+    const q = v.toScreen({ x: ax + (px - ax) * grow, y: ay + (py - ay) * grow });
+    if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
   }
   ctx.closePath();
   ctx.globalAlpha = 0.3 * fade;
@@ -258,7 +264,8 @@ function drawBuild(ctx: CanvasRenderingContext2D, b: FxBuild, t: number, v: Mome
     building: b.item.kind === 'Building' || b.item.kind === 'Wonder' ? b.item.building : 'Walls',
     era: v.eraOf(b.owner), k, stage: constructionStage(k), seed: b.seed, walls: b.walls };
   // Walls footings are the town's own art: the terrain cache draws them, behind and in front of the town.
-  if (b.walls) return;
+  // On the table the solid piece stands there, and the finished one has its name (landmarks.ts).
+  if (b.walls || v.solidLandmarks?.has(b.tile)) return;
   const box = v.landmarkBoxes?.get(b.tile) ?? landmarkBox(centre, v.hexPx, [], site.building);
   const crossed = constructionStage(b.from) !== constructionStage(b.to);
   if (!crossed) drawSite(ctx, site, box, k, v.factionOf(b.owner));
@@ -383,17 +390,20 @@ function drawSeal(ctx: CanvasRenderingContext2D, x: FxSeal, t: number, v: Moment
   ctx.globalAlpha = 1;
 }
 
-/** A promotion or upgrade: a soft band of light passes once across the counter. */
+/** A promotion or upgrade: a soft band of light passes once across the counter (in 3D, across its badge). */
 function drawGlint(ctx: CanvasRenderingContext2D, g: FxGlint, t: number, v: MomentView) {
   const dt = t - g.t;
   if (dt < 0 || dt > GLINT_MS) return;
-  const w = v.unitAt(g.unit);
-  if (!w) return;
-  const c = v.toScreen(w);
-  const r = v.tokenHalf * 1.15;
+  const glint = v.unitGlint ? v.unitGlint(g.unit) : (() => {
+    const w = v.unitAt(g.unit);
+    return w ? { at: v.toScreen(w), r: v.tokenHalf * 1.15, trace: null } : null;
+  })();
+  if (!glint) return;
+  const { at: c, r, trace } = glint;
   const k = dt / GLINT_MS;
   ctx.save();
-  ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.clip();
+  if (trace) trace(ctx); else { ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); }
+  ctx.clip();
   const sweep = -r * 1.6 + easeInOut(k) * r * 3.2;
   ctx.globalAlpha = 0.4 * Math.sin(Math.PI * k);
   ctx.fillStyle = '#fff6da';
@@ -459,6 +469,37 @@ export function wallGlintBox(
   return townBox(v.toScreen(p ? { x: w.x + p.dx, y: w.y + p.dy } : w), v.zoom, scale, cityDrawDrop());
 }
 
+// The solid ring in map units: the middle of the wall from the town's, half its width, and its height.
+const SOLID_RING = 20.2, SOLID_HALF = 0.4, SOLID_HIGH = 2.2;
+
+/** The same band of light on the 3D table's ring: the outer face of the near wall, and the top of the far one above the roofs. */
+function drawSolidWalls(ctx: CanvasRenderingContext2D, x: FxWalls, k: number, v: MomentView) {
+  const w = worldOf(x.at), middle = v.toScreen(w), low: Pt[] = [], high: Pt[] = [];
+  for (let i = 0; i < 72; i++) {
+    const a = Math.PI * i / 36, at = (r: number, rise: number) => v.toScreen({ x: w.x + Math.cos(a) * r, y: w.y + Math.sin(a) * r }, rise);
+    const near = at(SOLID_RING, 0).y > middle.y ? 1 : -1;
+    low.push(at(SOLID_RING + SOLID_HALF * near, near > 0 ? 0 : SOLID_HIGH * 0.6));
+    high.push(at(SOLID_RING - SOLID_HALF * near, SOLID_HIGH));
+  }
+  const left = Math.min(...low.map((p) => p.x)), wide = Math.max(...low.map((p) => p.x)) - left;
+  const mid = left + wide * easeInOut(k), light = ctx.createLinearGradient(mid - wide * 0.12, 0, mid + wide * 0.12, 0);
+  // Nearly white: here it lies over the stone, which is pale already, and the wall is only a few pixels high.
+  light.addColorStop(0, '#ffecba00');
+  light.addColorStop(0.5, '#ffecba');
+  light.addColorStop(1, '#ffecba00');
+  ctx.save();
+  ctx.globalAlpha = Math.sin(Math.PI * k);
+  ctx.fillStyle = ctx.strokeStyle = light;
+  ctx.beginPath();
+  for (const edge of [low, high]) { edge.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); }
+  ctx.fill('evenodd');
+  // A soft edge, so it reads from the usual height.
+  ctx.globalAlpha *= 0.4;
+  ctx.lineWidth = 1.4 * v.zoom;
+  ctx.stroke();
+  ctx.restore();
+}
+
 /**
  * Walls finished or raised a level: one band of warm light runs along the new ring, left to right, and is gone (the same
  * restrained glint a promoted unit gets; no sketch-in, no pop). Drawn on the town, under the units and banners.
@@ -468,6 +509,7 @@ function drawWalls(ctx: CanvasRenderingContext2D, x: FxWalls, t: number, v: Mome
   if (dt < 0 || dt > WALLS_MS || v.far) return;
   const city = v.city(x.city);
   if (!city?.ring) return;
+  if (v.table) { drawSolidWalls(ctx, x, dt / WALLS_MS, v); return; }
   const box = wallGlintBox(x.at, city, x.city, v);
   const ring = wallImage(city.ring, spriteSize(box.s * v.dpr));
   if (!ring) return;

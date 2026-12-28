@@ -127,7 +127,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const compassRef = useRef<HTMLDivElement>(null);
   const placeCompass = useRef<() => void>(() => {});
   // A tile picker's or an aircraft's words on the hovered tile (the worker draws their tiles).
-  const { placeNote, placeRefusal } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
+  const { placeNote, placeRefusal, placeLost } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
   const { airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
   useTouchDismiss(wrap);
   /** The waiting tap as the worker reads it. */
@@ -292,7 +292,8 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     const width = view?.width ?? 0;
     const settle = lensTiles.flatMap((t) => t.band ? [{ hex: fromOffset(t.index % width, Math.floor(t.index / width)), band: t.band,
       ...(t.rank ? { rank: t.rank } : {}), ...(t.colonia ? { colonia: true } : {}), ...(t.faded ? { faded: true } : {}) }] : []);
-    send.current({ type: 'lens', json: JSON.stringify({ settle, yields: overlays.yields }) });
+    const coverage = lensTiles.flatMap((t) => t.fighters ? [[fromOffset(t.index % width, Math.floor(t.index / width)), t.fighters]] : []);
+    send.current({ type: 'lens', json: JSON.stringify({ settle, ...(coverage.length ? { coverage } : {}), yields: overlays.yields }) });
   }, [lensTiles, overlays.yields, view?.width, client, seat, eyes, webgl, onFail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What the player has in hand: the worker draws its marks.
@@ -734,7 +735,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={pointerKind.current === 'mouse'} gesturing={gestureContacts.current > 0} tileHoverReady={tileHoverReady}
         inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} canPing={canPing}
-        placeNote={placeNote} placeRefusal={placeRefusal} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
+        placeNote={placeNote} placeRefusal={placeRefusal} placeLost={placeLost} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
         clickHex={clickHex} confirmOrder={(o) => void confirmOrder(o)} />
     </div>
   );

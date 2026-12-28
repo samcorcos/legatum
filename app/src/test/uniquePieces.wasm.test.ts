@@ -7,7 +7,8 @@ import { fromOffset, neighbors, within } from '../hex';
 import { HOPLITE_PHALANX_STRENGTH } from '../data';
 import { PHALANX_LABEL } from '../combat';
 import { WasmClient } from '../wasmClient';
-import { idxOf, loadFixturePair } from './fixtureEngine';
+import { coreFixture } from './coreFixture';
+import { idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -41,9 +42,13 @@ function city(s: MState, owner: number, col: number, row: number, buildings: MCi
   return c;
 }
 
-const pair = (s: MState) => loadFixturePair(s, makeCore);
+function load(s: MState) {
+  refreshVision(s);
+  const core = makeCore(); core.load(coreFixture(s));
+  return core;
+}
 
-describe.skipIf(!available)('Hoplite phalanx: core agree', () => {
+describe.skipIf(!available)('Hoplite phalanx', () => {
   function board(withPartner: boolean, partnerKind: 'Spearman' | 'Phalangite' = 'Spearman') {
     const s = fixture('Sparta', 'Athens', true);
     city(s, 0, 2, 5); city(s, 1, 17, 5);
@@ -57,25 +62,24 @@ describe.skipIf(!available)('Hoplite phalanx: core agree', () => {
   it('the forecast carries the same phalanx line on both sides of the attack', () => {
     for (const [partner, kind] of [[false, 'Spearman'], [true, 'Spearman'], [true, 'Phalangite']] as const) {
       const { s, hoplite, enemy } = board(partner, kind);
-      const { fixtureClient, core } = pair(s);
+      const core = load(s);
       const attack = core.forecast(0, hoplite.id, enemy.pos, 'Melee')!;
-      (expect(fixtureClient.forecast(0, hoplite.id, enemy.pos, 'Melee'), `${partner} ${kind}`).toMatchSnapshot(), void (attack));
       expect(attack.attacker_strength.parts.some(([l, n]) => l === line[0] && n === line[1])).toBe(partner && kind === 'Spearman');
       // Defending: the rival's forecast against the Hoplite.
       const defence = core.forecast(1, enemy.id, hoplite.pos, 'Melee')!;
-      (expect(fixtureClient.forecast(1, enemy.id, hoplite.pos, 'Melee'), `defence ${partner} ${kind}`).toMatchSnapshot(), void (defence));
       expect(defence.defender_strength.parts.some(([l, n]) => l === line[0] && n === line[1])).toBe(partner && kind === 'Spearman');
     }
   });
 
-  it('a resolved fight reports the same strengths in the fixtureClient as in the core', () => {
+  it('a resolved fight has the strengths and damage the forecast gave', () => {
     const { s, hoplite, enemy } = board(true);
-    const { fixtureClient, core } = pair(s);
+    const core = load(s);
+    const f = core.forecast(1, enemy.id, hoplite.pos, 'Melee')!;
     const orders: Record<number, Order[]> = { 0: [], 1: [{ type: 'MoveUnit', unit: enemy.id, to: hoplite.pos }] };
-    const coreEvents = core.endTurn(orders).events;
-    const mockEvents = fixtureClient.endTurn(orders).events;
-    const battle = (events: typeof coreEvents) => events.find((e) => e.type === 'Battle');
-    expect(battle(mockEvents)).toEqual(battle(coreEvents));
-    expect(JSON.stringify(battle(coreEvents))).toContain(PHALANX_LABEL);
+    expect(f.defender_strength.parts).toContainEqual(line);
+    expect(core.endTurn(orders).events.find((e) => e.type === 'Battle')).toMatchObject({
+      attacker: enemy.id, attacker_strength: f.attacker_strength, defender_strength: f.defender_strength,
+      damage_to_attacker: f.expected_damage_to_attacker, damage_to_defender: f.expected_damage_to_defender,
+    });
   });
 });

@@ -1,5 +1,5 @@
 // Plain one-line definitions of the diplomatic states, shown first wherever a player meets them
-// (offer cards, Offer buttons, relation headers, the Guide), with the full rules one click further.
+// (offer rows and the answering table, Offer buttons, relation headers, the Guide), with the full rules one click further.
 // Numbers come from the core snapshot (rules.generated.json).
 import { RULES } from './data';
 
@@ -24,7 +24,7 @@ export const TREATY_DEFINITION = {
   /** Deals only (rules 61). */
   OpenBorders: 'Your units may enter each other’s land. Either side can close the borders for free.',
   /** Deals only (rules 107). */
-  Trade: 'A standalone exchange of Gold, 30-turn Gold a turn, or 30-turn strategic resource leases. Diplomatic relations do not change.',
+  Trade: 'Trade needs a road. Exchange Gold now, or trade Gold, Food or strategic resources for 30 turns.',
 } as const;
 
 export type DefinedTreaty = keyof typeof TREATY_DEFINITION;

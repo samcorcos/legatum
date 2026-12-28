@@ -34,13 +34,18 @@ if [ "${1:-}" != "--skip-wasm" ]; then
   if [ "$map" = 1 ]; then scripts/build-map-web.sh; fi
 fi
 [ -f app/src/wasm-pkg/legatum_bg.wasm ] || { echo "app/src/wasm-pkg is missing: run scripts/build-wasm.sh" >&2; exit 1; }
-# app/public/map-gpu is where builds before 2026-12-23 put the 3D map; Vite would copy it into the site.
+# What an earlier build with the 3D map left: Vite would copy its models into an ordinary site.
 rm -rf app/src/map-gpu-pkg app/public/map-gpu
 if [ "$map" = 1 ]; then scripts/build-map-web.sh --stage; fi
 
 cd app
 [ -d node_modules ] || npm ci
-node ../tools/release/third-party-licenses.mjs
+if [ "${LEGATUM_SKIP_LICENSES:-0}" = 1 ]; then
+  [ -s public/THIRD_PARTY_LICENSES.txt ] || { echo "LEGATUM_SKIP_LICENSES=1 requires non-empty app/public/THIRD_PARTY_LICENSES.txt" >&2; exit 1; }
+  echo "build-web: reusing pre-generated app/public/THIRD_PARTY_LICENSES.txt"
+else
+  node ../tools/release/third-party-licenses.mjs
+fi
 
 # The title screen shows this label; it carries the app version (package.json).
 version="$(node -p "require('./package.json').version")"
@@ -64,7 +69,7 @@ case "$relay" in ""|http://*|https://*) ;; *) echo "LEGATUM_RELAY_URL must start
 games_url="${LEGATUM_GAMES_URL:-}"
 games_url="${games_url%/}"
 if [ -n "$games_url" ] && ! [[ "$games_url" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
-  echo "LEGATUM_GAMES_URL must be an https origin such as https://games.playlegatum.com" >&2; exit 1
+  echo "LEGATUM_GAMES_URL must be an https origin such as https://archive.playlegatum.com" >&2; exit 1
 fi
 accounts_url="${LEGATUM_ACCOUNTS_URL:-}"
 accounts_url="${accounts_url%/}"
@@ -76,6 +81,7 @@ LEGATUM_WEBP="${LEGATUM_WEBP:-1}" VITE_LEGATUM_BUILD_ID="$LEGATUM_BUILD_ID" VITE
 # Before earlier builds' files join: this build holds the 3D map only when asked.
 found="$(find dist -name 'mapSurface*' -o -name 'legatum_map*' | wc -l | tr -d ' ')"
 if [ "$found" -ne $((map * 3)) ]; then echo "the site holds $found files of the 3D map; expected $((map * 3))" >&2; exit 1; fi
+if [ "$map" = 1 ]; then diff -r ../assets/tabletop dist/map-gpu/board; elif [ -e dist/map-gpu ]; then echo "the site holds the 3D map's models" >&2; exit 1; fi
 
 cp hosted/404.html dist/
 if [ -z "$relay" ]; then
@@ -86,27 +92,29 @@ fi
 # The page may also connect to the upload and accounts Workers, and to nothing else off its own site.
 if [ -n "$games_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $games_url#" dist/_headers && rm dist/_headers.bak; fi
 if [ -n "$accounts_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $accounts_url#" dist/_headers && rm dist/_headers.bak; fi
-# Publish this build at v/<id>/ too and keep earlier builds' pages (all deploys for 3 days, plus the newest
-# build per RULES_VERSION for 30 days) so older saves open in a matching build.
-legacy_crawl=(); legacy_keep=()
-for spec in ${LEGATUM_KEEP_LEGACY:-}; do legacy_crawl+=(--crawl "${spec%%=*}"); legacy_keep+=(--legacy "$spec"); done
-rules="$(node -p "/pub const RULES_VERSION: u32 = (\\d+);/.exec(require('fs').readFileSync('../crates/core/src/lib.rs','utf8'))[1]")"
-protocol="$(sed -n 's/^export const ONLINE_PROTOCOL = \([0-9]*\);.*/\1/p' src/platform/online.ts)"
-node ../tools/release/keep-builds.mjs dist --id "$LEGATUM_BUILD_ID" --rules "$rules" --protocol "$protocol" \
-  --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \
-  ${legacy_keep[@]+"${legacy_keep[@]}"}
-# Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
-# a kept v/<id>/ build page above. The first fallback is the last deployment before builds were kept for less
-# than 30 days (#2255); it should hold the lazy styles of builds at rules 161 or below. The second is the last one before
-# 2026-12-25, when those of rules 163 to 165 could start to go. Only 4c3af2b's have been checked (issue 2764). Remove
-# both after 2027-01-18, when the last of the older builds should have left versions.json.
-if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" \
-  --fallback https://0ce54fc8.legatum-game.pages.dev --fallback https://5fd11fcb.legatum-game.pages.dev \
-  ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
-# The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
-# "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.
-mkdir -p dist/media
-cp ../docs/media/legatum-teaser.mp4 dist/media/legatum-teaser.mp4
+if [ "${LEGATUM_SKIP_VERSION_ARCHIVE:-0}" != 1 ]; then
+  # Publish this build at v/<id>/ too and keep earlier builds' pages (all deploys for 3 days, plus the newest
+  # build per RULES_VERSION for 30 days) so older saves open in a matching build.
+  legacy_crawl=(); legacy_keep=()
+  for spec in ${LEGATUM_KEEP_LEGACY:-}; do legacy_crawl+=(--crawl "${spec%%=*}"); legacy_keep+=(--legacy "$spec"); done
+  rules="$(node -p "/pub const RULES_VERSION: u32 = (\\d+);/.exec(require('fs').readFileSync('../crates/core/src/lib.rs','utf8'))[1]")"
+  protocol="$(sed -n 's/^export const ONLINE_PROTOCOL = \([0-9]*\);.*/\1/p' src/platform/online.ts)"
+  node ../tools/release/keep-builds.mjs dist --id "$LEGATUM_BUILD_ID" --rules "$rules" --protocol "$protocol" \
+    --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \
+    ${legacy_keep[@]+"${legacy_keep[@]}"}
+  # Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
+  # a kept v/<id>/ build page above. The first fallback is the last deployment before builds were kept for less
+  # than 30 days (#2255); it should hold the lazy styles of builds at rules 161 or below. The second is the last one
+  # before 2026-12-25, when those of rules 163 to 165 could start to go. Only 4c3af2b's have been checked (issue 2764).
+  # Remove both after 2027-01-18, when the last of the older builds should have left versions.json.
+  if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" \
+    --fallback https://0ce54fc8.legatum-game.pages.dev --fallback https://5fd11fcb.legatum-game.pages.dev \
+    ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
+  # The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
+  # "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.
+  mkdir -p dist/media
+  cp ../docs/media/legatum-teaser.mp4 dist/media/legatum-teaser.mp4
+fi
 # Every file the build points to must be in it (a missing one is a broken image in the game).
 node ../tools/release/check-dist-refs.mjs dist
 # A hosted build must not ship source maps or a file over Cloudflare Pages' 25 MiB limit.

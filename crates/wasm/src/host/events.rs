@@ -42,6 +42,7 @@ mod tests {
                     kind: TreatyKind::Peace,
                     gold: 0,
                     gold_per_turn: 0,
+                    food_per_turn: 0,
                     resources: Vec::new(),
                 }],
             )]),
@@ -86,6 +87,7 @@ mod alliance_terms_visibility {
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                food_per_turn: 0,
                 resources: Vec::new(),
             },
         )
@@ -170,6 +172,7 @@ mod alliance_visibility {
                 kind: TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                food_per_turn: 0,
                 resources: Vec::new(),
             },
         )

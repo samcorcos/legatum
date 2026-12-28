@@ -1,7 +1,7 @@
 use super::staging::{FactionChoice, StagingState};
 use legatum_core::diplomacy::TreatyKind;
 use legatum_core::{
-    AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, CombinedAttackInput,
+    AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, CityId, CombinedAttackInput,
     CombinedUnitForecast, Faction, Hex, Order, OrderError, PlayerId, PlayerView, TeamId, UnitId,
 };
 use serde::{Deserialize, Serialize};
@@ -85,18 +85,35 @@ pub(crate) enum ClientMessage {
         #[serde(default)]
         pending_wars: Vec<TeamId>,
     },
+    /// Which of the sender's aircraft razing `city` would destroy this turn, given the sender's
+    /// `orders` so far. Only sent when the host's `welcome` said `raze_aircraft`.
+    RazeAircraft {
+        req_id: Value,
+        city: CityId,
+        orders: Vec<Order>,
+    },
     /// What Gold would make AI player `to` accept the sender's `kind` offer ("What would it
     /// take?"). Read-only; only sent when the host's `welcome` said `deal_quotes`.
     DealQuote {
         req_id: Value,
         to: PlayerId,
         kind: TreatyKind,
-        /// The offer's 10-turn Gold a turn (positive: the sender pays). Only sent when the
+        /// The offer's 30-turn Gold a turn (positive: the sender pays). Only sent when the
         /// host's `welcome` said `deal_quote_gpt`; older clients leave it out (none).
         #[serde(default)]
         gold_per_turn: i32,
+        #[serde(default)]
+        resources: Vec<legatum_core::diplomacy::ResourceTerm>,
+        #[serde(default)]
+        food_per_turn: i32,
     },
     Ping,
+    /// Any seated player pauses or resumes the game for everyone. Names the wanted state, never a
+    /// toggle, so two players pressing together agree. Only sent when `welcome` said `pause`.
+    Pause {
+        game_id: String,
+        paused: bool,
+    },
     /// A map ping for the sender's teammates (never stored in the game). Only sent when the
     /// host's `welcome` said `map_pings`.
     MapPing {
@@ -159,6 +176,9 @@ pub struct Status {
     pub turn: u32,
     pub seats: Vec<SeatStatus>,
     pub is_local: bool,
+    /// The running game has Mission trees (`RuleExperiments::missions`), for the seat list. Omitted when off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub missions: bool,
     pub staging: Option<StagingState>,
 }
 
@@ -179,6 +199,9 @@ pub(crate) enum ServerMessage {
         /// This host's `deal_quote` counts the offer's Gold a turn (`gold_per_turn`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         deal_quote_gpt: bool,
+        /// Quotes include strategic resource and Food terms.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deal_quote_trade: bool,
         /// This host unlocks full-map observer mode and `observer_perspective` once a seat's
         /// entire team (human and AI) is eliminated.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -187,6 +210,12 @@ pub(crate) enum ServerMessage {
         /// without combined forecast keep the feature off on newer guests.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         combined_forecast: bool,
+        /// This host answers `raze_aircraft`. Omitted when false, like `map_pings`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        raze_aircraft: bool,
+        /// This host takes `pause`. Omitted when false, like `map_pings`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        pause: bool,
     },
     SeatToken {
         seat: usize,
@@ -208,6 +237,9 @@ pub(crate) enum ServerMessage {
         seats: Vec<SeatStatus>,
         #[serde(skip_serializing_if = "Option::is_none")]
         turn_seconds_left: Option<u32>,
+        /// The name of the player who paused the game, while it is paused.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        paused_by: Option<String>,
     },
     Validation {
         errors: Vec<OrderError>,
@@ -235,6 +267,11 @@ pub(crate) enum ServerMessage {
         turn: u32,
         queue_revision: u32,
         forecast: Option<CombinedUnitForecast>,
+    },
+    RazeAircraft {
+        req_id: Value,
+        /// `None` when a queued free-technology reveal makes the outcome uncertain under fog.
+        lost: Option<Vec<UnitId>>,
     },
     DealQuote {
         req_id: Value,

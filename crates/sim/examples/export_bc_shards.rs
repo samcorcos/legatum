@@ -1,14 +1,14 @@
 //! Hard AI -> `.lbc` v2 Behavior Cloning Shard Exporter (`#2309`).
 //!
 //! Plays 6-player all-Hard AI games in parallel batches with Rayon, encodes strictly fog-safe
-//! `SCHEMA_VERSION = 2` observations and exact legality masks via `legatum-rl`, maps
+//! `SCHEMA_VERSION = 3` observations and exact legality masks via `legatum-rl`, maps
 //! Hard AI's submitted `Vec<Order>` into the 56-slot discrete macro action targets,
 //! labels each transition with `win_label` (`1.0` win / `0.0` loss / `0.5` draw or unfinished
 //! game such as hitting `--max-turns`) and `game_id` (`seed`), and streams `.lbc` v2 binary
 //! shards to disk byte-for-byte compatible with `tools/rl/train_bc.py`.
 //!
 //! ## Memory & Sharding
-//! Each transition sample holds `[32, 48, 32]` + `[192]` `f32` observations plus masks and
+//! Each transition sample holds `[32, 48, 32]` + `[194]` `f32` observations plus masks and
 //! targets (~196 KB uncompressed). To keep peak RAM bounded even for 200+ game runs, games
 //! execute in deterministic batches of `threads` seeds and flush directly to zlib-compressed
 //! `.lbc` shards whenever the sample buffer reaches `--shard-size` (default `2048`, ~400 MB
@@ -51,7 +51,7 @@ use std::time::Instant;
 
 const LBC_MAGIC: &[u8; 4] = b"LBC2";
 const LBC_VERSION: u32 = 2;
-const SCHEMA_VERSION: u32 = 2;
+const SCHEMA_VERSION: u32 = 3;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -549,7 +549,11 @@ fn build_hard_setup(seed: u64, players: usize, max_turns: u32) -> GameSetup {
 
 fn play_one_game(seed: u64, players: usize, max_turns: u32, sample_every: u32) -> GameResult {
     let setup = build_hard_setup(seed, players, max_turns);
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session = Session::new_with_hard_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
     let stride = sample_every.max(1);
     let mut pending: Vec<PendingTransition> = Vec::new();
     let mut order_stats = OrderStats::default();
@@ -618,13 +622,13 @@ fn write_payload_fields<W: Write>(
             writer.write_all(&v.to_le_bytes())?;
         }
     }
-    // 2. global_obs: [N, 192] f32 LE
+    // 2. global_obs: [N, 194] f32 LE
     for s in samples {
         for &v in &s.global_obs {
             writer.write_all(&v.to_le_bytes())?;
         }
     }
-    // 3. mask_research: [N, 50] u8
+    // 3. mask_research: [N, 51] u8
     for s in samples {
         writer.write_all(&s.masks.research)?;
     }

@@ -3,6 +3,7 @@ import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { Amount, Amounts, Quantity, YieldAmounts } from './Amounts';
+import { CostChip } from './CostChip';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -54,4 +55,13 @@ it('a quantity takes its sign from the number', () => {
   expect(container.textContent).toBe('+5 Gold');
   render(createElement(Quantity, { value: 5, unit: 'Gold' }));
   expect(container.textContent).toBe('5 Gold');
+});
+
+it('thousands are grouped wherever an amount or a price is drawn (#2459)', () => {
+  render(createElement(Amounts, { text: 'Costs 1234 Gold (12345 → 90 Gold); 1,500 Science, 1200/2400 Production, 999 Food' }));
+  expect(container.textContent).toBe('Costs 1,234 Gold (12,345 → 90 Gold); 1,500 Science, 1,200/2,400 Production, 999 Food');
+  render(createElement(CostChip, { spends: [{ unit: 'Gold', amount: 1234, from: 1000, to: -1234 }] }));
+  expect(container.querySelector('.cost-amount')!.textContent).toContain('−1,234');
+  expect(container.querySelector('.cost-after')!.textContent).toBe('1,000 → −1,234, debt');
+  expect(container.querySelector('.sr-only')!.textContent).toBe('Costs 1,234 Gold (1,000 → −1,234, debt)');
 });

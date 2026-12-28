@@ -3,6 +3,7 @@
 // (celebrate/MomentLane.tsx) still owns the queue, the keys and the timing; this only draws the card it hands over.
 // Every plate is closed by its own controls (a held card), except a natural wonder with nothing to claim, which a tap
 // on its painting also closes.
+import { openMissions } from '../../missions/state';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ageCards } from '../../ageCards';
@@ -10,10 +11,11 @@ import { deedStory } from '../../battleRecord';
 import { CrestMedallion, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
 import { activateEraUp, activateUnlock, asTheirs, chooseResearch, momentPrimary, showMeetingPlace, showNamedUnit, whereLine } from '../../celebrate/momentActions';
 import { momentPicture, vignetteFor } from '../../celebrate/momentArt';
-import { markRaidFilmSeen, RAID_FILM, raidFilmWaitMs } from '../../celebrate/raidFilmModel';
+import { markRaidFilmSeen, useRaidFilm } from '../../celebrate/raidFilmModel';
 import type { UnlockTile } from '../../celebrate/unlockCard';
 import { worldEra } from '../../celebrate/eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from '../../celebrate/eraCinematic';
+import { useFilmScope } from '../../celebrate/filmScope';
 import type { EraUpCard } from '../../celebrate/eraUp';
 import { filmUrl } from '../../celebrate/filmManifest';
 import { GREETING } from '../../celebrate/greetings';
@@ -29,7 +31,7 @@ import { FACTION_SHEETS } from '../../factionSheets';
 import { feel } from '../../feel';
 import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { resourceArtUrl } from '../../icons';
-import { currentCampaign, useGame } from '../../store';
+import { useGame } from '../../store';
 import { playerColor } from '../../theme';
 import type { Faction, PlayerView, UnitKind } from '../../types';
 import { unitMiniatureUrl, unitPanelUrl } from '../../unitArt';
@@ -37,6 +39,8 @@ import { HOLD_TURNS } from '../../victoryHold';
 import { buildingArtSlug, itemArtUrl, slugUrl, unlockEntryArt } from '../../unlockArt';
 import { worldWonderHistory } from '../../wonderHistory';
 import { WONDER_INFO } from '../../wonders';
+import { missionPainting } from '../../missions/catalog';
+import { MissionArt } from '../../missions/parts';
 import { useAgePay } from '../../ui/ageCard/payDialog';
 import { useAdvisor } from '../../ui/advisorModel';
 import { useGuide } from '../../ui/guideState';
@@ -48,7 +52,7 @@ import { eraPic, Plate, PlateButton, PlateFilm, PlateLink, type Pic } from './Pl
 import { eraBrings, eraProgress, eraTitle, naturalWonderLines, unitLines, vpBoxes, wonderKicker } from './plateText';
 import './moments.css';
 
-export interface PhoneMomentProps { card: Moment; dismiss(): void; reduced: boolean; /** Cards folded into the turn report, and the way there. */ more?: { count: number; open(): void } }
+export interface PhoneMomentProps { card: Moment; dismiss(): void; onFilmDone?(): void; reduced: boolean; /** Cards folded into the turn report, and the way there. */ more?: { count: number; open(): void } }
 
 export { eraPic };
 /** The world as the viewer sees it now (0-based): its own era, or the latest Age when the world is further on. */
@@ -59,10 +63,11 @@ const unitPic = (kind: UnitKind, faction?: Faction): (Pic & { kind: 'unit' }) | 
   return mini ? { src: mini, x2: unitPanelUrl(kind, faction), kind: 'unit' } : null;
 };
 
-export default function PhoneMoment({ card, dismiss, reduced, more }: PhoneMomentProps) {
-  if (card.raid) return <RaidPlate key={card.id} card={card} dismiss={dismiss} />;
+export default function PhoneMoment({ card, dismiss, onFilmDone, reduced, more }: PhoneMomentProps) {
+  if (card.raid) return <RaidPlate key={card.id} card={card} dismiss={dismiss} onFilmDone={onFilmDone} />;
   if (card.unlock) return <UnlockPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.vp && !card.wonder) return <VpPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
+  if (card.chapter) return <ChapterPlate key={card.id} card={card} dismiss={dismiss} reduced={reduced} />;
   if (card.scoreCheck) return <AgePlate key={card.id} card={card.scoreCheck} dismiss={dismiss} reduced={reduced} />;
   if (card.eraUp) return <EraPlate key={card.id} card={card.eraUp} dismiss={dismiss} reduced={reduced} />;
   if (card.meeting) return <ContactPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
@@ -88,7 +93,9 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
   const portrait = people ? leaderPortraitUrl(people, true) : null;
   // A treaty's terms (its deal Gold and the upkeep that starts now) are what the strip says; both and the effect would be cut at 320 px.
   const terms = [card.treaty?.gold?.text, card.treaty?.upkeep ? treatyUpkeep(card.treaty) : null].filter(Boolean).join('. ');
-  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : terms || card.effect;
+  const detail = card.keepDetails ? card.details[0] : null;
+  const effectSentence = card.effect.endsWith('.') ? card.effect : `${card.effect}.`;
+  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : terms || (detail ? `${effectSentence} ${detail}` : card.effect);
   const go = () => {
     feel.select();
     const s = useGame.getState();
@@ -111,7 +118,7 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
     seen.observe(el);
     return () => seen.disconnect();
   }, [card.id, more?.count]);
-  const strip = <div className={`m-fl m-note plate m-moment-strip${card.loss ? ' loss' : ''}`} data-testid="moment-strip" data-tier={card.tier} data-moment-lane>
+  const strip = <div className={`m-fl m-note plate m-moment-strip${card.loss ? ' loss' : ''}${detail ? ' keep-details' : ''}`} data-testid="moment-strip" data-tier={card.tier} data-moment-lane>
     {/* The whole strip is one tap (the go button lies under its words); the count of cards behind it is a quiet link on
         the title row, so it never adds a row of its own to a one-line strip. */}
     <button type="button" className="m-ms-go" onClick={go} aria-label={`${card.title}. ${line}${primary.label === 'Continue' ? '' : `. ${primary.label}`}`} />
@@ -126,7 +133,10 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
           <b aria-hidden="true">{card.title}</b>
           {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" data-wrapped={wrapped || undefined} onClick={() => { feel.select(); more.open(); }} aria-label={`See ${more.count} more in the turn report`}>{more.count} more</button>}
         </span>
-        <small className={card.loss ? 'm-neg' : undefined} aria-hidden="true"><Amounts text={keepNameTogether(line)} /></small>
+        <small className={card.loss && !detail ? 'm-neg' : undefined} aria-hidden="true">
+          {card.loss && detail ? <><span className="m-neg"><Amounts text={keepNameTogether(effectSentence)} /></span> <Amounts text={keepNameTogether(detail)} /></>
+            : <Amounts text={keepNameTogether(line)} />}
+        </small>
       </span>
     </span>
     <button type="button" className="m-x m-note-x" aria-label="Dismiss" onClick={() => { feel.select(); dismiss(); }}><Icon name="ui-cross" size={14} /></button>
@@ -188,14 +198,16 @@ function UnlockPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): 
 function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void; reduced: boolean }) {
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const card = moment.vp!;
+  const painting = card.mission && missionPainting(card.mission.faction, card.mission.text.route, card.mission.text.chapter);
   const boxes = Array.from({ length: Math.max(card.target, card.total) }, (_, i) => (i < card.total - card.amount ? 'kept' : i < card.total ? 'won' : 'open'));
-  return <Plate testId="vp-plate" label={`VP scored: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} reduced={reduced} className="scored" art={eraPic(myEra(view))}
+  return <Plate testId="vp-plate" label={`VP scored: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} reduced={reduced} className="scored" art={painting ? { src: painting } : eraPic(myEra(view))}
     kicker={`VP scored${card.teammate ? ` · ${card.teammate}` : ''}`} title={card.name}
     actions={<PlateButton testId="vp-continue" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateButton>}>
     <p className="m-vp-count" data-testid="vp-count"><b className="m-pos">+{card.amount} VP</b><span>{card.scoreVp ? `+${card.scoreVp} score` : `${card.total} of ${card.target} to win`}</span></p>
     <div className="m-vp-boxes" role="img" aria-label={`${card.total} of ${card.target} VP`}>
       {boxes.map((b, i) => <span key={i} className={`m-vp-box ${b}`} style={{ ['--i' as string]: i }} />)}
     </div>
+    {card.mission && <p className="m-plate-history" data-testid="vp-mission">{card.mission.text.history}</p>}
     <ul className="m-plate-rows">
       <li data-testid="vp-how">{card.how}</li>
       {card.keep && <li>{card.keep}</li>}
@@ -209,26 +221,33 @@ function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void
   </Plate>;
 }
 
+/** An Age opened a chapter of your mission tree: its three missions, and the way to them. */
+function ChapterPlate({ card, dismiss, reduced }: { card: Moment; dismiss(): void; reduced: boolean }) {
+  const c = card.chapter!;
+  return <Plate testId="chapter-plate" label={`${card.kicker}. ${card.effect}`} reduced={reduced} art={eraPic(c.missions[0]!.age - 1)} kicker={card.kicker} title={`${c.tree}: chapter ${c.chapter}`}
+    actions={<>
+      <PlateLink testId="chapter-later" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateLink>
+      <PlateButton testId="chapter-go" onClick={() => { feel.select(); openMissions(); dismiss(); }}>See your missions</PlateButton>
+    </>}>
+    <ul className="m-plate-missions">{c.missions.map((m) => <li key={m.route}><MissionArt faction={c.faction} text={m} eager seal={28} /><span><b>{m.name}</b><small>{m.vp} VP{m.held ? ' while held' : ''}</small></span></li>)}</ul>
+    <p className="m-plate-lines one">{c.rule}</p>
+  </Plate>;
+}
+
 /**
  * The first barbarian raid on one of your cities: its film, once per game, letterboxed through the shared player, after
  * the loot has played on the map; then the city's own strip says what was lost. None under reduced motion or with Map
  * animations off (the lane leaves the film out then).
  */
-function RaidPlate({ card, dismiss }: { card: Moment; dismiss(): void }) {
-  const anim = useGame((s) => s.anim);
-  const src = filmUrl(RAID_FILM);
-  const [ready, setReady] = useState(() => raidFilmWaitMs(anim, performance.now()) <= 0);
-  useEffect(() => {
-    const wait = raidFilmWaitMs(anim, performance.now());
-    if (wait === Infinity) { setReady(false); return; }
-    if (wait <= 0) { setReady(true); return; }
-    setReady(false);
-    const timer = setTimeout(() => setReady(true), wait);
-    return () => clearTimeout(timer);
-  }, [anim]);
-  if (!src || !ready) return null;
-  return <div className="moment-film" data-game-overlay="film" role="dialog" aria-modal="true" aria-label={card.title}>
-    <Cinematic src={src} title={card.title} kicker={card.kicker} testId="raid-film" started={() => markRaidFilmSeen(currentCampaign(), card.owner)} done={dismiss} />
+function RaidPlate({ card, dismiss, onFilmDone }: { card: Moment; dismiss(): void; onFilmDone?(): void }) {
+  const filmScope = useFilmScope();
+  const { src, phase, finish } = useRaidFilm(dismiss, onFilmDone);
+  if (!src || phase === 'done') return null;
+  if (phase === 'waiting-combat') {
+    return <span className="sr-only" data-testid="raid-film-waiting" data-raid-phase="waiting-combat" />;
+  }
+  return <div className="moment-film" data-game-overlay="film" role="dialog" aria-modal="true" aria-label={card.title} data-raid-phase="playing">
+    <Cinematic src={src} title={card.title} kicker={card.kicker} testId="raid-film" started={() => markRaidFilmSeen(filmScope, card.owner)} done={finish} />
   </div>;
 }
 
@@ -272,12 +291,13 @@ export function RevealPlate({ card, dismiss, reduced }: PhoneMomentProps) {
 
 /** The era-up (spec section 12): the era's painting and film, what it brings in one line, how far the next era is. */
 function EraPlate({ card, dismiss, reduced }: { card: EraUpCard; dismiss(): void; reduced: boolean }) {
-  const [fresh] = useState(() => !eraFilmPlayed(card.era));
+  const filmScope = useFilmScope();
+  const [fresh] = useState(() => !eraFilmPlayed(card.era, filmScope));
   const film = reduced || !fresh ? null : eraCinematic(card.era);
   const brings = eraBrings(card);
   const pieces = card.brings.map((b) => ({ key: b.key, url: itemArtUrl(b.item, b.faction, 64), x2: itemArtUrl(b.item, b.faction, 128) })).filter((b) => b.url).slice(0, 5);
   const research = card.primary === 'research';
-  return <PlateFilm id={card} url={film} title={eraTitle(card.eraName)} testId="era-cinematic" onStart={() => markEraFilmPlayed(card.era)}>
+  return <PlateFilm id={card} url={film} title={eraTitle(card.eraName)} testId="era-cinematic" onStart={() => markEraFilmPlayed(card.era, filmScope)}>
     <Plate testId="era-plate" label={`${eraTitle(card.eraName)} begins`} reduced={reduced} art={eraPic(card.era)}
       kicker={card.first ? `Era ${card.numeral} · you are the first into it` : `Era ${card.numeral}`} title={eraTitle(card.eraName)}
       actions={<>

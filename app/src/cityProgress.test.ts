@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
-import { claimSummary, growthProgress, productionProgress, terrainYieldChange, territoryCounts } from './cityProgress';
+import { claimSummary, givesUpText, growthProgress, productionProgress, terrainYieldChange, territoryCounts } from './cityProgress';
 import { cityPlansFor } from './map/orderMarks';
 import { bannerMeters } from './map/render';
 import { FixtureClient } from './test/fixtureEngine';
@@ -20,6 +20,11 @@ it('reads growth and starvation from the core forecast, with what the next popul
   const { capital, second } = fixtureView();
   expect(growthProgress(capital)).toMatchObject({ state: 'growing', turns: 1, unlocks: [{ kind: 'Unit', unit: 'Settler' }] });
   expect(growthProgress(second)).toMatchObject({ state: 'starving', turns: second.detail!.turns_to_starve, unlocks: [] });
+});
+
+it('says what a tile gives up without a plus sign', () => {
+  expect(givesUpText({ food: 1, production: 2, gold: 0, science: 0 })).toBe('gives up 1 Food, 2 Production');
+  expect(givesUpText({ food: 0, production: 0, gold: 0, science: 0 })).toBe('gives up nothing');
 });
 
 it('names the tile the next growth claims, and says when it only blocks rivals', () => {
@@ -164,7 +169,7 @@ it('production meter flags a stall in red, with the stall reason for the tooltip
     production_stall: { kind: 'Population', required: 2, available: 1 },
   });
   const progress = productionProgress(city)!;
-  expect(progress).toMatchObject({ item: settler, state: 'stalled', turns: null, stallText: 'Build stalled: Settler needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.' });
+  expect(progress).toMatchObject({ item: settler, state: 'stalled', turns: null, stallText: 'Build stalled: Settler needs population 2 (1 after growth next turn). Its progress is kept; grow the city or choose another build.' });
   expect(bannerMeters(city).find((m) => m.kind === 'production')).toMatchObject({ kind: 'production', bad: true, paused: false, text: '–', icon: 'unit-settler' });
 
   // A stalled Russian conscript names the unit (or faction replacement), never "Settler".
@@ -174,7 +179,7 @@ it('production meter flags a stall in red, with the stall reason for the tooltip
     production_stall: { kind: 'Population', required: 2, available: 1 },
   });
   const rusProgress = productionProgress(rusCity, 'Russia')!;
-  expect(rusProgress.stallText).toBe('Build stalled: Cossack needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
+  expect(rusProgress.stallText).toBe('Build stalled: Cossack needs population 2 (1 after growth next turn). Its progress is kept; grow the city or choose another build.');
   expect(rusProgress.stallText).not.toContain('Settler');
 });
 

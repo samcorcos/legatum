@@ -86,6 +86,6 @@ dist(a, b) = mean(|a.rgb - b.rgb|) + 80.0 * mean(|a.alpha - b.alpha|)
 - [ ] Seam scores `< 0.8` for `idle` and `move`; widest-stride frames appear twice, evenly spaced.
 - [ ] Zero loop pop, zero clipped weapons, zero magenta fringe (`<= 15` magenta-leaning pixels in alpha).
 - [ ] Feet/wheels stay planted on the exact same pivot across `idle`, `move`, and `attack` transitions.
-- [ ] Visually inspected on the **running game** at `1000×600` and `1440×900` (matched seeded map and zoom across static baseline, painterly, and pixel A/B; close, mid, and far-zoom roundel transition; ambient `idle` evaluated separately in a 15–20-unit scene).
+- [ ] Visually inspected on the **running game** at `1000×600` and `1440×900` (matched seeded map and zoom across static baseline and painterly; close, mid, and far-zoom roundel transition; ambient `idle` evaluated separately in a 15–20-unit scene).
 - [ ] Recorded compressed and decoded atlas bytes, cold-load time, and frame-time deltas against the static game, with generated video and side-by-side review clips uploaded to R2.
 - [ ] `attack` `contactFrame` aligns with the existing map hit effect, and `prefers-reduced-motion` / Map animations toggle cleanly fall back to static miniatures.

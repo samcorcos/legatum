@@ -175,8 +175,12 @@ fn each_vp(state: &GameState, p: PlayerId, mut add: impl FnMut(VpSource, u32)) {
             }
         }
     }
+    let missions = crate::missions::enabled(state);
+    if missions {
+        crate::missions::each_vp(state, p, &mut add);
+    }
     for (era, record) in &player.eras {
-        if record.scored.is_some() {
+        if record.scored.is_some() && !missions {
             add(
                 VpSource::EraObjective { era: *era },
                 crate::objectives::card_vp(*era),
@@ -188,6 +192,9 @@ fn each_vp(state: &GameState, p: PlayerId, mut add: impl FnMut(VpSource, u32)) {
         if c.owner == p && c.original_capital && state.team_of(c.founder) != team {
             add(VpSource::CapitalTaken { capital: c.id }, CAPITAL_VP);
         }
+    }
+    if missions {
+        return;
     }
     for other in &state.players {
         let holder = match goals::spec_of(state, other.id).kind {
@@ -411,8 +418,11 @@ pub fn update_with_capture_snapshot(
                 at: c.pos,
             });
         }
-        check_faction_goal(state, id, events);
+        if !crate::missions::enabled(state) {
+            check_faction_goal(state, id, events);
+        }
     }
+    crate::missions::update(state, events);
     for id in (0..state.players.len()).map(|i| PlayerId(i as u8)) {
         check_great_work(state, id, events);
     }

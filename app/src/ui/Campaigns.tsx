@@ -5,17 +5,17 @@ import { isReadOnlyObserver, useGame } from '../store';
 
 // The words (army, stage, where each unit stands, the next target) live in campaignView.ts, shared with the phone.
 export { armyWords, inTheWay } from '../campaignView';
-import type { CityId, CityView, PlayerView, UnitId, UnitView } from '../types';
+import type { CityId, CityView, Faction, PlayerView, UnitId, UnitKind, UnitView } from '../types';
 import {
   CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_STALL_TURNS, PHASES, PREPARED_PERCENT, PREPARED_TURNS, campaignChoiceFor, campaignOf, campaignOffer, campaignPhase,
-  campaignsOf, canTakeCity, nearestReinforcement, phaseLabel, setCampaign, useCampaignOffers, type Campaign,
+  campaignsOf, canTakeCity, effectiveCampaignMaintain, nearestReinforcement, phaseLabel, setCampaign, setCampaignMaintain, toggleCampaignMaintain, useCampaignOffers, type Campaign,
 } from '../campaigns';
 import { armyWords, campaignUnitName as unitName, cityDefence as defence, inTheWay, nextTarget, offerGroups, stageLine, useOpenDispatch, wallsWords } from '../campaignView';
-import { unitIconName } from '../data';
+import { itemName, unitIconName } from '../data';
 import { healthColor } from '../theme';
 import { Bar, Icon } from './bits';
 import { feel, useCombatFx } from '../feel';
-import { centerOnWorld, mapViewport } from '../map/camera';
+import { mapViewport, slideMap } from '../map/camera';
 import { tileOnScreen } from '../map/screenPos';
 import './Campaigns.css';
 
@@ -44,6 +44,123 @@ function NeedsMelee({ view, city, reinforcement, close }: { view: PlayerView; ci
   </div>;
 }
 
+function compositionWords(list: readonly [UnitKind, number][], faction?: Faction): string {
+  return list
+    .map(([kind, count]) => `${count} ${itemName({ kind: 'Unit', unit: kind }, faction)}`)
+    .join(', ');
+}
+
+function CampaignMaintainSection({ view, c }: { view: PlayerView; c: Campaign }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const observer = useGame(isReadOnlyObserver);
+  if (!view.rule_experiments?.mobilization) return null;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const m = effectiveCampaignMaintain(view, orders, c.city, c.members.length > 0);
+  const targetComp = c.record?.target_composition ?? [];
+  const missing = c.record?.missing_units ?? [];
+  const eligibleSuppliers = view.cities
+    .filter((city) => city.owner === view.me && !city.razing && (city.detail?.disposition ?? 'Annexed') === 'Annexed')
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const selectedNames = m.suppliers
+    .map((id) => view.cities.find((city) => city.id === id)?.name)
+    .filter((name): name is string => Boolean(name));
+
+  const update = (maintain: boolean, suppliers: CityId[] = m.suppliers) => {
+    st().editOrders((list, v) => setCampaignMaintain(list, v, c.city, maintain, suppliers), 'commit');
+    feel.select();
+  };
+
+  const toggleMaintain = (maintain: boolean) => {
+    st().editOrders((list, v) => toggleCampaignMaintain(list, v, c.city, maintain), 'commit');
+    feel.select();
+  };
+
+  const toggleSupplier = (cityId: CityId) => {
+    const next = m.suppliers.includes(cityId)
+      ? m.suppliers.filter((id) => id !== cityId)
+      : [...m.suppliers, cityId];
+    update(true, next);
+  };
+
+  return (
+    <div className="campaign-group campaign-maintain" data-testid="campaign-maintain">
+      <label className={`campaign-maintain-toggle${!m.maintain && !m.canMaintain ? ' disabled' : ''}`}>
+        <input
+          type="checkbox"
+          data-testid="campaign-maintain-toggle"
+          checked={m.maintain}
+          disabled={observer || view.finished || (!m.maintain && !m.canMaintain)}
+          onChange={(e) => toggleMaintain(e.target.checked)}
+        />
+        <span>Maintain this force</span>
+      </label>
+      {!m.maintain && m.blocker && (
+        <p className="campaign-note" data-testid="campaign-maintain-blocker">{m.blocker}.</p>
+      )}
+      {m.maintain && (
+        <>
+          <div className="campaign-pair" data-testid="campaign-maintain-target">
+            <span>Target force</span>
+            <span>
+              {targetComp.length > 0
+                ? compositionWords(targetComp, faction)
+                : 'Locks current army at turn end'}
+            </span>
+          </div>
+          {targetComp.length > 0 && (
+            <div className="campaign-pair" data-testid="campaign-maintain-missing">
+              <span>Still to queue</span>
+              <span className={missing.length > 0 ? 'bad' : undefined}>
+                {missing.length > 0 ? compositionWords(missing, faction) : 'None'}
+              </span>
+            </div>
+          )}
+          {m.suppliersPaused && (
+            <div className="campaign-line campaign-warning" role="status" data-testid="campaign-suppliers-paused">
+              <b>Replacement supply paused.</b> Chosen supplier cities were lost.
+              {!observer && !view.finished && (
+                <button type="button" className="btn" onClick={() => update(true, [])}>
+                  Use nearest cities
+                </button>
+              )}
+            </div>
+          )}
+          {!observer && eligibleSuppliers.length > 0 && (
+            <details className="campaign-suppliers" data-testid="campaign-suppliers">
+              <summary>
+                Suppliers · {m.suppliersPaused ? 'Paused' : selectedNames.length > 0 ? selectedNames.join(', ') : 'Automatic (near front)'}
+              </summary>
+              <div className="campaign-supplier-list">
+                <button
+                  type="button"
+                  className={`campaign-supplier-auto${m.suppliers.length === 0 && !m.suppliersPaused ? ' on' : ''}`}
+                  data-testid="campaign-suppliers-auto"
+                  disabled={view.finished}
+                  onClick={() => update(true, [])}
+                >
+                  Automatic (nearest idle cities)
+                </button>
+                {eligibleSuppliers.map((sup) => (
+                  <label key={sup.id} className="campaign-supplier-opt">
+                    <input
+                      type="checkbox"
+                      data-testid={`campaign-supplier-${sup.id}`}
+                      checked={m.suppliers.includes(sup.id)}
+                      disabled={view.finished}
+                      onChange={() => toggleSupplier(sup.id)}
+                    />
+                    <span>{sup.name}</span>
+                  </label>
+                ))}
+              </div>
+            </details>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** The army card, on the unit card of any member. */
 export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
@@ -69,6 +186,7 @@ export function CampaignCard({ view, unit }: { view: PlayerView; unit: UnitView 
       <div className="campaign-row static"><span>City health</span><Bar value={d.now} max={d.max} color="var(--bad)" /><b>{d.now}</b></div>
       <div className="campaign-pair"><span>In the way</span><span>{foes.length ? armyWords(view, foes) : 'None seen'}</span></div>
     </div>
+    <CampaignMaintainSection view={view} c={c} />
     <div className="campaign-actions">
       <button className="btn" onClick={() => edit([unit.id], null)}>Leave campaign</button>
       <button className="btn danger" onClick={() => edit(c.members.map((u) => u.id), null)}>Call off</button>
@@ -130,8 +248,8 @@ function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: numb
     if (q === undefined || r === undefined) { panned.current = null; return; }
     const key = `${q},${r}`;
     if (panned.current === key) return;
-    const el = card.current, at = tileOnScreen({ q, r }), view = mapViewport();
-    if (!el || !at || !view) return;
+    const el = card.current, at = tileOnScreen({ q, r });
+    if (!el || !at || !mapViewport()) return;
     panned.current = key;
     const box = el.getBoundingClientRect();
     // The city's name banner rides above its tile and is wider than it.
@@ -146,7 +264,7 @@ function useClearOf(card: React.RefObject<HTMLElement | null>, target: { q: numb
       .sort((a, b) => Math.abs(a.x - at.x) - Math.abs(b.x - at.x));
     const to = [...spots, { x: at.x, y: box.bottom + reachY + 8 }].find(free);
     if (!to) return;
-    centerOnWorld(view.x - (to.x - at.x) / view.zoom, view.y - (to.y - at.y) / view.zoom, true);
+    slideMap(at, to);
   }, [card, q, r]);
 }
 

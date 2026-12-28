@@ -47,7 +47,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - watching an all-AI game (`NativeObserver.swift`, `crates/native/src/observer.rs`, `crates/client/src/observer.rs`): the map with the turn and the four empires with the most VP on top, and a playback bar (step back and forward, speed ½× to 8×, Seen by Everything or one empire, Play or Pause). A watched game is not saved;
   - watching an online game once your empire is out of it (`NativeOnlineWatch.swift`, `RemoteTurn::watch_status` in `crates/native/src/online.rs`): leave, the turn and the leaders on top; at the foot who the turn waits for, Seen by once the whole team is out (the whole map or one empire's view, from the host), and Next turn with Play or Pause when every human has fallen and this phone is the first connected seat. Ready goes by itself otherwise, and for every seat after One more turn past a victory;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
-    after a game starts, after each turn, when the app goes to the background and on Back to title (this
+    after a game starts, after each turn, when Settings opens during a game, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
     posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
     place). The newest game keeps 3 turns and the game before it is kept too; an
@@ -75,7 +75,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     aircraft; one opens its air wing page with the targets in reach and each strike's result, Scout, Move to another
     city, Upgrade (the Biplane's Fighter or Bomber choice) and Stay on guard / Wait; the best target is pre-chosen
     ("Strike Surat" beside a quiet Wait). Aim on the map rings the aiming aircraft's strike range; every queued strike,
-    recon or rebase draws a line from its base. Not yet: Sleep and Heal, disbanding, renaming, promotions;
+    recon or rebase draws a line from its base. Its page also offers a waiting promotion, the name of a level 3 veteran and Disband. Not yet: Sleep and Heal;
   - campaigns (`NativeCampaign.swift`, `crates/client/src/campaigns.rs`): a unit sent at an enemy city gets
     Start campaign (or Join) in its tray; each running campaign rings its target city, and a tap there selects its
     first unit; a member's card has the stage track, Call off and Leave campaign; three units sent at one city
@@ -148,7 +148,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
     game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
     sheet; in an online game only the host's Save to file) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged or has older rules
-    is refused in the web's words, and one with other human players opens Multiplayer to host it). Fields of a web save the phone does not use ride through
+    is refused in the web's words, one with other human players opens Multiplayer to host it, and a watched AI vs AI game's file is refused with a line that sends the player to the website). Fields of a web save the phone does not use ride through
     its saves unchanged;
   - How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`, `crates/client/src/advisor.rs`): How to
     Play is on the title and in the game menu and reads `guide/phone.json`, the web Guide rendered by
@@ -163,21 +163,20 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   thread of its own (`EngineThread.swift`, which also runs the map's display link), never the main thread: the
   engine keeps its games per thread. Haptics follow `docs/design/haptics.md` (`Feel.swift`).
 
-Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
-(`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when
-the game changed, or by hand from `master`. Setup and steps are in `docs/ops/releasing.md`.
+The **iPhone test build** workflow runs only on manual request in a separate iPhone session.
+Web pull requests and releases do not wait for it. A full build defaults to an unsigned archive.
+Only select **upload** on `master` for an explicitly requested TestFlight release.
+See [release instructions](../docs/ops/releasing.md#the-iphone-test-build-testflight).
 
 ## Screenshots of the native screens
 
 `mobile/ios/screens/run.sh` opens the native pages listed in `Pages.swift` and the page files beside it from a saved game in the iOS Simulator and saves one PNG per page at
-320x568 and 390x844 points (`mobile/ios/screens/out/`, not in Git). On a pull request labelled
-`screens` that changes a file in the workflow's `pull_request` paths (`mobile/` and the native Rust among them), the
-job "Screenshots of the native screens" does the same and keeps the PNGs for a week. It holds a Mac runner for most of an
-hour, so add the label just before the push a reviewer will look at, and take it off afterwards. A label added after the push
-counts from the next one; to photograph a pushed branch, run the workflow by hand with that branch as both `--ref` and
-`screens_of` (below):
+320x568 and 390x844 points (`mobile/ios/screens/out/`, not in Git). For a requested native review, use a non-master branch in this public repository.
+The `screens` PR label has no effect. Set both branch arguments to the reviewed branch.
+Verify the "Photographing" commit in both job logs before reviewing the pictures.
 
 ```sh
+gh workflow run ios-testflight.yml --ref <branch> -f screens_of=<branch>
 gh run list --workflow ios-testflight.yml --branch <branch> --limit 1   # the run's id
 gh run download <run id> --name native-screens --dir <folder>           # race-320.png, race-390.png, ...
 ```
@@ -193,7 +192,7 @@ gh workflow run ios-testflight.yml --ref <branch with the job> -f screens_of=<br
 On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race city` takes only those pages, and
 `--size 320` only that width.
 
-- **A new page is one line in `mobile/ios/screens/Pages.swift`**: its name, how to open it, and what is true once it is
+- **A new page is one line in `mobile/ios/screens/` (`Pages.swift`, or a page file beside it)**: its name, how to open it, and what is true once it is
   on screen. A page that never gets there fails the job, with the game's own notice. `open` can call anything on
   `NativeGame`; `save:` picks another file of `crates/wasm/tests/fixtures/saves` (the default is a turn 20 game), and
   `save: nil` stays on the title; `map: true` waits for the map's paintings;
@@ -201,9 +200,8 @@ On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race cit
   words and layout another page already shows at both widths; `slow: true` takes it last.
   Pages that need a server on the Mac bring a `<name>-server.sh`
   (`run.sh` says when it is read). Helpers such as `playTurn()` are in `ScreenTour.swift`.
-- **To take only some pages in CI**, put a line of its own in the pull request's text before you push, such as
-  `Screens: research, race`. A page that `keeps` brings the pages it starts from. A name that is no page fails the run at
-  once. Without the line every page is taken.
+- Manual GitHub runs take the full tour. To check a subset locally, pass page names to
+  `mobile/ios/screens/run.sh`. A page that `keeps` brings the pages it starts from.
 - One width is taken after the other. The log ends with a summary: pictures taken, failed and not reached at each width, and
   the slowest pages. A failed or unreached page fails the run. In CI no page starts after 50 minutes
   (`LEGATUM_SCREENS_LIMIT`, in seconds), so what was taken is still uploaded.

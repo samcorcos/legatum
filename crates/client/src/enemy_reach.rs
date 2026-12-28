@@ -22,6 +22,7 @@ pub fn is_threat(view: &PlayerView, owner: PlayerId) -> bool {
 
 /// One enemy: its moves this turn and the steps to each tile it can reach.
 struct Field {
+    owner: PlayerId,
     moves: i32,
     steps: BTreeMap<usize, i32>,
 }
@@ -63,7 +64,7 @@ fn step_field(
                 let passable = if tile.terrain == Some(Terrain::Coast) {
                     can_embark
                 } else {
-                    tile.move_cost().is_some()
+                    view.tile_move_cost_at_for(unit.owner, i).is_some()
                 };
                 if steps.contains_key(&i) || !tile.explored || !passable {
                     continue;
@@ -100,6 +101,7 @@ impl<'v> EnemyReach<'v> {
                         0
                     };
                 Field {
+                    owner: u.owner,
                     moves,
                     steps: step_field(view, u, (moves - 1).max(0), embarked.contains(&u.owner)),
                 }
@@ -116,7 +118,20 @@ impl<'v> EnemyReach<'v> {
     /// True when a known enemy can strike a unit standing on `hex` at the start of round `round`
     /// (1 is before anyone has moved). `last`: the unit has stopped there for the turn.
     pub fn threatened(&self, hex: Hex, round: i32, last: bool) -> bool {
+        self.threatened_for(hex, round, last, true)
+    }
+
+    /// Attacking an escort on a peak never lets an ordinary army capture its Settler.
+    pub fn threatened_for(&self, hex: Hex, round: i32, last: bool, military: bool) -> bool {
+        let sheltered = !military
+            && self
+                .view
+                .tile(hex)
+                .is_some_and(|t| t.terrain == Some(Terrain::Mountains));
         self.fields.iter().any(|f| {
+            if sheltered && !self.view.can_cross_mountains(f.owner) {
+                return false;
+            }
             // The enemy acts in rounds 1..moves; striking a unit that arrives at `round` means
             // acting in round + 1 or later.
             if round + 1 > f.moves {

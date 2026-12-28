@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { dropKeptTurn, gamesKeptHere, listAutosaves, listNewestTurns, readAutosaveText, type AutosaveDraft, type AutosaveRecord, type AutosaveTurn } from './autosaveStore';
+import { dropKeptTurn, gamesKeptHere, listAutosaves, listNewestTurns, readAutosaveRecord, type AutosaveDraft, type AutosaveRecord, type AutosaveTurn } from './autosaveStore';
 import { localGet, localSet, safeRemoveItem } from './storage';
 
 /**
@@ -70,11 +70,19 @@ export interface AccountSnapshot {
   pendingCount: number;
 }
 
+interface SupersededPendingMarker {
+  turn: number;
+  savedAt: string;
+  rewind: boolean;
+}
+
 interface PendingUpload {
   draft: AutosaveDraft;
   rewind: boolean;
   baseRevision: number | null;
   accountId: string;
+  persisted: boolean;
+  supersededMarker?: SupersededPendingMarker;
 }
 
 interface UncertainWrite {
@@ -83,6 +91,7 @@ interface UncertainWrite {
   baseRevision: number | null;
   accountId: string;
   predecessorHash?: string | null;
+  persisted: boolean;
 }
 
 function readStoredSession(): AccountSession | null {
@@ -189,16 +198,16 @@ function readPendingSyncMap(): Record<string, PersistedPendingSync> {
   }
 }
 
-function writePendingSyncMap(map: Record<string, PersistedPendingSync>): void {
+function writePendingSyncMap(map: Record<string, PersistedPendingSync>): boolean {
   const entries = Object.entries(map).slice(-MAX_TRACKED_OWNERS);
-  if (entries.length === 0) safeRemoveItem('local', PENDING_SYNC_STORAGE);
-  else localSet(PENDING_SYNC_STORAGE, JSON.stringify(Object.fromEntries(entries)));
+  if (entries.length === 0) return safeRemoveItem('local', PENDING_SYNC_STORAGE);
+  return localSet(PENDING_SYNC_STORAGE, JSON.stringify(Object.fromEntries(entries))).ok;
 }
 
-function setPendingSyncEntry(campaignId: string, entry: PersistedPendingSync): void {
+function setPendingSyncEntry(campaignId: string, entry: PersistedPendingSync): boolean {
   const map = readPendingSyncMap();
   map[campaignId] = entry;
-  writePendingSyncMap(map);
+  return writePendingSyncMap(map);
 }
 
 function clearPendingSyncEntry(campaignId: string): void {
@@ -253,13 +262,13 @@ export function adoptCloudRevision(campaignId: string, revision: number): void {
   uncertainWrites.delete(campaignId);
   clearPendingSyncEntry(campaignId);
   setKnownCloudRevision(campaignId, revision);
-  updateSnapshot({ pendingCount: pendingUploads.size });
+  updateSnapshot({ pendingCount: pendingCampaignCount() });
   // An upload already on its way settles later: undo what it leaves behind before this game's own upload goes.
   const gen = sessionGeneration;
   uploadChain = uploadChain.then(() => {
     if (gen !== sessionGeneration) return;
     const left = uncertainWrites.get(campaignId);
-    if (left) clearUncertainWriteIfMatches(campaignId, left.draft);
+    if (left) clearUncertainWriteIfMatches(campaignId, left.draft, left.accountId, left.predecessorHash);
     setKnownCloudRevision(campaignId, revision);
   });
 }
@@ -395,11 +404,14 @@ export function unsentTurn(newest: AutosaveTurn): boolean {
   return getRecordBaseRevision(newest.campaign, newest.turn, newest.savedAt) === null;
 }
 
-/** A kept turn with its save text, ready to upload; null when the text is gone. */
+/** A kept turn with its save text, ready to upload; null when the text is gone or the slot was reused. */
 async function keptDraft(turn: AutosaveTurn): Promise<AutosaveDraft | null> {
-  const text = await readAutosaveText(turn.id);
-  const { campaign, turn: number, savedAt, label, faction } = turn;
-  return text === null ? null : { campaign, turn: number, savedAt, label, faction, text };
+  const record = await readAutosaveRecord(turn.id);
+  if (!record || record.campaign !== turn.campaign || record.turn !== turn.turn || record.savedAt !== turn.savedAt) {
+    return null;
+  }
+  const { campaign, turn: number, savedAt, label, faction, text } = record;
+  return { campaign, turn: number, savedAt, label, faction, text };
 }
 
 /** Claim ownership of a newly created campaign when signed in. */
@@ -417,9 +429,182 @@ let sessionGeneration = 0;
  */
 let deleteInDoubt: object | null = null;
 let uploadChain: Promise<void> = Promise.resolve();
+/** Number of upload / retry tasks currently executing or queued on `uploadChain` for this session. */
+let queuedUploads = 0;
+type CloudMutation =
+  | { seq: number; campaignId: string; kind: 'put'; save: CloudSaveSummary }
+  | { seq: number; campaignId: string; kind: 'delete' };
+/** Monotonic sequence for cloud list mutations (PUT / DELETE) in this session, used to reconcile late GETs. */
+let cloudMutationSeq = 0;
+let listRequestSeq = 0;
+let appliedListRequestSeq = 0;
+let cloudMutations: CloudMutation[] = [];
+const inFlightListStarts = new Map<number, number>();
 const pendingUploads = new Map<string, PendingUpload>();
 /** Separate from pendingUploads: tracks any in-flight write whose server outcome became uncertain (network/5xx). */
 const uncertainWrites = new Map<string, UncertainWrite>();
+
+function pruneCloudMutations(): void {
+  if (inFlightListStarts.size === 0) {
+    cloudMutations = [];
+    return;
+  }
+  let oldest = Infinity;
+  for (const seq of inFlightListStarts.values()) {
+    if (seq < oldest) oldest = seq;
+  }
+  cloudMutations = cloudMutations.filter((m) => m.seq > oldest);
+}
+
+function recordCloudPut(save: CloudSaveSummary): void {
+  cloudMutationSeq++;
+  if (inFlightListStarts.size > 0) {
+    cloudMutations.push({ seq: cloudMutationSeq, campaignId: save.campaignId, kind: 'put', save });
+  }
+}
+
+function recordCloudDelete(campaignId: string): void {
+  cloudMutationSeq++;
+  if (inFlightListStarts.size > 0) {
+    cloudMutations.push({ seq: cloudMutationSeq, campaignId, kind: 'delete' });
+  }
+}
+
+function matchesPersistedDraft(
+  entry: PersistedPendingSync | undefined,
+  accountId: string,
+  draft: AutosaveDraft,
+): boolean {
+  return (
+    !!entry &&
+    entry.accountId === accountId &&
+    entry.turn === draft.turn &&
+    entry.savedAt === draft.savedAt
+  );
+}
+
+function matchesSupersededMarker(
+  entry: PersistedPendingSync | undefined,
+  accountId: string,
+  marker: SupersededPendingMarker | undefined,
+): boolean {
+  return (
+    !!entry &&
+    !!marker &&
+    entry.accountId === accountId &&
+    entry.turn === marker.turn &&
+    entry.savedAt === marker.savedAt &&
+    entry.rewind === marker.rewind
+  );
+}
+
+function matchesPendingCandidate(
+  entry: PersistedPendingSync,
+  accountId: string,
+  draft: AutosaveDraft,
+): boolean {
+  if (entry.accountId !== accountId) return false;
+  if (draft.turn === entry.turn && draft.savedAt === entry.savedAt) return true;
+  // Preserve intentional later progress played after the pending marker (e.g. while signed out),
+  // but never give an older or already-acknowledged record permission to upload/rewind under it.
+  return draft.turn > entry.turn && getRecordBaseRevision(draft.campaign, draft.turn, draft.savedAt) === null;
+}
+
+function serverHasCaughtUp(
+  serverSave: CloudSaveSummary | undefined,
+  turn: number,
+  savedAt: string,
+): boolean {
+  if (!serverSave) return false;
+  if (serverSave.turn > turn) return true;
+  return serverSave.turn === turn && serverSave.savedAt === savedAt;
+}
+
+function matchesPersistedUncertain(
+  entry: PersistedPendingSync | undefined,
+  accountId: string,
+  turn: number,
+  savedAt: string,
+): boolean {
+  return (
+    !!entry &&
+    entry.accountId === accountId &&
+    entry.uncertainTurn === turn &&
+    entry.uncertainSavedAt === savedAt
+  );
+}
+
+function enqueueUploadTask<T>(
+  current: AccountSession,
+  gen: number,
+  work: () => Promise<T>,
+  fallback: T,
+): Promise<T> {
+  queuedUploads++;
+  const run = uploadChain.then(async () => {
+    try {
+      if (!isCurrentSession(gen, current.account.id)) return fallback;
+      return await work();
+    } finally {
+      if (gen === sessionGeneration) {
+        queuedUploads = Math.max(0, queuedUploads - 1);
+        if (queuedUploads === 0 && isCurrentSession(gen, current.account.id)) {
+          const nextPending = pendingCampaignCount();
+          const nextSync = computeSyncState(current.account.id);
+          if (snapshot.syncState === 'syncing' || snapshot.pendingCount !== nextPending) {
+            updateSnapshot({
+              pendingCount: nextPending,
+              syncState: nextSync,
+            });
+          }
+        }
+      }
+    }
+  });
+  uploadChain = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+function pendingCampaignCount(): number {
+  if (uncertainWrites.size === 0) return pendingUploads.size;
+  if (pendingUploads.size === 0) return uncertainWrites.size;
+  let count = pendingUploads.size;
+  for (const cid of uncertainWrites.keys()) {
+    if (!pendingUploads.has(cid)) count++;
+  }
+  return count;
+}
+
+function hasPersistedPendingForAccount(accountId: string): boolean {
+  const persisted = readPendingSyncMap();
+  return Object.entries(persisted).some(
+    ([cid, entry]) => entry.accountId === accountId && getCampaignOwner(cid) === accountId,
+  );
+}
+
+function computeSyncState(
+  accountId: string,
+  options: { hasUnresolvedPersisted?: boolean; hasQueuedAfter?: boolean } = {},
+): SyncState {
+  if (options.hasQueuedAfter) return 'syncing';
+  if (
+    pendingUploads.size > 0 ||
+    uncertainWrites.size > 0 ||
+    (options.hasUnresolvedPersisted ?? hasPersistedPendingForAccount(accountId))
+  ) {
+    return 'offline';
+  }
+  return 'synced';
+}
+
+function finishRefreshOnUploadChain(gen: number, accountId: string, apply: () => void): Promise<void> {
+  const run = uploadChain.then(() => {
+    if (!isCurrentSession(gen, accountId)) return;
+    apply();
+  });
+  uploadChain = run.then(() => undefined, () => undefined);
+  return run;
+}
 
 let snapshot: AccountSnapshot = {
   session: readStoredSession(),
@@ -437,10 +622,33 @@ const listeners = new Set<() => void>();
 export const playedAt = (save: CloudSaveSummary): number => Date.parse(save.savedAt) || save.updatedAt;
 
 /** The list with this save in it. Past ten games the server drops the one uploaded longest ago, so the list does too. */
-function withCloudSave(save: CloudSaveSummary): CloudSaveSummary[] {
-  return [save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== save.campaignId)]
+function applyCloudSaveToList(saves: CloudSaveSummary[], save: CloudSaveSummary): CloudSaveSummary[] {
+  return [save, ...saves.filter((s) => s.campaignId !== save.campaignId)]
     .sort((a, b) => b.updatedAt - a.updatedAt || b.turn - a.turn)
     .slice(0, 10);
+}
+
+function withCloudSave(save: CloudSaveSummary): CloudSaveSummary[] {
+  return applyCloudSaveToList(snapshot.cloudSaves, save);
+}
+
+function reconcileFetchedCloudSaves(fetched: CloudSaveSummary[], sinceSeq: number): CloudSaveSummary[] {
+  const newer = cloudMutations.filter((m) => m.seq > sinceSeq);
+  if (newer.length === 0) return fetched;
+  let result = [...fetched];
+  for (const mutation of newer) {
+    if (mutation.kind === 'delete') {
+      result = result.filter((s) => s.campaignId !== mutation.campaignId);
+    } else {
+      const existing = result.find((s) => s.campaignId === mutation.campaignId);
+      const fetchedRev = existing?.revision ?? 0;
+      const mutRev = mutation.save.revision ?? 0;
+      if (!existing || mutRev === 0 || fetchedRev <= mutRev) {
+        result = applyCloudSaveToList(result, mutation.save);
+      }
+    }
+  }
+  return result;
 }
 
 function updateSnapshot(patch: Partial<AccountSnapshot>): void {
@@ -462,9 +670,16 @@ function setSession(next: AccountSession | null, byPlayer = false): void {
   endedByPlayer = byPlayer;
   sessionGeneration++;
   deleteInDoubt = null;
+  queuedUploads = 0;
+  cloudMutationSeq = 0;
+  listRequestSeq = 0;
+  appliedListRequestSeq = 0;
+  cloudMutations = [];
+  inFlightListStarts.clear();
   pendingUploads.clear();
   uncertainWrites.clear();
   loadedTabRevisions.clear();
+  uploadChain = Promise.resolve();
   if (next) {
     localSet(SESSION_KEY, JSON.stringify(next));
   } else {
@@ -492,6 +707,12 @@ export function getAccountSession(): AccountSession | null {
 /** Reset in-memory state from localStorage (for tests). */
 export function resetAccountStateForTest(): void {
   sessionGeneration++;
+  queuedUploads = 0;
+  cloudMutationSeq = 0;
+  listRequestSeq = 0;
+  appliedListRequestSeq = 0;
+  cloudMutations = [];
+  inFlightListStarts.clear();
   pendingUploads.clear();
   uncertainWrites.clear();
   loadedTabRevisions.clear();
@@ -596,7 +817,7 @@ const DELETE_UNCONFIRMED = 'We could not confirm your account was deleted. Check
 /** Signed out after such an answer: that is also what a deleted account looks like. The iPhone app says the same. */
 const MAYBE_DELETED = 'You have been signed out. Your account may already be deleted.';
 
-export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error: string; signedOut?: 'server' }> {
   const current = snapshot.session;
   const base = accountsUrl();
   if (!current || !base) return { ok: false, error: 'You are not signed in.' };
@@ -617,7 +838,7 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     if (resp.status === 401) {
       const error = deleteInDoubt ? MAYBE_DELETED : 'You were signed out. Sign in again to delete your account.';
       setSession(null);
-      return { ok: false, error };
+      return { ok: false, error, signedOut: 'server' };
     }
     // A server error may come after the account is gone.
     if (resp.status >= 500) {
@@ -663,55 +884,94 @@ async function recordUncertainWrite(
   rewind: boolean,
   baseRevision: number | null,
   accountId: string,
+  gen: number,
   predecessorHash?: string | null,
-): Promise<void> {
+): Promise<boolean> {
+  if (!isCurrentSession(gen, accountId) || getCampaignOwner(draft.campaign) !== accountId) {
+    return false;
+  }
   // Retain the earliest unresolved uncertain write for this campaign until reconciled.
   if (!uncertainWrites.has(draft.campaign)) {
-    uncertainWrites.set(draft.campaign, { draft, rewind, baseRevision, accountId, predecessorHash: predecessorHash ?? null });
-  }
-  const existing = readPendingSyncMap()[draft.campaign];
-  // If an earlier evicted predecessor's proof is already persisted (different turn), preserve it verbatim across retries!
-  if (
-    existing?.uncertainHash &&
-    existing.uncertainTurn !== undefined &&
-    existing.uncertainSavedAt &&
-    (predecessorHash === existing.uncertainHash || existing.uncertainTurn !== draft.turn)
-  ) {
-    setPendingSyncEntry(draft.campaign, {
-      ...existing,
+    uncertainWrites.set(draft.campaign, {
+      draft,
+      rewind,
+      baseRevision,
       accountId,
-      turn: existing.turn ?? draft.turn,
-      savedAt: existing.savedAt ?? draft.savedAt,
+      predecessorHash: predecessorHash ?? null,
+      persisted: false,
     });
-    return;
   }
   const u = uncertainWrites.get(draft.campaign)!;
+  const existingBefore = readPendingSyncMap()[draft.campaign];
+  const existingForAccount = existingBefore?.accountId === accountId ? existingBefore : undefined;
+  // If an earlier evicted predecessor's proof is already persisted (different turn or savedAt), preserve it verbatim across retries!
+  if (
+    existingForAccount?.uncertainHash &&
+    existingForAccount.uncertainTurn !== undefined &&
+    existingForAccount.uncertainSavedAt &&
+    (predecessorHash === existingForAccount.uncertainHash ||
+      existingForAccount.uncertainTurn !== draft.turn ||
+      existingForAccount.uncertainSavedAt !== draft.savedAt)
+  ) {
+    const saved = setPendingSyncEntry(draft.campaign, {
+      ...existingForAccount,
+      accountId,
+      turn: existingForAccount.turn ?? draft.turn,
+      savedAt: existingForAccount.savedAt ?? draft.savedAt,
+    });
+    if (saved) u.persisted = true;
+    return true;
+  }
   const uHash = (await sha256HexClient(u.draft.text)) ?? undefined;
-  setPendingSyncEntry(draft.campaign, {
+  // Revalidate session generation, ownership, and uncertain-write identity after async hashing before persisting.
+  if (
+    !isCurrentSession(gen, accountId) ||
+    getCampaignOwner(draft.campaign) !== accountId ||
+    uncertainWrites.get(draft.campaign) !== u
+  ) {
+    return false;
+  }
+  const latestRaw = readPendingSyncMap()[draft.campaign];
+  const latestForAccount = latestRaw?.accountId === accountId ? latestRaw : undefined;
+  const saved = setPendingSyncEntry(draft.campaign, {
     accountId,
-    turn: existing?.turn ?? draft.turn,
-    savedAt: existing?.savedAt ?? draft.savedAt,
-    rewind: existing?.rewind ?? rewind,
-    ...(existing?.baseRevision !== undefined ? { baseRevision: existing.baseRevision } : baseRevision !== null ? { baseRevision } : {}),
+    turn: latestForAccount?.turn ?? draft.turn,
+    savedAt: latestForAccount?.savedAt ?? draft.savedAt,
+    rewind: latestForAccount?.rewind ?? rewind,
+    ...(latestForAccount?.baseRevision !== undefined ? { baseRevision: latestForAccount.baseRevision } : baseRevision !== null ? { baseRevision } : {}),
     uncertainTurn: u.draft.turn,
     uncertainSavedAt: u.draft.savedAt,
     uncertainRewind: u.rewind,
     ...(u.baseRevision !== null ? { uncertainBaseRevision: u.baseRevision } : {}),
     ...(uHash ? { uncertainHash: uHash } : {}),
   });
+  if (saved) u.persisted = true;
+  return true;
 }
 
-function clearUncertainWriteIfMatches(campaignId: string, draft: AutosaveDraft): void {
+function clearUncertainWriteIfMatches(
+  campaignId: string,
+  draft: AutosaveDraft,
+  accountId: string,
+  predecessorHash?: string | null,
+): void {
   const cur = uncertainWrites.get(campaignId);
-  if (cur && cur.draft.turn === draft.turn && cur.draft.savedAt === draft.savedAt) {
+  if (
+    cur &&
+    cur.accountId === accountId &&
+    cur.draft.turn === draft.turn &&
+    cur.draft.savedAt === draft.savedAt
+  ) {
     uncertainWrites.delete(campaignId);
   }
   const existing = readPendingSyncMap()[campaignId];
-  if (
-    existing &&
+  const matchesUncertain =
+    !!existing &&
+    existing.accountId === accountId &&
     existing.uncertainTurn !== undefined &&
-    (!cur || (cur.draft.turn === draft.turn && cur.draft.savedAt === draft.savedAt))
-  ) {
+    ((existing.uncertainTurn === draft.turn && existing.uncertainSavedAt === draft.savedAt) ||
+      (!!predecessorHash && existing.uncertainHash === predecessorHash));
+  if (matchesUncertain) {
     const {
       uncertainTurn: _t,
       uncertainSavedAt: _s,
@@ -734,7 +994,7 @@ function forgetCloudCopy(campaignId: string): void {
   clearKnownCloudRevision(campaignId);
   updateSnapshot({
     cloudSaves: snapshot.cloudSaves.filter((s) => s.campaignId !== campaignId),
-    pendingCount: pendingUploads.size,
+    pendingCount: pendingCampaignCount(),
   });
 }
 
@@ -745,6 +1005,7 @@ async function performUpload(
   current: AccountSession,
   gen: number,
   predecessorHash?: string | null,
+  supersededMarker?: SupersededPendingMarker,
 ): Promise<boolean> {
   const base = accountsUrl();
   if (!base || !isCurrentSession(gen, current.account.id)) return false;
@@ -754,6 +1015,9 @@ async function performUpload(
   let answered = false;
   try {
     const gz = await gzipText(draft.text);
+    if (!isCurrentSession(gen, current.account.id) || getCampaignOwner(draft.campaign) !== current.account.id) {
+      return false;
+    }
     const faction = asciiHeader(draft.faction);
     const headers: Record<string, string> = {
       Authorization: `Bearer ${current.token}`,
@@ -783,8 +1047,11 @@ async function performUpload(
         // Removed from the account on another device. It stays here as an unsynced game, and the Account page offers
         // to sync it.
         forgetCloudCopy(draft.campaign);
+        recordCloudDelete(draft.campaign);
         localSet(REMOVED_ELSEWHERE_STORAGE, JSON.stringify({ ...readRemovedElsewhere(), [draft.campaign]: current.account.id }));
-        updateSnapshot({ syncState: pendingUploads.size > 0 || uncertainWrites.size > 0 ? 'offline' : 'synced' });
+        updateSnapshot({
+          syncState: computeSyncState(current.account.id, { hasQueuedAfter: queuedUploads > 1 }),
+        });
         return false;
       }
       // A replayed predecessor that is stale is settled: its successor, still pending, goes next.
@@ -792,29 +1059,48 @@ async function performUpload(
       // Never promote conflict metadata to knownCloudRevision until the client actually loads that cloud save.
       const superseded = pendingUploads.has(draft.campaign) && pendingUploads.get(draft.campaign)?.draft !== draft;
       if (superseded && !rewind && data.reason === 'stale' && data.save && data.save.turn > draft.turn) {
-        clearUncertainWriteIfMatches(draft.campaign, draft);
+        clearUncertainWriteIfMatches(draft.campaign, draft, current.account.id, predecessorHash);
+        recordCloudPut(data.save);
         const nextSaves = withCloudSave(data.save);
         updateSnapshot({
           cloudSaves: nextSaves,
-          pendingCount: pendingUploads.size,
-          syncState: pendingUploads.size > 0 || uncertainWrites.size > 0 ? 'offline' : 'synced',
+          pendingCount: pendingCampaignCount(),
+          syncState: computeSyncState(current.account.id, { hasQueuedAfter: queuedUploads > 1 }),
         });
         return true;
       }
       // Unresolved conflict (e.g. a later turn on the server, device clock disagreement or rewind conflict): keep progress pending & visible.
-      if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
-        pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
+      const existingPending = pendingUploads.get(draft.campaign);
+      if (existingPending?.draft === draft) {
+        pendingUploads.set(draft.campaign, {
+          ...existingPending,
+          draft,
+          rewind,
+          baseRevision: effectiveBase,
+          accountId: current.account.id,
+        });
       }
-      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
+      updateSnapshot({ pendingCount: pendingCampaignCount(), syncState: 'offline' });
       return false;
     }
     if (!resp.ok) {
       // Server outcome is uncertain (5xx): always record in uncertainWrites even if a newer turn already replaced pendingUploads.
-      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id, predecessorHash);
-      if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
-        pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
+      const recorded = await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id, gen, predecessorHash);
+      if (!recorded || !isCurrentSession(gen, current.account.id)) return false;
+      const existingPending = pendingUploads.get(draft.campaign);
+      if (existingPending?.draft === draft) {
+        pendingUploads.set(draft.campaign, {
+          ...existingPending,
+          draft,
+          rewind,
+          baseRevision: effectiveBase,
+          accountId: current.account.id,
+          persisted:
+            existingPending.persisted ||
+            matchesPersistedDraft(readPendingSyncMap()[draft.campaign], current.account.id, draft),
+        });
       }
-      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
+      updateSnapshot({ pendingCount: pendingCampaignCount(), syncState: 'offline' });
       return false;
     }
     // Require a valid JSON body with an integer save.revision before acknowledging; truncated/corrupt 200s are uncertain.
@@ -822,38 +1108,71 @@ async function performUpload(
     if (!isCurrentSession(gen, current.account.id)) return false;
     const ackRev = data?.save?.revision;
     if (typeof ackRev !== 'number' || !Number.isInteger(ackRev) || ackRev < 1) {
-      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id, predecessorHash);
-      if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
-        pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
+      const recorded = await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id, gen, predecessorHash);
+      if (!recorded || !isCurrentSession(gen, current.account.id)) return false;
+      const existingPending = pendingUploads.get(draft.campaign);
+      if (existingPending?.draft === draft) {
+        pendingUploads.set(draft.campaign, {
+          ...existingPending,
+          draft,
+          rewind,
+          baseRevision: effectiveBase,
+          accountId: current.account.id,
+          persisted:
+            existingPending.persisted ||
+            matchesPersistedDraft(readPendingSyncMap()[draft.campaign], current.account.id, draft),
+        });
       }
-      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline' });
+      updateSnapshot({ pendingCount: pendingCampaignCount(), syncState: 'offline' });
       return false;
     }
     setKnownCloudRevision(draft.campaign, ackRev);
     setRecordBaseRevision(draft.campaign, draft.turn, draft.savedAt, ackRev);
-    clearUncertainWriteIfMatches(draft.campaign, draft);
-    // Only clear the pending entry and persistent sync marker if no newer draft replaced it while in flight.
-    if (pendingUploads.get(draft.campaign)?.draft === draft) {
+    clearUncertainWriteIfMatches(draft.campaign, draft, current.account.id, predecessorHash);
+    // Only clear the pending entry and persistent sync marker if this draft matches it, or if this upload
+    // was explicitly selected to supersede that specific persisted marker and it is still unchanged.
+    const pending = pendingUploads.get(draft.campaign);
+    if (pending?.draft === draft) {
       pendingUploads.delete(draft.campaign);
-      clearPendingSyncEntry(draft.campaign);
     }
+    if (!pendingUploads.has(draft.campaign)) {
+      const persisted = readPendingSyncMap()[draft.campaign];
+      if (
+        (matchesPersistedDraft(persisted, current.account.id, draft) && (!persisted?.rewind || rewind)) ||
+        matchesSupersededMarker(persisted, current.account.id, supersededMarker)
+      ) {
+        clearPendingSyncEntry(draft.campaign);
+      }
+    }
+    if (data.save) recordCloudPut(data.save);
     const nextSaves = data.save
       ? withCloudSave(data.save)
       : snapshot.cloudSaves;
     updateSnapshot({
       cloudSaves: nextSaves,
-      pendingCount: pendingUploads.size,
-      syncState: pendingUploads.size > 0 || uncertainWrites.size > 0 ? 'offline' : 'synced',
+      pendingCount: pendingCampaignCount(),
+      syncState: computeSyncState(current.account.id, { hasQueuedAfter: queuedUploads > 1 }),
     });
     return true;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
       // Network drop or truncated JSON body: server may have committed this write — always record in uncertainWrites!
-      await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id, predecessorHash);
-      if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
-        pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
+      const recorded = await recordUncertainWrite(draft, rewind, effectiveBase, current.account.id, gen, predecessorHash);
+      if (!recorded || !isCurrentSession(gen, current.account.id)) return false;
+      const existingPending = pendingUploads.get(draft.campaign);
+      if (existingPending?.draft === draft) {
+        pendingUploads.set(draft.campaign, {
+          ...existingPending,
+          draft,
+          rewind,
+          baseRevision: effectiveBase,
+          accountId: current.account.id,
+          persisted:
+            existingPending.persisted ||
+            matchesPersistedDraft(readPendingSyncMap()[draft.campaign], current.account.id, draft),
+        });
       }
-      updateSnapshot({ pendingCount: pendingUploads.size, syncState: 'offline', answered });
+      updateSnapshot({ pendingCount: pendingCampaignCount(), syncState: 'offline', answered });
     }
     return false;
   }
@@ -875,24 +1194,48 @@ async function flushCampaignUpload(
   if (!latest || latest.draft !== expectedDraft) {
     return true;
   }
+  const persistedBefore = readPendingSyncMap()[campaignId];
+  const ownerValid = getCampaignOwner(campaignId) === current.account.id;
+  const persistedValid = latest.persisted
+    ? !!persistedBefore &&
+      (matchesPersistedDraft(persistedBefore, current.account.id, expectedDraft) ||
+        matchesSupersededMarker(persistedBefore, current.account.id, latest.supersededMarker))
+    : !persistedBefore || persistedBefore.accountId === current.account.id;
+  if (!ownerValid || !persistedValid) {
+    if (pendingUploads.get(campaignId)?.draft === expectedDraft) pendingUploads.delete(campaignId);
+    if (uncertainWrites.get(campaignId)?.accountId === current.account.id) uncertainWrites.delete(campaignId);
+    return false;
+  }
   const uncertain = uncertainWrites.get(campaignId);
   const sameAsUncertain =
     !!uncertain &&
     uncertain.draft.turn === expectedDraft.turn &&
     uncertain.draft.savedAt === expectedDraft.savedAt;
   if (uncertain && uncertain.accountId === current.account.id && !sameAsUncertain) {
-    const predOk = await performUpload(
-      uncertain.draft,
-      uncertain.rewind,
-      uncertain.baseRevision,
-      current,
-      gen,
-      uncertain.predecessorHash,
-    );
-    if (!predOk || !isCurrentSession(gen, current.account.id)) return false;
+    const validUncertain = uncertain.persisted
+      ? matchesPersistedUncertain(persistedBefore, current.account.id, uncertain.draft.turn, uncertain.draft.savedAt) ||
+        (!!uncertain.predecessorHash && persistedBefore?.uncertainHash === uncertain.predecessorHash)
+      : !persistedBefore || persistedBefore.accountId === current.account.id;
+    if (!validUncertain) {
+      if (uncertainWrites.get(campaignId) === uncertain) uncertainWrites.delete(campaignId);
+    } else {
+      const predOk = await performUpload(
+        uncertain.draft,
+        uncertain.rewind,
+        uncertain.baseRevision,
+        current,
+        gen,
+        uncertain.predecessorHash,
+      );
+      if (!predOk || !isCurrentSession(gen, current.account.id)) return false;
+    }
   }
   const currentLatest = pendingUploads.get(campaignId);
   if (!currentLatest || currentLatest.draft !== expectedDraft) return true;
+  if (getCampaignOwner(campaignId) !== current.account.id) {
+    pendingUploads.delete(campaignId);
+    return false;
+  }
   // If an uncertain predecessor's payload was evicted from IndexedDB after reload, supply its persisted SHA-256 digest
   // (retaining that proof across retries even if the successor itself hits a network interruption).
   const persisted = readPendingSyncMap()[campaignId];
@@ -906,13 +1249,24 @@ async function flushCampaignUpload(
     !hasSeparateUncertainPayload &&
     persisted?.accountId === current.account.id &&
     persisted.uncertainHash &&
-    persisted.uncertainTurn !== expectedDraft.turn
+    persisted.uncertainTurn !== undefined &&
+    persisted.uncertainSavedAt &&
+    (persisted.uncertainTurn !== expectedDraft.turn ||
+      persisted.uncertainSavedAt !== expectedDraft.savedAt)
       ? persisted.uncertainHash
       : null;
   const latestBase =
     loadedTabRevisions.get(campaignId) ??
     (evictedPredHash ? (persisted?.uncertainBaseRevision ?? currentLatest.baseRevision) : currentLatest.baseRevision);
-  return performUpload(expectedDraft, currentLatest.rewind, latestBase, current, gen, evictedPredHash);
+  return performUpload(
+    expectedDraft,
+    currentLatest.rewind,
+    latestBase,
+    current,
+    gen,
+    evictedPredHash,
+    currentLatest.supersededMarker,
+  );
 }
 
 export function uploadCloudSave(
@@ -963,12 +1317,13 @@ export function uploadCloudSave(
     !!preservedPriorUncertain &&
     (!uncertain ||
       uncertain.predecessorHash === preservedPriorUncertain.uncertainHash ||
-      preservedPriorUncertain.uncertainTurn !== uncertain.draft.turn);
+      preservedPriorUncertain.uncertainTurn !== uncertain.draft.turn ||
+      preservedPriorUncertain.uncertainSavedAt !== uncertain.draft.savedAt);
   // Never upload another account's campaign on a shared device, nor anything while signed out. A rewind is still
   // noted for the owner, so it is sent as one after sign-in; other turns need no note (syncAfterSignIn sends them).
   const uploads = current !== null && owner === current.account.id;
   if (!uploads && !rewind) return Promise.resolve(false);
-  setPendingSyncEntry(draft.campaign, {
+  const persisted = setPendingSyncEntry(draft.campaign, {
     accountId: owner,
     turn: draft.turn,
     savedAt: draft.savedAt,
@@ -989,14 +1344,35 @@ export function uploadCloudSave(
 
   if (!uploads) return Promise.resolve(false);
 
+  const supersededMarker =
+    !persisted &&
+    persistedPrior?.accountId === owner &&
+    (persistedPrior.turn !== draft.turn || persistedPrior.savedAt !== draft.savedAt)
+      ? {
+          turn: persistedPrior.turn,
+          savedAt: persistedPrior.savedAt,
+          rewind: persistedPrior.rewind,
+        }
+      : undefined;
+
   // Record as pending immediately so a later turn replaces any queued older turn for the same campaign.
-  pendingUploads.set(draft.campaign, { draft, rewind, baseRevision, accountId: current.account.id });
-  updateSnapshot({ pendingCount: pendingUploads.size });
+  pendingUploads.set(draft.campaign, {
+    draft,
+    rewind,
+    baseRevision,
+    accountId: current.account.id,
+    persisted,
+    supersededMarker,
+  });
+  updateSnapshot({ pendingCount: pendingCampaignCount() });
 
   const gen = sessionGeneration;
-  const run = uploadChain.then(() => flushCampaignUpload(draft.campaign, draft, current, gen));
-  uploadChain = run.then(() => undefined, () => undefined);
-  return run;
+  return enqueueUploadTask(
+    current,
+    gen,
+    () => flushCampaignUpload(draft.campaign, draft, current, gen),
+    false,
+  );
 }
 
 export function retryPendingUploads(): Promise<void> {
@@ -1006,16 +1382,43 @@ export function retryPendingUploads(): Promise<void> {
   }
   const gen = sessionGeneration;
   // Serialize retries on the same uploadChain as normal writes and share flushCampaignUpload reconciliation.
-  const run = uploadChain.then(async () => {
-    if (!isCurrentSession(gen, current.account.id)) return;
-    const entries = Array.from(pendingUploads.values()).filter((p) => p.accountId === current.account.id);
-    for (const entry of entries) {
-      if (!isCurrentSession(gen, current.account.id)) return;
-      await flushCampaignUpload(entry.draft.campaign, entry.draft, current, gen);
-    }
-  });
-  uploadChain = run.then(() => undefined, () => undefined);
-  return run;
+  return enqueueUploadTask(
+    current,
+    gen,
+    async () => {
+      const entries = Array.from(pendingUploads.values()).filter((p) => p.accountId === current.account.id);
+      for (const entry of entries) {
+        if (!isCurrentSession(gen, current.account.id)) return;
+        await flushCampaignUpload(entry.draft.campaign, entry.draft, current, gen);
+      }
+      // Also replay/reconcile any uncertain writes that have no matching pendingUploads entry so they do not stay permanently offline.
+      const orphanUncertain = Array.from(uncertainWrites.entries()).filter(
+        ([cid, u]) => u.accountId === current.account.id && !pendingUploads.has(cid),
+      );
+      for (const [cid, uncertain] of orphanUncertain) {
+        if (!isCurrentSession(gen, current.account.id)) return;
+        if (pendingUploads.has(cid) || uncertainWrites.get(cid) !== uncertain) continue;
+        // Revalidate campaign ownership and matching persisted uncertainty before replaying an orphan write.
+        const persisted = readPendingSyncMap()[cid];
+        const uncertainValid = uncertain.persisted
+          ? matchesPersistedUncertain(persisted, current.account.id, uncertain.draft.turn, uncertain.draft.savedAt)
+          : !persisted || persisted.accountId === current.account.id;
+        if (getCampaignOwner(cid) !== current.account.id || !uncertainValid) {
+          if (uncertainWrites.get(cid) === uncertain) uncertainWrites.delete(cid);
+          continue;
+        }
+        await performUpload(
+          uncertain.draft,
+          uncertain.rewind,
+          uncertain.baseRevision,
+          current,
+          gen,
+          uncertain.predecessorHash,
+        );
+      }
+    },
+    undefined,
+  );
 }
 
 async function restorePendingSyncFromLocal(current: AccountSession, gen: number): Promise<void> {
@@ -1029,44 +1432,103 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
     const newest = await listNewestTurns();
     if (!isCurrentSession(gen, current.account.id)) return;
     for (const [campaignId, entry] of ownedEntries) {
-      // Restore any persisted uncertain predecessor turn from local IndexedDB if still retained.
-      if (entry.uncertainTurn !== undefined && entry.uncertainSavedAt && !uncertainWrites.has(campaignId)) {
-        const uText = await readAutosaveText(`${campaignId}:${entry.uncertainTurn}`).catch(() => null);
+      if (getCampaignOwner(campaignId) !== current.account.id) continue;
+      const liveBeforeUncertain = readPendingSyncMap()[campaignId];
+      if (!liveBeforeUncertain || liveBeforeUncertain.accountId !== current.account.id) continue;
+
+      // Restore any persisted uncertain predecessor turn from local IndexedDB if still retained and verified.
+      if (
+        entry.uncertainTurn !== undefined &&
+        entry.uncertainSavedAt &&
+        !uncertainWrites.has(campaignId) &&
+        matchesPersistedUncertain(liveBeforeUncertain, current.account.id, entry.uncertainTurn, entry.uncertainSavedAt)
+      ) {
+        const uRecord = await readAutosaveRecord(`${campaignId}:${entry.uncertainTurn}`).catch(() => null);
         if (!isCurrentSession(gen, current.account.id)) return;
-        const localMeta = newest.find((r) => r.campaign === campaignId);
-        if (uText) {
+        const payloadMatchesIdentity =
+          !!uRecord &&
+          uRecord.campaign === campaignId &&
+          uRecord.turn === entry.uncertainTurn &&
+          uRecord.savedAt === entry.uncertainSavedAt;
+        let hashMatches = true;
+        if (payloadMatchesIdentity && entry.uncertainHash) {
+          const actualHash = await sha256HexClient(uRecord.text);
+          if (!isCurrentSession(gen, current.account.id)) return;
+          if (actualHash !== null && actualHash !== entry.uncertainHash) {
+            hashMatches = false;
+          }
+        }
+        // Revalidate owner and matching persisted uncertainty after async IDB read (and optional hash).
+        const liveAfterUncertain = readPendingSyncMap()[campaignId];
+        if (
+          payloadMatchesIdentity &&
+          hashMatches &&
+          !uncertainWrites.has(campaignId) &&
+          getCampaignOwner(campaignId) === current.account.id &&
+          matchesPersistedUncertain(liveAfterUncertain, current.account.id, entry.uncertainTurn, entry.uncertainSavedAt)
+        ) {
           uncertainWrites.set(campaignId, {
             draft: {
               campaign: campaignId,
-              turn: entry.uncertainTurn,
-              savedAt: entry.uncertainSavedAt,
-              label: localMeta?.label ?? 'Saved game',
-              faction: localMeta?.faction,
-              text: uText,
+              turn: uRecord.turn,
+              savedAt: uRecord.savedAt,
+              label: uRecord.label || 'Saved game',
+              faction: uRecord.faction,
+              text: uRecord.text,
             },
-            rewind: !!entry.uncertainRewind,
-            baseRevision: entry.uncertainBaseRevision ?? null,
+            rewind: !!liveAfterUncertain.uncertainRewind,
+            baseRevision: liveAfterUncertain.uncertainBaseRevision ?? null,
             accountId: current.account.id,
+            persisted: true,
           });
         }
       }
       if (pendingUploads.has(campaignId)) continue;
+      const liveBeforePending = readPendingSyncMap()[campaignId];
+      if (
+        getCampaignOwner(campaignId) !== current.account.id ||
+        !liveBeforePending ||
+        liveBeforePending.accountId !== current.account.id
+      ) {
+        continue;
+      }
       const match = newest.find((r) => r.campaign === campaignId) ?? local.find((r) => r.campaign === campaignId);
       const draft = match ? await keptDraft(match) : null;
       if (!isCurrentSession(gen, current.account.id)) return;
-      // Deleted from the account, or sent, while the text was read.
-      if (!(campaignId in readPendingSyncMap())) continue;
-      if (draft && !pendingUploads.has(campaignId)) {
+      // Deleted from the account, or sent, or changed owner while the text was read.
+      const liveAfterPending = readPendingSyncMap()[campaignId];
+      if (
+        getCampaignOwner(campaignId) !== current.account.id ||
+        !liveAfterPending ||
+        liveAfterPending.accountId !== current.account.id
+      ) {
+        continue;
+      }
+      if (
+        draft &&
+        !pendingUploads.has(campaignId) &&
+        matchesPendingCandidate(liveAfterPending, current.account.id, draft)
+      ) {
+        const supersededMarker =
+          draft.turn !== liveAfterPending.turn || draft.savedAt !== liveAfterPending.savedAt
+            ? {
+                turn: liveAfterPending.turn,
+                savedAt: liveAfterPending.savedAt,
+                rewind: liveAfterPending.rewind,
+              }
+            : undefined;
         pendingUploads.set(campaignId, {
           draft,
-          rewind: entry.rewind,
-          baseRevision: entry.baseRevision ?? null,
+          rewind: liveAfterPending.rewind,
+          baseRevision: liveAfterPending.baseRevision ?? null,
           accountId: current.account.id,
+          persisted: true,
+          supersededMarker,
         });
       }
     }
-    if (pendingUploads.size > 0) {
-      updateSnapshot({ pendingCount: pendingUploads.size });
+    if (pendingUploads.size > 0 || uncertainWrites.size > 0) {
+      updateSnapshot({ pendingCount: pendingCampaignCount() });
     }
   } catch {
     // Ignore local IndexedDB errors; persistent markers remain intact.
@@ -1087,15 +1549,27 @@ async function settleKeptGames(current: AccountSession, gen: number): Promise<vo
     const note = readPendingSyncMap()[turn.campaign];
     if (note?.rewind) continue;
     const onServer = snapshot.cloudSaves.find((s) => s.campaignId === turn.campaign);
-    if (getRecordBaseRevision(turn.campaign, turn.turn, turn.savedAt) !== null || (onServer && onServer.turn >= turn.turn)) {
-      pendingUploads.delete(turn.campaign);
-      uncertainWrites.delete(turn.campaign);
-      clearPendingSyncEntry(turn.campaign);
+    if (
+      getRecordBaseRevision(turn.campaign, turn.turn, turn.savedAt) !== null ||
+      serverHasCaughtUp(onServer, turn.turn, turn.savedAt)
+    ) {
+      if (
+        !note ||
+        (note.accountId === current.account.id &&
+          ((note.turn === turn.turn && note.savedAt === turn.savedAt) ||
+            serverHasCaughtUp(onServer, note.turn, note.savedAt)))
+      ) {
+        pendingUploads.delete(turn.campaign);
+        uncertainWrites.delete(turn.campaign);
+        clearPendingSyncEntry(turn.campaign);
+      }
       clearRemovedElsewhere(turn.campaign);
       await dropKeptTurn(turn.id);
     } else if (!note && !removed) {
       const draft = await keptDraft(turn);
-      if (draft && isCurrentSession(gen, current.account.id)) await uploadCloudSave(draft);
+      if (draft && isCurrentSession(gen, current.account.id) && !readPendingSyncMap()[turn.campaign]) {
+        await uploadCloudSave(draft);
+      }
     }
   }
 }
@@ -1111,13 +1585,16 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
   await restorePendingSyncFromLocal(current, gen);
   if (!isCurrentSession(gen, current.account.id)) return null;
 
-  // Retry any pending uploads first so a list refresh never masks unsynced progress.
-  if (pendingUploads.size > 0) {
+  // Retry any pending or uncertain uploads first so a list refresh never masks unsynced progress.
+  if (pendingUploads.size > 0 || uncertainWrites.size > 0) {
     await retryPendingUploads();
     if (!isCurrentSession(gen, current.account.id)) return null;
   }
 
   const doubt = deleteInDoubt;
+  const listStartSeq = cloudMutationSeq;
+  const reqId = ++listRequestSeq;
+  inFlightListStarts.set(reqId, listStartSeq);
   let answered = false;
   try {
     const resp = await fetch(`${base}/v1/saves`, {
@@ -1131,7 +1608,14 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     answered = true;
     updateSnapshot({ answered });
     if (!resp.ok) {
-      updateSnapshot({ loadingSaves: false, lastList: 'refused', syncState: 'offline' });
+      await finishRefreshOnUploadChain(gen, current.account.id, () => {
+        updateSnapshot({
+          loadingSaves: false,
+          lastList: 'refused',
+          pendingCount: pendingCampaignCount(),
+          syncState: queuedUploads > 0 ? 'syncing' : 'offline',
+        });
+      });
       return null;
     }
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
@@ -1140,41 +1624,86 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     // Asked after that deletion got no answer, and answered: the account was still there then. A list asked for
     // earlier proves nothing.
     if (deleteInDoubt === doubt) deleteInDoubt = null;
-    updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], lastList: Array.isArray(data.saves) ? 'loaded' : 'refused' });
+    if (!Array.isArray(data.saves)) {
+      await finishRefreshOnUploadChain(gen, current.account.id, () => {
+        updateSnapshot({
+          loadingSaves: false,
+          lastList: 'refused',
+          pendingCount: pendingCampaignCount(),
+          syncState: queuedUploads > 0 ? 'syncing' : 'offline',
+        });
+      });
+      return null;
+    }
+    const fetchedSaves = data.saves;
+    // Reconcile newer PUT/DELETE mutations on uploadChain before publishing cloudSaves or pruning kept turns.
+    await finishRefreshOnUploadChain(gen, current.account.id, () => {
+      if (reqId >= appliedListRequestSeq) {
+        appliedListRequestSeq = reqId;
+        updateSnapshot({
+          cloudSaves: reconcileFetchedCloudSaves(fetchedSaves, listStartSeq),
+          lastList: 'loaded',
+        });
+      }
+      inFlightListStarts.delete(reqId);
+      pruneCloudMutations();
+    });
+    if (!isCurrentSession(gen, current.account.id)) return null;
     await settleKeptGames(current, gen);
     if (!isCurrentSession(gen, current.account.id)) return null;
-    const saves = snapshot.cloudSaves;
 
     // Reconcile persisted pending markers whose local draft was pruned from IndexedDB:
-    // clear if the server already has >= turn (for non-rewinds), or if this device holds no turn of that game, since
-    // then no refresh can ever send it. Otherwise keep offline so unresolved progress is visible.
+    // clear if the server already has a later turn or this exact save (for non-rewinds), or if this device holds no
+    // turn of that game, since then no refresh can ever send it. Otherwise keep offline so unresolved progress is visible.
     const keptHere = await gamesKeptHere();
     if (!isCurrentSession(gen, current.account.id)) return null;
-    const persisted = readPendingSyncMap();
-    let hasUnresolvedPersisted = false;
-    for (const [cid, entry] of Object.entries(persisted)) {
-      if (entry.accountId !== current.account.id || getCampaignOwner(cid) !== current.account.id) continue;
-      const serverSave = saves.find((s) => s.campaignId === cid);
-      const caughtUp = !entry.rewind && !!serverSave && serverSave.turn >= entry.turn;
-      const nothingToSend = keptHere !== null && !keptHere.has(cid) && !uncertainWrites.has(cid);
-      if (!pendingUploads.has(cid) && (caughtUp || nothingToSend)) {
-        clearPendingSyncEntry(cid);
-      } else {
-        hasUnresolvedPersisted = true;
-      }
-    }
 
-    updateSnapshot({
-      loadingSaves: false,
-      pendingCount: pendingUploads.size,
-      syncState: pendingUploads.size > 0 || hasUnresolvedPersisted ? 'offline' : 'synced',
+    let finalSaves: CloudSaveSummary[] | null = null;
+    await finishRefreshOnUploadChain(gen, current.account.id, () => {
+      const saves = snapshot.cloudSaves;
+      const persisted = readPendingSyncMap();
+      let hasUnresolvedPersisted = false;
+      for (const [cid, entry] of Object.entries(persisted)) {
+        if (entry.accountId !== current.account.id || getCampaignOwner(cid) !== current.account.id) continue;
+        const serverSave = saves.find((s) => s.campaignId === cid);
+        const caughtUp = !entry.rewind && serverHasCaughtUp(serverSave, entry.turn, entry.savedAt);
+        const nothingToSend = keptHere !== null && !keptHere.has(cid) && !uncertainWrites.has(cid);
+        if (!pendingUploads.has(cid) && (caughtUp || nothingToSend)) {
+          clearPendingSyncEntry(cid);
+        } else {
+          hasUnresolvedPersisted = true;
+        }
+      }
+
+      updateSnapshot({
+        loadingSaves: false,
+        pendingCount: pendingCampaignCount(),
+        syncState: computeSyncState(current.account.id, {
+          hasUnresolvedPersisted,
+          hasQueuedAfter: queuedUploads > 0,
+        }),
+      });
+      finalSaves = saves;
     });
-    return saves;
+    return finalSaves;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
-      updateSnapshot({ loadingSaves: false, lastList: answered ? 'refused' : 'unreached', syncState: 'offline', answered });
+      await finishRefreshOnUploadChain(gen, current.account.id, () => {
+        updateSnapshot({
+          loadingSaves: false,
+          lastList: answered ? 'refused' : 'unreached',
+          pendingCount: pendingCampaignCount(),
+          syncState: queuedUploads > 0 ? 'syncing' : 'offline',
+          answered,
+        });
+      });
     }
     return null;
+  } finally {
+    if (gen === sessionGeneration && inFlightListStarts.has(reqId)) {
+      inFlightListStarts.delete(reqId);
+      pruneCloudMutations();
+    }
   }
 }
 
@@ -1246,13 +1775,25 @@ async function performDelete(campaignId: string, current: AccountSession, gen: n
     }
     if (resp.status === 409) {
       // A newer save was uploaded concurrently while deleting; keep ownership and refresh the cloud list.
+      updateSnapshot({ answered: true });
       void refreshCloudSaves();
       return false;
     }
-    if (!resp.ok) return false;
+    if (!resp.ok) {
+      updateSnapshot({ answered: true });
+      return false;
+    }
     forgetCloudCopy(campaignId);
+    recordCloudDelete(campaignId);
+    updateSnapshot({
+      answered: true,
+      syncState: computeSyncState(current.account.id, { hasQueuedAfter: queuedUploads > 0 }),
+    });
     return true;
   } catch {
+    if (isCurrentSession(gen, current.account.id)) {
+      updateSnapshot({ answered: false });
+    }
     return false;
   }
 }
@@ -1302,21 +1843,31 @@ export async function syncAfterSignIn(): Promise<void> {
   if (!cloud || !isCurrentSession(gen, current.account.id)) return;
   try {
     const local = await listAutosaves();
+    if (!isCurrentSession(gen, current.account.id)) return;
     const newestLocal = local[0];
     if (!newestLocal) return;
     if (getCampaignOwner(newestLocal.campaign) !== current.account.id) return;
+    const draft: AutosaveDraft = {
+      campaign: newestLocal.campaign,
+      turn: newestLocal.turn,
+      savedAt: newestLocal.savedAt,
+      label: newestLocal.label,
+      faction: newestLocal.faction,
+      text: newestLocal.text,
+    };
+    const persisted = readPendingSyncMap()[newestLocal.campaign];
+    if (
+      persisted &&
+      persisted.accountId === current.account.id &&
+      !matchesPendingCandidate(persisted, current.account.id, draft)
+    ) {
+      return;
+    }
     const match = cloud.find((c) => c.campaignId === newestLocal.campaign);
     const localMs = Date.parse(newestLocal.savedAt) || 0;
     const cloudMs = match ? Date.parse(match.savedAt) || 0 : 0;
     if (!match || localMs > cloudMs || newestLocal.turn > match.turn) {
-      await uploadCloudSave({
-        campaign: newestLocal.campaign,
-        turn: newestLocal.turn,
-        savedAt: newestLocal.savedAt,
-        label: newestLocal.label,
-        faction: newestLocal.faction,
-        text: newestLocal.text,
-      });
+      await uploadCloudSave(draft);
     }
   } catch {
     // Ignore local IndexedDB issues in private mode.

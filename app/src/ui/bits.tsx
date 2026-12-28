@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Breakdown, CityYields, Faction, Yields } from '../types';
 import { iconUrl, resourceArtUrl } from '../icons';
+import { thousands } from '../score';
 import { useGame } from '../store';
 import { YIELD_COLORS } from '../theme';
 import { Crest, FactionSeal } from '../brand/ornaments';
@@ -50,7 +51,7 @@ export function FactionMark({ faction, size = 18, color }: { faction: Faction; s
 }
 
 export function signed(n: number) {
-  return n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0';
+  return n > 0 ? `+${thousands(n)}` : n < 0 ? `−${thousands(Math.abs(n))}` : '0';
 }
 
 export function BreakdownTable({ b, title, unit, plain, signedLabels }: { b: Breakdown; title?: string; unit?: string; plain?: boolean; signedLabels?: string[] }) {
@@ -64,13 +65,13 @@ export function BreakdownTable({ b, title, unit, plain, signedLabels }: { b: Bre
         return (
           <div className={`bd-row${v === 0 ? ' muted' : ''}`} key={i}>
             <span className={cost ? 'neg' : ''}>{cost ? `Decadence: growth needs +${v} Food` : (wonderOfLabel(label) ? wonderLineLabel(wonderOfLabel(label)!) : label)}</span>
-            <span className={v < 0 || cost ? 'neg' : ''}>{(i === 0 || plain) && v >= 0 && !signedLabels?.includes(label) ? v : signed(v)}</span>
+            <span className={v < 0 || cost ? 'neg' : ''}>{(i === 0 || plain) && v >= 0 && !signedLabels?.includes(label) ? thousands(v) : signed(v)}</span>
           </div>
         );
       })}
       <div className="bd-row bd-total">
         <span>Total{unit ? ` ${unit}` : ''}</span>
-        <span>{b.total < 0 ? signed(b.total) : b.total}</span>
+        <span>{b.total < 0 ? signed(b.total) : thousands(b.total)}</span>
       </div>
     </div>
   );

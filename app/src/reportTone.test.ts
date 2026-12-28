@@ -151,6 +151,17 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'CityFounded', city: 1, owner: 0, name: 'Beacon', at }), 'good'],
     ['theirs', ev({ type: 'CityFounded', city: 5, owner: 2, name: 'Far', at }), 'neutral'],
   ],
+  CampaignReinforcement: [
+    ['yours', ev({ type: 'CampaignReinforcement', player: 0, target: 5, unit: 10, kind: 'Tank', from_city: 1 }), 'good'],
+  ],
+  ProvinceFormed: [
+    ['yours', ev({ type: 'ProvinceFormed', owner: 0, seat: 1, name: 'Beacon', at }), 'good'],
+    ['theirs', ev({ type: 'ProvinceFormed', owner: 2, seat: 5, name: 'Far', at }), 'neutral'],
+  ],
+  CityDispositionSet: [
+    ['yours', ev({ type: 'CityDispositionSet', owner: 0, city: 5, disposition: 'Occupy' }), 'good'],
+    ['theirs', ev({ type: 'CityDispositionSet', owner: 2, city: 1, disposition: 'Annex' }), 'neutral'],
+  ],
   FlowerWars: [['yours', ev({ type: 'FlowerWars', city: 1, owner: 0, population: 3 }), 'good'], ['theirs', ev({ type: 'FlowerWars', city: 1, owner: 2, population: 3 }), 'neutral']],
   CityGrew: [['yours', ev({ type: 'CityGrew', city: 1, owner: 0, population: 3 }), 'good']],
   CityStarved: [['yours', ev({ type: 'CityStarved', city: 1, owner: 0, population: 2 }), 'bad']],
@@ -194,6 +205,9 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ItemBought: [['routine', ev({ type: 'ItemBought', city: 1, owner: 0, item: { kind: 'Unit', unit: 'Spearman' }, gold: 60 }), 'neutral']],
   ProductionCompleted: [['yours', ev({ type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Unit', unit: 'Spearman' } }), 'good']],
   MegaprojectStarted: [['theirs', ev({ type: 'MegaprojectStarted', city: 5, owner: 2, building: 'GreatLibrary' }), 'neutral']],
+  MissionBegun: [['you begin one', ev({ type: 'MissionBegun', player: 0, chapter: 1, route: 1, city: 1, name: 'Tver' }), 'neutral']],
+  MissionCompleted: [['yours', ev({ type: 'MissionCompleted', player: 0, chapter: 1, route: 1, city: 1, name: 'Tver', vp: 1 }), 'good'], ['a rival’s', ev({ type: 'MissionCompleted', player: 2, chapter: 1, route: 1, city: 4, name: 'Kiev', vp: 1 }), 'neutral']],
+  MissionLost: [['yours', ev({ type: 'MissionLost', player: 0, chapter: 3, route: 1, name: 'Tver', vp: 2 }), 'bad'], ['a rival’s', ev({ type: 'MissionLost', player: 2, chapter: 3, route: 1, name: 'Kiev', vp: 2 }), 'good']],
   WonderRaceLost: [['your refund', ev({ type: 'WonderRaceLost', city: 1, owner: 0, winner: 2, building: 'MaribDam', production: 140, gold: 70 }), 'bad']],
   EraEntered: [
     ['yours', ev({ type: 'EraEntered', player: 0, era: 2, first: true }), 'good'],
@@ -335,6 +349,11 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['short, yours', ev({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 2, supplied: 6, used: 8 }), 'bad'],
     ['restored, yours', ev({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }), 'good'],
     ['a rival’s', ev({ type: 'SupplyShortage', player: 2, resource: 'Iron', idle: 2, supplied: 6, used: 8 }), 'neutral'],
+  ],
+  SteelShortage: [
+    ['short, yours', ev({ type: 'SteelShortage', player: 0, idle: 1, supplied: 0, used: 1 }), 'bad'],
+    ['restored, yours', ev({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
+    ['a rival’s', ev({ type: 'SteelShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
   ],
   UnitPromoted: [['yours', ev({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Archer', level: 2, healed: 0, at }), 'good']],
   UnitSpecialized: [['yours', ev({ type: 'UnitSpecialized', unit: 7, owner: 0, unit_kind: 'Spearman', perk: 'Shock', at }), 'good']],

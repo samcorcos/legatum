@@ -234,6 +234,7 @@ struct YieldFigures: View {
             Text(words)
                 .font(Atlas.body(12))
                 .foregroundColor(Atlas.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

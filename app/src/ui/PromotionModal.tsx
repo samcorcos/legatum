@@ -3,9 +3,9 @@
 // Pressing 1 or 2 (or clicking a perk) queues PromoteUnit and advances to the next qualifying unit
 // or focuses the promoted unit so the player can act with it immediately. Esc defers for this turn
 // (still accessible from the TurnBar decision or UnitPanel fallback).
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { itemName } from '../data';
-import { promoteUnit } from '../commands';
+import { promoteUnit, releaseHeldUnit } from '../commands';
 import { perkName, perkSummary } from '../promotion';
 import { promotionNamesUnit, promotionOffered, promotionTier, readyPromotions, type Promotable } from '../promotionChoices';
 import { pendingAlarms, useGame } from '../store';
@@ -13,6 +13,7 @@ import type { VeteranPerk } from '../types';
 import { Star } from '../brand/ornaments';
 import { Kbd } from './bits';
 import { closeTips } from './Tip';
+import { useConnectionOver } from './turnLead';
 import { UnitBadge } from './UnitAction';
 import { useCoarsePointer } from './useCoarsePointer';
 import './PromotionModal.css';
@@ -63,6 +64,8 @@ function isActiveOverlay(modal: HTMLElement | null): boolean {
   return true;
 }
 
+type PromotionOverlayState = 'hidden' | 'covered' | 'active';
+
 /** The phone shell does not mount this card: it chooses perks on its promotion tray (mobile/trays/PromotionTray.tsx). */
 export function PromotionModal() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
@@ -76,13 +79,17 @@ export function PromotionModal() {
   const dismissed = useGame((s) => s.promotionModalDismissed[s.views?.[s.seat]?.me ?? -1]);
   const alarms = useGame(pendingAlarms);
   const set = useGame((s) => s.set);
+  // Once an online connection is over, the banner's Rejoin leads: the popup closes and comes back with the connection. The unit's card still offers the perks.
+  const connectionOver = useConnectionOver();
   const touch = useCoarsePointer();
   const titleId = useId();
   const modalRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const firstChoiceRef = useRef<HTMLButtonElement>(null);
   const prevFocusRef = useRef<HTMLElement | null>(null);
-  const [active, setActive] = useState(false);
+  const prevContextRef = useRef<{ seat: number; turn: number | undefined } | null>(null);
+  const [overlayState, setOverlayState] = useState<PromotionOverlayState>('hidden');
+  const active = overlayState === 'active';
 
   // Land units, then based aircraft, in the order This Turn names them (promotionChoices.ts::readyPromotions).
   const unpicked = useMemo((): Promotable[] => {
@@ -94,6 +101,7 @@ export function PromotionModal() {
   const freeTechsPromptUp = freeTechsPending && freeTechsPrompted !== view?.turn;
 
   const up = !observerActive
+    && !connectionOver
     && !!view
     && !view.finished
     && alarms.length === 0
@@ -113,14 +121,27 @@ export function PromotionModal() {
   // The last veteran perk also earns an unnamed unit its name (promotionChoices.ts::promotionNamesUnit).
   const naming = !!unit && promotionNamesUnit(unit);
 
+  // Clear a stale forced-open flag if no promotable units remain, the game finishes or enters
+  // observer mode, or the active seat/turn changes so a later promotion on the same dismissed turn
+  // does not unexpectedly pop the modal back open.
+  useEffect(() => {
+    const prev = prevContextRef.current;
+    const contextChanged = prev !== null && (prev.seat !== seat || prev.turn !== view?.turn);
+    prevContextRef.current = { seat, turn: view?.turn };
+    if (!forcedOpen) return;
+    if (observerActive || !view || view.finished || unpicked.length === 0 || contextChanged) {
+      set({ promotionModalOpen: false });
+    }
+  }, [forcedOpen, observerActive, view, seat, unpicked.length, set]);
+
   // Observe DOM overlays / native dialogs so focus and keyboard ownership wait while a covering
   // overlay (e.g. UnitIntro, Cinematic, AlarmScreen) is mounted, even earlier in DOM order.
   useEffect(() => {
     if (!up) {
-      setActive(false);
+      setOverlayState('hidden');
       return;
     }
-    const sync = () => setActive(isActiveOverlay(modalRef.current));
+    const sync = () => setOverlayState(isActiveOverlay(modalRef.current) ? 'active' : 'covered');
     sync();
     const observer = new MutationObserver(sync);
     observer.observe(document.body, {
@@ -132,23 +153,25 @@ export function PromotionModal() {
     return () => observer.disconnect();
   }, [up, seat, unit?.id]);
 
-  const dismiss = () => {
+  const dismiss = useCallback(() => {
     if (!view) return;
     set({
       promotionModalOpen: false,
       promotionModalDismissed: { ...useGame.getState().promotionModalDismissed, [view.me]: view.turn },
     });
-  };
+    releaseHeldUnit();
+  }, [view, set]);
 
-  const choose = (perk: VeteranPerk) => {
+  const choose = useCallback((perk: VeteranPerk) => {
     if (!unit) return;
     const last = unpicked.length <= 1;
     if (!promoteUnit(unit.id, perk)) return;
     if (last) {
       set({ promotionModalOpen: false });
-      useGame.getState().select({ kind: unit.air ? 'air' : 'unit', id: unit.id }, true);
+      if (unit.occupation_lock == null) useGame.getState().select({ kind: unit.air ? 'air' : 'unit', id: unit.id }, true);
     }
-  };
+    releaseHeldUnit();
+  }, [unit, unpicked.length, set]);
 
   // Capture prior focus and move focus into the modal only when it becomes the active overlay,
   // and restore prior focus when it closes (not when covered by another modal).
@@ -173,9 +196,10 @@ export function PromotionModal() {
     };
   }, [up, seat]);
 
+  const unitChoices = unit?.promotion_choices;
   useEffect(() => {
-    if (!active || !unit?.promotion_choices) return;
-    const choices = unit.promotion_choices;
+    if (!active || !unitChoices) return;
+    const choices = unitChoices;
     const onKey = (e: KeyboardEvent) => {
       if (!isActiveOverlay(modalRef.current)) return;
       if (e.key === 'Tab') {
@@ -218,7 +242,7 @@ export function PromotionModal() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  });
+  }, [active, unitChoices, choose, dismiss]);
 
   if (!up || !view || !unit || !unit.promotion_choices) return null;
 
@@ -248,7 +272,7 @@ export function PromotionModal() {
             <div className="promo-title-copy">
               <h2 id={titleId}>{unitName}</h2>
               <div className="promo-meta">
-                <span className="promo-free-note">{unit.air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'}</span>
+                <span className="promo-free-note">{unit.air ? 'Free action: this aircraft still flies this turn.' : unit.occupation_lock != null ? 'Free action.' : 'Free action: this unit still acts this turn.'}</span>
               </div>
             </div>
           </div>

@@ -56,3 +56,17 @@ it('counts the +1 Coast turn-start move in enemyReach for visibly embarked enemi
   const coastReach = enemyReach(makeView('Coast'));
   expect(coastReach.threatened(target, 2, true)).toBe(true);
 });
+
+it('projects an attack across a mountain road only for a Swiss enemy', () => {
+  const view = makeView('Plains');
+  const peak = view.tiles[tileIndex({ q: 3, r: 2 }, view.width, view.height)];
+  peak.terrain = 'Mountains';
+  peak.road = 1;
+  const target = { q: 4, r: 2 };
+  expect(enemyReach(view).threatened(target, 1, true)).toBe(false);
+  expect(enemyReach(view).threatened({ q: 3, r: 2 }, 1, true, true)).toBe(true);
+  expect(enemyReach(view).threatened({ q: 3, r: 2 }, 1, true, false)).toBe(false);
+  view.players[1].faction = 'Switzerland';
+  expect(enemyReach(view).threatened({ q: 3, r: 2 }, 1, true, false)).toBe(true);
+  expect(enemyReach(view).threatened(target, 1, true)).toBe(true);
+});

@@ -38,9 +38,23 @@ export interface CityDoing { item: ProductionItem | null; text: string; turns: n
 
 /** A city's doing from its tray line (`cityNow`'s item, name and status), whether it is automated, and whether
  * Egypt's Royal Tomb work is stopping every city. */
-export function doingOf(now: { item: ProductionItem | null; name: string; status: string }, automated: boolean, tomb: boolean): CityDoing {
+export function doingOf(
+  now: { item: ProductionItem | null; name: string; status: string },
+  automated: boolean,
+  tomb: boolean,
+  cityStatus?: Pick<CityRow, 'disposition' | 'pendingDisposition' | 'provinceManaged'>,
+): CityDoing {
+  if (cityStatus?.disposition === 'Pending') {
+    if (cityStatus.pendingDisposition) return { item: null, text: cityStatus.pendingDisposition, turns: null, bad: false };
+    return { item: null, text: 'Choose disposition', turns: null, bad: true };
+  }
+  if (cityStatus?.disposition === 'Occupied') {
+    if (cityStatus.pendingDisposition) return { item: null, text: cityStatus.pendingDisposition, turns: null, bad: false };
+    return { item: null, text: 'Outpost', turns: null, bad: false };
+  }
   // Egypt's Royal Tomb work stops every city: an empty one is not idle.
   if (!now.item && tomb) return { item: null, text: 'Royal Tomb', turns: null, bad: false };
+  if (!now.item && cityStatus?.provinceManaged) return { item: null, text: 'Province', turns: null, bad: false };
   if (!now.item) return automated ? { item: null, text: 'Automated', turns: null, bad: false } : { item: null, text: 'Idle', turns: null, bad: true };
   const turns = /^(\d+) turns?$/.exec(now.status);
   if (turns) return { item: now.item, text: now.name, turns: Number(turns[1]), bad: false };
@@ -66,7 +80,7 @@ export function cityList(view: PlayerView, orders: Order[], key: CitySortKey): C
   const tomb = tombOnAfterOrders(view, orders);
   const rows = cityRows(view, orders).map((row) => {
     const city = view.cities.find((c) => c.id === row.id)!;
-    return { row, doing: doingOf(cityNow({ view, city, orders }, !!row.focus), !!row.focus, tomb) };
+    return { row, doing: doingOf(cityNow({ view, city, orders }, !!row.focus), !!row.focus, tomb, row) };
   });
   return sortCityList(rows, key);
 }

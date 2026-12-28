@@ -115,7 +115,6 @@ fn war_elephant_is_stronger_slower_and_charges_cities_unpenalised() {
             0,
             false,
             false,
-            false,
             None,
             true,
         )

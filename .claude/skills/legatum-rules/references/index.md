@@ -1,6 +1,6 @@
 # Legatum rules reference (code-verified): index
 
-Facts below are cited to file (and usually function), read 2026-10-02 and audited against `master` on 2026-11-02 (city strike and city-shields-garrison and Celts concealment updated 2026-10-03; Influence removed and diplomacy cut to Peace, Alliance or War on 2026-10-03; Byzantium salvage updated 2026-10-04). Purpose: stop
+Facts below are cited to file (and usually function), read 2026-10-02 and code-audited against `master` on 2026-11-02 and 2026-12-26 (rules 168). Purpose: stop
 recommendations that assume Civ 6 defaults this game doesn't have. If a fact isn't in the cited
 file, say so rather than guessing.
 
@@ -18,11 +18,12 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `units.md` | Unit stats and costs, the land triangle, Outriders, indirect fire and built-in Siege, Future-era units, one unit per class per era |
 | `air.md` | Aircraft, strikes, recon, rebase, disband, hangars, Air Defence, aircraft promotion, aircraft sight |
 | `wonders.md` | The world wonder race, wonder tiles and held wonder VP, natural wonders |
-| `cities-and-production.md` | City and Settler rules (Settler needs population 2), population is territory, borders, city automation, banked production, hidden faction-useless items, tile improvements |
+| `cities-and-production.md` | Food sharing over roads, City and Settler rules (Settler needs population 2), population is territory, borders, city automation, banked production, hidden faction-useless items, tile improvements |
 | `economy-and-purchases.md` | Upkeep, buying items (`BuyItem`) and tiles (`BuyTile`), treasury bounds, resources, strategic supply; the `no_purchase_under_threat` experiment |
 | `combat.md` | Damage formula, melee, pursuit, split counterattacks, ranged, Walls and Siege, city shield, city strike, capture, the Celtic sack, Greece's captives, original-capital VP (held, rules 50), Raze, the occupation lock, fortify and heal, promotions |
-| `diplomacy.md` | Peace, Alliance or War; Alliance cost, the upkeep waiver (rules 50) and calls to arms; offers; leaving; first contact; surprise wars; coalitions; diplomacy AI |
+| `diplomacy.md` | Commercial roads, Food deals, Peace, Alliance or War; Alliance cost, the upkeep waiver (rules 50) and calls to arms; offers; leaving; first contact; surprise wars; coalitions; diplomacy AI |
 | `victory-and-scoring.md` | VP and the VP target, winning by holding the target, winning by capitals, World Ages (the only era scoring since rules 50; since rules 100 a card is a price paid with the Pay order: the seven kinds, prices by Age, 1 VP and 2 VP cards), the near-victory warning, decadence (off), the game history record |
+| `missions.md` | Mission trees (Beta switch): how a mission begins in a city, what counts, when it scores or is lost, and what it replaces |
 | `map-and-exploration.md` | Balanced founding sites, ruins, vision and sight sharing, revealing attackers |
 | `barbarians.md` | Barbarian camps and raids, Wild camps, barbarians and the Celts, yield denial |
 | `factions.md` | Every faction's rules and goals, special units, Byzantium's Buy a city and the fall of Constantinople |

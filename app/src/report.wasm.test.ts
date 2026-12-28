@@ -197,6 +197,9 @@ const ORDER_REASONS = (p: Chooser): string[] => {
 
 /** One builder per event type: a type the app learns does not compile until it has one. */
 const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
+  MissionBegun: (p) => ({ player: p.player(), chapter: p.of([1, 2, 3, 4]), route: p.of([1, 2, 3]), city: p.city(), name: 'Tver' }),
+  MissionCompleted: (p) => ({ player: p.player(), chapter: p.of([1, 2, 3, 4]), route: p.of([1, 2, 3]), city: p.city(), name: p.chance() ? 'Tver' : '', vp: p.of([1, 2, 3]), ...(p.chance() ? { again: true } : {}) }),
+  MissionLost: (p) => ({ player: p.player(), chapter: p.of([1, 2, 3, 4]), route: p.of([1, 2, 3]), name: p.chance() ? 'Tver' : '', vp: p.of([0, 2, 3]) }),
   WonderDiscovered: (p) => ({ owner: p.player(), at: p.tile(), wonder: p.of(WONDERS), ...(p.chance() ? { gold: 50, science: 0 } : { gold: 0, science: 40 }) }),
   TreatyActivated: (p) => ({ relation: p.relation('Alliance') }),
   TreatyEnded: (p) => {
@@ -283,7 +286,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   CapitalFell: (p) => ({ player: p.player(false), captor: p.player(), capital: p.city(), cities: Array.from({ length: p.int(2) }, () => p.city()) }),
   ProductionCompleted: (p) => ({ city: p.city(), owner: p.player(false), item: p.item() }),
   MegaprojectStarted: (p) => ({ city: p.city(), owner: p.player(false), building: p.building() }),
-  WonderRaceLost: (p) => ({ city: p.city(), owner: p.player(false), winner: p.player(false), building: p.building(), production: p.of([0, 1240]), gold: 620, active: p.chance() }),
+  WonderRaceLost: (p) => ({ city: p.city(), owner: p.player(false), winner: p.player(false), building: p.building(), production: p.of([0, 1240]), gold: p.of([0, 620]), active: p.chance() }),
   TechResearched: (p) => ({ player: p.player(false), tech: p.tech() }),
   EraEntered: (p) => ({ player: p.player(false), era: 1 + p.int(9), first: p.chance() }),
   ResearchQueueAdvanced: (p) => ({ player: p.player(false), next: p.chance() ? p.tech() : null }),
@@ -333,6 +336,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   BarbarianCampCleared: (p) => ({ camp: 1, at: p.tile(), by: p.player(false), unit: p.chance(0.8) ? p.unit() : null, gold: p.of([0, 50]), ...(p.chance(0.2) ? { bombed: true } : {}), ...(p.chance(0.2) ? { food: p.food() } : {}) }),
   ResourcesRevealed: (p) => ({ player: p.player(false), resource: p.of(RESOURCES), city: p.chance() ? p.city() : null, sources: 1, supply: 2 }),
   SupplyShortage: (p) => ({ player: p.player(false), resource: p.of(['Iron', 'Coal'] as Resource[]), idle: p.int(4), supplied: p.int(2), used: p.int(3) }),
+  SteelShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
   UnitPromoted: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), level: 1 + p.int(3), healed: p.of([0, 20]), at: p.tile() }),
   UnitSpecialized: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), perk: p.of(['Vanguard', 'FieldBattery', 'Raider'] as const), at: p.tile() }),
   UnitNamed: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), name: 'Shield of Bern', deed: 'HeldGround', place: 'Bern', at: p.tile() }),
@@ -350,6 +354,9 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
       `${p.seat()} holds the last capital: every rival's capital has fallen`, `${p.seat()} is the last team standing`, 'another way',
     ]),
   }),
+  CampaignReinforcement: (p) => ({ player: p.player(false), target: p.city(), unit: p.unit(), kind: p.kind(), from_city: p.city() }),
+  ProvinceFormed: (p) => ({ owner: p.player(false), seat: p.city(), name: 'Bern', at: p.tile() }),
+  CityDispositionSet: (p) => ({ owner: p.player(false), city: p.city(), disposition: p.of(['Annex', 'Occupy', 'Raze'] as const) }),
   GameDrawn: () => ({ reason: 'the top teams are tied' }),
 };
 const TYPES = Object.keys(BUILD) as Type[];

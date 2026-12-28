@@ -273,6 +273,20 @@ describe('the Now row and the queue', () => {
     expect(queueAfterStop(city, [spearman, settler, granary])).toEqual([granary, settler]);
     expect(queueAfterStop(city, [spearman])).toEqual([]);
   });
+
+  it('does not ask a province-managed idle city to choose a build and names its Seat', () => {
+    const seat = cityWith({ province_seat: true }, { id: 1, name: 'Delhi' });
+    const member = cityWith({ province_of: 1, province_scheduled_programmes: ['Develop'] }, { id: 2, name: 'Agra' });
+    const view = {
+      ...viewWith(member),
+      rule_experiments: { provinces: true },
+      cities: [seat, member],
+      provinces: [{ seat: 1, name: 'Delhi', programme: 'Develop', members: [2], pattern: [], remaining_pattern_production: 0, estimated_turns: null, manual_overrides: [] }],
+    } as PlayerView;
+    const now = cityNow({ view, city: member, orders: [] });
+    expect(now.choose).toBe(false);
+    expect(now.provinceSeatName).toBe('Delhi');
+  });
 });
 
 describe('a bomber on the phone', () => {
@@ -327,6 +341,16 @@ describe('kept progress', () => {
     expect(switched.setAside).toEqual({ name: 'Spearman', progress: 12 });
     expect(switched.banked.map((b) => b.name)).toEqual(['Settler']);
   });
+  it('a world wonder\'s card stands for the tile that holds its progress, until another tile is chosen', () => {
+    const dam = (q: number) => ({ kind: 'Wonder', building: 'MaribDam', tile: { q, r: 0 } }) as const;
+    const city = cityWith({
+      producing: spear, production_queue: [],
+      options: [opt(dam(1), 360, 30), opt(dam(2), 360, 25, { production_stored: 60, production_banked: 60 }), opt(dam(3), 360, 30)],
+    });
+    const wonder = (orders: Order[]) => buildCards({ view: viewWith(city), city, orders }, null).filter((c) => c.kind === 'wonder');
+    expect(wonder([]).map((c) => [c.item, c.kept, c.unplaced])).toEqual([[dam(2), 60, true]]);
+    expect(wonder([{ type: 'SetProductionQueue', city: 10, queue: [spear, dam(3)] }]).map((c) => [c.item, c.unplaced])).toEqual([[dam(3), false]]);
+  });
 });
 
 describe('an improvement\'s yields', () => {
@@ -354,6 +378,18 @@ describe('a Settler\'s city upkeep', () => {
     expect(keys('u:Fighter')).not.toContain('moves');
   });
 
+  it('says a build\'s progress as the city panel does: so far, kept or carried over', async () => {
+    const { detailFacts } = await import('./cityCards');
+    const tip = (banked: number, over = {}) => {
+      const city = cityWith({ ...over, options: [opt(spearman, 40, 10, { production_stored: 12, production_banked: banked })] });
+      const view = viewWith(city);
+      return detailFacts(buildCards({ view, city, orders: [] }, null)[0], view, city).tiles.find((t) => t.key === 'cost')!.tip;
+    };
+    expect(tip(0, { producing: spearman })).toBe('Costs 40 Production. 12 so far.');
+    expect(tip(0)).toBe('Costs 40 Production. 12 carried over.');
+    expect(tip(12)).toBe('Costs 40 Production. 12 kept.');
+  });
+
   it('gives a Stealth Bomber the whole map, never a range in tiles', async () => {
     const { detailFacts } = await import('./cityCards');
     const city = cityWith({ options: [opt({ kind: 'Unit', unit: 'StealthBomber' }, 636, 60)] });
@@ -369,5 +405,37 @@ describe('a Settler\'s city upkeep', () => {
     const card = buildCards({ view, city, orders: [] }, null).find((c) => c.key === 'u:Settler')!;
     expect(detailFacts(card, view, city).tiles.find((t) => t.key === 'city-upkeep')).toMatchObject({ value: '−3', word: 'city upkeep', bad: true, tip: 'Your 2nd city would cost 3 Gold a turn in upkeep.' });
     expect(detailFacts(card, viewWith(city), city).tiles.some((t) => t.key === 'city-upkeep')).toBe(false);
+  });
+
+  it('ignores rejected orders when computing live strategic-supply blockers across cities (#3347)', () => {
+    const musket: ProductionItem = { kind: 'Unit', unit: 'Musketman' };
+    const makeCity = (id: number, name: string) => cityWith(
+      { options: [opt(musket, 120, 12, { supply_need: 'Niter', resource_blocker: null }), opt(granary, 60, 10)] },
+      { id, name, pos: { q: id, r: 0 } },
+    );
+    const c1 = makeCity(10, 'Bern');
+    const c2 = makeCity(11, 'Zurich');
+    const c3 = makeCity(12, 'Geneva');
+    const view = {
+      ...viewWith(c1),
+      cities: [c1, c2, c3],
+      economy: { gold: 500, gold_per_turn: { total: 10, parts: [] }, science_per_turn: { total: 10, parts: [] } },
+      supply: [{
+        resource: 'Niter', revealed: true, revealed_by: 'Gunpowder',
+        supplied: { total: 2, parts: [['Niter near Bern', 2]] },
+        used: { total: 0, parts: [] }, idle: [], held: [], spare: 2,
+      }],
+    } as unknown as PlayerView;
+    const orders: Order[] = [
+      { type: 'SetProductionQueue', city: 10, queue: [musket] },
+      { type: 'SetProductionQueue', city: 11, queue: [musket] },
+    ];
+    // With both queued builds valid, all 2 Niter are committed and the 3rd city's Musketman is blocked.
+    const blocked = buildCards({ view, city: c3, orders, errors: [] }, null).find((c) => c.key === 'u:Musketman')!;
+    expect(blocked.state).toBe('blocked');
+    // When order index 1 is rejected, 1 Niter remains spare and the 3rd city's Musketman stays ready (matching SupplyRail 1/2).
+    const ready = buildCards({ view, city: c3, orders, errors: [{ index: 1, message: 'No Niter to spare' }] }, null).find((c) => c.key === 'u:Musketman')!;
+    expect(ready.state).toBe('ready');
+    expect(ready.why).toBeNull();
   });
 });

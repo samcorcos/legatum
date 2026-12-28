@@ -1,9 +1,10 @@
 /** The advisor explains one decision from a Hard plan made from this seat's own view. */
+import { missionsOn } from '../missions/model';
 import { create } from 'zustand';
 import { aimSteps } from './advisorAim';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
@@ -13,22 +14,35 @@ import { cityExposed } from '../bombard';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
 import { revealedByTech, withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
+import { isProvinceManagedMember } from '../provinces';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
 import { isScoreGame, scoreTurnLimit } from '../score';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
+import { heldProgress, siteOption } from './productionChoices';
 import { perkName } from '../promotion';
 import { reachesThisTurn } from '../map/battlePreview';
-import type { BattleForecast, BuildingKind, CityView, ImprovementKind, Event, Hex, Order, OrderError, PlayerView, TeamId, TechId, TreatyKind, UnitView } from '../types';
+import type { BattleForecast, BuildingKind, CityView, ImprovementKind, Event, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction'; value?: string } | null;
+/**
+ * Players direct Provinces & conquest disposition through the Slice 4B UI controls and first-Seat
+ * discovery cue; the advisor skips Hard AI's province and disposition orders so it never dictates
+ * Annex/Occupy/Raze or standing programme choices on the player's behalf.
+ */
+export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set([
+  'SetCityDisposition',
+  'SetProvinceProgramme',
+  'SetProvinceSeat',
+  'SetCityProvinceOverride',
+]);
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction' | 'missions'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -41,6 +55,8 @@ export interface AdvisorContext {
   humans: number;
   /** An online game: the turn button reads Ready even with one human in this browser. */
   remote?: boolean;
+  /** A player paused the online game: no turn ends until someone resumes. */
+  paused?: boolean;
   /** True only when the live transport and a human teammate support map pings. */
   canPing?: boolean;
   /** Ping is armed: the next map tap places it. */
@@ -52,6 +68,8 @@ export interface AdvisorContext {
   /** Optional lessons pause for the rest of a turn after one is learned. */
   discoveryTurn?: number;
   yieldsVisible?: boolean;
+  /** The 3D map is on screen: in its normal view, or leaned or turned by the player. */
+  tableView?: 'normal' | 'moved';
   touch: boolean;
   /** A phone (< 700 px): always the phone-native shell, so it goes with `shell`; the desktop leader ribbon is not drawn. */
   phone?: boolean;
@@ -179,13 +197,21 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     // No Walls work finishes while the city is under attack (core `walls_work_blocked`).
     // The faction's own Walls name, as on the build button ("Alpine Redoubt", "Castrum"; #2174), worded with no verb to agree.
     const walls = itemName({ kind: 'Building', building: 'Walls' }, factionOf(view));
-    if (isWallsWork(item) && city.detail?.walls_blocked) return `No ${item.kind === 'Building' && item.building === 'WallsOfConstantinople' ? itemName(item, factionOf(view)) : walls} work can finish while ${city.name} is under attack. Production waits.`;
+    if (isWallsWork(item) && city.detail?.walls_blocked) return `No ${item.kind === 'Building' && item.building === 'WallsOfConstantinople' ? itemName(item, factionOf(view)) : walls} work can finish while ${city.name} is under attack. The build waits.`;
     if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds +10% health to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
-      const yields = buildingStatsFor(factionOf(view), item.building).yields;
+      const faction = factionOf(view);
+      // In Industry (Beta) (#3333), Egypt's Workshop/Forge/Factory grant 0 Production and exist
+      // strictly for the strategic Steel/Machines industrial chain.
+      if (faction === 'Egypt' && view.rule_experiments?.industry) {
+        if (item.building === 'Workshop') return `Workshop adds no Production for Egypt, but unlocks Forge and Factory in ${city.name} for Steel and Machines.`;
+        if (item.building === 'Forge') return `Forge adds no Production for Egypt, but unlocks Factory in ${city.name} for Steel and Machines.`;
+        if (item.building === 'Factory') return `Factory adds no Production for Egypt, but supplies 1 Steel in ${city.name} to build Armour and Aircraft.`;
+      }
+      const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
-      if (gain) return `${itemName(item, factionOf(view))} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
-      return `${itemName(item, factionOf(view))} helps ${city.name}.`;
+      if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
+      return `${itemName(item, faction)} helps ${city.name}.`;
     }
     if (item.kind === 'Improvement') {
       const opt = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item));
@@ -193,7 +219,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (opt?.improvement?.repair) return `Repair the pillaged ${impName} at half cost to restore its tile bonus.`;
       return `${impName} adds its tile bonus in ${city.name}.`;
     }
-    return `${city.name} can put its Production to work.`;
+    return `${city.name} can put its ${costYield(factionOf(view))} to work.`;
   }
   if (order.type === 'SetResearch' || order.type === 'SetResearchQueue') {
     return researchWhy(order, view);
@@ -218,7 +244,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     return 'Pillaging stops the enemy tile’s improvement bonus until repaired.';
   }
   if (order.type === 'PromoteUnit') {
-    return `Choose ${perkName(order.perk)} to keep its perk permanently. Promoting is a free action — this unit still acts this turn.`;
+    return `Choose ${perkName(order.perk)} to keep its perk permanently. Promoting is a free action${unit?.occupation_lock != null ? '' : ' — this unit still acts this turn'}.`;
   }
   if (order.type === 'SleepUnit') return unit && canUnitFortify(view, unit) ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place. A nearby enemy can wake it.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
@@ -288,8 +314,16 @@ function advisorUnitLabel(v: PlayerView, u: UnitView): string {
 }
 const selected = (ctx: AdvisorContext, kind: string, id: number) => ctx.selection?.kind === kind && ctx.selection.id === id;
 
+/** The Hard plan can pick a world wonder's tile that isn't the one holding its progress. The advisor names the tile that holds it, as the build card and the map's chip do. */
+function onHeldTile(city: CityView, item: ProductionItem): ProductionItem {
+  if (item.kind !== 'Wonder' || !city.detail) return item;
+  const held = siteOption(city.detail.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === item.building), () => false, city.detail.producing);
+  return held && heldProgress(held, city.detail.producing) > 0 ? held.item : item;
+}
+
 function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): Suggestion {
-  const item = order?.type === 'SetProduction' ? order.item : order?.queue[0];
+  const planned = order?.type === 'SetProduction' ? order.item : order?.queue[0];
+  const item = planned && onHeldTile(city, planned);
   const name = item && (item.kind === 'Building' && item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view)), wallsRepairing(city, ctx.view.players.find((p) => p.id === city.owner)?.era ?? 1)) : itemName(item, factionOf(ctx.view)));
   const opt = item ? city.detail?.options.find((o) => itemKey(o.item) === itemKey(item)) : undefined;
   const isRepair = item?.kind === 'Improvement' && !!opt?.improvement?.repair;
@@ -298,8 +332,11 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const verb = isRepair ? 'Repair' : 'Build';
   const press = ctx.touch ? 'Tap' : 'Click';
   const action = grow ? 'Grow' : `${verb} on ${name}`;
+  const desktopManaged = !(ctx.shell || ctx.phone) && isProvinceManagedMember(ctx.view, city, validOrders(ctx));
   const steps: AdvisorStep[] = [
     { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
+    // On desktop, CityPanel hides the build picker for abstracted province members until manual override is clicked.
+    ...(desktopManaged ? [{ instruction: `${press} Manage city manually.`, target: control('provinceOverride') }] : []),
     { instruction: name ? `${press} ${action}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
     // A wonder, or on the phone a terrain improvement with several free tiles, then goes on the marked tile
     // (advisorAim.ts); once the phone previews it, the aim tray's button.
@@ -307,7 +344,7 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   ];
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`,
-    current: aim.previewed ? 3 : aim.placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
+    current: desktopManaged ? (selected(ctx, 'city', city.id) ? 1 : 0) : aim.previewed ? 3 : aim.placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
 function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>): Suggestion {
@@ -385,8 +422,9 @@ export function howToWin(v: PlayerView, shell = false): Suggestion {
   return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
     why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP then wins.`,
     // The phone shell rings the race pill, so its line names that control first.
-    steps: [{ instruction: shell ? 'Tap the Victory race to see the score. Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.'
-      : 'Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal. The Victory race shows the score.', target: control('race') }] };
+    steps: [{ instruction: missionsOn(v) ? `${shell ? 'Tap the Victory race to see your missions. ' : ''}Missions, world wonders and rival capitals score VP.${shell ? '' : ' See all opens your whole mission tree.'}`
+      : shell ? 'Tap the Victory race to see the score. Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.'
+      : 'Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal. The Victory race shows the score.', target: control(missionsOn(v) && !shell ? 'missions' : 'race') }] };
 }
 
 /** A new era's most useful choices, read from the Hard plan and the view's own unlocks. */
@@ -463,7 +501,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // How to win, early: before the first score check, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen) return howToWin(v, !!ctx.shell);
-  const plan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
+  const rawPlan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
+  const plan = rawPlan ? rawPlan.filter((o) => !PROVINCE_ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
   const orders = validOrders(ctx);
   const decisions = pendingDecisions(v, orders, ctx.errors ?? [], ctx.local);
   const urgentDecision = decisions.some((d) => d.kind !== 'city' && d.kind !== 'unit' && d.kind !== 'research');
@@ -529,8 +568,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
-    return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} holds ${city}`,
-      why: `Your garrison cannot take orders or shoot until Peace with ${people} or their elimination.`,
+    return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
+      why: `It cannot leave or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }
@@ -557,7 +596,9 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0 || garrisonOfTarget)) return tip;
   }
   if (welcomeSeen) {
-    const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
+    // How to look at the 3D map waits for the turn's builds, research and promotions, but not for units: some always want orders.
+    const undecided = decisions.some((d) => d.kind === 'city' || d.kind === 'research' || d.kind === 'promotion');
+    const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, undecided ? [...skipped, 'tableView'] : skipped, practice);
     if (discovery) return discovery;
   }
   const withTouchPanHint = (s: Suggestion): Suggestion => (skipWelcome && v.turn === 1
@@ -571,6 +612,20 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'city') {
       const city = ownCities(v).find((c) => c.id === d.id);
       if (!city || skipped.includes(`city:${d.id}`)) continue;
+      if (d.disposition) {
+        const press = ctx.touch ? 'Tap' : 'Click';
+        const steps: AdvisorStep[] = [
+          { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
+          { instruction: `Choose Annex, Occupy, or Raze for ${city.name}.`, target: control('conquestDisposition') },
+        ];
+        return withTouchPanHint({
+          id: `city:${city.id}`,
+          title: `Decide what to do with ${city.name}`,
+          why: `${city.name} was just conquered. Choose whether to Annex, Occupy as an outpost, or Raze it.`,
+          current: selected(ctx, 'city', city.id) ? 1 : 0,
+          steps,
+        });
+      }
       const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
       return withTouchPanHint(citySuggestion(ctx, city, choice));
     }
@@ -582,10 +637,17 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (skipped.includes(`promotion:${d.id}`)) continue;
       const unit = ownUnits(v).find((u) => u.id === d.id);
       if (!unit) continue;
+      // A held garrison can't be clicked on the map: the turn button opens its promotion, and only while it comes first.
+      if (unit.occupation_lock != null && !selected(ctx, 'unit', unit.id)) {
+        if (decisions[0] !== d) continue;
+        return { id: `promotion:${unit.id}`, title: `Promote your ${unitName(v, unit)}`, why: `It can still take a promotion while garrisoning ${occupiedCityName(v, unit)}. Promoting is free.`, current: 0,
+          steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? 'Promote veteran'}.`, target: control('turn') }] };
+      }
       const planned = plan?.find((o) => o.type === 'PromoteUnit' && o.unit === unit.id);
       if (planned) {
         const suggestion = unitSuggestion(ctx, unit, planned);
-        if (suggestion) return withTouchPanHint(suggestion);
+        // Its own id: Not now puts off the promotion, not the unit's order for the turn.
+        if (suggestion) return withTouchPanHint({ ...suggestion, id: `promotion:${unit.id}` });
       }
     }
     if (d.kind === 'unit') {
@@ -600,22 +662,34 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (suggestion) return withTouchPanHint(suggestion);
     }
   }
+  if (!decisions.length && learned(practice, 'endTurn') && !ctx.touch && !ctx.shell && !ctx.phone &&
+      !ctx.techOpen && !ctx.placingBuild && !seen.includes('commandBar') && v.cities.length >= 3) {
+    return { id: 'commandBar', title: 'Find a city or screen', why: 'The command bar takes you straight to a place by name.',
+      steps: [{ instruction: 'Press ⌘K on Mac or Ctrl+K, then type a city name or “trade”.', target: control('menu') }], current: 0, acknowledge: true };
+  }
   if (decisions.length || learned(practice, 'endTurn')) return null;
   const solo = ctx.humans <= 1 && !ctx.remote; // Matches the turn button's label (SeatBar).
-  return { id: 'endTurn', title: solo ? 'End the turn' : 'Ready for the turn', why: ctx.remote ? 'Your orders are set. The turn ends when everyone is ready or the timer runs out.' : 'Your orders are set. Every empire’s orders happen together.',
+  return { id: 'endTurn', title: solo ? 'End the turn' : 'Ready for the turn', why: ctx.paused ? 'Your orders are set. The game is paused, so the turn can’t end until someone chooses Resume.' : ctx.remote ? 'Your orders are set. The turn ends when everyone is ready or the timer runs out.' : 'Your orders are set. Every empire’s orders happen together.',
     steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${solo ? 'End turn' : 'Ready'}.`, key: ctx.touch ? undefined : 'Return', target: control('turn', 'end') }], current: 0 };
 }
 
-interface AdvisorPreferences { enabled: boolean; seen: string[]; practice: Practice; tips: TipLog; locks: LockLog }
+interface AdvisorPreferences { enabled: boolean; seen: string[]; practice: Practice; tips: TipLog; locks: LockLog; gameKey: string | null }
 export function readAdvisorPreferences(): AdvisorPreferences {
   try {
     const raw: unknown = JSON.parse(globalThis.localStorage?.getItem(ADVISOR_KEY) ?? 'null');
     if (raw && typeof raw === 'object') {
-      const p = raw as { enabled?: unknown; seen?: unknown; tutorial?: unknown; practice?: unknown };
-      return { enabled: p.enabled !== false, practice: readPractice(p.practice), tips: readTips((p as { tips?: unknown }).tips), locks: readTips((p as { locks?: unknown }).locks), seen: Array.isArray(p.seen) ? p.seen.filter((x): x is string => typeof x === 'string') : Array.isArray(p.tutorial) ? p.tutorial.filter((x): x is string => typeof x === 'string') : [] };
+      const p = raw as { enabled?: unknown; seen?: unknown; tutorial?: unknown; practice?: unknown; tips?: unknown; locks?: unknown; gameKey?: unknown };
+      return {
+        enabled: p.enabled !== false,
+        practice: readPractice(p.practice),
+        tips: readTips(p.tips),
+        locks: readTips(p.locks),
+        seen: Array.isArray(p.seen) ? p.seen.filter((x): x is string => typeof x === 'string') : Array.isArray(p.tutorial) ? p.tutorial.filter((x): x is string => typeof x === 'string') : [],
+        gameKey: typeof p.gameKey === 'string' && p.gameKey.length > 0 ? p.gameKey : null,
+      };
     }
   } catch { /* Storage may be unavailable. */ }
-  return { enabled: true, seen: [], practice: {}, tips: {}, locks: {} };
+  return { enabled: true, seen: [], practice: {}, tips: {}, locks: {}, gameKey: null };
 }
 const PRACTICE_KINDS: readonly PracticeKind[] = ['move', 'fortify', 'skip', 'explore', 'endTurn', 'closeResearch'];
 function readPractice(raw: unknown): Practice {
@@ -631,9 +705,27 @@ function readTips(raw: unknown): TipLog {
   if (!raw || typeof raw !== 'object') return {};
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1])));
 }
-function savePreferences({ enabled, seen, practice, tips, locks }: AdvisorPreferences) {
-  try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ enabled, seen, practice, tips, locks })); } catch { /* Session state still works. */ }
+function savePreferences({ enabled, seen, practice, tips, locks, gameKey }: AdvisorPreferences) {
+  try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ enabled, seen, practice, tips, locks, ...(gameKey ? { gameKey } : {}) })); } catch { /* Session state still works. */ }
 }
+/** Cohesive turn-tagged set so turn-scoped items can never drift out of sync with their turn. */
+export type TurnScoped<T> =
+  | { readonly kind: 'empty' }
+  | { readonly kind: 'active'; readonly turn: number; readonly items: readonly T[] };
+
+export const EMPTY_TURN_SCOPE: TurnScoped<never> = { kind: 'empty' };
+
+export function itemsForTurn<T>(scope: TurnScoped<T>, turn: number): readonly T[] {
+  return scope.kind === 'active' && scope.turn === turn ? scope.items : [];
+}
+
+export function addTurnItems<T>(scope: TurnScoped<T>, turn: number, items: readonly T[]): TurnScoped<T> {
+  const existing = itemsForTurn(scope, turn);
+  const fresh = [...new Set(items)].filter((item) => !existing.includes(item));
+  if (!fresh.length) return scope.kind === 'active' && scope.turn === turn ? scope : EMPTY_TURN_SCOPE;
+  return { kind: 'active', turn, items: [...existing, ...fresh] };
+}
+
 interface AdvisorState extends AdvisorPreferences {
   /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
   showing: string | null;
@@ -641,54 +733,125 @@ interface AdvisorState extends AdvisorPreferences {
   tileTarget: boolean;
   /** True while the advisor is off or must stay silent (paused, the Guide, a takeover, a celebration, no game). */
   quiet: boolean;
-  skippedTurn: number;
-  skipped: string[];
+  /** Turn-tagged suggestions dismissed with "Not now" for the active turn. */
+  turnSkipped: TurnScoped<string>;
   markSeen(id: string, turn?: number): void;
   discoveryTurn: number;
-  /** Turn-scoped, so a routine done twice in one turn counts once. */
-  practisedTurn: number;
-  practised: PracticeKind[];
+  /** Turn-tagged routines already counted this turn, so doing one twice in one turn counts once. */
+  turnPractised: TurnScoped<PracticeKind>;
+  /** Last turn observed in the active game session (not persisted), used to detect rewinds/restarts. */
+  lastObservedTurn: number | null;
   practise(kinds: readonly PracticeKind[], turn: number): void;
   resetPractice(): void;
   /** Record a tip as shown on this turn. An earlier turn than any logged means a new game: the log starts over. */
   noteTip(key: string, turn: number): void;
+  /** Observe the live game view and stable game identity (campaign or online game id) to update locks and reset per-game history on game switches. */
+  observeGame(view: PlayerView, gameKey?: string | null): void;
   observeLocks(view: PlayerView): void;
   skip(id: string, turn: number): void;
   setEnabled(enabled: boolean): void;
 }
+
+/** True when `turn` / `gameKey` belongs to a different or rewound game than the advisor store's current per-game history. */
+export function isNewGameScope(
+  s: Pick<AdvisorState, 'gameKey' | 'lastObservedTurn' | 'discoveryTurn' | 'tips'>,
+  turn: number,
+  gameKey?: string | null,
+): boolean {
+  const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
+  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  const tipsAhead = effectiveTipLog(s.tips, turn) !== s.tips;
+  const turnRegressed = (s.lastObservedTurn !== null && turn < s.lastObservedTurn) || s.discoveryTurn > turn || tipsAhead;
+  return switchedGame || turnRegressed;
+}
+
+function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | null): AdvisorState {
+  const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
+  const nextGameKey = normalizedKey ?? s.gameKey;
+  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  const newGame = isNewGameScope(s, view.turn, gameKey);
+  const turnRegressed = newGame && !switchedGame;
+  const locks: Record<string, number> = {};
+  for (const unit of view.units) {
+    if (unit.owner !== view.me || unit.occupation_lock == null) continue;
+    const key = `${unit.id}:${unit.occupation_lock}`;
+    const since = switchedGame ? undefined : s.locks[key];
+    locks[key] = since !== undefined && since <= view.turn ? since : view.turn;
+  }
+  const locksChanged = Object.keys(locks).length !== Object.keys(s.locks).length
+    || Object.entries(locks).some(([key, since]) => s.locks[key] !== since);
+  const nextTips = switchedGame
+    ? (Object.keys(s.tips).length ? {} : s.tips)
+    : turnRegressed
+      ? effectiveTipLog(s.tips, view.turn)
+      : s.tips;
+  const tipsChanged = nextTips !== s.tips;
+  const gameKeyChanged = nextGameKey !== s.gameKey;
+  const nextDiscoveryTurn = newGame ? -1 : s.discoveryTurn;
+  const nextTurnSkipped = newGame ? EMPTY_TURN_SCOPE : s.turnSkipped;
+  const nextTurnPractised = newGame ? EMPTY_TURN_SCOPE : s.turnPractised;
+  const sessionChanged = gameKeyChanged || s.lastObservedTurn !== view.turn
+    || nextDiscoveryTurn !== s.discoveryTurn || nextTurnSkipped !== s.turnSkipped || nextTurnPractised !== s.turnPractised;
+  if (!locksChanged && !tipsChanged && !sessionChanged) return s;
+  const next: AdvisorState = {
+    ...s,
+    locks: locksChanged ? locks : s.locks,
+    tips: nextTips,
+    gameKey: nextGameKey,
+    discoveryTurn: nextDiscoveryTurn,
+    turnSkipped: nextTurnSkipped,
+    turnPractised: nextTurnPractised,
+    lastObservedTurn: view.turn,
+  };
+  if (locksChanged || tipsChanged || gameKeyChanged) savePreferences(next);
+  return next;
+}
+
 export const useAdvisor = create<AdvisorState>((set) => ({
-  ...readAdvisorPreferences(), showing: null, tileTarget: false, quiet: true, discoveryTurn: -1, skippedTurn: -1, skipped: [], practisedTurn: -1, practised: [],
+  ...readAdvisorPreferences(),
+  showing: null,
+  tileTarget: false,
+  quiet: true,
+  discoveryTurn: -1,
+  turnSkipped: EMPTY_TURN_SCOPE,
+  turnPractised: EMPTY_TURN_SCOPE,
+  lastObservedTurn: null,
   practise: (kinds, turn) => set((s) => {
-    const done = s.practisedTurn === turn ? s.practised : [];
+    const done = itemsForTurn(s.turnPractised, turn);
     const fresh = [...new Set(kinds)].filter((k) => !done.includes(k));
     if (!fresh.length) return s;
     const practice = { ...s.practice };
     for (const k of fresh) practice[k] = Math.min((practice[k] ?? 0) + 1, PRACTICE_TURNS);
-    const next = { ...s, practice, practisedTurn: turn, practised: [...done, ...fresh] };
+    const next = { ...s, practice, turnPractised: addTurnItems(s.turnPractised, turn, fresh) };
     savePreferences(next);
     return next;
   }),
-  markSeen: (id, turn) => set((s) => { if (s.seen.includes(id)) return s; const next = { ...s, seen: [...s.seen, id], discoveryTurn: turn !== undefined && DISCOVERY_IDS.some((known) => known === id) ? turn : s.discoveryTurn }; savePreferences(next); return next; }),
-  skip: (id, turn) => set((s) => ({ skippedTurn: turn, skipped: [...(s.skippedTurn === turn ? s.skipped : []), id] })),
+  markSeen: (id, turn) => set((s) => {
+    if (s.seen.includes(id)) return s;
+    const next = {
+      ...s,
+      seen: [...s.seen, id],
+      discoveryTurn: turn !== undefined && DISCOVERY_IDS.some((known) => known === id) ? turn : s.discoveryTurn,
+    };
+    savePreferences(next);
+    return next;
+  }),
+  skip: (id, turn) => set((s) => ({ turnSkipped: addTurnItems(s.turnSkipped, turn, [id]) })),
   noteTip: (key, turn) => set((s) => {
     if (s.tips[key] === turn) return s;
-    const newGame = Object.entries(s.tips).some(([k, t]) => !k.startsWith('#') && t > turn);
-    const log = newGame ? {} : s.tips, count = `#${tipKind(key)}`;
-    const next = { ...s, tips: { ...log, [key]: turn, [count]: (log[count] ?? 0) + 1 } };
+    const log = effectiveTipLog(s.tips, turn);
+    const newGame = log !== s.tips;
+    const count = `#${tipKind(key)}`;
+    const next = {
+      ...s,
+      tips: { ...log, [key]: turn, [count]: (log[count] ?? 0) + 1 },
+      discoveryTurn: newGame && s.discoveryTurn > turn ? -1 : s.discoveryTurn,
+    };
     savePreferences(next);
     return next;
   }),
-  observeLocks: (view) => set((s) => {
-    const locks: Record<string, number> = {};
-    for (const unit of view.units) {
-      if (unit.owner !== view.me || unit.occupation_lock == null) continue;
-      const key = `${unit.id}:${unit.occupation_lock}`;
-      const since = s.locks[key];
-      locks[key] = since !== undefined && since <= view.turn ? since : view.turn;
-    }
-    if (Object.keys(locks).length === Object.keys(s.locks).length && Object.entries(locks).every(([key, since]) => s.locks[key] === since)) return s;
-    const next = { ...s, locks }; savePreferences(next); return next;
-  }),
-  resetPractice: () => set((s) => { const next = { ...s, practice: {}, practised: [] }; savePreferences(next); return next; }),
+  observeGame: (view, gameKey) => set((s) => observeGameState(s, view, gameKey)),
+  observeLocks: (view) => set((s) => observeGameState(s, view)),
+  resetPractice: () => set((s) => { const next = { ...s, practice: {}, turnPractised: EMPTY_TURN_SCOPE }; savePreferences(next); return next; }),
   setEnabled: (enabled) => set((s) => { const next = { ...s, enabled }; savePreferences(next); return next; }),
 }));

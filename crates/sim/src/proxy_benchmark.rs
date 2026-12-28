@@ -25,8 +25,6 @@ pub struct Config {
     pub difficulty: AiDifficulty,
     pub start: ProxyStart,
     pub version: u32,
-    /// Run a tuned opening through the identical seat/faction schedule and observer.
-    pub opening: Option<legatum_ai::openings::Opening>,
 }
 
 impl Config {
@@ -401,12 +399,16 @@ impl Metric {
         let mut v: Vec<_> = values.collect();
         v.sort();
         let n = v.len();
-        let total = v.iter().sum();
+        let total_i128: i128 = v.iter().map(|&x| i128::from(x)).sum();
+        let total = total_i128.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
         Self {
             observations: n,
             total,
-            mean: (n > 0).then(|| total as f64 / n as f64),
-            median: (n > 0).then(|| (v[(n - 1) / 2] + v[n / 2]) as f64 / 2.0),
+            mean: (n > 0).then(|| total_i128 as f64 / n as f64),
+            median: (n > 0).then(|| {
+                let sum = i128::from(v[(n - 1) / 2]) + i128::from(v[n / 2]);
+                sum as f64 / 2.0
+            }),
         }
     }
 }
@@ -444,12 +446,13 @@ fn wilson_95(wins: usize, games: usize) -> [f64; 2] {
     if games == 0 {
         return [0.0, 1.0];
     }
+    let wins = wins.min(games);
     let n = games as f64;
     let p = wins as f64 / n;
     let z = 1.959963984540054;
     let denom = 1.0 + z * z / n;
     let center = (p + z * z / (2.0 * n)) / denom;
-    let half = z * ((p * (1.0 - p) + z * z / (4.0 * n)) / n).sqrt() / denom;
+    let half = z * ((p * (1.0 - p) + z * z / (4.0 * n)) / n).max(0.0).sqrt() / denom;
     [(center - half).max(0.0), (center + half).min(1.0)]
 }
 
@@ -597,14 +600,8 @@ pub fn render(s: &Summary, config: Option<Config>) -> String {
         s.win_rate_wilson_95[0] * 100.0,
         s.win_rate_wilson_95[1] * 100.0
     );
-    if let Some(opening) = config.and_then(|c| c.opening) {
-        out += &format!(
-            "Benchmark seat uses tuned {} (no Proxy policy version).\n\n",
-            opening.name()
-        );
-    }
     out += &format!(
-        "Policy versions (version: games): `{:?}`; unversioned or named-opening games: {}.\n\n",
+        "Policy versions (version: games): `{:?}`; unversioned games: {}.\n\n",
         s.proxy_versions, s.unversioned_games
     );
     if let Some(c) = config {
@@ -712,26 +709,7 @@ mod tests {
     }
 
     #[test]
-    fn opening_comparator_has_identical_rotation_and_a_turn_136_snapshot() {
-        let config = Config {
-            seat: 0,
-            rotate: true,
-            difficulty: AiDifficulty::Hard,
-            start: ProxyStart::Peace,
-            version: 5,
-            opening: None,
-        };
-        for index in 0..64 {
-            let mut proxy = GameSetup::all_ai(3600001 + index as u64);
-            let mut opening = proxy.clone();
-            config.configure(&mut proxy, index);
-            Config {
-                opening: Some(legatum_ai::openings::Opening::GreedyExpand),
-                ..config
-            }
-            .configure(&mut opening, index);
-            assert_eq!(proxy, opening);
-        }
+    fn records_a_turn_136_snapshot() {
         let state = legatum_core::new_game(&GameSetup::all_ai(3600001));
         let mut game = Game::new(0, &state, 5);
         game.observe(136, &state, &[]);
@@ -746,8 +724,7 @@ mod tests {
                 rotate: true,
                 difficulty: AiDifficulty::Hard,
                 start,
-                version: legatum_ai::PROXY_VERSION,
-                opening: None,
+                version: legatum_ai::PROXY_V7_VERSION,
             };
             let mut setup = GameSetup::all_ai(700001);
             c.configure(&mut setup, 5);
@@ -775,8 +752,7 @@ mod tests {
             rotate: true,
             difficulty: AiDifficulty::Hard,
             start: ProxyStart::War,
-            version: legatum_ai::PROXY_VERSION,
-            opening: None,
+            version: legatum_ai::PROXY_V7_VERSION,
         };
         let mut pairs = BTreeMap::new();
         let mut seats = BTreeMap::new();
@@ -816,7 +792,7 @@ mod tests {
     #[test]
     fn founding_capture_gold_and_snapshot_use_observed_events_only() {
         let mut state = legatum_core::new_game(&GameSetup::all_ai(12));
-        let mut p = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut p = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         state.player_mut(PlayerId(1)).gold = 181;
         let before = state.hash();
         p.observe(
@@ -847,7 +823,7 @@ mod tests {
         assert_eq!(p.ai_cities_founded[&1], 1);
         assert_eq!(p.proxy_captures, 1);
         assert_eq!(p.diagnostics.as_ref().unwrap().first_capture, Some(99));
-        assert_eq!(p.proxy_version, Some(legatum_ai::PROXY_VERSION));
+        assert_eq!(p.proxy_version, Some(legatum_ai::PROXY_V7_VERSION));
         assert_eq!(p.proxy_cities_founded, 0);
         assert_eq!(p.ai_gold_at_elimination, BTreeMap::from([(1, 181)]));
         p.observe(150, &state, &[]);
@@ -866,7 +842,7 @@ mod tests {
         r.turns = 99;
         r.winner_players = vec![0];
         let mut telemetry = crate::telemetry::Collector::default().finish(&state, 0);
-        telemetry.proxy = Some(Game::new(0, &state, legatum_ai::PROXY_VERSION));
+        telemetry.proxy = Some(Game::new(0, &state, legatum_ai::PROXY_V7_VERSION));
         r.telemetry = Some(telemetry);
         let mut later = r.clone();
         later.turns = 150;
@@ -890,7 +866,7 @@ mod tests {
         assert_eq!(s.ai_incidents, None);
         assert_eq!(
             s.proxy_versions,
-            BTreeMap::from([(legatum_ai::PROXY_VERSION, 2)])
+            BTreeMap::from([(legatum_ai::PROXY_V7_VERSION, 2)])
         );
         assert_eq!(s.unversioned_games, 0);
         assert_eq!(s.proxy_tech_lead[&150].observations, 1);
@@ -900,7 +876,7 @@ mod tests {
     #[test]
     fn historical_reports_stay_unversioned_and_missing_diagnostics_stay_missing() {
         let state = legatum_core::new_game(&GameSetup::all_ai(12));
-        let mut game = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut game = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         game.observe(150, &state, &[]);
         let mut value = serde_json::to_value(game).unwrap();
         let fields = value.as_object_mut().unwrap();
@@ -921,7 +897,7 @@ mod tests {
         use legatum_core::TeamId;
         use legatum_core::diplomacy::{Betrayal, RelationState};
         let state = legatum_core::new_game(&GameSetup::all_ai(12));
-        let mut game = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut game = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         let relation_of = |a: u8, b: u8| {
             state
                 .diplomacy
@@ -984,7 +960,7 @@ mod tests {
             .extend(techs[..2].iter().copied());
         state.player_mut(PlayerId(1)).alive = false;
         let mut telemetry = crate::telemetry::Collector::default().finish(&state, 0);
-        let mut game = Game::new(0, &state, legatum_ai::PROXY_VERSION);
+        let mut game = Game::new(0, &state, legatum_ai::PROXY_V7_VERSION);
         game.observe(150, &state, &[]);
         telemetry.proxy = Some(game);
         let mut record = GameRecord::panicked(0, 12, "unused outcome".into(), 0);
@@ -993,5 +969,38 @@ mod tests {
         assert_eq!(summary.proxy_techs[&150].median, Some(3.0));
         assert_eq!(summary.proxy_tech_lead[&150].median, Some(1.0));
         assert_eq!(summary.ai_empires_alive[&150].median, Some(6.0));
+    }
+
+    #[test]
+    fn wilson_95_and_metric_handle_extreme_inputs_without_nan_or_overflow() {
+        for (wins, games) in [
+            (0, 0),
+            (0, 1),
+            (1, 1),
+            (2, 1),
+            (usize::MAX, 10),
+            (usize::MAX, usize::MAX),
+        ] {
+            let [lo, hi] = wilson_95(wins, games);
+            assert!(lo.is_finite() && hi.is_finite(), "({wins}, {games})");
+            assert!(
+                (0.0..=1.0).contains(&lo) && (0.0..=1.0).contains(&hi) && lo <= hi,
+                "({wins}, {games}) -> [{lo}, {hi}]"
+            );
+        }
+        let max_pair = Metric::of([i64::MAX, i64::MAX].into_iter());
+        assert_eq!(max_pair.observations, 2);
+        assert_eq!(max_pair.total, i64::MAX);
+        assert!(max_pair.mean.unwrap().is_finite());
+        assert!(max_pair.median.unwrap().is_finite());
+        let min_pair = Metric::of([i64::MIN, i64::MIN].into_iter());
+        assert_eq!(min_pair.observations, 2);
+        assert_eq!(min_pair.total, i64::MIN);
+        assert!(min_pair.mean.unwrap().is_finite());
+        assert!(min_pair.median.unwrap().is_finite());
+        let span_pair = Metric::of([i64::MIN, i64::MAX].into_iter());
+        assert_eq!(span_pair.total, -1);
+        assert_eq!(span_pair.mean, Some(-0.5));
+        assert_eq!(span_pair.median, Some(-0.5));
     }
 }

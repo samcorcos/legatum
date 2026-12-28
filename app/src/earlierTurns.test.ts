@@ -4,9 +4,11 @@ import { cloudPeoplesLabel, cloudSaveFaction, savedDay, settingsSyncLine, shownS
 import type { PlayerView } from './types';
 
 it('says which turns are played again and that what was done in them is lost', () => {
-  expect(earlierTurnForecast(11, 12)).toBe('Turn 11 is played again. What you did in it is lost.');
-  expect(earlierTurnForecast(10, 12)).toBe('Turns 10 and 11 are played again. What you did in them is lost.');
-  expect(earlierTurnForecast(8, 12)).toBe('Turns 8 to 11 are played again. What you did in them is lost.');
+  expect(earlierTurnForecast(11, 12, false)).toBe('Turn 11 is played again. What you did in it is lost.');
+  expect(earlierTurnForecast(10, 12, false)).toBe('Turns 10 and 11 are played again. What you did in them is lost.');
+  expect(earlierTurnForecast(8, 12, false)).toBe('Turns 8 to 11 are played again. What you did in them is lost.');
+  expect(earlierTurnForecast(9, 12, true)).toBe('Turns 9 to 11 are played again. What you did in them, and your orders this turn, are lost.');
+  expect(earlierTurnForecast(11, 12, true)).toBe('Turn 11 is played again. What you did in it, and your orders this turn, are lost.');
   expect(NO_EARLIER_TURN).toMatch(/^No earlier turn is saved yet\. The game keeps the last \d+ turns\.$/);
 });
 

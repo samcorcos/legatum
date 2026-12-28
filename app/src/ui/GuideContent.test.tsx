@@ -33,7 +33,7 @@ it('explains Peace, Alliance and War with Gold costs from the core snapshot', ()
   expect(turns).toContain('Declaring War on an ally is always a betrayal');
   expect(turns).toContain(`A betrayed team won’t ally with the betrayer for ${terms.betrayalTurns} turns`);
   expect(turns).toContain(`starts a ${RULES.treaty.guaranteeTurns}-turn truce`);
-  expect(turns).toContain('Quick deals</b> in Diplomacy shows every met empire’s price for each agreement');
+  expect(turns).toContain('Quick deals</b> in Diplomacy shows available prices for Open Borders, Peace and an Alliance');
   expect(cities).toContain('After you have researched every technology');
   expect(start + turns).not.toMatch(/Every other team is at war|no diplomacy|Pact|trust|exit notice/);
 });
@@ -112,6 +112,17 @@ it('names every scoring category and the current-era research queue controls', (
   expect(cities).toContain('The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches.');
   expect(cities).toContain('Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit.');
   expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Once you know Ballistics, a ranged land unit earns 1 more experience for each shot at a unit.');
+});
+
+it('explains how roads feed cities and when trade stops', () => {
+  const turns = renderToStaticMarkup(<GuideContent section="turns" />);
+  const cities = renderToStaticMarkup(<GuideContent section="cities" />);
+  const combat = renderToStaticMarkup(<GuideContent section="combat" />);
+  expect(turns).toContain('Food a turn for 30 turns');
+  expect(turns).toContain('Gold paid up front for Peace needs no road');
+  expect(cities).toContain('automatically share half the Food left after feeding their people');
+  expect(cities).toContain('Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%');
+  expect(combat).toContain('Food and trade can cross neutral territory without Open Borders');
 });
 
 it('locates city totals, next-tile yields, and city comparison', () => {
@@ -237,7 +248,7 @@ it('always shows the occupation lock, and the World Ages entry only when that op
   };
   const on = render();
   expect(on).toContain('Occupation lock.');
-  expect(on).toContain('holding it down');
+  expect(on).toContain('stays as its garrison');
   expect(on).toContain('it cannot move, shoot, or disband');
   expect(on).toContain('it builds nothing and buys nothing');
   expect(on).toContain('as soon as you make Peace with the empire you took the city from');

@@ -879,6 +879,7 @@ fn scope(o: &Order) -> Scope {
         Order::AirStrike { plane, .. }
         | Order::Rebase { plane, .. }
         | Order::AirRecon { plane, .. }
+        | Order::AirHeal { plane }
         | Order::UpgradeAircraft { plane, .. } => Scope::Unit(plane.0),
         Order::Action {
             action: Action::RetireVeteran { unit },
@@ -1707,7 +1708,7 @@ fn oil_trace_line(state: &GameState, seat: PlayerId, orders: &[Order]) -> Value 
         let name = match user {
             SupplyUser::Building { building, .. } => format!("{building:?}"),
             SupplyUser::Siege { .. } => "Siege".to_string(),
-            SupplyUser::Unit { unit } => state
+            SupplyUser::Unit { unit } | SupplyUser::Machines { unit } => state
                 .units
                 .get(&unit)
                 .map(|u| format!("{:?}", u.kind))

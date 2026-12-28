@@ -144,6 +144,7 @@ interface Engine {
   voices: Voice[]; tracks: Map<string, Track>; active: string | null;
   battle: Voice[];
   ambience: { key: Ambience; src: AudioBufferSourceNode; gain: GainNode } | null;
+  fadingAmbience: Set<Voice>;
   loops: Map<string, Promise<AudioBuffer | null>>;
 }
 
@@ -214,7 +215,7 @@ export function unlockSound(): Promise<unknown> | undefined {
   const music = ctx.createGain();
   sfx.connect(master);
   music.connect(master);
-  engine = { ctx, sfx, music, buffers: new Map(), voices: [], tracks: new Map(), active: null, battle: [], ambience: null, loops: new Map() };
+  engine = { ctx, sfx, music, buffers: new Map(), voices: [], tracks: new Map(), active: null, battle: [], ambience: null, fadingAmbience: new Set(), loops: new Map() };
   applyVolumes(useSound.getState());
   void ctx.resume().catch(() => {});
   const loaded = decodeAll(engine);
@@ -392,20 +393,45 @@ export function setAmbience(key: Ambience | null): void {
   syncAmbience();
 }
 
+function stopAmbienceImmediate(e: Engine): void {
+  if (e.ambience) {
+    const cur = e.ambience;
+    e.ambience = null;
+    cur.src.onended = null;
+    try { cur.src.stop(); } catch { /* Already stopped. */ }
+    cur.gain.disconnect();
+  }
+  for (const fading of e.fadingAmbience) {
+    fading.src.onended = null;
+    try { fading.src.stop(); } catch { /* Already stopped. */ }
+    fading.gain.disconnect();
+  }
+  e.fadingAmbience.clear();
+}
+
 function syncAmbience(): void {
   const e = engine;
   if (!e) return;
   try {
-    const want = !hidden() && soundAudible() ? wantedAmbience : null;
+    if (hidden()) {
+      stopAmbienceImmediate(e);
+      return;
+    }
+    const want = soundAudible() ? wantedAmbience : null;
     if ((e.ambience?.key ?? null) === want) return;
     const now = e.ctx.currentTime;
     const old = e.ambience;
     if (old) {
+      const fading: Voice = { src: old.src, gain: old.gain };
+      e.fadingAmbience.add(fading);
       old.gain.gain.cancelScheduledValues(now);
       old.gain.gain.setValueAtTime(old.gain.gain.value, now);
       old.gain.gain.linearRampToValueAtTime(0, now + AMBIENCE_FADE_S);
       try { old.src.stop(now + AMBIENCE_FADE_S); } catch { /* Already stopped. */ }
-      old.src.onended = () => old.gain.disconnect();
+      old.src.onended = () => {
+        e.fadingAmbience.delete(fading);
+        old.gain.disconnect();
+      };
       e.ambience = null;
     }
     if (!want) return;
@@ -476,6 +502,13 @@ function onVisibility(): void {
   const e = engine;
   if (!e) return;
   if (hidden()) {
+    clearTimeout(gap);
+    gap = undefined;
+    if (ending !== null) {
+      const ended = ending;
+      ending = null;
+      if (chosen === ended) chosen = nextTrack(musicPool(choice), ended);
+    }
     for (const t of e.tracks.values()) {
       clearTimeout(t.pause);
       t.gain.gain.cancelScheduledValues(0);
@@ -484,7 +517,7 @@ function onVisibility(): void {
     }
     e.active = null;
     cancelBattleSounds();
-    syncAmbience();
+    stopAmbienceImmediate(e);
     void e.ctx.suspend().catch(() => {});
   } else {
     void e.ctx.resume().catch(() => {});

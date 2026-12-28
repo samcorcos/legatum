@@ -171,3 +171,12 @@ it('stays off in a browser on an iPhone, which has no haptics', async () => {
   const mod = await import('./haptics');
   expect(mod.hapticsAvailable()).toBe(false);
 });
+
+it('resets blockedUntil on cancelFeedback so subsequent feedback is accepted immediately', () => {
+  haptics.feel.victory(); // Normally blocks for 360ms
+  haptics.feel.select();
+  expect(window.__feelLog?.map((e) => e.name)).toEqual(['victory']);
+  haptics.cancelFeedback();
+  haptics.feel.select();
+  expect(window.__feelLog?.map((e) => e.name)).toEqual(['victory', 'select']);
+});

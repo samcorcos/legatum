@@ -1,9 +1,11 @@
 // A TI4-style faction picker: a full-screen gallery of crests plus a detail sheet for the chosen
 // faction (lore, playstyle pips, strengths paired with their price, the painted cards of its special
 // unit and buildings, its goal in one block, and its counter). The click is the selection: clicking a tile (or arrowing to it) makes
-// it the seat's faction at once and shows its sheet. There is no hover preview and no confirm
-// button; Close (or Return, or Esc) just closes the dialog and the choice stays.
-import { useEffect, useId, useRef, useState } from 'react';
+// it the seat's faction at once and shows its sheet. There is no hover preview. The one button names the choice
+// ("Play as Germany"); it, Return and Esc all close the dialog and the choice stays.
+import { createContext, useContext, useId, useRef, useState } from 'react';
+import { useMissionTree } from '../missions/catalog';
+import { MISSION_ICON } from '../missions/model';
 import { RULES, FACTIONS, FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp, type FactionGoal } from '../data';
 import { FACTION_SHEETS, sheetCards } from '../factionSheets';
 import type { FactionChoice } from '../lobby';
@@ -13,6 +15,7 @@ import { Amounts } from './Amounts';
 import { MedallionRow, PieceCard, PortraitFrame, PortraitRoundel, StarDivider } from './premium';
 import { RANDOM_PORTRAIT_URL } from '../brand/ornaments';
 import { useCoarsePointer } from './useCoarsePointer';
+import { useModalDialog } from './useModalDialog';
 import './FactionPicker.css';
 
 function Pips({ label, value, max = 5 }: { label: string; value: number; max?: number }) {
@@ -28,16 +31,22 @@ function Pips({ label, value, max = 5 }: { label: string; value: number; max?: n
   );
 }
 
+/** The game being set up has Mission trees on: a people's sheet names its mission tree in place of its goal. */
+export const MissionsSetup = createContext(false);
+
 export function FactionPicker({
   value,
   onChange,
   label,
+  own = false,
   disabled,
   locked,
 }: {
   value: FactionChoice;
   onChange: (f: FactionChoice) => void;
   label: string;
+  /** The seat is the player's own: the button says "Play as …", else "Choose …". */
+  own?: boolean;
   disabled?: boolean;
   /** A human seat when paid factions are switched on (`purchases.ts`): factions this seat may not start with are dimmed,
    *  say "Paid" in place of their tagline, and open their sheet to read without becoming the seat's choice. */
@@ -50,29 +59,15 @@ export function FactionPicker({
   const choices: FactionChoice[] = ['Random', ...FACTIONS];
   const titleId = useId();
   const sheetId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const current = choices.indexOf(value);
   const isLocked = (f: FactionChoice | undefined) => f !== undefined && f !== 'Random' && locked?.(f) === true;
   /** A locked tile's tagline: it says the faction is paid, on every layout, in place of its identity. */
   const paidLine = <span className="fs-paid" data-testid="fs-paid"><Icon name="mark-lock" size={10} className="ui-mark" /> Paid</span>;
 
-  useEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    if (open && !el.open) {
-      el.showModal();
-      tiles.current[current]?.focus({ preventScroll: true });
-      tiles.current[current]?.scrollIntoView({ block: 'nearest' });
-    } else if (!open && el.open) el.close();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
   const close = () => {
     setOpen(false);
     setPreview(null);
-    trigger.current?.focus();
   };
   // Arrow keys move the selection: the next faction becomes the seat's choice, same as a click.
   // `step` is the way to look for a choosable tile when the target is locked (End looks back from the end).
@@ -88,18 +83,40 @@ export function FactionPicker({
     tiles.current[next]?.scrollIntoView({ block: 'nearest' });
   };
 
+  const { dialogProps } = useModalDialog({
+    open, onClose: close, restoreFocus: true, backdrop: 'click',
+    onOpen: () => { tiles.current[current]?.focus({ preventScroll: true }); tiles.current[current]?.scrollIntoView({ block: 'nearest' }); },
+    trapKeys: {
+      escape: false,
+      onKeyDown: (e) => {
+        if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault();
+          if (e.key === 'Home') move(0, 1);
+          else if (e.key === 'End') move(choices.length - 1, -1);
+          else { const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1; move(current + step, step); }
+          return true;
+        }
+        if (e.key === 'Enter') { e.preventDefault(); close(); return true; }
+      },
+    },
+  });
+
   const shown: FactionChoice = preview ?? value;
   const shownLocked = isLocked(shown);
+  // Always the seat's real choice, never a paid faction opened only to read; a seat left on a paid faction it can't
+  // start with gets no "Play as".
+  const confirm = isLocked(value) ? 'Close' : value === 'Random'
+    ? `${own ? 'Play' : 'Choose'} a random empire`
+    : `${own ? 'Play as' : 'Choose'} ${FACTION_INFO[value].name}`;
 
   return (
     <div className="faction-picker">
       <button
-        ref={trigger}
         className="lobby-select faction-current"
         aria-haspopup="dialog"
         aria-label={`${label}: ${value === 'Random' ? value : FACTION_INFO[value].name}`}
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={(e) => { e.currentTarget.focus({ preventScroll: true }); setOpen(true); }}
       >
         {/* Eager: a lazy image in a button that is on screen from the first frame can stay blank in iOS WebKit. */}
         <PortraitRoundel faction={value} size={48} eager />
@@ -109,40 +126,15 @@ export function FactionPicker({
         </span>
       </button>
       <dialog
-        ref={dialog}
+        {...dialogProps}
         className="faction-stage"
         aria-labelledby={titleId}
         data-testid="faction-stage"
-        onCancel={(e) => { e.preventDefault(); close(); }}
-        onClose={close}
-        // A click on the dimmed backdrop lands on the dialog element itself: it closes, keeping the choice.
-        onClick={(e) => { if (e.target === e.currentTarget) close(); }}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === 'Tab') {
-            const stops = e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])');
-            const first = stops[0], last = stops[stops.length - 1];
-            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-          } else if (['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
-            e.preventDefault();
-            if (e.key === 'Home') move(0, 1);
-            else if (e.key === 'End') move(choices.length - 1, -1);
-            else { const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1; move(current + step, step); }
-          } else if (e.key === 'Enter') {
-            e.preventDefault();
-            close();
-          }
-        }}
       >
         <header className="fs-head">
-          <h1 id={titleId}>Choose your empire</h1>
-          <span className="fs-chosen" role="status" data-testid="faction-chosen">
-            <Icon name="ui-check" size={14} className="ui-mark" />
-            <span>Chosen: <strong>{value === 'Random' ? 'Random' : FACTION_INFO[value].name}</strong></span>
-          </span>
-          <button className="btn primary fs-close" onClick={close} aria-label="Close faction picker">
-            Close {!touch && <Kbd>Return</Kbd>}
+          <h1 id={titleId}>{own ? 'Choose your empire' : 'Choose an empire'}</h1>
+          <button className="btn primary fs-confirm" onClick={close} data-testid="faction-confirm">
+            {confirm} {!touch && <Kbd>Return</Kbd>}
           </button>
         </header>
         <div className="fs-body">
@@ -246,6 +238,7 @@ export function FactionSheetView({
   const cards = sheetCards(faction);
   // A faction with no goal yet (an early design) says so in the goal block's place.
   const goal: FactionGoal | undefined = factionGoalVp(faction) > 0 ? FACTION_GOAL[faction] : undefined;
+  const missions = useContext(MissionsSetup), tree = useMissionTree(missions ? faction : undefined);
   const where = goal && goalWhere(faction, goal, noKeys);
   return (
     <div className="fs-sheet paper-grain" id={sheetId} data-testid="faction-sheet" data-faction={faction}>
@@ -289,7 +282,14 @@ export function FactionSheetView({
           </div>
         </div>
         <div className="fs-facts">
-          {goal && (
+          {tree && (
+            <div className="fs-fact fs-goal" data-testid="fs-missions">
+              <span className="lbl"><Icon name={MISSION_ICON} size={13} />Missions</span>
+              <div className="fs-goal-head"><b>{tree.title}</b></div>
+              <p>{tree.ambition}</p>
+            </div>
+          )}
+          {goal && !missions && (
             <div className="fs-fact fs-goal">
               <span className="lbl"><Icon name={goal.icon} size={13} />Goal</span>
               <div className="fs-goal-head"><b>{goal.name}</b><span><Amounts text={factionGoalTerms(faction)} /></span></div>
@@ -297,7 +297,7 @@ export function FactionSheetView({
               {where && <p className="fs-goal-location">{where}</p>}
             </div>
           )}
-          {!goal && sheet.early && (
+          {!goal && !missions && sheet.early && (
             <div className="fs-fact fs-goal fs-goal-early" data-testid="fs-goal-early">
               <span className="lbl"><Icon name="ui-alert" size={13} />Goal</span>
               <p>Early design: no faction goal yet.</p>

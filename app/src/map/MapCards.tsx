@@ -7,7 +7,7 @@ import { useGame } from '../store';
 import type { Hex, Order, PlayerView, SettlementSite, UnitView } from '../types';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityFireIsLethal, routeCityFireText } from '../cityFire';
-import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
+import { shelterNotice, chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
 import { shootsOnTap } from '../rangedTargets';
 import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, queuedAttack, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
@@ -252,6 +252,7 @@ export type MapCardsProps = {
   canPing: boolean;
   placeNote?: ReturnType<typeof usePlacePicker>['placeNote'];
   placeRefusal?: ReturnType<typeof usePlacePicker>['placeRefusal'];
+  placeLost?: ReturnType<typeof usePlacePicker>['placeLost'];
   airForecast?: ReturnType<typeof useAirPicker>['airForecast'];
   airShot?: ReturnType<typeof useAirPicker>['airShot'];
   blockedSiteNote?: string;
@@ -261,7 +262,7 @@ export type MapCardsProps = {
   confirmOrder: (order: TapOrder) => void;
 };
 
-export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, canPing, placeNote, placeRefusal, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
+export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, canPing, placeNote, placeRefusal, placeLost, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
   const { touchInfo, activePreview, aim, previewDoomed, pathInfo, previewTarget, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, previewPeace,
     blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, shellForecast, previewReinforcement, peaceHere } = preview;
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
@@ -330,7 +331,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
           {aim !== 'ranged' && routeWarningAt(activePreview.target) && <p className={isCalmRouteNote(routeWarningAt(activePreview.target)) ? 'route-note' : 'route-warning'} role={isCalmRouteNote(routeWarningAt(activePreview.target)) ? undefined : 'alert'} data-testid="route-warning">{routeWarningAt(activePreview.target)}</p>}
           {settlePreviewBlocker && <p className="route-warning" role="status" data-testid="settle-preview-blocker">{settlePreviewBlocker}</p>}
           {/* A unit the city fire destroys before anyone moves gets no path promise (the warning above says why). */}
-          {(blockedShot || !previewDoomed) && <p>{blockedShot ?? (aim === 'ranged' ? `Range ${ownSel?.range}` : pathInfo?.unreachable ? 'No known path to this tile.' : `${pathInfo?.steps && ownSel && previewTarget ? [routeTurnsText(pathInfo.steps, ownSel.pos, previewTarget), roadBonusNote(view, pathInfo.steps, ownSel.pos, ownSel.max_moves, ownSel)].filter(Boolean).join(' ') : '1 turn path.'} Orders resolve when everyone is ready.`)}</p>}
+          {(blockedShot || !previewDoomed) && <p>{blockedShot ?? (aim === 'ranged' ? `Range ${ownSel?.range}` : pathInfo?.unreachable ? shelterNotice(view, pathInfo.unreachable) ?? 'No known path to this tile.' : `${pathInfo?.steps && ownSel && previewTarget ? [routeTurnsText(pathInfo.steps, ownSel.pos, previewTarget), roadBonusNote(view, pathInfo.steps, ownSel.pos, ownSel.max_moves, ownSel)].filter(Boolean).join(' ') : '1 turn path.'} Orders resolve when everyone is ready.`)}</p>}
           {/* The reinforcement note decides the move, so it sits above Confirm, not in the folded tile details below (#1651). */}
           {previewReinforcement && (previewReinforcement.late
             ? <p className="route-warning" role="status" data-testid="reinforcement-note"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={previewReinforcement.text} /></p>
@@ -343,7 +344,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         {!inspectedSite && (() => {
           const tile = <TileCard view={view} hex={touchInfo.hex} reinforcement={activePreview ? undefined : reinforcementAt(touchInfo.hex)}
             note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
-              ? settleTileNote(view, touchInfo.hex) : undefined} />;
+              ? settleTileNote(view, touchInfo.hex) : lens === 'air' ? blockedSiteNote : undefined} />;
           // In an order preview the tile's details are reference, not the decision: folded, the card fits at 1000x600
           // instead of cutting the nested tile card off mid-row (#1651 item 3, #1632 item 5).
           return activePreview ? <details className="touch-tile-details" data-testid="touch-tile-details"><summary>Tile details</summary>{tile}</details> : tile;
@@ -375,7 +376,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
     )}
     {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
     {!touchInfo && !forecast && !airForecast && !peaceHere && !combined && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesturing && (
-      inspectedSite ? <SettlementCard site={inspectedSite} anchor={anchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={anchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} />
+      inspectedSite ? <SettlementCard site={inspectedSite} anchor={anchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={anchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} givesUp={placeLost} />
     )}
     </>
   );

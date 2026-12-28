@@ -1,9 +1,8 @@
 import { type ReactNode } from 'react';
 import { useGame } from '../../store';
 import { factionColor } from '../../theme';
-import { FactionPicker } from '../../ui/FactionPicker';
-import { OpenSeatButton } from '../../ui/OpenSeatButton';
-import { RemoveSeatButton } from '../../ui/RemoveSeatButton';
+import { FactionPicker, MissionsSetup } from '../../ui/FactionPicker';
+import { OpenSeatButton, RemoveSeatButton } from '../../ui/HostSeatButtons';
 import { Icon } from '../../ui/bits';
 import { Tip } from '../../ui/Tip';
 import { MAX_PLAYERS } from '../../gameSetup';
@@ -42,6 +41,7 @@ export function SeatsTable({
   // Single Player: only your own seat has a name, so it sits beside "You" and the faction gets the width.
   const compact = lobby.mode === 'solo';
   return (
+    <MissionsSetup.Provider value={Boolean(lobby.missions && !lobby.blitz)}>
     <section className="lobby-card lobby-seats">
       <div className="lobby-card-head">
         <h3>Empires</h3>
@@ -79,6 +79,7 @@ export function SeatsTable({
         </button>
       )}
     </section>
+    </MissionsSetup.Provider>
   );
 }
 
@@ -90,7 +91,7 @@ function Occupancy({ room, seat }: { room: RoomView; seat: number }) {
   const removePlayer = useGame((s) => s.removeStagingPlayer);
   const o = room.state.occupants[seat];
   if (!o) return <span className="occupant empty">Open · waiting for a player…</span>;
-  const status = !o.connected ? 'disconnected' : o.is_host ? 'host' : o.ready ? 'Ready' : 'not ready';
+  const status = !o.connected ? 'not connected' : o.is_host ? 'host' : o.ready ? 'Ready' : 'not ready';
   return (
     <span className={`occupant ${o.ready || o.is_host ? 'ready' : ''}`}>
       <span className="occupant-name">{o.name}</span>
@@ -196,13 +197,14 @@ function SeatRow({
       <span>
         {/* Every player picks their faction in their own seat's row; everyone else sees it there. */}
         {!closed && (mine && room?.onMyFaction ? (
-          <FactionPicker value={slot.faction} label="Your faction" onChange={room.onMyFaction} locked={lockedFor(slot)} />
+          <FactionPicker value={slot.faction} label="Your faction" own onChange={room.onMyFaction} locked={lockedFor(slot)} />
         ) : (
           // Online players pick their own faction; the greyed-out picker says so on hover or tap.
           <Tip content={!readOnly && networkSeat && slot.kind === 'human' ? 'Each online player picks their own faction.' : null}>
             <FactionPicker
               value={slot.faction}
               label={`Seat ${index + 1} faction`}
+              own={slot.kind === 'you'}
               locked={lockedFor(slot)}
               disabled={readOnly || (networkSeat && slot.kind === 'human')}
               onChange={(faction) => onChange?.({ faction })}

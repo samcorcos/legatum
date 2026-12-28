@@ -14,9 +14,16 @@ export const NOT_MET = "You haven't met this empire yet: offers need contact fir
 // Playwright also builds fixtures in Node. Browser fixtures use the WASM instance
 // initialized by app startup; keep Node-only modules out of Vite's browser graph.
 if (typeof window === 'undefined') {
-  const { readFileSync } = await import('node:fs');
-  const { resolve } = await import('node:path');
-  initSync({ module: readFileSync(resolve(process.cwd(), 'src/wasm-pkg/legatum_bg.wasm')) });
+  const MODULE_KEY = Symbol.for('legatum.test.wasmModule');
+  const g = globalThis as Record<symbol, WebAssembly.Module | undefined>;
+  let mod = g[MODULE_KEY];
+  if (!mod) {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    mod = new WebAssembly.Module(readFileSync(resolve(process.cwd(), 'src/wasm-pkg/legatum_bg.wasm')));
+    g[MODULE_KEY] = mod;
+  }
+  initSync({ module: mod });
 }
 const engine = () => Game;
 
@@ -188,6 +195,18 @@ export function refreshRoads(s: MState): void {
   s.road = after.road;
   s.roadHub = after.roadHub;
   s.roaded = after.roaded;
+}
+
+// Use real Station roads, leaving the city's buildings and wonder ownership unchanged.
+export function connectForTrade(s: MState): void {
+  const hub = s.cities.find((city) => city.owner === 0)!;
+  const original = s.players[0].hallCity;
+  hub.buildings.push('YamRelayStation');
+  s.players[0].hallCity = hub.id;
+  for (const p of s.players) p.explored.fill(1);
+  refreshRoads(s);
+  hub.buildings.pop();
+  s.players[0].hallCity = original;
 }
 
 /** Ask core to derive visibility from the edited fixture, then remember only what it reveals. */

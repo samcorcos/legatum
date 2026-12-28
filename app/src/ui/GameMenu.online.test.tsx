@@ -33,8 +33,9 @@ it.each([true, false])('shows no play-time line for an online seat (host %s)', (
   unmount();
 });
 
-it.each([true, false])('offers Research in the menu only in observer God view (god %s)', (god) => {
-  useGame.setState({ observer: { ...useGame.getState().observer, active: god, perspective: 'god' } });
+it.each(['observer', 'spectator', null])('offers Research in the menu only in God view, a watcher\'s or an eliminated player\'s (%s)', (god) => {
+  const { observer, spectator } = useGame.getState();
+  useGame.setState({ observer: { ...observer, active: god === 'observer', perspective: 'god' }, spectator: { ...spectator, unlocked: god === 'spectator', perspective: 'god' } });
   const { unmount } = render(<GameMenu />);
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
   const research = screen.queryByRole('button', { name: 'Research' });

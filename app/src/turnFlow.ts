@@ -4,7 +4,7 @@ import { pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefus
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
 import { idleCitiesNeedingProduction, queueHeadBlock } from './ui/forecastWarnings';
-import { callEnding, incomingCalls, incomingOffers, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
+import { incomingCalls, incomingOffers, joinLapse, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
 import { peaceScope } from './peaceScope';
 import { itemName, sameItem } from './data';
 import { disbandUnitLabel } from './ui/forecastWarnings';
@@ -18,8 +18,9 @@ import { tombOnAfterOrders } from './goalCities';
 import { pluralName, verbFor } from './plural';
 import { withThe } from './resources';
 import { coloniaSiteKnown } from './settlement';
+import { hasAnsweredDisposition, isUnannexedOutpost } from './provinces';
 
-export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
+export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number; disposition?: true } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
   | { kind: 'goal'; action: 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Retire' | 'Colonia' | 'ScorchedEarth'; title: string; line: string; act?: string }
   | { kind: 'treasury'; target: { kind: 'unit' | 'city'; id: number } | null };
 /** `issue`: why the unit's queued order fails; `fix`: that as one sentence naming the unit. */
@@ -128,6 +129,17 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
   const unchosen = new Set(cityAutomationPreview(view, valid)?.unchosen_cities ?? []);
+  const pendingDispositionDecisions: PendingDecision[] = view.rule_experiments?.provinces
+    ? view.cities
+      .filter((c) => c.owner === view.me && c.detail?.disposition === 'Pending' && !hasAnsweredDisposition(c, valid))
+      .sort((a, b) => a.id - b.id)
+      .map((c): PendingDecision => ({
+        kind: 'city',
+        id: c.id,
+        disposition: true,
+        label: `Decide conquered city: ${c.name} (Annex, Occupy, or Raze)`,
+      }))
+    : [];
   const idleCityDecisions: PendingDecision[] = idleCitiesNeedingProduction(view, valid)
     .filter((c) => !unchosen.has(c.id)).sort((a, b) => a.id - b.id)
     .flatMap((c): PendingDecision[] => {
@@ -137,18 +149,20 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       const label = refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid);
       return label ? [{ kind: 'city', id: c.id, label, ...(refused ? { refused } : {}) }] : [];
     });
-  const plans = view.diplomacy ? withLocalDiplomacy(view, local?.humans ?? [view.me], local?.orders ?? [valid], local?.errors).diplomacy.queued : [];
+  const planned = view.diplomacy ? withLocalDiplomacy(view, local?.humans ?? [view.me], local?.orders ?? [valid], local?.errors) : view;
+  const plans = view.diplomacy ? planned.diplomacy.queued : [];
   return [
     // Answered, or ended by a queued war or exit toward its sender: no longer a decision.
     ...incomingOffers(view).filter((p) => !offerSettledBy(view, plans, p))
       .sort((a, b) => a.id - b.id).map((p): PendingDecision => ({ kind: 'diplomacy', id: p.id, team: proposalCounterparty(view, p, view.team),
         label: offerDecisionLabel(view, p) })),
-    // No answer needed if a declaration or Alliance exit makes the call lapse before Join.
-    ...incomingCalls(view).filter((c) => !callEnding(view, plans, c) && !plans.some((q) => q.order.type === 'RespondToProposal' && q.order.proposal === c.id))
+    // No answer needed if a declaration, an Alliance exit or an earlier Join makes the call lapse before Join.
+    ...incomingCalls(view).filter((c) => !joinLapse(planned, c) && !plans.some((q) => q.order.type === 'RespondToProposal' && q.order.proposal === c.id))
       .sort((a, b) => a.id - b.id).map((c): PendingDecision => ({ kind: 'diplomacy', id: c.id, team: c.ally, call: true,
         label: `Call to arms: ${withThe(teamName(view, c.ally))} ${verbFor(teamName(view, c.ally), 'ask')} you to join ${pluralName(teamName(view, c.ally)) ? 'their' : 'its'} war on ${withThe(teamName(view, c.target))} · answer by turn ${c.respond_by}` })),
     // A rival's broadcast left free technologies to choose: the prompt persists until they are chosen.
     ...siegeDecisions(view, local?.siegeSeen?.[view.me]),
+    ...pendingDispositionDecisions,
     ...[readyGoalAction(view, valid, local?.goalDecisionSeen ?? {}, local?.selection?.kind === 'unit' ? local.selection.id ?? null : null)].filter((g): g is NonNullable<typeof g> => !!g)
       .map((g): PendingDecision => { const t = goalDecisionText(g.kind, g.vp, g.kind === 'Colonia' ? coloniaSiteKnown(view) : null, g.again); return { kind: 'goal', action: g.kind, title: t.title, line: t.line, act: t.act, label: `${t.title}: ${t.line}` }; }),
     ...(view.actions?.free_techs && !valid.some((o) => o.type === 'Action' && o.action.action === 'ChooseFreeTechs')
@@ -169,7 +183,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
         return { kind: 'promotion', id: a.id, label: `Promote ${name}: choose an air specialization` };
       }),
     ...[treasuryDecision(view, valid)].filter((d): d is PendingDecision => d !== null),
-    ...view.cities.filter((c) => c.owner === view.me && unchosen.has(c.id) && !tombOnAfterOrders(view, valid)).sort((a, b) => a.id - b.id)
+    ...view.cities.filter((c) => c.owner === view.me && unchosen.has(c.id) && !isUnannexedOutpost(c) && !tombOnAfterOrders(view, valid)).sort((a, b) => a.id - b.id)
       .map((c): PendingDecision => ({ kind: 'city', id: c.id, label: `Choose what ${c.name} builds · ${AUTOMATION_NO_CHOICE}` })),
     // The founding decision is already made: the first playable choice is the capital's build.
     ...(view.turn === 1 ? idleCityDecisions : []),
@@ -189,7 +203,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     // An aircraft with no order, hold or sleep yet needs orders like any unit, with a target in reach or not.
     ...aircraftNeedingOrders(view, valid, local?.airHeld?.[view.me]).map(({ plane, city, targets }): PendingDecision => {
       const name = itemName({ kind: 'Unit', unit: plane.kind }, view.players.find((p) => p.id === view.me)?.faction);
-      const found = `${name} in ${city.name}: ${targets} target${targets === 1 ? '' : 's'}`, stay = isFighter(plane.kind) ? 'stay on guard' : 'hold';
+      const found = `${name} in ${city.name}: ${targets} target${targets === 1 ? '' : 's'}`, stay = isFighter(plane.kind) ? 'establish air superiority' : 'hold';
       return { kind: 'air', id: plane.id, city: city.id,
         label: !targets ? `${name} in ${city.name}: needs orders`
           : hasUnlimitedAirRange(plane.kind) ? `${found} visible, strike or ${stay}`

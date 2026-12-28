@@ -49,7 +49,7 @@ const V2_ERAS: EraView[] = [
     era: 6, name: 'Machine Age', entered_by: [], scored_by: [],
     objectives: [
       card(0, 'Levy', 2, 'Levy: give up every strategic resource for 30 turns', 3, { price: 'Supply', resources: ['Iron', 'Niter', 'Coal', 'Oil', 'Silicon'], turns: 30 }),
-      card(1, 'Tribute', 2, 'Tribute: pay 1400 Gold', 1400, { price: 'Gold', amount: 1400 }, { price: 'Gold', amount: 1600 }),
+      card(1, 'Tribute', 2, 'Tribute: pay 1,400 Gold', 1400, { price: 'Gold', amount: 1400 }, { price: 'Gold', amount: 1600 }),
       card(2, 'HumbleTheMighty', 2, HUMBLE.replace('a city', '2 cities'), 2, { price: 'Captures', cities: 2 }),
     ],
   },

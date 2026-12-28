@@ -1,17 +1,22 @@
 // @vitest-environment happy-dom
+import { tableStandIn } from '../map/tableStandIn';
+import { Board } from '../map/view';
 import { act } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey, TECH_NAME } from '../data';
+import { useMissionsUi } from '../missions/state';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, onMapSurface, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
-import { readAdvisorPreferences, useAdvisor } from './advisorModel';
+import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
+import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
+import { neighbors } from '../hex';
 import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
 import { setMapProjector } from '../map/screenPos';
+import { NORMAL, setStance, useStance } from '../map/stance';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
@@ -34,7 +39,7 @@ beforeEach(async () => {
   act(() => {
     useGame.setState(useGame.getInitialState(), true);
     useGame.setState({ client, views: [view], seat: 0, humans: [view.me], orders: [[]], errors: [[]], ready: [false] });
-    useAdvisor.setState({ enabled: true, seen: [], skipped: [], skippedTurn: -1 });
+    useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE, gameKey: null, lastObservedTurn: null });
   });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -164,6 +169,45 @@ it('keeps the usual gap around the Build ring', () => {
   expect(ring.classList.contains('advisor-ring--inset')).toBe(false);
 });
 
+it('leaves the scroll to the player once a phone\'s build has had its ring (issue 2131)', () => {
+  vi.useFakeTimers();
+  try {
+    render(<div className="game mobile-game"><div className="city-panel"><div className="production-choice" data-item="b:Granary"><button className="prod">Build Granary</button></div></div></div>);
+    const button = screen.getByText('Build Granary');
+    const scroll = button.scrollIntoView = vi.fn();
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 406, 366, 60));
+    // Not in view yet: it is brought there.
+    const hit = vi.spyOn(document, 'elementFromPoint').mockReturnValue(null);
+    render(<AdvisorRing target={{ kind: 'control', name: 'build', value: 'b:Granary' }} still />);
+    act(() => { vi.advanceTimersByTime(1500); });
+    expect(scroll).toHaveBeenCalled();
+    hit.mockReturnValue(button);
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(screen.getByTestId('advisor-ring')).toBeTruthy();
+    // The player opens Raze further down, and the build leaves the view.
+    scroll.mockClear();
+    hit.mockReturnValue(null);
+    act(() => { vi.advanceTimersByTime(4000); });
+    expect(screen.queryByTestId('advisor-ring')).toBeNull();
+    expect(scroll).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it('opens the phone sheet that holds a control, also when the sheet comes after the first tries', () => {
+  vi.useFakeTimers();
+  try {
+    render(<div className="game mobile-game" />);
+    render(<AdvisorRing target={{ kind: 'control', name: 'automate' }} still />);
+    act(() => { vi.advanceTimersByTime(700); });
+    const host = document.createElement('div'), open = vi.fn();
+    host.setAttribute('data-advisor-expand', '');
+    host.addEventListener('advisor-expand', open);
+    document.querySelector('.mobile-game')!.append(host);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(open).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+
 it('draws the ring on an Improve button\'s edge, so it stays off the heading above (issue 2522)', () => {
   render(<div className="unit-panel"><div className="improve-row"><button className="act">Upgrade to Stealth Fighter</button></div></div>);
   const button = screen.getByText('Upgrade to Stealth Fighter');
@@ -232,7 +276,7 @@ it('turns off, moves on, and pauses for busy, ready and blocking overlays', asyn
 });
 
 it('counts routine steps the player does, once per turn', () => {
-  useAdvisor.setState({ practice: {}, practised: [], practisedTurn: -1 });
+  useAdvisor.setState({ practice: {}, turnPractised: EMPTY_TURN_SCOPE });
   render(<Advisor />);
   const unit = view.units.find((u) => u.owner === view.me)!;
   act(() => useGame.setState({ orders: [[{ type: 'SkipUnit', unit: unit.id }]] }));
@@ -251,6 +295,17 @@ it('logs a tip when it shows, and Not now puts it away for the turn', () => {
   // A tip with a ring is dismissed by a quiet Not now; the ring is the call to action.
   fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
   expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('tip:gold');
+});
+
+it('stands down while a mission’s city is being chosen', () => {
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  render(<Advisor />);
+  expect(screen.getByTestId('advisor')).toBeTruthy();
+  act(() => useMissionsUi.setState({ picking: { chapter: 1, route: 1 } }));
+  expect(screen.queryByTestId('advisor')).toBeNull();
+  act(() => useMissionsUi.setState({ picking: null }));
+  expect(screen.getByTestId('advisor')).toBeTruthy();
 });
 
 it('a new game starts the tip log over and counts each kind', () => {
@@ -317,15 +372,28 @@ it("targets desktop Diplomacy and the shell's race pill", () => {
   unit.occupation_lock = rival.id;
   city.occupation_lock = rival.id;
   view.turn = 5;
-  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], skipped: [] });
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], turnSkipped: EMPTY_TURN_SCOPE });
   const phone = render(<><button className="m-race" data-advisor-target="race">Victory race</button><Advisor /></>);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('garrisonLock');
-  expect(card.textContent).toContain('Your garrison cannot take orders or shoot until Peace');
+  expect(card.textContent).toContain('It cannot leave or shoot until Peace');
   expect(targetElement({ kind: 'control', name: 'race' })?.className).toBe('m-race');
   expect(targetElement({ kind: 'control', name: 'diplomacy' })?.className).toBe('m-race');
   expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(rival.team) })?.className).toBe('m-race');
   phone.unmount();
+
+  // At 1000x600 Rivals is collapsed behind the small toggle: the instruction names opening Rivals first (#2805).
+  const collapsed = render(<div className="game"><section className="panel vp"><button data-testid="leader-ribbon-toggle">▼</button></section></div>);
+  const toggle = targetElement({ kind: 'control', name: 'diplomacy' });
+  expect(toggle?.dataset.testid).toBe('leader-ribbon-toggle');
+  const step = { instruction: 'Make Peace with Switzerland in Diplomacy to free your garrison.', target: { kind: 'control' as const, name: 'diplomacy' as const } };
+  expect(stepInstruction(step, toggle)).toBe('Open Rivals, then make Peace with Switzerland in Diplomacy to free your garrison.');
+  collapsed.unmount();
+
+  const open = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section></div>);
+  const dipBtn = targetElement({ kind: 'control', name: 'diplomacy' });
+  expect(stepInstruction(step, dipBtn)).toBe('Make Peace with Switzerland in Diplomacy to free your garrison.');
+  open.unmount();
 });
 
 it('while a tile is being placed, shows only the tip that asked for it', () => {
@@ -387,6 +455,7 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
     diplomacy: {
       ...view.diplomacy,
       deals: true,
+      commercial_partners: [rival.id],
       met: [view.team, rival.team],
       actions: [{ order: { type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }, effective_turn: 9, cost: 0, blocked_reason: null }],
     },
@@ -397,7 +466,7 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
   });
   act(() => {
     useGame.setState({ client: quoteClient, views: [dealView], selection: null, diplomacyOpen: false });
-    useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+    useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
   });
   const mounted = render(<div className="game"><Advisor /></div>);
   const card = screen.getByTestId('advisor');
@@ -439,7 +508,7 @@ it('names Offer Peace in mounted deals guidance for a wartime Peace-only rival',
   });
   act(() => {
     useGame.setState({ client: quoteClient, views: [peaceView], selection: null, diplomacyOpen: false });
-    useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+    useAdvisor.setState({ enabled: true, seen: seenBeforeDeals, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
   });
   const mounted = render(<div className="game"><Advisor /></div>);
   const card = screen.getByTestId('advisor');
@@ -541,7 +610,7 @@ it('hides discovery lessons during unrelated wonder placement', () => {
       selection: { kind: 'city', id: city.id },
       place: null,
     });
-    useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], skipped: [], skippedTurn: -1, discoveryTurn: -1 });
+    useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin'], turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1 });
   });
   render(<div className="game"><section data-testid="city-placement" /><Advisor /></div>);
   const card = screen.getByTestId('advisor');
@@ -563,11 +632,16 @@ it('skips the welcome card on phone, marks welcome seen, and carries the pan/zoo
 
 it('brings a marked tile into view with the selected unit when a phone can show both', () => {
   // Four tiles apart on one row at zoom 0.9 is 224 px: a 390 px phone shows both whole.
-  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, 0.9, 390, 664)).toEqual({ q: 32, r: 8 });
+  const map = { x: 900, y: 400, zoom: 0.9, w: 390, h: 664 };
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, map, 390, 664)).toEqual({ q: 32, r: 8 });
   // Too far apart for the screen, or no unit in hand: the tile itself.
-  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, 0.9, 320, 568)).toEqual({ q: 34, r: 8 });
-  expect(tileJump({ q: 30, r: 14 }, { q: 30, r: 8 }, 0.9, 390, 664)).toEqual({ q: 30, r: 14 });
-  expect(tileJump({ q: 34, r: 8 }, null, 0.9, 390, 664)).toEqual({ q: 34, r: 8 });
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, map, 320, 568)).toEqual({ q: 34, r: 8 });
+  expect(tileJump({ q: 30, r: 14 }, { q: 30, r: 8 }, map, 390, 664)).toEqual({ q: 30, r: 14 });
+  expect(tileJump({ q: 34, r: 8 }, null, map, 390, 664)).toEqual({ q: 34, r: 8 });
+  // Turned a quarter round, the row runs up the leaned 3D table and the same two tiles are too far apart that way.
+  const table = (turn: number, lean = 50) => ({ ...map, x: 2050, y: 432, table: { lean, turn, board: new Board(tableStandIn(60, 40, 0)) } });
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, table(0), 390, 664)).toEqual({ q: 32, r: 8 });
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, table(90, 90), 390, 664)).toEqual({ q: 34, r: 8 });
 });
 
 it("on the phone shell's unit tray the ring finds the orb, and what has no orb is found behind More", () => {
@@ -951,4 +1025,372 @@ it.each([
       expect(card.top >= small.y + small.radius || card.bottom <= small.y - small.radius).toBe(true);
     });
   } finally { act(() => setTouchInfo(null)); setMapProjector(null); }
+});
+
+it('knows the 3D map is learned once its view was moved and put back, or moved unasked', () => {
+  const learned = () => useAdvisor.getState().seen.includes('tableView');
+  const moved = { lean: 60, turn: 30 };
+  try {
+    act(() => useStance.setState({ stance: NORMAL }));
+    render(<Advisor />);
+    // The lesson is up: moving the view leads to Reset view, and only that ends it.
+    act(() => useAdvisor.setState({ showing: 'tableView' }));
+    act(() => useStance.setState({ held: NORMAL }));
+    act(() => setStance(moved));
+    act(() => useStance.setState({ held: undefined }));
+    expect(learned()).toBe(false);
+    act(() => setStance(NORMAL));
+    expect(learned()).toBe(true);
+    act(() => useAdvisor.setState({ seen: [], showing: null }));
+    act(() => setStance(moved));
+    expect(learned()).toBe(true);
+  } finally { act(() => useStance.setState({ stance: null, held: undefined })); }
+});
+
+it('lays the ring along the tile on the 3D table, and leaves it upright in 2D', async () => {
+  document.body.insertAdjacentHTML('afterbegin', '<canvas data-game-map></canvas>');
+  const map = document.querySelector('[data-game-map]')!;
+  vi.spyOn(map, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 600));
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(map);
+  let corners: { x: number; y: number }[] | undefined;
+  setMapProjector(() => ({ x: 100, y: 100, radius: 40, corners }));
+  const ring = () => screen.getByTestId('advisor-ring'), shape = () => ring().querySelector('polygon')!.getAttribute('points');
+  try {
+    render(<AdvisorRing target={{ kind: 'tile', hex: { q: 3, r: 3 } }} still />);
+    expect(shape()).toBe('50,3 97,26 97,74 50,97 3,74 3,26');
+    expect([ring().style.left, ring().style.width]).toEqual(['56px', '88px']);
+    corners = [[100, 80], [140, 90], [140, 105], [100, 115], [60, 105], [60, 90]].map(([x, y]) => ({ x, y }));
+    await vi.waitFor(() => expect(shape()).toBe('40.0,0.0 80.0,10.0 80.0,25.0 40.0,35.0 0.0,25.0 0.0,10.0'));
+    expect([ring().style.left, ring().style.top, ring().style.width, ring().style.height]).toEqual(['60px', '80px', '80px', '35px']);
+    // Turned within the same box: the ring turns too.
+    corners = [[110, 80], [140, 95], [130, 110], [90, 115], [60, 100], [70, 85]].map(([x, y]) => ({ x, y }));
+    await vi.waitFor(() => expect(shape()).toBe('50.0,0.0 80.0,15.0 70.0,30.0 30.0,35.0 0.0,20.0 10.0,5.0'));
+  } finally { setMapProjector(null); }
+});
+
+it('models floating card placement explicitly and clears dialogRect when leaving in-dialog', async () => {
+  expect(derivePlacementMode({ hidden: true, hasSuggestion: true, hasModal: true, inPlacement: false, shell: false })).toBe('hidden');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: false, hasModal: true, inPlacement: false, shell: false })).toBe('hidden');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: true, inPlacement: true, shell: true })).toBe('in-dialog');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: true, shell: false })).toBe('in-placement');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: false, shell: true })).toBe('phone-slot');
+  expect(derivePlacementMode({ hidden: false, hasSuggestion: true, hasModal: false, inPlacement: false, shell: false })).toBe('desktop');
+  expect(placementStyle(initialPlacement('hidden'), 600)).toBeUndefined();
+  expect(placementStyle(initialPlacement('phone-slot'), 600)).toBeUndefined();
+  expect(placementStyle({ kind: 'in-dialog', rect: { left: 100, bottom: 520, width: 800 } }, 600)).toEqual({ left: 100, bottom: 80, width: 800 });
+  expect(placementStyle({ kind: 'in-placement', rect: { left: 40, top: 180, width: 320 } }, 600)).toEqual({ left: 40, top: 180, bottom: 'auto', width: 320 });
+  expect(placementStyle({ kind: 'desktop', top: 210, left: 400 }, 600)).toEqual({ top: 210, bottom: 'auto', left: 400, transform: 'translateX(-50%)' });
+  expect(placementEqual({ kind: 'desktop', top: 210, left: null }, { kind: 'desktop', top: 210, left: null })).toBe(true);
+  expect(placementEqual({ kind: 'desktop', top: 210, left: null }, { kind: 'in-dialog', rect: null })).toBe(false);
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'tech-modal research-takeover';
+  dialog.setAttribute('open', '');
+  vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(80, 40, 840, 500));
+  document.body.appendChild(dialog);
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  try {
+    act(() => useGame.setState({ techOpen: true }));
+    render(<div className="game"><Advisor /></div>);
+    await vi.waitFor(() => {
+      const card = screen.getByTestId('advisor');
+      expect(card.classList.contains('in-dialog')).toBe(true);
+      expect(card.style.width).toBe('840px');
+      expect(card.style.bottom).toBe('60px');
+    });
+    // Closing the dialog immediately drops dialogRect geometry instead of carrying stale width/bottom onto desktop.
+    act(() => {
+      dialog.remove();
+      useGame.setState({ techOpen: false });
+    });
+    const desktopCard = screen.getByTestId('advisor');
+    expect(desktopCard.classList.contains('in-dialog')).toBe(false);
+    expect(desktopCard.style.width).toBe('');
+    expect(desktopCard.style.bottom).not.toBe('60px');
+  } finally {
+    dialog.remove();
+  }
+});
+
+it('dodges on desktop without restarting the RAF loop, and runs no RAF loop in phone-slot mode', () => {
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  const rafCallbacks: FrameRequestCallback[] = [];
+  let nextId = 1;
+  const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+    rafCallbacks.push(cb);
+    return nextId++;
+  });
+  const caf = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+  const unit = view.units.find((u) => u.owner === view.me)!;
+  let blockerY = 140;
+  setMapProjector((hex) => (hex.q === unit.pos.q && hex.r === unit.pos.r ? { x: 500, y: blockerY, radius: 40 } : null));
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this.classList.contains('advisor-card')) {
+      const top = parseFloat((this as HTMLElement).style.top) || 76;
+      return new DOMRect(330, top, 340, 140);
+    }
+    return new DOMRect(0, 0, 0, 0);
+  });
+  try {
+    act(() => {
+      useAdvisor.setState({ enabled: true, seen: ['welcome'], turnSkipped: EMPTY_TURN_SCOPE });
+      useGame.setState({ selection: { kind: 'unit', id: unit.id } });
+    });
+    const mounted = render(<div className="game"><Advisor /></div>);
+    const cancelsBeforeDodge = caf.mock.calls.length;
+    // Card dodges the selected unit tile on desktop: top changes, but the placement effect does NOT tear down/restart RAF.
+    expect(screen.getByTestId('advisor').style.top).not.toBe('');
+    blockerY = 260;
+    act(() => {
+      const batch = rafCallbacks.splice(0);
+      for (const cb of batch) cb(performance.now());
+    });
+    expect(caf.mock.calls.length).toBe(cancelsBeforeDodge);
+    mounted.unmount();
+
+    // In phone-slot mode, placement does not schedule a RAF loop at all (AdvisorRing may schedule only when a target exists).
+    raf.mockClear();
+    act(() => useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE }));
+    const phone = render(<div className="game mobile-game"><Advisor shell /></div>);
+    // Welcome is skipped on phone; hide via guide/paused or check placement style is untouched.
+    expect(screen.getByTestId('advisor').style.top).toBe('');
+    expect(screen.getByTestId('advisor').style.left).toBe('');
+    phone.unmount();
+  } finally {
+    setMapProjector(null);
+  }
+});
+
+it('preserves occupation lock start across Continue (fresh client, same campaign) and clears per-game history when switching games on the same turn', async () => {
+  expect(advisorGameKey({ kind: 'wasm' }, 'camp-1')).toBe('campaign:camp-1');
+  expect(advisorGameKey({ kind: 'remote', gameId: 'online-1' }, 'camp-1')).toBe('online:online-1');
+  expect(advisorGameKey({ kind: 'remote', gameId: null }, 'camp-1')).toBeNull();
+
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const unit = view.units.find((u) => u.owner === view.me && u.military)!;
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const lockedView = (turn: number): PlayerView => ({
+    ...view,
+    turn,
+    diplomacy: {
+      ...view.diplomacy,
+      relations: [{ ...view.diplomacy.relations[0], a: view.team, b: rival.team, state: 'War' as const, declarers: [view.team] }],
+    },
+    units: view.units.map((u) => (u.id === unit.id ? { ...u, pos: city.pos, occupation_lock: rival.id } : u)),
+  });
+  const lockKey = `${unit.id}:${rival.id}`;
+
+  act(() => {
+    useAdvisor.setState({ enabled: true, seen: ['welcome', 'report', 'howToWin', 'garrisonLock'], locks: {}, tips: {}, turnSkipped: EMPTY_TURN_SCOPE, discoveryTurn: -1, gameKey: null, lastObservedTurn: null });
+    useGame.setState({ views: [lockedView(10)] });
+  });
+  render(<div className="game"><Advisor /></div>);
+  expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+
+  // Continue creates a fresh client for the same local campaign on turn 19: lock start must remain 10, not reset to 19.
+  const resumedClient = new FixtureClient();
+  await resumedClient.newGame(await resumedClient.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
+  act(() => {
+    useGame.setState({ client: resumedClient, views: [lockedView(19)], orders: [[]], errors: [[]], ready: [false] });
+  });
+  expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+  expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe(`tip:garrison:${rival.id}`);
+
+  // Turn 20 hits the 10-turn threshold for "Free your army".
+  act(() => {
+    useGame.setState({ views: [lockedView(20)] });
+  });
+  expect(screen.getByTestId('advisor').dataset.advisorId).toBe(`tip:garrison:${rival.id}`);
+  expect(screen.getByTestId('advisor').textContent).toContain('Free your army');
+
+  // Switching to a different online game on the SAME turn (turn 20 -> turn 20) clears tips, discoveryTurn, and turn skips.
+  const onlineA = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { kind: 'remote' as const, gameId: 'game-a' });
+  const onlineB = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { kind: 'remote' as const, gameId: 'game-b' });
+  act(() => {
+    useGame.setState({ client: onlineA, views: [{ ...view, turn: 20 }], net: { ...useGame.getState().net, conn: 'open' } as never });
+  });
+  act(() => {
+    useAdvisor.getState().noteTip('gold', 20);
+    useAdvisor.getState().markSeen('cities', 20);
+    useAdvisor.getState().skip('tip:gold', 20);
+  });
+  expect(useAdvisor.getState().tips).toEqual({ gold: 20, '#gold': 1 });
+  expect(useAdvisor.getState().discoveryTurn).toBe(20);
+
+  act(() => {
+    useGame.setState({ client: onlineB, views: [{ ...view, turn: 20 }] });
+  });
+  expect(useAdvisor.getState().gameKey).toBe('online:game-b');
+  expect(useAdvisor.getState().tips).toEqual({});
+  expect(useAdvisor.getState().discoveryTurn).toBe(-1);
+  expect(useAdvisor.getState().turnSkipped).toEqual(EMPTY_TURN_SCOPE);
+
+  // Switching directly from game A (turn 19, locked since turn 10) to game B (turn 20, newly locked) must NOT derive or log a stale garrison tip into B.
+  act(() => {
+    useAdvisor.setState({ locks: { [lockKey]: 10 }, tips: {}, gameKey: 'online:game-a', lastObservedTurn: 19, discoveryTurn: -1, turnSkipped: EMPTY_TURN_SCOPE });
+    useGame.setState({ client: onlineA, views: [lockedView(19)], orders: [[]], errors: [[]], ready: [true] });
+  });
+  expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 10 });
+  expect(useAdvisor.getState().tips).toEqual({});
+
+  act(() => {
+    useGame.setState({ client: onlineB, views: [lockedView(20)], orders: [[]], errors: [[]], ready: [false] });
+  });
+  expect(useAdvisor.getState().gameKey).toBe('online:game-b');
+  expect(useAdvisor.getState().locks).toEqual({ [lockKey]: 20 });
+  expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe(`tip:garrison:${rival.id}`);
+  expect(useAdvisor.getState().tips).toEqual({});
+  expect(readAdvisorPreferences().tips).toEqual({});
+});
+
+it('establishes the new game scope before recording restored orders so same-turn edits do not double-count practice or show a second discovery lesson', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const mover = view.units.find((u) => u.owner === view.me && u.kind !== 'Settler')!;
+  const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout');
+  const [stepA, stepB] = neighbors(mover.pos);
+  const onlineA = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { kind: 'remote' as const, gameId: 'restore-a' });
+  const onlineB = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { kind: 'remote' as const, gameId: 'restore-b' });
+  const turnView: PlayerView = {
+    ...view,
+    turn: 12,
+    cities: view.cities.map((c) => (c.id === city.id ? { ...c, producing: { kind: 'Unit', unit: 'Spearman' } } : c)),
+    research: { ...view.research, current: view.research.available[0]?.tech ?? view.research.current },
+  };
+
+  act(() => {
+    useAdvisor.setState({
+      enabled: true,
+      seen: ['welcome', 'report', 'howToWin', 'diplomacy', 'deals', 'quickTrade'],
+      practice: {},
+      turnPractised: EMPTY_TURN_SCOPE,
+      turnSkipped: EMPTY_TURN_SCOPE,
+      tips: {},
+      locks: {},
+      discoveryTurn: -1,
+      gameKey: null,
+      lastObservedTurn: null,
+    });
+    useGame.setState({
+      client: onlineA,
+      views: [turnView],
+      orders: [[]],
+      errors: [[]],
+      ready: [false],
+      selection: null,
+      net: { ...useGame.getState().net, conn: 'open' } as never,
+    });
+  });
+
+  render(<div className="game"><Advisor /></div>);
+  expect(useAdvisor.getState().gameKey).toBe('online:restore-a');
+
+  // Switch to game B on the same turn with restored orders containing a routine move and a newly discovered action.
+  const restoredOrders = [
+    { type: 'MoveUnit' as const, unit: mover.id, to: stepA! },
+    { type: 'SetCityAutomation' as const, city: city.id, focus: 'Economy' as const },
+  ];
+  act(() => {
+    useGame.setState({
+      client: onlineB,
+      views: [{ ...turnView }],
+      orders: [restoredOrders],
+      errors: [[]],
+      // Opening the city would trigger the mapYields discovery lesson on turn 12 if discoveryTurn were wiped.
+      selection: { kind: 'city', id: city.id },
+    });
+  });
+
+  expect(useAdvisor.getState().gameKey).toBe('online:restore-b');
+  expect(useAdvisor.getState().practice.move).toBe(1);
+  expect(useAdvisor.getState().seen).toContain('cityAutomation');
+  expect(useAdvisor.getState().discoveryTurn).toBe(12);
+  expect(itemsForTurn(useAdvisor.getState().turnPractised, 12)).toContain('move');
+  expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('mapYields');
+  if (scout) expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('autoExplore');
+
+  // Editing orders on the same turn must not count the move a second time or allow a second discovery lesson.
+  act(() => {
+    useGame.setState({
+      orders: [[
+        { type: 'MoveUnit' as const, unit: mover.id, to: stepB! },
+        { type: 'SetCityAutomation' as const, city: city.id, focus: 'Economy' as const },
+      ]],
+    });
+  });
+  expect(useAdvisor.getState().practice.move).toBe(1);
+  expect(useAdvisor.getState().discoveryTurn).toBe(12);
+  expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('mapYields');
+  if (scout) expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('autoExplore');
+});
+
+it('records previous-turn endTurn before restored current-turn orders when the same game advances so editing a move counts once', () => {
+  const mover = view.units.find((u) => u.owner === view.me && u.kind !== 'Settler')!;
+  const [stepA, stepB] = neighbors(mover.pos);
+  const sameGameClient = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { kind: 'remote' as const, gameId: 'advance-same' });
+
+  act(() => {
+    useAdvisor.setState({
+      enabled: true,
+      seen: ['welcome', 'report', 'howToWin'],
+      practice: {},
+      turnPractised: EMPTY_TURN_SCOPE,
+      turnSkipped: EMPTY_TURN_SCOPE,
+      tips: {},
+      locks: {},
+      discoveryTurn: -1,
+      gameKey: null,
+      lastObservedTurn: null,
+    });
+    useGame.setState({
+      client: sameGameClient,
+      views: [{ ...view, turn: 12 }],
+      orders: [[]],
+      errors: [[]],
+      ready: [false],
+      selection: null,
+      net: { ...useGame.getState().net, conn: 'open' } as never,
+    });
+  });
+
+  render(<div className="game"><Advisor /></div>);
+  expect(useAdvisor.getState().gameKey).toBe('online:advance-same');
+
+  // Advance from turn 12 to turn 13 in the same game with ready: false and a restored MoveUnit order.
+  act(() => {
+    useGame.setState({
+      views: [{ ...view, turn: 13 }],
+      orders: [[{ type: 'MoveUnit', unit: mover.id, to: stepA! }]],
+      errors: [[]],
+      ready: [false],
+    });
+  });
+  expect(useAdvisor.getState().practice).toEqual({ endTurn: 1, move: 1 });
+  expect(itemsForTurn(useAdvisor.getState().turnPractised, 13)).toContain('move');
+
+  // Editing the move destination on turn 13 must not earn a second move credit.
+  act(() => {
+    useGame.setState({
+      orders: [[{ type: 'MoveUnit', unit: mover.id, to: stepB! }]],
+    });
+  });
+  expect(useAdvisor.getState().practice.move).toBe(1);
+  expect(useAdvisor.getState().practice.endTurn).toBe(1);
+});
+
+it('changes the end-turn reason when a player pauses the online game', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const orders = [{ type: 'SetProduction' as const, city: city.id, item: city.detail!.options[0].item }, { type: 'SetResearch' as const, tech: view.research.available[0].tech },
+    ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
+  const remote = Object.create(client, { kind: { value: 'remote' } }) as typeof client;
+  const net = { status: { mode: 'server' as const, has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'open' as const, pausedBy: null };
+  act(() => {
+    useGame.setState({ client: remote, orders: [orders], net });
+    useAdvisor.setState({ seen: ['welcome'] });
+  });
+  render(<Advisor />);
+  expect(document.body.textContent).toContain('The turn ends when everyone is ready');
+  act(() => useGame.setState({ net: { ...net, pausedBy: 'Bo' } }));
+  expect(document.body.textContent).toContain('the turn can’t end until someone chooses Resume.');
 });

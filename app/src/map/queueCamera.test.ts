@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { buildCombatPlan, world } from './combatFx';
-import { followQueue } from './queueCamera';
+import { createCameraDriver } from './camera';
+import { followQueue, type QueueCameraHost } from './queueCamera';
 import * as tip from '../ui/Tip';
 import { visibleTilePoint } from '../celebrate/visibleTile';
 import type { Event, PlayerView } from '../types';
@@ -33,13 +34,21 @@ beforeEach(() => {
 });
 afterEach(() => { canvas.remove(); useGame.setState(useGame.getInitialState(), true); vi.useRealTimers(); });
 
+const testGlide = (driver = createCameraDriver()): QueueCameraHost['glide'] => (run) => {
+  const token = driver.enterGlide('queue', (tok, setRaf, done) => {
+    run(() => driver.is(tok), setRaf, done);
+  });
+  return () => driver.cancelIf(token);
+};
+
 const resolve = () => {
   const plan = buildCombatPlan(events, view, after, { queue: true })!;
   const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
   useGame.setState({ views: [after], anim });
   const cam = { x: 0, y: 0, zoom: 1 };
-  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => [] });
-  return { plan, anim, cam, stop };
+  const driver = createCameraDriver();
+  const stop = followQueue(anim, { canvas, cam, glide: testGlide(driver), redraw: () => {}, clearHover, covers: () => [] });
+  return { plan, anim, cam, driver, stop };
 };
 
 it('glides to an off-screen loss when its beat starts, despite a jump the game makes on its own', () => {
@@ -65,7 +74,7 @@ it('reaches an off-screen fight before its first blow lands (#2241)', () => {
   const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
   useGame.setState({ views: [armed], anim });
   const cam = { x: 0, y: 0, zoom: 1 };
-  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => [] });
+  const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, covers: () => [] });
   const blow = Math.min(...plan.shots.map((s) => s.launch), ...plan.clashes.map((c) => c.t));
   vi.advanceTimersByTime(blow);
   const fight = world({ q: 40, r: 30 });
@@ -85,7 +94,7 @@ it('glides to a fight that would play just under the fight strip (#2428)', () =>
     const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
     useGame.setState({ views: [after], anim });
     const cam = { x: fight.x, y: fight.y + 300 - down, zoom: 1 };
-    const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => [] });
+    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, covers: () => [] });
     vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
     stop(); lane.remove();
     return Math.round(fight.y - cam.y + 300);
@@ -106,7 +115,7 @@ it('glides to a fight a panel covers, and never to a spot under one (#2428)', ()
     const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
     useGame.setState({ views: [after], anim });
     const cam = { x: fight.x + (500 - x) / zoom, y: fight.y + (300 - y) / zoom, zoom };
-    const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => panels });
+    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, covers: () => panels });
     vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
     stop();
     return [Math.round((fight.x - cam.x) * zoom + 500), Math.round((fight.y - cam.y) * zoom + 300)];
@@ -147,7 +156,7 @@ it('moves a fight clear of a turn report opened over it, also while the camera i
     const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
     useGame.setState({ views: [after], anim, reportOpen: false });
     const cam = { x: 0, y: 0, zoom: 1 };
-    const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => (useGame.getState().reportOpen ? [report] : []) });
+    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, covers: () => (useGame.getState().reportOpen ? [report] : []) });
     vi.advanceTimersByTime(plan.queue!.beats[0].start + wait);
     useGame.setState({ reportOpen: true });
     vi.advanceTimersByTime(900);
@@ -164,7 +173,7 @@ it('leaves the map alone when panels leave no clear spot, unless the fight is ou
     const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
     useGame.setState({ views: [after], anim });
     const cam = { x: fight.x + 500 - x, y: fight.y, zoom: 1 };
-    const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => [new DOMRect(0, 0, 1000, 600)] });
+    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, covers: () => [new DOMRect(0, 0, 1000, 600)] });
     vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
     expect(Math.round(fight.x - cam.x + 500)).toBe(ends);
     stop();
@@ -218,7 +227,7 @@ it('before the strip is up, Esc still only skips; once the fights are over it is
     stop();
     // A queue that has played out: the same playback is still the store's, and Esc must not be used up for nothing.
     useGame.setState({ anim });
-    const again = followQueue(anim, { canvas, cam: { x: 0, y: 0, zoom: 1 }, glide: { current: 0 }, redraw: () => {}, covers: () => [], clearHover });
+    const again = followQueue(anim, { canvas, cam: { x: 0, y: 0, zoom: 1 }, glide: testGlide(), redraw: () => {}, covers: () => [], clearHover });
     vi.advanceTimersByTime(anim.plan.queue!.end + 1);
     esc();
     expect([useGame.getState().anim!.plan!.queue!.skipped, game.mock.calls.length], 'after the fights').toEqual([undefined, 1]);
@@ -269,4 +278,25 @@ it('a map click skips what is left and still reaches the map', () => {
   canvas.dispatchEvent(new Event('pointerdown'));
   expect(useGame.getState().anim!.plan!.queue!.skipped).toBe(true);
   stop();
+});
+
+it('releases its camera driver token on glide landing and on early selection exit while anim stays mounted', () => {
+  // Case 1: landing naturally returns driver to idle so a later selection reveal can fire.
+  const first = resolve();
+  vi.advanceTimersByTime(first.plan.queue!.beats[0].start + 100);
+  expect(first.driver.state).toMatchObject({ kind: 'glide', source: 'queue' });
+  vi.advanceTimersByTime(500);
+  expect(first.driver.state.kind).toBe('idle');
+  first.stop();
+
+  // Case 2: selecting a unit mid-glide immediately releases the queue glide token without unmounting anim.
+  const second = resolve();
+  vi.advanceTimersByTime(second.plan.queue!.beats[0].start + 100);
+  expect(second.driver.state).toMatchObject({ kind: 'glide', source: 'queue' });
+  const before = { ...second.cam };
+  useGame.setState({ selection: { kind: 'unit', id: 9 } });
+  expect(second.driver.state.kind).toBe('idle');
+  vi.advanceTimersByTime(500);
+  expect(second.cam).toEqual(before);
+  second.stop();
 });

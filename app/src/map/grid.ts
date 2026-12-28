@@ -27,6 +27,12 @@ export const CITY_UNIT_DROP = 0.3;
 /** How far (× token half-width) the first token of a two-unit stack is raised. */
 export const STACK_LIFT = 0.3;
 
+/** Half the gap between two units on one hex. */
+export const stackSpacing = (hexPx: number) => tokenHalf(hexPx) * 1.16;
+/** Where unit `i` of a shared hex stands, in CSS px from the middle: the first on the right, raised, the rest on the left. */
+export const stackOffset = (i: number, hexPx: number, spacing: number) =>
+  ({ x: i === 0 ? spacing : -spacing, y: (i === 0 ? -1 : 1) * tokenHalf(hexPx) * STACK_LIFT });
+
 /** Corner k (0..5) at angle 60k - 30 degrees, unit radius. Edge e runs from corner e to e+1. */
 export const CORNERS: [number, number][] = Array.from({ length: 6 }, (_, k) => {
   const a = ((60 * k - 30) * Math.PI) / 180;

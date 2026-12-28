@@ -1,6 +1,7 @@
 name: AI benchmark matrix
 
-# Manual paired legatum-sim benchmark fanned out across parallel 4-vCPU ubuntu-latest runners.
+# Manual paired legatum-sim benchmark fanned out across parallel 4-vCPU ubuntu-24.04-arm runners
+# (Microsoft Cobalt 100 / Neoverse N2 physical cores, bit-exact with x86_64).
 # Trigger with `gh workflow run ai-bench.yml -f candidate_ref=<branch> ...` or from the Actions tab.
 on:
   workflow_dispatch:
@@ -79,6 +80,11 @@ on:
         required: false
         default: false
         type: boolean
+      use_profile:
+        description: "Compile with the speed profile trained on master (about 10% faster games, same results). Turn off when comparing the speed of two engines"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -87,7 +93,7 @@ jobs:
   build:
     # The two simulators build at the same time, each on its own runner.
     name: Build ${{ matrix.role }} legatum-sim
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       matrix:
@@ -112,6 +118,7 @@ jobs:
       base_config_hash: ${{ steps.plan.outputs.base_config_hash }}
       baseline_sha: ${{ steps.ref.outputs.base }}
       candidate_sha: ${{ steps.ref.outputs.cand }}
+      baseline_sim_hash: ${{ steps.ref.outputs.base_sim_hash }}
     steps:
       - name: Checkout ${{ matrix.role }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -119,14 +126,27 @@ jobs:
           ref: ${{ matrix.ref }}
           persist-credentials: false
 
-      - name: Resolve SHA
+      - name: Resolve SHA and sim content hash
         id: ref
         env:
           ROLE: ${{ matrix.role }}
         run: |
+          set -euo pipefail
           sha=$(git rev-parse HEAD)
+          # Full content hash of every crate in legatum-sim's transitive workspace graph (including
+          # crates/rl and crates/client for older refs predating #3217, plus any build.rs or .cargo
+          # build config). Non-sim commits (docs, UI/app, native/render, tools) reuse compiled
+          # binaries and baseline shards; reused binaries retain their original LEGATUM_ENGINE_COMMIT
+          # in raw shard JSON metadata while the workflow summary labels both arms with HEAD SHAs.
+          sim_hash=$(git ls-tree -r --full-tree HEAD -- \
+            crates/core crates/ai crates/sim crates/wasm \
+            crates/archive crates/analysis crates/rl crates/client \
+            .cargo Cargo.toml Cargo.lock rust-toolchain.toml | sha256sum | cut -c1-24)
+          test -n "$sim_hash"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "sim_hash=$sim_hash" >> "$GITHUB_OUTPUT"
           echo "$ROLE=$sha" >> "$GITHUB_OUTPUT"
+          echo "${ROLE}_sim_hash=$sim_hash" >> "$GITHUB_OUTPUT"
 
       - name: Validate inputs and build unsigned-safe shard plan
         id: plan
@@ -232,31 +252,81 @@ jobs:
               out.write(f"base_config_hash={base_cfg_hash}\n")
           PY
 
+      # ai-bench-profile.yml trains one speed profile per simulator commit on master. A profile fades
+      # as the code moves on (half its gain within a day), so take the one from the commit this ref
+      # branched from, else the newest from the same toolchain. The key must match the one in ai-bench-profile.yml.
+      - name: Find the speed profile
+        id: profile
+        if: inputs.use_profile && hashFiles('rust-toolchain.toml') != ''
+        env:
+          SHA: ${{ steps.ref.outputs.sha }}
+        run: |
+          set -euo pipefail
+          prefix="ai-bench-pgo-v1-$(sha256sum rust-toolchain.toml | cut -c1-12)-"
+          tree=newest
+          # Commits without files, about 3 MB. Any failure here only costs speed.
+          history=/tmp/ai-bench-history
+          if timeout 60 git clone -q --bare --filter=tree:0 --single-branch --branch master \
+              "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$history" \
+            && timeout 60 git -C "$history" fetch -q origin "$SHA" \
+            && fork=$(git -C "$history" merge-base "$SHA" master) \
+            && entries=$(timeout 60 git -C "$history" ls-tree "$fork" -- \
+              crates/core crates/ai crates/sim crates/wasm crates/archive crates/analysis .cargo Cargo.toml Cargo.lock); then
+            tree=$(sha256sum <<<"$entries" | cut -c1-24)
+            echo "[profile] $SHA branched from master at $fork"
+          fi
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "key=$prefix$tree" >> "$GITHUB_OUTPUT"
+
+      - name: Restore speed profile
+        id: pgo
+        if: steps.profile.outputs.key != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ai-bench-pgo/sim.profdata
+          key: ${{ steps.profile.outputs.key }}
+          restore-keys: ${{ steps.profile.outputs.prefix }}
+
+      # Keyed on the branch point's own profile when there is one, so publishing it replaces a build
+      # made without it. Until then a "fallback" build (another commit's profile) is kept, not rebuilt
+      # each time master trains a newer one. "plain" means no usable profile existed.
       - name: Restore cached binary
         id: bin_cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/ai-bench-cache/legatum-sim
-          key: ai-bench-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.ref.outputs.sha }}
+          key: ai-bench-bin-v4-${{ steps.pgo.outputs.cache-hit == 'true' && steps.profile.outputs.key || steps.pgo.outputs.cache-hit == 'false' && 'fallback' || 'plain' }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.ref.outputs.sim_hash }}
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.bin_cache.outputs.cache-hit != 'true'
         with:
-          key: ai-bench-sim
+          key: ai-bench-sim-thinlto-${{ inputs.use_profile && 'pgo' || 'plain' }}
 
       - name: Build legatum-sim
         env:
           CACHED: /tmp/ai-bench-cache/legatum-sim
+          PROFILE: /tmp/ai-bench-pgo/sim.profdata
           BIN: /tmp/ai-bench-bins/legatum-sim-${{ matrix.role }}
           BIN_HIT: ${{ steps.bin_cache.outputs.cache-hit }}
           SHA: ${{ steps.ref.outputs.sha }}
+          SIM_HASH: ${{ steps.ref.outputs.sim_hash }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/ai-bench-cache /tmp/ai-bench-bins
           if [ "$BIN_HIT" = "true" ] && [ -s "$CACHED" ]; then
-            echo "[cache hit] reusing compiled legatum-sim for ${SHA}"
+            echo "[cache hit] reusing compiled legatum-sim for ${SHA} (sim=${SIM_HASH})"
           else
-            cargo build --release -p legatum-sim
+            # Parallel ThinLTO (~9-11% faster 6p Hard sims) + Neoverse N2 codegen on Cobalt 100.
+            # Uses `--config` rather than a named profile so older baseline_ref commits also build.
+            export RUSTFLAGS="-C target-cpu=neoverse-n2"
+            # The speed profile changes how code is laid out, never what it computes. It only fits the
+            # compile settings it was trained with (ai-bench-profile.yml). Functions changed since then
+            # go without; the last flag drops one warning for each.
+            if [ -s "$PROFILE" ]; then
+              echo "[profile] compiling with the speed profile trained on master"
+              RUSTFLAGS+=" -Cprofile-use=$PROFILE -Cllvm-args=-pgo-warn-missing-function=false -Cllvm-args=-no-pgo-warn-mismatch"
+            fi
+            cargo build --release --config 'profile.release.lto="thin"' -p legatum-sim --bin legatum-sim
             cp target/release/legatum-sim "$CACHED"
           fi
           cp "$CACHED" "$BIN"
@@ -290,7 +360,7 @@ jobs:
   run:
     name: Shard ${{ matrix.item.shard }}
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -310,7 +380,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/shard-cache/base.json
-          key: ai-bench-base-v1-${{ needs.build.outputs.baseline_sha }}-${{ needs.build.outputs.base_config_hash }}-s${{ matrix.item.seed }}-g${{ needs.build.outputs.games_per_shard }}
+          key: ai-bench-base-v2-${{ needs.build.outputs.baseline_sim_hash }}-${{ needs.build.outputs.base_config_hash }}-s${{ matrix.item.seed }}-g${{ needs.build.outputs.games_per_shard }}
 
       - name: Run paired games for shard ${{ matrix.item.shard }}
         env:
@@ -389,7 +459,7 @@ jobs:
   summarize:
     name: Summarize paired results
     needs: [build, run]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

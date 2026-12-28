@@ -1,13 +1,13 @@
 """Compact PyTorch multi-head policy + value network for Legatum BC/RL (Spike 3).
 
-Versioned observation & action contract (SCHEMA_VERSION = 2), matching
+Versioned observation & action contract (SCHEMA_VERSION = 3), matching
 `crates/rl/src/encoder.rs` and `crates/rl/src/action.rs` (PR #2314) 100% byte-for-byte:
 - Spatial observation: [B, 32, 48, 32] (float32, row-major NHWC with MAP_HEIGHT=32,
   MAP_WIDTH=48, C=32 matching `Map::index = row * width + col`; permuted to
   [B, 32, 32, 48] NCHW for Conv2d).
-- Global observation:  [B, 192] (float32).
+- Global observation:  [B, 194] (float32).
 - 4 masked policy heads + 1 value head:
-  1. Research:     [B, 50]      (TechId logits; -1 when no tech is legal)
+  1. Research:     [B, 51]      (TechId logits; -1 when no tech is legal)
   2. City Economy: [B, 16, 8]   (16 city slots x 8 macro choices)
   3. Diplomacy:    [B, 7, 4]    (7 rival slots x {noop, declare_war, propose_peace, accept_proposal})
   4. Unit Tactics: [B, 32, 10]  (32 unit slots x {skip, dir_0..5, ranged_attack, found_city, sleep})
@@ -40,17 +40,17 @@ except ImportError:  # pragma: no cover - exercised when torch is absent
     TORCH_AVAILABLE = False
 
 # Versioned schema constants matching crates/rl/src/{encoder,action}.rs (PR #2314)
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 MAP_HEIGHT = 32  # MAX_HEIGHT in encoder.rs (row axis y in 0..32)
 MAP_WIDTH = 48  # MAX_WIDTH in encoder.rs (col axis x in 0..48; tile_idx = y * 48 + x)
 SPATIAL_C = 32  # SPATIAL_CHANNELS in encoder.rs
-GLOBAL_DIM = 192  # GLOBAL_LEN in encoder.rs
+GLOBAL_DIM = 194  # GLOBAL_LEN in encoder.rs
 GLOBAL_TURN_INDEX = 14
-GLOBAL_RESEARCH_MASK_START = 83
-GLOBAL_RESEARCH_MASK_END = 133
+GLOBAL_RESEARCH_MASK_START = 84
+GLOBAL_RESEARCH_MASK_END = 135
 
-RESEARCH_ACTIONS = 50
+RESEARCH_ACTIONS = 51
 MAX_CITIES = 16
 CITY_ACTIONS = 8
 CITY_ACTION_NAMES: Tuple[str, ...] = (
@@ -95,7 +95,7 @@ QUANTIZED_WEIGHTS_MAGIC = b"LQW2"
 
 @dataclass
 class ModelConfig:
-    """Hyperparameters for LegatumPolicyValueNet (SCHEMA_VERSION = 2)."""
+    """Hyperparameters for LegatumPolicyValueNet (SCHEMA_VERSION = 3)."""
 
     schema_version: int = SCHEMA_VERSION
     map_height: int = MAP_HEIGHT
@@ -254,10 +254,10 @@ if TORCH_AVAILABLE:
 
         Forward inputs:
             spatial:    FloatTensor [B, 32, 48, 32] (row-major NHWC: H=32, W=48, C=32)
-            global_obs: FloatTensor [B, 192]
+            global_obs: FloatTensor [B, 194]
 
         Forward outputs (dict of tensors):
-            research:    [B, 50]
+            research:    [B, 51]
             economy:     [B, 16, 8]
             diplomacy:   [B, 7, 4]
             tactics:     [B, 32, 10]

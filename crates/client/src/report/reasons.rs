@@ -40,7 +40,7 @@ impl Ctx<'_> {
     pub fn rename(&self, text: &str) -> String {
         let mut out = self.rename_subject(text);
         for p in self.seats() {
-            let owner = if p.id == self.me() {
+            let owner = if self.is_me(p.id) {
                 "your ".to_string()
             } else {
                 format!(
@@ -72,7 +72,7 @@ impl Ctx<'_> {
             if seats.iter().filter(|o| o.name == p.name).count() != 1 {
                 return text.into();
             }
-            let (name, plural) = if p.id == self.me() {
+            let (name, plural) = if self.is_me(p.id) {
                 ("you".into(), true)
             } else {
                 let empire = empire_if_met(self.after, p.id);
@@ -138,7 +138,7 @@ impl Ctx<'_> {
             return format!("{unit}{colon} {}", self.name_units(rest, player));
         }
         let named = self.name_units(reason, player);
-        if player == self.me() {
+        if self.is_me(player) {
             format!("Order failed: {named}")
         } else {
             format!("{}: order failed: {named}", self.who(player))
@@ -220,10 +220,7 @@ pub fn city_production_failure(reason: &str) -> Option<(&str, String)> {
                 !why.is_empty() && number(n).is_some_and(|(_, rest)| rest.is_empty())
             });
         let (why, kept) = match banked {
-            Some((why, n)) => (
-                why,
-                format!("Its {n} Production stays banked for the {item}. "),
-            ),
+            Some((why, n)) => (why, format!("Its {n} Production is kept for the {item}. ")),
             None => (why, String::new()),
         };
         let why = plain_blocker(why);

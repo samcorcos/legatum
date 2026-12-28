@@ -7,8 +7,8 @@ import UIKit
 // opens a short sheet in the foot's place (Default or Settle; the web's `LensSwitcher` on a phone), and the Settle
 // lens keeps its key on a slip above the medallions. The world map is a sheet the width of the screen over the
 // dimmed map; a tap moves the map there and puts the sheet away. The tools hide while a surface is at the foot
-// (`Foot.hasSurface`); the unit tray and a campaign member's card then carry the Settle key's line
-// (`SettleTrayKey`). The lens and its sites are the session's (crates/native/src/lens.rs); the world map is drawn
+// (`Foot.hasSurface`); every foot surface that leaves the Settle washes on screen then carries the Settle key's line
+// (`SettleTrayKey`, while aiming an aircraft hides the sites instead). The lens and its sites are the session's (crates/native/src/lens.rs); the world map is drawn
 // by the renderer (crates/render/src/minimap.rs, crates/native/src/worldmap.rs).
 
 /// The map tool sheet open over the map.
@@ -19,8 +19,10 @@ enum MapTool {
 
 /// The lens part of the snapshot (`LensSnapshot` in crates/native/src/lens.rs).
 struct LensSnapshot: Decodable, Equatable {
-    /// "default" or "settle": the lens on the map now.
+    /// "default", "settle" or "air": the lens on the map now.
     let lens: String
+    let hasFighters: Bool
+    let hasAirCoverage: Bool
     /// Settle: the top three sites, best first.
     let best: [SettleBest]
     /// Settle: scored for a stand-in Settler at the capital (no founder on the map).
@@ -29,6 +31,8 @@ struct LensSnapshot: Decodable, Equatable {
     let founder: String?
     /// Rome: the gilt ring's key, or why no ring shows.
     let coloniaKey: String?
+    /// Rome: a site that founds the Colonia Victrix is known, so only such sites are ever ranked.
+    let coloniaKnown: Bool
 
     var settle: Bool { lens == "settle" }
 }
@@ -196,8 +200,8 @@ struct SettleKey: View {
     }
 }
 
-/// The Settle key's line in the unit tray and on a campaign member's card while the lens is on (a founder in hand brings
-/// it on; those surfaces hide the tools and their key).
+/// The Settle key's line inside a foot surface (unit tray, campaign card, campaign offer, promotion chooser, forecast
+/// strip and look cards) while the lens is on, since those surfaces hide the map tools and their key.
 struct SettleTrayKey: View {
     let lens: LensSnapshot
 
@@ -216,9 +220,15 @@ struct SettleTrayKey: View {
 
 /// The five bands, each a swatch over its name.
 struct SettleScale: View {
+    /// Measured row width: below 360 pt five equal columns squeeze "Exceptional" (~68 pt with Bold Text) below 12 pt,
+    /// so we give "Exceptional" its intrinsic width and let the four shorter bands share the rest.
+    @State private var width: CGFloat = 0
+
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
+        let tight = width < 360
+        HStack(alignment: .top, spacing: 4) {
             ForEach(settleBands, id: \.name) { band in
+                let wide = tight && band.name == "Exceptional"
                 VStack(alignment: .leading, spacing: 2) {
                     Rectangle()
                         .fill(Atlas.vellum)
@@ -230,8 +240,15 @@ struct SettleScale: View {
                         .lineLimit(1)
                         .fixedSize()
                 }
+                .fixedSize(horizontal: wide, vertical: false)
+                .layoutPriority(wide ? 1 : 0)
             }
         }
+        .background(GeometryReader { proxy in
+            Color.clear
+                .onAppear { width = proxy.size.width }
+                .onChange(of: proxy.size.width) { width = $0 }
+        })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Site quality, from poor to exceptional")
     }
@@ -300,13 +317,26 @@ struct LensSheet: View {
                 row("default", "Default")
                 RowSeparator()
                 row("settle", "Settle")
+                if lens.hasFighters || lens.lens == "air" {
+                    RowSeparator()
+                    row("air", "Air superiority")
+                }
             }
             .rowGroup()
             .padding(.trailing, 10)
+            if lens.lens == "air" {
+                note(lens.hasAirCoverage
+                    ? "Blue shows your Fighter coverage. Deeper blue means more Fighters in reach. Each can fight once."
+                    : "No Fighter coverage this turn. A Fighter on Air Superiority covers tiles in its strike range.")
+            }
             if lens.settle {
                 SettleScale()
+                    .padding(.trailing, 10)
                 if lens.best.isEmpty {
-                    note("No safe spot within reach. Explore more or clear nearby threats.")
+                    // Known Colonia sites are already ringed: the way on is to walk toward one, not to explore.
+                    note(lens.coloniaKnown
+                        ? "No safe Colonia site within reach. Move closer to a gold ring, or clear nearby threats."
+                        : "No safe spot within reach. Explore more or clear nearby threats.")
                 } else {
                     note(topKey)
                     VStack(spacing: 0) {
@@ -350,6 +380,7 @@ struct LensSheet: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
+        .padding(.top, 6)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque()
@@ -361,6 +392,7 @@ struct LensSheet: View {
             .font(Atlas.body(13))
             .foregroundColor(Atlas.muted)
             .fixedSize(horizontal: false, vertical: true)
+            .padding(.trailing, 10)
     }
 }
 

@@ -210,7 +210,7 @@ fn mongols_win_t14_search_stages_and_presses_attack_after_early_defense() {
             brains[&me].search_events().last().expect("T14 search");
             assert!(matches!(
                 brains[&me]
-                    .hard()
+                    .inner
                     .campaigns
                     .plan
                     .active
@@ -326,7 +326,7 @@ fn mongols_win_t14_forced_plan_trajectories() {
             .filter(|p| p.id != me)
             .map(|p| {
                 let seed = Rng::derive(77, &[STREAM, u64::from(p.id.0)]).next_u64();
-                (p.id, rival_brain(p.faction, seed, p.id, 0, 14))
+                (p.id, rival_brain(p.faction, seed, p.id, 0, 14, None))
             })
             .collect();
         for _ in 0..6 {
@@ -591,8 +591,10 @@ fn search_options_parse() {
     let c = SearchConfig::parse("w,g,f,s,sh=6").unwrap();
     assert_eq!(c.label(), "k3h20d4-w-g-f-s6");
     assert_eq!(SearchConfig::default().label(), "k3h20d4");
-    let c = SearchConfig::parse("h=end,o,oh=80,v=3,t").unwrap();
-    assert_eq!(c.label(), "k3hendd4-o80-v3-t");
+    let c = SearchConfig::parse("h=end,v=2,t").unwrap();
+    assert_eq!(c.label(), "k3hendd4-v2-t");
+    assert!(SearchConfig::parse("o").is_err());
+    assert!(SearchConfig::parse("oh=80").is_err());
     assert_eq!(SearchConfig::parse("a=2").unwrap().label(), "k3h20d4-a2");
     assert_eq!(
         SearchConfig::parse("c=12,y").unwrap().label(),
@@ -1088,6 +1090,7 @@ fn walls_breached_view_excludes_third_party_peace_and_fog_rebuilds() {
             kind: legatum_core::diplomacy::TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         }],
     );
@@ -1148,7 +1151,7 @@ fn determinize_propagates_continued_after_victory_past_turn_limit() {
 
 #[test]
 fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
-    use legatum_core::diplomacy::{ActiveGptDeal, TreatyKind};
+    use legatum_core::diplomacy::{ActiveFoodDeal, ActiveGptDeal, TreatyKind};
     use legatum_core::{Order, TeamId};
 
     let mut setup = GameSetup::all_ai(11);
@@ -1161,10 +1164,24 @@ fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
     for p in &mut state.players {
         p.gold = 1000;
     }
+    crate::fixture::connect_markets(&mut state);
+    legatum_core::visibility::reveal_all_to_team(&mut state, p0);
     // Establish contact and add an active 2-turn GPT deal between p0 and p1, plus a private
     // p1->p2 deal that p0 must not see.
     if let Some(d) = state.diplomacy.as_mut() {
         d.contacts = None;
+        d.food_deals.push(ActiveFoodDeal {
+            from: p1,
+            to: p0,
+            food_per_turn: 1,
+            turns_left: 2,
+        });
+        d.food_deals.push(ActiveFoodDeal {
+            from: p1,
+            to: p2,
+            food_per_turn: 2,
+            turns_left: 5,
+        });
         d.gpt_deals.push(ActiveGptDeal {
             from: p0,
             to: p1,
@@ -1192,6 +1209,12 @@ fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
     assert_eq!(det_deals[0].gold_per_turn, 4);
     assert_eq!(det_deals[0].turns_left, 2);
 
+    let food = &det.diplomacy.as_ref().unwrap().food_deals;
+    assert_eq!(food.len(), 1);
+    assert_eq!(
+        (food[0].from, food[0].to, food[0].food_per_turn),
+        (p1, p0, 1)
+    );
     // Reconstructed income includes the -4 GPT obligation.
     let det_income = legatum_core::economy::player_income(&det, p0);
     assert!(
@@ -1226,6 +1249,7 @@ fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
     let (det_war, _) = resolve_turn(&det, &war_orders);
     assert!(det_war.at_war(p0, p1));
     assert!(det_war.diplomacy.as_ref().unwrap().gpt_deals.is_empty());
+    assert!(det_war.diplomacy.as_ref().unwrap().food_deals.is_empty());
     let _ = TreatyKind::OpenBorders;
 }
 
@@ -1342,4 +1366,198 @@ fn determinize_preserves_byzantium_cities_bought_surcharge() {
         "determinized price breakdown must preserve progressive surcharge: {:?}",
         det_bd.parts
     );
+}
+
+#[test]
+fn rollout_continuation_parse_label_and_non_recursive_invariants() {
+    // Default config keeps LegacyPlain and leaves labels/JSON unchanged.
+    assert_eq!(
+        SearchConfig::experimental_full().rollout_continuation,
+        RolloutContinuation::LegacyPlain
+    );
+    assert_eq!(
+        SearchConfig::parse("k=0,jt,vf,wp").unwrap(),
+        SearchConfig::experimental_full()
+    );
+    assert_eq!(SearchConfig::fast_hard(), SearchConfig::experimental_full());
+    assert_eq!(SearchConfig::fast_hard().joint_tactics_depth, 0);
+    assert!(!SearchConfig::fast_hard().joint_tactics_air);
+    assert_eq!(
+        SearchConfig::parse("fast").unwrap(),
+        SearchConfig::fast_hard()
+    );
+    assert_eq!(
+        SearchConfig::live_hard(),
+        SearchConfig::parse("k=0,jt,jtd=3,jta,vf,wp").unwrap()
+    );
+    assert_eq!(SearchConfig::live_hard().joint_tactics_depth, 3);
+    assert!(SearchConfig::live_hard().joint_tactics_air);
+    assert_eq!(
+        SearchConfig::parse("live").unwrap(),
+        SearchConfig::live_hard()
+    );
+    assert_eq!(
+        SearchConfig::parse("fast,jtd=3,jta").unwrap(),
+        SearchConfig::live_hard()
+    );
+    assert_eq!(
+        SearchConfig::parse("live,opr").unwrap(),
+        SearchConfig {
+            op_ranker: true,
+            ..SearchConfig::live_hard()
+        }
+    );
+    assert!(SearchConfig::parse("live=1").is_err());
+    assert!(SearchConfig::parse("fast=0").is_err());
+    assert!(SearchConfig::parse("k=3,live").is_err());
+    assert!(SearchConfig::parse("k=0,fast").is_err());
+    assert!(SearchConfig::parse("live,live").is_err());
+    assert!(SearchConfig::parse("fast,fast").is_err());
+    assert!(SearchConfig::parse("fast,live").is_err());
+    assert!(
+        !serde_json::to_string(&SearchConfig::experimental_full())
+            .unwrap()
+            .contains("rollout_continuation")
+    );
+
+    let macro_cfg = SearchConfig::parse("k=3,h=8,d=2,jt,vf,wp,rc=macro").unwrap();
+    assert_eq!(
+        macro_cfg.rollout_continuation,
+        RolloutContinuation::MacroRefined
+    );
+    assert!(macro_cfg.label().ends_with("-rcmacro"));
+
+    let full_cfg = SearchConfig::parse("k=3,h=8,d=2,jt,jtb=200,vf,wp,rc=full").unwrap();
+    assert_eq!(
+        full_cfg.rollout_continuation,
+        RolloutContinuation::FullNonRecursive
+    );
+    assert!(full_cfg.label().ends_with("-rcfull"));
+    assert!(SearchConfig::parse("rc=bogus").is_err());
+
+    // Even when every recursive flag is enabled on the outer config, continuation configs are
+    // strictly non-recursive.
+    let aggressive_outer = SearchConfig {
+        candidates: 4,
+        horizon: 12,
+        samples: 2,
+        omniscient: true,
+        triggers: true,
+        postures: true,
+        fitted_plan: true,
+        stances: true,
+        composites: 6,
+        collapse: true,
+        joint_tactics: true,
+        joint_tactics_budget: 240,
+        value_fn: true,
+        win_plan: true,
+        rollout_continuation: RolloutContinuation::LegacyPlain,
+        ..SearchConfig::default()
+    };
+
+    // LegacyPlain matches historical rollout_copy: keeps only fitted_plan, strips jt/vf/wp.
+    let legacy_cont = RolloutContinuation::LegacyPlain
+        .continuation_search_config(aggressive_outer)
+        .expect("fitted_plan keeps legacy continuation");
+    assert_eq!(legacy_cont.candidates, 0);
+    assert!(!legacy_cont.postures && !legacy_cont.triggers && !legacy_cont.stances);
+    assert_eq!(legacy_cont.composites, 0);
+    assert!(!legacy_cont.collapse && !legacy_cont.omniscient);
+    assert!(legacy_cont.fitted_plan);
+    assert!(!legacy_cont.joint_tactics && !legacy_cont.value_fn && !legacy_cont.win_plan);
+    assert_eq!(
+        RolloutContinuation::LegacyPlain.rival_search_config(aggressive_outer),
+        None
+    );
+
+    // MacroRefined preserves vf/wp/fitted_plan while keeping jt and nested rollouts off.
+    let macro_cont = RolloutContinuation::MacroRefined
+        .continuation_search_config(aggressive_outer)
+        .expect("macro continuation");
+    assert_eq!(macro_cont.candidates, 0);
+    assert!(!macro_cont.postures && !macro_cont.triggers && !macro_cont.stances);
+    assert_eq!(macro_cont.composites, 0);
+    assert!(!macro_cont.collapse && !macro_cont.omniscient);
+    assert!(macro_cont.fitted_plan && macro_cont.value_fn && macro_cont.win_plan);
+    assert!(!macro_cont.joint_tactics && macro_cont.joint_tactics_budget == 0);
+    assert_eq!(
+        macro_cont.rollout_continuation,
+        RolloutContinuation::LegacyPlain
+    );
+    assert_eq!(
+        RolloutContinuation::MacroRefined.rival_search_config(aggressive_outer),
+        Some(macro_cont)
+    );
+
+    // FullNonRecursive preserves jt/jtb + vf + wp + fitted_plan while stripping nested rollouts.
+    let full_cont = RolloutContinuation::FullNonRecursive
+        .continuation_search_config(aggressive_outer)
+        .expect("full non-recursive continuation");
+    assert_eq!(full_cont.candidates, 0);
+    assert!(!full_cont.postures && !full_cont.triggers && !full_cont.stances);
+    assert_eq!(full_cont.composites, 0);
+    assert!(!full_cont.collapse && !full_cont.omniscient);
+    assert!(full_cont.joint_tactics && full_cont.joint_tactics_budget == 240);
+    assert!(full_cont.fitted_plan && full_cont.value_fn && full_cont.win_plan);
+    assert_eq!(
+        full_cont.rollout_continuation,
+        RolloutContinuation::LegacyPlain
+    );
+
+    // ScriptedBrain::rollout_copy uses the outer config's continuation policy.
+    let make_base = || {
+        ScriptedBrain::with_difficulty(
+            legatum_core::Faction::Rome,
+            42,
+            PlayerId(0),
+            AiDifficulty::Hard,
+        )
+    };
+    let legacy_brain = make_base().with_search(SearchConfig {
+        rollout_continuation: RolloutContinuation::LegacyPlain,
+        fitted_plan: false,
+        ..aggressive_outer
+    });
+    assert_eq!(
+        legacy_brain.rollout_copy().plan_profile().unwrap().search,
+        None
+    );
+    let macro_brain = make_base().with_search(SearchConfig {
+        rollout_continuation: RolloutContinuation::MacroRefined,
+        ..aggressive_outer
+    });
+    assert_eq!(
+        macro_brain.rollout_copy().plan_profile().unwrap().search,
+        Some(macro_cont)
+    );
+    let full_brain = make_base().with_search(SearchConfig {
+        rollout_continuation: RolloutContinuation::FullNonRecursive,
+        ..aggressive_outer
+    });
+    assert_eq!(
+        full_brain.rollout_copy().plan_profile().unwrap().search,
+        Some(full_cont)
+    );
+}
+
+#[test]
+fn rollout_continuation_macro_refined_replays_deterministically() {
+    let cfg = SearchConfig::parse("k=3,h=6,d=2,t,z,r=4,a=1,jt,vf,wp,rc=macro").unwrap();
+    assert_eq!(cfg.rollout_continuation, RolloutContinuation::MacroRefined);
+
+    // MacroRefined continuation runs deterministically on a live position.
+    let state = game_at(3_600_003, 18);
+    let me = PlayerId(1);
+    let view = player_view(&state, me);
+    let make = || {
+        let hard =
+            ScriptedBrain::with_difficulty(state.player(me).faction, 4, me, AiDifficulty::Hard);
+        SearchBrain::new(hard, cfg)
+    };
+    let mut a = make();
+    let mut b = make();
+    assert_eq!(a.orders(&view), b.orders(&view));
+    assert_eq!(a.opponent_memory(), b.opponent_memory());
+    assert_eq!(a.search_events(), b.search_events());
 }

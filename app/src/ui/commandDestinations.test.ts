@@ -1,0 +1,43 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { useGame } from '../store';
+import { citiesFixture } from '../test/citiesFixture';
+import { viewFromFixture } from '../test/fixtureEngine';
+import { destinations, searchDestinations } from './commandDestinations';
+
+beforeEach(() => {
+  const view = viewFromFixture(citiesFixture(), 0);
+  view.diplomacy = { ...view.diplomacy, legacy: false, deals: true, met: [], relations: [] };
+  useGame.setState({ ...useGame.getInitialState(), views: [view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
+});
+const find = (q: string) => searchDestinations(destinations(useGame.getState(), vi.fn(), vi.fn()), q);
+
+it('opens each tab directly, including trade after viewing an empire', () => {
+  for (const [q, tab] of [['trade', 'trade'], ['relations', 'relations'], ['empires', 'inbox']]) {
+    find(q)[0].go();
+    expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTab: tab });
+  }
+  for (const q of ['army', 'cities']) {
+    find(q)[0].go();
+    expect(useGame.getState()).toMatchObject({ citiesOpen: true, citiesTab: q });
+  }
+});
+
+it('limits names to known cities and met empires and ranks exact names before partial ones', () => {
+  const view = useGame.getState().views![0];
+  expect(find('mongols')).toEqual([]);
+  expect(find('rome')).toEqual([]);
+  view.cities[0].name = 'Róme';
+  view.cities[1].name = 'Rome II';
+  expect(find(' ROME ').map((r) => r.label)).toEqual(['Róme', 'Rome II']);
+  view.diplomacy.met = [1];
+  expect(find('mongols')[0].detail).toContain('Empire');
+  find('mongols')[0].go();
+  expect(useGame.getState()).toMatchObject({ diplomacyTeam: 1, diplomacyTab: 'inbox' });
+  view.players.find((p) => p.team === 1)!.faction = 'Rome';
+  expect(find('rome').slice(0, 2).map((r) => r.detail)).toEqual([expect.stringContaining('city'), 'Empire · Diplomacy']);
+});
+
+it('falls back to diplomacy when the game has no Quick deals tab', () => {
+  useGame.getState().views![0].diplomacy.deals = false;
+  expect(find('trade')[0].label).toBe('Diplomacy');
+});

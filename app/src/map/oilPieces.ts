@@ -1,6 +1,7 @@
 // An Oil Well drawn into its land: one compact Machine-Age 4-leg derrick as the anchor piece (no winding wheel,
 // capped under 2x town house height), one low storage tank or pump shack (below house height), and two low
 // oil-field details (walking-beam pumpjack, drums, valved pipe, or cable spool) scattered loose with no ground patch.
+import { counted } from './artWait';
 import { HEX_SIZE } from './grid';
 import { rnd } from './noise';
 import { treesReady } from './forest';
@@ -30,12 +31,12 @@ const SCALE: Record<keyof typeof OIL_SETS, number> = {
 const sets: Record<keyof typeof OIL_SETS, MillPiece[]> = { rig: [], tank: [], detail: [] };
 
 function load(url: string, k: number): Promise<MillPiece | null> {
-  return new Promise((resolve) => {
+  return counted(new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve({ img, w: img.naturalWidth * OIL_WORLD_PER_PX * k, h: img.naturalHeight * OIL_WORLD_PER_PX * k });
     img.onerror = () => resolve(null);
     img.src = url;
-  });
+  }));
 }
 
 /** Called beside the tree library, before the first map draw. */

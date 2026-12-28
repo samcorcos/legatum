@@ -2,6 +2,7 @@
 import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BreakdownTable } from './bits';
 import { TechPanel } from './TechPanel';
 import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -190,9 +191,53 @@ it('retains all three Science conversions and their forecasts after the final te
   const options = [...container.querySelectorAll<HTMLButtonElement>('[data-conversion]')];
   expect(options).toHaveLength(3);
   expect(options[1].textContent).toContain('+5 Food per turn');
+  // The cards say the rule and the total; which city gives what is in the tooltip.
+  expect(options[1].textContent).toContain('Each city turns half its own Science into Food.');
+  expect(options[1].textContent).not.toContain(own.name);
+  expect(document.getElementById(options[1].getAttribute('aria-describedby')!)!.textContent).toContain(`Food from each city: ${own.name} +5`);
+  expect(options[0].hasAttribute('aria-describedby')).toBe(false);
   click(options[2]); expect(orders()).toContainEqual({ type: 'SetScienceConversion', to: 'Production' });
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true } }));
-  expect(options.every((b) => b.disabled)).toBe(true);
+  // Someone who can't choose (only watching, or after the game) has no buttons: a line says what the Science becomes.
+  const line = () => container.querySelector('.science-conversion p')!.textContent;
+  expect(container.querySelector('[data-conversion]')).toBeNull();
+  expect(line()).toBe('Every technology is known. Half the Science becomes 5 Production per turn.');
+  act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: false }, views: [{ ...v, finished: true }] }));
+  expect(container.querySelector('[data-conversion]')).toBeNull();
+  expect(line()).toBe('Every technology is known. Half your Science becomes 5 Production per turn.');
+});
+it('keeps the finished tree under the Science choice, with nothing left to research (#2459)', async () => {
+  const v = await game(); v.research.known = v.research.catalog.map((t) => t.tech); v.research.queue = [];
+  render(createElement(TechPanel));
+  expect(container.querySelector('.science-conversion')).not.toBeNull();
+  expect(container.querySelectorAll('.tree-node')).toHaveLength(v.research.catalog.length);
+  expect(container.querySelector('[data-testid="tree-status"]')!.textContent).toBe('Click a technology to see what it gives.');
+  expect(container.querySelector('.tree-note')!.textContent).not.toMatch(/switch path|queue/);
+  // The details open on a technology at the head of the era the tree opens on, so its name stays in view.
+  const opened = container.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech;
+  expect(v.research.catalog.find((t) => t.tech === opened)!.era).toBe(v.research.era);
+  click(container.querySelector('.tree-node')!);
+  expect(container.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech).toBe(container.querySelector<HTMLElement>('.tree-node')!.dataset.tech);
+  // With the details hidden, a click brings them back: the line above promises them.
+  click(container.querySelector('[data-testid="tree-details-toggle"]')!);
+  expect(container.querySelector('.tree-inspector')).toBeNull();
+  click(container.querySelector('.tree-node')!);
+  expect(container.querySelector('.tree-inspector')).not.toBeNull();
+  expect(orders()).toEqual([]);
+});
+it('Science is written with a thousands separator, in the head and on a technology (#2459)', async () => {
+  const v = await game();
+  v.economy.science_per_turn = { ...v.economy.science_per_turn, total: 1234 }; v.research.progress = 5678;
+  const far = v.research.catalog.find((t) => t.cost.total >= 1000)!;
+  render(createElement(TechPanel));
+  expect(container.querySelector('.research-head-main')!.textContent).toContain('1,234 Science per turn · 5,678 Science stored');
+  select(far.tech);
+  expect(container.querySelector('.tree-inspector')!.textContent).toContain(`${far.cost.total.toLocaleString('en-US')} Science`);
+  expect(container.querySelector('.tree-inspector .bd-total')!.textContent).toBe(`Total Science${far.cost.total.toLocaleString('en-US')}`);
+});
+it('every row of a breakdown groups thousands, signed ones too (#2459)', () => {
+  render(createElement(BreakdownTable, { b: { total: 2400, parts: [['Listed', 4600], ['Bonus', 1200], ['Discount', -3400]] } }));
+  expect([...container.querySelectorAll('.bd-row')].map((r) => r.lastElementChild!.textContent)).toEqual(['4,600', '+1,200', '−3,400', '2,400']);
 });
 it('Escape closes the takeover and restores keyboard opener focus', async () => {
   await game(); const opener = document.body.appendChild(document.createElement('button')); opener.focus();
@@ -231,4 +276,22 @@ it('activating + via keyboard restores focus to the persistent card so next Tab 
   const researchNow = button('research-now');
   act(() => { researchNow.focus(); researchNow.click(); });
   expect(queue()).toEqual([b, a]);
+});
+it('someone only watching is told whose research it is, and the page never says "your" (#2459)', async () => {
+  const v = await game(); render(createElement(TechPanel));
+  const title = () => container.querySelector('h2')!.textContent;
+  expect(title()).toBe('Research');
+  expect(container.textContent).toContain('Your era');
+  const none = structuredClone(v);
+  none.economy.science_per_turn.total = 0;
+  act(() => useGame.setState((s) => ({ views: [none], observer: { ...s.observer, active: true, perspective: 'god' } })));
+  expect(title()).toBe("India's research");
+  expect(container.textContent).toContain('No Science income.');
+  // The page's own words; a technology's rule keeps its wording ("in your territory").
+  for (const part of ['.modal-head', '.tree-toolbar', '.tree-inspector', '.modal-foot']) expect(container.querySelector(part)!.textContent).not.toMatch(/\byour?\b/i);
+  // With every technology known, neither do the choices for half the Science.
+  const all = structuredClone(none);
+  all.research.known = all.research.catalog.map((o) => o.tech);
+  act(() => useGame.setState({ views: [all] }));
+  expect(container.querySelector('.science-conversion')!.outerHTML).not.toMatch(/\byour?\b/i);
 });

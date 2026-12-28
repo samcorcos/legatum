@@ -118,7 +118,7 @@ Pull requests, each shipped and tested on its own:
    counts follow the plan's choice, not the turn's start. A wonder or an improvement is one row, not one per tile
    (#2530): the row stands on the best tile, an improvement's on the best one not queued yet (kept progress first; then a
    wonder takes a tile off a resource that gives up least, and an improvement takes a resource tile first, then the one
-   that adds most; the advised row shows the planned tile), its details list every tile in that order with the chosen one
+   that adds most; the advised row shows the planned tile, or for a wonder the tile that holds its progress), its details list every tile in that order with the chosen one
    marked, and the city page names the tile being built on. The web places wonders on the map instead.
 6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
    Rust (`crates/native/src/saves.rs`, tested on Linux), files in Application Support/Autosaves, each save the
@@ -177,7 +177,7 @@ As built:
   the decisions with pictures, cities in danger, hurt units beside enemies, an Age card to pay, every order with its ×
   (a cancelled one keeps its row, with Put back, until the list closes), and Undo for 6 seconds after an order the map draws
   no mark for. Not yet: last turn's report as a tab beside it (a row opens it),
-  campaign and seat rows, refused builds and promotions as decisions, and Undo for moves and shots (their × is in the list).
+  campaign and seat rows, refused builds as decisions, and Undo for moves and shots (their × is in the list).
 - Your team and Age cards paid later (#2556; `crates/native/src/team.rs`, `NativeTeam.swift`; the rules in
   `crates/client/src/age_cards.rs` and `diplomacy::{gift_teammates, gift_forecast}`, parity in
   `app/src/client.wasm.test.ts`, headless in `crates/native/tests/client_team.rs` and `online.rs`): the Rivals page
@@ -219,15 +219,15 @@ own finds and eras under Your empire), and leaves moves out. A long row is cut t
 phone (`ReportLine::short`, after `turnRows.ts::short`, in the same parity test); a line that shows a health change or
 opens with a unit's own name stays whole. The rest opens under the row, with Show on map if it has a place. Three more
 differences from the web's phone (UI review of #2378): a siege is told once, by the city's "was attacked" line without
-its battles, or by the capture if the city fell; a city of yours at 0 health leads War; and every victory line that
+its battles, or by the capture if the city fell; a city of yours or a teammate's at 0 health leads War (yours first); and every victory line that
 names you, goal and Age actions included, goes in the Victory race section, not The world. That section leads the
 report, with a victory hold and the game's end first. An offer of Peace to you is under War. The end-of-turn lines are
-your cities at 0 health, the first two whatever their length, then a victory hold or the game's end, which always
+your and your teammates' cities at 0 health (yours first), the first two whatever their length, then a victory hold or the game's end, which always
 show, then the report's other major news, any offer to you included, then its routine news (your cities' own shots,
 and goal steps that win or lose no VP, are routine): four at most (more only if the lines that always show run past
 that), fewer when they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's
-lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games), except that
-a teammate's besieged city is listed and reads like yours; any sign of how many lines the summary left out; short rows
+other lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games; a
+teammate's besieged city is listed under their name and leads War and the summary when at 0 health); any sign of how many lines the summary left out; short rows
 without a place can't be tapped; what each attacker lost to the city's defence, which the web's details show; folding routine rows; a line's detail rows and health bars; the Everyone filter and earlier
 turns' reports; and the phone sheet's lines that come from no event (where a Settler could go, a garrison free to leave,
 an objective or victory close).
@@ -247,7 +247,7 @@ for three turns), worded for taps and pointing at native controls: a gilt ring o
 the research button, the turn number, on the advised build and then its Build button, and on the
 advised technology's card on the Research page and then its Research button. The Hard AI plan it follows runs on a
 background thread. Since #2360 it teaches the tray's orders by their labels (Fortify or Sleep, Skip turn, Heal,
-Upgrade, Explore, Ranged Attack). Not ported yet: strategy tips, discovery lessons, the new-era card and the economy
+Upgrade, Explore, Ranged Attack). Not ported yet: strategy tips, discovery lessons other than promotion, the new-era card and the economy
 orders (`docs/design/advisor-discovery.md`, Native screens). The tip is spec §6's one line with
 your seal and ×. The native Guide names only controls the SwiftUI screens have: `GuideContent.tsx` takes `native`,
 and `guideExport.test.tsx` fails on any word for a control native lacks. Each lane that lands a feature natively
@@ -328,7 +328,7 @@ the email, then the 6-digit code, then the synced games, Sync for a game only th
 out, and Delete account and each game's × on a second tap. A game started, or opened from a saved file, while signed in goes up after it starts,
 after each End turn and after going back to an earlier turn; the title's Continue opens a synced game newer than the
 phone's. On the Account page, opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
-turns are played again before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
+turns are played again, and whether orders kept on this phone for this turn are lost (opening Settings during a game autosaves first, so this turn's count), before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
 turns here the server refused or has not had yet, or orders for a turn not ended yet: only the Account page does,
 with that cost. Nor does it offer
 another game while the phone's newest one holds such orders or could not be opened again from the Account page. The autosaves
@@ -428,7 +428,10 @@ orders and More. Found city (when the founder can found here) or Ranged Attack (
 Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
 stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; with another order queued, the question names the order it replaces; once ordered it stays pressed
 in the tray) and orders that cannot be given now, with the reason, are on the unit page that More opens (below). A waiting promotion takes the tray's
-place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). A
+place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). It is
+also a decision (`Decision::Promotion`), before the units' orders as on the web: the turn button reads "Promote Spearman",
+and it or the row in This turn opens the choice, for a unit held in a captured city too, which a tap on the map skips. A
+unit that needs orders as well counts once. The advisor teaches it once. A
 unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
 Ranged Attack confirms). Attacking an empire at Peace opens a Declare War page: the attack, its fight when War starts
 now, what else the declaration brings (`rivals::action_lines`) and what it replaces, then Keep the Peace or Declare
@@ -547,9 +550,10 @@ phone's. It replaces the research picker wherever that opened. The technology in
 queued, the research goal and what comes first), the queue in order, then the eras still to finish as lists of
 technologies, the goal's row, the finished eras folded under Finished eras, and Science per turn, which unfolds to where
 it comes from. A tap opens a technology over the list: its price, its date, what it needs and everything it gives, with
-Research filled (first, the queue kept behind it) and + Queue; a queued one has Research first and Remove. The advisor
-rings the technology, then Research. Not yet, against the web phone: a unit's class and an improvement's own rule under
-its line, an upgrade named on the unit's line, and a free technology chosen on this page.
+Research filled (first, the queue kept behind it) and + Queue; a queued one has Research first and Remove. Under a
+unit are its strength, its class, the unit it upgrades from and its own notes; under a shortened rule, the whole rule
+(`Benefit::notes` in `art.rs`, held to the web's words by `native-art.json`). The advisor rings the technology, then
+Research. Not yet, against the web phone: a free technology chosen on this page.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: its
@@ -581,7 +585,7 @@ campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show 
 again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
 `legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
 foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
-(effects through `Feel`, battle and land sounds from `sound.rs`; the music is described below). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
+(effects through `Feel`, battle and land sounds from `sound.rs`; the music is described below). Load an earlier turn opens a kept turn at its start, without the orders kept with it, and lists this game's kept turns (radio rows, the forecast, with a line when orders given this turn would be lost, and "Go back to turn N" in the
 dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
 rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
 share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
@@ -592,7 +596,7 @@ switch and Turn times stay until native is the default.
 
 As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of `Pages.swift` and the page files beside it from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
 native screens" job of a pull request labelled `screens` (every pull request until 2026-12-23); UI reviewers judge those pictures (`mobile/README.md`). Every new native page
-adds its line there. Not yet: the game menu, content below the fold, larger text sizes, the goal plate, other pages without a `TourPage` line, and pages the
+adds its line there. Not yet: the game menu, content below the fold on pages with no scrolled picture, larger text sizes, the goal plate, other pages without a `TourPage` line, and pages the
 saved games cannot reach.
 
 As built (2026-12-21): the turn's fights on the map. After End turn the map plays them as the web does: shots,
@@ -614,7 +618,7 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   the fights have played, if it is out of sight and still selected; a second tap before then keeps the map still.
   A fight the camera goes to is placed half a tile below that middle (less when zoomed in close), which leaves its
   figures more room under the top bar. A city, unit or Settle site the player asks to see goes to that same middle, not
-  the screen's; a tap or drag on the World map still centres the point on the screen. The turn's summary and game moments wait until the fights are over or the player
+  the screen's; a tap or drag on the World map still centres the point on the screen. The turn's summary, game moments, and the advisor's tip and rings wait until the fights are over or the player
   touches the map (`legatum_map_fights`); an order given while a moment waits opens it. The Lens and World map buttons
   do not end the fights; going somewhere from their sheets does, as a drag does. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
   gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`); figures not yet shown then appear only within 5 s of the fights' start. A turn that resolves before the map has shown its first units plays no fights, and its report does not wait (`Stage::set_blank`). With nothing to play, a frame does no
@@ -677,8 +681,9 @@ selected Settler (or a Roman veteran that can found) brings Settle by itself, un
 it, as `resolveLens`. Under Settle the map shows each scored site's wash in its band's green with a rim, the top three
 ringed in ink and named by badges ("Best spot", "#2", "#3"; gilt "Best Colonia site"), Rome's Colonia sites in gilt
 (`overlay.rs` `SettleMark`, the web's `drawLens` tint and labels passes, golden in `crates/render/tests/marks.rs`), and
-the key (the five bands) stays on a slip above the medallions; the unit tray and a campaign member's card carry a
-one-line key instead. Aiming an aircraft hides the sites until the aim is put away; the lens stays on.
+the key (the five bands) stays on a slip above the medallions; every foot surface that leaves the sites on screen
+(unit tray, campaign card, campaign offer, promotion chooser, forecast strip and look cards) carries a one-line key
+instead. Aiming an aircraft hides the sites until the aim is put away; the lens stays on.
 Choosing Settle keeps the sheet open; it grows to the top three as rows that move the map there, scored for the selected founder or, with none, for a stand-in Settler at
 the capital, in the web's words. The world map is the web's minimap (`minimapView.ts`) painted by the renderer on the
 CPU: terrain, fog, borders, units, cities and capitals, goal cities, your scouts, the map's view framed, and your

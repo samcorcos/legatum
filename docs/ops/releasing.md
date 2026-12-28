@@ -8,8 +8,9 @@ only in the repository's Actions settings (Settings → Secrets and variables �
 
 `.github/workflows/deploy-web.yml` runs on manual dispatch (`workflow_dispatch`) and on pushes to `master` that
 touch web-build inputs (`app/**` excluding `*.test.ts(x)` and `app/e2e/tour/**`, `crates/core/**`, `crates/ai/**`,
-`crates/wasm/**`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `.nvmrc`, `scripts/build-wasm.sh`,
-`scripts/build-web.sh`, `tools/release/**`, `docs/media/legatum-teaser.mp4`, or `.github/workflows/deploy-web.yml`).
+`crates/wasm/**`, `crates/render/**`, `crates/map-web/**`, `assets/tabletop/**`, `Cargo.toml`, `Cargo.lock`,
+`rust-toolchain.toml`, `.nvmrc`, `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `scripts/build-web.sh`,
+`tools/release/**`, `docs/media/legatum-teaser.mp4`, or `.github/workflows/deploy-web.yml`).
 Docs-only, skill, sim/analysis, and non-hosted test pushes to `master` intentionally create no deploy run, so they
 neither rebuild an identical bundle nor cancel an in-flight deploy. When checking deploy health against a newer
 `master` commit that has no run of its own, compare the last green deployed commit against the intervening diff
@@ -125,17 +126,19 @@ Testers on iPhones get the game as an app through TestFlight. The app is the web
 (`mobile/`, see its README): the game files are copied into it when it is built, so it does not follow the
 website. A phone change reaches testers only when a new build is cut.
 
-A build is cut on its own (maintainer, 2026-12-16):
+The maintainer paused automatic iPhone builds on 2026-12-27 (#3379). Only a separate, explicitly
+requested iPhone session runs **Actions → iPhone test build → Run workflow**. Pull requests, labels,
+merges and schedules cannot trigger it. Web releases proceed independently.
 
-- when a merge to `master` changes the phone interface (`app/src/mobile/`), the shell (`mobile/`) or the phone's
-  native engine (`crates/native/` and the `crates/render/`, `crates/client/` and `crates/wasm/` it builds on,
-  `app/src/platform/nativeEngine.ts`, `tools/release/ios-engine.sh`);
-- every night at 08:17 UTC, if anything under `app/`, `crates/` or `mobile/` changed in the last 25 hours, so
-  phone work that lives elsewhere in `app/` reaches testers within a day. A failed nightly run is not retried: the
-  next night looks back 25 hours again, so run the workflow by hand after fixing it.
+- For an unsigned check, select the branch and leave both **upload** and **screens_of** unset.
+- For Simulator pictures, follow [the native tour instructions](../../mobile/README.md#screenshots-of-the-native-screens).
+- For an explicitly requested TestFlight release, select `master`, leave **screens_of** blank and check
+  **upload**. The optional version defaults to the version in `app/package.json`. Check the release notes
+  and confirm the intended commit before dispatch.
 
-To cut one by hand: Actions → **iPhone test build** → Run workflow, on `master`. The version field is optional
-(default: `version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs five jobs (a sixth, `screens`, runs only on pull requests labelled `screens` and on a by-hand run with `screens_of`):
+Ordinary CI still builds and tests shared Rust code on Linux, including `crates/native`, `crates/client`,
+`crates/render` and `crates/wasm`. Grouped Dependabot npm updates still include `/mobile` and do not
+require a Mac build. The hosted native engine test below runs only during a manual full iPhone build.
 
 1. `web` builds `app/dist` through the shared `app-dist.yml` workflow (`tools/release/app-dist.sh`, the same files
    the desktop app gets): `scripts/build-web.sh` as the website's deploy runs it, less the files only the website
@@ -155,16 +158,13 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
    notices (`mobile/scripts/add-licenses.mjs`) and builds an unsigned archive, failing if any film is missing. The build number is the UTC minute
    (`202612151530`), so each upload is higher than the last.
 5. `upload` signs the archive and sends it to TestFlight, once `native-engine` has passed too. It is the only job that reads the App Store Connect key,
-   and it checks out and installs nothing. It runs only on `master` (a merge, the nightly run or a manual run),
-   never for a pull request.
+   and it checks out and installs nothing. Only an explicit upload on `master` can run this job.
 
-`screens` is for reviewers: on a pull request labelled `screens` it opens the native pages listed in the page files of `mobile/ios/screens/` in the iOS Simulator, on the engine
-`ios-engine` built, and keeps the pictures for a week as the `native-screens` artifact (`mobile/README.md`). It can
-also be run by hand to photograph another branch (`screens_of`); such a run is refused on `master`, runs only
-`ios-engine` and `screens`, and builds no app to sign or upload. It reads no secrets, and does nothing if the repository is private, where Mac runners cost money (a by-hand run then builds nothing at all).
+A manual `screens_of` run checks the branch, builds the engine and captures the Simulator tour. It
+keeps `native-screens` for a week. It refuses to run on `master` and skips private repositories.
+It never signs or uploads an app.
 
-Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`,
-the workflow, `app-dist.yml`, `tools/release/app-dist.sh`, `tools/release/bundle-films.mjs` or the native engine runs jobs 1 to 4, as a build check (and `screens` too if the pull request is labelled `screens`). Without the secrets below the upload is skipped with a
+Apple processes an upload for a few minutes before it shows in TestFlight. Without the secrets below the upload is skipped with a
 notice.
 
 ### One-time setup
@@ -176,7 +176,7 @@ notice.
    Issuer ID shown on that page. An existing key works too: its file is `AuthKey_<Key ID>.p8`, usually in
    `~/.appstoreconnect/private_keys/` on the Mac that last uploaded.
 3. Add the secrets and variables below (Settings → Secrets and variables → Actions).
-4. Run the workflow from `master`.
+4. For an authorized TestFlight release, run the workflow from `master` with **upload** checked and **screens_of** blank. Leave **upload** unchecked for an unsigned build.
 
 | Name | Kind | What it is |
 | --- | --- | --- |

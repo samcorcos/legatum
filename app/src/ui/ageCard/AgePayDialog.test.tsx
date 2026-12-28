@@ -55,6 +55,14 @@ describe('the Pay plate', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('groups thousands in every row, a slow payback included (#2459)', () => {
+    const view = withWorldAges(base);
+    const card = { ...ageCards(view)[0], price: { price: 'Gold' as const, amount: 1400 }, current: 2468 };
+    const rows = (total: number) => payRows({ ...view, economy: { ...view.economy, gold_per_turn: { ...view.economy.gold_per_turn, total } } }, card).map((r) => r.value);
+    expect(rows(1)).toEqual(['2,468', '1,068', '+1 a turn', '1,400']);
+    expect(rows(1200)).toEqual(['2,468', '1,068', '+1,200 a turn', '2']);
+  });
+
   it('a Triumph offers eligible ground units and aircraft, with the most promoted chosen first', () => {
     const ground = base.units.find((u) => u.owner === base.me)!;
     const city = base.cities.find((c) => c.owner === base.me)!;

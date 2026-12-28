@@ -1,10 +1,11 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
 import { openRivals } from './rivalsDrawer';
 import { fromOffset, within } from '../src/hex';
 import { RESOURCE_INFO } from '../src/resources';
 import { coreFixture } from '../src/test/coreFixture';
-import { createState, idxOf, makeStandardSetup, meetAll, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
+import { createState, idxOf, makeStandardSetup, meetAll, connectForTrade, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
 
 function strategicTradeSave() {
   const setup = makeStandardSetup('700040', 'Byzantium', 'Switzerland', 'Ada', 'Swiss envoy');
@@ -79,6 +80,7 @@ function strategicTradeSave() {
   spawnUnit(s, 0, 'Spearman', fromOffset(5, 8), false);
   spawnUnit(s, 1, 'Spearman', fromOffset(14, 5), false);
   spawnUnit(s, 2, 'Spearman', fromOffset(22, 11), false);
+  connectForTrade(s);
   refreshVision(s);
   meetAll(s);
   s.turn = 10;
@@ -86,16 +88,7 @@ function strategicTradeSave() {
 }
 
 async function loadSave(page: Page, game: string, turn: number) {
-  await page.addInitScript(({ game, turn }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem(
-      'legatum.autosave.v1',
-      JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }),
-    );
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game, turn });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  await openGame(page, game, { turn, waitTurn: false });
 }
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
@@ -148,6 +141,13 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(dealTable.getByTestId('deal-kind-Trade')).toHaveAttribute('aria-pressed', 'true');
     await expect(dealTable.getByTestId('deal-they-give')).toContainText('Niter, 30 turns');
     await expect(dealTable.getByTestId('deal-you-give').getByTestId('deal-add-iron')).toBeVisible();
+    await dealTable.getByTestId('deal-you-give-add-food').click();
+    await expect(dealTable.getByTestId('deal-you-give')).toContainText('Food a turn, 30 turns');
+    await expect(dealTable.getByTestId('deal-they-give-add-food')).toHaveCount(0);
+    const removeFood = dealTable.getByRole('button', { name: 'Remove You give: Food a turn' });
+    await expect(removeFood).toBeInViewport({ ratio: 1 });
+    await expect(dealTable.getByTestId('deal-kind-Peace')).toBeInViewport({ ratio: 1 });
+    expect(await dealTable.locator('.dt-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     if (process.env.LEGATUM_SHOTS) {
       await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/deal-table-trade-${width}x${height}.png` });
     }

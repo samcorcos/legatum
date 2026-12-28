@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-legatum-wasm = { path = "../wasm" }
+legatum-wasm = { path = "../wasm", default-features = false }
 serde_json.workspace = true
 zstd = "0.14"
 flate2 = "1"

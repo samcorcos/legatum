@@ -155,7 +155,6 @@ fn a_breach_knocks_the_walls_down_but_they_rise_again_and_a_capture_ends_them() 
     let a = unit(&mut s, 0, UnitKind::Pikeman, hex(4, 4));
     let mut fight = crate::rules::battle::plan_fight(
         &s,
-        1,
         a,
         crate::rules::battle::Target::City(c),
         crate::rules::battle::FightKind::Melee,

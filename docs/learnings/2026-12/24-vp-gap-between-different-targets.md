@@ -6,7 +6,7 @@ sentence that subtracts VP after ranking by progress goes wrong when a solo team
 Give the gap only when it is positive, and name a target that isn't the viewer's.
 
 Rank with `legatum_client::diplomacy::race` (living teams, as the web's `buildTracks`), or `vp_race` where a score game
-must still rank by VP. `ranked` in `crates/native/src/moments.rs` goes by VP alone and counts eliminated teams.
+must still rank by VP. The end screens use `final_race`: the same ranking with the eliminated teams kept, as on the web.
 
 A drawn track has the same trap: crests placed by VP put a pair at 11 of 20 ahead of a solo team at 6 of 10. Place a team at
 its share of the viewer's target and show its own score beside the crest (`scoreCheckCards.ts::trackFor`).

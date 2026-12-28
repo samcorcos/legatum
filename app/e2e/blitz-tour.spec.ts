@@ -6,7 +6,9 @@ import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { Game, initSync } from '../src/wasm-pkg/legatum.js';
 import { buildSetup, newLobby, setBlitz } from '../src/lobby';
+import { loadWasmModule } from '../src/wasmClient';
 import { test, expect } from './fixtures';
+import { seedSave } from './autosave';
 import type { GameWindow } from './tour/helpers';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
@@ -34,18 +36,15 @@ function wrapSave(game: string, turn: number): string {
 }
 
 async function openSave(page: Page, saveJson: string) {
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, saveJson);
+  await seedSave(page, saveJson);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 90_000 });
 }
 
-test.beforeAll(() => {
+test.beforeAll(async () => {
   initSync({ module: readFileSync(resolve(process.cwd(), 'src/wasm-pkg/legatum_bg.wasm')) });
+  await loadWasmModule();
   const lobby = setBlitz(newLobby('solo', '42'), true);
   // Easy AIs keep the deterministic tour fast and reproducible.
   lobby.slots = lobby.slots.map((s) => (s.kind === 'ai' ? { ...s, level: 'Easy' } : s));

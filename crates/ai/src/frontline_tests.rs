@@ -119,7 +119,7 @@ fn an_unaffordable_defender_keeps_its_price_and_an_affordable_one_is_bought_firs
     );
 }
 
-/// Gene `hoard_at_war` (`scripted.rs::hoard_spent_at_war`): a Swiss saving toward the hoard
+/// `scripted.rs::hoard_spent_at_war`: a Swiss saving toward the hoard
 /// keeps the whole 5,000 as its purchase reserve, unless its plan fights a war it is in.
 #[test]
 fn the_swiss_hoard_savings_are_spendable_while_the_plan_fights_a_war() {
@@ -136,7 +136,7 @@ fn the_swiss_hoard_savings_are_spendable_while_the_plan_fights_a_war() {
     v.economy.gold_per_turn.total = 50;
     v.players[ME.0 as usize].faction_goal_done = false;
     let enemy = v.team_of(ENEMY);
-    let reserve = |gene: i32, plan: Option<PlanKind>| {
+    let reserve = |plan: Option<PlanKind>| {
         let mut p = Planner::new(
             &v,
             Knobs::for_faction(Faction::Switzerland),
@@ -145,7 +145,6 @@ fn the_swiss_hoard_savings_are_spendable_while_the_plan_fights_a_war() {
         );
         p.difficulty = legatum_core::AiDifficulty::Hard;
         p.plan_routing = true;
-        p.decisions.hoard_at_war = gene;
         p.decisions.swiss_hoard_any_war = 0;
         p.campaigns.plan.active = plan.map(|kind| Plan {
             kind,
@@ -162,15 +161,10 @@ fn the_swiss_hoard_savings_are_spendable_while_the_plan_fights_a_war() {
     };
     let hoard = legatum_core::goals::SWISS_HOARD_GOLD;
     let contain = || Some(PlanKind::Contain { against: enemy });
-    assert_eq!(reserve(0, contain()), hoard, "gene off");
-    assert_eq!(reserve(1, None), hoard, "no war plan");
-    assert_eq!(
-        reserve(1, Some(PlanKind::Economy)),
-        hoard,
-        "an economy plan"
-    );
-    assert!(reserve(1, contain()) < hoard, "{}", reserve(1, contain()));
-    assert_eq!(reserve(1, contain()), 100);
+    assert_eq!(reserve(None), hoard, "no war plan");
+    assert_eq!(reserve(Some(PlanKind::Economy)), hoard, "an economy plan");
+    assert!(reserve(contain()) < hoard, "{}", reserve(contain()));
+    assert_eq!(reserve(contain()), 100);
     assert!(v.at_war(ME, ENEMY));
     let mut p = Planner::new(
         &v,

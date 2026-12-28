@@ -13,10 +13,9 @@
 //! ordered (shots first, since they resolve before any move and weaken the target for the
 //! charges), and each prefix of that list is priced as one plan:
 //!
-//! - **Kill chance:** the exact distribution of the summed damage over every attacker's
-//!   80-120% roll (integer counts, so it is order-independent and deterministic), against the
-//!   target's HP after shots already ordered this turn.
-//! - **Prize:** the kill chance times the target's Production cost plus the threat it carries
+//! - **Kill:** whether the attackers' summed damage reaches the target's HP after shots already
+//!   ordered this turn.
+//! - **Prize:** for a kill, the target's Production cost plus the threat it carries
 //!   (`enemy_threat`: its best expected hit on us next turn, or a city it could take, in HP,
 //!   priced at our army's mean cost), so the exposed shooter or would-be captor goes first; and,
 //!   without the kill, the damage share at half value (it heals).
@@ -47,15 +46,15 @@ use legatum_core::view::UnitView;
 use legatum_core::{AttackMode, BattleForecast, Hex, Order, combat, forecast_attack_mode_quiet};
 use std::collections::BTreeMap;
 
-/// Most attackers priced in one plan (the distribution has 41^k outcomes; six fit in a u64).
+/// Most attackers priced in one plan.
 const MAX_ATTACKERS: usize = 6;
-const ROLLS: u64 = (combat::ROLL_MAX - combat::ROLL_MIN + 1) as u64;
 
-/// One attacker in a plan: its order and the damage it deals at each roll.
+/// One shooter in a plan and the damage it deals.
 struct Attack<'u> {
     unit: &'u UnitView,
-    /// Damage at each roll, ROLL_MIN..=ROLL_MAX.
-    rolls: Vec<i32>,
+    /// Full damage of the hit, not capped at the target's HP.
+    damage: i32,
+    /// The forecast's damage, capped at the target's HP.
     expected: i32,
 }
 
@@ -65,32 +64,13 @@ struct Plan<'u> {
     attackers: Vec<(&'u UnitView, bool)>,
 }
 
-/// Chance, out of 10,000, that the summed damage of `attacks` reaches `hp`.
-pub(crate) fn kill_chance(hp: i32, attacks: &[Vec<i32>]) -> i64 {
-    let hp = hp.max(1) as usize;
-    // counts[d]: roll combinations dealing exactly d damage (capped at hp).
-    let mut counts = vec![0u64; hp + 1];
-    counts[0] = 1;
-    for rolls in attacks {
-        let mut next = vec![0u64; hp + 1];
-        for (d, &c) in counts.iter().enumerate() {
-            if c == 0 {
-                continue;
-            }
-            for &dmg in rolls {
-                next[(d + dmg.max(0) as usize).min(hp)] += c;
-            }
-        }
-        counts = next;
-    }
-    let total = ROLLS.pow(attacks.len() as u32);
-    (u128::from(counts[hp]) * 10_000 / u128::from(total)) as i64
-}
-
-fn rolls(f: &BattleForecast) -> Vec<i32> {
-    (combat::ROLL_MIN..=combat::ROLL_MAX)
-        .map(|roll| combat::damage(f.attacker_strength.total, f.defender_strength.total, roll))
-        .collect()
+/// The hit behind a forecast, not capped at the target's HP.
+fn full_damage(f: &BattleForecast) -> i32 {
+    combat::damage(
+        f.attacker_strength.total,
+        f.defender_strength.total,
+        combat::ROLL_MIN,
+    )
 }
 
 impl Planner<'_> {
@@ -199,7 +179,7 @@ impl Planner<'_> {
                 let f = forecast_attack_mode_quiet(&view, u.id, e.pos, AttackMode::Ranged)?;
                 (f.expected_damage_to_defender > 0).then(|| Attack {
                     unit: u,
-                    rolls: rolls(&f),
+                    damage: full_damage(&f),
                     expected: f.expected_damage_to_defender,
                 })
             })
@@ -248,13 +228,16 @@ impl Planner<'_> {
         // Shot prefixes alone.
         let mut alone = 0i64;
         let mut dealt = 0;
+        let mut damage = 0;
         for k in 1..=shots.len() {
             alone += lone(shots[k - 1].expected);
             dealt += shots[k - 1].expected;
-            let dist: Vec<Vec<i32>> = shots[..k].iter().map(|a| a.rolls.clone()).collect();
-            let p = kill_chance(remaining, &dist);
-            let partial = lone(dealt);
-            let prize = (p * kill_value + (10_000 - p) * partial) / 10_000;
+            damage += shots[k - 1].damage;
+            let prize = if damage >= remaining {
+                kill_value
+            } else {
+                lone(dealt)
+            };
             consider(
                 prize - alone,
                 shots[..k].iter().map(|a| (a.unit, true)).collect(),
@@ -285,6 +268,7 @@ impl Planner<'_> {
             melee.truncate(MAX_ATTACKERS - k);
             let shot_alone: i64 = shots[..k].iter().map(|a| lone(a.expected)).sum();
             let shot_dealt: i32 = shots[..k].iter().map(|a| a.expected).sum();
+            let shot_damage: i32 = shots[..k].iter().map(|a| a.damage).sum();
             for m in 1..=melee.len() {
                 // Queue the earlier chargers so this prefix's forecasts split the counterattack.
                 let charge_mark = self.orders.len();
@@ -294,7 +278,7 @@ impl Planner<'_> {
                         to: e.pos,
                     });
                 }
-                let mut dist: Vec<Vec<i32>> = shots[..k].iter().map(|a| a.rolls.clone()).collect();
+                let mut damage = shot_damage;
                 let mut price = 0i64;
                 let mut alone = shot_alone;
                 let mut dealt = shot_dealt;
@@ -306,11 +290,11 @@ impl Planner<'_> {
                     forecasts.push((*u, f));
                 }
                 for (_, f) in &forecasts {
-                    dist.push(rolls(f));
+                    damage += full_damage(f);
                     dealt += f.expected_damage_to_defender;
                     alone += lone(f.expected_damage_to_defender);
                 }
-                let p = kill_chance(remaining, &dist);
+                let kills = damage >= remaining;
                 for (u, f) in &forecasts {
                     let cost = i64::from(
                         self.view()
@@ -323,18 +307,18 @@ impl Planner<'_> {
                         i64::from(f.expected_damage_to_attacker + self.attack_city_damage(u, f));
                     price += taken.min(hp) * cost / hp + i64::from(f.loss_chance) * cost / 200;
                     // After a kill it stands on the target's tile instead of its own.
-                    let hp_after = (u.hp - f.expected_damage_to_attacker).max(1);
-                    let there = self.incoming_at(u, e.pos, hp_after, Some(e.id));
-                    let here = self.incoming_at(u, u.pos, hp_after, Some(e.id));
-                    price +=
-                        p * i64::from((there - here).max(0)) * cost / i64::from(hp_after) / 10_000;
+                    if kills {
+                        let hp_after = (u.hp - f.expected_damage_to_attacker).max(1);
+                        let there = self.incoming_at(u, e.pos, hp_after, Some(e.id));
+                        let here = self.incoming_at(u, u.pos, hp_after, Some(e.id));
+                        price += i64::from((there - here).max(0)) * cost / i64::from(hp_after);
+                    }
                 }
                 self.orders.truncate(charge_mark);
                 if forecasts.len() < m {
                     continue;
                 }
-                let partial = lone(dealt);
-                let prize = (p * kill_value + (10_000 - p) * partial) / 10_000;
+                let prize = if kills { kill_value } else { lone(dealt) };
                 let attackers = shots[..k]
                     .iter()
                     .map(|a| (a.unit, true))
@@ -454,22 +438,5 @@ impl Planner<'_> {
                 None => Order::SkipUnit { unit },
             };
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::kill_chance;
-
-    #[test]
-    fn kill_chance_counts_every_attack() {
-        // Combat has no roll (rules 103): each attack deals one damage value.
-        let sure = vec![vec![50]];
-        assert_eq!(kill_chance(50, &sure), 10_000);
-        assert_eq!(kill_chance(51, &sure), 0);
-        // Two attacks of 30 each kill 60 HP; one does not.
-        let thirty = vec![30];
-        assert_eq!(kill_chance(60, &[thirty.clone(), thirty.clone()]), 10_000);
-        assert_eq!(kill_chance(60, &[thirty]), 0);
     }
 }

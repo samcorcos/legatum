@@ -54,6 +54,14 @@ it.skipIf(!available)('a hangar shows in the view, forecasts a strike and strike
   expect(after.aircraft!.find((a) => a.id === 900)!.hp).toBe(100);
 });
 
+it.skipIf(!available)('a Fighter can stand down for repairs and cannot also strike', () => {
+  withBomber();
+  const heal: Order = { type: 'AirHeal', plane: 901 };
+  expect(core.validate(0, [heal])).toEqual([]);
+  const target = core.view(0).units.find((u) => u.owner !== 0 && u.military)!;
+  expect(core.validate(0, [heal, { type: 'AirStrike', plane: 901, target: target.pos }])).toHaveLength(1);
+});
+
 it.skipIf(!available)('the order helpers keep one air order per plane and describe it in words', () => {
   const s = withBomber();
   const view = core.view(0);

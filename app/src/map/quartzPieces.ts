@@ -2,6 +2,7 @@
 // conveyor as the anchor piece, one muted concrete/slate crusher shed or twin-silo building (town house scale),
 // and two low industrial details (screening hopper, bulk silica sacks, freestanding conveyor, or low gravel bench)
 // scattered loose with no ground patch across both Desert and Hills.
+import { counted } from './artWait';
 import { HEX_SIZE } from './grid';
 import { rnd } from './noise';
 import { treesReady } from './forest';
@@ -31,12 +32,12 @@ const SCALE: Record<keyof typeof QUARTZ_SETS, number> = {
 const sets: Record<keyof typeof QUARTZ_SETS, MillPiece[]> = { heap: [], shed: [], detail: [] };
 
 function load(url: string, k: number): Promise<MillPiece | null> {
-  return new Promise((resolve) => {
+  return counted(new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve({ img, w: img.naturalWidth * QUARTZ_WORLD_PER_PX * k, h: img.naturalHeight * QUARTZ_WORLD_PER_PX * k });
     img.onerror = () => resolve(null);
     img.src = url;
-  });
+  }));
 }
 
 /** Called beside the tree library, before the first map draw. */

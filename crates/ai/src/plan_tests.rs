@@ -189,7 +189,15 @@ fn plan_memory_defaults_in_old_saves_and_round_trips() {
     let old: crate::CampaignMemory =
         serde_json::from_str(r#"{"active":null,"paused":null,"held_capture":null,"events":[]}"#)
             .unwrap();
-    assert!(old.plan.active.is_none() && old.plan.events.is_empty());
+    assert!(old.plan.active.is_none() && old.plan.events.is_empty() && old.captured_from.is_none());
+    let old_held: crate::CampaignMemory =
+        serde_json::from_str(r#"{"active":null,"paused":null,"held_capture":[2,[1]],"events":[]}"#)
+            .unwrap();
+    assert_eq!(
+        old_held.held_capture,
+        Some((CityId(2), vec![legatum_core::UnitId(1)]))
+    );
+    assert_eq!(old_held.captured_from, None);
     let mut memory = crate::CampaignMemory::default();
     memory.plan.active = Some(Plan {
         kind: PlanKind::Campaign {
@@ -400,6 +408,14 @@ fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
     for h in &near {
         spawn_unit(&mut state, ME, UnitKind::Spearman, *h);
     }
+    // The opening is played by AIs, so the rival's Spearman may be out, with a march queued. Keep
+    // it home: a capital left to one Archer is itself a reason for war.
+    for u in state.units.values_mut() {
+        if u.owner == RIVAL && u.kind == UnitKind::Spearman {
+            u.pos = capital;
+            u.goto = None;
+        }
+    }
     spawn_unit(&mut state, RIVAL, UnitKind::Archer, capital);
     // One quiet turn, so our soldiers have seen the capital.
     state = resolve_turn(&state, &BTreeMap::new()).0;
@@ -555,10 +571,10 @@ fn era_terms_reward_a_lead_and_charge_a_deficit_toward_a_war_target() {
 }
 
 /// Idea 24d: under VP v2 population and territory are 0 for every team, so a projection that
-/// moves them for the capturer alone handed it a 100% share of both. With `extent_guard` a
-/// lost city moves only the city count, and the swing shrinks accordingly.
+/// moves them for the capturer alone handed it a 100% share of both. A lost
+/// city moves only the city count.
 #[test]
-fn extent_guard_stops_a_lost_city_swinging_unread_facts() {
+fn a_lost_city_does_not_swing_unread_facts() {
     use legatum_core::{Faction, TeamId};
     let view = ViewBuilder::new(16, 16)
         .city(1, ME, Hex::from_offset(4, 4), 3)
@@ -574,26 +590,18 @@ fn extent_guard_stops_a_lost_city_swinging_unread_facts() {
         team.territory = 0;
     }
     assert!(!facts.extent_known());
-    let swing = |guard: i32| {
-        let mut p = crate::scripted::Planner::new(
-            &view,
-            Knobs::for_faction(Faction::Mongols),
-            Faction::Mongols,
-            1,
-        );
-        p.decisions.extent_guard = guard;
-        let lost = p.city_lost(&facts, TeamId(2));
-        facts.chance() - lost.chance()
-    };
-    let (old, guarded) = (swing(0), swing(1));
-    assert!(
-        guarded > 0,
-        "losing a city still costs something: {guarded}"
+    let p = crate::scripted::Planner::new(
+        &view,
+        Knobs::for_faction(Faction::Mongols),
+        Faction::Mongols,
+        1,
     );
+    let lost = p.city_lost(&facts, TeamId(2));
     assert!(
-        guarded < old,
-        "the unread facts no longer inflate the loss: {old} -> {guarded}"
+        lost.chance() < facts.chance(),
+        "losing a city still costs something"
     );
+    assert!(!lost.extent_known(), "the unread facts stay unread");
 }
 
 /// Idea 24a, 24b: a rival city out of sight for longer than the gene's turns is stale (and
@@ -788,9 +796,9 @@ fn declarable(mut view: legatum_core::PlayerView) -> legatum_core::PlayerView {
     view
 }
 
-/// Gene `stalk_contact` (8.9.24 Swiss review: Hard declared with a Scout three hexes off and
-/// took nothing): the Snipe pairs a Settler only with a unit beside it; at 0 the Scout two
-/// moves away is paired.
+/// 8.9.24 Swiss review (Hard declared with a Scout three hexes off and took nothing):
+/// with `settler_stalk` on, the Snipe pairs a Settler only with a unit beside it; with
+/// `settler_stalk` off, the Scout two moves away is paired.
 #[test]
 fn a_snipe_declares_only_from_the_next_hex() {
     let far = declarable(
@@ -810,7 +818,7 @@ fn a_snipe_declares_only_from_the_next_hex() {
             .unit(50, ENEMY, UnitKind::Settler, Hex::new(13, 8))
             .build(),
     );
-    let pair = |view: &legatum_core::PlayerView, contact: i32| {
+    let pair = |view: &legatum_core::PlayerView, stalk: i32| {
         let mut p = crate::scripted::Planner::new(
             view,
             Knobs::for_faction(view.faction_of(ME)),
@@ -818,16 +826,16 @@ fn a_snipe_declares_only_from_the_next_hex() {
             1,
         );
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.stalk_contact = contact;
+        p.decisions.settler_stalk = stalk;
         p.snipe_targets().first().map(|(u, _)| u.id.0)
     };
     assert_eq!(pair(&far, 0), Some(1));
-    assert_eq!(pair(&far, 1), None);
-    assert_eq!(pair(&near, 1), Some(2));
+    assert_eq!(pair(&far, 3), None);
+    assert_eq!(pair(&near, 3), Some(2));
 }
 
-/// Gene `stalk_contact`: a quiet city's garrison stalks a Settler it reaches this turn, onto
-/// the side of it away from the owner's city; at 0 the garrison stays.
+/// A quiet city's garrison stalks a Settler it reaches this turn, onto the side of it away
+/// from the owner's city; with `settler_stalk` off, the garrison stays.
 #[test]
 fn a_quiet_garrison_stalks_a_settler_from_ahead() {
     let settler = Hex::new(12, 8);
@@ -839,7 +847,7 @@ fn a_quiet_garrison_stalks_a_settler_from_ahead() {
             .unit(50, ENEMY, UnitKind::Settler, settler)
             .build(),
     );
-    for contact in [0, 1] {
+    for stalk in [0, 3] {
         let mut p = crate::scripted::Planner::new(
             &view,
             Knobs::for_faction(view.faction_of(ME)),
@@ -847,13 +855,13 @@ fn a_quiet_garrison_stalks_a_settler_from_ahead() {
             1,
         );
         p.difficulty = AiDifficulty::Hard;
-        p.decisions.stalk_contact = contact;
+        p.decisions.settler_stalk = stalk;
         p.stalk_settlers();
         let moved = p.orders.iter().find_map(|o| match o {
             Order::MoveUnit { unit, to } if *unit == legatum_core::UnitId(1) => Some(*to),
             _ => None,
         });
-        if contact == 0 {
+        if stalk == 0 {
             assert_eq!(moved, None);
         } else {
             let to = moved.expect("the garrison stalks");

@@ -1,4 +1,4 @@
-//! The deal table from the player's side (rules 61 and 107): Gold, Gold a turn and strategic resource leases in an
+//! The deal table from the player's side (rules 61 and 107): Gold, Food and strategic resource leases in an
 //! offer, what each side has free to promise, the forecasts under each term, why an agreement can't be offered, and
 //! the AI's answer at the terms on the table. Pure functions over a `PlayerView` and the seat's pending orders.
 //! Mirrors `app/src/deals.ts` (`promisedGpt`, `freeGpt`, `offerGoldForecast`, `offerGptForecast`,
@@ -15,8 +15,8 @@ use crate::diplomacy::{
 };
 use crate::report::with_the;
 use legatum_core::diplomacy::{
-    DiplomaticAction, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, PeaceProposal, RelationState,
-    ResourceTerm, TreatyKind,
+    DiplomaticAction, MAX_DEAL_FOOD, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, PeaceProposal,
+    RelationState, ResourceTerm, TreatyKind,
 };
 use legatum_core::resources::Resource;
 use legatum_core::view::{PlayerPublic, PlayerView};
@@ -39,7 +39,7 @@ pub const DEAL_KINDS: [TreatyKind; 4] = [
     TreatyKind::Trade,
 ];
 
-/// Core's reason for an offer blocked by another open offer between the pair (TS `OUTSTANDING`).
+/// Core's reason for an offer blocked by your own open offer to the same empire (TS `OUTSTANDING`).
 pub const OUTSTANDING: &str = "You already have an open offer with them";
 
 pub fn clamp_gold(n: i32) -> i32 {
@@ -48,6 +48,18 @@ pub fn clamp_gold(n: i32) -> i32 {
 
 pub fn clamp_gpt(n: i32) -> i32 {
     n.clamp(-MAX_DEAL_GPT, MAX_DEAL_GPT)
+}
+
+pub fn clamp_food(n: i32) -> i32 {
+    n.clamp(-MAX_DEAL_FOOD, MAX_DEAL_FOOD)
+}
+
+pub use legatum_core::diplomacy::NO_TRADE_ROUTE as TRADE_ROAD_REQUIRED;
+
+pub fn trade_connected(view: &PlayerView, team: TeamId) -> bool {
+    view.players
+        .iter()
+        .any(|p| p.team == team && p.alive && view.diplomacy.commercial_partners.contains(&p.id))
 }
 
 pub fn clamp_resource(n: i32) -> i32 {
@@ -93,6 +105,57 @@ pub fn gpt_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
     }
 }
 
+/// Positive means the current player receives the food.
+pub fn food_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
+    if p.from == view.team {
+        -p.food_per_turn
+    } else {
+        p.food_per_turn
+    }
+}
+
+/// Core supplies each route’s export capacity after signed and pending deals.
+/// The draft replaces the queued offer for this team. Other buyers may use
+/// separate harvests, so core checks competing orders against the road graph.
+pub fn free_food(view: &PlayerView, team: TeamId, resources: &[ResourceTerm]) -> i32 {
+    eligible_team_recipients(view, team, resources)
+        .iter()
+        .filter_map(|p| {
+            view.diplomacy
+                .exportable_food
+                .iter()
+                .find(|(id, _)| *id == p.id)
+                .map(|(_, n)| *n)
+        })
+        .max()
+        .unwrap_or(0)
+        .clamp(0, MAX_DEAL_FOOD)
+}
+
+pub fn offer_food_forecast(
+    view: &PlayerView,
+    team: TeamId,
+    food: i32,
+    resources: &[ResourceTerm],
+) -> Option<Forecast> {
+    let amount = clamp_food(food);
+    if amount == 0 {
+        return None;
+    }
+    let turns = legatum_core::diplomacy::FOOD_DEAL_TURNS;
+    let cap = free_food(view, team, resources);
+    let verb = if amount > 0 { "supply" } else { "get" };
+    Some(Forecast {
+        tone: if amount > 0 { "cost" } else { "gain" },
+        text: format!("You {verb} {} Food a turn for {turns} turns.", amount.abs()),
+        error: if !trade_connected(view, team) {
+            Some(TRADE_ROAD_REQUIRED.to_string())
+        } else {
+            (amount > cap).then(|| format!("You can supply up to {cap} Food a turn."))
+        },
+    })
+}
+
 /// An offer's leases from the viewer's side: positive the viewer receives (TS `resourcesForViewer`).
 pub fn resources_for_viewer(view: &PlayerView, p: &PeaceProposal) -> Vec<ResourceTerm> {
     let sign = if p.from == view.team { -1 } else { 1 };
@@ -129,7 +192,25 @@ pub fn promised_gpt(view: &PlayerView, orders: &[Order]) -> i32 {
 
 /// Gold a turn left to promise: the positive net income less what queued orders promise (TS `freeGpt`).
 pub fn free_gpt(view: &PlayerView, orders: &[Order]) -> i32 {
-    (view.economy.gold_per_turn.total - promised_gpt(view, orders)).max(0)
+    // Net income already includes connected payments. A suspended payment is
+    // still promised, even though it won't leave the treasury this turn.
+    let suspended = view
+        .diplomacy
+        .gpt_deals
+        .iter()
+        .filter(|g| {
+            g.from == view.me
+                && g.turns_left > 0
+                && !view.diplomacy.commercial_partners.contains(&g.to)
+        })
+        .map(|g| g.gold_per_turn)
+        .fold(0_i32, i32::saturating_add);
+    view.economy
+        .gold_per_turn
+        .total
+        .saturating_sub(suspended)
+        .saturating_sub(promised_gpt(view, orders))
+        .max(0)
 }
 
 /// A forecast line under a term of an offer we are making; `error` when it can't be sent so.
@@ -278,6 +359,7 @@ pub fn eligible_team_recipients<'v>(
         .filter(|p| {
             p.team == team
                 && p.alive
+                && view.diplomacy.commercial_partners.contains(&p.id)
                 && terms.iter().filter(|t| t.amount != 0).all(|t| {
                     match spare_supply_of(view, p.id, t.resource) {
                         None => false,
@@ -393,13 +475,20 @@ pub fn offer_resources_forecast(
 }
 
 /// The offer with its deal terms, each left out when 0 or empty (TS `withDealTerms`).
-pub fn with_deal_terms(order: &Order, gold: i32, gpt: i32, resources: &[ResourceTerm]) -> Order {
+pub fn with_deal_terms(
+    order: &Order,
+    gold: i32,
+    gpt: i32,
+    food: i32,
+    resources: &[ResourceTerm],
+) -> Order {
     match order {
         Order::ProposeTreaty { to, kind, .. } => Order::ProposeTreaty {
             to: *to,
             kind: *kind,
             gold: clamp_gold(gold),
             gold_per_turn: clamp_gpt(gpt),
+            food_per_turn: clamp_food(food),
             resources: resources
                 .iter()
                 .map(|t| ResourceTerm {
@@ -413,12 +502,12 @@ pub fn with_deal_terms(order: &Order, gold: i32, gpt: i32, resources: &[Resource
     }
 }
 
-/// The offer still open between the viewer's team and `team` (TS `pendingOffer`).
+/// Your team's offer still waiting for `team`'s answer (TS `pendingOffer`). An offer of theirs is no bar: yours replaces it.
 pub fn pending_offer(view: &PlayerView, team: TeamId) -> Option<&PeaceProposal> {
     view.diplomacy
         .proposals
         .iter()
-        .find(|p| (p.from == view.team && p.to == team) || (p.from == team && p.to == view.team))
+        .find(|p| p.from == view.team && p.to == team)
 }
 
 /// "Athens’", "Sparta’s" (TS `possessiveName`).
@@ -430,21 +519,16 @@ pub fn possessive(name: &str) -> String {
     }
 }
 
-/// Why offers to `team` wait while another offer between the two is open, on the phone (TS `pendingOfferReason`
-/// with `phone`).
+/// Why another offer to `team` waits while one of yours is open (TS `pendingOfferReason`).
 pub fn pending_offer_reason(view: &PlayerView, team: TeamId) -> Option<String> {
     let p = pending_offer(view, team)?;
     let them = with_the(&empire_name(view, team));
     let kind = treaty_name(p.kind);
-    Some(if p.from == view.team {
-        format!(
-            "Waiting for {} answer to your {kind} offer, due turn\u{a0}{}.",
-            possessive(&them),
-            p.respond_by
-        )
-    } else {
-        format!("Answer {} {kind} offer first.", possessive(&them))
-    })
+    Some(format!(
+        "Waiting for {} answer to your {kind} offer, due turn\u{a0}{}.",
+        possessive(&them),
+        p.respond_by
+    ))
 }
 
 /// The offer of `kind` the core would take from us to `team` now; a standalone Trade, which the core leaves out,
@@ -457,7 +541,14 @@ pub fn propose_action(
     if let Some(a) = view.diplomacy.actions.iter().find(
         |a| matches!(&a.order, Order::ProposeTreaty { to, kind: k, .. } if *to == team && *k == kind),
     ) {
-        return Some(a.clone());
+        let mut action = a.clone();
+        if kind == TreatyKind::Trade
+            && action.blocked_reason.is_none()
+            && !trade_connected(view, team)
+        {
+            action.blocked_reason = Some(TRADE_ROAD_REQUIRED.into());
+        }
+        return Some(action);
     }
     if kind != TreatyKind::Trade || !view.diplomacy.deals || team == view.team {
         return None;
@@ -470,6 +561,8 @@ pub fn propose_action(
         Some("At War: make Peace first.".to_string())
     } else if pending_offer(view, team).is_some() {
         Some(OUTSTANDING.to_string())
+    } else if !trade_connected(view, team) {
+        Some(TRADE_ROAD_REQUIRED.to_string())
     } else {
         None
     };
@@ -479,6 +572,7 @@ pub fn propose_action(
             kind: TreatyKind::Trade,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         },
         effective_turn: view.turn + 1,
@@ -560,9 +654,8 @@ pub fn ai_deal_target_for_terms(
     resources: &[ResourceTerm],
 ) -> Option<PlayerId> {
     let base = ai_deal_target(view, team)?;
-    if resources.is_empty() {
-        return Some(base);
-    }
+    // Food and Gold also need a road. Prefer a connected responder even
+    // without resource leases, retaining the fallback for diplomacy alone.
     Some(
         eligible_team_recipients(view, team, resources)
             .iter()
@@ -658,7 +751,7 @@ pub fn deal_verdict(
     };
     if kind == TreatyKind::Trade && gold == 0 && gpt == 0 && !has_resources {
         return Some(muted(
-            "Add Gold, Gold a turn, or a strategic resource to see their price.".into(),
+            "Add Gold, Food or a strategic resource to see their price.".into(),
         ));
     }
     let q = match quote {
@@ -700,9 +793,9 @@ pub fn deal_verdict(
         )));
     }
     let price = if q.gold > 0 {
-        format!("you pay {} Gold", q.gold)
+        format!("you pay {} Gold", thousands(q.gold))
     } else if q.gold < 0 {
-        format!("they pay you up to {} Gold", -q.gold)
+        format!("they pay you up to {} Gold", thousands(-q.gold))
     } else {
         "no Gold either way".into()
     };

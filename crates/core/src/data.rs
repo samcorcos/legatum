@@ -4,6 +4,18 @@ use crate::experiments::{FactionRule, FactionRuleSet};
 use crate::kind_set::KindSet;
 use crate::types::*;
 
+pub fn alpine_passes(off: FactionRuleSet, faction: Faction) -> bool {
+    faction == Faction::Switzerland && !off.contains(FactionRule::SwissAlpinePasses)
+}
+
+pub fn mountain_cost(road: bool) -> i32 {
+    if road {
+        1
+    } else {
+        Terrain::Hills.move_cost().expect("Hills are passable")
+    }
+}
+
 pub const UNIT_HP: i32 = 100;
 pub const CITY_HP: i32 = 200;
 pub const CITY_BASE_STRENGTH: i32 = 10;
@@ -235,6 +247,19 @@ pub const COAST_MOVES: i32 = 1;
 
 pub const UNIT_SIGHT: i32 = 2;
 pub const CITY_SIGHT: i32 = 3;
+/// Extra sight for a unit or city on Hills.
+pub const HILLS_SIGHT: i32 = 1;
+/// Extra sight for a unit on a Mountain. Only Swiss units can stand there.
+pub const MOUNTAIN_SIGHT: i32 = 2;
+
+/// How much farther a unit or city sees from `terrain`.
+pub fn sight_bonus(terrain: Option<crate::Terrain>) -> i32 {
+    match terrain {
+        Some(crate::Terrain::Hills) => HILLS_SIGHT,
+        Some(crate::Terrain::Mountains) => MOUNTAIN_SIGHT,
+        _ => 0,
+    }
+}
 /// Flight: every city of an empire that knows it sees this much farther (spotter aircraft).
 pub const FLIGHT_CITY_SIGHT: i32 = 1;
 
@@ -604,8 +629,8 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
             Some(TechId::AirPower),
             Some(UnitKind::JetFighter),
         ),
-        // The jets: the Fighter's design numbers one era step up, with more reach
-        // (`JET_FIGHTER_STRIKE_RANGE`, `JET_BOMBER_RANGE`).
+        // The jets: one era step up, with more reach (`JET_FIGHTER_STRIKE_RANGE`,
+        // `JET_BOMBER_RANGE`); each strike has its own number.
         //
         // A Bomber's strike strength (61, 57 and 62 for the Bomber, Jet Bomber and Stealth
         // Bomber) is the highest at which a level-3 one does not destroy a full-health level-1
@@ -613,11 +638,15 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
         // (maintainer, 2026-12-20; `bomber_veteran_tests`). The numbers differ because damage
         // follows the strength gap, which the era curve widens. What the strike lost against
         // units it keeps against city health (`siege_city_bonus`).
+        //
+        // A Jet Fighter duels at 58 like every Fighter, but strikes at 52: at 58 a level-3 one
+        // destroyed full-health level-1 Mechanised Infantry, which the Jet Bomber no longer
+        // does (#2292; `bomber_veteran_tests`).
         UnitKind::JetFighter => (
             470,
             1,
             58,
-            58,
+            52,
             JET_FIGHTER_STRIKE_RANGE,
             true,
             Some(TechId::JetEngines),
@@ -861,6 +890,8 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         Library => (80, Yields::new(0, 0, 0, 3), 0, Some(TechId::Writing)),
         Walls => (100, Yields::ZERO, 10, Some(TechId::Masonry)),
         // Mill
+        FertilizerWorks => (220, Yields::ZERO, 0, Some(TechId::Industrialization)),
+        HaberBoschPlant => (360, Yields::ZERO, 0, Some(TechId::MassMobilisation)),
         Mill => (200, Yields::new(3, 0, 0, 0), 0, Some(TechId::Feudalism)),
         // Forge
         Forge => (
@@ -1062,7 +1093,9 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Railways => &[
             ("Units that start a turn on a road get +2 moves", Other),
             ("Roadworks link cities within 12 tiles", Other),
+            ("Shared Food bonus rises to +20%", Other),
         ],
+        Refrigeration => &[("Shared Food bonus rises to +30%", Other)],
         SteamPower => &[("Mines on a resource +1 Production", Production)],
         ReplaceableParts => &[
             ("Riflemen can upgrade to Trench Infantry", Other),
@@ -1212,14 +1245,15 @@ pub fn tech_has_benefit(
         || tech_reveals_resource(tech)
         || production_items().any(|item| {
             item_requires_for_rules(rules, item) == Some(tech)
-                && available_to_faction_rules(rules.faction_rules_off, faction, item)
+                && available_to_faction_for(rules, faction, item)
                 && wonder_within_reach(rules, faction, item)
         })
 }
 
 /// A wonder that needs a building (`great_work_requirement`) is a benefit only to a faction that
 /// can build that building: Egypt, with no Workshop line, can never raise the Highland Park Ford
-/// Plant, so Assembly Line gives it nothing and it skips it.
+/// Plant, so Assembly Line gives it nothing and it skips it. In `industry` mode, Egypt can build
+/// the stripped-yield Workshop line for strategic utility, so it does not skip Assembly Line.
 fn wonder_within_reach(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
@@ -1229,8 +1263,8 @@ fn wonder_within_reach(
         return true;
     };
     great_work_requirement(building).is_none_or(|(needed, _)| {
-        available_to_faction_rules(
-            rules.faction_rules_off,
+        available_to_faction_for(
+            rules,
             faction,
             ProductionItem::Building { building: needed },
         )
@@ -1279,7 +1313,7 @@ pub fn tech_has_player_benefit(
         || tech_reveals_resource(tech)
         || production_items().any(|item| {
             item_requires_for_rules(rules, item) == Some(tech)
-                && available_to_player_rules(rules.faction_rules_off, faction, era, item)
+                && available_to_player_for(rules, faction, era, item)
                 && wonder_within_reach(rules, faction, item)
         })
 }
@@ -1320,6 +1354,18 @@ pub fn available_to_player_rules(
 ) -> bool {
     let _ = era;
     available_to_faction_rules(off, faction, item)
+}
+
+/// `available_to_player` with full `RuleExperiments` (including `industry` mode, which unlocks
+/// Egypt's stripped-yield Workshop/Forge/Factory line for strategic utility).
+pub fn available_to_player_for(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    era: u8,
+    item: ProductionItem,
+) -> bool {
+    let _ = era;
+    available_to_faction_for(rules, faction, item)
 }
 
 /// The first era (0-based, `unit_era_tier`) whose land military units have Siege built in:
@@ -1660,6 +1706,30 @@ pub fn available_to_faction(faction: Faction, item: ProductionItem) -> bool {
     available_to_faction_rules(FactionRuleSet::EMPTY, faction, item)
 }
 
+/// `available_to_faction` with full `RuleExperiments` (including `industry` mode, where Egypt
+/// builds the stripped-yield Workshop/Forge/Factory line for Steel/Machines strategic utility).
+pub fn available_to_faction_for(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> bool {
+    if matches!(
+        item,
+        ProductionItem::Building {
+            building: BuildingKind::FertilizerWorks | BuildingKind::HaberBoschPlant
+        }
+    ) {
+        return rules.industry;
+    }
+    if rules.industry
+        && faction == Faction::Egypt
+        && matches!(item, ProductionItem::Building { building } if is_workshop_line_building(building))
+    {
+        return true;
+    }
+    available_to_faction_rules(rules.faction_rules_off, faction, item)
+}
+
 /// `available_to_faction` with the faction rules in `off` switched off (ablation).
 pub fn available_to_faction_rules(
     off: FactionRuleSet,
@@ -1849,6 +1919,8 @@ pub fn building_name(kind: BuildingKind) -> &'static str {
         BuildingKind::ImperialDiwan => "Imperial Diwan",
         BuildingKind::Roadworks => "Roadworks",
         BuildingKind::StockExchange => "Stock Exchange",
+        BuildingKind::FertilizerWorks => "Fertilizer Works",
+        BuildingKind::HaberBoschPlant => "Haber–Bosch Plant",
         BuildingKind::Supermarket => "Supermarket",
         BuildingKind::AirDefence => "Air Defence",
         BuildingKind::WallsOfConstantinople => "Walls of Constantinople",
@@ -2234,6 +2306,9 @@ pub fn faction_unavailable_reason(item: ProductionItem, faction: Faction) -> Opt
             building: BuildingKind::RiceStorehouse,
         } => "No people can build the Rice Storehouse yet".into(),
         ProductionItem::Building {
+            building: BuildingKind::FertilizerWorks | BuildingKind::HaberBoschPlant,
+        } => "Requires Strategic Industry (Beta)".into(),
+        ProductionItem::Building {
             building: BuildingKind::ImperialDiwan,
         } => "Only India can build the Imperial Diwan".into(),
         ProductionItem::Building {
@@ -2276,6 +2351,19 @@ pub fn player_unavailable_reason_rules(
         return Some(MONGOL_WALLS_REASON.into());
     }
     faction_unavailable_reason(item, faction)
+}
+
+/// `player_unavailable_reason` with full `RuleExperiments` (including `industry` mode).
+pub fn player_unavailable_reason_for(
+    rules: crate::experiments::RuleExperiments,
+    item: ProductionItem,
+    faction: Faction,
+    era: u8,
+) -> Option<String> {
+    if available_to_player_for(rules, faction, era, item) {
+        return None;
+    }
+    player_unavailable_reason_rules(rules.faction_rules_off, item, faction, era)
 }
 
 pub fn building_name_for(faction: Faction, kind: BuildingKind) -> &'static str {

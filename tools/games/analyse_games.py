@@ -41,7 +41,7 @@ import zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 
-DEFAULT_URL = "https://games.playlegatum.com"
+DEFAULT_URL = "https://archive.playlegatum.com"
 DEFAULT_REPO = "https://github.com/samcorcos/legatum.git"
 KEYCHAIN_SERVICE = "legatum-games-read"
 IDLE_HOURS = 6  # an in-progress game untouched this long gets a checkpoint report
@@ -753,7 +753,7 @@ META_TECH_ERA: dict[str, int] = {
     **{t: 3 for t in ("Gunpowder", "Metallurgy", "MilitaryEngineering", "Banking", "PrintingPress")},
     **{t: 4 for t in ("Rifling", "MilitaryScience", "Cannonry", "Industrialization", "SteamPower", "Railways")},
     **{t: 5 for t in ("ReplaceableParts", "Combustion", "Steel", "AssemblyLine", "Flight", "Electricity")},
-    **{t: 6 for t in ("MassMobilisation", "Rocketry", "ArmouredWarfare", "AirPower", "Electronics")},
+    **{t: 6 for t in ("MassMobilisation", "Rocketry", "ArmouredWarfare", "AirPower", "Electronics", "Refrigeration")},
     **{t: 7 for t in ("MechanisedWarfare", "CompositeArmour", "GuidedMissiles", "JetEngines", "GreenRevolution")},
     **{t: 8 for t in ("AutonomousSystems", "Robotics", "FusionPower", "StealthTechnology", "RecursiveAi")},
 }

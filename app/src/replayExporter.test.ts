@@ -14,14 +14,28 @@ import {
   turnAtElapsedMs,
 } from './replayExporter';
 import type { GameHistory, PlayerView, Terrain } from './types';
+import { Game } from './wasm-pkg/legatum.js';
+
+let cachedReplayBase: PlayerView | null = null;
+function replayBase(): PlayerView {
+  if (!cachedReplayBase) {
+    const setup = JSON.parse(Game.standard_setup('1', 'Switzerland', 'Rome', 'Switzerland', 'Rome'));
+    const g = new Game(JSON.stringify(setup));
+    try { cachedReplayBase = JSON.parse(g.view(0)) as PlayerView; } finally { g.free(); }
+  }
+  return structuredClone(cachedReplayBase);
+}
 
 function makeReplayView(history: GameHistory | undefined, over: Partial<PlayerView> = {}): PlayerView {
+  const base = replayBase();
+  const proto = base.players[0]!;
   const width = 4;
   const height = 3;
   const terrain: Terrain[] = new Array(width * height).fill('Grassland');
   terrain[0] = 'Ocean';
   terrain[11] = 'Mountains';
   return {
+    ...base,
     me: 0,
     team: 0,
     turn: 4,
@@ -31,11 +45,11 @@ function makeReplayView(history: GameHistory | undefined, over: Partial<PlayerVi
     finished: true,
     standings: [],
     players: [
-      { id: 0, team: 0, faction: 'Switzerland', alive: true, name: 'Switzerland' },
-      { id: 1, team: 1, faction: 'Rome', alive: false, name: 'Rome' },
-      { id: 2, team: 2, faction: 'Egypt', alive: true, name: 'Egypt' },
-      { id: 3, team: 3, faction: 'Mongols', alive: true, name: 'Mongols' },
-      { id: 4, team: 4, faction: 'India', alive: true, name: 'India' },
+      { ...proto, id: 0, team: 0, faction: 'Switzerland', alive: true, name: 'Switzerland' },
+      { ...proto, id: 1, team: 1, faction: 'Rome', alive: false, name: 'Rome' },
+      { ...proto, id: 2, team: 2, faction: 'Egypt', alive: true, name: 'Egypt' },
+      { ...proto, id: 3, team: 3, faction: 'Mongols', alive: true, name: 'Mongols' },
+      { ...proto, id: 4, team: 4, faction: 'India', alive: true, name: 'India' },
     ],
     tiles: terrain.map((t) => ({
       explored: true,
@@ -47,7 +61,7 @@ function makeReplayView(history: GameHistory | undefined, over: Partial<PlayerVi
     replay_terrain: terrain,
     history,
     ...over,
-  } as unknown as PlayerView;
+  };
 }
 
 const sampleHistory: GameHistory = {
@@ -430,5 +444,83 @@ describe('replayExporter', () => {
     frames.shift()?.();
     expect(onCompleteDelayedHold).toHaveBeenCalledOnce();
     expect(onErrorDelayedHold).not.toHaveBeenCalled();
+  });
+
+  it('allows cancelling while recorder finalization is pending asynchronously, suppressing completion and download (#3256)', () => {
+    stubCanvas2D();
+    const stopTrack = vi.fn();
+    const captureStream = vi.fn(() => ({ getTracks: () => [{ stop: stopTrack }] }) as unknown as MediaStream);
+    Object.defineProperty(HTMLCanvasElement.prototype, 'captureStream', {
+      configurable: true,
+      writable: true,
+      value: captureStream,
+    });
+
+    const finishAsyncStop: { fn: (() => void) | null } = { fn: null };
+    class AsyncFinalizeMediaRecorder {
+      static isTypeSupported = vi.fn(() => true);
+      state: 'inactive' | 'recording' = 'inactive';
+      mimeType = 'video/webm';
+      ondataavailable: ((ev: BlobEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() { this.state = 'recording'; }
+      stop() {
+        if (this.state === 'inactive') return;
+        this.state = 'inactive';
+        finishAsyncStop.fn = () => {
+          this.ondataavailable?.({ data: new Blob([new Uint8Array([1, 2, 3])], { type: 'video/webm' }) } as BlobEvent);
+          this.onstop?.();
+        };
+      }
+    }
+    vi.stubGlobal('MediaRecorder', AsyncFinalizeMediaRecorder);
+
+    const view = makeReplayView(sampleHistory);
+    const pg = postGame(view)!;
+
+    let clock = 0;
+    const frames: Array<() => void> = [];
+    const onFinalizing = vi.fn();
+    const onComplete = vi.fn();
+    const onCancel = vi.fn();
+    const onError = vi.fn();
+
+    const handle = exportReplayVideo(
+      view,
+      pg,
+      { onFinalizing, onComplete, onCancel, onError },
+      {
+        width: 640,
+        height: 360,
+        minTurnMs: 200,
+        maxTurnMs: 200,
+        targetBodyMs: 800,
+        finalHoldMs: 400,
+        suppressDownload: true,
+        now: () => clock,
+        scheduleFrame: (cb) => frames.push(cb),
+        cancelFrame: () => {},
+      },
+    );
+
+    // Advance through all turns + hold so exporter transitions into async finalizing.
+    for (const t of [200, 400, 600, 800, 1200]) {
+      clock = t;
+      frames.shift()?.();
+    }
+    expect(onFinalizing).toHaveBeenCalledOnce();
+    expect(onComplete).not.toHaveBeenCalled();
+
+    // Cancel while MediaRecorder is still finalizing.
+    handle.cancel();
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(stopTrack).toHaveBeenCalled();
+
+    // When MediaRecorder's async onstop eventually fires, onComplete must NOT fire and onCancel must not fire twice.
+    finishAsyncStop.fn?.();
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    expect(onCancel).toHaveBeenCalledOnce();
   });
 });

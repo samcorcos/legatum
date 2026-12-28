@@ -2,6 +2,7 @@
 // Fighter's 4-tile and the Bomber's 5-tile range as a ring"; distances now come from the rules). Each range is a
 // ring around the city with its own line style and a small label, so no ring is an unexplained mark; while an aircraft's strike or
 // rebase picker is open its candidates are ringed too, and a click on one picks it.
+import { afresh, type Hold } from './hold';
 import type { AirPick, Hex, UnitKind } from '../types';
 import { guardRange, hasUnlimitedAirRange, isFighter, strikeRange } from '../airText';
 import { UNIT_NAME } from '../data';
@@ -35,7 +36,7 @@ export function airRings(kinds: UnitKind[]): AirRing[] {
     if (!kinds.includes(kind)) continue;
     const name = UNIT_NAME[kind];
     // A Fighter guards as far as it strikes (rules 164), so one ring shows both.
-    if (isFighter(kind)) rings.push({ radius: guardRange(kind), label: `${name} guards and strikes ${guardRange(kind)} tiles`, line: 'dashed' });
+    if (isFighter(kind)) rings.push({ radius: guardRange(kind), label: `${name} Air Superiority and strikes within ${guardRange(kind)} tiles`, line: 'dashed' });
     else if (!hasUnlimitedAirRange(kind)) rings.push({ radius: strikeRange(kind), label: `${name} strikes ${strikeRange(kind)} tiles`, line: 'solid' });
   }
   return rings.sort((a, b) => b.radius - a.radius);
@@ -89,8 +90,8 @@ function clearSpot(raw: { x: number; y: number }, w: number, h: number, bounds: 
   return distance < Infinity ? best : null;
 }
 
-/** Screen-space label plates, in ring order. Occupied plates become obstacles for later rings. */
-export function airLabelLayout(ov: AirOverlay, toScreen: (x: number, y: number) => { x: number; y: number }, measure: (label: string) => number, bounds: { w: number; h: number }, avoid: readonly Rect[] = []) {
+/** Screen-space label plates, in ring order. Occupied plates become obstacles for later rings. While the 3D view moves, `hold` keeps each at its bearing. */
+export function airLabelLayout(ov: AirOverlay, toScreen: (x: number, y: number) => { x: number; y: number }, measure: (label: string) => number, bounds: { w: number; h: number }, avoid: readonly Rect[] = [], hold: Hold = afresh) {
   const center = hexToPixel(ov.center, HEX_SIZE);
   // The base city's own tile (its painting and the aircraft token on it) is never under a label.
   const a = toScreen(center.x - HEX_SIZE, center.y - HEX_SIZE), b = toScreen(center.x + HEX_SIZE, center.y + HEX_SIZE);
@@ -99,20 +100,21 @@ export function airLabelLayout(ov: AirOverlay, toScreen: (x: number, y: number) 
   for (const [i, ring] of ov.rings.entries()) {
     const w = Math.ceil(measure(ring.label)) + 12;
     const d = (ring.radius + 0.5) * Math.sqrt(3) * HEX_SIZE;
+    const on = (angle: number) => { const a = angle * Math.PI / 180; return toScreen(center.x + Math.cos(a) * d, center.y + Math.sin(a) * d); };
     // A ring can be mostly off screen. First seek a bearing on screen, then use
     // the nearest clear edge slot; never draw a label over a banner or a peer.
-    let chosen: { x: number; y: number } | null = null;
-    for (let step = 0; step < LABEL_ANGLES.length; step++) {
-      const a = LABEL_ANGLES[(i + step) % LABEL_ANGLES.length] * Math.PI / 180;
-      const raw = toScreen(center.x + Math.cos(a) * d, center.y + Math.sin(a) * d);
-      if (raw.x < w / 2 + 4 || raw.x > bounds.w - w / 2 - 4 || raw.y < 14 || raw.y > bounds.h - 14) continue;
-      if (!occupied.some((b) => overlaps(raw.x, raw.y, w, 18, b))) { chosen = raw; break; }
-    }
-    if (!chosen) {
-      const a = LABEL_ANGLES[i % LABEL_ANGLES.length] * Math.PI / 180;
-      chosen = clearSpot(toScreen(center.x + Math.cos(a) * d, center.y + Math.sin(a) * d), w, 18, bounds, occupied);
-    }
-    if (!chosen) continue;
+    const spot = hold((ov.center.q * 1000 + ov.center.r) * 10 + i, 1, () => {
+      for (let step = 0; step < LABEL_ANGLES.length; step++) {
+        const angle = LABEL_ANGLES[(i + step) % LABEL_ANGLES.length], raw = on(angle);
+        if (raw.x < w / 2 + 4 || raw.x > bounds.w - w / 2 - 4 || raw.y < 14 || raw.y > bounds.h - 14) continue;
+        if (!occupied.some((b) => overlaps(raw.x, raw.y, w, 18, b))) return { angle, dx: 0, dy: 0 };
+      }
+      const angle = LABEL_ANGLES[i % LABEL_ANGLES.length], raw = on(angle), at = clearSpot(raw, w, 18, bounds, occupied);
+      return at && { angle, dx: at.x - raw.x, dy: at.y - raw.y };
+    });
+    if (!spot) continue;
+    // Kept in a movement, it still stops at the edge of the screen.
+    const raw = on(spot.angle), chosen = { x: Math.max(w / 2 + 4, Math.min(bounds.w - w / 2 - 4, raw.x + spot.dx)), y: Math.max(14, Math.min(bounds.h - 14, raw.y + spot.dy)) };
     placed.push({ ring, ...chosen, w });
     occupied.push({ x: chosen.x - w / 2 - 3, y: chosen.y - 12, w: w + 6, h: 24 });
   }
@@ -120,12 +122,12 @@ export function airLabelLayout(ov: AirOverlay, toScreen: (x: number, y: number) 
 }
 
 /** The ring labels, in screen space: a small vellum plate with ink text and the ring colour's rim. Returns the plates, which the compass keeps clear of. */
-export function drawAirLabels(ctx: CanvasRenderingContext2D, ov: AirOverlay, toScreen: (x: number, y: number) => { x: number; y: number }, color: string, font: string, bounds: { w: number; h: number }, avoid: readonly Rect[] = []): Rect[] {
+export function drawAirLabels(ctx: CanvasRenderingContext2D, ov: AirOverlay, toScreen: (x: number, y: number) => { x: number; y: number }, color: string, font: string, bounds: { w: number; h: number }, avoid: readonly Rect[] = [], hold: Hold = afresh): Rect[] {
   ctx.save();
   ctx.font = `700 11px ${font}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const placed = airLabelLayout(ov, toScreen, (label) => ctx.measureText(label).width, bounds, avoid);
+  const placed = airLabelLayout(ov, toScreen, (label) => ctx.measureText(label).width, bounds, avoid, hold);
   for (const { ring, x, y, w } of placed) {
     ctx.fillStyle = 'rgba(247,241,227,0.94)';
     ctx.strokeStyle = rgba(ring.line === 'dashed' ? GUARD_INK : color, 0.95);

@@ -3,12 +3,11 @@
 // a tap, a card that opens in place (opening changes nothing) with its own buttons, and the queue in the dock with
 // Done, quiet until something is queued. The advisor's research steps ring real controls on the page.
 import type { Page } from '@playwright/test';
-import { mkdirSync, readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
+import { mkdirSync } from 'node:fs';
 import { TECH_NAME } from '../src/data';
 import type { TechId } from '../src/types';
 import { test, expect } from './fixtures';
+import { seedSave, readSaveFile } from './autosave';
 import { setMapSeed } from './mapSeed';
 import type { GameWindow } from './tour/helpers';
 
@@ -20,7 +19,7 @@ const shot = async (page: Page, name: string) => {
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize()!.width}.png` });
 };
-const save = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+const save = () => readSaveFile('p892-race-panel-t203.current.legatum.gz');
 const queue = (page: Page) => page.evaluate(() => {
   const s = (window as unknown as GameWindow).legatum.getState(), r = s.views![s.seat].research;
   const o = (s.orders[s.seat] ?? []).findLast((x) => x.type === 'SetResearch' || x.type === 'SetResearchQueue');
@@ -173,11 +172,7 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
 
   test('turn 203: later eras, a full queue, prerequisites by name, and queue edits in the open card', async ({ page }) => {
     test.setTimeout(150_000);
-    await page.addInitScript((save) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', save);
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, save());
+    await seedSave(page, save());
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).tap();
     await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });

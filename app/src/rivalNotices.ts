@@ -9,6 +9,7 @@ import { upperFirst } from './plural';
 import { withThe } from './resources';
 import type { Event, Faction, PlayerId, PlayerView } from './types';
 import { eraName } from './ui/eraResearch';
+import { missionText } from './missions/catalog';
 
 export interface EraNoticeLine { key: string; /** 1-based, as the event. */ era: number; first: boolean; text: string }
 
@@ -66,6 +67,16 @@ export function rivalPointNotices(events: readonly Event[], view: PlayerView, tu
         const card = view.eras?.find((x) => x.era === e.era)?.objectives.find((o) => o.slot === e.slot);
         const name = card?.name ?? cardTitle(e.objective);
         add(i, e.player, e.vp ?? card?.vp ?? 1, `${name}${e.how ? `: ${lowerFirst(e.how)}` : ' card scored'}.${exposure(view, e.player, card?.objective?.kind)}`);
+        break;
+      }
+      case 'MissionCompleted': {
+        const p = view.players.find((x) => x.id === e.player);
+        // An empire not met: its city would tell which people it is, as the mission's name would.
+        const met = !!p && !unmetTeam(view, p.team), text = met ? missionText(p.faction, e.chapter, e.route) : null;
+        const held = e.chapter >= 3 ? ' Take the city to end these VP.' : '';
+        // A city you do not know comes without a name.
+        const place = met && e.name ? e.name : '';
+        add(i, e.player, e.vp, `${text ? `Mission: ${text.name}${place && `, in ${place}`}.` : `It completed a mission${place && ` in ${place}`}.`}${held}`);
         break;
       }
       case 'GreatWorkCompleted':

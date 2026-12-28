@@ -1,6 +1,7 @@
 // A Mine drawn into its hills: one small working at the towns' world scale with spoil heaps and a few details
 // (a cart track, timber, a retaining wall, scree) scattered round it on the hill, painted like the town art
 // (terrain/library/mine, cut by tools/art/mill_assets.py at one scale for the whole sheet).
+import { counted } from './artWait';
 import { HEX_SIZE } from './grid';
 import { rnd } from './noise';
 import { treesReady } from './forest';
@@ -23,12 +24,12 @@ export const HEAP_SCALE = 1.5;
 const sets: Record<keyof typeof MINE_SETS, MillPiece[]> = { works: [], heap: [], detail: [] };
 
 function load(url: string, k: number): Promise<MillPiece | null> {
-  return new Promise((resolve) => {
+  return counted(new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve({ img, w: img.naturalWidth * MINE_WORLD_PER_PX * k, h: img.naturalHeight * MINE_WORLD_PER_PX * k });
     img.onerror = () => resolve(null);
     img.src = url;
-  });
+  }));
 }
 
 /** Called beside the tree library, before the first map draw. */

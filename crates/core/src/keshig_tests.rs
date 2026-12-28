@@ -14,7 +14,7 @@ fn mongols(s: &mut GameState, player: u8) {
 }
 
 fn parts(s: &GameState, a: UnitId, d: UnitId, kind: FightKind) -> (Vec<String>, Vec<String>) {
-    let f = plan_fight(s, 1, a, Target::Unit(d), kind);
+    let f = plan_fight(s, a, Target::Unit(d), kind);
     let labels = |b: &Breakdown| b.parts.iter().map(|(l, _)| l.clone()).collect();
     (labels(&f.attacker_strength), labels(&f.defender_strength))
 }
@@ -90,7 +90,7 @@ fn a_keshig_shot_fights_as_ranged_and_its_charge_as_mounted() {
     assert!(att.iter().any(|l| l == "Keshig (ranged)"), "{att:?}");
     assert!(def.iter().all(|l| !l.contains("against")), "{def:?}");
     assert_eq!(
-        plan_fight(&s, 1, keshig, Target::Unit(spear), FightKind::Ranged).damage_to_attacker,
+        plan_fight(&s, keshig, Target::Unit(spear), FightKind::Ranged).damage_to_attacker,
         0
     );
     // The charge: the spear line meets it with the class bonus.

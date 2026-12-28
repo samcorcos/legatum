@@ -16,6 +16,10 @@ pub struct Campaign {
     /// Expected VP swing in hundredths, net of expected unit losses at Production value.
     pub expected_value: i32,
     pub target_was_unwalled: bool,
+    /// Previous owner of `target`, carried into `CampaignMemory::captured_from` when
+    /// the campaign ends in `CampaignEnd::Captured`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_owner: Option<legatum_core::PlayerId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +34,49 @@ pub enum CampaignEnd {
     Deadline,
     /// The goal-driven plan chose another objective (`plan.rs`).
     PlanChanged,
+}
+
+/// Explicit reason why a selected campaign or containment plan failed to commit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CampaignRefusal {
+    /// Another campaign is already active.
+    AlreadyActive,
+    /// Captors are still holding a damaged recent capture.
+    HeldCapture,
+    /// Forces are currently withdrawing from a prior campaign.
+    Withdrawing,
+    /// Target city is no longer present in the player's view.
+    TargetMissing,
+    /// Not yet at war with the target's owner or team.
+    NotAtWar,
+    /// An identical paused campaign failed previously without improved force, HP, walls, or deadline.
+    PausedUnchanged,
+    /// Local committed force fails the capture / siege feasibility gate (`campaign_can_take`).
+    CannotTake,
+    /// Treasury runway is below the floor and forecast capture does not beat the deadline.
+    Unfunded,
+    /// Expected capture value net of losses is not positive.
+    NonPositiveValue,
+    /// Containment war has no enemy city with an eligible force passing campaign gates.
+    NoViableContainTarget,
+}
+
+impl CampaignRefusal {
+    pub const fn reason(self) -> &'static str {
+        match self {
+            Self::AlreadyActive => "another campaign is already active",
+            Self::HeldCapture => "holding a recent capture",
+            Self::Withdrawing => "withdrawing from a prior campaign",
+            Self::TargetMissing => "target city is missing from view",
+            Self::NotAtWar => "not at war with target",
+            Self::PausedUnchanged => "identical paused campaign has not improved",
+            Self::CannotTake => "local force failed campaign_can_take gate",
+            Self::Unfunded => "treasury runway failed campaign_funded gate",
+            Self::NonPositiveValue => "expected campaign value is non-positive",
+            Self::NoViableContainTarget => "no containment target passed campaign gates",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -61,6 +108,10 @@ pub struct CampaignMemory {
     pub paused: Option<PausedCampaign>,
     /// Captors still hold a damaged city while resistance and the war persist.
     pub held_capture: Option<(CityId, Vec<UnitId>)>,
+    /// Previous owner of `held_capture`, binding post-capture follow-through to the same
+    /// opponent team (`plan.rs::can_press_capture_followup`). `None` keeps the hold active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub captured_from: Option<legatum_core::PlayerId>,
     pub events: Vec<CampaignEvent>,
     /// Hard's goal-driven plan (`plan.rs`).
     pub plan: crate::plan::PlanMemory,
@@ -98,6 +149,14 @@ pub struct CampaignMemory {
     /// log can be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::operation::Operation>,
+    /// Turn the last `OperationKind::Strike` ended, so second-front `Strike` cooldowns stay
+    /// isolated from `OperationKind::Defend` (absent in older saves).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_strike_end_turn: Option<u32>,
+    /// Per-city cooldown turn (`turn < until`) before an expired auto-`Defend` may restart
+    /// on the same city unless the city is forecast to fall within 2 turns.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub defend_cooldowns: std::collections::BTreeMap<CityId, u32>,
 }
 
 /// Observer-only version of the campaign's visible capture gate. It uses exactly the
@@ -129,9 +188,6 @@ impl Planner<'_> {
     /// units from this city; an absent front contributes nothing. This is a plan
     /// price, not a combat override: the siege forecast still decides the assault.
     pub(crate) fn coalition_city_push(&self, city: &legatum_core::view::CityView) -> i32 {
-        if self.decisions.coalition_push == 0 {
-            return 0;
-        }
         let v = self.view();
         let target = v.team_of(city.owner);
         if !v.teams_at_war(v.team, target)
@@ -590,7 +646,7 @@ impl Planner<'_> {
                 u.military
                     && u.kind != UnitKind::Scout
                     && u.pos.distance(city.pos) <= 4
-                    && (self.rushing() || !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
+                    && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
             })
             .map(|u| u.id)
             .collect();
@@ -631,6 +687,7 @@ impl Planner<'_> {
         let v = self.view();
         if reason == CampaignEnd::Captured {
             self.campaigns.held_capture = Some((campaign.target, campaign.committed.clone()));
+            self.campaigns.captured_from = campaign.target_owner;
         }
         if matches!(
             reason,
@@ -662,20 +719,7 @@ impl Planner<'_> {
         });
     }
 
-    /// The Celts sack rather than keep cities, and without gene `celtic_campaign` they run no
-    /// city campaign, siege or assault at all. With it they do, priced by the sack's Gold and
-    /// the city the owner loses (`plan.rs::price_campaign`; idea #25, the 8.9.4 Swiss review:
-    /// the second-strongest army held a war on the leader for 76 turns with no campaign).
-    pub(crate) fn takes_no_cities(&self) -> bool {
-        self.faction == Faction::Celts
-            && self.decisions.celtic_campaign == 0
-            && self.rule_on(legatum_core::experiments::FactionRule::CeltsNoKeep)
-    }
-
     pub(crate) fn reconcile_campaign(&mut self) {
-        if self.takes_no_cities() {
-            return;
-        }
         let v = self.view();
         if let Some((id, _)) = &self.campaigns.held_capture {
             let hold = v.cities.iter().any(|c| {
@@ -688,6 +732,7 @@ impl Planner<'_> {
             });
             if !hold {
                 self.campaigns.held_capture = None;
+                self.campaigns.captured_from = None;
             }
         }
         // A running operation's strike is its own campaign: only its abort conditions end it.
@@ -706,6 +751,9 @@ impl Planner<'_> {
                 Some(c) if c.owner == v.me => Some(CampaignEnd::Captured),
                 Some(c) if !v.at_war(v.me, c.owner) => Some(CampaignEnd::Peace),
                 Some(c) => {
+                    if !c.owner.is_barbarian() {
+                        active.target_owner = Some(c.owner);
+                    }
                     active
                         .committed
                         .retain(|id| self.ctx.own_units.iter().any(|u| u.id == *id));
@@ -778,7 +826,7 @@ impl Planner<'_> {
                             })
                             .count()
                             >= 4;
-                    // With Siege to cover the force (gene `siege_for_walls`) a rising wall is a
+                    // With Siege to cover the force a rising wall is a
                     // price in the forecast, not the end of the campaign.
                     let covered = self.walls_are_a_price();
                     if wall_rose_early
@@ -832,7 +880,7 @@ impl Planner<'_> {
         // A prospective strike may nominate a city before diplomacy has actually opened
         // the war. Commitment begins only from the next observed wartime view.
         let target = self
-            .opening_strike_city()
+            .wartime_campaign_city()
             .filter(|c| v.at_war(v.me, c.owner))
             .or_else(|| {
                 self.opportunity_strike()
@@ -844,13 +892,54 @@ impl Planner<'_> {
             return;
         };
         if let Some(city) = v.cities.iter().find(|c| c.id == id) {
-            self.begin_campaign(city);
+            let _ = self.begin_campaign(city);
         }
     }
 
+    /// Nearest reachable rival city for non-plan-routed seats (Easy/Normal), treating
+    /// firing walled cities as `WALLED_DETOUR` hexes farther.
+    fn wartime_campaign_city(&self) -> Option<&legatum_core::view::CityView> {
+        const WALLED_DETOUR: i32 = 6;
+        let v = self.view();
+        v.cities
+            .iter()
+            .filter(|c| {
+                !v.same_team(v.me, c.owner)
+                    && self.assessed_campaign_allowed(c)
+                    && !c.owner.is_barbarian()
+                    && (self.faction != legatum_core::Faction::Sparta || !c.walls)
+                    && v.players.iter().any(|p| p.id == c.owner && p.alive)
+            })
+            .filter_map(|c| {
+                let distance = self
+                    .ctx
+                    .own_cities
+                    .iter()
+                    .filter(|h| self.ctx.reachable(h.pos, c.pos))
+                    .map(|h| h.pos.distance(c.pos))
+                    .min()?;
+                let walled = if legatum_core::city_fires(c) {
+                    WALLED_DETOUR
+                } else {
+                    0
+                };
+                Some((
+                    (distance + walled) * 10 - self.assessed_target_value(c),
+                    c.id,
+                    c,
+                ))
+            })
+            .min_by_key(|(distance, id, _)| (*distance, *id))
+            .map(|(_, _, c)| c)
+    }
+
     /// Commit the local force to `city`, unless the same failed plan would just restart or
-    /// the force can't take it, fund it, or gain by it.
-    pub(crate) fn begin_campaign(&mut self, city: &legatum_core::view::CityView) {
+    /// the force can't take it, fund it, or gain by it. Returns an explicit refusal reason
+    /// when a gate rejects the commitment.
+    pub(crate) fn begin_campaign(
+        &mut self,
+        city: &legatum_core::view::CityView,
+    ) -> Result<(), CampaignRefusal> {
         let v = self.view();
         let committed = self.campaign_force(city);
         if self.campaigns.paused.as_ref().is_some_and(|paused| {
@@ -870,14 +959,21 @@ impl Planner<'_> {
                     .sum::<i32>()
                     <= paused.force_power
         }) {
-            return;
+            self.plan_refusal = Some(CampaignRefusal::PausedUnchanged);
+            return Err(CampaignRefusal::PausedUnchanged);
         }
-        if !self.campaign_can_take(city, &committed) || !self.campaign_funded(city, &committed) {
-            return;
+        if !self.campaign_can_take(city, &committed) {
+            self.plan_refusal = Some(CampaignRefusal::CannotTake);
+            return Err(CampaignRefusal::CannotTake);
+        }
+        if !self.campaign_funded(city, &committed) {
+            self.plan_refusal = Some(CampaignRefusal::Unfunded);
+            return Err(CampaignRefusal::Unfunded);
         }
         let expected_value = self.campaign_value(city, &committed);
         if expected_value <= 0 {
-            return;
+            self.plan_refusal = Some(CampaignRefusal::NonPositiveValue);
+            return Err(CampaignRefusal::NonPositiveValue);
         }
         let campaign = Campaign {
             target: city.id,
@@ -886,6 +982,7 @@ impl Planner<'_> {
             deadline: self.campaign_deadline(),
             expected_value,
             target_was_unwalled: !city.walls,
+            target_owner: Some(city.owner),
         };
         self.campaigns.events.push(CampaignEvent {
             turn: v.turn,
@@ -894,6 +991,8 @@ impl Planner<'_> {
         });
         self.campaigns.paused = None;
         self.campaigns.active = Some(campaign);
+        self.plan_refusal = None;
+        Ok(())
     }
 
     /// No new campaign on a runway under the floor unless its forecast capture comes first.
@@ -907,10 +1006,12 @@ impl Planner<'_> {
     }
 
     pub(crate) fn campaign_protects(&self, id: UnitId) -> bool {
-        self.campaigns
-            .active
-            .as_ref()
-            .is_some_and(|c| c.expected_value > 0 && c.committed.contains(&id))
+        self.unit_protected_by_allocation(id)
+            || self
+                .campaigns
+                .active
+                .as_ref()
+                .is_some_and(|c| c.expected_value > 0 && c.committed.contains(&id))
             || self
                 .campaigns
                 .held_capture
@@ -922,8 +1023,7 @@ impl Planner<'_> {
     /// foresee. Own the actual attack as a campaign so next turn either pursues it or records
     /// a reasoned withdrawal. Only the original, observed war state can authorize this.
     pub(crate) fn adopt_started_siege(&mut self, observed: &PlayerView, orders: &[Order]) {
-        if self.takes_no_cities()
-            || self.campaigns.active.is_some()
+        if self.campaigns.active.is_some()
             || self.campaigns.held_capture.is_some()
             || !self.campaign_withdraw.is_empty()
         {
@@ -970,6 +1070,7 @@ impl Planner<'_> {
             committed,
             deadline: self.campaign_deadline(),
             target_was_unwalled: !city.walls,
+            target_owner: Some(city.owner),
         };
         self.campaigns.events.push(CampaignEvent {
             turn: observed.turn,

@@ -89,7 +89,8 @@ fn is_city_order(order: &Order) -> bool {
             | Order::SetResearchQueue { .. }
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
-    )
+            | Order::PursueMission { .. }
+    ) || crate::provinces::is_province_order(order)
 }
 
 fn owned_city(state: &GameState, player: PlayerId, city: CityId) -> Result<&City, String> {
@@ -149,6 +150,8 @@ fn check_order(
     player: PlayerId,
     order: &Order,
     bought: &BTreeSet<CityId>,
+    planning: bool,
+    planning_visible: Option<&BitSet>,
 ) -> Result<(), String> {
     if !is_city_order(order) {
         return Ok(());
@@ -159,6 +162,26 @@ fn check_order(
     if !p.alive {
         return Err(format!("{} has been eliminated", p.name));
     }
+    if crate::provinces::is_province_order(order) {
+        return crate::provinces::check_order(state, player, order);
+    }
+    if let Order::PursueMission {
+        chapter,
+        route,
+        city,
+    } = *order
+    {
+        return crate::missions::check_order(state, player, chapter, route, city);
+    }
+    let supply = || {
+        if let Some(vis) = planning_visible {
+            crate::resources::ViewSupply::planning_with_visible(state, player, vis)
+        } else if planning {
+            crate::resources::ViewSupply::planning(state, player)
+        } else {
+            None
+        }
+    };
     match *order {
         Order::SetCityAutomation { city, picked, .. } => {
             owned_city(state, player, city)?;
@@ -202,7 +225,12 @@ fn check_order(
                 ));
             }
             if c.producing != Some(item)
-                && let Some(reason) = crate::resources::start_blocker(state, c, item)
+                && let Some(reason) = crate::resources::start_check_with_supply::<String>(
+                    state,
+                    c,
+                    item,
+                    supply().as_ref(),
+                )
             {
                 return Err(format!(
                     "{} cannot start {}: {reason}",
@@ -236,7 +264,12 @@ fn check_order(
                 // Only the head starts now; later items pay when they start.
                 if index == 0
                     && !continuing
-                    && let Some(reason) = crate::resources::start_blocker(state, c, item)
+                    && let Some(reason) = crate::resources::start_check_with_supply::<String>(
+                        state,
+                        c,
+                        item,
+                        supply().as_ref(),
+                    )
                 {
                     return Err(format!(
                         "{} cannot start {}: {reason}",
@@ -279,7 +312,13 @@ fn check_order(
             if bought.contains(&city) {
                 return Err(format!("{} already bought something this turn", c.name));
             }
-            if let Some(reason) = economy::buy_blocker(state, c, item) {
+            if let Some((_, reason)) = economy::buy_check_with_supply::<String>(
+                state,
+                c,
+                item,
+                economy::buy_cost_for(state, c, item),
+                supply().as_ref(),
+            ) {
                 return Err(reason);
             }
         }
@@ -340,16 +379,38 @@ fn apply_order(
     player: PlayerId,
     order: &Order,
     bought: &mut BTreeSet<CityId>,
+    planning_visible: Option<&BitSet>,
     events: &mut Vec<Event>,
 ) {
+    if crate::provinces::is_province_order(order) {
+        crate::provinces::apply_order(state, player, order, events);
+        return;
+    }
+    if let Order::PursueMission {
+        chapter,
+        route,
+        city,
+    } = *order
+    {
+        crate::missions::apply_order(state, player, chapter, route, city, events);
+        return;
+    }
     match *order {
         Order::Raze { city, razing } => {
-            state.cities.get_mut(&city).expect("checked").razing = razing;
+            let c = state.cities.get_mut(&city).expect("checked");
+            c.razing = razing;
+            if razing {
+                c.disposition = crate::provinces::CityDisposition::Annexed;
+                c.province_seat = false;
+                c.province_programme = None;
+                c.province_pattern.clear();
+            }
         }
         Order::SetProduction { city, item } => {
             let egypt = egypt_building(state, &state.cities[&city], item);
             let c = state.cities.get_mut(&city).expect("checked");
             c.wonder_lost = None;
+            c.campaign_reinforcement = None;
             c.auto_queued = None;
             c.last_auto_pick = None;
             c.production_queue.clear();
@@ -400,6 +461,7 @@ fn apply_order(
                 .is_some_and(|item| egypt_building(state, &state.cities[&city], *item));
             let c = state.cities.get_mut(&city).expect("checked");
             c.wonder_lost = None;
+            c.campaign_reinforcement = None;
             c.auto_queued = None;
             c.last_auto_pick = None;
             let next = queue.first().copied();
@@ -430,7 +492,7 @@ fn apply_order(
                 item,
                 gold,
             });
-            let completed = complete_item(state, city, item, events);
+            let completed = complete_item_for(state, city, item, false, events);
             debug_assert!(
                 completed,
                 "purchase was checked immediately before completion"
@@ -449,7 +511,12 @@ fn apply_order(
                     let c = state.cities.get_mut(&city).expect("checked");
                     c.forfeit_purchase();
                     c.producing = None;
-                    advance_queue(state, city, events);
+                    advance_queue_with_planning(
+                        state,
+                        city,
+                        planning_visible.map(|vis| (player, vis)),
+                        events,
+                    );
                 } else {
                     let c = state.cities.get_mut(&city).expect("checked");
                     let banked = c.take_banked(item);
@@ -523,7 +590,7 @@ pub fn validate_city_order(
     player: PlayerId,
     order: &Order,
 ) -> Result<(), String> {
-    check_order(state, player, order, &BTreeSet::new())
+    check_order(state, player, order, &BTreeSet::new(), true, None)
 }
 
 /// Validate a player's whole order list the way `apply_city_orders` will apply it: in order,
@@ -554,18 +621,58 @@ pub(crate) fn validate_city_orders_with_evacuations(
     player: PlayerId,
     orders: &[Order],
 ) -> (Vec<OrderError>, GameState, BTreeSet<(PlayerId, UnitId)>) {
+    let (errors, sim, _) = validate_city_orders_with_manual(state, player, orders);
+    (errors, sim, BTreeSet::new())
+}
+
+fn validate_city_orders_with_manual(
+    state: &GameState,
+    player: PlayerId,
+    orders: &[Order],
+) -> (Vec<OrderError>, GameState, BTreeSet<CityId>) {
+    let owned_visible = state
+        .diplomacy
+        .as_ref()
+        .is_some_and(|d| {
+            d.resource_deals
+                .iter()
+                .any(|deal| deal.from == player || deal.to == player)
+        })
+        .then(|| crate::visibility::visible_tiles(state, state.team_of(player)));
+    validate_city_orders_with_manual_visible(state, player, orders, owned_visible.as_ref())
+}
+
+fn validate_city_orders_with_manual_visible(
+    state: &GameState,
+    player: PlayerId,
+    orders: &[Order],
+    planning_visible: Option<&BitSet>,
+) -> (Vec<OrderError>, GameState, BTreeSet<CityId>) {
     let mut sim = state.clone();
     let mut bought = BTreeSet::new();
+    let mut manual_production = BTreeSet::new();
     let mut errors = Vec::new();
     for (index, order) in orders.iter().enumerate() {
-        match check_order(&sim, player, order, &bought) {
+        match check_order(&sim, player, order, &bought, true, planning_visible) {
             Ok(()) => {
-                apply_order(&mut sim, player, order, &mut bought, &mut Vec::new());
+                if let Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. } =
+                    order
+                {
+                    manual_production.insert(*city);
+                }
+                apply_order(
+                    &mut sim,
+                    player,
+                    order,
+                    &mut bought,
+                    planning_visible,
+                    &mut Vec::new(),
+                );
             }
             Err(message) => errors.push(OrderError { index, message }),
         }
     }
-    (errors, sim, BTreeSet::new())
+    (errors, sim, manual_production)
 }
 
 /// Build the order list that Confirm Raze submits for `city`: replace any existing `Order::Raze`
@@ -580,46 +687,15 @@ fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
     prospective
 }
 
-/// Whether `city` in `sim` will complete a population-consuming production item this turn
-/// (before `process_razing` runs), reducing its population by 1.
-fn completes_pop_consuming_build_this_turn(
-    sim: &GameState,
-    player: PlayerId,
-    city: CityId,
-) -> bool {
-    let Some(c) = sim.cities.get(&city) else {
-        return false;
-    };
-    let Some(item) = c.producing else {
-        return false;
-    };
-    if c.resistance > 0
-        || c.population < data::SETTLER_MIN_POP
-        || super::occupation::city_freeze(sim, c).is_some()
-        || !economy::consumes_population(sim, player, item)
-        || economy::production_blocker(sim, c, item, false).is_some()
-    {
-        return false;
-    }
-    if let ProductionItem::Unit { unit } = item
-        && !data::is_aircraft(unit)
-        && spawn_tile(sim, player, c.pos, unit).is_none()
-    {
-        return false;
-    }
-    let y = economy::city_yields(sim, c);
-    // While the royal tomb is built the city makes no Production, but a build already paid for
-    // still completes.
-    let cost = economy::city_production_cost(sim, c, item);
-    c.production_stored.saturating_add(y.total.production) >= cost
-}
-
 /// Aircraft based in `city` that would be destroyed this turn if `player` enabled razing on `city`
 /// alongside `orders` (including the prospective `Order::Raze { city, razing: true }` if not yet
-/// queued). Only a city at population <= 1 (after purchases and completing population-consuming
+/// queued). Only a city at population <= 1 (after purchases, Phase 1 actions, and Phase 6
 /// production) is destroyed on this turn's raze tick; larger cities survive the tick and lose no
 /// aircraft this turn. Runs the exact same pre-city unit-phase projection, city-order validation,
-/// Phase 2 `Rebase` resolution (before production), and ordered city production as turn resolution.
+/// Phase 1 validated action phase (`actions::apply_actions`), Phase 2 air rebase and aircraft-upgrade
+/// resolution, and Phase 6 ordered city growth/production (`process_city_step`) as turn resolution,
+/// using `player`'s start-of-turn planning visibility for road-corridor interdiction, shared Food
+/// networks, and commercial resource leases so unseen hostile units in fog never leak.
 pub fn projected_raze_lost_aircraft(
     state: &GameState,
     player: PlayerId,
@@ -630,62 +706,100 @@ pub fn projected_raze_lost_aircraft(
         return Vec::new();
     }
     let prospective = orders_with_prospective_raze(city, orders);
+    // Pin start-of-turn planning visibility once so neither hidden enemies in fog nor newly bought
+    // units can leak unseen map state through Confirm Raze across corridors, shared Food, or leases.
+    let visible = crate::visibility::visible_tiles(state, state.team_of(player));
     let pre_city = super::project_unit_orders_before_cities(state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
-    let (_, mut sim, _) = validate_city_orders_with_evacuations(sim_base, player, &prospective);
-    // Phase 1 actions resolve before cities: a queued Royal Tomb Build or Pause flips `tomb_work`,
-    // changing whether cities produce this turn (#2810).
-    for order in &prospective {
-        if let Order::Action {
-            action: crate::orders::Action::Tomb { build },
-        } = order
-            && super::actions::tomb_blocker(&sim, player, *build).is_none()
-        {
-            sim.player_mut(player).tomb_work = *build;
-        }
-    }
-    // Phase 2 rebases resolve in deterministic aircraft-id order BEFORE ordinary city production
-    // (so a size-2 razing city completing a Settler still accepts an incoming rebase in Phase 2,
-    // then drops to pop 1 during production and is destroyed with the rebased plane in razing).
-    for (plane, (to, _)) in super::air::first_rebase_orders(&prospective) {
-        if super::air::validate_rebase(&sim, player, plane, to, &mut BTreeMap::new()).is_ok()
-            && let Some(a) = sim.aircraft.iter_mut().find(|a| a.id == plane)
-        {
-            a.city = to;
-        }
-    }
-    // Phase 6 production resolves in deterministic CityId order; an earlier Settler
-    // completion spawns a live Settler (raising `settler_scale_count` = cities + live Settlers
-    // and incrementing `settlers_trained`), so `economy::city_production_cost` prices later
-    // Settlers with exact scaling and faction modifiers (e.g. Sparta's premium).
-    let own_cids: Vec<CityId> = sim
+    let (_, mut sim, manual_production) =
+        validate_city_orders_with_manual_visible(sim_base, player, &prospective, Some(&visible));
+    // Unanswered Pending cities default to Occupied after city orders and before actions/rebases
+    // (mirrors `resolve_turn`).
+    crate::provinces::resolve_unanswered_pending(&mut sim, &mut Vec::new());
+    // Phase 1 actions resolve after purchases and before rebases/cities (`rules::resolve_turn`):
+    // reuse the engine's validated action phase so Royal Tomb, PayAgeCard (Food Tribute,
+    // Emigration, Levy, Triumph, Gold Tribute, Treatise), Swarm, Scorched Earth, RetireVeteran,
+    // ChooseFreeTechs, and CallTheWild all match turn resolution identically.
+    super::actions::apply_actions(&mut sim, player, &prospective, &mut Vec::new());
+    // Phase 2 rebases and aircraft upgrades resolve in deterministic aircraft-id order BEFORE
+    // ordinary city production (so a size-2 razing city completing a Settler still accepts an
+    // incoming rebase in Phase 2, then drops to pop 1 during production and is destroyed with the
+    // rebased plane in razing; and an incoming rebase that fills a hangar defers Fighter builds).
+    super::air::project_air_orders(&mut sim, player, &prospective, &visible);
+    // Phase 6 provincial scheduling runs before pre-growth yield snapshotting (mirrors
+    // `process_cities_recorded_with_manual`), using planning visibility for strategic leases.
+    crate::provinces::schedule_member_builds_planning(
+        &mut sim,
+        &manual_production,
+        player,
+        &visible,
+    );
+    // Phase 6 growth and production resolve in deterministic CityId order using the pre-growth
+    // yield snapshot, sharing `process_city_step` with `process_cities_recorded` so non-population
+    // completions, queue advancement, strategic-supply reservation, completed improvements/aircraft,
+    // shared Food transfers, and Settler scaling all match turn resolution exactly.
+    let all_own_cids: Vec<CityId> = sim
         .cities
         .values()
         .filter(|c| c.owner == player)
         .map(|c| c.id)
         .collect();
-    for cid in own_cids {
-        if completes_pop_consuming_build_this_turn(&sim, player, cid) {
-            let is_settler = sim.cities[&cid].producing
-                == Some(ProductionItem::Unit {
-                    unit: UnitKind::Settler,
-                });
-            let pos = sim.cities[&cid].pos;
-            if let Some(c) = sim.cities.get_mut(&cid) {
-                c.population -= 1;
-            }
-            if is_settler {
-                if let Some(tile) = spawn_tile(&sim, player, pos, UnitKind::Settler) {
-                    game::spawn_unit(&mut sim, player, UnitKind::Settler, tile);
-                }
-                sim.player_mut(player).settlers_trained += 1;
-            }
+    let wonders = economy::map_wonders(&sim);
+    let denials = economy::denial_sources(&sim, player);
+    let mut pre_phase_yields: BTreeMap<CityId, Yields> = all_own_cids
+        .iter()
+        .map(|&cid| {
+            (
+                cid,
+                economy::city_totals_with_wonders_and_denials(
+                    &sim,
+                    &sim.cities[&cid],
+                    &wonders,
+                    &denials,
+                ),
+            )
+        })
+        .collect();
+    let (corridor_in, corridor_out) = crate::industry::transfers_from_corridors(
+        &crate::industry::corridors_for_player_visible(&sim, player, &pre_phase_yields, &visible),
+    );
+    for (&cid, &exported) in &corridor_out {
+        if exported > 0
+            && let Some(c) = sim.cities.get(&cid)
+            && matches!(
+                c.producing,
+                Some(ProductionItem::Project { project }) if project != IndustryProject::Grow
+            )
+        {
+            pre_phase_yields.insert(
+                cid,
+                economy::city_totals_with_wonders_denials_and_export(
+                    &sim, c, &wonders, &denials, exported,
+                ),
+            );
         }
+    }
+    let shared_food = crate::food::adjustments_visible(&sim, &pre_phase_yields, player, &visible);
+    for cid in all_own_cids.into_iter().filter(|&cid| cid <= city) {
+        let Some(y) = pre_phase_yields.get(&cid) else {
+            continue;
+        };
+        process_city_step(
+            &mut sim,
+            cid,
+            y,
+            corridor_in.get(&cid).copied().unwrap_or(0),
+            corridor_out.get(&cid).copied().unwrap_or(0),
+            shared_food.get(&cid).copied().unwrap_or(0),
+            Some((player, &visible)),
+            &mut Vec::new(),
+        );
     }
     let Some(c) = sim.cities.get(&city) else {
         return Vec::new();
     };
-    if !c.razing || c.population > 1 {
+    // An online host answers this for a guest: never about another empire's city.
+    if c.owner != player || !c.razing || c.population > 1 {
         return Vec::new();
     }
     let mut lost: Vec<UnitId> = sim
@@ -693,484 +807,6 @@ pub fn projected_raze_lost_aircraft(
         .iter()
         .filter(|a| a.city == city)
         .map(|a| a.id)
-        .collect();
-    lost.sort();
-    lost
-}
-
-/// Mirror `rules::project_unit_orders_before_cities` on a `PlayerView`: apply valid unit-phase
-/// disbands, upgrades, and Siege purchases to `gold` and `spare_supply` before city orders run.
-fn apply_view_unit_orders_before_cities(
-    view: &crate::view::PlayerView,
-    orders: &[Order],
-    gold: &mut i32,
-    spare_supply: &mut BTreeMap<crate::resources::Resource, i32>,
-) {
-    let own_units: BTreeMap<UnitId, &crate::view::UnitView> = view
-        .units
-        .iter()
-        .filter(|u| u.owner == view.me)
-        .map(|u| (u.id, u))
-        .collect();
-    let mut acted: BTreeSet<UnitId> = BTreeSet::new();
-    let mut disbanded: Vec<UnitId> = Vec::new();
-    let mut candidate_upgrades: Vec<(UnitId, UnitKind, Option<crate::resources::Resource>)> =
-        Vec::new();
-    let mut candidate_siege: Vec<UnitId> = Vec::new();
-
-    for order in orders {
-        let Some(id) = super::units::order_unit(order) else {
-            continue;
-        };
-        let Some(&u) = own_units.get(&id) else {
-            continue;
-        };
-        if !acted.insert(id) {
-            continue;
-        }
-        let in_allied_city = view
-            .cities
-            .iter()
-            .any(|c| c.pos == u.pos && view.allied(c.owner, view.me));
-        if in_allied_city
-            && !matches!(order, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to != u.pos)
-        {
-            continue;
-        }
-        match order {
-            Order::DisbandUnit { .. } => {
-                if u.occupation_lock.is_none() {
-                    disbanded.push(id);
-                }
-            }
-            Order::UpgradeUnit { .. } => {
-                if let (Some(cost), Some(to)) = (u.upgrade_cost, u.upgrade_to)
-                    && *gold >= cost
-                {
-                    *gold -= cost;
-                    candidate_upgrades.push((id, to, u.upgrade_need));
-                }
-            }
-            Order::UpgradeSiege { .. } => {
-                if let Some(offer) = &u.siege_offer
-                    && offer.blocker.is_none()
-                    && *gold >= offer.price.total
-                {
-                    *gold -= offer.price.total;
-                    candidate_siege.push(id);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    let start_spare = spare_supply.clone();
-    let mut taken: BTreeMap<crate::resources::Resource, i32> = BTreeMap::new();
-    let mut upgraded: Vec<(UnitId, UnitKind)> = Vec::new();
-    for (id, to, need) in candidate_upgrades {
-        if let Some(res) = need {
-            let earlier = taken.entry(res).or_default();
-            if start_spare.get(&res).copied().unwrap_or(0) - *earlier <= 0 {
-                continue;
-            }
-            *earlier += 1;
-        }
-        upgraded.push((id, to));
-    }
-    let mut sieged: Vec<UnitId> = Vec::new();
-    for id in candidate_siege {
-        if let Some(res) = crate::resources::siege_need() {
-            let earlier = taken.entry(res).or_default();
-            if start_spare.get(&res).copied().unwrap_or(0) - *earlier <= 0 {
-                continue;
-            }
-            *earlier += 1;
-        }
-        sieged.push(id);
-    }
-
-    for (id, to) in upgraded {
-        let u = own_units[&id];
-        if let Some(old_res) = crate::resources::unit_need(u.kind) {
-            *spare_supply.entry(old_res).or_insert(0) += 1;
-        }
-        if let Some(new_res) = crate::resources::unit_need(to) {
-            *spare_supply.entry(new_res).or_insert(0) -= 1;
-        }
-        if u.siege
-            && data::built_in_siege(to)
-            && let Some(res) = crate::resources::siege_need()
-        {
-            *spare_supply.entry(res).or_insert(0) += 1;
-        }
-    }
-    for _ in sieged {
-        if let Some(res) = crate::resources::siege_need() {
-            *spare_supply.entry(res).or_insert(0) -= 1;
-        }
-    }
-    for id in disbanded {
-        let u = own_units[&id];
-        if let Some(res) = crate::resources::unit_need(u.kind) {
-            *spare_supply.entry(res).or_insert(0) += 1;
-        }
-        if u.siege
-            && let Some(res) = crate::resources::siege_need()
-        {
-            *spare_supply.entry(res).or_insert(0) += 1;
-        }
-    }
-}
-
-/// View-only counterpart to [`projected_raze_lost_aircraft`] for clients that hold a
-/// [`crate::view::PlayerView`] without the full [`GameState`] (such as online remote clients).
-/// Mirrors `project_unit_orders_before_cities` + `validate_city_orders_with_evacuations`: uses the
-/// same core hangar capacity (`data::air_base_cap`), shared `first_rebase_orders` aircraft-id
-/// evacuation order, simultaneous-raze refusal, pre-city unit disband/upgrade treasury and supply
-/// effects, and preceding city-order effects (including queued aircraft purchases that fill
-/// destination hangars, plus treasury, supply, and one-purchase-per-city limits).
-pub fn projected_raze_lost_aircraft_from_view(
-    view: &crate::view::PlayerView,
-    city: CityId,
-    orders: &[Order],
-) -> Vec<UnitId> {
-    let prospective = orders_with_prospective_raze(city, orders);
-    let view_cities: BTreeMap<CityId, &crate::view::CityView> = view
-        .cities
-        .iter()
-        .filter(|c| c.owner == view.me)
-        .map(|c| (c.id, c))
-        .collect();
-    if !view_cities.contains_key(&city) {
-        return Vec::new();
-    }
-    let own_cities: BTreeSet<CityId> = view_cities.keys().copied().collect();
-    let mut city_pop: BTreeMap<CityId, i32> = view_cities
-        .iter()
-        .map(|(&id, c)| (id, c.population))
-        .collect();
-    let razeable: BTreeSet<CityId> = view_cities
-        .iter()
-        .filter(|(_, c)| {
-            c.detail
-                .as_ref()
-                .is_some_and(|d| d.captured && d.raze_blocker.is_none())
-        })
-        .map(|(&id, _)| id)
-        .collect();
-
-    let mut razing: BTreeSet<CityId> = view_cities
-        .iter()
-        .filter(|(_, c)| c.razing)
-        .map(|(&id, _)| id)
-        .collect();
-    for order in &prospective {
-        if let Order::Raze {
-            city: c,
-            razing: enable,
-        } = *order
-            && own_cities.contains(&c)
-        {
-            if enable {
-                if razeable.contains(&c) {
-                    razing.insert(c);
-                }
-            } else {
-                razing.remove(&c);
-            }
-        }
-    }
-    if !razing.contains(&city) {
-        return Vec::new();
-    }
-
-    let mut plane_city: BTreeMap<UnitId, (CityId, UnitKind)> = view
-        .aircraft
-        .iter()
-        .filter(|a| own_cities.contains(&a.city))
-        .map(|a| (a.id, (a.city, a.kind)))
-        .collect();
-    let known_techs: KindSet<TechId> = view.research.known.iter().copied().collect();
-    let cap = data::air_base_cap(&known_techs);
-    let first_rebase = super::air::first_rebase_orders(&prospective);
-
-    let mut gold = view.economy.gold;
-    let mut spare_supply: BTreeMap<crate::resources::Resource, i32> = view
-        .supply
-        .iter()
-        .map(|s| (s.resource, s.supplied.total - s.used.total))
-        .collect();
-    for (_, plane, order) in super::air::first_air_orders(&prospective) {
-        if matches!(order, Order::DisbandUnit { .. })
-            && let Some((_, kind)) = plane_city.remove(&plane)
-            && let Some(res) = crate::resources::unit_need(kind)
-        {
-            *spare_supply.entry(res).or_insert(0) += 1;
-        }
-    }
-    let has_plane_for_city = plane_city.values().any(|&(c, _)| c == city)
-        || first_rebase.values().any(|&(to, _)| to == city);
-    if !has_plane_for_city {
-        return Vec::new();
-    }
-
-    apply_view_unit_orders_before_cities(view, &prospective, &mut gold, &mut spare_supply);
-    let mut bought: BTreeSet<CityId> = BTreeSet::new();
-    let mut settlers_bought: i32 = 0;
-    let mut purchased_hangar: BTreeMap<CityId, usize> = BTreeMap::new();
-
-    for order in &prospective {
-        match *order {
-            Order::BuyItem {
-                city: buy_city,
-                item,
-            } => {
-                if !own_cities.contains(&buy_city) || bought.contains(&buy_city) {
-                    continue;
-                }
-                let Some(detail) = view_cities.get(&buy_city).and_then(|c| c.detail.as_ref())
-                else {
-                    continue;
-                };
-                let Some(opt) = detail.options.iter().find(|o| o.item == item) else {
-                    continue;
-                };
-                let Some(base_cost) = opt.buy_cost else {
-                    continue;
-                };
-                let is_air =
-                    matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(unit));
-                let statically_blocked = matches!(
-                    opt.buy_block,
-                    Some(
-                        economy::BuyBlock::AlreadyBought
-                            | economy::BuyBlock::Resistance
-                            | economy::BuyBlock::SettlerPopulation
-                            | economy::BuyBlock::NotBuyable
-                            | economy::BuyBlock::WallsNeedProduction
-                            | economy::BuyBlock::EgyptBuildingsNeedFood
-                            | economy::BuyBlock::UnderThreat
-                    )
-                );
-                // A full hangar is rechecked below against this turn's disbands and purchases.
-                if statically_blocked
-                    || (opt.buy_block == Some(economy::BuyBlock::NoSpawnTile) && !is_air)
-                {
-                    continue;
-                }
-                let cost = if item
-                    == (ProductionItem::Unit {
-                        unit: UnitKind::Settler,
-                    })
-                    && settlers_bought > 0
-                    && let Some(q) = &opt.buy_quote
-                {
-                    let extra = q
-                        .additional_settler_production
-                        .saturating_mul(settlers_bought);
-                    q.gold_price(extra)
-                } else {
-                    base_cost
-                };
-                if gold < cost {
-                    continue;
-                }
-                if let Some(res) = opt.supply_need
-                    && spare_supply.get(&res).copied().unwrap_or(0) <= 0
-                {
-                    continue;
-                }
-                if opt.consumes_population
-                    && city_pop.get(&buy_city).copied().unwrap_or(0) < data::SETTLER_MIN_POP
-                {
-                    continue;
-                }
-                if is_air {
-                    let used = plane_city.values().filter(|&&(c, _)| c == buy_city).count()
-                        + purchased_hangar.get(&buy_city).copied().unwrap_or(0);
-                    if used >= cap {
-                        continue;
-                    }
-                }
-                gold -= cost;
-                bought.insert(buy_city);
-                if opt.consumes_population
-                    && let Some(p) = city_pop.get_mut(&buy_city)
-                {
-                    *p -= 1;
-                }
-                if let Some(res) = opt.supply_need {
-                    *spare_supply.entry(res).or_insert(0) -= 1;
-                }
-                if item
-                    == (ProductionItem::Unit {
-                        unit: UnitKind::Settler,
-                    })
-                {
-                    settlers_bought += 1;
-                }
-                if is_air {
-                    *purchased_hangar.entry(buy_city).or_insert(0) += 1;
-                }
-            }
-            Order::BuyTile {
-                city: buy_city,
-                tile,
-            } => {
-                if !own_cities.contains(&buy_city) || bought.contains(&buy_city) {
-                    continue;
-                }
-                let Some(detail) = view_cities.get(&buy_city).and_then(|c| c.detail.as_ref())
-                else {
-                    continue;
-                };
-                if detail.buy_tile_blocker.is_some() {
-                    continue;
-                }
-                let Some(bt) = detail.buyable_tiles.iter().find(|t| t.tile == tile) else {
-                    continue;
-                };
-                if gold < bt.price {
-                    continue;
-                }
-                gold -= bt.price;
-                bought.insert(buy_city);
-            }
-            _ => {}
-        }
-    }
-
-    // Phase 2 rebases resolve in deterministic aircraft-id order BEFORE ordinary city production:
-    // a size-2 razing city completing a Settler still accepts an incoming rebase in Phase 2.
-    let doomed_before_prod: BTreeSet<CityId> = razing
-        .iter()
-        .copied()
-        .filter(|c| city_pop.get(c).copied().unwrap_or(0) <= 1)
-        .collect();
-    for (plane, (to, _)) in first_rebase {
-        let Some(&(from, kind)) = plane_city.get(&plane) else {
-            continue;
-        };
-        let used = plane_city.values().filter(|&&(c, _)| c == to).count()
-            + purchased_hangar.get(&to).copied().unwrap_or(0);
-        if own_cities.contains(&to) && to != from && !doomed_before_prod.contains(&to) && used < cap
-        {
-            plane_city.insert(plane, (to, kind));
-        }
-    }
-
-    // Account for ordinary population-consuming production (e.g. a Settler) completing this turn
-    // before `process_razing`, respecting queued `SetProduction` / `SetProductionQueue` orders
-    // and Settler cost escalation from live Settlers + cities (plus faction modifiers such as
-    // Sparta's +50% non-military premium and the first-Settler discount).
-    let me_player = view.players.iter().find(|p| p.id == view.me);
-    let tomb_now = me_player.is_some_and(|p| p.tomb_work);
-    let mut tomb_after = tomb_now;
-    if let Some(tomb_view) = view.actions.tomb.as_ref() {
-        for order in &prospective {
-            if let Order::Action {
-                action: crate::orders::Action::Tomb { build },
-            } = order
-                && *build != tomb_after
-                && (*build == tomb_now || tomb_view.blocker.is_none())
-            {
-                tomb_after = *build;
-            }
-        }
-    }
-    let live_settlers_start = view
-        .units
-        .iter()
-        .filter(|u| u.owner == view.me && u.kind == UnitKind::Settler)
-        .count();
-    let settler_cost_for = |extra_settlers: i32| -> i32 {
-        let faction = me_player.map_or(Faction::Rome, |p| p.faction);
-        let scale = (view_cities.len() + live_settlers_start)
-            .saturating_add(extra_settlers.max(0) as usize)
-            .saturating_sub(1) as i32;
-        economy::settler_production_cost_for(
-            &view.rule_experiments,
-            faction,
-            known_techs.contains(&TechId::MilitaryScience),
-            scale,
-        )
-    };
-    let mut extra_settlers = settlers_bought;
-    for (&cid, c) in &view_cities {
-        let Some(detail) = &c.detail else {
-            continue;
-        };
-        if detail.resistance > 0 || c.occupation_lock.is_some() {
-            continue;
-        }
-        let mut producing = detail.producing;
-        for order in &prospective {
-            match order {
-                Order::SetProduction { city: id, item } if *id == cid => {
-                    producing = Some(*item);
-                }
-                Order::SetProductionQueue { city: id, queue } if *id == cid => {
-                    producing = queue.first().copied();
-                }
-                _ => {}
-            }
-        }
-        if let Some(item) = producing
-            && let Some(opt) = detail
-                .options
-                .iter()
-                .find(|o| o.item == item && o.consumes_population)
-        {
-            let is_settler = item
-                == ProductionItem::Unit {
-                    unit: UnitKind::Settler,
-                };
-            let opt_production = if tomb_after == tomb_now {
-                opt.yields.total.production
-            } else if tomb_after {
-                0
-            } else {
-                // Reversing the Royal Tomb's negative production source restores this turn's
-                // production (`economy::city_yields`).
-                let taken = opt
-                    .yields
-                    .sources
-                    .iter()
-                    .find(|s| s.label == "The Royal Tomb: this city works on it")
-                    .map_or(0, |s| s.yields.production);
-                opt.yields.total.production.saturating_sub(taken)
-            };
-            let completes = if tomb_after == tomb_now && !(is_settler && extra_settlers > 0) {
-                opt.turns == 1
-            } else if opt.resource_blocker.is_some() {
-                false
-            } else {
-                let cost = if is_settler && extra_settlers > 0 {
-                    settler_cost_for(extra_settlers)
-                } else {
-                    opt.cost
-                };
-                opt.production_stored.saturating_add(opt_production) >= cost
-            };
-            if completes
-                && let Some(p) = city_pop.get_mut(&cid)
-                && *p >= data::SETTLER_MIN_POP
-            {
-                *p -= 1;
-                if is_settler {
-                    extra_settlers += 1;
-                }
-            }
-        }
-    }
-
-    if !razing.contains(&city) || city_pop.get(&city).copied().unwrap_or(0) > 1 {
-        return Vec::new();
-    }
-
-    let mut lost: Vec<UnitId> = plane_city
-        .iter()
-        .filter_map(|(&id, &(c, _))| (c == city).then_some(id))
         .collect();
     lost.sort();
     lost
@@ -1381,14 +1017,37 @@ pub(crate) fn apply_city_orders_with_evacuations(
     state: &mut GameState,
     player: PlayerId,
     orders: &[Order],
+    evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
+    events: &mut Vec<Event>,
+) {
+    apply_city_orders_with_manual(
+        state,
+        player,
+        orders,
+        evacuated,
+        &mut BTreeSet::new(),
+        events,
+    );
+}
+
+pub(crate) fn apply_city_orders_with_manual(
+    state: &mut GameState,
+    player: PlayerId,
+    orders: &[Order],
     _evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
+    manual_production: &mut BTreeSet<CityId>,
     events: &mut Vec<Event>,
 ) {
     let mut bought = BTreeSet::new();
     for order in orders {
-        match check_order(state, player, order, &bought) {
+        match check_order(state, player, order, &bought, false, None) {
             Ok(()) => {
-                apply_order(state, player, order, &mut bought, events);
+                if let Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. } =
+                    order
+                {
+                    manual_production.insert(*city);
+                }
+                apply_order(state, player, order, &mut bought, None, events);
             }
             Err(reason) => events.push(Event::OrderFailed { player, reason }),
         }
@@ -1713,6 +1372,12 @@ pub(crate) fn found_city_at(
             founded_turn: state.turn,
             resistance: 0,
             razing: false,
+            campaign_reinforcement: None,
+            province_seat: false,
+            province_programme: None,
+            province_pattern: Vec::new(),
+            province_manual_override: false,
+            disposition: crate::provinces::CityDisposition::Annexed,
         },
     );
     // The centre is always the new city's (it may have been another own city's grown tile);
@@ -1736,6 +1401,7 @@ pub(crate) fn found_city_at(
                 t.terrain_improvement = None;
                 t.pillaged = false;
             }
+            crate::landmarks::attach_city(state, h, id);
         }
     }
     events.push(Event::CityFounded {
@@ -1805,16 +1471,116 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
     process_cities_recorded(state, events);
 }
 
-/// `process_cities`, returning the Production each empire's cities made this turn (from the same
-/// yield snapshot the cities spend; a city in resistance makes none) for `history::record`.
-pub(crate) fn process_cities_recorded(
+/// One city's Phase 6 growth and production step using the pre-growth yield snapshot `y`,
+/// any `industry` road-corridor incoming/outgoing Production transfers, and any shared Food delta.
+/// Shared by `process_cities_recorded_with_manual` (`planning: None`) and
+/// `projected_raze_lost_aircraft` (`planning: Some((player, &visible))`).
+#[allow(clippy::too_many_arguments)]
+fn process_city_step(
     state: &mut GameState,
+    id: CityId,
+    y: &Yields,
+    corridor_in: i32,
+    corridor_out: i32,
+    shared_food: i32,
+    planning: Option<(PlayerId, &BitSet)>,
     events: &mut Vec<Event>,
-) -> BTreeMap<PlayerId, i32> {
-    crate::diplomacy::cancel_lapsed_gpt_deals(state);
+) {
+    if state.cities[&id].resistance > 0
+        || crate::provinces::is_unannexed_outpost(state, &state.cities[&id])
+    {
+        return;
+    }
+    // All cities use the same pre-growth yield snapshot. Egypt diverts only this turn's
+    // positive surplus, so stored Food cannot buy a building and deficits still starve.
+    let egypt = state.cities[&id]
+        .producing
+        .is_some_and(|item| egypt_building(state, &state.cities[&id], item));
+    let gate_open = state.cities[&id].producing.is_some_and(|item| {
+        !egypt || economy::production_blocker(state, &state.cities[&id], item, false).is_none()
+    });
+    let surplus = (y.food - FOOD_PER_POP * state.cities[&id].population).max(0);
+    let mut grew = false;
+    if state.cities[&id].razing {
+        // Voluntary razing pauses growth (no Food stored or population gained while active).
+    } else if egypt && gate_open && y.food < FOOD_PER_POP * state.cities[&id].population {
+        // Deficits still consume reserves and starve, but never grow a city on a
+        // construction turn even if its old Food reserve passed a threshold.
+        let c = state.cities.get_mut(&id).expect("city exists");
+        let balance = c
+            .food_stored
+            .saturating_add(y.food - FOOD_PER_POP * c.population);
+        c.food_stored = balance.max(0);
+        if balance < 0 && c.population > 1 {
+            c.population -= 1;
+            events.push(Event::CityStarved {
+                city: id,
+                owner: c.owner,
+                population: c.population,
+            });
+        }
+    } else if !egypt || !gate_open {
+        // An Inca Tribute in Food takes the city's surplus instead of growth: while it runs
+        // a city with a surplus neither stores Food nor grows, even with Food banked above
+        // its threshold; a city short of Food still eats into its store and can starve.
+        let owner = state.cities[&id].owner;
+        if let Some(t) = state.player_mut(owner).food_tribute.as_mut() {
+            // Never grows while it runs, at any surplus: the surplus is paid, the store
+            // stays put, and a deficit still eats the store and can starve the city.
+            t.paid = t.paid.saturating_add(surplus as u32);
+            let c = state.cities.get_mut(&id).expect("city exists");
+            events.extend(grow_city(c, y.food - surplus, i32::MAX));
+        } else {
+            let harvest = y.food.saturating_add(shared_food);
+            grew = grow(state, id, harvest, events);
+        }
+    }
+    // Occupation lock: a frozen city's Production is lost, not banked.
+    if super::occupation::city_freeze(state, &state.cities[&id]).is_none()
+        && (!egypt || (gate_open && surplus > 0))
+    {
+        let base_prod = if egypt {
+            surplus.saturating_mul(2)
+        } else {
+            y.production
+        };
+        let net_prod = base_prod
+            .saturating_add(corridor_in)
+            .saturating_sub(corridor_out)
+            .max(0);
+        produce_with_planning(state, id, net_prod, planning, events);
+    }
+    // Natural food-driven growth completes Egypt's Grow project when items wait behind it.
+    // Running this after `produce` ensures the next item never uses the Grow turn's yield
+    // snapshot or completes on the transition turn.
+    if grew
+        && state.cities[&id].producing
+            == Some(ProductionItem::Project {
+                project: IndustryProject::Grow,
+            })
+        && !state.cities[&id].production_queue.is_empty()
+    {
+        prune_stale_banks(state, id);
+        let c = state.cities.get_mut(&id).expect("city exists");
+        c.producing = None;
+        c.bought = None;
+        advance_queue_with_planning(state, id, planning, events);
+    }
+}
+
+/// Production exports can lower a Food project's yield. Freeze both networks
+/// before any city grows, loses population or changes its current project.
+pub(crate) struct CitySnapshot {
+    pub yields: BTreeMap<CityId, Yields>,
+    pub corridor_in: BTreeMap<CityId, i32>,
+    pub corridor_out: BTreeMap<CityId, i32>,
+    pub food: BTreeMap<CityId, i32>,
+}
+
+pub(crate) fn city_snapshot(state: &GameState) -> CitySnapshot {
     let wonders = economy::map_wonders(state);
     let mut denials_by_player: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
-    let yields: BTreeMap<CityId, Yields> = state
+    let mut yields: BTreeMap<CityId, Yields> = state
         .cities
         .values()
         .map(|c| {
@@ -1827,6 +1593,61 @@ pub(crate) fn process_cities_recorded(
             )
         })
         .collect();
+    let (corridor_in, corridor_out) = crate::industry::corridor_transfers(state, &yields);
+    // Conserve project output: a donor city exporting Production along a road corridor converts
+    // only its retained (non-exported) Production into Gold/Science/Food project output.
+    for (&cid, &exported) in &corridor_out {
+        if exported > 0
+            && let Some(c) = state.cities.get(&cid)
+            && matches!(
+                c.producing,
+                Some(ProductionItem::Project { project }) if project != IndustryProject::Grow
+            )
+        {
+            let denials = denials_by_player
+                .entry(c.owner)
+                .or_insert_with(|| economy::denial_sources(state, c.owner));
+            yields.insert(
+                cid,
+                economy::city_totals_with_wonders_denials_and_export(
+                    state, c, &wonders, denials, exported,
+                ),
+            );
+        }
+    }
+    let food = crate::food::adjustments(state, &yields, None);
+    CitySnapshot {
+        yields,
+        corridor_in,
+        corridor_out,
+        food,
+    }
+}
+
+/// `process_cities`, returning the Production each empire's cities made this turn (from the same
+/// yield snapshot the cities spend; a city in resistance makes none) for `history::record`.
+pub(crate) fn process_cities_recorded(
+    state: &mut GameState,
+    events: &mut Vec<Event>,
+) -> BTreeMap<PlayerId, i32> {
+    process_cities_recorded_with_manual(state, &BTreeSet::new(), events)
+}
+
+/// Like [`process_cities_recorded`], honoring explicit manual production orders (including empty
+/// queues) submitted this turn so provincial scheduling does not immediately overwrite them.
+pub(crate) fn process_cities_recorded_with_manual(
+    state: &mut GameState,
+    manual_prod: &BTreeSet<CityId>,
+    events: &mut Vec<Event>,
+) -> BTreeMap<PlayerId, i32> {
+    crate::diplomacy::cancel_lapsed_gpt_deals(state);
+    crate::provinces::schedule_member_builds_except(state, manual_prod);
+    let CitySnapshot {
+        yields,
+        corridor_in,
+        corridor_out,
+        food,
+    } = city_snapshot(state);
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
@@ -1841,7 +1662,7 @@ pub(crate) fn process_cities_recorded(
     let mut production: BTreeMap<PlayerId, i32> = BTreeMap::new();
     for (id, y) in &yields {
         let c = &state.cities[id];
-        if c.resistance == 0 {
+        if c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c) {
             let total = production.entry(c.owner).or_default();
             *total = total.saturating_add(y.production.max(0));
         }
@@ -1849,83 +1670,16 @@ pub(crate) fn process_cities_recorded(
 
     for id in &wonder_race_order(state, &yields) {
         let y = &yields[id];
-        if state.cities[id].resistance > 0 {
-            continue;
-        }
-        // All cities use the same pre-growth yield snapshot. Egypt diverts only this turn's
-        // positive surplus, so stored Food cannot buy a building and deficits still starve.
-        let egypt = state.cities[id]
-            .producing
-            .is_some_and(|item| egypt_building(state, &state.cities[id], item));
-        let gate_open = state.cities[id].producing.is_some_and(|item| {
-            !egypt || economy::production_blocker(state, &state.cities[id], item, false).is_none()
-        });
-        let surplus = (y.food - FOOD_PER_POP * state.cities[id].population).max(0);
-        let mut grew = false;
-        if state.cities[id].razing {
-            // Voluntary razing pauses growth (no Food stored or population gained while active).
-        } else if egypt && gate_open && y.food < FOOD_PER_POP * state.cities[id].population {
-            // Deficits still consume reserves and starve, but never grow a city on a
-            // construction turn even if its old Food reserve passed a threshold.
-            let c = state.cities.get_mut(id).expect("city exists");
-            let balance = c
-                .food_stored
-                .saturating_add(y.food - FOOD_PER_POP * c.population);
-            c.food_stored = balance.max(0);
-            if balance < 0 && c.population > 1 {
-                c.population -= 1;
-                events.push(Event::CityStarved {
-                    city: *id,
-                    owner: c.owner,
-                    population: c.population,
-                });
-            }
-        } else if !egypt || !gate_open {
-            // An Inca Tribute in Food takes the city's surplus instead of growth: while it runs
-            // a city with a surplus neither stores Food nor grows, even with Food banked above
-            // its threshold; a city short of Food still eats into its store and can starve.
-            let owner = state.cities[id].owner;
-            if let Some(t) = state.player_mut(owner).food_tribute.as_mut() {
-                // Never grows while it runs, at any surplus: the surplus is paid, the store
-                // stays put, and a deficit still eats the store and can starve the city.
-                t.paid = t.paid.saturating_add(surplus as u32);
-                let c = state.cities.get_mut(id).expect("city exists");
-                events.extend(grow_city(c, y.food - surplus, i32::MAX));
-            } else {
-                grew = grow(state, *id, y.food, events);
-            }
-        }
-        // Occupation lock: a frozen city's Production is lost, not banked.
-        if super::occupation::city_freeze(state, &state.cities[id]).is_none()
-            && (!egypt || (gate_open && surplus > 0))
-        {
-            produce(
-                state,
-                *id,
-                if egypt {
-                    surplus.saturating_mul(2)
-                } else {
-                    y.production
-                },
-                events,
-            );
-        }
-        // Natural food-driven growth completes Egypt's Grow project when items wait behind it.
-        // Running this after `produce` ensures the next item never uses the Grow turn's yield
-        // snapshot or completes on the transition turn.
-        if grew
-            && state.cities[id].producing
-                == Some(ProductionItem::Project {
-                    project: IndustryProject::Grow,
-                })
-            && !state.cities[id].production_queue.is_empty()
-        {
-            prune_stale_banks(state, *id);
-            let c = state.cities.get_mut(id).expect("city exists");
-            c.producing = None;
-            c.bought = None;
-            advance_queue(state, *id, events);
-        }
+        process_city_step(
+            state,
+            *id,
+            y,
+            corridor_in.get(id).copied().unwrap_or(0),
+            corridor_out.get(id).copied().unwrap_or(0),
+            food.get(id).copied().unwrap_or(0),
+            None,
+            events,
+        );
     }
 
     // A Food Tribute scores once this turn's surplus has paid it.
@@ -2018,7 +1772,8 @@ pub fn era_walls_level(state: &GameState, owner: PlayerId) -> u8 {
 /// - When the tier drops (e.g., a city bought by a less advanced owner), the Walls bar scales down
 ///   to the new owner's era tier; a full bar stays full and a damaged bar is clamped to stay intact
 ///   (`walls_damage <= new_max_hp - 1`).
-pub(crate) fn scale_walls_to_era(state: &mut GameState) {
+pub(crate) fn scale_walls_to_era(state: &mut GameState) -> bool {
+    let mut changed = false;
     let ids: Vec<CityId> = state
         .cities
         .values()
@@ -2030,6 +1785,7 @@ pub(crate) fn scale_walls_to_era(state: &mut GameState) {
         let level = era_walls_level(state, owner);
         let c = state.cities.get_mut(&id).expect("city exists");
         if c.wall_tier() != level {
+            changed = true;
             let before = c.walls_max_hp();
             c.walls_level = level;
             c.buildings.remove(&BuildingKind::Castle);
@@ -2044,6 +1800,7 @@ pub(crate) fn scale_walls_to_era(state: &mut GameState) {
             }
         }
     }
+    changed
 }
 
 /// Whether standing regular Walls in `c` have gone enough quiet turns without a hit to repair
@@ -2260,7 +2017,12 @@ fn announce_start(
 }
 
 /// Visit each queued item once. Temporary placement failures retain their relative order.
-fn advance_queue(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
+fn advance_queue_with_planning(
+    state: &mut GameState,
+    id: CityId,
+    planning: Option<(PlayerId, &BitSet)>,
+    events: &mut Vec<Event>,
+) {
     let mut skipped = Vec::new();
     let count = state.cities[&id].production_queue.len();
     for _ in 0..count {
@@ -2276,8 +2038,14 @@ fn advance_queue(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
         let automated = state.cities[&id].auto_queued == Some(item);
         let c = &state.cities[&id];
         let invalid = economy::production_blocker(state, c, item, true);
-        let temporary = economy::placement_blocker(state, c, item)
-            .or_else(|| crate::resources::start_blocker(state, c, item));
+        let supply = planning
+            .filter(|&(p, _)| p == c.owner)
+            .and_then(|(p, vis)| {
+                crate::resources::ViewSupply::planning_with_visible(state, p, vis)
+            });
+        let temporary = economy::placement_blocker(state, c, item).or_else(|| {
+            crate::resources::start_check_with_supply::<String>(state, c, item, supply.as_ref())
+        });
         if let Some(reason) = invalid.as_ref().or(temporary.as_ref()) {
             if invalid.is_some() || !c.production_queue_notified.contains(&item) {
                 events.push(Event::OrderFailed {
@@ -2328,7 +2096,12 @@ fn advance_queue(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
 }
 
 /// A manually selected build may wait for population; with a queue it must not starve later work.
-fn defer_blocked_head(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
+fn defer_blocked_head_with_planning(
+    state: &mut GameState,
+    id: CityId,
+    planning: Option<(PlayerId, &BitSet)>,
+    events: &mut Vec<Event>,
+) {
     let c = &state.cities[&id];
     let Some(item) = c.producing else {
         return;
@@ -2339,7 +2112,7 @@ fn defer_blocked_head(state: &mut GameState, id: CityId, events: &mut Vec<Event>
     let c = state.cities.get_mut(&id).expect("city exists");
     c.switch_production(None);
     c.production_queue.insert(0, item);
-    advance_queue(state, id, events);
+    advance_queue_with_planning(state, id, planning, events);
 }
 
 /// Complete a separate item, without consuming or replacing the city's active production.
@@ -2349,9 +2122,23 @@ fn complete_item(
     item: ProductionItem,
     events: &mut Vec<Event>,
 ) -> bool {
+    complete_item_for(state, id, item, true, events)
+}
+
+/// Complete `item` in city `id`. When `is_production` is true (natural production completion, not
+/// a separate Gold purchase), a completed land unit built as a campaign replacement auto-enrolls
+/// in that campaign and emits `Event::CampaignReinforcement`.
+fn complete_item_for(
+    state: &mut GameState,
+    id: CityId,
+    item: ProductionItem,
+    is_production: bool,
+    events: &mut Vec<Event>,
+) -> bool {
     let c = &state.cities[&id];
     let owner = c.owner;
     let agoge = c.buildings.contains(&BuildingKind::Agoge);
+    let mut spawned_unit: Option<(UnitId, UnitKind)> = None;
     match item {
         ProductionItem::Unit { unit } => {
             if economy::consumes_population(state, owner, item) && c.population < SETTLER_MIN_POP {
@@ -2389,6 +2176,7 @@ fn complete_item(
                 state.cities.get_mut(&id).expect("city exists").population -= 1;
                 shrink_territory(state, id, events);
             }
+            spawned_unit = Some((uid, unit));
         }
         ProductionItem::Project { .. } => return false,
         ProductionItem::Improvement { improvement, tile } => {
@@ -2456,6 +2244,7 @@ fn complete_item(
                 state.player_mut(owner).great_work_completed = Some(building);
                 resolve_wonder_race(state, id, owner, building, events);
             }
+            crate::provinces::on_building_completed(state, id, building, events);
         }
     }
     events.push(Event::ProductionCompleted {
@@ -2463,6 +2252,9 @@ fn complete_item(
         owner,
         item,
     });
+    if is_production && let Some((uid, kind)) = spawned_unit {
+        crate::campaigns::enroll_reinforcement(state, id, uid, kind, events);
+    }
     true
 }
 
@@ -2595,7 +2387,15 @@ fn prune_stale_banks(state: &mut GameState, id: CityId) {
     }
 }
 
-pub(crate) fn produce(state: &mut GameState, id: CityId, production: i32, events: &mut Vec<Event>) {
+/// Advance a city's queue, drop any active build that became permanently invalid (restoring the
+/// next queued item's banked progress), and defer a placement-blocked head when later queue items
+/// can proceed. Shared by `produce` and `projected_raze_lost_aircraft`.
+fn prepare_city_production_with_planning(
+    state: &mut GameState,
+    id: CityId,
+    planning: Option<(PlayerId, &BitSet)>,
+    events: &mut Vec<Event>,
+) {
     // A city that lost a wonder race this turn holds its Production for its owner's choice
     // instead of starting its queue; from its next production phase the queue resumes.
     let stopped = match state.cities[&id].wonder_lost {
@@ -2607,10 +2407,11 @@ pub(crate) fn produce(state: &mut GameState, id: CityId, production: i32, events
     }
     prune_stale_banks(state, id);
     if !stopped {
-        advance_queue(state, id, events);
+        advance_queue_with_planning(state, id, planning, events);
     }
-    // The current build can become impossible (a Settler's city dropped below population 2).
-    // Its progress stays banked with it, and the city asks for a new choice.
+    // The current build can become impossible (a Settler's city dropped below population 2,
+    // or conscription released an improvement's tile). Its progress stays banked with it,
+    // and the city advances its queue or asks for a new choice.
     while let Some(item) = state.cities[&id].producing {
         let c = &state.cities[&id];
         let Some(reason) = economy::production_blocker(state, c, item, false) else {
@@ -2630,11 +2431,27 @@ pub(crate) fn produce(state: &mut GameState, id: CityId, production: i32, events
             ),
         });
         let c = state.cities.get_mut(&id).expect("city exists");
+        c.campaign_reinforcement = None;
         c.switch_production(None);
         prune_stale_banks(state, id);
-        advance_queue(state, id, events);
+        advance_queue_with_planning(state, id, planning, events);
     }
-    defer_blocked_head(state, id, events);
+    defer_blocked_head_with_planning(state, id, planning, events);
+}
+
+#[allow(dead_code)]
+pub(crate) fn produce(state: &mut GameState, id: CityId, production: i32, events: &mut Vec<Event>) {
+    produce_with_planning(state, id, production, None, events);
+}
+
+fn produce_with_planning(
+    state: &mut GameState,
+    id: CityId,
+    production: i32,
+    planning: Option<(PlayerId, &BitSet)>,
+    events: &mut Vec<Event>,
+) {
+    prepare_city_production_with_planning(state, id, planning, events);
     let cap = bank_cap(state, &state.cities[&id]);
     let c = state.cities.get_mut(&id).expect("city exists");
     let Some(item) = c.producing else {
@@ -2661,8 +2478,9 @@ pub(crate) fn produce(state: &mut GameState, id: CityId, production: i32, events
     }
     c.producing = None;
     c.bought = None;
+    c.campaign_reinforcement = None;
     // Existing overflow rule: at most one natural completion per city per turn.
-    advance_queue(state, id, events);
+    advance_queue_with_planning(state, id, planning, events);
 }
 
 /// Add the turn's net gold. A negative treasury disbands the costliest military unit (ties: the
@@ -2900,19 +2718,28 @@ pub fn follow_research_goal(state: &mut GameState, id: PlayerId) {
 /// Gold a bought tile costs before its ring surcharge: `TILE_GOLD_BASE` plus `TILE_GOLD_PER_TILE`
 /// per tile this city has gained since founding (grown or bought).
 pub fn tile_base_price(city: &City) -> i32 {
-    TILE_GOLD_BASE + TILE_GOLD_PER_TILE * city.tiles_claimed
+    i64::from(TILE_GOLD_BASE)
+        .saturating_add(i64::from(TILE_GOLD_PER_TILE).saturating_mul(i64::from(city.tiles_claimed)))
+        .clamp(0, i64::from(i32::MAX)) as i32
 }
 
 /// Percent of the base price a tile costs by its ring (hex distance from the city): 100 at ring
 /// 1, plus `TILE_RING_STEP_PERCENT` per ring beyond.
 pub fn tile_ring_percent(ring: i32) -> i32 {
-    100 + TILE_RING_STEP_PERCENT * (ring - 1).max(0)
+    100i64
+        .saturating_add(
+            i64::from(TILE_RING_STEP_PERCENT)
+                .saturating_mul(i64::from(ring).saturating_sub(1).max(0)),
+        )
+        .clamp(0, i64::from(i32::MAX)) as i32
 }
 
 /// Gold price of buying `tile` for this city: the base price (`tile_base_price`) times the ring
 /// percent (`tile_ring_percent`), one integer division rounding down.
 pub fn tile_price(city: &City, tile: Hex) -> i32 {
-    tile_base_price(city) * tile_ring_percent(tile.distance(city.pos)) / 100
+    let base = i64::from(tile_base_price(city));
+    let pct = i64::from(tile_ring_percent(tile.distance(city.pos)));
+    (base.saturating_mul(pct) / 100).clamp(0, i64::from(i32::MAX)) as i32
 }
 
 /// Unowned tiles this city may buy: claim candidates within its work radius (tiles beyond it
@@ -3018,6 +2845,7 @@ pub(crate) fn claim_code_of_laws_tile(state: &mut GameState, id: CityId, events:
     let t = state.map.get_mut(tile).expect("on map");
     t.owner = Some(owner);
     t.city = Some(id);
+    crate::landmarks::attach_city(state, tile, id);
     events.push(Event::TileClaimed {
         city: id,
         owner,
@@ -3073,6 +2901,19 @@ pub fn buy_tile_slot_check<R: crate::economy::Reason>(state: &GameState, city: &
     }
     if city.resistance > 0 {
         return Some(R::word(|| format!("{} is resisting occupation", city.name)));
+    }
+    if crate::provinces::is_occupied_outpost(state, city) {
+        return Some(R::word(|| {
+            format!(
+                "{} is an Occupied outpost; annex it first to buy tiles",
+                city.name
+            )
+        }));
+    }
+    if crate::provinces::is_pending_disposition(state, city) {
+        return Some(R::word(|| {
+            format!("Choose Annex, Occupy, or Raze for {} first", city.name)
+        }));
     }
     None
 }

@@ -183,23 +183,31 @@ private func toneColour(_ tone: String) -> Color {
 
 // MARK: Shared parts
 
-/// A queued order's trace: a check, what is happening in the present tense (short), its terms under it, and × to
-/// cancel it, labelled. `spoken` is the whole sentence for VoiceOver when the line is shortened.
+/// A queued order's trace: a check (an alert mark when it `lapses`), what is happening in the present tense (short),
+/// its terms under it, and × to cancel it, labelled. `spoken` is the whole sentence for VoiceOver when the line is
+/// shortened.
 struct QueuedTrace: View {
     let text: String
     var detail: String? = nil
     var spoken: String? = nil
     /// The ×'s VoiceOver label when "Cancel: " and the text would not name what it cancels.
     var cancelSpoken: String? = nil
+    /// The order will do nothing: an alert mark instead of the check.
+    var lapses = false
     let cancel: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
-                Image(systemName: "checkmark")
-                    .font(Atlas.title(13))
-                    .foregroundColor(Atlas.good)
-                    .accessibilityHidden(true)
+                if lapses {
+                    GameIcon(name: "ui-alert", size: 16)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "checkmark")
+                        .font(Atlas.title(13))
+                        .foregroundColor(Atlas.good)
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(text)
                         .font(Atlas.title(14))
@@ -685,7 +693,8 @@ struct LedgerPageView: View {
                     .foregroundColor(line.vp > 0 ? Atlas.ink : Atlas.muted)
             }
             if let p = line.progress {
-                Meter(value: p.value, max: p.target, colour: Atlas.accent)
+                // A goal of one step has nothing to measure: its line says it all.
+                if p.target > 1 { Meter(value: p.value, max: p.target, colour: Atlas.accent) }
                 Text(p.label).font(Atlas.body(12)).foregroundColor(Atlas.muted)
             }
         }

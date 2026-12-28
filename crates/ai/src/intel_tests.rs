@@ -63,7 +63,6 @@ fn held_shot_stepin_keeps_a_doomed_unit_out_of_its_fallen_city() {
     let u = view.units.iter().find(|u| u.id == UnitId(1)).unwrap();
     let mut p = crate::fixture::planner(&view, 7);
     p.difficulty = AiDifficulty::Hard;
-    p.decisions.held_shot_stepin = 1;
     assert!(
         !p.can_defend_at(u, city.pos),
         "the fixture must be a death trap"
@@ -73,8 +72,12 @@ fn held_shot_stepin_keeps_a_doomed_unit_out_of_its_fallen_city() {
         p.may_close_into(u, &city, Hex::new(7, 6)),
         "other tiles stay open"
     );
-    p.decisions.held_shot_stepin = 0;
-    assert!(p.may_close_into(u, &city, city.pos), "gene off");
+    let mut standing = city.clone();
+    standing.hp = 50;
+    assert!(
+        p.may_close_into(u, &standing, standing.pos),
+        "a city with HP left still accepts relief"
+    );
 }
 
 /// `approach()` with the land beyond column 16 unexplored and every explored tile more than
@@ -94,19 +97,18 @@ fn approach_without_sites() -> PlayerView {
     view
 }
 
-/// Gene `sentry_needs_sites` (Mongols 8.9.73.1 review): the Swiss sent their only Scout to
-/// stand by his capital on T7 and kept it there to T63; nobody else explored, no city site was
-/// ever seen and no Settler was ever trained. A small empire that knows no good site sends its
-/// Scout to the frontier first; once a site is known, the sentry goes back on duty.
+/// Mongols 8.9.73.1 review: the Swiss sent their only Scout to stand by his capital on T7 and
+/// kept it there to T63; nobody else explored, no city site was ever seen and no Settler was
+/// ever trained. A small empire that knows no good site sends its Scout to the frontier first;
+/// once a site is known, the sentry goes back on duty.
 #[test]
 fn a_scout_explores_for_sites_before_standing_sentry() {
     let barren = approach_without_sites();
     let fertile = ViewBuilder { view: approach() }
         .unexplored_from_col(16)
         .build();
-    let scout_move = |view: &PlayerView, needs_sites: i32| {
+    let scout_move = |view: &PlayerView| {
         let mut b = crate::fixture::brain(view, 7, AiDifficulty::Hard);
-        b.decisions.sentry_needs_sites = needs_sites;
         b.plan(view).into_iter().find_map(|o| match o {
             Order::MoveUnit {
                 unit: UnitId(1),
@@ -122,11 +124,9 @@ fn a_scout_explores_for_sites_before_standing_sentry() {
         0,
         "the fixture must know no good site"
     );
-    let post = scout_move(&barren, 0).expect("with the gene off the Scout takes a sentry post");
-    let explore = scout_move(&barren, 1).expect("with no known site the Scout explores");
+    let post = scout_move(&fertile).expect("with good sites known the Scout takes a sentry post");
+    let explore = scout_move(&barren).expect("with no known site the Scout explores");
     assert_ne!(explore, post, "the Scout should not take the sentry post");
-    // With good sites known, the sentry stands as before.
-    assert_eq!(scout_move(&fertile, 1), scout_move(&fertile, 0));
 }
 
 fn passive_sentry_recon_view() -> PlayerView {

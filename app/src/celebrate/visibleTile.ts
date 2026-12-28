@@ -24,3 +24,15 @@ export function visibleTilePoint(origin: { x: number; y: number }, margin: numbe
   }
   return best;
 }
+
+/** What a pixel of room round a tile is worth, in pixels of the way there. */
+const ROOM_WORTH = 1.5;
+/** The place with the most room for the least way: the one with all of its `room`, unless a nearer one with a little less will do, down to the `least` room. */
+export function nearestWithRoom(origin: { x: number; y: number }, room: number, least: number, place: (room: number) => { x: number; y: number } | null) {
+  let best: { x: number; y: number } | null = null, price = Infinity;
+  for (let r = Math.max(room, least); ; r = Math.max(least, r - 4)) {
+    const at = place(r), p = at ? Math.hypot(at.x - origin.x, at.y - origin.y) + ROOM_WORTH * (room - r) : Infinity;
+    if (p < price) { best = at; price = p; }
+    if (r <= least) return best;
+  }
+}

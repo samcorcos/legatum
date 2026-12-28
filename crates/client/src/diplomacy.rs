@@ -151,21 +151,28 @@ pub fn is_score_game(view: &PlayerView) -> bool {
 /// The living teams (and yours), best first: in a VP game by progress toward each team's own target, then VP,
 /// then team id (TS `buildTracks`); in a score game by score, then VP, then citizens (TS `teamScores`).
 pub fn race(view: &PlayerView) -> Vec<RaceTeam> {
-    ranked_race(view, is_score_game(view))
+    ranked_race(view, is_score_game(view), false)
 }
 
 /// The race by VP in every game, a score game too: what the Age score check ranks by (TS `buildVpModel`).
 pub fn vp_race(view: &PlayerView) -> Vec<RaceTeam> {
-    ranked_race(view, false)
+    ranked_race(view, false, false)
 }
 
-fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
+/// Every team, eliminated ones too: the end screens' standings (TS `buildTracks` without `aliveOnly`), and with
+/// `score_game` `teamScores`, where eliminated teams come last.
+pub fn final_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
+    ranked_race(view, score_game, true)
+}
+
+fn ranked_race(view: &PlayerView, score_game: bool, eliminated: bool) -> Vec<RaceTeam> {
     let members = |s: &TeamStanding| -> Vec<&PlayerPublic> {
         s.members
             .iter()
             .filter_map(|m| view.players.iter().find(|p| p.id == *m))
             .collect()
     };
+    let alive = |team: TeamId| view.players.iter().any(|p| p.team == team && p.alive);
     let score_of = |s: &TeamStanding| -> (u32, u32) {
         let mut points = 0;
         let mut citizens = 0;
@@ -182,7 +189,7 @@ fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
     let mut rows: Vec<(RaceTeam, u32)> = view
         .standings
         .iter()
-        .filter(|s| s.team == view.team || members(s).iter().any(|p| p.alive))
+        .filter(|s| eliminated || s.team == view.team || alive(s.team))
         .map(|s| {
             let (points, citizens) = score_of(s);
             let unmet = unmet_team(view, s.team);
@@ -220,8 +227,9 @@ fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
     };
     if score_game {
         rows.sort_by(|(a, ac), (b, bc)| {
-            b.score
-                .cmp(&a.score)
+            alive(b.team)
+                .cmp(&alive(a.team))
+                .then(b.score.cmp(&a.score))
                 .then(b.vp.cmp(&a.vp))
                 .then(bc.cmp(ac))
                 .then(a.team.cmp(&b.team))
@@ -238,7 +246,10 @@ fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
     for (i, (mut row, citizens)) in rows.into_iter().enumerate() {
         let tied = out.last().is_some_and(|p: &RaceTeam| {
             if score_game {
-                p.score == row.score && p.vp == row.vp && prev_citizens == citizens
+                alive(p.team) == alive(row.team)
+                    && p.score == row.score
+                    && p.vp == row.vp
+                    && prev_citizens == citizens
             } else {
                 cmp_progress(p, &row).is_eq() && p.vp == row.vp
             }
@@ -336,50 +347,98 @@ pub fn incoming_offers(view: &PlayerView) -> Vec<&PeaceProposal> {
         .collect()
 }
 
-/// The queued order that already settles offer `p`: an answer to it, or a War or exit toward its sender
-/// (TS `offerSettledBy`).
-pub fn offer_settled_by<'o>(
+/// The whole team's queued orders in seat order (TS `withLocalDiplomacy`): `orders` for this seat, and the diplomacy
+/// the view shares from its teammates.
+pub fn team_orders<'o>(view: &'o PlayerView, orders: &'o [Order]) -> Vec<&'o Order> {
+    let queued = &view.diplomacy.queued;
+    let theirs = |before: bool| {
+        queued
+            .iter()
+            .filter(move |q| q.player != view.me && (q.player < view.me) == before)
+            .map(|q| &q.order)
+    };
+    theirs(true).chain(orders).chain(theirs(false)).collect()
+}
+
+/// The team's queued War or exit toward the sender of offer `p`, which ends it whatever the reply (TS `offerEnding`).
+pub fn offer_ending<'o>(
     view: &PlayerView,
-    orders: &'o [Order],
+    team_orders: &[&'o Order],
     p: &PeaceProposal,
 ) -> Option<&'o Order> {
     let other = view.diplomacy.counterparty(p, view.team);
-    orders.iter().find(|o| {
-        matches!(o, Order::RespondToProposal { proposal, .. } if *proposal == p.id)
-            || (ends_offers(o) && other_team(view, o) == Some(other))
-    })
+    team_orders
+        .iter()
+        .copied()
+        .find(|o| ends_offers(o) && other_team(view, o) == Some(other))
 }
 
-/// The queued order that makes a call to arms lapse before it could be answered (TS `callEnding`): a War on the
-/// ally or the target, or leaving the ally.
+/// The team's queued order that makes a call to arms lapse before it could be answered (TS `callEnding`): a War on
+/// the ally or the target, one that brings the target in, or leaving the ally. Only the first order in each slot counts.
 pub fn call_ending<'o>(
     view: &PlayerView,
-    orders: &'o [Order],
+    team_orders: &[&'o Order],
     call: &WarCall,
 ) -> Option<&'o Order> {
-    for team in [call.ally, call.target] {
-        let first = orders
-            .iter()
-            .find(|o| diplomacy_slot(view, o) == Some(Slot::Team(team)));
-        if let Some(order) = first {
-            let ends = match order {
-                Order::DeclareWar { against, .. } => {
-                    *against == call.ally || *against == call.target
-                }
-                Order::BreakTreaty {
-                    with, agreement, ..
-                } => {
-                    *agreement != legatum_core::diplomacy::Agreement::OpenBorders
-                        && *with == call.ally
-                }
-                _ => false,
-            };
-            if ends {
-                return Some(order);
-            }
+    let slots = team_orders.iter().filter_map(|o| diplomacy_slot(view, o));
+    [Slot::Team(call.ally), Slot::Team(call.target)]
+        .into_iter()
+        .chain(slots)
+        .filter_map(|slot| {
+            let mut in_slot = team_orders.iter().copied();
+            in_slot.find(|o| diplomacy_slot(view, o) == Some(slot))
+        })
+        .find(|o| ends_call(view, o, call))
+}
+
+/// Another call the team plans to join that brings War with this call's target first, so joining this one too would do
+/// nothing (the earlier-Join case of TS `joinLapse`): calls resolve by id, and an ended call is never joined.
+pub fn joined_first<'v>(
+    view: &'v PlayerView,
+    team_orders: &[&Order],
+    call: &WarCall,
+) -> Option<&'v WarCall> {
+    let will_join = |c: &WarCall| {
+        let reply = team_orders.iter().find_map(|o| match o {
+            Order::RespondToProposal {
+                proposal, accept, ..
+            } if *proposal == c.id => Some(*accept),
+            _ => None,
+        });
+        reply == Some(true) && call_ending(view, team_orders, c).is_none()
+    };
+    let brings_target = |c: &WarCall| {
+        let join = Order::RespondToProposal {
+            proposal: c.id,
+            accept: true,
+            explanation: None,
+        };
+        c.target == call.target || brings_war(view, &join, call.target)
+    };
+    let calls = view.diplomacy.calls.iter();
+    calls
+        .filter(|c| c.id < call.id && will_join(c) && brings_target(c))
+        .min_by_key(|c| c.id)
+}
+
+fn ends_call(view: &PlayerView, order: &Order, call: &WarCall) -> bool {
+    match order {
+        Order::DeclareWar { against, .. } => {
+            *against == call.ally || *against == call.target || brings_war(view, order, call.target)
         }
+        Order::BreakTreaty { with, .. } => ends_offers(order) && *with == call.ally,
+        _ => false,
     }
-    None
+}
+
+/// `order` also puts you at War with `team`, as a defender of the empire it names (TS `bringsWar`).
+fn brings_war(view: &PlayerView, order: &Order, team: TeamId) -> bool {
+    let action = view.diplomacy.actions.iter().find(|a| a.order == *order);
+    action.is_some_and(|a| {
+        a.new_wars.iter().any(|w| {
+            (w.team == team && w.enemy == view.team) || (w.team == view.team && w.enemy == team)
+        })
+    })
 }
 
 /// An offer or a call to arms still waiting for an answer this turn: the id to answer and the empire it is from.
@@ -392,9 +451,15 @@ pub struct Waiting {
 
 /// The offers, then the calls to arms, left to answer, by id (the diplomacy part of TS `pendingDecisions`).
 pub fn waiting_answers(view: &PlayerView, orders: &[Order]) -> Vec<Waiting> {
+    let team_orders = team_orders(view, orders);
+    let replied = |id: ProposalId| {
+        team_orders
+            .iter()
+            .any(|o| matches!(o, Order::RespondToProposal { proposal, .. } if *proposal == id))
+    };
     let mut offers: Vec<&PeaceProposal> = incoming_offers(view)
         .into_iter()
-        .filter(|p| offer_settled_by(view, orders, p).is_none())
+        .filter(|p| !replied(p.id) && offer_ending(view, &team_orders, p).is_none())
         .collect();
     offers.sort_by_key(|p| p.id);
     let mut calls: Vec<&WarCall> = view
@@ -402,10 +467,9 @@ pub fn waiting_answers(view: &PlayerView, orders: &[Order]) -> Vec<Waiting> {
         .calls
         .iter()
         .filter(|c| {
-            call_ending(view, orders, c).is_none()
-                && !orders.iter().any(
-                    |o| matches!(o, Order::RespondToProposal { proposal, .. } if *proposal == c.id),
-                )
+            !replied(c.id)
+                && call_ending(view, &team_orders, c).is_none()
+                && joined_first(view, &team_orders, c).is_none()
         })
         .collect();
     calls.sort_by_key(|c| c.id);

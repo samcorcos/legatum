@@ -1,0 +1,246 @@
+// Everything solid that stands on the board, after light.wgsl and ground.wgsl.
+@group(3) @binding(0) var paint: texture_2d<f32>;
+// A row for each pose, three texels a bone.
+@group(3) @binding(1) var poses: texture_2d<f32>;
+
+// How far a town's fires spread from its middle, east and south: `towns::FIRE`.
+const FIRE = vec2f(28.8,16.4);
+// `works::PILLAGED`: not a town's fires, but a work burnt from end to end.
+const PILLAGED = 7u;
+// `scatter::TREE`: a tree, which burns with nothing and shows the page's marks.
+const TREE = 6u;
+// `works::GIFTS`: an Ancient Ruin, whose gold and lit door catch the eye until it is claimed.
+const GIFTS = 5u;
+// `wonders::WATER`: a natural wonder, whose falls and rapids move.
+const WATER = 13u;
+// `landmarks::PLOT`: a wonder on its plain plot, on land the seat does not know.
+const PLOT = 8u;
+// `scatter::PROP`: something small that belongs to the ground, and goes into the fog of war as a tree does.
+const PROP = 16u;
+
+struct Corner {
+    @location(0) p: vec3f,
+    // The direction, then how open it lies to the sky.
+    @location(1) n: vec4f,
+    @location(2) uv: vec2f,
+    // The share of the owner's colour, the gloss, the share of the land's own colour, then whether the land shows through
+    // the picture too, where that is clear.
+    @location(3) extra: vec4f,
+}
+struct Hold { @location(4) bones: vec4u, @location(5) shares: vec4f }
+struct Stand {
+    // Its foot and its scale.
+    @location(6) at: vec4f,
+    // Radians clockwise from above.
+    @location(7) turn: f32,
+    // Its two poses. What doesn't bend has its fires here, as `towns::fires` packs them.
+    @location(8) rows: vec2u,
+    // The owner's colour, then how far it is from the first row to the second. What doesn't bend has no rows, and takes
+    // this much of its look from the ground instead.
+    @location(9) owner: vec4f,
+    // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered.
+    @location(10) tint: vec4f,
+    // What doesn't bend has the wind here (`wind::give`).
+    @location(11) blend: vec4u,
+}
+struct Solid {
+    @builtin(position) clip: vec4f,
+    @location(0) p: vec3f,
+    @location(1) n: vec4f,
+    @location(2) uv: vec2f,
+    @location(3) extra: vec4f,
+    @location(4) @interpolate(flat) owner: vec3f,
+    @location(5) @interpolate(flat) tint: vec4f,
+    // The middle of what it stands on, and its fires.
+    @location(6) @interpolate(flat) foot: vec3f,
+    @location(7) @interpolate(flat) fires: u32,
+}
+fn turned(p: vec3f, a: f32) -> vec3f {
+    let c = cos(a);
+    let s = sin(a);
+    return vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z);
+}
+fn bone(k: u32, row: u32) -> mat3x4f {
+    let at = vec2(k*3u,row);
+    return mat3x4f(textureLoad(poses,at,0),textureLoad(poses,at+vec2(1u,0u),0),textureLoad(poses,at+vec2(2u,0u),0));
+}
+fn between(k: u32, rows: vec2u, part: f32) -> mat3x4f {
+    return bone(k,rows.x)*(1.-part)+bone(k,rows.y)*part;
+}
+fn pose(k: u32, s: Stand) -> mat3x4f {
+    let gun = s.blend.z != 0u;
+    let part = f32(s.blend.y)/255.;
+    if gun && k == 2u {
+        // Turn about the axle first, then follow the carriage through recoil or a fall.
+        let wheel = between(k,s.blend.zw,part);
+        let carriage = between(1u,s.rows,s.owner.w);
+        return mat4x4f(wheel[0],wheel[1],wheel[2],vec4f(0.,0.,0.,1.))*carriage;
+    }
+    let moving = between(k,s.rows,s.owner.w);
+    if s.blend.x == 0u { return moving; }
+    // It stands in pose zero, or in the last rows: two of breath (idle::prepare), or a clip that goes round.
+    let count = s.blend.w;
+    let end = textureDimensions(poses).y;
+    var rest = vec2u(0u);
+    var share = part;
+    if !gun && count == 1u { rest = vec2(end-2u,end-1u); }
+    if !gun && count > 1u {
+        let step = s.blend.y*count;
+        rest = end-count+vec2(step>>8u,((step>>8u)+1u)%count);
+        share = f32(step&255u)/256.;
+    }
+    let weight = f32(s.blend.x)/255.;
+    return moving*(1.-weight)+between(k,rest,share)*weight;
+}
+fn bent(h: Hold, s: Stand) -> mat3x4f {
+    var m = mat3x4f();
+    for (var i = 0; i < 4; i++) {
+        if h.shares[i] == 0. { continue; }
+        m += h.shares[i]*pose(h.bones[i],s);
+    }
+    return m;
+}
+fn placed(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+turned(p*s.at.w,s.turn); }
+fn solid(w: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
+    return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u);
+}
+// How deep in the fog of war a place on a tree or a prop is. Seen from the side, what stands up out of it is clear.
+fn fog_on_growth(p: vec3f, foot: vec3f) -> f32 {
+    let steep = smoothstep(.4,.75,normalize(board.eye-p).z);
+    return fog_on(p.xy,near(p.xy))*mix(1.-smoothstep(1.,7.,p.z-foot.z),1.,steep);
+}
+@vertex fn still(c: Corner, s: Stand) -> Solid {
+    var v = solid(blown(placed(c.p,s),s.at.xyz,s.blend),c.n.xyz,c,s);
+    v.tint = vec4(v.tint.rgb*ruffled(s.at.xy,s.blend),v.tint.w);
+    v.extra.z = max(v.extra.z,s.owner.w);
+    v.fires = s.rows.x|(s.rows.y<<16u);
+    if v.fires == TREE || v.fires == PROP {
+        // What is lost in the fog goes back from the eye, so that it cuts no hole in a wonder that stands there.
+        let gone = 30.*smoothstep(.8,1.,fog_on_growth(v.p,v.foot));
+        v.clip = board.view*vec4(v.p+normalize(v.p-board.eye)*gone,1.);
+    }
+    return v;
+}
+@vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
+    let m = bent(h,s);
+    return solid(placed(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
+}
+@vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {
+    return board.sun_view*vec4(blown(placed(c.p,s),s.at.xyz,s.blend),1.);
+}
+@vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
+    return board.sun_view*vec4(placed(vec4(c.p,1.)*bent(h,s),s),1.);
+}
+fn speck(p: vec2f) -> f32 {
+    let i = floor(p);
+    let f = p-i;
+    let s = f*f*(3.-2.*f);
+    let a = mix(chance(i),chance(i+vec2(1.,0.)),s.x);
+    return mix(a,mix(chance(i+vec2(0.,1.)),chance(i+vec2(1.,1.)),s.x),s.y);
+}
+fn chance(p: vec2f) -> f32 { return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.547); }
+// How black the fires have left a place, `at` from the town's middle.
+fn charred(fires: u32, at: vec3f) -> f32 {
+    let grown = fires&7u;
+    if grown == PILLAGED {
+        // All of a work burns, some of it only singed.
+        return mix(.72,1.,smoothstep(.25,.6,speck(at.xy*.4+at.z)))*mix(.7,.9,smoothstep(.4,1.4,at.z));
+    }
+    let ragged = 3.2*(speck(at.xy*.55)-.5)+1.6*(speck(at.xy*1.7+at.z)-.5);
+    var black = 0.;
+    for (var i = 0u; i < max(grown,2u)-1u; i++) {
+        let one = fires>>(3u+9u*i);
+        let spot = vec2(f32(one&31u)/31.-.5,f32((one>>5u)&15u)/15.-.3)*FIRE;
+        let far = distance(at.xy,spot)+ragged;
+        black = max(black,1.-smoothstep(.45,1.,far/select(7.5,5.,grown == 1u)));
+    }
+    // Roofs and walls burn. The ground between them is only sooty.
+    return black*mix(.4,1.,smoothstep(.6,1.6,at.z));
+}
+// How far level ground runs, at this distance, from one pixel to the next: right for 0, up for 1. What stands on the land takes
+// the land's paint as fine as the land itself shows it, whichever way its own sides lean.
+fn level_step(way: i32, v: Solid) -> vec2f {
+    let ray = v.p-board.eye;
+    let one = normalize(transpose(board.view)[way].xyz)/(v.clip.w*board.reach.w);
+    return (one-ray*one.z/ray.z).xy;
+}
+// The light that a town's fires throw on the walls round them, and what still glows in the black roofs.
+fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f {
+    let grown = fires&7u;
+    if grown < 2u || grown == PILLAGED { return vec3(0.); }
+    var light = 0.;
+    for (var i = 0u; i < grown-1u; i++) {
+        let one = fires>>(3u+9u*i);
+        let to = vec3(vec2(f32(one&31u)/31.-.5,f32((one>>5u)&15u)/15.-.3)*FIRE,2.5)-at;
+        let far = length(to);
+        light += max(dot(n,to)/far+.25,0.)*(1.-smoothstep(2.,11.,far));
+    }
+    let hot = smoothstep(.62,.8,speck(at.xy*2.1+at.z*1.3))*black*(1.-black)*4.;
+    // It strikes the walls. The roofs, which are above it, catch little.
+    return min(light,1.)*mix(.75,.2,max(n.z,0.))*(paint+.03)*vec3(1.,.42,.12)+hot*vec3(.32,.08,.01);
+}
+// The warm light on a ruin's gold, `at` from the hex's middle: a steady sheen, and every few seconds a soft gleam that
+// passes over it. The clock stands at 0 when nothing may move, and then the gleam is away.
+fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
+    let own = fract(board.seconds/7.+chance(floor(foot.xy)));
+    let gleam = exp(-pow((at.x+.5*at.z-mix(-40.,220.,own))/9.,2.))*f32(board.seconds > 0.);
+    // The door is lit from inside. Bronze and stone only shine by daylight.
+    let lamp = smoothstep(.95,.99,shine);
+    return smoothstep(.85,.9,shine)*(paint*(.35+.5*lamp)+vec3(1.,.86,.45)*.8*gleam*(1.-lamp));
+}
+// How white a wonder's water is, `at` across and along its way in units, `run` further down it than when the clock stood.
+fn rushing(at: vec2f, run: f32, fine: vec2f, pixel: f32) -> f32 {
+    // Threads thinner than a pixel show as their middle tone.
+    let clear = 1.-smoothstep(vec2(.5),vec2(1.3),pixel*fine);
+    let broad = mix(.5,speck(vec2(at.x*fine.x,(at.y-run)*fine.x*.11)),clear.x);
+    return mix(broad,speck(vec2(at.x*fine.y+7.,(at.y-1.6*run)*fine.y*.1)),.45*clear.y);
+}
+// The paint of a wonder's water, whose place on the sheet is its place on its own way (`STRIP` in wonder_kit.py): white
+// threads down a fall, and foam that breaks over blue in the rapids.
+fn water_paint(uv: vec2f, falls: bool, live: bool, pixel: f32) -> vec3f {
+    let at = uv*128.;
+    let run = select(0.,board.seconds,live);
+    let threads = rushing(at,7.*run,vec2(1.1,2.9),pixel);
+    let foam = rushing(at*vec2(1.,3.4),6.*run,vec2(.7,1.7),pixel);
+    let fall = mix(vec3(.27,.40,.45),vec3(.93,.96,.95),smoothstep(.28,.62,threads));
+    return select(mix(vec3(.13,.235,.24),vec3(.60,.70,.68),.75*smoothstep(.44,.84,foam)),fall,falls);
+}
+@fragment fn solid_color(v: Solid) -> @location(0) vec4f {
+    var n = normalize(v.n.xyz);
+    let own = textureSample(paint,repeated,v.uv);
+    let through = max(v.extra.z,v.extra.w*(1.-own.a));
+    var c = own.rgb;
+    c = mix(c,c*pow(v.owner,vec3(2.2)),v.extra.x)*v.tint.rgb*1.9921875;
+    var fire = vec3(0.);
+    if v.fires == WATER {
+        let wet = water_paint(v.uv,v.extra.x > .75,v.tint.w > .5,1./(v.clip.w*board.reach.w));
+        c = select(own.rgb,wet,v.extra.x > .25);
+    } else if v.fires == GIFTS {
+        if v.tint.w > .5 { fire = gilt(v.extra.y,v.p-v.foot,v.foot,c); }
+    } else if v.fires != 0u && v.fires != TREE && v.fires != PLOT && v.fires != PROP {
+        let black = charred(v.fires,v.p-v.foot);
+        // Soot is grey, whatever it lies on.
+        let soot = mix(vec3(dot(c,vec3(.3,.6,.1))),c,select(1.,.45,(v.fires&7u) == PILLAGED));
+        if v.tint.w > .5 { fire = firelight(v.fires,v.p-v.foot,n,c,black); }
+        c = mix(c,soot*.09+vec3(.006,.005,.0045),black);
+        if (v.fires&7u) == PILLAGED { c = mix(c,vec3(dot(c,vec3(.3,.6,.1))),.45); }
+    }
+    if v.tint.w < .5 { c = washed(c); }
+    if through > .002 {
+        // The land's paint is already as this seat sees it.
+        let land = stored(v.p.xy,level_step(0,v),level_step(1,v));
+        c = mix(c,land.rgb*land.rgb,through);
+        n = normalize(mix(n,vec3(0.,0.,1.),through));
+    }
+    let shade = lit(c,n,v.p,v.clip.xy,mix(.86,.32,v.extra.y),mix(.03,.05,v.extra.y),max(v.n.w,0.));
+    // A wood hides the marks on its ground, so its crowns take them, each where the eye would find it below.
+    let mark = marks_at(mix(v.p.xy,board.eye.xy,(v.p.z-v.foot.z)/(v.p.z-board.eye.z)))*f32(v.fires == TREE);
+    // The fog's edge takes trees and props too, or a wood seen from above would end in the outline of its hexes. Seen from the side
+    // their crowns stand out of it: pale ones would show against the wood behind them.
+    var veil = 0.;
+    if v.fires == TREE || v.fires == PROP { veil = fog_on_growth(v.p,v.foot); }
+    if v.fires == PLOT { veil = fog_on_plot(v.p-v.foot,v.p.xy); }
+    let color = mark.rgb+(shade+fire*(1.-shade))*(1.-mark.a);
+    if veil == 0. { return vec4(color,1.); }
+    return vec4(mix(color,fog(v.p),veil),1.-veil);
+}

@@ -1,6 +1,7 @@
 // A Quarry drawn into its land: a stepped limestone cut face, stacked dressed blocks, and one modest working or detail
 // (a mason's shed, A-frame hoist, loaded stone sledge, or timber rollers/rubble) scattered loose on the terrain,
 // painted like the town art (terrain/library/quarry, cut by tools/art/mill_assets.py at one scale for the whole sheet).
+import { counted } from './artWait';
 import { HEX_SIZE } from './grid';
 import { rnd } from './noise';
 import { treesReady } from './forest';
@@ -23,12 +24,12 @@ export const CUT_SCALE = 1.35;
 const sets: Record<keyof typeof QUARRY_SETS, MillPiece[]> = { cut: [], block: [], work: [] };
 
 function load(url: string, k: number): Promise<MillPiece | null> {
-  return new Promise((resolve) => {
+  return counted(new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve({ img, w: img.naturalWidth * QUARRY_WORLD_PER_PX * k, h: img.naturalHeight * QUARRY_WORLD_PER_PX * k });
     img.onerror = () => resolve(null);
     img.src = url;
-  });
+  }));
 }
 
 /** Called beside the tree library, before the first map draw. */

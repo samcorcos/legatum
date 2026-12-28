@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { GameClient } from '../client';
 import { loadFromFile } from '../platform/files';
 import { RULES } from '../data';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
-import { needsOnlineHost, useGame } from '../store';
+import { currentCampaign, needsOnlineHost, useGame } from '../store';
 import type { PlayerView } from '../types';
 import { GameMenu } from './GameMenu';
 
@@ -38,7 +38,7 @@ it('asks before a file replaces the game being played, and Go back keeps it', as
   const dialog = await screen.findByTestId('replace-game');
   expect(dialog.textContent).toContain('Replace this game?');
   expect(dialog.textContent).toContain('Loading this file replaces this game: Rome, turn 9.');
-  expect(dialog.textContent).toContain('To keep it, choose Go back, then Menu\u00a0→\u00a0Save to file.');
+  expect(dialog.textContent).toContain('To keep it, choose Go back, then Menu\u00a0→\u00a0Save\u00a0to\u00a0file.');
   expect(document.activeElement?.textContent).toBe('Go back');
   fireEvent.click(screen.getByText('Go back'));
   expect(screen.queryByTestId('replace-game')).toBeNull();
@@ -56,7 +56,7 @@ it('watching AI empires, asks about the game saved here, not the one on screen',
   const { unmount } = render(<GameMenu />);
   pickFile();
   expect((await screen.findByTestId('replace-game')).textContent).toContain('You have a saved game: Egypt, turn 41. Loading this file replaces it.');
-  expect(screen.getByTestId('replace-game').textContent).toContain('To keep it, choose Go back, open it from the title screen, then Menu\u00a0→\u00a0Save to file.');
+  expect(screen.getByTestId('replace-game').textContent).toContain('To keep it, choose Go back, open it from the title screen, then Menu\u00a0→\u00a0Save\u00a0to\u00a0file.');
   expect(loadSave).not.toHaveBeenCalled();
   unmount();
 });
@@ -67,6 +67,43 @@ it('watching AI empires with nothing saved, loads at once', async () => {
   pickFile();
   await waitFor(() => expect(loadSave).toHaveBeenCalledOnce());
   expect(screen.queryByTestId('replace-game')).toBeNull();
+  unmount();
+});
+
+it('a file of a watched game replaces nothing, so it opens at once, unless its older rules would save it', async () => {
+  const watched = (save_version: number) => JSON.stringify({ ...file, game: JSON.stringify({ save_version, players: [{ is_human: false }, { is_human: false }] }) });
+  vi.mocked(loadFromFile).mockResolvedValue(watched(RULES.saveVersion));
+  vi.mocked(listAutosaves).mockResolvedValue([{ campaign: currentCampaign(), turn: 9 } as AutosaveRecord]);
+  const { unmount } = render(<GameMenu />);
+  pickFile();
+  await waitFor(() => expect(loadSave).toHaveBeenCalledOnce());
+  expect(screen.queryByTestId('replace-game')).toBeNull();
+  vi.mocked(loadFromFile).mockResolvedValue(watched(RULES.saveVersion - 1));
+  pickFile();
+  expect(await screen.findByTestId('replace-game')).toBeTruthy();
+  expect(loadSave).toHaveBeenCalledOnce();
+  unmount();
+});
+
+it('a file of a watched game asks when the turn being played could not be saved', async () => {
+  vi.mocked(loadFromFile).mockResolvedValue(JSON.stringify({ ...file, game: JSON.stringify({ save_version: RULES.saveVersion, players: [{ is_human: false }] }) }));
+  vi.mocked(listAutosaves).mockResolvedValue([{ campaign: currentCampaign(), turn: 8 } as AutosaveRecord]);
+  const { unmount } = render(<GameMenu />);
+  pickFile();
+  expect((await screen.findByTestId('replace-game')).textContent).toContain('Loading this file replaces this game: Rome, turn 9.');
+  expect(loadSave).not.toHaveBeenCalled();
+  unmount();
+});
+
+it('a watched game is not said to be saved, and offers no earlier turns', () => {
+  const { unmount } = render(<GameMenu />);
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  expect(screen.getByText('Saved each turn')).toBeTruthy();
+  expect(screen.getByText('Load an earlier turn…')).toBeTruthy();
+  act(watch);
+  expect(screen.getByText('Not saved automatically')).toBeTruthy();
+  expect(screen.queryByText('Saved each turn')).toBeNull();
+  expect(screen.queryByText('Load an earlier turn…')).toBeNull();
   unmount();
 });
 

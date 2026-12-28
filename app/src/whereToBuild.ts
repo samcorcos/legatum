@@ -8,7 +8,10 @@ import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuil
 import { tombOnAfterOrders } from './goalCities';
 import { vowelSound } from './plural';
 import { cityAfterTombOrder, unlockAfterTombOrder } from './tombForecast';
-import type { CityView, Order, PlayerView, ProductionItem, ProductionOption } from './types';
+import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, Resource } from './types';
+
+/** Supply breakdown chip that a production refusal can open on the top bar. */
+export type SupplyChipKey = Resource | 'Steel' | 'Machines';
 
 /**
  * Buildings whose listed price is this much or more are worth comparing between
@@ -31,6 +34,8 @@ export interface BuildSite {
   turns: number | null;
   /** Production already in this city for the item (the active build's, or banked from a switch). */
   stored: number;
+  /** The part of `stored` that is this build's own; the rest is unassigned Production that joins whatever starts next. */
+  banked: number;
   cost: number;
   /** Plain words for a state that is not "ready" ("Needs a Library first"). */
   reason: string | null;
@@ -89,11 +94,25 @@ export function plainReason(reason: string): string {
   return reason;
 }
 
-/** What a listed build lacks: its own resource, or a working lower building in the city, which may lack a different one. */
+/** What a listed build lacks: its own resource, a working Factory / Machines, or an idle lower building. */
 export function shortReason(blocker: string, need: ProductionOption['supply_need']): string {
   const idle = /^This city's (.+?) is idle \(no (.+?)\)/.exec(blocker);
   if (idle) return `Its ${idle[1]} is idle (no ${idle[2]})`;
+  if (/^Needs a working Factory\b/.test(blocker)) return 'Needs a working Factory';
+  if (/\bMachines\b/.test(blocker)) return 'Needs Machines';
   return need ? `Needs ${need}` : 'Waits for supply';
+}
+
+/**
+ * Which top-bar supply breakdown explains a production refusal, or `null` when the refusal is local
+ * (for example, a city needing its own working Factory) rather than an empire-wide supply shortage.
+ */
+export function blockerChip(blocker: string, need: ProductionOption['supply_need']): SupplyChipKey | null {
+  const idle = /^This city's .+? is idle \(no (Iron|Niter|Coal|Oil|Silicon)\)/.exec(blocker);
+  if (idle) return idle[1] as Resource;
+  if (/^Needs a working Factory\b/.test(blocker)) return null;
+  if (/\bMachines\b/.test(blocker)) return 'Machines';
+  return need ?? null;
 }
 
 /** Your own cities that have a city panel (own cities carry detail), as a Royal Tomb order given this turn leaves them. */
@@ -111,7 +130,10 @@ function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders:
   const pending = orders.some((o) => isProductionOrder(o, city.id));
   const current = pending || d.producing ? queue[0] ?? null : null;
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
+  // A build switched away from this turn keeps all it has.
+  const banked = !option ? unavailable?.production_banked ?? 0 : sameBuild(d.producing, item) ? option.production_stored : option.production_banked ?? 0;
   const base = {
+    banked,
     cityId: city.id,
     name: city.name,
     idle: !queue[0],

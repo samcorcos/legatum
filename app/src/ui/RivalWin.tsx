@@ -1,3 +1,4 @@
+import { openLedger } from '../missions/state';
 import { useGame } from '../store';
 import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPrompt';
 
@@ -28,7 +29,6 @@ export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView
 /** Who fights a team close to winning, and the Alliances you may offer against it. The alarm's headline already says how close it is, and its primary declares War. */
 export function RivalWin({ view, rival }: { view: PlayerView; rival: Rival }) {
   const orders = useGame((s) => s.orders[s.seat] ?? []);
-  const set = useGame((s) => s.set);
   const editOrders = useGame((s) => s.editOrders);
   const at = atWarLine(view, rival);
   const people = headNameIfMet(view, rival.team);
@@ -51,7 +51,7 @@ export function RivalWin({ view, rival }: { view: PlayerView; rival: Rival }) {
         </span>;
       })}
       {waiver && rival.offers.some(({ team }) => !orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance')) && <small className="rival-waiver">{waiver}</small>}
-      <button className="link" onClick={() => set({ vpExpanded: true })}>Score ledger</button>
+      <button className="link" onClick={openLedger}>Score ledger</button>
     </div>
   </div>;
 }

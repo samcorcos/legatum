@@ -1,5 +1,7 @@
 # Scout recon before passive sentry on and off: paired Hard games (#524)
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 `docs/status/state-of-the-ai.md` lists `scout_recon_before_passive_sentry` (PR #622) as an opt-in
 gene that stays `0` "pending paired full-game / held-out sim acceptance". This is that run: 600
 paired games, shipped Hard (gene `0`, "off") against the gene set to `1` ("on"), on 300 public

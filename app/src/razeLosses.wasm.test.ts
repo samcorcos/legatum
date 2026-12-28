@@ -1,14 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath, URL as NodeURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { projectedPopulationForRaze, projectedRazeLostAircraft, razeLosses } from './razeLosses';
+import { projectedPopulationForRaze, razeLossLines, razeLosses } from './razeLosses';
 import type { Order, PlayerView } from './types';
 import { WasmClient } from './wasmClient';
 
 const available = existsSync(fileURLToPath(new NodeURL('./wasm-pkg/legatum.js', import.meta.url)));
 let makeClient: () => WasmClient;
 
-describe.skipIf(!available)('razeLosses aircraft evacuation projection (WASM)', () => {
+describe.skipIf(!available)('razeLosses (WASM)', () => {
   beforeAll(async () => {
     const path = './wasm-pkg/legatum.js';
     const mod = await import(/* @vite-ignore */ path);
@@ -33,37 +33,16 @@ describe.skipIf(!available)('razeLosses aircraft evacuation projection (WASM)', 
     return view;
   }
 
-  it('reports 0 lost for valid evacuation, 1 lost when destination hangar is full, and 1 lost on competing departures', async () => {
+  it('counts the aircraft the engine says are lost, and never reads an unanswered question as none', async () => {
     const view = await makeBaseView();
-    const [home, captured] = view.cities;
-
-    // (a) Successful evacuation to a destination with hangar room -> 0 aircraft lost.
+    const captured = view.cities[1];
+    const aircraftLine = (lost: number[] | null) => razeLossLines(razeLosses(view, captured, [], { razeLostAircraft: () => lost })).filter((l) => l.includes('aircraft'));
+    expect(aircraftLine(null)).toEqual([]);
     view.aircraft = [{ id: 50, owner: 0, kind: 'JetBomber', city: captured.id, hp: 100 }];
-    const rebaseOne: Order[] = [{ type: 'Rebase', plane: 50, to: home.id }];
-    expect(projectedRazeLostAircraft(view, captured.id, rebaseOne)).toEqual([]);
-    expect(razeLosses(view, captured, rebaseOne).aircraft).toBe(0);
-
-    // (b) Failed evacuation to a full destination city (2 aircraft already in home) -> aircraft reported as lost!
-    view.aircraft = [
-      { id: 10, owner: 0, kind: 'Fighter', city: home.id, hp: 100 },
-      { id: 11, owner: 0, kind: 'Bomber', city: home.id, hp: 100 },
-      { id: 50, owner: 0, kind: 'JetBomber', city: captured.id, hp: 100 },
-    ];
-    expect(projectedRazeLostAircraft(view, captured.id, rebaseOne)).toEqual([50]);
-    expect(razeLosses(view, captured, rebaseOne).aircraft).toBe(1);
-
-    // (c) Competing departures to a destination with 1 slot left: lower ID evacuates, higher ID is lost.
-    view.aircraft = [
-      { id: 10, owner: 0, kind: 'Fighter', city: home.id, hp: 100 },
-      { id: 50, owner: 0, kind: 'JetBomber', city: captured.id, hp: 100 },
-      { id: 51, owner: 0, kind: 'JetFighter', city: captured.id, hp: 100 },
-    ];
-    const competing: Order[] = [
-      { type: 'Rebase', plane: 51, to: home.id },
-      { type: 'Rebase', plane: 50, to: home.id },
-    ];
-    expect(projectedRazeLostAircraft(view, captured.id, competing)).toEqual([51]);
-    expect(razeLosses(view, captured, competing).aircraft).toBe(1);
+    expect(aircraftLine([50])).toEqual(['1 aircraft based there']);
+    expect(aircraftLine([])).toEqual([]);
+    expect(aircraftLine(null)).toEqual(['any aircraft still based there']);
+    expect(razeLosses(view, captured).aircraft).toBeNull();
   });
 
   it('while the Royal Tomb takes the Production, counts only a Settler already paid for (#2788)', async () => {

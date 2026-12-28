@@ -83,7 +83,7 @@ fn breaking_the_bar_destroys_the_walls_and_the_city_stops_firing() {
     let c = walled(&mut s, 3);
     s.cities.get_mut(&c).unwrap().walls_damage = combat::walls_max_hp(3) - 5;
     let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
-    let mut fight = battle::plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
+    let mut fight = battle::plan_fight(&s, a, Target::City(c), FightKind::Melee);
     fight.damage_to_defender = 40;
     fight.damage_to_attacker = 0;
     assert_eq!(fight.wall_percent, 50);
@@ -108,7 +108,7 @@ fn standing_walls_repair_after_five_quiet_turns_and_reset_on_hit() {
     s.turn = 10;
     let c = walled(&mut s, 3); // 200 max HP
     let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
-    let mut fight = battle::plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
+    let mut fight = battle::plan_fight(&s, a, Target::City(c), FightKind::Melee);
     fight.damage_to_defender = 110; // 55 damage to walls
     fight.damage_to_attacker = 0;
     battle::apply_fights(&mut s, &[fight], &mut Vec::new());
@@ -235,7 +235,7 @@ fn breached_regular_walls_never_passively_rebuild() {
     let c = walled(&mut s, 2);
     s.cities.get_mut(&c).unwrap().walls_damage = combat::walls_max_hp(2) - 5;
     let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
-    let mut fight = battle::plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
+    let mut fight = battle::plan_fight(&s, a, Target::City(c), FightKind::Melee);
     fight.damage_to_defender = 40;
     fight.damage_to_attacker = 0;
     battle::apply_fights(&mut s, &[fight], &mut Vec::new());
@@ -263,7 +263,7 @@ fn siege_gap_repairs_standing_walls_while_adjacent_siege_hold_pauses_repair() {
         s.turn = 10;
         let c = walled(&mut s, 2); // 150 max HP
         let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
-        let mut fight = battle::plan_fight(&s, 1, a, Target::City(c), FightKind::Melee);
+        let mut fight = battle::plan_fight(&s, a, Target::City(c), FightKind::Melee);
         fight.damage_to_defender = 120; // 60 damage to walls -> 90/150 left
         fight.damage_to_attacker = 0;
         battle::apply_fights(&mut s, &[fight], &mut Vec::new());

@@ -16,7 +16,93 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-pub(crate) type MovementRegions = Rc<Vec<u32>>;
+/// Lazily populated connected-component labels for `prospective.movement_path_with(entry, ..)`.
+/// `0` = unvisited, `BLOCKED` = impassable or closed border, `1..` = component ID.
+pub(crate) struct LazyRegionMap {
+    open_owner: [bool; 257],
+    can_embark: bool,
+    regions: Vec<u32>,
+    next_id: u32,
+}
+
+impl LazyRegionMap {
+    const BLOCKED: u32 = u32::MAX;
+
+    pub(crate) fn new(prospective: &PlayerView, entry: &legatum_core::view::EntryTable) -> Self {
+        let mut open_owner = [false; 257];
+        open_owner[usize::from(legatum_core::view::PACKED_NO_OWNER)] = true;
+        for p in &prospective.players {
+            open_owner[usize::from(p.id.0)] = entry.can_enter(prospective, Some(p.id));
+        }
+        open_owner[usize::from(legatum_core::PlayerId::BARBARIAN.0)] =
+            entry.can_enter(prospective, Some(legatum_core::PlayerId::BARBARIAN));
+        Self {
+            open_owner,
+            can_embark: prospective.can_embark_coast(prospective.me),
+            regions: vec![0u32; prospective.tiles.len()],
+            next_id: 1,
+        }
+    }
+
+    #[inline(always)]
+    fn passable(&self, packed: &[u16], owners: &[u16], idx: usize) -> bool {
+        let info = packed[idx];
+        let terrain_ok = (info >> legatum_core::view::PACKED_COST_SHIFT) != 0
+            || (self.can_embark && (info & legatum_core::view::PACKED_COAST) != 0);
+        terrain_ok && self.open_owner[usize::from(owners[idx])]
+    }
+
+    /// Ensure `start`'s connected component is flooded, returning its non-zero component ID
+    /// (or `0` if `start` itself is impassable or closed-border).
+    pub(crate) fn region_of(&mut self, prospective: &PlayerView, start: usize) -> u32 {
+        let existing = self.regions[start];
+        if existing == Self::BLOCKED {
+            return 0;
+        }
+        if existing != 0 {
+            return existing;
+        }
+        let (packed, _) = prospective.packed_tiles_for(prospective.me);
+        let owners = prospective.tiles.packed_owners();
+        if !self.passable(packed, owners, start) {
+            self.regions[start] = Self::BLOCKED;
+            return 0;
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        self.regions[start] = id;
+        let table = crate::analysis::neighbor_table(prospective.width, prospective.height);
+        thread_local! {
+            static STACK: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        STACK.with(|cell| {
+            let mut stack = cell.borrow_mut();
+            stack.clear();
+            stack.push(start);
+            while let Some(i) = stack.pop() {
+                for &j in &table[i] {
+                    let j = j as usize;
+                    if j != crate::analysis::OFF_MAP && self.regions[j] == 0 {
+                        if self.passable(packed, owners, j) {
+                            self.regions[j] = id;
+                            stack.push(j);
+                        } else {
+                            self.regions[j] = Self::BLOCKED;
+                        }
+                    }
+                }
+            }
+        });
+        id
+    }
+
+    #[inline]
+    pub(crate) fn labels(&self) -> &[u32] {
+        &self.regions
+    }
+}
+
+pub(crate) type MovementRegions = Rc<RefCell<LazyRegionMap>>;
 
 /// Scoped RAII guard for `Planner::outlook_cache`. Holds `&Planner` so the borrow checker
 /// forbids any `&mut Planner` mutation while memoization is active, and clears the cache on drop.
@@ -71,6 +157,19 @@ pub struct ScriptedBrain {
     pub(crate) win_plan: crate::search::win_plan::WinPlanMemory,
     /// What our own air strikes taught us about enemy Fighters (`air::AirMemory`).
     air_memory: std::sync::Mutex<crate::air::AirMemory>,
+    /// Persistent operational resource allocation threaded through all downstream refinements.
+    pub allocation: crate::OperationAllocation,
+    /// Ephemeral per-turn merged allocation (`(turn, allocation)`) computed by
+    /// `plan_staged_with_allocation` so `Brain::add_air_orders(&self, ...)` and
+    /// `Brain::protected_units(&self, ...)` honor the same merged gold floor and protected
+    /// units as `orders_staged`.
+    last_turn_allocation: Option<(u32, crate::OperationAllocation)>,
+    /// Ephemeral per-turn set of own aircraft that `joint_tactics` (`jta`) explicitly held on
+    /// guard / suppressed from striking so `extend_air` does not overwrite those holds.
+    jta_held_planes: Option<(u32, BTreeSet<UnitId>)>,
+    /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
+    /// `None` by default so shipped Hard remains 100% bit-identical.
+    pub(crate) op_ranker: Option<crate::op_ranker::OpRankerConfig>,
 }
 
 #[cfg(test)]
@@ -130,9 +229,8 @@ mod sparta_war_policy_tests {
 
     #[test]
     fn plain_hard_plays_the_sparta_war_policy_by_default() {
-        // Hard Sparta retune (Refs #1050): keeps sparta_rome_opening / sparta_chain_opening and
-        // capture-heal valuation while clearing legacy pre-upkeep war-bloat overrides and raising
-        // the recovery floor to 50.
+        // Hard Sparta retune (Refs #1050): keeps the conquest opening and capture-heal valuation
+        // while clearing legacy pre-upkeep war-bloat overrides and raising the recovery floor to 50.
         let brain =
             ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Hard);
         let hard = brain.planner_decisions();
@@ -691,12 +789,59 @@ impl ScriptedBrain {
             prior_maps: Default::default(),
             win_plan: Default::default(),
             air_memory: Default::default(),
+            allocation: Default::default(),
+            last_turn_allocation: None,
+            jta_held_planes: None,
+            op_ranker: None,
         }
+    }
+
+    /// Install an enforceable `OperationAllocation` (gold floor, protected units, reserved
+    /// production cities, and research priority) honored end-to-end across all passes.
+    ///
+    /// Live play derives the turn's merged `gold_floor` automatically from `city_buy_savings`,
+    /// `closing_tribute_reserve_for(&orders)`, and `operation_reserve_for(&orders)` (including an
+    /// active `Defend` operation's outstanding
+    /// emergency defender reserve, net of surviving emergency defense buys and frontline upgrades),
+    /// protects active `Operation` roster units in `protected_units` (keeping live `Defend`
+    /// roster units editable in `joint_tactics` defensive/field theaters while fixed against
+    /// `TheaterKind::Attack` and non-operation macro/civilian/upgrade/retirement passes), and
+    /// registers the defended city in `reserved_production_cities`.
+    /// Stale entries (dead units, lost cities, already-known `research_priority`, and expired
+    /// `expires_turn`) are pruned automatically at the start of every turn in
+    /// `plan_staged_with_allocation`.
+    pub fn set_allocation(&mut self, allocation: crate::OperationAllocation) {
+        self.allocation = allocation;
+        self.last_turn_allocation = None;
+        self.jta_held_planes = None;
+    }
+
+    /// Read the currently active operational resource allocation.
+    pub fn allocation(&self) -> &crate::OperationAllocation {
+        &self.allocation
     }
 
     /// Hard+Search: this brain decides its plan review points by rollouts.
     pub fn with_search(mut self, config: crate::search::SearchConfig) -> Self {
         self.search = Some(config);
+        self
+    }
+
+    /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
+    /// `min_margin` is in `weights.score_unit` units; `OpRankerWeights::ZERO` leaves shipped Hard
+    /// 100% unchanged.
+    pub fn with_op_ranker(
+        mut self,
+        weights: crate::op_ranker::OpRankerWeights,
+        min_margin: i64,
+    ) -> Self {
+        self.op_ranker = Some(crate::op_ranker::OpRankerConfig::new(weights, min_margin));
+        self
+    }
+
+    /// Opt-in Phase 2 readable `i32` additive operation ranker with full configuration.
+    pub fn with_op_ranker_config(mut self, config: crate::op_ranker::OpRankerConfig) -> Self {
+        self.op_ranker = Some(config);
         self
     }
 
@@ -726,27 +871,22 @@ impl ScriptedBrain {
             rome_founders_now: BTreeSet::new(),
             planning_campaigns: None,
             plan_layer: self.plan_layer,
-            // A rollout copy never searches, but keeps pricing its plans the same way.
+            // A rollout copy never runs nested lookahead rollouts; its continuation layers
+            // follow the outer config's explicit `RolloutContinuation` policy.
             search: self
                 .search
-                .filter(|c| c.fitted_plan)
-                .map(|c| crate::search::SearchConfig {
-                    candidates: 0,
-                    openings: false,
-                    postures: false,
-                    triggers: false,
-                    stances: false,
-                    joint_tactics: false,
-                    value_fn: false,
-                    win_plan: false,
-                    ..c
-                }),
+                .and_then(|c| c.rollout_continuation.continuation_search_config(c)),
             search_log: Vec::new(),
             fast: 0,
             oracle: None,
             prior_maps: Default::default(),
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
+            allocation: self.allocation.clone(),
+            last_turn_allocation: self.last_turn_allocation.clone(),
+            jta_held_planes: None,
+            // Rollouts never start new ranked operations; keep lookahead copies non-recursive.
+            op_ranker: None,
         }
     }
 
@@ -787,12 +927,6 @@ impl ScriptedBrain {
 }
 
 impl ScriptedBrain {
-    /// One planning pass. Call `assess_opponents` for the view first: the planner reads the
-    /// opponent and threat model.
-    pub(crate) fn planner<'a>(&'a self, view: &'a PlayerView) -> Planner<'a> {
-        self.planner_with(view, false)
-    }
-
     pub(crate) fn planner_decisions(&self) -> crate::DecisionParams {
         let mut decisions = self.decisions;
         // Easy and Normal preserve legacy tape pins (symmetric 1:1 tactical trades, promotion-blind).
@@ -826,14 +960,21 @@ impl ScriptedBrain {
         p.plan_research();
         p.plan_yields();
         p.pass("age_cards");
-        p.plan_age_cards();
+        if p.plays_missions() {
+            p.choose_missions();
+        } else {
+            p.plan_age_cards();
+        }
         p.pass("execute_hold");
-        p.execute_hold();
+        if p.active_defend_operation().is_none() {
+            p.execute_hold();
+        }
         p.pass("cities");
         p.plan_city_purchase();
         p.operation_buys();
         p.plan_siege_buys();
         p.plan_cities();
+        p.plan_provinces();
         p.plan_raze();
         p.pass("plan_settlers");
         p.plan_settlers();
@@ -849,6 +990,8 @@ impl ScriptedBrain {
         p.tag_buys("after_cities");
         p.pass("dedupe_first_steps");
         p.dedupe_first_steps();
+        p.pass("defend_support");
+        p.defend_city_support_orders();
         p.supported_defence_orders();
         p.pass("guard_capital");
         p.guard_capital();
@@ -856,6 +999,27 @@ impl ScriptedBrain {
         p.pass("finish_for_score");
         p.finish_for_score();
         p.release_retiring_units();
+        let dropped_for_floor = p.allocation.enforce_gold_floor(view, &mut p.orders);
+        if !dropped_for_floor.is_empty()
+            && let Some(trace) = &p.decision_trace
+        {
+            let mut decisions = trace.borrow_mut();
+            for (order, cost) in dropped_for_floor {
+                let mut row = crate::DecisionOption::new(
+                    "allocation",
+                    format!("gold_floor={}: {order:?}", p.allocation.gold_floor),
+                    "refused",
+                );
+                row.gate = Some("gold_floor".into());
+                row.commitment = Some("gold_floor_enforced".into());
+                row.displaced_by = Some(format!(
+                    "dropped discretionary purchase (cost {cost}g) to hold gold_floor={}",
+                    p.allocation.gold_floor
+                ));
+                decisions.push(row);
+            }
+        }
+        p.enforce_reserved_production();
         p.pass("end");
         p
     }
@@ -870,6 +1034,7 @@ impl ScriptedBrain {
         let mut p = Planner::new(view, knobs, self.faction, self.seed);
         p.personality_aggression = self.knobs.aggression;
         p.campaigns = self.campaigns.clone();
+        p.allocation = self.allocation.clone();
         p.opponents = Some(&self.opponents);
         p.difficulty = self.difficulty;
         p.decisions = self.planner_decisions();
@@ -899,6 +1064,15 @@ impl ScriptedBrain {
                 brain: self,
                 oracle: self.oracle.as_deref().filter(|_| config.omniscient),
             });
+        p.op_ranker = if p.difficulty == AiDifficulty::Hard {
+            self.op_ranker.or_else(|| {
+                self.search
+                    .filter(|c| c.op_ranker)
+                    .map(|_| crate::op_ranker::OpRankerConfig::builtin())
+            })
+        } else {
+            None
+        };
         p.plan_routing = self.plan_layer && crate::plan::routes_plans(self.difficulty);
         if production_trace {
             p.production_trace = Some(Default::default());
@@ -908,7 +1082,10 @@ impl ScriptedBrain {
         p.spare_own_camp_guards();
         p.prepare_hard_defense();
         p.note_city_sightings();
+        p.review_operation();
+        p.start_defend_operation();
         p.start_second_front();
+        p.start_ranked_operation();
         p.review_operation();
         p.update_roster();
         p.reconcile_campaign();
@@ -926,24 +1103,7 @@ impl ScriptedBrain {
         p: &mut Planner<'_>,
         log: &mut Vec<crate::threat::ThreatEvent>,
     ) -> Vec<Order> {
-        let mut orders = std::mem::take(&mut p.orders);
-        if p.decisions.declare_and_strike == 0 {
-            // Control arm: preserve the old first-volley delay.
-            for order in &mut orders {
-                if let Order::RangedAttack { unit, target } = *order
-                    && !view
-                        .units
-                        .iter()
-                        .any(|u| u.military && u.pos == target && view.at_war(view.me, u.owner))
-                    && !view
-                        .cities
-                        .iter()
-                        .any(|c| c.pos == target && view.at_war(view.me, c.owner))
-                {
-                    *order = Order::SkipUnit { unit };
-                }
-            }
-        }
+        let orders = std::mem::take(&mut p.orders);
         let orders = difficulty::lapse(orders, self.difficulty, self.seed, view, &p.assault_groups);
         p.adopt_started_siege(view, &orders);
         p.note_war_fights(&orders);
@@ -985,6 +1145,9 @@ pub struct OrderTrace {
     pub production_defense: Vec<crate::production::ProductionDefenseTrace>,
     /// Options seen by the live Hard planner, including gates before valuation.
     pub decisions: Vec<crate::DecisionOption>,
+    /// Resolution snapshot of the turn's selected strategic plan (for truthful trace labels).
+    #[serde(skip)]
+    pub(crate) plan_resolution: crate::decision_trace::PlanResolution,
 }
 
 /// Diagnostics: which planning pass produced each unit order (`Planner::pass`).
@@ -1178,6 +1341,10 @@ impl ScriptedBrain {
             prior_maps: Default::default(),
             win_plan: self.win_plan,
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
+            allocation: self.allocation.clone(),
+            last_turn_allocation: self.last_turn_allocation.clone(),
+            jta_held_planes: self.jta_held_planes.clone(),
+            op_ranker: self.op_ranker,
         }
     }
 
@@ -1192,10 +1359,13 @@ impl ScriptedBrain {
         crate::decision_trace::complete_production(&mut trace, view, &orders);
         crate::decision_trace::reconcile(
             &mut trace.decisions,
+            view,
             &orders,
             &trace.stages,
             &trace.passes,
             &trace.city_passes,
+            &trace.plan_resolution,
+            self.campaigns.operation.as_ref(),
         );
         (orders, trace)
     }
@@ -1245,6 +1415,7 @@ impl ScriptedBrain {
         copy.planning_campaigns = self.planning_campaigns.clone();
         copy.search = self.search;
         copy.oracle = self.oracle.clone();
+        copy.op_ranker = self.op_ranker;
         copy
     }
 
@@ -1282,6 +1453,31 @@ impl ScriptedBrain {
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
+        self.suggest_deal_gold_with_food(
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
+            0,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
+
+    /// Quote a deal including Food per turn, signed like Gold per turn.
+    #[allow(clippy::too_many_arguments)]
+    pub fn suggest_deal_gold_with_food(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        food_per_turn: i32,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
         if view.finished {
             return crate::DealSuggestion::Refused { reason: None };
         }
@@ -1296,11 +1492,12 @@ impl ScriptedBrain {
         copy.planning_campaigns = Some((affordable.turn, starting_campaigns.clone()));
         copy.campaigns = starting_campaigns;
         let mut p = copy.planner_through_plan(&affordable, false);
-        p.suggest_deal_gold_with_resources(
+        p.suggest_deal_gold_with_food(
             from_team,
             kind,
             gold_per_turn,
             resources,
+            food_per_turn,
             max_payer_gold,
             max_receiver_gold,
         )
@@ -1335,47 +1532,114 @@ impl ScriptedBrain {
         crate::air::FrontPolicy {
             avoid,
             by_era: self.decisions.air_front_era.clamp(0, 2) as u8,
-            rebase: guards && self.decisions.air_front_rebase != 0,
+            rebase: guards,
             hold: if guards {
                 self.decisions.air_front_hold.clamp(0, 2) as u8
             } else {
                 0
             },
-            upgrade: guards && self.decisions.air_guard_upgrade != 0,
+            upgrade: guards,
             bomber_split: hard && (self.decisions.air_offense_v2 & 1) != 0,
         }
     }
 }
 
-fn extend_air(orders: &mut Vec<Order>, air: Vec<Order>) {
+fn extend_air(
+    view: &PlayerView,
+    orders: &mut Vec<Order>,
+    air: Vec<Order>,
+    allocation: &crate::OperationAllocation,
+    held_planes: Option<&BTreeSet<UnitId>>,
+) {
     let ordered: BTreeSet<UnitId> = orders
         .iter()
         .filter_map(|o| match o {
-            Order::AirStrike { plane, .. } => Some(*plane),
+            Order::AirStrike { plane, .. }
+            | Order::Rebase { plane, .. }
+            | Order::AirHeal { plane }
+            | Order::AirRecon { plane, .. }
+            | Order::UpgradeAircraft { plane, .. } => Some(*plane),
             _ => None,
         })
         .collect();
-    orders.extend(air.into_iter().filter(|o| match o {
-        Order::AirStrike { plane, .. }
-        | Order::Rebase { plane, .. }
-        | Order::UpgradeAircraft { plane, .. } => !ordered.contains(plane),
-        _ => true,
-    }));
+    let gold_floor = allocation.gold_floor;
+    let enforce_floor = gold_floor > 0
+        && !legatum_core::data::no_gold_rules(
+            view.rule_experiments.faction_rules_off,
+            view.faction_of(view.me),
+        );
+    let mut gold_left = if enforce_floor {
+        view.economy.gold - crate::air::planned_gold_spent(view, orders)
+    } else {
+        0
+    };
+    for order in air {
+        let plane = match &order {
+            Order::AirStrike { plane, .. }
+            | Order::Rebase { plane, .. }
+            | Order::AirHeal { plane }
+            | Order::AirRecon { plane, .. }
+            | Order::UpgradeAircraft { plane, .. } => Some(*plane),
+            _ => None,
+        };
+        if plane.is_some_and(|p| {
+            ordered.contains(&p)
+                || allocation.protected_units.contains(&p)
+                || held_planes.is_some_and(|h| h.contains(&p))
+        }) {
+            continue;
+        }
+        if enforce_floor {
+            let cost = crate::OperationAllocation::order_gold_cost(view, &order);
+            if cost > 0 {
+                if gold_left - cost < gold_floor {
+                    continue;
+                }
+                gold_left -= cost;
+            }
+        }
+        orders.push(order);
+    }
 }
 
 impl ScriptedBrain {
+    /// Effective merged allocation for `view.turn`, combining any explicit `self.allocation`
+    /// with the per-turn merged `gold_floor` and active operation roster cached by
+    /// `plan_staged_with_allocation`.
+    pub(crate) fn effective_turn_allocation(
+        &self,
+        view: &PlayerView,
+    ) -> crate::OperationAllocation {
+        match &self.last_turn_allocation {
+            Some((turn, cached)) if *turn == view.turn => {
+                let mut merged = self.allocation.with_min_gold_floor(cached.gold_floor);
+                merged
+                    .protected_units
+                    .extend(cached.protected_units.iter().copied());
+                for (&cid, &constraint) in &cached.reserved_production_cities {
+                    merged
+                        .reserved_production_cities
+                        .entry(cid)
+                        .or_insert(constraint);
+                }
+                merged
+            }
+            _ => self.allocation.clone(),
+        }
+    }
+
     /// The one live order path, optionally traced: plan, goal actions, air, budget, allied-city
     /// filters. `Brain::orders` and the diagnostics both run it.
     fn orders_staged(&mut self, view: &PlayerView, trace: &mut OrderTrace) -> Vec<Order> {
         let affordable = crate::supply::affordable(view);
-        let mut orders = self.plan_staged(&affordable, trace);
+        let (mut orders, turn_allocation) = self.plan_staged_with_allocation(&affordable, trace);
         let before = trace.before(&orders);
         crate::goal_actions::with_goal_actions_for_difficulty(
             &affordable,
             &mut orders,
-            self.decisions.goal_open_end > 0,
             &self.decisions,
             self.difficulty == AiDifficulty::Hard,
+            &turn_allocation.protected_units,
         );
         trace.stage(
             "goal-actions",
@@ -1384,21 +1648,27 @@ impl ScriptedBrain {
             &orders,
         );
         if self.difficulty != AiDifficulty::Easy {
-            let attack_view =
-                projected_attack_view(&affordable, &orders, self.decisions.declare_and_strike > 0);
-            let air = crate::air::air_orders_with_offense(
+            let attack_view = projected_attack_view(&affordable, &orders);
+            let held = self
+                .jta_held_planes
+                .as_ref()
+                .filter(|(t, _)| *t == view.turn)
+                .map(|(_, s)| s);
+            let air = crate::air::air_orders_with_offense_floor_and_held(
                 &attack_view,
-                self.decisions.fighter_strike != 0,
-                self.decisions.air_marginal_strikes != 0,
+                true,
+                true,
                 &orders,
                 self.decisions.air_defense,
-                self.decisions.air_rebase != 0,
-                self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
+                true,
+                self.difficulty == AiDifficulty::Hard,
                 (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
                 self.front_policy(view),
+                turn_allocation.gold_floor,
+                held,
             );
             let before = trace.before(&orders);
-            extend_air(&mut orders, air);
+            extend_air(&affordable, &mut orders, air, &turn_allocation, held);
             trace.stage("air", "", before, &orders);
         }
         self.remember_strikes(view, &orders);
@@ -1463,9 +1733,18 @@ impl ScriptedBrain {
     /// `Brain::plan`, optionally traced: the planner's orders, the final transform
     /// (`finish_logged`) and searched tactics.
     fn plan_staged(&mut self, view: &PlayerView, trace: &mut OrderTrace) -> Vec<Order> {
+        self.plan_staged_with_allocation(view, trace).0
+    }
+
+    fn plan_staged_with_allocation(
+        &mut self,
+        view: &PlayerView,
+        trace: &mut OrderTrace,
+    ) -> (Vec<Order>, crate::OperationAllocation) {
         if view.finished {
-            return Vec::new();
+            return (Vec::new(), self.allocation.clone());
         }
+        self.allocation.prune_stale(view);
         self.assess_opponents(view);
         let starting_campaigns = self
             .planning_campaigns
@@ -1505,13 +1784,42 @@ impl ScriptedBrain {
             .into_iter()
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
-        let byz_city_buy_reserve = p.city_buy_savings;
+        let mut turn_gold_floor = p
+            .city_buy_savings
+            .max(p.closing_tribute_reserve_for(&orders))
+            .max(p.operation_reserve_for(&orders));
+        if p.plays_missions() {
+            turn_gold_floor = turn_gold_floor.max(p.allocation.gold_floor);
+        }
+        let mut allocation = self.allocation.with_min_gold_floor(turn_gold_floor);
+        allocation
+            .protected_units
+            .extend(p.active_operation_protected_units());
+        if let Some((city_id, _, _)) = p.active_defend_operation() {
+            let ordered_item = orders.iter().rev().find_map(|o| match *o {
+                Order::SetProduction { city, item } if city == city_id => Some(item),
+                _ => None,
+            });
+            let constraint = match ordered_item {
+                Some(item) => crate::ProductionConstraint::Item(item),
+                None => crate::ProductionConstraint::Preserve,
+            };
+            allocation
+                .reserved_production_cities
+                .entry(city_id)
+                .or_insert(constraint);
+        }
+        if trace.active {
+            trace.plan_resolution = p.plan_resolution();
+        }
         let campaigns = p.campaigns.clone();
         let rome_founders_now = p.rome_founders_now.clone();
         self.campaigns = campaigns;
         self.rome_founders_now = rome_founders_now;
         self.search_log.extend(searched);
         self.threat_log = log;
+        self.last_turn_allocation = Some((view.turn, allocation.clone()));
+        self.jta_held_planes = None;
         // Hard+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).
         let orders = match self
             .search
@@ -1519,7 +1827,8 @@ impl ScriptedBrain {
         {
             Some(_) => {
                 let before = trace.before(&orders);
-                let orders = crate::search::value_fn::refine_macro_orders(view, orders);
+                let orders =
+                    crate::search::value_fn::refine_macro_orders(view, orders, &allocation);
                 trace.stage(
                     "value-fn-macro",
                     "refined by calibrated position value function",
@@ -1537,8 +1846,12 @@ impl ScriptedBrain {
         {
             Some(_) => {
                 let before = trace.before(&orders);
-                self.win_plan.byz_city_buy_reserve = byz_city_buy_reserve;
-                let orders = crate::search::win_plan::refine_turn(&mut self.win_plan, view, orders);
+                let orders = crate::search::win_plan::refine_turn(
+                    &mut self.win_plan,
+                    view,
+                    orders,
+                    &allocation,
+                );
                 trace.stage(
                     "win-plan-macro",
                     "refined by strategic win-plan & macro lookahead",
@@ -1550,14 +1863,49 @@ impl ScriptedBrain {
             None => orders,
         };
         // Hard+Search tactics: the engaged units' orders this turn are searched.
-        match self
+        let orders = match self
             .search
             .filter(|c| c.joint_tactics && self.difficulty == AiDifficulty::Hard)
+            .map(|config| config.tactics_at(view.turn))
         {
             Some(config) => {
                 let before = trace.before(&orders);
-                let (orders, event) =
-                    crate::search::joint_tactics::choose(self, &config, view, orders);
+                let (orders, event) = if config.joint_tactics_air && config.joint_tactics_depth >= 1
+                {
+                    let scripted_air = if view.aircraft.iter().any(|a| a.owner == view.me) {
+                        let attack_view = projected_attack_view(view, &orders);
+                        crate::air::air_orders_with_offense_and_floor(
+                            &attack_view,
+                            true,
+                            true,
+                            &orders,
+                            self.decisions.air_defense,
+                            true,
+                            true,
+                            (self.decisions.air_offense & 2) != 0,
+                            self.front_policy(view),
+                            allocation.gold_floor,
+                        )
+                    } else {
+                        Vec::new()
+                    };
+                    let mut held_planes = BTreeSet::new();
+                    let res = crate::search::joint_tactics::choose_with_air(
+                        self,
+                        &config,
+                        view,
+                        orders,
+                        &allocation,
+                        &scripted_air,
+                        &mut held_planes,
+                    );
+                    if !held_planes.is_empty() {
+                        self.jta_held_planes = Some((view.turn, held_planes));
+                    }
+                    res
+                } else {
+                    crate::search::joint_tactics::choose(self, &config, view, orders, &allocation)
+                };
                 self.search_log.extend(event);
                 trace.stage(
                     "search-tactics",
@@ -1568,7 +1916,8 @@ impl ScriptedBrain {
                 orders
             }
             None => orders,
-        }
+        };
+        (orders, allocation)
     }
 }
 
@@ -1584,24 +1933,35 @@ impl Brain for ScriptedBrain {
             (self.orders(view), None)
         }
     }
+    fn protected_units(&self, view: &PlayerView) -> BTreeSet<UnitId> {
+        self.effective_turn_allocation(view).protected_units
+    }
+
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<Order>) {
         if self.difficulty == AiDifficulty::Easy {
             return;
         }
-        let attack_view =
-            projected_attack_view(view, orders, self.decisions.declare_and_strike > 0);
-        let air = crate::air::air_orders_with_offense(
+        let turn_allocation = self.effective_turn_allocation(view);
+        let attack_view = projected_attack_view(view, orders);
+        let held = self
+            .jta_held_planes
+            .as_ref()
+            .filter(|(t, _)| *t == view.turn)
+            .map(|(_, s)| s);
+        let air = crate::air::air_orders_with_offense_floor_and_held(
             &attack_view,
-            self.decisions.fighter_strike != 0,
-            self.decisions.air_marginal_strikes != 0,
+            true,
+            true,
             orders,
             self.decisions.air_defense,
-            self.decisions.air_rebase != 0,
-            self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
+            true,
+            self.difficulty == AiDifficulty::Hard,
             (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
             self.front_policy(view),
+            turn_allocation.gold_floor,
+            held,
         );
-        extend_air(orders, air);
+        extend_air(view, orders, air, &turn_allocation, held);
         self.remember_strikes(view, orders);
     }
 
@@ -1647,9 +2007,69 @@ impl Brain for ScriptedBrain {
         )
     }
 
+    /// Quote a deal including Food per turn, signed like Gold per turn.
+    #[allow(clippy::too_many_arguments)]
+    fn suggest_deal_gold_with_food(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        food_per_turn: i32,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        ScriptedBrain::suggest_deal_gold_with_food(
+            self,
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
+            food_per_turn,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
+
     /// Plan and return orders using the scripted policy.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         self.orders_staged(view, &mut OrderTrace::default())
+    }
+
+    fn plan_profile(&self) -> Option<crate::BrainProfile> {
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        let feed = |h: &mut u64, bytes: &[u8]| {
+            for &b in bytes {
+                *h ^= u64::from(b);
+                *h = h.wrapping_mul(0x0100_0000_01b3);
+            }
+        };
+        let payload = serde_json::to_vec(&(
+            self.player,
+            self.faction,
+            self.seed,
+            self.knobs,
+            self.base,
+            self.decisions,
+            self.strategy,
+            self.plan_layer,
+            self.fast,
+        ))
+        .expect("brain profile parameters serialize");
+        feed(&mut hash, &payload);
+        if let Some(cfg) = &self.op_ranker {
+            let op_payload =
+                serde_json::to_vec(cfg).expect("op_ranker config serializes for brain profile");
+            feed(&mut hash, &op_payload);
+        }
+        Some(crate::BrainProfile {
+            model_revision: crate::PARAMS_SCHEMA,
+            difficulty: Some(self.difficulty),
+            search: self.search,
+            params_fingerprint: hash,
+        })
     }
 
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
@@ -1662,6 +2082,7 @@ impl Brain for ScriptedBrain {
             win_plan: self.win_plan,
             air: self.air_memory.lock().expect("air memory").clone(),
             planning_campaigns: self.planning_campaigns.clone(),
+            allocation: self.allocation.clone(),
         })
     }
     fn restore_opponent_memory(&mut self, memory: crate::OpponentMemory) {
@@ -1673,6 +2094,7 @@ impl Brain for ScriptedBrain {
         self.win_plan = memory.win_plan;
         self.air_memory = std::sync::Mutex::new(memory.air);
         self.planning_campaigns = memory.planning_campaigns;
+        self.allocation = memory.allocation;
     }
 
     fn strategy_switches(&self) -> &[crate::opponents::StrategySwitch] {
@@ -1725,8 +2147,46 @@ pub(crate) type AttackMemo =
 pub(crate) type StrikeMemo = RefCell<BTreeMap<StrikeKey, Rc<Vec<(UnitId, Hex, i32)>>>>;
 /// (city, approach window, at war with its owner).
 pub(crate) type StrikeKey = (legatum_core::CityId, i32, bool);
-/// (entry-table region slot, from tile index, to tile index, unit max moves).
-pub(crate) type WalkTurnKey = (usize, usize, usize, i32);
+/// Packed `(region_slot, from_idx, to_idx, unit max_moves)` key for `assault_walk_turns`.
+pub(crate) type WalkTurnKey = u64;
+#[inline(always)]
+pub(crate) fn pack_walk_turn_key(
+    region_slot: usize,
+    from_idx: usize,
+    to_idx: usize,
+    max_moves: i32,
+) -> WalkTurnKey {
+    debug_assert!(region_slot <= u16::MAX as usize);
+    debug_assert!(from_idx <= u16::MAX as usize);
+    debug_assert!(to_idx <= u16::MAX as usize);
+    ((region_slot as u64) << 48)
+        | ((from_idx as u64) << 32)
+        | ((to_idx as u64) << 16)
+        | ((max_moves as u16) as u64)
+}
+
+#[derive(Default)]
+pub(crate) struct FastU64Hasher(u64);
+
+impl std::hash::Hasher for FastU64Hasher {
+    #[inline(always)]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    #[inline(always)]
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0.rotate_left(5) ^ u64::from(b)).wrapping_mul(0x517cc1b727220a95);
+        }
+    }
+    #[inline(always)]
+    fn write_u64(&mut self, i: u64) {
+        self.0 = i.wrapping_mul(0x517cc1b727220a95);
+        self.0 ^= self.0 >> 32;
+    }
+}
+
+pub(crate) type FastU64BuildHasher = std::hash::BuildHasherDefault<FastU64Hasher>;
 pub(crate) type RegionMemo = RefCell<Vec<(legatum_core::view::EntryTable, MovementRegions)>>;
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum WalkTurnEntry {
@@ -1734,7 +2194,10 @@ pub(crate) enum WalkTurnEntry {
     Beyond(i32),
 }
 
-pub(crate) type WalkTurnMemo = RefCell<BTreeMap<WalkTurnKey, WalkTurnEntry>>;
+/// Pure point-lookup memo (never iterated), so hash-table order cannot affect determinism.
+pub(crate) type WalkTurnMemo = RefCell<
+    std::collections::HashMap<WalkTurnKey, WalkTurnEntry, FastU64BuildHasher>, // gate-allow: lookup only, never iterated
+>;
 
 pub(crate) struct Planner<'a> {
     pub conquest_city: std::cell::OnceCell<Option<legatum_core::CityId>>,
@@ -1771,11 +2234,6 @@ pub(crate) struct Planner<'a> {
     /// Technologies the pending faction goal's buildings need (`goal_techs`).
     pub goal_techs: std::cell::OnceCell<legatum_core::kind_set::KindSet<legatum_core::TechId>>,
     pub strike_plan: std::cell::OnceCell<Option<crate::opportunity::Strike>>,
-    pub opening: Option<crate::openings::OpeningPlan<'a>>,
-    pub primitives: Option<crate::openings::PrimitivePlan<'a>>,
-    pub strike_target: Option<legatum_core::TeamId>,
-    pub strike_city: Option<legatum_core::CityId>,
-    pub primitive_march: Option<crate::openings::CoalitionMarch>,
     pub ctx: Ctx<'a>,
     pub opponents: Option<&'a crate::opponents::OpponentAssessments>,
     pub knobs: Knobs,
@@ -1789,7 +2247,7 @@ pub(crate) struct Planner<'a> {
     /// Units that already have their one unit-action order this turn.
     acted: BTreeSet<UnitId>,
     pub(crate) modernization_savings: i32,
-    pub(crate) modernization_cache: RefCell<BTreeMap<(Hex, legatum_core::UnitKind), i32>>,
+    pub(crate) modernization_cache: RefCell<Vec<(Hex, crate::modernization::ModernizationFront)>>,
     /// Tiles a military unit is ordered into (or holding), to avoid friendly bounces.
     pub mil_dest: crate::analysis::HexSet,
     /// Exposed staging moves stand or fall together during movement reconciliation.
@@ -1804,7 +2262,7 @@ pub(crate) struct Planner<'a> {
     pub settle_targets: Vec<Hex>,
     /// Sites settlers are walking to (not founding at this turn): candidates for an escort.
     pub escort_sites: Vec<Hex>,
-    /// Gene `roman_found_first`: the Roman veteran sent to found a city this turn.
+    /// The Roman veteran sent to found a city this turn.
     pub(crate) roman_founder: Option<UnitId>,
     /// Gene `rome_found_now`: the Roman veterans founding or walking to their site this turn.
     pub(crate) rome_founders_now: BTreeSet<UnitId>,
@@ -1812,12 +2270,13 @@ pub(crate) struct Planner<'a> {
     pub gold_left: i32,
     /// Outgoing Gold per turn committed this turn by accepted incoming demands or outgoing offers.
     pub gpt_committed: i32,
+    /// Per-turn grain commitments from proposals answered in this pass.
+    pub(crate) food_sold: i32,
+    pub(crate) food_bought: i32,
     /// Outgoing strategic resource supply committed this turn by accepted demands or outgoing offers.
     pub(crate) resource_committed: BTreeMap<legatum_core::Resource, i32>,
     /// Incoming strategic resource supply already accepted or requested this turn (for marginal bid pricing).
     pub(crate) resource_bought_committed: BTreeMap<legatum_core::Resource, i32>,
-    /// A funded objective may save toward its next purchase after emergency defense.
-    pub faction_goal_savings: i32,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
     pub siege_savings: i32,
     /// Gold kept for Biplane-to-Fighter upgrades against known enemy aircraft
@@ -1830,14 +2289,36 @@ pub(crate) struct Planner<'a> {
     pub city_buy_savings: i32,
     /// Gold kept toward an open Tribute card (`age_cards.rs`).
     pub age_card_savings: i32,
-    /// `exposure_key` per tile index: it reads only the view and the fixed enemy lists.
-    pub(crate) exposure_memo: std::cell::RefCell<Vec<Option<(i32, i32)>>>,
-    /// `enemy_exposure_key` per tile index: it reads only the view and fixed `threat_units`.
-    pub(crate) enemy_exposure_memo: std::cell::RefCell<Vec<Option<(i32, i32)>>>,
+    /// Hard-only: narrow closing-only Gold floor for an unpaid winning Tribute or downstream
+    /// multi-card closing Tribute when no own city is threatened or endangered (`age_cards.rs`).
+    pub closing_tribute_reserve: i32,
+    /// Era of the single unpaid winning Tribute reserved by `closing_tribute_reserve`, if any.
+    pub(crate) closing_tribute_era: Option<u8>,
+    /// Cities where an emergency defense purchase was issued for the active `Defend` operation
+    /// this turn. `defend_city_reserve_for` sums the surviving `BuyItem` costs at these cities so
+    /// post-buy mutations (`enforce_purchase_generation`, `enforce_gold_floor`) can never leave
+    /// the reserve stale.
+    pub(crate) defend_buy_cities: BTreeSet<legatum_core::CityId>,
+    /// Forward-stamped enemy-city fire exposure per tile index (computed once on first read).
+    pub(crate) city_exposure_grid: std::cell::OnceCell<Vec<(i32, i32)>>,
+    /// Forward-stamped enemy-unit exposure per tile index (computed once on first read).
+    pub(crate) enemy_exposure_grid: std::cell::OnceCell<Vec<(i32, i32)>>,
+    /// Forward-stamped remembered-threat reach mask per tile index (computed once on first read).
+    pub(crate) remembered_reach_grid: std::cell::OnceCell<Vec<bool>>,
     /// `safe_campaign_tile` per tile index (it reads the same fixed facts as `exposure_key`).
     pub(crate) safe_memo: std::cell::RefCell<Vec<Option<bool>>>,
+    /// Memoized `local_defense` per city position on this fixed `PlayerView`.
+    pub(crate) local_defense_cache: RefCell<Vec<(Hex, i32)>>,
+    /// Memoized `opening_exposed` per city position on this fixed `PlayerView`.
+    pub(crate) opening_exposed_cache: RefCell<Vec<(Hex, bool)>>,
+    /// Memoized `has_reachable_enemy_city()` on this fixed `PlayerView`.
+    pub(crate) has_reachable_enemy_city_cache: std::cell::OnceCell<bool>,
+    /// Memoized `top_wariness()` on this fixed `PlayerView`.
+    pub(crate) top_wariness_cache: std::cell::OnceCell<Option<(legatum_core::TeamId, i32)>>,
     /// Memoized strategic supply demand per resource (5 slots) on this fixed `PlayerView`.
     pub(crate) supply_demand: crate::supply_value::SupplyDemandCache,
+    /// Early-exit memo for `count_good_sites(1)` on this fixed `PlayerView`.
+    pub(crate) has_good_site: std::cell::OnceCell<bool>,
     /// Greedy non-overlapping good settling sites on this fixed `PlayerView`, computed once.
     pub(crate) good_sites: std::cell::OnceCell<Vec<legatum_core::Hex>>,
     /// Per-city `(army_delta, rangers_delta)` discount for `item_value` modernization tally.
@@ -1881,6 +2362,19 @@ pub(crate) struct Planner<'a> {
     /// Gene `forecast_garrison_holds` 1: the siege forecast is running for the stance pass.
     pub(crate) stance_forecast: std::cell::Cell<bool>,
     pub campaigns: crate::campaign::CampaignMemory,
+    pub allocation: crate::OperationAllocation,
+    /// Roster units released by `execute_operation` to home-city defense this turn.
+    pub(crate) operation_released_units: BTreeSet<UnitId>,
+    /// Pre-computed initial `Defend` emergency Gold reserve target locked once before
+    /// `operation_buys`, so `defend_city_reserve_for` stays monotone and never flips upward after
+    /// `Defend` frontline upgrades execute.
+    pub(crate) defend_reserve_initial: Option<i32>,
+    /// Units upgraded directly by `OperationKind::Defend` this turn (`defend_upgrade_frontline_units`).
+    /// `defend_city_reserve_for` sums surviving `defend_buy_cities` `BuyItem` costs plus surviving
+    /// `defend_upgrade_units` `UpgradeUnit` costs so `Defend` never breaches its own `gold_floor`
+    /// and post-buy mutations (`enforce_purchase_generation`, `enforce_gold_floor`) stay exact.
+    pub(crate) defend_upgrade_units: BTreeSet<UnitId>,
+    pub(crate) plan_refusal: Option<crate::campaign::CampaignRefusal>,
     pub campaign_withdraw: Vec<UnitId>,
     /// Hard's goal-driven plan routes war, peace and purchases (`plan.rs`).
     pub plan_routing: bool,
@@ -1894,6 +2388,8 @@ pub(crate) struct Planner<'a> {
     pub(crate) door_cities: Vec<legatum_core::CityId>,
     /// Hard+Search: rollouts decide plan review points (`search`).
     pub(crate) search: Option<crate::search::SearchHook<'a>>,
+    /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
+    pub(crate) op_ranker: Option<crate::op_ranker::OpRankerConfig>,
     /// This pass's search, for the brain's log.
     pub(crate) search_event: Option<crate::search::SearchEvent>,
     /// This pass's posture search (Hard+Search with postures).
@@ -1906,11 +2402,7 @@ pub(crate) struct Planner<'a> {
 pub(crate) fn projected_attack_view<'a>(
     view: &'a PlayerView,
     orders: &[Order],
-    enabled: bool,
 ) -> std::borrow::Cow<'a, PlayerView> {
-    if !enabled {
-        return std::borrow::Cow::Borrowed(view);
-    }
     let declarations: Vec<_> = orders
         .iter()
         .filter_map(|o| match o {
@@ -1951,12 +2443,84 @@ impl<'a> Planner<'a> {
         }
     }
 
+    pub(crate) fn gold_floor_allows(&self, cost: i32) -> bool {
+        self.no_gold() || self.allocation.allows_spend(self.gold_left, cost)
+    }
+
+    /// Whether `op` registers its roster into `OperationAllocation::protected_units`
+    /// (explicit `operations` gene, committed `OperationKind::Defend`, or `op_ranker`-launched ops).
+    pub(crate) fn operation_registers_allocation(&self, op: &crate::operation::Operation) -> bool {
+        self.decisions.operations > 0
+            || matches!(op.kind, crate::operation::OperationKind::Defend { .. })
+            || op.ranker_attribution.is_some()
+            || self.op_ranker.is_some_and(|c| !c.weights.is_zero())
+    }
+
+    pub(crate) fn unit_protected_by_allocation(&self, id: UnitId) -> bool {
+        self.allocation.protected_units.contains(&id)
+            || (!self.operation_released_units.contains(&id)
+                && self.operation().is_some_and(|op| {
+                    self.operation_registers_allocation(op) && op.roster.contains(&id)
+                }))
+    }
+
+    /// Active running operation roster units not released to home-city defense this turn.
+    pub(crate) fn active_operation_protected_units(&self) -> Vec<UnitId> {
+        let Some(op) = self.operation() else {
+            return Vec::new();
+        };
+        if !self.operation_registers_allocation(op) {
+            return Vec::new();
+        }
+        op.roster
+            .iter()
+            .copied()
+            .filter(|uid| !self.operation_released_units.contains(uid))
+            .collect()
+    }
+
+    /// Snapshot of how this turn's strategic plan resolved into commitments for decision tracing,
+    /// excluding units released by `execute_operation` to home-city defense this turn while
+    /// leaving persistent `Campaign.committed` and `Operation.roster` intact.
+    pub(crate) fn plan_resolution(&self) -> crate::decision_trace::PlanResolution {
+        crate::decision_trace::PlanResolution {
+            selected: self
+                .campaigns
+                .plan
+                .active
+                .as_ref()
+                .map(|pl| pl.kind.clone()),
+            active_campaign: self.campaigns.active.as_ref().map(|c| {
+                (
+                    c.target,
+                    c.committed
+                        .iter()
+                        .copied()
+                        .filter(|uid| !self.operation_released_units.contains(uid))
+                        .collect(),
+                )
+            }),
+            active_operation: self
+                .campaigns
+                .operation
+                .as_ref()
+                .filter(|op| op.running())
+                .map(|op| {
+                    (
+                        op.kind.clone(),
+                        op.roster
+                            .iter()
+                            .copied()
+                            .filter(|uid| !self.operation_released_units.contains(uid))
+                            .collect(),
+                    )
+                }),
+            refusal: self.plan_refusal,
+        }
+    }
+
     pub(crate) fn attack_view(&self) -> std::borrow::Cow<'_, PlayerView> {
-        projected_attack_view(
-            self.view(),
-            &self.orders,
-            self.decisions.declare_and_strike > 0,
-        )
+        projected_attack_view(self.view(), &self.orders)
     }
     pub fn new(view: &'a PlayerView, knobs: Knobs, faction: Faction, seed: u64) -> Self {
         Self::with_ctx(view, Ctx::new(view), knobs, faction, seed)
@@ -2003,11 +2567,6 @@ impl<'a> Planner<'a> {
             strike_plan: Default::default(),
             ctx,
             opponents: None,
-            opening: None,
-            primitives: None,
-            strike_target: None,
-            strike_city: None,
-            primitive_march: None,
             work_plan: Default::default(),
             first_threat: None,
             difficulty: AiDifficulty::Normal,
@@ -2018,9 +2577,15 @@ impl<'a> Planner<'a> {
             capture_deferred: Vec::new(),
             stance_forecast: std::cell::Cell::new(false),
             campaigns: Default::default(),
+            allocation: Default::default(),
+            operation_released_units: BTreeSet::new(),
+            defend_reserve_initial: None,
+            defend_upgrade_units: BTreeSet::new(),
+            plan_refusal: None,
             campaign_withdraw: Vec::new(),
             plan_routing: false,
             search: None,
+            op_ranker: None,
             search_event: None,
             fast: 0,
             relief: Vec::new(),
@@ -2048,17 +2613,27 @@ impl<'a> Planner<'a> {
             gold_left: view.economy.gold,
             gpt_committed: 0,
             resource_committed: BTreeMap::new(),
+            food_sold: 0,
+            food_bought: 0,
             resource_bought_committed: BTreeMap::new(),
-            faction_goal_savings: 0,
             siege_savings: 0,
             air_guard_savings: Default::default(),
             air_front_known: Default::default(),
             city_buy_savings: 0,
             age_card_savings: 0,
-            exposure_memo: Default::default(),
-            enemy_exposure_memo: Default::default(),
+            closing_tribute_reserve: 0,
+            closing_tribute_era: None,
+            defend_buy_cities: BTreeSet::new(),
+            city_exposure_grid: Default::default(),
+            enemy_exposure_grid: Default::default(),
+            remembered_reach_grid: Default::default(),
             safe_memo: Default::default(),
+            local_defense_cache: Default::default(),
+            opening_exposed_cache: Default::default(),
+            has_reachable_enemy_city_cache: Default::default(),
+            top_wariness_cache: Default::default(),
             supply_demand: Default::default(),
+            has_good_site: Default::default(),
             good_sites: Default::default(),
             modernization_tally_deltas: Default::default(),
             combat_foes: Default::default(),
@@ -2140,15 +2715,15 @@ impl<'a> Planner<'a> {
         entry
     }
 
-    /// Connected component ID per tile (0 = impassable or closed border) under
-    /// `prospective.movement_path_with(entry, ..)`'s exact passability rules.
-    /// Two tiles with non-zero distinct IDs have no path between them.
+    /// Lazy connected-component label map under `prospective.movement_path_with(entry, ..)`'s
+    /// exact passability rules. Call `map.borrow_mut().region_of(prospective, start)` to flood
+    /// only `start`'s connected component on demand.
     pub(crate) fn movement_regions_for(
         &self,
         prospective: &PlayerView,
         _team: legatum_core::TeamId,
         entry: &legatum_core::view::EntryTable,
-    ) -> (usize, Rc<Vec<u32>>) {
+    ) -> (usize, MovementRegions) {
         let store = self.shared_regions.unwrap_or(&self.prospective_regions);
         if let Some((slot, (_, cached))) = store
             .borrow()
@@ -2158,42 +2733,7 @@ impl<'a> Planner<'a> {
         {
             return (slot, cached.clone());
         }
-        let (packed, _) = prospective.tiles.packed_tiles();
-        let tiles = prospective.tiles.as_slice();
-        let can_embark = prospective.can_embark_coast(prospective.me);
-        let n = tiles.len();
-        let mut passable = vec![false; n];
-        for i in 0..n {
-            let info = packed[i];
-            let terrain_ok = (info >> legatum_core::view::PACKED_COST_SHIFT) != 0
-                || (can_embark && (info & legatum_core::view::PACKED_COAST) != 0);
-            if terrain_ok && entry.can_enter(prospective, tiles[i].owner) {
-                passable[i] = true;
-            }
-        }
-        let table = crate::analysis::neighbor_table(prospective.width, prospective.height);
-        let mut regions = vec![0u32; n];
-        let mut stack = Vec::new();
-        let mut next_id = 1u32;
-        for start in 0..n {
-            if regions[start] != 0 || !passable[start] {
-                continue;
-            }
-            let id = next_id;
-            next_id += 1;
-            regions[start] = id;
-            stack.push(start);
-            while let Some(i) = stack.pop() {
-                for &j in &table[i] {
-                    let j = j as usize;
-                    if j != crate::analysis::OFF_MAP && regions[j] == 0 && passable[j] {
-                        regions[j] = id;
-                        stack.push(j);
-                    }
-                }
-            }
-        }
-        let rc = Rc::new(regions);
+        let rc = Rc::new(RefCell::new(LazyRegionMap::new(prospective, entry)));
         let mut borrow = store.borrow_mut();
         let slot = borrow.len();
         borrow.push((*entry, rc.clone()));
@@ -2343,19 +2883,27 @@ impl<'a> Planner<'a> {
             .sum()
     }
 
+    /// Gold reserve held by economy/faction/allocation passes excluding the active operation's
+    /// own reserve (`operation_reserve()`).
+    pub(crate) fn gold_reserve_without_operation(&self) -> i32 {
+        if self.no_gold() {
+            return 0;
+        }
+        self.ordinary_gold_reserve()
+            .max(self.siege_savings)
+            .max(self.city_buy_savings)
+            .max(self.age_card_savings)
+            .max(self.allocation.gold_floor)
+            + self.modernization_savings
+            + self.air_guard_upgrade_gold()
+    }
+
     /// Gold the AI keeps in hand before buying or upgrading.
     pub fn gold_reserve(&self) -> i32 {
         if self.no_gold() {
             return 0;
         }
-        self.ordinary_gold_reserve()
-            .max(self.faction_goal_savings)
-            .max(self.siege_savings)
-            .max(self.city_buy_savings)
-            .max(self.age_card_savings)
-            + self.modernization_savings
-            + self.operation_reserve()
-            + self.air_guard_upgrade_gold()
+        self.gold_reserve_without_operation() + self.operation_reserve()
     }
 
     /// Whether enemy aircraft are known to threaten us this turn (`air::front`).
@@ -2378,8 +2926,8 @@ impl<'a> Planner<'a> {
 
     /// `air_guard_upgrade`: the Gold our Biplanes need to become Fighters, held back from other
     /// spending while enemy aircraft are known.
-    fn air_guard_upgrade_gold(&self) -> i32 {
-        if self.decisions.air_guard_upgrade == 0 || self.difficulty == AiDifficulty::Easy {
+    pub(crate) fn air_guard_upgrade_gold(&self) -> i32 {
+        if self.difficulty == AiDifficulty::Easy {
             return 0;
         }
         *self.air_guard_savings.get_or_init(|| {
@@ -2395,15 +2943,11 @@ impl<'a> Planner<'a> {
         })
     }
 
-    /// Gene `hoard_at_war`: the plan fights a war we are in, and the not-yet-held hoard is not
+    /// Swiss hoard: the plan fights a war we are in, and the not-yet-held hoard is not
     /// what wins the game, so the Gold saved toward it is spendable.
     /// `swiss_hoard_any_war` also releases it when an actual war lacks that plan.
     pub(crate) fn hoard_spent_at_war(&self) -> bool {
-        if self.decisions.hoard_at_war == 0
-            || !self.hard_defense()
-            || self.hoard_held()
-            || self.saving_wins()
-        {
+        if !self.hard_defense() || self.hoard_held() || self.saving_wins() {
             return false;
         }
         let v = self.view();
@@ -2459,15 +3003,6 @@ impl<'a> Planner<'a> {
         if self.faction == Faction::Switzerland {
             let defense = 100;
             return defense.max(deficit).max(defender);
-        }
-        if let Some(o) = self.opening.filter(|_| !self.rushing()) {
-            return o.policy.numbers.gold_save.max(deficit).max(defender);
-        }
-        if let Some(reserve) = self.primitive_gold_reserve() {
-            return reserve.max(deficit).max(defender);
-        }
-        if let Some(o) = self.opening {
-            return o.policy.numbers.gold_save.max(deficit).max(defender);
         }
         // Solvent empires invest their income. A reserve pays an actual deficit, not a
         // growing arbitrary tax on every city; it must not strand a dying empire's gold.

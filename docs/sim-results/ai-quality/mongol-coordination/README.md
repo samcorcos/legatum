@@ -1,5 +1,7 @@
 # Mongol campaign decision investigation
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 A game played as the Mongols against five Hard rivals under rules 67 exposes two distinct decision gaps: strategic target selection can favor a campaign that has no current funded opening, and final movement reconciliation can turn a tactical attack order into a skipped turn. Neither finding establishes that removing the corresponding safeguard improves full-game wins. This report changes no AI behavior.
 
 Refs #467. Related investigations: #465 (settlement) and #466 (rival operation delivery).

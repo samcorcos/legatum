@@ -134,6 +134,10 @@ impl Plan<'_> {
     }
 
     pub(super) fn legal(&self, order: &Order) -> bool {
+        if matches!(order, Order::ProposeTreaty { to, .. } if crate::diplomacy::would_counter(self.ctx.view, *to))
+        {
+            return false;
+        }
         self.ctx
             .view
             .diplomacy
@@ -312,6 +316,7 @@ impl Plan<'_> {
                         kind: TreatyKind::Peace,
                         gold: 0,
                         gold_per_turn: 0,
+                        food_per_turn: 0,
                         resources: Vec::new(),
                     };
                     if p.alive && p.team != v.team && v.at_war(v.me, p.id) && self.legal(&order) {
@@ -327,6 +332,7 @@ impl Plan<'_> {
                     kind: TreatyKind::Peace,
                     gold: 0,
                     gold_per_turn: 0,
+                    food_per_turn: 0,
                     resources: Vec::new(),
                 };
                 if p.alive

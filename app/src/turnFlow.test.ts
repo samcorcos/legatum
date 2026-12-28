@@ -180,7 +180,7 @@ it('incoming offers lead the decision cycle; only a valid team response clears t
   ]);
   expect(nextDecision(pending(), { kind: 'unit', id: 0 })?.kind).toBe('diplomacy');
   useGame.getState().nextDecision();
-  expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, ready: [false] });
+  expect(useGame.getState()).toMatchObject({ diplomacyTakeover: { mode: 'offer', id: 30 }, diplomacyOpen: false, ready: [false] });
   const response: Order = { type: 'RespondToProposal', proposal: 30, accept: true };
   // Named by the empire that sent it, never by the internal offer id.
   expect(describeOrder(response, view)).toMatch(/^Accept Alliance offer from [A-Z][^#]+ · takes effect turn \d+$/);

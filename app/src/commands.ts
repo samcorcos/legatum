@@ -3,7 +3,7 @@ import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
 import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
-import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './types';
+import type { Hex, Order, PlayerView, TeamId, UnitKind, UnitView, VeteranPerk } from './types';
 import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
@@ -11,14 +11,14 @@ import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
 import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
-import { joinRoute, previewPath, suresToClear } from './path';
+import { joinRoute, previewPath, shelterNotice, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
-import { headNameIfMet, nameIfMet } from './empires';
+import { empireTitle, headNameIfMet, nameIfMet } from './empires';
 import { withThe } from './resources';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
-import { upgradeCheck } from './ui/UnitImprovements';
+import { siegeBlocker, upgradeCheck } from './ui/UnitImprovements';
 import { pendingSpend } from './ui/productionPurchases';
 
 const st = () => useGame.getState();
@@ -87,22 +87,26 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
     : air ? { type: 'AirStrike', plane: unit, target }
     // A plain MoveUnit: the core pathfinds once War opens the borders and follows the unit if it moves.
     : ranged ? { type: 'RangedAttack', unit, target } : { type: 'MoveUnit', unit, to: target };
-  const name = withThe(nameIfMet(view, team));
   // Joining a coalition: the Alliance offers to the leader's enemies go with the declaration. A team the player already
   // has an order toward (an offer with their own terms) keeps it: the bundle never replaces it.
-  const fresh = (orders: Order[]) => offers.filter((a) => unqueuedTeams(view, orders, [(a.order as { to: TeamId }).to]).length);
   const offers = allies.flatMap((t) => view.diplomacy.actions.filter((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === t && !a.blocked_reason).slice(0, 1));
-  // G17: the decision is confirmed over the map, with Undo.
-  answerDecision(attack ? `War declared on ${name}; the attack goes in ${now ? 'this' : 'next'} turn`
-    : fresh(st().orders[st().seat] ?? []).length ? `War declared on ${name}. Alliance offered to ${fresh(st().orders[st().seat] ?? []).map((a) => headNameIfMet(view, (a.order as { to: TeamId }).to)).join(', ')}.${pledgesWithWar(view, team, allies, st().orders[st().seat] ?? []) ? ' You join the coalition next turn.' : ''}`
-    : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`,
-  (orders) => {
+  const fresh = (orders: Order[]) => offers.filter((a) => unqueuedTeams(view, orders, [(a.order as { to: TeamId }).to]).length);
+  const beforeOrders = st().orders[st().seat] ?? [];
+  const offeredAllies = fresh(beforeOrders);
+  const joinsCoalition = pledgesWithWar(view, team, allies, beforeOrders);
+  // G17: the decision is confirmed over the map, with Undo, only when the War declaration itself passes validation (#2805).
+  answerDecision(() => {
+    const name = withThe(empireTitle(view, team));
+    return attack ? `War declared on ${name}; the attack goes in ${now ? 'this' : 'next'} turn`
+      : offeredAllies.length ? `War declared on ${name}. Alliance offered to ${offeredAllies.map((a) => headNameIfMet(view, (a.order as { to: TeamId }).to)).join(', ')}.${joinsCoalition ? ' You join the coalition next turn.' : ''}`
+      : `War declared on ${name}; it starts ${now ? 'this' : 'next'} turn`;
+  }, (orders) => {
     const offered = fresh(orders).reduce((o, a) => queueDiplomacy(o, a.order, view), queueDiplomacy(orders, war.action.order, view));
     // Joining the coalition also pledges to the coalition pact against that team (rules 97), when it is open to us.
     const pledge = pledgesWithWar(view, team, allies, offered);
     const declared: Order[] = pledge ? [...offered, { type: 'Coalition', against: team, join: true }] : offered;
     return !attack ? declared : attack.type === 'AirStrike' ? setAirOrder(declared, attack) : setUnitOrder(declared, attack);
-  }, undefined, attack ? 'commitAttack' : 'commit');
+  }, undefined, attack ? 'commitAttack' : 'commit', team);
   if (!attack) return;
   if (air) { st().airAnswered(attack.type === 'AirStrike' ? attack.plane : unit!); return; }
   const selected = st().selection;
@@ -158,6 +162,16 @@ function lockedRefusal(u: UnitView): boolean {
   return true;
 }
 
+function liveUpgradeTarget(view: PlayerView, u: UnitView): UnitKind | null {
+  const s = st();
+  const orders = s.orders[s.seat] ?? [];
+  const order: Order = { type: 'UpgradeUnit', unit: u.id };
+  const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
+  const balance = pendingSpend(view, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
+  const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines);
+  return check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
+}
+
 /**
  * Walled-city fire destroys this unit before anyone moves: no order can save it, so its card offers none (#1632)
  * and the keys queue none either. Says why, like a refused button.
@@ -166,7 +180,7 @@ function doomedRefusal(u: UnitView): boolean {
   const view = seatView();
   if (!view || !cityFireIsLethal(view, u)) return false;
   // An upgrade resolves before the shot and can raise the unit's defense enough to survive it.
-  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(view, u) ? 'Only an upgrade saves it.' : 'No order can save it.'}`);
+  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(view, u, liveUpgradeTarget(view, u)) ? 'Only an upgrade saves it.' : 'No order can save it.'}`);
   return true;
 }
 
@@ -199,11 +213,14 @@ export function moveSelected(to: Hex, waypoint = false) {
   const view = seatView()!;
   // A unit that fights only at range shoots a target it can hit, as in Civ 6; it never walks in to melee by accident.
   // A War declared this turn opens before the shots land (#2099), so its targets count.
-  if (shootsOnTap(withQueuedWars(view, queuedWarTeams(view, st().orders[st().seat] ?? [])), u, to, st().mode)) {
+  const planned = withQueuedWars(view, queuedWarTeams(view, st().orders[st().seat] ?? []));
+  if (shootsOnTap(planned, u, to, st().mode)) {
     rangedSelected(to);
     return;
   }
   if (lockedRefusal(u)) return;
+  const shelter = shelterNotice(planned, to);
+  if (shelter) return refuse(shelter);
   const peace = u.military ? peacefulAt(view, to) : null;
   if (peace) {
     // Never a silent bounce: attacking a team at Peace is a decision, asked for explicitly.
@@ -475,30 +492,38 @@ function refuse(why: string): void {
 export function upgradeSelected() {
   const u = selectedOwnUnit();
   const v = seatView();
-  if (!u || !v || (!upgradeSaves(v, u) && doomedRefusal(u))) return;
+  if (!u || !v) return;
   // The same check as the unit panel's Upgrade row, so the U key and the button agree (and say the same reason).
   const s = st();
   const orders = s.orders[s.seat] ?? [];
   const order: Order = { type: 'UpgradeUnit', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
   const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
-  const check = upgradeCheck(u, v, balance.gold, balance.supply);
+  const check = upgradeCheck(u, v, balance.gold, balance.supply, balance.machines);
+  const liveTarget = check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
+  if (!upgradeSaves(v, u, liveTarget) && doomedRefusal(u)) return;
   if (!check) return;
   if (check.blocker && at < 0) { refuse(check.blocker); return; }
-  if (u.upgrade_cost === null && at < 0) return;
+  if (check.cost === null && at < 0) return;
   issue(order, false);
 }
 
 /** Buy Siege for the selected unit (core `Order::UpgradeSiege`). */
 export function siegeSelected() {
   const u = selectedOwnUnit();
-  if (!u?.siege_offer || doomedRefusal(u)) return;
-  if (u.siege_offer.blocker && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'UpgradeSiege') { refuse(u.siege_offer.blocker); return; }
-  issue({ type: 'UpgradeSiege', unit: u.id }, false);
+  const v = seatView();
+  if (!u?.siege_offer || !v || doomedRefusal(u)) return;
+  const s = st();
+  const orders = s.orders[s.seat] ?? [];
+  const order: Order = { type: 'UpgradeSiege', unit: u.id };
+  const at = orders.findIndex((o) => o.type === 'UpgradeSiege' && o.unit === u.id);
+  const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
+  const blocked = siegeBlocker(u, v, balance.gold, balance.supply);
+  if (blocked && at < 0) { refuse(blocked); return; }
+  issue(order, false);
 }
 
-/** Choose a binary A/B veteran specialization for the selected unit (core `Order::PromoteUnit`). */
-/** Queue a free-action veteran specialization for a specific own unit without touching its normal order. */
+/** Queue a free-action veteran specialization for a specific own unit without touching its normal order (core `Order::PromoteUnit`). */
 export function promoteUnit(unitId: number, perk: VeteranPerk): boolean {
   const s = st();
   const v = seatView();
@@ -510,11 +535,10 @@ export function promoteUnit(unitId: number, perk: VeteranPerk): boolean {
   return true;
 }
 
-/** Choose a binary A/B veteran specialization for the selected ground combat unit (free action). */
-export function promoteSelected(perk: VeteranPerk) {
-  const u = selectedOwnUnit();
-  if (!u?.promotion_choices?.includes(perk)) return;
-  promoteUnit(u.id, perk);
+/** Let go of a garrison held in a captured city once its promotion is chosen or put off: it was selected only for that. */
+export function releaseHeldUnit(): void {
+  const s = st(), sel = s.selection, v = seatView();
+  if (sel?.kind === 'unit' && v?.units.some((u) => u.id === sel.id && u.owner === v.me && u.occupation_lock != null)) s.select(null);
 }
 
 /** Queue a free-action veteran rename for a specific own level 3+ combat unit or aircraft. */

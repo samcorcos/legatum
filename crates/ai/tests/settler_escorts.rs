@@ -1,10 +1,14 @@
 //! Arrived escorts are assigned from the current PlayerView, including after a reload.
 
+mod common;
+
+use common::{
+    assert_roundtrip_orders, explore_all, fail_all_sites_except, flat_game, found_cities, load_gz,
+    resolve_clean, war_all,
+};
 use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::rules::cities::found_city;
+use legatum_core::game::spawn_unit;
 use legatum_core::rules::units::order_unit;
-use legatum_core::state::Map;
 use legatum_core::visibility::update_explored;
 use legatum_core::*;
 use std::collections::BTreeMap;
@@ -23,17 +27,14 @@ struct Scenario {
 }
 
 fn scenario() -> Scenario {
-    let mut setup = GameSetup::all_ai(7);
-    setup.width = 24;
-    setup.height = 16;
-    setup.players.truncate(2);
-    setup.players[0].faction = Faction::Mongols;
-    setup.players[1].faction = Faction::Byzantium;
-    let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Plains));
-    for (owner, pos) in [(ME, HOME), (OTHER, Hex::new(16, 8))] {
-        let founder = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
-        found_city(&mut state, founder, &mut Vec::new()).unwrap();
-    }
+    let mut state = flat_game(
+        7,
+        24,
+        16,
+        Terrain::Plains,
+        &[Faction::Mongols, Faction::Byzantium],
+    );
+    found_cities(&mut state, &[(ME, HOME), (OTHER, Hex::new(16, 8))]);
     let garrison = spawn_unit(&mut state, ME, UnitKind::Spearman, HOME);
     let settler = spawn_unit(&mut state, ME, UnitKind::Settler, HOME);
     let escort = spawn_unit(&mut state, ME, UnitKind::Spearman, Hex::new(4, 8));
@@ -43,13 +44,8 @@ fn scenario() -> Scenario {
     state.units.get_mut(&settler).unwrap().moves_left = 0;
     // Isolate assignment from site scoring: the settler's public failed-site memory
     // leaves just this legal destination, four hexes from its separately garrisoned home.
-    for i in 0..state.map.len() {
-        let pos = state.map.hex_at(i);
-        state.player_mut(ME).explored.set(i);
-        if pos != SITE {
-            state.player_mut(ME).failed_city_sites.insert(pos);
-        }
-    }
+    explore_all(&mut state, ME);
+    fail_all_sites_except(&mut state, ME, &[SITE]);
     state.turn = 20;
     update_explored(&mut state);
     assert_eq!(HOME.distance(SITE), 4);
@@ -72,17 +68,9 @@ fn scenario() -> Scenario {
 }
 
 fn orders(state: &GameState) -> Vec<Order> {
-    let decide = |view: &PlayerView| {
+    assert_roundtrip_orders(state, ME, |view| {
         ScriptedBrain::new(view.faction_of(ME), state.setup.seed, ME).orders(view)
-    };
-    let generated = decide(&player_view(state, ME));
-    let loaded: GameState = serde_json::from_str(&serde_json::to_string(state).unwrap()).unwrap();
-    assert_eq!(generated, decide(&player_view(&loaded, ME)));
-    assert!(
-        validate_orders(state, ME, &generated).is_empty(),
-        "{generated:?}"
-    );
-    generated
+    })
 }
 
 fn unit_order(orders: &[Order], unit: UnitId) -> &Order {
@@ -105,14 +93,7 @@ fn assert_holds(orders: &[Order], unit: UnitId) {
 }
 
 fn play(state: &GameState, orders: Vec<Order>) -> GameState {
-    let (next, events) = resolve_turn(state, &BTreeMap::from([(ME, orders)]));
-    assert!(
-        !events
-            .iter()
-            .any(|e| matches!(e, Event::OrderFailed { .. })),
-        "{events:?}"
-    );
-    next
+    resolve_clean(state, &BTreeMap::from([(ME, orders)])).0
 }
 
 #[test]
@@ -245,9 +226,7 @@ fn an_arrived_escort_still_retreats_from_an_overwhelming_threat() {
     state = play(&state, generated);
     assert_eq!(state.units[&escort].pos, SITE);
     state.units.get_mut(&escort).unwrap().hp = 20;
-    for relation in &mut state.diplomacy.as_mut().unwrap().relations {
-        relation.state = diplomacy::RelationState::War;
-    }
+    war_all(&mut state);
     let threat = spawn_unit(&mut state, OTHER, UnitKind::Pikeman, Hex::new(9, 8));
     update_explored(&mut state);
     assert!(player_view(&state, ME).units.iter().any(|u| u.id == threat));
@@ -317,10 +296,7 @@ fn a_settler_founding_without_an_escort_does_not_recruit_one() {
 fn archived_arrivals_hold_instead_of_repeating_the_site_home_site_cycle() {
     // Both fogged views come from a hash-verified replay, not a reconstructed world.
     // Provenance and baseline reproduction are in fixtures/escort-t168-t170.md.
-    let fixture: serde_json::Value = serde_json::from_reader(flate2::read::GzDecoder::new(
-        &include_bytes!("fixtures/escort-t168-t170.json.gz")[..],
-    ))
-    .unwrap();
+    let fixture: serde_json::Value = load_gz(include_bytes!("fixtures/escort-t168-t170.json.gz"));
     for case in fixture["cases"].as_array().unwrap() {
         // The archive predates typed VP sources: its labels become `VpSource`s (only the faction
         // goal matters to the AI; title and milestone labels are dropped).

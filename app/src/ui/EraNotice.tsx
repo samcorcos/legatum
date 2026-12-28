@@ -3,11 +3,12 @@ import { useGame } from '../store';
 import { playerColor } from '../theme';
 import { rivalEraNotices, rivalPointNotices, type EraNoticeLine, type PointNotice } from '../rivalNotices';
 import { heldMoment } from '../celebrate/moments';
+import { useReplayPlaying } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
+import { useLossesShown } from '../celebrate/LossesCard';
 import { Icon } from './bits';
 import { EmpireCrest } from './vpParts';
 import { eraNumeral } from './eraResearch';
-import { useReportTakesColumn } from './TurnReport';
 import './EraNotice.css';
 
 /** How long a rival's era banner stays over the map. */
@@ -63,9 +64,11 @@ export function EraNotice() {
   const batch = points.map((p) => p.key).join(',');
   const pointsUp = points.length > 0 && pointsDone !== batch;
   const done = useCallback(() => setPointsDone(batch), [batch]);
-  // A notice would cover the title and close button of a report in the same column, so it waits for the report to close.
-  const inColumn = useReportTakesColumn();
-  const covered = useGame((s) => s.reportOpen) && inColumn;
+  // A notice would cover an open report's title and close button, a replayed fight's strip and Skip, or the Losses
+  // card's headline and close button: it waits for all three (#2428).
+  const reportOpen = useGame((s) => s.reportOpen);
+  const losses = useLossesShown((s) => s.shown);
+  const covered = useReplayPlaying() || reportOpen || losses;
   return <>
     {pointsUp && <PointBannerQueue key={batch} notices={points} covered={covered} done={done} />}
     <EraBanner waiting={pointsUp || covered} />

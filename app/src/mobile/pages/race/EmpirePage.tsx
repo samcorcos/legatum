@@ -6,7 +6,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
 import { isNoGoldPlayer } from '../../../data';
-import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient, giftShort, queuedGift } from '../../../deals';
+import { Amounts } from '../../../ui/Amounts';
+import { activeFoodLines, roadTo, activeTradeLines, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient, giftShort, queuedGift } from '../../../deals';
 import type { TradeRow } from '../../../quickTrade';
 import { betrayalsBy, blockedByContact, incomingCalls, incomingOffers, notMetText, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
 import { actionLabel, betrayalLines, fitsRelation, callHeadline, queuedCallText, relationText } from '../../../diplomacyTerms';
@@ -21,9 +22,9 @@ import type { DiplomaticAction, Order, PlayerView, TeamId } from '../../../types
 import { buildVpModel } from '../../../vpModel';
 import { useTradeRows } from '../../../ui/dealQuotes';
 import { BreakdownTable, Icon } from '../../../ui/index';
-import { AnsweredLine, EndedCall, useCallEnded } from './OfferSheet';
+import { AnsweredLine, EndedNote, useEnded } from './OfferSheet';
 import { openDeal } from './RacePage';
-import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
+import { DealNotes, DealPrice, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { upperFirst, verbFor } from '../../../plural';
 import { withThe } from '../../../resources';
 import { rankWord } from './raceRows';
@@ -69,10 +70,10 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const calls = incomingCalls(view).filter((c) => c.ally === team);
   // Your queued answer to an offer or a call: its line with Cancel replaces the Answer row.
   const answerOf = (id: number) => d.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
-  const callEnded = useCallEnded(view);
-  const waiting = offers.some((p) => !answerOf(p.id)) || calls.some((c) => !answerOf(c.id) && !callEnded(c));
+  const endedLine = useEnded(view);
   const sent = d.proposals.filter((p) => p.from === view.team && p.to === team);
   const queuedOffers = orders.filter((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.to === team);
+  const waiting = offers.some((p) => !answerOf(p.id) && !queuedOffers.length && !endedLine.offer(p)) || calls.some((c) => !answerOf(c.id) && !endedLine.call(c));
   const warQueued = orders.some((o) => o.type === 'DeclareWar' && o.against === team);
   // Declaring War on them puts an open Give Gold panel away: a filled gift beside a queued War reads as the next step.
   useEffect(() => { if (warQueued) setGiving(false); }, [warQueued]);
@@ -88,15 +89,13 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const dealKind = TRADE_TREATIES.find((k) => rows.get(k)?.find((r) => r.team === team)?.status === 'willing') ?? firstDealKind(view, team);
   const notNow = new Map<string, string[]>();
   for (const a of actions.filter((x) => x.blocked_reason && !blockedByContact(x) && x.order.type === 'ProposeTreaty')) {
-    // Their offer on this page already says what to do (answer it), or that your answer is queued.
-    if (a.blocked_reason === OUTSTANDING && offers.length) continue;
-    const why = a.blocked_reason === OUTSTANDING ? pendingOfferReason(view, team, true) ?? a.blocked_reason : a.blocked_reason!;
+    const why = a.blocked_reason === OUTSTANDING ? pendingOfferReason(view, team) ?? a.blocked_reason : a.blocked_reason!;
     notNow.set(why, [...(notNow.get(why) ?? []), a.order.type === 'ProposeTreaty' ? treatyLabel(a.order.kind) : '']);
   }
   const endings = actions.filter((a) => a.order.type === 'BreakTreaty');
   const leaving = endings.some((a) => a.order.type === 'BreakTreaty' && a.order.agreement === 'Security');
   const war = actions.find((a) => a.order.type === 'DeclareWar');
-  const dealWhy = [...notNow.keys()][0] ?? (offers.length && !waiting ? 'your answer to their offer goes when you end the turn.' : undefined);
+  const dealWhy = [...notNow.keys()][0] ?? (offers.some((p) => answerOf(p.id)) ? 'your answer to their offer goes when you end the turn.' : undefined);
   const gift = live && giftRecipient(view, team) !== null && canGiftTo(view, team) && !isNoGoldPlayer(view);
   const loc = empireLocation(view, team);
   const close = () => useGame.getState().set({ diplomacyOpen: false, diplomacyTeam: null, vpExpanded: false });
@@ -130,14 +129,11 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
 
       <div className="m-ep-where">
         {relation && relationText(relation, view, { security: !(live && leaving) }).map((line) => <p key={line}>{line}</p>)}
-        {activeGptDealsWith(view, team).map((g, i) => {
-          const paying = view.players.find((p) => p.id === g.from)?.team === view.team;
-          return <p key={`gpt-${i}`} data-testid="active-gpt-deal"><GoldDelta n={paying ? -g.gold_per_turn : g.gold_per_turn} suffix=" a turn" /> for {g.turns_left} more {g.turns_left === 1 ? 'turn' : 'turns'}</p>;
-        })}
-        {activeResourceDealsWith(view, team).map((r, i) => {
-          const supplying = view.players.find((p) => p.id === r.from)?.team === view.team;
-          return <p key={`res-${i}`} className={supplying ? 'm-neg' : 'm-pos'} data-testid="active-resource-deal">{supplying ? `You supply ${r.amount} ${r.resource}` : `You get ${r.amount} ${r.resource}`} for {r.turns_left} more {r.turns_left === 1 ? 'turn' : 'turns'}</p>;
-        })}
+        {dealsOn(view) && !unmet && relation?.state !== 'War' && !roadTo(view, team) &&
+          <p data-testid="trade-road-missing">No trade route. Deliveries and payments pause until a road connects your cities through peaceful territory.</p>}
+        {activeFoodLines(view, team).map((line, i) => <p key={`food-${i}`} data-testid="active-food-deal"><Amounts text={line} /></p>)}
+        {activeTradeLines(view, team).map(({ sending, kind, text }, i) =>
+          <p key={`${kind}-${i}`} className={sending ? 'm-neg' : 'm-pos'} data-testid={`active-${kind}-deal`}><Amounts text={text} /></p>)}
         {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against))} won’t ally until turn {b.until}</p>)}
         {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <Fragment key={`${o.turn}-${o.text}`}>
           <p data-testid="offer-outcome">{o.text}{o.why && <><br />{o.why}</>}</p>
@@ -151,23 +147,25 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
       </div>
 
       {live && <>
-        {calls.map((c) => { const a = answerOf(c.id), ended = callEnded(c);
+        {calls.map((c) => { const a = answerOf(c.id), ended = endedLine.call(c);
           return a ? <AnsweredLine key={`call-${c.id}`} view={view} action={a} name={(yes) => queuedCallText(yes, c, view)} testId="empire-answered" />
-            : ended ? <EndedCall key={`call-${c.id}`} view={view} call={c} line={ended} testId="empire-call-ended" />
+            : ended ? <EndedNote key={`call-${c.id}`} kind="War" headline={callHeadline(c, view)} line={ended} testId="empire-call-ended" />
             : <div key={`call-${c.id}`} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind="War" size={30} />
               <span className="m-row-text"><b>{callHeadline(c, view)}</b><small>Answer by turn {c.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(c.id); feel.select(); }}>Answer</button>
             </div>; })}
-        {offers.map((p) => { const a = answerOf(p.id);
+        {/* A queued counter-offer replaces their offer: its own line below stands for both. */}
+        {offers.filter((p) => answerOf(p.id) || endedLine.offer(p) || !queuedOffers.length).map((p) => { const a = answerOf(p.id), ended = endedLine.offer(p), headline = `${upperFirst(withThe(name))} ${verbFor(name, 'offer')} ${treatyLabel(p.kind)}`;
           return a ? <AnsweredLine key={p.id} view={view} action={a} name={(yes) => `${yes ? 'Accept' : 'Decline'} ${treatyLabel(p.kind)}`} testId="empire-answered" />
+            : ended ? <EndedNote key={p.id} kind={p.kind ?? 'Peace'} headline={headline} line={ended} testId="empire-offer-ended" />
             : <div key={p.id} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind={p.kind ?? 'Peace'} size={30} />
-              <span className="m-row-text"><b>{upperFirst(withThe(name))} {verbFor(name, 'offer')} {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
+              <span className="m-row-text"><b>{headline}</b><small>Answer by turn {p.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(p.id); feel.select(); }}>Answer</button>
             </div>; })}
         {sent.map((p) => <p key={p.id} className="m-ep-sent" data-testid="empire-sent"><TreatyMark kind={p.kind ?? 'Peace'} size={18} />{treatyLabel(p.kind)} offered: they answer by turn {p.respond_by}</p>)}
-        {queuedOffers.map((o) => <QueuedLine key={o.kind} name={`${treatyLabel(o.kind)} offer`} testId="empire-queued-offer"
+        {queuedOffers.map((o) => <QueuedLine key={o.kind} name={`${treatyLabel(o.kind)} ${offers.length ? 'counter-offer' : 'offer'}`} testId="empire-queued-offer"
           onCancel={() => editOrders((os) => os.filter((x) => !(x.type === 'ProposeTreaty' && x.to === team && x.kind === o.kind)))}>sent when you end the turn</QueuedLine>)}
 
         {agree.length > 0 && <section className="m-ep-agree" data-testid="empire-agree" aria-label={`What ${withThe(name)} would agree to now`}>

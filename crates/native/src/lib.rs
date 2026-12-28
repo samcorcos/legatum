@@ -96,7 +96,16 @@ impl Args<'_> {
             .get(i)
             .ok_or_else(|| format!("argument {i} is missing"))?;
         v.as_i64()
-            .or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64))
+            .or_else(|| {
+                v.as_f64()
+                    .filter(|f| {
+                        f.is_finite()
+                            && f.fract() == 0.0
+                            && *f >= i64::MIN as f64
+                            && *f < 9_223_372_036_854_775_808.0
+                    })
+                    .map(|f| f as i64)
+            })
             .ok_or_else(|| format!("argument {i} must be a whole number"))
     }
     fn u8(&self, i: usize) -> Result<u8, String> {
@@ -119,6 +128,11 @@ impl Args<'_> {
         self.get(i)
             .and_then(Value::as_f64)
             .ok_or_else(|| format!("argument {i} must be a number"))
+    }
+    fn bool(&self, i: usize) -> Result<bool, String> {
+        self.get(i)
+            .and_then(Value::as_bool)
+            .ok_or_else(|| format!("argument {i} must be a boolean"))
     }
 }
 
@@ -198,9 +212,6 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         // The native screens' music (`NativeSound.swift`): what plays now, and after what just happened.
         "music_call" => return legatum_client::music::music_call(a.s(0)?).and_then(s),
         "city_fire_on_unit" => return Game::city_fire_on_unit(a.s(0)?, a.u32(1)?).and_then(s),
-        "raze_lost_aircraft" => {
-            return Game::raze_lost_aircraft(a.s(0)?, a.u32(1)?, a.s(2)?).and_then(s);
-        }
         "production_cost" => {
             return Game::production_cost(a.s(0)?, a.u8(1)?, a.s(2)?).map(|v| json!(v));
         }
@@ -213,6 +224,7 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         "city_automation_orders" => {
             return legatum_wasm::city_automation_orders(a.s(0)?, a.s(1)?).and_then(s);
         }
+        "mission_trees" => return s(legatum_wasm::mission_trees()),
         "visible_events_json" => {
             return legatum_wasm::visible_events_json(a.s(0)?, a.s(1)?, a.s(2)?).and_then(s);
         }
@@ -246,10 +258,14 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
             "player_site_blocker" => g
                 .player_site_blocker(a.u8(0)?, a.i32(1)?, a.i32(2)?)
                 .and_then(s),
+            "player_game_report" => g
+                .player_game_report(a.u8(0)?, a.bool(1)?, a.bool(2)?)
+                .and_then(s),
             "player_site_blockers" => g.player_site_blockers(a.u8(0)?).and_then(s),
             "player_units_can_reach" => g
                 .player_units_can_reach(a.u8(0)?, a.s(1)?, a.i32(2)?, a.i32(3)?)
                 .and_then(s),
+            "player_city_fire_snapshot" => g.player_city_fire_snapshot(a.u8(0)?).and_then(s),
             "player_city_fire_on_unit" => {
                 g.player_city_fire_on_unit(a.u8(0)?, a.u32(1)?).and_then(s)
             }
@@ -305,7 +321,14 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
                 .suggest_deal_gold(a.u8(0)?, a.u8(1)?, a.s(2)?, a.oi32(3)?)
                 .and_then(s),
             "suggest_trade_gold" => g
-                .suggest_trade_gold(a.u8(0)?, a.u8(1)?, a.s(2)?, a.oi32(3)?, a.os(4)?)
+                .suggest_trade_gold(
+                    a.u8(0)?,
+                    a.u8(1)?,
+                    a.s(2)?,
+                    a.oi32(3)?,
+                    a.os(4)?,
+                    a.oi32(5)?,
+                )
                 .and_then(s),
             "save" => g.save().and_then(s),
             "archive" => g.archive().and_then(s),

@@ -2373,7 +2373,7 @@ regenerated the three mixed tapes and rehashed every fixed-order tape: all nine 
 stayed unchanged. The AI can now value a distant attack on a stationary horse, so the first
 `default_ai_tapes` digest and the `scripted_hard_city_fire_tape` digest in `pins.json` moved.
 The other two default AI digests stayed unchanged. Historical single-game JSON reports produced
-by `crates/sim/examples/hard_vs_human.rs` are prior-run results, not live rule pins; new runs
+by the retired crates/sim/examples/hard_vs_human.rs harness are prior-run results, not live rule pins; new runs
 write their own per-game snapshots.
 
 ## Visible late front in Hard (2026-11-27)
@@ -2400,3 +2400,11 @@ its melee attacker, which moves in. `tools/sim/repin.sh` moved all three mixed d
 scripted Hard digest (`6292167868778333876` to `15589448934232548621`). The three 40-turn tapes
 were regenerated; the nine fixed-order fixture tapes kept their per-turn hashes. Both pin tests
 and all 12 determinism tests passed.
+
+## Hard tactical search focus-fire, legal move steps, and full coordinate descent (2026-12-25)
+
+PR #3181 updates Hard's `joint_tactics` tactical search (focus-fire melee combos, `can_step`
+move validation, `fixed_units` across all 13 factions, and `continue` on 1-option units). Only
+the 160-turn scripted Hard digest (`scripted_hard_city_fire_tape`) in `pins.json` moved
+(`6604756481447848253` to `13213902307999598592`); all three 80-turn `default_ai_tapes` digests
+and all 12 Easy/Normal determinism fixture pins stayed byte-identical.

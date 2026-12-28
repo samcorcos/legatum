@@ -4,6 +4,7 @@
 // (which sets the work in progress aside) is quiet: the filled button never throws work away. Buy stays quiet; an item
 // not available yet shows only why (and + Queue when it can wait behind what it needs). Replacing a build or buying names what happened with Undo (G17).
 import { useMemo } from 'react';
+import { tileWhere } from '../../cityTileBuy';
 import { isNoGoldPlayer, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { tombOnAfterOrders } from '../../goalCities';
@@ -91,8 +92,10 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
     : buyable && buyWhy ? buyWhy.replace(/^Need (\d+) more Gold$/, 'You need $1 more Gold to buy it.')
     : aim ? `${card.tiles} tiles to choose from on the map`
     : null;
-  // Progress an earlier switch kept for this build (the old panel's "45/320 banked").
-  const kept = card.kept > 0 && card.cost !== null ? `${card.kept} of ${card.cost} kept from before` : null;
+  // Progress an earlier switch kept for this build (the old panel's "45/320 banked"); a wonder's stays with its tile.
+  const kept = card.kept <= 0 || card.cost === null ? null
+    : card.item.kind === 'Wonder' && card.unplaced ? `${card.kept} of ${card.cost} kept on ${tileWhere(view, city, card.item.tile)}`
+    : `${card.kept} of ${card.cost} kept from before`;
   const after = buyable && !buyWhy && price !== null && !purchase!.selected ? `${purchase!.gold.toLocaleString('en-US')} → ${(purchase!.gold - price).toLocaleString('en-US')} Gold if you buy` : null;
 
   return (

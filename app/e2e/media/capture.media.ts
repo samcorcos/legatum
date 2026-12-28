@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
+import { seedGame, seedSave } from '../autosave';
 import { FACTIONS, FACTION_INFO } from '../../src/data';
 import { coreFixture } from '../../src/test/coreFixture';
 import { researchFixture } from '../../src/test/researchFixture';
@@ -26,11 +27,7 @@ async function dismissToasts(page: Page) {
 }
 
 async function loadGame(page: Page, game: string, turn: number) {
-  await page.addInitScript(({ game, turn }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game, turn });
+  await seedGame(page, game, { turn });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn), { timeout: 90_000 });
@@ -40,11 +37,7 @@ async function loadGame(page: Page, game: string, turn: number) {
 
 async function loadLate(page: Page) {
   const save = gunzipSync(readFileSync(fileURLToPath(new URL('../saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, save);
+  await seedSave(page, save);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });
@@ -261,10 +254,10 @@ test('diplomacy', async ({ page }) => {
   const rec = await startRecording(page, 'diplomacy');
   await page.waitForTimeout(1300);
   await glide(page, page.getByRole('button', { name: /Answer call to arms/ }).first(), true);
-  const card = page.locator('.call-card');
+  const card = page.getByTestId('answer-call');
   await expect(card).toHaveCount(1);
   await page.waitForTimeout(3600);
-  await glide(page, card.getByRole('button', { name: /^Join the war on/ }));
+  await glide(page, card.getByTestId('answer-accept'));
   await page.waitForTimeout(1800);
   console.log('clip', await rec.stop());
 });

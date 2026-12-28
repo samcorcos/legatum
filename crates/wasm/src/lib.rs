@@ -4,8 +4,10 @@
 //! The logic lives in plain-Rust functions (`Result<_, String>`) so it is testable natively;
 //! the `#[wasm_bindgen]` methods only convert errors to `BindErr`.
 
+#[cfg(feature = "browser")]
 pub mod client;
 pub mod history;
+#[cfg(feature = "browser")]
 pub mod host;
 pub mod json;
 pub mod rusher;
@@ -154,11 +156,25 @@ enum CombatProjection {
     },
 }
 
+fn check_i32_range(name: &str, value: i32, lo: i32, hi: i32) -> Result<(), String> {
+    if (lo..=hi).contains(&value) {
+        Ok(())
+    } else {
+        Err(format!(
+            "combat projection {name} out of range ({lo}..={hi}): {value}"
+        ))
+    }
+}
+
 fn combat_projection_json(query_json: &str) -> Result<String, String> {
     use legatum_core::{combat, data, forecast};
+    json::check_json_size(query_json)?;
     let query: CombatProjection = serde_json::from_str(query_json).map_err(|e| e.to_string())?;
     let result = match query {
         CombatProjection::Damage { own, other, roll } => {
+            check_i32_range("own", own, -100_000, 100_000)?;
+            check_i32_range("other", other, -100_000, 100_000)?;
+            check_i32_range("roll", roll, 0, 10_000)?;
             serde_json::json!(combat::damage(own, other, roll))
         }
         CombatProjection::UnitAttack {
@@ -166,7 +182,10 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             kind,
             hp,
             level,
-        } => serde_json::json!(combat::unit_attack_strength_for(faction, kind, hp, level)),
+        } => {
+            check_i32_range("hp", hp, -10_000, 10_000)?;
+            serde_json::json!(combat::unit_attack_strength_for(faction, kind, hp, level))
+        }
         CombatProjection::UnitDefense {
             faction,
             kind,
@@ -174,15 +193,22 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             level,
             terrain,
             fortify,
-        } => serde_json::json!(combat::unit_defense_strength_for(
-            faction, kind, hp, terrain, fortify, level
-        )),
+        } => {
+            check_i32_range("hp", hp, -10_000, 10_000)?;
+            check_i32_range("fortify", fortify, -10_000, 10_000)?;
+            serde_json::json!(combat::unit_defense_strength_for(
+                faction, kind, hp, terrain, fortify, level
+            ))
+        }
         CombatProjection::UnitRanged {
             faction,
             kind,
             hp,
             level,
-        } => serde_json::json!(combat::unit_ranged_strength_for(faction, kind, hp, level)),
+        } => {
+            check_i32_range("hp", hp, -10_000, 10_000)?;
+            serde_json::json!(combat::unit_ranged_strength_for(faction, kind, hp, level))
+        }
         CombatProjection::CityCanFire { walls, hp } => {
             serde_json::json!(combat::city_can_fire(walls, hp))
         }
@@ -206,9 +232,18 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             covered,
             hp,
             era,
-        } => serde_json::json!(combat::city_defense_covered(
-            faction, population, tier, covered, hp, era
-        )),
+        } => {
+            check_i32_range("population", population, 0, 10_000)?;
+            check_i32_range("hp", hp, -10_000, 10_000)?;
+            if era > 20 {
+                return Err(format!(
+                    "combat projection era out of range (0..=20): {era}"
+                ));
+            }
+            serde_json::json!(combat::city_defense_covered(
+                faction, population, tier, covered, hp, era
+            ))
+        }
         CombatProjection::ExactOdds {
             atk,
             def,
@@ -216,14 +251,21 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             def_hp,
             ranged,
             city_percent,
-        } => serde_json::json!(forecast::primitive_odds(
-            atk,
-            def,
-            atk_hp,
-            def_hp,
-            !ranged,
-            city_percent
-        )),
+        } => {
+            check_i32_range("atk", atk, -100_000, 100_000)?;
+            check_i32_range("def", def, -100_000, 100_000)?;
+            check_i32_range("city_percent", city_percent, 0, 10_000)?;
+            // `atk_hp` and `def_hp` are only compared/clamped in `primitive_odds` (never
+            // arithmetic), and callers pass `i32::MAX` as an uncapped-damage sentinel.
+            serde_json::json!(forecast::primitive_odds(
+                atk,
+                def,
+                atk_hp,
+                def_hp,
+                !ranged,
+                city_percent
+            ))
+        }
         CombatProjection::UnitStats { faction, kind } => {
             let s = data::unit_stats_for(faction, kind);
             serde_json::json!({"cost": s.cost, "moves": s.moves, "strength": s.strength,
@@ -258,6 +300,7 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             serde_json::json!({"label": label, "bonus": bonus})
         }
         CombatProjection::ClassBonusStrength { base } => {
+            check_i32_range("base", base, -100_000, 100_000)?;
             serde_json::json!(combat::class_bonus_strength(base))
         }
         CombatProjection::MountedCityPenalty {
@@ -291,22 +334,60 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             forecast,
             faction,
             kind,
-        } => serde_json::json!(forecast::city_fire_outcome(
-            &forecast,
-            faction.unwrap_or(Faction::India),
-            kind
-        )),
+        } => {
+            check_i32_range("attacker_hp", forecast.attacker_hp, -10_000, 10_000)?;
+            check_i32_range("defender_hp", forecast.defender_hp, -10_000, 10_000)?;
+            check_i32_range(
+                "attacker_strength",
+                forecast.attacker_strength.total,
+                -100_000,
+                100_000,
+            )?;
+            check_i32_range(
+                "defender_strength",
+                forecast.defender_strength.total,
+                -100_000,
+                100_000,
+            )?;
+            if let Some(pct) = forecast.city_hp_percent {
+                check_i32_range("city_hp_percent", pct, 0, 10_000)?;
+            }
+            if let Some(w) = &forecast.walls {
+                check_i32_range("walls.hp", w.hp, 0, 100_000)?;
+                check_i32_range("walls.percent", w.percent, 0, 10_000)?;
+            }
+            if let Some(cs) = &forecast.city_strike {
+                check_i32_range("city_strength", cs.city_strength.total, -100_000, 100_000)?;
+                check_i32_range(
+                    "attacker_defense",
+                    cs.attacker_defense.total,
+                    -100_000,
+                    100_000,
+                )?;
+            }
+            serde_json::json!(forecast::city_fire_outcome(
+                &forecast,
+                faction.unwrap_or(Faction::India),
+                kind
+            ))
+        }
         CombatProjection::SplitCounterattackLoss {
             defender,
             attacker,
             attacker_hp,
             attackers,
-        } => serde_json::json!(forecast::split_counterattack_loss(
-            defender,
-            attacker,
-            attacker_hp,
-            attackers
-        )),
+        } => {
+            check_i32_range("defender", defender, -100_000, 100_000)?;
+            check_i32_range("attacker", attacker, -100_000, 100_000)?;
+            check_i32_range("attacker_hp", attacker_hp, -10_000, 10_000)?;
+            check_i32_range("attackers", attackers, -10_000, 10_000)?;
+            serde_json::json!(forecast::split_counterattack_loss(
+                defender,
+                attacker,
+                attacker_hp,
+                attackers
+            ))
+        }
     };
     to_json(&result)
 }
@@ -369,6 +450,52 @@ fn to_json<T: serde::Serialize>(v: &T) -> Result<String, String> {
     serde_json::to_string(v).map_err(|e| format!("serialize: {e}"))
 }
 
+/// Parse and structurally validate an untrusted `PlayerView` JSON before passing it into
+/// core/AI helpers so mismatched dimensions, empty tiles, or unknown player IDs return `Err`
+/// rather than panicking (which would abort WASM).
+fn parse_view(view_json: &str) -> Result<PlayerView, String> {
+    json::check_json_size(view_json)?;
+    let view: PlayerView =
+        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    if !(1..=128).contains(&view.width)
+        || !(1..=128).contains(&view.height)
+        || view.tiles.len() != (view.width as usize) * (view.height as usize)
+        || view.players.is_empty()
+        || view.players.len() > 8
+    {
+        return Err("invalid view dimensions or players".into());
+    }
+    let known = |id: PlayerId| id.is_barbarian() || view.players.iter().any(|p| p.id == id);
+    if !view.players.iter().any(|p| p.id == view.me)
+        || view.units.iter().any(|u| !known(u.owner))
+        || view.cities.iter().any(|c| !known(c.owner))
+        || view
+            .tiles
+            .iter()
+            .any(|t| t.owner.is_some_and(|o| !known(o)))
+    {
+        return Err("view references unknown player".into());
+    }
+    for u in &view.units {
+        check_i32_range("unit.max_moves", u.max_moves, 0, 1_000)?;
+        check_i32_range("unit.moves_left", u.moves_left, 0, 1_000)?;
+        check_i32_range("unit.range", u.range, 0, 128)?;
+        check_i32_range("unit.hp", u.hp, 0, 10_000)?;
+        check_i32_range("unit.fortify", u.fortify, 0, 1_000)?;
+        check_i32_range("unit.strength", u.strength, 0, 100_000)?;
+        check_i32_range("unit.ranged", u.ranged, 0, 100_000)?;
+    }
+    for c in &view.cities {
+        check_i32_range("city.population", c.population, 0, 100_000)?;
+        check_i32_range("city.hp", c.hp, 0, 100_000)?;
+        check_i32_range("city.max_hp", c.max_hp, 0, 100_000)?;
+        check_i32_range("city.strength", c.strength, -100_000, 100_000)?;
+        check_i32_range("city.walls_hp", c.walls_hp, 0, 100_000)?;
+        check_i32_range("city.walls_max_hp", c.walls_max_hp, 0, 100_000)?;
+    }
+    Ok(view)
+}
+
 fn parse_faction(s: &str) -> Result<Faction, String> {
     Faction::ALL
         .into_iter()
@@ -424,6 +551,16 @@ impl PlannedTurn {
     }
 }
 
+/// `player`'s view for forecasts of their own orders. An order of the player's takes a unit out of
+/// its campaign before it fights, so its Prepared assault never applies.
+pub(crate) fn own_orders_view(state: &legatum_core::GameState, player: PlayerId) -> PlayerView {
+    let mut view = player_view(state, player);
+    for u in view.units.iter_mut().filter(|u| u.owner == player) {
+        u.prepared = false;
+    }
+    view
+}
+
 impl Game {
     /// Use the AI orders `planned` holds for this turn, with the brains that planned them. False
     /// (and End Turn plans as usual) if it was planned from another state.
@@ -434,6 +571,15 @@ impl Game {
     /// This turn's state and AI memory, to plan the turn on another thread (`PlannedTurn::plan`).
     pub fn plan_source(&self) -> PlanSource {
         PlanSource(self.session.plan_source())
+    }
+
+    /// Opt-in override for the `SearchConfig` used by non-training `Hard` AI seats (for real-WASM
+    /// challenger benchmarking). Parses `spec` with `SearchConfig::parse` and returns its canonical
+    /// label on success; invalid specs leave the game unchanged. Not persisted by `save_json` /
+    /// `from_save_json` (a reloaded save always runs `SearchConfig::live_hard()` — even if
+    /// overridden to `fast_hard()` before saving — and safely refuses mismatched `adopt_planned`).
+    pub fn set_hard_search_spec_inner(&mut self, spec: &str) -> Result<String, String> {
+        self.session.set_hard_search_spec(spec)
     }
 
     fn invalidate_view(&mut self) {
@@ -450,13 +596,7 @@ impl Game {
         {
             return Rc::clone(view);
         }
-        let mut view = player_view(&self.session.state, p);
-        // These forecasts preview the player's own orders, and an order of the player's takes a
-        // unit out of its campaign before it fights, so its Prepared assault never applies.
-        for u in view.units.iter_mut().filter(|u| u.owner == p) {
-            u.prepared = false;
-        }
-        let view = Rc::new(view);
+        let view = Rc::new(own_orders_view(&self.session.state, p));
         self.forecast_view
             .replace(Some((p, self.state_change, Rc::clone(&view))));
         view
@@ -539,6 +679,7 @@ impl Game {
             player: p,
             state_change: self.state_change,
             json: json.clone(),
+            city_fire: None,
         }));
         Ok(json)
     }
@@ -557,6 +698,7 @@ impl Game {
 
     pub fn validate_json(&self, player: u8, orders_json: &str) -> Result<String, String> {
         let p = self.check_player(player)?;
+        json::check_json_size(orders_json)?;
         let orders: Vec<Order> =
             serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
         to_json(&validate_orders(&self.session.state, p, &orders))
@@ -632,18 +774,6 @@ impl Game {
 
     /// The combined fight at an enemy city (`CityAssaultForecast`): `alongside_json` lists the
     /// viewer's other attacks queued on the same tile, `[{"unit":7,"mode":"Melee"}]`.
-    pub fn assault_json(
-        &self,
-        player: u8,
-        unit: u32,
-        q: i32,
-        r: i32,
-        mode: &str,
-        alongside_json: &str,
-    ) -> Result<String, String> {
-        self.assault_json_with_promotions(player, unit, q, r, mode, alongside_json, None, None)
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn assault_json_with_promotions(
         &self,
@@ -677,25 +807,6 @@ impl Game {
 
     /// Wave-based combined forecast (`CombinedUnitForecast`) against a visible hostile field unit.
     /// `attacks_json` lists the viewer's attacks targeting `(q, r)`, e.g. `[{"unit":7,"kind":"Ranged"}]`.
-    pub fn combined_forecast_json(
-        &self,
-        player: u8,
-        q: i32,
-        r: i32,
-        attacks_json: &str,
-        departing_json: Option<&str>,
-    ) -> Result<String, String> {
-        self.combined_forecast_json_with_promotions(
-            player,
-            q,
-            r,
-            attacks_json,
-            departing_json,
-            None,
-            None,
-        )
-    }
-
     #[allow(clippy::too_many_arguments)]
     pub fn combined_forecast_json_with_promotions(
         &self,
@@ -756,6 +867,26 @@ impl Game {
         site_blocker_for_view(&view, q, r)
     }
 
+    /// Build the finished game's post-game report directly from the live `GameState` without
+    /// constructing or round-tripping a `PlayerView`.
+    #[cfg(feature = "browser")]
+    pub fn player_game_report_json(
+        &self,
+        player: u8,
+        neutral: bool,
+        compact: bool,
+    ) -> Result<String, String> {
+        let p = self.check_player(player)?;
+        let report = legatum_client::postgame::game_report_from_state(
+            &self.session.state,
+            p,
+            neutral,
+            compact,
+            |_| String::new(),
+        );
+        serde_json::to_string(&report).map_err(|e| e.to_string())
+    }
+
     pub fn player_site_blockers_json(&self, player: u8) -> Result<String, String> {
         let p = self.check_player(player)?;
         let view = self.forecast_view(p);
@@ -774,10 +905,57 @@ impl Game {
         units_can_reach_for_view(&view, units_json, q, r)
     }
 
+    /// Read only the turn result already cached for this seat. No new view construction.
+    pub fn player_city_fire_snapshot_json(&self, player: u8) -> Result<String, String> {
+        let p = self.check_player(player)?;
+        Ok(self
+            .view_cache
+            .borrow()
+            .as_ref()
+            .filter(|v| v.player == p && v.state_change == self.state_change)
+            .and_then(|v| v.city_fire.clone())
+            .unwrap_or_else(|| "null".into()))
+    }
+
     pub fn player_city_fire_on_unit_json(&self, player: u8, unit: u32) -> Result<String, String> {
         let p = self.check_player(player)?;
         let view = self.forecast_view(p);
         city_fire_on_unit_for_view(&view, unit)
+    }
+
+    fn player_raze_lost_aircraft_for(
+        &self,
+        player: PlayerId,
+        city: CityId,
+        orders: &[Order],
+    ) -> Option<Vec<UnitId>> {
+        #[cfg(feature = "browser")]
+        if legatum_client::plan::orders_may_make_raze_uncertain(orders) {
+            let view = self.forecast_view(player);
+            if legatum_client::plan::prospective_raze_is_uncertain(&view, orders, city) {
+                return None;
+            }
+        }
+        #[cfg(not(feature = "browser"))]
+        if orders.iter().any(|o| {
+            matches!(
+                o,
+                Order::Action {
+                    action: legatum_core::orders::Action::ChooseFreeTechs { .. }
+                } | Order::SetCityDisposition {
+                    disposition: legatum_core::provinces::CityDispositionChoice::Annex,
+                    ..
+                } | Order::Raze { razing: false, .. }
+            )
+        }) {
+            return None;
+        }
+        Some(legatum_core::rules::cities::projected_raze_lost_aircraft(
+            &self.session.state,
+            player,
+            city,
+            orders,
+        ))
     }
 
     pub fn player_raze_lost_aircraft_json(
@@ -787,14 +965,10 @@ impl Game {
         orders_json: &str,
     ) -> Result<String, String> {
         let p = self.check_player(player)?;
+        json::check_json_size(orders_json)?;
         let orders: Vec<Order> =
             serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
-        let lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-            &self.session.state,
-            p,
-            CityId(city),
-            &orders,
-        );
+        let lost = self.player_raze_lost_aircraft_for(p, CityId(city), &orders);
         to_json(&lost)
     }
 
@@ -804,6 +978,7 @@ impl Game {
         if self.session.state.finished {
             return Err("the game is finished".into());
         }
+        json::check_json_size(human_orders_json)?;
         let human: OrderMap = if human_orders_json.trim().is_empty() {
             OrderMap::new()
         } else {
@@ -853,7 +1028,6 @@ impl Game {
             }
         }
         let events = self.session.step(&orders);
-        self.session.training_run = None;
         outcome_lines.extend(
             self.session
                 .outcomes
@@ -866,7 +1040,7 @@ impl Game {
         let events_by_player: std::collections::BTreeMap<_, _> = before
             .iter()
             .map(|view| -> Result<_, String> {
-                let after = player_view(s, view.me);
+                let mut after = player_view(s, view.me);
                 let visible = legatum_core::event_visibility::visible_events(&events, view, &after);
                 let cache_empty = self.view_cache.borrow().is_none();
                 if cache_empty {
@@ -874,6 +1048,7 @@ impl Game {
                         player: view.me,
                         state_change: self.state_change,
                         json: to_json(&after)?,
+                        city_fire: Some(city_fire_snapshot(&mut after)?),
                     }));
                 }
                 Ok((view.me, visible))
@@ -908,28 +1083,7 @@ impl Game {
     /// studying the training seats' battles. Returns the progress, or `null` when this game
     /// has no training seat. Idempotent within a turn.
     pub fn training_begin_json(&mut self, cap_ms: f64) -> Result<String, String> {
-        if !self.session.has_training() || self.session.state.finished {
-            return Ok("null".into());
-        }
-        let turn = self.session.state.turn;
-        if self
-            .session
-            .training_run
-            .as_ref()
-            .is_none_or(|r| r.turn() != turn)
-        {
-            let hard = self.session.training_hard_orders();
-            let cfg = legatum_ai::training::TrainingConfig {
-                cap_ms: cap_ms.max(0.0) as u64,
-                ..Default::default()
-            };
-            self.session.training_run = Some(legatum_ai::training::TrainingRun::new(
-                &self.session.state,
-                hard,
-                &cfg,
-            ));
-        }
-        to_json(&self.session.training_run.as_ref().map(|r| r.progress()))
+        to_json(&self.session.begin_training_run(cap_ms.max(0.0) as u64))
     }
 
     /// Run up to `max_rollouts` rollouts. `elapsed_ms` since the turn began.
@@ -938,28 +1092,22 @@ impl Game {
         max_rollouts: u32,
         elapsed_ms: f64,
     ) -> Result<String, String> {
-        let Some(run) = self.session.training_run.as_mut() else {
-            return Ok("null".into());
-        };
-        run.step(max_rollouts as usize, elapsed_ms.max(0.0) as u64);
-        to_json(&run.progress())
+        to_json(
+            &self
+                .session
+                .step_training_run(max_rollouts as usize, elapsed_ms.max(0.0) as u64),
+        )
     }
 
     /// Stop, play the best orders found and return the result (log lines
     /// as JSON strings in `lines`).
     pub fn training_finish_json(&mut self, elapsed_ms: f64) -> Result<String, String> {
-        let Some(run) = self.session.training_run.take() else {
+        let Some(result) = self
+            .session
+            .finish_training_run(elapsed_ms.max(0.0) as u64)?
+        else {
             return Ok("null".into());
         };
-        let result = run.finish(elapsed_ms.max(0.0) as u64);
-        self.apply_training(result)
-    }
-
-    fn apply_training(
-        &mut self,
-        result: legatum_ai::training::TrainingResult,
-    ) -> Result<String, String> {
-        self.session.apply_training(&result)?;
         let lines: Vec<String> = result
             .records
             .iter()
@@ -986,7 +1134,7 @@ impl Game {
 
     /// Read-only valuation query: ask an AI seat `to` what Gold term makes an incoming treaty
     /// offer of `kind_str` from `from` acceptable, with `gold_per_turn` (signed like the Gold:
-    /// positive, `from` pays) already in the offer. Reads only `to`'s fogged `PlayerView`.
+    /// positive, `from` pays) already in the offer. The AI prices the deal from its own view.
     pub fn suggest_deal_gold_json(
         &self,
         from: u8,
@@ -994,10 +1142,10 @@ impl Game {
         kind_str: &str,
         gold_per_turn: i32,
     ) -> Result<String, String> {
-        self.suggest_trade_gold_json(from, to, kind_str, gold_per_turn, "[]")
+        self.suggest_trade_gold_json(from, to, kind_str, gold_per_turn, "[]", 0)
     }
 
-    /// Read-only valuation query with optional strategic resource terms (JSON array of
+    /// Read-only valuation query with optional Food and strategic resource terms (JSON array of
     /// `{ resource, amount }`; positive = `from` supplies, negative = `to` supplies).
     pub fn suggest_trade_gold_json(
         &self,
@@ -1006,6 +1154,7 @@ impl Game {
         kind_str: &str,
         gold_per_turn: i32,
         resources_json: &str,
+        food_per_turn: i32,
     ) -> Result<String, String> {
         let from_id = self.check_player(from)?;
         let to_id = self.check_player(to)?;
@@ -1024,24 +1173,15 @@ impl Game {
             kind,
             gold_per_turn,
             &resources,
+            food_per_turn,
         ))
     }
 }
 
 /// Ask AI player `to` what Gold term makes a treaty offer of `kind` from `from` acceptable,
-/// given the offer's `gold_per_turn` (positive: `from` pays it).
-/// Reads only `to`'s fogged `PlayerView`; a human `to` gives "not acceptable". Shared by the local
-/// engine and the online host (`deal_quote`), so both give the same answer.
-pub(crate) fn suggest_deal(
-    session: &Session,
-    from_id: PlayerId,
-    to_id: PlayerId,
-    kind: legatum_core::diplomacy::TreatyKind,
-    gold_per_turn: i32,
-) -> DealSuggestionJson {
-    suggest_deal_with_resources(session, from_id, to_id, kind, gold_per_turn, &[])
-}
-
+/// given its recurring Gold, Food and strategic goods (positive means `from` supplies them).
+/// Check each side's route and export capacity from its own view before AI valuation.
+/// Shared by the local engine and the online host (`deal_quote`).
 pub(crate) fn suggest_deal_with_resources(
     session: &Session,
     from_id: PlayerId,
@@ -1049,16 +1189,10 @@ pub(crate) fn suggest_deal_with_resources(
     kind: legatum_core::diplomacy::TreatyKind,
     gold_per_turn: i32,
     resources: &[legatum_core::diplomacy::ResourceTerm],
+    food_per_turn: i32,
 ) -> DealSuggestionJson {
     let Some(brain) = session.brain(to_id) else {
-        return DealSuggestionJson {
-            acceptable: false,
-            gold: 0,
-            affordable: false,
-            no_answer: false,
-            unavailable: false,
-            reason: None,
-        };
+        return DealSuggestionJson::default();
     };
     let clamped_gpt = gold_per_turn.clamp(
         -legatum_core::diplomacy::MAX_DEAL_GPT,
@@ -1070,14 +1204,7 @@ pub(crate) fn suggest_deal_with_resources(
         && clamped_gpt > 0
         && clamped_gpt > legatum_core::diplomacy::available_gpt(&session.state, from_id)
     {
-        return DealSuggestionJson {
-            acceptable: false,
-            gold: 0,
-            affordable: false,
-            no_answer: false,
-            unavailable: false,
-            reason: None,
-        };
+        return DealSuggestionJson::default();
     }
     if !resources.is_empty() {
         let mut seen = std::collections::BTreeSet::new();
@@ -1091,14 +1218,7 @@ pub(crate) fn suggest_deal_with_resources(
                 || !seen.insert(t.resource)
                 || !legatum_core::resources::known_to(t.resource, from_techs)
             {
-                return DealSuggestionJson {
-                    acceptable: false,
-                    gold: 0,
-                    affordable: false,
-                    no_answer: false,
-                    unavailable: false,
-                    reason: None,
-                };
+                return DealSuggestionJson::default();
             }
             if t.amount > 0
                 && legatum_core::diplomacy::available_resource_for_new_deal(
@@ -1107,19 +1227,41 @@ pub(crate) fn suggest_deal_with_resources(
                     t.resource,
                 ) < t.amount
             {
-                return DealSuggestionJson {
-                    acceptable: false,
-                    gold: 0,
-                    affordable: false,
-                    no_answer: false,
-                    unavailable: false,
-                    reason: None,
-                };
+                return DealSuggestionJson::default();
             }
         }
     }
-    let ai_view = player_view(&session.state, to_id);
+    // A counter-offer replaces the AI's own open offer: price it without that offer's claims.
+    let state = legatum_core::diplomacy::as_countered(
+        &session.state,
+        session.state.team_of(from_id),
+        session.state.team_of(to_id),
+    );
+    let ai_view = player_view(&state, to_id);
     let requester_view = player_view(&session.state, from_id);
+    // A quote is for this exact pair of players, even if their teammates have other
+    // connections. Check only what each side can see about its own supply.
+    let connected = requester_view
+        .diplomacy
+        .commercial_partners
+        .contains(&to_id)
+        && ai_view.diplomacy.commercial_partners.contains(&from_id);
+    let exports = |view: &PlayerView, partner| {
+        view.diplomacy
+            .exportable_food
+            .iter()
+            .find(|(id, _)| *id == partner)
+            .map_or(0, |(_, n)| *n)
+    };
+    let limit = legatum_core::diplomacy::MAX_DEAL_FOOD;
+    if (!connected
+        && legatum_core::diplomacy::requires_route(kind, 0, clamped_gpt, food_per_turn, resources))
+        || !(-limit..=limit).contains(&food_per_turn)
+        || food_per_turn > exports(&requester_view, to_id)
+        || -food_per_turn > exports(&ai_view, from_id)
+    {
+        return DealSuggestionJson::default();
+    }
     let to_team = ai_view.team;
     let from_team = ai_view.team_of(from_id);
     let off = session.state.setup.rule_experiments.faction_rules_off;
@@ -1129,19 +1271,16 @@ pub(crate) fn suggest_deal_with_resources(
         session.state.players.iter().any(|p| {
             p.team == to_team && p.alive && legatum_core::data::no_gold_rules(off, p.faction)
         });
-    let no_gold_deal = from_no_gold || to_team_no_gold;
+    let no_gold_deal = from_no_gold
+        || to_team_no_gold
+        || (!connected && legatum_core::diplomacy::requires_route(kind, 1, 0, 0, &[]));
     if no_gold_deal
         && (clamped_gpt != 0
-            || (kind == legatum_core::diplomacy::TreatyKind::Trade && resources.is_empty()))
+            || (kind == legatum_core::diplomacy::TreatyKind::Trade
+                && resources.is_empty()
+                && food_per_turn == 0))
     {
-        return DealSuggestionJson {
-            acceptable: false,
-            gold: 0,
-            affordable: false,
-            no_answer: false,
-            unavailable: false,
-            reason: None,
-        };
+        return DealSuggestionJson::default();
     }
     let max_payer_gold = if no_gold_deal {
         0
@@ -1158,25 +1297,19 @@ pub(crate) fn suggest_deal_with_resources(
     } else {
         ai_view.economy.gold.max(0)
     };
-    match brain.suggest_deal_gold_with_resources(
+    match brain.suggest_deal_gold_with_food(
         &ai_view,
         from_team,
         kind,
         clamped_gpt,
         resources,
+        food_per_turn,
         max_payer_gold,
         max_receiver_gold,
     ) {
         legatum_ai::DealSuggestion::Accepted { gold, affordable } => {
             if no_gold_deal && gold != 0 {
-                DealSuggestionJson {
-                    acceptable: false,
-                    gold: 0,
-                    affordable: false,
-                    no_answer: false,
-                    unavailable: false,
-                    reason: None,
-                }
+                DealSuggestionJson::default()
             } else {
                 DealSuggestionJson {
                     acceptable: true,
@@ -1217,7 +1350,7 @@ pub(crate) fn suggest_deal_with_resources(
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub(crate) struct DealSuggestionJson {
     acceptable: bool,
     gold: i32,
@@ -1288,22 +1421,42 @@ fn site_blockers_for_view(view: &PlayerView) -> Result<String, String> {
     to_json(&legatum_core::settlement::site_blockers(view))
 }
 
-/// The walled enemy cities whose shot this turn goes to the viewer's `unit` where it stands (core
-/// `forecast::city_strike_target`), with the damage it takes (`forecast::forecast_city_strike`,
-/// capped at its health). Cities shoot before anyone moves, so no order can dodge these.
-fn city_fire_on_unit_for_view(view: &PlayerView, unit: u32) -> Result<String, String> {
+/// One pass over known cities. The core chooses the target and damage from this seat's view.
+fn city_shots(
+    view: &PlayerView,
+    unit: Option<UnitId>,
+) -> impl Iterator<Item = (UnitId, CityId, i32)> + '_ {
     use legatum_core::forecast::{city_strike_target, forecast_city_strike};
-    let Some(u) = view.units.iter().find(|u| u.id == UnitId(unit)) else {
-        return to_json(&Vec::<serde_json::Value>::new());
-    };
-    let shots: Vec<serde_json::Value> = view
-        .cities
-        .iter()
-        .filter(|c| city_strike_target(view, c) == Some(u.id))
-        .filter_map(|c| {
-            let f = forecast_city_strike(view, c, u, u.pos)?;
-            Some(serde_json::json!({ "city": c.id.0, "damage": f.damage.min(u.hp.max(0)) }))
+    view.cities.iter().filter_map(move |city| {
+        let target = city_strike_target(view, city)?;
+        if unit.is_some_and(|id| id != target) {
+            return None;
+        }
+        let u = view.units.iter().find(|u| u.id == target)?;
+        if unit.is_none() && u.owner != view.me {
+            return None;
+        }
+        let f = forecast_city_strike(view, city, u, u.pos)?;
+        Some((u.id, city.id, f.damage.min(u.hp.max(0))))
+    })
+}
+
+/// Match forecast_view after serializing the unmodified view. This value never enters a save.
+fn city_fire_snapshot(view: &mut PlayerView) -> Result<String, String> {
+    for u in view.units.iter_mut().filter(|u| u.owner == view.me) {
+        u.prepared = false;
+    }
+    let shots: Vec<_> = city_shots(view, None)
+        .map(|(unit, city, damage)| {
+            serde_json::json!({"unit":unit.0, "city":city.0, "damage":damage})
         })
+        .collect();
+    to_json(&serde_json::json!({"player":view.me.0,"turn":view.turn,"shots":shots}))
+}
+
+fn city_fire_on_unit_for_view(view: &PlayerView, unit: u32) -> Result<String, String> {
+    let shots: Vec<_> = city_shots(view, Some(UnitId(unit)))
+        .map(|(_, city, damage)| serde_json::json!({ "city": city.0, "damage": damage }))
         .collect();
     to_json(&shots)
 }
@@ -1315,9 +1468,7 @@ fn units_can_reach_for_view(
     r: i32,
 ) -> Result<String, String> {
     let ids: Vec<u32> = serde_json::from_str(units_json).map_err(|e| e.to_string())?;
-    let Some(index) = view.index(Hex::new(q, r)) else {
-        return to_json(&Vec::<u32>::new());
-    };
+    let target = Hex::new(q, r);
     let mut alone = view.clone();
     let reach: Vec<u32> = ids
         .into_iter()
@@ -1325,10 +1476,8 @@ fn units_can_reach_for_view(
             let Some(unit) = view.units.iter().find(|u| u.id == UnitId(id)) else {
                 return false;
             };
-            let mut unit = unit.clone();
-            unit.ranged = 0;
-            alone.units = vec![unit].into();
-            legatum_core::settlement::known_threats(&alone)[index] > 0
+            alone.units = vec![unit.clone()].into();
+            legatum_core::settlement::melee_threat_at(&alone, unit, target)
         })
         .collect();
     to_json(&reach)
@@ -1337,6 +1486,7 @@ fn units_can_reach_for_view(
 // ---- JavaScript surface ----
 
 struct CachedView {
+    city_fire: Option<String>,
     player: PlayerId,
     state_change: u64,
     json: String,
@@ -1387,8 +1537,7 @@ impl Game {
         reserved_json: &str,
     ) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             settlement_sites_for_view(&view, unit, reserved_json)
         }))
     }
@@ -1412,8 +1561,7 @@ impl Game {
         reserved_json: &str,
     ) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             let reserved: Vec<Hex> =
                 serde_json::from_str(reserved_json).map_err(|e| e.to_string())?;
             let sites = view
@@ -1435,8 +1583,7 @@ impl Game {
         reserved_json: &str,
     ) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             settlement_site_for_view(&view, unit, q, r, reserved_json)
         }))
     }
@@ -1459,8 +1606,7 @@ impl Game {
     /// as the map's Settle tint, from the view's explored map and anonymous city-gap mask.
     pub fn site_blocker(view_json: &str, q: i32, r: i32) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             site_blocker_for_view(&view, q, r)
         }))
     }
@@ -1473,8 +1619,7 @@ impl Game {
     /// `site_blocker` for every tile, in tile-index order: one view parse answers every hover on that view.
     pub fn site_blockers(view_json: &str) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             site_blockers_for_view(&view)
         }))
     }
@@ -1487,8 +1632,7 @@ impl Game {
     /// Threat tint from the fogged view, using the same reach calculation as settlement advice.
     pub fn known_threats(view_json: &str) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             to_json(&legatum_core::settlement::known_threats(&view))
         }))
     }
@@ -1502,8 +1646,7 @@ impl Game {
         r: i32,
     ) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             units_can_reach_for_view(&view, units_json, q, r)
         }))
     }
@@ -1521,30 +1664,17 @@ impl Game {
         }))
     }
 
-    /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
-    /// needing orders, pending decisions, founding, pickers) about a view: one request per call,
-    /// as `{"m": "reach_all"}` and the like (`client.rs`).
-    pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
-        js(guard(|| client::client_call(view_json, request_json)))
-    }
-
-    /// The game setup's rules (`legatum_client::lobby`, a port of `app/src/lobby.ts`): `{"m":"new"|"apply"|"setup"}`.
-    pub fn lobby_call(request_json: &str) -> Result<String, BindErr> {
-        js(guard(|| legatum_client::lobby::lobby_call(request_json)))
-    }
-
-    /// The music's next track (`legatum_client::music`, a port of the choice in `app/src/feel/sound.ts`).
-    pub fn music_call(request_json: &str) -> Result<String, BindErr> {
-        js(guard(|| legatum_client::music::music_call(request_json)))
-    }
-
     /// Walled enemy cities that shoot `unit` this turn before it moves, as `[{city, damage}]` JSON.
     pub fn city_fire_on_unit(view_json: &str, unit: u32) -> Result<String, BindErr> {
         js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            let view = parse_view(view_json)?;
             city_fire_on_unit_for_view(&view, unit)
         }))
+    }
+
+    /// Optional city fire preview for the worker's just-resolved, seat-filtered view.
+    pub fn player_city_fire_snapshot(&self, player: u8) -> Result<String, BindErr> {
+        js(guard(|| self.player_city_fire_snapshot_json(player)))
     }
 
     /// Live-game counterpart to `city_fire_on_unit` using the cached `PlayerView`.
@@ -1552,27 +1682,7 @@ impl Game {
         js(guard(|| self.player_city_fire_on_unit_json(player, unit)))
     }
 
-    /// Aircraft based in `city` that would be lost if razed with `orders_json` (view-only fallback).
-    pub fn raze_lost_aircraft(
-        view_json: &str,
-        city: u32,
-        orders_json: &str,
-    ) -> Result<String, BindErr> {
-        js(guard(|| {
-            let view: legatum_core::PlayerView =
-                serde_json::from_str(view_json).map_err(|e| e.to_string())?;
-            let orders: Vec<Order> =
-                serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
-            let lost = legatum_core::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view,
-                CityId(city),
-                &orders,
-            );
-            to_json(&lost)
-        }))
-    }
-
-    /// Live-game counterpart to `raze_lost_aircraft` running directly on the core `GameState`.
+    /// Aircraft `player` would lose this turn by razing `city` with `orders_json`.
     pub fn player_raze_lost_aircraft(
         &self,
         player: u8,
@@ -1718,6 +1828,15 @@ impl Game {
         js(guard(|| Ok(self.session.plan_ahead() as u32)))
     }
 
+    /// Override the `SearchConfig` used by every non-training `Hard` AI seat (opt-in challenger
+    /// benchmarking; returns canonical `SearchConfig::label()`). Invalid specs leave the game
+    /// untouched. Not persisted by `save` / `from_save` (reloaded saves always run
+    /// `SearchConfig::live_hard()` — even if the session was overridden to `fast_hard()` before
+    /// saving — and safely refuse mismatched `adopt_planned_turn`).
+    pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, BindErr> {
+        js(guard(|| self.set_hard_search_spec_inner(spec)))
+    }
+
     /// The id training log lines are filed under: the archive's game id.
     pub fn training_game_id(&self) -> String {
         self.session
@@ -1742,7 +1861,7 @@ impl Game {
 
     /// Read-only valuation query: ask an AI seat `to` what Gold term makes a treaty offer from
     /// `from` acceptable (`{ acceptable, gold, affordable }`), given the offer's 30-turn Gold a
-    /// turn (`gold_per_turn`, signed like the Gold; omitted = none). Uses `to`'s fogged view only.
+    /// turn (`gold_per_turn`, signed like the Gold; omitted = none). The AI prices the deal from its own view.
     pub fn suggest_deal_gold(
         &self,
         from: u8,
@@ -1755,7 +1874,7 @@ impl Game {
         }))
     }
 
-    /// Read-only valuation query with optional strategic resource lease terms (JSON array of
+    /// Read-only valuation query with optional Food and strategic resource lease terms (JSON array of
     /// `{ resource, amount }`; positive = `from` supplies, negative = `to` supplies).
     pub fn suggest_trade_gold(
         &self,
@@ -1764,6 +1883,7 @@ impl Game {
         kind: &str,
         gold_per_turn: Option<i32>,
         resources_json: Option<String>,
+        food_per_turn: Option<i32>,
     ) -> Result<String, BindErr> {
         js(guard(|| {
             self.suggest_trade_gold_json(
@@ -1772,6 +1892,7 @@ impl Game {
                 kind,
                 gold_per_turn.unwrap_or(0),
                 resources_json.as_deref().unwrap_or("[]"),
+                food_per_turn.unwrap_or(0),
             )
         }))
     }
@@ -1877,6 +1998,40 @@ impl Game {
     }
 }
 
+#[cfg(feature = "browser")]
+#[wasm_bindgen]
+impl Game {
+    /// Live-game counterpart to `client_call` `game_report`: builds the post-game report directly
+    /// from the engine's finished `GameState` with zero `PlayerView` serialization or round-trip.
+    pub fn player_game_report(
+        &self,
+        player: u8,
+        neutral: bool,
+        compact: bool,
+    ) -> Result<String, BindErr> {
+        js(guard(|| {
+            self.player_game_report_json(player, neutral, compact)
+        }))
+    }
+
+    /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
+    /// needing orders, pending decisions, founding, pickers) about a view: one request per call,
+    /// as `{"m": "reach_all"}` and the like (`client.rs`).
+    pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| client::client_call(view_json, request_json)))
+    }
+
+    /// The game setup's rules (`legatum_client::lobby`, a port of `app/src/lobby.ts`): `{"m":"new"|"apply"|"setup"}`.
+    pub fn lobby_call(request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| legatum_client::lobby::lobby_call(request_json)))
+    }
+
+    /// The music's next track (`legatum_client::music`, a port of the choice in `app/src/feel/sound.ts`).
+    pub fn music_call(request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| legatum_client::music::music_call(request_json)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1938,12 +2093,58 @@ mod tests {
         assert!(game.suggest_deal_gold_json(99, 2, "Peace", 0).is_err());
     }
 
+    pub(super) fn connect_trade_partners(state: &mut legatum_core::GameState) {
+        let hub = state.cities_of(PlayerId(2)).next().unwrap().pos;
+        let towns = [0, 1].map(|id| state.cities_of(PlayerId(id)).next().unwrap().pos);
+        legatum_core::roads::connect(&mut state.map, hub, &towns);
+        for p in &mut state.players {
+            for i in 0..p.explored.len() {
+                if state.map.tiles[i].is_road() {
+                    p.explored.set(i);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn food_quotes_require_a_road_and_the_exporters_own_surplus() {
+        let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
+        setup.deals = true;
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        let ai = PlayerId(2);
+        let team = game.session.state.player(ai).team;
+        game.session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), team);
+        let quote = |game: &Game, food| {
+            serde_json::from_str::<Value>(
+                &game
+                    .suggest_trade_gold_json(0, 2, "Trade", 0, "[]", food)
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        assert_eq!(quote(&game, 1)["acceptable"], false);
+        connect_trade_partners(&mut game.session.state);
+        let before = game.session.state_hash();
+        for amount in [999, -999, i32::MIN, i32::MAX] {
+            assert_eq!(quote(&game, amount)["acceptable"], false);
+        }
+        assert_eq!(game.session.state_hash(), before);
+    }
+
     #[test]
     fn hard_ai_quotes_deals_through_search_brain() {
         use legatum_core::{PlayerId, TeamId, diplomacy::TreatyKind};
 
         let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
         setup.deals = true;
+        // Exploring the road exposes both capitals. Keep the proposer on a solo
+        // team so a stronger nearby army does not veto the Open Borders offer.
+        setup.players[1].team = TeamId(6);
         setup.players[2].difficulty = legatum_core::AiDifficulty::Hard;
         let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
         // Ensure team 0 and player 2's team have met and can afford an Open Borders deal.
@@ -1956,15 +2157,41 @@ mod tests {
             .meet(TeamId(0), ai_team);
         game.session.state.player_mut(PlayerId(0)).gold = 500;
         game.session.state.player_mut(PlayerId(2)).gold = 500;
+        connect_trade_partners(&mut game.session.state);
 
+        assert!(legatum_core::roads::commercial_connected(
+            &game.session.state,
+            PlayerId(0),
+            PlayerId(2)
+        ));
         let quote: Value =
             serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "OpenBorders", 0).unwrap())
                 .unwrap();
         assert_eq!(
             quote["acceptable"],
             Value::Bool(true),
-            "promoted Hard (SearchBrain) must forward deal quotes to its inner Hard brain"
+            "promoted Hard (SearchBrain) must forward deal quotes to its inner Hard brain: {quote}"
         );
+        // Its own open offer is no bar: a counter-offer replaces it, at the same price.
+        let mut countered = game.session.state.clone();
+        let offer = Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::OpenBorders,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let orders = [(PlayerId(2), vec![offer])].into_iter().collect();
+        let made = legatum_core::resolve_turn(&game.session.state, &orders).0;
+        countered.diplomacy.as_mut().unwrap().proposals = made.diplomacy.unwrap().proposals;
+        assert_eq!(countered.diplomacy.as_ref().unwrap().proposals.len(), 1);
+        let original = std::mem::replace(&mut game.session.state, countered);
+        let counter: Value =
+            serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "OpenBorders", 0).unwrap())
+                .unwrap();
+        assert_eq!(counter, quote);
+        game.session.state = original;
         // Verify the quote matches plain ScriptedBrain directly.
         let ai_view = legatum_core::player_view(&game.session.state, PlayerId(2));
         let plain = legatum_ai::ScriptedBrain::with_difficulty(
@@ -2009,6 +2236,7 @@ mod tests {
             .meet(TeamId(0), TeamId(1));
         game.session.state.player_mut(PlayerId(0)).gold = 500;
         game.session.state.player_mut(PlayerId(2)).gold = 500;
+        connect_trade_partners(&mut game.session.state);
 
         // P0 (Rome) with an Inca teammate CAN legally quote a Gold/GPT Trade with non-Inca AI.
         let rome_trade: Value =
@@ -2053,6 +2281,7 @@ mod tests {
             .meet(TeamId(0), TeamId(1));
         game2.session.state.player_mut(PlayerId(0)).gold = 500;
         game2.session.state.player_mut(PlayerId(2)).gold = 500;
+        connect_trade_partners(&mut game2.session.state);
 
         let to_mixed_trade: Value =
             serde_json::from_str(&game2.suggest_deal_gold_json(0, 2, "Trade", 1).unwrap()).unwrap();
@@ -2068,19 +2297,19 @@ mod tests {
     fn legacy_plain_and_experimental_hard_saves_and_tapes_load_and_replay() {
         use std::collections::BTreeMap;
         // Historical Rules 106 setups (before #1022): plain Hard (no `experimental` key) and
-        // opt-in Hard (experimental) (`"experimental":true`). Both must preserve their canonical
-        // `initial_hash` and replay recorded legacy plain-Hard turns bit-identically, while
-        // continuing a loaded live save adopts the promoted Hard AI.
+        // opt-in Hard (experimental) (`"experimental":true`). Preserve their initial hashes.
+        // The three turns use current rules and AI for Switzerland and India, so their
+        // pins can change with gameplay. Replay and save/load must agree on each hash.
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
                 2_449_366_369_708_347_003u64,
-                6_474_304_711_724_422_127u64,
+                17_951_722_960_495_350_224u64,
             ),
             (
                 true,
                 17_452_456_952_397_912_727u64,
-                6_746_094_354_484_833_235u64,
+                15_319_766_587_177_138_308u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -2098,7 +2327,7 @@ mod tests {
             let parsed: GameSetup = serde_json::from_str(&setup_json).unwrap();
             assert_eq!(parsed, setup);
 
-            // Simulate the historical build's plain ScriptedBrain Hard recording 3 turns.
+            // Record three turns with plain ScriptedBrain Hard for both setups.
             let mut legacy_state = legatum_core::new_game(&parsed);
             let initial_hash = legacy_state.hash();
             assert_eq!(
@@ -2145,10 +2374,10 @@ mod tests {
             assert_eq!(
                 legacy_state.hash(),
                 pinned_turn3,
-                "turn-3 hash must match Rules 106 historical pin (experimental={legacy_experimental})"
+                "turn-3 hash must match the current gameplay pin (experimental={legacy_experimental})"
             );
 
-            // Recorded historical turns replay bit-identically with matching initial_hash.
+            // Recorded turns replay bit-identically with matching initial_hash.
             let tape_json = tape.to_json();
             let round_tripped = crate::tape::Tape::from_json(&tape_json).unwrap();
             let replayed = crate::tape::replay_checked(&round_tripped).unwrap();
@@ -2156,7 +2385,7 @@ mod tests {
             assert_eq!(replayed.initial_hash, pinned_initial);
             assert_eq!(replayed.hashes.last().copied(), Some(pinned_turn3));
 
-            // Loading a historical save preserves its exact state hash and continues live play
+            // Loading the turn-three save preserves its exact state hash and continues live play
             // under the promoted Hard AI.
             let saved = json::state_to_json(&legacy_state);
             let mut reloaded = Game::from_save_json(&saved).unwrap();
@@ -2285,6 +2514,97 @@ mod tests {
         let finishing_plan: CityAutomationPlan =
             serde_json::from_str(&city_automation_orders_json(&finishing, "[]").unwrap()).unwrap();
         assert!(finishing_plan.orders.iter().any(|o| matches!(o, Order::SetProductionQueue { city: id, queue } if *id == city && queue.first() == Some(&current) && queue.len() == 2)));
+
+        // A city whose finishing build is a campaign reinforcement must not have its tag stripped
+        // by city automation, while a manual SetProductionQueue still overrides it.
+        game.session.state.setup.rule_experiments.mobilization = true;
+        let p0_team = game.session.state.team_of(first.me);
+        let enemy_city = game
+            .session
+            .state
+            .cities
+            .values()
+            .find(|c| game.session.state.team_of(c.owner) != p0_team)
+            .unwrap()
+            .id;
+        let enemy_owner = game.session.state.cities[&enemy_city].owner;
+        let enemy_team = game.session.state.team_of(enemy_owner);
+        if let Some(d) = game.session.state.diplomacy.as_mut() {
+            for rel in &mut d.relations {
+                if (rel.a == p0_team && rel.b == enemy_team)
+                    || (rel.a == enemy_team && rel.b == p0_team)
+                {
+                    rel.state = legatum_core::diplomacy::RelationState::War;
+                }
+            }
+        }
+        let n = game.session.state.map.tiles.len();
+        for i in 0..n {
+            game.session.state.players[0].explored.set(i);
+        }
+        let p0_pos = game.session.state.cities[&city].pos;
+        let member = legatum_core::game::spawn_unit(
+            &mut game.session.state,
+            first.me,
+            UnitKind::Spearman,
+            p0_pos,
+        );
+        legatum_core::campaigns::apply(&mut game.session.state, first.me, member, Some(enemy_city));
+        game.session
+            .state
+            .cities
+            .get_mut(&city)
+            .unwrap()
+            .campaign_reinforcement = Some(enemy_city);
+        game.invalidate_view();
+        let reinf_view = game.view_json(0).unwrap();
+        let reinf_plan: CityAutomationPlan =
+            serde_json::from_str(&city_automation_orders_json(&reinf_view, "[]").unwrap()).unwrap();
+        assert!(
+            !reinf_plan.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
+                    if *id == city
+            )),
+            "city automation must not overwrite a campaign_reinforcement build: {:?}",
+            reinf_plan.orders
+        );
+        // Resolving with the automation orders completes the unit and auto-enrolls it.
+        let (after_auto, auto_events) = legatum_core::resolve_turn(
+            &game.session.state,
+            &std::collections::BTreeMap::from([(first.me, reinf_plan.orders.clone())]),
+        );
+        assert!(
+            auto_events.iter().any(|e| matches!(
+                e,
+                legatum_core::Event::CampaignReinforcement {
+                    player,
+                    target,
+                    from_city,
+                    ..
+                } if *player == first.me && *target == enemy_city && *from_city == city
+            )),
+            "automated city must still enroll completed campaign reinforcement: {auto_events:?}"
+        );
+        assert_eq!(after_auto.cities[&city].campaign_reinforcement, None);
+        // Manual SetProductionQueue still overrides and clears campaign_reinforcement.
+        let (after_manual, manual_events) = legatum_core::resolve_turn(
+            &game.session.state,
+            &std::collections::BTreeMap::from([(
+                first.me,
+                vec![Order::SetProductionQueue {
+                    city,
+                    queue: vec![current],
+                }],
+            )]),
+        );
+        assert!(
+            !manual_events
+                .iter()
+                .any(|e| matches!(e, legatum_core::Event::CampaignReinforcement { .. })),
+            "manual queue override must clear campaign_reinforcement: {manual_events:?}"
+        );
+        assert_eq!(after_manual.cities[&city].campaign_reinforcement, None);
 
         // Save through a real turn: direct test mutations above intentionally leave the
         // replay archive unchanged, and archived games correctly reject that mismatch.
@@ -2632,6 +2952,105 @@ mod tests {
     }
 
     #[test]
+    fn city_fire_is_bound_to_the_resolved_seat_and_turn() {
+        let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
+        let mut game = Game::from_setup_json(&setup).unwrap();
+        let snapshot = |g: &Game, p| {
+            serde_json::from_str::<Value>(&g.player_city_fire_snapshot_json(p).unwrap()).unwrap()
+        };
+        game.view_json(0).unwrap();
+        assert!(snapshot(&game, 0).is_null());
+        game.end_turn_json("{}").unwrap();
+        let hash = game.hash();
+        let view = player_view(&game.session.state, PlayerId(0));
+        assert_eq!(game.view_json(0).unwrap(), to_json(&view).unwrap());
+        let batch = snapshot(&game, 0);
+        assert_eq!(batch["player"], 0);
+        assert_eq!(batch["turn"], view.turn);
+        assert!(batch["shots"].is_array());
+        assert!(snapshot(&game, 1).is_null());
+        assert!(game.player_city_fire_snapshot_json(255).is_err());
+        assert_eq!(game.hash(), hash);
+        game.view_json(1).unwrap();
+        assert!(snapshot(&game, 0).is_null());
+        game.end_turn_json("{}").unwrap();
+        assert_ne!(snapshot(&game, 0)["turn"], batch["turn"]);
+        game.fork_archive();
+        assert!(snapshot(&game, 0).is_null());
+    }
+
+    /// The answers sent with a turn are the ones the engine gives when it is asked about each unit.
+    #[test]
+    fn city_fire_sent_with_a_turn_is_what_the_engine_answers() {
+        use legatum_core::{
+            TeamId, Terrain, UnitKind, game::spawn_unit, rules::cities::found_city,
+        };
+        let mut setup = GameSetup::all_ai(700001);
+        setup.players.truncate(2);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = TeamId(i as u8);
+            p.is_human = true;
+        }
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        let s = &mut game.session.state;
+        s.units.clear();
+        s.cities.clear();
+        for t in &mut s.map.tiles {
+            t.terrain = Terrain::Grassland;
+            t.owner = None;
+            t.city = None;
+            t.ruin = false;
+        }
+        // An empire without a city is out of the game, so each has one.
+        let [_, city] = [(0, 24), (1, 10)].map(|(player, c)| {
+            let settler = spawn_unit(
+                s,
+                PlayerId(player),
+                UnitKind::Settler,
+                Hex::from_offset(c, 5),
+            );
+            found_city(s, settler, &mut Vec::new()).unwrap()
+        });
+        s.cities.get_mut(&city).unwrap().walls_level = 1;
+        // Hurt, so the city picks it, and Prepared by its campaign; whole and in range; out of range.
+        let [prepared, near, far] = [8, 12, 15]
+            .map(|c| spawn_unit(s, PlayerId(0), UnitKind::Spearman, Hex::from_offset(c, 5)));
+        s.units.get_mut(&prepared).unwrap().hp = 80;
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet(TeamId(0), TeamId(1));
+        let relation = d
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(1)));
+        relation.unwrap().state = legatum_core::diplomacy::RelationState::War;
+        legatum_core::visibility::update_explored(s);
+        game.invalidate_view();
+        let join = serde_json::json!([{"type": "SetCampaign", "unit": prepared.0, "city": city.0}]);
+        assert_eq!(game.validate_json(0, &join.to_string()).unwrap(), "[]");
+        let orders = serde_json::json!({"0": join, "1": []});
+        let turn = game.end_turn_json(&orders.to_string()).unwrap();
+        assert!(game.session.state.units[&prepared].prepared, "{turn}");
+        let sent: Value =
+            serde_json::from_str(&game.player_city_fire_snapshot_json(0).unwrap()).unwrap();
+        let asked = |unit: UnitId| -> Vec<Value> {
+            serde_json::from_str(&game.player_city_fire_on_unit_json(0, unit.0).unwrap()).unwrap()
+        };
+        for unit in [prepared, near, far] {
+            let shots = sent["shots"].as_array().unwrap().iter();
+            let of_unit: Vec<_> = shots
+                .filter(|s| s["unit"] == unit.0)
+                .map(|s| serde_json::json!({"city": s["city"], "damage": s["damage"]}))
+                .collect();
+            assert_eq!(of_unit, asked(unit), "{unit:?}");
+        }
+        let hit = asked(prepared);
+        assert_eq!(hit.len(), 1);
+        assert_eq!(hit[0]["city"], city.0);
+        assert!(hit[0]["damage"].as_i64().unwrap() > 0);
+        assert!(asked(near).is_empty() && asked(far).is_empty());
+    }
+
+    #[test]
     fn forecast_view_is_reused_until_the_state_changes() {
         let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
         let mut game = Game::from_setup_json(&setup).unwrap();
@@ -2799,7 +3218,15 @@ mod tests {
         let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
         let g = Game::from_setup_json(&setup).unwrap();
         let view: Value = serde_json::from_str(&g.view_json(0).unwrap()).unwrap();
-        assert_eq!(view["research"]["catalog"].as_array().unwrap().len(), 50);
+        let catalog = view["research"]["catalog"].as_array().unwrap();
+        assert_eq!(catalog.len(), legatum_core::TechId::ALL.len());
+        for tech in legatum_core::TechId::ALL {
+            let id = serde_json::json!(tech);
+            assert!(
+                catalog.iter().any(|entry| entry["tech"] == id),
+                "missing {id}"
+            );
+        }
         assert_eq!(view["research"]["unlocks"].as_array().unwrap().len(), 55);
         let unlocks = view["research"]["unlocks"].as_array().unwrap();
         let core = unlocks
@@ -2990,26 +3417,17 @@ mod tests {
                 }
             );
             assert_eq!(*attacker_hp_after, if ranged { 20 } else { 0 });
-            // The displayed expectation averages the same damage math over all possible rolls.
-            let rolls = combat::ROLL_MIN..=combat::ROLL_MAX;
-            let count = rolls.clone().count() as i32;
+            // The forecast shows the same damage, capped at the HP left to lose.
             assert_eq!(
                 forecast.expected_damage_to_defender,
-                rolls
-                    .clone()
-                    .map(|r| combat::damage(a, d, r).min(forecast.defender_hp))
-                    .sum::<i32>()
-                    / count
+                combat::damage(a, d, combat::ROLL_MIN).min(forecast.defender_hp)
             );
             assert_eq!(
                 forecast.expected_damage_to_attacker,
                 if ranged {
                     0
                 } else {
-                    rolls
-                        .map(|r| combat::damage(d, a, r).min(forecast.attacker_hp))
-                        .sum::<i32>()
-                        / count
+                    combat::damage(d, a, combat::ROLL_MIN).min(forecast.attacker_hp)
                 }
             );
         }
@@ -3301,12 +3719,87 @@ mod bicycle_two_tests {
             "team 0 private event leaked into enemy seat {enemy_seat}'s fogged events: {enemy_events:?}"
         );
     }
+
+    #[test]
+    fn game_set_hard_search_spec_validates_and_replays_deterministically() {
+        let mut setup = legatum_core::GameSetup::all_ai(7_100_003);
+        setup.players.truncate(4);
+        setup.width = 40;
+        setup.height = 26;
+        for p in &mut setup.players {
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+        }
+        // Warm up to T60 on `fast_hard()` so the Live Hard replay exercises active combat theaters.
+        let mut warmup = Session::new_with_hard_search(
+            &setup,
+            |_| BrainKind::Scripted,
+            legatum_ai::search::SearchConfig::fast_hard(),
+        );
+        warmup.history = None;
+        for _ in 0..60 {
+            let orders = warmup.ai_orders();
+            warmup.step(&orders);
+        }
+        let mid_war_save = warmup.save_json();
+
+        let mut g1 = Game::from_save_json(&mid_war_save).unwrap();
+        let mut g2 = Game::from_save_json(&mid_war_save).unwrap();
+
+        assert!(g1.set_hard_search_spec_inner("").is_err());
+        assert!(g1.set_hard_search_spec_inner("bogus=1").is_err());
+        assert!(g1.set_hard_search_spec_inner("omniscient").is_err());
+
+        let spec = "fast";
+        let label1 = g1.set_hard_search_spec_inner(spec).unwrap();
+        let label2 = g2.set_hard_search_spec_inner(spec).unwrap();
+        assert_eq!(label1, label2);
+        assert_eq!(
+            label1,
+            legatum_ai::search::SearchConfig::fast_hard().label()
+        );
+
+        let live_label = g1.set_hard_search_spec_inner("live").unwrap();
+        assert_eq!(
+            live_label,
+            legatum_ai::search::SearchConfig::live_hard().label()
+        );
+        assert!(live_label.contains("jtd3-jta"));
+        g2.set_hard_search_spec_inner("live").unwrap();
+
+        for turn in 0..4 {
+            while g1.session.plan_ahead() > 0 {}
+            let r1 = g1.end_turn_json("{}").unwrap();
+            let r2 = g2.end_turn_json("{}").unwrap();
+            assert_eq!(r1, r2, "turn {turn}");
+        }
+
+        let jt_events: usize = g1
+            .session
+            .state
+            .players
+            .iter()
+            .filter_map(|p| g1.session.brain(p.id))
+            .map(|b| {
+                b.search_events()
+                    .iter()
+                    .filter(|e| e.trigger == "joint_tactics" && e.horizon == 4)
+                    .count()
+            })
+            .sum();
+        assert!(
+            jt_events > 0,
+            "Game::set_hard_search_spec live replay must exercise active jtd=3+jta joint_tactics theaters (got 0)"
+        );
+        eprintln!(
+            "live_hard Game::set_hard_search_spec active jtd=3+jta joint_tactics events: {jt_events}"
+        );
+    }
 }
 
 /// Stateless planning for local and online clients. The only input is the seat's fogged view.
 #[wasm_bindgen]
 pub fn explore_step(view_json: &str, unit: u32) -> Result<String, BindErr> {
-    js(explore_step_json(view_json, unit))
+    js(guard(|| explore_step_json(view_json, unit)))
 }
 
 /// A player campaign's orders for this turn and its phase (#1431): Hard's tactical planner
@@ -3339,8 +3832,7 @@ pub fn campaign_orders_json(
     city: u32,
     members_json: &str,
 ) -> Result<String, String> {
-    let view: PlayerView =
-        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let view = parse_view(view_json)?;
     let members: Vec<legatum_core::UnitId> =
         serde_json::from_str(members_json).map_err(|e| format!("invalid members: {e}"))?;
     let city = legatum_core::CityId(city);
@@ -3357,6 +3849,16 @@ pub fn campaign_orders_json(
         legatum_core::AiDifficulty::Hard,
     );
     to_json(&brain.campaign_search_plan(&view, city, &members, &now_ms))
+}
+
+/// Every people's mission tree in words (`missions::text::tree`): names, history, rules.
+#[wasm_bindgen]
+pub fn mission_trees() -> String {
+    let trees: Vec<_> = legatum_core::Faction::ALL
+        .iter()
+        .map(|f| legatum_core::missions::text::tree(*f))
+        .collect();
+    serde_json::to_string(&trees).expect("plain data")
 }
 
 /// The in-game advisor: what a Hard AI would order for this seat this turn, planned only from the
@@ -3386,21 +3888,16 @@ struct AdvisorSeat {
 /// A new advisor brain for the seat `view` shows: the Hard AI that seat would have, so the advice is
 /// what a Hard seat would do (the web's `advisor_orders`; the native session keeps its own).
 pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai::Brain> {
-    if view.rule_experiments.hard_v2_ai {
-        legatum_ai::hard_v2::brain(faction, 0, view.me)
-    } else {
-        Box::new(legatum_ai::ScriptedBrain::with_difficulty(
-            faction,
-            0,
-            view.me,
-            legatum_core::AiDifficulty::Hard,
-        ))
-    }
+    Box::new(legatum_ai::ScriptedBrain::with_difficulty(
+        faction,
+        0,
+        view.me,
+        legatum_core::AiDifficulty::Hard,
+    ))
 }
 
 pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
-    let mut view: PlayerView =
-        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let mut view = parse_view(view_json)?;
     let me = view.me;
     let seat = view
         .players
@@ -3454,12 +3951,11 @@ pub fn visible_events_json(
     after_json: &str,
 ) -> Result<String, BindErr> {
     js(guard(|| {
+        json::check_json_size(events_json)?;
         let events: Vec<legatum_core::Event> =
             serde_json::from_str(events_json).map_err(|e| e.to_string())?;
-        let before: legatum_core::PlayerView =
-            serde_json::from_str(before_json).map_err(|e| e.to_string())?;
-        let after: legatum_core::PlayerView =
-            serde_json::from_str(after_json).map_err(|e| e.to_string())?;
+        let before = parse_view(before_json)?;
+        let after = parse_view(after_json)?;
         to_json(&legatum_core::event_visibility::visible_events(
             &events, &before, &after,
         ))
@@ -3467,7 +3963,7 @@ pub fn visible_events_json(
 }
 
 pub fn explore_step_json(view_json: &str, unit: u32) -> Result<String, String> {
-    let view = serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let view = parse_view(view_json)?;
     to_json(&legatum_ai::explore_step(&view, UnitId(unit)))
 }
 
@@ -3480,8 +3976,7 @@ struct CityAutomationPlan {
 }
 
 pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result<String, String> {
-    let view: legatum_core::PlayerView =
-        serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
+    let view = parse_view(view_json)?;
     let orders: Vec<Order> =
         serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
     let mut result = CityAutomationPlan {
@@ -3509,8 +4004,49 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
         let replacing_automatic_tail = changing
             && detail.production_queue.len() == 1
             && detail.auto_queued == detail.production_queue.first().copied();
-        // A city frozen by the occupation lock builds nothing, so it is never a choice to make.
-        if detail.resistance > 0 || city.occupation_lock.is_some() || (!detail.production_queue.is_empty() && !replacing_automatic_tail)
+        // A city frozen by the occupation lock, an unannexed outpost (Pending / Occupied), or an
+        // Annexed member managed by a Provincial Seat (without manual override) builds under its
+        // own rule or cannot build at all, so city automation never overrides or stalls Ready.
+        let province_managed_member = view.rule_experiments.provinces
+            && detail.disposition == legatum_core::CityDisposition::Annexed
+            && !orders
+                .iter()
+                .rev()
+                .find_map(|o| match *o {
+                    Order::SetProvinceSeat { city: id, active } if id == city.id => Some(active),
+                    _ => None,
+                })
+                .unwrap_or(detail.province_seat)
+            && detail.province_of.is_some_and(|seat_id| {
+                !orders
+                    .iter()
+                    .rev()
+                    .find_map(|o| match *o {
+                        Order::SetProvinceSeat { city: id, active } if id == seat_id => {
+                            Some(!active)
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or(false)
+            })
+            && !orders
+                .iter()
+                .rev()
+                .find_map(|o| match *o {
+                    Order::SetCityProvinceOverride { city: id, manual } if id == city.id => {
+                        Some(manual)
+                    }
+                    _ => None,
+                })
+                .unwrap_or(detail.province_manual_override);
+        // Skip cities currently building a campaign reinforcement so automated queueing never
+        // strips `City::campaign_reinforcement` before the replacement completes and enrolls.
+        if detail.disposition != legatum_core::CityDisposition::Annexed
+            || province_managed_member
+            || detail.resistance > 0
+            || city.occupation_lock.is_some()
+            || detail.campaign_reinforcement.is_some()
+            || (!detail.production_queue.is_empty() && !replacing_automatic_tail)
             || orders.iter().any(|o| matches!(o, Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. } if *id == city.id))
         { continue }
         let next = match detail.producing {

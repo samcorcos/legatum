@@ -11,7 +11,11 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
         .iter()
         .find(|c| c.id == city && c.owner == view.me)?;
     let d = city.detail.as_ref()?;
-    if d.resistance > 0 || city.occupation_lock.is_some() {
+    if d.resistance > 0
+        || city.occupation_lock.is_some()
+        || (view.rule_experiments.provinces
+            && d.disposition != legatum_core::CityDisposition::Annexed)
+    {
         return None;
     }
     let faction = view.faction_of(view.me);

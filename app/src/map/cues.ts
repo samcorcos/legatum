@@ -1,8 +1,9 @@
 // Battle result cues: after a turn resolves, the units and cities that fought show what it cost
 // ("−24", "Destroyed") for a few seconds, so the outcome reads on the map, not only in the report.
+import { isDogfight } from '../airText';
 import { attackerUnit, type Event, type Hex, type PlayerView } from '../types';
 import { hexEq } from '../hex';
-import { interceptionHex, isInterception } from './combatFx';
+import { CUE_MIN_MS, interceptionHex, isInterception, type FxBeat } from './combatFx';
 
 export interface MapCue {
   /** Where the blow landed. */
@@ -44,11 +45,11 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
     inAir.add(e.defender.unit);
     const hex = interceptionHex(e);
     const fighterLost = e.defender_hp_after <= 0 && e.damage_to_defender > 0;
-    const text = e.attacker_hp_after <= 0 || fighterLost ? 'Shot down' : 'Intercepted';
+    const text = e.attacker_hp_after <= 0 || fighterLost ? 'Shot down' : isDogfight(e) ? 'Dogfight' : 'Intercepted';
     // The bad news is the side that lost an aircraft, or the striker whose strike did not land.
     const mine = e.attacker_hp_after <= 0 ? team.has(e.attacker_owner) : fighterLost ? team.has(e.defender.owner) : team.has(e.attacker_owner);
     const at = cues.findIndex((c) => hexEq(c.hex, hex));
-    const cue: MapCue = { hex, unit: null, text, tone: mine ? 'bad' : 'good', alpha: 1, rise: 0, air: true };
+    const cue: MapCue = { hex, unit: null, text, tone: text === 'Dogfight' || (fighterLost && e.attacker_hp_after <= 0) ? 'neutral' : mine ? 'bad' : 'good', alpha: 1, rise: 0, air: true };
     if (at >= 0) cues[at] = cue; else cues.push(cue);
   }
   for (const e of events) {
@@ -74,6 +75,11 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
   return cues;
 }
 
+/** A replayed fight's own cues. A beat also carries the whole turn's bombardments and camps, so those count only on its tiles. */
+export function replayCues(beat: Pick<FxBeat, 'events' | 'hexes'>, view: PlayerView): MapCue[] {
+  return battleCues(beat.events.filter((e) => (e.type !== 'CityBombarded' && e.type !== 'BarbarianCampCleared') || beat.hexes.includes(`${e.at.q},${e.at.r}`)), view);
+}
+
 type Box = { x: number; y: number; w: number; h: number };
 /** A figure's middle on screen; `down`: it hangs below what it is about; `under`: how far down that is (null: a city's own, which never changes sides). */
 export interface CueSpot { x: number; y: number; down: boolean; under: number | null }
@@ -82,15 +88,15 @@ const meetsBanner = (banners: readonly Box[], x: number, y: number, half: number
   banners.some((b) => x + half > b.x && x - half < b.x + b.w && y + size / 2 > b.y && y - size / 2 - CUE_DRIFT < b.y + b.h);
 /**
  * Where a cue's middle is drawn (screen px, before its drift): over the unit that lost the health (`unit`: where its
- * token stands), or by a city's whole banner block (`own`: the banner on the cue's tile), or over the tile where a unit
+ * token stands, and `top`: how far over that its marks reach), or by a city's whole banner block (`own`: the banner on the cue's tile), or over the tile where a unit
  * fell (`tile`: its centre, raised behind a banner as a token is). A figure over a unit or a tile that would meet a city's banner (`banners`) goes below
  * instead, under the token there (`reach`: how far down one goes; the victor may hold the fallen's tile by now).
  * Zoomed out (`far`) a city's figure goes below its seal: above it is the row of its attackers' own figures.
  */
-export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number } | undefined, reach: number, own: Box | undefined, banners: readonly Box[], far: boolean): CueSpot {
+export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number; top?: number } | undefined, reach: number, own: Box | undefined, banners: readonly Box[], far: boolean): CueSpot {
   if (!unit && own) return { x: tile.x, y: far ? own.y + own.h + size / 2 + CUE_DRIFT : own.y - size / 2 - 5, down: far, under: null };
   const at = unit ?? tile;
-  const y = at.y - hexPx * CUE_LIFT, under = at.y + reach + size / 2 + CUE_DRIFT;
+  const y = Math.min(at.y - hexPx * CUE_LIFT, unit?.top != null ? unit.y + unit.top - size / 2 - 4 : Infinity), under = at.y + reach + size / 2 + CUE_DRIFT;
   const down = meetsBanner(banners, at.x, y, text.length * size * 0.3, size);
   return { x: at.x, y: down ? under : y, down, under };
 }
@@ -133,8 +139,7 @@ export function arrowAt(arrow: { from: Hex | null; to: Hex }, elapsed: number): 
   return { from: arrow.from, to: arrow.to, alpha };
 }
 
-/** The least a figure shows once its blow has landed, and how fast it goes, when the next fight takes the stage (ms). */
-export const CUE_MIN_MS = 900;
+/** How fast a figure goes when the next fight takes the stage (ms), after its `CUE_MIN_MS`. */
 export const CUE_LEAVE_FADE_MS = 300;
 
 /**

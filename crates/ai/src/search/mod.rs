@@ -22,7 +22,6 @@ pub use determinize::{calibrate_economy, chance_in, determinize};
 
 use crate::Brain;
 use crate::ScriptedBrain;
-use crate::openings::{Opening, OpeningBrain};
 use crate::plan::PlanKind;
 use legatum_core::rng::Rng;
 use legatum_core::{AiDifficulty, GameState, PlayerId, PlayerView};
@@ -33,6 +32,81 @@ use std::collections::BTreeMap;
 const STREAM: u64 = 0x5EA4_C402;
 /// Rollouts "to the end" stop here at the latest (Standard turns past the start).
 const END_CAP: u32 = 400;
+
+/// Explicit non-recursive continuation policy used inside lookahead rollouts.
+///
+/// Rollout continuations NEVER recurse: outer plan/posture/stance/trigger rollouts are always
+/// stripped inside [`RolloutContinuation::continuation_search_config`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RolloutContinuation {
+    /// Legacy default: plain scripted Hard inside rollouts, preserving only `fitted_plan` weights
+    /// when set on the outer config (`jt`/`vf`/`wp` off) and plain Hard rivals.
+    #[default]
+    LegacyPlain,
+    /// Non-recursive macro continuation: preserves outer `fitted_plan`, `value_fn`, and `win_plan`
+    /// refinements inside rollouts (both for the searching seat and non-proxy scripted rivals)
+    /// while keeping nested rollouts and `joint_tactics` off.
+    MacroRefined,
+    /// Full non-recursive fast-stack continuation: preserves outer `fitted_plan`, `value_fn`,
+    /// `win_plan`, and bounded `joint_tactics` inside rollouts while strictly forbidding nested
+    /// plan/posture/stance/trigger rollouts.
+    FullNonRecursive,
+}
+
+impl RolloutContinuation {
+    pub(crate) fn is_default(&self) -> bool {
+        matches!(self, Self::LegacyPlain)
+    }
+
+    /// Build the strictly non-recursive `SearchConfig` used by rollout copies (and by non-proxy
+    /// scripted rivals when non-legacy). Returns `None` when plain `ScriptedBrain` suffices.
+    pub fn continuation_search_config(self, outer: SearchConfig) -> Option<SearchConfig> {
+        let base = SearchConfig {
+            candidates: 0,
+            postures: false,
+            triggers: false,
+            stances: false,
+            composites: 0,
+            collapse: false,
+            omniscient: false,
+            op_ranker: false,
+            joint_tactics_air: false,
+            rollout_continuation: Self::LegacyPlain,
+            ..outer
+        };
+        match self {
+            Self::LegacyPlain => outer.fitted_plan.then_some(SearchConfig {
+                joint_tactics: false,
+                joint_tactics_max_turn: None,
+                joint_tactics_budget: 0,
+                value_fn: false,
+                win_plan: false,
+                ..base
+            }),
+            Self::MacroRefined => (outer.fitted_plan || outer.value_fn || outer.win_plan)
+                .then_some(SearchConfig {
+                    joint_tactics: false,
+                    joint_tactics_max_turn: None,
+                    joint_tactics_budget: 0,
+                    ..base
+                }),
+            Self::FullNonRecursive => {
+                (outer.fitted_plan || outer.value_fn || outer.win_plan || outer.joint_tactics)
+                    .then_some(base)
+            }
+        }
+    }
+
+    /// Non-recursive continuation config applied to non-proxy scripted rivals in rollouts.
+    /// `LegacyPlain` returns `None` so legacy rollouts remain 100% bit-identical.
+    pub(crate) fn rival_search_config(self, outer: SearchConfig) -> Option<SearchConfig> {
+        match self {
+            Self::LegacyPlain => None,
+            Self::MacroRefined | Self::FullNonRecursive => self.continuation_search_config(outer),
+        }
+    }
+}
 
 /// How hard a Hard+Search seat looks ahead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,14 +120,8 @@ pub struct SearchConfig {
     pub samples: u8,
     /// Diagnostic upper bound only: roll out from the true state (reads hidden state).
     pub omniscient: bool,
-    /// The turn-1 opening is searched too (Default, Rush, GreedyExpand, Snowball, Economic).
-    #[serde(default)]
-    pub openings: bool,
-    /// Opening rollout length in Standard turns; 0 = to the end of the game.
-    #[serde(default)]
-    pub opening_horizon: u32,
-    /// Rival policies sampled in rollouts, cycled by sample: 1 = scripted Hard only; up to 4
-    /// adds a Rush, a GreedyExpand and a Turtle-biased opponent.
+    /// Rival policies sampled in rollouts, cycled by sample: 1 = scripted Hard only; 2 adds a
+    /// Turtle-biased opponent.
     #[serde(default = "one")]
     pub opponents: u8,
     /// Information triggers reopen the plan between reviews: a rival met, enemy military
@@ -115,6 +183,27 @@ pub struct SearchConfig {
     /// 12 paired out-of-sample rollouts = 24 evals per theater on top when a candidate beats Hard).
     #[serde(default)]
     pub joint_tactics_budget: u16,
+    /// `jtd=`: opt-in deeper tactical search profile for `joint_tactics` (0 = shipped default:
+    /// 2-turn horizon, 2 theaters, 7 units/theater, bit-identical to `experimental_full()`;
+    /// 1 = 3-turn horizon, 3 theaters, 10 units/theater, coordinated all-in siege & spillover
+    /// focus-fire restarts, richer move portfolios, and 3-policy foe modeling;
+    /// 2 = 4-turn horizon, 3 theaters, 12 units/theater, 600-sample budget;
+    /// 3 = LiveTactical v2: 4-turn horizon, 3 theaters, 14 units/theater, 960-sample budget,
+    /// 4-policy adversarial foe modeling incl. city-rush/anti-siege, risk-aware minimax scoring,
+    /// spillover v2 continuation, city-supporter & siege-killer/combined-siege restarts,
+    /// top-2 basin beam descent, and bounded pair-swap coordination polish).
+    #[serde(default)]
+    pub joint_tactics_depth: u8,
+    /// `jta`: Tactical v3 lightweight air-aware `joint_tactics::Arena` (own aircraft in
+    /// strike/guard range, visible enemy `air_sightings`, `has_air_defence`, bounded 5-policy
+    /// theater air knob + enemy air response in 4-mode rollouts). Defaults to `false` in
+    /// `SearchConfig::default()` / `fast_hard()` (`jtd=0`, bit-identical headless sims/pins)
+    /// and `true` in human-facing `SearchConfig::live_hard()` (`jtd=3,jta`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub joint_tactics_air: bool,
+    /// `jtu=N` runs deep tactics through turn N, then uses ordinary joint tactics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joint_tactics_max_turn: Option<u32>,
     /// `vf`: Layer 3 Calibrated Position Value Function (tactical leaf calibration + fast
     /// O(cities*K) macro production scoring, strictly PlayerView-only).
     #[serde(default)]
@@ -123,10 +212,24 @@ pub struct SearchConfig {
     /// value-guided tech queue, surplus gold upgrades/buys, and diplomacy restraint).
     #[serde(default)]
     pub win_plan: bool,
+    /// `rc=`: explicit non-recursive rollout continuation policy (`plain` [default], `macro`,
+    /// `full`). Controls whether rollout seats keep `vf`/`wp` (and optionally `jt`) while
+    /// strictly disabling nested lookahead rollouts.
+    #[serde(default, skip_serializing_if = "RolloutContinuation::is_default")]
+    pub rollout_continuation: RolloutContinuation,
+    /// `opr`: opt-in Phase 2 readable `i32` additive operation ranker (`crates/ai/src/op_ranker.rs`).
+    /// Uses `OpRankerWeights::BUILTIN` (currently `ZERO` until fitted weights pass Gate G3)
+    /// unless external JSON weights are attached (e.g. `legatum-sim --op-ranker-weights PATH`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub op_ranker: bool,
 }
 
 fn one() -> u8 {
     1
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 impl Default for SearchConfig {
@@ -137,8 +240,6 @@ impl Default for SearchConfig {
             // 4 determinizations: +1.6 points over 2 in 1,024 paired 1v1 games (2026-10-06).
             samples: 4,
             omniscient: false,
-            openings: false,
-            opening_horizon: 0,
             opponents: 1,
             triggers: false,
             economy: false,
@@ -155,13 +256,29 @@ impl Default for SearchConfig {
             collapse: false,
             joint_tactics: false,
             joint_tactics_budget: 0,
+            joint_tactics_depth: 0,
+            joint_tactics_air: false,
+            joint_tactics_max_turn: None,
             value_fn: false,
             win_plan: false,
+            rollout_continuation: RolloutContinuation::LegacyPlain,
+            op_ranker: false,
         }
     }
 }
 
 impl SearchConfig {
+    /// Change the tactical profile on a copy, keeping the brain and its plans intact.
+    pub(crate) fn tactics_at(mut self, turn: u32) -> Self {
+        if self.joint_tactics_max_turn.is_some_and(|last| turn > last) {
+            self.joint_tactics_depth = 0;
+            self.joint_tactics_budget = 0;
+            self.joint_tactics_air = false;
+            self.joint_tactics_max_turn = None;
+        }
+        self
+    }
+
     /// Opt-in Hard (experimental) Layer 2 config: pure Joint-Army Tactical Search on contested
     /// fronts (no macro plan rollouts), strictly PlayerView-only and budgeted for WASM.
     pub fn experimental_tactics() -> Self {
@@ -181,6 +298,30 @@ impl SearchConfig {
             value_fn: true,
             win_plan: true,
             ..Self::default()
+        }
+    }
+
+    /// Default Layer 2 tactical search depth (`jtd`) for `SearchConfig::live_hard()`.
+    pub const LIVE_HARD_JOINT_TACTICS_DEPTH: u8 = 3;
+
+    /// Whether `SearchConfig::live_hard()` enables Tactical v3 air-aware search (`jta`).
+    pub const LIVE_HARD_JOINT_TACTICS_AIR: bool = true;
+
+    /// Fast Hard profile (`jtd=0`, `jta=false`, bit-identical to `experimental_full()`) for
+    /// headless simulations (`legatum-sim`), CI tape pins, and training sweeps under the
+    /// Asymmetric Compute Budget (RFC #3236 / PR #3264).
+    pub fn fast_hard() -> Self {
+        Self::experimental_full()
+    }
+
+    /// Live Hard default for human-facing games (browser WASM `Session`, online `Host`, native
+    /// desktop/iOS client): deeper air-aware fixed-rollout tactical search (`jtd=3,jta`:
+    /// LiveTactical v2 + Tactical v3 air-aware `joint_tactics::Arena`) on top of `fast_hard()`.
+    pub fn live_hard() -> Self {
+        Self {
+            joint_tactics_depth: Self::LIVE_HARD_JOINT_TACTICS_DEPTH,
+            joint_tactics_air: Self::LIVE_HARD_JOINT_TACTICS_AIR,
+            ..Self::experimental_full()
         }
     }
 
@@ -207,11 +348,18 @@ impl SearchConfig {
         }
     }
 
-    /// Parse `k=3,h=20,d=2,o,oh=0,v=3,t,e,p,w,g,omniscient` (`k=0`: no plan rollouts) (any subset; unknown keys are errors).
-    /// `h=end` / `oh=end` roll to the end of the game.
+    /// Parse `k=3,h=20,d=2,v=2,t,e,p,w,g,omniscient` (`k=0`: no plan rollouts) (any subset;
+    /// unknown keys are errors). Supports leading preset shorthands `fast` (`SearchConfig::fast_hard()`)
+    /// and `live` (`SearchConfig::live_hard()`), optionally followed by overrides (e.g. `live,opr`).
+    /// `h=end` rolls to the end of the game.
     pub fn parse(spec: &str) -> Result<Self, String> {
         let mut c = Self::default();
-        for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        for (idx, part) in spec
+            .split(',')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .enumerate()
+        {
             let (key, value) = part.split_once('=').unwrap_or((part, ""));
             let num = || {
                 if value == "end" {
@@ -221,12 +369,23 @@ impl SearchConfig {
                 }
             };
             match key {
+                "fast" | "live" => {
+                    if part.contains('=') {
+                        return Err(format!("preset '{key}' takes no value"));
+                    }
+                    if idx != 0 {
+                        return Err(format!("preset '{key}' must be the first token"));
+                    }
+                    c = if key == "live" {
+                        Self::live_hard()
+                    } else {
+                        Self::fast_hard()
+                    };
+                }
                 "k" => c.candidates = num()?.min(16) as u8,
                 "h" => c.horizon = num()?.min(END_CAP),
                 "d" => c.samples = num()?.clamp(1, 16) as u8,
-                "o" => c.openings = true,
-                "oh" => c.opening_horizon = num()?.min(END_CAP),
-                "v" => c.opponents = num()?.clamp(1, 4) as u8,
+                "v" => c.opponents = num()?.clamp(1, 2) as u8,
                 "t" => c.triggers = true,
                 "e" => c.economy = true,
                 "p" => c.postures = true,
@@ -242,15 +401,42 @@ impl SearchConfig {
                 "y" => c.collapse = true,
                 "jt" => c.joint_tactics = true,
                 "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
+                "jtd" => c.joint_tactics_depth = num()?.min(3) as u8,
+                "jta" => c.joint_tactics_air = true,
+                "jtu" => c.joint_tactics_max_turn = Some(num()?),
                 "vf" => c.value_fn = true,
                 "wp" => c.win_plan = true,
+                "opr" => c.op_ranker = true,
+                "rc" => {
+                    c.rollout_continuation = match value {
+                        "plain" | "0" => RolloutContinuation::LegacyPlain,
+                        "macro" | "1" => RolloutContinuation::MacroRefined,
+                        "full" | "2" => RolloutContinuation::FullNonRecursive,
+                        _ => {
+                            return Err(format!(
+                                "unknown rollout continuation '{part}' (expected rc=plain|macro|full)"
+                            ));
+                        }
+                    };
+                }
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
+                        "unknown search option '{part}' (fast, live, k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, jta, jtu, vf, wp, opr, rc, omniscient)"
                     ));
                 }
             }
+        }
+        if let Some(last) = c.joint_tactics_max_turn
+            && (last == 0 || !c.joint_tactics || c.joint_tactics_depth == 0)
+        {
+            return Err("jtu requires a positive turn, jt and jtd>=1".to_string());
+        }
+        if c.joint_tactics_depth > 0 && !c.joint_tactics {
+            return Err("jtd requires jt".to_string());
+        }
+        if c.joint_tactics_air && (!c.joint_tactics || c.joint_tactics_depth == 0) {
+            return Err("jta requires jt and jtd>=1".to_string());
         }
         Ok(c)
     }
@@ -264,9 +450,6 @@ impl SearchConfig {
             }
         };
         let mut s = format!("k{}h{}d{}", self.candidates, h(self.horizon), self.samples);
-        if self.openings {
-            s += &format!("-o{}", h(self.opening_horizon));
-        }
         if self.opponents > 1 {
             s += &format!("-v{}", self.opponents);
         }
@@ -308,8 +491,19 @@ impl SearchConfig {
         }
         if self.joint_tactics {
             s += "-jt";
-            if self.joint_tactics_budget > 0 {
+            if self.joint_tactics_depth > 0 {
+                s += &format!("d{}", self.joint_tactics_depth);
+                if self.joint_tactics_budget > 0 {
+                    s += &format!("-jtb{}", self.joint_tactics_budget);
+                }
+            } else if self.joint_tactics_budget > 0 {
                 s += &format!("{}", self.joint_tactics_budget);
+            }
+            if self.joint_tactics_air {
+                s += "-jta";
+            }
+            if let Some(last) = self.joint_tactics_max_turn {
+                s += &format!("-jtu{last}");
             }
         }
         if self.value_fn {
@@ -317,6 +511,14 @@ impl SearchConfig {
         }
         if self.win_plan {
             s += "-wp";
+        }
+        if self.op_ranker {
+            s += "-opr";
+        }
+        match self.rollout_continuation {
+            RolloutContinuation::LegacyPlain => {}
+            RolloutContinuation::MacroRefined => s += "-rcmacro",
+            RolloutContinuation::FullNonRecursive => s += "-rcfull",
         }
         if self.omniscient {
             s += "-omniscient";
@@ -343,7 +545,7 @@ pub struct SearchEvent {
     /// Index of the analytic favourite (what plain Hard would have picked).
     pub analytic: usize,
     pub omniscient: bool,
-    /// Why the search ran: start, ended:<reason>, review, challenger, signal:<what>, opening.
+    /// Why the search ran: start, ended:<reason>, review, challenger, signal:<what>.
     #[serde(default)]
     pub trigger: String,
     /// Rollout length in turns.
@@ -354,9 +556,6 @@ pub struct SearchEvent {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchOption {
     pub kind: PlanKind,
-    /// For an opening search: the opening rolled out (`kind` is then Economy).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub opening: Option<Opening>,
     /// For a posture search: the posture rolled out under the plan `kind`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<String>,
@@ -439,19 +638,15 @@ fn starts(
     })
 }
 
-/// Mean of each candidate's samples.
-fn means(results: &[Vec<i32>]) -> Vec<i32> {
-    results
-        .iter()
-        .map(|r| r.iter().sum::<i32>() / r.len().max(1) as i32)
-        .collect()
-}
-
 impl SearchHook<'_> {
     /// Horizon win chance per sample for each candidate plan, in order.
     pub(crate) fn evaluate(&self, view: &PlayerView, pool: &[PlanKind]) -> (Vec<Vec<i32>>, u32) {
         let horizon = SearchConfig::turns(self.config.horizon);
         let starts = starts(&self.config, self.brain, self.oracle, view);
+        let rival_search = self
+            .config
+            .rollout_continuation
+            .rival_search_config(self.config);
         let jobs: Vec<(usize, usize)> = (0..pool.len())
             .flat_map(|k| (0..starts.len()).map(move |s| (k, s)))
             .collect();
@@ -469,6 +664,7 @@ impl SearchHook<'_> {
                 horizon,
                 *seed,
                 *variant,
+                rival_search,
                 self.brain.decisions,
             )
         });
@@ -490,6 +686,10 @@ impl SearchHook<'_> {
     ) -> (Vec<Vec<i32>>, u32) {
         let horizon = SearchConfig::turns(self.config.horizon);
         let starts = starts(&self.config, self.brain, self.oracle, view);
+        let rival_search = self
+            .config
+            .rollout_continuation
+            .rival_search_config(self.config);
         let jobs: Vec<(usize, usize)> = (0..pool.len())
             .flat_map(|k| (0..starts.len()).map(move |s| (k, s)))
             .collect();
@@ -508,6 +708,7 @@ impl SearchHook<'_> {
                 horizon,
                 *seed,
                 *variant,
+                rival_search,
                 self.brain.decisions,
             )
         });
@@ -526,6 +727,10 @@ impl SearchHook<'_> {
     ) -> (Vec<Vec<i32>>, u32) {
         let horizon = SearchConfig::turns(self.config.horizon);
         let starts = starts(&self.config, self.brain, self.oracle, view);
+        let rival_search = self
+            .config
+            .rollout_continuation
+            .rival_search_config(self.config);
         let jobs: Vec<(usize, usize)> = (0..postures.len())
             .flat_map(|k| (0..starts.len()).map(move |s| (k, s)))
             .collect();
@@ -544,6 +749,7 @@ impl SearchHook<'_> {
                 horizon,
                 *seed,
                 *variant,
+                rival_search,
                 self.brain.decisions,
             )
         });
@@ -555,8 +761,7 @@ impl SearchHook<'_> {
     }
 }
 
-/// A rival seat's policy in a rollout: variant 0 is scripted Hard; 1 Rush, 2 GreedyExpand
-/// (full-game opening policies on Hard), 3 Hard with the Turtle bias.
+/// A rival seat's policy in a rollout: variant 0 is scripted Hard; 1 is Hard with the Turtle bias.
 /// Rival variant: the human-playbook proxy (Proxy v6), starting fresh from the rollout's view.
 const PROXY_RIVAL: u8 = 4;
 
@@ -566,26 +771,22 @@ fn rival_brain(
     id: PlayerId,
     variant: u8,
     start: u32,
+    rival_search: Option<SearchConfig>,
 ) -> Box<dyn Brain> {
     let fast = variant >> 4;
     let hard = || {
         let mut b = ScriptedBrain::with_difficulty(faction, seed, id, AiDifficulty::Hard);
         b.fast = fast;
+        b.search = rival_search;
         b
     };
-    let opening = |o: Opening| {
-        let mut b = OpeningBrain::new(hard(), crate::hard_v2::policy(o));
-        b.primitives_enabled = true;
-        Box::new(b) as Box<dyn Brain>
-    };
     let brain: Box<dyn Brain> = match variant & 0xF {
-        1 => opening(Opening::Rush),
-        2 => opening(Opening::GreedyExpand),
         PROXY_RIVAL => Box::new(crate::HumanPlaybookV6Brain::default()),
-        3 => {
+        1 => {
             let mut b = ScriptedBrain::with_strategy(faction, seed, id, crate::Strategy::Turtle);
             b.difficulty = AiDifficulty::Hard;
             b.fast = fast;
+            b.search = rival_search;
             Box::new(b)
         }
         _ => Box::new(hard()),
@@ -667,6 +868,7 @@ pub fn rollout(
     rollout_with(state, me, seat, horizon, seed, variant, chance_in)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn rollout_relative(
     state: GameState,
     me: PlayerId,
@@ -674,21 +876,43 @@ fn rollout_relative(
     horizon: u32,
     seed: u64,
     variant: u8,
+    rival_search: Option<SearchConfig>,
     decisions: crate::DecisionParams,
 ) -> i32 {
-    rollout_with(state, me, seat, horizon, seed, variant, move |state, me| {
-        determinize::chance_in_with(state, me, &decisions)
-    })
+    rollout_with_continuation(
+        state,
+        me,
+        seat,
+        horizon,
+        seed,
+        variant,
+        rival_search,
+        move |state, me| determinize::chance_in_with(state, me, &decisions),
+    )
 }
 
 /// `rollout`, scored by `eval` at the end.
 pub fn rollout_with(
+    state: GameState,
+    me: PlayerId,
+    seat: Box<dyn Brain>,
+    horizon: u32,
+    seed: u64,
+    variant: u8,
+    eval: impl Fn(&GameState, PlayerId) -> i32,
+) -> i32 {
+    rollout_with_continuation(state, me, seat, horizon, seed, variant, None, eval)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rollout_with_continuation(
     mut state: GameState,
     me: PlayerId,
     seat: Box<dyn Brain>,
     horizon: u32,
     seed: u64,
     variant: u8,
+    rival_search: Option<SearchConfig>,
     eval: impl Fn(&GameState, PlayerId) -> i32,
 ) -> i32 {
     let start = state.turn;
@@ -698,7 +922,10 @@ pub fn rollout_with(
         .filter(|p| p.alive && p.id != me)
         .map(|p| {
             let s = Rng::derive(seed, &[STREAM, p.id.0 as u64]).next_u64();
-            (p.id, rival_brain(p.faction, s, p.id, variant, start))
+            (
+                p.id,
+                rival_brain(p.faction, s, p.id, variant, start, rival_search),
+            )
         })
         .collect();
     brains.insert(me, seat);
@@ -819,6 +1046,10 @@ impl SearchHook<'_> {
     ) -> (Vec<Vec<i32>>, u32) {
         let horizon = SearchConfig::turns(self.config.stance_horizon.max(1));
         let starts = starts(&self.config, self.brain, self.oracle, view);
+        let rival_search = self
+            .config
+            .rollout_continuation
+            .rival_search_config(self.config);
         let jobs: Vec<(usize, usize)> = (0..stances.len())
             .flat_map(|k| (0..starts.len()).map(move |s| (k, s)))
             .collect();
@@ -832,13 +1063,14 @@ impl SearchHook<'_> {
             }
             brain.campaigns.plan.stance = stances[*k];
             let (state, seed, variant) = &starts[*s];
-            rollout_with(
+            rollout_with_continuation(
                 state.clone(),
                 view.me,
                 rollout_seat(brain, self.config.rollout_policy, view.turn),
                 horizon,
                 *seed,
                 *variant,
+                rival_search,
                 material,
             )
         });
@@ -850,145 +1082,40 @@ impl SearchHook<'_> {
     }
 }
 
-/// Hard+Search with a searched opening: on its first turn the seat rolls out every opening
-/// policy (each handing off to Hard when it completes) and plays the best; afterwards the
-/// Hard plan layer searches its review points as usual.
+/// Hard+Search: wraps a scripted Hard brain with the configured search options (win plan,
+/// joint tactics, value function, and plan-layer lookahead at review points).
 pub struct SearchBrain {
-    inner: Inner,
+    inner: Box<ScriptedBrain>,
     config: SearchConfig,
     log: Vec<SearchEvent>,
     /// Plan-layer events already copied into `log`.
     copied: usize,
-    decided: bool,
-}
-
-enum Inner {
-    Hard(Box<ScriptedBrain>),
-    Opening(Box<OpeningBrain>),
-    /// Only while the opening is being chosen.
-    Empty,
 }
 
 impl SearchBrain {
     pub fn new(hard: ScriptedBrain, config: SearchConfig) -> Self {
         Self {
-            inner: Inner::Hard(Box::new(hard.with_search(config))),
+            inner: Box::new(hard.with_search(config)),
             config,
             log: Vec::new(),
             copied: 0,
-            decided: !config.openings,
         }
     }
 
-    fn hard(&self) -> &ScriptedBrain {
-        match &self.inner {
-            Inner::Hard(b) => b,
-            Inner::Opening(b) => &b.base,
-            Inner::Empty => unreachable!("opening being chosen"),
-        }
-    }
-
-    fn hard_mut(&mut self) -> &mut ScriptedBrain {
-        match &mut self.inner {
-            Inner::Hard(b) => b,
-            Inner::Opening(b) => &mut b.base,
-            Inner::Empty => unreachable!("opening being chosen"),
-        }
-    }
-
-    fn dyn_brain(&self) -> &dyn Brain {
-        match &self.inner {
-            Inner::Hard(b) => b.as_ref(),
-            Inner::Opening(b) => b.as_ref(),
-            Inner::Empty => unreachable!("opening being chosen"),
-        }
-    }
-
-    fn opening_seat(base: ScriptedBrain, opening: Opening) -> Box<dyn Brain> {
-        if opening == Opening::Default {
-            return Box::new(base);
-        }
-        let mut b = OpeningBrain::new(base, crate::hard_v2::policy(opening)).with_handoff();
-        b.primitives_enabled = true;
-        Box::new(b)
-    }
-
-    fn choose_opening(&mut self, view: &PlayerView) {
-        self.decided = true;
-        let hard = self.hard();
-        let oracle = hard.oracle.as_deref().filter(|_| self.config.omniscient);
-        let horizon = SearchConfig::turns(self.config.opening_horizon);
-        let starts = starts(&self.config, hard, oracle, view);
-        let jobs: Vec<(usize, usize)> = (0..Opening::ALL.len())
-            .flat_map(|k| (0..starts.len()).map(move |s| (k, s)))
-            .collect();
-        let results = map_jobs(&jobs, |(k, s)| {
-            let (state, seed, variant) = &starts[*s];
-            rollout_relative(
-                state.clone(),
-                view.me,
-                Self::opening_seat(
-                    hard.rollout_copy_with(self.config.rollout_policy),
-                    Opening::ALL[*k],
-                ),
-                horizon,
-                *seed,
-                *variant,
-                hard.decisions,
-            )
-        });
-        let mut per = vec![Vec::new(); Opening::ALL.len()];
-        for ((k, _), r) in jobs.iter().zip(results) {
-            per[*k].push(r);
-        }
-        let means = means(&per);
-        let default = Opening::ALL
-            .iter()
-            .position(|o| *o == Opening::Default)
-            .unwrap_or(0);
-        // Highest mean; ties keep Default, then the list order.
-        let chosen = (0..per.len())
-            .max_by_key(|i| (means[*i], *i == default, std::cmp::Reverse(*i)))
-            .expect("openings");
-        self.log.push(SearchEvent {
-            turn: view.turn,
-            chance: crate::winchance::WinFacts::of(view)
-                .with_relative(&hard.decisions)
-                .chance(),
-            options: Opening::ALL
-                .iter()
-                .zip(&per)
-                .zip(&means)
-                .map(|((o, r), m)| SearchOption {
-                    kind: PlanKind::Economy,
-                    opening: Some(*o),
-                    posture: None,
-                    value: 0,
-                    mean: *m,
-                    samples: r.clone(),
-                    beyond: 0,
-                })
-                .collect(),
-            chosen,
-            analytic: default,
-            omniscient: oracle.is_some(),
-            trigger: "opening".into(),
-            horizon,
-        });
-        let opening = Opening::ALL[chosen];
-        if opening != Opening::Default
-            && let Inner::Hard(base) = std::mem::replace(&mut self.inner, Inner::Empty)
-        {
-            let mut b = OpeningBrain::new(*base, crate::hard_v2::policy(opening)).with_handoff();
-            b.primitives_enabled = true;
-            self.inner = Inner::Opening(Box::new(b));
-        }
+    /// Attach an explicit opt-in operation ranker configuration to this search brain.
+    pub fn with_op_ranker(mut self, config: crate::op_ranker::OpRankerConfig) -> Self {
+        self.inner.op_ranker = Some(config);
+        self
     }
 }
 
 impl Brain for SearchBrain {
+    fn plan_profile(&self) -> Option<crate::BrainProfile> {
+        self.inner.plan_profile()
+    }
+
     fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
-        let h = self.hard();
+        let h = self.inner.as_ref();
         if h.difficulty == AiDifficulty::Hard
             && matches!(
                 h.faction,
@@ -1001,56 +1128,49 @@ impl Brain for SearchBrain {
         }
     }
 
+    fn protected_units(
+        &self,
+        view: &PlayerView,
+    ) -> std::collections::BTreeSet<legatum_core::UnitId> {
+        self.inner.protected_units(view)
+    }
+
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
-        if self.hard().decisions.air_wrapper_orders > 0 {
-            self.hard().add_air_orders(view, orders);
-        }
+        self.inner.add_air_orders(view, orders);
     }
 
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
-        self.dyn_brain().opponent_memory()
+        self.inner.opponent_memory()
     }
     fn restore_opponent_memory(&mut self, memory: crate::OpponentMemory) {
-        self.hard_mut().restore_opponent_memory(memory);
+        self.inner.restore_opponent_memory(memory);
     }
     fn strategy_switches(&self) -> &[crate::opponents::StrategySwitch] {
-        self.dyn_brain().strategy_switches()
+        self.inner.strategy_switches()
     }
     fn threat_log(&self) -> &[crate::threat::ThreatEvent] {
-        self.dyn_brain().threat_log()
+        self.inner.threat_log()
     }
     fn campaign_events(&self) -> &[crate::campaign::CampaignEvent] {
-        self.dyn_brain().campaign_events()
+        self.inner.campaign_events()
     }
     fn plan_events(&self) -> &[crate::plan::PlanEvent] {
-        self.hard().plan_events()
+        self.inner.plan_events()
     }
     fn war_diagnosis(&self, view: &PlayerView) -> Vec<String> {
-        self.dyn_brain().war_diagnosis(view)
+        self.inner.war_diagnosis(view)
     }
     fn blocked_expenses(&self) -> u32 {
-        self.hard().blocked_expenses()
+        self.inner.blocked_expenses()
     }
     fn search_events(&self) -> &[SearchEvent] {
         &self.log
-    }
-    fn opening_handoff(&self) -> Option<crate::openings::OpeningHandoff> {
-        self.dyn_brain().opening_handoff()
-    }
-    fn primitive_coalition_march(&self) -> Option<&crate::openings::CoalitionMarch> {
-        self.dyn_brain().primitive_coalition_march()
-    }
-    fn opening_phase_switches(&self) -> &[crate::openings::PhaseSwitch] {
-        self.dyn_brain().opening_phase_switches()
-    }
-    fn opening(&self) -> Option<Opening> {
-        self.dyn_brain().opening()
     }
     fn wants_true_state(&self) -> bool {
         self.config.omniscient
     }
     fn observe_true_state(&mut self, state: std::sync::Arc<GameState>) {
-        self.hard_mut().observe_true_state(state);
+        self.inner.observe_true_state(state);
     }
     fn suggest_deal_gold(
         &self,
@@ -1061,7 +1181,7 @@ impl Brain for SearchBrain {
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
-        self.dyn_brain().suggest_deal_gold(
+        self.inner.suggest_deal_gold(
             view,
             from_team,
             kind,
@@ -1080,7 +1200,7 @@ impl Brain for SearchBrain {
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
-        self.dyn_brain().suggest_deal_gold_with_resources(
+        self.inner.suggest_deal_gold_with_resources(
             view,
             from_team,
             kind,
@@ -1090,16 +1210,34 @@ impl Brain for SearchBrain {
             max_receiver_gold,
         )
     }
+
+    /// Quote a deal including Food per turn, signed like Gold per turn.
+    #[allow(clippy::too_many_arguments)]
+    fn suggest_deal_gold_with_food(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        food_per_turn: i32,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        self.inner.suggest_deal_gold_with_food(
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
+            food_per_turn,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
     fn plan(&mut self, view: &PlayerView) -> Vec<legatum_core::Order> {
-        if !self.decided && !view.finished {
-            self.choose_opening(view);
-        }
-        let orders = match &mut self.inner {
-            Inner::Hard(b) => b.plan(view),
-            Inner::Opening(b) => b.plan(view),
-            Inner::Empty => unreachable!("opening chosen"),
-        };
-        let events = &self.hard().search_log;
+        let orders = self.inner.plan(view);
+        let events = &self.inner.search_log;
         if events.len() > self.copied {
             let new = events[self.copied..].to_vec();
             self.copied = events.len();
@@ -1111,15 +1249,8 @@ impl Brain for SearchBrain {
         &mut self,
         view: &PlayerView,
     ) -> (Vec<legatum_core::Order>, Option<crate::OrderTrace>) {
-        if !self.decided && !view.finished {
-            self.choose_opening(view);
-        }
-        let (orders, trace) = match &mut self.inner {
-            Inner::Hard(b) => b.orders_with_decision_trace(view),
-            Inner::Opening(b) => b.orders_with_decision_trace(view),
-            Inner::Empty => unreachable!("opening chosen"),
-        };
-        let events = &self.hard().search_log;
+        let (orders, trace) = self.inner.orders_with_decision_trace(view);
+        let events = &self.inner.search_log;
         if events.len() > self.copied {
             let new = events[self.copied..].to_vec();
             self.copied = events.len();
@@ -1177,452 +1308,5 @@ pub(crate) fn map_jobs<T: Sync, R: Send>(jobs: &[T], f: impl Fn(&T) -> R + Sync)
 #[cfg(test)]
 mod tests;
 
-/// The seat's orders this turn with its committed strike's battle searched (`StrikeTactics`).
-fn strike_tactics(
-    t: &mut StrikeTactics,
-    brain: &ScriptedBrain,
-    state: &GameState,
-    me: PlayerId,
-    orders: &mut BTreeMap<PlayerId, Vec<legatum_core::Order>>,
-) {
-    use crate::operation::{OperationKind, Phase};
-    use crate::training::{BattleKind, Stance};
-    let Some(op) = brain
-        .campaigns
-        .operation
-        .as_ref()
-        .filter(|op| op.running() && brain.decisions.operations > 0)
-    else {
-        return;
-    };
-    let OperationKind::Strike { target, .. } = op.kind else {
-        return;
-    };
-    if !matches!(op.phase, Phase::Strike | Phase::Storm) {
-        return;
-    }
-    let Some(hard) = orders.get(&me).cloned() else {
-        return;
-    };
-    let r = crate::training::search_turn_with(
-        state,
-        BTreeMap::from([(me, hard)]),
-        &t.cfg,
-        &t.plans,
-        |b| b.kind == BattleKind::Attack && b.city == Some(target),
-        || 0,
-        |_| {},
-    );
-    t.plans = r.plans;
-    for rec in &r.records {
-        t.stats.turns += 1;
-        t.stats.rollouts += rec.rollouts;
-        if rec.changed_units > 0 || rec.stance != Stance::Hard {
-            t.stats.changed += 1;
-        }
-        let verdict = rec
-            .confirm
-            .as_ref()
-            .map_or_else(|| "arena".to_string(), |c| c.reason.clone());
-        *t.stats.verdicts.entry(verdict).or_default() += 1;
-    }
-    if let Some(o) = r.orders.get(&me) {
-        orders.insert(me, o.clone());
-    }
-}
-
-/// Offline-only branching state for experiments with sequences of the existing Hard plans.
-/// Its initial state is sampled solely from the searching seat's view. Every branch retains
-/// the simulated brains' observation memory; rivals use the same scripted Hard policy as the
-/// ordinary plan rollouts. This API is intentionally unused by the shipped AI.
-pub struct OracleNode {
-    state: GameState,
-    brains: Vec<ScriptedBrain>,
-    me: PlayerId,
-    checkpoints: Vec<OracleMetrics>,
-    settlers_stolen: u32,
-    settlers_lost: u32,
-    cities_captured: u32,
-    cities_lost: u32,
-    strike_tactics: Option<StrikeTactics>,
-}
-
-/// Training round 2: a committed strike (`operation.rs`) fights its battle at the target
-/// with the Training search (`training.rs`) instead of plain Hard tactics, once the strike
-/// has begun. Offline only.
-#[derive(Clone, Debug)]
-struct StrikeTactics {
-    cfg: crate::training::TrainingConfig,
-    plans: Vec<crate::training::StoredPlan>,
-    stats: TacticsStats,
-}
-
-/// What the searched strike tactics did over a branch.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-pub struct TacticsStats {
-    /// Turns with a searched battle at the strike's target.
-    pub turns: u32,
-    /// Turns whose played orders differ from Hard's (units changed, or a non-Hard stance).
-    pub changed: u32,
-    /// The full-game check's verdicts (`clear`, `continued`, `hard`, `cap`), and battles the
-    /// arena alone decided (`arena`).
-    pub verdicts: BTreeMap<String, u32>,
-    pub rollouts: u64,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct OracleMetrics {
-    pub turn: u32,
-    pub finished: bool,
-    pub won: bool,
-    pub chance: i32,
-    pub vp: u32,
-    pub cities: usize,
-    pub population: u32,
-    pub production: i32,
-    pub gold: i32,
-    pub science: i32,
-    pub rival_cities: usize,
-    pub rival_production: i32,
-    pub city_detail: Vec<OracleCity>,
-    pub settlers_stolen: u32,
-    pub settlers_lost: u32,
-    pub cities_captured: u32,
-    pub cities_lost: u32,
-}
-
-#[derive(Clone, Debug, Serialize)]
-pub struct OracleCity {
-    pub id: u32,
-    pub owner: u8,
-    pub population: u32,
-    pub production: i32,
-    pub gold: i32,
-    pub science: i32,
-    pub walls: bool,
-}
-
-impl OracleNode {
-    pub fn new(view: &PlayerView, brain: &ScriptedBrain, sample: u64) -> Self {
-        let seed = Rng::derive(
-            brain.seed,
-            &[STREAM, view.turn as u64, view.me.0 as u64, sample],
-        )
-        .next_u64();
-        let state = determinize::determinize_with(
-            view,
-            &brain.prior_map(view, sample),
-            seed,
-            brain.decisions.fog_army_forward_percent,
-            brain.opponents.threats.top().map(|t| t.rival),
-        );
-        let brains = state
-            .players
-            .iter()
-            .map(|p| {
-                if p.id == view.me {
-                    brain.rollout_copy_with(0)
-                } else {
-                    let rival_seed = Rng::derive(seed, &[STREAM, p.id.0 as u64]).next_u64();
-                    ScriptedBrain::with_difficulty(p.faction, rival_seed, p.id, AiDifficulty::Hard)
-                }
-            })
-            .collect();
-        Self {
-            state,
-            brains,
-            me: view.me,
-            checkpoints: Vec::new(),
-            settlers_stolen: 0,
-            settlers_lost: 0,
-            cities_captured: 0,
-            cities_lost: 0,
-            strike_tactics: None,
-        }
-    }
-
-    /// Replay a line selected on determinized samples on the recorded map. The state is used
-    /// only as the environment for this held-out validation; every brain still reads its
-    /// ordinary PlayerView before submitting orders.
-    pub fn from_recorded_state(state: &GameState, brains: &[ScriptedBrain], me: PlayerId) -> Self {
-        Self {
-            state: state.clone(),
-            brains: brains.iter().map(ScriptedBrain::rollout_copy).collect(),
-            me,
-            checkpoints: Vec::new(),
-            settlers_stolen: 0,
-            settlers_lost: 0,
-            cities_captured: 0,
-            cities_lost: 0,
-            strike_tactics: None,
-        }
-    }
-
-    pub fn fork(&self) -> Self {
-        Self {
-            state: self.state.clone(),
-            brains: self
-                .brains
-                .iter()
-                .map(ScriptedBrain::rollout_copy)
-                .collect(),
-            me: self.me,
-            checkpoints: self.checkpoints.clone(),
-            settlers_stolen: self.settlers_stolen,
-            settlers_lost: self.settlers_lost,
-            cities_captured: self.cities_captured,
-            cities_lost: self.cities_lost,
-            strike_tactics: self.strike_tactics.clone(),
-        }
-    }
-
-    /// Training round 2: fight a committed strike's battle with the Training search under
-    /// `cfg` (None: plain Hard tactics, the default).
-    pub fn set_strike_tactics(&mut self, cfg: Option<crate::training::TrainingConfig>) {
-        self.strike_tactics = cfg.map(|cfg| StrikeTactics {
-            cfg,
-            plans: Vec::new(),
-            stats: TacticsStats::default(),
-        });
-    }
-
-    /// What the searched strike tactics did on this branch so far.
-    pub fn tactics_stats(&self) -> Option<&TacticsStats> {
-        self.strike_tactics.as_ref().map(|t| &t.stats)
-    }
-
-    pub fn checkpoints(&self) -> &[OracleMetrics] {
-        &self.checkpoints
-    }
-
-    fn record_checkpoint(&mut self) {
-        if matches!(self.state.turn, 50 | 60 | 62 | 100 | 123 | 150) {
-            self.checkpoints.push(self.metrics());
-        }
-    }
-
-    fn record_events(&mut self, events: &[legatum_core::Event]) {
-        for event in events {
-            match event {
-                legatum_core::Event::SettlerCaptured { from, to, .. } => {
-                    if *to == self.me {
-                        self.settlers_stolen += 1;
-                    }
-                    if *from == self.me {
-                        self.settlers_lost += 1;
-                    }
-                }
-                legatum_core::Event::CityCaptured { from, to, .. } => {
-                    if *to == self.me {
-                        self.cities_captured += 1;
-                    }
-                    if *from == self.me {
-                        self.cities_lost += 1;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-
-    /// All currently feasible plan candidates, including each visible reachable campaign.
-    /// Values are the live analytic plan's values, before rollout evaluation.
-    pub fn choices(&mut self) -> Vec<(PlanKind, i32)> {
-        if self.state.finished || !self.state.player(self.me).alive {
-            return Vec::new();
-        }
-        let view = legatum_core::player_view(&self.state, self.me);
-        let brain = &mut self.brains[self.me.0 as usize];
-        brain.assess_opponents(&view);
-        let planner = brain.planner(&view);
-        planner
-            .plan_candidates()
-            .into_iter()
-            .map(|c| (c.kind, c.value))
-            .collect()
-    }
-
-    /// Force a candidate while it remains feasible, then let every seat submit orders through
-    /// the normal engine. An infeasible plan falls back to Hard's ordinary plan choice.
-    pub fn advance(&mut self, plan: &PlanKind, turns: u32) {
-        let end = self.state.turn.saturating_add(turns);
-        self.brains[self.me.0 as usize].campaigns.plan.forced = Some(ForcedPlan {
-            kind: plan.clone(),
-            until: end,
-        });
-        self.advance_plain(turns);
-    }
-
-    pub fn continue_opening(&mut self, turns: u32) {
-        self.advance_plain(turns);
-    }
-
-    /// Offline operation search (`operation_search`): play `turns` with this seat's decision
-    /// genes replaced by `decisions` and, when given, `plan` forced while it stays on offer.
-    /// The seat's own genes return afterwards. Returns whether the forced plan was the seat's
-    /// active plan after the first turn (always true with no plan).
-    pub fn advance_operation(
-        &mut self,
-        plan: Option<&PlanKind>,
-        decisions: Option<&crate::DecisionParams>,
-        turns: u32,
-    ) -> bool {
-        let index = self.me.0 as usize;
-        let saved = self.brains[index].decisions;
-        if let Some(d) = decisions {
-            self.brains[index].decisions = *d;
-        }
-        if let Some(kind) = plan {
-            self.brains[index].campaigns.plan.forced = Some(ForcedPlan {
-                kind: kind.clone(),
-                until: self.state.turn.saturating_add(turns),
-            });
-        }
-        self.advance_plain(turns.min(1));
-        let took =
-            plan.is_none_or(|kind| self.active_plan().is_some_and(|p| p.same_objective(kind)));
-        self.advance_plain(turns.saturating_sub(1));
-        self.brains[index].decisions = saved;
-        took
-    }
-
-    /// Offline operation search with the committed executor (gene `operations`,
-    /// `operation.rs`): play `turns` with this seat's genes replaced by `decisions` (the gene
-    /// switched on) and `operation` committed, then restore the genes. Returns the operation as
-    /// it ended (its outcome and log); one still running when the turns are up ends `Expired`.
-    pub fn advance_committed(
-        &mut self,
-        operation: crate::operation::Operation,
-        decisions: &crate::DecisionParams,
-        turns: u32,
-    ) -> crate::operation::Operation {
-        let index = self.me.0 as usize;
-        let saved = self.brains[index].decisions;
-        let mut d = *decisions;
-        d.operations = 1;
-        self.brains[index].decisions = d;
-        self.brains[index].campaigns.plan.forced = None;
-        self.brains[index].set_operation(operation);
-        self.advance_plain(turns);
-        self.brains[index].decisions = saved;
-        let turn = self.state.turn;
-        let op = self.brains[index]
-            .campaigns
-            .operation
-            .as_mut()
-            .expect("the operation stays on the seat");
-        // Its budget is these turns: one still running here has used it up.
-        if op.running() {
-            op.outcome = crate::operation::OperationOutcome::Expired;
-            op.log.end_turn = Some(turn);
-        }
-        op.clone()
-    }
-
-    /// The seat's own decision genes.
-    pub fn seat_decisions(&self) -> crate::DecisionParams {
-        self.brains[self.me.0 as usize].decisions
-    }
-
-    /// The seat's active plan, if any.
-    pub fn active_plan(&self) -> Option<PlanKind> {
-        self.brains[self.me.0 as usize]
-            .campaigns
-            .plan
-            .active
-            .as_ref()
-            .map(|p| p.kind.clone())
-    }
-
-    /// The current game state (offline analysis only).
-    pub fn state(&self) -> &GameState {
-        &self.state
-    }
-
-    fn advance_plain(&mut self, turns: u32) {
-        let end = self.state.turn.saturating_add(turns);
-        with_rollout_views(|cache| {
-            while self.state.turn < end && !self.state.finished {
-                let public = legatum_core::public_view(&self.state);
-                let orders = self
-                    .brains
-                    .iter_mut()
-                    .filter(|b| self.state.player(b.player).alive)
-                    .map(|b| {
-                        let view = legatum_core::player_view_cached(
-                            &self.state,
-                            b.player,
-                            &public,
-                            legatum_core::ViewDetail::Decisions,
-                            cache,
-                        );
-                        (b.player, b.orders(&view))
-                    })
-                    .collect();
-                let mut orders: BTreeMap<PlayerId, Vec<legatum_core::Order>> = orders;
-                if let Some(t) = self.strike_tactics.as_mut() {
-                    let brain = &self.brains[self.me.0 as usize];
-                    strike_tactics(t, brain, &self.state, self.me, &mut orders);
-                }
-                let (state, events) = legatum_core::resolve_turn(&self.state, &orders);
-                self.state = state;
-                self.record_events(&events);
-                self.record_checkpoint();
-            }
-        });
-    }
-
-    pub fn metrics(&self) -> OracleMetrics {
-        let me = self.me;
-        let team = self.state.player(me).team;
-        let mut production = 0;
-        let mut gold = 0;
-        let mut science = 0;
-        let mut population = 0;
-        let mut rival_production = 0;
-        let mut cities = 0;
-        let mut rival_cities = 0;
-        let mut city_detail = Vec::new();
-        for city in self.state.cities.values() {
-            let yields = legatum_core::economy::city_yields(&self.state, city).total;
-            city_detail.push(OracleCity {
-                id: city.id.0,
-                owner: city.owner.0,
-                population: city.population as u32,
-                production: yields.production,
-                gold: yields.gold,
-                science: yields.science,
-                walls: city.buildings.contains(&legatum_core::BuildingKind::Walls),
-            });
-            if self.state.player(city.owner).team == team {
-                cities += 1;
-                population += city.population as u32;
-                production += yields.production;
-                gold += yields.gold;
-                science += yields.science;
-            } else {
-                rival_cities += 1;
-                rival_production += yields.production;
-            }
-        }
-        OracleMetrics {
-            turn: self.state.turn,
-            finished: self.state.finished,
-            won: self.state.finished && self.state.winner == Some(team),
-            chance: chance_in(&self.state, me),
-            vp: legatum_core::scoring::team_vp(&self.state, team),
-            cities,
-            population,
-            production,
-            gold,
-            science,
-            rival_cities,
-            rival_production,
-            city_detail,
-            settlers_stolen: self.settlers_stolen,
-            settlers_lost: self.settlers_lost,
-            cities_captured: self.cities_captured,
-            cities_lost: self.cities_lost,
-        }
-    }
-}
+#[cfg(test)]
+mod cutoff_tests;

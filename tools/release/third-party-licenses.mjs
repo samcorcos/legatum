@@ -29,10 +29,11 @@ const LICENCE_FILE = /^(licen[sc]e|copying|notice|unlicense|copyright)/i;
 
 function args() {
   const a = process.argv.slice(2);
-  const opt = { out: path.join(ROOT, 'app/public/THIRD_PARTY_LICENSES.txt') };
+  const opt = { out: path.join(ROOT, 'app/public/THIRD_PARTY_LICENSES.txt'), withMap: false };
   for (let i = 0; i < a.length; i++) {
     if (a[i] === '--out') opt.out = path.resolve(a[++i]);
     else if (a[i] === '--append-native') opt.appendNative = path.resolve(a[++i]);
+    else if (a[i] === '--with-map') opt.withMap = true;
     else throw new Error(`unknown argument ${a[i]}`);
   }
   return opt;
@@ -131,7 +132,8 @@ function main() {
   const components = new Map(); // "kind name version" -> component
   const add = (kind, name, version, licence, dir, file, authors) => components.set(`${kind} ${name} ${version}`, { kind, name, version, licence, dir, file, authors });
   // scripts/build-web.sh stages the optional 3D map before this runs, and only in a build that ships it.
-  const roots = ['legatum-wasm', ...(fs.existsSync(path.join(ROOT, 'app/src/map-gpu-pkg')) ? ['legatum-map-web'] : [])];
+  // CI may pass --with-map to pre-generate the notice file in the Rust-enabled wasm-map job.
+  const roots = ['legatum-wasm', ...(opt.withMap || fs.existsSync(path.join(ROOT, 'app/src/map-gpu-pkg')) ? ['legatum-map-web'] : [])];
   for (const root of roots) for (const p of crates('Cargo.toml', root, 'wasm32-unknown-unknown')) add('crate', p.name, p.version, p.license, path.dirname(p.manifest_path), p.license_file, p.authors);
   for (const p of npmPackages()) add('npm', p.name, p.version, p.licence, p.dir, null);
 

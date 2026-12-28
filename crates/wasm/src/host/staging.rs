@@ -93,6 +93,19 @@ pub struct StagingConfig {
     /// Off unless the host's client turns it on; omitted when off, so older rooms are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
+    /// Industry (Beta) (`GameSetup::industry`, #3333): contested Coal/Oil fields, Steel & Machines,
+    /// and road corridors. Off unless the host turns it on; omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
+    /// Provinces & Outposts (Beta) (`RuleExperiments::provinces`, #3333). Off unless the host turns it on; omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub provinces: bool,
+    /// Campaign Mobilization (Beta) (`RuleExperiments::mobilization`, #3333). Off unless the host turns it on; omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mobilization: bool,
+    /// Mission trees (Beta) (`RuleExperiments::missions`, #3430). Off unless the host turns it on; omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub missions: bool,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -142,6 +155,14 @@ pub struct StagingSettings {
     pub ai_alliances: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub provinces: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mobilization: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub missions: bool,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -163,12 +184,79 @@ pub struct StagingState {
     pub occupants: Vec<Option<Occupant>>,
 }
 
+/// Explicit lifecycle of one occupied slot in a staging room.
+///
+/// Makes invalid combinations (`connection: None` + `ready: true`, `Removed` with a live
+/// connection or reconnect token) unrepresentable at compile time and keeps disconnected
+/// reservations distinct from host-removed slots.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ReservationState {
+    Connected {
+        connection: ConnectionId,
+        ready: bool,
+        token: String,
+    },
+    Disconnected {
+        token: String,
+    },
+    /// Host removed this occupant: the slot keeps its display name/faction until the host
+    /// explicitly releases it (`Room::release`), and no credential can reclaim it.
+    Removed,
+}
+
 pub(crate) struct Reservation {
     name: String,
     faction: FactionChoice,
-    pub(crate) connection: Option<ConnectionId>,
-    ready: bool,
-    pub(crate) token: String,
+    pub(crate) state: ReservationState,
+}
+
+impl Reservation {
+    pub(crate) fn connection(&self) -> Option<ConnectionId> {
+        match self.state {
+            ReservationState::Connected { connection, .. } => Some(connection),
+            ReservationState::Disconnected { .. } | ReservationState::Removed => None,
+        }
+    }
+
+    pub(crate) fn is_ready(&self) -> bool {
+        matches!(self.state, ReservationState::Connected { ready: true, .. })
+    }
+
+    pub(crate) fn token(&self) -> Option<&str> {
+        match &self.state {
+            ReservationState::Connected { token, .. }
+            | ReservationState::Disconnected { token } => Some(token.as_str()),
+            ReservationState::Removed => None,
+        }
+    }
+
+    fn matches_token(&self, presented: Option<&str>) -> bool {
+        self.token()
+            .is_some_and(|t| crate::host::credentials::matches(Some(t), presented))
+    }
+
+    fn set_ready(&mut self, value: bool) {
+        if let ReservationState::Connected { ready, .. } = &mut self.state {
+            *ready = value;
+        }
+    }
+
+    fn disconnect(&mut self) {
+        if matches!(self.state, ReservationState::Connected { .. }) {
+            let ReservationState::Connected { token, .. } =
+                std::mem::replace(&mut self.state, ReservationState::Removed)
+            else {
+                unreachable!()
+            };
+            self.state = ReservationState::Disconnected { token };
+        }
+    }
+
+    fn remove(&mut self) -> Option<ConnectionId> {
+        let old = self.connection();
+        self.state = ReservationState::Removed;
+        old
+    }
 }
 
 pub(crate) struct Room {
@@ -177,6 +265,7 @@ pub(crate) struct Room {
     pub(crate) occupants: Vec<Option<Reservation>>,
 }
 
+#[derive(Debug)]
 pub(crate) struct RoomError {
     pub(crate) code: &'static str,
     pub(crate) message: &'static str,
@@ -242,6 +331,10 @@ impl Room {
                 barbarians: self.config.barbarians,
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
+                industry: self.config.industry,
+                provinces: self.config.provinces,
+                mobilization: self.config.mobilization,
+                missions: self.config.missions,
                 seats: self.config.seats.clone(),
             },
             seed: host.then(|| self.config.seed.clone()),
@@ -253,8 +346,8 @@ impl Room {
                     o.as_ref().map(|o| Occupant {
                         name: o.name.clone(),
                         faction: o.faction,
-                        connected: o.connection.is_some(),
-                        ready: o.ready,
+                        connected: o.connection().is_some(),
+                        ready: o.is_ready(),
                         is_host: self.config.seats[i].kind == SeatKind::Host,
                     })
                 })
@@ -275,10 +368,10 @@ impl Room {
                     .get(i)
                     .is_none_or(|s| !s.kind.human() || s.kind != self.config.seats[i].kind)
                 {
-                    lost.extend(o.connection);
+                    lost.extend(o.connection());
                     *occupant = None;
                 } else {
-                    o.ready = false;
+                    o.set_ready(false);
                 }
             }
         }
@@ -291,13 +384,12 @@ impl Room {
         self.occupants
             .iter_mut()
             .flatten()
-            .find(|o| o.connection == Some(connection))
+            .find(|o| o.connection() == Some(connection))
     }
 
     pub(crate) fn detach(&mut self, connection: ConnectionId) {
         if let Some(o) = self.mine(connection) {
-            o.connection = None;
-            o.ready = false;
+            o.disconnect();
         }
     }
 
@@ -305,7 +397,7 @@ impl Room {
         for occupant in &mut self.occupants {
             if occupant
                 .as_ref()
-                .is_some_and(|o| o.connection == Some(connection))
+                .is_some_and(|o| o.connection() == Some(connection))
             {
                 *occupant = None;
             }
@@ -333,7 +425,7 @@ impl Room {
         }
         if self.occupants[slot]
             .as_ref()
-            .is_some_and(|o| o.connection.is_some())
+            .is_some_and(|o| o.connection().is_some())
         {
             return Err(RoomError {
                 code: "seat_connected",
@@ -349,7 +441,7 @@ impl Room {
         self.occupants
             .get(slot)
             .and_then(|o| o.as_ref())
-            .is_some_and(|o| crate::host::credentials::matches(Some(&o.token), token))
+            .is_some_and(|o| o.matches_token(token))
     }
 
     /// Whether `connection` holds a seat here.
@@ -357,12 +449,12 @@ impl Room {
         self.occupants
             .iter()
             .flatten()
-            .any(|o| o.connection == Some(connection))
+            .any(|o| o.connection() == Some(connection))
     }
 
-    /// Removes the player in a network seat: the seat keeps the name but gets a new credential
-    /// nobody holds, so it stays closed to everyone until the host opens it with [`Room::release`].
-    /// Returns the connection that held it.
+    /// Removes the player in a network seat: the seat keeps its display name/faction in the
+    /// `Removed` state with no live credential, so it stays closed to everyone until the host
+    /// opens it with [`Room::release`]. Returns the connection that held it.
     pub(crate) fn remove(&mut self, slot: usize) -> Result<Option<ConnectionId>, RoomError> {
         if self
             .config
@@ -375,20 +467,13 @@ impl Room {
                 message: "Choose a network player seat.",
             });
         }
-        let token = crate::host::credentials::token().map_err(|_| RoomError {
-            code: "credential_failed",
-            message: "Cannot create seat credential.",
-        })?;
         let Some(o) = self.occupants[slot].as_mut() else {
             return Err(RoomError {
                 code: "not_removable",
                 message: "Nobody is in that seat.",
             });
         };
-        let old = o.connection.take();
-        o.ready = false;
-        o.token = token;
-        Ok(old)
+        Ok(o.remove())
     }
 
     pub(crate) fn take(
@@ -411,11 +496,10 @@ impl Room {
             });
         };
         let occupant = self.occupants[slot].as_ref();
-        let owns =
-            occupant.is_some_and(|o| crate::host::credentials::matches(Some(&o.token), token));
+        let owns = occupant.is_some_and(|o| o.matches_token(token));
         if occupant.is_some() && !owns && !local {
             return Err(RoomError {
-                code: if occupant.is_some_and(|o| o.connection.is_some()) {
+                code: if occupant.is_some_and(|o| o.connection().is_some()) {
                     "seat_occupied"
                 } else {
                     "seat_reserved"
@@ -433,10 +517,13 @@ impl Room {
         }
         let faction = occupant.map_or(seat.faction, |o| o.faction);
         let old = occupant
-            .and_then(|o| o.connection)
+            .and_then(Reservation::connection)
             .filter(|c| *c != connection);
         let token = if owns {
-            occupant.expect("credential owner").token.clone()
+            occupant
+                .and_then(Reservation::token)
+                .expect("credential owner")
+                .to_owned()
         } else {
             crate::host::credentials::token().map_err(|_| RoomError {
                 code: "credential_failed",
@@ -447,9 +534,11 @@ impl Room {
         self.occupants[slot] = Some(Reservation {
             name: name(player_name),
             faction,
-            connection: Some(connection),
-            ready: false,
-            token: token.clone(),
+            state: ReservationState::Connected {
+                connection,
+                ready: false,
+                token: token.clone(),
+            },
         });
         Ok((token, old))
     }
@@ -467,13 +556,13 @@ impl Room {
             if let Some(f) = faction {
                 o.faction = f;
             }
-            o.ready = false;
+            o.set_ready(false);
         }
     }
 
     pub(crate) fn ready(&mut self, connection: ConnectionId, ready: bool) {
         if let Some(o) = self.mine(connection) {
-            o.ready = ready;
+            o.set_ready(ready);
         }
     }
 
@@ -482,7 +571,7 @@ impl Room {
             s.kind == SeatKind::Open
                 && !self.occupants[i]
                     .as_ref()
-                    .is_some_and(|o| o.connection.is_some() && o.ready)
+                    .is_some_and(Reservation::is_ready)
         }) {
             return Err(RoomError {
                 code: "not_ready",
@@ -552,9 +641,15 @@ impl Room {
             legacy_all_war: false,
             barbarians: self.config.barbarians,
             ai_alliances: self.config.ai_alliances,
-            rule_experiments: legatum_core::experiments::RuleExperiments::default(),
+            rule_experiments: legatum_core::experiments::RuleExperiments {
+                provinces: self.config.provinces,
+                mobilization: self.config.mobilization,
+                missions: self.config.missions,
+                ..legatum_core::experiments::RuleExperiments::default()
+            },
             deals: self.config.deals,
             blitz: false,
+            industry: self.config.industry,
         }
     }
 }
@@ -601,6 +696,10 @@ mod faction_tests {
                 barbarians: true,
                 ai_alliances: false,
                 deals: false,
+                industry: false,
+                provinces: false,
+                mobilization: false,
+                missions: false,
                 seats,
             },
         );
@@ -685,5 +784,99 @@ mod faction_tests {
             ages.setup().rule_experiments,
             legatum_core::experiments::RuleExperiments::default()
         );
+    }
+
+    #[test]
+    fn reservation_state_distinguishes_connected_disconnected_and_removed() {
+        use super::{ReservationState, SeatKind, StagingSeat};
+        use legatum_core::AiDifficulty;
+
+        let config = StagingConfig {
+            seed: "42".into(),
+            width: 24,
+            height: 20,
+            turn_limit: None,
+            turn_timer_seconds: 0,
+            barbarians: true,
+            ai_alliances: false,
+            deals: false,
+            industry: false,
+            provinces: false,
+            mobilization: false,
+            missions: false,
+            seats: vec![
+                StagingSeat {
+                    kind: SeatKind::Host,
+                    name: "Host".into(),
+                    faction: FactionChoice::Rome,
+                    team: 0,
+                    difficulty: AiDifficulty::Hard,
+                    search: false,
+                },
+                StagingSeat {
+                    kind: SeatKind::Open,
+                    name: "Guest".into(),
+                    faction: FactionChoice::Random,
+                    team: 1,
+                    difficulty: AiDifficulty::Hard,
+                    search: false,
+                },
+            ],
+        };
+        let mut room = Room::new("state-test".into(), config);
+        let (token, displaced) = room.take(10, false, 1, "Alice", None).unwrap();
+        assert!(displaced.is_none());
+        room.ready(10, true);
+        assert!(matches!(
+            room.occupants[1].as_ref().unwrap().state,
+            ReservationState::Connected {
+                connection: 10,
+                ready: true,
+                ..
+            }
+        ));
+        assert!(room.can_start().is_ok());
+
+        // Detach transitions Connected -> Disconnected: not ready, keeps token for reconnect.
+        room.detach(10);
+        assert!(matches!(
+            room.occupants[1].as_ref().unwrap().state,
+            ReservationState::Disconnected { .. }
+        ));
+        assert!(!room.occupants[1].as_ref().unwrap().is_ready());
+        assert!(room.owns(1, Some(&token)));
+        assert!(room.can_start().is_err());
+        // Stale ready call from the detached connection cannot mark it ready.
+        room.ready(10, true);
+        assert!(!room.occupants[1].as_ref().unwrap().is_ready());
+
+        // Reconnect with the same token restores Connected (with ready reset to false).
+        let (rejoined_token, _) = room.take(11, false, 1, "Alice", Some(&token)).unwrap();
+        assert_eq!(rejoined_token, token);
+        assert!(matches!(
+            room.occupants[1].as_ref().unwrap().state,
+            ReservationState::Connected {
+                connection: 11,
+                ready: false,
+                ..
+            }
+        ));
+
+        // Remove transitions Connected -> Removed: distinct from Disconnected, no live credential.
+        let removed_conn = room.remove(1).unwrap();
+        assert_eq!(removed_conn, Some(11));
+        let occupant = room.occupants[1].as_ref().expect("slot stays occupied");
+        assert_eq!(occupant.state, ReservationState::Removed);
+        assert!(occupant.connection().is_none());
+        assert!(!occupant.is_ready());
+        assert!(occupant.token().is_none());
+        assert!(!room.owns(1, Some(&token)));
+        assert!(room.take(12, false, 1, "Alice", Some(&token)).is_err());
+        assert!(room.take(12, false, 1, "Bob", None).is_err());
+
+        // Release clears a Removed slot so a newcomer can take it.
+        room.release(true, 1).unwrap();
+        assert!(room.occupants[1].is_none());
+        assert!(room.take(12, false, 1, "Bob", None).is_ok());
     }
 }

@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
 import { auditLayout, type LayoutIssue } from './layoutAudit';
 import { FACTIONS, FACTION_INFO } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
@@ -19,14 +20,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1024, height: 600 }])
   test(`${size.width}x${size.height}: Cities remains a visible icon button`, async ({ page }) => {
     await page.setViewportSize(size);
     const game = coreFixture(citiesFixture());
-    await page.addInitScript(({ game }) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, { game });
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
-    await expect(page.getByTestId('turn-number')).toHaveText('2');
+    await openGame(page, game, { turn: 2 });
     const button = page.getByTestId('cities-button');
     await expect(button).toBeVisible();
     await expect(button.locator('.icon')).toBeVisible();
@@ -211,9 +205,9 @@ test(`${look} look: every faction sheet fits at 1000x600 with no internal scroll
     await expect(sheet.locator('.fs-sheet-name')).toContainText(name);
     const overflow = await sheet.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(overflow, `${faction}'s sheet scrolls at 1000x600`).toBeLessThanOrEqual(1);
-    // The one primary action (Close) is whole and inside the window, and the portrait has loaded.
-    const close = (await stage.locator('.fs-close').boundingBox())!;
-    expect(close.y + close.height, `Close is below the window at 1000x600`).toBeLessThanOrEqual(600);
+    // The one primary action (Play as …) is whole and inside the window, and the portrait has loaded.
+    const close = (await stage.locator('.fs-confirm').boundingBox())!;
+    expect(close.y + close.height, `the button is below the window at 1000x600`).toBeLessThanOrEqual(600);
     expect(await sheet.locator('.fs-portrait > img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), `${faction}'s portrait did not load`).toBe(true);
   }
 });
@@ -280,14 +274,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     fixture.players[1].team = fixture.players[0].team;
     fixture.setup.players[1].team = fixture.setup.players[0].team;
     fixture.players[0].research = 'Masonry'; fixture.players[0].research_queue = ['Masonry', 'Writing'];
-    await page.addInitScript((game) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, coreFixture(fixture));
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).click();
-    await expect(page.getByTestId('turn-number')).toHaveText('2');
+    await openGame(page, coreFixture(fixture), { turn: 2 });
     await expect(page.locator('.seatbar .local-seat')).toHaveCount(0);
     const chip = page.getByTestId('era-chip');
     await expect(chip).toContainText('Ancient');

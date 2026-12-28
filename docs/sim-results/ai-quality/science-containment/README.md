@@ -1,5 +1,7 @@
 # Science containment on and off: paired Hard games (#599)
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 `docs/status/state-of-the-ai.md` lists `science_containment` (PR #620) as an opt-in gene, default
 `0`, "unmeasured in full games and pending paired Hard evaluation", and #599 leaves that paired acceptance open. This is a
 first paired run: 600 paired games, shipped Hard (`science_containment=0`, "off") against the gene

@@ -115,6 +115,7 @@ final class NativeSetup: ObservableObject {
 private struct Choice: Identifiable {
     let id: String
     let line: String
+    var tag: String? = nil
 }
 
 /// One line under an AI level, as on the web's phone setup.
@@ -195,7 +196,7 @@ struct SetupView: View {
         .buttonStyle(.plain)
 
         SetupSection(title: "Game") {
-            Segments(options: [Choice(id: "Standard", line: page.standardLine), Choice(id: "Blitz", line: page.blitzLine)],
+            Segments(options: [Choice(id: "Standard", line: page.standardLine), Choice(id: "Blitz", line: page.blitzLine, tag: "Beta")],
                      chosen: page.isBlitz ? "Blitz" : "Standard") { id in
                 setup.change(["m": "set_blitz", "on": id == "Blitz"])
             }
@@ -475,7 +476,19 @@ private struct Segments: View {
                     onPick(option.id)
                 } label: {
                     VStack(spacing: 2) {
-                        Text(option.id).font(Atlas.strong(15))
+                        HStack(spacing: 5) {
+                            Text(option.id).font(Atlas.strong(15))
+                            if let tag = option.tag {
+                                Text(tag)
+                                    .font(Atlas.strong(12))
+                                    .foregroundColor(Atlas.accent)
+                                    .fixedSize()
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(Atlas.accent.opacity(0.10)))
+                                    .overlay(Capsule().stroke(Atlas.accent.opacity(0.45), lineWidth: 1))
+                            }
+                        }
                         Text(option.line).font(Atlas.body(12)).multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                     }

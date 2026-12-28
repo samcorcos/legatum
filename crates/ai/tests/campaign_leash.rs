@@ -1,5 +1,8 @@
 //! A recorded player campaign whose members were led away from their target; see
 //! fixtures/campaign-leash-t131.md.
+mod common;
+
+use common::{load_gz, move_destination, unit_order};
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::*;
 use std::collections::BTreeMap;
@@ -9,10 +12,7 @@ const TARGET: CityId = CityId(31);
 const MEMBERS: [UnitId; 3] = [UnitId(198), UnitId(209), UnitId(236)];
 
 fn state() -> GameState {
-    let state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(
-        &include_bytes!("fixtures/campaign-leash-t131.json.gz")[..],
-    ))
-    .unwrap();
+    let state: GameState = load_gz(include_bytes!("fixtures/campaign-leash-t131.json.gz"));
     assert_eq!(state.turn, 131);
     state
 }
@@ -26,13 +26,9 @@ fn campaign_members_never_back_away_from_their_target() {
     let orders = brain.campaign_orders(&view, TARGET, &MEMBERS);
     for m in MEMBERS {
         let at = state.units[&m].pos;
-        let to = orders.iter().find_map(|o| match o {
-            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } if *unit == m => {
-                Some(*to)
-            }
-            _ => None,
-        });
-        let to = to.unwrap_or_else(|| panic!("{m:?} gets no move: {orders:?}"));
+        let to = unit_order(&orders, m)
+            .and_then(move_destination)
+            .unwrap_or_else(|| panic!("{m:?} gets no move: {orders:?}"));
         assert!(
             to.distance(city) <= at.distance(city),
             "{m:?} backs away from the target: {at:?} -> {to:?}"
@@ -54,12 +50,7 @@ fn campaign_look_ahead_attacks_with_every_member() {
     eprintln!("look-ahead: {:?} in {:?}", plan.orders, start.elapsed());
     for m in MEMBERS {
         let at = state.units[&m].pos;
-        let to = plan.orders.iter().find_map(|o| match o {
-            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } if *unit == m => {
-                Some(*to)
-            }
-            _ => None,
-        });
+        let to = unit_order(&plan.orders, m).and_then(move_destination);
         assert!(
             to.is_some_and(|to| to.distance(city) <= at.distance(city)),
             "{m:?} at {at:?}: {:?}",

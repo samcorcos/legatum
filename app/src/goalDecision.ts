@@ -1,11 +1,13 @@
+import { missionsOn } from './missions/model';
 import { FACTION_GOAL, factionGoalVp } from './data';
 import { pendingAction, pendingRetire } from './goalActions';
 import type { Order, PlayerView, UnitId } from './types';
-import { COLONIA_LEVEL, COLONIA_REACH } from './goalCities';
+import { atFullHealth, COLONIA_LEVEL, COLONIA_REACH } from './goalCities';
 
-/** Rome's first veteran that can found the Colonia Victrix and has no founding order yet, or null. */
+/** Rome's first veteran for the Colonia Victrix with no founding order yet, one at full health first (a wounded one can't found), or null. */
 export function coloniaFounder(view: PlayerView, orders: readonly Order[]): UnitId | null {
-  return view.actions?.colonia?.founders.find((u) => !orders.some((o) => o.type === 'FoundCity' && o.unit === u)) ?? null;
+  const free = view.actions?.colonia?.founders.filter((u) => !orders.some((o) => o.type === 'FoundCity' && o.unit === u)) ?? [];
+  return free.find((u) => atFullHealth(view, u)) ?? free[0] ?? null;
 }
 
 export type GoalDecisionKind = 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Retire' | 'Colonia' | 'ScorchedEarth';
@@ -30,7 +32,8 @@ export function closeToVictory(view: PlayerView, vp: number, slack: number): boo
 
 /** The first available goal action is offered once; the sidebar remains its permanent home. */
 export function readyGoalAction(view: PlayerView, orders: readonly Order[], seen: Record<number, boolean>, selectedUnit: UnitId | null = null): { kind: GoalDecisionKind; name: string; vp: number; again: boolean } | null {
-  if (view.finished || seen[view.me]) return null;
+  // In a missions game the act is a deed of the mission that asks for it, never an offer of VP.
+  if (view.finished || seen[view.me] || missionsOn(view)) return null;
   const me = view.players.find((p) => p.id === view.me);
   if (!me?.alive || view.faction_goal?.done) return null;
   const a = view.actions;
@@ -41,7 +44,8 @@ export function readyGoalAction(view: PlayerView, orders: readonly Order[], seen
         : a?.wild && !a.wild.blocker && closeToVictory(view, factionGoalVp(me.faction), WILD_OFFER_SLACK) ? 'CallTheWild'
           : a?.retire?.veterans.some((v) => !v.blocker && !pendingRetire(orders, v.unit)) ? 'Retire'
             // Once the veteran is selected his card's Found Colonia Victrix is the one primary: the offer steps aside.
-            : coloniaFounder(view, orders) !== null && !view.actions?.colonia?.founders.includes(selectedUnit ?? -1) ? 'Colonia' : null;
+            // Only a veteran at full health can found, so the offer waits for him to heal.
+            : atFullHealth(view, coloniaFounder(view, orders)) && !view.actions?.colonia?.founders.includes(selectedUnit ?? -1) ? 'Colonia' : null;
   if (!kind || (kind !== 'Retire' && kind !== 'Colonia' && pendingAction(orders, kind))) return null;
   const again = kind === 'Retire' && !!a?.retire?.veterans.some((v) => pendingRetire(orders, v.unit));
   return { kind, name: kind === 'Sakoku' ? 'Sakoku' : FACTION_GOAL[me.faction].name, vp: factionGoalVp(me.faction), again };

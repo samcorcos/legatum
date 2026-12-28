@@ -59,7 +59,7 @@ The suite is still an AI gate, so only cases that Hard saturates, that duplicate
 
 ## Top-level fixtures (`scenarios/*.json`)
 
-Deleting these needs the wasm scenario tests, `scenario-build` and the AI fixtures moved to a lab scenario first, so they stay for now.
+Deleting these needs the wasm scenario tests and the AI fixtures moved to a lab scenario first, so they stay for now.
 
 | Scenario | Decision | Why |
 |---|---|---|

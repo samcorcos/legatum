@@ -9,7 +9,6 @@ import type { Event, Hex, Order } from '../types';
 import { distance, fromOffset, neighbors } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from './fixtureEngine';
 import { spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -36,22 +35,21 @@ function away(from: Hex, dir: number, d: number) {
   expect(distance(from, h)).toBe(d);
   return h;
 }
-const relevant = (es: Event[]) => es.filter((e) => ['OrderFailed', 'Battle', 'UnitDestroyed', 'UnitPromoted'].includes(e.type));
-function play(s: MState, orders: Record<number, Order[]> = {}, keep = relevant) {
+function load(s: MState) {
   refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
   const core = makeCore(); core.load(coreFixture(s));
-  const actual = fixtureClient.endTurn(orders).events, expected = core.endTurn(orders).events;
-  (expect(keep(actual)).toMatchSnapshot(), void (keep(expected)));
-  for (const p of s.players) {
-    const units = (c: FixtureClient | WasmClient) => c.view(p.id).units.filter((u) => u.owner === p.id)
-      .map((u) => ({ id: u.id, pos: u.pos, hp: u.hp, xp: u.xp ?? null, fortify: u.fortify })).sort((a, b) => a.id - b.id);
-    (expect(units(fixtureClient)).toMatchSnapshot(), void (units(core)));
-    const cities = (c: FixtureClient | WasmClient) => c.view(p.id).cities.map(({ id, owner, hp }) => ({ id, owner, hp })).sort((a, b) => a.id - b.id);
-    (expect(cities(fixtureClient)).toMatchSnapshot(), void (cities(core)));
-  }
-  return expected;
+  return core;
 }
+function resolve(s: MState, orders: Record<number, Order[]> = {}) {
+  const core = load(s), { events } = core.endTurn(orders);
+  expect(events.filter((e) => e.type === 'OrderFailed')).toEqual([]);
+  // A unit reported destroyed is gone from its owner's map, and no other unit is lost.
+  const lost = new Set(events.flatMap((e) => (e.type === 'UnitDestroyed' ? [e.unit] : [])));
+  const left = new Set(s.players.flatMap((p) => core.view(p.id).units.map((u) => u.id)));
+  for (const u of s.units) expect(left.has(u.id), `unit ${u.id} on the map`).toBe(!lost.has(u.id));
+  return { core, events };
+}
+const play = (s: MState, orders: Record<number, Order[]> = {}) => resolve(s, orders).events;
 type Battle = Extract<Event, { type: 'Battle' }>;
 const cityShots = (es: Event[]) => es.filter((e): e is Battle => e.type === 'Battle' && typeof e.attacker !== 'number');
 const shotAt = (e: Battle) => (e.defender.kind === 'Unit' ? e.defender.unit : -1);
@@ -163,14 +161,11 @@ describe.skipIf(!available)('city strike core behavior', () => {
     const garrison = unit(s, 1, 'Archer', target); garrison.fortify = 6;
     const a = unit(s, 0, 'Spearman', { q: 9, r: 8 });
     const r = unit(s, 0, 'Archer', { q: 8, r: 8 });
-    refreshVision(s);
-    const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-    const core = makeCore(); core.load(coreFixture(s));
+    const core = load(s);
     for (const [id, mode] of [[a.id, 'Melee'], [r.id, 'Ranged']] as const) {
       const f = core.forecast(0, id, target, mode);
       expect(f?.garrison).toEqual({ unit: garrison.id, owner: 1, kind: 'Archer', hp: 100, shielded: true });
       expect(f?.defender_hp).toBe(200);
-      (expect(fixtureClient.forecast(0, id, target, mode)).toMatchSnapshot(), void (f));
     }
     const events = play(s, { 0: [{ type: 'MoveUnit', unit: a.id, to: target }, { type: 'RangedAttack', unit: r.id, target }] });
     const fights = events.filter((e): e is Battle => e.type === 'Battle' && typeof e.attacker === 'number');
@@ -185,8 +180,7 @@ describe.skipIf(!available)('city strike core behavior', () => {
     const garrison = unit(s, 1, 'Archer', target);
     const a = unit(s, 0, 'Spearman', { q: 9, r: 8 });
     const r = unit(s, 0, 'Archer', { q: 8, r: 8 });
-    refreshVision(s);
-    const core = makeCore(); core.load(coreFixture(s));
+    const core = load(s);
     const alone = core.assault!(0, a.id, target, 'Melee', [])!;
     expect(alone).toMatchObject({ attacks: 1, city_hp: 40, can_capture: true });
     expect(alone.garrison).toMatchObject({ unit: garrison.id, hp: 100 });
@@ -261,14 +255,11 @@ describe.skipIf(!available)('city strike core behavior', () => {
     const garrison = unit(s, 1, 'Spearman', target);
     const r = unit(s, 0, 'Archer', { q: 8, r: 8 });
     const a = unit(s, 0, 'Spearman', { q: 9, r: 8 });
-    refreshVision(s);
-    const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-    const core = makeCore(); core.load(coreFixture(s));
+    const core = load(s);
     for (const [id, mode] of [[a.id, 'Melee'], [r.id, 'Ranged']] as const) {
       const f = core.forecast(0, id, target, mode);
       expect(f?.garrison).toEqual({ unit: garrison.id, owner: 1, kind: 'Spearman', hp: 100, shielded: false });
       expect(f?.defender_hp).toBe(100);
-      (expect(fixtureClient.forecast(0, id, target, mode)).toMatchSnapshot(), void (f));
     }
     const events = play(s, { 0: [{ type: 'RangedAttack', unit: r.id, target }] });
     expect(events).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'Battle', attacker: r.id,
@@ -285,26 +276,24 @@ describe.skipIf(!available)('city strike core behavior', () => {
     const s = fixture(); addCity(s, 0, middle, 200, false);
     const near = unit(s, 1, 'Spearman', away(middle, 0, 1), 30);
     expect(cityShots(play(s))).toEqual([]);
-    refreshVision(s);
-    const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-    const core = makeCore(); core.load(coreFixture(s));
+    const core = load(s);
     const f = core.forecast(1, near.id, middle, 'Melee');
     expect(f).not.toBeNull();
     expect(f?.city_strike).toBeUndefined();
-    (expect(fixtureClient.forecast(1, near.id, middle, 'Melee')).toMatchSnapshot(), void (f));
   });
 
   it('a unit shot by a Ranger and the city together dies once; the kill XP goes to the Ranger', () => {
     const s = fixture(); addCity(s, 0, middle, 20).population = 1; // a worn, small Bastion: neither shot alone kills
     const target = unit(s, 1, 'Spearman', away(middle, 0, 1), 45);
     const archer = unit(s, 0, 'Archer', away(target.pos, 0, 2));
-    const events = play(s, { 0: [{ type: 'RangedAttack', unit: archer.id, target: target.pos }] });
+    const { core, events } = resolve(s, { 0: [{ type: 'RangedAttack', unit: archer.id, target: target.pos }] });
     const hits = events.filter((e): e is Battle => e.type === 'Battle' && shotAt(e) === target.id);
     expect(hits.map((e) => typeof e.attacker)).toEqual(['number', 'object']);
     // Neither shot alone kills it; both report the HP after the whole ranged phase.
     for (const e of hits) expect(e.damage_to_defender).toBeLessThan(45);
     expect(hits.every((e) => e.defender_hp_after === 0)).toBe(true);
     expect(events.filter((e) => e.type === 'UnitDestroyed' && e.unit === target.id)).toHaveLength(1);
+    expect(core.view(0).units.find((u) => u.id === archer.id)!.xp).toBe(5); // the doubled kill share, 2 x 20/15, plus 1 for a shot and 1 for starting it
   });
 
   it('several cities hit one unit, and a unit killed by a city still gets its shot', () => {
@@ -314,7 +303,7 @@ describe.skipIf(!available)('city strike core behavior', () => {
     const events = play(s, { 1: [{ type: 'RangedAttack', unit: doomed.id, target: middle }] });
     const shots = cityShots(events);
     // City a shoots the weaker Archer, city b (out of the Archer's reach) the Spearman.
-    (expect(shots.map((e) => [(e.attacker as { city: number }).city, shotAt(e)])).toMatchSnapshot(), void ([[a.id, doomed.id], [b.id, target.id]]));
+    expect(shots.map((e) => [(e.attacker as { city: number }).city, shotAt(e)])).toEqual([[a.id, doomed.id], [b.id, target.id]]);
     expect(events.some((e) => e.type === 'Battle' && e.attacker === doomed.id && e.defender.kind === 'City')).toBe(true);
     expect(events.some((e) => e.type === 'UnitDestroyed' && e.unit === doomed.id)).toBe(true);
     // Now only the Spearman is in range of both cities: both fire at it and the damage sums.
@@ -330,25 +319,19 @@ describe.skipIf(!available)('city strike core behavior', () => {
     const s = fixture(); const c = addCity(s, 0, middle);
     const near = unit(s, 1, 'Spearman', away(middle, 0, 2), 80);
     const far = unit(s, 1, 'Spearman', away(middle, 3, 3));
-    refreshVision(s);
-    const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
-    const core = makeCore(); core.load(coreFixture(s));
+    const core = load(s);
     const f = core.forecast(1, near.id, middle, 'Melee');
-    (expect(fixtureClient.forecast(1, near.id, middle, 'Melee')).toMatchSnapshot(), void (f));
     expect(f?.city_strike).toMatchObject({ city: c.id });
     expect(f!.city_strike!.damage).toBeGreaterThan(0);
     expect(core.forecast(1, far.id, middle, 'Melee')?.city_strike).toBeUndefined();
     c.hp = 0;
-    fixtureClient.load(JSON.stringify(s)); core.load(coreFixture(s));
+    core.load(coreFixture(s));
     expect(core.forecast(1, near.id, middle, 'Melee')?.city_strike).toBeUndefined();
-    (expect(fixtureClient.forecast(1, near.id, middle, 'Melee')).toMatchSnapshot(), void (core.forecast(1, near.id, middle, 'Melee')));
-    (expect(fixtureClient.forecast(1, far.id, middle, 'Melee')).toMatchSnapshot(), void (core.forecast(1, far.id, middle, 'Melee')));
   });
 });
 
 // Reinforcing your own city goes first (core `movement::reserves`, user 2026-10-04): a unit stepping
 // into its owner's own empty city, which an enemy attacks that round, arrives first and is the garrison.
-const reinforceEvents = (es: Event[]) => es.filter((e) => ['Battle', 'UnitDestroyed', 'UnitMoved', 'CityReinforced', 'CityCaptured', 'MoveBlocked', 'Bounce'].includes(e.type));
 describe.skipIf(!available)('reinforcement core behavior', () => {
   beforeAll(async () => {
     const pkg = '../wasm-pkg/legatum.js', mod = await import(/* @vite-ignore */ pkg);
@@ -370,7 +353,7 @@ describe.skipIf(!available)('reinforcement core behavior', () => {
 
   it('a unit beats a same-round capture of its ruined city and the enemy fights it as the garrison', () => {
     const { s, city, attacker, defender } = siege(0);
-    const events = play(s, orders(attacker.id, defender.id), reinforceEvents);
+    const events = play(s, orders(attacker.id, defender.id));
     expect(reinforced(events)).toEqual([expect.objectContaining({ unit: defender.id, city: city.id })]);
     expect(events.some((e) => e.type === 'CityCaptured')).toBe(false);
     expect(events.filter((e) => e.type === 'Battle')).toEqual([expect.objectContaining({ attacker: attacker.id, meeting: false,
@@ -379,14 +362,14 @@ describe.skipIf(!available)('reinforcement core behavior', () => {
 
   it('a city with HP absorbs first and overflow wounds the new garrison', () => {
     const { s, city, attacker, defender } = siege(5);
-    const events = play(s, orders(attacker.id, defender.id), reinforceEvents);
+    const events = play(s, orders(attacker.id, defender.id));
     expect(reinforced(events)).toHaveLength(1);
     expect(events).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'Battle', attacker: attacker.id, defender: expect.objectContaining({ kind: 'City', city: city.id }) })]));
   });
 
   it('overflow can still kill the new garrison and capture the city', () => {
     const { s, attacker, defender } = siege(1, 1);
-    const events = play(s, orders(attacker.id, defender.id), reinforceEvents);
+    const events = play(s, orders(attacker.id, defender.id));
     expect(reinforced(events)).toHaveLength(1);
     expect(events.some((e) => e.type === 'UnitDestroyed' && e.unit === defender.id)).toBe(true);
     expect(events.some((e) => e.type === 'CityCaptured')).toBe(true);
@@ -394,7 +377,7 @@ describe.skipIf(!available)('reinforcement core behavior', () => {
 
   it('an earlier-round capture means the reinforcement is too late', () => {
     const { s, attacker, defender } = siege(0, 100, { q: 12, r: 8 });
-    const events = play(s, orders(attacker.id, defender.id), reinforceEvents);
+    const events = play(s, orders(attacker.id, defender.id));
     expect(reinforced(events)).toEqual([]);
     expect(events.some((e) => e.type === 'CityCaptured')).toBe(true);
   });
@@ -402,18 +385,18 @@ describe.skipIf(!available)('reinforcement core behavior', () => {
   it('allies and ranged units get no priority; with nobody attacking it is a plain move', () => {
     const s = fixture([0, 0, 1]); addCity(s, 0, target, 0, false);
     const enemy = unit(s, 2, 'Spearman', { q: 9, r: 8 }), ally = unit(s, 1, 'Spearman', { q: 11, r: 8 });
-    const events = play(s, { 2: [{ type: 'MoveUnit', unit: enemy.id, to: target }], 1: [{ type: 'MoveUnit', unit: ally.id, to: target }] }, reinforceEvents);
+    const events = play(s, { 2: [{ type: 'MoveUnit', unit: enemy.id, to: target }], 1: [{ type: 'MoveUnit', unit: ally.id, to: target }] });
     expect(reinforced(events)).toEqual([]);
     const r = siege(0); r.defender.kind = 'Archer';
-    expect(reinforced(play(r.s, orders(r.attacker.id, r.defender.id), reinforceEvents))).toEqual([]);
+    expect(reinforced(play(r.s, orders(r.attacker.id, r.defender.id)))).toEqual([]);
     const calm = siege(0);
-    expect(reinforced(play(calm.s, { 1: [{ type: 'MoveUnit', unit: calm.defender.id, to: target }] }, reinforceEvents))).toEqual([]);
+    expect(reinforced(play(calm.s, { 1: [{ type: 'MoveUnit', unit: calm.defender.id, to: target }] }))).toEqual([]);
   });
 
   it('two equal reinforcers: the lower unit id garrisons and the other does not stack', () => {
     const { s, attacker, defender } = siege(0);
     const second = unit(s, 1, 'Spearman', { q: 10, r: 9 });
-    const events = play(s, { ...orders(attacker.id, defender.id), 1: [second.id, defender.id].map((id) => ({ type: 'MoveUnit' as const, unit: id, to: target })) }, reinforceEvents);
+    const events = play(s, { ...orders(attacker.id, defender.id), 1: [second.id, defender.id].map((id) => ({ type: 'MoveUnit' as const, unit: id, to: target })) });
     expect(reinforced(events)).toEqual([expect.objectContaining({ unit: defender.id })]);
   });
 });

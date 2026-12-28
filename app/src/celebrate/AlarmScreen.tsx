@@ -17,13 +17,15 @@ import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { useCombatFx } from '../feel';
 import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, holdSubline, keepWhole, threatFrom, type Alarm } from './alarms';
-import { alarmDiplomacyTeam, closeAlarm, dismissAllAlarms, useAlarmPrimary, useAlarmQueue } from '../alarmFlow';
+import { alarmDiplomacyTeam, closeAlarm, dismissAllAlarms, dismissAlarmsToMap, openRaceFromAlarm, useAlarmPrimary, useAlarmQueue } from '../alarmFlow';
 import { AlarmToneMark, HoldDetail, NearDetail } from './HoldDetail';
 import './alarm.css';
 import './hold.css';
 
 /** Keys wait this long after the screen appears, so a Return (ending the turn) or an Esc (skipping the fights) already on its way can't close it. */
 const ALARM_ARM_MS = 600;
+
+export type AlarmPhase = 'idle' | 'arming' | 'armed';
 
 /**
  * Civ 6's leader screen for the moments a player must never miss (playtest 6): a war declared on
@@ -39,11 +41,12 @@ export function AlarmScreen() {
   const touch = useCoarsePointer();
   const primary = useRef<HTMLButtonElement>(null);
   const focusBefore = useRef<HTMLElement | null>(null);
-  const [armed, setArmedState] = useState(false);
-  // The key handler reads the ref: it is re-added only after a render's effects run, so a Return pressed between
-  // the render that shows the screen armed and that effect would otherwise meet the old, disarmed handler and be lost.
-  const armedNow = useRef(false);
-  const setArmed = (on: boolean) => { armedNow.current = on; setArmedState(on); };
+  const [phase, setPhaseState] = useState<AlarmPhase>('idle');
+  // The key handler reads the ref synchronously so a Return pressed between the timer firing
+  // and React committing never meets a stale disarmed handler.
+  const phaseRef = useRef<AlarmPhase>('idle');
+  const setPhase = (next: AlarmPhase) => { phaseRef.current = next; setPhaseState(next); };
+  const armed = phase === 'armed';
   const [actionOpen, setActionOpen] = useState(false);
   const title = useId();
   // A turn may resolve while a player is still using a dialog or another decision screen.
@@ -59,30 +62,33 @@ export function AlarmScreen() {
   // Re-arm only when the set of alarms really changes, not when the view object is replaced.
   const alarmKey = alarms[0] ? `${alarms[0].kind}:${alarms[0].team}:${alarms[0].events[0]}` : '';
 
-  const close = (to?: Hex | null) => closeAlarm(pending.length, to);
+  const close = () => closeAlarm(pending.length);
   // One Escape always returns the player to the turn, even if several stories queued up.
   const dismissAll = () => dismissAllAlarms(pending.length);
-  const seeRace = () => { close(); useGame.getState().set({ vpExpanded: true }); };
+  const jumpToMap = (to: Hex) => dismissAlarmsToMap(pending.length, to);
+  const seeRace = () => openRaceFromAlarm(pending.length);
   const primaryAction = useAlarmPrimary(view, alarms, pending.length);
   const canDeclare = !!primaryAction?.hostile;
-  const toArms = () => primaryAction?.act();
+  const toArms = () => { primaryAction?.act(); };
+  const actionsRef = useRef({ dismissAll, toArms });
+  actionsRef.current = { dismissAll, toArms };
 
   useEffect(() => {
     // Disarmed while nothing is up, so a card shown again starts disarmed rather than inheriting `armed`.
     if (!up) {
-      setArmed(false);
-      requestAnimationFrame(() => {
+      setPhase('idle');
+      const raf = requestAnimationFrame(() => {
         const active = document.activeElement;
         if (focusBefore.current?.isConnected && (active === document.body || !active?.isConnected)) focusBefore.current.focus({ preventScroll: true });
         focusBefore.current = null;
       });
-      return;
+      return () => cancelAnimationFrame(raf);
     }
     if (!focusBefore.current) focusBefore.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeTips();
-    setArmed(false);
+    setPhase('arming');
     primary.current?.focus({ preventScroll: true });
-    const timer = setTimeout(() => setArmed(true), ALARM_ARM_MS);
+    const timer = setTimeout(() => setPhase('armed'), ALARM_ARM_MS);
     return () => clearTimeout(timer);
   }, [up, alarmKey]);
 
@@ -92,19 +98,19 @@ export function AlarmScreen() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== 'Escape') return;
       const onControl = e.key === 'Enter' && (e.target as HTMLElement | null)?.closest?.('button, a[href]');
-      const armed = armedNow.current;
-      if (onControl && armed) return; // A focused control takes its own Return.
+      const isArmed = phaseRef.current === 'armed';
+      if (onControl && isArmed) return; // A focused control takes its own Return.
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat || e.isComposing) return;
       // Escape waits too: the fight strip before it offers Skip Esc, so a second Esc must not close it unseen.
-      if (!armed) return;
-      if (e.key === 'Escape') { dismissAll(); return; }
-      if (e.key === 'Enter') toArms();
+      if (!isArmed) return;
+      if (e.key === 'Escape') { actionsRef.current.dismissAll(); return; }
+      if (e.key === 'Enter') actionsRef.current.toArms();
     };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  });
+  }, [up]);
 
   const top = alarms[0];
   if (!up || !view || !top) return null;
@@ -116,6 +122,7 @@ export function AlarmScreen() {
   const isRace = isHold || isNear;
   const stance = (top.hold ?? top.near)?.stance;
   const nearCity = isNear ? view.cities.find((c) => c.visible && empireMembers(view, top.team).some((p) => p.id === c.owner)) : undefined;
+  const warByYouFocus = top.kind === 'warByYou' ? alarmFocus(view, [top]) : null;
   // A hold that has ended is nothing to act on: plain ink and no rays, not the live hold's red or green.
   const ended = top.hold?.held === 0;
   const variant = top.kind === 'war' ? 'war' : isRace ? `hold hold-${ended ? 'ended' : stance}` : ['peace', 'alliance', 'callJoined'].includes(top.kind) ? 'ally' : 'loss';
@@ -163,9 +170,9 @@ export function AlarmScreen() {
         <button ref={primary} className={`btn primary alarm-primary${canDeclare ? ' hostile' : ''}`} onClick={toArms}>
           {primaryLabel}{!touch && <Kbd>Return</Kbd>}
         </button>
-        {(canDeclare || ended) && <button className="btn alarm-diplomacy" onClick={() => close()}>Continue</button>}
-        {nearCity && !hidden && <button className="btn alarm-diplomacy" onClick={() => close(nearCity.pos)}>Show on map</button>}
-        {top.kind === 'warByYou' && <button className="btn alarm-diplomacy" onClick={() => close(alarmFocus(view, [top]))}>Show on map</button>}
+        {(canDeclare || ended) && <button className="btn alarm-diplomacy" onClick={close}>Continue</button>}
+        {nearCity && !hidden && <button className="btn alarm-diplomacy" onClick={() => jumpToMap(nearCity.pos)}>Show on map</button>}
+        {warByYouFocus && <button className="btn alarm-diplomacy" onClick={() => jumpToMap(warByYouFocus)}>Show on map</button>}
         {diplomacyTeam !== null && <button className="btn alarm-diplomacy" onClick={() => {
           close();
           useGame.getState().set({ diplomacyOpen: true, diplomacyTeam, reportOpen: false });
@@ -175,14 +182,17 @@ export function AlarmScreen() {
         {isNear ? <NearDetail alarm={top} view={view} />
           : isHold
           ? lead.map((a) => <HoldDetail key={a.team} alarm={a} view={view} named={lead.length > 1} />)
-          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} onShow={close} />)}
+          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} onShow={jumpToMap} />)}
         {rest.length > 0 && <section className="alarm-also" aria-label="Also this turn">
           <h2>Coming next · {rest.length} moment{rest.length === 1 ? '' : 's'}</h2>
-          <ul>{rest.map((a) => <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
-            <AlarmToneMark tone={a.line.tone} />{a.line.text}
-            {a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
-              : (a.city?.pos ?? a.line.at) && <button className="link alarm-show" onClick={() => close(a.city?.pos ?? a.line.at)}>Show on map</button>}
-          </li>)}</ul>
+          <ul>{rest.map((a) => {
+            const at = a.city?.pos ?? a.line.at;
+            return <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
+              <AlarmToneMark tone={a.line.tone} />{a.line.text}
+              {a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
+                : at && <button className="link alarm-show" onClick={() => jumpToMap(at)}>Show on map</button>}
+            </li>;
+          })}</ul>
         </section>}
       </div>
     </div>

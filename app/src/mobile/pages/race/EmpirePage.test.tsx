@@ -5,7 +5,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FixtureClient, meetAll } from '../../../test/fixtureEngine';
+import { FixtureClient, meetAll, connectForTrade } from '../../../test/fixtureEngine';
 import { useGame } from '../../../store';
 import type { PeaceProposal } from '../../../types';
 import { PeaceTalksLayer, RaceLayer } from './RaceLayer';
@@ -18,6 +18,7 @@ async function start(proposals: PeaceProposal[] = []) {
   await client.newGame(setup);
   const s = client.debugState();
   meetAll(s);
+  connectForTrade(s);
   s.diplomacy!.proposals = proposals;
   for (const p of s.players) p.gold = 120;
   const view = client.view(0);
@@ -33,6 +34,19 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.querySelector<T>(`[data-testid="${id}"]`);
 const orders = () => useGame.getState().orders[0];
+
+it('separates agreed terms from current deliveries when a road is cut', async () => {
+  const view = await start();
+  const rival = view.players.find((p) => p.team === 1)!.id;
+  const diplomacy = { ...view.diplomacy, commercial_partners: [],
+    gpt_deals: [{ from: rival, to: view.me, gold_per_turn: 3, turns_left: 7 }],
+    resource_deals: [{ from: view.me, to: rival, amount: 2, resource: 'Iron' as const, turns_left: 1 }],
+  };
+  act(() => root.render(<RaceLayer view={{ ...view, diplomacy }} />));
+  expect($('trade-road-missing')?.textContent).toContain('No trade route');
+  expect($('active-gpt-deal')?.textContent).toBe('They agreed to send 3 Gold a turn (7 turns left).');
+  expect($('active-resource-deal')?.textContent).toBe('You agreed to send 2 Iron (1 turn left).');
+});
 
 it('Give Gold opens in place, forecasts what you keep, queues the gift with its own Cancel', async () => {
   const view = await start();
@@ -127,8 +141,7 @@ it('an offer waiting is a bordered row; Answer opens the sheet; Accept queues th
   // Each side's right to enter is said once, in the terms.
   expect([...sheet.querySelectorAll('.m-offer-terms li')].map((li) => li.textContent)).toEqual(['+Gain: Your units may enter their land', '·Their units may enter yours. Either side can close the borders for free']);
   expect(sheet.querySelector('.m-offer-def')).toBeNull();
-  // No counter-offer: core refuses a new offer while theirs is open.
-  expect([...sheet.querySelectorAll('.m-offer-foot button')].map((b) => b.textContent)).toEqual(['Decline', 'Accept']);
+  expect([...sheet.querySelectorAll('.m-offer-foot button')].map((b) => b.textContent)).toEqual(['Decline', 'Counter-offer', 'Accept']);
   act(() => $('offer-accept')!.click());
   expect(orders()).toContainEqual(expect.objectContaining({ type: 'RespondToProposal', proposal: 7, accept: true }));
   // Answered quietly: no notice over the page, and the offer's row becomes the queued answer with its own Cancel.
@@ -141,7 +154,7 @@ it('an offer waiting is a bordered row; Answer opens the sheet; Accept queues th
   expect($('empire-offer')).toBeTruthy();
 });
 
-it('peace talks: an incoming Peace offer opens once as the full-screen plate; Accept Peace queues the answer', async () => {
+it('peace talks: an incoming Peace offer opens once as the full-screen plate; Accept queues the answer', async () => {
   const offer: PeaceProposal = { id: 9, kind: 'Peace', from: 1, to: 0, proposer: 1, created_turn: 1, respond_by: 3, relation_version: 0, gold: 0 };
   const client = new FixtureClient();
   const setup = await client.standardSetup('700040', 'India', 'Byzantium', 'Ada', 'Bo');
@@ -149,6 +162,7 @@ it('peace talks: an incoming Peace offer opens once as the full-screen plate; Ac
   await client.newGame(setup);
   const s = client.debugState();
   meetAll(s);
+  connectForTrade(s);
   s.diplomacy!.relations = s.diplomacy!.relations.map((r) => ({ ...r, state: 'War', war_id: 1, declarers: [1], effective_turn: 1, guarantee_until: 0, version: 0 }));
   s.diplomacy!.next_war_id = 2;
   s.diplomacy!.proposals = [offer];

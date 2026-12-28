@@ -215,7 +215,8 @@ Full raw reports, tapes and check logs remain under
 `/tmp/legatum-human-playbook-v6/` on the measuring machine.
 
 The independent analysis helper recomputes the main statistics and checks the
-matched game setups from the committed evidence:
+matched game setups from the committed evidence. It was deleted on 2026-12-25;
+take it from commit `4c53d5726`:
 
 ```sh
 python3 tools/analysis/human_playbook_v6.py \

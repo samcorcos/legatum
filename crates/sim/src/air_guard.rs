@@ -376,7 +376,7 @@ impl AirGuard {
                             == oil;
                     (
                         !holds_oil,
-                        -economy::city_yields(state, c).total.production,
+                        -economy::city_totals(state, c).production,
                         c.id,
                     )
                 })
@@ -439,6 +439,7 @@ impl AirGuard {
                 | Order::SetResearchGoal { .. } => hold_research,
                 Order::AirStrike { plane, .. }
                 | Order::AirRecon { plane, .. }
+        | Order::AirHeal { plane }
                 | Order::Rebase { plane, .. }
                 | Order::UpgradeAircraft { plane, .. }
                     if self.parts.hold && guard_ids.contains(plane) =>

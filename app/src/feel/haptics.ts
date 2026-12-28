@@ -27,7 +27,8 @@ export interface FeelLogEntry { name: FeelName; at: number; ready?: boolean; sou
 declare global { interface Window { __feelLog?: FeelLogEntry[] } }
 
 const DEBOUNCE_MS = 80;
-const timers = new Set<ReturnType<typeof setTimeout>>();
+const hapticTimers = new Set<ReturnType<typeof setTimeout>>();
+const turnTimers = new Set<ReturnType<typeof setTimeout>>();
 let blockedUntil = -Infinity;
 let generation = 0;
 let turnGeneration = 0;
@@ -39,29 +40,44 @@ export function cancelCelebrationFeedback(): void {
   celebrationGeneration++;
 }
 
+/** Cancel only queued haptic pulses (leaving turn-feedback sound timers intact when haptics are toggled off). */
+function cancelHaptics(): void {
+  generation++;
+  hapticTimers.forEach(clearTimeout);
+  hapticTimers.clear();
+}
+
 /** Cancel the prior turn's feedback when the viewed game changes. */
 export function cancelTurnFeedback(): void {
   turnGeneration++;
-  if (lastWasTurn) blockedUntil = -Infinity;
+  turnTimers.forEach(clearTimeout);
+  turnTimers.clear();
+  if (lastWasTurn) {
+    blockedUntil = -Infinity;
+    lastWasTurn = false;
+  }
 }
 
-/** Also invalidates queued pulses, so turning off cannot emit a late one. */
+/** Cancels all queued haptic pulses and turn-feedback timers and resets the debounce gate. */
 export function cancelFeedback(): void {
-  generation++;
-  timers.forEach(clearTimeout);
-  timers.clear();
+  cancelHaptics();
+  turnGeneration++;
+  turnTimers.forEach(clearTimeout);
+  turnTimers.clear();
+  blockedUntil = -Infinity;
+  lastWasTurn = false;
 }
 
 useHaptics.subscribe((state, previous) => {
-  if (!state.enabled && previous.enabled) cancelFeedback();
+  if (!state.enabled && previous.enabled) cancelHaptics();
 });
 
-function later(fn: () => void, delay: number): void {
+function later(bucket: Set<ReturnType<typeof setTimeout>>, fn: () => void, delay: number): void {
   const timer = setTimeout(() => {
-    timers.delete(timer);
+    bucket.delete(timer);
     try { fn(); } catch { /* Feedback callbacks must not escape into gameplay. */ }
   }, delay);
-  timers.add(timer);
+  bucket.add(timer);
 }
 
 /** The bridge the iPhone app (Capacitor) injects into the page; absent in every browser. */
@@ -122,7 +138,7 @@ function play(pattern: Pattern, token: number, current: () => boolean): void {
   };
   if (token !== generation || !useHaptics.getState().enabled || !current()) return;
   for (const [delay, kind] of pattern) {
-    if (delay) later(() => pulse(kind), delay);
+    if (delay) later(hapticTimers, () => pulse(kind), delay);
     else pulse(kind);
   }
 }
@@ -183,10 +199,10 @@ export function playTurnFeedback(calls: readonly FeelName[], stillCurrent: () =>
       // A slow first map render can make all pre-scheduled timers runnable together.
       // Space from actual delivery, and defer a beat if a player's tap owns the debounce.
       const delay = blockedUntil - performance.now();
-      if (delay > 0) { later(() => next(index), delay); return; }
+      if (delay > 0) { later(turnTimers, () => next(index), delay); return; }
       emit(name, undefined, accepted, hooks[name]);
     }
-    later(() => next(index + 1), 120);
+    later(turnTimers, () => next(index + 1), 120);
   };
-  later(() => next(0), 120);
+  later(turnTimers, () => next(0), 120);
 }

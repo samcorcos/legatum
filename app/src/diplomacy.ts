@@ -1,8 +1,10 @@
-import { empireTitle } from './empires';
+import { empireOfPlayer, empireTitle } from './empires';
+import { possessiveName, verbFor } from './plural';
+import { withThe } from './resources';
 import { isBarbarian } from './barbarians';
 import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
 import { hexAt, hexEq, neighbors, tileIndex } from './hex';
-import { canEmbarkCoast, moveCost } from './data';
+import { canCrossMountains, canEmbarkCoast, moveCost } from './data';
 import { bordersOpen } from './deals';
 
 export function teamName(view: PlayerView, team: TeamId): string {
@@ -44,8 +46,8 @@ export function diplomaticTeams(event: Event): TeamId[] {
     default: return [];
   }
 }
-export function relationWith(view: PlayerView, team: TeamId) {
-  return view.diplomacy?.relations.find((r) => (r.a === view.team && r.b === team) || (r.b === view.team && r.a === team));
+export function relationWith(view: PlayerView, team: TeamId, from = view.team) {
+  return view.diplomacy?.relations.find((r) => (r.a === from && r.b === team) || (r.b === from && r.a === team));
 }
 /** War, Peace or Alliance with a unit or city owner, for the relation badge; null for your own team. Barbarians read as War. */
 export function relationKindOf(view: PlayerView, owner: number): 'War' | 'Peace' | 'Alliance' | null {
@@ -55,12 +57,14 @@ export function relationKindOf(view: PlayerView, owner: number): 'War' | 'Peace'
   if (atWar(view, owner)) return 'War';
   return relationWith(view, team)?.state === 'Alliance' ? 'Alliance' : 'Peace';
 }
-export function atWar(view: PlayerView, owner: number): boolean {
+export function atWar(view: PlayerView, owner: number, attacker = view.me): boolean {
   // Barbarians are always hostile: no relation, no Declare War step.
-  if (isBarbarian(owner)) return true;
+  if (attacker === owner) return false;
+  if (isBarbarian(owner) || isBarbarian(attacker)) return true;
+  const from = (attacker === view.me ? view.team : undefined) ?? view.players.find((p) => p.id === attacker)?.team;
   const team = view.players.find((p) => p.id === owner)?.team;
-  if (team === undefined || team === view.team) return false;
-  return !view.diplomacy || view.diplomacy.legacy || relationWith(view, team)?.state === 'War';
+  if (from === undefined || team === undefined || team === from) return false;
+  return !view.diplomacy || view.diplomacy.legacy || relationWith(view, team, from)?.state === 'War';
 }
 /**
  * Barbarians never attack the Celts (core `rules::barbarians::spares`, `PlayerView::barbarians_spare_me`):
@@ -187,9 +191,19 @@ export function callEnding(view: PlayerView, plans: { order: Order }[], call: Wa
  * its Alliance offer as the turn's primary decision, and answering it again cancelled the war).
  */
 export function offerSettledBy(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Order | undefined {
+  return queued.find((q) => q.order.type === 'RespondToProposal' && q.order.proposal === p.id)?.order ?? offerEnding(view, queued, p) ?? counterTo(view, queued, p);
+}
+
+/** Your queued counter-offer to incoming offer `p`: an offer to its sender, which replaces theirs. */
+export function counterTo(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Extract<Order, { type: 'ProposeTreaty' }> | undefined {
   const other = proposalCounterparty(view, p, view.team);
-  return queued.find((q) => (q.order.type === 'RespondToProposal' && q.order.proposal === p.id)
-    || (endsOffers(q.order) && otherTeam(view, q.order) === other))?.order;
+  return queued.map((q) => q.order).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.to === other);
+}
+
+/** The queued war or exit toward its sender that ends incoming offer `p`, whatever the reply. */
+export function offerEnding(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Order | undefined {
+  const other = proposalCounterparty(view, p, view.team);
+  return queued.find((q) => endsOffers(q.order) && otherTeam(view, q.order) === other)?.order;
 }
 
 /** The orders a new diplomatic order to TEAM would keep: `queueDiplomacy` replaces the one already queued to it. */
@@ -220,8 +234,9 @@ export function borderSteps(view: PlayerView, kind: UnitKind, from: Hex): (a: He
   // no exit route runs through one (core `path::exit_distances_around`).
   const cityTiles = new Set((view.cities ?? []).map((c) => index(c.pos)));
   const canEmbark = canEmbarkCoast(view);
+  const alpine = canCrossMountains(view);
   const passable = (terrain: PlayerView['tiles'][number]['terrain']) =>
-    (canEmbark && terrain === 'Coast') || moveCost(terrain ?? 'Grassland') !== null;
+    (canEmbark && terrain === 'Coast') || (alpine && terrain === 'Mountains') || moveCost(terrain ?? 'Grassland') !== null;
   view.tiles.forEach((t, i) => {
     if (passable(t.terrain) && canEnter(view, kind, t.owner)) {
       dist[i] = 0; queue.push(i);
@@ -252,6 +267,40 @@ export function withLocalDiplomacy(view: PlayerView, humans: number[], orders: O
   queued.sort((a, b) => a.player - b.player);
   return { ...view, diplomacy: { ...view.diplomacy, queued } };
 }
+// A teammate's lower-numbered seat can win this call with a decline.
+export function willJoin(view: PlayerView, call: WarCall): boolean {
+  const plans = view.diplomacy.queued;
+  const reply = plans.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === call.id)?.order;
+  return reply?.type === 'RespondToProposal' && reply.accept && !callEnding(view, plans, call);
+}
+/** Another call you already plan to join that brings War with this call's target (the first to resolve). */
+export const joinedCall = (forecastView: PlayerView, call: WarCall): WarCall | undefined =>
+  incomingCalls(forecastView).filter((c) => c.id !== call.id && willJoin(forecastView, c)
+    && (c.target === call.target || bringsWar(forecastView, { type: 'RespondToProposal', proposal: c.id, accept: true }, call.target)))
+    .sort((a, b) => a.id - b.id)[0];
+/** The teammate who queued `order`, as a sentence names them, or null when it is this seat's own. */
+export function plannedByTeammate(forecastView: PlayerView, order: Order | undefined): string | null {
+  const plan = forecastView.diplomacy.queued.find((q) => q.order === order);
+  return plan && plan.player !== forecastView.me ? withThe(empireOfPlayer(forecastView, plan.player)) : null;
+}
+/** The teammate who queued the Join on `call`, or null when it is this seat's own. */
+export const joinPlannedBy = (forecastView: PlayerView, call: WarCall): string | null =>
+  plannedByTeammate(forecastView, forecastView.diplomacy.queued.find(({ order }) => order.type === 'RespondToProposal' && order.proposal === call.id)?.order);
+/** Why a Join on `call` would do nothing, in a few words for a list's row, or null when it stands: a plan ends the call first, or an earlier Join brings its war. */
+export function joinLapse(forecastView: PlayerView, call: WarCall): string | null {
+  const ending = callEnding(forecastView, forecastView.diplomacy.queued, call);
+  if (ending) {
+    if (ending.type !== 'DeclareWar' || ending.against === call.ally) return 'your Alliance ends first';
+    const mate = plannedByTeammate(forecastView, ending);
+    return mate ? `${mate} ${verbFor(mate, 'declare')} War first` : 'you declare War first';
+  }
+  const other = joinedCall(forecastView, call);
+  if (!other || other.id > call.id) return null;
+  const mate = joinPlannedBy(forecastView, other), them = (team: TeamId) => withThe(teamName(forecastView, team));
+  // One ally can call you to two wars: then the war it is on tells them apart.
+  return `${mate ? `${mate} ${verbFor(mate, 'join')}` : 'you join'} ${possessiveName(them(other.ally))} war${other.ally === call.ally ? ` on ${them(other.target)}` : ''} first`;
+}
+
 /** Player-facing name of a proposal kind (a missing kind is a Peace offer). */
 export const offerLabel = (p: { kind?: TreatyKind | null }) => treatyLabel(p.kind);
 export const treatyLabel = (kind?: TreatyKind | null) => kind === 'OpenBorders' ? 'Open Borders' : kind ?? 'Peace';

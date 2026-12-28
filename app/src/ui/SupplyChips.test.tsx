@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { SupplyView } from '../types';
 import { heldEntries, levyUntil, usedEntries } from '../resources';
-import { SupplyIcon, SupplyTip, depositRows, spareText, supplyFraction, supplySummary, takenText } from './SupplyChips';
+import { SupplyIcon, SupplyTip, depositRows, spareText, supplyChip, supplyFraction, supplySummary, takenText } from './SupplyChips';
 
 const iron = (over: Partial<SupplyView> = {}): SupplyView => ({
   resource: 'Iron', revealed: true, revealed_by: 'IronWorking',
@@ -139,7 +139,7 @@ it('each idle entry with a place offers Show on map; one without a place does no
 });
 
 // ---- Each era is defined by its resource: the era chip, the missing alert, who holds the deposits ----
-import type { PlayerView, Resource } from '../types';
+import type { Order, PlayerView, Resource } from '../types';
 import { SupplyChips, chipSupplies, holdersText, isMissing, missingText } from './SupplyChips';
 import { depositHolders, eraResource, idleEntries, lackedResources, listEmpires, needText, unitNeed } from '../resources';
 import { hexAt } from '../hex';
@@ -404,4 +404,334 @@ it('a Levy with nothing to take keeps the ordinary no-source advice', () => {
   const s: SupplyView = { ...base, deposits: undefined, supplied: { total: 0, parts: [] } };
   expect(levyUntil(view!, s)).toBeNull();
   expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring a Coal deposit inside your borders.');
+});
+
+it('top-bar supply chips and tooltips reflect builds, upgrades, Siege, buys, and disbands queued this turn (#3347)', () => {
+  const musket = { kind: 'Unit' as const, unit: 'Musketman' as const };
+  const granary = { kind: 'Building' as const, building: 'Granary' as const };
+  const bank = { kind: 'Building' as const, building: 'Bank' as const };
+  const makeView = (niterSpare = 2, ironSpare = 2, bernProducing: typeof musket | typeof bank | null = null, held: string[] = []): PlayerView => ({
+    me: 0, width: 8, height: 8,
+    economy: { gold: 500, gold_per_turn: { total: 10, parts: [] }, science_per_turn: { total: 10, parts: [] } },
+    research: { era: 3, known: ['IronWorking', 'Gunpowder'] },
+    players: [{ id: 0, name: 'Ada', faction: 'India', team: 0, era: 4, alive: true }],
+    supply: [
+      supplyOf('Iron', { supplied: { total: 4, parts: [['Iron near Bern', 4]] }, used: { total: 2, parts: [['Pikeman ×2', 2]] }, spare: ironSpare }),
+      supplyOf('Niter', { supplied: { total: 2, parts: [['Niter near Bern', 2]] }, used: { total: 0, parts: [] }, held, spare: niterSpare }),
+    ],
+    units: [
+      { id: 10, owner: 0, kind: 'Pikeman', pos: { q: 1, r: 0 }, upgrade_to: 'Musketman', upgrade_need: 'Niter', upgrade_cost: 80, upgrade_breakdown: { total: 80, parts: [['Base upgrade Gold', 80]] } },
+      { id: 11, owner: 0, kind: 'Pikeman', pos: { q: 2, r: 0 }, upgrade_to: 'Musketman', upgrade_need: 'Niter', upgrade_cost: 80, upgrade_breakdown: { total: 80, parts: [['Base upgrade Gold', 80]] } },
+      { id: 12, owner: 0, kind: 'Pikeman', pos: { q: 3, r: 0 }, upgrade_to: 'Musketman', upgrade_need: 'Niter', upgrade_cost: 80, upgrade_breakdown: { total: 80, parts: [['Base upgrade Gold', 80]] }, siege_offer: { price: { total: 60, parts: [['Siege', 60]] }, blocker: null } },
+    ],
+    cities: [
+      { id: 1, owner: 0, name: 'Bern', pos: { q: 0, r: 0 }, detail: { producing: bernProducing, options: [{ item: musket, supply_need: 'Niter', resource_blocker: null, buy_cost: 120 }, { item: bank, supply_need: 'Niter', resource_blocker: null, buy_cost: 150 }, { item: granary, supply_need: null, resource_blocker: null, buy_cost: 80 }] } },
+      { id: 2, owner: 0, name: 'Zurich', pos: { q: 4, r: 0 }, detail: { producing: null, options: [{ item: musket, supply_need: 'Niter', resource_blocker: null, buy_cost: 120 }] } },
+      { id: 3, owner: 0, name: 'Geneva', pos: { q: 6, r: 0 }, detail: { producing: null, options: [{ item: musket, supply_need: 'Niter', resource_blocker: null, buy_cost: 120 }] } },
+    ],
+    tiles: [],
+  }) as unknown as PlayerView;
+
+  const view = makeView();
+  // Queuing 2 cities to build Musketmen drops Niter from 2/2 -> 1/2 -> 0/2.
+  const oneBuild: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [musket] }];
+  const twoBuilds: Order[] = [...oneBuild, { type: 'SetProductionQueue', city: 2, queue: [musket] }];
+  const renderChips = (orders: Order[], errors: { index: number; message: string }[] = []) => {
+    const root = document.createElement('div');
+    root.innerHTML = renderToStaticMarkup(<SupplyChips view={view} orders={orders} errors={errors} />);
+    return root;
+  };
+  expect(renderChips([]).querySelector('[data-testid="supply-Niter"]')?.textContent).toBe('2/2');
+  expect(renderChips(oneBuild).querySelector('[data-testid="supply-Niter"]')?.textContent).toBe('1/2');
+  const zeroRoot = renderChips(twoBuilds);
+  expect(zeroRoot.querySelector('[data-testid="supply-Niter"]')?.textContent).toBe('0/2');
+  expect(zeroRoot.querySelector('[data-testid="supply-Niter"]')?.getAttribute('data-spare')).toBe('0');
+  expect(zeroRoot.querySelector('.supply-niter')?.classList.contains('supply-short')).toBe(true);
+
+  // Hover summary and tooltip breakdown explain both queued builds and show 0 spare.
+  const niterChip = supplyChip(view, view.supply![1]!, twoBuilds, []);
+  expect(niterChip.summary).toContain('2 queued this turn, 0 to spare');
+  const tipHtml = renderToStaticMarkup(niterChip.tip);
+  expect(tipHtml).toContain('Queued: Musketman in Bern');
+  expect(tipHtml).toContain('Queued: Musketman in Zurich');
+  expect(tipHtml).toContain('<span>Spare</span><span>0</span>');
+  expect(tipHtml.replace(/<[^>]*>/g, '')).not.toMatch(/stockpile|stored|a turn|\busers?\b/i);
+
+  // Rejected orders do not consume supply.
+  expect(renderChips(twoBuilds, [{ index: 1, message: 'No Niter to spare' }]).querySelector('[data-testid="supply-Niter"]')?.textContent).toBe('1/2');
+
+  // Queuing 2 Pikeman -> Musketman upgrades commits 2 Niter (2/2 -> 0/2) and frees 2 Iron (2/4 -> 4/4).
+  const twoUpgrades: Order[] = [{ type: 'UpgradeUnit', unit: 10 }, { type: 'UpgradeUnit', unit: 11 }];
+  const upRoot = renderChips(twoUpgrades);
+  expect(upRoot.querySelector('[data-testid="supply-Niter"]')?.textContent).toBe('0/2');
+  expect(upRoot.querySelector('[data-testid="supply-Iron"]')?.textContent).toBe('4/4');
+  const ironChip = supplyChip(view, view.supply![0]!, twoUpgrades, []);
+  expect(ironChip.summary).toContain('2 freed this turn, 4 to spare');
+  expect(renderToStaticMarkup(ironChip.tip)).toContain('Upgrading Pikeman to Musketman');
+
+  // Equipping Siege takes 1 Iron; disbanding a Pikeman frees 1 Iron.
+  const siegeAndDisband: Order[] = [{ type: 'UpgradeSiege', unit: 12 }, { type: 'DisbandUnit', unit: 10 }];
+  expect(renderChips(siegeAndDisband).querySelector('[data-testid="supply-Iron"]')?.textContent).toBe('2/4');
+
+  // Switching a city off a start-of-turn held build frees its supply and removes the stale held row.
+  const heldView = makeView(1, 2, musket, ['Musketman in Bern']);
+  const switchOff: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [granary] }];
+  const freedChip = supplyChip(heldView, heldView.supply![1]!, switchOff, []);
+  expect(freedChip.fraction).toBe('2/2');
+  expect(renderToStaticMarkup(freedChip.tip)).not.toContain('Saved for the Musketman in Bern');
+
+  // Buying a Building the city is already constructing does not double-count supply.
+  const bankHeldView = makeView(1, 2, bank, ['Bank in Bern']);
+  const buyActiveBank: Order[] = [{ type: 'BuyItem', city: 1, item: bank }];
+  expect(supplyChip(bankHeldView, bankHeldView.supply![1]!, buyActiveBank, []).fraction).toBe('1/2');
+  // Buying a Unit while also building one takes 1 extra supply.
+  const buyMusket: Order[] = [{ type: 'BuyItem', city: 1, item: musket }];
+  expect(supplyChip(heldView, heldView.supply![1]!, buyMusket, []).fraction).toBe('0/2');
+});
+
+it('distinguishes an unguarded Occupied outpost deposit from an enemy-blocked tile, both with and without demand', () => {
+  const outpostPos = { q: 5, r: 5 };
+  const baseView = {
+    me: 0,
+    team: 0,
+    width: 12,
+    height: 12,
+    players: [{ id: 0, team: 0, faction: 'Switzerland' }],
+    tiles: [],
+    cities: [{ id: 2, owner: 0, name: 'Lausanne', pos: outpostPos, detail: { options: [] } }],
+    units: [],
+    aircraft: [],
+    research: { era: 2, known: ['IronWorking'] },
+  } as unknown as PlayerView;
+  const s = iron({
+    deposits: [{ hex: outpostPos, city: 2, mined: true, blocked: false, unguarded_outpost: true, supply: 0 }],
+    supplied: { total: 0, parts: [['Iron near Lausanne (outpost needs garrison)', 0]] },
+    used: { total: 0, parts: [] },
+    idle: [],
+    held: [],
+    spare: 0,
+  });
+  const rows = depositRows(s, baseView);
+  expect(rows.parts).toEqual([['Iron with a Mine, Lausanne (outpost needs a garrison)', 0]]);
+  expect(rows.parts[0][0]).not.toContain('enemy');
+
+  // Without demand: hover summary and spare advice name garrisoning Lausanne (never "no deposit inside your borders yet").
+  expect(supplySummary(s, null, baseView)).toBe('Iron: garrison Lausanne with one of your military units to use its Iron');
+  expect(spareText(s, 2, 'Switzerland', null, baseView)).toBe('Garrison Lausanne with one of your military units to use its Iron.');
+  const idleTipHtml = renderToStaticMarkup(<SupplyTip s={s} view={baseView} era={2} />);
+  expect(idleTipHtml).toContain('Garrison Lausanne with one of your military units to use its Iron.');
+  expect(idleTipHtml).not.toContain('no deposit inside your borders yet');
+
+  // With demand (missing resource): chip summary and expanded tip tell the player to garrison Lausanne,
+  // never contradicting with "You have seen no Iron deposit yet. Explore for one."
+  const shortSupply: SupplyView = {
+    ...s,
+    used: { total: 1, parts: [['Pikeman ×1', 1]] },
+    idle: ['Pikeman'],
+    spare: -1,
+  };
+  const chip = supplyChip(baseView, shortSupply);
+  expect(chip.missing).toBe(true);
+  expect(chip.summary).toContain('Garrison Lausanne with one of your military units to use its Iron.');
+  expect(chip.summary).not.toContain('You have seen no Iron deposit yet');
+  const tipHtml = renderToStaticMarkup(chip.tip);
+  expect(tipHtml).toContain('Garrison Lausanne with one of your military units to use its Iron.');
+  expect(tipHtml).toContain('outpost needs a garrison');
+  expect(tipHtml).not.toContain('You have seen no Iron deposit yet');
+});
+
+it('explains both enemy occupation and missing garrison when a contested deposit belongs to an unguarded outpost', () => {
+  const outpostPos = { q: 5, r: 5 };
+  const minePos = { q: 3, r: 7 };
+  const baseView = {
+    me: 0,
+    team: 0,
+    width: 12,
+    height: 12,
+    players: [{ id: 0, team: 0, faction: 'Switzerland' }],
+    tiles: [],
+    cities: [{ id: 2, owner: 0, name: 'Lausanne', pos: outpostPos, detail: { options: [] } }],
+    units: [],
+    aircraft: [],
+    research: { era: 2, known: ['IronWorking'] },
+  } as unknown as PlayerView;
+  const contested = iron({
+    deposits: [{ hex: minePos, city: 2, mined: true, blocked: true, unguarded_outpost: true, supply: 0 }],
+    supplied: { total: 0, parts: [['Iron near Lausanne (enemy on tile)', 0]] },
+    used: { total: 0, parts: [] },
+    idle: [],
+    held: [],
+    spare: 0,
+  });
+
+  // Deposit row shows both causes.
+  const rows = depositRows(contested, baseView);
+  expect(rows.parts[0][0]).toContain('(occupied by the enemy; outpost needs a garrison)');
+
+  // Without demand: hover summary and spare advice name clearing the enemy and garrisoning Lausanne.
+  const expectedAdvice = 'Clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units.';
+  expect(supplySummary(contested, null, baseView)).toBe(
+    'Iron: clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units',
+  );
+  expect(spareText(contested, 2, 'Switzerland', null, baseView)).toBe(expectedAdvice);
+  const idleTipHtml = renderToStaticMarkup(<SupplyTip s={contested} view={baseView} era={2} />);
+  expect(idleTipHtml).toContain(expectedAdvice);
+  expect(idleTipHtml).not.toContain('Bring an Iron deposit inside your borders');
+  expect(idleTipHtml).not.toContain('no deposit inside your borders yet');
+
+  // With demand (missing resource): chip summary and expanded tip name both steps + Show on map,
+  // never contradicting with "You have seen no Iron deposit yet. Explore for one."
+  const shortContested: SupplyView = {
+    ...contested,
+    used: { total: 1, parts: [['Pikeman ×1', 1]] },
+    idle: ['Pikeman'],
+    spare: -1,
+  };
+  const chip = supplyChip(baseView, shortContested);
+  expect(chip.missing).toBe(true);
+  expect(chip.summary).toContain(expectedAdvice);
+  expect(chip.summary).not.toContain('You have seen no Iron deposit yet');
+  expect(chip.tip.props.missing?.target).toEqual(minePos);
+  const tipHtml = renderToStaticMarkup(chip.tip);
+  expect(tipHtml).toContain(expectedAdvice);
+  expect(tipHtml).toContain('occupied by the enemy; outpost needs a garrison');
+  expect(tipHtml).toContain('Show on map');
+  expect(tipHtml).not.toContain('You have seen no Iron deposit yet');
+
+  // Prefers an unblocked unguarded outpost when both exist.
+  const mixed: SupplyView = {
+    ...contested,
+    deposits: [
+      { hex: minePos, city: 2, mined: true, blocked: true, unguarded_outpost: true, supply: 0 },
+      { hex: outpostPos, city: 2, mined: true, blocked: false, unguarded_outpost: true, supply: 0 },
+    ],
+  };
+  expect(spareText(mixed, 2, 'Switzerland', null, baseView)).toBe(
+    'Garrison Lausanne with one of your military units to use its Iron.',
+  );
+});
+
+it('pairs two contested outposts strictly with the targeted mine city and prefers 1-step recoveries', () => {
+  const lausannePos = { q: 1, r: 10 };
+  const lausanneMine = { q: -2, r: 10 };
+  const genevaPos = { q: 8, r: 4 };
+  const genevaMine = { q: 9, r: 5 };
+  const twoCityView = {
+    me: 0,
+    team: 0,
+    width: 16,
+    height: 16,
+    players: [{ id: 0, team: 0, faction: 'Switzerland' }],
+    tiles: [],
+    cities: [
+      { id: 2, owner: 0, name: 'Lausanne', pos: lausannePos, detail: { options: [] } },
+      { id: 3, owner: 0, name: 'Geneva', pos: genevaPos, detail: { options: [] } },
+    ],
+    units: [],
+    aircraft: [],
+    research: { era: 2, known: ['IronWorking'] },
+  } as unknown as PlayerView;
+
+  const twoContested = iron({
+    deposits: [
+      { hex: lausanneMine, city: 2, mined: true, blocked: true, unguarded_outpost: true, supply: 0 },
+      { hex: genevaMine, city: 3, mined: true, blocked: true, unguarded_outpost: true, supply: 0 },
+    ],
+    supplied: {
+      total: 0,
+      parts: [
+        ['Iron near Lausanne (enemy on tile)', 0],
+        ['Iron near Geneva (enemy on tile)', 0],
+      ],
+    },
+    used: { total: 0, parts: [] },
+    idle: [],
+    held: [],
+    spare: 0,
+  });
+
+  // Without demand: pairs strictly with Lausanne (never "Lausanne or Geneva").
+  const expectedPaired = 'Clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units.';
+  expect(supplySummary(twoContested, null, twoCityView)).toBe(
+    'Iron: clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units',
+  );
+  expect(spareText(twoContested, 2, 'Switzerland', null, twoCityView)).toBe(expectedPaired);
+  expect(spareText(twoContested, 2, 'Switzerland', null, twoCityView)).not.toContain('Geneva');
+
+  // With demand: chip summary, expanded tip, and Show on map all target Lausanne's mine specifically.
+  const shortTwoContested: SupplyView = {
+    ...twoContested,
+    used: { total: 1, parts: [['Pikeman ×1', 1]] },
+    idle: ['Pikeman'],
+    spare: -1,
+  };
+  const chipContested = supplyChip(twoCityView, shortTwoContested);
+  expect(chipContested.missing).toBe(true);
+  expect(chipContested.summary).toContain(expectedPaired);
+  expect(chipContested.summary).not.toContain('Geneva');
+  expect(chipContested.tip.props.missing?.target).toEqual(lausanneMine);
+  expect(renderToStaticMarkup(chipContested.tip)).toContain(expectedPaired);
+
+  // When Lausanne is already garrisoned (enemy-only blocked) while Geneva is contested + unguarded,
+  // prefer the 1-step enemy-only deposit at Lausanne (both with and without demand).
+  const oneStepBlocked: SupplyView = {
+    ...twoContested,
+    deposits: [
+      { hex: genevaMine, city: 3, mined: true, blocked: true, unguarded_outpost: true, supply: 0 },
+      { hex: lausanneMine, city: 2, mined: true, blocked: true, unguarded_outpost: false, supply: 0 },
+    ],
+  };
+  const expectedBlockedOnly = 'Clear the enemy from the Iron deposit near Lausanne to use its Iron.';
+  expect(supplySummary(oneStepBlocked, null, twoCityView)).toBe(
+    'Iron: clear the enemy from the Iron deposit near Lausanne to use its Iron',
+  );
+  expect(spareText(oneStepBlocked, 2, 'Switzerland', null, twoCityView)).toBe(expectedBlockedOnly);
+  const chipBlocked = supplyChip(twoCityView, {
+    ...oneStepBlocked,
+    used: { total: 1, parts: [['Pikeman ×1', 1]] },
+    idle: ['Pikeman'],
+    spare: -1,
+  });
+  expect(chipBlocked.summary).toContain(expectedBlockedOnly);
+  expect(chipBlocked.tip.props.missing?.target).toEqual(lausanneMine);
+
+  // When Geneva is an unblocked unguarded outpost and Lausanne is contested, prefer 1-step Geneva
+  // and point Show on map at Geneva's centre.
+  const unblockedPreferred: SupplyView = {
+    ...twoContested,
+    deposits: [
+      { hex: lausanneMine, city: 2, mined: true, blocked: true, unguarded_outpost: true, supply: 0 },
+      { hex: genevaMine, city: 3, mined: true, blocked: false, unguarded_outpost: true, supply: 0 },
+    ],
+  };
+  const chipUnblocked = supplyChip(twoCityView, {
+    ...unblockedPreferred,
+    used: { total: 1, parts: [['Pikeman ×1', 1]] },
+    idle: ['Pikeman'],
+    spare: -1,
+  });
+  expect(chipUnblocked.summary).toContain('Garrison Geneva with one of your military units to use its Iron.');
+  expect(chipUnblocked.tip.props.missing?.target).toEqual(genevaPos);
+
+  // Standard active supply with a blocked extra deposit and no outposts keeps the ordinary fixClause.
+  const activeWithBlocked = iron({
+    deposits: [
+      { hex: lausannePos, city: 2, mined: true, blocked: false, unguarded_outpost: false, supply: 3 },
+      { hex: lausanneMine, city: 2, mined: true, blocked: true, unguarded_outpost: false, supply: 0 },
+    ],
+    supplied: {
+      total: 3,
+      parts: [
+        ['Iron near Lausanne', 3],
+        ['Iron near Lausanne (enemy on tile)', 0],
+      ],
+    },
+    used: { total: 3, parts: [['Pikeman ×3', 3]] },
+    idle: [],
+    held: [],
+    spare: 0,
+  });
+  expect(spareText(activeWithBlocked, 2, 'Switzerland', null, twoCityView)).toBe(
+    'Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.',
+  );
 });

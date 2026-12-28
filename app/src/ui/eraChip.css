@@ -26,7 +26,7 @@
 }
 .era-chip-name { font: var(--display-weight) 16px/1 var(--display); }
 .era-chip-count { color: var(--ink-2); font: 600 11px/1 var(--sans); font-variant-numeric: tabular-nums; }
-@media (min-width: 701px) {
+@media (min-width: 700px) {
   .topbar[data-compact~='tight'] .era-chip { padding-inline: 8px; }
   .topbar[data-compact~='era'] .era-chip :is(.era-chip-count, .era-chip-numeral) { display: none; }
   /* The last resort in a bar this crowded: the era's numeral stands for its name (the tooltip and label still say it). */

@@ -6,6 +6,7 @@
 // Run alone: `npx playwright test e2e/tour/deals`. Shots land in test-results/screen-tour/<size>/deals/.
 import { test, expect } from '../fixtures';
 import { openRivals } from '../rivalsDrawer';
+import { connectForTrade } from '../../src/test/fixtureEngine';
 import { coreFixture } from '../../src/test/coreFixture';
 import { diplomacyState } from '../../src/test/diplomacyFixture';
 import { contextFromViews, formatEvents } from '../../src/format';
@@ -21,6 +22,7 @@ const TURN = 12;
 function dealsSave(edit: (s: ReturnType<typeof diplomacyState>) => void = () => {}, strangers = false) {
   const s = diplomacyState(TURN, strangers ? { strangers: true } : { met: true });
   s.setup.deals = true;
+  if (!strangers) connectForTrade(s);
   s.players[0].gold = 120;
   s.players[1].gold = 300;
   edit(s);
@@ -125,10 +127,61 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     const card = page.getByTestId('peace-talks');
     await expect(card).toBeVisible();
     await expect(card).toContainText('asks 40 Gold for Peace');
-    await expect(card).toContainText('You pay 40 Gold.');
+    await expect(card.locator('.at-term.cost')).toHaveText(/^You pay 40/);
     await expect(card).not.toContainText('You have 120 Gold');
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd4-incoming-peace-asks-gold');
+  });
+
+  // Their offer, countered: read it, change the terms, see their answer, send it, and its row in Diplomacy.
+  for (const kase of ['borders', 'trade', 'peace', 'alliance'] as const) test(`countering an offer: ${kase}`, async ({ page }) => {
+    const war = kase === 'peace', kind = { borders: 'OpenBorders', trade: 'Trade', peace: 'Peace', alliance: 'Alliance' }[kase];
+    await loadFixture(page, dealsSave((s) => {
+      const d = s.diplomacy!;
+      if (war) { d.relations = d.relations.map((r) => ({ ...r, state: 'War', war_id: 1, declarers: [1], effective_turn: TURN - 4, guarantee_until: 0, version: 1 })); d.next_war_id = 2; }
+      d.next_proposal_id = 2;
+      d.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind, created_turn: TURN, respond_by: TURN + 2, relation_version: war ? 1 : 0, consents: [1], gold: war ? -40 : kase === 'trade' ? -60 : 0, ...(kase === 'trade' ? { gold_per_turn: 4 } : {}) } as PeaceProposal];
+    }), TURN);
+    const t = page.getByTestId('answer-table');
+    if (war) { await expect(t).toBeVisible(); await t.getByTestId('answer-later').click(); }
+    // The staged empire's own planner refuses these offers: price them as most real ones are.
+    await page.evaluate(() => {
+      const c = (window as unknown as GameWindow).legatum.getState().client as unknown as Record<string, unknown>;
+      const price = (kind: string) => ({ acceptable: true, gold: kind === 'Peace' ? 20 : kind === 'Trade' ? 50 : 0, affordable: true });
+      c.suggestDealGold = (_from: number, _to: number, kind: string) => price(kind);
+      c.suggestTradeGold = (_from: number, _to: number, kind: string) => price(kind);
+    });
+    const panel = await openDiplomacy(page);
+    await expect(panel.locator('.btn.primary')).toHaveCount(1);
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, `e1-${kase}-row`);
+    await panel.getByTestId('answer-open').click();
+    await expect(t).toBeVisible();
+    for (const id of ['answer-accept', 'answer-counter', 'answer-decline', 'answer-later']) await expectUncovered(t.getByTestId(id));
+    await shot(page, size, `e2-${kase}-offer`);
+    await t.getByTestId('answer-counter').click();
+    await expect(t.getByTestId('deal-propose')).toBeDisabled();
+    await shot(page, size, `e3-${kase}-editing`);
+    const you = t.getByTestId('deal-you-give'), they = t.getByTestId('deal-they-give');
+    if (kase === 'borders') await they.getByRole('button', { name: '+ Gold', exact: true }).click();
+    else if (kase === 'alliance') await t.getByTestId('deal-kind-OpenBorders').click();
+    else for (let i = 0; i < 3; i++) await you.getByRole('button', { name: '10 Gold less' }).click();
+    await expectUncovered(t.getByTestId('answer-back'));
+    await expect(t.locator('.btn.primary')).toHaveCount(1);
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, `e4-${kase}-countering`);
+    if (kase === 'peace' || kase === 'trade') {
+      await t.getByTestId('deal-suggest').click();
+      await shot(page, size, `e5-${kase}-would-accept`);
+    }
+    await expect(t.getByTestId('deal-verdict')).toBeVisible();
+    await t.getByTestId('deal-propose').click();
+    await expect(t).toHaveCount(0);
+    expect(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.errors[s.seat]; }), 'the counter-offer validates').toEqual([]);
+    await openDiplomacy(page);
+    await expect(panel.getByTestId('answer-row')).toContainText('Their offer then ends.');
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, `e6-${kase}-queued`);
   });
 
   test('Open Borders in force, and the report lines for a paid deal', async ({ page }) => {

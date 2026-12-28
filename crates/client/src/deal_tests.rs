@@ -43,6 +43,7 @@ fn game() -> GameState {
         rule_experiments: Default::default(),
         deals: true,
         blitz: false,
+        industry: false,
     };
     let mut state = legatum_core::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
     for r in &mut state.diplomacy.as_mut().unwrap().relations {
@@ -109,7 +110,18 @@ fn gold_and_gold_a_turn_forecasts_say_who_pays_and_what_is_left() {
 #[test]
 fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
     let state = game();
-    let v = view(&state);
+    let mut v = view(&state);
+    let disconnected = deal_kinds(&v, TeamId(1));
+    assert_eq!(
+        disconnected
+            .iter()
+            .find(|k| k.kind == TreatyKind::Trade)
+            .unwrap()
+            .why
+            .as_deref(),
+        Some(crate::deals::TRADE_ROAD_REQUIRED)
+    );
+    v.diplomacy.commercial_partners.push(PlayerId(1));
     let kinds = deal_kinds(&v, TeamId(1));
     let trade = kinds.iter().find(|k| k.kind == TreatyKind::Trade).unwrap();
     assert!(trade.why.is_none(), "{kinds:?}");
@@ -127,7 +139,7 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
     let empty = deal_verdict(&v, TeamId(1), TreatyKind::Trade, 0, 0, false, &q(0)).unwrap();
     assert_eq!(
         empty.text,
-        "Add Gold, Gold a turn, or a strategic resource to see their price."
+        "Add Gold, Food or a strategic resource to see their price."
     );
     let more = deal_verdict(&v, TeamId(1), TreatyKind::OpenBorders, 0, 0, false, &q(20)).unwrap();
     assert_eq!(
@@ -178,6 +190,7 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
         kind: TreatyKind::Trade,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     };
     let terms = [ResourceTerm {
@@ -185,12 +198,13 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
         amount: 0,
     }];
     assert_eq!(
-        with_deal_terms(&order, 2000, 5, &terms),
+        with_deal_terms(&order, 2000, 5, -2, &terms),
         Order::ProposeTreaty {
             to: TeamId(1),
             kind: TreatyKind::Trade,
             gold: 999,
             gold_per_turn: 5,
+            food_per_turn: -2,
             resources: Vec::new()
         }
     );
@@ -333,6 +347,12 @@ fn the_ledger_lists_your_page_first_with_your_goals_progress() {
     assert_eq!(kinds, ["work", "capital", "goal"]);
     let goal = l.pages[1].lines.iter().find(|l| l.kind == "goal").unwrap();
     assert!(goal.value.ends_with(" · not yet"), "{goal:?}");
+    // Yours has a progress line, which says it instead.
+    let mine = l.pages[0].lines.iter().find(|l| l.kind == "goal").unwrap();
+    assert!(
+        mine.progress.is_some() && !mine.value.contains("not yet"),
+        "{mine:?}"
+    );
     assert_eq!(l.unmet, 0);
 }
 
@@ -391,4 +411,61 @@ fn the_ledger_names_who_holds_a_goal_and_who_is_about_to_win() {
 
     v.diplomacy.met.retain(|t| *t != team);
     assert!(held(celts, &v).ends_with("held by an unknown empire"));
+}
+
+#[test]
+fn suspended_gold_stays_promised_and_food_quotes_use_a_connected_teammate() {
+    use crate::deals::{ai_deal_target_for_terms, free_gpt};
+    use legatum_core::diplomacy::ActiveGptDeal;
+    let mut v = view(&game());
+    v.players[2].team = TeamId(1);
+    v.diplomacy.commercial_partners = vec![PlayerId(2)];
+    assert_eq!(
+        ai_deal_target_for_terms(&v, TeamId(1), &[]),
+        Some(PlayerId(2))
+    );
+    v.economy.gold_per_turn.total = 12;
+    let outgoing = ActiveGptDeal {
+        from: v.me,
+        to: PlayerId(1),
+        gold_per_turn: 5,
+        turns_left: 2,
+    };
+    v.diplomacy.gpt_deals = vec![
+        ActiveGptDeal {
+            to: PlayerId(2),
+            ..outgoing.clone()
+        },
+        ActiveGptDeal {
+            from: PlayerId(1),
+            to: v.me,
+            ..outgoing.clone()
+        },
+        ActiveGptDeal {
+            turns_left: 0,
+            ..outgoing.clone()
+        },
+        outgoing,
+    ];
+    assert_eq!(free_gpt(&v, &[]), 7);
+    v.diplomacy.commercial_partners.push(PlayerId(1));
+    v.economy.gold_per_turn.total -= 5;
+    assert_eq!(free_gpt(&v, &[]), 7);
+}
+
+#[test]
+fn tribute_uses_local_surplus_before_imports_and_exports() {
+    use crate::tests::{city, hex};
+    let mut state = game();
+    city(&mut state, 0, hex(3, 3));
+    city(&mut state, 0, hex(8, 3));
+    let mut v = view(&state);
+    // Both cities eat six. One sends four of its five spare Food and the
+    // other imports five to cover a three-Food shortfall and grow.
+    for (city, (local, shared)) in v.cities.iter_mut().zip([(11, -4), (3, 5)]) {
+        let detail = city.detail.as_mut().unwrap();
+        detail.yields.total.food = local + shared;
+        detail.shared_food = shared;
+    }
+    assert_eq!(crate::age_cards::tribute_food_per_turn(&v), 5);
 }

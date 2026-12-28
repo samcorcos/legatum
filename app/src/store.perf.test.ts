@@ -17,6 +17,7 @@ import type { GameClient } from './client';
 import { coopVsAiSetup } from './gameSetup';
 import { autosavesSettled, resetAutosaveStoreForTests } from './platform/autosaveStore';
 import { getPerfSummary, resetGamePerf } from './perfTelemetry';
+import { registerMapCamera } from './map/camera';
 import { useGame } from './store';
 import type { PlayerView, TurnResult } from './types';
 
@@ -331,7 +332,7 @@ class DeferredWorkerStubClient extends StubGameClient {
     });
   }
 
-  deliverWorkerResponse(): void {
+  deliverWorkerResponse(search?: boolean, early?: (result: TurnResult, views: PlayerView[], prepare: NonNullable<import('./client').EndTurnAsyncOptions['prepare']>) => void): void {
     const d = this.deferred;
     if (!d) return;
     this.deferred = null;
@@ -340,11 +341,69 @@ class DeferredWorkerStubClient extends StubGameClient {
     const views = d.opts?.observerView
       ? [makeView(d.nextTurn, { me: 0, observer: this.isObserverMode, god: true })]
       : (d.opts?.viewsFor ?? [0]).map((p) => makeView(d.nextTurn, { me: p, observer: this.isObserverMode }));
+    if (search !== undefined) for (const view of views) view.players[1].search = search;
     const save = super.save();
     this.cached = save;
+    early?.(result, views, d.opts?.prepare ?? []);
     d.resolve({ result, views, save });
   }
 }
+
+it.each(['early', 'early, then the seat changed its eyes', 'at landing'] as const)('publishes the same report for a turn worked out %s', async (when) => {
+  const client = new DeferredWorkerStubClient('web-1795310626069-0000000000000001-0000000000000001');
+  nextClient = client;
+  await useGame.getState().startGame(coopVsAiSetup('7', [{ name: 'Player 1', faction: 'India' }]));
+  await useGame.getState().toggleReady();
+  const shown = useGame.getState().views, before = useGame.getState().report;
+  const founded = { type: 'CityFounded', city: 1, owner: 0, name: 'Delhi', at: { q: 2, r: 2 } };
+  client.deliverWorkerResponse(undefined, (result, views, prepare) => {
+    result.events_by_player = { 0: [founded] } as never;
+    if (when === 'at landing') return;
+    for (const step of prepare) {
+      step(result, views);
+      // Nothing of the new turn shows until it is published.
+      expect(useGame.getState().views).toBe(shown);
+      expect(useGame.getState().report).toBe(before);
+    }
+    if (when !== 'early') useGame.setState({ spectator: { ...useGame.getState().spectator } });
+  });
+  await vi.waitFor(() => expect(useGame.getState().views?.[0].turn).toBe(2));
+  const { report } = useGame.getState();
+  expect(report?.events).toEqual([[founded]]);
+  expect(report).toMatchObject({ turn: 2, lines: [[expect.objectContaining({ text: 'You founded Delhi' })]], moments: [expect.any(Array)], alarms: [[]], hits: [expect.anything()] });
+});
+
+it('loads the landed turn into the engine once the map is at rest, not while it pans', async () => {
+  const client = Object.assign(new DeferredWorkerStubClient('web-1795310626069-0000000000000001-0000000000000001'), { warm: vi.fn() });
+  nextClient = client;
+  await useGame.getState().startGame(coopVsAiSetup('7', [{ name: 'Player 1', faction: 'India' }]));
+  let x = 0, panning = true;
+  const unregister = registerMapCamera({ viewport: () => ({ x: panning ? ++x : x, y: 0, zoom: 1, w: 100, h: 100 }), center: () => {} });
+  await useGame.getState().toggleReady();
+  client.deliverWorkerResponse();
+  await vi.waitFor(() => expect(useGame.getState().views?.[0].turn).toBe(2));
+  await new Promise((r) => setTimeout(r, 900));
+  expect(client.warm).not.toHaveBeenCalled();
+  panning = false;
+  await vi.waitFor(() => expect(client.warm).toHaveBeenCalledTimes(1), { timeout: 2000 });
+  unregister();
+});
+
+it.each([undefined, false, true])('checks Training only for worker seats requesting search (%s)', async (search) => {
+  const client = Object.assign(new DeferredWorkerStubClient('web-1795310626069-0000000000000001-0000000000000001'), {
+    trainingBegin: vi.fn(() => null),
+  });
+  nextClient = client;
+  await useGame.getState().startGame(coopVsAiSetup('7', [{ name: 'Player 1', faction: 'India' }]));
+  client.trainingBegin.mockClear();
+
+  await useGame.getState().toggleReady();
+  client.deliverWorkerResponse(search);
+  await vi.waitFor(() => expect(useGame.getState().views?.[0].turn).toBe(2));
+  expect(client.trainingBegin).toHaveBeenCalledTimes(search ? 1 : 0);
+  expect(useGame.getState().training).toBeNull();
+  expect(JSON.parse(client.cachedSave()!).turn).toBe(2);
+});
 
 it('worker-resolved turn records perfTelemetry for the current game, and cancelled worker response from replaced game does not leak', async () => {
   const game1Id = 'web-1795310626069-0000000000000001-0000000000000001';

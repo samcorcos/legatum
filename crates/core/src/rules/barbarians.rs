@@ -824,7 +824,14 @@ fn raider_plan(state: &GameState, r: &Raider, claimed: &mut BTreeSet<Hex>) -> Ac
             .units
             .values()
             .filter(foe)
-            .filter(|v| !is_military(v.kind) && v.pos.distance(u.pos) <= stats.moves)
+            .filter(|v| {
+                !is_military(v.kind)
+                    && v.pos.distance(u.pos) <= stats.moves
+                    && state
+                        .map
+                        .get(v.pos)
+                        .is_some_and(|t| t.terrain != crate::Terrain::Mountains)
+            })
             .filter(|v| !claimed.contains(&v.pos) && state.city_at(v.pos).is_none())
             .filter(|v| {
                 state

@@ -348,6 +348,15 @@ pub enum Event {
         city: CityId,
         city_name: String,
     },
+    /// A replacement unit built for a maintained campaign completed and auto-enrolled
+    /// (`campaigns`, #3333). Team-visible only.
+    CampaignReinforcement {
+        player: PlayerId,
+        target: CityId,
+        unit: UnitId,
+        kind: UnitKind,
+        from_city: CityId,
+    },
     AutomationStopped {
         unit: UnitId,
         owner: PlayerId,
@@ -409,7 +418,7 @@ pub enum Event {
         attacker_at: Option<Hex>,
         attacker_strength: Breakdown,
         defender_strength: Breakdown,
-        /// Damage dealt to each side, and the rolls (80-120%) behind it.
+        /// Damage dealt to each side, and the rolls behind it (100% since rules 103; 0 for no reply).
         damage_to_attacker: i32,
         damage_to_defender: i32,
         attacker_roll: i32,
@@ -766,6 +775,34 @@ pub enum Event {
         faction: Faction,
         vp: u32,
     },
+    /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. Own team only.
+    MissionBegun {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        city: CityId,
+        name: String,
+    },
+    /// A mission was completed in `city`, or (`again`) a finished one scores once more. Public.
+    MissionCompleted {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        city: CityId,
+        name: String,
+        vp: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        again: bool,
+    },
+    /// The city `name` of a mission was lost: with `vp` 0 the unfinished work ends (own team
+    /// only); otherwise its VP is gone until the city is retaken (public).
+    MissionLost {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        name: String,
+        vp: u32,
+    },
     /// A legacy Sakoku scenario closed the country; the vow is public.
     SakokuClosed {
         player: PlayerId,
@@ -932,6 +969,14 @@ pub enum Event {
         supplied: i32,
         used: u32,
     },
+    /// Industry (Beta) (#3333): the number of this empire's armoured and air units idle for lack
+    /// of `Steel` (working `Factory` capacity) changed, separate from raw `Oil` supply. Team-private.
+    SteelShortage {
+        player: PlayerId,
+        idle: u32,
+        supplied: i32,
+        used: u32,
+    },
     /// A unit's combat experience reached a new promotion level (see rules::promotion).
     UnitPromoted {
         unit: UnitId,
@@ -1012,6 +1057,19 @@ pub enum Event {
     GameWon {
         team: TeamId,
         reason: String,
+    },
+    /// Provinces (#3333): a city became a provincial Seat coordinating nearby Annexed cities.
+    ProvinceFormed {
+        owner: PlayerId,
+        seat: CityId,
+        name: String,
+        at: Hex,
+    },
+    /// Provinces (#3333): a player set the conquest disposition (`Annex`, `Occupy`, or `Raze`).
+    CityDispositionSet {
+        owner: PlayerId,
+        city: CityId,
+        disposition: crate::provinces::CityDispositionChoice,
     },
     /// The game ended with no winner (exact tie).
     GameDrawn {

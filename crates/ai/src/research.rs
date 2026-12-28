@@ -79,6 +79,7 @@ fn is_growth_tech(tech: TechId) -> bool {
             | PrintingPress
             | Industrialization
             | Electricity
+            | Refrigeration
             | FusionPower
             | RecursiveAi
     )
@@ -100,6 +101,18 @@ struct Signals {
 
 impl Planner<'_> {
     pub fn plan_research(&mut self) {
+        if let Some(priority) = self.allocation.research_priority {
+            let r = &self.view().research;
+            if r.available.iter().any(|o| o.tech == priority) {
+                let mut order = self.research_order();
+                order.retain(|t| *t != priority);
+                order.insert(0, priority);
+                if order != r.queue || r.current != Some(priority) {
+                    self.orders.push(Order::SetResearchQueue { techs: order });
+                }
+                return;
+            }
+        }
         if self.threat_research() {
             return;
         }
@@ -108,17 +121,6 @@ impl Planner<'_> {
             if r.known.len() == r.catalog.len() {
                 self.plan_science_conversion();
             }
-            return;
-        }
-        // An opening's own research pick stands, and an opening keeps its technology until
-        // it is done (the opening policies pick one at a time).
-        if self.opening.is_some()
-            && (r.current.is_some()
-                || self
-                    .orders
-                    .iter()
-                    .any(|o| matches!(o, Order::SetResearch { .. })))
-        {
             return;
         }
         if r.current.is_none() && self.prepare_border_defense() {
@@ -221,9 +223,7 @@ impl Planner<'_> {
                 Row {
                     tech: o.tech,
                     military_first: signals.urgent
-                        && (military
-                            || air_urgent
-                            || self.decisions.reveal_tech_first == 1 && reveals_resource(o.tech)),
+                        && (military || air_urgent || reveals_resource(o.tech)),
                     cost: o.cost.total,
                     score,
                 }
@@ -371,14 +371,15 @@ impl Planner<'_> {
 
     /// Fixed per technology and seat, so a re-evaluation never flips equal technologies.
     fn stable_jitter(&self, tech: TechId) -> i32 {
-        // Preserve pre-108 jitter keys for the 49 existing technologies after inserting Sailing
-        // before Currency so paired research comparisons stay unconfounded by discriminant shift.
-        let key = if tech == TechId::Sailing {
-            49
-        } else if (tech as u64) > (TechId::Sailing as u64) {
-            tech as u64 - 1
-        } else {
-            tech as u64
+        // Keep existing jitter keys when inserting technologies into earlier eras.
+        let key = match tech {
+            TechId::Sailing => 49,
+            TechId::Refrigeration => 50,
+            _ => {
+                tech as u64
+                    - u64::from(tech > TechId::Sailing)
+                    - u64::from(tech > TechId::Refrigeration)
+            }
         };
         let mut r = legatum_core::rng::Rng::derive(
             self.seed,
@@ -845,6 +846,7 @@ impl Planner<'_> {
                 TechId::Electricity => 80 + k.economy + k.science / 2 + if broke { 120 } else { 0 },
                 // The Research Lab.
                 TechId::Electronics => 100 + k.economy + k.science,
+                TechId::Refrigeration => 35 + k.economy / 2 + 20 * stalled_growth.min(3),
                 // The Supermarket, the Food line's third building.
                 TechId::GreenRevolution => 70 + k.economy + 60 * stalled_growth.min(3),
                 TechId::FusionPower => 100 + k.economy + self.ctx.own_cities.len() as i32 * 12,
@@ -1132,7 +1134,7 @@ mod tests {
         p.plan_research();
         let queue = queue_of(&p);
         // A threatened empire's first tier is the unit and defence technologies plus the one
-        // that reveals the era's resource (gene `reveal_tech_first`): units need the deposits.
+        // that reveals the era's resource: units need the deposits.
         let first_tier = |t: &TechId| is_military_tech(*t) || reveals_resource(*t);
         let military_first = queue.iter().take_while(|t| first_tier(t)).count();
         let quiet_first = quiet.iter().take_while(|t| first_tier(t)).count();

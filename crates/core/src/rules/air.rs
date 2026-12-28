@@ -2,7 +2,7 @@
 //!
 //! Aircraft live in a city's hangar (`GameState::aircraft`, two slots or three after Stealth
 //! Technology), never on a map tile: they are not garrison, cannot be attacked on a tile, never
-//! capture, and are lost with their city. Four orders, one per aircraft per turn:
+//! capture, and are lost with their city. One order per aircraft per turn:
 //! - `Order::AirStrike`: strike a visible enemy unit or city within `data::BOMBER_RANGE` (Bomber)
 //!   or `data::FIGHTER_STRIKE_RANGE` (Fighter, its own strength, no city bonus) of its city. It
 //!   resolves in the ranged phase with no retaliation, like any shot.
@@ -15,13 +15,11 @@
 //!   its target the same way, so a follow-up strike needs no separate Recon.
 //! - `Order::UpgradeAircraft`: upgrade a based aircraft to its newest researched form (a Biplane
 //!   to a Fighter or a Bomber, the player's choice; a Fighter or Bomber to its Stealth form).
+//! - `Order::AirHeal`: stand down for repairs instead of covering raids.
 //!
-//! A Fighter on guard intercepts: a strike on a tile within `data::fighter_guard_radius` of an enemy
-//! Fighter's city does not land. Strikes are taken in aircraft-id order and each Fighter intercepts
-//! one per turn, lowest id first; the striker and the Fighter then trade damage like a melee
-//! exchange (the striker's strength against the Fighter's). A Fighter with a valid strike order has
-//! used its turn and cannot intercept (one order per aircraft). Deterministic: ids and the usual
-//! derived rolls.
+//! Fighters on Air Superiority automatically duel one-on-one over raids in reach. Each
+//! combatant is spent for the turn. Only unpaired guards can intercept a Bomber, which
+//! never fires back. A Fighter with a valid strike cannot also provide automatic cover.
 //!
 //! An Air Defence (`BuildingKind::AirDefence`, the Modern era) intercepts a strike on its own
 //! city's tile the same way, one strike per turn, with no hangar slot: a Jet Fighter's strength
@@ -32,6 +30,8 @@
 //! Resolution reuses the unit machinery: an aircraft that acts this turn becomes a temporary map
 //! unit at its city for the ranged phase (same id, `rules::is_military` is false for aircraft so it
 //! is never a garrison or target) and is written back to the hangar afterwards.
+
+mod superiority;
 
 use super::{battle, hostile};
 use crate::data;
@@ -48,9 +48,6 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const AIR_DEFENCE_INTERCEPTOR: UnitKind = UnitKind::JetFighter;
 
 const NO_SUCH_AIRCRAFT: &str = "No such aircraft of yours";
-
-/// Roll stream of the aircraft duel stage (the ranged stage is 0, movement rounds count up).
-pub const STAGE_AIR: u64 = 900;
 
 /// The aircraft in `city`'s hangar.
 pub fn hangar(state: &GameState, city: CityId) -> impl Iterator<Item = &Aircraft> {
@@ -120,6 +117,7 @@ pub(super) fn mission_plane(order: &Order) -> Option<UnitId> {
     match *order {
         Order::AirStrike { plane, .. }
         | Order::Rebase { plane, .. }
+        | Order::AirHeal { plane }
         | Order::AirRecon { plane, .. }
         | Order::UpgradeAircraft { plane, .. } => Some(plane),
         _ => None,
@@ -138,16 +136,48 @@ pub(super) fn first_air_orders(orders: &[Order]) -> impl Iterator<Item = (usize,
     })
 }
 
-/// First air order per aircraft in `orders`, keeping only those whose first order is `Rebase`,
-/// keyed by `UnitId` (so iteration is in deterministic aircraft-id order).
-pub(crate) fn first_rebase_orders(orders: &[Order]) -> BTreeMap<UnitId, (CityId, usize)> {
+/// Apply `player`'s Phase 2 air rebases and aircraft upgrades to `state` in deterministic
+/// aircraft-id order, matching `resolve_air_actions`. Shared by `projected_raze_lost_aircraft`.
+pub(crate) fn project_air_orders(
+    state: &mut GameState,
+    player: PlayerId,
+    orders: &[Order],
+    visible: &crate::bitset::BitSet,
+) {
     let mut rebases = BTreeMap::new();
-    for (index, plane, order) in first_air_orders(orders) {
-        if let Order::Rebase { to, .. } = *order {
-            rebases.insert(plane, (to, index));
+    let mut upgrades = BTreeMap::new();
+    for (_, plane, order) in first_air_orders(orders) {
+        match *order {
+            Order::Rebase { to, .. } => {
+                rebases.insert(plane, to);
+            }
+            Order::UpgradeAircraft { to, .. } => {
+                upgrades.insert(plane, to);
+            }
+            _ => {}
         }
     }
-    rebases
+    for (plane, to) in rebases {
+        if validate_rebase(state, player, plane, to, &mut BTreeMap::new()).is_ok()
+            && let Some(a) = find_mut(state, plane)
+        {
+            a.city = to;
+        }
+    }
+    for (plane, via) in upgrades {
+        if let Ok((to, cost)) = validate_upgrade(
+            state,
+            player,
+            plane,
+            via,
+            crate::resources::ViewSupply::planning_with_visible(state, player, visible).as_ref(),
+        ) {
+            state.player_mut(player).gold -= cost;
+            if let Some(a) = find_mut(state, plane) {
+                a.kind = to;
+            }
+        }
+    }
 }
 
 /// Check `player`'s air orders. The caller projects valid same-turn surprise wars into `state`
@@ -219,6 +249,7 @@ pub(crate) fn validate_orders_with_evacuations(
                 rebases.push((plane, *to, index));
                 continue;
             }
+            Order::AirHeal { .. } => own_plane(state, player, plane).map(|_| ()),
             Order::AirRecon { target, .. } => validate_recon(state, player, plane, *target),
             Order::UpgradeAircraft { to, .. } => {
                 // Resolution takes the first order for each aircraft, so this one holds it.
@@ -255,7 +286,13 @@ pub(crate) fn validate_orders_with_evacuations(
         need_sort = true;
         upgrades.sort();
         for (plane, via, index) in upgrades {
-            match validate_upgrade(&economy, player, plane, via) {
+            match validate_upgrade(
+                &economy,
+                player,
+                plane,
+                via,
+                crate::resources::ViewSupply::planning(&economy, player).as_ref(),
+            ) {
                 Ok((to, cost)) => {
                     economy.player_mut(player).gold -= cost;
                     if let Some(a) = find_mut(&mut economy, plane) {
@@ -280,7 +317,13 @@ pub fn upgrade_price(
     plane: UnitId,
     via: Option<UnitKind>,
 ) -> Result<(UnitKind, i32), String> {
-    let (aircraft, _) = own_plane(state, player, plane)?;
+    let (aircraft, city) = own_plane(state, player, plane)?;
+    if crate::provinces::is_unannexed_outpost(state, city) {
+        return Err(format!(
+            "{} is an occupied outpost and cannot upgrade aircraft",
+            city.name
+        ));
+    }
     if let Some(choice) = via
         && !data::upgrade_choices(aircraft.kind).contains(&choice)
     {
@@ -310,6 +353,7 @@ fn validate_upgrade(
     player: PlayerId,
     plane: UnitId,
     via: Option<UnitKind>,
+    supply: Option<&crate::resources::ViewSupply>,
 ) -> Result<(UnitKind, i32), String> {
     let (to, cost) = upgrade_price(state, player, plane, via)?;
     if state.player(player).gold < cost {
@@ -318,10 +362,33 @@ fn validate_upgrade(
             data::unit_name(to)
         ));
     }
-    if let Some(need) = crate::resources::unit_need(to)
-        && crate::resources::unit_need(find(state, plane).expect("owned aircraft").kind)
-            != Some(need)
-        && let Some(reason) = crate::resources::shortage::<String>(state, player, need, None)
+    let rules = state.setup.rule_experiments;
+    let (aircraft, city) = own_plane(state, player, plane)?;
+    if rules.industry && crate::industry::unit_machines_need(to) {
+        if let Some(reason) = crate::industry::factory_blocker(state, city, to) {
+            return Err(format!(
+                "Upgrading to {}: {}",
+                data::unit_name(to),
+                super::units::lowercase_first(reason)
+            ));
+        }
+        if !crate::industry::unit_machines_need(aircraft.kind) {
+            if let Some(reason) =
+                crate::industry::machines_shortage::<String>(state, player, None, 0, supply)
+            {
+                return Err(reason);
+            }
+        } else if let Some(reason) =
+            crate::industry::existing_machines_blocker(state, player, aircraft.id, supply)
+        {
+            return Err(reason);
+        }
+    }
+    if let Some(need) = crate::resources::unit_need_in(rules, to)
+        && crate::resources::unit_need_in(rules, aircraft.kind) != Some(need)
+        && let Some(reason) = crate::resources::shortage_after_with_supply::<String>(
+            state, player, need, None, 0, supply,
+        )
     {
         return Err(reason);
     }
@@ -461,6 +528,12 @@ pub(crate) fn validate_rebase(
     if dest.razing && dest.population <= 1 {
         return Err(format!("{} is being razed this turn", dest.name));
     }
+    if crate::provinces::is_unannexed_outpost(state, dest) {
+        return Err(format!(
+            "{} is an occupied outpost and cannot base incoming aircraft",
+            dest.name
+        ));
+    }
     let added = rebased_into.entry(to).or_default();
     let cap = data::air_base_cap(&state.player(player).techs);
     if hangar(state, to).count() + *added >= cap {
@@ -490,6 +563,28 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
     evacuated: &BTreeSet<(PlayerId, UnitId)>,
     events: &mut Vec<Event>,
 ) -> Vec<battle::HeldShot> {
+    let has_air_orders = orders.values().any(|list| {
+        list.iter().any(|o| {
+            matches!(
+                o,
+                Order::AirStrike { .. }
+                    | Order::Rebase { .. }
+                    | Order::AirHeal { .. }
+                    | Order::AirRecon { .. }
+                    | Order::UpgradeAircraft { .. }
+            )
+        })
+    });
+    if !has_air_orders && state.aircraft.is_empty() && evacuated.is_empty() {
+        let held = battle::resolve_ranged(state, &ranged, events);
+        if !state.air_recons.is_empty() {
+            let turn = state.turn;
+            state
+                .air_recons
+                .retain(|r| r.turn.saturating_add(1) >= turn);
+        }
+        return held;
+    }
     let mut busy = BTreeSet::new();
     let held = resolve_air_actions(state, orders, ranged, evacuated, &mut busy, events);
     heal_resting(state, &busy);
@@ -517,7 +612,7 @@ pub fn resting_heal(state: &GameState, plane: &Aircraft) -> crate::types::Breakd
     result
 }
 
-/// Aircraft that had no order this turn and fought no interception heal in their hangar, as a
+/// Aircraft at rest (including AirHeal) that fought no interception heal in their hangar, as a
 /// resting ground unit does (rules 135). Before, an aircraft regained health only on a level-up.
 fn heal_resting(state: &mut GameState, busy: &BTreeSet<UnitId>) {
     let heals: Vec<(UnitId, i32)> = state
@@ -533,8 +628,7 @@ fn heal_resting(state: &mut GameState, busy: &BTreeSet<UnitId>) {
     }
 }
 
-/// The air orders of the ranged phase. `busy` collects every aircraft that had an order (valid
-/// or not) or fought an interception, so it does not rest this turn.
+/// `busy` collects aircraft with a non-healing order or an engagement, so they cannot rest.
 fn resolve_air_actions(
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
@@ -547,6 +641,7 @@ fn resolve_air_actions(
     let mut rebases = Vec::new();
     let mut upgrades = Vec::new();
     let mut recons = Vec::new();
+    let mut healing = BTreeSet::new();
     let mut seen = evacuated.clone();
     for (player, list) in orders {
         for order in list.iter() {
@@ -560,6 +655,17 @@ fn resolve_air_actions(
                 Order::Rebase { plane, to } if seen.insert((*player, *plane)) => {
                     rebases.push((*plane, *player, *to));
                 }
+                Order::AirHeal { plane } if seen.insert((*player, *plane)) => {
+                    match own_plane(state, *player, *plane) {
+                        Ok(_) => {
+                            healing.insert(*plane);
+                        }
+                        Err(reason) => events.push(Event::OrderFailed {
+                            player: *player,
+                            reason,
+                        }),
+                    }
+                }
                 Order::AirRecon { plane, target } if seen.insert((*player, *plane)) => {
                     recons.push((*plane, *player, *target));
                 }
@@ -570,7 +676,9 @@ fn resolve_air_actions(
             }
         }
     }
-    busy.extend(seen.iter().map(|(_, plane)| *plane));
+    busy.extend(seen.iter().filter_map(|&(player, plane)| {
+        (!healing.contains(&plane) && own_plane(state, player, plane).is_ok()).then_some(plane)
+    }));
     if strikes.is_empty() && rebases.is_empty() && upgrades.is_empty() {
         let held = battle::resolve_ranged(state, &ranged, events);
         settle_recon(state, recons, events);
@@ -606,6 +714,8 @@ fn resolve_air_actions(
         .filter(|(plane, _, _)| find(state, *plane).is_some_and(|a| data::is_fighter(a.kind)))
         .map(|(plane, _, _)| *plane)
         .collect();
+    used_fighters.extend(healing);
+    let mut raids = Vec::new();
     let mut duels = Vec::new();
     let mut defences: BTreeSet<CityId> = BTreeSet::new();
     let mut defence_units: BTreeSet<UnitId> = BTreeSet::new();
@@ -623,54 +733,55 @@ fn resolve_air_actions(
             let interceptor = unit_with_id(state, id, owner, AIR_DEFENCE_INTERCEPTOR, pos);
             state.units.insert(id, interceptor);
             defence_units.insert(id);
-            ghost(state, plane, &mut ghosts);
-            duels.push((plane, id));
-            continue;
+            duels.push((plane, id, target));
+        } else {
+            raids.push((plane, player, target));
         }
-        let interceptor = state
-            .aircraft
-            .iter()
-            .filter(|f| {
-                data::is_fighter(f.kind)
-                    && (find(state, plane)
-                        .is_none_or(|striker| striker.kind != UnitKind::StealthBomber)
-                        || f.kind == UnitKind::StealthFighter)
-                    && !used_fighters.contains(&f.id)
-                    && owner_of(state, f).is_some_and(|o| hostile(state, player, o))
-                    && state.cities.get(&f.city).is_some_and(|c| {
-                        c.pos.distance(target) <= data::fighter_guard_radius(f.kind)
-                    })
-            })
-            .map(|f| f.id)
-            .min();
         ghost(state, plane, &mut ghosts);
-        match interceptor {
-            Some(fighter) => {
-                used_fighters.insert(fighter);
-                ghost(state, fighter, &mut ghosts);
-                duels.push((plane, fighter));
-            }
-            None => ranged.push((player, plane, target)),
-        }
     }
+    superiority::allocate(state, raids, used_fighters, &mut duels, &mut ranged);
     if !duels.is_empty() {
-        let fights: Vec<_> = duels
-            .iter()
-            .map(|(bomber, fighter)| {
-                let mut fight = battle::plan_fight(
-                    state,
-                    STAGE_AIR,
-                    *bomber,
-                    battle::Target::Unit(*fighter),
-                    battle::FightKind::Melee,
-                );
-                if defence_units.contains(fighter) {
-                    fight.damage_to_defender = 0;
+        let mut fights = Vec::new();
+        let mut returning = Vec::new();
+        for (plane, fighter, target) in duels {
+            let battery = defence_units.contains(&fighter);
+            if !battery {
+                // Both temporary units fight over the raid, never at a hidden air base.
+                for id in [plane, fighter] {
+                    ghost(state, id, &mut ghosts);
+                    let unit = state.units.get_mut(&id).expect("aircraft in flight");
+                    returning.push((id, unit.pos));
+                    unit.pos = target;
                 }
-                fight
-            })
-            .collect();
+            }
+            let mut fight = battle::plan_fight(
+                state,
+                plane,
+                battle::Target::Unit(fighter),
+                if battery {
+                    battle::FightKind::Melee
+                } else {
+                    battle::FightKind::Meeting
+                },
+            );
+            if battery || data::is_bomber(state.units[&plane].kind) {
+                fight.damage_to_defender = 0;
+            } else {
+                // Equal aircraft deal 50. Add rather than multiply so a veteran's
+                // strength advantage does not also multiply this bonus.
+                const DOGFIGHT_DAMAGE_BONUS: i32 = 20;
+                fight.damage_to_defender += DOGFIGHT_DAMAGE_BONUS;
+                fight.damage_to_attacker += DOGFIGHT_DAMAGE_BONUS;
+            }
+            fights.push(fight);
+        }
         battle::apply_fights(state, &fights, events);
+        // An airborne temporary unit must not grant ground shooters sight at the target.
+        for (id, home) in returning {
+            if let Some(unit) = state.units.get_mut(&id) {
+                unit.pos = home;
+            }
+        }
         for id in &defence_units {
             state.units.remove(id);
         }
@@ -717,7 +828,7 @@ fn resolve_air_actions(
     }
     upgrades.sort();
     for (plane, player, via) in upgrades {
-        match validate_upgrade(state, player, plane, via) {
+        match validate_upgrade(state, player, plane, via, None) {
             Ok((to, cost)) => {
                 state.player_mut(player).gold -= cost;
                 find_mut(state, plane).expect("validated aircraft").kind = to;
@@ -816,6 +927,125 @@ mod tests {
 
     fn plane_hp(s: &GameState, id: UnitId) -> Option<i32> {
         find(s, id).map(|a| a.hp)
+    }
+
+    #[test]
+    fn reciprocal_raids_pair_once_and_both_bombers_pass() {
+        let (mut s, a, b) = arena();
+        unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+        unit(&mut s, 1, UnitKind::Scout, hex(4, 5));
+        for city in [a, b] {
+            base_new(&mut s, city, UnitKind::Bomber);
+            base_new(&mut s, city, UnitKind::Fighter);
+        }
+        let [our_bomber, our_fighter, their_bomber, their_fighter] =
+            std::array::from_fn(|i| s.aircraft[i].id);
+        let mut raids = strike(our_bomber, hex(7, 4));
+        raids.insert(
+            P1,
+            vec![Order::AirStrike {
+                plane: their_bomber,
+                target: hex(3, 4),
+            }],
+        );
+        let (quiet, _) = resolve_tactical_turn(&s, &BTreeMap::new());
+        assert_eq!(plane_hp(&quiet, our_fighter), Some(100));
+        assert_eq!(plane_hp(&quiet, their_fighter), Some(100));
+        let (next, events) = resolve_tactical_turn(&s, &raids);
+        for id in [our_fighter, their_fighter] {
+            assert_eq!(plane_hp(&next, id), Some(50));
+        }
+        for city in [a, b] {
+            assert!(next.cities[&city].hp < s.cities[&city].hp, "{events:?}");
+        }
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(
+                    e,
+                    Event::Battle {
+                        air_strike: true,
+                        ranged: false,
+                        ..
+                    }
+                ))
+                .count(),
+            1
+        );
+        // Neither the order of the hangar list nor the order of the players can buy a second fight.
+        s.aircraft.reverse();
+        assert_eq!(resolve_tactical_turn(&s, &raids).1, events);
+    }
+
+    #[test]
+    fn one_duel_per_pair_and_only_spare_guards_intercept() {
+        for (escorts, guards) in [(1usize, 5usize), (5, 1), (2, 2), (2, 3)] {
+            let (mut s, a, b) = arena();
+            unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+            base_new(&mut s, a, UnitKind::Bomber);
+            let bomber = s.aircraft[0].id;
+            let west = [
+                a,
+                city(&mut s, 0, hex(5, 1), 2),
+                city(&mut s, 0, hex(5, 7), 2),
+            ];
+            let east = [
+                b,
+                city(&mut s, 1, hex(9, 1), 2),
+                city(&mut s, 1, hex(9, 7), 2),
+            ];
+            for i in 0..escorts {
+                base_new(&mut s, west[i.div_ceil(2)], UnitKind::Fighter);
+            }
+            for i in 0..guards {
+                base_new(&mut s, east[i / 2], UnitKind::Fighter);
+            }
+            let (next, _) = resolve_tactical_turn(&s, &strike(bomber, hex(7, 4)));
+            let lands = escorts >= guards;
+            assert_eq!(next.cities[&b].hp < 200, lands);
+            assert_eq!(plane_hp(&next, bomber) == Some(100), lands);
+            let fighters: Vec<_> = next
+                .aircraft
+                .iter()
+                .filter(|f| f.kind == UnitKind::Fighter)
+                .collect();
+            assert_eq!(fighters.len(), escorts + guards);
+            assert_eq!(
+                fighters.iter().filter(|f| f.hp == 50).count(),
+                2 * escorts.min(guards)
+            );
+            assert!(fighters.iter().all(|f| f.hp == 50 || f.hp == 100));
+        }
+    }
+
+    #[test]
+    fn air_heal_stands_down_even_under_attack_and_respects_ownership() {
+        let (mut s, a, b) = arena();
+        unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+        base_new(&mut s, a, UnitKind::Bomber);
+        base_new(&mut s, b, UnitKind::Fighter);
+        let (bomber, guard) = (s.aircraft[0].id, s.aircraft[1].id);
+        s.aircraft[1].hp = 50;
+        let heal = Order::AirHeal { plane: guard };
+        assert!(validate_orders(&s, P1, std::slice::from_ref(&heal)).is_empty());
+        assert_eq!(
+            validate_orders(&s, P0, std::slice::from_ref(&heal)).len(),
+            1
+        );
+        assert_eq!(
+            validate_orders(&s, P1, &[heal.clone(), heal.clone()]).len(),
+            1
+        );
+        for owner in [P0, P1] {
+            let mut os = strike(bomber, hex(7, 4));
+            os.entry(owner).or_default().push(heal.clone());
+            let (next, _) = resolve_tactical_turn(&s, &os);
+            assert_eq!(
+                plane_hp(&next, guard),
+                Some(if owner == P1 { 70 } else { 50 })
+            );
+            assert_eq!(next.cities[&b].hp < 200, owner == P1);
+        }
     }
 
     #[test]
@@ -932,10 +1162,6 @@ mod tests {
                 super::super::cities::projected_raze_lost_aircraft(&s, P0, source, &os),
                 expected
             );
-            assert_eq!(
-                super::super::cities::projected_raze_lost_aircraft_from_view(&view, source, &os),
-                expected
-            );
             let (next, events) = crate::rules::resolve_turn(&s, &orders(0, os));
             let losses: Vec<_> = events
                 .iter()
@@ -1041,6 +1267,7 @@ mod tests {
                 to: rival_city,
             },
             Order::UpgradeAircraft { plane, to: None },
+            Order::AirHeal { plane },
         ] {
             let mut os = orders(0, vec![rival_order]);
             os.insert(
@@ -1417,7 +1644,7 @@ mod tests {
                 ..
             }
         )));
-        // The lowest-id Bomber was intercepted: the Fighter and it traded damage, its strike did not land.
+        // The lowest-id Bomber was intercepted. It cannot shoot back.
         let duel = events.iter().find_map(|e| match e {
             Event::Battle {
                 attacker,
@@ -1432,9 +1659,10 @@ mod tests {
             _ => None,
         });
         let (taken, dealt) = duel.expect("the Fighter met the first Bomber");
-        assert!(taken > 0 && dealt > 0, "they trade damage");
+        assert!(taken > 0);
+        assert_eq!(dealt, 0);
         assert!(plane_hp(&next, first).is_none_or(|hp| hp < 100));
-        assert!(plane_hp(&next, fighter).is_none_or(|hp| hp < 100));
+        assert_eq!(plane_hp(&next, fighter), Some(100));
         assert!(
             next.air_contacts[&crate::PlayerId(0)]
                 .iter()
@@ -1504,8 +1732,7 @@ mod tests {
             .insert(BuildingKind::AirDefence);
         let hangar_before = s.aircraft.len();
         let city_hp = s.cities[&b].hp;
-        // One Bomber: the Air Defence meets it, the strike does not land and the two trade damage
-        // (the Bomber takes some, the building none and no hangar aircraft is hit).
+        // The battery stops one Bomber. Neither the building nor hangar aircraft take damage.
         let (met, events) = resolve_tactical_turn(&s, &strike(first, hex(7, 4)));
         assert_eq!(met.cities[&b].hp, city_hp, "the strike did not land");
         let duel = events.iter().find_map(|e| match e {
@@ -1681,14 +1908,16 @@ mod tests {
             met_f.units.get(&victim).is_none_or(|u| u.hp == 100),
             "intercepted: the strike did not land"
         );
-        // The enemy Fighter on guard meets the Bomber's strike on its own city...
+        // The idle friendly Fighter now engages the guard, opening a way for the Bomber.
         let (met, _) = resolve_tactical_turn(&s, &strike(bomber, hex(7, 4)));
         assert!(plane_hp(&met, guard).is_none_or(|hp| hp < 100));
         assert_eq!(
-            met.cities[&b].hp, 200,
-            "intercepted: the strike did not land"
+            plane_hp(&met, mine),
+            Some(50),
+            "the escort traded damage with the guard"
         );
-        // ...but not when that Fighter strikes this turn: one order per aircraft.
+        assert!(met.cities[&b].hp < 200);
+        // A striking Fighter cannot also intercept that turn.
         let mut both = strike(bomber, hex(7, 4));
         both.insert(
             P1,
@@ -2126,7 +2355,7 @@ mod tests {
         );
         assert_eq!(
             xp_of(&next, guard),
-            promotion::unit_fight_xp(strength, strength, false, false, false)
+            promotion::unit_fight_xp(strength, strength, false, false, true)
         );
     }
 
@@ -2563,17 +2792,11 @@ mod tests {
         base_new(&mut s, cap_a, UnitKind::JetBomber);
         let p_a1 = s.aircraft.last().unwrap().id;
 
-        let check_both =
-            |state: &GameState, city: CityId, queued: &[Order], expected: &[UnitId]| {
-                let from_state =
-                    crate::rules::cities::projected_raze_lost_aircraft(state, P0, city, queued);
-                let view = crate::view::player_view(state, P0);
-                let from_view = crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                    &view, city, queued,
-                );
-                assert_eq!(from_state, expected, "state projection mismatch");
-                assert_eq!(from_view, expected, "view projection mismatch");
-            };
+        let check = |state: &GameState, city: CityId, queued: &[Order], expected: &[UnitId]| {
+            let from_state =
+                crate::rules::cities::projected_raze_lost_aircraft(state, P0, city, queued);
+            assert_eq!(from_state, expected, "state projection mismatch");
+        };
 
         // (a) Successful evacuation to a destination with hangar room -> 0 aircraft lost,
         //     even before Order::Raze is added to `orders` (prospective confirm dialog).
@@ -2581,13 +2804,13 @@ mod tests {
             plane: p_a1,
             to: home,
         }];
-        check_both(&s, cap_a, &rebase_home, &[]);
+        check(&s, cap_a, &rebase_home, &[]);
 
         // (b) Failed evacuation to a full destination city -> aircraft reported as lost!
         base_new(&mut s, home, UnitKind::Fighter);
         base_new(&mut s, home, UnitKind::Bomber);
         assert_eq!(hangar(&s, home).count(), data::AIR_BASE_CAP);
-        check_both(&s, cap_a, &rebase_home, &[p_a1]);
+        check(&s, cap_a, &rebase_home, &[p_a1]);
 
         // (c) Competing departures from the same city to a destination with 1 free slot:
         //     lower ID evacuates, higher ID is reported as lost!
@@ -2605,7 +2828,7 @@ mod tests {
                 to: home,
             },
         ];
-        check_both(&s, cap_a, &competing, &[p_a2]);
+        check(&s, cap_a, &competing, &[p_a2]);
 
         // (d) Competing departure from another city resolves in deterministic aircraft-id order:
         //     `p_a1 < p_b`, so `p_a1` claims the last slot in `home` and only `p_a2` is lost.
@@ -2625,7 +2848,7 @@ mod tests {
                 to: home,
             },
         ];
-        check_both(&s, cap_a, &other_raze_first, &[p_a2]);
+        check(&s, cap_a, &other_raze_first, &[p_a2]);
 
         // (e) Rebase into a destination city that is also being razed fails -> aircraft lost.
         let to_razed = vec![
@@ -2638,7 +2861,7 @@ mod tests {
                 to: cap_b,
             },
         ];
-        check_both(&s, cap_a, &to_razed, &[p_a1, p_a2]);
+        check(&s, cap_a, &to_razed, &[p_a1, p_a2]);
     }
 
     #[test]
@@ -2667,23 +2890,14 @@ mod tests {
                 razing: true,
             },
         ];
-        let view = crate::view::player_view(&s, P0);
         // Without buying a Settler, pop 2 survives the first tick -> 0 aircraft lost.
         assert_eq!(
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &[]),
             Vec::<UnitId>::new()
         );
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &[]),
-            Vec::<UnitId>::new()
-        );
         // With Settler purchase dropping pop 2 -> 1, the raze tick destroys the city and bomber!
         assert_eq!(
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &queued),
-            vec![bomber]
-        );
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &queued),
             vec![bomber]
         );
         let (next, events) = crate::resolve_turn(&s, &orders(0, queued));
@@ -2733,13 +2947,8 @@ mod tests {
         ];
         let errors = crate::validate_orders(&s, P0, &chain);
         assert!(errors.is_empty(), "chain must validate cleanly: {errors:?}");
-        let view = crate::view::player_view(&s, P0);
         assert_eq!(
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, city_a, &chain),
-            Vec::<UnitId>::new()
-        );
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, city_a, &chain),
             Vec::<UnitId>::new()
         );
         let (next, _) = crate::resolve_turn(&s, &orders(0, chain));
@@ -2771,7 +2980,6 @@ mod tests {
                 c.producing = Some(settler);
                 c.production_stored = if covered { cost } else { cost - 1 };
             }
-            let view = crate::view::player_view(&s, P0);
             let raze = vec![Order::Raze {
                 city: source,
                 razing: true,
@@ -2786,17 +2994,12 @@ mod tests {
             assert_eq!(
                 crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &raze),
                 lost,
-                "live, covered: {covered}"
-            );
-            assert_eq!(
-                crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &raze),
-                lost,
-                "view, covered: {covered}"
+                "covered: {covered}"
             );
         }
     }
 
-    /// A queued Royal Tomb Build or Pause resolves before cities, so both live and view raze
+    /// A queued Royal Tomb Build or Pause resolves before cities, so raze
     /// forecasts must match the resolved turn (#2810).
     #[test]
     fn projected_raze_lost_aircraft_matches_queued_tomb_build_and_pause() {
@@ -2820,7 +3023,6 @@ mod tests {
                 // 1 short of cost: finishes when tomb is paused, waits when tomb is built.
                 c.production_stored = cost - 1;
             }
-            let view = crate::view::player_view(&s, P0);
             let turn_orders = vec![
                 Order::Action {
                     action: crate::orders::Action::Tomb { build: order_build },
@@ -2842,22 +3044,13 @@ mod tests {
             assert_eq!(
                 crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &turn_orders),
                 lost,
-                "live, start_working={start_working}, order_build={order_build}"
-            );
-            assert_eq!(
-                crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                    &view,
-                    source,
-                    &turn_orders,
-                ),
-                lost,
-                "view, start_working={start_working}, order_build={order_build}"
+                "start_working={start_working}, order_build={order_build}"
             );
         }
     }
 
     #[test]
-    fn projected_raze_lost_aircraft_live_and_view_match_queued_aircraft_purchase() {
+    fn projected_raze_lost_aircraft_matches_queued_aircraft_purchase() {
         let (mut s, home, _enemy) = arena();
         let source = city(&mut s, 0, hex(6, 2), 1);
         {
@@ -2912,26 +3105,17 @@ mod tests {
         ];
 
         // Legal Fighter purchase fills `home`'s 2nd hangar slot -> Bomber cannot evacuate and is lost
-        // in BOTH live state and view projections.
+        //.
         let from_state =
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &queued);
-        let view = crate::view::player_view(&s, P0);
-        let from_view =
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &queued);
         assert_eq!(from_state, vec![bomber_id], "state projection mismatch");
-        assert_eq!(from_view, vec![bomber_id], "view projection mismatch");
 
         // When treasury cannot afford the Fighter purchase, `home` retains its 2nd hangar slot
-        // -> Bomber evacuates cleanly in BOTH live state and view projections.
+        // -> Bomber evacuates cleanly.
         s.player_mut(P0).gold = 0;
         let from_state_poor =
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &queued);
-        let view_poor = crate::view::player_view(&s, P0);
-        let from_view_poor = crate::rules::cities::projected_raze_lost_aircraft_from_view(
-            &view_poor, source, &queued,
-        );
         assert_eq!(from_state_poor, Vec::<UnitId>::new());
-        assert_eq!(from_view_poor, Vec::<UnitId>::new());
     }
 
     #[test]
@@ -2997,14 +3181,6 @@ mod tests {
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &without_disband),
             Vec::<UnitId>::new()
         );
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view_base,
-                source,
-                &without_disband
-            ),
-            Vec::<UnitId>::new()
-        );
         let (resolved_without, _) = crate::rules::resolve_turn(&s, &orders(0, without_disband));
         assert!(
             resolved_without.aircraft.iter().any(|a| a.id == bomber_id),
@@ -3013,7 +3189,7 @@ mod tests {
 
         // With Tank disband -> Fighter purchase -> Bomber rebase -> source raze:
         // unit phase frees 1 Oil, Fighter fills `home`'s 2nd hangar slot, evacuation fails,
-        // and actual resolution destroys the Bomber. Both live and view projections must match.
+        // and actual resolution destroys the Bomber. The projection must match.
         let with_disband = vec![
             Order::DisbandUnit { unit: tank_id },
             fighter_buy,
@@ -3028,11 +3204,6 @@ mod tests {
         ];
         let from_state =
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &with_disband);
-        let from_view = crate::rules::cities::projected_raze_lost_aircraft_from_view(
-            &view_base,
-            source,
-            &with_disband,
-        );
         let (resolved_with, _) = crate::rules::resolve_turn(&s, &orders(0, with_disband));
         assert!(
             !resolved_with.aircraft.iter().any(|a| a.id == bomber_id),
@@ -3042,46 +3213,13 @@ mod tests {
         assert_eq!(
             from_state,
             vec![bomber_id],
-            "live state projection must match resolution"
-        );
-        assert_eq!(
-            from_view,
-            vec![bomber_id],
-            "view projection must match resolution"
+            "the projection must match resolution"
         );
     }
 
     fn wide_arena() -> (GameState, CityId) {
-        let setup = crate::GameSetup {
-            seed: 7,
-            width: 40,
-            height: 16,
-            players: [0u8, 1]
-                .iter()
-                .enumerate()
-                .map(|(i, t)| crate::PlayerSetup {
-                    name: format!("P{i}"),
-                    faction: Faction::Switzerland,
-                    team: TeamId(*t),
-                    is_human: false,
-                    difficulty: Default::default(),
-                    search: false,
-                    experimental: false,
-                })
-                .collect(),
-            turn_limit: Some(150),
-            legacy_all_war: false,
-            ai_alliances: false,
-            barbarians: false,
-            rule_experiments: Default::default(),
-            deals: false,
-            blitz: false,
-        };
-        let mut s =
-            crate::game::blank_game(&setup, crate::state::Map::new(40, 16, Terrain::Grassland));
-        for relation in &mut s.diplomacy.as_mut().unwrap().relations {
-            relation.state = crate::diplomacy::RelationState::War;
-        }
+        let seats = [(Faction::Switzerland, 0), (Faction::Switzerland, 1)];
+        let mut s = crate::rules::test_support::war_game(7, 40, 16, &seats);
         let a = city(&mut s, 0, hex(2, 8), 3);
         (s, a)
     }
@@ -3178,8 +3316,8 @@ mod tests {
         );
         assert!(
             find(&next, bomber).is_none_or(|p| p.hp < data::UNIT_HP)
-                && find(&next, fighter).is_none_or(|p| p.hp < data::UNIT_HP),
-            "Stealth Bomber and intercepting Stealth Fighter should trade damage"
+                && plane_hp(&next, fighter) == Some(data::UNIT_HP),
+            "Stealth Bomber cannot shoot back"
         );
     }
 
@@ -3381,15 +3519,6 @@ mod tests {
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
             vec![plane]
         );
-        let view = crate::view::player_view(&s, P0);
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view,
-                target,
-                &raze_orders,
-            ),
-            vec![plane]
-        );
 
         // Actual turn resolution must match: Settler completes (2 -> 1), then raze destroys
         // the city (1 -> 0) and its based Fighter.
@@ -3431,15 +3560,6 @@ mod tests {
         // then the Settler drops pop 2 -> 1, then raze destroys `target` (1 -> 0) and the Fighter!
         assert_eq!(
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &turn_orders),
-            vec![plane]
-        );
-        let view = crate::view::player_view(&s, P0);
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view,
-                target,
-                &turn_orders,
-            ),
             vec![plane]
         );
         let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, turn_orders)]));
@@ -3488,16 +3608,6 @@ mod tests {
                 Vec::<UnitId>::new(),
                 "{faction:?}: state preview must not falsely predict Fighter loss"
             );
-            let view = crate::view::player_view(&s, P0);
-            assert_eq!(
-                crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                    &view,
-                    target,
-                    &raze_orders,
-                ),
-                Vec::<UnitId>::new(),
-                "{faction:?}: view preview must not falsely predict Fighter loss"
-            );
             let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders.clone())]));
             assert!(
                 next.cities.contains_key(&target),
@@ -3512,16 +3622,6 @@ mod tests {
                 crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
                 vec![plane],
                 "{faction:?}: single completion must predict Fighter loss"
-            );
-            let view_single = crate::view::player_view(&s, P0);
-            assert_eq!(
-                crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                    &view_single,
-                    target,
-                    &raze_orders,
-                ),
-                vec![plane],
-                "{faction:?}: view preview must predict Fighter loss on single completion"
             );
             let (next_single, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
             assert!(!next_single.cities.contains_key(&target));
@@ -3569,18 +3669,311 @@ mod tests {
             crate::rules::cities::projected_raze_lost_aircraft(&s, P0, target, &raze_orders),
             vec![plane]
         );
-        let view = crate::view::player_view(&s, P0);
-        assert_eq!(
-            crate::rules::cities::projected_raze_lost_aircraft_from_view(
-                &view,
-                target,
-                &raze_orders,
-            ),
-            vec![plane],
-            "view preview must include MilitaryScience 90% Settler discount"
-        );
         let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
         assert!(!next.cities.contains_key(&target));
         assert!(next.aircraft.iter().all(|a| a.id != plane));
+    }
+
+    #[test]
+    fn projected_raze_lost_aircraft_accounts_for_r6_hangar_workshop_and_upgrade_fallback() {
+        use crate::resources::Resource;
+        use crate::state::BankedProduction;
+
+        let fighter = ProductionItem::Unit {
+            unit: UnitKind::Fighter,
+        };
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let rifleman = ProductionItem::Unit {
+            unit: UnitKind::Rifleman,
+        };
+        let workshop = ProductionItem::Building {
+            building: BuildingKind::Workshop,
+        };
+        let hill = hex(6, 2);
+        let desert = hex(10, 2);
+        let mine = ProductionItem::Improvement {
+            improvement: ImprovementKind::Mine,
+            tile: hill,
+        };
+
+        // Case 1: Incoming plane fills 2/2 hangar, deferring Fighter build so banked Settler
+        // finishes and razing destroys BOTH planes; without resident Fighter both survive.
+        for (label, with_resident, expect_loss) in [
+            ("case1: incoming fills hangar -> both lost", true, true),
+            ("case1 control: no resident Fighter -> safe", false, false),
+        ] {
+            let mut s = game(&[0, 1]);
+            s.players[0].faction = Faction::Russia;
+            for t in crate::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(P0).techs.insert(t.id);
+            }
+            s.player_mut(P0).gold = 5000;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
+            let home = city(&mut s, 0, hex(2, 2), 2);
+            let dest = city(&mut s, 1, hex(8, 2), 2);
+            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(P0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Oil);
+                t.improved = true;
+            }
+            let settler_cost = crate::economy::production_cost(&s, P0, settler);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.razing = true;
+                c.producing = Some(settler);
+                c.production_stored = settler_cost - 1;
+            }
+            base_new(&mut s, home, UnitKind::Fighter);
+            let incoming = s.aircraft.last().unwrap().id;
+            let resident = with_resident.then(|| {
+                base_new(&mut s, dest, UnitKind::Fighter);
+                s.aircraft.last().unwrap().id
+            });
+            crate::visibility::update_explored(&mut s);
+            crate::validation::check_state(&s).expect("fixture valid");
+
+            let orders = vec![
+                Order::SetProductionQueue {
+                    city: dest,
+                    queue: vec![fighter, settler],
+                },
+                Order::Rebase {
+                    plane: incoming,
+                    to: dest,
+                },
+            ];
+            assert!(
+                crate::validate_orders(&s, P0, &orders).is_empty(),
+                "{label}"
+            );
+            let lost = crate::rules::cities::projected_raze_lost_aircraft(&s, P0, dest, &orders);
+            let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+            let destroyed =
+                !next.cities.contains_key(&dest) && next.aircraft.iter().all(|a| a.id != incoming);
+            assert_eq!(destroyed, expect_loss, "{label}");
+            let mut expected = if expect_loss {
+                vec![incoming, resident.unwrap()]
+            } else {
+                vec![]
+            };
+            expected.sort();
+            assert_eq!(lost, expected, "{label}");
+        }
+
+        // Case 2: Earlier city completes Workshop and advances queue to EarlyTank reserving last
+        // Oil; controls: Workshop progress 0 OR improved Oil.
+        for (label, workshop_ready, oil_improved, expect_loss) in [
+            (
+                "case2: Workshop advances to EarlyTank -> burns",
+                true,
+                false,
+                true,
+            ),
+            (
+                "case2 control: Workshop progress 0 -> safe",
+                false,
+                false,
+                false,
+            ),
+            ("case2 control: improved Oil -> safe", true, true, false),
+        ] {
+            let mut s = game(&[0, 1]);
+            s.players[0].faction = Faction::Russia;
+            for t in crate::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(P0).techs.insert(t.id);
+            }
+            s.player_mut(P0).gold = 5000;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
+            let home = city(&mut s, 0, hex(2, 2), 2);
+            let dest = city(&mut s, 1, hex(8, 2), 3);
+            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(P0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Oil);
+                t.improved = oil_improved;
+            }
+            for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
+                let t = s.map.get_mut(at).unwrap();
+                t.terrain = terrain;
+                t.owner = Some(P0);
+                t.city = Some(dest);
+            }
+            let settler_cost = crate::economy::production_cost(&s, P0, settler);
+            let workshop_cost = crate::economy::production_cost(&s, P0, workshop);
+            {
+                let h = s.cities.get_mut(&home).unwrap();
+                h.producing = Some(workshop);
+                h.production_stored = if workshop_ready { workshop_cost - 1 } else { 0 };
+                h.production_queue = vec![early_tank];
+            }
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 3;
+                c.razing = true;
+                c.tiles_claimed = 2;
+                c.grown_tiles = vec![desert, hill];
+                c.producing = Some(mine);
+                c.production_stored = 0;
+                c.production_queue = vec![early_tank, settler];
+                c.production_banked.push(BankedProduction {
+                    item: settler,
+                    progress: settler_cost - 1,
+                });
+            }
+            base_new(&mut s, home, UnitKind::Fighter);
+            let plane = s.aircraft.last().unwrap().id;
+            crate::visibility::update_explored(&mut s);
+            crate::validation::check_state(&s).expect("fixture valid");
+
+            let orders = vec![
+                Order::BuyItem {
+                    city: dest,
+                    item: spearman,
+                },
+                Order::Rebase { plane, to: dest },
+            ];
+            assert!(
+                crate::validate_orders(&s, P0, &orders).is_empty(),
+                "{label}"
+            );
+            let lost = crate::rules::cities::projected_raze_lost_aircraft(&s, P0, dest, &orders);
+            let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+            let destroyed =
+                !next.cities.contains_key(&dest) && next.aircraft.iter().all(|a| a.id != plane);
+            assert_eq!(destroyed, expect_loss, "{label}");
+            assert_eq!(
+                lost,
+                if expect_loss { vec![plane] } else { vec![] },
+                "{label}"
+            );
+        }
+
+        // Case 3: Three competing UpgradeUnit orders fall back Infantry, Rifleman, Rifleman
+        // taking Oil + both Coal; controls: omit or disband 3rd Spearman.
+        #[derive(Clone, Copy)]
+        enum Third {
+            Upgrade,
+            Omit,
+            Disband,
+        }
+        for (label, third, expect_loss) in [
+            (
+                "case3: 3 upgrades consume Oil + 2 Coal -> burns",
+                Third::Upgrade,
+                true,
+            ),
+            (
+                "case3 control: omit 3rd upgrade -> safe",
+                Third::Omit,
+                false,
+            ),
+            (
+                "case3 control: disband 3rd Spearman -> safe",
+                Third::Disband,
+                false,
+            ),
+        ] {
+            let mut s = game(&[0, 1]);
+            s.players[0].faction = Faction::Russia;
+            for t in crate::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(P0).techs.insert(t.id);
+            }
+            s.player_mut(P0).gold = 5000;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
+            let home = city(&mut s, 0, hex(2, 2), 2);
+            let dest = city(&mut s, 1, hex(8, 2), 3);
+            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(P0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Oil);
+                t.improved = false;
+            }
+            {
+                let t = s.map.get_mut(hex(2, 3)).unwrap();
+                t.owner = Some(P0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Coal);
+                t.improved = false;
+            }
+            for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
+                let t = s.map.get_mut(at).unwrap();
+                t.terrain = terrain;
+                t.owner = Some(P0);
+                t.city = Some(dest);
+            }
+            let settler_cost = crate::economy::production_cost(&s, P0, settler);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 3;
+                c.razing = true;
+                c.tiles_claimed = 2;
+                c.grown_tiles = vec![desert, hill];
+                c.producing = Some(mine);
+                c.production_stored = 0;
+                c.production_queue = vec![rifleman, settler];
+                c.production_banked.push(BankedProduction {
+                    item: settler,
+                    progress: settler_cost - 1,
+                });
+            }
+            let s1 = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, hex(1, 2));
+            let s2 = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, hex(2, 3));
+            let s3 = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, hex(2, 1));
+            base_new(&mut s, home, UnitKind::Fighter);
+            let plane = s.aircraft.last().unwrap().id;
+            crate::visibility::update_explored(&mut s);
+            crate::validation::check_state(&s).expect("fixture valid");
+
+            let mut orders = vec![
+                Order::BuyItem {
+                    city: dest,
+                    item: spearman,
+                },
+                Order::UpgradeUnit { unit: s1 },
+                Order::UpgradeUnit { unit: s2 },
+            ];
+            match third {
+                Third::Upgrade => orders.push(Order::UpgradeUnit { unit: s3 }),
+                Third::Disband => orders.push(Order::DisbandUnit { unit: s3 }),
+                Third::Omit => {}
+            }
+            orders.push(Order::Rebase { plane, to: dest });
+            assert!(
+                crate::validate_orders(&s, P0, &orders).is_empty(),
+                "{label}"
+            );
+            let lost = crate::rules::cities::projected_raze_lost_aircraft(&s, P0, dest, &orders);
+            let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+            let destroyed =
+                !next.cities.contains_key(&dest) && next.aircraft.iter().all(|a| a.id != plane);
+            assert_eq!(destroyed, expect_loss, "{label}");
+            assert_eq!(
+                lost,
+                if expect_loss { vec![plane] } else { vec![] },
+                "{label}"
+            );
+        }
     }
 }

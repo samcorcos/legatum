@@ -2,11 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import { withV2, withWorldAges } from './test/vpV2Fixture';
 import {
-  ageCards, ageEffects, agePaymentRefusal, cancelAgePayment, cardAsk, cardHint, cardName, cardVp,
+  tributeFoodPerTurn, ageCards, ageEffects, agePaymentRefusal, cancelAgePayment, cardAsk, cardHint, cardName, cardVp,
   nextPriceLine, payAgeCard, payLabel, paymentWords, pendingAgePayment, priceWords, riskLine, turnsLeft,
 } from './ageCards';
 import type { AgePrice, Order, PlayerView } from './types';
 import { recommendedCard } from './pointsAvailable';
+
+it('counts domestic harvest before sharing for an Inca Tribute', async () => {
+  const view = await baseView();
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const make = (food: number, shared_food: number) => ({
+    ...city, population: 3, detail: {
+      ...city.detail!, shared_food,
+      yields: { ...city.detail!.yields, total: { ...city.detail!.yields.total, food } },
+    },
+  });
+  // Exporter produced 16 and sent 5. Importer produced 4 and received 5.
+  expect(tributeFoodPerTurn({ ...view, cities: [make(11, -5), make(9, 5)] })).toBe(10);
+});
 
 async function baseView(): Promise<PlayerView> {
   const client = new FixtureClient();
@@ -163,14 +176,14 @@ describe('the Age cards of a seat', () => {
           }],
         }
       : e));
-    foodView.players = foodView.players.map((p) => (p.id === foodView.me ? { ...p, food_tribute: { era: 2, price: 450, paid: 400 } } : p));
+    foodView.players = foodView.players.map((p) => (p.id === foodView.me ? { ...p, food_tribute: { era: 2, price: 1450, paid: 400 } } : p));
     const foodTribute = ageCards(foodView).find((c) => c.era === 2)!;
     expect(foodTribute).toMatchObject({
       status: 'paying',
-      rule: "Pay 450 Food. Your cities don't grow until it is paid.",
-      price: { price: 'Food', amount: 450 },
+      rule: "Pay 1,450 Food. Your cities don't grow until it is paid.",
+      price: { price: 'Food', amount: 1450 },
       current: 400,
-      target: 450,
+      target: 1450,
     });
     expect(nextPriceLine(foodTribute)).toBeNull();
   });

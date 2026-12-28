@@ -162,11 +162,20 @@ fn plural(n: i64, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+/// TS `greatDeedOpen`: whether the people's own act can be ordered at all. In a missions game it
+/// can only while a mission under way asks for it.
+fn great_deed_open(view: &PlayerView) -> bool {
+    legatum_core::missions::great_deed_allowed(view, view.faction_of(view.me))
+}
+
 /// TS `goalActionState`: the viewer's empire action (the faction's), why it can't be ordered, and whether it is.
 pub fn goal_action_state(
     view: &PlayerView,
     orders: &[Order],
 ) -> Option<(GoalKind, Option<String>, bool)> {
+    if !great_deed_open(view) {
+        return None;
+    }
     let a = &view.actions;
     let (kind, blocker) = if let Some(s) = &a.swarm {
         (GoalKind::Swarm, s.blocker.clone())
@@ -389,7 +398,7 @@ pub struct Retiring {
 /// TS `goalRow`.
 pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
     let me = view.players.iter().find(|p| p.id == view.me)?;
-    if view.finished || !me.alive {
+    if view.finished || !me.alive || !great_deed_open(view) {
         return None;
     }
     let vp = goal_vp(me.faction);

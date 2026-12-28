@@ -1,25 +1,17 @@
 import type { Page } from '@playwright/test';
-import { newestAutosave, newestGameState } from './autosave';
+import { newestAutosave, newestGameState, openGame } from './autosave';
 import { test, expect } from './fixtures';
 import { dismissInterstitials, endPlanning } from './turnActions';
 import { turnFlowFixture } from '../src/test/turnFlowFixture';
 import { coreFixture } from '../src/test/coreFixture';
 
+test.describe.configure({ mode: 'parallel' });
+
 test.beforeEach(async ({ page }) => {
   const fixture = turnFlowFixture();
   fixture.players[1].isHuman = false;
   fixture.setup.players[1].is_human = false;
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 2,
-      names: ['Explorer'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(fixture));
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await openGame(page, coreFixture(fixture), { turn: 2, names: ['Explorer'] });
   await page.locator('[data-game-map]').focus();
 });
 

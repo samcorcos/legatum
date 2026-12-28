@@ -6,7 +6,8 @@ import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
 import { localGet, localSet } from './platform/storage';
 import { OWN_EVERYTHING, canPlay, empireCap, owned, type Owned } from './purchases';
 import { colorFactions } from './theme';
-import type { AiDifficulty, Faction, GameSetup, PlayerSetup } from './types';
+import type { AiDifficulty, Faction, GameSetup } from './types';
+import { lobbyCall } from './wasmClient';
 
 /** Solo: you and AI empires. Host: other humans join online. */
 export type LobbyMode = 'solo' | 'host';
@@ -46,9 +47,24 @@ export interface Lobby {
   blitz?: boolean;
   /** What picking Blitz set (the map and the empire count), so picking Standard again undoes it only if the player has not changed them. */
   blitzApplied?: { mapSize: MapSizeId; empires: number };
+  /** Industry (Beta) (#3333): contested Coal/Oil fields, Steel & Machines supply, and road corridors. Standard games only. */
+  industry?: boolean;
+  /** Provinces & Outposts (Beta) opt-in rule experiment (#3333). Standard games only. */
+  provinces?: boolean;
+  /** Campaign Mobilization (Beta) opt-in rule experiment (#3333). Standard games only. */
+  mobilization?: boolean;
+  /** Mission trees (Beta) opt-in rule experiment (#3430). Standard games only. */
+  missions?: boolean;
 }
 
 export const MIN_SEATS = 2;
+/** Plain-language summary of the opt-in Industry (Beta) rule set, shared by desktop and phone lobbies. */
+export const INDUSTRY_DESCRIPTION = 'Coal and Oil sit in contested fields. Factories make Steel and Machines for tanks, aircraft and road-linked builds.';
+/** Plain-language summary of Provinces & Outposts (Beta), shared by desktop and phone lobbies. */
+export const PROVINCES_DESCRIPTION = 'Seats manage local builds via standing programmes; conquered cities choose Annex, Occupy, or Raze.';
+/** Plain-language summary of Campaign Mobilization (Beta), shared by desktop and phone lobbies. */
+export const MOBILIZATION_DESCRIPTION = 'After Mass Mobilisation, campaigns can auto-queue replacement units from chosen cities.';
+export const MISSIONS_DESCRIPTION = 'Score VP from each people’s missions instead of Age cards and goals. World wonders and rival capitals still score.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */
@@ -149,16 +165,6 @@ export function mapSizeLabel(size: MapSize): string {
   return typeof size === 'string' ? size : `Custom ${size.width}×${size.height}`;
 }
 
-function defaultName(kind: SlotKind, index: number): string {
-  if (kind === 'ai') return `AI ${index + 1}`;
-  if (kind === 'closed') return '';
-  return `Player ${index + 1}`;
-}
-
-function isDefaultName(name: string): boolean {
-  return /^(AI|Player) \d+$/.test(name) || name === '';
-}
-
 const humanKind = (k: SlotKind) => k === 'you' || k === 'human';
 const isActive = (s: Slot) => s.kind !== 'closed';
 
@@ -167,68 +173,71 @@ export function slotKinds(mode: LobbyMode): SlotKind[] {
   return mode === 'solo' ? ['ai'] : ['human', 'ai', 'closed'];
 }
 
-function ai(i: number, team: number, level: AiLevel): Slot {
-  const { difficulty, search } = levelFields(level);
-  return { kind: 'ai', name: defaultName('ai', i), faction: 'Random', team, difficulty, ...(search ? { search } : {}) };
-}
-
-/**
- * The starting seats: a free-for-all at the map size's default empire count, every seat on its
- * own team. Solo seats you (or no one, when observing); Host Game seats you and one other person.
- */
-function freeForAll(l: Lobby): Lobby {
-  const humans = l.mode === 'host' ? 2 : Number(!l.observer);
-  const seats = Math.max(MAP_SIZES[typeof l.mapSize === 'string' ? l.mapSize : 'Standard'].default, humans);
-  const slots: Slot[] = [];
-  for (let i = 0; i < seats; i++) {
-    const kind: SlotKind = i === 0 ? 'you' : 'human';
-    slots.push(i < humans ? { kind, name: defaultName(kind, i), faction: FACTIONS[i], team: i, difficulty: l.difficulty } : ai(i, i, levelOf(l)));
-  }
-  return { ...l, slots };
-}
-
+/** Create a new lobby through `crates/client::lobby` (`Game.lobby_call`), restoring the saved AI level preference. */
 export function newLobby(mode: LobbyMode, seed: string): Lobby {
   const preference = readDifficultyPreference();
-  const lobby = freeForAll({ mode, slots: [], mapSize: 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') });
-  rememberDifficulty(lobby);
-  return lobby;
-}
-
-/** Edit one seat. In a solo lobby, making every active seat AI automatically enters observer mode. */
-export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
-  const slots = l.slots.map((s, j) => {
-    if (j !== i) return s;
-    const next = { ...s, ...(patch.kind === 'ai' && s.kind !== 'ai' ? levelFields(levelOf(l)) : {}), ...patch };
-    if (patch.kind && patch.kind !== s.kind && isDefaultName(s.name)) next.name = defaultName(patch.kind, i);
-    return next;
+  const { difficulty, search } = levelFields(preference?.level ?? 'Hard');
+  const page = lobbyCall<{ lobby: Lobby }>({
+    m: 'new',
+    mode,
+    seed,
+    level: difficulty,
+    ...(search ? { search } : {}),
   });
-  if (l.mode === 'solo') {
-    const observer = !slots.some((s) => humanKind(s.kind));
-    return { ...l, slots, observer, liveFeedback: observer ? false : l.liveFeedback };
-  }
-  return { ...l, slots };
+  if (!page) throw new Error('Game engine unavailable');
+  rememberDifficulty(page.lobby);
+  return page.lobby;
 }
 
-/** Add an AI seat on its own new team. */
+/** Edit one seat (`crates/client/src/lobby.rs::set_slot`). In a solo lobby, making every active seat AI automatically enters observer mode. */
+export function setSlot(l: Lobby, i: number, patch: Partial<Slot>): Lobby {
+  if (!Number.isInteger(i) || i < 0 || i >= l.slots.length) return l;
+  const next = applyLobbyChange(l, { m: 'set_slot', seat: i, patch });
+  if (l.mode === 'solo') {
+    const observer = Boolean(next.observer);
+    return { ...next, observer, liveFeedback: observer ? false : next.liveFeedback };
+  }
+  return next;
+}
+
+/** Apply a lobby edit through `crates/client::lobby` (`Game.lobby_call`), preserving web-only Training gating. */
+function applyLobbyChange(l: Lobby, change: object): Lobby {
+  const maskSearch = !trainingOffered() && Boolean(l.search);
+  const input = maskSearch ? { ...l, search: false } : l;
+  const page = lobbyCall<{ lobby: Lobby }>({ m: 'apply', lobby: input, change });
+  if (!page) throw new Error('Game engine unavailable');
+  return maskSearch ? { ...page.lobby, search: true } : page.lobby;
+}
+
+/** Add an AI seat on its own new team (`crates/client/src/lobby.rs::add_slot`). */
 export function addSlot(l: Lobby): Lobby {
   if (l.slots.length >= MAX_PLAYERS) return l;
-  const used = new Set(l.slots.map((s) => s.team));
-  let team = 0;
-  while (used.has(team) && team < MAX_PLAYERS - 1) team++;
-  return { ...l, slots: [...l.slots, ai(l.slots.length, team, levelOf(l))] };
+  return applyLobbyChange(l, { m: 'add_slot' });
 }
 
+/** Remove or close a seat (`crates/client/src/lobby.rs::remove_slot`). */
 export function removeSlot(l: Lobby, i: number): Lobby {
-  if (i === 0 || l.slots.length <= MIN_SEATS) return l;
-  // Network reservations belong to stable slots. Never shift another player's slot ID.
-  if (l.mode === 'host') return setSlot(l, i, { kind: 'closed' });
-  return { ...l, slots: l.slots.filter((_, j) => j !== i) };
+  if (!Number.isInteger(i) || i <= 0 || i >= l.slots.length || l.slots.length <= MIN_SEATS) return l;
+  return applyLobbyChange(l, { m: 'remove_slot', seat: i });
 }
 
-/** Set the default difficulty and apply it to every AI seat. */
+/** Set the default difficulty and apply it to every AI seat (`crates/client/src/lobby.rs::set_difficulty_with_search`). */
 export function setDifficulty(l: Lobby, level: AiLevel): Lobby {
-  const fields = levelFields(level);
-  return { ...l, ...fields, slots: l.slots.map((s) => (s.kind === 'ai' ? { ...s, ...fields } : s)) };
+  const { difficulty, search } = levelFields(level);
+  if (
+    l.difficulty === difficulty &&
+    Boolean(l.search) === search &&
+    l.slots.every((s) => s.kind !== 'ai' || (s.difficulty === difficulty && Boolean(s.search) === search))
+  ) {
+    return l;
+  }
+  const page = lobbyCall<{ lobby: Lobby }>({
+    m: 'apply',
+    lobby: l,
+    change: { m: 'set_difficulty', level: difficulty, ...(search ? { search } : {}) },
+  });
+  if (!page) throw new Error('Game engine unavailable');
+  return page.lobby;
 }
 
 export function activeCount(l: Lobby): number {
@@ -239,71 +248,61 @@ function recommendedSize(players: number): MapSizeId {
   return players <= MAP_SIZES.Small.max ? 'Small' : 'Standard';
 }
 
-/** An AI seat the player has changed from its defaults: a chosen faction or a name of their own. */
-function isCustomised(s: Slot): boolean {
-  return s.faction !== 'Random' || !isDefaultName(s.name);
-}
-
 /**
- * Choose a map size and snap the number of empires into its recommended range: trim to the
- * default when every AI seat still has its default name and Random faction. Otherwise trim to the
- * maximum, or, below the minimum, raise to the size's default count (a count already in range is left alone). Trimming takes default AI seats from the bottom, never a
- * human seat, a customised AI (named or with a chosen faction), or a seat whose removal would
- * leave fewer than two teams; if only those are left the count stays and `notes` warns.
- * Raising appends default AI seats (reopening a closed seat when all eight are used). In a
- * network room trimmed seats are closed rather than removed, so no seat's id shifts.
- * Afterwards the player may still go outside the range with the × and add-seat controls.
+ * Choose a map size and snap the number of empires into its recommended range (`crates/client/src/lobby.rs::set_map_size`).
  */
 export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
-  let next: Lobby = { ...l, mapSize: size };
-  const { min, max, default: target } = MAP_SIZES[size];
-  const aiSeats = l.slots.filter((s) => s.kind === 'ai');
-  const untouched = aiSeats.length > 0 && aiSeats.every((s) => !isCustomised(s));
-  const ceiling = untouched ? target : max;
-  while (activeCount(next) > ceiling) {
-    let cut = -1;
-    for (let i = next.slots.length - 1; i > 0; i--) {
-      const s = next.slots[i];
-      if (s.kind !== 'ai' || isCustomised(s)) continue;
-      const without = next.mode === 'host' ? setSlot(next, i, { kind: 'closed' }) : { ...next, slots: next.slots.filter((_, j) => j !== i) };
-      if (teams(without).length < 2) continue;
-      cut = i;
-      break;
-    }
-    if (cut < 0) break;
-    next = removeSeatForSize(next, cut);
-  }
-  if (activeCount(next) >= (untouched ? target : min)) return next;
-  while (activeCount(next) < target) {
-    if (next.slots.length < MAX_PLAYERS) next = addSlot(next);
-    else {
-      const closed = next.slots.findIndex((s) => s.kind === 'closed');
-      if (closed < 0) break;
-      next = setSlot(next, closed, { kind: 'ai', ...levelFields(levelOf(next)), name: defaultName('ai', closed), faction: 'Random' });
-    }
-  }
-  return next;
+  return applyLobbyChange(l, { m: 'set_map_size', size });
 }
 
 /**
- * Choose Standard or Blitz. Blitz sets the Small map and at most four empires; Standard puts the Standard map and its
- * default count back only if the player has not changed them since.
+ * Choose Standard or Blitz (`crates/client/src/lobby.rs::set_blitz`). Blitz sets the Small map and at most four
+ * empires; Standard puts the Standard map and its default count back only if the player has not changed them since.
  */
 export function setBlitz(l: Lobby, on: boolean): Lobby {
   if (on === !!l.blitz) return l;
-  if (on) {
-    const next = setMapSize({ ...l, blitz: true }, 'Small');
-    return { ...next, blitzApplied: { mapSize: 'Small', empires: activeCount(next) } };
-  }
-  const { blitzApplied, ...rest } = l;
-  const unchanged = !!blitzApplied && l.mapSize === blitzApplied.mapSize && activeCount(l) === blitzApplied.empires;
-  const off: Lobby = { ...rest, blitz: false };
-  return unchanged ? setMapSize(off, 'Standard') : off;
+  const next = applyLobbyChange(l, { m: 'set_blitz', on });
+  return on ? { ...next, industry: false, provinces: false, mobilization: false, missions: false } : { ...next, blitz: false };
 }
 
-function removeSeatForSize(l: Lobby, i: number): Lobby {
-  if (l.mode === 'host') return setSlot(l, i, { kind: 'closed' });
-  return { ...l, slots: l.slots.filter((_, j) => j !== i) };
+/**
+ * Toggle Industry (Beta) mode (`crates/client/src/lobby.rs::set_industry`). Standard games only.
+ */
+export function setIndustry(l: Lobby, on: boolean): Lobby {
+  const want = on && !l.blitz;
+  if (want === !!l.industry) return l;
+  const next = applyLobbyChange(l, { m: 'set_industry', on: want });
+  return want ? next : { ...next, industry: false };
+}
+
+/**
+ * Toggle Provinces & Outposts (Beta) (`crates/client/src/lobby.rs::set_provinces`). Standard games only.
+ */
+export function setProvinces(l: Lobby, on: boolean): Lobby {
+  const want = on && !l.blitz;
+  if (want === !!l.provinces) return l;
+  const next = applyLobbyChange(l, { m: 'set_provinces', on: want });
+  return want ? next : { ...next, provinces: false };
+}
+
+/**
+ * Toggle Campaign Mobilization (Beta) (`crates/client/src/lobby.rs::set_mobilization`). Standard games only.
+ */
+export function setMobilization(l: Lobby, on: boolean): Lobby {
+  const want = on && !l.blitz;
+  if (want === !!l.mobilization) return l;
+  const next = applyLobbyChange(l, { m: 'set_mobilization', on: want });
+  return want ? next : { ...next, mobilization: false };
+}
+
+/**
+ * Toggle Mission trees (Beta) (`crates/client/src/lobby.rs::set_missions`). Standard games only.
+ */
+export function setMissions(l: Lobby, on: boolean): Lobby {
+  const want = on && !l.blitz;
+  if (want === !!l.missions) return l;
+  const next = applyLobbyChange(l, { m: 'set_missions', on: want });
+  return want ? next : { ...next, missions: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {
@@ -399,6 +398,16 @@ export function teams(l: Lobby): TeamSummary[] {
   return out;
 }
 
+const SEAT_NAME_EDGE_WHITESPACE = /^[\s\u0085\uFEFF]+|[\s\u0085\uFEFF]+$/g;
+
+/**
+ * Trim leading/trailing seat-name whitespace using the exact union of ECMAScript `\s` (which
+ * includes `U+FEFF`) and Rust `char::is_whitespace()` (which includes `U+0085`).
+ */
+export function trimSeatName(name: string): string {
+  return name.replace(SEAT_NAME_EDGE_WHITESPACE, '');
+}
+
 /** Problems that block starting the game, locally or on the online host. */
 export function problems(l: Lobby, own: Owned = owned()): string[] {
   const p: string[] = [];
@@ -412,7 +421,7 @@ export function problems(l: Lobby, own: Owned = owned()): string[] {
     }
   }
   if (teams(l).length < 2) p.push('Everyone is on one team: put at least one empire on another team.');
-  if (active.some((s) => humanKind(s.kind) && !s.name.trim())) p.push('Every human seat needs a name.');
+  if (active.some((s) => humanKind(s.kind) && !trimSeatName(s.name))) p.push('Every human seat needs a name.');
   if (!/^\d{1,20}$/.test(l.seed) || BigInt(l.seed) >= 2n ** 64n) p.push('The map seed must be a whole number.');
   return p;
 }
@@ -429,29 +438,16 @@ export function notes(l: Lobby): string[] {
   return [`${l.mapSize} maps suit ${rec} empires; you have ${n}. ${recommendedSize(n)} is recommended.`];
 }
 
+/** Build the engine `GameSetup` (`crates/client/src/lobby.rs::build_setup_with`), passing owned-faction filtering when paywalled and Training gating. */
 export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {
-  const ts = teams(l);
-  const factions = resolveFactions(l, own);
-  const teamOf = (slot: number) => ts.find((t) => t.slots.includes(slot))!.team;
-  const players: PlayerSetup[] = playerOrder(l).map((slot) => {
-    const s = l.slots[slot];
-    const p: PlayerSetup = {
-      name: s.name.trim() || defaultName(s.kind, slot),
-      faction: factions[slot],
-      team: teamOf(slot),
-      is_human: humanKind(s.kind),
-    };
-    if (s.kind === 'ai' && s.difficulty !== 'Normal') p.difficulty = s.difficulty;
-    if (s.kind === 'ai' && levelOf(s) === 'Training') p.search = true;
-    return p;
+  const ownedList = own.factions.size < FACTIONS.length ? FACTIONS.filter((f) => canPlay(own, f)) : undefined;
+  const setup = lobbyCall<GameSetup>({
+    m: 'setup',
+    lobby: l,
+    ...(ownedList ? { owned: ownedList } : {}),
+    ...(trainingOffered() ? { allow_search: true } : {}),
   });
-  const size = mapDimensions(l.mapSize);
-  const setup: GameSetup = { seed: l.seed, width: size.width, height: size.height, players, turn_limit: null, barbarians: true,
-    // Teams chosen in the lobby are the only starting alliances: new setups never set `ai_alliances`.
-    // Deals (rules 61): Gold in offers, gifts to met empires, Open Borders. On in every new game; a loaded save keeps its own setup.
-    deals: true };
-  // Blitz: the engine sets the turn limit and the rules itself, so the setup says only that.
-  if (l.blitz) setup.blitz = true;
+  if (!setup) throw new Error('Game engine unavailable');
   return setup;
 }
 

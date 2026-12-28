@@ -66,6 +66,8 @@
   "Building:WallsOfConstantinople": "First capital only: Walls that grow and mend; 2 VP while they stand",
   "Building:BletchleyPark": "World wonder: +3 Science and +1 VP (builder only)",
   "Building:KennedySpaceCenter": "World wonder: +3 Science and +1 VP (builder only)",
+  "Building:FertilizerWorks": "Uses 1 Niter. Each working Farm here adds 2 extra Food per turn.",
+  "Building:HaberBoschPlant": "Permanently converts 1 Steel to 2 Niter at a working Factory.",
   "Improvement:Aquaculture": "Adds Food to a worked Coast tile; cannot be pillaged",
   "Improvement:Farm": "Adds Food to a worked tile; improves automatically later",
   "Improvement:FishingBoats": "Adds Food on Fish and upgrades later. Cannot be pillaged.",

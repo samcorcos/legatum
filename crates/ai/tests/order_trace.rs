@@ -1,19 +1,11 @@
 //! The order trace is diagnostics only: a traced run must emit exactly the live orders and leave
 //! exactly the live brain memory, and its stages must account for every order that was dropped.
+mod common;
+
+use common::{brain, load_gz};
 use legatum_ai::{Brain, OrderTrace, ScriptedBrain};
-use legatum_core::rng::{Rng, purpose};
 use legatum_core::*;
 use std::collections::BTreeMap;
-
-fn load(archive: &[u8]) -> GameState {
-    let state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(archive)).unwrap();
-    state
-}
-
-fn brain(state: &GameState, player: PlayerId, difficulty: AiDifficulty) -> ScriptedBrain {
-    let seed = Rng::derive(state.setup.seed, &[purpose::AI, player.0 as u64]).next_u64();
-    ScriptedBrain::with_difficulty(state.player(player).faction, seed, player, difficulty)
-}
 
 fn canonical(orders: &[Order]) -> Vec<String> {
     let mut out: Vec<String> = orders
@@ -47,7 +39,7 @@ fn assert_trace_accounts_for_every_order(trace: &OrderTrace) {
 
 /// Returns how many orders the stages added or rejected over the run.
 fn run(archive: &[u8], difficulty: AiDifficulty) -> usize {
-    let mut state = load(archive);
+    let mut state: GameState = load_gz(archive);
     let players: Vec<PlayerId> = state.players.iter().map(|p| p.id).collect();
     let mut untraced: BTreeMap<PlayerId, ScriptedBrain> = players
         .iter()

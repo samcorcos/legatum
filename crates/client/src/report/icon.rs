@@ -72,7 +72,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
             return Some(unit_icon(ctx.unit_kind(*unit)?, ctx.faction(*owner)));
         }
         E::UnitHealed { .. } => "mark-heal",
-        E::CampaignEnded { .. } | E::CampaignStalled { .. } => "mark-campaign",
+        E::CampaignEnded { .. } | E::CampaignStalled { .. } | E::CampaignReinforcement { .. } => {
+            "mark-campaign"
+        }
         E::CityFounded { .. } => "emblem-founded",
         E::FlowerWars { .. } | E::CityGrew { .. } => "emblem-growth",
         E::CityStarved { .. } | E::TributeBegun { .. } => "yield-food",
@@ -142,6 +144,7 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::ResourcesRevealed { resource, .. } | E::SupplyShortage { resource, .. } => {
             return Some(format!("resource-{resource:?}").to_lowercase());
         }
+        E::SteelShortage { .. } => "building-factory",
         E::WarDeclared { .. }
         | E::WarJoined { .. }
         | E::CallToArms { .. }
@@ -160,7 +163,10 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::ProposalExpired { .. }
         | E::ProposalInvalidated { .. } => "treaty-offer",
         E::PlayerEliminated { .. } => "ui-cross",
-        E::EraObjectiveScored { .. }
+        E::MissionLost { .. } => "ui-trend-down",
+        E::MissionBegun { .. }
+        | E::MissionCompleted { .. }
+        | E::EraObjectiveScored { .. }
         | E::LevyEnded { .. }
         | E::GameWon { .. }
         | E::GameDrawn { .. }

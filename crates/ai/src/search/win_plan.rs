@@ -20,6 +20,7 @@
 //! - 100% deterministic integer math (no floats, no hash-map iteration order).
 //! - Opt-in behind `SearchConfig::win_plan`; shipped `AiDifficulty::Hard` never calls this module.
 
+use crate::allocation::{OperationAllocation, ProductionConstraint};
 use crate::search::value_fn::PositionFeatures;
 use legatum_core::diplomacy::TreatyKind;
 use legatum_core::experiments::FactionRule;
@@ -29,7 +30,7 @@ use legatum_core::types::{BuildingKind, ProductionItem};
 use legatum_core::{
     CityId, Faction, Order, PlayerView, TeamId, TechId, UnitClass, UnitId, UnitKind, data, goals,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// Explicit strategic victory posture committed across turns with hysteresis.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -53,7 +54,6 @@ pub struct WinPlanMemory {
     last_turn: u32,
     prev_posture: WinPosture,
     prev_committed_turn: u32,
-    pub(crate) byz_city_buy_reserve: i32,
 }
 
 impl WinPlanMemory {
@@ -248,6 +248,7 @@ pub fn refine_turn(
     memory: &mut WinPlanMemory,
     view: &PlayerView,
     mut orders: Vec<Order>,
+    allocation: &OperationAllocation,
 ) -> Vec<Order> {
     let me = view.me;
     let Some(my_pub) = view.players.iter().find(|p| p.id == me && p.alive) else {
@@ -258,22 +259,15 @@ pub fn refine_turn(
     let posture = memory.update(view, &base);
     let ctx = StrategicContext::from_view(view, &base);
 
-    // 1. Value-guided tech queue aligned with committed win-plan.
-    refine_research(view, &base, &ctx, faction, posture, &mut orders);
+    // 1. Value-guided tech queue aligned with committed win-plan and allocation research priority.
+    refine_research(view, &base, &ctx, faction, posture, allocation, &mut orders);
 
     // 2. Strategic diplomacy restraint & peace-seeking when overextended or holding VP.
     refine_diplomacy(view, &base, &ctx, faction, posture, &mut orders);
 
-    // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys).
-    refine_gold_spending(
-        view,
-        &base,
-        &ctx,
-        faction,
-        posture,
-        memory.byz_city_buy_reserve,
-        &mut orders,
-    );
+    // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys),
+    // strictly honoring `allocation.gold_floor`, `protected_units`, and reserved production.
+    refine_gold_spending(view, &base, &ctx, faction, posture, allocation, &mut orders);
 
     orders
 }
@@ -286,8 +280,49 @@ fn refine_research(
     ctx: &StrategicContext,
     faction: Faction,
     posture: WinPosture,
+    allocation: &OperationAllocation,
     orders: &mut Vec<Order>,
 ) {
+    // Honor an operational `research_priority` whenever it is currently researchable:
+    // keep it at the front of the queue and never let value scoring clobber it.
+    if let Some(priority) = allocation.research_priority
+        && view.research.available.iter().any(|o| o.tech == priority)
+    {
+        if let Some(idx) = orders
+            .iter()
+            .position(|o| matches!(o, Order::SetResearch { .. }))
+        {
+            if !matches!(orders[idx], Order::SetResearch { tech } if tech == priority) {
+                orders[idx] = Order::SetResearch { tech: priority };
+            }
+            return;
+        }
+        if let Some(idx) = orders
+            .iter()
+            .position(|o| matches!(o, Order::SetResearchQueue { .. }))
+        {
+            if let Order::SetResearchQueue { techs } = &mut orders[idx]
+                && techs.first() != Some(&priority)
+            {
+                techs.retain(|t| *t != priority);
+                techs.insert(0, priority);
+            }
+            return;
+        }
+        let effective_top = view
+            .research
+            .queue
+            .first()
+            .copied()
+            .or(view.research.current);
+        if effective_top != Some(priority) {
+            let mut queue = view.research.queue.clone();
+            queue.retain(|t| *t != priority);
+            queue.insert(0, priority);
+            orders.push(Order::SetResearchQueue { techs: queue });
+        }
+        return;
+    }
     // Keep faction openings intact.
     if view.turn < 12 || view.research.available.len() <= 1 {
         return;
@@ -652,6 +687,9 @@ fn refine_diplomacy(
             |o| !matches!(o, Order::DeclareWar { against, .. } if vetoed_targets.contains(against)),
         );
     }
+    if !vetoed_targets.is_empty() {
+        strip_vetoed_cross_border_moves(view, &vetoed_targets, orders);
+    }
     let dogpile_peace = matches!(
         faction,
         Faction::Mongols
@@ -687,7 +725,11 @@ fn refine_diplomacy(
                 continue;
             }
             // Only accept free or favorable peace (proposer pays us or 0/0, no unpriced resource leases).
-            if prop.gold < 0 || prop.gold_per_turn < 0 || !prop.resources.is_empty() {
+            if prop.gold < 0
+                || prop.gold_per_turn != 0
+                || prop.food_per_turn != 0
+                || !prop.resources.is_empty()
+            {
                 continue;
             }
             let proposer_standing = view.standings.iter().find(|s| s.team == prop.from);
@@ -706,6 +748,101 @@ fn refine_diplomacy(
             });
         }
     }
+}
+
+/// Strip `MoveUnit` / `MoveUnitPath` orders that became illegal closed-border moves because
+/// `refine_diplomacy` vetoed `Order::DeclareWar { against }` for teams in `vetoed_targets`.
+/// Mirrors core's `rules::units::check_known_move` / `check_known_path` border checks so legal
+/// domestic, open-borders, already-at-war, and egress moves stay untouched.
+fn strip_vetoed_cross_border_moves(
+    view: &PlayerView,
+    vetoed_targets: &BTreeSet<TeamId>,
+    orders: &mut Vec<Order>,
+) {
+    let view_with_war = |base: &PlayerView, teams: &BTreeSet<TeamId>| -> PlayerView {
+        let mut projected = base.clone();
+        for r in &mut projected.diplomacy.relations {
+            if (r.a == projected.team && teams.contains(&r.b))
+                || (r.b == projected.team && teams.contains(&r.a))
+            {
+                r.state = legatum_core::diplomacy::RelationState::War;
+            }
+        }
+        projected
+    };
+    let remaining_declared: BTreeSet<TeamId> = orders
+        .iter()
+        .filter_map(|o| match *o {
+            Order::DeclareWar { against, .. } => Some(against),
+            _ => None,
+        })
+        .collect();
+    let effective = if remaining_declared.is_empty() {
+        std::borrow::Cow::Borrowed(view)
+    } else {
+        std::borrow::Cow::Owned(view_with_war(view, &remaining_declared))
+    };
+    let with_vetoed = view_with_war(&effective, vetoed_targets);
+    let me = view.me;
+    orders.retain(|order| match order {
+        Order::MoveUnit { unit, to } => {
+            let Some(u) = view.units.iter().find(|u| u.id == *unit && u.owner == me) else {
+                return true;
+            };
+            let Some(tile) = view.tile(*to).filter(|t| t.terrain.is_some()) else {
+                return true;
+            };
+            // Core (`rules::units::validate_unit_order`) accepts a MoveUnit if legal in EITHER
+            // plain `view` OR the remaining-declared-war view; checking both preserves legal
+            // egress moves out of closed land even when another DeclareWar survives.
+            if view.movement_path(me, u.kind, u.pos, *to).is_some()
+                || effective.movement_path(me, u.kind, u.pos, *to).is_some()
+            {
+                return true;
+            }
+            let crosses_vetoed = tile.owner.is_some_and(|o| {
+                vetoed_targets.contains(&view.team_of(o))
+                    && !effective.passage_allowed(me, u.kind, Some(o))
+            }) || with_vetoed.movement_path(me, u.kind, u.pos, *to).is_some();
+            !crosses_vetoed
+        }
+        Order::MoveUnitPath { unit, to, path, .. } => {
+            let Some(u) = view.units.iter().find(|u| u.id == *unit && u.owner == me) else {
+                return true;
+            };
+            // Core (`rules::units::check_declared_path`) checks borders against plain `view`
+            // except when attacking a Mountain tile occupied by a remaining-declared enemy.
+            let path_view: &PlayerView = if !remaining_declared.is_empty()
+                && view
+                    .tile(*to)
+                    .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Mountains))
+                && view.units.iter().any(|eu| {
+                    eu.pos == *to
+                        && !eu.owner.is_barbarian()
+                        && remaining_declared.contains(&view.team_of(eu.owner))
+                }) {
+                &effective
+            } else {
+                view
+            };
+            let mut prev = u.pos;
+            for &h in path {
+                if !path_view.can_step_borders(me, u.kind, prev, h) {
+                    let crosses_vetoed = view
+                        .tile(h)
+                        .and_then(|t| t.owner)
+                        .is_some_and(|o| vetoed_targets.contains(&view.team_of(o)))
+                        || with_vetoed.can_step_borders(me, u.kind, prev, h);
+                    if crosses_vetoed {
+                        return false;
+                    }
+                }
+                prev = h;
+            }
+            true
+        }
+        _ => true,
+    });
 }
 
 fn has_same_turn_attack_against(view: &PlayerView, orders: &[Order], target_team: TeamId) -> bool {
@@ -750,7 +887,7 @@ fn refine_gold_spending(
     ctx: &StrategicContext,
     faction: Faction,
     posture: WinPosture,
-    byz_city_buy_reserve: i32,
+    allocation: &OperationAllocation,
     orders: &mut Vec<Order>,
 ) {
     if view.turn < 15 {
@@ -766,7 +903,7 @@ fn refine_gold_spending(
     let hoard = goals::SWISS_HOARD_GOLD;
     let goal_spec = goals::spec(faction);
     let swiss_goal = is_swiss
-        && !goals::rule_switched_off(view.rule_experiments, goal_spec.rule)
+        && crate::missions::goal_on(view, goal_spec.rule)
         && view.faction_goal.as_ref().is_some_and(|g| g.live);
     let swiss_strict = swiss_goal
         && (view.faction_goal.as_ref().is_some_and(|g| g.done)
@@ -827,20 +964,22 @@ fn refine_gold_spending(
             + swiss_interest_at(after_spend);
         after_spend >= hoard && after_spend + post_gpt >= hoard
     };
-    let upgrade_reserve = if net_gpt < 0 {
-        140 + (-net_gpt) * 6
-    } else {
-        80
-    };
+    let gold_floor = allocation.effective_gold_floor(net_gpt);
 
     // Track remaining spare strategic supply after orders already in `orders`.
-    let mut spare_supply: BTreeMap<Resource, i32> =
-        view.supply.iter().map(|s| (s.resource, s.spare)).collect();
+    let (mut spare_supply, mut machines_spare) = if view.rule_experiments.industry {
+        crate::supply::spare_after_with_machines(view, orders)
+    } else {
+        (
+            view.supply.iter().map(|s| (s.resource, s.spare)).collect(),
+            i32::MAX,
+        )
+    };
 
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
 
     // Part A: High-ROI strategic unit upgrades for idle / sleeping / skipped military units.
-    if no_gold || available_gold > upgrade_reserve {
+    if no_gold || available_gold > gold_floor {
         let mut active_units: BTreeSet<UnitId> = BTreeSet::new();
         for o in orders.iter() {
             match *o {
@@ -858,7 +997,9 @@ fn refine_gold_spending(
             }
         }
 
-        let air_oil_reserve = if view.research.known.contains(&TechId::AirPower)
+        let air_oil_reserve = if view.rule_experiments.industry {
+            crate::supply_value::industry_bomber_machines_reserve(view, orders)
+        } else if view.research.known.contains(&TechId::AirPower)
             || view.research.current == Some(TechId::AirPower)
         {
             let own_bombers = view
@@ -871,12 +1012,12 @@ fn refine_gold_spending(
             0
         };
 
-        let mut candidates: Vec<(i64, i32, UnitId, Option<Resource>, bool)> = Vec::new();
+        let mut candidates: Vec<(i64, i32, UnitId, Option<Resource>, bool, bool)> = Vec::new();
         for u in view.units.iter().filter(|u| u.owner == me) {
             if !is_military(u.kind) || u.kind == UnitKind::Scout || u.hp < 40 {
                 continue;
             }
-            if active_units.contains(&u.id) {
+            if active_units.contains(&u.id) || allocation.protected_units.contains(&u.id) {
                 continue;
             }
             let (Some(cost), Some(new_kind)) = (u.upgrade_cost, u.upgrade_to) else {
@@ -900,24 +1041,41 @@ fn refine_gold_spending(
             {
                 score = score * 135 / 100;
             }
-            let new_oil = legatum_core::resources::unit_need(u.kind) != Some(Resource::Oil)
-                && legatum_core::resources::unit_need(new_kind) == Some(Resource::Oil);
-            candidates.push((score, cost, u.id, u.upgrade_need, new_oil));
+            let rules = view.rule_experiments;
+            let new_oil = legatum_core::resources::unit_need_in(rules, u.kind)
+                != Some(Resource::Oil)
+                && legatum_core::resources::unit_need_in(rules, new_kind) == Some(Resource::Oil);
+            let new_machines = rules.industry
+                && !legatum_core::industry::unit_machines_need(u.kind)
+                && legatum_core::industry::unit_machines_need(new_kind);
+            candidates.push((score, cost, u.id, u.upgrade_need, new_oil, new_machines));
         }
 
-        candidates.sort_by_key(|&(score, cost, uid, _, _)| (std::cmp::Reverse(score), cost, uid));
+        candidates
+            .sort_by_key(|&(score, cost, uid, _, _, _)| (std::cmp::Reverse(score), cost, uid));
 
-        for (_, cost, uid, need, new_oil) in candidates {
+        for (_, cost, uid, need, new_oil, new_machines) in candidates {
             if !(no_gold && cost == 0)
-                && (available_gold - cost < upgrade_reserve
+                && (available_gold - cost < gold_floor
                     || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0)))
             {
+                continue;
+            }
+            if new_machines && machines_spare <= air_oil_reserve {
                 continue;
             }
             if let Some(res) = need {
                 let spare = spare_supply.get(&res).copied().unwrap_or(0);
                 let floor = if res == Resource::Oil && new_oil {
-                    air_oil_reserve
+                    if view.rule_experiments.industry {
+                        0
+                    } else {
+                        air_oil_reserve
+                    }
+                } else if view.rule_experiments.industry
+                    && matches!(res, Resource::Iron | Resource::Coal)
+                {
+                    crate::supply_value::industry_building_reserve_after(view, orders, res)
                 } else {
                     0
                 };
@@ -925,6 +1083,9 @@ fn refine_gold_spending(
                     continue;
                 }
                 spare_supply.insert(res, spare - 1);
+            }
+            if new_machines {
+                machines_spare -= 1;
             }
             // Replace any passive SleepUnit/SkipUnit for this unit with UpgradeUnit.
             orders.retain(|o| {
@@ -952,7 +1113,7 @@ fn refine_gold_spending(
         .collect();
 
     // Case 1: Pressing war / VP hold defense military unit buy when army is not already dominant.
-    let mil_buy_reserve = 160;
+    let mil_buy_reserve = 160.max(gold_floor);
     if (matches!(
         posture,
         WinPosture::PressDomination | WinPosture::VpHoldDefense
@@ -1023,10 +1184,23 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                if let Some(res) = opt.supply_need
-                    && spare_supply.get(&res).copied().unwrap_or(0) <= 0
+                if view.rule_experiments.industry
+                    && legatum_core::industry::unit_machines_need(unit)
+                    && machines_spare <= 0
                 {
                     continue;
+                }
+                if let Some(res) = opt.supply_need {
+                    let floor = if view.rule_experiments.industry
+                        && matches!(res, Resource::Iron | Resource::Coal)
+                    {
+                        crate::supply_value::industry_building_reserve_after(view, orders, res)
+                    } else {
+                        0
+                    };
+                    if spare_supply.get(&res).copied().unwrap_or(0) <= floor {
+                        continue;
+                    }
                 }
                 if opt
                     .upkeep
@@ -1061,12 +1235,7 @@ fn refine_gold_spending(
     }
 
     // Case 2: Large treasury surplus at peace -> invest in highest-ROI Science/Production building.
-    let econ_buy_reserve =
-        if faction == Faction::Byzantium && ctx.active_wars == 0 && ctx.threatened_cities == 0 {
-            220.max(byz_city_buy_reserve)
-        } else {
-            220
-        };
+    let econ_buy_reserve = 220.max(gold_floor);
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
     let germ_goal_open =
         faction == Faction::Germany && view.faction_goal.as_ref().is_some_and(|g| !g.done);
@@ -1097,8 +1266,25 @@ fn refine_gold_spending(
                 let germ_forge_rush = germ_goal_open
                     && matches!(building, BuildingKind::Forge | BuildingKind::Workshop);
                 let india_office_rush = india_goal_open && building == BuildingKind::Market;
-                // Don't buy what the city is already building (except goal prerequisite rushes).
-                if detail.producing == Some(opt.item) && !germ_forge_rush && !india_office_rush {
+                let industry_factory_rush = view.rule_experiments.industry
+                    && building == BuildingKind::Factory
+                    && view
+                        .industry
+                        .as_ref()
+                        .is_none_or(|ind| ind.factory_cities.len() < 3);
+                // Don't buy what the city is already building (except goal prerequisite rushes),
+                // and never buy an item that collides with an active city production reservation.
+                let collides_reservation = match allocation.reserved_production_cities.get(&c.id) {
+                    Some(ProductionConstraint::Item(req)) => *req == opt.item,
+                    Some(ProductionConstraint::Preserve) => detail.producing == Some(opt.item),
+                    None => false,
+                };
+                if collides_reservation
+                    || (detail.producing == Some(opt.item)
+                        && !germ_forge_rush
+                        && !india_office_rush
+                        && !industry_factory_rush)
+                {
                     continue;
                 }
                 if data::is_great_work(building)
@@ -1123,11 +1309,20 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                let stats = data::building_stats_for(faction, building);
-                if stats.yields.science <= 0 && stats.yields.production <= 0 && !india_office_rush {
+                let stats = if view.rule_experiments.industry {
+                    view.rule_experiments.building_stats_for(faction, building)
+                } else {
+                    data::building_stats_for(faction, building)
+                };
+                if stats.yields.science <= 0
+                    && stats.yields.production <= 0
+                    && !india_office_rush
+                    && !industry_factory_rush
+                {
                     continue;
                 }
-                if is_swiss && techs_done && stats.yields.production <= 0 {
+                if is_swiss && techs_done && stats.yields.production <= 0 && !industry_factory_rush
+                {
                     continue;
                 }
                 let proj = base.with_delta(
@@ -1142,12 +1337,16 @@ fn refine_gold_spending(
                     0,
                 );
                 let delta_bps = i64::from(proj.win_prob_bps()) - base_prob;
-                if delta_bps < 4 && !india_office_rush {
+                if delta_bps < 4 && !india_office_rush && !industry_factory_rush {
                     continue;
                 }
-                let mut roi = delta_bps.max(if india_office_rush { 12 } else { 0 }) * 1000
+                let mut roi = delta_bps.max(if india_office_rush || industry_factory_rush {
+                    12
+                } else {
+                    0
+                }) * 1000
                     / i64::from(cost.max(1));
-                if germ_forge_rush || india_office_rush {
+                if germ_forge_rush || india_office_rush || industry_factory_rush {
                     roi *= 3;
                 }
                 if stats.yields.science > 0 && posture == WinPosture::ScienceSprint {
@@ -1242,7 +1441,7 @@ mod tests {
             against: TeamId(1),
             breach: false,
         }];
-        let refined = refine_turn(&mut mem, &view, orders);
+        let refined = refine_turn(&mut mem, &view, orders, &OperationAllocation::default());
         assert!(
             !refined
                 .iter()
@@ -1280,7 +1479,7 @@ mod tests {
             against: TeamId(1),
             breach: false,
         }];
-        let refined = refine_turn(&mut mem, &view, orders);
+        let refined = refine_turn(&mut mem, &view, orders, &OperationAllocation::default());
         assert!(
             refined
                 .iter()
@@ -1352,7 +1551,12 @@ mod tests {
             short_of_gold: 0,
         });
         let mut mem = WinPlanMemory::default();
-        let orders = refine_turn(&mut mem, &view, vec![Order::BuyCity { city: CityId(2) }]);
+        let orders = refine_turn(
+            &mut mem,
+            &view,
+            vec![Order::BuyCity { city: CityId(2) }],
+            &OperationAllocation::default(),
+        );
         assert!(orders.contains(&Order::BuyCity { city: CityId(2) }));
         assert!(
             !orders.contains(&Order::UpgradeUnit { unit: UnitId(7) }),
@@ -1411,13 +1615,16 @@ mod tests {
             let u = v.units.iter_mut().find(|u| u.id == UnitId(7)).unwrap();
             u.upgrade_cost = Some(cost);
             u.upgrade_to = Some(UnitKind::Pikeman);
-            refine_turn(mem, v, incoming.to_vec()).contains(&Order::UpgradeUnit { unit: UnitId(7) })
+            refine_turn(mem, v, incoming.to_vec(), &OperationAllocation::default())
+                .contains(&Order::UpgradeUnit { unit: UnitId(7) })
         };
         let buys = |mem: &mut WinPlanMemory, v: &PlayerView, item| {
-            refine_turn(mem, v, Vec::new()).contains(&Order::BuyItem {
-                city: CityId(1),
-                item,
-            })
+            refine_turn(mem, v, Vec::new(), &OperationAllocation::default()).contains(
+                &Order::BuyItem {
+                    city: CityId(1),
+                    item,
+                },
+            )
         };
 
         // 1. Live-goal off/on control: SwissGoal off buys Factory; live pending Reserve holds it.
@@ -1560,7 +1767,12 @@ mod tests {
         let mut mem = WinPlanMemory::default();
 
         // Turn T: view.research.queue is empty; win_plan overrides scripted order to [Writing, Masonry].
-        let t1 = refine_turn(&mut mem, &view, vec![scripted.clone()]);
+        let t1 = refine_turn(
+            &mut mem,
+            &view,
+            vec![scripted.clone()],
+            &OperationAllocation::default(),
+        );
         let chosen = t1
             .iter()
             .find_map(|o| match o {
@@ -1579,7 +1791,12 @@ mod tests {
         view.research.progress = 10;
         view.research.turns_left = Some(5);
 
-        let t2 = refine_turn(&mut mem, &view, vec![scripted]);
+        let t2 = refine_turn(
+            &mut mem,
+            &view,
+            vec![scripted],
+            &OperationAllocation::default(),
+        );
         assert!(
             !t2.iter()
                 .any(|o| matches!(o, Order::SetResearchQueue { .. })),
@@ -1604,6 +1821,7 @@ mod tests {
             vec![Order::SetResearchQueue {
                 techs: vec![TechId::Horsemanship, TechId::Writing],
             }],
+            &OperationAllocation::default(),
         );
         assert!(
             matches!(kept.first(), Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&TechId::Horsemanship))
@@ -1656,6 +1874,7 @@ mod tests {
             relation_version: 1,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
             consents: vec![t2],
             needs: vec![me_t],
@@ -1667,7 +1886,12 @@ mod tests {
             explanation: None,
         }];
         let accepted = |v: &PlayerView| {
-            refine_turn(&mut WinPlanMemory::default(), v, decline.clone())
+            refine_turn(
+                &mut WinPlanMemory::default(),
+                v,
+                decline.clone(),
+                &OperationAllocation::default(),
+            )
                 .iter()
                 .any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid))
         };
@@ -1700,6 +1924,7 @@ mod tests {
             vec![Order::SetResearchQueue {
                 techs: vec![TechId::IronWorking, TechId::Writing],
             }],
+            &OperationAllocation::default(),
         );
         assert!(
             matches!(kept.first(), Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&TechId::IronWorking)),
@@ -1753,6 +1978,7 @@ mod tests {
             relation_version: 1,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
             consents: vec![t2],
             needs: vec![me_t],
@@ -1764,7 +1990,12 @@ mod tests {
             explanation: None,
         }];
         let accepted = |v: &PlayerView| {
-            refine_turn(&mut WinPlanMemory::default(), v, decline.clone())
+            refine_turn(
+                &mut WinPlanMemory::default(),
+                v,
+                decline.clone(),
+                &OperationAllocation::default(),
+            )
                 .iter()
                 .any(|o| matches!(o, Order::RespondToProposal { proposal, accept: true, .. } if *proposal == pid))
         };
@@ -1796,7 +2027,12 @@ mod tests {
         let u = v.units.iter_mut().find(|u| u.id == UnitId(10)).unwrap();
         u.upgrade_cost = Some(0);
         u.upgrade_to = Some(UnitKind::Pikeman);
-        let out = refine_turn(&mut WinPlanMemory::default(), &v, Vec::new());
+        let out = refine_turn(
+            &mut WinPlanMemory::default(),
+            &v,
+            Vec::new(),
+            &OperationAllocation::default(),
+        );
         assert!(
             out.iter()
                 .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
@@ -1892,7 +2128,12 @@ mod tests {
             techs: vec![TechId::AirPower, TechId::Rifling],
         };
         let mut mem = WinPlanMemory::default();
-        let out = refine_turn(&mut mem, &view, vec![scripted]);
+        let out = refine_turn(
+            &mut mem,
+            &view,
+            vec![scripted],
+            &OperationAllocation::default(),
+        );
         let top = out.iter().find_map(|o| match o {
             Order::SetResearchQueue { techs } => techs.first().copied(),
             _ => None,
@@ -1936,7 +2177,7 @@ mod tests {
         }
         // With 2 spare Oil and 0 Bombers, all 2 Oil are reserved for Bombers (<= 3).
         let mut mem = WinPlanMemory::default();
-        let out_reserved = refine_turn(&mut mem, &view, vec![]);
+        let out_reserved = refine_turn(&mut mem, &view, vec![], &OperationAllocation::default());
         assert!(
             !out_reserved
                 .iter()
@@ -1950,12 +2191,596 @@ mod tests {
             oil.supplied.total = 4;
         }
         let mut mem2 = WinPlanMemory::default();
-        let out_surplus = refine_turn(&mut mem2, &view, vec![]);
+        let out_surplus = refine_turn(&mut mem2, &view, vec![], &OperationAllocation::default());
         assert!(
             out_surplus
                 .iter()
                 .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
             "expected Oil ground upgrade to proceed when spare Oil exceeds 3 Bomber reserve: {out_surplus:?}"
+        );
+    }
+
+    #[test]
+    fn non_industry_russia_ablation_preserves_mill_purchase() {
+        use legatum_core::experiments::FactionRule;
+        use legatum_core::{BuildingKind, Yields};
+
+        let mut view = ViewBuilder::new(20, 14)
+            .faction(Faction::Russia)
+            .city(1, ME, Hex::new(4, 5), 6)
+            .city(2, ENEMY, Hex::new(14, 5), 6)
+            .build();
+        view.rule_experiments
+            .faction_rules_off
+            .insert(FactionRule::RussiaZemstvo);
+        view.turn = 80;
+        view.economy.gold = 3_000;
+        view.economy.gold_per_turn.total = 80;
+        let detail = view.cities[0].detail.as_mut().unwrap();
+        let mut mill = detail.options[0].clone();
+        mill.item = ProductionItem::Building {
+            building: BuildingKind::Mill,
+        };
+        mill.cost = 120;
+        mill.production_stored = 0;
+        mill.turns = 6;
+        mill.resource_blocker = None;
+        mill.supply_need = None;
+        mill.buy_cost = Some(240);
+        mill.buy_block = None;
+        mill.upkeep = None;
+        mill.consumes_population = false;
+        detail.options = vec![mill];
+        detail.yields.total = Yields::new(12, 8, 6, 4);
+
+        let mut mem = WinPlanMemory::default();
+        let out = refine_turn(&mut mem, &view, vec![], &OperationAllocation::default());
+        assert!(
+            out.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    city: CityId(1),
+                    item: ProductionItem::Building {
+                        building: BuildingKind::Mill
+                    }
+                }
+            )),
+            "non-Industry Russia with RussiaZemstvo ablated must keep legacy Mill buy behavior: {out:?}"
+        );
+    }
+
+    #[test]
+    fn industry_queued_bomber_does_not_double_reserve_machines_in_win_plan() {
+        use legatum_core::{Resource, TechId};
+
+        let mut view = ViewBuilder::new(20, 14)
+            .faction(Faction::India)
+            .city(1, ME, Hex::new(4, 5), 6)
+            .city(2, ME, Hex::new(9, 5), 6)
+            .city(3, ENEMY, Hex::new(16, 5), 6)
+            .unit(10, ME, UnitKind::Cavalry, Hex::new(4, 5))
+            .known_techs(&[TechId::Combustion, TechId::Flight, TechId::AirPower])
+            .build();
+        view.rule_experiments.industry = true;
+        view.turn = 180;
+        view.economy.gold = 2_000;
+        view.economy.gold_per_turn.total = 100;
+        // City 1 is already building a Bomber (reserving 1 of 2 Machines); City 2 is a working
+        // Factory city with an open hangar and 1 remaining spare Machine.
+        view.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Unit {
+            unit: UnitKind::Bomber,
+        });
+        view.industry = Some(legatum_core::industry::IndustryView {
+            steel_supply: 2,
+            steel_used: 0,
+            machines_supply: 2,
+            machines_used: 0,
+            machines_reserved: 1,
+            factory_cities: vec![CityId(1), CityId(2)],
+            active_corridors: Vec::new(),
+        });
+        view.supply.push(legatum_core::resources::SupplyView {
+            resource: Resource::Oil,
+            revealed_by: None,
+            revealed: true,
+            supplied: legatum_core::types::Breakdown {
+                total: 2,
+                parts: Vec::new(),
+            },
+            deposits: Vec::new(),
+            used: Default::default(),
+            idle: Vec::new(),
+            held: Vec::new(),
+            spare: 1,
+        });
+        if let Some(u) = view.units.iter_mut().find(|u| u.id == UnitId(10)) {
+            u.upgrade_to = Some(UnitKind::EarlyTank);
+            u.upgrade_cost = Some(200);
+            u.upgrade_need = Some(Resource::Oil);
+        }
+
+        let mut mem = WinPlanMemory::default();
+        let out = refine_turn(&mut mem, &view, vec![], &OperationAllocation::default());
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "queued Bomber already satisfies Industry Bomber target; win_plan must allow EarlyTank upgrade with the remaining Machine: {out:?}"
+        );
+    }
+
+    #[test]
+    fn refine_diplomacy_strips_illegal_cross_border_moves_on_vetoed_declare_war() {
+        use legatum_core::diplomacy::{Relation, RelationState};
+        use legatum_core::game::spawn_unit;
+        use legatum_core::state::GameSetup;
+        use legatum_core::{Hex, PlayerId, TeamId, new_game, player_view};
+
+        let mut setup = GameSetup::all_ai(42);
+        setup.width = 16;
+        setup.height = 12;
+        setup.players.truncate(3);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = TeamId(i as u8);
+        }
+        let mut state = new_game(&setup);
+        let me = PlayerId(0);
+        let peace_foe = PlayerId(1);
+        let war_foe = PlayerId(2);
+        let me_team = state.player(me).team;
+        let peace_team = state.player(peace_foe).team;
+        let war_team = state.player(war_foe).team;
+
+        // Place own capital and clean passable tiles: domestic, peace_foe closed border, war_foe.
+        let base = Hex::new(6, 5);
+        let domestic_from = Hex::new(5, 5);
+        let domestic_to = Hex::new(4, 5);
+        let peace_tile1 = Hex::new(7, 5);
+        let peace_tile2 = Hex::new(7, 6);
+        let peace_from2 = Hex::new(6, 6);
+        let war_from = Hex::new(5, 6);
+        let war_to = Hex::new(5, 7);
+        for h in [
+            base,
+            domestic_from,
+            domestic_to,
+            peace_tile1,
+            peace_tile2,
+            peace_from2,
+            war_from,
+            war_to,
+        ] {
+            if let Some(t) = state.map.get_mut(h) {
+                t.terrain = legatum_core::Terrain::Plains;
+                t.river = 0;
+                t.owner = Some(me);
+            }
+        }
+        // Clear any existing units/cities off our test hexes so moves are unambiguous.
+        let test_hexes = [
+            base,
+            domestic_from,
+            domestic_to,
+            peace_tile1,
+            peace_tile2,
+            peace_from2,
+            war_from,
+            war_to,
+        ];
+        state.units.retain(|_, u| !test_hexes.contains(&u.pos));
+        for h in [peace_tile1, peace_tile2] {
+            state.map.get_mut(h).unwrap().owner = Some(peace_foe);
+        }
+        state.map.get_mut(war_to).unwrap().owner = Some(war_foe);
+
+        // Make sure `me` has met both teams: Peace with `peace_team`, War with `war_team`.
+        let diplo = state.diplomacy.as_mut().expect("diplomacy enabled");
+        diplo.relations = vec![
+            Relation {
+                a: me_team.min(peace_team),
+                b: me_team.max(peace_team),
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: me_team.min(war_team),
+                b: me_team.max(war_team),
+                state: RelationState::War,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![me_team],
+            },
+        ];
+
+        // Put `me` in a VictoryHold so `refine_diplomacy` deterministically vetoes DeclareWar
+        // against non-VP-threat `peace_team`.
+        state.turn = 30;
+        state.vp_holds.insert(me_team, 2);
+
+        let u_cross_move = spawn_unit(&mut state, me, UnitKind::Spearman, base);
+        let u_cross_path = spawn_unit(&mut state, me, UnitKind::Spearman, peace_from2);
+        let u_domestic = spawn_unit(&mut state, me, UnitKind::Spearman, domestic_from);
+        let u_at_war = spawn_unit(&mut state, me, UnitKind::Spearman, war_from);
+        for h in test_hexes {
+            if let Some(idx) = state.map.index(h) {
+                state.player_mut(me).explored.set(idx);
+            }
+        }
+
+        let view = player_view(&state, me);
+        let input_orders = vec![
+            Order::DeclareWar {
+                against: peace_team,
+                breach: false,
+            },
+            Order::MoveUnit {
+                unit: u_cross_move,
+                to: peace_tile1,
+            },
+            Order::MoveUnitPath {
+                unit: u_cross_path,
+                to: peace_tile2,
+                path: vec![peace_tile2],
+                stop_on_block: false,
+            },
+            Order::MoveUnit {
+                unit: u_domestic,
+                to: domestic_to,
+            },
+            Order::MoveUnit {
+                unit: u_at_war,
+                to: war_to,
+            },
+        ];
+
+        // Control sanity check: stripping DeclareWar alone leaves 2 invalid cross-border orders
+        // that core rejects.
+        let naive_veto: Vec<Order> = input_orders
+            .iter()
+            .filter(|o| !matches!(o, Order::DeclareWar { .. }))
+            .cloned()
+            .collect();
+        let naive_refused = legatum_core::rules::validate_orders(&state, me, &naive_veto);
+        assert_eq!(
+            naive_refused.len(),
+            2,
+            "without hygiene cleanup, core must reject both cross-border moves: {naive_refused:?}"
+        );
+
+        // Treatment: refine_turn vetoes DeclareWar AND strips both illegal cross-border moves,
+        // preserving legal domestic and at-war moves with 0 core validation refusals.
+        let mut mem = WinPlanMemory::default();
+        let out = refine_turn(
+            &mut mem,
+            &view,
+            input_orders.clone(),
+            &OperationAllocation::default(),
+        );
+        assert!(
+            !out.iter()
+                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == peace_team)),
+            "DeclareWar against peace_team must be vetoed under VP hold: {out:?}"
+        );
+        assert!(
+            !out.iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == u_cross_move)),
+            "illegal cross-border MoveUnit into vetoed target must be stripped: {out:?}"
+        );
+        assert!(
+            !out.iter()
+                .any(|o| matches!(o, Order::MoveUnitPath { unit, .. } if *unit == u_cross_path)),
+            "illegal cross-border MoveUnitPath into vetoed target must be stripped: {out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit, to } if *unit == u_domestic && *to == domestic_to)),
+            "legal domestic MoveUnit must stay untouched: {out:?}"
+        );
+        assert!(
+            out.iter().any(
+                |o| matches!(o, Order::MoveUnit { unit, to } if *unit == u_at_war && *to == war_to)
+            ),
+            "legal at-war MoveUnit must stay untouched: {out:?}"
+        );
+        let refused = legatum_core::rules::validate_orders(&state, me, &out);
+        assert!(
+            refused.is_empty(),
+            "post-refine_turn orders must have 0 core validation refusals: {refused:?}"
+        );
+
+        // Open Borders check: when Open Borders exists with peace_team, cross-border moves are
+        // legal even after DeclareWar is vetoed, so they MUST stay untouched.
+        state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .open_borders
+            .insert((me_team.min(peace_team), me_team.max(peace_team)));
+        let ob_view = player_view(&state, me);
+        let out_ob = refine_turn(
+            &mut WinPlanMemory::default(),
+            &ob_view,
+            input_orders,
+            &OperationAllocation::default(),
+        );
+        assert!(
+            out_ob
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == u_cross_move)),
+            "Open Borders MoveUnit is legal and must stay untouched: {out_ob:?}"
+        );
+        assert!(
+            out_ob
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnitPath { unit, .. } if *unit == u_cross_path)),
+            "Open Borders MoveUnitPath is legal and must stay untouched: {out_ob:?}"
+        );
+        assert!(
+            legatum_core::rules::validate_orders(&state, me, &out_ob).is_empty(),
+            "Open Borders post-refine_turn orders must be 100% valid"
+        );
+    }
+
+    #[test]
+    fn refine_diplomacy_preserves_legal_egress_with_surviving_declare_war() {
+        use legatum_core::diplomacy::{Relation, RelationState};
+        use legatum_core::game::spawn_unit;
+        use legatum_core::state::GameSetup;
+        use legatum_core::{Hex, PlayerId, TeamId, new_game, player_view};
+
+        // 3 teams: `me`, `team_x` (VP-hold threat -> DeclareWar SURVIVES), `team_v` (non-threat ->
+        // DeclareWar VETOED under our own VP hold). Build a 2-ring closed island of `team_x`
+        // surrounded by `team_v` with an open exit beyond `team_v`:
+        //   center `x_inner` (owned by X, exit dist = 2) -> `v_step` (owned by V, exit dist = 1)
+        //   -> `open_exit` (unowned, exit dist = 0).
+        // In plain `view`, X->V is a LEGAL egress step (`exits[V] < exits[X]`). When DeclareWar(X)
+        // survives, `effective` marks X open, so checking only `effective` would wrongly strip
+        // X->V! Checking plain `view` preserves both MoveUnit and MoveUnitPath egress orders.
+        let mut setup = GameSetup::all_ai(43);
+        setup.width = 16;
+        setup.height = 12;
+        setup.players.truncate(3);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = TeamId(i as u8);
+        }
+        let mut state = new_game(&setup);
+        let me = PlayerId(0);
+        let p_x = PlayerId(1);
+        let p_v = PlayerId(2);
+        let me_team = state.player(me).team;
+        let x_team = state.player(p_x).team;
+        let v_team = state.player(p_v).team;
+
+        // Paint the entire 16x12 map as flat Plains owned by `p_x` so `x_inner` has NO exit except
+        // through `v_step` -> `open_exit`.
+        state.units.clear();
+        for h in state.map.hexes().collect::<Vec<_>>() {
+            if let Some(t) = state.map.get_mut(h) {
+                t.terrain = legatum_core::Terrain::Plains;
+                t.river = 0;
+                t.owner = Some(p_x);
+            }
+            if let Some(idx) = state.map.index(h) {
+                state.player_mut(me).explored.set(idx);
+            }
+        }
+        let x_inner = Hex::new(6, 5);
+        let x_inner2 = Hex::new(6, 6);
+        let v_step = Hex::new(7, 5);
+        let v_step2 = Hex::new(7, 6);
+        let open_exit1 = Hex::new(8, 5);
+        let open_exit2 = Hex::new(8, 6);
+        state.map.get_mut(v_step).unwrap().owner = Some(p_v);
+        state.map.get_mut(v_step2).unwrap().owner = Some(p_v);
+        state.map.get_mut(open_exit1).unwrap().owner = None;
+        state.map.get_mut(open_exit2).unwrap().owner = None;
+
+        let diplo = state.diplomacy.as_mut().expect("diplomacy enabled");
+        diplo.relations = vec![
+            Relation {
+                a: me_team.min(x_team),
+                b: me_team.max(x_team),
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: me_team.min(v_team),
+                b: me_team.max(v_team),
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+        ];
+        state.turn = 30;
+        // Both `me` and `x_team` in VP hold: `DeclareWar(v_team)` vetoed, `DeclareWar(x_team)` survives!
+        state.vp_holds.insert(me_team, 2);
+        state.vp_holds.insert(x_team, 2);
+
+        let u_egress_move = spawn_unit(&mut state, me, UnitKind::Spearman, x_inner);
+        let u_egress_path = spawn_unit(&mut state, me, UnitKind::Spearman, x_inner2);
+
+        let view = player_view(&state, me);
+        assert!(
+            view.can_step_borders(me, UnitKind::Spearman, x_inner, v_step),
+            "sanity: X->V must be a legal egress step in plain view"
+        );
+        let orders = vec![
+            Order::DeclareWar {
+                against: x_team,
+                breach: false,
+            },
+            Order::DeclareWar {
+                against: v_team,
+                breach: false,
+            },
+            Order::MoveUnit {
+                unit: u_egress_move,
+                to: v_step,
+            },
+            Order::MoveUnitPath {
+                unit: u_egress_path,
+                to: v_step2,
+                path: vec![v_step2],
+                stop_on_block: false,
+            },
+        ];
+        let out = refine_turn(
+            &mut WinPlanMemory::default(),
+            &view,
+            orders,
+            &OperationAllocation::default(),
+        );
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == x_team)),
+            "DeclareWar against VP-hold rival X must survive: {out:?}"
+        );
+        assert!(
+            !out.iter()
+                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == v_team)),
+            "DeclareWar against non-threat V must be vetoed: {out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit, to } if *unit == u_egress_move && *to == v_step)),
+            "legal egress MoveUnit out of X through V must be preserved: {out:?}"
+        );
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Order::MoveUnitPath { unit, to, .. } if *unit == u_egress_path && *to == v_step2)),
+            "legal egress MoveUnitPath out of X through V must be preserved: {out:?}"
+        );
+        let refused = legatum_core::rules::validate_orders(&state, me, &out);
+        assert!(
+            refused.is_empty(),
+            "preserved egress orders must be 100% valid in core: {refused:?}"
+        );
+    }
+
+    #[test]
+    fn refine_diplomacy_byzantium_block_b_strips_cross_border_moves() {
+        use legatum_core::diplomacy::{Relation, RelationState};
+        use legatum_core::game::spawn_unit;
+        use legatum_core::state::GameSetup;
+        use legatum_core::{CityId, Hex, PlayerId, TeamId, new_game, player_view};
+
+        let mut setup = GameSetup::all_ai(44);
+        setup.width = 16;
+        setup.height = 12;
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::Byzantium;
+        setup.players[0].team = TeamId(0);
+        setup.players[1].team = TeamId(1);
+        let mut state = new_game(&setup);
+        let me = PlayerId(0);
+        let foe = PlayerId(1);
+        let me_team = state.player(me).team;
+        let foe_team = state.player(foe).team;
+
+        // Ensure Byzantium has >= 2 cities and Constantinople Walls < 80% HP, NO VP hold and NO
+        // active wars (so Block A does NOT trigger, isolating Block B!).
+        let cap = state.capital_of(me).expect("capital").clone();
+        let cap_id = cap.id;
+        let cap_mut = state.cities.get_mut(&cap_id).unwrap();
+        cap_mut.buildings.insert(BuildingKind::Walls);
+        cap_mut.walls_damage = cap_mut.walls_max_hp() / 2; // 50% < 80% triggers Block B
+        let second_pos = Hex::new(3, 3);
+        let mut second = cap;
+        second.id = CityId(99);
+        second.name = "Nicaea".into();
+        second.pos = second_pos;
+        second.original_capital = false;
+        state.cities.insert(CityId(99), second);
+
+        let base = Hex::new(6, 5);
+        let foe_tile = Hex::new(7, 5);
+        let dom_from = Hex::new(5, 5);
+        let dom_to = Hex::new(4, 5);
+        for h in [base, foe_tile, dom_from, dom_to] {
+            if let Some(t) = state.map.get_mut(h) {
+                t.terrain = legatum_core::Terrain::Plains;
+                t.river = 0;
+                t.owner = Some(me);
+            }
+            if let Some(idx) = state.map.index(h) {
+                state.player_mut(me).explored.set(idx);
+            }
+        }
+        state
+            .units
+            .retain(|_, u| ![base, foe_tile, dom_from, dom_to].contains(&u.pos));
+        state.map.get_mut(foe_tile).unwrap().owner = Some(foe);
+        state.diplomacy.as_mut().unwrap().relations = vec![Relation {
+            a: me_team.min(foe_team),
+            b: me_team.max(foe_team),
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: Vec::new(),
+        }];
+        state.turn = 40;
+        // Make own army clearly stronger so Block A `behind_peaceful` cannot trigger.
+        let u_cross = spawn_unit(&mut state, me, UnitKind::Cataphract, base);
+        let u_dom = spawn_unit(&mut state, me, UnitKind::Cataphract, dom_from);
+        let view = player_view(&state, me);
+        let orders = vec![
+            Order::DeclareWar {
+                against: foe_team,
+                breach: false,
+            },
+            Order::MoveUnit {
+                unit: u_cross,
+                to: foe_tile,
+            },
+            Order::MoveUnit {
+                unit: u_dom,
+                to: dom_to,
+            },
+        ];
+        let out = refine_turn(
+            &mut WinPlanMemory::default(),
+            &view,
+            orders,
+            &OperationAllocation::default(),
+        );
+        assert!(
+            !out.iter()
+                .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == foe_team)),
+            "Byzantium Block B must veto DeclareWar when Constantinople walls < 80%: {out:?}"
+        );
+        assert!(
+            !out.iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit, .. } if *unit == u_cross)),
+            "Block B veto must strip illegal cross-border MoveUnit: {out:?}"
+        );
+        assert!(
+            out.iter().any(
+                |o| matches!(o, Order::MoveUnit { unit, to } if *unit == u_dom && *to == dom_to)
+            ),
+            "legal domestic MoveUnit must stay untouched: {out:?}"
+        );
+        assert!(
+            legatum_core::rules::validate_orders(&state, me, &out).is_empty(),
+            "post-Block-B orders must have 0 core validation refusals"
         );
     }
 }

@@ -91,11 +91,12 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
 .sl-token-of { position: absolute; right: -6px; bottom: -4px; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--panel); box-shadow: 0 0 0 1px var(--oi); }
 .sl-token-of .medallion { background: transparent; box-shadow: none; }
 .sl-tokens { display: inline-flex; gap: 6px; }
+.sl-times { align-self: center; font: 700 13px/1 var(--sans); }
 .sl-socket { display: inline-block; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed var(--rule-2); background: color-mix(in srgb, var(--panel-3) 40%, transparent); }
 .sl-socket.faint { border-style: dotted; border-color: var(--rule); background: transparent; opacity: 0.7; }
 .sl-under { display: block; max-width: 100%; font: 500 9.5px/1.15 var(--sans); color: var(--ink-2); text-align: center; overflow-wrap: normal; }
 .sl-building { color: var(--muted); }
-.sl-public { display: block; font: 400 9px/1.15 var(--sans); color: var(--muted); }
+.sl-public { display: block; font: 400 9px/1.15 var(--sans); color: var(--muted); text-wrap: balance; }
 .sl-mini-meter { position: relative; display: block; width: 64px; height: 10px; border-radius: 2px; background: var(--panel-3); overflow: hidden; }
 .sl-mini-meter i { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--gilt) 55%, var(--panel)); }
 .sl-mini-meter b { position: relative; display: block; font: 700 8.5px/10px var(--num-font, var(--sans)); color: var(--ink); text-align: center; }
@@ -119,7 +120,12 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
 .sl-goals b { font: 600 12px/1.2 var(--sans); color: var(--ink); }
 .sl-goal-rule { font: 400 10.5px/1.3 var(--sans); color: var(--ink-2); }
 .sl-goal-note { font: italic 400 10px/1.2 var(--sans); color: var(--muted); }
-.sl-locate { justify-self: start; margin-top: 2px; }
+.sl-goals .vh-meter-label { text-wrap: pretty; }
+.sl-locate { justify-self: start; margin-top: 2px; font-size: 13px; }
+@media (hover: hover) {
+  .sl-locate:hover { color: var(--accent); border-bottom-color: var(--accent); }
+}
+.sl-locate:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sl-goal-state { font: 700 9px/1.2 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding-top: 3px; }
 .sl-goal-state.done { color: var(--oi); }
 

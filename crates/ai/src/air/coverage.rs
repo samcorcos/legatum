@@ -86,7 +86,7 @@ pub(super) fn prize_guard_value(
         .unwrap_or(0)
 }
 
-fn covers(view: &PlayerView, city: CityId, target: Hex, kind: UnitKind) -> bool {
+pub(super) fn covers(view: &PlayerView, city: CityId, target: Hex, kind: UnitKind) -> bool {
     view.cities
         .iter()
         .any(|c| c.id == city && c.pos.distance(target) <= data::fighter_guard_radius(kind))
@@ -99,7 +99,7 @@ fn covered(view: &PlayerView, target: Hex, except: Option<UnitId>, orders: &[Ord
             && except.is_none_or(|id| a.id < id)
             && !orders
                 .iter()
-                .any(|o| matches!(o, Order::AirStrike { plane, .. } if *plane == a.id))
+                .any(|o| matches!(o, Order::AirStrike { plane, .. } | Order::AirHeal { plane } if *plane == a.id))
             && covers(
                 view,
                 orders
@@ -227,12 +227,13 @@ pub(super) fn rebase(
     forward_rebase: bool,
     front: Option<&super::front::Front>,
     avoid: &[Hex],
+    excluded_planes: &std::collections::BTreeSet<UnitId>,
 ) {
     let mut occupancy = std::collections::BTreeMap::<CityId, usize>::new();
     for a in &view.aircraft {
         *occupancy.entry(a.city).or_default() += 1;
     }
-    let guards = front.map(|f| front_rebase(view, orders, f, &mut occupancy));
+    let guards = front.map(|f| front_rebase(view, orders, f, &mut occupancy, excluded_planes));
     let mut planes: Vec<_> = view
         .aircraft
         .iter()
@@ -240,6 +241,9 @@ pub(super) fn rebase(
         .collect();
     planes.sort_by_key(|a| a.id);
     for plane in planes {
+        if excluded_planes.contains(&plane.id) {
+            continue;
+        }
         let Some(current) = view.cities.iter().find(|c| c.id == plane.city) else {
             continue;
         };
@@ -253,10 +257,10 @@ pub(super) fn rebase(
         {
             continue;
         }
-        // One order per aircraft a turn: a strike or an upgrade already holds it (the engine
+        // One order per aircraft a turn: a strike, rest or upgrade already holds it (the engine
         // refuses a second), unless the base must be left.
         let has_order = |o: &Order| {
-            matches!(o, Order::AirStrike { plane: id, .. } | Order::UpgradeAircraft { plane: id, .. }
+            matches!(o, Order::AirStrike { plane: id, .. } | Order::AirHeal { plane: id } | Order::UpgradeAircraft { plane: id, .. }
                 if *id == plane.id)
         };
         if !evacuate && (data::has_unlimited_air_range(plane.kind) || orders.iter().any(has_order))
@@ -367,6 +371,7 @@ fn front_rebase(
     orders: &mut Vec<Order>,
     front: &super::front::Front,
     occupancy: &mut std::collections::BTreeMap<CityId, usize>,
+    excluded_planes: &std::collections::BTreeSet<UnitId>,
 ) -> std::collections::BTreeSet<UnitId> {
     let cap = if view
         .research
@@ -392,10 +397,11 @@ fn front_rebase(
     let mut at: std::collections::BTreeMap<UnitId, CityId> =
         guards.iter().map(|a| (a.id, a.city)).collect();
     let busy = |orders: &[Order], id: UnitId| {
-        orders.iter().any(|o| {
-            matches!(o, Order::AirStrike { plane, .. } | Order::UpgradeAircraft { plane, .. }
-                | Order::Rebase { plane, .. } if *plane == id)
-        })
+        excluded_planes.contains(&id)
+            || orders.iter().any(|o| {
+                matches!(o, Order::AirStrike { plane, .. } | Order::AirHeal { plane } | Order::UpgradeAircraft { plane, .. }
+                    | Order::Rebase { plane, .. } if *plane == id)
+            })
     };
     for base in &front.bases {
         loop {

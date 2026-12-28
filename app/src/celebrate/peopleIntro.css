@@ -36,3 +36,6 @@
   .pi-motto { font-size: 17px; }
   .pi-lore { font-size: 12px; }
 }
+
+/* Opaque from its first frame: the map underneath is not drawn until the opening film ends (openingFilm.ts). */
+.era-takeover.people-intro { animation: none; }

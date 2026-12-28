@@ -1,11 +1,13 @@
-//! p881_trace <tape.json> <threat-player>
+//! p881_trace [--search <spec>] <tape.json> <threat-player>
 //! Diagnostic for the 8.8.1 Sparta playtest: replays the tape with its recorded orders and,
 //! for every AI seat and turn, prints its threat model of <threat-player>, its active plan,
 //! new threat/campaign/plan events, its production and diplomacy orders, and whether the
 //! freshly planned strategic orders match the tape (fidelity). Then prints the turn's
-//! battles, captures and diplomacy events. Set LEGATUM_PLAN_TRACE=1 for every candidate.
+//! battles, captures and diplomacy events. Pass `--search fast` for headless/legacy Fast tapes
+//! or `--search live` (default) for Live Hard games. Set LEGATUM_PLAN_TRACE=1 for every candidate.
+use legatum_ai::search::SearchConfig;
 use legatum_core::{Event, Order, PlayerId, ProductionItem, player_view, resolve_turn};
-use legatum_wasm::session::{BrainKind, make_brain};
+use legatum_wasm::session::{BrainKind, make_brain_with_hard_search};
 use legatum_wasm::tape::Tape;
 
 fn strategic(o: &Order) -> Option<String> {
@@ -24,15 +26,31 @@ fn strategic(o: &Order) -> Option<String> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let a: Vec<String> = std::env::args().collect();
-    let tape = Tape::from_json(&std::fs::read_to_string(&a[1])?)?;
-    let threat = PlayerId(a[2].parse()?);
+    let mut hard_search = SearchConfig::live_hard();
+    let mut positional = Vec::new();
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--search" {
+            let spec = args.next().ok_or("--search requires a SearchConfig spec")?;
+            hard_search = SearchConfig::parse(&spec)?;
+        } else if let Some(spec) = arg.strip_prefix("--search=") {
+            hard_search = SearchConfig::parse(spec)?;
+        } else {
+            positional.push(arg);
+        }
+    }
+    if positional.len() < 2 {
+        return Err("usage: p881_trace [--search <spec>] <tape.json> <threat-player>".into());
+    }
+    let tape = Tape::from_json(&std::fs::read_to_string(&positional[0])?)?;
+    let threat = PlayerId(positional[1].parse()?);
     let mut state = tape.initial_state();
+    println!("hard search profile: {}", hard_search.label());
     println!("initial hash ok: {}", state.hash() == tape.initial_hash);
     let mut brains: Vec<_> = state
         .players
         .iter()
-        .map(|p| make_brain(BrainKind::Scripted, &state, p.id))
+        .map(|p| make_brain_with_hard_search(BrainKind::Scripted, &state, p.id, hard_search))
         .collect();
     let mut seen_threat = vec![0usize; state.players.len()];
     let mut seen_camp = vec![0usize; state.players.len()];

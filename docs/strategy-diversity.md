@@ -133,15 +133,6 @@ be silently dropped to make a check pass.
 Use `--diversity-min-matchup-games N` and `--diversity-min-entropy H` to override limits.
 Invalid, infinite, or NaN thresholds are rejected.
 
-The `diversity_check` example re-evaluates saved JSON using the public function, without
-running games or changing the source report. It checks both available bases, prints the
-new verdicts as JSON, and can render standalone diversity Markdown:
-
-```sh
-cargo run -p legatum-sim --example diversity_check -- report.json \
-  --min-entropy 0.80 --min-matchup-games 20 --markdown /tmp/diversity-audit.md
-```
-
 The proposed entropy floor is **0.80**, subject to the dated study's calibration. For five
 policies this corresponds to at least about 3.6 equally common winning policies in effective
 diversity, rather than requiring a perfectly even five-way distribution. It is an alarm for

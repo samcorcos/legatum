@@ -7,6 +7,7 @@
 //! rule `SetResearchQueue` is checked against. Swift draws the page (`NativeResearch.swift`). A child module of the
 //! session, like `economy.rs`, so it reads the session's state without widening it.
 
+use super::production_page::class_line;
 use super::this_turn::{Sum, sum};
 use super::{ClientSession, Named, Picker};
 use crate::art::{Picture, benefits, large, tech_art};
@@ -18,7 +19,7 @@ use legatum_core::kind_set::KindSet;
 use legatum_core::objectives::Price;
 use legatum_core::research::TechUnlock;
 use legatum_core::view::{PlayerView, TechOption};
-use legatum_core::{Faction, Order, TechId};
+use legatum_core::{Faction, Order, ProductionItem, TechId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Deserialize)]
@@ -124,7 +125,7 @@ pub struct Need {
 #[derive(Debug, Serialize)]
 pub struct Gift {
     pub line: String,
-    /// "+2 Food", "Strength 30".
+    /// "+2 Food", "Strength 30 · Melee line · From Warrior", or a shortened rule in full.
     pub note: Option<String>,
     pub art: Option<String>,
 }
@@ -485,10 +486,26 @@ pub(super) fn gifts(view: &PlayerView, tech: TechId) -> Vec<Gift> {
     let faction = view.faction_of(view.me);
     benefits(&view.research.unlocks, tech, faction)
         .into_iter()
-        .map(|b| Gift {
-            note: b.unlock.and_then(|u| unlock_note(u, faction)),
-            line: b.line,
-            art: b.art,
+        .map(|b| {
+            let mut notes: Vec<String> = match b.unlock {
+                // A wonder this people can never build says so, not what it would give.
+                Some(TechUnlock {
+                    locked_note: Some(why),
+                    ..
+                }) => vec![why.clone()],
+                Some(u) => {
+                    let class =
+                        matches!(u.item, ProductionItem::Unit { .. }).then(|| class_line(&u.item));
+                    unlock_note(u, faction).into_iter().chain(class).collect()
+                }
+                None => Vec::new(),
+            };
+            notes.extend(b.notes);
+            Gift {
+                note: (!notes.is_empty()).then(|| notes.join(" · ")),
+                line: b.line,
+                art: b.art,
+            }
         })
         .collect()
 }
@@ -829,6 +846,38 @@ mod tests {
         let parts: Vec<&str> = science.parts.iter().map(|(l, _)| l.as_str()).collect();
         assert!(!labels.is_empty());
         assert_eq!(labels, parts);
+    }
+
+    /// Under a unit: its strength, its class and what its upgrade line adds. Under a shortened rule: the whole rule.
+    #[test]
+    fn an_unlock_says_what_its_line_leaves_out() {
+        let note = |faction, tech, line: &str| {
+            let gifts = gifts(session(faction).player_view(), tech);
+            let gift = gifts.into_iter().find(|g| g.line == line);
+            gift.unwrap_or_else(|| panic!("no {line}")).note
+        };
+        let has = |note: Option<String>, words: &str| {
+            let note = note.unwrap();
+            assert!(note.contains(words), "{note:?} lacks {words:?}");
+        };
+        let knight = note(Faction::Mongols, TechId::Chivalry, "Unlocks Knight");
+        has(knight, " · Mounted · From Keshig (loses the bow)");
+        let stealth = |line| note(Faction::India, TechId::StealthTechnology, line);
+        has(
+            stealth("Unlocks Stealth Fighter"),
+            " · Air · From Jet Fighter · strikes 7 tiles, guards 7 · uses Silicon",
+        );
+        has(
+            stealth("Unlocks Stealth Bomber"),
+            "strikes and scouts anywhere on the map; only Stealth Fighters stop it · uses Silicon",
+        );
+        assert_eq!(
+            note(Faction::India, TechId::Masonry, "Quarries +1 Production").as_deref(),
+            Some("Quarries upgrade: Deep Quarry (+1 Production)")
+        );
+        let iron = |faction| note(faction, TechId::IronWorking, "Reveals Iron");
+        assert_eq!(iron(Faction::India), None);
+        has(iron(Faction::Germany), "Your deposits supply twice as much");
     }
 
     /// Research puts a technology first and keeps the queue behind it; + Queue adds at the end.

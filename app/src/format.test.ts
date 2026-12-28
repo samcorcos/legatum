@@ -878,13 +878,13 @@ it('renames leading player subjects in invalidation reasons, including eliminati
   const invalidated = (reason: string) => formatEvent({ type: 'ProposalInvalidated',
     proposal: { id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 11, relation_version: 0 },
     effective_turn: 11, reason }, ctx).text;
-  expect(invalidated('Player 1 were eliminated')).toContain('invalidated: you were eliminated');
-  expect(invalidated('AI 2 was eliminated')).toContain('invalidated: the Mongols were eliminated');
-  expect(invalidated('A.[3]+ (Kin) were eliminated')).toContain('invalidated: the Celts were eliminated');
-  expect(invalidated('Player 10 was eliminated')).toContain('invalidated: Byzantium was eliminated');
+  expect(invalidated('Player 1 were eliminated')).toContain('ended: you were eliminated');
+  expect(invalidated('AI 2 was eliminated')).toContain('ended: the Mongols were eliminated');
+  expect(invalidated('A.[3]+ (Kin) were eliminated')).toContain('ended: the Celts were eliminated');
+  expect(invalidated('Player 10 was eliminated')).toContain('ended: Byzantium was eliminated');
   for (const reason of ['Relationship changed', 'Unknown was eliminated', 'A team was eliminated',
     'Player 100 was eliminated', 'The report said Player 1 was eliminated', 'Ax33 Kin were eliminated']) {
-    expect(invalidated(reason)).toContain(`invalidated: ${reason}`);
+    expect(invalidated(reason)).toContain(`ended: ${reason}`);
   }
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Player 1 was eliminated' }, ctx).text)
     .toBe('Order failed: you were eliminated');
@@ -907,7 +907,7 @@ it.each([
   const reason = 'Alex was eliminated';
   expect(formatEvent({ type: 'ProposalInvalidated',
     proposal: { id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 11, relation_version: 0 },
-    effective_turn: 11, reason }, ctx).text).toContain(`invalidated: ${expected}`);
+    effective_turn: 11, reason }, ctx).text).toContain(`ended: ${expected}`);
   expect(formatEvent({ type: 'OrderFailed', player: me, reason }, ctx).text).toBe(`Order failed: ${expected}`);
 });
 
@@ -945,7 +945,7 @@ it('reads a city that had to stop or skip a build as city news with what happens
   const cities: ReportContext = { ...ctx, cityNamed: (name) => (name === 'Hymnal' ? { q: 4, r: 4 } : null) };
   const stopped = formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked' }, cities);
   expect(stopped).toMatchObject({ category: 'cities', at: { q: 4, r: 4 }, tone: 'bad',
-    text: 'Hymnal can no longer build Settler: it needs 2 population and the city has 1. Its 38 Production stays banked for the Settler. Choose a new build.' });
+    text: 'Hymnal can no longer build Settler: it needs 2 population and the city has 1. Its 38 Production is kept for the Settler. Choose a new build.' });
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Settler: Settler needs population 2 (currently 1)' }, cities).text)
     .toBe('Hymnal dropped Settler from its plan: it needs 2 population and the city has 1.');
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No room for the new unit: move a unit away from the city; kept in queue' }, cities).text)
@@ -968,7 +968,16 @@ it('reads the supply events: found, short and restored', () => {
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1 }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders.');
   // #1656: under the Levy the report blames the Levy, not a missing deposit or Mine.
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 2, supplied: 0, used: 2 }, { ...ctx, levyUntil: () => 170 }).text).toBe('Short of Coal: 2 buildings or units are idle, because the Levy takes all your Coal until turn 170.');
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored: every building and unit works again', tone: 'good' });
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored', tone: 'good' });
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 0, supplied: 3, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Oil supply is restored");
+  expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
+    text: 'Short of Steel. Build or restore a Factory for +1 Steel.',
+    details: ['1 armoured or air unit is idle (no working Factories; need 1).'],
+    tone: 'bad',
+    icon: 'building-factory',
+  });
+  expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, ctx)).toMatchObject({ text: 'Steel supply restored', tone: 'good' });
+  expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Steel supply is restored");
   // The last user was lost: nothing came back, so no restoration claim (with or without a Levy).
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 0, used: 0 }, { ...ctx, levyUntil: () => 162 }).text).toBe('No building or unit uses Coal any more');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 2, used: 0 }, ctx).text).not.toContain('restored');

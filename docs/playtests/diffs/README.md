@@ -1,6 +1,8 @@
 # Decision diffs from designer games
 
-The decision diff is part of every designer review (`.claude/agents/legatum-game-coach.md` §4c). Run the recording tag against the save:
+> **Historical note (2026-12-25, #3161):** The decision-audit runner stack (decision_audit.rs, seat_run.rs, and tools/decision-audit/) was retired on 2026-12-25 and superseded by `tools/sim/human_bench.py` (using `crates/sim/examples/audit_states.rs`) and `.github/workflows/ai-bench.yml`. The committed Markdown reports and pattern ledger in this folder remain as historical records; run the ignored decisive-turn tests directly via `cargo test -p legatum-sim --test decisive_turns -- --ignored`.
+
+The decision diff was part of historical designer reviews (`.claude/agents/legatum-game-coach.md` §4c). Historically, running the recording tag against the save used:
 
 ```sh
 tools/decision-audit/designer-diff.sh \
@@ -71,6 +73,6 @@ The November 3 validation used 48 salts. Remote wall seconds below come from `~/
 | Germany 8.9.23 | 1 | 4 | 3,168 | 907 s | 0.25 h |
 | Both | 13 | 8 | 7,392 | 2,152 s | 0.60 h |
 
-Actual box time varies with game length and load; use `tools/ops/timings-report.py` or the timing ledger for later games. The temporary raw workspace path is printed; commit only reports, ledger and scenario states, never a save or tape.
+Actual run time varies with game length and local CPU (the historical AWS box figures above predate the 2026-12-25 cloud-box retirement). The temporary raw workspace path is printed; commit only reports, ledger and scenario states, never a save or tape.
 
 These are causal comparisons for the swapped order bundles under the stated continuations. Categories interact; a recorded order can misfire after a reseeded branch drifts from the original game; standing orders persist into handover; AI opponent memory is reconstructed from the tape. The normal-approximation 95% intervals describe paired-salt sampling only. They do not cover event or candidate selection, reconstructed memory, engine-version differences or model bias. A nonzero tape hash mismatch stops valuation. Production scorer traces quantify some gaps on newer tags; legacy reports may have no comparable score. A multi-turn category value is not additive with its one-turn components, and a rival alternative that hurts its own VP is a spoiler, not necessarily a better rival policy. Rival results with many invalid recorded designer orders require particular caution. This tooling changes no AI behavior.

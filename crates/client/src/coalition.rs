@@ -173,9 +173,11 @@ pub fn rival_win(view: &PlayerView, team: TeamId) -> Option<RivalWin> {
             Err(why) => Declare::Blocked(why),
         }),
     };
+    // An empire whose own offer to you waits is left out: another offer would end theirs.
+    let offering = crate::diplomacy::incoming_offers(view);
     let offers = enemies
         .iter()
-        .filter(|t| **t != view.team)
+        .filter(|t| **t != view.team && !offering.iter().any(|p| p.from == **t))
         .filter(|t| {
             view.diplomacy.actions.iter().any(|a| {
                 a.blocked_reason.is_none()

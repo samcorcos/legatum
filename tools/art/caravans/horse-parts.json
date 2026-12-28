@@ -1,0 +1,28 @@
+{
+  "about": "Targets written before modelling. Units are Blender units, about 1 m. x runs from nose (negative) to tail, y across, z up; ground is z = 0. Tolerance 10% unless given.",
+  "issue": 3389,
+  "budget": {"packhorse_triangles_max": 9000, "wagon_triangles_max": 14000, "materials_max": 14},
+  "packhorse": {
+    "whole": {"long": 2.5, "wide": 1.25, "high": 2.05},
+    "counts": {"horses": 1, "legs": 4, "sacks": 5},
+    "parts": {
+      "horse": {"long": 2.5, "high": 2.0, "colour": "bay coat, dark points", "source": "assets/tabletop/unit-horseman, rider and tack removed"},
+      "blanket": {"long": 0.85, "colour": "ochre with a madder edge", "on": "horse back"},
+      "pack_saddle": {"long": 0.6, "colour": "oak", "on": "blanket"},
+      "side_sacks": {"count": 4, "long": 0.55, "high": 0.6, "colour": "pale flax", "on": "pack saddle, two each side"},
+      "top_sack": {"count": 1, "long": 0.75, "colour": "pale flax", "on": "pack saddle, lying along the back"}
+    }
+  },
+  "wagon": {
+    "whole": {"long": 6.0, "wide": 1.75, "high": 2.05},
+    "counts": {"horses": 1, "wheels": 4, "front_spokes": 10, "rear_spokes": 12, "shafts": 2, "sacks": 9},
+    "parts": {
+      "horse": {"long": 2.5, "colour": "bay coat, dark points", "on": "shafts, by collar and back band"},
+      "bed": {"long": 2.75, "wide": 1.15, "colour": "weathered oak, ochre stripe along each side", "on": "axles"},
+      "front_wheels": {"across": 0.95, "colour": "madder red spokes, iron tyre", "on": "front axle"},
+      "rear_wheels": {"across": 1.25, "colour": "madder red spokes, iron tyre", "on": "rear axle"},
+      "sacks": {"count": 9, "long": 0.7, "colour": "pale flax", "on": "bed, heaped above the side boards"}
+    }
+  },
+  "checks": {"lowest_point": 0.0, "lowest_point_tolerance": 0.01, "gaps_between_joined_parts": 0, "sacks_visible_above_side_boards": true}
+}

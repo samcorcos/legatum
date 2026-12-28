@@ -69,7 +69,7 @@ export interface RiverNetwork {
   curves: RiverCurve[];
 }
 
-const RIVER_WARP_PAD = 12 * K;
+export const RIVER_WARP_PAD = 12 * K;
 
 function curveSig(c: RiverCurve): string {
   const q = (v: number) => Math.round(v * 10);
@@ -440,6 +440,18 @@ function organicPoint(p0: Pt, pc: Pt, p1: Pt, t: number, warpScale: number, tape
 function widthMod(p: Pt): number {
   const n = Math.sin(p.x * 0.095 - p.y * 0.082) * 0.22 + Math.cos(p.x * 0.19 + p.y * 0.16) * 0.12;
   return 1 + n;
+}
+
+/** A curve's water as drawn below: its winding centre line and half its width, for the 3D map's ground. */
+export function riverCourse(c: RiverCurve): (Pt & { half: number })[] {
+  const steps = c.estuary ? 8 : 12;
+  const [a, b] = c.estuary ? [1.05, 1.75] : [1, 1];
+  const w0 = Math.max(0.95 * K, c.w0) * a, w1 = Math.max(0.95 * K, c.w1) * b;
+  return Array.from({ length: steps + 1 }, (_, s) => {
+    const t = s / steps;
+    const p = organicPoint(c.p0, c.pc, c.p1, t, 1, c.estuary);
+    return { ...p, half: ((w0 + (w1 - w0) * t) * widthMod(p)) / 2 };
+  });
 }
 
 /** Draw a smoothly tapered, organically meandering quadratic Bézier. */

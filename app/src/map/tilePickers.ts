@@ -4,13 +4,15 @@
 import { useMemo } from 'react';
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from '../types';
 import type { GameClient } from '../client';
-import { useGame } from '../store';
+import { IDLE_AIR, useGame } from '../store';
 import { hexEq } from '../hex';
-import { itemName, theName, tileRingPercent } from '../data';
-import { yieldsText } from '../cityProgress';
+import { costInFactionYield, itemName, theName, tileRingPercent } from '../data';
+import { givesUpText } from '../cityProgress';
 import { improvementName, improvementSites } from '../improvements';
+import { nileYields } from '../resources';
 import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates } from '../airWing';
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
+import { heldProgress, siteOption } from '../ui/productionChoices';
 import { tilePurchasePreview } from '../ui/productionPurchases';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
@@ -41,6 +43,9 @@ export function improveOverlayFor(
   const queued = productionQueue(orders ?? [], selection.id, d.producing, d.production_queue ?? []);
   const building = queued.flatMap((item) => item?.kind === 'Improvement' ? [item.tile] : []);
   const sites = queued.flatMap((item) => item?.kind === 'Wonder' ? [item.tile] : []);
+  const farms = improve.fertilizer ? d.options.find(o => o.fertilizer_farms?.length)?.fertilizer_farms : undefined;
+  if (farms?.length && improve.hover && hexEq(farms[0], improve.hover))
+    return { candidates: tiles, building, sites, hover: farms[0], pick: improve.pick, otherFarms: farms.slice(1) };
   const hover = improve.hover && (
     d.options.some((o) => o.item.kind === 'Improvement' && hexEq(o.item.tile, improve.hover!))
     || building.some((t) => hexEq(t, improve.hover!))
@@ -60,6 +65,8 @@ export interface PlaceOverlay {
   candidates: Hex[]; hover: Hex | null; prices?: { tile: Hex; price: number; affordable: boolean }[];
   /** The phone shell's previewed tile: the confirm mark (without its ✓ on a tile the treasury cannot pay), in place of the hover wash. */
   mark?: ConfirmMark | null;
+  /** The tile that holds a world wonder's progress, with the chip it wears ("60/360"). */
+  kept?: { tile: Hex; text: string } | null;
 }
 
 type Place = ReturnType<typeof useGame.getState>['place'];
@@ -81,8 +88,12 @@ export function placeSitesFor(view: PlayerView | null, selection: Selection, pla
     const sites = improvementSites(own, orders ?? [], place.improvement).map((o) => ({ tile: (o.item as { tile: Hex }).tile, lost: null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }));
     return { kind: 'improvement' as const, name: improvementName(place.improvement, null), city: '', intent: place.intent, faction, sites };
   }
-  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder?.lost ?? null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
-  return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites };
+  const held = siteOption(d.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === place.building), () => false, d.producing);
+  const progress = held ? heldProgress(held, d.producing) : 0;
+  const paid = (n: number) => costInFactionYield(faction ?? 'India', n);
+  const kept = held?.item.kind === 'Wonder' && progress > 0 ? { tile: held.item.tile, text: `${paid(progress)}/${paid(held.cost)}` } : null;
+  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder ? nileYields(faction, o.wonder.lost) : null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
+  return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites, kept };
 }
 
 type PlaceSites = ReturnType<typeof placeSitesFor>;
@@ -102,7 +113,7 @@ export function placeOverlayFor(sites: PlaceSites, place: Place, hover: Hex | nu
   return sites.sites.some((x) => x.price > 0)
     ? { candidates: sites.sites.filter((x) => !x.reason).map((x) => x.tile), hover: !mark && placeHover && !placeHover.reason ? placeHover.tile : null,
       prices: sites.sites.map((x) => ({ tile: x.tile, price: x.price, affordable: !x.reason })), mark }
-    : { candidates: sites.sites.map((x) => x.tile), hover: mark ? null : placeHover?.tile ?? null, mark };
+    : { candidates: sites.sites.map((x) => x.tile), hover: mark ? null : placeHover?.tile ?? null, mark, ...(sites.kind === 'wonder' && sites.kept ? { kept: sites.kept } : {}) };
 }
 
 /** A tile-chosen build being placed from the selected city's panel: its eligible tiles, and what the hovered one gives up or adds. */
@@ -123,20 +134,21 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
     : placeSites.kind === 'tile' ? `Not a tile this city can buy. ${click} a highlighted tile${orEsc}.`
     : placeSites.kind === 'improvement' ? placeHover ? `${click} to put ${theName(placeSites.name)} here.` : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`
     : placeHover
-    ? `${capitalise(theName(placeSites.name))} here gives up ${placeHover.lost ? yieldsText(placeHover.lost) : 'this tile\'s yield'}. ${click} to place it here.`
+    ? `${capitalise(theName(placeSites.name))} here ${placeSites.kept && hexEq(placeSites.kept.tile, placeHover.tile) ? `resumes at ${placeSites.kept.text} and ` : ''}${givesUpText(placeHover.lost)}. ${click} to place it here.`
     : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`;
-  return { placeOverlay, placeNote, placeRefusal };
+  return { placeOverlay, placeNote, placeRefusal, placeLost: placeHover?.lost ?? null };
 }
 
 /** The selected own city's aircraft: their range rings and the picker's candidates; a hovered strike target's forecast. */
 export function useAirPicker(client: Pick<GameClient, 'forecast'> | null | undefined, view: PlayerView | null, selection: Selection, orders: Order[] | undefined,
   orderErrors: OrderErrors | undefined, hover: Hex | null | undefined, forecastTick: number, pingMode: boolean) {
   const air = useGame((s) => s.air);
+  const airHeld = useGame((s) => view ? s.airHeld[view.me] : undefined);
   const airOverlay = useMemo(() => {
     if (!view || !selection) return null;
     const cityId = selection.kind === 'city' ? selection.id : selection.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id)?.city : null;
-    return cityId == null ? null : airOverlayFor(view, cityId, air, orders, orderErrors);
-  }, [selection, view, air, orders, orderErrors]);
+    return cityId == null ? null : airOverlayFor(view, cityId, air, orders, orderErrors, airHeld);
+  }, [selection, view, air, orders, orderErrors, airHeld]);
   // Hovering a strike candidate on the map shows the same forecast card a ground unit's shot does.
   const airShot: { plane: { id: number }; unit: UnitView } | null = useMemo(() => {
     if (!view || !airOverlay || airOverlay.pickKind !== 'strike' || !hover || !airOverlay.candidates.some((c) => hexEq(c, hover))) return null;
@@ -213,36 +225,40 @@ export function pickerClick(h: Hex, shell = false): boolean {
     }
     s.set({ place: null });
   }
-  // The aircraft picker is open on the selected city: a click on one of its ringed candidates orders it.
-  if ((s.selection?.kind === 'city' || s.selection?.kind === 'air') && s.air.plane !== null && s.air.what) {
-    const city = v.cities.find((c) => c.id === (s.selection!.kind === 'city' ? s.selection!.id : v.aircraft?.find((a) => a.id === s.air.plane)?.city) && c.owner === v.me);
-    const plane = (v.aircraft ?? []).find((a) => a.id === s.air.plane && a.owner === v.me);
-    const pick = city && plane ? pickerCandidates(v, city, plane, s.air.what, s.orders[s.seat] ?? []).find((c) => hexEq(c.at, h)) : undefined;
-    if (plane && pick?.peaceTeam !== undefined && !v.finished) {
-      // A team at Peace: ask about War first, as for a ground unit's shot; the strike goes in with the declaration.
-      s.set({ air: { plane: null, what: null, hover: null } });
-      promptWar(pick.peaceTeam, plane.id, h, true, true);
-      return true;
-    }
-    // The phone shell aims a strike before ordering it: the first tap shows its forecast strip (mobile/trays/AirTray.tsx),
-    // a second tap on the same target (or the strip's Strike) orders it.
-    if (plane && pick && !v.finished && s.air.what === 'strike' && shell && !(s.air.hover && hexEq(s.air.hover, h))) {
-      s.set({ air: { ...s.air, hover: h } });
-      feel.select();
-      return true;
-    }
-    if (plane && pick && !v.finished) {
-      s.editOrders((ord) => setAirOrder(ord, s.air.what === 'strike' ? { type: 'AirStrike', plane: plane.id, target: h } : s.air.what === 'recon' ? { type: 'AirRecon', plane: plane.id, target: h } : { type: 'Rebase', plane: plane.id, to: pick.city!.id }), 'commit');
-      s.set({ air: { plane: null, what: null, hover: null } });
-      // The phone shell stays in the hangar: another aircraft there with its order still free is next.
-      if (shell) {
-        const g = useGame.getState(), next = aircraftNeedingOrders(v, g.orders[g.seat] ?? [], g.airHeld[v.me])
-          .find((a) => a.plane.id !== plane.id && a.plane.city === plane.city);
-        if (next) { g.select({ kind: 'air', id: next.plane.id }, true); return true; }
+  // The aircraft picker is open on the selected city: a click on one of its ringed candidates orders it;
+  // any other click closes the picker and lets the map act as usual.
+  if (s.air.plane !== null && s.air.what) {
+    if (s.selection?.kind === 'city' || s.selection?.kind === 'air') {
+      const city = v.cities.find((c) => c.id === (s.selection!.kind === 'city' ? s.selection!.id : v.aircraft?.find((a) => a.id === s.air.plane)?.city) && c.owner === v.me);
+      const plane = (v.aircraft ?? []).find((a) => a.id === s.air.plane && a.owner === v.me);
+      const pick = city && plane ? pickerCandidates(v, city, plane, s.air.what, s.orders[s.seat] ?? []).find((c) => hexEq(c.at, h)) : undefined;
+      if (plane && pick?.peaceTeam !== undefined && !v.finished) {
+        // A team at Peace: ask about War first, as for a ground unit's shot; the strike goes in with the declaration.
+        s.set({ air: IDLE_AIR });
+        promptWar(pick.peaceTeam, plane.id, h, true, true);
+        return true;
       }
-      useGame.getState().airAnswered(plane.id);
-      return true;
+      // The phone shell aims a strike before ordering it: the first tap shows its forecast strip (mobile/trays/AirTray.tsx),
+      // a second tap on the same target (or the strip's Strike) orders it.
+      if (plane && pick && !v.finished && s.air.what === 'strike' && shell && !(s.air.hover && hexEq(s.air.hover, h))) {
+        s.set({ air: { ...s.air, hover: h } });
+        feel.select();
+        return true;
+      }
+      if (plane && pick && !v.finished) {
+        s.editOrders((ord) => setAirOrder(ord, s.air.what === 'strike' ? { type: 'AirStrike', plane: plane.id, target: h } : s.air.what === 'recon' ? { type: 'AirRecon', plane: plane.id, target: h } : { type: 'Rebase', plane: plane.id, to: pick.city!.id }), 'commit');
+        s.set({ air: IDLE_AIR });
+        // The phone shell stays in the hangar: another aircraft there with its order still free is next.
+        if (shell) {
+          const g = useGame.getState(), next = aircraftNeedingOrders(v, g.orders[g.seat] ?? [], g.airHeld[v.me])
+            .find((a) => a.plane.id !== plane.id && a.plane.city === plane.city);
+          if (next) { g.select({ kind: 'air', id: next.plane.id }, true); return true; }
+        }
+        useGame.getState().airAnswered(plane.id);
+        return true;
+      }
     }
+    s.set({ air: IDLE_AIR });
   }
   // A selected city's direct-row improvable tile (resource or pillaged repair, with none of your units on it):
   // the click picks it, and its row in the Improvements group lights up.

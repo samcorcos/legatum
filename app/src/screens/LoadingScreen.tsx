@@ -6,7 +6,7 @@ import { Star, Wordmark } from '../brand/ornaments';
 import { useReducedMotion } from '../ui/useReducedMotion';
 
 const TIPS = [
-  'Eleven peoples from across history meet on one map.',
+  'Up to eight empires can play on one map.',
   'The victory race is public: every empire’s points are on the board, every turn.',
   'Reaching the VP target is only the start: hold it for 10 turns to win, and every rival will see the countdown.',
   'Swiss wealth buys buildings and troops cheaply, but the reserve can be lost.',
@@ -17,7 +17,7 @@ const TIPS = [
   'Ancient ruins dot the land. The first unit to explore one is rewarded.',
   'A city’s forecast shows what it will make before you commit to it.',
   'A Mongol Keshig shoots or charges each turn, never both.',
-  'Scored Age cards are kept for good; world wonders, held goals and rival capitals can be lost.',
+  'World wonders and rival capitals score only while you hold them.',
   'Spartan soldiers start as veterans, but Settlers and non-military buildings cost Sparta 50% more.',
 ];
 
@@ -71,19 +71,43 @@ function Rose() {
   );
 }
 
+/** Explicit loading plate lifecycle so fade-out never resets on unrelated `busy` string changes. */
+export type LoadingPlateState =
+  | { kind: 'hidden' }
+  | { kind: 'visible'; task: string }
+  | { kind: 'leaving'; task: string };
+
+const LOADING_FADE_MS = 450;
+
 /** Keep the loading screen mounted briefly after the work ends, so it fades rather than cuts. */
 export function useLoadingPlate(active: boolean, task: string | null) {
   const reducedMotion = useReducedMotion();
-  const [plate, setPlate] = useState<{ task: string; leaving: boolean } | null>(active ? { task: task ?? '', leaving: false } : null);
+  const [state, setState] = useState<LoadingPlateState>(() => (active ? { kind: 'visible', task: task ?? '' } : { kind: 'hidden' }));
+
+  // While active, keep the visible plate in sync with the active task label.
   useEffect(() => {
-    if (active) {
-      setPlate({ task: task ?? '', leaving: false });
+    if (active) setState({ kind: 'visible', task: task ?? '' });
+  }, [active, task]);
+
+  // Transition visible -> leaving (or hidden when motion is reduced) only when `active` or `reducedMotion` changes.
+  useEffect(() => {
+    if (active) return;
+    setState((s) => {
+      if (s.kind === 'hidden') return s;
+      return reducedMotion ? { kind: 'hidden' } : s.kind === 'visible' ? { kind: 'leaving', task: s.task } : s;
+    });
+  }, [active, reducedMotion]);
+
+  // Fade timer depends only on being in `leaving` state, never on unrelated `task` changes.
+  useEffect(() => {
+    if (state.kind !== 'leaving') return;
+    if (reducedMotion) {
+      setState({ kind: 'hidden' });
       return;
     }
-    if (reducedMotion) { setPlate(null); return; }
-    setPlate((p) => (p ? { ...p, leaving: true } : null));
-    const t = window.setTimeout(() => setPlate(null), 450);
+    const t = window.setTimeout(() => setState({ kind: 'hidden' }), LOADING_FADE_MS);
     return () => window.clearTimeout(t);
-  }, [active, task, reducedMotion]);
-  return plate;
+  }, [state.kind, reducedMotion]);
+
+  return state.kind === 'hidden' ? null : { task: state.task, leaving: state.kind === 'leaving' };
 }

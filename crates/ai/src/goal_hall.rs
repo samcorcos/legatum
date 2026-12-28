@@ -139,12 +139,10 @@ impl Planner<'_> {
             return false;
         };
         let points = goals::spec(Faction::Mongols).vp;
-        let open_end = self.decisions.goal_open_end > 0;
-        let late = is_late(v, HALL_LATE_PERCENT, open_end);
+        let late = is_late(v, HALL_LATE_PERCENT);
         let hold = if late { 0 } else { hold_turns(v) as i32 };
-        rite_pays(v, vp + points + HALL_LEAD_VP, HALL_LATE_PERCENT, open_end)
-            && i64::from(v.turn) + i64::from(build) + i64::from(hold)
-                <= i64::from(last_turn(v, open_end))
+        rite_pays(v, vp + points + HALL_LEAD_VP, HALL_LATE_PERCENT)
+            && i64::from(v.turn) + i64::from(build) + i64::from(hold) <= i64::from(last_turn(v))
     }
 
     /// The Station's 2 VP take the team to its target. Then no check of the open land's exposure
@@ -255,8 +253,7 @@ impl Planner<'_> {
             };
             let build = self.hall_build_turns(site);
             let wanted = if building.is_some() {
-                i64::from(self.view().turn) + i64::from(build)
-                    <= i64::from(last_turn(self.view(), self.decisions.goal_open_end > 0))
+                i64::from(self.view().turn) + i64::from(build) <= i64::from(last_turn(self.view()))
             } else {
                 self.hall_pays(build)
             };
@@ -264,7 +261,7 @@ impl Planner<'_> {
                 site: Some(site.id),
                 wanted,
                 ready: wanted
-                    && ((self.decisions.hall_decisive > 0 && self.hall_decides_the_game())
+                    && (self.hall_decides_the_game()
                         || (self.hall_garrisoned(site) && !self.hall_outmatched())),
             }
         })
@@ -293,7 +290,7 @@ impl Planner<'_> {
         if turns < 0 || !self.hall_ready() || self.hall_plan().site != Some(c.id) {
             return 0;
         }
-        let per_vp = if self.decisions.hall_decisive > 0 && self.hall_decides_the_game() {
+        let per_vp = if self.hall_decides_the_game() {
             HALL_DECISIVE_VALUE_PER_VP
         } else {
             HALL_VALUE_PER_VP
@@ -306,8 +303,7 @@ impl Planner<'_> {
     /// Station city never became idle and the goal pass never reached it (seed 22229, 2026-10-23: a
     /// 9-VP Mongols built Drones in all 14 cities for 250 turns).
     pub(crate) fn hall_takes_over(&self, city: legatum_core::CityId, item: ProductionItem) -> bool {
-        self.decisions.hall_decisive > 0
-            && Self::is_hall(item)
+        Self::is_hall(item)
             && self.hall_plan().site == Some(city)
             && self.hall_ready()
             && self.hall_decides_the_game()

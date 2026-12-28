@@ -55,6 +55,7 @@ fn foreign_orders(s: &GameState, victim: PlayerId) -> Vec<Order> {
                 plane: unit,
                 target,
             },
+            Order::AirHeal { plane: unit },
             Order::AirRecon {
                 plane: unit,
                 target,

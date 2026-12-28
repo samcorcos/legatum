@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bundle sizes and cold load through playable turn 1 of the release web build.
-#   tools/cloud/remote.sh . --with-uncommitted --npm -- bash tools/perf/app-load.sh
+#   bash tools/perf/app-load.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 scripts/build-wasm.sh

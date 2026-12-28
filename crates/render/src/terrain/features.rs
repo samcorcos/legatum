@@ -34,7 +34,7 @@ fn r(a: usize, b: i64, s: i64) -> f64 {
 
 /// The ground accent of an open tile (`groundFeature`): about one tile in ten, off centre, apart from its neighbours.
 /// (x, y, size) in mockup units and whether it is the dune.
-fn ground_feature(t: Terrain, c: i64, rr: i64) -> Option<(f64, f64, f64, bool)> {
+pub(crate) fn ground_feature(t: Terrain, c: i64, rr: i64) -> Option<(f64, f64, f64, bool)> {
     let k = match t {
         Terrain::Grassland => 0,
         Terrain::Plains => 1,
@@ -98,14 +98,19 @@ pub struct Tiles<'a> {
 impl Tiles<'_> {
     /// A hex just above a city (the city is its SE or SW neighbour) steps its sawmill or pieces away from the banner (`millShift`).
     fn shift(&self, v: &View, i: usize) -> f64 {
-        let city = |e: usize| neighbor_index(i, e, v.w, v.h).is_some_and(|j| (self.city)(j));
-        if city(1) {
-            -BANNER_SHIFT
-        } else if city(2) {
-            BANNER_SHIFT
-        } else {
-            0.0
-        }
+        banner_shift(i, v.w, v.h, self.city)
+    }
+}
+
+/// `millShift` in `app/src/map/terrain.ts`: that step for one hex.
+pub(crate) fn banner_shift(i: usize, w: i32, h: i32, is_city: &dyn Fn(usize) -> bool) -> f64 {
+    let city = |e: usize| neighbor_index(i, e, w, h).is_some_and(is_city);
+    if city(1) {
+        -BANNER_SHIFT
+    } else if city(2) {
+        BANNER_SHIFT
+    } else {
+        0.0
     }
 }
 
@@ -191,6 +196,39 @@ fn mill_role(dx: f64, dy: f64, pick: f64, shift: f64) -> u8 {
     2
 }
 
+/// `millTreePick` and `millTreeRole` for a tree of a mill hex: its role, and which log stack it may become. Keyed by the
+/// tree's position, so another placing draws the same mill.
+pub(crate) fn mill_tree(tr: &Tree, w: i32, shift: f64) -> (u8, usize) {
+    let (ix, iy) = (
+        crate::noise::js_round(tr.x * 4.0) as i64,
+        crate::noise::js_round(tr.y * 4.0) as i64,
+    );
+    let (dx, dy) = (tr.x - center_x(tr.tile, w), tr.y - center_y(tr.tile, w));
+    let log = (rnd(ix, iy, 313) * 8.0).floor() as usize;
+    (mill_role(dx, dy, rnd(ix, iy, 311), shift), log)
+}
+
+/// Precomputed, foot-sorted sawmills for a chunk's tiles.
+pub fn forest_mills(lib: &Library, v: &View, t: &Tiles, tiles: &[usize]) -> Vec<(f64, usize, f64)> {
+    if !super::bakes_fields(v.zoom) {
+        return Vec::new();
+    }
+    let mut mills: Vec<(f64, usize, f64)> = tiles
+        .iter()
+        .filter(|&&i| t.imp[i] == IMP_LUMBER && t.terrain[i] == Some(Terrain::Forest))
+        .map(|&i| {
+            let saw = &lib.sawmills[i % lib.sawmills.len()];
+            (
+                center_y(i, v.w) + saw.h * 0.4,
+                i,
+                center_x(i, v.w) + t.shift(v, i),
+            )
+        })
+        .collect();
+    mills.sort_by(|a, b| a.0.total_cmp(&b.0));
+    mills
+}
+
 /// `drawForest`: the trees anchored on the chunk's tiles, back to front, with each Lumber Mill's sawmill among them.
 pub fn draw_forest(
     out: &mut Canvas,
@@ -201,13 +239,34 @@ pub fn draw_forest(
     picked: &[usize],
     tiles: &[usize],
 ) {
+    let mills = forest_mills(lib, v, t, tiles);
+    draw_forest_with_mills(out, lib, v, t, trees, picked, &mills);
+}
+
+/// [`draw_forest`] using a precomputed sawmill list (shared across parallel row bands).
+pub fn draw_forest_with_mills(
+    out: &mut Canvas,
+    lib: &Library,
+    v: &View,
+    t: &Tiles,
+    trees: &[Tree],
+    picked: &[usize],
+    mills: &[(f64, usize, f64)],
+) {
     let far = v.zoom * 36.0 < 22.0;
     let bakes = super::bakes_fields(v.zoom);
     let mill_wood =
         |i: usize| bakes && t.imp[i] == IMP_LUMBER && t.terrain[i] == Some(Terrain::Forest);
     let fog = |i: usize| if t.visible[i] { 1.0 } else { style::FOG_GLYPH };
     let shadow = premul([46, 52, 30], 0.2);
+    let band_top = out.y0 as f64;
+    let band_bot = (out.y0 + out.h) as f64;
     let piece = |out: &mut Canvas, p: &Piece, x: f64, y: f64, alpha: f32| {
+        let top = (y - p.h - v.y0) * v.s;
+        let bot = (y + p.h * 0.14 - v.y0) * v.s + 1.0;
+        if bot < band_top || top > band_bot {
+            return;
+        }
         let (dx, dy) = v.dev(x + p.w * 0.06, y - p.h * 0.06);
         out.ellipse(
             dx,
@@ -228,20 +287,6 @@ pub fn draw_forest(
             false,
         );
     };
-    // Sawmills, by their foot.
-    let mut mills: Vec<(f64, usize, f64)> = tiles
-        .iter()
-        .filter(|&&i| mill_wood(i))
-        .map(|&i| {
-            let saw = &lib.sawmills[i % lib.sawmills.len()];
-            (
-                center_y(i, v.w) + saw.h * 0.4,
-                i,
-                center_x(i, v.w) + t.shift(v, i),
-            )
-        })
-        .collect();
-    mills.sort_by(|a, b| a.0.total_cmp(&b.0));
     let draw_mill = |out: &mut Canvas, (foot, i, x): (f64, usize, f64)| {
         piece(out, &lib.sawmills[i % lib.sawmills.len()], x, foot, fog(i));
     };
@@ -254,19 +299,7 @@ pub fn draw_forest(
         }
         let alpha = fog(tr.tile);
         if mill_wood(tr.tile) {
-            // Keyed by the tree's position, so a re-bake draws the same mill.
-            let (ix, iy) = (
-                crate::noise::js_round(tr.x * 4.0) as i64,
-                crate::noise::js_round(tr.y * 4.0) as i64,
-            );
-            let pick = rnd(ix, iy, 311);
-            let log = (rnd(ix, iy, 313) * 8.0).floor() as usize;
-            let role = mill_role(
-                tr.x - center_x(tr.tile, v.w),
-                tr.y - center_y(tr.tile, v.w),
-                pick,
-                t.shift(v, tr.tile),
-            );
+            let (role, log) = mill_tree(tr, v.w, t.shift(v, tr.tile));
             if role == 0 {
                 continue;
             }
@@ -295,6 +328,11 @@ fn draw_tree(out: &mut Canvas, lib: &Library, v: &View, tr: &Tree, far: bool, al
         return;
     }
     let hgt = TREE_H * tr.scale * if far { 1.25 } else { 1.0 };
+    let y_top = (tr.y + hgt * 0.02 - hgt - v.y0) * v.s;
+    let y_bot = (tr.y + hgt * 0.13 - v.y0) * v.s + 1.0;
+    if y_bot < out.y0 as f64 || y_top > (out.y0 + out.h) as f64 {
+        return;
+    }
     let set = if hgt * v.s > 44.0 {
         &lib.trees_large
     } else {
@@ -566,17 +604,16 @@ fn layout<'a>(lib: &'a Library, t: &Tiles, i: usize, shift: f64) -> Vec<Spot<'a>
     }
 }
 
-/// `drawLoosePieces`: the improvement pieces of the tiles in sight (or remembered, `sight` false), back to front.
-pub fn draw_pieces(
-    out: &mut Canvas,
-    lib: &Library,
+/// Collect and back-to-front sort loose improvement pieces for a chunk once (shared across parallel row bands).
+pub fn collect_pieces<'a>(
+    lib: &'a Library,
     v: &View,
     t: &Tiles,
     tiles: &[usize],
     sight: bool,
-) {
+) -> Vec<(f64, f64, &'a Piece)> {
     if !super::bakes_fields(v.zoom) {
-        return;
+        return Vec::new();
     }
     let mut spots: Vec<(f64, f64, &Piece)> = Vec::new();
     for &i in tiles {
@@ -589,8 +626,18 @@ pub fn draw_pieces(
         }
     }
     spots.sort_by(|a, b| a.1.total_cmp(&b.1));
+    spots
+}
+
+/// Draw pieces precomputed by [`collect_pieces`], clipped to `out`'s row band.
+pub fn draw_collected_pieces(
+    out: &mut Canvas,
+    v: &View,
+    spots: &[(f64, f64, &Piece)],
+    sight: bool,
+) {
     let alpha = if sight { 1.0 } else { style::FOG_GLYPH };
-    for (x, y, p) in spots {
+    for &(x, y, p) in spots {
         let (dx, dy) = v.dev(x - p.w / 2.0, y - p.h);
         out.draw(
             &p.sprite,
@@ -603,4 +650,17 @@ pub fn draw_pieces(
             false,
         );
     }
+}
+
+/// `drawLoosePieces`: the improvement pieces of the tiles in sight (or remembered, `sight` false), back to front.
+pub fn draw_pieces(
+    out: &mut Canvas,
+    lib: &Library,
+    v: &View,
+    t: &Tiles,
+    tiles: &[usize],
+    sight: bool,
+) {
+    let spots = collect_pieces(lib, v, t, tiles, sight);
+    draw_collected_pieces(out, v, &spots, sight);
 }

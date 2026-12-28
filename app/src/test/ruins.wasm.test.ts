@@ -32,8 +32,10 @@ function ruinCoreSave(s: MState): string {
   return JSON.stringify(save);
 }
 
-for (const withCity of [false, true]) it.skipIf(!available).each(['India', 'Byzantium', 'Athens'] as const)(`matches WASM reward events and consequences (city ${withCity}): %s`, (faction) => {
-  for (const seed of [0, 1, 6, 9, 16, '18446744073709551615']) {
+for (const withCity of [false, true]) it.skipIf(!available).each(['India', 'Byzantium', 'Athens'] as const)(`pays the seeded ruin reward and its consequences (city ${withCity}): %s`, (faction) => {
+  // The seed fixes each ruin's reward. Population needs a city, so a finder without one gets Gold instead.
+  const grows = withCity ? 'Population' : 'Gold';
+  for (const [seed, kind] of [[0, 'Science'], [1, grows], [6, grows], [9, 'Science'], [16, 'FreeScout'], ['18446744073709551615', 'Gold']] as const) {
     const s = explorationFixture();
     s.setup.seed = String(seed); s.terrain.fill('Plains'); s.ruin.fill(0);
     s.players[0].faction = faction; s.setup.players[0].faction = faction;
@@ -65,9 +67,17 @@ for (const withCity of [false, true]) it.skipIf(!available).each(['India', 'Byza
     const order = { type: 'MoveUnit', unit: 0, to: at } as const;
     const a = fixtureClient.endTurn({ 0: [order], 1: [] }); const b = core.endTurn({ 0: [order], 1: [] });
     const finds = (events: Event[]) => events.filter((e) => e.type === 'RuinExplored');
-    (expect(finds(a.events)).toMatchSnapshot(), void (finds(b.events)));
-    expect(finds(a.events)).toHaveLength(1);
-    const reward = finds(a.events)[0].reward;
+    expect(finds(a.events)).toEqual(finds(b.events));
+    expect(finds(b.events)).toMatchObject([{ owner: 0, unit: 0, at, reward: { kind } }]);
+    const reward = finds(b.events)[0].reward;
+    if (reward.kind === 'Gold') expect(reward).toMatchObject({ amount: 40, balance: s.players[0].gold + 40 });
+    if (reward.kind === 'Population') expect(reward).toMatchObject({ city: s.cities[0].id, amount: 1, population: 3 });
+    if (reward.kind === 'Science') {
+      expect(reward.amount).toBe(25);
+      const r = reward.research;
+      if (withCity) expect(r).toMatchObject({ tech: 'BronzeWorking', completes: r!.progress_before < r!.cost && r!.progress_before + 25 >= r!.cost });
+      else expect(r).toBeNull();
+    }
     // The cityless finder is still paid, then eliminated at turn end with its free Scout.
     if (!withCity) for (const r of [a, b]) expect(r.events).toContainEqual(expect.objectContaining({ type: 'PlayerEliminated', player: 0 }));
     else if (reward.kind === 'FreeScout') {
@@ -79,7 +89,7 @@ for (const withCity of [false, true]) it.skipIf(!available).each(['India', 'Byza
   }
 });
 
-it.skipIf(!available)('matches WASM when Peace borders block every Scout gift tile', () => {
+it.skipIf(!available)('pays Gold when Peace borders block every tile for a free Scout', () => {
   const s = explorationFixture();
   // Seed 15 fixes a free Scout in this ruin (rewards are set per ruin by the seed, rules 103).
   s.setup.seed = '15'; s.terrain.fill('Plains'); s.ruin.fill(0);
@@ -94,8 +104,7 @@ it.skipIf(!available)('matches WASM when Peace borders block every Scout gift ti
   const a = fixtureClient.endTurn({ 0: [order], 1: [] });
   const b = core.endTurn({ 0: [order], 1: [] });
   const finds = (events: Event[]) => events.filter((e) => e.type === 'RuinExplored');
-  (expect(finds(a.events)).toMatchSnapshot(), void (finds(b.events)));
-  expect(finds(a.events)).toMatchObject([{ reward: { kind: 'Gold', amount: 40 } }]);
+  for (const r of [a, b]) expect(finds(r.events)).toMatchObject([{ reward: { kind: 'Gold', amount: 40 } }]);
   expect(fixtureClient.view(0).units.filter((u) => u.kind === 'Scout')).toHaveLength(1);
   expect(core.view(0).units.filter((u) => u.kind === 'Scout')).toHaveLength(1);
 });

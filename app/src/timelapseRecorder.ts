@@ -108,32 +108,37 @@ export function startTimelapseRecording(
     throw err;
   }
 
+  type RecorderPhase = 'recording' | 'finalizing' | 'cancelling' | 'done' | 'cancelled' | 'error';
+
   const chunks: Blob[] = [];
   let finalTurn = startTurn;
-  let stopRequested = false;
-  let cancelled = false;
-  let finished = false;
+  let phase: RecorderPhase = 'recording';
 
   recorder.ondataavailable = (ev: BlobEvent) => {
-    if (!cancelled && ev.data && ev.data.size > 0) chunks.push(ev.data);
+    if ((phase === 'recording' || phase === 'finalizing') && ev.data && ev.data.size > 0) {
+      chunks.push(ev.data);
+    }
   };
   recorder.onerror = () => {
-    if (finished) return;
-    finished = true;
-    stopRequested = true;
+    if (phase === 'done' || phase === 'cancelled' || phase === 'error') return;
+    const wasCancelling = phase === 'cancelling';
+    phase = wasCancelling ? 'cancelled' : 'error';
+    chunks.length = 0;
     stopTracks();
-    if (!cancelled) callbacks.onError?.('Could not record the timelapse video.');
+    if (wasCancelling) callbacks.onCancel?.();
+    else callbacks.onError?.('Could not record the timelapse video.');
   };
   recorder.onstop = () => {
-    if (finished) return;
-    finished = true;
-    stopRequested = true;
-    stopTracks();
-    if (cancelled) {
+    if (phase === 'done' || phase === 'cancelled' || phase === 'error') return;
+    if (phase === 'cancelling') {
+      phase = 'cancelled';
       chunks.length = 0;
+      stopTracks();
       callbacks.onCancel?.();
       return;
     }
+    phase = 'done';
+    stopTracks();
     const actualMime = recorder.mimeType || chunks[0]?.type || preferredMime || 'video/webm';
     const blob = new Blob(chunks, { type: actualMime });
     const filename = timelapseFilename(startTurn, finalTurn, actualMime);
@@ -144,8 +149,7 @@ export function startTimelapseRecording(
   try {
     recorder.start(250);
   } catch (err) {
-    finished = true;
-    stopRequested = true;
+    phase = 'error';
     stopTracks();
     throw err;
   }
@@ -153,31 +157,41 @@ export function startTimelapseRecording(
   return {
     stop(endTurn?: number) {
       if (typeof endTurn === 'number') finalTurn = endTurn;
-      if (stopRequested || finished || recorder.state === 'inactive') return;
-      stopRequested = true;
-      recorder.stop();
+      if (phase !== 'recording' || recorder.state === 'inactive') return;
+      phase = 'finalizing';
+      try {
+        recorder.stop();
+      } catch {
+        if (phase === 'finalizing') {
+          phase = 'error';
+          stopTracks();
+          callbacks.onError?.('Could not record the timelapse video.');
+        }
+      }
     },
     cancel() {
-      if (finished) return;
-      cancelled = true;
+      if (phase !== 'recording' && phase !== 'finalizing') return;
+      const wasFinalizing = phase === 'finalizing';
       chunks.length = 0;
-      if (stopRequested || recorder.state === 'inactive') {
-        finished = true;
+      if (wasFinalizing || recorder.state === 'inactive') {
+        phase = 'cancelled';
         stopTracks();
         callbacks.onCancel?.();
         return;
       }
-      stopRequested = true;
+      phase = 'cancelling';
       try {
         recorder.stop();
       } catch {
-        finished = true;
-        stopTracks();
-        callbacks.onCancel?.();
+        if (phase === 'cancelling') {
+          phase = 'cancelled';
+          stopTracks();
+          callbacks.onCancel?.();
+        }
       }
     },
     isRecording() {
-      return !stopRequested && !finished && recorder.state !== 'inactive';
+      return phase === 'recording' && recorder.state !== 'inactive';
     },
   };
 }

@@ -1,19 +1,16 @@
 //! Real terrain, fog and observations from the campaign loop; see fixtures/campaign-t86.md.
-use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::rng::{Rng, purpose};
+mod common;
+
+use common::{assert_valid, load_gz, normal_brain, roundtrip, skip_all_units};
+use legatum_ai::Brain;
 use legatum_core::*;
-use std::collections::BTreeMap;
 
 const ME: PlayerId = PlayerId(1);
 const SPEARMEN: [UnitId; 2] = [UnitId(40), UnitId(44)];
 
 fn original() -> GameState {
-    let state: GameState = serde_json::from_reader(flate2::read::GzDecoder::new(
-        &include_bytes!("fixtures/campaign-t86.json.gz")[..],
-    ))
-    .unwrap();
+    let mut state: GameState = load_gz(include_bytes!("fixtures/campaign-t86.json.gz"));
     assert_eq!(state.turn, 86);
-    let mut state = state;
     state.map.get_mut(Hex::new(23, 19)).unwrap().terrain = Terrain::Plains;
     let view = player_view(&state, ME);
     assert!(view.units.iter().all(|u| u.owner == ME));
@@ -29,27 +26,15 @@ fn original() -> GameState {
 }
 
 fn decide(state: &GameState) -> Vec<Order> {
-    let view = player_view(state, ME);
-    let seed = Rng::derive(state.setup.seed, &[purpose::AI, ME.0 as u64]).next_u64();
-    ScriptedBrain::new(view.faction_of(ME), seed, ME).orders(&view)
+    normal_brain(state, ME).orders(&player_view(state, ME))
 }
 
 fn advance(state: &GameState) -> (GameState, Vec<Event>) {
     let generated = decide(state);
-    assert!(validate_orders(state, ME, &generated).is_empty());
-    let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
-    for u in state.units.values() {
-        orders
-            .entry(u.owner)
-            .or_default()
-            .push(Order::SkipUnit { unit: u.id });
-    }
+    assert_valid(state, ME, &generated);
+    let mut orders = skip_all_units(state);
     orders.insert(ME, generated);
     resolve_turn(state, &orders)
-}
-
-fn roundtrip(state: &GameState) -> GameState {
-    serde_json::from_slice(&serde_json::to_vec(state).unwrap()).unwrap()
 }
 
 #[test]
@@ -152,18 +137,12 @@ fn reconnaissance_clears_defender_memories_without_forcing_a_city_assault() {
     // Keep reconnaissance in place while checking that current city-assault decisions remain
     // legal and stable across save/load. Clearing memory alone need not justify an attack.
     for _ in 0..6 {
-        let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
-        for u in state.units.values() {
-            orders
-                .entry(u.owner)
-                .or_default()
-                .push(Order::SkipUnit { unit: u.id });
-        }
+        let mut orders = skip_all_units(&state);
         let mut ours = decide(&state);
         assert_eq!(ours, decide(&roundtrip(&state)));
         ours.retain(|o| legatum_core::rules::units::order_unit(o) != Some(scout));
         ours.push(Order::SkipUnit { unit: scout });
-        assert!(validate_orders(&state, ME, &ours).is_empty());
+        assert_valid(&state, ME, &ours);
         orders.insert(ME, ours);
         state = resolve_turn(&roundtrip(&state), &orders).0;
     }

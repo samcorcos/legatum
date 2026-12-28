@@ -9,11 +9,12 @@ let topBarPages: [TourPage] = [
              shown: { $0.snapshot?.world?.alarms.isEmpty == false && $0.snapshot?.selected == nil }),
     TourPage("top-bar-widest", save: "lists-long.current.legatum", open: { await $0.showWidestTopBars() },
              shown: { _ in TopBarCases.made }),
-    // The sheets the two medallions over the map open.
+    // The sheets the two medallions over the map open: advisor tip and rings hide while open.
     TourPage("lens", save: "p893-zoom-scout-t34.current.legatum", map: true, open: { await $0.showMapTool(.lens) },
-             shown: { $0.snapshot?.lens?.settle == true && $0.snapshot?.selected == nil }),
+             shown: { $0.mapTool == .lens && $0.snapshot?.lens?.settle == true && $0.snapshot?.selected == nil && $0.advice == nil && $0.ringed == nil }),
     TourPage("world-map", save: "p893-unseen-attacker-2119.current.legatum", map: true,
-             open: { await $0.showMapTool(.world) }, shown: { $0.snapshot?.world != nil && $0.snapshot?.selected == nil }),
+             open: { await $0.showMapTool(.world) },
+             shown: { $0.mapTool == .world && $0.snapshot?.world != nil && $0.snapshot?.selected == nil && $0.advice == nil && $0.ringed == nil }),
     TourPage("gold", save: "p892-blue-rects-t117.current.legatum", open: { $0.openGold() },
              shown: { $0.snapshot?.top?.goldPage != nil }),
     TourPage("this-turn", save: "lists-long.current.legatum", open: { $0.openThisTurn() },
@@ -50,8 +51,8 @@ extension NativeGame {
     func showMapTool(_ tool: MapTool) async {
         deselect()
         if tool == .lens { setLens("settle") }
-        await wait { self.snapshot?.selected == nil }
-        ScreenTourScene.show(GameView(game: self, mapTool: tool))
+        await wait { self.snapshot?.selected == nil && (tool != .lens || self.snapshot?.lens?.settle == true) }
+        mapTool = tool
     }
 
     /// The unit in hand is one that needs orders.
@@ -60,8 +61,25 @@ extension NativeGame {
         return snapshot.decisions.contains { $0.kind == "unit" && $0.id == unit.id }
     }
 
+    /// Choose the first promotion on offer for every unit that has one: the turn button asks for them before the units.
+    func choosePromotions() async {
+        while let first = snapshot?.decisions.first, first.kind == "promotion", let id = first.id {
+            next()
+            await wait { self.snapshot?.selected?.id == id && self.snapshot?.selected?.promotion?.open == true }
+            guard let perk = snapshot?.selected?.promotion?.choices.first?.perk else { return }
+            unitOrder("promote", unit: id, ["perk": perk])
+            // The same unit may come next for its orders.
+            let chosen = await wait {
+                let now = self.snapshot?.decisions.first
+                return !self.busy && (now?.kind != "promotion" || now?.id != id)
+            }
+            guard chosen else { return }
+        }
+    }
+
     /// Skip up to `count` waiting units, one after another.
     func skipUnits(_ count: Int) async {
+        await choosePromotions()
         for _ in 0..<count {
             guard snapshot?.decisions.first?.kind == "unit" else { return }
             // A game opens, and a Skip leaves it, with a waiting unit in hand: that one is skipped. Next would move on
@@ -124,12 +142,17 @@ extension NativeGame {
             if let made = await madeUp("lists-long.current.legatum", bar(race.merging(change) { $1 })) { cases.append(made) }
         }
         let long = ["top": ["next": ["kicker": "Next", "what": "Answer the Ottomans"]]]
-        guard cases.count == 3, let foot = await madeUp("lists-long.current.legatum", long) else { return }
-        ScreenTourScene.show(WidestTopBars(cases: cases, foot: foot, game: self))
+        let readyOnline: [String: Any] = [
+            "seats": [], "ready": true, "waiting_for": ["Amélie"], "away_names": [], "connection": "open", "host": false,
+        ]
+        guard cases.count == 3,
+              let foot = await madeUp("lists-long.current.legatum", long),
+              let readyFoot = await madeUp("lists-long.current.legatum", ["online": readyOnline]) else { return }
+        ScreenTourScene.show(WidestTopBars(cases: cases, foot: foot, readyFoot: readyFoot, game: self))
         TopBarCases.made = true
     }
 
-    /// This turn while you are Ready online, and under it the turn button that takes it back.
+    /// This turn while you are Ready online (outlined Keep planning above filled Back to the map).
     func showReadyTurn() async {
         let online: [String: Any] = [
             "seats": [], "ready": true, "waiting_for": ["Amélie"], "away_names": [], "connection": "open", "host": false,
@@ -137,10 +160,7 @@ extension NativeGame {
         let change: [String: Any] = ["online": online, "turn_list": ["page": ["kicker": "You are Ready"]]]
         guard let ready = await madeUp("lists-long.current.legatum", change, after: ["m": "open_this_turn"]),
               let page = ready.turnList?.page else { return }
-        ScreenTourScene.show(VStack(spacing: 0) {
-            TurnListPageView(page: page, snapshot: ready, game: self)
-            Foot(snapshot: ready, game: self).padding(8).background(Atlas.paper)
-        })
+        ScreenTourScene.show(TurnListPageView(page: page, snapshot: ready, game: self))
         TopBarCases.made = true
     }
 
@@ -180,6 +200,7 @@ extension NativeGame {
 private struct WidestTopBars: View {
     let cases: [Snapshot]
     let foot: Snapshot
+    let readyFoot: Snapshot
     let game: NativeGame
 
     var body: some View {
@@ -194,6 +215,10 @@ private struct WidestTopBars: View {
                             .border(Atlas.rule)
                     }
                     Foot(snapshot: foot, game: game)
+                        .padding(.horizontal, 8)
+                        .frame(width: CGFloat(width))
+                        .border(Atlas.rule)
+                    Foot(snapshot: readyFoot, game: game)
                         .padding(.horizontal, 8)
                         .frame(width: CGFloat(width))
                         .border(Atlas.rule)

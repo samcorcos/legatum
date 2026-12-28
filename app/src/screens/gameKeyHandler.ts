@@ -1,12 +1,13 @@
-import { canResolveToEnd, isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame } from '../store';
+import { activeMapTool, canResolveToEnd, isReadOnlyObserver, mapToolFields, stepReport, toggleLastTurnReport, useGame, type State } from '../store';
 import { connectionOver } from '../connectionWords';
-import { gameplayKeyAllowed } from '../gameplayKeys';
+import { closeDismissibleOverlay, gameplayKeyAllowed, topOpenOverlay } from '../gameplayKeys';
 import { readyAndPass } from '../ui/SeatBar';
 import { pendingDecisions } from '../turnFlow';
 import { useAdvisor } from '../ui/advisorModel';
 import { toggleOverlay } from '../map/overlays';
-import { airState, rebaseOptions, reconBlocker } from '../airWing';
+import { airState, isFighter, rebaseOptions, reconBlocker } from '../airWing';
 import { cityAutomationFocus, setCityAutomation } from '../automation';
+import { isProvinceManagedMember, isUnannexedOutpost } from '../provinces';
 import { pendingAirOrder } from '../orders';
 import {
   toggleAutoExploreSelected,
@@ -48,7 +49,7 @@ export function handleAircraftKey(e: KeyboardEvent) {
         e.stopPropagation();
         if (!hasOrder) {
           const state = airState(view, selectedCity, plane, validOrders, s.airHeld[view.me]);
-          (key === 'f' && state.kind !== 'ready' ? s.sleepAir : s.holdAir)(plane.id);
+          (key === 'f' && (isFighter(plane.kind) || state.kind !== 'ready') ? s.sleepAir : s.holdAir)(plane.id);
         }
         return;
       }
@@ -85,6 +86,42 @@ export function handleAircraftKey(e: KeyboardEvent) {
 }
 
 
+/**
+ * Unified bubble-phase Escape dismissal across active, observer, and spectator modes:
+ * 1. Observer clean HUD restores chrome first.
+ * 2. Top open overlay closes in the canonical `OVERLAY_DISMISS_ORDER` (matching capture-phase `handleOverlayKey`).
+ * 3. Active targeting map tool (`ping | place | air | ranged | move`) returns to idle (active players only).
+ * 4. Focused controls hand focus back to the map so Return works again before deselecting.
+ * 5. Selection clears.
+ */
+function handleEscapeKey(s: State, e: KeyboardEvent, readOnly: boolean): void {
+  if (s.observer.active && s.observer.cleanHud) {
+    s.observerSetCleanHud(false);
+    return;
+  }
+  const overlay = topOpenOverlay(s);
+  if (overlay) {
+    e.preventDefault();
+    closeDismissibleOverlay(overlay);
+    return;
+  }
+  const map = document.querySelector<HTMLElement>('[data-game-map]');
+  if (!readOnly) {
+    const tool = activeMapTool(s);
+    if (tool.kind !== 'idle' && tool.kind !== 'improve') {
+      e.preventDefault();
+      s.set(mapToolFields({ kind: 'idle' }));
+      if (map && e.target !== map && e.target !== document.body) map.focus({ preventScroll: true });
+      return;
+    }
+  }
+  if (map && e.target !== map && e.target !== document.body) {
+    map.focus({ preventScroll: true });
+    return;
+  }
+  s.select(null);
+}
+
 export function handleGameKey(e: KeyboardEvent) {
   if (!gameplayKeyAllowed(e) || e.repeat) return;
   const s = useGame.getState();
@@ -114,17 +151,7 @@ export function handleGameKey(e: KeyboardEvent) {
       return;
     }
     if (e.key === 'Escape') {
-      if (s.observer.cleanHud) {
-        s.observerSetCleanHud(false);
-        return;
-      }
-      const map = document.querySelector<HTMLElement>('[data-game-map]');
-      if (map && e.target !== map && e.target !== document.body) { map.focus({ preventScroll: true }); return; }
-      if (s.reportOpen && s.report) s.set({ reportOpen: false });
-      else if (s.techOpen) s.set({ techOpen: false });
-      else if (s.citiesOpen) s.set({ citiesOpen: false });
-      else if (s.vpExpanded) s.set({ vpExpanded: false });
-      else s.select(null);
+      handleEscapeKey(s, e, true);
     }
     return;
   }
@@ -151,14 +178,7 @@ export function handleGameKey(e: KeyboardEvent) {
       return;
     }
     if (e.key === 'Escape') {
-      const map = document.querySelector<HTMLElement>('[data-game-map]');
-      if (map && e.target !== map && e.target !== document.body) { map.focus({ preventScroll: true }); return; }
-      if (s.reportOpen && s.report) s.set({ reportOpen: false });
-      else if (s.techOpen) s.set({ techOpen: false });
-      else if (s.citiesOpen) s.set({ citiesOpen: false });
-      else if (s.diplomacyOpen) s.set({ diplomacyOpen: false });
-      else if (s.vpExpanded) s.set({ vpExpanded: false });
-      else s.select(null);
+      handleEscapeKey(s, e, true);
     }
     return;
   }
@@ -186,16 +206,7 @@ export function handleGameKey(e: KeyboardEvent) {
       break;
     }
     case 'Escape': {
-      // From a keyboard-focused control, Escape first hands focus back to the map so Return works again.
-      const map = document.querySelector<HTMLElement>('[data-game-map]');
-      if (map && e.target !== map && e.target !== document.body) { map.focus({ preventScroll: true }); break; }
-      // Escape peels one layer at a time: the turn report first, then targeting, then selection.
-      if (s.reportOpen && s.report) s.set({ reportOpen: false });
-      else if (s.pingMode) s.set({ pingMode: false });
-      else if (s.place) s.set({ place: null });
-      else if (s.air.what) s.set({ air: { plane: null, what: null, hover: null } });
-      else if (s.mode !== 'normal') s.setMode('normal');
-      else s.select(null);
+      handleEscapeKey(s, e, false);
       break;
     }
     case 'e':
@@ -205,10 +216,11 @@ export function handleGameKey(e: KeyboardEvent) {
     case 'i':
     case 'I': {
       const view = s.views?.[s.seat];
+      const curOrders = s.orders[s.seat] ?? [];
       const city = s.selection?.kind === 'city' ? view?.cities.find((c) => c.id === s.selection?.id && c.owner === view.me) : undefined;
-      if (view && city) {
+      if (view && city && !isUnannexedOutpost(city) && !isProvinceManagedMember(view, city, curOrders) && city.occupation_lock == null) {
         e.preventDefault();
-        const focus = cityAutomationFocus(city.id, view, s.orders[s.seat] ?? []);
+        const focus = cityAutomationFocus(city.id, view, curOrders);
         s.editOrders((orders) => setCityAutomation(orders, city.id, focus ? null : 'Economy'));
       }
       break;

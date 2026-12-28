@@ -1,5 +1,7 @@
 # Bounded defense decision traces
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 Refs #366; follows the predeclared [case inventory](case-audit.md). This is diagnostic evidence, **not acceptance of invasion defense**. No policy, defaults, pins, rules, core or AI code changed.
 
 ## Method and integrity

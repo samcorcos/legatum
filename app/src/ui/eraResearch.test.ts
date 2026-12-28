@@ -117,6 +117,7 @@ describe('queue forecast during a Treatise', () => {
     const players = [{ id: 1, treatise: { price: 748, paid: 300 } }];
     const view = { me: 1, players, turn: 100, research: research({ progress: 30 }), economy: { science_per_turn: { total: 41 } } };
     expect(treatiseNotice(view)).toBe('Your Treatise takes all Science for 11 more turns; research resumes on turn 111.');
+    expect(treatiseNotice(view, true)).toBe('The Treatise takes all Science for 11 more turns; research resumes on turn 111.');
     expect(treatiseNotice({ ...view, research: research({ progress: 500 }) })).toBe('Your Treatise takes all Science this turn; research resumes on turn 101.');
     expect(treatiseNotice({ ...view, economy: { science_per_turn: { total: 0 } } })).toBe('Your Treatise takes all Science; research waits until it is paid.');
     expect(treatiseNotice({ ...view, players: [{ id: 1 }] })).toBeNull();

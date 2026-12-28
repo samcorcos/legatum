@@ -234,6 +234,7 @@ impl ViewBuilder {
                 added_city_upkeep: 0,
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
+                provinces: Vec::new(),
                 rule_experiments: legatum_core::experiments::RuleExperiments::default(),
                 ai_alliances: false,
                 // Existing tactical fixtures explicitly model the legacy all-war rules.
@@ -257,6 +258,10 @@ impl ViewBuilder {
                     deals: false,
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
+                    food_deals: Vec::new(),
+                    commercial_partners: Vec::new(),
+                    exportable_food: Vec::new(),
+                    effective_food_transfers: Vec::new(),
                     resource_deals: Vec::new(),
                     effective_resource_transfers: Vec::new(),
                     spare_supply: Default::default(),
@@ -266,6 +271,7 @@ impl ViewBuilder {
                 turn_limit: Some(300),
                 me: ME,
                 team: TeamId(0),
+                observer: false,
                 width,
                 height,
                 tiles: vec![tile; (width * height) as usize].into(),
@@ -294,6 +300,7 @@ impl ViewBuilder {
                 }
                 .into(),
                 supply: Default::default(),
+                industry: None,
                 research: ResearchView {
                     science_conversion: Default::default(),
                     era: 0,
@@ -320,6 +327,7 @@ impl ViewBuilder {
                 objective_accounting: Vec::new(),
                 development: None,
                 faction_goal: None,
+                missions: Vec::new(),
                 actions: Default::default(),
                 courier_halls: Vec::new(),
                 imperial_diwans: Vec::new(),
@@ -473,6 +481,7 @@ impl ViewBuilder {
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         self
@@ -490,9 +499,11 @@ impl ViewBuilder {
             upgrade_breakdown: None,
             upgrade_need: None,
             unsupplied: None,
+            unsupplied_steel: false,
             unsupplied_loss: None,
             upgrade_supply_blocker: None,
             upgrade_held_back: None,
+            upgrade_full_plan: None,
             siege: false,
             siege_offer: None,
             sight: None,
@@ -662,10 +673,17 @@ impl ViewBuilder {
         items.sort();
         let production = 4;
         CityDetail {
+            shared_food: 0,
             captured: false,
             original_capital: false,
             former_owner: None,
             raze_blocker: None,
+            disposition: legatum_core::CityDisposition::Annexed,
+            province_seat: false,
+            province_of: None,
+            province_manual_override: false,
+            annex_remaining_production: None,
+            province_scheduled_programmes: Vec::new(),
 
             idle_yields: None,
             growth_breakdown: Default::default(),
@@ -686,6 +704,7 @@ impl ViewBuilder {
             build_automation: None,
             last_auto_pick: None,
             auto_queued: None,
+            campaign_reinforcement: None,
             production_stored: 0,
             production_cost: None,
             turns_to_complete: None,
@@ -724,6 +743,9 @@ impl ViewBuilder {
                         full
                     };
                     ProductionOption {
+                        fertilizer_food: None,
+                        fertilizer_farms: Vec::new(),
+                        plant_machines_after: None,
                         wonder: None,
                         item,
                         cost,
@@ -751,6 +773,7 @@ impl ViewBuilder {
                 })
                 .collect(),
             territory: pos.within(1),
+            grown_tiles: Vec::new(),
             next_claim: None,
             tile_base_price: 40,
             buyable_tiles: Vec::new(),
@@ -927,7 +950,8 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 let t = view.tile(*to).expect("target on map");
                 assert!(t.explored, "move target unexplored: {to:?}");
                 assert!(
-                    t.terrain.and_then(|t| t.move_cost()).is_some(),
+                    view.tile_move_cost_for(u.owner, *to).is_some()
+                        || view.can_attack_peak(u.owner, u.kind, *to),
                     "move target impassable"
                 );
             }
@@ -939,6 +963,7 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             }
             Order::AirStrike { plane, .. }
             | Order::Rebase { plane, .. }
+            | Order::AirHeal { plane }
             | Order::AirRecon { plane, .. }
             | Order::UpgradeAircraft { plane, .. } => {
                 assert!(
@@ -983,6 +1008,11 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             }
             Order::SetCampaign { unit, .. } => {
                 own_unit(*unit);
+            }
+            Order::SetCampaignMaintain { suppliers, .. } => {
+                for sup in suppliers {
+                    own_city(*sup);
+                }
             }
             Order::RenameUnit { unit, .. } => {
                 let u = own_unit(*unit);
@@ -1185,8 +1215,41 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             Order::SetScienceConversion { .. } => {
                 assert_eq!(view.research.known.len(), legatum_core::TechId::ALL.len());
             }
+            Order::PursueMission { city: None, .. } => {}
             Order::SetResearchGoal { .. } => panic!("the AI never sets a research goal"),
+            Order::PursueMission {
+                city: Some(city), ..
+            }
+            | Order::SetProvinceSeat { city, .. }
+            | Order::SetCityProvinceOverride { city, .. }
+            | Order::SetCityDisposition { city, .. } => {
+                assert!(
+                    view.cities
+                        .iter()
+                        .any(|c| c.id == *city && c.owner == view.me)
+                );
+            }
+            Order::SetProvinceProgramme { seat, .. } => {
+                assert!(
+                    view.cities
+                        .iter()
+                        .any(|c| c.id == *seat && c.owner == view.me)
+                );
+            }
         }
     }
     assert!(research <= 1, "more than one research order");
+}
+
+/// A road known to every partner for tests of active trade.
+pub(crate) fn connect_markets(s: &mut GameState) {
+    let cities: Vec<_> = s.cities.values().map(|c| c.pos).collect();
+    legatum_core::roads::connect(&mut s.map, cities[0], &cities[1..]);
+    for p in &mut s.players {
+        for (i, t) in s.map.tiles.iter().enumerate() {
+            if t.is_road() {
+                p.explored.set(i);
+            }
+        }
+    }
 }

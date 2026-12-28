@@ -59,8 +59,18 @@ function phone(c: Card) {
   };
 }
 
+const viewJsonCache = new WeakMap<PlayerView, string>();
+const viewJson = (view: PlayerView): string => {
+  let cached = viewJsonCache.get(view);
+  if (cached === undefined) {
+    cached = JSON.stringify(view);
+    viewJsonCache.set(view, cached);
+  }
+  return cached;
+};
+
 const call = (view: PlayerView, unit: UnitView, target: Hex, forecast: BattleForecast, assault: CityAssaultForecast | null): Card =>
-  JSON.parse(Game.client_call(JSON.stringify(view), JSON.stringify({ m: 'fight', unit: unit.id, target, forecast, assault }))) as Card;
+  JSON.parse(Game.client_call(viewJson(view), JSON.stringify({ m: 'fight', unit: unit.id, target, forecast, assault }))) as Card;
 
 /** The hostile tiles near `u`: units and cities at War with it. */
 function targets(view: PlayerView, u: UnitView): Hex[] {

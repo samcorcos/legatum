@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../../store';
 import type { PlayerView } from '../../types';
-import { PromotionTray } from './PromotionTray';
+import { PromotionTray, usePromotionOffer } from './PromotionTray';
 
 const view = { me: 0, turn: 3, finished: false, players: [{ id: 0, team: 0, faction: 'Rome' }] } as unknown as PlayerView;
 const unit = { id: 4, owner: 0, kind: 'Spearman', promotions: [], promotion_choices: ['Bulwark', 'Shock'] as ['Bulwark', 'Shock'] };
@@ -41,6 +41,29 @@ it.each([['ordinary', ORDINARY, 'canvas'], ['Rust', RUST, '#rust']])('a tap on t
   send('canvas', 'pointerdown');
   send(lifted, 'pointerup');
   expect(putOff()).toBe(true);
+});
+
+it('opens for a garrison held in a captured city, and lets go of it once its perk is chosen', async () => {
+  const held = { ...unit, pos: { q: 1, r: 1 }, occupation_lock: 1 } as unknown as PlayerView['units'][number];
+  const v = { ...view, units: [held], cities: [], aircraft: [] } as unknown as PlayerView;
+  document.body.innerHTML = '<div id="tray"></div>';
+  root = createRoot(document.getElementById('tray')!);
+  const editOrders = vi.fn();
+  useGame.setState({ ...useGame.getInitialState(), views: [v], orders: [[]], errors: [[]], ready: [false], seat: 0, editOrders, jumpTo: vi.fn() }, true);
+  // As the phone's shell shows it: only for the selected unit.
+  function Shell() {
+    const selected = useGame((s) => s.selection)?.id === held.id ? held : undefined;
+    return usePromotionOffer(selected, v) ? <PromotionTray unit={held} view={v} /> : null;
+  }
+  act(() => root.render(<Shell />));
+  expect(document.querySelector('[data-testid="promotion-tray"]')).toBeNull();
+  act(() => useGame.getState().openDecision({ kind: 'promotion', id: held.id, label: '' }));
+  expect(useGame.getState().error).toBeNull();
+  expect(document.querySelector('[data-testid="promo-tray-note"]')!.textContent).toBe('Free. Kept when it upgrades.');
+  act(() => document.querySelector<HTMLElement>('[data-testid="promo-choice-Shock"]')!.click());
+  act(() => document.querySelector<HTMLElement>('[data-testid="promo-choose"]')!.click());
+  expect(editOrders).toHaveBeenCalledTimes(1);
+  expect(useGame.getState().selection).toBeNull();
 });
 
 it("a tap on one of the Rust map's own buttons is not a tap on the map", () => {

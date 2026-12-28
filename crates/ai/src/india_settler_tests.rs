@@ -43,7 +43,6 @@ fn germany(f: Fixture) -> (PlayerView, ScriptedBrain) {
 fn genes_off(brain: &mut ScriptedBrain) {
     brain.decisions.snipe_read = 0;
     brain.decisions.escort_buy = 0;
-    brain.decisions.peace_army_sites = 0;
     brain.decisions.supported_defence = 0;
     // The fixtures were recorded before Walls counted as the garrison (shared since 2026-11-06).
     brain.decisions.walls_garrison = 0;
@@ -211,7 +210,7 @@ fn celts_t17_settler_waits_for_its_escort() {
 #[test]
 fn a_recent_surprise_war_raises_the_capture_chance() {
     let (view, brain, _) = seat(fixture!("T17-p4"));
-    let p = brain.planner(&view);
+    let p = brain.planner_with(&view, false);
     assert!(p.recent_surprise_war(legatum_core::PlayerId(0)));
     assert_eq!(
         p.peace_settler_capture_chance(legatum_core::PlayerId(0)),
@@ -222,7 +221,7 @@ fn a_recent_surprise_war_raises_the_capture_chance() {
         10
     );
     let (view, brain, _) = seat(fixture!("T16-p4"));
-    let p = brain.planner(&view);
+    let p = brain.planner_with(&view, false);
     assert_eq!(
         p.peace_settler_capture_chance(legatum_core::PlayerId(0)),
         10

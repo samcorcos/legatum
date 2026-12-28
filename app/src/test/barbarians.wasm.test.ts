@@ -1,8 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Event, Hex, Order, PlayerView } from '../types';
-import { fromOffset, ring } from '../hex';
+import type { Event, Hex, Order } from '../types';
+import { distance, fromOffset, ring } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from './fixtureEngine';
@@ -12,7 +12,7 @@ import { newBarbarians } from './fixtureEngine';
 import type { MCamp } from './fixtureState';
 import type { MCity, MState } from './fixtureState';
 
-// Parity: the fixtureClient's barbarians (fixtureClient/barbarians.ts) against core rules/barbarians.rs.
+// Barbarians through the WASM boundary (core rules/barbarians.rs).
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 let makeCore: () => WasmClient;
 
@@ -46,26 +46,16 @@ function addCamp(s: MState, pos: Hex, scoutAt?: Hex): MCamp {
   return camp;
 }
 
-const relevant = (es: Event[]) => es.filter((e) => e.type.startsWith('Barbarian') || ['UnitMoved', 'Battle', 'UnitDestroyed', 'SettlerCaptured', 'MoveBlocked', 'OrderFailed'].includes(e.type));
-const seen = (v: PlayerView) => ({
-  units: v.units.map((u) => ({ id: u.id, owner: u.owner, kind: u.kind, pos: u.pos, hp: u.hp })).sort((a, b) => a.id - b.id),
-  camps: v.barbarian_camps ?? [],
-  gold: v.economy.gold,
-});
 function play(s: MState, turns: Record<number, Order[]>[]) {
   refreshVision(s);
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
   const core = makeCore(); core.load(coreFixture(s));
   const reports: Event[][] = [];
   for (const orders of turns) {
-    for (const p of s.players) (expect(fixtureClient.validate(p.id, orders[p.id] ?? [])).toMatchSnapshot(), void (core.validate(p.id, orders[p.id] ?? [])));
-    const actual = fixtureClient.endTurn(orders).events, expected = core.endTurn(orders).events;
-    (expect(relevant(actual)).toMatchSnapshot(), void (relevant(expected)));
-    reports.push(expected);
-    for (const p of s.players) (expect(seen(fixtureClient.view(p.id))).toMatchSnapshot(), void (seen(core.view(p.id))));
-    fixtureClient.load(fixtureClient.save()); core.load(core.save());
+    for (const p of s.players) expect(core.validate(p.id, orders[p.id] ?? [])).toEqual([]);
+    reports.push(core.endTurn(orders).events);
+    core.load(core.save());
   }
-  return { fixtureClient, core, reports };
+  return { core, reports };
 }
 
 describe.skipIf(!available)('WASM barbarian behavior', () => {
@@ -83,6 +73,7 @@ describe.skipIf(!available)('WASM barbarian behavior', () => {
     const raider = spawnUnit(s, BARBARIAN, 'Scout', fromOffset(9, 5), false);
     raider.hp = 20;
     const { reports } = play(s, [{ 0: [{ type: 'MoveUnit', unit: spearman.id, to: fromOffset(9, 5) }] }]);
+    expect(reports[0].some((e) => e.type === 'WarDeclared')).toBe(false);
     expect(reports[0].some((e) => e.type === 'Battle' && e.attacker === spearman.id)).toBe(true);
   });
 
@@ -90,10 +81,12 @@ describe.skipIf(!available)('WASM barbarian behavior', () => {
     const s = fixture(true);
     const city = addCity(s, 0, fromOffset(3, 3));
     const camp = addCamp(s, fromOffset(9, 3), fromOffset(5, 3));
-    const { reports } = play(s, Array.from({ length: 8 }, () => ({})));
+    const { core, reports } = play(s, Array.from({ length: 8 }, () => ({})));
     const all = reports.flat();
     expect(all.some((e) => e.type === 'BarbarianScoutSpotted' && e.city === city.id)).toBe(true);
     expect(all.find((e) => e.type === 'BarbarianRaidLaunched')).toMatchObject({ camp: camp.id, city: city.id, owner: 0, direction: 'east' });
+    const saved = stateFromCore(core.save()).barbarians!.camps.find((c) => c.id === camp.id)!;
+    expect(saved.raiders).toHaveLength(3);
   });
 
   it('entering an undefended camp clears it for Gold, seen by the clearer', () => {
@@ -103,8 +96,9 @@ describe.skipIf(!available)('WASM barbarian behavior', () => {
     s.units = s.units.filter((u) => u.id !== camp.guard && u.id !== camp.scout);
     camp.guard = null; camp.scout = null;
     const spearman = spawnUnit(s, 1, 'Spearman', fromOffset(10, 6), false);
-    const { reports } = play(s, [{ 1: [{ type: 'MoveUnit', unit: spearman.id, to: fromOffset(12, 6) }] }, {}]);
+    const { core, reports } = play(s, [{ 1: [{ type: 'MoveUnit', unit: spearman.id, to: fromOffset(12, 6) }] }, {}]);
     expect(reports[0]).toContainEqual({ type: 'BarbarianCampCleared', camp: camp.id, at: fromOffset(12, 6), by: 1, unit: spearman.id, gold: 50 });
+    expect(core.view(1).barbarian_camps ?? []).toEqual([]);
   });
 
   it('raiders capture a lone Settler and walk it to their camp', () => {
@@ -114,17 +108,23 @@ describe.skipIf(!available)('WASM barbarian behavior', () => {
     const raider = spawnUnit(s, BARBARIAN, 'Spearman', fromOffset(10, 6), false);
     camp.raiders.push(raider.id);
     spawnUnit(s, 0, 'Settler', fromOffset(9, 6), false);
-    const { reports } = play(s, Array.from({ length: 5 }, () => ({})));
+    const settler = s.units.at(-1)!;
+    const { core, reports } = play(s, Array.from({ length: 5 }, () => ({})));
     expect(reports.flat().some((e) => e.type === 'SettlerCaptured' && e.to === BARBARIAN)).toBe(true);
+    const held = stateFromCore(core.save()).units.find((u) => u.id === settler.id)!;
+    expect(held.owner).toBe(BARBARIAN);
+    expect(distance(held.pos, camp.pos)).toBeLessThan(distance(settler.pos, camp.pos));
   });
 
-  it('camps appear at the grace turn on unseen land, identically', () => {
+  it('camps first appear on turn 10, at least 6 tiles from every city', () => {
     const s = fixture(true);
     addCity(s, 0, fromOffset(2, 2));
     addCity(s, 1, fromOffset(17, 9));
     const { reports } = play(s, Array.from({ length: 12 }, () => ({})));
-    const spawned = reports.flat().filter((e) => e.type === 'BarbarianCampSpawned');
-    expect(spawned.length).toBeGreaterThan(0);
+    const first = reports.findIndex((es) => es.some((e) => e.type === 'BarbarianCampSpawned'));
+    expect(s.turn + first).toBe(10);
+    const spawned = reports.flat().flatMap((e) => (e.type === 'BarbarianCampSpawned' ? [e.at] : []));
+    for (const at of spawned) for (const c of s.cities) expect(distance(at, c.pos)).toBeGreaterThanOrEqual(6);
   });
 });
 

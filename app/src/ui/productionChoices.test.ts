@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
-import { nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable } from './productionChoices';
+import { industryForecast, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable } from './productionChoices';
 import type { ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
+it('forecasts every worked Farm and the Machines and road capacity lost to synthetic Niter', () => {
+  const works = { item: { kind: 'Building', building: 'FertilizerWorks' }, fertilizer_food: 12,
+    fertilizer_farms: Array.from({ length: 6 }, (_, q) => ({ q, r: 0 })) } as ProductionOption;
+  expect(industryForecast(works, 1)).toBe('+12 Food from 6 Farms · +2 per working Farm · uses 1 Niter');
+  const plant = { item: { kind: 'Building', building: 'HaberBoschPlant' }, plant_machines_after: 0 } as ProductionOption;
+  expect(industryForecast(plant, 1, { steel_supply: 1, steel_used: 0, machines_supply: 1, machines_used: 0,
+    active_corridors: [{ from: 1, to: 2, production: 7 }] }))
+    .toBe('−1 Steel permanently · +2 Niter · Machines 1 → 0 · ends 7 Production by road');
+});
 const option = (unit: UnitKind) => ({ item: { kind: 'Unit', unit } }) as ProductionOption;
 it('folds only available superior successors and keeps every old choice discoverable', () => {
   const choices = ['Scout', 'Spearman', 'Pikeman', 'Musketman', 'Archer', 'Crossbowman', 'Settler'].map((u) => option(u as UnitKind));
@@ -68,11 +77,29 @@ it('explains a population gate with the growth forecast, or what to do when not 
   const hydro: UnavailableOption = { item: { kind: 'Building', building: 'Mill' }, cost: 100, reason: 'Requires Granary', production_banked: 0 };
   expect(unavailableText(hydro, 'Hymnal', 2, null, 'Mill')).toMatchObject({ line: 'Build Granary here first', growth: null });
   const lab: UnavailableOption = { item: { kind: 'Building', building: 'ResearchLab' }, cost: 360, reason: 'Requires University', production_banked: 0 };
+  // A core reason that is a whole sentence keeps one full stop and lowercases after the colon.
+  expect(unavailableText({ ...lab, reason: 'Needs Walls to upgrade.' }, 'Hymnal', 8, null, 'Research Lab').full).toBe("Research Lab can't be built in Hymnal now: needs Walls to upgrade.");
+  const upgradeWalls: UnavailableOption = { item: { kind: 'Building', building: 'UpgradeWalls' }, cost: 240, reason: 'Build Walls first.', prerequisite_building: 'Walls', production_banked: 0 };
+  expect(unavailableText(upgradeWalls, 'Hymnal', 4, null, 'Upgrade Walls').full).toBe("Upgrade Walls can't be built in Hymnal now: build Walls first.");
+  expect(unavailableText({ ...upgradeWalls, reason: 'Walls are at maximum fortification (+50%).' }, 'Hymnal', 4, null, 'Upgrade Walls').full)
+    .toBe("Upgrade Walls can't be built in Hymnal now: Walls are at maximum fortification (+50%).");
+  expect(unavailableText({ ...upgradeWalls, reason: "Only in Byzantium's first capital" }, 'Hymnal', 4, null, 'Walls of Constantinople').full)
+    .toBe("Walls of Constantinople can't be built in Hymnal now: only in Byzantium's first capital.");
+  expect(unavailableText({ ...upgradeWalls, reason: 'The Walls of Constantinople keep these Walls' }, 'Hymnal', 4, null, 'Upgrade Walls').full)
+    .toBe("Upgrade Walls can't be built in Hymnal now: the Walls of Constantinople keep these Walls.");
+  // Unit names, wonders, resources, yields and acronyms keep their own casing after the colon.
+  const conscriptSpear: UnavailableOption = { item: { kind: 'Unit', unit: 'Spearman' }, cost: 20, reason: 'Spearman needs population 2 (Mass Conscription; currently 1).', production_banked: 0 };
+  expect(unavailableText(conscriptSpear, 'Astra', 1, null, 'Spearman').full)
+    .toBe("Spearman can't be built in Astra now: Spearman needs population 2 (Mass Conscription; currently 1).");
+  for (const preserved of ['Royal Tomb is under way.', 'Iron is needed here.', 'Food is short here.', 'XP threshold not met.', 'VP limit reached.']) {
+    expect(unavailableText({ ...lab, reason: preserved }, 'Astra', 4, null, 'Research Lab').full)
+      .toBe(`Research Lab can't be built in Astra now: ${preserved}`);
+  }
   expect(unavailableText(lab, 'Hymnal', 8, null, 'Research Lab').full).toBe("Research Lab can't be built in Hymnal now: build a University here first.");
 });
 it('labels progress by whose it is', () => {
   expect(progressText(15, 0, 78, true)).toBe('15/78 so far');
-  expect(progressText(38, 38, 75, false)).toBe('38/75 banked');
+  expect(progressText(38, 38, 75, false)).toBe('38/75 kept');
   expect(progressText(0, 0, 75, false)).toBeNull();
 });
 it('leads a unit line with the newest unit the city can start, the one short of Iron under it', () => {

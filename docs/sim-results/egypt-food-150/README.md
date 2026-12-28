@@ -1,5 +1,7 @@
 # Egypt: 150% versus 200% Nile Food
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 The requested +50% Food rule slows Egypt’s expansion in this small paired probe. It does **not** establish that Egypt is now balanced: Egypt wins one of eight games at 150% versus two of eight at 200%, with all games completed and no simulation panics.
 
 ## Method

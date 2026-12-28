@@ -9,6 +9,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
 import { buyCityState } from './buyCityState';
+import { CityLookTray } from '../mobile/trays/CityLookTray';
+import { RemoteClient } from '../remote';
 import { useGame } from '../store';
 import { CityBuy, buyIsPrimary } from '../ui/CityBuy';
 import { cityBuyTileLines } from '../buyCity';
@@ -52,11 +54,21 @@ describe.skipIf(!available)('Buy a city', () => {
     const button = container.querySelector<HTMLButtonElement>('[data-testid=buy-city-offer]')!;
     expect(button.textContent).toBe(`Buy Pylos (${buy.price} Gold)`);
     expect(button.className).toContain('primary');
+    // Once an online connection is over, the banner's Rejoin is the one filled button, on the desktop card and the phone's tray.
+    const net = { status: { mode: 'server' as const, has_game: true, turn: v.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'open' as const };
+    for (const [card, filled] of [[<CityBuy key="d" view={v} city={pylos} />, '.primary'], [<CityLookTray key="p" city={pylos} view={v} />, '.pri']] as const) {
+      act(() => { useGame.setState({ client: new RemoteClient(0, 'Ana'), net }); root.render(card); });
+      expect(container.querySelectorAll(filled)).toHaveLength(1);
+      act(() => useGame.setState({ net: { ...net, conn: 'closed' } }));
+      expect(container.querySelectorAll(filled)).toHaveLength(0);
+      expect(container.querySelector('[data-testid=buy-city-offer]')).not.toBeNull();
+    }
+    act(() => { useGame.setState({ client: null, net: null }); root.render(<CityBuy view={v} city={pylos} />); });
     // The price's lines are on its hover (a Tip around the title), not in the panel: title, button, then the rule.
     expect(container.querySelector('.city-buy .bd')).toBeNull();
     expect(container.querySelector('.city-buy-title')!.textContent).toContain(`Buy for ${buy.price}`);
     expect(container.querySelector('.city-buy-rule')!.textContent).toContain('The Gold goes to Sparta.');
-    act(() => button.click());
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid=buy-city-offer]')!.click());
     expect(useGame.getState().orders[0]).toEqual([{ type: 'BuyCity', city: fx.pylos }]);
     expect(container.querySelector('[data-testid=buy-city-queued]')!.textContent).toContain('Queued: Pylos becomes yours when the turn ends.');
     expect(buyIsPrimary(v, pylos, useGame.getState().orders[0])).toBe(false);

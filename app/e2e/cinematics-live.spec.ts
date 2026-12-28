@@ -1,5 +1,5 @@
-import { test as base, expect, type Page } from '@playwright/test';
-import { createServer } from 'vite';
+import type { Page } from '@playwright/test';
+import { expect, test } from './devServer';
 import { FACTIONS, GREAT_WORKS } from '../src/data';
 import manifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
 
@@ -11,16 +11,6 @@ const acquisitionCardsAwaitingFilm = new Map([
 const meetingsAwaitingFilm = new Set(['Russia', 'Inca']);
 
 // Explicit opt-in: no network/media mocking, no silent skip when an expected film cannot play.
-const test = base.extend<{}, { devURL: string }>({
-  devURL: [async ({}, use) => {
-    const server = await createServer({ server: { host: '127.0.0.1', port: 0 } });
-    await server.listen();
-    const address = server.httpServer!.address();
-    if (!address || typeof address === 'string') throw new Error('No Vite listener');
-    try { await use(`http://127.0.0.1:${address.port}`); } finally { await server.close(); }
-  }, { scope: 'worker' }],
-  baseURL: async ({ devURL }, use) => use(devURL),
-});
 test.use({ launchOptions: { executablePath: process.env.LEGATUM_CHROMIUM } });
 test.skip(process.env.LEGATUM_LIVE_CINEMATICS !== '1', 'Opt in to real remote media verification');
 async function inject(page: Page, options: Record<string, unknown>) {

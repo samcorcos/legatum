@@ -5,10 +5,8 @@
 // Cities row opens a sheet of one row per city or unit, icons and numbers, with one quiet sort control and no
 // checkboxes or select boxes; a tap on a row selects it on the map and puts the sheet away.
 import type { Page, TestInfo } from '@playwright/test';
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
+import { seedSave, readSaveFile } from './autosave';
 import type { GameWindow } from './tour/helpers';
 import type { PlayerView } from '../src/types';
 import { setMapSeed } from './mapSeed';
@@ -16,9 +14,9 @@ import { setMapSeed } from './mapSeed';
 // The 390 px column is the gate; 320 px may fall at most 8 points below it. Aiming keeps the aim floor (65%), well over
 // the city tray's 50%.
 const SIZES = [{ width: 390, height: 664, aim: 65 }, { width: 320, height: 568, aim: 57 }] as const;
-const save = (name = 'p892-race-panel-t203') => gunzipSync(readFileSync(fileURLToPath(new URL(`./saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8');
+const save = (name = 'p892-race-panel-t203') => readSaveFile(`${name}.current.legatum.gz`);
 
-const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';
+const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .map-lenses, .m-tools > .ping-row, .map-touch-card';
 const clearMap = (page: Page) => page.evaluate((selector) => {
   const W = innerWidth, H = innerHeight, cell = 2, cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
   const covered = new Uint8Array(cols * rows);
@@ -64,11 +62,7 @@ const uncovered = (page: Page, testid: string) => page.evaluate((testid) => {
 }, testid);
 
 async function openLate(page: Page, name = 'p892-race-panel-t203', turn = '203') {
-  await page.addInitScript((save) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, save(name));
+  await seedSave(page, save(name));
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });

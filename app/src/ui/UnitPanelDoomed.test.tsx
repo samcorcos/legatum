@@ -20,6 +20,7 @@ vi.mock('../cityFire', async (importOriginal) => {
 });
 import { UnitPanel } from './UnitPanel';
 import { FixtureClient } from '../test/fixtureEngine';
+import { RemoteClient } from '../remote';
 import { useGame } from '../store';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from '../orders';
 import { healSelected, skipSelected, sleepSelected, upgradeSelected } from '../commands';
@@ -128,6 +129,12 @@ it('a doomed unit with a legal shot still asks, and its card leads with Ranged A
   for (const label of ['Move', 'Heal', 'Fortify', 'Sleep', 'Skip this turn']) {
     expect([...container.querySelectorAll('button')].some((b) => b.textContent?.trim().startsWith(label))).toBe(false);
   }
+  // Once an online connection is over the shot stays on the card, unfilled: the banner's Rejoin is the one filled button.
+  const net = { status: { mode: 'server' as const, has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'closed' as const };
+  act(() => useGame.setState({ client: new RemoteClient(0, 'Ada'), net }));
+  expect(container.querySelectorAll('button.primary')).toHaveLength(0);
+  expect([...container.querySelectorAll('button')].some((b) => b.textContent?.includes('Ranged Attack'))).toBe(true);
+  expect(container.textContent).not.toMatch(/needs orders/i);
 });
 
 it('with no legal shot a doomed Archer is skipped like any other unit', async () => {

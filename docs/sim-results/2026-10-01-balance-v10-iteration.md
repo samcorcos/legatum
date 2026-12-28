@@ -378,6 +378,8 @@ export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 CARGO_BUILD_JOBS=2 cargo build --release -p legatum-sim
 ```
 
+The scripts below were deleted on 2026-12-25. Take them from commit `4c53d5726`.
+
 Use the exact frozen flags below. The driver converts `--flags` into the
 simulator's `--rules-experiment` argument; omitted values retain their defaults.
 

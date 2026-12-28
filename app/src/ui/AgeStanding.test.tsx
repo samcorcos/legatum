@@ -48,6 +48,46 @@ describe('the Age cards in the sidebar', () => {
     expect(pay[0].getAttribute('data-advisor')).toBe('age-card-pay');
   });
 
+  it('with no room, folds every open Age to a tab, but keeps up a card you can pay or have ordered', () => {
+    const broke = twoAges();
+    broke.objective_progress = broke.objective_progress.map((p) => (p.era === 2 ? { ...p, current: 300, ready: false } : p));
+    const draw = (view: PlayerView, folded: boolean, orders = [] as ReturnType<typeof payAgeCard>) => act(() => root.render(<AgeCardStack view={view} orders={orders} onPay={() => {}} folded={folded} />));
+    const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('[data-testid=age-card-tab]')];
+    draw(broke, false);
+    act(() => tabs()[0].click());
+    expect(face()).not.toBeNull();
+    // A card opened while there was room folds with the rest.
+    draw(broke, true);
+    expect(face()).toBeNull();
+    expect(tabs()).toHaveLength(2);
+    // The count stays in view.
+    expect(tabs().map((t) => t.textContent).join()).toContain('300 of 450 Gold');
+    // It is still one press from its rule.
+    act(() => tabs()[0].click());
+    expect(text('.agc-rule', face())).not.toBe('');
+    expect(tabs()).toHaveLength(1);
+    // The focus follows the card up, and back down when its top line folds it.
+    expect(document.activeElement).toBe(face());
+    const era = face().dataset.era;
+    act(() => face().querySelector<HTMLButtonElement>('[data-testid=age-card-fold]')!.click());
+    expect(face()).toBeNull();
+    expect(tabs()).toHaveLength(2);
+    expect(document.activeElement).toBe(tabs().find((t) => t.dataset.era === era));
+    act(() => tabs()[0].click());
+    // It folds again with the next turn.
+    draw({ ...broke, turn: broke.turn + 1 }, true);
+    expect(tabs()).toHaveLength(2);
+    act(() => root.unmount());
+    root = createRoot(host);
+    draw(twoAges(), true);
+    expect(face().dataset.status).toBe('ready');
+    expect(host.querySelectorAll('[data-testid=age-card-pay]')).toHaveLength(1);
+    draw(twoAges(), true, payAgeCard([], 2));
+    expect(face().dataset.status).toBe('queued');
+    // A card that is up without a press has nothing to fold back to.
+    expect(host.querySelector('[data-testid=age-card-fold]')).toBeNull();
+  });
+
   it('keeps the other open Age as a tab that turns its card up: no Pay button, the reason instead', () => {
     act(() => root.render(<AgeCardStack view={twoAges()} onPay={() => {}} />));
     const tab = host.querySelector<HTMLButtonElement>('[data-testid=age-card-tab]')!;
@@ -156,6 +196,18 @@ describe('the Age cards in the sidebar', () => {
     expect(face().dataset.era).toBe('3');
     expect(host.querySelectorAll('[data-testid=age-card], [data-testid=age-card-tab]')).toHaveLength(1);
     expect(text('[data-testid=age-cards-scored]')).toBe('Scored: Classical · 1 VP');
+  });
+
+  it('goes away once every Age card is scored, and stays while a Levy still runs (#2184)', () => {
+    const view = twoAges();
+    view.eras = view.eras.map((e) => ({ ...e, scored_by: [...e.scored_by, { player: view.me, slot: 0, turn: 50 }] }));
+    act(() => root.render(<AgeCardStack view={view} onPay={() => {}} />));
+    expect(host.querySelector('[data-testid=era-hud]')).toBeNull();
+    const levied = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, levy: { until: view.turn + 5, resources: ['Iron' as const] } } : p)) };
+    act(() => root.render(<AgeCardStack view={levied} onPay={() => {}} />));
+    expect(host.querySelector('.agc-effect b')?.textContent).toBe('Levy');
+    expect(text('[data-testid=age-cards-scored]')).toMatch(/^Scored: /);
+    expect(host.querySelector('[data-testid=age-card], [data-testid=age-card-tab]')).toBeNull();
   });
 
   it('stays hidden before any Age begins (no Turn-1 empty-state prose)', () => {

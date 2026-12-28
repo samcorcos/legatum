@@ -6,6 +6,7 @@
 //!
 //! The parity test `app/src/client.wasm.test.ts` checks the cards, the pay rows and the blockers against the TS.
 
+use crate::deals::thousands;
 use legatum_core::objectives::{Family, Objective, Price};
 use legatum_core::orders::Action;
 use legatum_core::resources::UNSUPPLIED_STRENGTH_PERCENT;
@@ -20,6 +21,11 @@ fn counted(n: i64, word: &str) -> String {
     } else {
         format!("{n} {word}s")
     }
+}
+
+/// An amount with its thousands grouped, as every Gold figure reads ("1,200").
+fn grouped(n: i64) -> String {
+    thousands(n as i32)
 }
 
 fn resource_name(r: legatum_core::Resource) -> &'static str {
@@ -37,9 +43,9 @@ fn resource_words(resources: &[legatum_core::Resource]) -> String {
 /// A price in a few words, for a button or a line: "450 Gold", "1 veteran", "all your Iron" (TS `priceWords`).
 pub fn price_words(price: &Price) -> String {
     match price {
-        Price::Gold { amount } => format!("{amount} Gold"),
-        Price::Food { amount } => format!("{amount} Food"),
-        Price::Science { amount } => format!("{amount} Science"),
+        Price::Gold { amount } => format!("{} Gold", grouped((*amount).into())),
+        Price::Food { amount } => format!("{} Food", grouped((*amount).into())),
+        Price::Science { amount } => format!("{} Science", grouped((*amount).into())),
         Price::Veterans { units, .. } => counted(i64::from(*units), "veteran"),
         Price::Supply { resources, .. } => match resources.as_slice() {
             [one] => format!("all your {}", resource_name(*one)),
@@ -162,7 +168,7 @@ pub fn cancel_age_payment(orders: &[Order]) -> Vec<Order> {
         .collect()
 }
 
-/// The Food a turn an Inca Tribute takes: each city's Food beyond what its people eat (TS `tributeFoodPerTurn`).
+/// The Food a turn an Inca Tribute takes: each city's local surplus before road transfers (TS `tributeFoodPerTurn`).
 pub fn tribute_food_per_turn(view: &PlayerView) -> i32 {
     view.cities
         .iter()
@@ -170,7 +176,8 @@ pub fn tribute_food_per_turn(view: &PlayerView) -> i32 {
         .filter_map(|c| c.detail.as_ref().map(|d| (c, d)))
         .filter(|(_, d)| d.resistance == 0)
         .map(|(c, d)| {
-            (d.yields.total.food - legatum_core::data::FOOD_PER_POP * c.population).max(0)
+            (d.yields.total.food - d.shared_food - legatum_core::data::FOOD_PER_POP * c.population)
+                .max(0)
         })
         .sum()
 }
@@ -272,7 +279,7 @@ fn facts_of(view: &PlayerView, card: &AgeCard) -> Vec<String> {
             if card.status == Status::Open {
                 Vec::new()
             } else {
-                vec![format!("You have {} Gold.", card.current)]
+                vec![format!("You have {} Gold.", grouped(card.current.into()))]
             }
         }
         Price::Food { .. } => {
@@ -308,7 +315,7 @@ fn facts_of(view: &PlayerView, card: &AgeCard) -> Vec<String> {
             let turns = (science > 0).then(|| div_ceil(left, science));
             vec![format!(
                 "You have {} Science stored{}.",
-                card.current,
+                grouped(card.current.into()),
                 match turns {
                     Some(t) if left > 0 => format!(". The rest takes about {}", counted(t, "turn")),
                     _ => String::new(),
@@ -370,7 +377,7 @@ fn active_payment(view: &PlayerView, era: u8) -> Option<(Price, u32, String)> {
             t.paid,
             format!(
                 "Spend {} Science. Research waits until it is paid.",
-                t.price
+                grouped(t.price.into())
             ),
         ));
     }
@@ -380,7 +387,7 @@ fn active_payment(view: &PlayerView, era: u8) -> Option<(Price, u32, String)> {
             t.paid,
             format!(
                 "Pay {} Food. Your cities don't grow until it is paid.",
-                t.price
+                grouped(t.price.into())
             ),
         ));
     }
@@ -562,14 +569,14 @@ pub fn pay_rows(view: &PlayerView, card: &AgeCard) -> Vec<PayRow> {
             let income = view.economy.gold_per_turn.total;
             let after = i64::from(card.current) - i64::from(*amount);
             let mut rows = vec![
-                row("Gold now", card.current.to_string(), None),
-                row("Gold after", after.to_string(), Some("neg")),
+                row("Gold now", grouped(card.current.into()), None),
+                row("Gold after", grouped(after), Some("neg")),
                 row(
                     "Your income",
                     format!(
                         "{}{} a turn",
                         if income >= 0 { "+" } else { "\u{2212}" },
-                        income.abs()
+                        grouped(i64::from(income).abs())
                     ),
                     None,
                 ),
@@ -577,7 +584,7 @@ pub fn pay_rows(view: &PlayerView, card: &AgeCard) -> Vec<PayRow> {
             if income > 0 {
                 rows.push(row(
                     "Turns to earn it back",
-                    div_ceil(i64::from(*amount), i64::from(income)).to_string(),
+                    grouped(div_ceil(i64::from(*amount), i64::from(income))),
                     None,
                 ));
             }
@@ -587,7 +594,7 @@ pub fn pay_rows(view: &PlayerView, card: &AgeCard) -> Vec<PayRow> {
             let per_turn = tribute_food_per_turn(view);
             let mut rows = vec![row(
                 "Your surplus Food",
-                format!("+{per_turn} a turn"),
+                format!("+{} a turn", grouped(per_turn.into())),
                 None,
             )];
             if per_turn > 0 {
@@ -607,13 +614,17 @@ pub fn pay_rows(view: &PlayerView, card: &AgeCard) -> Vec<PayRow> {
             let now = card.current.min(*amount);
             let left = amount - now;
             let mut rows = vec![
-                row("Science stored, paid at once", now.to_string(), None),
+                row("Science stored, paid at once", grouped(now.into()), None),
                 row(
                     "Still to pay",
-                    left.to_string(),
+                    grouped(left.into()),
                     (left > 0).then_some("neg"),
                 ),
-                row("Your Science", format!("+{per_turn} a turn"), None),
+                row(
+                    "Your Science",
+                    format!("+{} a turn", grouped(per_turn.into())),
+                    None,
+                ),
             ];
             if left > 0 && per_turn > 0 {
                 rows.push(row(
@@ -751,7 +762,7 @@ pub fn risk_line(card: &AgeCard) -> String {
     match price {
         Price::Gold { amount } => format!(
             "You will have {} Gold left. {SEEN}",
-            (i64::from(card.current) - i64::from(*amount)).max(0)
+            grouped((i64::from(card.current) - i64::from(*amount)).max(0))
         ),
         Price::Food { .. } | Price::Captures { .. } => SEEN.into(),
         Price::Science { .. } => format!("Your research stops until the Science is paid. {SEEN}"),

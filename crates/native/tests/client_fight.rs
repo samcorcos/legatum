@@ -285,16 +285,24 @@ fn at_first() -> Hex {
     Hex::from_offset(10, 6)
 }
 
-/// A target at Peace that no route leads to: the page says so, and Declare War declares War and nothing else.
+/// Only Switzerland can combine a declaration with a march through the surrounding ridge.
 #[test]
 fn a_target_the_unit_cannot_reach_offers_war_alone() {
     let from = Hex::from_offset(8, 6);
-    let (mut s, _, to) = staged(false, from, |state| {
-        for h in from.neighbors() {
-            state.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
-        }
-    });
-    let snap = call(&mut s, json!({"m": "tap", "hex": {"q": to.q, "r": to.r}}));
+    let prompt_for = |faction| {
+        let (mut s, _, to) = staged(false, from, |state| {
+            state.player_mut(ME).faction = faction;
+            for h in from.neighbors() {
+                state.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
+            }
+        });
+        let snap = call(&mut s, json!({"m": "tap", "hex": {"q": to.q, "r": to.r}}));
+        (s, snap)
+    };
+    let (_, swiss) = prompt_for(Faction::Switzerland);
+    assert_eq!(swiss["war_prompt"]["confirm"], "Declare War and move");
+
+    let (mut s, snap) = prompt_for(Faction::Athens);
     let prompt = &snap["war_prompt"];
     assert_eq!(prompt["attack"], "Your Spearman can't get there.", "{snap}");
     assert_eq!(prompt["confirm"], "Declare War");

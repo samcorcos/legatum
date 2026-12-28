@@ -9,7 +9,8 @@ use legatum_client::deals::{
 };
 use legatum_client::diplomacy::{free_gold, gift_recipient, relation_with, treaty_name, uses_gold};
 use legatum_core::diplomacy::{
-    MAX_DEAL_GOLD, MAX_DEAL_GPT, PEACE_TRUCE_TURNS, RelationState, ResourceTerm, TreatyKind,
+    MAX_DEAL_FOOD, MAX_DEAL_GOLD, MAX_DEAL_GPT, PEACE_TRUCE_TURNS, RelationState, ResourceTerm,
+    TreatyKind,
 };
 use legatum_core::resources::Resource;
 use legatum_core::view::PlayerView;
@@ -24,6 +25,7 @@ pub struct Draft {
     pub kind: Option<TreatyKind>,
     pub gold: i32,
     pub gpt: i32,
+    pub food: i32,
     pub resources: Vec<ResourceTerm>,
 }
 
@@ -39,8 +41,21 @@ impl Draft {
                 0
             },
             gpt: 0,
+            food: 0,
             resources: Vec::new(),
         }
+    }
+
+    fn needs_road(&self, view: &PlayerView) -> bool {
+        self.kind.is_some_and(|k| {
+            legatum_core::diplomacy::requires_route(
+                k,
+                self.gold,
+                self.gpt,
+                self.food,
+                &self.resources,
+            )
+        }) && !deals::trade_connected(view, self.team)
     }
 
     pub fn set_resource(&mut self, resource: Resource, amount: i32) {
@@ -72,12 +87,13 @@ impl DealState {
         ai: PlayerId,
         kind: TreatyKind,
         gpt: i32,
+        food: i32,
         resources: &[ResourceTerm],
         ask: impl FnOnce(&str, &str) -> Option<DealQuote>,
     ) -> Option<DealQuote> {
         let kind_json = serde_json::to_string(&kind).ok()?;
         let res_json = serde_json::to_string(resources).ok()?;
-        let key = format!("{}:{kind_json}:{gpt}:{res_json}", ai.0);
+        let key = format!("{}:{kind_json}:{gpt}:{food}:{res_json}", ai.0);
         if let Some(q) = self.quotes.get(&key) {
             return q.clone();
         }
@@ -102,7 +118,7 @@ pub struct KindChip {
 /// One term on the table, with its stepper and what it means, said under it.
 #[derive(Debug, Serialize)]
 pub struct Term {
-    /// "gold", "gpt", or the resource ("Iron").
+    /// "gold", "gpt", "food", or the resource ("Iron").
     pub key: String,
     /// "Gold", "Gold a turn" (its forecast says for how long), "Iron, 30 turns".
     pub unit: String,
@@ -173,6 +189,7 @@ pub struct DealPage {
     /// Why Offer deal is quiet or greyed (VoiceOver's value).
     pub offer_why: Option<String>,
     /// "If accepted, can start on turn 34.", above the buttons; none when the terms can't be sent or the offer is doomed.
+    /// While their own offer waits, it says instead that sending yours ends it.
     pub when: Option<String>,
     /// The whole sentence, for VoiceOver: "Sent when you end the turn; the Spartans answer within 3 turns. …". None when
     /// the terms can't be sent.
@@ -187,13 +204,13 @@ fn definition(kind: TreatyKind) -> String {
         ),
         TreatyKind::Alliance => "Allies defend each other at once, and each ally chooses whether to join the other\u{2019}s wars. They share sight and can cross each other\u{2019}s borders.".into(),
         TreatyKind::OpenBorders => "Your units may enter each other\u{2019}s land. Either side can close the borders for free.".into(),
-        TreatyKind::Trade => "A standalone exchange of Gold, 30-turn Gold a turn, or 30-turn strategic resource leases. Diplomatic relations do not change.".into(),
+        TreatyKind::Trade => "Trade needs a road. Exchange Gold now, or trade Gold, Food or strategic resources for 30 turns.".into(),
     }
 }
 
 /// Asks the AI that answers for its price: the AI, the agreement, the Gold a turn and the leases on the table.
 pub type AskPrice<'a> =
-    dyn FnMut(PlayerId, TreatyKind, i32, &[ResourceTerm]) -> Option<DealQuote> + 'a;
+    dyn FnMut(PlayerId, TreatyKind, i32, i32, &[ResourceTerm]) -> Option<DealQuote> + 'a;
 
 /// Gold can change hands with `team`: both sides use Gold (as a gift needs, TS `canGiftTo`).
 pub fn gold_both_ways(view: &PlayerView, team: TeamId) -> bool {
@@ -211,15 +228,23 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
     let gold_both = gold_both_ways(view, team);
     let gold_f = deals::offer_gold_forecast(view, d.gold, &rest);
     let gpt_f = deals::offer_gpt_forecast(view, d.gpt, &rest);
+    let food_f = deals::offer_food_forecast(view, team, d.food, &d.resources);
     let res_f = deals::offer_resources_forecast(view, team, &d.resources, &rest);
-    let empty_trade =
-        d.kind == Some(TreatyKind::Trade) && d.gold == 0 && d.gpt == 0 && d.resources.is_empty();
+    let empty_trade = d.kind == Some(TreatyKind::Trade)
+        && d.gold == 0
+        && d.gpt == 0
+        && d.food == 0
+        && d.resources.is_empty();
     let engine_blocked = match (d.kind, &action) {
         (None, _) => Some("You can\u{2019}t offer an agreement to them right now.".to_string()),
-        (Some(_), Some(a)) => a.blocked_reason.clone(),
+        (Some(_), Some(a)) => a.blocked_reason.clone().or_else(|| {
+            d.needs_road(view)
+                .then(|| deals::TRADE_ROAD_REQUIRED.into())
+        }),
         (Some(k), None) => Some(format!("{} is unavailable now.", treaty_name(k))),
     };
-    let supply_error = res_f.iter().any(|f| f.error.is_some());
+    let supply_error = food_f.as_ref().is_some_and(|f| f.error.is_some())
+        || res_f.iter().any(|f| f.error.is_some());
 
     // Peace is a chip only while at War: at Peace or allied it can't be offered, and saying so is noise.
     let chips: Vec<deals::KindChip> = deals::deal_kinds(view, team)
@@ -255,10 +280,11 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
     // Their answer: asked of the engine at once (an online game has no price to give: `Unsupported`).
     let target = deals::ai_deal_target_for_terms(view, team, &d.resources);
     let answer = match (target, d.kind) {
-        (Some(ai), Some(k)) if !view.finished => quote(ai, k, d.gpt, &d.resources),
+        (Some(ai), Some(k)) if !view.finished => quote(ai, k, d.gpt, d.food, &d.resources),
         _ => None,
     };
     let state = deals::quote_state(view, target, d.kind, answer);
+    let can_pay = d.kind == Some(TreatyKind::Peace) || deals::trade_connected(view, team);
     let priced = matches!(&state, QuoteState::Done(q) if q.acceptable && !q.no_answer)
         && !empty_trade
         && !supply_error;
@@ -271,7 +297,8 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
     // They want Gold, and one side uses none: no Gold can be put on the table to meet it.
     let no_gold_price = !gold_both && price.is_some_and(|p| p > 0);
     let short = gold_both && price.is_some_and(|p| p > 0 && p > have);
-    let more = !short
+    let more = can_pay
+        && !short
         && !no_gold_price
         && !supply_error
         && matches!(&state, QuoteState::Done(q) if priced && !deals::accepts_at(q, d.gold));
@@ -279,12 +306,12 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         .clone()
         .or_else(|| {
             empty_trade.then(|| {
-                "Add Gold, Gold a turn, or a strategic resource to propose a Trade deal."
-                    .to_string()
+                "Add Gold, Food or a strategic resource to propose a Trade deal.".to_string()
             })
         })
         .or_else(|| gold_f.as_ref().and_then(|f| f.error.clone()))
         .or_else(|| gpt_f.as_ref().and_then(|f| f.error.clone()))
+        .or_else(|| food_f.as_ref().and_then(|f| f.error.clone()))
         .or_else(|| res_f.iter().find_map(|f| f.error.clone()));
     let verdict = if short {
         Some(Verdict {
@@ -317,7 +344,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
                     k,
                     d.gold,
                     d.gpt,
-                    !d.resources.is_empty(),
+                    d.food != 0 || !d.resources.is_empty(),
                     &state,
                 )
             })
@@ -366,7 +393,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         .as_ref()
         .filter(|a| a.blocked_reason.is_none())
         .and_then(|a| {
-            let this = deals::with_deal_terms(&a.order, d.gold, d.gpt, &d.resources);
+            let this = deals::with_deal_terms(&a.order, d.gold, d.gpt, d.food, &d.resources);
             crate::rivals::replaces(view, orders, team, &this).or_else(|| {
                 // The same Trade offer queued with other terms (TS `useDealDraft`'s `queuedKey`).
                 orders
@@ -379,9 +406,15 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
             })
         });
 
+    // Their own offer still waits: a proposal of yours is a counter-offer, which ends it.
+    let theirs_open = legatum_client::diplomacy::incoming_offers(view)
+        .iter()
+        .any(|p| p.from == team);
+
     let forecasts = Forecasts {
         gold: gold_f.clone(),
         gpt: gpt_f.clone(),
+        food: food_f.clone(),
         resources: res_f.clone(),
     };
     let sides = view
@@ -393,7 +426,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         None => (None, None),
     };
     let mut errors: Vec<String> = Vec::new();
-    for e in [gold_f, gpt_f]
+    for e in [gold_f, gpt_f, food_f]
         .into_iter()
         .flatten()
         .chain(res_f)
@@ -409,7 +442,8 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         .filter(|_| !(at_war && !why_lines.is_empty() && d.kind != Some(TreatyKind::Peace)));
     let offer_enabled = blocked.is_none();
     let ask = view.diplomacy.deals && more;
-    let use_price = view.diplomacy.deals
+    let use_price = can_pay
+        && view.diplomacy.deals
         && gold_both
         && engine_blocked.is_none()
         && !short
@@ -452,7 +486,12 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         use_price,
         offer_filled: offer_enabled && !ask && !doomed,
         offer_enabled,
-        when: when.filter(|_| !doomed).map(|a| format!("If accepted, can start on turn {}.", a.effective_turn)),
+        when: if when.is_some() && theirs_open {
+            Some("Sending a counter-offer ends their offer.".into())
+        } else {
+            when.filter(|_| !doomed)
+                .map(|a| format!("If accepted, can start on turn {}.", a.effective_turn))
+        },
         when_full: when.map(|a| {
             format!(
                 "Sent when you end the turn; {name} answer within 3 turns. If they accept, it can start on turn {}.",
@@ -466,6 +505,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
 struct Forecasts {
     gold: Option<Forecast>,
     gpt: Option<Forecast>,
+    food: Option<Forecast>,
     resources: Vec<Forecast>,
 }
 
@@ -496,6 +536,7 @@ fn sides(
         let sign = if mine { 1 } else { -1 };
         let gold = (d.gold * sign).max(0);
         let gpt = (d.gpt * sign).max(0);
+        let food = (d.food * sign).max(0);
         // A term sits on one side: Gold you ask for can't be added to what you give.
         let gold_here = d.gold * sign >= 0 && gold_both;
         let gpt_here = d.gpt * sign >= 0 && gold_both;
@@ -518,6 +559,16 @@ fn sides(
                 max: MAX_DEAL_GPT,
                 step: DEAL_GPT_STEP,
                 forecast: under(forecasts.gpt.as_ref()),
+            });
+        }
+        if food > 0 {
+            terms.push(Term {
+                key: "food".into(),
+                unit: "Food a turn".into(),
+                value: food,
+                max: MAX_DEAL_FOOD,
+                step: 1,
+                forecast: under(forecasts.food.as_ref()),
             });
         }
         for (i, t) in d.resources.iter().enumerate() {
@@ -546,19 +597,34 @@ fn sides(
             });
         }
         let mut add = Vec::new();
-        if gold == 0 && gold_here {
+        let connected = deals::trade_connected(view, d.team);
+        if gold == 0 && gold_here && (connected || d.kind == Some(TreatyKind::Peace)) {
             add.push(AddChip {
                 key: "gold".into(),
                 label: "+ Gold".into(),
                 start: if mine { free.clamp(1, 50) } else { 50 },
             });
         }
-        if gpt == 0 && gpt_here {
+        if gpt == 0 && gpt_here && connected {
             add.push(AddChip {
                 key: "gpt".into(),
                 label: "+ Gold a turn".into(),
                 start: if mine { free_gpt.clamp(1, 5) } else { 5 },
             });
+        }
+        if d.food == 0 && connected {
+            let spare = deals::free_food(view, d.team, &d.resources);
+            if !mine || spare > 0 {
+                add.push(AddChip {
+                    key: "food".into(),
+                    label: if mine {
+                        format!("+ Food ({spare} spare)")
+                    } else {
+                        "+ Food a turn".into()
+                    },
+                    start: 1,
+                });
+            }
         }
         for r in revealed.iter().filter(|r| !in_deal(**r)) {
             let spare = if mine {
@@ -620,14 +686,21 @@ pub fn offer_order(view: &PlayerView, orders: &[Order], d: &Draft) -> Result<Ord
     if let Some(why) = &action.blocked_reason {
         return Err(why.clone());
     }
-    if d.kind == Some(TreatyKind::Trade) && d.gold == 0 && d.gpt == 0 && d.resources.is_empty() {
-        return Err(
-            "Add Gold, Gold a turn, or a strategic resource to propose a Trade deal.".into(),
-        );
+    if d.needs_road(view) {
+        return Err(deals::TRADE_ROAD_REQUIRED.to_string());
+    }
+    if d.kind == Some(TreatyKind::Trade)
+        && d.gold == 0
+        && d.gpt == 0
+        && d.food == 0
+        && d.resources.is_empty()
+    {
+        return Err("Add Gold, Food or a strategic resource to propose a Trade deal.".into());
     }
     let error = [
         deals::offer_gold_forecast(view, d.gold, &rest),
         deals::offer_gpt_forecast(view, d.gpt, &rest),
+        deals::offer_food_forecast(view, d.team, d.food, &d.resources),
     ]
     .into_iter()
     .flatten()
@@ -644,6 +717,7 @@ pub fn offer_order(view: &PlayerView, orders: &[Order], d: &Draft) -> Result<Ord
             &action.order,
             d.gold,
             d.gpt,
+            d.food,
             &d.resources,
         )),
     }
@@ -856,6 +930,7 @@ mod tests {
             })
             .collect();
         v.standings = standings.into();
+        v.diplomacy.commercial_partners = vec![PlayerId(1)];
         v.diplomacy.pact = Some(PactView {
             target: TeamId(1),
             members: vec![TeamId(2)],
@@ -947,6 +1022,73 @@ mod tests {
     }
 
     #[test]
+    fn treaty_row_prices_the_connected_seat_of_an_ai_team() {
+        let mut v = view();
+        v.players[2].team = TeamId(1);
+        v.diplomacy.commercial_partners = vec![PlayerId(2)];
+        let mut asked = None;
+        crate::rivals::offer_row(&v, &[], TeamId(1), TreatyKind::OpenBorders, &mut |ai, _| {
+            asked = Some(ai);
+            None
+        });
+        assert_eq!(asked, Some(PlayerId(2)));
+    }
+
+    #[test]
+    fn food_trade_uses_the_buyers_connected_surplus() {
+        let mut v = view();
+        let team = TeamId(1);
+        v.diplomacy.exportable_food = vec![(PlayerId(1), 4)];
+        let mut d = Draft::open(&v, team, Some(TreatyKind::Trade), 0);
+        d.food = 3;
+        let page = deal_page(&v, &[], &d, &mut |_, _, _, food, _| {
+            assert_eq!(food, 3);
+            None
+        });
+        assert!(page.offer_enabled);
+        assert_eq!(page.you_give.unwrap().terms[0].key, "food");
+        assert!(matches!(
+            offer_order(&v, &[], &d),
+            Ok(Order::ProposeTreaty {
+                food_per_turn: 3,
+                ..
+            })
+        ));
+        let other = Order::ProposeTreaty {
+            to: TeamId(2),
+            kind: TreatyKind::Trade,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 2,
+            resources: vec![],
+        };
+        assert!(offer_order(&v, &[other], &d).is_ok());
+        d.food = 5;
+        assert_eq!(
+            offer_order(&v, &[], &d).unwrap_err(),
+            "You can supply up to 4 Food a turn."
+        );
+        d.food = -2;
+        let order = offer_order(&v, &[], &d).unwrap();
+        assert_eq!(
+            crate::rivals::deal_terms(&order),
+            " · they give 2 Food a turn for 30 turns"
+        );
+        v.diplomacy.commercial_partners.clear();
+        assert_eq!(
+            offer_order(&v, &[], &d).unwrap_err(),
+            deals::TRADE_ROAD_REQUIRED
+        );
+        d.kind = Some(TreatyKind::OpenBorders);
+        assert_eq!(
+            offer_order(&v, &[], &d).unwrap_err(),
+            deals::TRADE_ROAD_REQUIRED
+        );
+        d.food = 0;
+        assert!(offer_order(&v, &[], &d).is_ok());
+    }
+
+    #[test]
     fn a_gold_price_that_cannot_be_paid_says_whose_rule_it_is() {
         // Seats 0 (you) and 1; the Inca use no Gold.
         for (inca, text) in [
@@ -963,9 +1105,10 @@ mod tests {
                 kind: Some(TreatyKind::OpenBorders),
                 gold: 0,
                 gpt: 0,
+                food: 0,
                 resources: Vec::new(),
             };
-            let page = deal_page(&v, &[], &d, &mut |_, _, _, _| {
+            let page = deal_page(&v, &[], &d, &mut |_, _, _, _, _| {
                 Some(DealQuote {
                     acceptable: true,
                     gold: 40,
@@ -990,9 +1133,10 @@ mod tests {
                 kind: Some(TreatyKind::OpenBorders),
                 gold,
                 gpt: 0,
+                food: 0,
                 resources: Vec::new(),
             };
-            deal_page(&v, &[], &d, &mut |_, _, _, _| {
+            deal_page(&v, &[], &d, &mut |_, _, _, _, _| {
                 Some(DealQuote {
                     acceptable: true,
                     gold: price,
@@ -1019,9 +1163,10 @@ mod tests {
                 kind: Some(TreatyKind::OpenBorders),
                 gold: 0,
                 gpt,
+                food: 0,
                 resources: Vec::new(),
             };
-            deal_page(&v, &[], &d, &mut |_, _, _, _| {
+            deal_page(&v, &[], &d, &mut |_, _, _, _, _| {
                 Some(DealQuote {
                     reason: Some("You lead the victory race.".into()),
                     ..DealQuote::default()

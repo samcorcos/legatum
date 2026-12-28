@@ -159,6 +159,12 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
     assert_eq!(errs.len(), 1);
     assert!(errs[0].message.contains("The Inca use no Gold"));
 
+    legatum_core::roads::connect(&mut s.map, Hex::new(6, 6), &[Hex::new(14, 14)]);
+    for (i, tile) in s.map.tiles.iter().enumerate() {
+        if tile.is_road() {
+            s.players[0].explored.set(i);
+        }
+    }
     // Trade with Gold or GPT refused.
     let errs = rules::validate_orders(
         &s,
@@ -168,6 +174,7 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
             kind: TreatyKind::Trade,
             gold: 0,
             gold_per_turn: -5,
+            food_per_turn: 0,
             resources: vec![],
         }],
     );
@@ -191,6 +198,7 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
             kind: TreatyKind::Trade,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: vec![ResourceTerm {
                 resource: Resource::Iron,
                 amount: 1,

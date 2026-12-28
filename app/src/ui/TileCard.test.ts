@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CityDetail, CityView, PlayerView, ProductionItem, ProductionOption } from '../types';
 import { useGame } from '../store';
 import { TileCard } from './TileCard';
+import { terrainYields } from '../settlement';
 import { tileIndex } from '../hex';
 import { blockerText } from '../map/settleAdvice';
 
@@ -15,24 +16,32 @@ const view = (faction: string) => ({
   units: [], cities: [], players: [{ id: 0, team: 0, faction, name: 'You' }],
 }) as unknown as PlayerView;
 
-async function card(faction: string) {
+async function card(v: PlayerView) {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
-  await act(async () => root.render(createElement(TileCard, { view: view(faction), hex: { q: 1, r: 1 } })));
+  await act(async () => root.render(createElement(TileCard, { view: v, hex: { q: 1, r: 1 } })));
   const text = host.querySelector('.tilecard')!.textContent!;
   await act(async () => root.unmount());
   return text;
 }
 
+it('only advertises Swiss passage with Alpine Passes enabled', async () => {
+  const v = view('Germany');
+  v.tiles[tileIndex({ q: 1, r: 1 }, v.width, v.height)].terrain = 'Mountains';
+  expect(await card(v)).toContain('Only Swiss units can enter');
+  v.rule_experiments = { ...v.rule_experiments, faction_rules_off: ['swiss_alpine_passes'] };
+  expect(await card(v)).toContain("Land units can't enter");
+});
+
 it('shows base terrain without an obsolete Celts hill modifier', async () => {
-  const celts = await card('Celts');
+  const celts = await card(view('Celts'));
   expect(celts).toContain('Hills');
   expect(celts).toContain('defence');
   expect(celts).not.toContain('Celts terrain rule');
   expect(celts).not.toContain('No yield');
-  const other = await card('Switzerland');
+  const other = await card(view('Switzerland'));
   expect(other).not.toContain('terrain rule');
 });
 
@@ -473,4 +482,26 @@ it('names a watched plural people with its "the" on a city worth a free technolo
   expect(host.textContent).toContain('The Celts get 1 free technology for taking it');
   await act(async () => root.unmount());
   useGame.setState({ observer });
+});
+
+it("leaves out the yields a wonder's placement note already lists, and keeps them when they differ", async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const yieldsRow = async (givesUp?: { food: number; production: number; gold: number; science: number }) => {
+    await act(async () => root.render(createElement(TileCard, { view: view('Switzerland'), hex: { q: 1, r: 1 }, note: 'The Marib Dam here gives up its yields.', givesUp })));
+    return host.querySelector('.tilecard-yields');
+  };
+  const { food, production, gold, science } = terrainYields('Switzerland', 'Hills');
+  const all = { food, production, gold, science };
+  expect(await yieldsRow()).not.toBeNull();
+  expect(await yieldsRow(all)).toBeNull();
+  expect(await yieldsRow({ ...all, food: food + 1 })).not.toBeNull();
+  // The move cost doesn't help choose a wonder's tile; its defence does.
+  expect(host.textContent).toContain('defence');
+  expect(host.textContent).not.toMatch(/Costs \d/);
+  await yieldsRow();
+  expect(host.textContent).toMatch(/Costs \d moves? · \+\d+ defence/);
+  await act(async () => root.unmount());
 });

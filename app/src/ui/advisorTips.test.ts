@@ -14,7 +14,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { Event, Order, PlayerView, ProductionItem, SupplyView } from '../types';
 import { advisorSuggestion } from './advisorModel';
-import { EARLY_WAR_TURNS, strategyTip, TIP_COOLDOWN, TIP_GAP } from './advisorTips';
+import { EARLY_WAR_TURNS, effectiveTipLog, strategyTip, TIP_COOLDOWN, TIP_GAP, tipRationState } from './advisorTips';
 import { ownerName } from '../barbarians';
 import * as cityFire from '../cityFire';
 import { captureForecast } from '../siege';
@@ -712,6 +712,8 @@ describe('upgrade and buy tips follow the Hard plan', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({ id: 'tip:gold', title: 'Spend your Gold',
       why: `You have 300 Gold. Buy ${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name} in ${city.name} instead of saving it.`,
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { instruction: `Click Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } }] });
+    const rich = { ...v, economy: { ...v.economy, gold: 1250 } };
+    expect(strategyTip(rich, {}, false, null, [], null, {}, [], [])?.why).toMatch(/^You have 1,250 Gold\. /);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what it needs most.' }] });
     // A purchase already ordered this turn: nothing to nag about.
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:gold');
@@ -853,7 +855,7 @@ describe('coalition tip', () => {
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip).toMatchObject({ id: `tip:ally:coalition:${leader}`, steps: [{ instruction: 'Click Declare War and join under their row in the Victory race.', target: { kind: 'control', name: 'coalition' } }] });
     expect(tip.title).toMatch(/^Join the coalition against /);
-    expect(tip.why).toMatch(/ the race by 4 VP\. Joining declares War on them and offers an Alliance to everyone already fighting them\.$/);
+    expect(tip.why).toMatch(/ the race by 4 VP\. Joining declares War on them and offers an Alliance to others already fighting them\.$/);
     // A leader you haven't met stays unnamed, as on the strip.
     const seen = v.diplomacy.met;
     v.diplomacy.met = [friend];
@@ -1068,5 +1070,73 @@ describe('Blitz teaching', () => {
     const plain = await game(37);
     plain.turn_limit = 40;
     expect(strategyTip(plain, {})?.id).not.toBe('tip:limit');
+  });
+});
+
+describe('tip rationing state machine', () => {
+  it('classifies active-this-turn, cooling-down, gap-blocked, and ready states explicitly', () => {
+    expect(effectiveTipLog({ gold: 25, '#gold': 1 }, 10)).toEqual({});
+    expect(effectiveTipLog({ gold: 10, '#gold': 1 }, 10)).toEqual({ gold: 10, '#gold': 1 });
+
+    expect(tipRationState({ gold: 10, '#gold': 1 }, 'gold', 'gold', 10)).toEqual({ status: 'active-this-turn' });
+    expect(tipRationState({ gold: 10, '#gold': 1 }, 'gold', 'gold', 15)).toEqual({
+      status: 'cooling-down',
+      untilTurn: 10 + TIP_COOLDOWN.gold,
+    });
+    // Repeat count doubles the wait.
+    expect(tipRationState({ gold: 10, '#gold': 2 }, 'gold', 'gold', 10 + TIP_COOLDOWN.gold)).toEqual({
+      status: 'cooling-down',
+      untilTurn: 10 + TIP_COOLDOWN.gold * 2,
+    });
+    // Inter-tip gap blocks ordinary tips, while card/goal/limit bypass the gap.
+    expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP - 1)).toEqual({
+      status: 'gap-blocked',
+      untilTurn: 10 + TIP_GAP,
+    });
+    expect(tipRationState({ army: 10, '#army': 1 }, 'card:1', 'card', 10 + TIP_GAP - 1)).toEqual({ status: 'ready' });
+    expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP)).toEqual({ status: 'ready' });
+  });
+
+  it('inserts Manage city manually before Build on desktop strategy tips for province-managed members', async () => {
+    const v = await game(6);
+    v.rule_experiments = { ...v.rule_experiments, provinces: true };
+    const city = v.cities.find((c) => c.owner === v.me)!;
+    const seat = { ...city, id: 902, name: 'Delhi', detail: { ...city.detail!, province_seat: true, province_of: null } };
+    city.name = 'Agra';
+    city.population = 3;
+    city.detail!.yields = { ...city.detail!.yields, total: { ...city.detail!.yields.total, food: 4 } };
+    city.detail!.province_seat = false;
+    city.detail!.province_of = seat.id;
+    city.detail!.province_manual_override = false;
+    v.cities = [seat, city];
+    v.provinces = [{
+      seat: seat.id,
+      name: 'Delhi',
+      programme: 'Develop',
+      members: [city.id],
+      pattern: [],
+      remaining_pattern_production: 0,
+      estimated_turns: null,
+      manual_overrides: [],
+    }];
+
+    const desktopTip = strategyTip(v, {}, false, { kind: 'city', id: city.id }, []);
+    expect(desktopTip?.id).toBe(`tip:food:${city.id}`);
+    expect(desktopTip?.current).toBe(1);
+    expect(desktopTip?.steps[1]).toEqual({
+      instruction: 'Click Manage city manually.',
+      target: { kind: 'control', name: 'provinceOverride' },
+    });
+    expect(desktopTip?.steps[2]?.target).toMatchObject({ kind: 'control', name: 'build' });
+
+    const manualTip = strategyTip(v, {}, false, { kind: 'city', id: city.id }, [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }]);
+    expect(manualTip?.id).toBe(`tip:food:${city.id}`);
+    expect(manualTip?.current).toBe(1);
+    expect(manualTip?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
+
+    const phoneTip = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], null, {}, [], null, true, { team: null });
+    expect(phoneTip?.id).toBe(`tip:food:${city.id}`);
+    expect(phoneTip?.current).toBe(1);
+    expect(phoneTip?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
   });
 });

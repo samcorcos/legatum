@@ -18,7 +18,7 @@ export interface CardAnchor {
 }
 
 /** Measure the card, then place it beside its hex inside the map (see map/placeCard.ts). When it would cover the selected unit's
- * card at its own width, it takes `narrow` px instead if nothing is cut off and that covers less of the unit's card (#2539). */
+ * card (or an online game's connection banner) at its own width, it takes `narrow` px instead if nothing is cut off and that covers less of it (#2539). */
 export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefined, narrow?: number) {
   const ref = useRef<T>(null);
   const [pos, setPos] = useState<{ left: number; top: number; width?: number } | null>(null);
@@ -48,7 +48,8 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     const settlement = el.classList.contains('settlement-card');
     const minimap = settlement ? boxes('.minimap, .minimap .lens-legend') : [];
     const avoid = settlement ? [...anchor.avoid, ...minimap, ...boxes('.hud-bottom-right')] : anchor.avoid;
-    const controls = [...boxes('.unit-panel'), ...minimap];
+    // An online game's connection banner holds Rejoin and Leave, the only way on, so it is kept as clear as the unit's card.
+    const controls = [...boxes('.unit-panel, .conn-banner'), ...minimap];
     const place = (width?: number) => {
       el.style.width = width ? `${width}px` : '';
       // The narrow shape lets a long Walls name sit above its figures (styles.css); it is measured that way, so it is marked here.

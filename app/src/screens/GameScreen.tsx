@@ -2,6 +2,7 @@ import { awayLine, awayPlayers } from '../awayPlayers';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
@@ -66,6 +67,8 @@ const MemoAlarmScreen = lazyPanel(
   () => useGame((s) => !!s.report || !!s.holdReopen),
   () => import('../celebrate/AlarmScreen').then((m) => ({ default: m.AlarmScreen })),
 );
+import { MissionPicker } from '../missions/MissionPicker';
+import { missionsOn } from '../missions/model';
 import { LiveFeedbackPill } from '../ui/LiveFeedbackPill';
 
 import { PingControl } from '../ui/PingControl';
@@ -92,6 +95,7 @@ import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from '../g
 import { playerColor } from '../theme';
 import { Advisor } from '../ui/Advisor';
 import { ObserverBar } from '../ui/ObserverBar';
+import { canPause, pausedLine, setPaused } from '../pause';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
 import { phoneDraws } from '../mobile/moments/plateText';
@@ -140,9 +144,9 @@ const MemoFreeTechsPrompt = memo(FreeTechsPrompt);
 const MemoPromotionModal = memo(PromotionModal);
 const MemoAdvisor = memo(Advisor);
 const MemoObserverBar = memo(ObserverBar);
-/** What is wrong with the seat's connection, then the way on. On a phone a full page starts its contents below this, so
- * the banner publishes its height (mobile/shell/shared.css). */
-function ConnBanner({ why, waiting, children, testId }: { why: ReactNode; waiting?: boolean; children?: ReactNode; testId?: string }) {
+/** What is wrong with the seat's connection, then the way on; or who is away. A phone's full page and a narrow window's
+ * open panel start below it, so the banner publishes its height (mobile/shell/shared.css, online.css). */
+function ConnBanner({ why, waiting, away, children, testId }: { why: ReactNode; waiting?: boolean; away?: boolean; children?: ReactNode; testId?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current, game = el?.closest<HTMLElement>('.game');
@@ -154,8 +158,9 @@ function ConnBanner({ why, waiting, children, testId }: { why: ReactNode; waitin
     return () => { observer?.disconnect(); game.style.removeProperty('--conn-h'); };
   }, []);
   return (
-    <div ref={ref} className="conn-banner closed-banner" role="status" data-testid={testId}>
+    <div ref={ref} className={`conn-banner ${away ? 'away-banner' : 'closed-banner'}`} role="status" data-testid={testId}>
       {waiting && <div className="spinner" />}
+      {away && <span className="conn-dot" aria-hidden />}
       <div className="closed-why">{why}</div>
       {children && <div className="closed-acts">{children}</div>}
     </div>
@@ -211,6 +216,12 @@ const SelectionDock = memo(function SelectionDock() {
   );
 });
 
+/** Choosing a mission's city, over the map (the phone shell mounts its own at the foot). */
+const MissionPick = memo(function MissionPick() {
+  const view = useGame((s) => s.views?.[s.seat] ?? null);
+  return view && missionsOn(view) ? <MissionPicker view={view} /> : null;
+});
+
 const BusyOverlay = memo(function BusyOverlay() {
   const busy = useGame((s) => s.busy);
   const trainingWaiting = useGame((s) => !!s.training?.waiting);
@@ -240,6 +251,8 @@ export function GameScreen({ phone }: { phone: boolean }) {
   const observerCleanHud = useGame((s) => s.observer.active && s.observer.cleanHud);
   const conn = useGame((s) => (s.client?.kind === 'remote' ? s.net?.conn : null));
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
+  const paused = useGame((s) => pausedLine(s.net));
+  const resumable = useGame(canPause);
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
   // Every phone gets the phone-native shell, the iPhone app and a phone's browser alike, watching a game included
   // (its playback bar: mobile/shell/PlaybackBar.tsx).
@@ -248,7 +261,9 @@ export function GameScreen({ phone }: { phone: boolean }) {
   const spectating = useGame((s) => s.spectator.unlocked);
   const desk = !phone && deskShellOn() && !observerActive && !spectating;
 
+  const filmUp = useOpeningFilmUp() && !mobile;
   useEffect(() => {
+    if (filmUp) return;
     const warm = (s: ReturnType<typeof useGame.getState>) => {
       const v = s.views?.[s.seat];
       // In the order a player is likely to need them: each set waits for the one before it.
@@ -256,21 +271,22 @@ export function GameScreen({ phone }: { phone: boolean }) {
     };
     warm(useGame.getState());
     return useGame.subscribe(warm);
-  }, [mobile]);
+  }, [mobile, filmUp]);
 
   useEffect(() => {
-    window.addEventListener('keydown', handleGameKey);
-    // Capture phase: Return and Escape close what covers the map before any panel sees them.
+    // Capture phase first: Return and Escape close what covers the map before any panel or bubble listener sees them.
     window.addEventListener('keydown', handleOverlayKey, true);
     // Capture phase, after the overlay handler: aircraft keys beat map panning and the ground-unit keys (gameKeyHandler.ts).
     window.addEventListener('keydown', handleAircraftKey, true);
+    // Bubble phase: gameplay shortcuts, observer controls, and fallback Escape dismissal (same canonical overlay order).
+    window.addEventListener('keydown', handleGameKey);
     window.addEventListener('pointerdown', notePointerDown, true);
     // Capture phase: runs before the control's own click handler (see gameplayKeys.ts).
     window.addEventListener('click', returnFocusAfterPointer, true);
     return () => {
-      window.removeEventListener('keydown', handleGameKey);
       window.removeEventListener('keydown', handleOverlayKey, true);
       window.removeEventListener('keydown', handleAircraftKey, true);
+      window.removeEventListener('keydown', handleGameKey);
       window.removeEventListener('pointerdown', notePointerDown, true);
       window.removeEventListener('click', returnFocusAfterPointer, true);
     };
@@ -300,6 +316,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
       {!mobile && <MemoDiplomacyPanel />}
       {!observerActive && !mobile && <MemoDeclareWarPrompt />}
       {/* The phone shell orders the faction goal on a plate (mobile/sheets/GoalPlate.tsx). */}
+      {!observerActive && !mobile && <MissionPick />}
       {!observerActive && !mobile && <MemoGoalActionDialog />}
       {/* The phone shell has its own Pay plate (mobile/moments/PayPlate.tsx) and free-technology page
           (mobile/pages/research/FreeTechPage.tsx). */}
@@ -345,11 +362,13 @@ export function GameScreen({ phone }: { phone: boolean }) {
         </ConnBanner>
       ) : conn === 'closed' ? (
         <ClosedBanner />
+      ) : conn === 'open' && paused ? (
+        <ConnBanner testId="paused-banner" why={<>{paused}{away && !mobile && <p>{away}</p>}</>}>
+          {resumable && <button className="btn" onClick={() => setPaused(false)}>Resume</button>}
+        </ConnBanner>
       ) : conn === 'open' && away && !mobile ? (
         // The phone shell says who is away on its supply rail (mobile/sheets/TurnExtras.tsx::AwayPlaque).
-        <div className="conn-banner away-banner" role="status" data-testid="away-banner">
-          <span className="conn-dot" aria-hidden /> {away}
-        </div>
+        <ConnBanner away testId="away-banner" why={away} />
       ) : (
         conn &&
         conn !== 'open' && (

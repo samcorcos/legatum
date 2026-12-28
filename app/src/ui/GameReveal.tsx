@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Crest, Star, Wordmark } from '../brand/ornaments';
 import { eraArt } from '../celebrate/eraArt';
 import { playSound } from '../feel';
+import { winnerFirst } from '../gameOutcome';
 import { playerColor } from '../theme';
 import type { PlayerPublic } from '../types';
 import type { TeamTrack } from '../vp';
@@ -96,6 +97,8 @@ export function GameReveal({
   const size = hero.length > 2 ? 'trio' : hero.length > 1 ? 'pair' : 'solo';
   const art = eraArt(era);
   const fallen = tone === 'fallen';
+  // An empire that fell sees the game as it stands, by the ranking.
+  const first = fallen ? null : winner;
   const primary = actions.find((a) => a.primary);
   const button = (a: (typeof actions)[number]) => <button key={a.label} className={`btn${a.primary ? ' primary' : ''}`} data-go-primary={a === primary ? '' : undefined}
     disabled={a.disabled} onClick={a.onClick}>{a.label}</button>;
@@ -133,15 +136,15 @@ export function GameReveal({
           <h1 id={titleId} className="gr-title">{title}</h1>
           {fallen ? (
             <div className="gr-reason">
-              <p>Your empire has fallen</p>
-              <p>{reason ?? 'No cities remain.'}{finish && <span className="gr-finish"> {finish}</span>}</p>
+              <p>Your empire has fallen.</p>
+              {finish && <p><span className="gr-finish">{finish}</span></p>}
             </div>
           ) : (
-            <p className="gr-reason">{reason && <Amounts text={reason} />}{finish && <span className="gr-finish"> {finish}</span>}</p>
+            <p className="gr-reason">{reason && <Amounts text={reason} />}{finish && <> <span className="gr-finish">{finish}</span></>}</p>
           )}
           <StarDivider className="gr-rule" />
           <div className="go-table gr-table" role="list" aria-label="Final standings">
-            {!scores && tracks.map((t, i) => (
+            {!scores && winnerFirst(tracks, first).map((t, i) => (
               <div key={t.team} role="listitem" style={{ animationDelay: `${COUNT_START_MS - 260 + i * 70}ms` }}
                 className={`go-row gr-row ${t.isMine ? 'mine' : ''} ${t === winner ? 'win' : ''} ${t.alive ? '' : 'out'}`}>
                 <span className="go-who">
@@ -162,7 +165,7 @@ export function GameReveal({
                 <b aria-label={`${t.vp} of ${t.target} VP`}><span aria-hidden="true">{Math.round(t.vp * count)}/{t.target}</span></b>
               </div>
             ))}
-            {scores && scores.map((r, i) => (
+            {scores && winnerFirst(scores, first).map((r, i) => (
               <div key={r.team} role="listitem" style={{ animationDelay: `${COUNT_START_MS - 260 + i * 70}ms` }}
                 className={`go-row gr-row ${r.isMine ? 'mine' : ''} ${r.team === winner?.team ? 'win' : ''} ${r.alive ? '' : 'out'}`}>
                 <span className="go-who">
@@ -183,7 +186,7 @@ export function GameReveal({
             ))}
           </div>
           {scores && breakdown.length > 0 && <ul className="gr-breakdown" aria-label="Score by part" data-testid="score-breakdown">
-            {breakdown.map((r) => <li key={r.team}><ScoreParts lead={<b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : keepNameTogether(r.label)}</b>} lines={r.lines} /></li>)}
+            {breakdown.map((r) => <li key={r.team}><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : keepNameTogether(r.label)}</b><ScoreParts lines={r.lines} /></li>)}
           </ul>}
           <div className="go-actions gr-actions">
             {/* The default (focused) button is the primary, and it is the safe one: Return never leaves the game. */}

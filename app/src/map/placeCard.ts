@@ -16,7 +16,7 @@ export interface CardObstacles {
   soft?: Box[];
   /** City name banners on the map: covered before a panel (the unit panel holds the controls in use). */
   banners?: Box[];
-  /** The selected unit's or aircraft's card, also in `avoid`: it holds the order being aimed, so several edge panels
+  /** The selected unit's or aircraft's card, also in `avoid`, and an online game's connection banner: the unit's card holds the order being aimed, so several edge panels
    * are covered before it (#2532). The share of it covered counts too: a quarter more weighs as much as a panel (#2539). */
   controls?: Box[];
   /** A tile picker's lit tiles (a tile to buy, a wonder's site, an aircraft's targets): the card keeps off the tiles

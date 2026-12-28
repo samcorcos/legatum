@@ -60,8 +60,8 @@ describe('This turn rows', () => {
     ] as PendingDecision[], []);
     expect(rows[0]).toMatchObject({ subject: 'The Celts', rest: 'offer Open Borders' });
     expect(rows[1]).toMatchObject({ subject: 'The Celts', rest: 'call you to war', sub: 'Against the Mongols · answer by turn 14' });
-    expect(pendingOfferReason(peoples, 2)).toMatch(/^The Celts’ Open Borders offer waits/);
-    expect(pendingOfferReason(peoples, 2, true)).toBe('Answer the Celts’ Open Borders offer first.');
+    // Their open offer is no bar to one of yours: it would replace theirs.
+    expect(pendingOfferReason(peoples, 2)).toBeNull();
   });
 
   it('gives a unit that can be promoted and needs orders one row, which opens the promotion', () => {
