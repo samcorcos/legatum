@@ -73,7 +73,7 @@ impl Unveil {
         let waits: BTreeMap<u32, f32> = (self.0.iter())
             .filter(|(_, begins)| begins.is_none())
             .map(|(&t, _)| {
-                let far = finders.iter().map(|&&at| off(at, t));
+                let far = finders.iter().map(|&at| off(at, t));
                 (t, far.fold(f32::MAX, f32::min) / SPEED)
             })
             .collect();
