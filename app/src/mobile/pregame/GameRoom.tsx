@@ -7,7 +7,7 @@ import { FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
 import { MAX_PLAYERS } from '../../gameSetup';
 import { leaderPortraitUrl } from '../../brand/ornaments';
-import { addSlot, INDUSTRY_DESCRIPTION, LEVEL_LABEL, levelOf, lockedFor, mapSizeLabel, MAP_SIZES, MISSIONS_DESCRIPTION, MOBILIZATION_DESCRIPTION, offeredLevels, PROVINCES_DESCRIPTION, setDifficulty, setIndustry, setMapSize, setMissions, setMobilization, setProvinces, setSlot, type Lobby, type MapSizeId, type Slot, type SlotKind } from '../../lobby';
+import { addSlot, INDUSTRY_DESCRIPTION, LEVEL_LABEL, levelOf, lockedFor, mapSizeLabel, MAP_SIZES, MISSIONS_DESCRIPTION, offeredLevels, PROVINCES_DESCRIPTION, setDifficulty, setIndustry, setMapSize, setMissions, setProvinces, setSlot, type Lobby, type MapSizeId, type Slot, type SlotKind } from '../../lobby';
 import { useLobbyFlow } from '../../lobbyFlow';
 import { teamLabels } from '../../lobbySeats';
 import { hostedJoinCode, hostedRoomId } from '../../net/hosting';
@@ -28,7 +28,7 @@ const timerText = (s: number) => s === 0 ? 'no turn timer' : s < 60 ? `${s} s tu
 const timerShort = (s: number) => s === 0 ? 'Off' : s < 60 ? `${s} s` : `${s / 60} min`;
 /** The room's settings in one line: "Standard map · Hard AI · no turn timer". */
 const settingsLine = (l: Lobby) => {
-  const beta = [l.industry ? 'Industry' : null, l.provinces ? 'Provinces' : null, l.mobilization ? 'Mobilization' : null, l.missions ? 'Missions' : null].filter(Boolean);
+  const beta = [l.industry ? 'Industry' : null, l.provinces ? 'Provinces' : null, l.missions ? 'Missions' : null].filter(Boolean);
   return `${beta.length ? `${beta.join(' + ')} (Beta) · ` : ''}${mapSizeLabel(l.mapSize)} map · ${LEVEL_LABEL[levelOf(l)]} AI · ${timerText(l.turnTimerSeconds ?? 0)}`;
 };
 const people = (s: Slot) => s.faction === 'Random' ? 'Random people' : FACTION_INFO[s.faction].name;
@@ -203,13 +203,6 @@ function SettingsSheet({ lobby, onChange, onClose }: { lobby: Lobby; onChange: (
         on={Boolean(lobby.provinces)}
         testid="room-provinces"
         onChange={(on) => onChange(setProvinces(lobby, on))}
-      /></li>
-      <li><SwitchRow
-        label={<>Campaign Mobilization <span className="m-seg-tag" data-testid="beta-tag-mobilization">Beta</span></>}
-        sub={MOBILIZATION_DESCRIPTION}
-        on={Boolean(lobby.mobilization)}
-        testid="room-mobilization"
-        onChange={(on) => onChange(setMobilization(lobby, on))}
       /></li>
       <li><SwitchRow
         label={<>Mission trees <span className="m-seg-tag" data-testid="beta-tag-missions">Beta</span></>}

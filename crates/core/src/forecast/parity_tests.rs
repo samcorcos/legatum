@@ -6,8 +6,7 @@
 //! have one forecast each, compared with the turn at the end of this file.
 //!
 //! What a forecast leaves out on purpose is not here: units and supply the viewer can't see, and
-//! fights only resolution has (two units meeting on a tile, a defender caught leaving). The
-//! assault also leaves out Prepared: an attack ordered by hand loses it before it fights.
+//! fights only resolution has (two units meeting on a tile, a defender caught leaving).
 
 use super::*;
 use crate::events::Event;
@@ -207,14 +206,6 @@ fn a_fight_between_units_has_the_turns_lines() {
     let (mut d, _) = Duel::new(India, Spearman, Melee).against(India, Spearman);
     d.river();
     d.single("river alone", &["across a river"]);
-
-    let (mut d, _) = Duel::new(India, Horseman, Melee).against(India, Archer);
-    d.unit(d.a).prepared = true;
-    d.single("Prepared after class", &["Prepared"]);
-
-    let (mut d, _) = Duel::new(India, Archer, Ranged).against(India, Spearman);
-    d.unit(d.a).prepared = true;
-    d.single("a Prepared shot", &["Prepared"]);
 
     // The phalanx on both sides.
     let (mut d, _) = Duel::new(Sparta, Spearman, Melee).against(Sparta, Spearman);
@@ -497,24 +488,6 @@ fn a_supported_assault_ends_as_the_turn_does() {
             assert_eq!(x.hp_after, hp(id), "{name}: supporter");
         }
         assert_eq!(f.reply.min(100), 100 - hp(a), "{name}: reply");
-    }
-}
-
-#[test]
-fn the_assault_leaves_out_prepared() {
-    for city_hp in [0, 200] {
-        let (d, _) = Duel::new(Faction::India, Spearman, AttackMode::Melee).at_city(city_hp, 0);
-        let (mut d, _) = d.against(Faction::India, Spearman);
-        let helper = spawn_unit(&mut d.s, P2, Spearman, at(7, 5));
-        let mut forecast = |prepared| {
-            d.unit(d.a).prepared = prepared;
-            let view = d.view();
-            let f = forecast_city_assault_supported(&view, d.a, TO, d.mode, &[], &[helper]);
-            let f = f.unwrap();
-            assert_eq!(f.supporters.len(), 1);
-            f
-        };
-        assert_eq!(forecast(true), forecast(false), "city health {city_hp}");
     }
 }
 

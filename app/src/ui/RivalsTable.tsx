@@ -4,6 +4,7 @@ import type { PlayerView } from '../types';
 import { unmetFolds, type VpModel, type VpRow } from '../vpModel';
 import { empireOfPlayer, empireTitle } from '../empires';
 import { CounterDelta } from '../celebrate/MomentLane';
+import { Roll } from './settle';
 import { PortraitRoundel } from './premium';
 import { TreatyEmblem } from './ringMedallion';
 import { bordersOpen } from '../deals';
@@ -107,7 +108,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
           : row.isMine ? (row.members.length > 1 ? 'Your team' : 'You') : unmet ? 'Unknown' : row.unmet ? empireTitle(view, row.team) : row.label;
         const sc = scoreOf(row.team);
         const vp = sc
-          ? <span className="rv-num rv-vp rv-score" role="cell" data-testid={`rivals-score-${row.team}`} data-celebration-counter={row.isMine ? 'vp' : undefined}><Tip hoverOnly placement="top" content={scoreTip(sc)}><b>{thousands(sc.score)}</b></Tip>{row.isMine && !observing && <CounterDelta counter="vp" />}</span>
+          ? <span className="rv-num rv-vp rv-score" role="cell" data-testid={`rivals-score-${row.team}`} data-celebration-counter={row.isMine ? 'vp' : undefined}><Tip hoverOnly placement="top" content={scoreTip(sc)}><b><Roll value={sc.score} format={thousands} /></b></Tip>{row.isMine && !observing && <CounterDelta counter="vp" />}</span>
           : <span className="rv-num rv-vp" role="cell" data-celebration-counter={row.isMine ? 'vp' : undefined}><b>{row.vp}</b><small>/{row.target}</small>{row.isMine && !observing && <CounterDelta counter="vp" />}</span>;
         const cells = unmet
           ? <span className="rv-hidden rv-x" role="cell">Not met yet</span>

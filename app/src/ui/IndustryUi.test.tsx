@@ -203,6 +203,9 @@ describe('Industry (Beta) Web UI', () => {
     const chipsHtml = renderToStaticMarkup(<SupplyChips view={machine} />);
     expect(chipsHtml).toContain('data-testid="supply-Steel"');
     expect(chipsHtml).toContain('data-testid="supply-Machines"');
+    expect(chipsHtml).toContain('steel-64.png');
+    expect(chipsHtml).toContain('machines-64.png');
+    expect(chipsHtml).toContain('supply-art');
     expect(chipsHtml).toContain('>1/2<');
 
     const steelTip = renderToStaticMarkup(<SteelTip view={machine} />);
@@ -403,16 +406,22 @@ describe('Industry (Beta) Web UI', () => {
     });
     const desktopHtml = renderToStaticMarkup(<AirWing city={view.cities[0]!} view={view} planeId={21} />);
     expect(desktopHtml).toContain('data-testid="air-strength">57<');
-    expect(desktopHtml).toContain('Uses 1 Machines');
+    const desktopText = (() => { const d = document.createElement('div'); d.innerHTML = desktopHtml; return d.textContent ?? ''; })();
+    expect(desktopText).toContain('Uses 1 Machines');
+    expect(desktopHtml).toContain('amt-machines');
+    expect(desktopHtml).toContain('machines-32.png');
+    expect(desktopHtml).toContain('machines-64.png');
 
     const phoneJetHtml = renderToStaticMarkup(<AirWingPage plane={view.aircraft![0]!} city={view.cities[0]!} view={view} rest={[]} onClose={() => {}} />);
     expect(phoneJetHtml).toContain('>57<');
     expect(phoneJetHtml).not.toContain('>56<');
     expect(phoneJetHtml).toContain('>Machines<');
+    expect(phoneJetHtml).toContain('machines-64.png');
     expect(phoneJetHtml).toContain('Frees a hangar slot and 1 Machines');
 
     const phoneStealthHtml = renderToStaticMarkup(<AirWingPage plane={view.aircraft![1]!} city={view.cities[0]!} view={view} rest={[]} onClose={() => {}} />);
     expect(phoneStealthHtml).toContain('>Machines<');
+    expect(phoneStealthHtml).toContain('machines-64.png');
     expect(phoneStealthHtml).toContain('>Silicon<');
     expect(phoneStealthHtml).toContain('Frees a hangar slot, 1 Machines and 1 Silicon');
   });
