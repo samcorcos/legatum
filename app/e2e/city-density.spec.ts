@@ -109,8 +109,9 @@ for (const size of SIZES) test.describe(`city panel density ${size.width}x${size
 
     const buy = panel.getByRole('button', { name: /^Buy Scout for / });
     await buy.click();
-    await expect(buy).toHaveAttribute('aria-pressed', 'true');
-    const fits = await buy.evaluate((button) => {
+    const bought = panel.locator('.btn-buy.active');
+    await expect(bought).toHaveAccessibleName('Cancel buying Scout');
+    const fits = await bought.evaluate((button) => {
       const chip = button.querySelector('.cost-chip')!.getBoundingClientRect();
       const bounds = button.getBoundingClientRect();
       return button.scrollWidth === button.clientWidth && chip.left >= bounds.left && chip.right <= bounds.right;

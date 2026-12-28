@@ -47,6 +47,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
                 done: !test(d),
                 now: None,
                 saved: None,
+                total: None,
             })
             .collect(),
         stand_in: None,
@@ -405,6 +406,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
             done: true,
             now: None,
             saved: None,
+            total: None,
         })
         .collect();
     v.missions.push(other);
@@ -521,6 +523,7 @@ fn egypt_grows_on_its_own_project() {
             done: !matches!(d, Deed::Grow(_)),
             now: None,
             saved: None,
+            total: None,
         })
         .collect();
     let detail = v.cities[0].detail.as_mut().unwrap();
@@ -569,6 +572,7 @@ fn offer(v: &mut PlayerView, chapter: u8, route: u8, have: i32) {
             done: have >= 10,
             now: None,
             saved: None,
+            total: None,
         })
         .collect();
     let mut m = v.missions[0].clone();
@@ -775,6 +779,7 @@ fn great_deed_builds_goal_prerequisites_even_away_from_its_host() {
             need: 1,
             now: None,
             saved: None,
+            total: None,
         })
         .collect();
     assert_eq!(build(&v), Some(building(B::Workshop)));

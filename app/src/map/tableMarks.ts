@@ -40,12 +40,29 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   // An aircraft on its stand reaches as far back as up.
   return unitClass(kind) === 'Air' ? 41 : isRigid(kind, faction) ? 27 : 46;
 }
-/** Where a unit's shot starts, in world units: ahead of its piece's own middle, and over the ground. The point of the shot starts there. The Keshig
- *  (the Mongols' Cataphract) shoots over his horse's head: it is the `tail` of his arrow that leaves his bow hand, or the feathers would hang in the mane.
- *  `home` is the tile it is drawn on while it moves, as in `pieceHeight`. */
-export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): { reach: number; high: number; tail: boolean } {
-  if (u.kind === 'Cataphract' && faction === 'Mongols' && tileOf(view, u, home)?.terrain !== 'Coast') return { reach: 15, high: 38.5, tail: true };
-  return { reach: 14, high: pieceHeight(view, u, faction, home) * 0.6, tail: false };
+/** Where a shot leaves a unit's weapon, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
+ *  starts there, or its feathers where `tail` says so. */
+interface ShotStart { reach: number; side: number; high: number; tail: boolean }
+const from = (reach: number, side: number, high: number, tail = false): ShotStart => ({ reach, side, high, tail });
+/** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, or of the crossbow.
+ *  tableMarks.test.ts holds these rows against the packs, and prints the place to put here when a model has changed. */
+const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
+  Crossbowman: from(24, 5, 32.5), Arquebusier: from(32, 1, 32), FieldCannon: from(23, 0, 17), Howitzer: from(20, 0, 27.5), Artillery: from(19, 0, 21),
+};
+/** The point of the arrow on the Chariot: its archer stands behind the horses, on the right. */
+const CHARIOT_SHOT = from(-3, 4, 25);
+/** The Keshig (the Mongols' Cataphract) shoots over his horse's head: it is the `tail` of his arrow that leaves his bow hand, or the feathers would hang in the mane. */
+const KESHIG_SHOT = from(15, 0, 38.5, true);
+/** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
+export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
+  const kind = u.kind as UnitKind, own = kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT : SHOT_START[kind];
+  return own && tileOf(view, u, home)?.terrain !== 'Coast' ? own : from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
+}
+/** Where on the ground that is for a piece that stands at `stand` and shoots from the hex `from` at `to`. It faces along that line wherever it
+ *  stands in its hex, beside a partner or before a town, so its weapon is turned that way too and not from `stand` to the mark. */
+export function weaponSpot(stand: Point, { from, to }: { from: Point; to: Point }, { reach, side }: Pick<ShotStart, 'reach' | 'side'>): Point {
+  const far = Math.hypot(to.x - from.x, to.y - from.y) || 1, dx = (to.x - from.x) / far, dy = (to.y - from.y) / far;
+  return { x: stand.x + dx * reach - dy * side, y: stand.y + dy * reach + dx * side };
 }
 /** Half the width of a piece's base, in world units. */
 const PIECE_BASE = 12;
