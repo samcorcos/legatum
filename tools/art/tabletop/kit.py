@@ -2,6 +2,7 @@
 
 Map units: x east, y south, z up. A work leaves the hex's middle free for a unit."""
 import os
+from contextlib import contextmanager
 from multiprocessing import Pool
 from pathlib import Path
 import numpy as np
@@ -144,6 +145,18 @@ class Work:
         self.turf = {}
         # Living things made from a source model. They are gone once the work is pillaged.
         self.herd = []
+        # How each part moves, and which part the corners of a face go with, by its number. 0 stands still.
+        self.moves, self.part = [], {}
+
+    @contextmanager
+    def moving(self, move, where=lambda p: True):
+        """What is built in here goes as one part. `move` gives its 3 by 4 at a share of the round, and at 0 leaves it where
+        it is built. Corners not `where` it asks stay, so that a rope can hang from a beam that does not move."""
+        first = len(self.faces)
+        yield
+        self.moves.append(move)
+        for k in range(first, len(self.faces)):
+            self.part[k] = [len(self.moves) * bool(where(p)) for p in self.faces[k][0]]
 
     def face(self, outline, paint, away, tint=1., turf=None, normals=None, fine=False, grain=None):
         """One flat side that looks away from a place. `turf` is how far each corner is grown over by the land round it."""
@@ -381,7 +394,8 @@ def seen_whole(pos, normal, solid):
 
 
 def bake(works, width, height):
-    """Paint every face into one sheet. Returns the models for `pack` and the picture."""
+    """Paint every face into one sheet. Returns the models for `pack` and the picture. The parts that move are numbered from 1
+    through all the works, in their order."""
     paints = {n: swatch(n) for n in (*SWATCHES, *DRAWN)}
     pad, charts = 2, []
     for name, work in works.items():
@@ -406,10 +420,15 @@ def bake(works, width, height):
     order = sorted(range(len(charts)), key=lambda i: -charts[i][8][1])
     x = y = row = 0
     models = {n: [] for n in works}
-    solids = {n: np.concatenate([[(on[0], on[i], on[i + 1]) for i in range(1, len(on) - 1)] for on, *_ in w.faces]) for n, w in works.items()}
+    sides = lambda faces: np.concatenate([[(on[0], on[i], on[i + 1]) for i in range(1, len(on) - 1)] for on, *_ in faces])
+    solids = {n: sides(w.faces) for n, w in works.items()}
+    # What moves throws no lasting shade on what stands still.
+    fixed = {n: sides([f for k, f in enumerate(w.faces) if k not in w.part]) for n, w in works.items()}
+    before = dict(zip(works, np.cumsum([0] + [len(w.moves) for w in works.values()])))
     # A herd shuts no light out of what is built, or its shade would stay when it is gone.
     # The light takes nearly all of the time. It is the same however many processes (`JOBS`) share it.
-    faces = [(*charts[i][2:], works[charts[i][0]].faces[charts[i][1]][1], solids[charts[i][0]]) for i in order]
+    faces = [(*charts[i][2:], works[charts[i][0]].faces[charts[i][1]][1],
+              (solids if charts[i][1] in works[charts[i][0]].part else fixed)[charts[i][0]]) for i in order]
     with Pool(int(os.environ.get('JOBS', 1))) as pool:
         lights = pool.map(daylight, faces, 16)
     for i, (seen, corner) in zip(order, lights):
@@ -473,7 +492,8 @@ def bake(works, width, height):
                 if np.cross(on[1] - on[0], on[2] - on[0]) @ normals[0] > 0:
                     fan = [(a, c, b) for a, b, c in fan]
                 turf = works[name].turf.get(k, [0] * len(on))
-                extra += [(0, GLOSS.get(paint, 0), round(255 * t), 0) for t in turf]
+                part = works[name].part.get(k, [0] * len(on))
+                extra += [(0, GLOSS.get(paint, 0), round(255 * t), p and p + before[name]) for t, p in zip(turf, part)]
                 pos.append(on), normal.append(normals), uvs.append(uv), opens.append(open_), tris.extend(fan)
             herd = works[name].herd
             for k, (coat, shapes) in enumerate(herd):
