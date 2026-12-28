@@ -1,0 +1,19 @@
+# Empire fall cinematic: byzantium (#3700)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 4s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-28
+# Delivery: https://cinematics.playlegatum.com/fall/byzantium/ec5812692bb636f6d870df23225bb559d48ca4f23ff1b9389a4b2b8d5a027dd4.mp4
+# SHA-256: ec5812692bb636f6d870df23225bb559d48ca4f23ff1b9389a4b2b8d5a027dd4
+# Bytes: 4030442
+# Format: 1920x1080, 24 fps, 4.032 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action historical cinema, single uninterrupted continuous sweeping aerial crane shot, zero cuts, zero text, zero watermarks, zero letterboxing. Triumphant golden morning sunlight breaks through wisps of clearing pale smoke over Constantinople's monumental striped-brick and limestone Theodosian double walls and massive arched city gate beside the sparkling blue Bosphorus. The great iron-bound timber gates stand wide open in stillness as a weathered purple-and-gold imperial banner slowly lowers down the gatehouse flagpole, while a flock of white doves bursts upward across the golden sky toward the soaring domed brick cathedral and cypress-lined hills beyond. Sweeping, celebratory, definitive sense of a long war finally won and peace returning, with zero soldiers, zero modern objects, zero readable letters. Natural ambient audio only: deep resonant distant bronze bells tolling once, fluttering dove wings, gentle sea breeze over stone walls. No music, no voices, no speech.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.3,fade=t=out:st=3.3:d=0.7" \
+  -af "afade=t=in:st=0:d=0.3,afade=t=out:st=3.3:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart byzantium.mp4

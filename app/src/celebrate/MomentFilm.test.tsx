@@ -196,3 +196,54 @@ it('per-seat natural wonder discovery handles two seats, shared vision, rejoin b
     effect: '+80 Gold', deltas: [{ counter: 'gold', amount: 80 }],
   }]);
 });
+
+it('plays the per-faction fall cinematic when your team knocks out a rival empire, and suppresses it on game-over turns', async () => {
+  const view = useGame.getState().views![0];
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const byz = { ...rival, faction: 'Byzantium' as const };
+  const after = {
+    ...view,
+    winner: null,
+    players: view.players.map((p) => (p.id === rival.id ? byz : p)),
+    diplomacy: view.diplomacy ? { ...view.diplomacy, met: [...new Set([...(view.diplomacy.met ?? []), byz.team])] } : view.diplomacy,
+  };
+  const capId = view.cities[0]!.id;
+
+  // 1. CapitalFell + PlayerEliminated by viewer -> legendary fall/byzantium moment.
+  const fell = momentsForTurn([
+    { type: 'CapitalFell', player: byz.id, captor: view.me, capital: capId, cities: [] },
+    { type: 'PlayerEliminated', player: byz.id, rebels: 2 },
+  ], view.me, view, after);
+  const fallMoment = fell.find((m) => m.eliminated === 'Byzantium');
+  expect(fallMoment).toMatchObject({
+    tier: 'legendary',
+    eliminated: 'Byzantium',
+    frame: 'Byzantium',
+    noReward: true,
+    kicker: 'Empire conquered',
+    title: expect.stringContaining('The fall of Byzantium'),
+  });
+  expect(fallMoment?.effect).toContain('2 remaining units turned rebel');
+
+  // 2. Renders the fall/byzantium film before revealing the card.
+  vi.mocked(filmUrl).mockImplementation((id) => `https://cinematics.playlegatum.com/${id}/test.mp4`);
+  const report = useGame.getState().report!;
+  useGame.setState({ report: { ...report, moments: [[fallMoment!]] } });
+  render(); await act(async () => {});
+  expect(filmUrl).toHaveBeenCalledWith('fall/byzantium');
+  expect(host.querySelector('video')?.getAttribute('src')).toBe('https://cinematics.playlegatum.com/fall/byzantium/test.mp4');
+
+  // 3. Suppressed when the game already ended on the same turn (no double video before Victory).
+  const gameOver = { ...after, winner: view.team };
+  const onWin = momentsForTurn([
+    { type: 'CapitalFell', player: byz.id, captor: view.me, capital: capId, cities: [] },
+    { type: 'PlayerEliminated', player: byz.id, rebels: 0 },
+  ], view.me, view, gameOver);
+  expect(onWin.filter((m) => m.eliminated)).toHaveLength(0);
+
+  // 4. Third-party elimination (viewer's team did not deliver the blow) -> no fall film.
+  const thirdParty = momentsForTurn([
+    { type: 'PlayerEliminated', player: byz.id, rebels: 0 },
+  ], view.me, view, after);
+  expect(thirdParty.filter((m) => m.eliminated)).toHaveLength(0);
+});

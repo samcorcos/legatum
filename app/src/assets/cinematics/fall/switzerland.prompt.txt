@@ -1,0 +1,19 @@
+# Empire fall cinematic: switzerland (#3700)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-28
+# Delivery: https://cinematics.playlegatum.com/fall/switzerland/f0b2408b0c1886c0537fd81785e64b3431ec701ec72677e8b542de3581898d3f.mp4
+# SHA-256: f0b2408b0c1886c0537fd81785e64b3431ec701ec72677e8b542de3581898d3f
+# Bytes: 6462138
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action historical cinema, single uninterrupted continuous sweeping aerial crane shot, zero cuts, zero text, zero watermarks, zero letterboxing. Triumphant golden morning sunlight breaks through thinning wisps of pale smoke and valley mist over a fortified Swiss Alpine lakeside stone citadel, medieval covered wooden bridge, and red-tiled stone town beside a glassy turquoise mountain lake framed by soaring snow-capped Alpine peaks and pine-clad cliffs. The heavy iron-bound timber fortress gates stand wide open in stillness as a plain weathered crimson-and-white cloth banner slowly lowers down the tall stone watchtower flagpole, while a flock of white doves bursts upward across the shimmering lake toward the sunlit peaks into the bright open sky. Sweeping, celebratory, definitive sense of a long war finally won and peace returning, with zero soldiers, zero modern objects, zero readable letters. Natural ambient audio only: clear distant bronze alpine bell tolling once, fluttering dove wings, crisp mountain breeze. No music, no voices, no speech.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart switzerland.mp4

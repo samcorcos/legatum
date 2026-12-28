@@ -2,6 +2,7 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import manifest from '../assets/cinematics/manifest.json';
+import { FACTIONS } from '../data';
 import { filmUrl } from './filmManifest';
 import { eraCinematic } from './eraCinematic';
 import { finishMomentFilm, momentFilm, resetMomentFilms } from './momentFilms';
@@ -52,4 +53,12 @@ it('uses the manifest for era and moment playback without inventing missing film
 it('limits hosted media to local audio and the dedicated cinematic origin', () => {
   const headers = readFileSync(new URL('../../hosted/_headers', import.meta.url), 'utf8');
   expect(headers.match(/media-src ([^;]+);/)?.[1]).toBe("'self' https://cinematics.playlegatum.com");
+});
+
+it('covers every playable faction with first-contact and empire-fall cinematics', () => {
+  for (const faction of FACTIONS) {
+    const slug = faction.toLowerCase();
+    expect(filmUrl(`first-contact/${slug}`), `first-contact/${slug}`).toBeTruthy();
+    expect(filmUrl(`fall/${slug}`), `fall/${slug}`).toBeTruthy();
+  }
 });

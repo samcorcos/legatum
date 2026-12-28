@@ -14,7 +14,7 @@ export const identities = [...new Map(FACTIONS.flatMap(faction => UNIT_KINDS.fla
   const id = unitIntroId(kind, faction); return id ? [[id, { id, kind, faction }] as const] : [];
 }))).values()];
 let serial = 0;
-export async function inject(options: { kind?: UnitKind; faction?: Faction; mode?: 'build'|'buy'|'upgrade'|'failed'|'repeat'|'load'; era?: number; opening?: boolean; outcome?: 'victory'|'rival-victory'; meeting?: Faction; wonder?: BuildingKind; queue?: boolean; animations?: boolean; muted?: boolean } = {}) {
+export async function inject(options: { kind?: UnitKind; faction?: Faction; mode?: 'build'|'buy'|'upgrade'|'failed'|'repeat'|'load'; era?: number; opening?: boolean; outcome?: 'victory'|'rival-victory'; meeting?: Faction; eliminated?: Faction; wonder?: BuildingKind; queue?: boolean; animations?: boolean; muted?: boolean } = {}) {
   const client = new FixtureClient();
   const setup = await client.standardSetup('42', options.faction ?? 'India', 'Rome', 'Player', 'Rival');
   setup.players[1].is_human = false;
@@ -50,6 +50,16 @@ export async function inject(options: { kind?: UnitKind; faction?: Faction; mode
     rival.faction = options.meeting;
     before.diplomacy!.met = (before.diplomacy!.met ?? []).filter(t => t !== rival.team);
     after.diplomacy!.met = [...(before.diplomacy!.met ?? []), rival.team];
+  }
+  if (options.eliminated) {
+    const rival = after.players.find(p => p.team !== after.team)!;
+    rival.faction = options.eliminated;
+    after.winner = null;
+    if (after.diplomacy) after.diplomacy.met = [...new Set([...(after.diplomacy.met ?? []), rival.team])];
+    events.push(
+      { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me },
+      { type: 'PlayerEliminated', player: rival.id, rebels: 0 },
+    );
   }
   const moments = [...momentsForTurn(events, after.me, before, after), ...unitIntroMoments(events, before, after, history)];
   if (options.queue && moments.length) moments.push({ ...moments.at(-1)!, id: 'queued-second', unitIntro: { id: 'archer', kind: 'Archer', faction: 'India' } });

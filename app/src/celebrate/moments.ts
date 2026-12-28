@@ -57,6 +57,8 @@ export interface Moment {
   wonder?: BuildingKind;
   /** Only the viewer discovering a natural wonder opens its discovery film and held reward card. */
   naturalWonder?: Wonder;
+  /** A rival empire knocked out of the game by the viewer's team: plays the per-faction fall cinematic (`fall/<faction>`). */
+  eliminated?: Faction;
   /** A natural wonder card already claimed by another empire: a tap beside it closes it. */
   noReward?: boolean;
   /** Your own entry into a new era: held like the unlock card (phase C replaces its rendering, `EraUpTakeover`). */
@@ -174,7 +176,7 @@ export interface MeetingCard {
 }
 
 /** Whether a moment waits for the player (its own controls, Return or Esc close it) instead of timing out. */
-export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.unitIntro || m?.naming || m?.unlock || m?.eraUp || m?.scoreCheck || m?.chapter || m?.meeting || m?.raid || m?.vp);
+export const heldMoment = (m: Moment | null | undefined): boolean => !!(m?.wonder || m?.naturalWonder || m?.eliminated || m?.unitIntro || m?.naming || m?.unlock || m?.eraUp || m?.scoreCheck || m?.chapter || m?.meeting || m?.raid || m?.vp);
 
 /**
  * A map reveal can precede discovery. Show a timed notice while the reward is open and save the film for the payout.
@@ -798,6 +800,27 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           details: extra ? [`Cities taken: ${[e.capital, ...e.cities].map(cityName).join(', ')}.`] : [], deltas: [], loss: !gain, emblem: 'captured' });
         break;
       }
+      case 'PlayerEliminated': {
+        // Suppress if the game already ended this turn (the Victory/Defeat screen owns the closing film).
+        if (after.winner !== null && after.winner !== undefined) break;
+        if (team.has(e.player)) break;
+        const capFell = events.find((x): x is Extract<Event, { type: 'CapitalFell' }> => x.type === 'CapitalFell' && x.player === e.player && team.has(x.captor));
+        const cap = events.find((x): x is Extract<Event, { type: 'CityCaptured' }> => x.type === 'CityCaptured' && x.from === e.player && team.has(x.to));
+        const razed = events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.from === e.player && team.has(x.by));
+        const killer = capFell?.captor ?? cap?.to ?? razed?.by;
+        const defeated = faction(e.player);
+        if (killer === undefined || !defeated) break;
+        const at = (capFell && cities.get(capFell.capital)?.pos) ?? (cap && (after.cities.find((c) => c.id === cap.city)?.pos ?? cities.get(cap.city)?.pos)) ?? razed?.at ?? null;
+        const rebels = e.rebels ?? 0;
+        push(i, killer, {
+          tier: 'legendary', at, eliminated: defeated, frame: defeated, noReward: true,
+          kicker: 'Empire conquered', title: `The fall of ${empire(e.player)}`,
+          effect: rebels > 0 ? `Eliminated from the game · ${rebels} remaining ${rebels === 1 ? 'unit' : 'units'} turned rebel` : 'Eliminated from the game',
+          lore: 'The long war is over. Their banners come down.',
+          details: [], deltas: [],
+        });
+        break;
+      }
       case 'CityCaptured': {
         // The held capital point has its own Tier A card for every viewer.
         if (events.some((x) => x.type === 'CapitalTaken' && x.capital === e.city) && team.has(e.to)) break;
@@ -1013,8 +1036,8 @@ export function planMoments(all: readonly Moment[]): { shown: Moment[]; collapse
   // The Losses card stands beside the story (`LossesCard`), never in its queue or its "+N more".
   const moments = all.filter((m) => !m.losses);
   const gained = moments.filter((m) => m.vp).sort((a, b) => a.eventIndex - b.eventIndex);
-  const meets = moments.filter((m) => (m.meeting || m.unitIntro || m.naming || m.naturalWonder) && !m.vp);
-  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.naming && !m.naturalWonder && !m.vp));
+  const meets = moments.filter((m) => (m.meeting || m.unitIntro || m.naming || m.naturalWonder || m.eliminated) && !m.vp);
+  const rest = planOthers(moments.filter((m) => !m.meeting && !m.unitIntro && !m.naming && !m.naturalWonder && !m.eliminated && !m.vp));
   const at = rest.shown.findIndex((m) => !m.eraUp && !m.scoreCheck && !m.chapter);
   const k = at < 0 ? rest.shown.length : at;
   return { shown: [...gained, ...rest.shown.slice(0, k), ...meets, ...rest.shown.slice(k)], collapsed: rest.collapsed };

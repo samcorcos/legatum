@@ -583,6 +583,84 @@
       "sha256": "cf2d27933a7ba9a4d0140e1720865ca1f40852db1566bd0cf3fbaaef81d83a73",
       "bytes": 5373321,
       "durationSeconds": 7.833
+    },
+    "fall/athens": {
+      "url": "https://cinematics.playlegatum.com/fall/athens/c87ad48a4b28f61d056e1afd2197afecb35b830f7162c063c1d74cc3cc75f51c.mp4",
+      "sha256": "c87ad48a4b28f61d056e1afd2197afecb35b830f7162c063c1d74cc3cc75f51c",
+      "bytes": 7620475,
+      "durationSeconds": 8.043
+    },
+    "fall/aztecs": {
+      "url": "https://cinematics.playlegatum.com/fall/aztecs/723c9688e00cfe622f774627ee8ab318d01868a1b42797caf8b69758877db3b8.mp4",
+      "sha256": "723c9688e00cfe622f774627ee8ab318d01868a1b42797caf8b69758877db3b8",
+      "bytes": 5070735,
+      "durationSeconds": 8.043
+    },
+    "fall/byzantium": {
+      "url": "https://cinematics.playlegatum.com/fall/byzantium/ec5812692bb636f6d870df23225bb559d48ca4f23ff1b9389a4b2b8d5a027dd4.mp4",
+      "sha256": "ec5812692bb636f6d870df23225bb559d48ca4f23ff1b9389a4b2b8d5a027dd4",
+      "bytes": 4030442,
+      "durationSeconds": 4.032
+    },
+    "fall/celts": {
+      "url": "https://cinematics.playlegatum.com/fall/celts/c3fd921ea71f7c62605fb37120fda6c6893ccb6b908b1e198fb6b6532aeebfc2.mp4",
+      "sha256": "c3fd921ea71f7c62605fb37120fda6c6893ccb6b908b1e198fb6b6532aeebfc2",
+      "bytes": 4670485,
+      "durationSeconds": 5.0
+    },
+    "fall/egypt": {
+      "url": "https://cinematics.playlegatum.com/fall/egypt/028b0dc17b1720d7794db5a478a2302088385861011ffbed52f0ad6146afc63e.mp4",
+      "sha256": "028b0dc17b1720d7794db5a478a2302088385861011ffbed52f0ad6146afc63e",
+      "bytes": 5027568,
+      "durationSeconds": 8.043
+    },
+    "fall/germany": {
+      "url": "https://cinematics.playlegatum.com/fall/germany/5e3262acf894de28d6a990d3307440896e3e078e9a07b0e8b7d94bd4d1d3bcd4.mp4",
+      "sha256": "5e3262acf894de28d6a990d3307440896e3e078e9a07b0e8b7d94bd4d1d3bcd4",
+      "bytes": 5792206,
+      "durationSeconds": 8.043
+    },
+    "fall/inca": {
+      "url": "https://cinematics.playlegatum.com/fall/inca/20f4296c5455d954df27f57c130e67e1488681ebf41e78a310e500baed3b76c5.mp4",
+      "sha256": "20f4296c5455d954df27f57c130e67e1488681ebf41e78a310e500baed3b76c5",
+      "bytes": 6440247,
+      "durationSeconds": 8.043
+    },
+    "fall/india": {
+      "url": "https://cinematics.playlegatum.com/fall/india/a01a9316734ba5c2470159290914d47bad0f1a0d29d101e43653a9d4afb922b9.mp4",
+      "sha256": "a01a9316734ba5c2470159290914d47bad0f1a0d29d101e43653a9d4afb922b9",
+      "bytes": 4676544,
+      "durationSeconds": 8.043
+    },
+    "fall/mongols": {
+      "url": "https://cinematics.playlegatum.com/fall/mongols/86292a72c07b7c283ceb826fd6e07f66eb035a7733c7af63e7372651dac93df2.mp4",
+      "sha256": "86292a72c07b7c283ceb826fd6e07f66eb035a7733c7af63e7372651dac93df2",
+      "bytes": 5357437,
+      "durationSeconds": 8.043
+    },
+    "fall/rome": {
+      "url": "https://cinematics.playlegatum.com/fall/rome/69b3a61becc4431b3d74b0d02f67d33cbd69d2d06d005a288cbc0312c46c2a3e.mp4",
+      "sha256": "69b3a61becc4431b3d74b0d02f67d33cbd69d2d06d005a288cbc0312c46c2a3e",
+      "bytes": 5165758,
+      "durationSeconds": 8.043
+    },
+    "fall/russia": {
+      "url": "https://cinematics.playlegatum.com/fall/russia/ca1cd96d81a4f402f3e3f90892e18e8325b0a2a994616c9d3551bbbdb86214e8.mp4",
+      "sha256": "ca1cd96d81a4f402f3e3f90892e18e8325b0a2a994616c9d3551bbbdb86214e8",
+      "bytes": 5999670,
+      "durationSeconds": 8.043
+    },
+    "fall/sparta": {
+      "url": "https://cinematics.playlegatum.com/fall/sparta/e3cd482653ebb8f77394d0e449ba266e9dabe7448682dc7f2c1d36cfd113ee4b.mp4",
+      "sha256": "e3cd482653ebb8f77394d0e449ba266e9dabe7448682dc7f2c1d36cfd113ee4b",
+      "bytes": 5988317,
+      "durationSeconds": 8.043
+    },
+    "fall/switzerland": {
+      "url": "https://cinematics.playlegatum.com/fall/switzerland/f0b2408b0c1886c0537fd81785e64b3431ec701ec72677e8b542de3581898d3f.mp4",
+      "sha256": "f0b2408b0c1886c0537fd81785e64b3431ec701ec72677e8b542de3581898d3f",
+      "bytes": 6462138,
+      "durationSeconds": 8.043
     }
   }
 }

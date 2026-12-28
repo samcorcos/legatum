@@ -21,7 +21,9 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
       ? `wonders/${moment.wonder}`
       : moment.naturalWonder
         ? `natural-wonders/${WONDER_INFO[moment.naturalWonder].slug}`
-        : null;
+        : moment.eliminated
+          ? `fall/${moment.eliminated.toLowerCase()}`
+          : null;
   const url = !reduced && animations && id ? filmUrl(id) : null;
   const panel = useRef<HTMLDivElement>(null);
   const { playing, settling, playingUrl, finish } = useFilmSettle({
@@ -54,6 +56,6 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
     return () => window.removeEventListener('keydown', trap, true);
   }, []);
   return <div ref={panel} style={{ display: 'contents' }} data-settling={settling || undefined}>
-    {playing && playingUrl ? <div className="moment-film" data-game-overlay="film"><Cinematic src={playingUrl} title={moment.title} kicker={moment.kicker ?? (leadFaction ? 'First contact' : moment.wonder ? 'World wonder' : undefined)} testId="moment-film" started={() => played.add(moment)} done={finish} /></div> : children}
+    {playing && playingUrl ? <div className="moment-film" data-game-overlay="film"><Cinematic src={playingUrl} title={moment.title} kicker={moment.kicker ?? (leadFaction ? 'First contact' : moment.wonder ? 'World wonder' : moment.eliminated ? 'Empire conquered' : undefined)} testId="moment-film" started={() => played.add(moment)} done={finish} /></div> : children}
   </div>;
 }

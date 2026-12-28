@@ -74,7 +74,7 @@ export default function PhoneMoment({ card, dismiss, onFilmDone, reduced, more }
   if (card.meeting) return <ContactPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.unitIntro) return <UnitPlate key={card.id} card={card.unitIntro} dismiss={dismiss} reduced={reduced} />;
   if (card.naming) return <NamingPlate key={card.id} card={card.naming} dismiss={dismiss} reduced={reduced} />;
-  if (card.wonder || card.naturalWonder) return <RevealPlate key={card.id} card={card} dismiss={dismiss} reduced={reduced} />;
+  if (card.wonder || card.naturalWonder || card.eliminated) return <RevealPlate key={card.id} card={card} dismiss={dismiss} reduced={reduced} />;
   return <MomentStrip key={card.id} card={card} dismiss={dismiss} more={more} />;
 }
 
@@ -268,7 +268,7 @@ export function RevealPlate({ card, dismiss, reduced }: PhoneMomentProps) {
   // A wonder's piece has no file over 256 px: drawn at 128 px at most, sharp on a dense screen.
   const pieceAt = (size: 128 | 256) => world ? slugUrl(buildingArtSlug(world, card.faction), size) ?? slugUrl(buildingArtSlug(world), size) : null;
   const building = pieceAt(128);
-  const film = reduced ? null : world ? filmUrl(`wonders/${world}`) : card.naturalWonder ? filmUrl(`natural-wonders/${WONDER_INFO[card.naturalWonder].slug}`) : null;
+  const film = reduced ? null : world ? filmUrl(`wonders/${world}`) : card.naturalWonder ? filmUrl(`natural-wonders/${WONDER_INFO[card.naturalWonder].slug}`) : card.eliminated ? filmUrl(`fall/${card.eliminated.toLowerCase()}`) : null;
   const go = () => { feel.select(); momentPrimary(card).act(); dismiss(); };
   return <PlateFilm id={card} url={film} title={card.title} kicker={card.kicker ?? (world ? 'World wonder' : undefined)} testId="moment-film">
     <Plate testId="reveal-plate" label={card.title} reduced={reduced} className={world ? 'world' : 'natural'}
