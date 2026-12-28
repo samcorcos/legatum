@@ -168,6 +168,8 @@ const wasm = Object.values(import.meta.glob<string>('../map-gpu-pkg/legatum_map_
 /** The packs that change the shape of the land. The first picture waits this long for them, so that no ground moves under the player's eyes. */
 const SHAPES: ReadonlySet<string> = new Set(['works', 'wonders']);
 const SHAPES_MS = 4000;
+/** A ruin waits this long for its solid piece with nothing drawn, rather than show a painting that is soon swapped. Then it is painted. */
+const RUINS_MS = 20_000;
 /** How long a frame works on a new map before its first picture. The 2D map shows meanwhile, and stays smooth. */
 const READY_MS = 8;
 /** The same on a board that shows, from the moment the new view comes. */
@@ -266,10 +268,12 @@ export async function createMapSurface(
     gather();
   };
   const onItsWay = (name: string) => { const state = packs.get(name); return state === 'asked' || typeof state === 'object'; };
+  let ruinsWait: ReturnType<typeof setTimeout> | undefined;
   const gather = () => {
     for (const name of map.packs_wanted()) {
       if (packs.has(name)) continue;
       packs.set(name, 'asked');
+      if (name === 'works' && !fails.has(name)) ruinsWait = setTimeout(() => { ruinsWait = undefined; redraw(); }, RUINS_MS);
       pack(name, owner).then((files) => { if (disposed) return letGo(Object.values(files)); packs.set(name, files); redraw(); }, (why) => { if (!disposed && !owner.aborted) missing(name, why); });
     }
   };
@@ -425,6 +429,8 @@ export async function createMapSurface(
       input.modeledLandmarks = landmarks;
       input.modeledUnits = places;
       input.paintedUnits = painted;
+      // Once painted, a ruin stays painted until its piece is in, also while a pack that failed is asked for again.
+      input.ruinsOnTheirWay = ruinsWait !== undefined && onItsWay('works') && !fails.has('works');
       input.paintedWoods = fails.has('trees') && packs.get('trees') !== 'here';
       return true;
     },
@@ -436,6 +442,7 @@ export async function createMapSurface(
       window.removeEventListener('online', back);
       document.removeEventListener('visibilitychange', back);
       waits.forEach(clearTimeout);
+      clearTimeout(ruinsWait);
       for (const files of packs.values()) if (typeof files !== 'string') letGo(Object.values(files));
       packs.clear();
       marks.dispose();
