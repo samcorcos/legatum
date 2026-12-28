@@ -210,7 +210,7 @@ fn a_razed_wonder_can_be_raised_again() {
     // The site may refuse the town first.
     if site_blocker(&s, P0, &s.cities[&town], x.mission(f).site[0]).is_none() {
         assert!(
-            why.starts_with("Your one world wonder is elsewhere"),
+            why.starts_with("You already have a world wonder in another city"),
             "{why}"
         );
     }

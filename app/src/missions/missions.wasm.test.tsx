@@ -108,8 +108,8 @@ describe('the model', () => {
     expect(orders.map((o) => o.type)).toEqual(['PursueMission', 'SetProductionQueue']);
     expect(productionQueue(orders, home, warrior, [])).toEqual([granary, warrior]);
     expect(missionWork(v, home, orders)).toEqual({ name: text(1, 1).name, next: granary });
-    expect(missionTag(v, home, orders, granary)).toBe(`For ${text(1, 1).name}`);
-    expect(missionTag(v, home, orders, warrior)).toBe(`Then back to ${text(1, 1).name}`);
+    expect(missionTag(v, home, orders, granary)).toBe(`For “${text(1, 1).name}”`);
+    expect(missionTag(v, home, orders, warrior)).toBe(`Then back to “${text(1, 1).name}”`);
     // Taking it back, from the page or from the turn's list, leaves nothing behind.
     expect(withoutMission(orders, v, one)).toEqual([]);
     expect(withoutOrderAt(orders, v, 0)).toEqual([]);
@@ -172,7 +172,7 @@ describe('the model', () => {
   });
   it('warns that spending Gold sets a saving back, until it is reached', () => {
     const [f, m] = saver();
-    expect(savingWarning(saving(f, m, 90, 150))).toBe(`Saving Gold for ${m.name}: 90 of 150. Spending slows it.`);
+    expect(savingWarning(saving(f, m, 90, 150))).toBe(`Saving Gold for “${m.name}”: 90 of 150. Spending slows it.`);
     expect(savingWarning(saving(f, m, 150, 150))).toBeNull();
     expect(savingWarning(view)).toBeNull();
   });
@@ -417,7 +417,7 @@ describe('the screens', () => {
     await act(async () => by(`mission-city-${home}`)!.click());
     const orders = useGame.getState().orders[0]!;
     expect(orders[0]).toEqual({ type: 'PursueMission', chapter: 1, route: 1, city: home });
-    expect(describeOrder(orders[0]!, v)).toContain(`begin the mission ${text(1, 1).name}`);
+    expect(describeOrder(orders[0]!, v)).toContain(`begin the mission “${text(1, 1).name}”`);
     expect(useMissionsUi.getState().picking).toBeNull();
     await show(<SidebarMissions view={v} />);
     expect(by('side-mission-1-1')!.textContent).toContain(`1 of ${text(1, 1).deeds.length}`);

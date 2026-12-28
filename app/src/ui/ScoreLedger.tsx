@@ -327,7 +327,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     held: model.missionsOn ? 'You lose these points if you lose the city.' : 'You lose these points if you lose the city, tile or goal. Faction goals +2. World wonders and rival capitals +1.',
     eras: `+1 each, +2 from the ${TWO_VP_AGE} · kept for good · pay an Age’s card any time after it begins`,
   };
-  const canLose = model.missionsOn ? 'Rival capitals and later missions can be lost.' : 'World wonders, rival capitals and goals can be lost; Age points stay earned.';
+  const canLose = model.missionsOn ? 'Rival capitals, and missions from the Industrial Age on, can be lost.' : 'World wonders, rival capitals and goals can be lost; Age points stay earned.';
   const head = <header className="sl-head">
     <div>
       <span className="sl-kick"><Star size={8} /> Victory points · turn {turn}</span>
