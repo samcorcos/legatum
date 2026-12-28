@@ -1,13 +1,21 @@
 // @vitest-environment happy-dom
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { citiesFixture } from '../../test/citiesFixture';
-import { viewFromFixture } from '../../test/fixtureEngine';
+import { FixtureClient, viewFromFixture } from '../../test/fixtureEngine';
 import { goalCitiesFixture } from '../../test/goalCitiesFixture';
 import { improvementCity } from '../../test/improvementsFixture';
+import { UNIT_STATS } from '../../data';
 import { useGame } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
 import type { PlayerView } from '../../types';
+import { siegeFixture } from '../../test/siegeFixture';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type AskContext } from './questions';
+
+// The WASM core forecasts city fire (cityFireRoute.wasm.test.ts); a switch stands in for it here.
+const fire = vi.hoisted(() => ({ unit: -1, saves: false }));
+vi.mock('../../cityFire', async (original) => ({ ...await original<typeof import('../../cityFire')>(),
+  cityFireIsLethal: (_: unknown, u: { id: number }) => u.id === fire.unit, upgradeSaves: (_: unknown, u: { id: number }) => u.id === fire.unit && fire.saves }));
+beforeEach(() => { fire.unit = -1; fire.saves = false; });
 
 const context = (view: PlayerView): AskContext => ({ view, orders: [], errors: [], city: view.cities.find((c) => c.owner === view.me && c.detail) });
 const cities = () => context(viewFromFixture(citiesFixture(), 0));
@@ -120,4 +128,77 @@ it('says why an occupied city or one being razed has no builds to suggest', () =
   const c = cities();
   expect(answer('production', { ...c, orders: [{ type: 'Raze', city: c.city!.id }] }).text[0]).toContain('razing');
   expect(answer('production', { ...c, city: { ...c.city!, occupation_lock: 1 } }).text[0]).toContain('until Peace');
+});
+
+it('says how much Iron is left after this turn’s orders', () => {
+  const c = withIron();
+  c.view.units = [soldier(c, { id: 901 }), soldier(c, { id: 902 })];
+  const orders = [{ type: 'UpgradeSiege' as const, unit: 901 }];
+  expect(answer('iron', c).text[0]).toContain('have 1 to spare');
+  expect(answer('iron', { ...c, orders }).text[0]).toContain('have 0 to spare');
+  expect(answer('iron', { ...c, orders, errors: [{ index: 0, message: 'no' } as never] }).text[0]).toContain('have 1 to spare');
+});
+
+it('never points at a unit whose card has no such button', () => {
+  const c = withIron();
+  const busy = soldier(c, { id: 901, hp: 20 }), free = soldier(c, { id: 902, hp: 60 });
+  const shown = (id: string, ctx = c) => {
+    const select = vi.fn();
+    answer(id, ctx).show?.go({ ...useGame.getState(), select });
+    return select.mock.calls[0]?.[0].id;
+  };
+  const foe = c.view.cities.find((x) => x.owner !== c.view.me)?.id ?? 999;
+  const campaign = { ...c, orders: [{ type: 'SetCampaign' as const, unit: 901, city: foe }] };
+  c.view.units = [busy, free];
+  for (const id of ['siege', 'heal']) expect(shown(id, campaign)).toBe(902);
+  fire.unit = 901;
+  for (const id of ['siege', 'heal']) expect(shown(id)).toBe(902);
+  c.view.units = [busy];
+  for (const id of ['siege', 'heal']) {
+    expect(shown(id)).toBeUndefined();
+    expect(answer(id, c).text.join(' ')).toContain('City fire will destroy your Spearman');
+  }
+  fire.unit = -1;
+  for (const id of ['siege', 'heal']) {
+    expect(shown(id, campaign)).toBeUndefined();
+    expect(answer(id, campaign).text.join(' ')).toContain('Choose Leave campaign');
+  }
+  c.view.units = [soldier(c, { id: 901, hp: 20, automation: 'Explore' })];
+  expect(shown('heal')).toBeUndefined();
+  expect(answer('heal', c).text.join(' ')).toContain('exploring by itself');
+});
+
+it('offers an upgrade to a unit under lethal city fire only when it saves the unit', () => {
+  const c = cities();
+  c.view.units = [{ ...soldier(c, { id: 901, hp: 20 }), pos: c.city!.pos, upgrade_to: UNIT_STATS.Spearman.upgradesTo, upgrade_cost: 10, upgrade_supply_blocker: null } as never];
+  c.view.economy.gold = 500;
+  c.view.research.known.push(UNIT_STATS[UNIT_STATS.Spearman.upgradesTo!].requires!);
+  c.view.supply = c.view.supply?.map((s) => ({ ...s, revealed: true, spare: 5 }));
+  expect(answer('upgrade', c).show).toBeDefined();
+  fire.unit = 901;
+  expect(answer('upgrade', c).show).toBeUndefined();
+  expect(answer('upgrade', c).text.join(' ')).toContain('City fire will destroy');
+  fire.saves = true;
+  expect(answer('upgrade', c).show).toBeDefined();
+});
+
+it('says who chooses the builds of an outpost or a province’s city, and never sends you back to it', () => {
+  const c = cities(), seat = c.city!;
+  c.view.rule_experiments = { ...c.view.rule_experiments, provinces: true } as never;
+  const outpost = { ...seat, id: 801, name: 'Nicaea', detail: { ...seat.detail!, disposition: 'Occupied' as const } };
+  const member = { ...seat, id: 802, name: 'Agra', detail: { ...seat.detail!, disposition: 'Annexed' as const, province_seat: false, province_of: seat.id, province_manual_override: false } };
+  c.view.cities = [...c.view.cities, outpost, member];
+  expect(answer('production', { ...c, city: outpost })).toMatchObject({ text: ['Nicaea is an outpost. It builds nothing until you annex it.'] });
+  expect(answer('production', { ...c, city: member })).toMatchObject({ text: [`${seat.name} chooses what Agra builds.`] });
+  for (const city of [outpost, member]) expect(answer('production', { ...c, city }).show).toBeUndefined();
+});
+
+it('stops counting an attacked city once you have opened it', () => {
+  const client = new FixtureClient(), { fixture, own } = siegeFixture();
+  client.load(JSON.stringify(fixture));
+  const view = client.view(0), c = context(view);
+  const local = (seen: number[]) => ({ humans: [0], orders: [[]], errors: [[]], siegeSeen: { 0: { turn: view.turn, cities: seen } } });
+  const before = pendingDecisions(view, [], [], local([])).length, after = pendingDecisions(view, [], [], local([own])).length;
+  expect(after).toBe(before - 1);
+  expect(answer('next', { ...c, local: local([own]) }).text[0]).toContain(after ? `${after} thing` : 'Nothing');
 });
