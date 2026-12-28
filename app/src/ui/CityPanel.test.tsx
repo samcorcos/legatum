@@ -862,6 +862,25 @@ it('shows all four city yields outside Tiles, keeps their source tips, and opens
   expect(useGame.getState().citiesOpen).toBe(true);
 });
 
+it('a city that neither eats nor makes Food shows 0 and no meal: in resistance, or an outpost of any empire', async () => {
+  const { city, view } = await renderCity('Switzerland', undefined, 3);
+  const zero = { food: 0, production: 0, gold: 0, science: 0 };
+  const show = (owner: number, change: Partial<NonNullable<CityView['detail']>>) => {
+    const detail = { ...city.detail!, ...change, yields: { ...city.detail!.yields, total: zero, sources: [] } };
+    act(() => root.render(<CityPanel city={{ ...city, owner, detail }} view={view} />));
+    act(() => container.querySelector<HTMLElement>('.cp-yield')!.click());
+    const table = [...document.querySelectorAll('.bd-row')].map((e) => e.textContent!);
+    act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(table.length).toBeGreaterThan(0);
+    return [container.querySelector('[data-testid="city-food-net"]')!.textContent, table.some((r) => r.startsWith('Eaten by 3 population'))];
+  };
+  expect(show(0, { resistance: 2 })).toEqual(['0', false]);
+  // The observer sees every empire's cities in full, beside one seat's view.
+  expect(show(1, { disposition: 'Occupied' })).toEqual(['0', false]);
+  // Once resistance ends the people eat again.
+  expect(show(0, { resistance: 0 })).toEqual(['−6', true]);
+});
+
 it('shows the actual Production per turn beside stored progress', async () => {
   const { city, view } = await renderCity();
   const option = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
