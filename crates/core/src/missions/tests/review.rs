@@ -106,9 +106,10 @@ fn a_hidden_enemy_on_the_road_changes_no_advice() {
     assert_eq!(play(&hidden, vec![]).cities[&town].producing, Some(works));
 }
 
-/// Imported Iron comes by road, so a hidden unit on it must not change which soldier is advised.
+/// Imported Iron comes by road. A party to a deal is told when nothing arrives (user, 2026-12-28,
+/// #3695), so no soldier is advised that the city can't be supplied for.
 #[test]
-fn a_hidden_enemy_on_a_trade_road_changes_no_advice() {
+fn a_cut_import_advises_no_soldier_that_needs_it() {
     let mut s = test_game(&[
         (Faction::Rome, 0),
         (Faction::Athens, 1),
@@ -150,16 +151,21 @@ fn a_hidden_enemy_on_a_trade_road_changes_no_advice() {
     s.diplomacy.as_mut().unwrap().resource_deals.push(deal);
     let hidden = with_hidden(&s, P2, at(9, 6));
     let x = named(Faction::Rome, "Give land to the poor");
-    let missions = |s: &GameState| player_view(s, P0).missions;
-    let next = missions(&s)
-        .iter()
-        .find(|m| (m.chapter, m.route) == (x.chapter, x.route))
-        .and_then(|m| m.cities.iter().find(|c| c.city == town)?.next);
-    let Some(ProductionItem::Unit { unit }) = next else {
-        panic!("{next:?}")
+    let advised = |s: &GameState| {
+        let next = player_view(s, P0)
+            .missions
+            .iter()
+            .find(|m| (m.chapter, m.route) == (x.chapter, x.route))
+            .and_then(|m| m.cities.iter().find(|c| c.city == town)?.next);
+        let Some(item @ ProductionItem::Unit { unit }) = next else {
+            panic!("{next:?}")
+        };
+        let order = Order::SetProduction { city: town, item };
+        assert!(rules::validate_orders(s, P0, &[order]).is_empty());
+        crate::resources::unit_need(unit)
     };
-    assert_eq!(crate::resources::unit_need(unit), Some(Resource::Iron));
-    assert_eq!(missions(&s), missions(&hidden));
+    assert_eq!(advised(&s), Some(Resource::Iron));
+    assert_eq!(advised(&hidden), None);
 }
 
 /// Rome's "Feed the city" saves what the empire earns: Gold per turn from a deal is left out as
