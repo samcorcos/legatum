@@ -53,7 +53,8 @@ function cardActions(current: () => boolean): (Destination & { command?: string 
     const why = on ? 'Already chosen. To change it, use the button on the card.' : off ? button.getAttribute('aria-description') || text(document.getElementById(button.getAttribute('aria-describedby') ?? '')) || "You can't do this now." : '';
     const detail = button.closest('.goal-action') ? 'Faction goal' : button.closest('.city-panel') ? SELECTED_CITY : 'Selected unit';
     const choice = CHOICES.some(([selector]) => button.matches(selector));
-    const command = choice || detail === 'Faction goal' ? undefined : WORDS.find(([start]) => starts(label, start) && CITY.has(start) === (detail === SELECTED_CITY));
+    // A mission's line only opens its page, whatever its name: "Buy back the oil" is no purchase.
+    const command = choice || detail === 'Faction goal' || button.matches('.cp-mission') ? undefined : WORDS.find(([start]) => starts(label, start) && CITY.has(start) === (detail === SELECTED_CITY));
     // What a target, a promotion or an improvement would do and cost, beside its name.
     const does = (choice ? [...button.children].slice(1).map(text)
       : button.dataset.command ? [text(button.querySelector('small')), button.closest('.improve-row')?.querySelector('.improve-cost')?.getAttribute('aria-label') ?? ''] : []).filter(Boolean).join(' · ');
