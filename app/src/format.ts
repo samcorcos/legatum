@@ -2175,7 +2175,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });
     case 'SiegeRemoved':
-      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege: its Iron is free`, {
+      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege, freeing 1 Iron`, {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });

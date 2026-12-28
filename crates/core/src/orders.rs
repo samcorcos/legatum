@@ -179,8 +179,8 @@ pub enum Order {
         unit: UnitId,
     },
     /// Buy Siege for a land military unit in own territory (`rules::siege`): its attacks on a
-    /// city then ignore enemy Walls until it is removed (`RemoveSiege`). Costs Gold and 1 Iron supply; the unit acts next
-    /// turn.
+    /// city then ignore enemy Walls until it is removed (`RemoveSiege`). Costs no Gold and uses 1
+    /// Iron supply; the unit acts next turn.
     UpgradeSiege {
         unit: UnitId,
     },

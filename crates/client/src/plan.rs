@@ -643,6 +643,24 @@ struct PreCityUnitResult {
     gold: i32,
 }
 
+/// A Siege refusal about Iron only (core `siege::check`: "Siege: no Iron to spare…"), which supply
+/// freed by an earlier order can clear. Territory and technology refusals have no colon.
+fn is_siege_supply_blocker(blocker: &str) -> bool {
+    blocker.starts_with("Siege: ")
+}
+
+/// Core `rules::siege::check_remove`'s place test: own territory outside an occupied outpost.
+fn in_own_annexed_land(view: &PlayerView, pos: Hex) -> bool {
+    view.tile(pos).is_some_and(|t| t.owner == Some(view.me))
+        && !view.cities.iter().any(|c| {
+            c.owner == view.me
+                && c.detail.as_ref().is_some_and(|d| {
+                    d.disposition != CityDisposition::Annexed
+                        && (c.pos == pos || d.territory.contains(&pos))
+                })
+        })
+}
+
 /// Apply pre-city unit-phase orders (`DisbandUnit`, `UpgradeUnit`, `UpgradeSiege`) in list order
 /// to strategic supply and treasury, returning validly disbanded friendly ground units, disbanded
 /// friendly aircraft, upgraded unit kinds/siege state, and remaining gold (mirrors
@@ -813,7 +831,12 @@ fn project_pre_city_unit_orders(
             Order::UpgradeSiege { .. } => {
                 if !u.siege
                     && let Some(offer) = u.siege_offer.as_deref()
-                    && offer.blocker.is_none()
+                    && (offer.blocker.is_none()
+                        || (supply.has_supply
+                            && offer
+                                .blocker
+                                .as_deref()
+                                .is_some_and(is_siege_supply_blocker)))
                     && gold >= offer.price.total
                 {
                     if supply.has_supply
@@ -831,7 +854,7 @@ fn project_pre_city_unit_orders(
                     upgraded_units.insert(id, (u.kind, true));
                 }
             }
-            Order::RemoveSiege { .. } if u.siege => {
+            Order::RemoveSiege { .. } if u.siege && in_own_annexed_land(view, u.pos) => {
                 if supply.has_supply
                     && let Some(r) = resources::siege_need()
                 {
@@ -7952,6 +7975,79 @@ mod tests {
     use super::*;
     use crate::tests::{city, game_with, hex, view_of};
     use legatum_core::diplomacy::RelationState;
+
+    /// The forecast moves one unit's Siege Iron to another exactly as the core does: list order
+    /// decides, and a refused removal credits nothing.
+    #[test]
+    fn removed_siege_iron_goes_to_the_next_unit_in_list_order() {
+        use crate::tests::unit;
+        let mut state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        let me = PlayerId(0);
+        let home = hex(4, 4);
+        let c = city(&mut state, 0, home);
+        let near = home.neighbors();
+        for h in near {
+            let t = state.map.get_mut(h).unwrap();
+            t.owner = Some(me);
+            t.city = Some(c);
+        }
+        state.map.get_mut(near[0]).unwrap().resource = Some(Resource::Iron);
+        state
+            .player_mut(me)
+            .techs
+            .extend([TechId::Mathematics, TechId::IronWorking]);
+        let a = unit(&mut state, 0, UnitKind::Spearman, near[1]);
+        let b = unit(&mut state, 0, UnitKind::Spearman, near[2]);
+        // Fill the rest of the supply with Siege, so none is spare.
+        state.units.get_mut(&a).unwrap().siege = true;
+        while resources::spare(&state, me, Resource::Iron, None) > 0 {
+            let id = unit(&mut state, 0, UnitKind::Spearman, near[3]);
+            state.units.get_mut(&id).unwrap().siege = true;
+        }
+        let run = |state: &legatum_core::GameState, orders: &[Order]| {
+            let view = view_of(state.clone(), 0);
+            let mut supply = SimSupply::from_view(&view, None, false);
+            let result = project_pre_city_unit_orders(
+                &view,
+                orders,
+                Faction::Switzerland,
+                &state.player(me).techs,
+                &mut BTreeSet::new(),
+                &mut supply,
+            );
+            let refused = legatum_core::rules::validate_orders(state, me, orders).len();
+            (
+                supply.spare[Resource::Iron as usize],
+                result.upgraded_units,
+                refused,
+            )
+        };
+        let (remove, equip) = (
+            Order::RemoveSiege { unit: a },
+            Order::UpgradeSiege { unit: b },
+        );
+        let spearman = |siege| (UnitKind::Spearman, siege);
+
+        let (spare, units, refused) = run(&state, &[remove.clone(), equip.clone()]);
+        assert_eq!((spare, refused), (0, 0), "B took the Iron A gave back");
+        assert_eq!(
+            units,
+            BTreeMap::from([(a, spearman(false)), (b, spearman(true))])
+        );
+
+        let (spare, units, refused) = run(&state, &[equip, remove.clone()]);
+        assert_eq!((spare, refused), (1, 1), "B asked before the Iron was back");
+        assert_eq!(units, BTreeMap::from([(a, spearman(false))]));
+
+        state.units.get_mut(&a).unwrap().pos = hex(9, 9);
+        let (spare, units, refused) = run(&state, &[remove]);
+        assert_eq!((spare, refused), (0, 1), "Siege stays on outside own land");
+        assert!(units.is_empty());
+    }
 
     /// A city on its final raze turn burns at turn end and must not ask for production
     /// (TS `idleCitiesNeedingProduction` + `isRazingFinalTurn`), while multi-turn razes and
