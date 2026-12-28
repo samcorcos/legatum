@@ -63,7 +63,10 @@
   paint and its fall by a hair, so new checksums would have changed a reviewed pack without a word. The first elephant is read from Git at a
   fixed commit instead (`PINNED`), which needs a clone with that much history. Rebuild the reviewed pack byte for byte first, then change it.
   The Horseman was next: #3659 only added standing rows at the end of its `poses.f32`, which this pack doesn't use, and the check stopped the
-  build all the same. It is pinned now too.
+  build all the same. Then #3716 reworked the Archer, all six files. All three are pinned now. Pin every pack a builder reads from the start:
+  waiting for each to change cost two more rounds of merge, rebuild and review.
+- **The arrow on the map starts from a place in a table.** `CHARIOT_SHOT` (`app/src/map/tableMarks.ts`, #3639) was measured on the old chariot, yet
+  the new archer's arrow point is 0.3 units from it as the string lets go. `tableMarks.test.ts` holds it to 2.5: run that when the stance changes.
 - **A contact check that follows only the nearest few places can lose them.** In the new middle copy the twelve places nearest the quiver at rest were
   mostly on the kilt, which stays with the car as he turns, so the test saw a gap of 1.4 where the true one is under 0.2. It follows sixty now.
 - **A copy that is right at one zoom has to be looked at again at the zoom it moves to.** As the middle copy, the horses' cloth had hide standing up to

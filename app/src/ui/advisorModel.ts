@@ -1,5 +1,6 @@
 /** The advisor explains one decision from a Hard plan made from this seat's own view. */
-import { missionsOn } from '../missions/model';
+import { isIndustryMode } from '../industry';
+import { missionsOn, missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { aimSteps } from './advisorAim';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
@@ -21,7 +22,7 @@ import { HOLD_TURNS } from '../victoryHold';
 import { isScoreGame, scoreTurnLimit } from '../score';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { effectiveTipLog, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, missionWonderTip, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
@@ -43,7 +44,7 @@ export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(
   'SetProvinceSeat',
   'SetCityProvinceOverride',
 ]);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction' | 'missions'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -126,7 +127,7 @@ const DEFENCE_TECHS = new Set<TechId>(['Masonry', 'Mathematics', 'Feudalism', 'M
 function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>, view: PlayerView): string {
   const tech = order.type === 'SetResearch' ? order.tech : order.techs[0];
   if (!tech) return RESEARCH_FALLBACK;
-  const unlocks = techCardUnlocks(view.research, tech, factionOf(view));
+  const unlocks = techCardUnlocks(view.research, tech, factionOf(view), isIndustryMode(view));
   const military = DEFENCE_TECHS.has(tech) && unlocks.find((u) => u.kind === 'Unit' || u.label === 'Walls');
   const nearArmy = view.units.some((u) => u.military && otherSide(view, u.owner) && ownCities(view).some((c) => distance(c.pos, u.pos) <= 6)
     && (isThreat(view, u.owner) || (view.players.find((p) => p.id === u.owner)?.army ?? 0) > (view.players.find((p) => p.id === view.me)?.army ?? 0)));
@@ -425,9 +426,9 @@ export function howToWin(v: PlayerView, shell = false): Suggestion {
   return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
     why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP then wins.`,
     // The phone shell rings the race pill, so its line names that control first.
-    steps: [{ instruction: missionsOn(v) ? `${shell ? 'Tap the Victory race to see your missions. ' : ''}Missions, world wonders and rival capitals score VP.${shell ? '' : ' See all opens your whole mission tree.'}`
+    steps: [{ instruction: missionsOn(v) ? `${shell && missionsOpen(v) ? 'Tap the Victory race to see your missions. ' : ''}${missionsOpen(v) ? `Missions and rival capitals score VP.${shell ? '' : ' “See all” opens your mission tree.'}` : 'Rival capitals score VP now. Missions open in the Classical Age.'}`
       : shell ? 'Tap the Victory race to see the score. Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.'
-      : 'Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal. The Victory race shows the score.', target: control(missionsOn(v) && !shell ? 'missions' : 'race') }] };
+      : 'Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal. The Victory race shows the score.', target: control(missionsOn(v) && !shell ? 'missionTree' : 'race') }] };
 }
 
 /** A new era's most useful choices, read from the Hard plan and the view's own unlocks. */
@@ -439,6 +440,8 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const newlyKnown = v.research.unlocks.filter((unlock) => eraTechs.has(unlock.tech) && known.has(unlock.tech)
     && (unlock.item.kind === 'Unit' || unlock.item.kind === 'Building'));
   const builds = plan?.filter((order) => {
+    // A city at work for its mission is left to it.
+    if ('city' in order && typeof order.city === 'number' && missionWork(v, order.city, ctx.orders)) return false;
     const item = order.type === 'SetProduction' ? order.item : order.type === 'SetProductionQueue' ? order.queue[0] : null;
     return item && newlyKnown.some((unlock) => itemKey(unlock.item) === itemKey(item));
   }) ?? [];
@@ -450,7 +453,7 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const plannedTechs = plan?.flatMap((order) => order.type === 'SetResearch' ? [order.tech]
     : order.type === 'SetResearchQueue' ? order.techs : []) ?? [];
   const tech = plannedTechs.find((planned) => eraTechs.has(planned) && !known.has(planned)) ?? null;
-  const techChoices = tech ? techCardUnlocks(v.research, tech, factionOf(v)) : [];
+  const techChoices = tech ? techCardUnlocks(v.research, tech, factionOf(v), isIndustryMode(v)) : [];
   const plannedBuilds = builds.flatMap((order) => {
     const choice = order.type === 'SetProduction' ? order.item : order.type === 'SetProductionQueue' ? order.queue[0] : null;
     return choice ? [itemName(choice, factionOf(v))] : [];
@@ -629,6 +632,12 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
           steps,
         });
       }
+      // The turn button asks for the mission's world wonder, so the card does too while the tip that says it is resting.
+      const wonder = missionWonderTip(v, ctx.touch, ctx.selection, orders, !!(ctx.phone || ctx.shell), null, city.id);
+      if (wonder) {
+        if (skipped.includes(`tip:${wonder.key}`)) continue;
+        return withTouchPanHint({ id: `city:${city.id}`, title: wonder.title, why: wonder.why, steps: wonder.steps, current: wonder.current ?? 0 });
+      }
       const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
       return withTouchPanHint(citySuggestion(ctx, city, choice));
     }
@@ -667,8 +676,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   if (!decisions.length && learned(practice, 'endTurn') && !ctx.touch && !ctx.shell && !ctx.phone &&
       !ctx.techOpen && !ctx.placingBuild && !seen.includes('commandBar') && v.cities.length >= 3) {
-    return { id: 'commandBar', title: 'Find a city or screen', why: 'The command bar takes you straight to a place by name.',
-      steps: [{ instruction: 'Press ⌘K on Mac or Ctrl+K, then type a city name or “trade”.', target: control('menu') }], current: 0, acknowledge: true };
+    return { id: 'commandBar', title: 'Ask a question', why: 'The command bar answers questions about your game. It also finds a city or screen by name.',
+      steps: [{ instruction: 'Press ⌘K on Mac or Ctrl+K, then type a question or a city name.', target: control('menu') }], current: 0, acknowledge: true };
   }
   if (decisions.length || learned(practice, 'endTurn')) return null;
   const solo = ctx.humans <= 1 && !ctx.remote; // Matches the turn button's label (SeatBar).

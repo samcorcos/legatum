@@ -2,10 +2,11 @@
 
     blender -b --factory-startup --python-exit-code 1 -P tools/art/tabletop/chariot.py [-- <folder>]
 
-Blender 4.0.2 with its NumPy and Pillow. The horses come from the Horseman pack, the crew from the shipped Archer;
-everything else is made here, except the stone and the fall, which come from the first Elephant. The Horseman has since been
-given a standing clip (#3659) and the Elephant been rebuilt (#3499), so the six files of each are read from Git at the commits in
-PINNED: this needs a clone whose history reaches them, not a shallow one. What the piece has to look like: chariot-parts.json.
+Blender 4.0.2 with its NumPy and Pillow. The horses come from the Horseman pack, the crew from the Archer;
+everything else is made here, except the stone and the fall, which come from the first Elephant. All three have changed since: the
+Horseman was given a standing clip (#3659), the Archer reworked (#3716) and the Elephant rebuilt (#3499). So the six files of each
+are read from Git at the commits in PINNED: this needs a clone whose history reaches them, not a shallow one. What the piece has
+to look like: chariot-parts.json.
 
 A pack is left-handed: x east, y south, z up, and this team faces +y. Triangles run counter-clockwise from outside, so
 their cross product points inward.
@@ -33,8 +34,9 @@ QUALITY = 86
 STONE = 2.772
 # How the SHA-256 of each `mesh.v` and `poses.f32` begins, so that the piece numbers and the rows below still mean the same.
 SOURCES = {"horseman": ("230bd326", "34b57d73"), "archer": ("76999d92", "531db7ba"), "elephant": ("60b1fb9e", "d65b2081")}
-# The packs read from Git as they were at a commit, not from the folder.
-PINNED = {"horseman": "919a5703566c60e90fbb7bdc5d1853ad2b858bf4", "elephant": "6425f1a9e553733203d3432a723179bf9c7c253f"}
+# The commit at which each pack is read from Git.
+PINNED = {"horseman": "919a5703566c60e90fbb7bdc5d1853ad2b858bf4", "archer": "919a5703566c60e90fbb7bdc5d1853ad2b858bf4",
+          "elephant": "6425f1a9e553733203d3432a723179bf9c7c253f"}
 
 # The bones, fewer than 20: the renderer reads 20 to 25 as a person on foot and 32 as a rider.
 BONES = ("stone team chest head arm forearm hand draw_arm draw_forearm draw_hand bow bow_top bow_foot string_top "
@@ -84,7 +86,7 @@ COLOURS = {
 # ---- sources ----
 
 class Source:
-    """The finest copy of a shipped model, welded, with its pieces and its paint."""
+    """The finest copy of a model as it was shipped, welded, with its pieces and its paint."""
 
     def __init__(self, name):
         files = {file: self.read(name, file) for file in ("manifest.json", "mesh.v", "mesh.i", "skin.v", "poses.f32", "paint.webp")}
@@ -126,8 +128,6 @@ class Source:
     @staticmethod
     def read(name, file):
         place = f"assets/tabletop/unit-{name}/{file}"
-        if name not in PINNED:
-            return (ROOT / place).read_bytes()
         got = subprocess.run(["git", "-C", str(ROOT), "show", f"{PINNED[name]}:{place}"], capture_output=True)
         if got.returncode:
             raise SystemExit(f"{place} can't be read at {PINNED[name]}. A shallow clone lacks it: run git fetch --unshallow\n{got.stderr.decode()}")

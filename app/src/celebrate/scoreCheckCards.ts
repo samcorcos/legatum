@@ -280,7 +280,8 @@ function capitalLine(view: PlayerView, team: Set<PlayerId>): SheetLine {
 }
 
 /** World wonders: 1 VP to the builder while holding its city. Your built wonder (if held), plus at most one open buildable slot until you complete your empire's wonder. */
-function wonderLine(view: PlayerView): SheetLine {
+function wonderLine(view: PlayerView): SheetLine | null {
+  if (missionsOn(view)) return null;
   const me = view.players.find((p) => p.id === view.me)!;
   const known = new Set(view.research.known);
   const landmarkOf = (b: BuildingKind) => view.tiles.find((t) => t.landmark?.building === b);

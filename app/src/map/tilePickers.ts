@@ -14,6 +14,8 @@ import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates 
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { heldProgress, siteOption } from '../ui/productionChoices';
 import { tilePurchasePreview } from '../ui/productionPurchases';
+import { savingWarning } from '../missions/model';
+import { useMissionsUi } from '../missions/state';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
 import { warForecast } from './targetTags';
@@ -128,9 +130,10 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
   // A touch screen taps, and has no Esc.
   const touch = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
   const click = touch ? 'Tap' : 'Click', orEsc = touch ? '' : ', or press Esc to cancel';
+  const saving = view && placeSites?.kind === 'tile' ? savingWarning(view, orders) : null;
   const placeNote = !placeSites || !hover || placeRefusal ? undefined : placeHover && placeHover.price > 0
     ? placeHover.queued ? `Queued for this turn. ${click} to cancel it.`
-      : `${click} to buy for ${placeHover.price} Gold. ${placeSites.city}'s next tile costs ${placeHover.base} Gold${placeHover.ring > 1 ? `, and one ${placeHover.ring} tiles from the city costs ${tileRingPercent(placeHover.ring) - 100}% more` : ''}.`
+      : `${click} to buy for ${placeHover.price} Gold. ${placeSites.city}'s next tile costs ${placeHover.base} Gold${placeHover.ring > 1 ? `, and one ${placeHover.ring} tiles from the city costs ${tileRingPercent(placeHover.ring) - 100}% more` : ''}.${saving ? ` ${saving}` : ''}`
     : placeSites.kind === 'tile' ? `Not a tile this city can buy. ${click} a highlighted tile${orEsc}.`
     : placeSites.kind === 'improvement' ? placeHover ? `${click} to put ${theName(placeSites.name)} here.` : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`
     : placeHover
@@ -196,6 +199,12 @@ export function pickerClick(h: Hex, shell = false): boolean {
   const s = useGame.getState();
   const v = s.views?.[s.seat];
   if (!v) return false;
+  // Choosing a mission's city: a tap on a city is the choice, whatever stands in it, and any other tile does nothing.
+  if (useMissionsUi.getState().live) {
+    const city = v.cities.find((c) => hexEq(c.pos, h));
+    if (city) useMissionsUi.setState({ tapped: city.id });
+    return true;
+  }
   // Placing a tile-chosen build: a lit tile is the pick (the city panel turns it into the order);
   // any other click cancels the placement and acts as usual. Buying a tile queues its order here.
   // The phone shell opens placement with a `preview` (null): there the first tap on a lit tile only marks it, and its

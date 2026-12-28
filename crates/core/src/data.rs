@@ -209,7 +209,7 @@ pub const CONSTANTINOPLE_WALLS_COST: i32 = 600;
 pub const YAM_RELAY_STATION_COST: i32 = 600;
 /// Roadworks: Production cost, and the range in hexes of the cities its city is linked to.
 pub const ROADWORKS_COST: i32 = 140;
-/// Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): a permanent upgrade
+/// Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): an upgrade
 /// that makes one land military unit ignore enemy Walls when it attacks a city. Costs 0 Gold and
 /// is gated solely by 1 Iron supply (`SIEGE_USES_IRON`), Mathematics, own territory, and the unit's turn.
 pub const SIEGE_BASE_GOLD: i32 = 0;
@@ -2200,6 +2200,25 @@ pub fn unit_name_for(faction: Faction, kind: UnitKind) -> &'static str {
         (Faction::Russia, UnitKind::Cavalry) => "Cossack",
         (Faction::Inca, UnitKind::Archer) => "Warak'aq",
         _ => unit_name(kind),
+    }
+}
+
+/// A unit's name for more than one: "Riflemen", "Legionaries", "Cavalry", "Reisläufer". The app's
+/// `pluralUnit` follows the same rules, and both are tested on every unit a mission gives.
+pub fn plural_unit(name: &str) -> String {
+    let unchanged = ["Infantry", "Cavalry", "Artillery", "Armour", "s"];
+    if ["Reisläufer", "Gaesatae"].contains(&name) || unchanged.iter().any(|end| name.ends_with(end))
+    {
+        name.into()
+    } else if let Some(stem) = name.strip_suffix("man") {
+        format!("{stem}men")
+    } else if let Some(stem) = name
+        .strip_suffix('y')
+        .filter(|stem| !stem.ends_with(['a', 'e', 'i', 'o', 'u']))
+    {
+        format!("{stem}ies")
+    } else {
+        format!("{name}s")
     }
 }
 

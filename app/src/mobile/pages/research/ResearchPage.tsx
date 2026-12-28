@@ -3,6 +3,7 @@
 // a tapped card opens in place with every benefit and its buttons (opening one changes nothing); the queue in the
 // dock with Done, the one filled button once something is queued.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { isIndustryMode } from '../../../industry';
 import { TECH_NAME, effectiveTurnLimit } from '../../../data';
 import { feel } from '../../../feel';
 import { effectiveResearchQueue, researchGoal, setResearchGoal, setResearchQueue } from '../../../orders';
@@ -124,7 +125,7 @@ function Page({ view }: { view: PlayerView }) {
   const badge = (n: number) => <i className={`m-tc-qn${opened.current ? ' pop' : ''}`} aria-hidden="true">{n}</i>;
   const now = queue[0];
   const nowCard = now ? sections.flatMap((s) => s.cards).find((c) => c.tech === now) : undefined;
-  const nowEntries = now ? techCardUnlocks(r, now, faction) : [];
+  const nowEntries = now ? techCardUnlocks(r, now, faction, isIndustryMode(view)) : [];
   const nowCost = nowCard?.cost ?? 0;
   const banked = Math.min(researchProgress(forecastView), nowCost);
   const noScience = firstScienceForecast(view, readOnly);
@@ -132,7 +133,7 @@ function Page({ view }: { view: PlayerView }) {
   const nowEra = nowCard?.era ?? sections.find((sec) => sec.era >= r.era)?.era ?? r.era;
 
   const card = (c: TechCard) => {
-    const entries = techCardUnlocks(r, c.tech, faction);
+    const entries = techCardUnlocks(r, c.tech, faction, isIndustryMode(view));
     const isOpen = openTech === c.tech;
     const known = c.state === 'known';
     // The headline unlock: a unit, building or wonder by name; a rule in its card wording.

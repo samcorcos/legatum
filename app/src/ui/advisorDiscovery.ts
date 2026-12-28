@@ -1,5 +1,6 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
+import { missionAt } from '../missions/model';
 import { thousands } from '../score';
 import { canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
@@ -224,6 +225,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (!ctx.placingBuild && available('cityAutomation') && ((v.turn >= 80 && cities.length >= 3) || v.research.era >= 4)) {
     const city = cities.find((c) => c.population >= 4 && c.detail && c.detail.resistance === 0 && c.occupation_lock == null && !isUnannexedOutpost(c)
       && !isProvinceManagedMember(v, c, ctx.orders)
+      // Its mission's work goes first there, so Automate would change nothing yet.
+      && !missionAt(v, c.id, ctx.orders)
       && !cityAutomationFocus(c.id, v, ctx.orders) && !cityOrder(c.id) && safe(c.pos)
       && (!ctx.selection || ctx.selection.kind === 'city' && ctx.selection.id === c.id));
     if (city) return lesson('cityAutomation', `Let ${city.name} manage its economy`,
@@ -238,6 +241,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       if (!d || c.population > 2 || d.resistance > 0 || c.occupation_lock != null || isUnannexedOutpost(c)) return false;
       if (d.attacked_last_turn || d.heal_blocked || d.walls_blocked || !safe(c.pos)) return false;
       if (cityAutomationFocus(c.id, v, ctx.orders) || cityOrder(c.id)) return false;
+      // A Grow project picked by hand would hold up the city's mission.
+      if (missionAt(v, c.id, ctx.orders)) return false;
       if (!d.producing || isGrow(d.producing)) return false;
       if (d.turns_to_grow != null || d.yields.total.food - 2 * c.population > 0) return false;
       const growOpt = d.options.find((o) => isGrow(o.item) && !o.resource_blocker);

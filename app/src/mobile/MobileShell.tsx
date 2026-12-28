@@ -5,7 +5,7 @@ import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import type { AircraftView, CityView, UnitView } from '../types';
 import { MissionPicker } from '../missions/MissionPicker';
 import { useMissionsUi } from '../missions/state';
-import { useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
+import { AskBar, useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
 import { NamePlate } from './moments/NamePlate';
 import { PayLayer } from './moments/PayPlate';
 import { RivalNotice } from './moments/RivalNotice';
@@ -38,7 +38,6 @@ import { CityLookTray } from './trays/CityLookTray';
 import { ForecastStrip } from './trays/ForecastStrip';
 import { PromotionTray, usePromotionOffer } from './trays/PromotionTray';
 import { UnitTray } from './trays/UnitTray';
-import { CampaignPlates } from './campaigns/Campaigns';
 import './kit/mobile.css';
 import './shell/shared.css';
 
@@ -304,6 +303,7 @@ export default function MobileShell() {
       {/* Paying an Age card, from the New Age plate, the Race page or the ledger (moments/PayPlate.tsx). */}
       <PayLayer view={view} reduced={reduced} />
       {loadFile.question}
+      {!readOnly && <AskBar />}
       {menuDialog === 'settings' && <SettingsPage onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
       {menuDialog === 'account' && <AccountPage onClose={() => setMenuDialog(null)} />}
       {menuDialog === 'earlier' && <EarlierTurnPage current={view.turn} onClose={() => setMenuDialog(null)} />}
@@ -315,8 +315,6 @@ export default function MobileShell() {
           line in the notices column (Notices' children). */}
       <AlarmLayer />
       <NamePlate view={view} />
-      {/* A campaign offer or dispatch, over the map only (never over a page, a sheet or the turn's story). */}
-      {!readOnly && !waiting && !research && !menuDialog && (bottom === 'command' || bottom === 'tray' || bottom === 'air' || bottom === 'city') && <CampaignPlates view={view} />}
       {!watching && !readOnly && <LiveFeedbackChip />}
       <MapTools view={view} />
       <Notices><RivalNotice view={view} /></Notices>
