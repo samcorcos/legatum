@@ -2290,13 +2290,24 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         assert!(looks.iter().all(|l| differ(l, &still) > 200), "era {era}");
         looks.push(still);
     }
-    // On a road it only remembers, the seat sees nobody, and the board asks for no frames.
-    let mut board = open(false);
-    gpu.packs(&mut board);
-    let bare = shot(&mut board, 1.);
-    send(&mut board, 40, 0);
-    assert!(shot(&mut board, 1.4) == bare, "caravans in the fog");
-    assert_eq!(board.ambient(), 0);
+    // On a road it only remembers, the seat sees nobody, and the board asks for no more frames.
+    // The same moments without goods, since the fog itself may move.
+    let fog = |load: Option<i32>| {
+        let mut board = open(false);
+        gpu.packs(&mut board);
+        shot(&mut board, 1.);
+        if let Some(load) = load {
+            send(&mut board, load, 0);
+        }
+        let seen = shot(&mut board, 1.4);
+        (seen, board.ambient())
+    };
+    let (bare, goods) = (fog(None), fog(Some(40)));
+    let differ = (bare.0.pixels().zip(goods.0.pixels()))
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(differ, 0, "caravans in the fog");
+    assert_eq!(goods.1, bare.1, "frames for caravans nobody sees");
 }
 
 #[test]
