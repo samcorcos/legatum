@@ -1470,48 +1470,67 @@ mod tests {
         );
     }
 
-    /// A rival's finished missions whose city the view does not name: the lost one stays lost
-    /// through a rollout's turns, and the scoring one is tied to a city we have not seen.
-    #[test]
-    fn a_rivals_mission_in_an_unknown_city_is_not_moved_to_one_we_see() {
+    /// A state sampled from a view that shows one of the rival's two cities, and a finished mission
+    /// whose city it does not name.
+    fn unnamed_mission(status: legatum_core::missions::Status) -> GameState {
         use crate::fixture::{ENEMY, ME, ViewBuilder, off};
-        use legatum_core::missions::{MissionView, Slot, Status};
-        let mut v = ViewBuilder::new(18, 10)
+        use legatum_core::missions::MissionView;
+        let mut v = ViewBuilder::new(24, 12)
             .city(1, ME, off(3, 3), 5)
-            .city(2, ENEMY, off(15, 3), 4)
+            .city(2, ENEMY, off(12, 3), 4)
             .build();
+        // The east, where the rival's other city can be, is out of sight.
+        for (i, t) in v.tiles.iter_mut().enumerate() {
+            t.visible = i % 24 < 15;
+        }
         v.rule_experiments.missions = true;
         v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().cities = 2;
-        for (chapter, status) in [(4, Status::Lost), (5, Status::Scored)] {
-            v.missions.push(MissionView {
-                player: ENEMY,
-                chapter,
-                route: 1,
-                status,
-                blocker: None,
-                city: None,
-                city_name: None,
-                since: Some(3),
-                deeds: vec![],
-                next: None,
-                cities: vec![],
-            });
-        }
+        v.missions.push(MissionView {
+            player: ENEMY,
+            chapter: 4,
+            route: 1,
+            status,
+            blocker: None,
+            city: None,
+            city_name: None,
+            since: Some(3),
+            deeds: vec![],
+            next: None,
+            cities: vec![],
+        });
         let prior = Prior {
-            map: Map::new(18, 10, Terrain::Grassland),
+            map: Map::new(24, 12, Terrain::Grassland),
             starts: Vec::new(),
         };
-        let record = |s: &GameState, chapter| {
-            let key = Slot::new(chapter, 1).unwrap().key();
-            s.player(ENEMY).missions[&key].clone()
-        };
-        let mut s = determinize(&v, &prior, 7);
-        assert_ne!(record(&s, 5).city, CityId(2));
-        assert_eq!(s.cities[&record(&s, 5).city].owner, ENEMY);
+        determinize(&v, &prior, 7)
+    }
+
+    fn rivals_record(s: &GameState) -> &legatum_core::missions::MissionRecord {
+        let slot = legatum_core::missions::Slot::new(4, 1).unwrap();
+        &s.player(crate::fixture::ENEMY).missions[&slot.key()]
+    }
+
+    /// A lost mission stays lost through a rollout's turns: we don't know its city, so nothing
+    /// says the rival has it back.
+    #[test]
+    fn a_rivals_lost_mission_in_an_unknown_city_stays_lost() {
+        let mut s = unnamed_mission(legatum_core::missions::Status::Lost);
         for _ in 0..2 {
             s = legatum_core::resolve_turn(&s, &Default::default()).0;
-            assert!(!record(&s, 4).scoring, "the lost VP came back");
-            assert!(record(&s, 5).scoring);
+            assert!(!rivals_record(&s).scoring, "the lost VP came back");
+        }
+    }
+
+    /// A scoring mission in an unknown city is tied to one we have not seen, and keeps scoring.
+    #[test]
+    fn a_rivals_mission_in_an_unknown_city_is_not_moved_to_one_we_see() {
+        let mut s = unnamed_mission(legatum_core::missions::Status::Scored);
+        let city = rivals_record(&s).city;
+        assert_ne!(city, CityId(2));
+        assert_eq!(s.cities[&city].owner, crate::fixture::ENEMY);
+        for _ in 0..2 {
+            s = legatum_core::resolve_turn(&s, &Default::default()).0;
+            assert!(rivals_record(&s).scoring);
         }
     }
 }
