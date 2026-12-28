@@ -25,7 +25,7 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'map', label: 'Map replay', icon: 'emblem-founded' },
   { id: 'growth', label: 'Empires over time', icon: 'emblem-growth' },
   { id: 'timeline', label: 'Timeline', icon: 'emblem-milestone' },
-  { id: 'stats', label: 'Statistics', icon: 'title-most-advanced' },
+  { id: 'stats', label: 'Statistics', icon: 'ui-statistics' },
 ];
 
 /** The chart's height from the space its panel actually has (so 1000x600 and 1440x900 both fill without scrolling). */
