@@ -73,7 +73,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     } else await page.keyboard.press('Control+k');
     const bar = page.locator('dialog.command-bar');
     await bar.getByRole('combobox').fill('what units are good for attacking cities?');
-    await bar.getByRole('option').first().click();
+    await bar.getByRole('option', { name: /^What units are good/ }).click();
     await expect(bar.getByRole('status')).toContainText('can equip Siege now');
     // The whole answer shows, down to the unit it names.
     expect(await bar.getByRole('status').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
