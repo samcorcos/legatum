@@ -522,16 +522,18 @@ function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
       marks: (v.plates ?? []).reduce((sum, p) => sum + 10 * under(p, b), 0) + (v.figures ?? []).reduce((sum, f) => sum + 3 * under(b, f), 0),
     };
   };
+  let best = { spot: { x: 0, y: 0 }, aircraft: Infinity, marks: 0 };
   if (kept?.far === v.far) {
     // A wing's edge for a moment is no reason to move; a banner or a figure is.
     const now = over(kept.spot);
-    if (now.aircraft < kept.aircraft + 0.5 && now.marks < kept.marks + 0.05) {
+    if (kept.hexPx !== v.hexPx && now.aircraft < kept.aircraft + 0.5 && now.marks < kept.marks + 0.05) {
       kept.hexPx = v.hexPx;
       kept.offset = offset(kept.spot);
       return kept.spot;
     }
+    // After an edge forced a bad placement, keep it only if no clearer spot has opened up.
+    best = { spot: kept.spot, ...now };
   }
-  let best = { spot: { x: 0, y: 0 }, aircraft: Infinity, marks: 0 };
   for (const spot of v.far ? SLIP_SPOTS_FAR : SLIP_SPOTS) {
     const cost = over(spot);
     if (cost.aircraft + cost.marks < best.aircraft + best.marks - 0.05) best = { spot, ...cost };
@@ -568,13 +570,14 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   // Fit the final two lines and the 5px entrance lift before scoring overlaps. An offscreen fight
   // still travels off the map with its caption, instead of leaving a label stuck to the edge.
   const height = size * 1.12 + sub * 1.15;
-  const visible = c.x >= 0 && c.x <= v.w && c.y >= 0 && c.y <= v.h;
+  // The aircraft can still be in sight when the meeting's ground hex is below the screen.
+  const airY = v.far ? c.y : c.y - R * AIR_HEIGHT;
   const box = (spot: Pt): Box => {
     const left = c.x + away * R * spot.x - most / 2;
     const top = c.y - R * ((v.far ? 1.1 : AIR_HEIGHT + over) + spot.y) - size * 0.9;
     return {
-      x: visible ? Math.max(0, Math.min(v.w - most, left)) : left,
-      y: visible ? Math.max(5, Math.min(v.h - height, top)) : top,
+      x: Math.max(Math.min(0, c.x), Math.min(Math.max(v.w, c.x) - most, left)),
+      y: Math.max(5 + Math.min(0, c.y), Math.min(Math.max(v.h, airY) - height, top)),
       w: most, h: height,
     };
   };

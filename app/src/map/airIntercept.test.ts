@@ -164,20 +164,36 @@ describe('the "Intercepted" slip keeps clear (#2428)', () => {
     return [striker, fighter].some((p) => { if (!p || p.alpha < 0.3) return false; const at = airAt(p, v); return meets(box, { x: at.x - 6, y: at.y - 6, w: 12, h: 12 }); });
   });
 
+  const pan = (cx: number, cy: number, hexPx = HEX_PX) => seen({ hexPx, far: hexPx === 14, toScreen: (p) => ({
+    x: cx + (p.x - 500) * hexPx / HEX_SIZE, y: cy + (p.y - 500) * hexPx / HEX_SIZE,
+  }) });
+
+  it('keeps clear after panning back, crosses the edge smoothly and fits above an offscreen meeting', () => {
+    let overlaps = 0, jumps = 0, clipped = 0;
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) {
+      const x = met(a * Math.PI / 6, { x: Math.cos(b * Math.PI / 6) * 120, y: Math.sin(b * Math.PI / 6) * 120 });
+      const end = x.tOut + 600;
+      slip(x, end, pan(500, 150));
+      if (hidden(x, pan(500, 400)).length) overlaps++;
+      const inside = slip(x, end, pan(1, 400)), outside = slip(x, end, pan(-1, 400));
+      if (Math.hypot(inside.x - outside.x, inside.y - outside.y) > 2.001) jumps++;
+      const low = slip(x, end, pan(20, 620));
+      if (low.x < -0.001 || low.y + low.h > 600.001) clipped++;
+    }
+    expect({ overlaps, jumps, clipped }).toEqual({ overlaps: 0, jumps: 0, clipped: 0 });
+  });
+
   it('keeps the whole slip in view when the same fight pans into a corner, then lets it leave', () => {
     for (const hexPx of [14, 72]) {
       const x = met(0, { x: 120, y: 0 });
-      const pan = (cx: number, cy: number) => seen({ hexPx, far: hexPx === 14, toScreen: (p) => ({
-        x: cx + (p.x - x.meet.x) * hexPx / HEX_SIZE, y: cy + (p.y - x.meet.y) * hexPx / HEX_SIZE,
-      }) });
       for (const cx of [500, 2, 998]) for (const cy of [400, 2, 598]) {
-        const v = pan(cx, cy);
+        const v = pan(cx, cy, hexPx);
         for (const t of [x.tMeet + 50, x.tOut + 600]) {
           const b = slip(x, t, v);
           expect(Math.min(b.x, b.y, v.w - b.x - b.w, v.h - b.y - b.h)).toBeGreaterThanOrEqual(-0.001);
         }
       }
-      expect(slip(x, x.tOut + 600, pan(1600, 400)).x).toBeGreaterThan(1000);
+      expect(slip(x, x.tOut + 600, pan(1600, 400, hexPx)).x).toBeGreaterThan(1000);
     }
   });
 
@@ -215,7 +231,7 @@ describe('the "Intercepted" slip keeps clear (#2428)', () => {
 
   it('stays put while the view zooms, unless it comes to cover a banner', () => {
     const x = met(0, { x: 0, y: -120 }), end = x.tOut + 600;
-    const zoomed = (hexPx: number, over: Partial<FxView> = {}) => seen({ hexPx, toScreen: (p) => ({ x: p.x * hexPx / HEX_SIZE, y: p.y * hexPx / HEX_SIZE }), ...over });
+    const zoomed = (hexPx: number, over: Partial<FxView> = {}) => seen({ w: 3000, h: 3000, hexPx, toScreen: (p) => ({ x: p.x * hexPx / HEX_SIZE, y: p.y * hexPx / HEX_SIZE }), ...over });
     /** Its middle, in hexes from the meeting. */
     const aside = (v: FxView, of = x) => { const b = slip(of, end, v); return Math.round((b.x + b.w / 2 - v.toScreen(of.meet).x) / v.hexPx * 10) / 10; };
     const first = aside(zoomed(72));
