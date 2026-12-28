@@ -199,7 +199,8 @@ fn what_comes_with_a_pack_that_is_still_loading_rises_once_it_is_here() {
         for (comes, rises) in [(6.1, true), (9., false)] {
             let mut board = land(&gpu, true);
             change(&mut board, false);
-            gpu.install(&mut board, &board.packs_wanted());
+            let wanted = board.packs_wanted();
+            gpu.install(&mut board, &wanted);
             let frame = |board: &mut Board, seconds| {
                 look(&gpu, board, 1.25, seconds);
                 board.rising()
