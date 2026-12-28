@@ -29,6 +29,8 @@ export const MAX_ORBS = 5;
 export function shortBlocker(why: string): string {
   const needs = /^Needs ([^(.]+?)\s*(\(|\.|$)/.exec(why);
   if (needs) return `Needs ${needs[1]}`;
+  const research = /^Research (.+) first\.?$/.exec(why);
+  if (research) return `Needs ${research[1]}`;
   const spare = /^No (\w+) to spare/.exec(why);
   if (spare) return `No spare ${spare[1]}`;
   if (/territory/i.test(why)) return 'Not in your territory';
