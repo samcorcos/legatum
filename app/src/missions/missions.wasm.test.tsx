@@ -881,6 +881,36 @@ describe('the screens', () => {
     expect(host.textContent).toMatch(/Raise their treasury by [\d,]+ Gold/);
     expect(host.textContent).not.toContain('310');
   });
+  it('growth counts the city’s population, and a great deed its own count, on the card and in the bars', async () => {
+    const check = async (f: Faction, m: MissionText, i: number, d: DeedProgress, words: string, percent: number) => {
+      const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map((_, j) => (j === i ? d : deed(0, 1))) }] });
+      await show(<><MissionCardBody view={v} node={missionNode(v, 0, m)} tree={missionTree(f)!} mine /><DeedPips node={missionNode(v, 0, m)} /></>);
+      const li = host.querySelectorAll<HTMLElement>('.ms-deeds li')[i]!;
+      expect(li.querySelector('.ms-count')!.textContent).toBe(words);
+      for (const bar of [li.querySelector<HTMLElement>('.ms-bar i')!, host.querySelectorAll<HTMLElement>('.ms-pips em')[i]!]) expect(parseFloat(bar.style.width)).toBeCloseTo(percent, 1);
+    };
+    const find = (f: Faction, key: 'grow' | 'great_deed') => missionTree(f)!.missions.find((m) => m[key] !== undefined)!;
+    const g = find('Russia', 'grow'), e = find('Egypt', 'great_deed');
+    await check('Russia', g, g.grow!, { have: 1, need: 3, done: false, total: [7, 9] }, '7 of 9 population', 700 / 9);
+    await check('Egypt', e, e.great_deed!, { have: 0, need: 1, done: false, total: [5, 15] }, '5/15', 100 / 3);
+  });
+  it('a Royal Tomb in lost hands is to retake, not to build: no turns are counted, on the card or the tree', async () => {
+    const tree = missionTree('Egypt')!, m = tree.missions.find((x) => x.great_deed !== undefined)!, i = m.great_deed!;
+    const page = (done: boolean, holder: number | null) => {
+      const v = { ...stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map((_, j) => (j === i ? deed(done ? 1 : 0, 1) : deed(0, 280))) }] }), royal_tombs: holder === null ? [] : [{ of: 0, city: 77, name: 'Memphis', holder, at: { q: 0, r: 0 } }] } as PlayerView;
+      return <><MissionCardBody view={v} node={missionNode(v, 0, m)} tree={tree} mine /><MissionTree view={v} tree={tree} rows={missionRows(v, tree, 0)} orders={[]} mine selected={null} onSelect={() => {}} /></>;
+    };
+    const row = () => host.querySelectorAll<HTMLElement>('.ms-deeds li')[i]!, node = () => by(`mission-${m.chapter}-${m.route}`)!.textContent;
+    await show(page(false, 1));
+    expect(row().textContent).toBe('Retake Memphis and its Royal Tomb');
+    expect(row().querySelector('.ms-count, .ms-bar')).toBeNull();
+    expect(node()).toContain('Retake Memphis and its Royal Tomb');
+    for (const [done, holder] of [[true, 0], [false, null]] as const) {
+      await show(page(done, holder));
+      expect(row().textContent).toContain(m.deeds[i]);
+      expect(host.textContent).not.toContain('Retake');
+    }
+  });
   it('a lost mission shows no prize to win, on the card and on the tree, also once it is begun again', async () => {
     const tree = missionTree('Russia')!, m = text(4, 1), where = { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] };
     const page = (v: PlayerView, orders: Order[]) => <><MissionCardBody view={v} node={missionNode(v, 0, m, orders)} tree={tree} mine orders={orders} /><MissionTree view={v} tree={tree} rows={missionRows(v, tree, 0, orders)} orders={orders} mine selected={null} onSelect={() => {}} /></>;

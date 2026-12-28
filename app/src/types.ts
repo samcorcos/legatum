@@ -1313,6 +1313,8 @@ export interface DeedProgress {
   now?: [number, number];
   /** A saving of Gold, once some was spent: the Gold saved now, below 0 with less than at the start. `have` keeps the best. */
   saved?: number;
+  /** What you can count yourself, now and to finish, where `have` and `need` are not it: a growing city's population, or the great deed's own count. */
+  total?: [number, number];
 }
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
