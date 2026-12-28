@@ -21,7 +21,7 @@ import { HOLD_TURNS } from '../victoryHold';
 import { isScoreGame, scoreTurnLimit } from '../score';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { effectiveTipLog, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, missionWonderTip, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
@@ -630,6 +630,12 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
           current: selected(ctx, 'city', city.id) ? 1 : 0,
           steps,
         });
+      }
+      // The turn button asks for the mission's world wonder, so the card does too while the tip that says it is resting.
+      const wonder = missionWonderTip(v, ctx.touch, ctx.selection, orders, !!(ctx.phone || ctx.shell), null, city.id);
+      if (wonder) {
+        if (skipped.includes(`tip:${wonder.key}`)) continue;
+        return withTouchPanHint({ id: `city:${city.id}`, title: wonder.title, why: wonder.why, steps: wonder.steps, current: wonder.current ?? 0 });
       }
       const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
       return withTouchPanHint(citySuggestion(ctx, city, choice));

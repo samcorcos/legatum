@@ -218,6 +218,9 @@ export function wonderToChoose(view: PlayerView, node: MissionNode, orders: read
   if (d.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
   return node.order ? 'soon' : 'none';
 }
+/** Where a city's world wonders are listed: the panel's section, the phone's build cards, its city page. The Yam Relay Station is placed like a wonder and is not one. */
+export const WONDER_LIST: readonly string[] = ['.city-panel .cp-great-works',
+  '[data-testid="build-cards"] [data-item^="w:"]:not([data-item^="w:YamRelayStation:"])', '[data-advisor-build][data-item^="w:"]:not([data-item^="w:YamRelayStation:"])'];
 /** Whether this city's mission waits, now, for you to choose its world wonder. */
 export const wonderWaits = (view: PlayerView, city: CityId, orders: readonly Order[]): boolean => missionsOn(view)
   && ownNodes(view, orders).some((n) => n.view?.city === city && wonderToChoose(view, n, orders) === 'now');

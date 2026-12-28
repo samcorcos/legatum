@@ -407,6 +407,47 @@ describe('the advisor', () => {
     const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }, base), key = `tip:missionWonder:${m.chapter}-${m.route}`;
     expect(strategyTip(v, {})).toMatchObject({ id: key, title: `Choose the wonder for “${m.name}”`, steps: [{}, { target: { kind: 'control', name: 'wonders' } }] });
     expect(strategyTip(v, {}, false, null, [{ type: 'SetProduction', city: home, item: wonder }])?.id).not.toBe(key);
+    // The tip is resting: an idle city's own advice still asks for the wonder, as the turn button does, and never for another build.
+    const idle = { ...v, units: [], cities: v.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: null, production_queue: [] } } : c)) };
+    const advice = (x: PlayerView, tips: Record<string, number>, skipped: string[] = []) => advisorSuggestion({ view: x, orders: [], selection: null, humans: 1, touch: false,
+      plan: [{ type: 'SetProduction', city: home, item: warrior }] } as Parameters<typeof advisorSuggestion>[0], ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS], skipped, {}, tips);
+    // Shown last turn, so every other tip waits as well.
+    const resting = { [key.slice(4)]: 29, '#missionWonder': 1 };
+    expect(pendingDecisions(idle, []).find((d) => d.kind === 'city')!.label).toMatch(/ the wonder in /);
+    expect(advice(idle, resting)).toMatchObject({ id: `city:${home}`, title: `Choose the wonder for “${m.name}”`, steps: [{}, { target: { kind: 'control', name: 'wonders' } }] });
+    expect(JSON.stringify(advice(idle, resting, [key]) ?? {})).not.toContain(m.name);
+    const plain = { ...idle, missions: [] };
+    expect(advice(plain, resting)).toMatchObject({ id: `city:${home}`, steps: [{}, { target: { kind: 'control', name: 'build' } }] });
+  });
+  it('shows the world wonders, not the Yam Relay Station, and says on a phone to tap one', () => {
+    const target = { kind: 'control', name: 'wonders' } as const, step = { instruction: 'Choose a world wonder to build.', target };
+    document.body.innerHTML = '<div class="city-panel"><section><button class="wonder-site" id="yam"></button></section><section class="cp-great-works"><button class="wonder-site"></button></section></div>';
+    expect(targetElement(target)?.className).toBe('cp-great-works');
+    expect(stepInstruction(step, targetElement(target))).toBe(step.instruction);
+    for (const wrap of ['data-testid="build-cards"', 'class="m-page"']) {
+      document.body.innerHTML = `<div ${wrap}><button data-advisor-build="" data-item="w:YamRelayStation:1,1"></button><button data-advisor-build="" data-item="w:GreatLibrary:1,2"></button></div>`;
+      expect(targetElement(target)?.dataset.item, wrap).toBe('w:GreatLibrary:1,2');
+      expect(stepInstruction(step, targetElement(target))).toBe('Tap a world wonder to see it.');
+    }
+    document.body.innerHTML = '<div data-testid="build-cards"><button data-advisor-build="" data-item="w:YamRelayStation:1,1"></button></div>';
+    expect(targetElement(target)).toBeNull();
+    document.body.innerHTML = '';
+  });
+  it('says what is left while its city can’t build the wonder yet', () => {
+    const [f, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.wonder !== undefined).map((y) => [x, y] as const))[0]!;
+    const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] },
+      { ...view, turn: 30, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)) });
+    expect(wonderToChoose(v, missionNode(v, 0, m), [])).toBe('none');
+    expect(strategyTip(v, {})?.id).toBe(`tip:missionRest:${m.chapter}-${m.route}`);
+  });
+  it('never puts the Food project in front of a mission', () => {
+    const food: ProductionItem = { kind: 'Project', project: 'Food' };
+    const base: PlayerView = { ...view, turn: 30, cities: view.cities.map((c) => { const d = c.detail; if (c.id !== home || !d) return c;
+      const yields = (n: number) => ({ ...d.yields, total: { ...d.yields.total, food: n } });
+      return { ...c, population: 4, detail: { ...d, producing: warrior, yields: yields(1), options: [{ ...d.options[0]!, item: warrior, yields: yields(1) }, { ...d.options[0]!, item: food, yields: yields(9) }] } }; }) };
+    const log = { missionRest: 25, '#missionRest': 1 };
+    expect(strategyTip(base, log)).toMatchObject({ id: `tip:food:${home}`, steps: [{}, { target: { kind: 'control', name: 'build', value: 'p:Food' } }] });
+    expect(strategyTip(stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)] }] }, base), log)?.id).not.toBe(`tip:food:${home}`);
   });
   it('never says to spend the Gold a mission saves, and adds the cost to advice that spends some', () => {
     // Not a people that is never told to spend: Switzerland saves for interest.

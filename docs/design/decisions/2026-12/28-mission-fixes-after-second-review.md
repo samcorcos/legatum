@@ -1,6 +1,6 @@
 # 2026-12-28: Mission fixes after the second design review
 
-Agents' choices after a design review of [PR #3522](https://github.com/samcorcos/legatum/pull/3522), open to the maintainer's playtest. Not yet simulated. Changes `27-two-missions-each-age.md`.
+Agents' choices after a design review of [PR #3522](https://github.com/samcorcos/legatum/pull/3522), open to the maintainer's playtest. Simulated the same day: [report](../../../sim-results/2026-12-28-final-mission-trees.md). Changes `27-two-missions-each-age.md`.
 
 - **No mission pays back what it asks for.** After gifts and savings were cut by 30%, seven missions gave more Gold than they took. A mission that asks for `Gift` or `Treasury` now gives a building or units, and a test checks it.
 - **Rome's Colonia moves to the Medieval Age** (2-2, "Settle among enemies"), still for a level 2 veteran. In the Machine Age little land is free beside a rival: 7 of 300 AI Romes finished it there. Its VP are now for good, because missions are held only from the Industrial Age on. "Sail in winter" takes its place at 5-1, with the Stock Exchange and 350 Gold in gifts.
@@ -12,4 +12,4 @@ Agents' choices after a design review of [PR #3522](https://github.com/samcorcos
 - **Swapped gifts count for nothing.** Gold a rival team gives your team comes off what you gave that team. Three teams passing Gold in a circle still each count it, and so does Gold returned in a deal.
 - **The limits for waiting match the trees:** 8 turns of a project, 10 of a garrison, 14 of peace.
 
-**What would change our mind.** Rome still rarely founding the Colonia, or rivals never contesting it. Then try 4-1, where it would be held.
+**What would change our mind.** Rome still rarely founding the Colonia, or rivals never contesting it. Then try 4-1, where it would be held. Result: Rome finished it in 32 of 300 games (11%). It stays at 2-2 for now.

@@ -32,7 +32,7 @@ import { ageCards as playCards } from '../ageCards';
 import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
 import { isScoreGame, scoreTurnLimit, thousands } from '../score';
 import { isProvinceManagedMember } from '../provinces';
-import { allDone, cityOf, deedsLeft, missionSummary, missionsOn, savingFor, savingWarning, wonderToChoose } from '../missions/model';
+import { allDone, cityOf, deedsLeft, missionAt, missionSummary, missionsOn, savingFor, savingWarning, wonderToChoose } from '../missions/model';
 
 /** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -452,7 +452,8 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     if (yields.total.food - 2 * city.population >= 0) continue;
     const faction = v.players.find((p) => p.id === v.me)?.faction;
     const option = detail.options.find((o) => o.item.kind === 'Building' && faction && (buildingStatsFor(faction, o.item.building).yields.food ?? 0) > 0)
-      ?? detail.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Food' && o.yields.total.food > yields.total.food)
+      // A project never finishes, so a mission here would wait behind it.
+      ?? detail.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Food' && !missionAt(v, city.id, orders) && o.yields.total.food > yields.total.food)
       ?? detail.options.find((o) => o.item.kind === 'Improvement' && (o.improvement?.gain.food ?? 0) > 0);
     if (!option) continue;
     const name = itemName(option.item, v.players.find((p) => p.id === v.me)?.faction);
@@ -787,10 +788,10 @@ function missionTip(v: PlayerView, touch: boolean, orders: readonly Order[], she
     steps: [{ instruction: shell ? `${click(touch)} ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} to begin a mission.` : `${click(touch)} the mission line beside the map.`, target: { kind: 'control', name: 'missions' } }] };
 }
 
-/** The one step of a mission its city never takes by itself: which world wonder, and where. A city with other work queued asks nothing, so it is said here. */
-function missionWonderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], phone = false, shell: ShellPage = null): Tip | null {
+/** The one step of a mission its city never takes by itself: which world wonder, and where. A city with other work queued asks nothing, so it is said here. `at`: only for this city (its turn decision, advisorModel.ts). */
+export function missionWonderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], phone = false, shell: ShellPage = null, at?: number): Tip | null {
   if (!missionsOn(v) || v.finished) return null;
-  const node = missionSummary(v, orders).active.find((n) => wonderToChoose(v, n, orders) === 'now');
+  const node = missionSummary(v, orders).active.find((n) => (at === undefined || n.view?.city === at) && wonderToChoose(v, n, orders) === 'now');
   const city = node && v.cities.find((c) => c.id === node.view?.city);
   if (!city) return null;
   return { key: `missionWonder:${node.chapter}-${node.route}`, kind: 'missionWonder', title: `Choose the wonder for “${node.text.name}”`,
@@ -802,7 +803,7 @@ function missionWonderTip(v: PlayerView, touch: boolean, selection: { kind: stri
 /** Its city has done what it can: what is left of a mission is said once in a while, with the way to its card, where it is moved or stopped. */
 function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[], shell: ShellPage = null): Tip | null {
   if (!missionsOn(v) || v.finished) return null;
-  const node = missionSummary(v, orders).active.find((n) => n.view?.deeds?.length && !allDone(n.view.deeds) && !n.view.next && !n.order && !wonderToChoose(v, n, orders));
+  const node = missionSummary(v, orders).active.find((n) => n.view?.deeds?.length && !allDone(n.view.deeds) && !n.view.next && !n.order && !['now', 'soon'].includes(wonderToChoose(v, n, orders) ?? ''));
   const left = node && deedsLeft(node, true), city = node && cityOf(v, node.view);
   if (!left || !city) return null;
   return { key: `missionRest:${node.chapter}-${node.route}`, kind: 'missionRest', title: `Finish “${node.text.name}”`,

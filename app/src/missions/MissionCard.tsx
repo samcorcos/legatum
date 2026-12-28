@@ -8,7 +8,7 @@ import { effectiveProduction } from '../orders';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { allDone, cannotBegin, cityOf, inTheWay, projectHolds, standWords, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, cityOf, inTheWay, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { pickCity } from './state';
 
@@ -26,7 +26,7 @@ export function showMissionCity(view: PlayerView, node: MissionNode): void {
 export function chooseWonder(view: PlayerView, node: MissionNode): void {
   showMissionCity(view, node);
   useGame.getState().select({ kind: 'city', id: node.view!.city! });
-  setTimeout(() => (document.querySelector('.city-panel .wonder-site, [data-testid="build-cards"] [data-item^="w:"]') ?? document.querySelector('.city-panel .cp-great-works'))?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
+  setTimeout(() => WONDER_LIST.map((s) => document.querySelector(s)).find(Boolean)?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
 }
 
 /** What it gives beside its VP, large, whether or not it is yours to win yet. */
