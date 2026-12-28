@@ -113,6 +113,7 @@ export function blockerChip(blocker: string, need: ProductionOption['supply_need
   const idle = /^This city's .+? is idle \(no (Iron|Niter|Coal|Oil|Silicon)\)/.exec(blocker);
   if (idle) return idle[1] as Resource;
   if (/^Needs a working Factory\b/.test(blocker)) return null;
+  if (/^This Factory[’']s Steel\b/.test(blocker)) return 'Steel';
   if (/\bMachines\b/.test(blocker)) return 'Machines';
   if (/\bMunitions\b/.test(blocker)) return 'Munitions';
   if (/\bSteel\b/.test(blocker)) return 'Steel';

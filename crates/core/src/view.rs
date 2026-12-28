@@ -668,10 +668,15 @@ pub struct UnitView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsupplied: Option<crate::resources::Resource>,
     /// Industry (Beta) (#3333, #3691): manufactured good (`Steel`, `Munitions`, `Machines`) this
-    /// unit is currently short of; fights at −25% strength (`unsupplied_loss`).
+    /// unit's body is currently short of; fights at −25% strength (`unsupplied_loss`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsupplied_manufactured: Option<crate::industry::ManufacturedGood>,
-    /// Industry (Beta) (#3333): true whenever `unsupplied_manufactured` is set.
+    /// Industry (Beta) (#3691): true when this unit's equipped pre-Industrial Siege is short of
+    /// `Steel` (kept distinct from `unsupplied_manufactured` so units with both body and Siege
+    /// supply never conflate which slot is idle).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsupplied_siege_steel: bool,
+    /// Industry (Beta) (#3333): true whenever `unsupplied_manufactured` or `unsupplied_siege_steel` is set.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsupplied_steel: bool,
     /// The strength an unsupplied unit loses in every fight (the forecast's "No Iron supply"
@@ -750,6 +755,7 @@ impl UnitView {
             upgrade_supply_needs: Vec::new(),
             unsupplied: self.unsupplied,
             unsupplied_manufactured: self.unsupplied_manufactured,
+            unsupplied_siege_steel: self.unsupplied_siege_steel,
             unsupplied_steel: self.unsupplied_steel,
             unsupplied_loss: self.unsupplied_loss,
             upgrade_supply_blocker: None,
@@ -4490,8 +4496,9 @@ fn unit_view(
     };
     let unsupplied = crate::resources::unit_unsupplied(state, u);
     let unsupplied_manufactured =
-        crate::resources::unit_unsupplied_manufactured(state, u).map(|(m, _)| m);
-    let unsupplied_steel = unsupplied_manufactured.is_some();
+        crate::resources::unit_body_unsupplied_manufactured(state, u).map(|(m, _)| m);
+    let unsupplied_siege_steel = crate::resources::unit_siege_unsupplied_steel(state, u);
+    let unsupplied_steel = unsupplied_manufactured.is_some() || unsupplied_siege_steel;
     UnitView {
         id: u.id,
         owner: u.owner,
@@ -4603,6 +4610,7 @@ fn unit_view(
 
         unsupplied,
         unsupplied_manufactured,
+        unsupplied_siege_steel,
         unsupplied_steel,
         unsupplied_loss: (unsupplied.is_some() || unsupplied_steel)
             .then(|| crate::resources::unsupplied_penalty(stats.strength)),

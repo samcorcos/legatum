@@ -1658,7 +1658,11 @@ impl Planner<'_> {
         }
         if let ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } =
             item
-            && pop_after_buys < data::building_min_population(building)
+            && pop_after_buys
+                < self
+                    .view()
+                    .rule_experiments
+                    .building_min_population(building)
         {
             return true;
         }
@@ -1941,12 +1945,15 @@ impl Planner<'_> {
             .filter(|o| match o {
                 Order::UpgradeUnit { unit } => {
                     v.units.iter().find(|u| u.id == *unit).is_some_and(|u| {
-                        legatum_core::resources::unit_need_in(v.rule_experiments, u.kind)
-                            != Some(legatum_core::Resource::Oil)
-                            && u.upgrade_to.is_some_and(|to| {
-                                legatum_core::resources::unit_need_in(v.rule_experiments, to)
+                        let uses_oil = |k: UnitKind| {
+                            if v.rule_experiments.industry {
+                                legatum_core::industry::unit_machines_need(k)
+                            } else {
+                                legatum_core::resources::unit_need_in(v.rule_experiments, k)
                                     == Some(legatum_core::Resource::Oil)
-                            })
+                            }
+                        };
+                        !uses_oil(u.kind) && u.upgrade_to.is_some_and(uses_oil)
                     })
                 }
                 Order::BuyItem {
@@ -5918,8 +5925,14 @@ impl Planner<'_> {
                                     })
                                     .count();
                                 if !threatened
-                                    && era >= 3
-                                    && c.population >= 4
+                                    && ((era >= 1
+                                        && self
+                                            .view()
+                                            .research
+                                            .known
+                                            .contains(&legatum_core::TechId::IronWorking)
+                                        && c.population >= 3)
+                                        || (era >= 3 && c.population >= 4))
                                     && factories < 3
                                     && staging_cities < 3
                                 {
@@ -6276,13 +6289,17 @@ impl Planner<'_> {
             .resource
             .filter(|r| legatum_core::resources::is_strategic(*r));
         let supply = if let Some(resource) = strategic {
+            let techs: legatum_core::kind_set::KindSet<_> =
+                self.view().research.known.iter().copied().collect();
             3 * crate::supply_value::own_gain_cached(
                 self.view(),
                 &self.supply_demand,
                 resource,
-                legatum_core::resources::mine_supply_gain(
+                legatum_core::resources::mine_supply_gain_for(
+                    self.view().rule_experiments,
                     self.faction,
-                    self.view().rule_experiments.faction_rules_off,
+                    &techs,
+                    resource,
                 ),
             ) * self.decisions.supply_value_percent
                 / 100
@@ -6305,14 +6322,18 @@ impl Planner<'_> {
         // The Forge or Factory its supply lets us build is worth its priority (the Mine is
         // half the way there), so a Mine on the deposit that caps an industry beats lesser work.
         let unlock = if let Some(resource) = strategic {
+            let techs: legatum_core::kind_set::KindSet<_> =
+                self.view().research.known.iter().copied().collect();
             self.decisions.industry_priority
                 * crate::supply_value::own_gain_cached(
                     self.view(),
                     &self.supply_demand,
                     resource,
-                    legatum_core::resources::mine_supply_gain(
+                    legatum_core::resources::mine_supply_gain_for(
+                        self.view().rule_experiments,
                         self.faction,
-                        self.view().rule_experiments.faction_rules_off,
+                        &techs,
+                        resource,
                     ),
                 )
                 * self.decisions.supply_value_percent

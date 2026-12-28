@@ -462,6 +462,10 @@ pub struct IndustrySupply {
     pub munitions_used: i32,
     pub munitions_reserved: i32,
     pub munitions_works_count: i32,
+    /// Raw Niter supplied (0 before Gunpowder is known).
+    pub niter_supply: i32,
+    pub direct_niter_used: i32,
+    pub direct_niter_reserved: i32,
     pub niter_for_munitions: i32,
     pub coal_available: i32,
     pub machines_supply: i32,
@@ -470,6 +474,9 @@ pub struct IndustrySupply {
     pub factory_count: i32,
     pub steel_for_machines: i32,
     pub oil_available: i32,
+    /// Signed spare capacity for NEW orders/reservations (conservative: counts all direct demand).
+    pub munitions_spare_for_new: i32,
+    pub machines_spare_for_new: i32,
     pub forge_cities: Vec<CityId>,
     pub munitions_cities: Vec<CityId>,
     pub factory_cities: Vec<CityId>,
@@ -491,11 +498,11 @@ impl IndustrySupply {
     }
 
     pub fn munitions_spare(&self) -> i32 {
-        self.munitions_supply - self.munitions_used - self.munitions_reserved
+        self.munitions_spare_for_new
     }
 
     pub fn machines_spare(&self) -> i32 {
-        self.machines_supply - self.machines_used - self.machines_reserved
+        self.machines_spare_for_new
     }
 }
 
@@ -636,8 +643,8 @@ pub(crate) fn supply_summary_with_raw(
     }
 
     let munitions_works_count = munitions_cities.len() as i32 * MUNITIONS_PER_WORKS;
-    let niter_for_munitions = if resources::known_to(Resource::Niter, &p.techs) {
-        (niter_supply - direct_niter_used - direct_niter_reserved).max(0)
+    let niter_supply_known = if resources::known_to(Resource::Niter, &p.techs) {
+        niter_supply
     } else {
         0
     };
@@ -646,18 +653,63 @@ pub(crate) fn supply_summary_with_raw(
     } else {
         0
     };
-    let munitions_supply = munitions_works_count
-        .min(niter_for_munitions)
+    // Conservative headroom for NEW builds/orders: subtract ALL direct demand (including idle).
+    let niter_new_avail = (niter_supply_known - direct_niter_used - direct_niter_reserved).max(0);
+    let munitions_new_cap = munitions_works_count
+        .min(niter_new_avail)
         .min(coal_available);
+    let munitions_spare_for_new = munitions_new_cap - munitions_used - munitions_reserved;
+
+    // Actual active coverage (under contested seniority an older Munitions user can be covered
+    // while a younger direct Niter user is idle; HUD/events must match real allocations).
+    let munitions_covered = (p
+        .industry_supply
+        .iter()
+        .filter(|r| r.material == ManufacturedGood::Munitions && !r.idle)
+        .count() as i32)
+        .min(munitions_used)
+        .min(munitions_works_count)
+        .min(niter_supply_known)
+        .min(coal_available);
+    let direct_niter_idle = p
+        .supply
+        .iter()
+        .filter(|r| r.resource == Resource::Niter && r.idle)
+        .count() as i32;
+    let direct_niter_covered = (direct_niter_used - direct_niter_idle).max(0);
+    let niter_for_munitions =
+        (niter_supply_known - direct_niter_covered - direct_niter_reserved).max(munitions_covered);
+    let munitions_supply =
+        munitions_new_cap.max(munitions_covered + munitions_spare_for_new.max(0));
 
     let factory_count = factory_cities.len() as i32 * MACHINES_PER_FACTORY;
-    let steel_for_machines = (steel_supply - steel_direct_used - steel_reserved).max(0);
     let oil_available = if resources::known_to(Resource::Oil, &p.techs) {
         oil_supply
     } else {
         0
     };
-    let machines_supply = factory_count.min(steel_for_machines).min(oil_available);
+    let steel_new_avail = (steel_supply - steel_direct_used - steel_reserved).max(0);
+    let machines_new_cap = factory_count.min(steel_new_avail).min(oil_available);
+    let machines_spare_for_new = machines_new_cap - machines_used - machines_reserved;
+
+    let machines_covered = (p
+        .industry_supply
+        .iter()
+        .filter(|r| r.material == ManufacturedGood::Machines && !r.idle)
+        .count() as i32)
+        .min(machines_used)
+        .min(factory_count)
+        .min(steel_supply)
+        .min(oil_available);
+    let steel_direct_idle = p
+        .industry_supply
+        .iter()
+        .filter(|r| r.material == ManufacturedGood::Steel && r.idle)
+        .count() as i32;
+    let steel_direct_covered = (steel_direct_used - steel_direct_idle).max(0);
+    let steel_for_machines =
+        (steel_supply - steel_direct_covered - steel_reserved).max(machines_covered);
+    let machines_supply = machines_new_cap.max(machines_covered + machines_spare_for_new.max(0));
 
     IndustrySupply {
         steel_supply,
@@ -668,6 +720,9 @@ pub(crate) fn supply_summary_with_raw(
         munitions_used,
         munitions_reserved,
         munitions_works_count,
+        niter_supply: niter_supply_known,
+        direct_niter_used,
+        direct_niter_reserved,
         niter_for_munitions,
         coal_available,
         machines_supply,
@@ -676,6 +731,8 @@ pub(crate) fn supply_summary_with_raw(
         factory_count,
         steel_for_machines,
         oil_available,
+        munitions_spare_for_new,
+        machines_spare_for_new,
         forge_cities,
         munitions_cities,
         factory_cities,
@@ -728,7 +785,7 @@ pub(crate) fn existing_material_covered(
                 && resources::known_to(Resource::Coal, &p.techs)
                 && summary.munitions_works_count >= 1
                 && summary.coal_available >= 1
-                && summary.niter_for_munitions + summary.munitions_used >= 1
+                && summary.niter_supply >= 1
         }
         ManufacturedGood::Machines => {
             resources::known_to(Resource::Oil, &p.techs)
@@ -797,7 +854,10 @@ pub(crate) fn munitions_shortage<R: Reason>(
         }));
     }
     let summary = supply_summary_with_supply(state, player, except, supply);
-    let niter_avail = summary.niter_for_munitions + release_niter;
+    let niter_avail =
+        (summary.niter_supply - summary.direct_niter_used - summary.direct_niter_reserved
+            + release_niter)
+            .max(0);
     let eff_supply = summary
         .munitions_works_count
         .min(niter_avail)

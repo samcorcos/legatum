@@ -1104,9 +1104,9 @@ dialog.settings-modal {
 .faction-goal-meter { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--gilt) 20%, var(--panel)); box-shadow: inset 0 0 0 1px var(--rule); }
 .faction-goal-meter i { display: block; height: 100%; background: var(--gilt); }
 /* Strategic supply: one chip per revealed resource after Science, spare / supplied. */
-.supplies { display: flex; align-items: center; height: 100%; }
+.supplies { display: flex; align-items: center; height: 100%; gap: 2px; }
 .supply-stat.supply-era { box-shadow: inset 0 -3px var(--gilt); }
-.supply-stat.supply-short { box-shadow: inset 0 -3px var(--bad); }
+.supply-stat.supply-short { box-shadow: inset 0 -3px var(--bad); padding-inline: 6px; }
 .supply-stat.supply-era.supply-short { box-shadow: inset 0 -3px var(--bad), inset 0 3px var(--gilt); }
 /* Desktop and tablet: totals keep their content width, and the research cell takes what is left
    and truncates last. A shrinking total drew over its neighbour ("Coal 30 (0)" over "Pop."). */

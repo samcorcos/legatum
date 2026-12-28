@@ -518,7 +518,7 @@ export function siegeSelected() {
   const order: Order = { type: 'UpgradeSiege', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeSiege' && o.unit === u.id);
   const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
-  const blocked = siegeBlocker(u, v, balance.gold, balance.supply);
+  const blocked = siegeBlocker(u, v, balance.gold, balance.supply, balance.steel, balance.machines);
   if (blocked && at < 0) { refuse(blocked); return; }
   issue(order, false);
 }

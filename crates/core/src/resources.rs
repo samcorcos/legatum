@@ -1697,9 +1697,9 @@ pub fn aircraft_unsupplied(
         .filter(|_| is_idle(player, SupplyUser::Unit { unit: aircraft.id }))
 }
 
-/// The manufactured good (`Steel`, `Munitions`, `Machines`) and bottleneck this unit is short of
-/// in `industry` mode (including an idle pre-Industrial Siege Steel record).
-pub fn unit_unsupplied_manufactured(
+/// The manufactured good (`Steel`, `Munitions`, `Machines`) and bottleneck this unit's own body
+/// is short of in `industry` mode (excluding any separate Siege Steel shortage).
+pub fn unit_body_unsupplied_manufactured(
     state: &GameState,
     unit: &Unit,
 ) -> Option<(
@@ -1717,16 +1717,44 @@ pub fn unit_unsupplied_manufactured(
     {
         return Some((m, r.bottleneck));
     }
-    if unit.siege
-        && data::SIEGE_USES_IRON
-        && let Some(r) = crate::industry::industry_record(
+    None
+}
+
+/// Whether this unit's equipped pre-Industrial Siege is short of `Steel` in `industry` mode.
+pub fn unit_siege_unsupplied_steel(state: &GameState, unit: &Unit) -> bool {
+    if !state.setup.rule_experiments.industry || !unit.siege || !data::SIEGE_USES_IRON {
+        return false;
+    }
+    let player = state.player(unit.owner);
+    crate::industry::industry_record(
+        player,
+        SupplyUser::Siege { unit: unit.id },
+        crate::industry::ManufacturedGood::Steel,
+    )
+    .is_some_and(|r| r.idle)
+}
+
+/// The manufactured good (`Steel`, `Munitions`, `Machines`) and bottleneck this unit is short of
+/// in `industry` mode (including an idle pre-Industrial Siege Steel record).
+pub fn unit_unsupplied_manufactured(
+    state: &GameState,
+    unit: &Unit,
+) -> Option<(
+    crate::industry::ManufacturedGood,
+    Option<crate::industry::SupplyBottleneck>,
+)> {
+    if let Some(body) = unit_body_unsupplied_manufactured(state, unit) {
+        return Some(body);
+    }
+    if unit_siege_unsupplied_steel(state, unit) {
+        let player = state.player(unit.owner);
+        let bn = crate::industry::industry_record(
             player,
             SupplyUser::Siege { unit: unit.id },
             crate::industry::ManufacturedGood::Steel,
         )
-        && r.idle
-    {
-        return Some((crate::industry::ManufacturedGood::Steel, r.bottleneck));
+        .and_then(|r| r.bottleneck);
+        return Some((crate::industry::ManufacturedGood::Steel, bn));
     }
     None
 }
@@ -2128,7 +2156,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                     resource: Resource::Niter,
                     idle: raw_niter_idle,
                     supplied: niter_supply,
-                    used: raw_niter_used,
+                    used: raw_niter_used + mun_used,
                 });
             }
             let was_mun = player
@@ -2136,7 +2164,8 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                 .iter()
                 .filter(|r| r.material == MG::Munitions && r.idle)
                 .count() as u32;
-            let mun_cap = working_mw.min(niter_supply).min(coal_supply);
+            let mun_covered = (mun_used - mun_idle) as i32;
+            let mun_cap = mun_covered + mw_rem.min(niter_rem).min(coal_rem);
             if mun_idle != was_mun {
                 changes.push(Event::MunitionsShortage {
                     player: p,
@@ -2213,7 +2242,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                     player: p,
                     idle: steel_idle,
                     supplied: steel_supply,
-                    used: steel_used,
+                    used: steel_used + mach_used,
                 });
             }
             let was_mach = player
@@ -2221,7 +2250,8 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                 .iter()
                 .filter(|r| r.material == MG::Machines && r.idle)
                 .count() as u32;
-            let mach_cap = working_factories.min(steel_supply).min(oil_supply);
+            let mach_covered = (mach_used - mach_idle) as i32;
+            let mach_cap = mach_covered + factory_rem.min(steel_rem).min(oil_rem);
             if mach_idle != was_mach {
                 changes.push(Event::MachinesShortage {
                     player: p,
@@ -2418,7 +2448,15 @@ pub(crate) fn buy_check_with_supply<R: crate::economy::Reason>(
             return None;
         }
     }
-    let except = (city.producing == Some(item)).then_some(city.id);
+    // In Industry mode, buying a unit does NOT cancel `city.producing`, so only buying a building
+    // that matches `city.producing` releases its reservation (fixes raw Musketman / Combat Drone
+    // buy double-spending its training reservation while keeping Standard scope untouched).
+    let except = if rules.industry {
+        (matches!(item, ProductionItem::Building { .. }) && city.producing == Some(item))
+            .then_some(city.id)
+    } else {
+        (city.producing == Some(item)).then_some(city.id)
+    };
     let need = item_need_in(rules, state.player(city.owner), item)?;
     shortage_after_with_supply(state, city.owner, need, except, 0, supply)
 }

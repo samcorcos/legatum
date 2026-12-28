@@ -2850,3 +2850,240 @@ fn classical_units_are_free_and_siege_uses_steel_until_industrial() {
     );
     assert_eq!(industry::supply_summary(&after_siege, p0).steel_spare(), 0);
 }
+
+#[test]
+fn idle_musketman_cannot_spend_phantom_niter_on_rifleman_upgrade() {
+    let mut s = industry_sandbox([Faction::Rome, Faction::Athens]);
+    let p0 = PlayerId(0);
+    s.player_mut(p0).techs.extend([
+        TechId::Gunpowder,
+        TechId::Industrialization,
+        TechId::Rifling,
+    ]);
+    s.player_mut(p0).gold = 2000;
+    let c1 = CityId(1);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(4, 4), true, 5));
+    claim_ring(&mut s, c1);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(3, 4), Resource::Coal);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::MunitionsWorks);
+
+    let musket = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(4, 4));
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(
+        resources::unit_unsupplied(&s, &s.units[&musket]),
+        Some(Resource::Niter)
+    );
+
+    // 1. Zero Niter: Musketman MUST NOT upgrade to Rifleman using phantom Niter.
+    let up = vec![crate::orders::Order::UpgradeUnit { unit: musket }];
+    assert!(
+        !crate::rules::validate_orders(&s, p0, &up).is_empty(),
+        "idle Musketman with 0 Niter must not upgrade to Rifleman"
+    );
+
+    // 2. Oversubscribed direct Niter (2 Niter from unimproved deposit, 3 Musketmen):
+    // releasing 1 Musketman leaves 2 - 2 = 0 Niter for Munitions -> STILL refused!
+    let niter_hex = Hex::from_offset(5, 4);
+    put_deposit(&mut s, p0, c1, niter_hex, Resource::Niter);
+    s.map.get_mut(niter_hex).unwrap().improved = false;
+    let m2 = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(4, 5));
+    let m3 = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(3, 5));
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(resources::supplied(&s, p0, Resource::Niter), 2);
+    assert!(
+        !crate::rules::validate_orders(&s, p0, &up).is_empty(),
+        "oversubscribed Niter (2 supplied, 3 Musketmen) must refuse Rifleman upgrade"
+    );
+
+    // 3. Exact 1-for-1 reuse (remove m3 so 2 Niter covers 2 Musketmen): upgrade succeeds!
+    s.units.remove(&m3);
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert!(
+        crate::rules::validate_orders(&s, p0, &up).is_empty(),
+        "2 Niter covering 2 Musketmen must allow 1 atomic Musketman -> Rifleman upgrade"
+    );
+    let _ = m2;
+
+    // 4. Niter Levy active (supplied == 0): refused!
+    s.player_mut(p0).levy = Some(Levy {
+        resources: vec![Resource::Niter],
+        until: s.turn + 5,
+    });
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert!(
+        !crate::rules::validate_orders(&s, p0, &up).is_empty(),
+        "levied Niter must refuse Musketman -> Rifleman upgrade"
+    );
+}
+
+#[test]
+fn contested_niter_munitions_supply_matches_hud_and_events() {
+    let mut s = industry_sandbox([Faction::Rome, Faction::Athens]);
+    let p0 = PlayerId(0);
+    s.player_mut(p0).techs.extend([
+        TechId::Gunpowder,
+        TechId::Industrialization,
+        TechId::Rifling,
+    ]);
+    let c1 = CityId(1);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(4, 4), true, 5));
+    claim_ring(&mut s, c1);
+    let niter_hex = Hex::from_offset(3, 4);
+    let coal_hex = Hex::from_offset(5, 4);
+    put_deposit(&mut s, p0, c1, niter_hex, Resource::Niter);
+    s.map.get_mut(niter_hex).unwrap().improved = false; // 2 Niter
+    put_deposit(&mut s, p0, c1, coal_hex, Resource::Coal);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::MunitionsWorks);
+
+    // Older Rifleman (turn 1), then younger FertilizerWorks & Musketman (turn 5).
+    s.turn = 1;
+    let rifle = spawn_unit(&mut s, p0, UnitKind::Rifleman, Hex::from_offset(4, 4));
+    resources::update_supply(&mut s, &mut Vec::new());
+
+    s.turn = 5;
+    economy::install_building(
+        s.cities.get_mut(&c1).unwrap(),
+        BuildingKind::FertilizerWorks,
+    );
+    let musket = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(4, 5));
+
+    // Drop Coal, update, then restore Coal to trigger seniority contention on Niter.
+    s.map.get_mut(coal_hex).unwrap().resource = None;
+    resources::update_supply(&mut s, &mut Vec::new());
+    s.map.get_mut(coal_hex).unwrap().resource = Some(Resource::Coal);
+    let mut ev = Vec::new();
+    resources::update_supply(&mut s, &mut ev);
+
+    // Rifleman recovers (covered!), FertilizerWorks stays covered, Musketman goes idle.
+    assert_eq!(
+        resources::unit_unsupplied_manufactured(&s, &s.units[&rifle]),
+        None
+    );
+    assert_eq!(
+        resources::unit_unsupplied(&s, &s.units[&musket]),
+        Some(Resource::Niter)
+    );
+    let sum = industry::supply_summary(&s, p0);
+    assert_eq!(
+        sum.munitions_supply, 1,
+        "covered Rifleman must show 1 Munitions supplied"
+    );
+    assert_eq!(sum.munitions_used, 1);
+    assert_eq!(sum.niter_for_munitions, 1);
+    assert!(
+        sum.munitions_spare() <= 0,
+        "new Munitions build must stay blocked while Musketman is idle"
+    );
+
+    // Niter SupplyShortage event must count total Niter demand (2 direct + 1 Munitions = 3), matching view.supply!
+    let niter_ev = ev.iter().find(|e| {
+        matches!(
+            e,
+            crate::events::Event::SupplyShortage {
+                resource: Resource::Niter,
+                ..
+            }
+        )
+    });
+    assert!(
+        matches!(
+            niter_ev,
+            Some(crate::events::Event::SupplyShortage {
+                idle: 1,
+                supplied: 2,
+                used: 3,
+                ..
+            })
+        ),
+        "expected Niter SupplyShortage(idle=1, supplied=2, used=3), got {ev:?}"
+    );
+}
+
+#[test]
+fn industry_buy_raw_unit_preserves_active_training_reservation() {
+    let mut s = industry_sandbox([Faction::Rome, Faction::Athens]);
+    let p0 = PlayerId(0);
+    s.player_mut(p0)
+        .techs
+        .extend([TechId::Gunpowder, TechId::AutonomousSystems]);
+    s.player_mut(p0).gold = 5000;
+    let c1 = CityId(1);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(4, 4), true, 5));
+    claim_ring(&mut s, c1);
+    let niter_hex = Hex::from_offset(3, 4);
+    put_deposit(&mut s, p0, c1, niter_hex, Resource::Niter);
+    s.map.get_mut(niter_hex).unwrap().improved = false; // 2 Niter
+
+    let _standing = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(4, 5));
+    let musket_item = ProductionItem::Unit {
+        unit: UnitKind::Musketman,
+    };
+    s.cities.get_mut(&c1).unwrap().producing = Some(musket_item);
+    resources::update_supply(&mut s, &mut Vec::new());
+
+    assert_eq!(resources::spare(&s, p0, Resource::Niter, None), 0);
+    assert!(
+        resources::buy_blocker(&s, &s.cities[&c1], musket_item).is_some(),
+        "buying Musketman while training Musketman at 0 spare Niter must be refused"
+    );
+}
+
+#[test]
+fn industry_knight_body_and_siege_steel_shortages_stay_distinct_and_remove_siege_transfers_steel() {
+    let mut s = industry_sandbox([Faction::Rome, Faction::Athens]);
+    let p0 = PlayerId(0);
+    s.player_mut(p0).techs.extend([
+        TechId::BronzeWorking,
+        TechId::IronWorking,
+        TechId::Horsemanship,
+        TechId::Mathematics,
+        TechId::Chivalry,
+    ]);
+    s.player_mut(p0).gold = 2000;
+    let c1 = CityId(1);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(4, 4), true, 5));
+    claim_ring(&mut s, c1);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(3, 4), Resource::Iron);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Forge);
+
+    // 1 Steel total: Knight body (turn 1) is covered, while Siege (turn 2) is idle!
+    s.turn = 1;
+    let knight = spawn_unit(&mut s, p0, UnitKind::Knight, Hex::from_offset(4, 4));
+    resources::update_supply(&mut s, &mut Vec::new());
+    s.turn = 2;
+    s.units.get_mut(&knight).unwrap().siege = true;
+    resources::update_supply(&mut s, &mut Vec::new());
+
+    let view = crate::view::player_view(&s, p0);
+    let kv = view.units.iter().find(|u| u.id == knight).unwrap();
+    assert_eq!(
+        kv.unsupplied_manufactured, None,
+        "covered Knight body must NOT be flagged idle when only its Siege is short"
+    );
+    assert!(
+        kv.unsupplied_siege_steel,
+        "idle Siege Steel must be flagged separately"
+    );
+    assert!(kv.unsupplied_steel);
+
+    // Transfer Siege Steel between two Spearmen: RemoveSiege(A), UpgradeSiege(B) succeeds; reverse fails.
+    s.units.remove(&knight);
+    let a = spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(4, 4));
+    let b = spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(4, 5));
+    s.units.get_mut(&a).unwrap().siege = true;
+    resources::update_supply(&mut s, &mut Vec::new());
+    let transfer = vec![
+        crate::orders::Order::RemoveSiege { unit: a },
+        crate::orders::Order::UpgradeSiege { unit: b },
+    ];
+    assert!(crate::rules::validate_orders(&s, p0, &transfer).is_empty());
+    let reverse = vec![
+        crate::orders::Order::UpgradeSiege { unit: b },
+        crate::orders::Order::RemoveSiege { unit: a },
+    ];
+    assert!(!crate::rules::validate_orders(&s, p0, &reverse).is_empty());
+}

@@ -453,6 +453,7 @@ fn record_unit_shortage(
     siege: bool,
     unsupplied: Option<legatum_core::resources::Resource>,
     unsupplied_mfg: Option<legatum_core::industry::ManufacturedGood>,
+    unsupplied_siege_steel: bool,
     unsupplied_steel: bool,
 ) {
     use legatum_core::resources::{SupplyRecord, SupplyUser, siege_need_in, unit_need_in};
@@ -473,21 +474,29 @@ fn record_unit_shortage(
             });
         }
     }
-    if unsupplied_steel || unsupplied_mfg.is_some() {
-        let material = unsupplied_mfg
-            .or_else(|| legatum_core::industry::unit_manufactured_need(kind))
-            .unwrap_or(legatum_core::industry::ManufacturedGood::Steel);
-        let user = if material == legatum_core::industry::ManufacturedGood::Steel
-            && !legatum_core::industry::unit_steel_need(kind)
-            && siege
-        {
-            SupplyUser::Siege { unit: id }
-        } else {
-            SupplyUser::Unit { unit: id }
-        };
+    if let Some(material) = unsupplied_mfg {
         ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
-            user,
+            user: SupplyUser::Unit { unit: id },
             material,
+            since: 0,
+            idle: true,
+            bottleneck: None,
+        });
+    } else if unsupplied_steel && !unsupplied_siege_steel {
+        let material = legatum_core::industry::unit_manufactured_need(kind)
+            .unwrap_or(legatum_core::industry::ManufacturedGood::Steel);
+        ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
+            user: SupplyUser::Unit { unit: id },
+            material,
+            since: 0,
+            idle: true,
+            bottleneck: None,
+        });
+    }
+    if unsupplied_siege_steel && siege {
+        ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
+            user: SupplyUser::Siege { unit: id },
+            material: legatum_core::industry::ManufacturedGood::Steel,
             since: 0,
             idle: true,
             bottleneck: None,
@@ -690,7 +699,11 @@ impl Arena {
             occupied.insert(unit_pos);
             s.units.insert(unit.id, unit);
             // Import public supply/manufactured shortages for both `me` and visible combatant rivals.
-            if u.unsupplied.is_some() || u.unsupplied_manufactured.is_some() || u.unsupplied_steel {
+            if u.unsupplied.is_some()
+                || u.unsupplied_manufactured.is_some()
+                || u.unsupplied_siege_steel
+                || u.unsupplied_steel
+            {
                 let (records, ind_supply) = shortages_by_owner.entry(u.owner).or_default();
                 record_unit_shortage(
                     rules,
@@ -701,6 +714,7 @@ impl Arena {
                     u.siege,
                     u.unsupplied,
                     u.unsupplied_manufactured,
+                    u.unsupplied_siege_steel,
                     u.unsupplied_steel,
                 );
             }
@@ -928,6 +942,7 @@ impl Arena {
                 false,
                 a.unsupplied,
                 a.unsupplied_manufactured,
+                false,
                 a.unsupplied_steel,
             );
             self.state.next_unit_id = self.state.next_unit_id.max(a.id.0 + 1);

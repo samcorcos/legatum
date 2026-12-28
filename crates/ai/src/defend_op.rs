@@ -4764,20 +4764,57 @@ mod tests {
         // City 1 has a pop-6 Workshop, so discretionary Iron reserve is 1 for the upcoming Forge
         // while immediate frontline defense must retain its exception.
         v.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::Workshop];
-        v.supply = vec![legatum_core::resources::SupplyView {
-            resource: Resource::Iron,
-            revealed_by: None,
-            revealed: true,
-            supplied: legatum_core::types::Breakdown {
-                total: 1,
-                parts: Vec::new(),
+        v.industry = Some(legatum_core::industry::IndustryView {
+            munitions_cities: vec![CityId(1)],
+            munitions_supply: 1,
+            niter_for_munitions: 1,
+            coal_available: 1,
+            ..Default::default()
+        });
+        v.supply = vec![
+            legatum_core::resources::SupplyView {
+                resource: Resource::Iron,
+                revealed_by: None,
+                revealed: true,
+                supplied: legatum_core::types::Breakdown {
+                    total: 1,
+                    parts: Vec::new(),
+                },
+                deposits: Vec::new(),
+                used: Default::default(),
+                idle: Vec::new(),
+                held: Vec::new(),
+                spare: 1,
             },
-            deposits: Vec::new(),
-            used: Default::default(),
-            idle: Vec::new(),
-            held: Vec::new(),
-            spare: 1,
-        }]
+            legatum_core::resources::SupplyView {
+                resource: Resource::Niter,
+                revealed_by: None,
+                revealed: true,
+                supplied: legatum_core::types::Breakdown {
+                    total: 2,
+                    parts: Vec::new(),
+                },
+                deposits: Vec::new(),
+                used: Default::default(),
+                idle: Vec::new(),
+                held: Vec::new(),
+                spare: 2,
+            },
+            legatum_core::resources::SupplyView {
+                resource: Resource::Coal,
+                revealed_by: None,
+                revealed: true,
+                supplied: legatum_core::types::Breakdown {
+                    total: 2,
+                    parts: Vec::new(),
+                },
+                deposits: Vec::new(),
+                used: Default::default(),
+                idle: Vec::new(),
+                held: Vec::new(),
+                spare: 2,
+            },
+        ]
         .into();
         let u1 = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
         u1.upgrade_to = Some(UnitKind::Rifleman);

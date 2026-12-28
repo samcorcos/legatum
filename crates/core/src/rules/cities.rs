@@ -339,18 +339,23 @@ fn check_order(
             }
         }
         Order::SetResearch { tech } if !economy::tech_available(state, player, tech) => {
+            let rules = state.setup.rule_experiments;
             return Err(if p.techs.contains(&tech) {
-                format!("{} is already researched", data::tech_name(tech))
+                format!("{} is already researched", data::tech_name_in(rules, tech))
             } else if let Some(blocker) = crate::eras::research_blocker(&p.techs, tech) {
-                crate::eras::blocker_message(tech, &blocker, false)
+                crate::eras::blocker_message_in(rules, tech, &blocker, false)
             } else {
-                format!("{} is not available to research", data::tech_name(tech))
+                format!(
+                    "{} is not available to research",
+                    data::tech_name_in(rules, tech)
+                )
             });
         }
         Order::SetResearchQueue { ref techs } => {
+            let rules = state.setup.rule_experiments;
             let mut seen = BTreeSet::new();
             for (i, tech) in techs.iter().enumerate() {
-                let name = data::tech_name(*tech);
+                let name = data::tech_name_in(rules, *tech);
                 if p.techs.contains(tech) {
                     return Err(format!("{name} is already researched"));
                 }
@@ -360,12 +365,17 @@ fn check_order(
                     ));
                 }
                 if let Some(blocker) = crate::eras::queue_blocker(&p.techs, techs, i) {
-                    return Err(crate::eras::blocker_message(*tech, &blocker, true));
+                    return Err(crate::eras::blocker_message_in(
+                        rules, *tech, &blocker, true,
+                    ));
                 }
             }
         }
         Order::SetResearchGoal { tech: Some(tech) } if p.techs.contains(&tech) => {
-            return Err(format!("{} is already researched", data::tech_name(tech)));
+            return Err(format!(
+                "{} is already researched",
+                data::tech_name_in(state.setup.rule_experiments, tech)
+            ));
         }
         Order::SetScienceConversion { .. } if !crate::eras::all_researched(&p.techs) => {
             return Err("Finish the technology tree before choosing a Science yield".into());

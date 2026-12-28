@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { Breakdown, Faction, PlayerView, Resource, SupplyKind, TechId, UnitKind, UnitView } from '../types';
-import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, unitStatsFor } from '../data';
+import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, techName, UNIT_STATS, unitClass, unitStatsFor } from '../data';
 import { formatSupplyNeeds, isIndustryMode, upgradeIndustrySupplyNeeds } from '../industry';
 import { siegeTier } from '../combat';
 import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
@@ -50,7 +50,7 @@ export const UPGRADE_INCA_CITY = 'Units upgrade only in your own cities';
 
 /** What to research on the way to a technology that can't be started yet ("On the way: Ballistics, Metallurgy and 2 more."). */
 export function techsOnTheWay(view: PlayerView, tech: TechId): string | null {
-  const before = missingBefore(view.research, [], tech).map((t) => TECH_NAME[t]);
+  const before = missingBefore(view.research, [], tech).map((t) => techName(t, isIndustryMode(view)));
   if (!before.length) return null;
   return `On the way: ${before.slice(0, 3).join(', ')}${before.length > 3 ? ` and ${before.length - 3} more` : ''}.`;
 }
@@ -259,11 +259,14 @@ export function upgradeCheck(
   gold: number,
   reserved = new Map<Resource, number>(),
   reservedMachines = 0,
+  reservedSteel = 0,
+  reservedMunitions = 0,
 ): UpgradeCheck | null {
-  const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines);
+  const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines, reservedSteel, reservedMunitions);
   if (!plan) return null;
   const { to, steps, cost, breakdown, need, blocker: supplyBlocker, heldBack } = plan;
   const tech = UNIT_STATS[to].requires;
+  const industry = isIndustryMode(view);
   const hasTech = !tech || view.research.known.includes(tech);
   const noGold = isNoGoldPlayer(view, unit.owner);
   const inUnannexedOutpost = standsInOutpost(unit, view);
@@ -279,7 +282,7 @@ export function upgradeCheck(
     ? supplyBlocker
     : null;
   const needs = [
-    ...(tech ? [{ label: TECH_NAME[tech], met: hasTech }] : []),
+    ...(tech ? [{ label: techName(tech, industry), met: hasTech }] : []),
     inUnannexedOutpost
       ? { label: 'outside an occupied outpost', met: false }
       : { label: noGold ? 'in your own city' : 'in your territory', met: inSpot },
@@ -287,7 +290,7 @@ export function upgradeCheck(
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasRawSupply }] : []),
     ...(extraSupplyBlocker ? [{ label: extraSupplyBlocker.replace(/^Needs\s+/i, '').replace(/\.$/, ''), met: false }] : []),
   ];
-  const blocker = !hasTech ? `Research ${TECH_NAME[tech!]} first`
+  const blocker = !hasTech ? `Research ${techName(tech!, industry)} first`
     : inUnannexedOutpost ? 'Units cannot upgrade in an occupied outpost.'
     : !inSpot ? (noGold ? UPGRADE_INCA_CITY : UPGRADE_TERRITORY)
     : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
@@ -296,10 +299,36 @@ export function upgradeCheck(
   return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, missingTech: hasTech ? null : tech, need, heldBack };
 }
 
-/** Why Siege can't be equipped now: the core's reason, then the Gold and Iron that queued orders already use or free. */
-export function siegeBlocker(unit: UnitView, view: PlayerView, gold: number, reserved: ReadonlyMap<Resource, number>): string | null {
+/** Why Siege can't be equipped now: the core's reason, then the Gold and Iron (or Steel in Industry) that queued orders already use or free. */
+export function siegeBlocker(
+  unit: UnitView,
+  view: PlayerView,
+  gold: number,
+  reserved: ReadonlyMap<Resource, number>,
+  reservedSteel = 0,
+  reservedMachines = 0,
+): string | null {
   const offer = unit.siege_offer;
   if (!offer) return null;
+  if (isIndustryMode(view)) {
+    const iv = view.industry;
+    const steelSpare = iv
+      ? iv.steel_supply
+        - (iv.steel_direct_used ?? 0)
+        - (iv.steel_reserved ?? 0)
+        - iv.machines_used
+        - (iv.machines_reserved ?? 0)
+        - reservedSteel
+        - reservedMachines
+      : 0;
+    const steelCleared = SIEGE_USES_IRON
+      && Boolean(offer.blocker?.includes('Steel'))
+      && (reservedSteel < 0 || reservedMachines < 0)
+      && steelSpare >= 1;
+    if (offer.blocker && !steelCleared) return offer.blocker;
+    if (offer.price.total > 0 && gold < offer.price.total) return `Needs ${thousands(offer.price.total)} Gold (${goldOnHand(gold, view)})`;
+    return SIEGE_USES_IRON && iv && steelSpare < 1 ? 'No Steel to spare after your queued orders.' : null;
+  }
   const ironView = view.supply?.find((s) => s.resource === 'Iron');
   const spare = ironView?.spare ?? 0;
   const reservedIron = reserved.get('Iron') ?? 0;

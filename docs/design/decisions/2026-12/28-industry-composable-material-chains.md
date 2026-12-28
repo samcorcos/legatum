@@ -31,7 +31,7 @@ Replace Industry (Beta)'s late-bolted `Factory → Steel` / `min(Steel, Oil) →
 
 ## Why
 
-Live playtesting Germany in Industry (Beta) showed that (1) Steel/Machines arrived too abruptly at Era 5–6 with no earlier conversion loop, (2) Germany's Factory card hid Steel output while Early Tank upgrade cards leaked `Uses 1 Oil` next to a `Machines`/`Steel` refusal, and (3) conditional multipliers (`Coal` doubling) or fallback choices (`Iron or Steel`) add mental clutter that doesn't fit Legatum's board-game clarity. Splitting the economy into two independent branches — **Iron + Oil → Steel → Machines** and **Niter + Coal → Munitions** — prevents early/mid-game single-resource lockouts naturally while keeping late-game Oil a genuine geopolitical crunch.
+Live playtesting Germany in Industry (Beta) showed that (1) Steel/Machines arrived too abruptly at Era 5–6 with no earlier conversion loop, (2) Germany's Factory card hid Steel output while Early Tank upgrade cards leaked `Uses 1 Oil` next to a `Machines`/`Steel` refusal, and (3) conditional multipliers (`Coal` doubling) or fallback choices (`Iron or Steel`) add mental clutter that doesn't fit Legatum's board-game clarity. Splitting the economy into two independent branches — **Iron → Steel, then Steel + Oil → Machines** and **Niter + Coal → Munitions** — prevents early/mid-game single-resource lockouts naturally while keeping late-game Oil a genuine geopolitical crunch.
 
 ## Issue
 

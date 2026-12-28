@@ -578,6 +578,7 @@ pub(crate) fn aircraft_strike_unit(
         upgrade_supply_needs: Vec::new(),
         unsupplied: a.unsupplied,
         unsupplied_manufactured: a.unsupplied_manufactured,
+        unsupplied_siege_steel: false,
         unsupplied_steel: a.unsupplied_steel,
         unsupplied_loss: (a.unsupplied.is_some() || a.unsupplied_steel)
             .then(|| crate::resources::unsupplied_penalty(stats.ranged)),

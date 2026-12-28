@@ -2009,7 +2009,8 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     // Before queuing Cav 2: upgradeCheck advertises the exact MainBattleTank fallback (cost, steps, Oil need, heldBack).
     const fb2 = pendingSpend(fallbackFix.view, fUp1, []).available({ type: 'UpgradeUnit', unit: fCav2Id });
     expect(fb2.machines).toBe(1);
-    const checkCav2 = upgradeCheck(fCav2, fallbackFix.view, fb2.gold, fb2.supply, fb2.machines)!;
+    expect(fb2.steel).toBe(-1);
+    const checkCav2 = upgradeCheck(fCav2, fallbackFix.view, fb2.gold, fb2.supply, fb2.machines, fb2.steel, fb2.munitions)!;
     expect(checkCav2.to).toBe('MainBattleTank');
     expect(checkCav2.steps).toEqual(['EarlyTank', 'Tank', 'MainBattleTank']);
     expect(checkCav2.cost).toBe(shorterCost);
@@ -2038,13 +2039,13 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     ]);
     // Both already-queued units remain cancellable/accurate when checked via available(order, index).
     const fb1Queued = spendBoth.available({ type: 'UpgradeUnit', unit: fCav1Id }, 0);
-    expect(upgradeCheck(fCav1, fallbackFix.view, fb1Queued.gold, fb1Queued.supply, fb1Queued.machines)).toMatchObject({
+    expect(upgradeCheck(fCav1, fallbackFix.view, fb1Queued.gold, fb1Queued.supply, fb1Queued.machines, fb1Queued.steel, fb1Queued.munitions)).toMatchObject({
       to: 'AutonomousArmour',
       cost: fullCost,
       blocker: null,
     });
     const fb2Queued = spendBoth.available({ type: 'UpgradeUnit', unit: fCav2Id }, 1);
-    expect(upgradeCheck(fCav2, fallbackFix.view, fb2Queued.gold, fb2Queued.supply, fb2Queued.machines)).toMatchObject({
+    expect(upgradeCheck(fCav2, fallbackFix.view, fb2Queued.gold, fb2Queued.supply, fb2Queued.machines, fb2Queued.steel, fb2Queued.munitions)).toMatchObject({
       to: 'MainBattleTank',
       cost: shorterCost,
       need: null,
@@ -2073,7 +2074,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(tightFix.wasm.validate(0, fUpBoth)).toEqual([]);
     const tightFb2 = pendingSpend(tightView, fUp1, []).available({ type: 'UpgradeUnit', unit: fCav2Id });
     expect(tightFb2.gold).toBe(shorterCost);
-    expect(upgradeCheck(tightView.units.find((u) => u.id === fCav2Id)!, tightView, tightFb2.gold, tightFb2.supply, tightFb2.machines)).toMatchObject({
+    expect(upgradeCheck(tightView.units.find((u) => u.id === fCav2Id)!, tightView, tightFb2.gold, tightFb2.supply, tightFb2.machines, tightFb2.steel, tightFb2.munitions)).toMatchObject({
       to: 'MainBattleTank',
       cost: shorterCost,
       blocker: null,
@@ -2092,7 +2093,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     // Undo / rejection of Cav 1 restores Cav 2's full AutonomousArmour target and cost.
     const rejCav1: OrderError[] = [{ index: 0, message: 'Unit already acted' }];
     const fb2Rej = pendingSpend(fallbackFix.view, fUp1, rejCav1).available({ type: 'UpgradeUnit', unit: fCav2Id });
-    expect(upgradeCheck(fCav2, fallbackFix.view, fb2Rej.gold, fb2Rej.supply, fb2Rej.machines)).toMatchObject({
+    expect(upgradeCheck(fCav2, fallbackFix.view, fb2Rej.gold, fb2Rej.supply, fb2Rej.machines, fb2Rej.steel, fb2Rej.munitions)).toMatchObject({
       to: 'AutonomousArmour',
       cost: fullCost,
       need: 'Silicon',
@@ -2137,7 +2138,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
 
     // Ordering A (Disband -> Upgrade): after disbanding HK 1, upgradeCheck advertises AutonomousArmour (fullCost, no heldBack).
     const afterDisband = pendingSpend(unlockFix.view, disbandHk, []).available({ type: 'UpgradeUnit', unit: uCavId });
-    const unlockedCheck = upgradeCheck(uCav, unlockFix.view, afterDisband.gold, afterDisband.supply, afterDisband.machines)!;
+    const unlockedCheck = upgradeCheck(uCav, unlockFix.view, afterDisband.gold, afterDisband.supply, afterDisband.machines, afterDisband.steel, afterDisband.munitions)!;
     expect(unlockedCheck).toMatchObject({
       to: 'AutonomousArmour',
       cost: fullCost,
@@ -2151,7 +2152,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const spendDisbandThenUp = pendingSpend(unlockFix.view, disbandThenUp, []);
     expect(spendDisbandThenUp.gold).toBe(unlockFix.view.economy.gold - fullCost);
     const queuedAt1 = spendDisbandThenUp.available({ type: 'UpgradeUnit', unit: uCavId }, 1);
-    expect(upgradeCheck(uCav, unlockFix.view, queuedAt1.gold, queuedAt1.supply, queuedAt1.machines)).toMatchObject({
+    expect(upgradeCheck(uCav, unlockFix.view, queuedAt1.gold, queuedAt1.supply, queuedAt1.machines, queuedAt1.steel, queuedAt1.munitions)).toMatchObject({
       to: 'AutonomousArmour',
       cost: fullCost,
       blocker: null,
@@ -2182,7 +2183,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const spendUpThenDisband = pendingSpend(unlockFix.view, upThenDisband, []);
     expect(spendUpThenDisband.gold).toBe(unlockFix.view.economy.gold - shorterCost);
     const queuedAt0 = spendUpThenDisband.available({ type: 'UpgradeUnit', unit: uCavId }, 0);
-    expect(upgradeCheck(uCav, unlockFix.view, queuedAt0.gold, queuedAt0.supply, queuedAt0.machines)).toMatchObject({
+    expect(upgradeCheck(uCav, unlockFix.view, queuedAt0.gold, queuedAt0.supply, queuedAt0.machines, queuedAt0.steel, queuedAt0.munitions)).toMatchObject({
       to: 'MainBattleTank',
       cost: shorterCost,
       need: null,
@@ -2217,7 +2218,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(midGoldFix.wasm.validate(0, [...mDisband, { type: 'UpgradeUnit', unit: mCavId }])).toHaveLength(1);
     expect(midGoldFix.wasm.validate(0, [{ type: 'UpgradeUnit', unit: mCavId }, ...mDisband])).toEqual([]);
     const mBal = pendingSpend(midGoldFix.view, mDisband, []).available({ type: 'UpgradeUnit', unit: mCavId });
-    expect(upgradeCheck(mCav, midGoldFix.view, mBal.gold, mBal.supply, mBal.machines)).toMatchObject({
+    expect(upgradeCheck(mCav, midGoldFix.view, mBal.gold, mBal.supply, mBal.machines, mBal.steel, mBal.munitions)).toMatchObject({
       to: 'AutonomousArmour',
       cost: fullCost,
       blocker: `Needs ${fullCost} Gold (you have ${fullCost - 1})`,
@@ -2227,7 +2228,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     // Undo / rejection of DisbandUnit reverts Cavalry back to MainBattleTank with its held-back hint.
     const rejDisbandHk: OrderError[] = [{ index: 0, message: 'Unit locked' }];
     const afterUndo = pendingSpend(unlockFix.view, [], []).available({ type: 'UpgradeUnit', unit: uCavId });
-    expect(upgradeCheck(uCav, unlockFix.view, afterUndo.gold, afterUndo.supply, afterUndo.machines)).toMatchObject({
+    expect(upgradeCheck(uCav, unlockFix.view, afterUndo.gold, afterUndo.supply, afterUndo.machines, afterUndo.steel, afterUndo.munitions)).toMatchObject({
       to: 'MainBattleTank',
       cost: shorterCost,
       need: null,
@@ -2235,7 +2236,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       heldBack: { to: 'AutonomousArmour', need: 'Silicon' },
     });
     const afterRej = pendingSpend(unlockFix.view, disbandHk, rejDisbandHk).available({ type: 'UpgradeUnit', unit: uCavId });
-    expect(upgradeCheck(uCav, unlockFix.view, afterRej.gold, afterRej.supply, afterRej.machines)).toMatchObject({
+    expect(upgradeCheck(uCav, unlockFix.view, afterRej.gold, afterRej.supply, afterRej.machines, afterRej.steel, afterRej.munitions)).toMatchObject({
       to: 'MainBattleTank',
       cost: shorterCost,
       need: null,
@@ -2291,7 +2292,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       const disbandIncaTank: Order[] = [{ type: 'DisbandUnit', unit: iTankId }];
       expect(incaFix.wasm.validate(0, [...disbandIncaTank, { type: 'UpgradeUnit', unit: iCavId }])).toEqual([]);
       const iBal = pendingSpend(incaFix.view, disbandIncaTank, []).available({ type: 'UpgradeUnit', unit: iCavId });
-      expect(upgradeCheck(iCav, incaFix.view, iBal.gold, iBal.supply, iBal.machines)).toMatchObject({
+      expect(upgradeCheck(iCav, incaFix.view, iBal.gold, iBal.supply, iBal.machines, iBal.steel, iBal.munitions)).toMatchObject({
         to: 'AutonomousArmour',
         cost: 0,
         blocker: null,

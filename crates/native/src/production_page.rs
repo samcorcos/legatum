@@ -16,8 +16,8 @@ use legatum_client::purchase::city_automated;
 use legatum_client::report::with_the;
 use legatum_core::data::{
     MAX_WALL_UPGRADES, WALL_UPGRADE_BONUS_PERCENT, available_to_faction, building_family,
-    building_min_population, building_name_for, has_unlimited_air_range, is_aircraft,
-    is_great_work_item, unit_class, unit_stats, unit_stats_for,
+    building_name_for, has_unlimited_air_range, is_aircraft, is_great_work_item, unit_class,
+    unit_stats, unit_stats_for,
 };
 use legatum_core::economy::CityYields;
 use legatum_core::forecast::ProductionStall;
@@ -537,7 +537,9 @@ impl<'a> Ctx<'a> {
     /// Whether all `item` lacks is a building among `before`.
     fn follows(&self, item: &ProductionItem, before: &[ProductionItem]) -> bool {
         let people = match *item {
-            ProductionItem::Building { building } => building_min_population(building),
+            ProductionItem::Building { building } => {
+                self.view.rule_experiments.building_min_population(building)
+            }
             _ => 1,
         };
         self.city.population >= people && self.needs(item).is_some_and(|n| before.contains(&n))

@@ -148,9 +148,9 @@ it('answers the words players bring from other games', () => {
 
 it('says all of what an Industry building does, and what aircraft need', () => {
   load(true);
-  expect(find('Fertilizer Works')[0]!.text!.join(' ')).toMatch(/adds 2 extra Food.*Losing Niter/);
+  expect(find('Fertilizer Works')[0]!.text!.join(' ')).toMatch(/1 Niter → \+2 Food.*Losing Niter/);
   for (const name of ['Haber–Bosch Plant', 'Haber Bosch', 'Bosch']) expect(find(name)[0], name).toMatchObject({ label: 'Haber–Bosch Plant' });
-  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/converts 1 Steel to 2 Niter.*ends road support/);
+  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/1 Steel → 2 Niter.*ends road support/);
   for (const industry of [false, true]) {
     load(industry);
     const stealth = rows.flatMap((r) => r.body ?? []).find((p) => p.includes('Jet Bombers to Stealth Bombers'))!;
@@ -170,17 +170,12 @@ it('says what uses each resource in this game, Industry or not', () => {
   expect(told('niter banks')).toContain('Cuirassiers and Banks');
   expect(told('oil howitzers')).toContain('Machine Age · Oil · Trench Infantry, Howitzers');
   load(true);
-  expect(told('niter banks')).toContain('Banks use no Niter');
+  expect(told('niter banks')).toContain('Banks no longer use Niter');
   expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
-  expect(told('iron howitzers')).toContain('Machine Age · Iron · Trench Infantry and Howitzers');
-  const table = rows.flatMap((r) => r.body ?? []).filter((line) => / · (Iron|Niter|Coal|Oil|Silicon) · /.test(line));
-  expect(table).toHaveLength(8);
-  for (const line of table) expect(line).not.toMatch(/· Oil ·|Universities|Banks|Research Labs/);
-  expect(told('new land units use')).toContain('Forges use Iron, Factories Coal');
+  expect(told('munitions')).toContain('Munitions Works');
+  expect(told('steam power')).toContain('Improved Iron deposits supply +2 Iron');
   const fusion = () => find('fusion power')[0]!.text!.join(' ');
-  expect(fusion()).toContain('Factories no longer need Coal.');
-  expect(fusion()).not.toMatch(/Stock Exchanges|Labs/);
-  expect(told('fusion power')).toContain('frees Factories from Coal.');
+  expect(fusion()).not.toMatch(/Coal|Oil|Stock Exchanges|Labs/);
   load();
   expect(fusion()).toContain('Factories, Stock Exchanges and Labs need no Coal or Oil');
 });

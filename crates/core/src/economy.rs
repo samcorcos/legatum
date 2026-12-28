@@ -3610,7 +3610,9 @@ pub fn production_item_check<R: Reason>(
         }));
     }
     if let Some(tech) = data::item_requires_for_rules(rules, item).filter(|t| !env.knows_tech(*t)) {
-        return Some(R::word(|| format!("Requires {}", data::tech_name(tech))));
+        return Some(R::word(|| {
+            format!("Requires {}", data::tech_name_in(rules, tech))
+        }));
     }
     if env.has_constantinople_walls()
         && matches!(item, ProductionItem::Building { building } if data::is_walls_line(building))

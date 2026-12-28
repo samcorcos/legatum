@@ -574,7 +574,7 @@ pub(crate) fn check_upgrade_with(
         return Err(format!(
             "upgrading to {} needs {}",
             data::unit_name(first),
-            data::tech_name(t)
+            data::tech_name_in(state.setup.rule_experiments, t)
         ));
     }
     if let Some(reason) = upgrade_location_blocker(state, player, u.pos) {

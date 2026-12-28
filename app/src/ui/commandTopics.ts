@@ -1,9 +1,9 @@
 import {
-  ageName, BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, SIEGE_RULE, TECHS, TECH_ERA, TECH_NAME, TERRAIN_NAME,
-  RULES, UNIT_KINDS, UNIT_NAME, UNIT_STATS, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, terrainYieldsFor, viewerMoveCost,
+  ageName, BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, SIEGE_RULE, TECHS, TECH_ERA, TERRAIN_NAME,
+  RULES, UNIT_KINDS, UNIT_NAME, UNIT_STATS, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, techName, terrainYieldsFor, viewerMoveCost,
 } from '../data';
 import { perkName, perkSummary } from '../promotion';
-import { MACHINES_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
+import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
 import { missionTree } from '../missions/catalog';
 import { openMissions } from '../missions/state';
 import type { State } from '../store';
@@ -35,8 +35,9 @@ export function topics(s: State): Destination[] {
   const rows: Destination[] = [];
 
   if (industry) rows.push(
-    topic('Steel', 'Industry supply', 'factory factories', [STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel and Machines')),
-    topic('Machines', 'Industry supply', 'machine', [MACHINES_RULE], guide('cities', 'Steel and Machines')));
+    topic('Steel', 'Industry supply', 'forge foundry factory', [STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')),
+    topic('Munitions', 'Industry supply', 'munitions works powder', [MUNITIONS_RULE], guide('cities', 'Steel, Munitions and Machines')),
+    topic('Machines', 'Industry supply', 'machine factory', [MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')));
 
   for (const r of RESOURCES) rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
     [...resourceBenefitLines(r, research.known, faction, false, undefined, industry),
@@ -47,11 +48,11 @@ export function topics(s: State): Destination[] {
     const unlocks = techCardUnlocks(research, id, faction, industry).filter((u) => !u.locked);
     const things = unlocks.filter((u) => u.kind !== 'Effect').map((u) => u.label);
     const needs = research.catalog.find((t) => t.tech === id)?.prerequisites ?? [];
-    rows.push(topic(TECH_NAME[id], 'Technology · ' + eraWords(eraName(TECH_ERA[id])), 'tech research', [
+    rows.push(topic(techName(id, industry), 'Technology · ' + eraWords(eraName(TECH_ERA[id])), 'tech research', [
       ...(things.length ? ['Unlocks ' + things.join(', ')] : []),
       ...unlocks.filter((u) => u.kind === 'Effect').map(benefitLine),
       ...(!researched(id) ? ['Your empire has no use for it, so you never research it'] : research.known.includes(id) ? ['You know it']
-        : needs.length ? ['Needs ' + needs.map((t) => TECH_NAME[t]).join(', ')] : []),
+        : needs.length ? ['Needs ' + needs.map((t) => techName(t, industry)).join(', ')] : []),
     ], researched(id) ? tech(id) : () => s.set({ techOpen: true })));
   }
 
@@ -68,7 +69,7 @@ export function topics(s: State): Destination[] {
         // An improvement's description leaves out what it gives.
         ...(it.kind === 'Building' && TWO_LINES.has(it.building) ? [summary, full] : it.kind !== 'Improvement' ? [full] : improvementUseless(people, it.improvement) ? [`Gives you nothing: you have no ${people === 'Inca' ? 'Gold' : 'Production'}`] : [summary, full]),
         ...(name !== standard && !standard.startsWith('Upgrade') && !full.includes('eplaces') ? ['Replaces the ' + standard] : []),
-        ...(!own ? ["Your empire can't build it" + (mine ? `. It has the ${mine} instead` : '')] : researched(requires) && !full.includes('Needs ' + TECH_NAME[requires!]) ? ['Unlocked by ' + TECH_NAME[requires!]] : []),
+        ...(!own ? ["Your empire can't build it" + (mine ? `. It has the ${mine} instead` : '')] : researched(requires) && !full.includes('Needs ' + techName(requires!, industry)) ? ['Unlocked by ' + techName(requires!, industry)] : []),
       ], own && researched(requires) ? tech(requires!) : elsewhere));
     }
   };

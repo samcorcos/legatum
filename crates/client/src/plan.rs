@@ -716,11 +716,12 @@ fn project_pre_city_unit_orders(
             }
             disbanded_units.insert(id);
             supply.remove_unit(view.rule_experiments, u.kind);
-            if supply.has_supply
-                && u.siege
-                && let Some(r) = resources::siege_need()
-            {
-                supply.spare[r as usize] += 1;
+            if supply.has_supply && u.siege && data::SIEGE_USES_IRON {
+                if supply.has_industry {
+                    supply.steel_direct_used -= 1;
+                } else if let Some(r) = resources::siege_need() {
+                    supply.spare[r as usize] += 1;
+                }
             }
             if view.rule_experiments.provinces
                 && u.military
@@ -790,6 +791,7 @@ fn project_pre_city_unit_orders(
                             view.rule_experiments,
                             u.kind,
                             to,
+                            u.siege,
                             existing_covered,
                         )
                     },
@@ -807,17 +809,24 @@ fn project_pre_city_unit_orders(
                 if gold < cost {
                     continue;
                 }
-                if !supply.can_supply_upgrade(view.rule_experiments, u.kind, to, existing_covered) {
+                if !supply.can_supply_upgrade(
+                    view.rule_experiments,
+                    u.kind,
+                    to,
+                    u.siege,
+                    existing_covered,
+                ) {
                     continue;
                 }
                 gold -= cost;
                 supply.apply_upgrade(view.rule_experiments, u.kind, to);
-                if supply.has_supply
-                    && u.siege
-                    && data::built_in_siege(to)
-                    && let Some(r) = resources::siege_need()
+                if supply.has_supply && u.siege && data::built_in_siege(to) && data::SIEGE_USES_IRON
                 {
-                    supply.spare[r as usize] += 1;
+                    if supply.has_industry {
+                        supply.steel_direct_used -= 1;
+                    } else if let Some(r) = resources::siege_need() {
+                        supply.spare[r as usize] += 1;
+                    }
                 }
                 upgraded_units.insert(id, (to, u.siege && !data::built_in_siege(to)));
             }
@@ -832,26 +841,36 @@ fn project_pre_city_unit_orders(
                                 .is_some_and(is_siege_supply_blocker)))
                     && gold >= offer.price.total
                 {
-                    if supply.has_supply
-                        && let Some(r) = resources::siege_need()
-                        && (!supply.revealed[r as usize] || supply.spare[r as usize] < 1)
-                    {
-                        continue;
+                    if supply.has_supply && data::SIEGE_USES_IRON {
+                        if supply.has_industry {
+                            if !supply.revealed[Resource::Iron as usize] || supply.steel_spare() < 1
+                            {
+                                continue;
+                            }
+                        } else if let Some(r) = resources::siege_need()
+                            && (!supply.revealed[r as usize] || supply.spare[r as usize] < 1)
+                        {
+                            continue;
+                        }
                     }
                     gold -= offer.price.total;
-                    if supply.has_supply
-                        && let Some(r) = resources::siege_need()
-                    {
-                        supply.spare[r as usize] -= 1;
+                    if supply.has_supply && data::SIEGE_USES_IRON {
+                        if supply.has_industry {
+                            supply.steel_direct_used += 1;
+                        } else if let Some(r) = resources::siege_need() {
+                            supply.spare[r as usize] -= 1;
+                        }
                     }
                     upgraded_units.insert(id, (u.kind, true));
                 }
             }
             Order::RemoveSiege { .. } if u.siege && in_own_annexed_land(view, u.pos) => {
-                if supply.has_supply
-                    && let Some(r) = resources::siege_need()
-                {
-                    supply.spare[r as usize] += 1;
+                if supply.has_supply && data::SIEGE_USES_IRON {
+                    if supply.has_industry {
+                        supply.steel_direct_used -= 1;
+                    } else if let Some(r) = resources::siege_need() {
+                        supply.spare[r as usize] += 1;
+                    }
                 }
                 upgraded_units.insert(id, (u.kind, false));
             }
@@ -1663,17 +1682,21 @@ impl SimSupply {
         rules: legatum_core::experiments::RuleExperiments,
         from: UnitKind,
         to: UnitKind,
+        has_siege: bool,
         existing_covered: bool,
     ) -> bool {
         if !self.has_supply {
             return true;
         }
         if self.has_industry {
+            let siege_released_steel =
+                i32::from(has_siege && data::SIEGE_USES_IRON && data::built_in_siege(to));
             if industry::unit_steel_need(to) {
                 return if industry::unit_steel_need(from) {
                     self.steel_supply >= 1 && existing_covered
                 } else {
-                    self.revealed[Resource::Iron as usize] && self.steel_spare() >= 1
+                    self.revealed[Resource::Iron as usize]
+                        && (self.steel_spare() + siege_released_steel) >= 1
                 };
             }
             if industry::unit_munitions_need(to) {
@@ -1681,6 +1704,8 @@ impl SimSupply {
                     self.revealed[Resource::Niter as usize]
                         && self.revealed[Resource::Coal as usize]
                         && self.munitions_works_count >= 1
+                        && self.supplied_total[Resource::Niter as usize] >= 1
+                        && self.supplied_total[Resource::Coal as usize] >= 1
                         && existing_covered
                 } else {
                     let release_niter =
@@ -1708,7 +1733,8 @@ impl SimSupply {
                         return false;
                     }
                 } else {
-                    let release_steel = i32::from(industry::unit_steel_need(from));
+                    let release_steel =
+                        i32::from(industry::unit_steel_need(from)) + siege_released_steel;
                     let eff_steel =
                         (self.steel_supply - self.steel_direct_used - self.steel_reserved
                             + release_steel)
@@ -2966,9 +2992,10 @@ fn sim_apply_improvement(
             .tile(tile)
             .is_some_and(|t| tile_has_intact_resource_mine(t, tile, r, edits));
         if !was_mined {
+            let techs: KindSet<TechId> = view.research.known.iter().copied().collect();
             supply.add_deposit(
                 r,
-                resources::mine_supply_gain(faction, view.rule_experiments.faction_rules_off),
+                resources::mine_supply_gain_for(view.rule_experiments, faction, &techs, r),
             );
         }
     }
@@ -5573,11 +5600,14 @@ fn raze_forecast_single_pass(
                         && !tile_occupied_by_enemy_view(view, &edits, h)
                         && tile_has_intact_resource_mine(t, h, r, &edits)
                     {
+                        let techs: KindSet<TechId> = view.research.known.iter().copied().collect();
                         supply.add_deposit(
                             r,
-                            -resources::mine_supply_gain(
+                            -resources::mine_supply_gain_for(
+                                view.rule_experiments,
                                 faction,
-                                view.rule_experiments.faction_rules_off,
+                                &techs,
+                                r,
                             ),
                         );
                     }
@@ -5978,7 +6008,13 @@ fn raze_forecast_single_pass(
                 .iter()
                 .find(|a| a.id == plane)
                 .is_none_or(|a| a.unsupplied != Some(Resource::Oil) && !a.unsupplied_steel);
-            if !supply.can_supply_upgrade(view.rule_experiments, old_kind, to, existing_covered) {
+            if !supply.can_supply_upgrade(
+                view.rule_experiments,
+                old_kind,
+                to,
+                existing_covered,
+                false,
+            ) {
                 continue;
             }
             gold -= price.total;

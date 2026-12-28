@@ -501,6 +501,7 @@ impl ViewBuilder {
             upgrade_supply_needs: Vec::new(),
             unsupplied: None,
             unsupplied_manufactured: None,
+            unsupplied_siege_steel: false,
             unsupplied_steel: false,
             unsupplied_loss: None,
             upgrade_supply_blocker: None,

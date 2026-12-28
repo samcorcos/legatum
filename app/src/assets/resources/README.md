@@ -12,7 +12,7 @@ The three additions were generated with the Codex OpenAI image-generation tool o
 
 ## Steel, Munitions, and Machines provenance
 
-Generated with OpenAI image generation (Codex) on 2026-12-28 (#3684, #3691), using the shipped Iron, Coal, Oil, Silicon, and Wheat PNGs as style, antique-brass double circular ring, and scale references. Each 1254 × 1254 transparent RGBA master was centered, circular-matted with a supersampled antialiased outer edge, and downscaled with Pillow LANCZOS to 256, 128, 64, and 32 px PNGs. Exact prompts are stored in `steel.prompt.txt`, `munitions.prompt.txt`, and `machines.prompt.txt`. Covered by `LICENSE-ART`.
+Generated with OpenAI image generation (Codex) on 2026-12-28 (#3684, #3691): Steel and Machines used the shipped Iron, Coal, Oil, Silicon, and Wheat PNGs as style, antique-brass double circular ring, and scale references; Munitions used Iron, Oil, Steel, Machines, and Silicon PNGs in that order. Each 1254 × 1254 transparent RGBA master was centered, circular-matted with a supersampled antialiased outer edge, and downscaled with Pillow LANCZOS to 256, 128, 64, and 32 px PNGs. Exact prompts are stored in `steel.prompt.txt`, `munitions.prompt.txt`, and `machines.prompt.txt`. Covered by `LICENSE-ART`.
 
 ## Prompt
 

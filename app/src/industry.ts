@@ -229,6 +229,10 @@ export function ammoniaPlant(city: CityView): 'working' | 'building' | null {
   return d?.producing?.kind === 'Building' && d.producing.building === 'HaberBoschPlant' ? 'building' : null;
 }
 
+/** Working Forges (including those upgraded into Factories) supplying Steel. */
+export const cityHasWorkingForge = (view: Pick<PlayerView, 'industry'>, cityId: number): boolean =>
+  Boolean(view.industry?.forge_cities?.includes(cityId));
+
 /** Working Factories include those devoted to ammonia. */
 export const cityHasWorkingFactory = (view: Pick<PlayerView, 'industry'>, cityId: number): boolean =>
   Boolean(view.industry?.factory_cities?.includes(cityId));
@@ -251,8 +255,8 @@ export const corridorCityName = (view: Pick<PlayerView, 'cities'>, cityId: numbe
   view.cities.find((c) => c.id === cityId)?.name ?? 'another city';
 
 /** Manufactured good (Steel, Munitions, Machines) a unit or aircraft is short of, with legacy fallback for `unsupplied_steel`. */
-export function unsuppliedManufacturedGood(u: { unsupplied_manufactured?: ManufacturedGood | null; unsupplied_steel?: boolean }): ManufacturedGood | null {
-  return u.unsupplied_manufactured ?? (u.unsupplied_steel ? 'Steel' : null);
+export function unsuppliedManufacturedGood(u: { unsupplied_manufactured?: ManufacturedGood | null; unsupplied_siege_steel?: boolean; unsupplied_steel?: boolean }): ManufacturedGood | null {
+  return u.unsupplied_manufactured ?? (u.unsupplied_siege_steel || u.unsupplied_steel ? 'Steel' : null);
 }
 
 /** Converter building phrase for a missing manufactured good. */
@@ -265,7 +269,7 @@ export function unsuppliedConverterHint(good: ManufacturedGood): string {
 }
 
 /** Combined shortage label ("Silicon and Machines", "Machines", "Iron", or null) for unit/aircraft stat tooltips. */
-export function unsuppliedShortageName(u: { unsupplied?: Resource | null; unsupplied_manufactured?: ManufacturedGood | null; unsupplied_steel?: boolean }): string | null {
+export function unsuppliedShortageName(u: { unsupplied?: Resource | null; unsupplied_manufactured?: ManufacturedGood | null; unsupplied_siege_steel?: boolean; unsupplied_steel?: boolean }): string | null {
   const mfg = unsuppliedManufacturedGood(u);
   if (u.unsupplied && mfg) return `${u.unsupplied} and ${mfg}`;
   return u.unsupplied ?? mfg;

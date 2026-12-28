@@ -274,7 +274,7 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
         if (orders.length > 0) {
           spend ??= pendingSpend(view, orders, []);
           const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, orders.length);
-          const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines);
+          const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines, bal.steel, bal.munitions);
           if (!upgradeSaves(view, u, liveTarget)) return false;
         } else if (!upgradeSaves(view, u)) {
           return false;

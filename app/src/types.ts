@@ -449,7 +449,9 @@ export interface UnitView {
   unsupplied?: Resource | null;
   /** Industry (Beta) (#3691): manufactured good (Steel, Munitions, Machines) this unit is short of. */
   unsupplied_manufactured?: ManufacturedGood | null;
-  /** Industry (Beta) (#3333): true whenever `unsupplied_manufactured` is set. */
+  /** Industry (Beta) (#3691): true when this unit's optional Siege is short of Steel. */
+  unsupplied_siege_steel?: boolean;
+  /** Industry (Beta) (#3333): true whenever `unsupplied_manufactured` or `unsupplied_siege_steel` is set. */
   unsupplied_steel?: boolean;
   /** The strength an unsupplied unit loses in every fight: show `strength - unsupplied_loss`, "27, was 36: no Iron". */
   unsupplied_loss?: number | null;

@@ -166,8 +166,14 @@ fn site(
             .resource
             .filter(|r| legatum_core::resources::is_strategic(*r))
             .map(|r| {
-                let off = view.rule_experiments.faction_rules_off;
-                let n = legatum_core::resources::mine_supply_gain(faction, off);
+                let techs: legatum_core::kind_set::KindSet<_> =
+                    view.research.known.iter().copied().collect();
+                let n = legatum_core::resources::mine_supply_gain_for(
+                    view.rule_experiments,
+                    faction,
+                    &techs,
+                    r,
+                );
                 format!("{n} {} supply", legatum_core::resources::name(r))
             });
         let adds = match supply {
