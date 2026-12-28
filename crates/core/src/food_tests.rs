@@ -627,7 +627,7 @@ fn a_bonus_earned_out_of_sight_counts_in_the_sale() {
     for p in [A, B] {
         let all = crate::bitset::BitSet::new(s.map.len());
         s.player_mut(p).explored = all;
-        s.player_mut(p).tile_memory = vec![None; s.map.len()].into();
+        s.player_mut(p).tile_memory = vec![None; s.map.len()];
         for i in 0..s.map.len() {
             // Between the two cities' sight.
             if p == B || s.map.hex_at(i).to_offset().1 != 11 {
