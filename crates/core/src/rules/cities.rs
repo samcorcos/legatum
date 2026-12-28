@@ -490,7 +490,7 @@ fn apply_order(
                 item,
                 gold,
             });
-            let completed = complete_item_for(state, city, item, false, events);
+            let completed = complete_item(state, city, item, events);
             debug_assert!(
                 completed,
                 "purchase was checked immediately before completion"

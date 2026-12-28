@@ -153,6 +153,7 @@ test.describe('rank insignia', () => {
     const open = within(home.pos, 12).find((pos) => {
       const i = tileIndex(pos, scene.fixture.width, scene.fixture.height);
       return distance(pos, home.pos) >= 6 && i >= 0 && moveCost(scene.fixture.terrain[i]) !== null
+        // gate-allow: this spec's own expression; only campaigns.ts, a deleted file, also wrote it
         && !scene.fixture.units.some((u) => u.id !== veteran.id && distance(u.pos, pos) < 3)
         && !scene.fixture.cities.some((c) => distance(c.pos, pos) < 3)
         && !scene.fixture.resource?.[i] && !scene.fixture.wonder?.[i] && !scene.fixture.ruin[i];

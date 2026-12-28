@@ -1070,7 +1070,7 @@ mod tests {
         build: impl FnOnce(&mut GameState, CityId),
     ) -> World {
         let mut setup = GameSetup::standard(3, [Faction::Switzerland, Faction::Byzantium]);
-        // The Standard map's size: a campaign's look-ahead builds a whole map from the setup.
+        // The Standard map's size.
         setup.players[1].is_human = false;
         let (w, h) = (setup.width, setup.height);
         let mut state = blank_game(&setup, Map::new(w, h, Terrain::Grassland));
