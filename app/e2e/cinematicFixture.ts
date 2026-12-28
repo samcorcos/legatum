@@ -57,7 +57,7 @@ export async function inject(options: { kind?: UnitKind; faction?: Faction; mode
     for (const p of after.players) if (p.faction === options.eliminated) p.faction = rival.faction;
     rival.faction = options.eliminated;
     after.winner = null;
-    if (after.diplomacy) after.diplomacy.met = [...new Set([...(after.diplomacy.met ?? []), rival.team])];
+    for (const v of [before, after]) if (v.diplomacy) v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), rival.team])];
     events.push(
       { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me, decisive: true },
       { type: 'PlayerEliminated', player: rival.id, rebels: 3 },
