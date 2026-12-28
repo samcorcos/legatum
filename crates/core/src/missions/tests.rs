@@ -1555,3 +1555,93 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
     // Picked at the end of a turn, it first runs on the next, and stops at the end of its last.
     assert_eq!(projects, turns);
 }
+
+#[test]
+fn growth_and_a_great_deed_show_the_figures_the_player_can_count() {
+    let (mut s, _, town) = game();
+    let r = MissionRecord {
+        base_population: 6,
+        ..fresh_record(
+            &s,
+            P0,
+            &s.cities[&town],
+            Slot::all().next().unwrap().mission(Faction::Russia),
+        )
+    };
+    let mut grow = |population| {
+        s.cities.get_mut(&town).unwrap().population = population;
+        progress(&s, P0, &r, 0, Deed::Grow(3), None)
+    };
+    let d = grow(7);
+    assert_eq!((d.have, d.need, d.total), (1, 3, Some((7, 9))));
+    // Smaller than it began: the target stays where it was.
+    assert_eq!(grow(5).total, Some((5, 9)));
+    let d = grow(9);
+    assert_eq!((d.done, d.total), (true, None));
+
+    for faction in [Faction::Egypt, Faction::Sparta] {
+        let mut s = test_game(&[(faction, 0), (Faction::Russia, 1)]);
+        s.setup.rule_experiments.missions = true;
+        let capital = found(&mut s, P0, at(4, 4));
+        found(&mut s, P0, at(10, 4));
+        let x = Slot::all().find(|x| x.has_great_deed(faction)).unwrap();
+        let i = x
+            .mission(faction)
+            .deeds
+            .iter()
+            .position(|d| *d == Deed::GreatDeed)
+            .unwrap();
+        begin(&mut s, x, capital);
+        s.player_mut(P0).tomb_turns = 2;
+        s.player_mut(P0).veterans_retired = 2;
+        let view = crate::view::player_view(&s, P0);
+        let m = view
+            .missions
+            .iter()
+            .find(|m| m.player == P0 && (m.chapter, m.route) == (x.chapter, x.route))
+            .unwrap();
+        let (have, need) = m.deeds[i].total.unwrap();
+        assert!(have == 2 && need > 2 && !m.deeds[i].done, "{faction:?}");
+        // Moving starts that work over.
+        let mut elsewhere = 0;
+        for c in m
+            .cities
+            .iter()
+            .filter(|c| c.city != capital && !c.deeds.is_empty())
+        {
+            assert_eq!(c.deeds[i].total, Some((0, need)));
+            elsewhere += 1;
+        }
+        assert!(elsewhere > 0, "{faction:?}: no city to move to");
+    }
+}
+
+#[test]
+fn a_tomb_in_lost_hands_counts_no_building_turns() {
+    let mut s = test_game(&[(Faction::Egypt, 0), (Faction::Russia, 1)]);
+    s.setup.rule_experiments.missions = true;
+    let capital = found(&mut s, P0, at(4, 4));
+    let town = found(&mut s, P0, at(10, 4));
+    let x = Slot::all()
+        .find(|x| x.has_great_deed(Faction::Egypt))
+        .unwrap();
+    begin(&mut s, x, town);
+    let tomb = |s: &GameState| {
+        let r = record(s, P0, x).unwrap();
+        let d = progress(s, P0, r, 0, Deed::GreatDeed, None);
+        (d.done, d.total)
+    };
+    let unbuilt = (false, Some((0, goals::TOMB_TURNS as i32)));
+    assert_eq!(tomb(&s), unbuilt);
+    s.player_mut(P0).tomb_city = Some(capital);
+    assert_eq!(tomb(&s), (true, None));
+    s.cities.get_mut(&capital).unwrap().owner = P1;
+    assert_eq!(tomb(&s), (false, None), "retaken, not built again");
+    let view = crate::view::player_view(&s, P0);
+    let stands = &view.royal_tombs[0];
+    assert_eq!((stands.of, stands.city, stands.holder), (P0, capital, P1));
+    s.cities.get_mut(&capital).unwrap().owner = P0;
+    assert_eq!(tomb(&s), (true, None));
+    s.cities.remove(&capital);
+    assert_eq!(tomb(&s), unbuilt, "gone, so Egypt may build another");
+}
