@@ -373,6 +373,10 @@ pub struct DeedProgress {
     /// the mission began with. `have` keeps the most ever saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved: Option<i32>,
+    /// What the player can count elsewhere, now and to finish, where `have` and `need` are not it:
+    /// the city's population for `Grow`, the great deed's own count for `GreatDeed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<(i32, i32)>,
 }
 
 impl DeedProgress {
@@ -384,6 +388,7 @@ impl DeedProgress {
             done: have >= need,
             now: None,
             saved: None,
+            total: None,
         }
     }
 }
@@ -772,7 +777,13 @@ fn progress(
         return of(0, 1);
     };
     match deed {
-        Deed::Grow(n) => of((c.population - r.base_population).max(counted), n),
+        Deed::Grow(n) => {
+            let grown = of((c.population - r.base_population).max(counted), n);
+            DeedProgress {
+                total: (!grown.done).then_some((c.population, r.base_population.saturating_add(n))),
+                ..grown
+            }
+        }
         Deed::Build(b) => of(i32::from(data::has_building(&c.buildings, b)), 1),
         Deed::Fortify(n) => of(
             if c.walls_level > 0 {
@@ -842,9 +853,34 @@ fn progress(
                 .count() as i32,
             n,
         ),
-        Deed::GreatDeed => of(i32::from(goals::met(state, p)), 1),
+        Deed::GreatDeed => {
+            let met = goals::met(state, p);
+            DeedProgress {
+                total: if met {
+                    None
+                } else {
+                    great_deed_total(state, p)
+                },
+                ..of(i32::from(met), 1)
+            }
+        }
         Deed::Wonder(_) => of(i32::from(wonder_stands(state, p, c.id)), 1),
     }
+}
+
+/// How far the great deed is, for one that counts something. A Colonia's meter is a veteran's level,
+/// which is not the deed, and the rest are only built or not. A tomb that stands in lost hands is
+/// retaken, not built again, so it has no turns to count (`PlayerView::royal_tombs` names its city).
+fn great_deed_total(state: &GameState, p: PlayerId) -> Option<(i32, i32)> {
+    use goals::GoalRule::{Factories, Hoard, ImperialGranaries, Retire, Tomb, Wild};
+    if !matches!(
+        goals::rule(state, p),
+        Hoard | ImperialGranaries | Factories | Wild | Retire | Tomb
+    ) || goals::tomb_city(state, p).is_some()
+    {
+        return None;
+    }
+    goals::view(state, p).map(|v| (v.value, v.target))
 }
 
 /// Gold in the treasury above what was there when the mission began.
@@ -1554,7 +1590,19 @@ fn host_cities(
                     .deeds
                     .iter()
                     .enumerate()
-                    .map(|(i, d)| progress(state, p, &fresh, i, *d, Some(visible)))
+                    .map(|(i, d)| {
+                        let mut at = progress(state, p, &fresh, i, *d, Some(visible));
+                        // Moving here starts the tomb or the veterans over (`drop_great_deed`).
+                        if *d == Deed::GreatDeed
+                            && matches!(
+                                goals::rule(state, p),
+                                goals::GoalRule::Tomb | goals::GoalRule::Retire
+                            )
+                        {
+                            at.total = at.total.map(|(_, need)| (0, need));
+                        }
+                        at
+                    })
                     .collect()
             } else {
                 Vec::new()

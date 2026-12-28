@@ -1246,6 +1246,7 @@ fn a_city_bought_for_a_conquest_mission_is_worth_more() {
                 done: false,
                 now: None,
                 saved: None,
+                total: None,
             })
             .collect(),
         stand_in: None,
