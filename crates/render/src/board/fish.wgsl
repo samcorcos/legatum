@@ -34,7 +34,9 @@ struct Fish {
         // Never thinner than the screen can show, and fainter as it widens.
         let line = max(vec2(.75,.6),vec2(.8*pixel));
         let faint = sqrt(vec2(.75,.6)/line)*vec2(1.,.6);
-        let wave = faint.x*exp(-pow((d-out)/line.x,2.))+faint.y*exp(-pow((d-.6*out)/line.y,2.));
+        // Not pow(), which gives no number for a base below 0 on some graphics chips.
+        let off = vec2(d-out,d-.6*out)/line;
+        let wave = dot(faint,exp(-off*off));
         let side = dot(v.at,normalize(board.sun.xy))/max(d,.01);
         let life = smoothstep(0.,.15,v.own.y)*(1.-v.own.y*v.own.y);
         let color = mix(vec3(.09,.22,.26),vec3(.62,.78,.77),smoothstep(-.5,.1,side));

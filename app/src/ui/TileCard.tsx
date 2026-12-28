@@ -5,7 +5,7 @@ import { improvementKindFor, isDormant } from '../improvements';
 import { shelterNotice } from '../path';
 import { distance, hexEq, tileIndex } from '../hex';
 import { isCalmRouteNote } from '../path';
-import { declaredWarTeams, empireIfMet, empireOfPlayer, placeName, unmetPlayer, withDeclaredWars } from '../empires';
+import { declaredWarTeams, empireIfMet, empireOfPlayer, hideUnmetLandmarks, placeName, unmetPlayer, withDeclaredWars } from '../empires';
 import { upperFirst, verbFor } from '../plural';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
@@ -52,12 +52,13 @@ export function constantinopleWallsLine(view: PlayerView, city: { owner: number 
 const NO_ORDERS: Order[] = [];
 const NO_ERRORS: OrderError[] = [];
 
-export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal, givesUp }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string; /** What a wonder placed here gives up, which `note` states. */ givesUp?: Yields | null }) {
+export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal, givesUp }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string; /** What a wonder placed here gives up, which `note` states. */ givesUp?: Yields | null }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const selection = useGame((st) => st.selection);
   const watching = useGame(isReadOnlyObserver);
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
   const errors = useGame((st) => st.errors[st.seat]) ?? NO_ERRORS;
+  const view = hideUnmetLandmarks(seen, watching ? seen : withDeclaredWars(seen, orders, errors));
   const contactView = watching ? view : withDeclaredWars(view, orders, errors);
   const declaredTeams = watching ? [] : declaredWarTeams(orders, errors);
   /** Relation badge for a tile or unit owner: a valid queued War displays "War declared" while keeping engine treaty timing untouched. */

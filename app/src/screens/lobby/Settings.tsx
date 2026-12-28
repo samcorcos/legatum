@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { gameLine, INDUSTRY_DESCRIPTION, MISSIONS_DESCRIPTION, MOBILIZATION_DESCRIPTION, offeredLevels, PROVINCES_DESCRIPTION, setBlitz, setIndustry, setMissions, setMobilization, setProvinces, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { gameLine, INDUSTRY_DESCRIPTION, MISSIONS_DESCRIPTION, offeredLevels, PROVINCES_DESCRIPTION, setBlitz, setIndustry, setMissions, setProvinces, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
 
@@ -65,10 +65,9 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
     lobby.industry && !lobby.blitz ? 'Industry on' : null,
     lobby.provinces && !lobby.blitz ? 'Provinces on' : null,
     lobby.missions && !lobby.blitz ? 'Missions on' : null,
-    lobby.mobilization && !lobby.blitz ? 'Mobilization on' : null,
     lobby.liveFeedback ? 'Live game feedback on' : null,
   ].filter(Boolean).join(' · ');
-  const anyOptionalOn = !lobby.blitz && Boolean(lobby.industry || lobby.provinces || lobby.mobilization || lobby.missions);
+  const anyOptionalOn = !lobby.blitz && Boolean(lobby.industry || lobby.provinces || lobby.missions);
   return (
     <>
     <section className="lobby-card">
@@ -125,14 +124,6 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
                 </div>
               </div>
             )}
-            {lobby.mobilization && (
-              <div className="lobby-mode-row on">
-                <div className="lobby-mode-copy">
-                  <span className="seg-label"><b>Campaign Mobilization</b><span className="seg-tag" data-testid="beta-tag-mobilization">Beta</span></span>
-                  <span className="lobby-mode-desc">{MOBILIZATION_DESCRIPTION}</span>
-                </div>
-              </div>
-            )}
             {lobby.missions && (
               <div className="lobby-mode-row on">
                 <div className="lobby-mode-copy">
@@ -186,23 +177,6 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
                 </span>
                 <span className="lobby-mode-desc">
                   {lobby.blitz ? 'Available in Standard games.' : PROVINCES_DESCRIPTION}
-                </span>
-              </span>
-            </label>
-            <label className={`lobby-mode-row${lobby.mobilization && !lobby.blitz ? ' on' : ''}${lobby.blitz ? ' disabled' : ''}`} data-testid="beta-toggle-mobilization">
-              <input
-                type="checkbox"
-                checked={Boolean(lobby.mobilization && !lobby.blitz)}
-                disabled={Boolean(lobby.blitz)}
-                onChange={(e) => onChange(setMobilization(lobby, e.target.checked))}
-              />
-              <span className="lobby-mode-copy">
-                <span className="seg-label">
-                  <b>Campaign Mobilization</b>
-                  <span className="seg-tag" data-testid="beta-tag-mobilization">Beta</span>
-                </span>
-                <span className="lobby-mode-desc">
-                  {lobby.blitz ? 'Available in Standard games.' : MOBILIZATION_DESCRIPTION}
                 </span>
               </span>
             </label>

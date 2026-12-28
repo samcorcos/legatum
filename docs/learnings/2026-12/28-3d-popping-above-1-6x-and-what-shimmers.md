@@ -28,3 +28,7 @@ and hills. Each frame was laid over the next through the camera's own sum for fl
   visible jump when panning, zooming, leaning or turning, but at the speed of a real pan it took away under 1%. Left out.
 - Fewer, larger crowns opened the fir woods to bare ground, lost lone trees, and make trees swell and shrink as the view zooms. Left out.
 - Only more pixels help much, and the frame target is already missed (issue 2820).
+
+**A graphics chip that draws a triangle wrong.** On the server's Intel UHD 770 one triangle of the Kennedy floor, 137 pixels at 2x, now and then comes out with all its values wrong: paint,
+direction and light, sometimes near white. It did so in 5 of 12 pictures of one unchanged view and 2 of 12 beside it, and on the Mac in none of 24. So a small patch that differs
+between two pictures there is no proof of a fault in the change under test: draw the same view a dozen times, then on the Mac.

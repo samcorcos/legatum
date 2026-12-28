@@ -601,12 +601,6 @@ pub struct UnitView {
     /// Private intent, visible only to the owner. Absent in older saves/views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<Automation>,
-    /// Own units only: the city this unit's campaign targets.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub campaign: Option<CityId>,
-    /// Own units only: this turn's attacks gain the Prepared assault bonus.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub prepared: bool,
     /// Private standing order; the combat defense bonus below is independent of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing_order: Option<StandingOrder>,
@@ -724,8 +718,6 @@ impl UnitView {
             goto: self.goto,
             path: Vec::new(),
             automation: self.automation,
-            campaign: self.campaign,
-            prepared: self.prepared,
             standing_order: self.standing_order,
             needs_orders: self.needs_orders,
             attack_target: self.attack_target,
@@ -927,9 +919,6 @@ pub struct CityDetail {
     pub last_auto_pick: Option<ProductionItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_queued: Option<ProductionItem>,
-    /// Campaign target city this city's current build is automatically reinforcing (`campaigns`, #3333).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub campaign_reinforcement: Option<CityId>,
     pub production_stored: i32,
     pub production_cost: Option<i32>,
     pub turns_to_complete: Option<i32>,
@@ -1829,9 +1818,6 @@ pub struct PlayerView {
     /// Only this player's failed founding locations; no enemy city or rejection reason.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub failed_city_sites: BTreeSet<Hex>,
-    /// Only this player's open campaigns (`campaigns`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub campaigns: Vec<crate::campaigns::CampaignView>,
     /// Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and
     /// catch-up Production forecasts. Empty when `provinces` is off or no Seats exist.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2101,7 +2087,7 @@ impl PlayerView {
     /// builds slim combat `UnitView`s (dropping `path`, `name`, `record`, upgrade/pillage UI
     /// previews so callers can mutate `units` in place without cloning non-combat fields),
     /// clones only `aircraft` and `courier_halls`, and drops all unshared UI/planning collections
-    /// (`city_gap_blocked`, `failed_city_sites`, `supply`, `campaigns`, `observed_threats`,
+    /// (`city_gap_blocked`, `failed_city_sites`, `supply`, `observed_threats`,
     /// `barbarian_camps` — ranged shots at empty camps are not simulated here, etc.).
     pub fn clone_for_combat_sim(&self) -> Self {
         self.clone_for_combat_sim_filtered(|_| true)
@@ -2133,7 +2119,6 @@ impl PlayerView {
             units: Shared::from(units),
             cities: Shared::from(cities),
             failed_city_sites: BTreeSet::new(),
-            campaigns: Vec::new(),
             provinces: Vec::new(),
             city_gap_blocked: Shared::default(),
             observed_threats: Vec::new(),
@@ -3311,7 +3296,6 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         build_automation: c.build_automation,
         last_auto_pick: c.last_auto_pick,
         auto_queued: c.auto_queued,
-        campaign_reinforcement: c.campaign_reinforcement,
         production_stored: c.production_stored,
         production_cost: None,
         turns_to_complete: None,
@@ -3489,7 +3473,7 @@ fn build_player_view(
     let food = if lightweight || !state.map.has_roads() {
         BTreeMap::new()
     } else {
-        crate::food::forecast_with_exports(state, me, &corridor_out)
+        crate::food::forecast_flows(state, me, Some(&corridor_out))
     };
     let has_project_export = corridor_out.iter().any(|(&cid, &exported)| {
         exported > 0
@@ -3525,9 +3509,10 @@ fn build_player_view(
             None => economy::player_income(state, me),
         }
     });
-    let mut forecasts = income
-        .as_ref()
-        .map(|income| forecast::forecast_cities(state, me, income, &food));
+    let mut forecasts = income.as_ref().map(|income| {
+        let net = crate::food::net_changes(food.clone());
+        forecast::forecast_cities(state, me, income, &net)
+    });
     let military_units = forecasts.as_ref().map_or(0, |f| f.military_units);
     let gold_per_turn = income.as_ref().map_or(0, |i| i.gold.total);
     // Counted against the forecast's unit total, like a build card's upkeep preview.
@@ -3847,7 +3832,7 @@ fn build_player_view(
                         gold_per_turn,
                         corridor_in.get(&c.id).copied().unwrap_or(0),
                         corridor_out.get(&c.id).copied().unwrap_or(0),
-                        food.get(&c.id).copied().unwrap_or(0),
+                        food.get(&c.id).copied().unwrap_or_default(),
                         detail,
                         supply.as_ref().expect("city detail needs supply"),
                         cache.as_deref_mut().expect("city detail needs cache"),
@@ -3908,7 +3893,6 @@ fn build_player_view(
             units,
             cities: cities.into(),
             failed_city_sites: Default::default(),
-            campaigns: Vec::new(),
             provinces: Vec::new(),
             city_gap_blocked,
             observed_threats: Vec::new(),
@@ -4155,7 +4139,6 @@ fn build_player_view(
         units,
         cities: cities.into(),
         failed_city_sites: player.failed_city_sites.clone(),
-        campaigns: crate::campaigns::views(state, me),
         provinces: crate::provinces::views(state, me),
         city_gap_blocked,
         observed_threats: visibility::threat_observations(state, me, visible),
@@ -4366,8 +4349,8 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
             let (gold_per_turn, forecasts, supply, cache) =
                 owner_ctx.entry(c.owner).or_insert_with(|| {
                     let income = economy::player_income(state, c.owner);
-                    let forecasts =
-                        forecast::forecast_cities(state, c.owner, &income, &snapshot.food);
+                    let net = crate::food::net_changes(snapshot.food.clone());
+                    let forecasts = forecast::forecast_cities(state, c.owner, &income, &net);
                     let supply = crate::resources::ViewSupply::new(state, c.owner);
                     let mut cache = crate::yields_cache::ViewCache::default();
                     cache.begin(state);
@@ -4389,7 +4372,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     *gold_per_turn,
                     snapshot.corridor_in.get(&c.id).copied().unwrap_or(0),
                     snapshot.corridor_out.get(&c.id).copied().unwrap_or(0),
-                    snapshot.food.get(&c.id).copied().unwrap_or(0),
+                    snapshot.food.get(&c.id).copied().unwrap_or_default(),
                     ViewDetail::Full,
                     supply,
                     cache,
@@ -4486,8 +4469,6 @@ fn unit_view(
         goto: if own { u.goto } else { None },
         path: if own { u.path.clone() } else { Vec::new() },
         automation: if own { u.automation } else { None },
-        campaign: if own { u.campaign } else { None },
-        prepared: own && u.prepared,
         standing_order: if own { u.standing_order } else { None },
         needs_orders: own && u.needs_orders,
         attack_target: if own { u.attack_target } else { None },
@@ -4678,11 +4659,12 @@ fn city_detail(
     gold_per_turn: i32,
     corridor_in: i32,
     corridor_out: i32,
-    shared_food: i32,
+    road_food: crate::food::Flow,
     detail: ViewDetail,
     supply: &crate::resources::ViewSupply,
     cache: &mut crate::yields_cache::ViewCache,
 ) -> CityDetail {
+    let shared_food = road_food.net();
     let production_cost = if matches!(c.producing, Some(ProductionItem::Project { .. })) {
         None
     } else {
@@ -4722,18 +4704,19 @@ fn city_detail(
         }) {
             return;
         }
-        if shared_food != 0 {
-            y.total.food += shared_food;
-            if full {
-                y.sources.push(economy::YieldSource {
-                    label: if shared_food > 0 {
-                        "Food from road network"
-                    } else {
-                        "Food sent by road"
-                    }
-                    .into(),
-                    yields: Yields::new(shared_food, 0, 0, 0),
-                });
+        y.total.food += shared_food;
+        if full {
+            // Both halves, because the net alone looks like a city that shares too little.
+            for (label, food) in [
+                ("Sent by road", -road_food.sent),
+                ("Received by road", road_food.received),
+            ] {
+                if food != 0 {
+                    y.sources.push(economy::YieldSource {
+                        label: label.into(),
+                        yields: Yields::new(food, 0, 0, 0),
+                    });
+                }
             }
         }
     };
@@ -5140,7 +5123,6 @@ fn city_detail(
         build_automation: c.build_automation,
         last_auto_pick: c.last_auto_pick,
         auto_queued: c.auto_queued,
-        campaign_reinforcement: c.campaign_reinforcement,
         production_stored: c.production_stored,
         production_cost,
         turns_to_complete: production_cost

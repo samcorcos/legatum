@@ -35,6 +35,7 @@ struct Mesh {
 pub struct Ground {
     halver: Halver,
     halve: RenderPipeline,
+    find_lines: RenderPipeline,
     pub layouts: [BindGroupLayout; 2],
     heights: Texture,
     lay: Texture,
@@ -49,6 +50,8 @@ pub struct Ground {
     ready: Texture,
     sheet: Texture,
     marks: Texture,
+    /// Where the marks have a line, block by block.
+    lines: Texture,
     clamped: wgpu::Sampler,
     repeated: wgpu::Sampler,
     /// Rebuilt when any texture above is replaced.
@@ -158,7 +161,15 @@ impl Ground {
                     gpu::float(D2Array),
                 ],
             ),
-            gpu::layout(d, &[gpu::float(D2Array), gpu::INTEGER, gpu::float(D2)]),
+            gpu::layout(
+                d,
+                &[
+                    gpu::float(D2Array),
+                    gpu::INTEGER,
+                    gpu::float(D2),
+                    gpu::float(D2),
+                ],
+            ),
         ];
         let parts = [
             include_str!("light.wgsl"),
@@ -222,6 +233,7 @@ impl Ground {
         };
         Self {
             halve: halver.pipeline(d, plain),
+            find_lines: halver.draws(d, "lines", TextureFormat::R8Unorm),
             halver,
             heights: small("heights", TextureFormat::R16Float),
             lay: small("lie of the land", plain),
@@ -240,6 +252,7 @@ impl Ground {
             ready: small("page table", TextureFormat::Rgba8Uint),
             sheet: sheet.make(d),
             marks: paint("page marks", [1, 1, 1], 1, plain),
+            lines: paint("lines", [1, 1, 1], 1, TextureFormat::R8Unorm),
             clamped: gpu::sampler(d, AddressMode::ClampToEdge, 8),
             repeated: gpu::sampler(d, AddressMode::Repeat, 8),
             groups: None,
@@ -439,12 +452,14 @@ impl Ground {
         (self.yards, self.groups) = (yards, None);
     }
 
-    /// Take the page's marks, colour already multiplied by cover. `copy` puts them in the place it is given.
+    /// Take the page's marks, colour already multiplied by cover, each texel so many map units wide. `copy` puts them in
+    /// the place it is given.
     pub fn mark(
         &mut self,
         d: &Device,
         q: &Queue,
         size: [u32; 2],
+        texel: f32,
         copy: impl FnOnce(TexelCopyTextureInfo),
     ) {
         if [self.marks.width(), self.marks.height()] != size {
@@ -463,6 +478,30 @@ impl Ground {
         let mut encoder = d.create_command_encoder(&Default::default());
         self.halver
             .run(d, &mut encoder, &self.halve, &self.marks, 0, None);
+        // Look for lines where a texel is 2 to 4 units wide, less than any border.
+        let last = self.marks.mip_level_count() - 1;
+        let from = ((4. / texel).log2().floor().max(0.) as u32).min(last);
+        let blocks = size.map(|s| ((s >> from).max(1) / 8).max(1));
+        if [self.lines.width(), self.lines.height()] != blocks {
+            let lines = Picture {
+                label: "lines",
+                size: [blocks[0], blocks[1], 1],
+                mips: 1,
+                samples: 1,
+                format: TextureFormat::R8Unorm,
+                usage: PAINT,
+            };
+            self.lines = lines.make(d);
+            self.groups = None;
+        }
+        let above = BindingResource::TextureView(&gpu::level(&self.marks, 0, from));
+        let group = gpu::bind(d, &self.halver.layout, &[above]);
+        let to = gpu::level(&self.lines, 0, 0);
+        let mut pass = gpu::pass_over(&mut encoder, &to, wgpu::LoadOp::Load);
+        pass.set_pipeline(&self.find_lines);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
+        drop(pass);
         q.submit([encoder.finish()]);
     }
 
@@ -474,7 +513,7 @@ impl Ground {
         let view = |t: &Texture| t.create_view(&Default::default());
         let [heights, lay, hexes, shore] =
             [&self.heights, &self.lay, &self.hexes, &self.shore].map(view);
-        let [ready, marks] = [&self.ready, &self.marks].map(view);
+        let [ready, marks, lines] = [&self.ready, &self.marks, &self.lines].map(view);
         let [grounds, wonders, yards, store] =
             [&self.grounds, &self.wonders, &self.yards, &self.store].map(gpu::layers);
         use BindingResource::{Sampler, TextureView};
@@ -493,6 +532,7 @@ impl Ground {
             TextureView(&store),
             TextureView(&ready),
             TextureView(&marks),
+            TextureView(&lines),
         ];
         self.groups = Some([
             gpu::bind(d, &self.layouts[0], &land),

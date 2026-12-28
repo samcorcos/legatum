@@ -38,8 +38,8 @@ pub struct Land<'a> {
     pub size: [i32; 2],
     pub terrain: &'a dyn Fn(usize) -> Option<Terrain>,
     pub town: &'a dyn Fn(usize) -> bool,
-    /// How far round its middle a tile has something that no tree beside it may hide.
-    pub shown: &'a dyn Fn(usize) -> Option<f32>,
+    /// How far a place, counted from the tile's middle, lies from what no tree may hide on that tile.
+    pub shown: &'a dyn Fn(usize, [f32; 2]) -> f32,
     /// The edges a tile's road leaves by, from the east clockwise, a bit for each.
     pub road: &'a dyn Fn(usize) -> u8,
     /// How far that road strays from the middle ([`strays`]).
@@ -205,8 +205,7 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
         let open = std::iter::once(tile).chain(known).map(|j| {
             let [x, y] = middle(j);
             let own = [at[0] - x, at[1] - y];
-            let shown = (land.shown)(j).map_or(f32::MAX, |r| own[0].hypot(own[1]) - r);
-            shown.min(from_border(own, (land.border)(j)))
+            (land.shown)(j, own).min(from_border(own, (land.border)(j)))
         });
         let share = open.fold(f32::MAX, f32::min) / hides;
         let least = if low { 0.4 } else { 0.5 + 0.35 * luck(923) };
@@ -327,7 +326,7 @@ mod tests {
             size: SIZE,
             terrain,
             town: &none,
-            shown: &|_| None,
+            shown: &|_, _| f32::MAX,
             road: &|_| 0,
             strays: &|_| [0.; 2],
             border: &|_| 0,
@@ -380,9 +379,9 @@ mod tests {
                 63
             },
             // Not even that a wonder stands there, which a seat may be told.
-            shown: &|i| {
+            shown: &|i, _| {
                 asked(i);
-                None
+                f32::MAX
             },
             works: &|i, _| {
                 asked(i);
@@ -431,13 +430,13 @@ mod tests {
     #[test]
     fn a_wood_opens_round_a_town_and_stays_a_wood() {
         let town = |i: usize| i == HERE;
-        let shown = |i: usize| town(i).then_some(23.);
+        let shown = |i: usize, [x, y]: [f32; 2]| if town(i) { x.hypot(y) - 23. } else { f32::MAX };
         let land = |shown| Land {
             town: &town,
             shown,
             ..bare(&wood)
         };
-        let before = trees(&all(), &land(&|_| None));
+        let before = trees(&all(), &land(&|_, _| f32::MAX));
         let own = trees(&all(), &land(&shown));
         let [x, y] = middle(HERE);
         let far = |t: &Tree| (t.at[0] - x).hypot(t.at[1] - y);

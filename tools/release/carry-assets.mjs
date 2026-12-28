@@ -51,6 +51,8 @@ const ok = (name) => /^assets\/[A-Za-z0-9_.-]+$/.test(name);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const RETRY_ATTEMPTS = 4;
+/** Downloads at once. */
+const PARALLEL = 16;
 
 /** Fetch a URL and its full body. Returns null only on HTTP 404; fails immediately on other non-429 4xx; throws if retries are exhausted. */
 async function get(url) {
@@ -137,7 +139,7 @@ async function download(base, names, lost = async () => null) {
   let carried = 0;
   const failed = [];
   const list = [...names];
-  await Promise.all(Array.from({ length: 16 }, async () => {
+  await Promise.all(Array.from({ length: PARALLEL }, async () => {
     while (list.length) {
       const name = list.shift();
       const target = join(dist, name);
@@ -186,21 +188,23 @@ async function crawlKeptBuilds(base, prior) {
     enqueueRefs(readFileSync(page, 'utf8'), '.html', '');
   }
 
+  // Scripts and styles come from the live site in batches, because one at a time took about two minutes a deploy. Each
+  // batch is read in queue order, so the files found do not depend on which download ends first. The fallback is asked
+  // one file at a time, because its first failure stops all later requests to it.
   while (codeQueue.length) {
-    const ref = codeQueue.shift();
-    const target = join(dist, ref);
-    let text;
-    if (existsSync(target)) {
-      text = readFileSync(target, 'utf8');
-    } else {
-      const body = await fetchLive(base, ref) ?? await fetchLost(ref);
-      if (!body) { failed.push(ref); continue; }
-      writeFileSync(target, body);
-      carried++;
-      text = body.toString('utf8');
+    const batch = codeQueue.splice(0, PARALLEL);
+    const live = await Promise.all(batch.map((ref) => existsSync(join(dist, ref)) ? null : fetchLive(base, ref)));
+    for (const [i, ref] of batch.entries()) {
+      const target = join(dist, ref);
+      if (!existsSync(target)) {
+        const body = live[i] ?? await fetchLost(ref);
+        if (!body) { failed.push(ref); continue; }
+        writeFileSync(target, body);
+        carried++;
+      }
+      if (!history.has(ref)) history.set(ref, prior?.[ref] ?? today);
+      enqueueRefs(readFileSync(target, 'utf8'), extname(ref), 'assets/', ownFiles.includes(ref.slice(7)) ? null : ref);
     }
-    if (!history.has(ref)) history.set(ref, prior?.[ref] ?? today);
-    enqueueRefs(text, extname(ref), 'assets/', ownFiles.includes(ref.slice(7)) ? null : ref);
   }
 
   const dl = await download(base, assetQueue, fetchLost);

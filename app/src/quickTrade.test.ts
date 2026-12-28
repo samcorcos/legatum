@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { aiDealTargetForTerms, buildQuickTradeRows, buildResourceTradeRows, canQuoteDeal, dealPrice } from './quickTrade';
+import { ROAD_REQUIRED } from './deals';
+import { aiDealTargetForTerms, buildQuickTradeRows, buildResourceTradeRows, buyableResources, canQuoteDeal, dealPrice } from './quickTrade';
 import type { Order, PlayerView, TreatyKind } from './types';
 
 function makeView(gold = 100): PlayerView {
@@ -162,5 +163,71 @@ describe('buildResourceTradeRows unavailable quotes', () => {
         expect(row.reason, `${side}/${paymentMode}`).toBe('Live resource quotes unavailable here.');
       }
     }
+  });
+});
+
+describe('buildResourceTradeRows without a road', () => {
+  const client = { suggestTradeGold: () => ({ acceptable: true, gold: 0, affordable: true }) };
+  const roadless = (partners: number[]): PlayerView => {
+    const view = makeView();
+    view.diplomacy.commercial_partners = partners;
+    // Empire 1 has revealed Iron; empire 2 has not.
+    view.diplomacy.spare_supply = { 0: { Iron: 4 }, 1: { Iron: 2 } };
+    return view;
+  };
+  const reasonFor = (view: PlayerView, side: 'sell' | 'buy', team: number) =>
+    buildResourceTradeRows(view, [], client, side, 'Iron', 'lump').find((r) => r.team === team)?.reason;
+
+  it('blames the missing road, and the technology only when it is really missing', () => {
+    const view = roadless([]);
+    expect(reasonFor(view, 'sell', 1)).toBe(ROAD_REQUIRED);
+    expect(reasonFor(view, 'sell', 2)).toBe('They have not revealed Iron yet.');
+  });
+
+  it('says At War before the missing road', () => {
+    const view = roadless([]);
+    view.diplomacy.relations[0].state = 'War';
+    expect(reasonFor(view, 'sell', 1)).toBe('At War: make Peace first.');
+  });
+
+  it('keeps a seller without a road on the Buy tab, with no offer to send', () => {
+    const view = roadless([]);
+    expect(buyableResources(view, [])).toEqual([{ resource: 'Iron', totalSpare: 2, sellerCount: 1 }]);
+    const rows = buildResourceTradeRows(view, [], client, 'buy', 'Iron', 'lump');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ team: 1, status: 'unavailable', theirSpare: 2, reason: ROAD_REQUIRED, canQuickOffer: false, canOpenDeal: false });
+  });
+
+  it('says At War before a missing technology', () => {
+    const view = roadless([]);
+    view.diplomacy.relations[1].state = 'War';
+    expect(reasonFor(view, 'sell', 2)).toBe('At War: make Peace first.');
+  });
+
+  it('asks for a road to the right teammate when ours reaches only one without the resource', () => {
+    const view = roadless([2]);
+    view.players[2].team = 1;
+    const why = 'You need a road to their teammate who can trade Iron.';
+    expect(reasonFor(view, 'sell', 1)).toBe(why);
+    expect(buyableResources(view, [])).toEqual([{ resource: 'Iron', totalSpare: 2, sellerCount: 1 }]);
+    const [row] = buildResourceTradeRows(view, [], client, 'buy', 'Iron', 'lump');
+    expect(row).toMatchObject({ reason: why, canQuickOffer: false, canOpenDeal: false });
+  });
+
+  it('never asks an online host about a seat it cannot price, but still lets you make the offer', () => {
+    const view = roadless([2]);
+    view.players[2].team = 1;
+    view.diplomacy.spare_supply = { 0: { Iron: 4 }, 2: { Iron: 2 } };
+    const asked: number[] = [];
+    const host = (to: number) => { asked.push(to); return { acceptable: false, gold: 0, affordable: false }; };
+    for (const side of ['sell', 'buy'] as const) for (const mode of ['lump', 'gpt'] as const) {
+      const row = buildResourceTradeRows(view, [], null, side, 'Iron', mode, undefined, host).find((r) => r.team === 1);
+      expect(row).toMatchObject({ status: 'no_quotes', reason: 'Live resource quotes unavailable here.', canQuickOffer: false, canOpenDeal: true });
+    }
+    expect(asked).toEqual([]);
+    // A local engine prices the connected seat.
+    const suggestTradeGold = (_from: number, to: number) => { asked.push(to); return { acceptable: true, gold: -40, affordable: true }; };
+    expect(buildResourceTradeRows(view, [], { suggestTradeGold }, 'sell', 'Iron', 'lump').find((r) => r.team === 1)?.status).toBe('willing');
+    expect(asked).toEqual([2]);
   });
 });

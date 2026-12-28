@@ -8,7 +8,7 @@ import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
-import type { Event, Hex } from '../types';
+import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld } from './camera';
 import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
@@ -838,6 +838,21 @@ it('draws the board as far as the turn has played, and the new view from then on
   act(() => useGame.setState({ anim: { ...anim, start: now + 16 }, views: [{ ...after }] }));
   frame();
   expect(seen[0]).toEqual([0, false, false]);
+});
+
+it('plays the turn back with an unmet empire\'s landmarks left out (#2805)', () => {
+  const start = useGame.getState().views![0]!;
+  const colonia = [{ of: 9, holder: 9, city: 99, at: { q: 9, r: 9 }, name: 'Ostia' }];
+  const after = { ...start, colonias: colonia, players: [...start.players, { ...start.players[0]!, id: 9, team: 9 }], diplomacy: { ...start.diplomacy, met: [], relations: [] } } as unknown as PlayerView;
+  const events = [{ type: 'BarbarianCampCleared', camp: 1, at: { q: 9, r: 9 }, by: 0, unit: null, gold: 1 }] as unknown as Event[];
+  const board = playedBoard(events, { ...after, turn: after.turn - 1, barbarian_camps: [{ pos: { q: 9, r: 9 }, visible: true }] }, after, 40, null, null)!;
+  const seen: unknown[] = [];
+  surface.draw = (input) => { seen.push([input.view.barbarian_camps?.length ?? 0, input.view.colonias?.length]); return true; };
+  const anim = { start: now + 16, duration: 0, rate: 1, paths: new Map(), plan: null, moments: null, board };
+  act(() => useGame.setState({ anim, views: [after] }));
+  while (now < anim.start + board.total + 32) frame();
+  expect(seen[0]).toEqual([1, 0]);
+  expect(seen.at(-1)).toEqual([0, 0]);
 });
 
 it('draws the flat map in the same frame the renderer fails, and never asks it again', () => {
