@@ -1,4 +1,5 @@
-import { cityMissionLines, MISSION_ICON } from '../missions/model';
+import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
+import { openMissions } from '../missions/state';
 import { AskCity } from './ask/AskCity';
 import { bearing, empireIfMet, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { rivalBuilders as rivalsOnWonder, rivalBuilderText } from '../wonderRace';
@@ -331,7 +332,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>}
       {capMark && !(capMark.founder === reader.me && city.owner === reader.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Mission trees: the mission this city hosts, and any that score while it is held. */}
-      {cityMissionLines(view, city.id, orders).map((l) => <div key={l} className="cp-capital cp-goal-city" data-testid="city-mission"><Icon name={MISSION_ICON} size={16} /><span>{l}</span></div>)}
+      {cityMissionLines(hideUnmetLandmarks(view, contactView), city.id, orders).map(({ text, slot }) => {
+        const line = <><Icon name={MISSION_ICON} size={16} /><span className="cp-mission-text">{text}</span></>;
+        return slot ? <button key={text} type="button" className="cp-capital cp-goal-city cp-mission" data-testid="city-mission" onClick={() => { openMissions({ slot }); feel.select(); }}>{line}<span aria-hidden="true">›</span></button>
+          : <div key={text} className="cp-capital cp-goal-city" data-testid="city-mission">{line}</div>;
+      })}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
       {goalCitiesAt(hideUnmetLandmarks(view, contactView), city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
@@ -392,7 +397,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       if (queuedRaze && queuedRaze.razing === false) {
         return <div className="raze-row">
           <p>Stopping raze this turn: remaining {city.population} population kept, growth resumes.</p>
-          <button className="btn" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Stop ordered · Undo</button>
+          <button className="btn" aria-label="Undo stop razing" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Stop ordered · Undo</button>
         </div>;
       }
       return <div className="raze-row">
@@ -403,7 +408,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     if (queuedRaze && queuedRaze.razing !== false) {
       return <div className="raze-row">
         <p>Razing starts this turn: −1 population/turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
-        <button className="btn" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
+        <button className="btn" aria-label="Undo raze" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
       </div>;
     }
     return <div className="raze-row">
@@ -603,7 +608,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const next = queueAfterBuild(queue, producing, item);
     // Misclick guard: replacing the current build names both, with Undo (G17).
     if (producing && !sameItem(producing, item)) {
-      answerDecision(`${city.name} now builds ${placedName(item)} instead of ${placedName(producing)}.`, (o) => setProductionQueue(o, city.id, next, standingQueue), undefined, 'queue');
+      answerDecision(`${city.name} now builds ${placedName(item)} instead of ${placedName(producing)}.${handPickNote(view, city.id, orders ?? [], item)}`, (o) => setProductionQueue(o, city.id, next, standingQueue), undefined, 'queue');
       return true;
     }
     changeQueue(next);
@@ -828,7 +833,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const growthTurns = city.population < 6 ? after?.turns_to_six_after : after?.turns_to_eight_after;
     const farmGrowth = o.fertilizer_food && city.population < 8 && growthTurns != null
       ? `With Fertilizer Works today, population ${city.population < 6 ? 6 : 8} in ${growthTurns} turn${growthTurns === 1 ? '' : 's'} at current yields.` : null;
-    const detail = [fullCopy, effect, hallDetail, farmGrowth, site && isGreatWork(site.building) ? `Only one empire can complete it. ${rivalBuilders.length ? `Known builders: ${rivalBuilders.join(', ')}.` : 'No known rival builder.'}` : null].filter(Boolean).join(' ');
+    const detail = [fullCopy, effect, hallDetail, farmGrowth, site && isGreatWork(site.building) && !missions ? `Only one empire can complete it. ${rivalBuilders.length ? `Known builders: ${rivalBuilders.join(', ')}.` : 'No known rival builder.'}` : null].filter(Boolean).join(' ');
     const cardLineBase = site && isGreatWork(site.building) ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '').replace(/^whoever holds its tile scores (\+\d+ VP)$/, '$1 to its tile holder')}${rivalBuilders.length ? ` · also building: ${rivalBuilders.join(', ')}` : ''}` : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
     const cardLine = industryForecast(o, city.id, view.industry) ?? (industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase);
     const needsMachines = industryMode && itemMachinesNeed(o.item);
@@ -876,8 +881,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {queueAll}
         {hasBuy ? <>
         <Tip content={`${reason ? `${reason}${reason.endsWith('.') ? ' ' : '. '}` : price !== null && !selectedBuy ? `Costs ${thousands(price)} of your ${thousands(purchase.gold)} Gold, leaving ${thousands(purchase.gold - price)}. ` : ''}${o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') ? 'Consumes 1 population (Mass Conscription). ' : ''}${purchase.breakdown}`}>
-          <button className={`btn-buy ${selectedBuy ? 'active' : ''}`} aria-pressed={selectedBuy}
-            aria-label={`Buy ${name}${price === null ? '' : ` for ${thousands(price)} Gold`}`}
+          <button className={`btn-buy ${selectedBuy ? 'active' : ''}`}
+            aria-label={selectedBuy ? `Cancel buying ${name}` : `Buy ${name}${price === null ? '' : ` for ${thousands(price)} Gold`}`}
             aria-describedby={`purchase-status-${city.id}`}
             disabled={view.finished || (!selectedBuy && !!reason)} onClick={() => unplaced && !selectedBuy ? openPlace('buy') : selectedBuy ? editOrders((ord) => toggleBuy(ord, city.id, o.item)) : buy(o.item, price)}>
             {/* G16: the price is a spend chip; a chosen buy keeps it, with ✓ (clicking again cancels). */}
@@ -1080,7 +1085,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const otherWonder = otherWonderSite(view, city);
   const availableWonderCards: ReactNode[] = [];
   for (const building of GREAT_WORKS) {
-    if (ownCompletedWonder || view.great_works?.some((w) => w.completed === building)) continue;
+    if (ownCompletedWonder || (!missions && view.great_works?.some((w) => w.completed === building))) continue;
     if (!listOptions.some((o) => o.item.kind === 'Wonder' && o.item.building === building)) continue;
     const card = siteCard(building);
     if (card) availableWonderCards.push(renderOption(card));
@@ -1147,19 +1152,22 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       disabled={view.finished} onClick={() => changeQueue(after)}><Icon name="ui-cross" size={12} /></button></Tip>;
   })();
 
+  // The mission's work comes before the queue (core `missions::fill`): the item under way says so, or the next one heads the list.
+  const missionNext = city.owner === view.me && !raceLost && !tombStopped ? missionThen(view, city.id, orders ?? [], producing) : null;
+  const missionNote = city.owner === view.me && !missionNext && !raceLost ? missionTag(view, city.id, orders ?? [], producing) : null;
+  const missionFirst = missionNext && <div className="cp-mission-next" data-testid="queue-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" /><b>{placedName(missionNext.next)}</b> for “{missionNext.name}”</div>;
+  const saving = city.owner === view.me && !noGold ? savingWarning(view, orders ?? []) : null;
   const buyline = <div className="cp-buyline">
     {!noGold && <div className="purchase-status" id={`purchase-status-${city.id}`} role="status">
       <Tip content={`Gold available for purchases this turn. Gold/turn: ${signed(view.economy.gold_per_turn.total)}.`}><span><Amount n={purchases.gold} unit="Gold" /> to spend</span></Tip>
     </div>}
+    {saving && <p className="cp-saving" data-testid="saving-warning">{saving}</p>}
     {idleChoice && <div className="cp-automation-inline" role="group" aria-label="City building automation">
       {autoSelect}
     </div>}
   </div>;
   const unannexedOutpost = Boolean(view.rule_experiments?.provinces && city.owner === view.me && d.disposition && d.disposition !== 'Annexed');
   const provinceManaged = isProvinceManagedMember(view, city, orders);
-  const reinforcingTarget = !buildChanged && d.campaign_reinforcement != null
-    ? view.cities.find((c) => c.id === d.campaign_reinforcement)?.name ?? `City ${d.campaign_reinforcement}`
-    : null;
   const provinceProps = { view, city, orders, faction: owner?.faction, noGold, producing, razeTurns, observerActive };
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   const nowBlock = <>
@@ -1191,11 +1199,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           </span>}
           value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />
 
+        {missionNote && <div className="cp-now-mission" data-testid="now-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" />{missionNote}</div>}
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
-        {reinforcingTarget && <div className="cp-reinforcement-badge" data-testid="city-campaign-reinforcement" role="status">
-          <Icon name="mark-campaign" size={14} />
-          <span>Reinforcing <b>{reinforcingTarget}</b> · picking any build overrides this</span>
-        </div>}
 
         {industryMode && !godView && city.owner === view.me && d.buildings.includes('Factory') && (cityHasWorkingFactory(view, city.id)
           ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span>{ammoniaPlant(city) === 'working' ? 'Synthetic ammonia · supplies 2 Niter' : ammoniaPlant(city) === 'building' ? 'Factory · Steel reserved for Haber–Bosch Plant' : 'Working Factory · supplies 1 Steel'}</span></div>
@@ -1214,7 +1219,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
         {productionErrs.map((m, i) => <div key={i} className="order-error production-refused" role="alert" data-testid="production-refused"><Amounts text={`${refusalLine(m)} Choose another build.`} /></div>)}
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}
-        {pendingBuy && <div className="production-switch" data-testid="pending-purchase" role="status"><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
+        {pendingBuy && <div className="production-switch" data-testid="pending-purchase" role="status"><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" aria-label={`Cancel buying ${placedName(pendingBuy.item)}`} disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
         {egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{nileSurplus > 0 ? `${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? placedName(producing) : 'build'} this turn${growth?.state === 'growing' ? '' : `, so ${city.name} doesn't grow`}.` : `${city.name} has no surplus Food to build with this turn.`}{growOption && nileSurplus > 0 && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
         {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
@@ -1328,12 +1333,15 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           // The stopped city lists its whole waiting queue: nothing above is "now producing" it.
           ? <div data-testid="wonder-lost-queue"><p className="queue-empty"><span className="lbl">Queue</span> {queue.map((item) => itemName(item, owner?.faction)).join(' → ')} · waits for your choice</p>
             <div className="cp-resume"><button className="btn" disabled={view.finished} onClick={() => changeQueue(queue)}>Resume {itemName(queue[0], owner?.faction)}</button></div></div>
+          : queue.length <= 1 && missionFirst
+          ? <><div className="queue-head"><span className="lbl">Next</span></div>{missionFirst}</>
           : queue.length === 0
           ? <p className="queue-empty"><span className="lbl">Queue</span> Empty{!occupiedLine && ' · add from the list below'}</p>
           : queue.length === 1
             ? <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this{!occupiedLine && ' · add from the list below'}</p>
           : <>
-            <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{queue.length - 1} item{queue.length === 2 ? '' : 's'} · builds in this order</span></div>
+            <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{queue.length - 1} item{queue.length === 2 ? '' : 's'} · {(missionNote || missionNext) && !projectHolds(view, city.id, orders ?? [], producing) ? 'after the mission’s work' : 'builds in this order'}</span></div>
+            {missionFirst}
             <ol aria-label="Production queue" start={2}>
               {queue.map((item, i) => {
                 if (i === 0) return null;
@@ -1421,8 +1429,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
       {owner?.faction === 'Mongols' && <section aria-label="Yam Relay Station"><div className="cp-sub">Yam Relay Station · one per empire</div>{yamCard && <div className="prod-list">{renderOption(yamCard)}</div>}{!yamCard && <p className="hint">{yamRelayHint(view, city)}</p>}</section>}
       <section className="cp-great-works" aria-label="World wonders">
-        <h3 className="cp-great-works-head">World wonders · <Amount sign="+" n={GREAT_WORK_VP} unit="VP" /> while held</h3>
-        {ownCompletedWonder?.completed
+        <h3 className="cp-great-works-head">{missions ? 'World wonders' : <>World wonders · <Amount sign="+" n={GREAT_WORK_VP} unit="VP" /> while held</>}</h3>
+        {missions && !ownCompletedWonder?.completed ? <p className="hint" data-testid="wonders-for-missions">{availableWonderCards.length ? 'Your mission here asks for one. Choose Build, then pick a highlighted tile.' : wonderAskedIn(view, city.id, orders) ? 'Your mission here asks for one, but this city can’t build one yet.' : 'You build one when a mission asks for it.'}</p>
+          : ownCompletedWonder?.completed
           ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Each empire builds only one.</p>
           : availableWonderCards.length + unavailableWonderCards.length === 0
             ? <p className="hint" data-testid="wonders-all-built">Every world wonder has been built. Capturing a rival's wonder city denies its builder the VP.</p>

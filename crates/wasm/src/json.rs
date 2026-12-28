@@ -182,10 +182,11 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-179 saved state as a current (rules-180) one, for analysis that starts from
+/// Read a rules-49 to rules-181 saved state as a current (rules-182) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 179) or a bare state line with no `save_version` (`audit_states` output; a
-/// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
+/// (`save_version` 49 to 181) or a bare state line with no `save_version` (`audit_states` output; a
+/// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
+/// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
     check_json_size(json)?;
@@ -209,9 +210,8 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(153) | Some(154) | Some(155) | Some(156) | Some(157) | Some(158) | Some(159)
         | Some(160) | Some(161) | Some(162) | Some(163) | Some(164) | Some(165) | Some(166)
         | Some(167) | Some(168) | Some(169) | Some(170) | Some(171) | Some(172) | Some(173)
-        | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) => {
-            upgrade_value_from_50(v)
-        }
+        | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) | Some(180)
+        | Some(181) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -327,6 +327,40 @@ mod tests {
                         .buildings
                         .contains(&legatum_core::BuildingKind::StarFort)
                 );
+            }
+        }
+    }
+
+    /// Records name a mission and its deeds by place, so only this edition of the trees is read:
+    /// by the app (`parse_state`) and by the tools that read older rules.
+    #[test]
+    fn a_game_of_other_mission_trees_is_refused() {
+        let mut setup = GameSetup::all_ai(3);
+        let plain = state_to_value(&legatum_core::new_game(&setup));
+        setup.rule_experiments.missions = true;
+        let ours = state_to_value(&legatum_core::new_game(&setup));
+        assert!(parse_state(&plain.to_string()).is_ok());
+        assert!(parse_state(&ours.to_string()).is_ok());
+        for edition in [None, Some(legatum_core::missions::EDITION + 1)] {
+            let mut old = ours.clone();
+            match edition {
+                Some(n) => old["mission_edition"] = Value::from(n),
+                None => drop(old.as_object_mut().unwrap().remove("mission_edition")),
+            }
+            let refused = Err(legatum_core::missions::WRONG_EDITION.to_string());
+            assert_eq!(parse_state(&old.to_string()).map(|_| ()), refused);
+            for version in [Some(181), Some(150), None] {
+                let (mut old, mut plain) = (old.clone(), plain.clone());
+                for v in [&mut old, &mut plain] {
+                    match version {
+                        Some(n) => v["save_version"] = Value::from(n),
+                        None => drop(v.as_object_mut().unwrap().remove("save_version")),
+                    }
+                }
+                let (old, plain) = (old.to_string(), plain.to_string());
+                assert_eq!(upgrade_from_49(&old).map(|_| ()), refused);
+                assert_eq!(parse_state_for_rehash(&old).map(|_| ()), refused);
+                assert!(upgrade_from_49(&plain).is_ok(), "no missions");
             }
         }
     }
@@ -603,7 +637,9 @@ mod tests {
         // Rules 178: a new offer counters the other side's open one (#3450). Save shape unchanged.
         // Rules 179: a unit on a Mountain sees 4 tiles (#3565). Save shape unchanged.
         // Rules 180: `Order::RemoveSiege` (#3692). Save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 180);
+        // Rules 181: player campaigns removed (#3694). Their saved fields are ignored on load.
+        // Rules 182: two missions for each Age, prizes and city automation (#3520). Save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 182);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

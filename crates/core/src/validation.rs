@@ -43,6 +43,7 @@ pub fn check_setup(setup: &GameSetup) -> Result<(), String> {
 }
 
 pub fn check_state(state: &GameState) -> Result<(), String> {
+    crate::missions::check_edition(state)?;
     check_setup(&state.setup)?;
     let map = &state.map;
     let damaged = |what: &str| format!("The save is damaged: {what}");

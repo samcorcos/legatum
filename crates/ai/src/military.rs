@@ -4497,7 +4497,8 @@ impl Planner<'_> {
                 // starts too (the Walls of Constantinople it destroys).
                 let priority = priority
                     + if contain {
-                        self.constantinople_walls_denial(city)
+                        self.mission_denial_value(city)
+                            + self.constantinople_walls_denial(city)
                             + if self.decisions.vp_denial > 0 {
                                 (self.hall_in_city_value(city)
                                     + self.goal_city_in_city_value(city)

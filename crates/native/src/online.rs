@@ -121,8 +121,8 @@ pub struct RemoteTurn {
     pub want_ready: Option<bool>,
     /// The orders last sent for this turn, and the lists the host has not validated yet, in order.
     pub sent: Option<Vec<Order>>,
-    /// At Ready: the plan then, and what goes to the host while it stands (with the automated cities' builds, the
-    /// exploring units' steps and the campaigns' orders, as the web's Ready adds them). The core never picks for an automated city.
+    /// At Ready: the plan then, and what goes to the host while it stands (with the automated cities' builds, and
+    /// the exploring units' steps, as the web's Ready adds them). The core never picks for an automated city.
     pub submit: Option<(Vec<Order>, Vec<Order>)>,
     validating: VecDeque<Vec<Order>>,
     /// The host's errors for a list of orders.

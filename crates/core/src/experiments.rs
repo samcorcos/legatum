@@ -402,11 +402,6 @@ pub struct RuleExperiments {
     /// contestable road production corridors.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub industry: bool,
-    /// Opt-in Industry (Beta) Slice 3A (#3333): enables Campaign `"Maintain this force"`
-    /// automatic replacement feeding once `TechId::MassMobilisation` is researched. Off by
-    /// default in Standard and Blitz games.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub mobilization: bool,
     /// Mission trees (Beta, #3430) replace Age cards and standalone faction goals in Standard.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub missions: bool,
@@ -608,7 +603,6 @@ impl RuleExperiments {
             "start-met" => self.start_met = true,
             "score-victory" => self.score_victory = true,
             "industry" => self.industry = true,
-            "mobilization" => self.mobilization = true,
             "missions" => self.missions = true,
             "provinces" => self.provinces = true,
             _ => {

@@ -1460,10 +1460,6 @@
     "2776 AD"
   ],
   "campClearGold": 50,
-  "campaignGatherRadius": 3,
-  "campaignPreparedPercent": 25,
-  "campaignPreparedTurns": 2,
-  "campaignStallTurns": 2,
   "captureResistanceTurns": 6,
   "celtsSackGoldPerPopulation": 60,
   "celtsWarbandFeedGold": 6,
@@ -11752,6 +11748,7 @@
   "maxWallTier": 9,
   "mechanisedInfantryMoves": 3,
   "meleeVsMountedLabel": "Melee line against mounted (+40%)",
+  "missionColoniaLevel": 2,
   "mongolWallsReason": "The Mongols never build Walls",
   "mongolsHorseCostPercent": 67,
   "mountedCityLabel": "Mounted against a city (−33%)",
@@ -12545,7 +12542,7 @@
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 180,
+  "saveVersion": 182,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
