@@ -1341,6 +1341,8 @@ export interface DeedProgress {
   done: boolean;
   /** A Garrison: the units standing there this turn, and how many it asks for. */
   now?: [number, number];
+  /** A Treasury deed: the Gold in the treasury, and the total that finishes it. */
+  gold?: [number, number];
 }
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */

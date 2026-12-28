@@ -31,15 +31,19 @@ export function deedCount(d: DeedProgress): string | null {
   return [count, now].filter(Boolean).join(' · ') || null;
 }
 
-/** The checklist: every deed as an instruction, ticked when done, with its live number. */
-export function Deeds({ words, deeds, scored }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean }) {
+/** The checklist: every deed as an instruction, ticked when done, with its live number. `whose` is set once the mission
+ * is under way: a deed that saves Gold then names the treasury total to reach. */
+export function Deeds({ words, deeds, scored, whose }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean; whose?: 'your' | 'their' }) {
   return <ul className="ms-deeds">
     {words.map((deed, i) => {
-      const d = deeds?.[i], done = scored || !!d?.done, count = d && !done ? deedCount(d) : null;
+      const d = deeds?.[i], done = scored || !!d?.done, gold = whose && d?.gold;
+      const [have, need] = gold || [d?.have ?? 0, d?.need ?? 1];
+      const count = !d || done ? null : gold ? `${n(have)}/${n(need)}` : deedCount(d);
       return <li key={i} className={done ? 'done' : ''}>
         <span className="ms-box" role="img" aria-label={done ? 'Done' : 'Not done'}>{done && <Icon name="ui-check" size={12} />}</span>
-        <span className="ms-deed">{deed}
-          {d && !done && d.need > 1 && <span className="ms-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (100 * d.have) / d.need)}%` }} /></span>}
+        <span className="ms-deed">{gold ? `Have ${n(need)} Gold in ${whose} treasury` : deed}
+          {gold && !done && <small className="ms-note">{n(d.need)} more than when the mission began, plus any Gold given to {whose === 'your' ? 'you' : 'them'}</small>}
+          {d && !done && need > 1 && <span className="ms-bar" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, (100 * have) / need))}%` }} /></span>}
         </span>
         {count && <b className="ms-count">{count}</b>}
       </li>;

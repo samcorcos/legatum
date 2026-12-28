@@ -64,7 +64,7 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
             <span><b>{c.name}</b><small>{now ? 'Under way here' : c.blocker ?? `Population ${c.population}`}</small></span>
             {!c.blocker && <span className="ms-start">{percentOf(now ? node.view?.deeds : c.deeds)}%</span>}
           </button>
-          {on && !c.blocker && <Deeds words={text.deeds} deeds={now ? node.view?.deeds : c.deeds} />}
+          {on && !c.blocker && <Deeds words={text.deeds} deeds={now ? node.view?.deeds : c.deeds} whose={now ? 'your' : undefined} />}
         </li>;
       })}
     </ul>

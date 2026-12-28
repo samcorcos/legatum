@@ -312,6 +312,9 @@ pub struct DeedProgress {
     pub done: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<(i32, i32)>,
+    /// `Treasury` only: the Gold in the treasury, and the total that finishes the deed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gold: Option<(i32, i32)>,
 }
 
 impl DeedProgress {
@@ -322,6 +325,7 @@ impl DeedProgress {
             need,
             done: have >= need,
             now: None,
+            gold: None,
         }
     }
 }
@@ -657,7 +661,13 @@ fn progress(
             now: Some((units_abroad(state, p), units)),
             ..of(counted, turns as i32)
         },
-        Deed::Treasury(n) => of(state.player(p).gold.saturating_sub(r.base_gold), n),
+        Deed::Treasury(n) => {
+            let gold = state.player(p).gold;
+            DeedProgress {
+                gold: Some((gold, r.base_gold.saturating_add(n))),
+                ..of(gold.saturating_sub(r.base_gold), n)
+            }
+        }
         Deed::Improve(kind, n) => of(
             state
                 .map

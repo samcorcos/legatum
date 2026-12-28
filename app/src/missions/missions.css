@@ -83,6 +83,7 @@
 .ms-deeds li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; }
 .ms-box { display: grid; place-items: center; width: 16px; height: 16px; margin-top: 1px; border: 1.5px solid var(--ink); border-radius: 2px; }
 .ms-deeds .done .ms-box { background: var(--y-gold); border-color: var(--y-gold); color: var(--spend-ink); }
+.ms-note { display: block; color: var(--ink-2); font-size: 12px; }
 .ms-count { font-size: 13px; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
 .ms-bar { display: block; height: 4px; margin-top: 4px; border-radius: 1px; background: var(--panel-3); overflow: hidden; }
 .ms-bar i { display: block; height: 100%; background: var(--y-gold); }

@@ -29,7 +29,7 @@ import { CHAPTERS, missionText, missionTree, missionTrees, ROUTES } from './cata
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
 import { cityChoices, forMission, goalRuleIn, goalVpIn, lostProgress, missionNode, missionRows, missionSeal, missionSummary, stateWords, treeOwners, withMission, withoutMission } from './model';
-import { MissionArt } from './parts';
+import { Deeds, MissionArt } from './parts';
 import { SidebarMissions } from './SidebarMissions';
 import { useMissionsUi } from './state';
 
@@ -300,6 +300,18 @@ describe('the screens', () => {
     await show(<MissionCardBody view={v} node={missionNode(v, 0, text(1, 1))} faction="Russia" mine />);
     expect(host.textContent).toContain('1/77');
     expect(host.textContent).toContain(text(1, 1).history);
+  });
+  it('a deed that saves Gold names the total to reach once under way, and only what to save before', async () => {
+    const m = missionText('Rome', 1, 1)!, i = m.deeds.findIndex((d) => d.includes('Gold'));
+    expect(m.deeds[i]).toBe('Save up 150 more Gold, not counting gifts to you');
+    const deeds = m.deeds.map((_, j): DeedProgress => (j === i ? { ...deed(0, 150), gold: [160, 310] } : deed(0, 1)));
+    await show(<Deeds words={m.deeds} deeds={deeds} whose="your" />);
+    expect(host.textContent).toContain('Have 310 Gold in your treasury');
+    expect(host.textContent).toContain('150 more than when the mission began, plus any Gold given to you');
+    expect(host.textContent).toContain('160/310');
+    await show(<Deeds words={m.deeds} deeds={deeds} />);
+    expect(host.textContent).toContain(m.deeds[i]);
+    expect(host.textContent).not.toContain('310');
   });
   it('How to Play names no faction goal and no Age card', async () => {
     load(view);

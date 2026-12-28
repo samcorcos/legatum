@@ -34,7 +34,7 @@ export function MissionCardBody({ view, node, faction, mine, heading = true }: {
       <h4>Where to begin</h4>
       <ul className="ms-site">{(site.length ? site : [`any city of ${mine ? 'yours' : 'theirs'}`]).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul>
       <h4>What to do</h4>
-      <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} />
+      <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} whose={node.state !== 'active' ? undefined : mine ? 'your' : 'their'} />
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>
     </div>
   </div>;

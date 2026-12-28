@@ -743,6 +743,11 @@ fn a_gift_received_is_not_a_hoard_and_a_deal_is_not_a_gift() {
     count(&s, P0, &mut r, &m, &[gift(P1, P0, 120), gift(P0, P1, 60)]);
     let hoard = progress(&s, P0, &r, 0, m.deeds[0], None);
     assert_eq!((hoard.have, hoard.done), (30, false));
+    // The total to reach is shown, and the gift raised it.
+    let start = r.base_gold - 120;
+    assert_eq!(hoard.gold, Some((start + 150, start + 100 + 120)));
+    s.player_mut(P0).gold = start + 220;
+    assert!(progress(&s, P0, &r, 0, m.deeds[0], None).done);
     assert!(progress(&s, P0, &r, 1, m.deeds[1], None).done);
 }
 
