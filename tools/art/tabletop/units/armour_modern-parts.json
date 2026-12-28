@@ -1,0 +1,125 @@
+{
+  "main-battle-tank": {
+    "type": "M1A1 Abrams, as in its painting. Metres.",
+    "sources": {
+      "A": "https://afvdatabase.com/usa/m1abrams.html (dimension tables, and the manual's side view reproduced there)",
+      "B": "https://en.wikipedia.org/wiki/M1_Abrams",
+      "C": "https://afvdatabase.com/usa/pics/m1abrams/abramsarmorloc.jpg (front, side, top and rear view)"
+    },
+    "sizes": {
+      "hull length": {
+        "real": 7.92,
+        "from": "A, B"
+      },
+      "width": {
+        "real": 3.658,
+        "from": "A, B"
+      },
+      "roof height": {
+        "real": 2.44,
+        "from": "B"
+      },
+      "gun ahead of the hull": {
+        "real": 1.91,
+        "from": "A"
+      },
+      "gun height": {
+        "real": 1.892,
+        "from": "A"
+      },
+      "width over the tracks": {
+        "real": 3.48,
+        "from": "A: 2.845 between the tracks' middles and a track 0.635 wide"
+      },
+      "track width": {
+        "real": 0.635,
+        "from": "A"
+      },
+      "wheels touching the ground, first to last": {
+        "real": 4.575,
+        "from": "A"
+      },
+      "road wheel radius": {
+        "real": 0.318,
+        "from": "measured on A's side view, at the length above"
+      },
+      "road wheels a side": {
+        "real": 7,
+        "from": "A"
+      },
+      "shoes in a track": {
+        "real": 78,
+        "from": "A. The model has 80, so that a road wheel turns once for every ten"
+      },
+      "shoe pitch": {
+        "real": 0.194,
+        "from": "A, T156 track"
+      },
+      "turret front, from the tail": {
+        "real": 5.84,
+        "from": "measured on C's side view, at the hull length above"
+      },
+      "turret rear, from the tail": {
+        "real": 1.49,
+        "from": "measured on C's side view, at the hull length above"
+      },
+      "turret length": {
+        "real": 4.35,
+        "from": "measured on C's side view, at the hull length above"
+      },
+      "turret and its lockers, width": {
+        "real": 3.29,
+        "from": "measured on C's top view, at the width above"
+      }
+    }
+  },
+  "autonomous-armour": {
+    "type": "Milrem Type-X, an uncrewed demonstrator of 2020 to 2022, with the uncrewed 30 mm turret it was fired with. Metres.",
+    "sources": {
+      "A": "https://milremrobotics.com/product/type-x-combat/ (6.00 x 2.90 x 2.20 m, and photographs)",
+      "B": "https://en.wikipedia.org/wiki/Type-X_(unmanned_ground_vehicle)",
+      "C": "https://www.edrmagazine.eu/type-x-an-unmanned-direct-fire-support-solution-and-more-by-milrem-robotics (photograph of the running gear)",
+      "D": "https://en.wikipedia.org/wiki/File:TypeX_RCV.jpg (photograph with another turret on the same ring)",
+      "E": "https://en.wikipedia.org/wiki/Mk44_Bushmaster_II (its 30 mm gun: 94.88 in, 2.41 m, of barrel)"
+    },
+    "sizes": {
+      "hull length": {
+        "real": 6.0,
+        "from": "A, B"
+      },
+      "width": {
+        "real": 2.9,
+        "from": "A, B"
+      },
+      "roof height": {
+        "real": 2.2,
+        "from": "A, B"
+      },
+      "road wheels a side": {
+        "real": 7,
+        "from": "counted on A's and C's photographs"
+      },
+      "road wheel radius": {
+        "real": 0.27,
+        "from": "measured on A's and C's photographs, at the length above"
+      },
+      "wheels touching the ground, first to last": {
+        "real": 3.72,
+        "from": "measured on A's and C's photographs, at the length above"
+      },
+      "turret's middle, from the tail": {
+        "real": 2.85,
+        "from": "estimate, about 0.2 m either way: D's camera worked out from the hull's sizes above"
+      },
+      "turret width": {
+        "real": 2.33,
+        "from": "estimate, about 0.1 m either way: A's front photograph, between the track guards, with the camera 8 to 12 m away"
+      },
+      "barrel": {
+        "real": 2.41,
+        "from": "E. How far it stands in its shield is not published"
+      }
+    },
+    "not measured": "The turret's own length: no square side view of it is published."
+  }
+}

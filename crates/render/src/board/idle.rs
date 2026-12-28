@@ -142,9 +142,8 @@ mod tests {
             let size = b.bones as usize * 12;
             let original = b.poses.len();
             let Some(rows) = prepare(&name, &mut b) else {
-                // Whatever else has as many bones as a person says how it goes, or is named here, so that no person slips through.
-                let known =
-                    b.bones < 20 || b.bones == 32 || walks || matches!(piece, "gun" | "ship");
+                // Whatever else has as many bones as a person says how it goes, or is the boat, so that no person slips through.
+                let known = b.bones < 20 || b.bones == 32 || walks || piece == "ship";
                 assert!(known, "{piece} has {} bones", b.bones);
                 assert_eq!(original, b.poses.len());
                 continue;
@@ -168,7 +167,7 @@ mod tests {
     }
 
     /// The pieces with a clip of their own, with each hand that holds something and a bone of what it holds.
-    const OWN: [(&str, &[[usize; 2]]); 22] = [
+    const OWN: [(&str, &[[usize; 2]]); 23] = [
         ("foot", &[[15, 19], [9, 20]]),
         ("archer", &[[9, 19], [15, 19], [15, 24]]),
         ("rifleman", &[[9, 19], [15, 19]]),
@@ -191,6 +190,7 @@ mod tests {
         ("trench-infantry", &[[15, 19]]),
         ("scout", &[[15, 20], [9, 6]]),
         ("settler", &[[15, 20]]),
+        ("gun", &[[17, 21], [11, 21]]),
     ];
 
     /// The animals with a clip of their own, and the walking machine, with the bones that carry their weight.
@@ -303,9 +303,11 @@ mod tests {
             let (pack, clip, _) = own(piece).expect(piece);
             let b = pack.bend.as_ref().unwrap();
             let pose = |row, bone| pose(b, row, bone);
+            // The Field Cannon's carriage and wheel come before its gunner.
+            let feet = if piece == "gun" { [14, 20] } else { [12, 18] };
             let mut farthest = 0_f32;
             for row in clip.first..clip.first + clip.count {
-                for foot in [0, 12, 18] {
+                for foot in [0, feet[0], feet[1]] {
                     assert_eq!(pose(row, foot), pose(0, foot), "{piece} row {row}");
                 }
                 for &[hand, thing] in held {
@@ -317,7 +319,8 @@ mod tests {
                     // The stone's top is at 2.77. The foot's bone never moves, and every sole now hangs on it alone, so
                     // they give next to nothing. The bound leaves room for a sole that hangs partly on the shin: 0.28
                     // is under 0.7 pixels at the closest zoom, 2.4.
-                    let sole = matches!(b.holds[at].bones[0], 12 | 18) && corner.position[2] < 3.6;
+                    let sole =
+                        feet.contains(&b.holds[at].bones[0].into()) && corner.position[2] < 3.6;
                     assert!(!sole || off < 0.28, "{piece} row {row}: {off}");
                     assert!(b.holds[at].bones[0] != 0 || off < 1e-3);
                 }

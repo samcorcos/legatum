@@ -2598,7 +2598,7 @@ mod tests {
         }
         .make(d)
         .create_view(&Default::default());
-        for name in ["unit-foot", "unit-gun", "unit-drones"] {
+        for name in ["unit-foot", "unit-howitzer", "unit-drones"] {
             board
                 .install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))
                 .unwrap();
@@ -2626,7 +2626,7 @@ mod tests {
             (0, false, true)
         );
         assert_eq!(draw("Spearman", true, [x, y], 0.), (0, true, true));
-        assert_eq!(draw("FieldCannon", true, [x, y], 3.), (0, true, true));
+        assert_eq!(draw("Howitzer", true, [x, y], 3.), (0, true, true));
         assert_eq!(draw("Spearman", false, [x, y], 4.), (0, false, false));
         // A drone leans, and stands still on a stopped clock, in the shadow pass alone and out of sight.
         assert_eq!(draw("CombatDrone", true, [x, y], 5.), (4, true, true));

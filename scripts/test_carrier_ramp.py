@@ -25,7 +25,7 @@ class CarrierRampTest(unittest.TestCase):
         order = struct.unpack_from(f"<{m}H", self.data["mesh.i"], 2 * b)
         for piece in hinge.pieces(points, [order[k:k + 3] for k in range(0, m, 3)]):
             x, y, _ = (max(c) - min(c) for c in zip(*(points[k] for k in piece)))
-            if 7.5 < x < 8.5 and 5 < y < 8:
+            if hinge.WIDE[0] < x < hinge.WIDE[1] and 4 < y < 6:
                 return [a + k for k in piece]
         self.fail("no ramp")
 
@@ -58,7 +58,7 @@ class CarrierRampTest(unittest.TestCase):
             skin = bytearray(self.data["skin.v"])
             for k in self.ramp(copy):
                 skin[8 * k] = 0
-            with self.subTest(copy=copy), self.assertRaisesRegex(AssertionError, f"copy {copy}.*not the hull"):
+            with self.subTest(copy=copy), self.assertRaisesRegex(AssertionError, f"copy {copy}.*not on 4"):
                 hinge.check(self.manifest, {**self.data, "skin.v": bytes(skin)})
 
 
