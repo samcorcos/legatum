@@ -399,6 +399,7 @@ fn defence_tech(tech: TechId) -> bool {
             | Machinery
             | Chivalry
             | Gunpowder
+            | PikeAndShot
             | Metallurgy
             | MilitaryEngineering
             | Rifling
@@ -406,6 +407,7 @@ fn defence_tech(tech: TechId) -> bool {
             | Cannonry
             | ReplaceableParts
             | Combustion
+            | Automobile
             | Steel
             | Flight
             | Robotics
@@ -506,7 +508,7 @@ pub fn research_why(view: &PlayerView, tech: TechId) -> String {
     }
     if let Some(resource) = legatum_core::resources::Resource::STRATEGIC
         .iter()
-        .find(|r| legatum_core::resources::stats(**r).revealed_by == Some(tech))
+        .find(|r| legatum_core::resources::revealed_by(view.rule_experiments, **r) == Some(tech))
     {
         return format!(
             "{name} shows {} on the map.",

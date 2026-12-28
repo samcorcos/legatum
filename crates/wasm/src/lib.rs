@@ -1206,7 +1206,11 @@ pub(crate) fn suggest_deal_with_resources(
                     ..=legatum_core::diplomacy::MAX_DEAL_RESOURCE)
                     .contains(&t.amount)
                 || !seen.insert(t.resource)
-                || !legatum_core::resources::known_to(t.resource, from_techs)
+                || !legatum_core::resources::known_to(
+                    session.state.setup.rule_experiments,
+                    t.resource,
+                    from_techs,
+                )
             {
                 return DealSuggestionJson::default();
             }

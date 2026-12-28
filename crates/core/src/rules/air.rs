@@ -336,7 +336,7 @@ pub fn upgrade_price(
     let (to, _, price) = super::units::upgrade_plan_via(state, player, aircraft.kind, via)
         .ok_or_else(|| {
             let next = via.or(data::unit_stats(aircraft.kind).upgrades_to);
-            match next.and_then(|n| data::unit_stats(n).requires) {
+            match next.and_then(|n| data::unit_requires(state.setup.rule_experiments, n)) {
                 Some(tech) => format!(
                     "{} needs {}",
                     data::unit_name(aircraft.kind),

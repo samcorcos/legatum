@@ -309,10 +309,14 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
                 if !p.free_techs_pool.is_empty() && !p.free_techs_pool.contains(tech) {
                     return Err(format!("{name} is not among the free technologies offered"));
                 }
-                if !crate::eras::researchable(p, *tech) {
-                    let msg = crate::eras::research_blocker(&p.techs, *tech)
-                        .map(|b| crate::eras::blocker_message(*tech, &b, false))
-                        .unwrap_or_else(|| format!("{name} is not available to research"));
+                if !crate::eras::researchable(state.setup.rule_experiments, p, *tech) {
+                    let msg = crate::eras::research_blocker(
+                        state.setup.rule_experiments,
+                        &p.techs,
+                        *tech,
+                    )
+                    .map(|b| crate::eras::blocker_message(*tech, &b, false))
+                    .unwrap_or_else(|| format!("{name} is not available to research"));
                     return Err(msg);
                 }
             }
@@ -522,7 +526,7 @@ fn scorched_earth(state: &mut GameState, player: PlayerId, events: &mut Vec<Even
             if !t.pillaged
                 && t.resource.is_some_and(|r| {
                     crate::resources::is_strategic(r)
-                        && crate::resources::known_to(r, &techs)
+                        && crate::resources::known_to(state.setup.rule_experiments, r, &techs)
                         && crate::improvements::has_resource_improvement(t, r)
                 })
             {

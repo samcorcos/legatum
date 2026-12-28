@@ -425,7 +425,7 @@ fn a_closed_country_gets_no_tech_diffusion() {
         closed.total
     );
     // The full price is the undiscounted one.
-    let base = data::tech_stats(tech).cost;
+    let base = data::tech_stats(s.setup.rule_experiments, tech).cost;
     assert_eq!(closed.total, base);
 }
 

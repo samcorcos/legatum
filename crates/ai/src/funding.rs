@@ -64,7 +64,9 @@ pub(crate) fn engine_military_upkeep_for(
     if view
         .research
         .known
-        .contains(&legatum_core::TechId::MilitaryEngineering)
+        .contains(&legatum_core::data::upgrade_discount_tech(
+            view.rule_experiments,
+        ))
     {
         (3 * base + 3) / 4
     } else {

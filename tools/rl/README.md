@@ -11,8 +11,8 @@ The tensors match `crates/rl/src/encoder.rs` and `crates/rl/src/action.rs` byte-
 | Tensor / Head | Shape | Dtype | Notes |
 | --- | --- | --- | --- |
 | `spatial` | `[B, 32, 48, 32]` | `float32` | Row-major NHWC (`MAP_HEIGHT=32, MAP_WIDTH=48, C=32`, tile index `y * 48 + x`); permuted to `[B, 32, 32, 48]` for `Conv2d` |
-| `global_obs` | `[B, 194]` | `float32` | Empire summary (`[14]` = turn/200, `[84..135]` = researchable tech mask), 7 rival summaries |
-| `research` | `[B, 51]` | `float32` logits | 51 `TechId` actions (`-1` when no tech is legal) |
+| `global_obs` | `[B, 204]` | `float32` | Empire summary (`[14]` = turn/200, `[89..145]` = researchable tech mask), 7 rival summaries |
+| `research` | `[B, 56]` | `float32` logits | 56 `TechId` actions (`-1` when no tech is legal) |
 | `economy` | `[B, 16, 8]` | `float32` logits | 16 city slots × `{noop, melee_mounted, ranged, settler, scout, building, project, gold_buy}` |
 | `diplomacy` | `[B, 7, 4]` | `float32` logits | 7 rival slots × `{noop, declare_war, propose_peace, accept_proposal}` |
 | `tactics` | `[B, 32, 10]` | `float32` logits | 32 unit slots × `{skip, dir_0..5, ranged_attack, found_city, sleep}` |

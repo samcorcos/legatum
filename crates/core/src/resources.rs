@@ -222,19 +222,43 @@ pub const BORDER_PULL_DEPOSIT: i32 = 3;
 /// ...and an unowned tile next to an unclaimed known deposit in the city's reach this much.
 pub const BORDER_PULL_NEXT: i32 = 2;
 
-/// Whether an owner with these techs knows the resource (bonus resources are always known).
-pub fn known(resource: Resource, knows: impl Fn(TechId) -> bool) -> bool {
-    stats(resource).revealed_by.is_none_or(knows)
+/// The technology that reveals the resource under this game's rules. Industry (Beta) reveals
+/// Silicon with Semiconductors, before any unit that uses it (#3784).
+pub fn revealed_by(
+    rules: crate::experiments::RuleExperiments,
+    resource: Resource,
+) -> Option<TechId> {
+    if rules.industry && resource == Resource::Silicon {
+        return Some(TechId::Semiconductors);
+    }
+    stats(resource).revealed_by
 }
 
-pub fn known_to(resource: Resource, techs: &KindSet<TechId>) -> bool {
-    known(resource, |t| techs.contains(&t))
+/// Whether an owner with these techs knows the resource (bonus resources are always known).
+pub fn known(
+    rules: crate::experiments::RuleExperiments,
+    resource: Resource,
+    knows: impl Fn(TechId) -> bool,
+) -> bool {
+    revealed_by(rules, resource).is_none_or(knows)
+}
+
+pub fn known_to(
+    rules: crate::experiments::RuleExperiments,
+    resource: Resource,
+    techs: &KindSet<TechId>,
+) -> bool {
+    known(rules, resource, |t| techs.contains(&t))
 }
 
 /// The resource part of a tile's yield for an owner with this knowledge.
-pub fn tile_bonus(resource: Option<Resource>, knows: impl Fn(TechId) -> bool) -> Yields {
+pub fn tile_bonus(
+    rules: crate::experiments::RuleExperiments,
+    resource: Option<Resource>,
+    knows: impl Fn(TechId) -> bool,
+) -> Yields {
     match resource {
-        Some(r) if known(r, knows) => stats(r).bonus,
+        Some(r) if known(rules, r, knows) => stats(r).bonus,
         _ => Yields::ZERO,
     }
 }
@@ -251,18 +275,24 @@ pub fn tile_river_yields(tile: &Tile) -> Yields {
 /// What a worked tile yields: terrain (faction-adjusted), river bonus, plus its improvement
 /// (resource or non-resource terrain), which counts only once the tile is improved
 /// (`improvements::tile_improvement_yields`).
-pub fn tile_yields(faction: Faction, tile: &Tile, knows: impl Fn(TechId) -> bool) -> Yields {
+pub fn tile_yields(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    tile: &Tile,
+    knows: impl Fn(TechId) -> bool,
+) -> Yields {
     if tile.landmark.is_some() {
         return Yields::ZERO;
     }
     data::terrain_yields(faction, tile.terrain)
         + tile_river_yields(tile)
-        + crate::improvements::tile_improvement_yields(tile, false, knows)
+        + crate::improvements::tile_improvement_yields(rules, tile, false, knows)
 }
 
 /// What a tile would yield with its known resource improved: the land's worth when choosing which
 /// tiles to claim or keep, before anyone has built on it.
 pub fn tile_potential_yields(
+    rules: crate::experiments::RuleExperiments,
     faction: Faction,
     tile: &Tile,
     knows: impl Fn(TechId) -> bool,
@@ -273,7 +303,7 @@ pub fn tile_potential_yields(
     data::terrain_yields(faction, tile.terrain)
         + tile_river_yields(tile)
         + tile.resource.map_or(Yields::ZERO, |r| {
-            crate::improvements::resource_yields(r, knows)
+            crate::improvements::resource_yields(rules, r, knows)
         })
 }
 
@@ -283,8 +313,9 @@ pub fn border_pull(state: &GameState, owner: PlayerId, city_pos: Hex, h: Hex) ->
     let deposit = |x: Hex| {
         state.map.get(x).is_some_and(|t| {
             t.owner.is_none()
-                && t.resource
-                    .is_some_and(|r| is_strategic(r) && known_to(r, techs))
+                && t.resource.is_some_and(|r| {
+                    is_strategic(r) && known_to(state.setup.rule_experiments, r, techs)
+                })
         })
     };
     if deposit(h) {
@@ -426,26 +457,28 @@ pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
         .enumerate()
         .filter_map(|(i, t)| {
             let r = t.resource.filter(|r| is_strategic(*r))?;
-            (t.owner == Some(p) && known_to(r, &player.techs)).then(|| {
-                let at = state.map.hex_at(i);
-                let centre = t
-                    .city
-                    .and_then(|c| state.cities.get(&c))
-                    .is_some_and(|c| c.pos == at);
-                let blocked = !centre && tile_occupied_by_enemy(state, p, at);
-                let unguarded_outpost =
-                    crate::provinces::deposit_suppressed_by_occupation(state, t.city);
-                let res_imp = crate::improvements::has_resource_improvement(t, r);
-                Deposit {
-                    resource: r,
-                    at,
-                    city: t.city,
-                    mined: (res_imp && !t.pillaged) || centre,
-                    pillaged: !centre && res_imp && t.pillaged,
-                    blocked,
-                    unguarded_outpost,
-                }
-            })
+            (t.owner == Some(p) && known_to(state.setup.rule_experiments, r, &player.techs)).then(
+                || {
+                    let at = state.map.hex_at(i);
+                    let centre = t
+                        .city
+                        .and_then(|c| state.cities.get(&c))
+                        .is_some_and(|c| c.pos == at);
+                    let blocked = !centre && tile_occupied_by_enemy(state, p, at);
+                    let unguarded_outpost =
+                        crate::provinces::deposit_suppressed_by_occupation(state, t.city);
+                    let res_imp = crate::improvements::has_resource_improvement(t, r);
+                    Deposit {
+                        resource: r,
+                        at,
+                        city: t.city,
+                        mined: (res_imp && !t.pillaged) || centre,
+                        pillaged: !centre && res_imp && t.pillaged,
+                        blocked,
+                        unguarded_outpost,
+                    }
+                },
+            )
         })
         .collect()
 }
@@ -529,8 +562,8 @@ fn resource_transfers_with_visible(
         if !from.alive
             || !to.alive
             || d.at_war(from.team, to.team)
-            || !known_to(deal.resource, &from.techs)
-            || !known_to(deal.resource, &to.techs)
+            || !known_to(state.setup.rule_experiments, deal.resource, &from.techs)
+            || !known_to(state.setup.rule_experiments, deal.resource, &to.techs)
             || levied(state, deal.from, deal.resource)
             || !connected
         {
@@ -622,7 +655,11 @@ pub(crate) fn undelivered_imports(
     viewer: Option<PlayerId>,
 ) -> Vec<UndeliveredImport> {
     let mut out: Vec<UndeliveredImport> = Vec::new();
-    if !known_to(resource, &state.player(p).techs) {
+    if !known_to(
+        state.setup.rule_experiments,
+        resource,
+        &state.player(p).techs,
+    ) {
         return out;
     }
     for deal in committed_leases(state).filter(|d| d.to == p && d.resource == resource) {
@@ -784,7 +821,8 @@ pub(crate) fn exportable_spare_all(
         if idx < n_players && p.alive {
             alive[idx] = true;
             for r in Resource::STRATEGIC {
-                known_strategic[idx][r as usize] = known_to(r, &p.techs);
+                known_strategic[idx][r as usize] =
+                    known_to(state.setup.rule_experiments, r, &p.techs);
             }
         }
     }
@@ -947,7 +985,9 @@ pub fn public_spare_supply(
     let viewer_techs = &state.player(viewer).techs;
     let target_techs = &state.player(target).techs;
     for r in Resource::STRATEGIC {
-        if known_to(r, viewer_techs) && known_to(r, target_techs) {
+        if known_to(state.setup.rule_experiments, r, viewer_techs)
+            && known_to(state.setup.rule_experiments, r, target_techs)
+        {
             out.insert(r, exportable_spare_visible(state, target, r, viewer));
         }
     }
@@ -1032,7 +1072,13 @@ pub fn supplied_ignoring_levy(state: &GameState, p: PlayerId, resource: Resource
 }
 
 fn deposits_only(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
-    if !is_strategic(resource) || !known_to(resource, &state.player(p).techs) {
+    if !is_strategic(resource)
+        || !known_to(
+            state.setup.rule_experiments,
+            resource,
+            &state.player(p).techs,
+        )
+    {
         return 0;
     }
     state.map.tiles.iter().enumerate().fold(0, |total, (i, t)| {
@@ -1542,7 +1588,8 @@ impl ViewSupply {
         let rules = state.setup.rule_experiments;
         let mut known_strategic = [false; Resource::ALL.len()];
         for r in Resource::ALL {
-            known_strategic[r as usize] = is_strategic(r) && known_to(r, &p.techs);
+            known_strategic[r as usize] =
+                is_strategic(r) && known_to(state.setup.rule_experiments, r, &p.techs);
         }
         // Single pass over tiles for all strategic resources.
         for (i, t) in state.map.tiles.iter().enumerate() {
@@ -2116,12 +2163,12 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
 
         let vs = cached_supply.get_or_insert_with(|| ViewSupply::without_plants(state, p, None));
         let iron_supply = vs.supplied(p, Resource::Iron);
-        let coal_supply = if known_to(Resource::Coal, &player.techs) {
+        let coal_supply = if known_to(state.setup.rule_experiments, Resource::Coal, &player.techs) {
             vs.supplied(p, Resource::Coal)
         } else {
             0
         };
-        let oil_supply = if known_to(Resource::Oil, &player.techs) {
+        let oil_supply = if known_to(state.setup.rule_experiments, Resource::Oil, &player.techs) {
             vs.supplied(p, Resource::Oil)
         } else {
             0
@@ -2630,7 +2677,7 @@ pub(crate) fn upgrade_has_supply_with(
     let Some(need) = unit_upgrade_need_to_in(rules, unit, to) else {
         return true;
     };
-    if !known_to(need, &state.player(p).techs) {
+    if !known_to(state.setup.rule_experiments, need, &state.player(p).techs) {
         return false;
     }
     let avail = supply.map_or_else(
@@ -2692,10 +2739,11 @@ pub(crate) fn shortage_after_with_supply<R: crate::economy::Reason>(
     supply: Option<&ViewSupply>,
 ) -> Option<R> {
     let player = state.player(p);
-    if !known_to(resource, &player.techs) {
+    if !known_to(state.setup.rule_experiments, resource, &player.techs) {
         return Some(R::word(|| {
             let r = name(resource);
-            let tech = stats(resource).revealed_by.map_or("", data::tech_name);
+            let tech =
+                revealed_by(state.setup.rule_experiments, resource).map_or("", data::tech_name);
             format!("Needs {r}: {tech} reveals {r} on the map")
         }));
     }
@@ -2871,7 +2919,7 @@ pub fn source_counts(state: &GameState) -> SourceCounts {
             continue;
         }
         let player = state.player(owner);
-        if !known_to(r, &player.techs) {
+        if !known_to(state.setup.rule_experiments, r, &player.techs) {
             continue;
         }
         let at = state.map.hex_at(i);
@@ -2916,7 +2964,7 @@ pub fn announce(before: &SourceCounts, state: &GameState, events: &mut Vec<Event
         .collect();
     for (player, tech) in learned {
         for resource in Resource::STRATEGIC {
-            if stats(resource).revealed_by == Some(tech)
+            if revealed_by(state.setup.rule_experiments, resource) == Some(tech)
                 && !after.keys().any(|(p, r, _)| *p == player && *r == resource)
             {
                 events.push(Event::ResourcesRevealed {
@@ -3079,8 +3127,8 @@ pub(crate) fn supply_views_detail(
                 SupplyView {
                     deposits: map_deposits(&vs.deposits, resource),
                     resource,
-                    revealed_by: stats(resource).revealed_by,
-                    revealed: known_to(resource, &player.techs),
+                    revealed_by: revealed_by(state.setup.rule_experiments, resource),
+                    revealed: known_to(state.setup.rule_experiments, resource, &player.techs),
                     spare: supplied_total - used_total - reserved_total,
                     supplied: Breakdown {
                         total: supplied_total,
@@ -3259,8 +3307,8 @@ pub(crate) fn supply_views_detail(
             SupplyView {
                 deposits: map_deposits(deposits, resource),
                 resource,
-                revealed_by: stats(resource).revealed_by,
-                revealed: known_to(resource, &player.techs),
+                revealed_by: revealed_by(state.setup.rule_experiments, resource),
+                revealed: known_to(state.setup.rule_experiments, resource, &player.techs),
                 spare: supplied.total - used.total - reserved_len,
                 supplied,
                 used,
@@ -3275,8 +3323,14 @@ pub(crate) fn supply_views_detail(
 /// The resource a viewer sees on a tile: bonus resources wherever the tile is explored,
 /// strategic ones only once the viewer knows the revealing technology. Deposits never move,
 /// so an explored tile remembers its resource exactly as it remembers its terrain.
-pub fn visible_resource(tile: &Tile, explored: bool, techs: &KindSet<TechId>) -> Option<Resource> {
-    tile.resource.filter(|r| explored && known_to(*r, techs))
+pub fn visible_resource(
+    rules: crate::experiments::RuleExperiments,
+    tile: &Tile,
+    explored: bool,
+    techs: &KindSet<TechId>,
+) -> Option<Resource> {
+    tile.resource
+        .filter(|r| explored && known_to(rules, *r, techs))
 }
 
 #[cfg(test)]

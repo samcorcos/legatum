@@ -582,7 +582,7 @@ fn tech_intrinsic_value(
 
     let reveals_strat = Resource::STRATEGIC
         .into_iter()
-        .any(|r| legatum_core::resources::stats(r).revealed_by == Some(tech));
+        .any(|r| legatum_core::resources::revealed_by(view.rule_experiments, r) == Some(tech));
     if reveals_strat {
         val += match posture {
             WinPosture::PressDomination | WinPosture::ScienceSprint => 380,

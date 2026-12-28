@@ -105,7 +105,7 @@ fn the_first_empire_to_enter_an_era_opens_it_for_everyone_and_future_ages_stay_h
     know_eras_before(&mut s, P0, 1);
     run(&mut s);
     // P1 is still in the Ancient era but sees and holds the Classical Age.
-    assert_eq!(s.player(P1).techs.len(), 0);
+    assert_eq!(crate::eras::era_of(&s, P1), 0);
     assert!(s.player(P1).eras.contains_key(&2));
     assert_eq!(s.player(P1).eras[&2].entered, s.turn);
     assert_eq!(player_view_eras(&s, P1), vec![2]);

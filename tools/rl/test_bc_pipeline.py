@@ -81,8 +81,8 @@ class TestModelActionContract(unittest.TestCase):
         self.assertEqual(cfg.schema_version, 3)
         self.assertEqual((cfg.map_height, cfg.map_width, cfg.spatial_c), (32, 48, 32))
         self.assertEqual((model.MAP_HEIGHT, model.MAP_WIDTH, model.SPATIAL_C), (32, 48, 32))
-        self.assertEqual(cfg.global_dim, 194)
-        self.assertEqual(cfg.research_actions, 51)
+        self.assertEqual(cfg.global_dim, 204)
+        self.assertEqual(cfg.research_actions, 56)
         self.assertEqual((cfg.max_cities, cfg.city_actions), (16, 8))
         self.assertEqual((cfg.max_rivals, cfg.diplo_actions), (7, 4))
         self.assertEqual((cfg.max_units, cfg.unit_actions), (32, 10))
@@ -191,8 +191,8 @@ class TestShardRoundTripStdlib(unittest.TestCase):
             self.assertEqual(len(rt_shard["spatial"][0]), 32)
             self.assertEqual(len(rt_shard["spatial"][0][0]), 48)
             self.assertEqual(len(rt_shard["spatial"][0][0][0]), 32)
-            self.assertEqual(len(rt_shard["global_obs"][0]), 194)
-            self.assertEqual(len(rt_shard["mask_research"][0]), 51)
+            self.assertEqual(len(rt_shard["global_obs"][0]), 204)
+            self.assertEqual(len(rt_shard["mask_research"][0]), 56)
             self.assertEqual((len(rt_shard["mask_economy"][0]), len(rt_shard["mask_economy"][0][0])), (16, 8))
             self.assertEqual((len(rt_shard["mask_diplomacy"][0]), len(rt_shard["mask_diplomacy"][0][0])), (7, 4))
             self.assertEqual((len(rt_shard["mask_tactics"][0]), len(rt_shard["mask_tactics"][0][0])), (32, 10))
@@ -312,9 +312,9 @@ class TestPyTorchPipeline(unittest.TestCase):
         self.assertAlmostEqual(float(conv_in[0, 7, 0, 32]), 2.50)
         self.assertAlmostEqual(float(conv_in[0, 11, 1, 0]), 3.75)
 
-        global_obs = torch.randn(2, 194)
+        global_obs = torch.randn(2, 204)
         out = net(spatial, global_obs)
-        self.assertEqual(tuple(out["research"].shape), (2, 51))
+        self.assertEqual(tuple(out["research"].shape), (2, 56))
         self.assertEqual(tuple(out["economy"].shape), (2, 16, 8))
         self.assertEqual(tuple(out["diplomacy"].shape), (2, 7, 4))
         self.assertEqual(tuple(out["tactics"].shape), (2, 32, 10))
@@ -323,7 +323,7 @@ class TestPyTorchPipeline(unittest.TestCase):
 
         flat_act = model.select_masked_flat_actions(
             out,
-            torch.ones(2, 51, dtype=torch.bool),
+            torch.ones(2, 56, dtype=torch.bool),
             torch.ones(2, 16, 8, dtype=torch.bool),
             torch.ones(2, 7, 4, dtype=torch.bool),
             torch.ones(2, 32, 10, dtype=torch.bool),
@@ -337,7 +337,7 @@ class TestPyTorchPipeline(unittest.TestCase):
         cfg = model.ModelConfig(entity_aligned=True)
         net = model.LegatumPolicyValueNet(cfg)
         spatial = torch.randn(2, 32, 48, 32)
-        global_obs = torch.randn(2, 194)
+        global_obs = torch.randn(2, 204)
         city_tiles = torch.full((2, 16), -1, dtype=torch.int32)
         city_tiles[0, 0] = 0
         city_tiles[0, 1] = 48 * 5 + 7
@@ -357,10 +357,10 @@ class TestPyTorchPipeline(unittest.TestCase):
 
         net = model.LegatumPolicyValueNet()
         spatial = torch.randn(3, 32, 48, 32)
-        global_obs = torch.randn(3, 194)
+        global_obs = torch.randn(3, 204)
         out = net(spatial, global_obs)
 
-        mask_res = torch.zeros(3, 51, dtype=torch.bool)
+        mask_res = torch.zeros(3, 56, dtype=torch.bool)
         mask_res[0, [1, 2]] = True
         mask_res[1, [5, 6]] = True
         target_res = torch.tensor([1, 5, -1], dtype=torch.long)

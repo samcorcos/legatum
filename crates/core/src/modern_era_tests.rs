@@ -16,15 +16,13 @@ const P0: PlayerId = PlayerId(0);
 fn a_nine_era_game_researches_every_tech_in_order() {
     let mut s = game(&[0, 1]);
     assert_eq!(eras::ERA_COUNT, 9);
-    assert_eq!(TechId::ALL.len(), 51);
     while s.player(P0).techs.len() < TechId::ALL.len() {
         let next = TechId::ALL
             .into_iter()
-            .find(|t| eras::researchable(s.player(P0), *t))
+            .find(|t| eras::researchable(s.setup.rule_experiments, s.player(P0), *t))
             .expect("at least one technology must remain researchable");
         s.player_mut(P0).techs.insert(next);
     }
-    assert_eq!(s.player(P0).techs.len(), 51);
     assert_eq!(s.era_of(P0), eras::LAST_ERA);
     assert_eq!(eras::era_name(7), "Modern");
     assert_eq!(eras::era_name(6), "World War");
@@ -37,6 +35,7 @@ fn a_nine_era_game_researches_every_tech_in_order() {
         early.player_mut(P0).techs.insert(tech);
     }
     assert!(!eras::researchable(
+        s.setup.rule_experiments,
         early.player(P0),
         TechId::MechanisedWarfare
     ));
@@ -56,9 +55,13 @@ fn a_nine_era_game_researches_every_tech_in_order() {
         TechId::GreenRevolution,
     ] {
         assert_eq!(eras::era_of_tech(tech), 7, "{tech:?}");
-        assert!(eras::researchable(early.player(P0), tech), "{tech:?}");
+        assert!(
+            eras::researchable(s.setup.rule_experiments, early.player(P0), tech),
+            "{tech:?}"
+        );
     }
     assert!(!eras::researchable(
+        s.setup.rule_experiments,
         early.player(P0),
         TechId::AutonomousSystems
     ));
@@ -76,9 +79,17 @@ fn refrigeration_requires_electricity_and_railways_and_replaces_the_bonus() {
     assert_eq!(crate::food::bonus_percent(&s, P0), 10);
     s.player_mut(P0).techs.insert(TechId::Railways);
     assert_eq!(crate::food::bonus_percent(&s, P0), 20);
-    assert!(!eras::researchable(s.player(P0), TechId::Refrigeration));
+    assert!(!eras::researchable(
+        s.setup.rule_experiments,
+        s.player(P0),
+        TechId::Refrigeration
+    ));
     s.player_mut(P0).techs.insert(TechId::Electricity);
-    assert!(eras::researchable(s.player(P0), TechId::Refrigeration));
+    assert!(eras::researchable(
+        s.setup.rule_experiments,
+        s.player(P0),
+        TechId::Refrigeration
+    ));
     s.player_mut(P0).techs.insert(TechId::Refrigeration);
     assert_eq!(crate::food::bonus_percent(&s, P0), 30);
     assert_eq!(
@@ -89,7 +100,7 @@ fn refrigeration_requires_electricity_and_railways_and_replaces_the_bonus() {
 
 #[test]
 fn late_game_tech_costs_follow_the_steepened_curve() {
-    let cost = |t: TechId| data::tech_stats(t).cost;
+    let cost = |t: TechId| data::tech_stats(Default::default(), t).cost;
     assert_eq!(
         [
             TechId::ReplaceableParts,

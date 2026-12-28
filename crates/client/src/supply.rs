@@ -5,6 +5,7 @@
 //! `SupplyView`.
 
 use legatum_core::data;
+use legatum_core::experiments::RuleExperiments;
 use legatum_core::improvements;
 use legatum_core::orders::{Order, OrderError};
 use legatum_core::resources::{self, ERA_RESOURCES, Resource, SupplyView};
@@ -224,10 +225,8 @@ pub fn idle_count_text(n: usize) -> String {
 }
 
 /// TS `revealHint`: "Coal: revealed by Machine Tools".
-pub fn reveal_hint(r: Resource) -> String {
-    let tech = resources::stats(r)
-        .revealed_by
-        .map_or("no technology", data::tech_name);
+pub fn reveal_hint(rules: RuleExperiments, r: Resource) -> String {
+    let tech = resources::revealed_by(rules, r).map_or("no technology", data::tech_name);
     format!("{}: revealed by {tech}", rname(r))
 }
 
@@ -601,8 +600,7 @@ fn blocked_upgrade(view: &PlayerView, r: Resource) -> bool {
         let Some(to) = data::unit_stats(u.kind).upgrades_to else {
             return false;
         };
-        data::unit_stats(to)
-            .requires
+        data::unit_requires(view.rule_experiments, to)
             .is_none_or(|t| view.research.known.contains(&t))
     })
 }
@@ -760,7 +758,10 @@ pub fn supply_summary_with_pending(
 ) -> String {
     let name = rname(s.resource);
     if !s.revealed {
-        return reveal_hint(s.resource);
+        return reveal_hint(
+            view.map(|v| v.rule_experiments).unwrap_or_default(),
+            s.resource,
+        );
     }
     let idle = s.idle.len();
     if idle > 0 {

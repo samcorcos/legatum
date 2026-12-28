@@ -216,8 +216,10 @@ fn step_price(
     let p = state.player(player);
     step_price_for(
         p.faction,
-        state.setup.rule_experiments.faction_rules_off,
-        assume_logistics || p.techs.contains(&TechId::MilitaryEngineering),
+        state.setup.rule_experiments,
+        assume_logistics
+            || p.techs
+                .contains(&data::upgrade_discount_tech(state.setup.rule_experiments)),
         kind,
         to,
     )
@@ -225,12 +227,12 @@ fn step_price(
 
 fn step_price_for(
     faction: Faction,
-    faction_rules_off: crate::experiments::FactionRuleSet,
+    rules: crate::experiments::RuleExperiments,
     has_logistics: bool,
     kind: UnitKind,
     to: UnitKind,
 ) -> Breakdown {
-    if data::no_gold_rules(faction_rules_off, faction) {
+    if data::no_gold_rules(rules.faction_rules_off, faction) {
         let mut b = Breakdown::default();
         b.add("Mit'a: free upgrade", 0);
         return b;
@@ -248,7 +250,8 @@ fn step_price_for(
         modified - base,
     );
     if has_logistics {
-        b.add("Military Engineering (50%)", b.total / 2 - b.total);
+        let tech = data::tech_name(data::upgrade_discount_tech(rules));
+        b.add(format!("{tech} (50%)"), b.total / 2 - b.total);
     }
     b
 }
@@ -272,21 +275,15 @@ pub fn upgrade_plan_via(
     via: Option<UnitKind>,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
     let p = state.player(player);
-    upgrade_plan_for(
-        p.faction,
-        state.setup.rule_experiments.faction_rules_off,
-        &p.techs,
-        from,
-        via,
-    )
+    upgrade_plan_for(p.faction, state.setup.rule_experiments, &p.techs, from, via)
 }
 
 /// State-free [`upgrade_plan_via`]: the newest researched form and every paid step along `via`
-/// (`None` = default line) for `(faction, faction_rules_off, techs)`. Shared with client-side
+/// (`None` = default line) for `(faction, rules, techs)`. Shared with client-side
 /// order projection.
 pub fn upgrade_plan_for(
     faction: Faction,
-    faction_rules_off: crate::experiments::FactionRuleSet,
+    rules: crate::experiments::RuleExperiments,
     techs: &crate::kind_set::KindSet<TechId>,
     from: UnitKind,
     via: Option<UnitKind>,
@@ -300,35 +297,30 @@ pub fn upgrade_plan_for(
     let mut next = Some(first);
     let mut steps = Vec::new();
     while let Some(to) = next {
-        if data::unit_stats(to)
-            .requires
-            .is_some_and(|tech| !techs.contains(&tech))
-        {
+        if data::unit_requires(rules, to).is_some_and(|tech| !techs.contains(&tech)) {
             break;
         }
         steps.push(to);
         next = data::unit_stats(to).upgrades_to;
     }
     let to = *steps.last()?;
-    let price = steps_price_for(faction, faction_rules_off, techs, from, &steps);
+    let price = steps_price_for(faction, rules, techs, from, &steps);
     Some((to, steps, price))
 }
 
 /// The summed price of the paid steps from `from` through `steps`.
 fn steps_price_for(
     faction: Faction,
-    faction_rules_off: crate::experiments::FactionRuleSet,
+    rules: crate::experiments::RuleExperiments,
     techs: &crate::kind_set::KindSet<TechId>,
     from: UnitKind,
     steps: &[UnitKind],
 ) -> Breakdown {
-    let has_logistics = techs.contains(&TechId::MilitaryEngineering);
+    let has_logistics = techs.contains(&data::upgrade_discount_tech(rules));
     let mut kind = from;
     let mut price = Breakdown::default();
     for &to in steps {
-        for (label, value) in
-            step_price_for(faction, faction_rules_off, has_logistics, kind, to).parts
-        {
+        for (label, value) in step_price_for(faction, rules, has_logistics, kind, to).parts {
             price.add(label, value);
         }
         kind = to;
@@ -356,19 +348,19 @@ pub fn supplied_upgrade_plan(
 /// projection.
 pub fn supplied_upgrade_plan_for(
     faction: Faction,
-    faction_rules_off: crate::experiments::FactionRuleSet,
+    rules: crate::experiments::RuleExperiments,
     techs: &crate::kind_set::KindSet<TechId>,
     from: UnitKind,
     has_supply: impl Fn(UnitKind) -> bool,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
-    let (newest, steps, price) = upgrade_plan_for(faction, faction_rules_off, techs, from, None)?;
+    let (newest, steps, price) = upgrade_plan_for(faction, rules, techs, from, None)?;
     for k in (1..=steps.len()).rev() {
         let to = steps[k - 1];
         if has_supply(to) {
             if k == steps.len() {
                 return Some((newest, steps, price));
             }
-            let price = steps_price_for(faction, faction_rules_off, techs, from, &steps[..k]);
+            let price = steps_price_for(faction, rules, techs, from, &steps[..k]);
             return Some((to, steps[..k].to_vec(), price));
         }
     }
@@ -385,7 +377,7 @@ pub(crate) fn supplied_upgrade_plan_with_supply(
     let p = state.player(player);
     supplied_upgrade_plan_for(
         p.faction,
-        state.setup.rule_experiments.faction_rules_off,
+        state.setup.rule_experiments,
         &p.techs,
         unit.kind,
         |to| crate::resources::upgrade_has_supply_with(state, player, unit, to, &earlier, supply),
@@ -402,8 +394,8 @@ pub(crate) fn next_upgrade_step(
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
     let next = *upgrade_plan(state, player, from)?.1.first()?;
     let p = state.player(player);
-    let rules_off = state.setup.rule_experiments.faction_rules_off;
-    let price = steps_price_for(p.faction, rules_off, &p.techs, from, &[next]);
+    let rules = state.setup.rule_experiments;
+    let price = steps_price_for(p.faction, rules, &p.techs, from, &[next]);
     Some((next, vec![next], price))
 }
 
@@ -584,7 +576,7 @@ pub(crate) fn check_upgrade_with(
     let Some(first) = data::unit_stats(u.kind).upgrades_to else {
         return Err(format!("{} has no upgrade", data::unit_name(u.kind)));
     };
-    if let Some(t) = data::unit_stats(first).requires
+    if let Some(t) = data::unit_requires(state.setup.rule_experiments, first)
         && !state.player(player).techs.contains(&t)
     {
         return Err(format!(
@@ -2074,23 +2066,21 @@ pub fn resting_heal(state: &GameState, u: &crate::state::Unit) -> Breakdown {
             data::HEAL_FIELD
         },
     );
-    // Replaceable Parts: field repairs away from home.
-    if !home
-        && state
-            .player(u.owner)
-            .techs
-            .contains(&TechId::ReplaceableParts)
-    {
-        result.add("Replaceable Parts", data::REPLACEABLE_PARTS_FIELD_HEAL);
+    // Field repairs away from home, and replacements that reach a unit at home.
+    let rules = state.setup.rule_experiments;
+    let field_heal = data::field_heal_tech(rules);
+    let home_heal = data::home_heal_tech(rules);
+    if !home && state.player(u.owner).techs.contains(&field_heal) {
+        result.add(
+            data::tech_name(field_heal),
+            data::REPLACEABLE_PARTS_FIELD_HEAL,
+        );
     }
-    // Mass Mobilisation: replacements reach a unit at home.
-    if home
-        && state
-            .player(u.owner)
-            .techs
-            .contains(&TechId::MassMobilisation)
-    {
-        result.add("Mass Mobilisation", data::MASS_MOBILISATION_HOME_HEAL);
+    if home && state.player(u.owner).techs.contains(&home_heal) {
+        result.add(
+            data::tech_name(home_heal),
+            data::MASS_MOBILISATION_HOME_HEAL,
+        );
     }
     let perk_heal = super::promotion::rest_heal_bonus(&u.promotions);
     if perk_heal > 0 {

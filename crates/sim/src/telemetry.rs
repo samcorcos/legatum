@@ -2028,7 +2028,7 @@ impl EraPacing {
         out += "Median resolved turn each technology was learned, the display year of that turn (`calendar::calendar_label`) and the year the technology really arrived (n/a when no single year is established). Empires that never learned it are left out.\n\n";
         out += "| Era | Technology | Learned / seats | Median turn | Median year | Real year |\n| --- | --- | --- | --- | --- | --- |\n";
         for tech in legatum_core::TechId::ALL {
-            let def = legatum_core::eras::tech_def(tech);
+            let def = legatum_core::eras::tech_def(Default::default(), tech);
             let mut turns = self
                 .tech_turns
                 .get(&format!("{tech:?}"))

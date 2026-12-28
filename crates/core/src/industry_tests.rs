@@ -1486,11 +1486,11 @@ fn upgrade_validation_credits_resources_released_by_earlier_upgrades() {
         .total;
     let cav_cost = units::upgrade_plan_for(
         s.player(p0).faction,
-        s.setup.rule_experiments.faction_rules_off,
+        s.setup.rule_experiments,
         &[
             TechId::Horsemanship,
             TechId::Chivalry,
-            TechId::MilitaryEngineering,
+            TechId::Banking,
             TechId::Metallurgy,
             TechId::MilitaryScience,
         ]
@@ -2703,6 +2703,7 @@ fn atomic_upgrades_reuse_steel_and_niter_without_deadlock() {
         TechId::MilitaryScience,
         TechId::Rifling,
         TechId::Combustion,
+        TechId::Automobile,
     ]);
     let c1 = CityId(1);
     let c2 = CityId(2);

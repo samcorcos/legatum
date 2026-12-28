@@ -3,8 +3,8 @@
 
 Aligned to SCHEMA_VERSION = 3 (`crates/rl/src/{encoder,action}.rs`, PR #2314):
 - Spatial obs:  [N, 32, 48, 32] (float32, row-major H=32, W=48, C=32)
-- Global obs:   [N, 194]        (float32)
-- Research:     mask [N, 51],      target [N]
+- Global obs:   [N, 204]        (float32)
+- Research:     mask [N, 56],      target [N]
 - City Economy: mask [N, 16, 8],   target [N, 16]
 - Diplomacy:    mask [N, 7, 4],    target [N, 7]
 - Unit Tactics: mask [N, 32, 10],  target [N, 32]

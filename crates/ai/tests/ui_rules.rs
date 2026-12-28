@@ -137,7 +137,7 @@ fn ui_rules_match_core() {
     let techs = TechId::ALL
         .into_iter()
         .map(|tech| {
-            let def = legatum_core::eras::tech_def(tech);
+            let def = legatum_core::eras::tech_def(Default::default(), tech);
             (
                 format!("{tech:?}"),
                 json!({
