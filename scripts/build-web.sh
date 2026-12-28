@@ -103,8 +103,9 @@ if [ "${LEGATUM_SKIP_VERSION_ARCHIVE:-0}" != 1 ]; then
     --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \
     ${legacy_keep[@]+"${legacy_keep[@]}"}
   # Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
-  # a kept v/<id>/ build page above. The fallback is the last deployment before builds were kept for less
-  # than 30 days (#2255). On 2026-12-27 it held all 109 lost styles of the builds at rules 161 or below (issue 2764).
+  # a kept v/<id>/ build page above. The fallback is the last deployment before the site carried only those files
+  # (#2258; the reader missed lazy stylesheets until #2763). On 2026-12-27 it held all 109 lost styles of the
+  # builds at rules 161 or below (issue 2764).
   # One deploy puts them back on the live site, which then carries them itself: remove --fallback after that, or
   # after 2027-01-18, when the last of those builds leaves versions.json.
   if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" \
