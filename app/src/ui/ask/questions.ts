@@ -1,14 +1,17 @@
 // The questions the command bar answers, each from the player's own view. No JSX, no order: an answer may only point at a control.
+import { isExploring } from '../../automation';
+import { campaignOf } from '../../campaigns';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
 import { builtInSiege, itemKey, itemName, isNoGoldPlayer, landMilitary, SIEGE_USES_IRON, TECH_NAME } from '../../data';
 import { atWar } from '../../diplomacy';
 import { empireTitle } from '../../empires';
-import { cityFireIsLethal } from '../../cityFire';
-import { cityOccupiedLine, occupationRefusal } from '../forecastWarnings';
+import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
+import { cityOccupiedLine, isUnannexedOutpost, occupationRefusal } from '../forecastWarnings';
 import { distance } from '../../hex';
 import { missionsOn } from '../../missions/model';
 import { counted } from '../../plural';
+import { isProvinceManagedMember } from '../../provinces';
 import { fixClause, suppliesAny } from '../../resources';
 import { isScoreGame, scoreTurnLimit, thousands } from '../../score';
 import type { State } from '../../store';
@@ -17,7 +20,7 @@ import type { CityView, Order, OrderError, PlayerView, ProductionItem, UnitView 
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget } from '../advisorModel';
 import { productionAdvice, type ProductionFacts } from '../productionAdvice';
-import { pendingSpend } from '../productionPurchases';
+import { liveResourceBlocker, pendingSpend, pendingSupply } from '../productionPurchases';
 import { improvementReason, siegeBlocker, upgradeCheck } from '../UnitImprovements';
 
 export interface AskContext {
@@ -49,14 +52,28 @@ const unitName = (v: PlayerView, u: Pick<UnitView, 'kind'>) => itemName({ kind: 
 const wallsItem: ProductionItem = { kind: 'Building', building: 'Walls' };
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me && c.detail);
 const ownUnits = (v: PlayerView) => v.units.filter((u) => u.owner === v.me && u.hp > 0);
-/** A garrison held in a captured city takes no orders, so no answer points at one. */
-const free = (u: UnitView) => u.occupation_lock == null;
 const accepted = ({ orders, errors }: AskContext) => orders.filter((_, i) => !errors.some((e) => e.index === i));
 const list = (names: string[], word = 'and') => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${word} ${names.at(-1)}`;
 /** "Spearman near Bern". */
 function where(v: PlayerView, u: UnitView): string {
   const home = [...ownCities(v)].sort((x, y) => distance(x.pos, u.pos) - distance(y.pos, u.pos) || x.id - y.id)[0];
   return unitName(v, u) + (home ? (distance(home.pos, u.pos) ? ' near ' : ' in ') + home.name : '');
+}
+/** Why a unit's card offers no Siege, Heal or Upgrade, so no answer points at one. `saved`: an upgrade survives city fire. */
+function noOrders({ view: v, orders }: AskContext, u: UnitView, saved = false): string | null {
+  const held = occupationRefusal(v, u);
+  if (held) return `${held}.`;
+  if (campaignOf(u, orders) !== null) return `Your ${where(v, u)} is on campaign. Choose Leave campaign to give it other orders.`;
+  return !saved && cityFireIsLethal(v, u) ? `City fire will destroy your ${where(v, u)} this turn.` : null;
+}
+/** Why the player chooses no builds in this city, so no answer points at one. */
+function noBuilds({ view: v, orders }: AskContext, city: CityView): string | null {
+  const held = cityOccupiedLine(v, city);
+  if (held) return `${held}.`;
+  if (orders.reduce((on, o) => o.type === 'Raze' && o.city === city.id ? o.razing !== false : on, !!city.razing)) return `You are razing ${city.name}, so it builds nothing.`;
+  if (v.rule_experiments?.provinces && isUnannexedOutpost(city)) return `${city.name} is an outpost. It builds nothing until you annex it.`;
+  const seat = isProvinceManagedMember(v, city, orders) && v.cities.find((x) => x.id === city.detail?.province_of)?.name;
+  return seat ? `${seat} chooses what ${city.name} builds.` : null;
 }
 const pick = (u: UnitView, name: 'siege' | 'heal' | 'upgrade'): Show =>
   ({ label: 'Show me', go: (s) => s.select({ kind: 'unit', id: u.id }, true), ring: { kind: 'control', name } });
@@ -71,8 +88,9 @@ function siege(c: AskContext): Answer {
   const ready = army.filter((u) => u.siege || builtInSiege(u.kind));
   if (ready.length) text.push(`You already have ${list([...new Set(ready.map((u) => a(unitName(v, u))))].slice(0, 3))} with Siege.`);
   // What a city of yours can train now, by today's technology and supply.
-  const trains = [...new Set(ownCities(v).flatMap((c) => c.detail!.options).flatMap((o) =>
-    o.item.kind === 'Unit' && landMilitary(o.item.unit) && !o.resource_blocker && !o.no_room ? [itemName(o.item, factionOf(v))] : []))];
+  const pending = pendingSupply(v, orders, errors);
+  const trains = [...new Set(ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => x.detail!.options.flatMap((o) =>
+    o.item.kind === 'Unit' && landMilitary(o.item.unit) && !liveResourceBlocker(v, x, o, pending) && !o.no_room ? [itemName(o.item, factionOf(v))] : [])))];
   if (trains.length) text.push(`You can train these now: ${list(trains)}.`);
   if (!siegeTier(v.research.known)) {
     text.push(v.research.current === 'Mathematics' ? `You are researching ${TECH_NAME.Mathematics}.`
@@ -80,16 +98,17 @@ function siege(c: AskContext): Answer {
     return { text, show: tech('Mathematics'), next };
   }
   const spend = pendingSpend(v, orders, errors), given = accepted(c);
-  const offers = army.filter((u) => u.siege_offer && free(u) && !given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id)).map((u) => {
+  const offers = army.filter((u) => u.siege_offer && !given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id)).map((u) => {
     const { gold, supply } = spend.available({ type: 'UpgradeSiege', unit: u.id });
-    return { u, blocker: siegeBlocker(u, v, gold, supply) };
+    return { u, held: noOrders(c, u), blocker: siegeBlocker(u, v, gold, supply) };
   });
-  const open = offers.find((o) => !o.blocker && !cityFireIsLethal(v, o.u));
+  const open = offers.find((o) => !o.blocker && !o.held);
   if (open) {
     text.push(`Your ${where(v, open.u)} can equip Siege now. It uses ${SIEGE_USES_IRON ? '1 Iron and ' : ''}the unit’s turn.`);
     return { text, show: pick(open.u, 'siege'), next };
   }
-  const first = offers[0];
+  const first = offers.find((o) => !o.held);
+  if (!first && offers[0]) text.push(offers[0].held!);
   const reason = first && improvementReason(first.blocker, SIEGE_USES_IRON ? 'Iron' : null, v)?.replace(/^Siege: /, '');
   if (first && reason) text.push(`Your ${where(v, first.u)} can’t equip Siege yet. ${reason.charAt(0).toUpperCase()}${reason.slice(1)}${/[.!]$/.test(reason) ? '' : '.'}`);
   return { text, next };
@@ -104,12 +123,12 @@ function capture({ view: v }: AskContext): Answer {
   return { text, show: foes[0] && openCity(foes[0]), next: ['siege', 'war', 'heal'] };
 }
 
-function production({ view: v, orders, city, production: facts }: AskContext): Answer {
+function production(c: AskContext): Answer {
+  const { view: v, city, production: facts } = c;
   const next = ['food', 'gold', 'next'];
   if (!city) return { text: ['Found a city first.'], next: ['settle', 'next'] };
-  const held = cityOccupiedLine(v, city);
-  if (held) return { text: [`${held}.`], show: openCity(city), next };
-  if (orders.reduce((on, o) => o.type === 'Raze' && o.city === city.id ? o.razing !== false : on, !!city.razing)) return { text: [`You are razing ${city.name}, so it builds nothing.`], show: openCity(city), next };
+  const none = noBuilds(c, city);
+  if (none) return { text: [none], next };
   if (!facts || facts.cityId !== city.id) return { text: [`Open ${city.name}, then ask again. I’ll look at what it can build.`], show: openCity(city), next };
   const r = productionAdvice({ ...facts, view: v });
   if (r.tomb) return { text: [r.why, r.keep, 'Changing the build won’t free up Food. Pause work on the Royal Tomb to use this city’s surplus Food here.'], next };
@@ -130,7 +149,8 @@ function food({ view: v, orders, city }: AskContext): Answer {
   return { text, show: city && openCity(city), next: ['production', 'settle', 'gold'] };
 }
 
-function gold({ view: v }: AskContext): Answer {
+function gold(c: AskContext): Answer {
+  const { view: v } = c;
   if (isNoGoldPlayer(v)) return { text: ['The Inca use no Gold. Your upgrades, armies and cities cost none.'], next: ['food', 'production'] };
   const e = v.economy;
   const parts = [...e.gold_per_turn.parts].filter(([, n]) => n);
@@ -139,18 +159,24 @@ function gold({ view: v }: AskContext): Answer {
     + (best ? ` Your biggest income is ${best[0]} (+${best[1]}).` : '') + (worst ? ` Your biggest cost is ${worst[0]} (−${-worst[1]}).` : '')];
   const market: ProductionItem = { kind: 'Building', building: 'Market' };
   const name = itemName(market, factionOf(v));
-  const at = ownCities(v).find((c) => c.detail!.options.some((o) => itemKey(o.item) === itemKey(market) && !o.resource_blocker && !o.no_room));
+  const pending = pendingSupply(v, c.orders, c.errors);
+  const at = ownCities(v).find((x) => !noBuilds(c, x) && x.detail!.options.some((o) => itemKey(o.item) === itemKey(market) && !liveResourceBlocker(v, x, o, pending) && !o.no_room));
   if (!v.research.known.includes('Currency')) return { text: [...text, `Research ${TECH_NAME.Currency} to build ${a(name)}, which makes Gold.`], show: tech('Currency'), next: ['production', 'iron', 'win'] };
   if (at) text.push(`${a(name).replace(/^a/, 'A')} in ${at.name} would make more Gold.`);
   text.push('You can also sell spare resources in a deal.');
   return { text, show: at && openCity(at, { kind: 'control', name: 'build', value: itemKey(market) }), next: ['production', 'iron', 'win'] };
 }
 
-function heal({ view: v }: AskContext): Answer {
+function heal(c: AskContext): Answer {
+  const { view: v, orders } = c;
   const text = ['Leave the unit alone. A unit that doesn’t move or fight heals each turn, and it heals faster in your own territory.'];
   const hurtUnits = ownUnits(v).filter((u) => u.military && u.hp < 100).sort((x, y) => x.hp - y.hp || x.id - y.id);
-  const hurt = hurtUnits.find(free);
-  if (!hurt) return { text: [...text, hurtUnits[0] ? `${occupationRefusal(v, hurtUnits[0])}. It still heals there.` : 'None of your units on the map are hurt now.'], next: ['upgrade', 'next'] };
+  const hurt = hurtUnits.find((u) => !noOrders(c, u) && !isExploring(u, orders));
+  if (!hurt) {
+    const u = hurtUnits[0];
+    return { text: [...text, !u ? 'None of your units on the map are hurt now.'
+      : noOrders(c, u) ?? `Your ${where(v, u)} is exploring by itself. It heals first.`], next: ['upgrade', 'next'] };
+  }
   const rate = hurt.resting_heal?.total ?? 0;
   text.push(`Your ${where(v, hurt)} has ${hurt.hp} health. ${rate > 0 ? `Resting there heals ${rate} per turn.` : 'It can’t heal where it stands, so move it into your territory.'}`);
   return { text, show: rate > 0 && hurt.standing_order !== 'Heal' ? pick(hurt, 'heal') : { ...pick(hurt, 'heal'), ring: undefined }, next: ['upgrade', 'defend'] };
@@ -162,15 +188,18 @@ function upgrade(c: AskContext): Answer {
   const text = [inca ? 'Research newer units, then upgrade in one of your cities. The Inca pay no Gold for it.'
     : 'Research newer units, then select an old one in your own territory. Upgrading costs Gold, and some units also need a resource.'];
   const spend = pendingSpend(v, orders, errors), given = accepted(c);
+  let held: string | null = null;
   for (const u of ownUnits(v)) {
-    if (!free(u) || given.some((o) => 'unit' in o && o.unit === u.id)) continue;
+    if (given.some((o) => 'unit' in o && o.unit === u.id)) continue;
     const { gold: left, supply, machines } = spend.available({ type: 'UpgradeUnit', unit: u.id });
     const check = upgradeCheck(u, v, left, supply, machines);
     if (!check || check.blocker || check.cost == null) continue;
+    const why = noOrders(c, u, upgradeSaves(v, u, check.to));
+    if (why) { held ??= why; continue; }
     text.push(`Your ${where(v, u)} can become ${a(itemName({ kind: 'Unit', unit: check.to }, factionOf(v)))} now${inca ? '' : ` for ${thousands(check.cost)} Gold`}.`);
     return { text, show: pick(u, 'upgrade'), next: ['gold', 'iron', 'siege'] };
   }
-  return { text: [...text, 'None of your units can upgrade right now.'], next: ['gold', 'iron', 'siege'] };
+  return { text: [...text, held ?? 'None of your units can upgrade right now.'], next: ['gold', 'iron', 'siege'] };
 }
 
 function win({ view: v }: AskContext): Answer {
@@ -205,22 +234,24 @@ function war({ view: v }: AskContext): Answer {
   };
 }
 
-function defend({ view: v }: AskContext): Answer {
+function defend(c: AskContext): Answer {
+  const { view: v } = c;
   const faction = factionOf(v);
   const next = ['heal', 'upgrade', 'war'];
   if (faction === 'Mongols') return { text: ['Keep a unit in each city that is close to a rival. The Mongols never build Walls.'], next };
   const name = itemName(wallsItem, faction);
   const text = [`Build ${name} and keep a unit inside. A city with ${name} shoots at enemies in range. One without can’t.`];
   if (!v.research.known.includes('Masonry')) return { text: [...text, `Research ${TECH_NAME.Masonry} first to build ${name}.`], show: tech('Masonry'), next };
-  const open = ownCities(v).filter((c) => !c.walls && !c.walls_building);
-  const can = open.find((c) => c.detail!.options.some((o) => itemKey(o.item) === itemKey(wallsItem)));
+  const open = ownCities(v).filter((x) => !x.walls && !x.walls_building);
+  const can = open.find((x) => !noBuilds(c, x) && x.detail!.options.some((o) => itemKey(o.item) === itemKey(wallsItem)));
   text.push(open.length ? `${counted(open.length, 'city', 'cities')} of yours ${open.length === 1 ? 'has' : 'have'} none: ${list(open.length > 4 ? [...open.slice(0, 3).map((c) => c.name), `${open.length - 3} more`] : open.map((c) => c.name))}.`
     : `All your cities have ${name} or are building them.`);
   return { text, show: can && openCity(can, { kind: 'control', name: 'build', value: itemKey(wallsItem) }), next };
 }
 
-function iron({ view: v }: AskContext): Answer {
-  const s = v.supply?.find((x) => x.resource === 'Iron');
+function iron({ view: v, orders, errors }: AskContext): Answer {
+  const start = v.supply?.find((x) => x.resource === 'Iron');
+  const s = start && pendingSupply(v, orders, errors).effectiveSupply(start);
   const next = ['siege', 'upgrade', 'settle'];
   if (!s || !s.revealed) return { text: [`You can’t see Iron yet. ${s?.revealed_by ? `Research ${TECH_NAME[s.revealed_by]} to find it on the map.` : ''}`.trim()],
     show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
