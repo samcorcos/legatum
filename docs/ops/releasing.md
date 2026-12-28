@@ -120,9 +120,9 @@ fallback supplied, is listed as a warning (`unavailable` in `asset-history.json`
 
 To bring such files back, `carry-assets.mjs --fallback https://<deployment>.legatum-game.pages.dev` asks an older
 deployment for what a kept build needs and the live site has lost (only with `--from`). It never replaces a
-file, and a fallback that fails only warns. `scripts/build-web.sh` pins one (issue 2764); remove it once a deploy that
-went live has logged the files as restored, with no `stopped asking` warning, because the live site then carries them
-itself, or after 2027-01-18.
+file, and a fallback that fails only warns. Pass it in `scripts/build-web.sh` for one deploy, then remove it once that
+deploy is live and logged the files as restored, with no `stopped asking` warning: the live site then carries them
+itself. Used once, on 2026-12-28 (issue 2764, 109 stylesheets).
 
 ## The iPhone test build (TestFlight)
 
