@@ -6,7 +6,7 @@
 ## Decided
 
 1. **A strategic resource and the units that use it are always on separate techs.** Sharing a tech makes that tech the obvious pick and removes the choice. This reopens the principle closed in [#2224](https://github.com/samcorcos/legatum/issues/2224).
-2. **Microchips get their own tech.** The Chip Fab is not unlocked by Jet Engines.
+2. **Microchips get their own tech, Semiconductors.** It reveals Silicon and unlocks the Chip Fab. Jet Engines does neither.
 3. **Chip Fab recipe: `1 Machines + 1 Oil + 1 Silicon → 2 Microchips`.** The Oil stands for energy, on top of the Oil already inside Machines.
 4. **Jet Fighter, Stealth Fighter and Rocket Artillery use Microchips**, not Machines or Munitions. The consensus already had Jet Bomber, Combat Drone, Autonomous Armour and Stealth Bomber on Microchips.
 5. **Germany gets no Silicon exception.** Its normal doubled deposits apply, even if that gives it a lot.
@@ -14,14 +14,13 @@
 7. **An empire without Silicon may have no answer to a Stealth Bomber.** Only a Stealth Fighter can intercept one. That is how it works in real life, and it is a reason to trade.
 8. **Recursive AI can be researched again and again.** Each time adds 10% Production to the whole empire and uses one more Microchip, so every step competes with a weapon. One chip per city was rejected: there will not be that many chips.
 9. **Converting Science is the endless option without chips.** Today's rule is good enough: once every technology is known, half of Science becomes Gold, Food or Production.
-10. **A new Computers tech gives +25% Science in cities with a Research Lab.**
-11. **A new tech needs the same historical weight as the rest of the tree.** Caterpillar Tracks was rejected for the Early Tank on those grounds.
+10. **A new tech needs the same historical weight as the rest of the tree.** Caterpillar Tracks was rejected on those grounds. **Automobile** unlocks the Early Tank instead.
 
 ## Still open
 
 - The Science cost of each Recursive AI step, and what a step gives Egypt, which has no Production.
-- Whether the Chip Fab unlocks with Computers (Sam's assumption) or with the tech that reveals Silicon (Semiconductors proposed).
-- Which tech unlocks the Early Tank (Automobile proposed).
+- Whether Computers is needed at all now that Semiconductors exists. Sam first agreed to it (+25% Science in cities with a Research Lab), then asked whether it is fluff.
+- Semiconductors' cost and place in Modern.
 
 The wider rethink of the tree, including the Gunpowder and Combustion fixes, is [#3784](https://github.com/samcorcos/legatum/issues/3784).
 
