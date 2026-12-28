@@ -167,6 +167,12 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'goalAction': return first('[data-goal-action] .goal-action-btn', '[data-testid="goal-row"] button.m-row', '[data-goal-decision] button.m-row', '.m-turn', '[data-testid="point-ready"]');
     // The sidebar's line for a mission that can begin; on the phone shell its row in This turn, else the turn plaque.
     case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]', '[data-testid="turn-missions"]', '.m-turn');
+    // The first lesson names See all, so it rings that, not the line for a mission that can begin.
+    case 'missionTree': return first('[data-testid="open-missions"]', '[data-testid="sidebar-missions"]');
+    // One mission under way: its line beside the map; on the phone shell its row in This turn, else the turn plaque.
+    case 'mission': return first(`[data-testid="side-mission-${target.value}"]`, `[data-testid="turn-mission-${target.value}"]`, '[data-testid="sidebar-missions"]', '.m-turn');
+    // The world wonders a city can build, for the player to choose among (MissionCard.tsx::chooseWonder shows the same place).
+    case 'wonders': return first('.city-panel .wonder-site', '[data-testid="build-cards"] [data-item^="w:"]', '.city-panel .cp-great-works', '[data-advisor-build][data-item^="w:"]');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod', '[data-advisor-target="egyptGrow"]');
     case 'ranged': return unitAction(/^Ranged attack/i, 'ranged');
     // The phone shell's forecast strip: its one button gives the attack it shows.

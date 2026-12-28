@@ -92,7 +92,7 @@ Britain’s Salt Act forbade Indians to collect or sell salt. The police had cru
 
 **Disputed** Whether he reached the salt on 5 or 6 April differs between sources, so the card gives only the year.
 
-**Trade-off** Twenty turns without a war is a long time to leave a rival alone.
+**Trade-off** Fourteen turns without a war is a long time to leave a rival alone.
 
 ## World War Age
 

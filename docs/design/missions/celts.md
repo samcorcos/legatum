@@ -120,7 +120,7 @@ The news report covers the workers, their origins and the fifteen men remembered
 
 **Disputed or uncertain** Other sources count 36 dead on the whole scheme. The card says at least fifteen.
 
-**Trade-off** Put a wonder’s Production into one hill town while the raiding branches pay sooner.
+**Trade-off** Put a wonder’s Production into one hill town while raids pay sooner.
 
 ### Refuse the reactor
 

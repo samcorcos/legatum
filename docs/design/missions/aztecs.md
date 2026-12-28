@@ -118,7 +118,7 @@ Some 20,922 chinampas were counted in 2019, with 3,586 in use. [FAO Mexico](http
 
 **Disputed** Counts of wild axolotls are old and uncertain.
 
-**Trade-off** Six growths and the roads go to a small far town when they could go to armies.
+**Trade-off** Five growths and the roads go to a small far town when they could go to armies.
 
 ### Rescue the neighbours
 
@@ -136,7 +136,7 @@ The drainage works began in 1607. In October 2018 almost 70 percent of voters in
 
 **Disputed** The referendum was not binding and only about a million people voted. The airport was about 15 percent built.
 
-**Trade-off** Twenty turns without war in the last Age, when someone may need stopping.
+**Trade-off** Fourteen turns without war in the last Age, when someone may need stopping.
 
 ### Photograph a black hole
 

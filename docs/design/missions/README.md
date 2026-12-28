@@ -9,8 +9,9 @@ Missions replace Age cards and the standalone faction goal as the way to earn VP
 - Every people has one tree: **two missions for each Age from the Classical to the Future, 16 in all, worth 1 VP each.**
 - A pair opens when its World Age begins, to an empire that has done **either** mission of the Age before. The one you skipped stays open.
 - You begin a mission **by picking its city**. What the city already has (a building, a road, Walls) counts as done. Everything else counts from that turn. At most two missions at a time, one in each city.
-- **The city then works on it by itself**: it builds what the mission asks for, trains the new units, then runs the project. Gold, gifts, treaties, marching and fighting stay with the player. Cancelling stops it.
+- **The city then works on it by itself**: it builds what the mission asks for, trains the new units, then runs the project. Gold, gifts, treaties, marching and fighting stay with the player. A project the player picks there runs until they change it, and the mission waits. Automate waits for the mission. Cancelling stops it.
 - Missions from the Industrial Age on score while you hold their city, so a rival can march on them. Earlier ones score for good.
+- A mission scores at the end of a turn when all its deeds are done, never on the turn it begins.
 - You may move a mission to another city, which starts it over. Losing its city before it is done ends it.
 - One mission in each tree builds a world wonder. There is no race: other empires never close it.
 - Finishing a mission the first time gives a **prize**: Gold, units or a building.
