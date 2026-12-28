@@ -107,6 +107,8 @@ it('says a target must be held, and how far a hold has come', () => {
   expect(answer('win', c).text.join(' ')).not.toContain('You have held');
   mine.victory_hold = { turns_held: 1, turns_needed: 10 } as never;
   expect(answer('win', c).text.join(' ')).toContain('You have held your target for 1 turn of 10.');
+  mine.victory_hold = null as never;
+  expect(answer('win', c).text.join(' ')).not.toContain('You have held');
 });
 
 it('tells the Celts and everyone else what capturing a city does', () => {
@@ -201,4 +203,73 @@ it('stops counting an attacked city once you have opened it', () => {
   const before = pendingDecisions(view, [], [], local([])).length, after = pendingDecisions(view, [], [], local([own])).length;
   expect(after).toBe(before - 1);
   expect(answer('next', { ...c, local: local([own]) }).text[0]).toContain(after ? `${after} thing` : 'Nothing');
+});
+
+it('says a city being razed shrinks, not that its build stops', () => {
+  const c = cities(), text = answer('production', { ...c, orders: [{ type: 'Raze', city: c.city!.id }] }).text[0];
+  expect(text).toContain('loses 1 population each turn');
+  expect(text).toContain('current build can continue');
+});
+
+it('explains growth by what takes the Food now', () => {
+  const { fixture, b } = goalCitiesFixture('egyptWork');
+  const c = context(viewFromFixture(fixture, 0)), at = { ...c, city: c.view.cities.find((x) => x.id === b)! };
+  const tomb = (build: boolean) => [{ type: 'Action' as const, action: { action: 'Tomb' as const, build } }] as never;
+  expect(answer('food', at).text.at(-1)).toContain('Pause work on it');
+  expect(answer('food', at).text.join(' ')).not.toContain('Choose Grow');
+  expect(answer('food', { ...at, orders: tomb(false) }).text.join(' ')).not.toContain('Royal Tomb');
+  const plain = cities(), raze = [{ type: 'Raze' as const, city: plain.city!.id }];
+  expect(answer('food', { ...plain, orders: raze }).text.at(-1)).toContain('while you raze it');
+  plain.view.players.find((p) => p.id === plain.view.me)!.food_tribute = { era: 1, price: 100, paid: 0 };
+  expect(answer('food', plain).text.at(-1)).toContain('paid the Tribute');
+  plain.city!.detail!.resistance = 2;
+  expect(answer('food', plain).text.at(-1)).toContain('until its resistance ends');
+});
+
+it('reads the research chosen this turn', () => {
+  const c = cities();
+  c.view.research.known = c.view.research.known.filter((t) => t !== 'Mathematics' && t !== 'Machinery' && t !== 'Metallurgy');
+  const text = (orders: AskContext['orders'], errors: AskContext['errors'] = []) => answer('siege', { ...c, orders, errors }).text.join(' ');
+  c.view.research = { ...c.view.research, current: 'Mathematics', queue: ['Mathematics'] };
+  expect(text([])).toContain('You are researching Mathematics');
+  expect(text([{ type: 'SetResearch', tech: 'Currency' }])).toContain('Research Mathematics first');
+  c.view.research = { ...c.view.research, current: 'Currency', queue: ['Currency'] };
+  expect(text([{ type: 'SetResearchQueue', techs: ['Mathematics'] }])).toContain('You are researching Mathematics');
+});
+
+it('still offers an upgrade after a free action, and not after a turn action or while on campaign', () => {
+  const c = cities(), to = UNIT_STATS.Spearman.upgradesTo!;
+  c.view.units = [{ ...soldier(c, { id: 901 }), pos: c.city!.pos, upgrade_to: to, upgrade_cost: 10, upgrade_supply_blocker: null } as never];
+  c.view.economy.gold = 500;
+  c.view.research.known.push(UNIT_STATS[to].requires!);
+  c.view.supply = c.view.supply?.map((s) => ({ ...s, revealed: true, spare: 5 }));
+  const ask = (...orders: AskContext['orders']) => answer('upgrade', { ...c, orders });
+  expect(ask({ type: 'RenameUnit', unit: 901, name: 'First' }).show).toBeDefined();
+  expect(ask({ type: 'PromoteUnit', unit: 901, perk: 'Shock' } as never).show).toBeDefined();
+  expect(ask({ type: 'UpgradeUnit', unit: 901 }).show).toBeUndefined();
+  expect(ask({ type: 'SetCampaign', unit: 901, city: 999 }).text.join(' ')).toContain('Choose Leave campaign');
+  c.view.units[0].campaign = 999;
+  expect(ask().show).toBeUndefined();
+  expect(ask({ type: 'SetCampaign', unit: 901, city: null }).show).toBeDefined();
+});
+
+it('puts a waiting promotion off, without choosing one, so the unit’s orders show', () => {
+  const c = withIron(), set = vi.fn(), select = vi.fn();
+  const go = (extra: object) => {
+    c.view.units = [soldier(c, { id: 901, hp: 60, ...extra })];
+    answer('heal', c).show!.go({ ...useGame.getState(), views: [c.view], seat: 0, set, select } as never);
+  };
+  go({ promotion_choices: null });
+  expect(set).not.toHaveBeenCalled();
+  go({ promotion_choices: ['Bulwark', 'Shock'] });
+  expect(set).toHaveBeenCalledWith({ promotionModalOpen: false, promotionModalDismissed: { [c.view.me]: c.view.turn } });
+  expect(select).toHaveBeenCalledTimes(2);
+});
+
+it('closes an open city before showing sites on the map', () => {
+  const select = vi.fn(), lens = vi.fn();
+  window.addEventListener('legatum:choose-lens', lens, { once: true });
+  answer('settle').show!.go({ ...useGame.getState(), select });
+  expect(select).toHaveBeenCalledWith(null);
+  expect(lens).toHaveBeenCalledOnce();
 });

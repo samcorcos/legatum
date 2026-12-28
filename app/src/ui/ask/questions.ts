@@ -9,11 +9,13 @@ import { empireTitle } from '../../empires';
 import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
 import { cityOccupiedLine, isUnannexedOutpost, occupationRefusal } from '../forecastWarnings';
 import { distance } from '../../hex';
+import { tombOnAfterOrders } from '../../goalCities';
 import { missionsOn } from '../../missions/model';
 import { counted } from '../../plural';
 import { isProvinceManagedMember } from '../../provinces';
 import { fixClause, suppliesAny } from '../../resources';
 import { isScoreGame, scoreTurnLimit, thousands } from '../../score';
+import { effectiveResearchQueue, pendingUnitOrder } from '../../orders';
 import type { State } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, UnitView } from '../../types';
@@ -66,17 +68,21 @@ function noOrders({ view: v, orders }: AskContext, u: UnitView, saved = false): 
   if (campaignOf(u, orders) !== null) return `Your ${where(v, u)} is on campaign. Choose Leave campaign to give it other orders.`;
   return !saved && cityFireIsLethal(v, u) ? `City fire will destroy your ${where(v, u)} this turn.` : null;
 }
-/** Why the player chooses no builds in this city, so no answer points at one. */
+/** Why this is no city to choose builds in, so no answer points at one. */
 function noBuilds({ view: v, orders }: AskContext, city: CityView): string | null {
   const held = cityOccupiedLine(v, city);
   if (held) return `${held}.`;
-  if (orders.reduce((on, o) => o.type === 'Raze' && o.city === city.id ? o.razing !== false : on, !!city.razing)) return `You are razing ${city.name}, so it builds nothing.`;
+  if (orders.reduce((on, o) => o.type === 'Raze' && o.city === city.id ? o.razing !== false : on, !!city.razing)) return `You are razing ${city.name}. It loses 1 population each turn. Work on its current build can continue.`;
   if (v.rule_experiments?.provinces && isUnannexedOutpost(city)) return `${city.name} is an outpost. It builds nothing until you annex it.`;
   const seat = isProvinceManagedMember(v, city, orders) && v.cities.find((x) => x.id === city.detail?.province_of)?.name;
   return seat ? `${seat} chooses what ${city.name} builds.` : null;
 }
-const pick = (u: UnitView, name: 'siege' | 'heal' | 'upgrade'): Show =>
-  ({ label: 'Show me', go: (s) => s.select({ kind: 'unit', id: u.id }, true), ring: { kind: 'control', name } });
+const pick = (u: UnitView, name: 'siege' | 'heal' | 'upgrade'): Show => ({ label: 'Show me', ring: { kind: 'control', name }, go: (s) => {
+  const v = s.views?.[s.seat];
+  // A phone shows a waiting promotion in place of the unit's orders: put it off, as its Later does. Next still asks for it.
+  if (u.promotion_choices && v) s.set({ promotionModalOpen: false, promotionModalDismissed: { ...s.promotionModalDismissed, [v.me]: v.turn } });
+  s.select({ kind: 'unit', id: u.id }, true);
+} });
 const tech = (value: string): Show => ({ label: 'Show me in Research', go: (s) => s.set({ techOpen: true }), ring: { kind: 'control', name: 'tech', value } });
 const openCity = (c: CityView, ring?: AdvisorTarget): Show => ({ label: `Show me ${c.name}`, go: (s) => s.select({ kind: 'city', id: c.id }, true), ring });
 
@@ -93,7 +99,7 @@ function siege(c: AskContext): Answer {
     o.item.kind === 'Unit' && landMilitary(o.item.unit) && !liveResourceBlocker(v, x, o, pending) && !o.no_room ? [itemName(o.item, factionOf(v))] : [])))];
   if (trains.length) text.push(`You can train these now: ${list(trains)}.`);
   if (!siegeTier(v.research.known)) {
-    text.push(v.research.current === 'Mathematics' ? `You are researching ${TECH_NAME.Mathematics}.`
+    text.push(effectiveResearchQueue(accepted(c), v.research)[0] === 'Mathematics' ? `You are researching ${TECH_NAME.Mathematics}.`
       : `Research ${TECH_NAME.Mathematics} first.`, `Then a soldier in your own territory can equip Siege${SIEGE_USES_IRON ? ' with 1 spare Iron' : ''}. Scouts can’t.`);
     return { text, show: tech('Mathematics'), next };
   }
@@ -141,10 +147,17 @@ function production(c: AskContext): Answer {
 function food({ view: v, orders, city }: AskContext): Answer {
   const text = ['Surplus Food grows a city. Farms, Pastures and a Granary add Food.'];
   if (city) {
-    const { surplus, growth } = plannedGrowth(v, city, orders);
-    const turns = growth?.state === 'growing' ? growth.turns : null;
-    text.push(factionOf(v) === 'Egypt' ? `In Egypt, surplus Food also pays for builds. Choose Grow in ${city.name} to put it into population.`
-      : `${city.name} has ${surplus} Food per turn left after feeding its people.${turns ? ` It grows in ${counted(turns, 'turn')}.` : ''}`);
+    const { surplus, growth, taken, razing } = plannedGrowth(v, city, orders);
+    const turns = growth?.state === 'growing' ? growth.turns : null, grows = turns ? ` It grows in ${counted(turns, 'turn')}.` : '';
+    const tomb = tombOnAfterOrders(v, orders);
+    text.push(v.rule_experiments?.provinces && isUnannexedOutpost(city) ? `${city.name} is an outpost. It doesn’t grow until you annex it.`
+      : growth?.state === 'resisting' ? `${city.name} doesn’t grow until its resistance ends.`
+      : razing ? `${city.name} doesn’t grow while you raze it.`
+      : surplus < 0 ? `${city.name} needs ${-surplus} more Food per turn to feed its people.${growth?.state === 'starving' ? ' It will lose population.' : ''}`
+      : tomb ? `The Royal Tomb takes your surplus Food. Pause work on it to let ${city.name} store Food again.${grows}`
+      : v.players.find((p) => p.id === v.me)?.food_tribute ? `${city.name} doesn’t grow until you have paid the Tribute. It takes your surplus Food.`
+      : taken ? `Surplus Food also pays for builds in Egypt. Choose Grow in ${city.name} to put it into population.`
+      : `${city.name} has ${surplus} Food per turn left after feeding its people.${grows}`);
   }
   return { text, show: city && openCity(city), next: ['production', 'settle', 'gold'] };
 }
@@ -190,7 +203,7 @@ function upgrade(c: AskContext): Answer {
   const spend = pendingSpend(v, orders, errors), given = accepted(c);
   let held: string | null = null;
   for (const u of ownUnits(v)) {
-    if (given.some((o) => 'unit' in o && o.unit === u.id)) continue;
+    if (pendingUnitOrder(given, u.id)) continue;
     const { gold: left, supply, machines } = spend.available({ type: 'UpgradeUnit', unit: u.id });
     const check = upgradeCheck(u, v, left, supply, machines);
     if (!check || check.blocker || check.cost == null) continue;
@@ -219,7 +232,11 @@ function settle({ view: v }: AskContext): Answer {
   return {
     text: ['Look for Food and Production nearby, and for resources you need. The Settle lens shades good sites on the map and rings the best three.',
       rome ? 'Rome trains no Settlers. A full-health melee veteran founds a city.' : 'A city needs 2 population to train a Settler, and gives up 1 when it is done.'],
-    show: { label: 'Show me good sites', go: () => window.dispatchEvent(new CustomEvent('legatum:choose-lens', { detail: 'settle' })) },
+    show: { label: 'Show me good sites', go: (s) => {
+      // An open city would cover the map.
+      s.select(null);
+      window.dispatchEvent(new CustomEvent('legatum:choose-lens', { detail: 'settle' }));
+    } },
     next: ['food', 'production', 'defend'],
   };
 }
