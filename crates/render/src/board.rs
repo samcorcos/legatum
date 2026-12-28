@@ -27,6 +27,7 @@ mod relief;
 pub mod scatter;
 mod spray;
 pub mod towns;
+mod unveil;
 mod walls;
 mod wind;
 mod wonders;
@@ -139,6 +140,9 @@ pub struct Board {
     /// Whether what stands on the land has changed since [`Self::settle`].
     unsettled: bool,
     hexes_changed: bool,
+    /// What the shader is told of each hex, and which of them still come out of the fog.
+    hexes: Vec<[u16; 4]>,
+    unveil: unveil::Unveil,
     deposits_tried: bool,
     shown: [ground::Shown; 2],
     crowds: [Crowd; 2],
@@ -341,6 +345,8 @@ impl Board {
             bridges_changed: false,
             unsettled: false,
             hexes_changed: false,
+            hexes: vec![],
+            unveil: Default::default(),
             deposits_tried: false,
             shown: Default::default(),
             crowds: Default::default(),
@@ -361,8 +367,14 @@ impl Board {
     pub fn update(&mut self, d: &Device, json: &str) -> Result<(), String> {
         let sight = Sight::read(json)?;
         let size = sight.size;
+        let known = |s: &Sight| s.tiles.iter().map(Option::is_some).collect::<Vec<_>>();
+        let before = self.land.sight.as_ref().map(known);
         let (changed, another) = self.land.see(sight);
+        if let (false, Some(before), Some(sight)) = (another, before, &self.land.sight) {
+            self.unveil.see(&before, &sight.tiles);
+        }
         if another {
+            self.unveil.clear();
             self.pages.clear();
             self.ground.resize(d, &self.land, size);
             // The last seat's borders are not this one's to see, and the page lays its own anew.
@@ -1087,9 +1099,9 @@ impl Board {
         self.ambient
     }
 
-    /// Whether the last frame left ground to paint, so that another should follow though nothing moves.
+    /// Whether the last frame left ground to paint, or land that still comes out of the fog, so that another should follow though nothing moves.
     pub fn painting(&self) -> bool {
-        self.pages.waiting()
+        self.pages.waiting() || self.unveil.busy()
     }
 
     /// Do a small part of what the next frame would have to do first, and say whether it is all done. A whole new map is too
@@ -1223,8 +1235,8 @@ impl Board {
                 }
                 None => [0, 255, 0, 0],
             };
-            let hexes: Vec<_> = (0..sight.tiles.len()).map(hex).collect();
-            self.ground.write_hexes(q, &hexes);
+            self.hexes = (0..sight.tiles.len()).map(hex).collect();
+            self.ground.write_hexes(q, &self.hexes);
         }
         if std::mem::take(&mut self.bridges_changed) {
             self.bridges = {
@@ -1447,7 +1459,7 @@ impl Board {
                 .paint(d, q, &mut encoder, &self.light.blind, &list, all);
             q.submit([encoder.finish()]);
         }
-        self.painting()
+        self.pages.waiting()
     }
 
     /// Draw one frame, `size` device pixels across and down, seen as [`Self::set_view`] last said.
@@ -1472,6 +1484,12 @@ impl Board {
         ];
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
         self.drawn = seconds;
+        let units: Vec<_> = self.poses.iter().map(|p| p.at).collect();
+        let seen = |[x, y]: [f32; 2]| sees([x, y, 12.], 60.);
+        let unveiled = (self.unveil).frame(&self.hexes, [w, h], seconds, &units, seen);
+        if let Some(hexes) = unveiled {
+            self.ground.write_hexes(q, &hexes);
+        }
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {

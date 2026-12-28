@@ -104,10 +104,13 @@ fn placed(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+turned(p*s.at.w,s.turn)
 fn solid(w: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
     return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u);
 }
-// How deep in the fog of war a place on a tree or a prop is. Seen from the side, what stands up out of it is clear.
+// How deep in the fog of war a place on a tree or a prop is. Seen from the side, what stands up out of it is clear,
+// but on land just found it comes out with its ground.
 fn fog_on_growth(p: vec3f, foot: vec3f) -> f32 {
     let steep = smoothstep(.4,.75,normalize(board.eye-p).z);
-    return fog_on(p.xy,near(p.xy))*mix(1.-smoothstep(1.,7.,p.z-foot.z),1.,steep);
+    let clear = mix(1.-smoothstep(1.,7.,p.z-foot.z),1.,steep);
+    let own = near(p.xy);
+    return fog_on(p.xy,own)*max(clear,smoothstep(0.,.4,late(own.hex)));
 }
 // The herd of a pillaged pasture, which `extra.w` marks in the works' own pack: nothing there is painted clear.
 fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED && c.extra.w > .5; }

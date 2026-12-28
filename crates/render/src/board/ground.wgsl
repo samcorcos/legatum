@@ -5,7 +5,8 @@
 @group(1) @binding(1) var lay: texture_2d<f32>;
 // A hex: 0 unknown, 1 remembered or 2 in sight, with `BURNT` where its work was pillaged, `EDGE` beside land the seat does
 // not know or the end of the map, and `BARE_SEA` on water where nothing stands. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
-// field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1. Its roads, a bit for each edge
+// field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1, and 512 times
+// how much of it has yet to come out of the fog (`LATE` in unveil.rs). Its roads, a bit for each edge
 // from the east clockwise, with `TOWN` and `WALLED`, and 256 times its yard: which way its land work is turned, from 1, and
 // eight times the work's layer in `yards`. For a town, its place among the towns' own layers, from 1, and in the first
 // number 256 times how large it stands, in hundredths.
@@ -54,6 +55,8 @@ const REEF = 8u;
 
 // ---- where things are
 fn middle(t: vec2i) -> vec2f { return vec2((f32(t.x)+.5*f32(t.y&1))*ACROSS,f32(t.y)*DOWN); }
+fn wonder_of(hex: vec4u) -> u32 { return (hex.z>>4u)&31u; }
+fn late(hex: vec4u) -> f32 { return f32(hex.z>>9u)/127.; }
 fn hex_at(t: vec2i) -> vec4u {
     let on = all(t >= vec2(0)) && all(t < vec2i(textureDimensions(hexes)));
     return select(vec4(0u,NONE,0u,0u),textureLoad(hexes,max(t,vec2(0)),0),on);
@@ -825,7 +828,7 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     let hex = max(n.at,vec2(0));
     let here = shore_at(p);
     let wet = clamp(.7-here.inland/4.2,0.,1.);
-    let wonder = n.hex.z>>4u;
+    let wonder = wonder_of(n.hex);
     var lie = lay_at(p,scale);
     // The board counts a natural wonder as bare rock, for the borders (`natural` in land.rs). Where its paint thins out there is
     // open ground under it.
@@ -945,7 +948,10 @@ fn fog_on(p: vec2f, n: Near) -> f32 {
             let share = near_by*near_by*near_by;
             let hex = hex_at(vec2(c,r));
             all += share;
-            if hex.x == 0u { hidden += share; } else if (hex.x&BARE_SEA) != 0u { water += share.y; }
+            // Land just found is still partly unknown.
+            let dark = select(late(hex),1.,hex.x == 0u);
+            hidden += dark*share;
+            if (hex.x&BARE_SEA) != 0u { water += (1.-dark)*share.y; }
         }
     }
     let ragged = clamp(.5+2.*raw_swell(p*.027).x+1.3*raw_swell(p*.075+9.).x,0.,1.);
@@ -1064,13 +1070,13 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     // Mount Fuji's meadow runs on up its slope with no line of rock, so there the tint fades by height, from
     // just over level ground (`OPEN` in land.rs) to a little way up the cone.
     if mark.a > 0. {
-        let rise = select(0.,smoothstep(5.,13.,v.at.z),own.hex.z>>4u == FUJI);
+        let rise = select(0.,smoothstep(5.,13.,v.at.z),wonder_of(own.hex) == FUJI);
         mark *= 1.-max(stony(p,lie.w,zoom),rise)*(1.-smoothstep(.5,.85,mark.a));
     }
     // A road keeps most of its own pale earth under a country's tint, or it takes on a colour no road has. The border's line
     // still crosses it.
     if mark.a > 0. && (own.hex.w&63u) != 0u {
-        let road = course(p-middle(own.at),own.hex,own.hex.z>>4u,0.,1./zoom);
+        let road = course(p-middle(own.at),own.hex,wonder_of(own.hex),0.,1./zoom);
         let bed = road.on*(1.-smoothstep(road.half_,road.half_+1.5,road.way-1.8*road.meets));
         mark *= 1.-.75*bed*(1.-smoothstep(.5,.85,mark.a));
     }
@@ -1112,7 +1118,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         if here.inland < 3.6 && here.inland > -15.9 && open > 0. {
             var surf = surf_at(p,here,live,zoom);
             // It goes round a wonder's isles.
-            if (own.hex.z>>4u) != 0u { surf.x *= 1.-(1.-c.a)*smoothstep(.8,1.6,-here.inland); }
+            if wonder_of(own.hex) != 0u { surf.x *= 1.-(1.-c.a)*smoothstep(.8,1.6,-here.inland); }
             let film = surf.y*(1.-c.a)*open;
             base = mix(base,base*.8+vec3(.10,.16,.15),.6*film);
             base *= 1.+.045*surf.z*open;

@@ -1662,6 +1662,117 @@ fn known_land_fades_into_the_same_fog_everywhere() {
     assert!(steps.is_sorted_by(|a, b| a + 5. < *b), "{steps:?}");
 }
 
+/// Land just found comes out of the fog in a moment. Until then the fog lies on it as it did before, never thinner than the
+/// rules allow, and nothing on the way tells of land that is still unknown. A stopped clock and another seat show it at once.
+#[test]
+fn land_just_found_comes_softly_out_of_the_fog() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (d, q) = (&gpu.device, &gpu.queue);
+    let (packet, known) = land(|_| true);
+    let mut old: serde_json::Value = serde_json::from_str(&packet).unwrap();
+    let away = |t: i32| (middle(t)[0] - 380.).hypot(middle(t)[1] - 240.);
+    let found: Vec<i32> = (0..SIZE[0] * SIZE[1])
+        .filter(|&t| known[t as usize] && away(t) < 100.)
+        .collect();
+    assert!(found.len() > 5);
+    for &t in &found {
+        old["tiles"][t as usize] = serde_json::Value::Null;
+    }
+    let old = old.to_string();
+    let under = [[0, 0, 0, 0], [255, 255, 255, 255]].map(|under| shores(&known, 4., under));
+    let (size, view) = ([1440, 900], VIEWS[0]);
+    let look = |board: &mut Board, [x, y, zoom, lean, turn]: [f32; 5]| {
+        board.set_view([x, y], zoom, lean, turn, [720., 450.]);
+    };
+    let mut asks = small_board(&gpu, &packet, under[0].clone());
+    look(&mut asks, view);
+    // Every board has the same packs, and has shown the old land.
+    let start = |k: usize, view| {
+        let mut board = small_board(
+            &gpu,
+            &packet.replace("\"seat\":0", "\"seat\":7"),
+            under[k].clone(),
+        );
+        board.update(d, &old).unwrap();
+        let (size, texels) = &under[k];
+        board
+            .update_shores(d, q, *size, [0, 0, size[0], size[1]], texels)
+            .unwrap();
+        look(&mut board, view);
+        assert!(!board.painting() || !board.paint_ground(d, q, [1440, 900], 1.));
+        board
+    };
+    let shot = |board: &mut Board, seconds| gpu.picture_at(board, size, seconds);
+    let mut board = start(0, view);
+    let before = shot(&mut board, 1.);
+    assert!(!board.painting(), "another seat's land comes softly");
+    board.update(d, &packet).unwrap();
+    // How far each picture is from the one it started as and the one it ends as, over the middles of the new land.
+    let places: Vec<_> = (found.iter())
+        .flat_map(|&t| [-12., 0., 12.].map(|e| [middle(t)[0] + e, middle(t)[1]]))
+        .map(|[x, y]| [720. + (x - view[0]) * 2.5, 450. + (y - view[1]) * 2.5].map(|v| v as u32))
+        .collect();
+    let far = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let sum: f32 = places.iter().map(|&[x, y]| apart(a, b, x, y)).sum();
+        sum / places.len() as f32
+    };
+    let first = shot(&mut board, 5.);
+    assert!(board.painting(), "no frame follows the first");
+    assert!(
+        far(&first, &before) < 2.5,
+        "it shows at once: {}",
+        far(&first, &before)
+    );
+    let way = [5.15, 5.3, 5.45].map(|seconds| shot(&mut board, seconds));
+    let last = shot(&mut board, 5.8);
+    assert!(!board.painting(), "it never ends");
+    let open = far(&before, &last);
+    assert!(open > 40., "{open}");
+    let cover: Vec<_> = [&first]
+        .into_iter()
+        .chain(&way)
+        .map(|p| far(p, &last))
+        .collect();
+    assert!(cover.is_sorted_by(|a, b| a > b), "{cover:?}");
+    assert!(
+        cover[2] > 0.05 * open && cover[2] < 0.95 * open,
+        "{cover:?}, {open}"
+    );
+    // It ends as the land that was always known.
+    let same = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let near = |(a, b): (&image::Rgba<u8>, &image::Rgba<u8>)| {
+            a.0.iter().zip(b.0).all(|(a, b)| a.abs_diff(b) < 2)
+        };
+        a.pixels().zip(b.pixels()).filter(|p| !near(*p)).count()
+    };
+    assert_eq!(same(&last, &shot(&mut asks, 5.8)), 0);
+    // On a stopped clock it shows at once.
+    let mut still = start(0, view);
+    shot(&mut still, 1.);
+    still.update(d, &packet).unwrap();
+    assert_eq!(same(&shot(&mut still, 0.), &shot(&mut asks, 0.)), 0);
+    assert!(!still.painting());
+    // What lies under land that is still unknown changes no pixel on the way.
+    for view in [VIEWS[1], VIEWS[2]] {
+        let mut boards = [0, 1].map(|k| start(k, view));
+        for board in &mut boards {
+            shot(board, 1.);
+            board.update(d, &packet).unwrap();
+        }
+        for seconds in [5., 5.25, 5.4] {
+            let [a, b] = boards.each_mut().map(|b| shot(b, seconds));
+            assert!(boards[0].painting());
+            assert!(
+                a == b,
+                "{view:?} at {seconds}: {} pixels tell",
+                same(&a, &b)
+            );
+        }
+    }
+}
+
 /// How far apart two pictures are at a pixel, from 0 to 255.
 fn apart(a: &image::RgbaImage, b: &image::RgbaImage, x: u32, y: u32) -> f32 {
     let [a, b] = [a, b].map(|p| p.get_pixel(x, y).0);

@@ -100,6 +100,10 @@ One wind blows over the board, the way the sea's swell runs. Trees, hedges and t
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
 
+Land just found comes out of the fog of war in under a second (`unveil.rs`). Each new hex counts as partly unknown for a
+moment, so the fog's own soft edge draws back over it. The board asks for full frames meanwhile (`Board::painting`), and for
+none afterwards.
+
 ## Walking on the 3D map
 
 A march row carries elapsed steps and total steps, plus the distance the wheels have rolled. A foot
