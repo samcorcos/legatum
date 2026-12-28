@@ -24,20 +24,10 @@ struct Crest {
     fall: f32,
 }
 
-/// A ledge on one side of a peak: where the peak's middle is, the way out from there to the middle of the ledge, how high
-/// the ledge begins there, and how much it climbs with each unit to the right of that way.
-struct Shelf {
-    middle: [f32; 2],
-    way: [f32; 2],
-    high: f32,
-    climb: f32,
-}
-
 /// What the mountains here give to one hex: their own, or one beside them that takes their foot.
 pub struct Mountain {
     /// Each set of crests, round the place it belongs to, and how far from there it ends.
     crests: Vec<([f32; 2], f32, Vec<Crest>)>,
-    shelves: Vec<Shelf>,
     /// Where mountain meets flat land, on this hex's edges and out from its corners.
     ends: Vec<Edge>,
     /// The same where a river runs between.
@@ -64,9 +54,7 @@ const SOFT: f32 = 2.6;
 const GULLIES: [[f32; 2]; 2] = [[15., 2.8], [5.5, 0.7]];
 /// How far apart in height the ledges of a range stand, and at the most how much of one is level.
 const BEDS: [f32; 2] = [14., 0.95];
-/// The same of the two ledges a peak has of its own.
-const SHELF: [f32; 2] = [9., 0.75];
-/// Under a gully's mouth its stone heaps up in a fan, this high against the gully's depth, up to these heights.
+/// Under a gully's mouth in a range its stone heaps up in a fan, this high against the gully's depth, up to these heights.
 const FAN: f32 = 0.7;
 const FANS: [f32; 2] = [9., 18.];
 
@@ -243,40 +231,6 @@ fn own(tile: usize, middle: [f32; 2]) -> Vec<Crest> {
     crests
 }
 
-/// A peak's own ledges, on two sides of it and at uneven heights. Neither goes a third of the way round.
-fn shelves(tile: usize, middle: [f32; 2]) -> [Shelf; 2] {
-    let luck = |salt: i64| rnd(tile as i64, 17, salt) as f32;
-    let top = summit(tile, middle)[2];
-    let turn = TAU * luck(780);
-    [(0., 0.24), (0.3 + 0.35 * luck(781), 0.5)].map(|(round, share)| {
-        let salt = if round == 0. { 782 } else { 785 };
-        let (sin, cos) = (turn + TAU * round).sin_cos();
-        let tilt = 0.22 + 0.2 * luck(salt);
-        Shelf {
-            middle,
-            way: [cos, sin],
-            high: top * (share + 0.12 * luck(salt + 1)),
-            climb: if luck(salt + 2) < 0.5 { tilt } else { -tilt },
-        }
-    })
-}
-
-impl Shelf {
-    /// How far up the ledge a place this high is, and how strong the ledge is there.
-    fn at(&self, at: [f32; 2], high: f32) -> Option<[f32; 2]> {
-        let (x, y) = (at[0] - self.middle[0], at[1] - self.middle[1]);
-        let aside = y * self.way[0] - x * self.way[1];
-        let level = (high - self.high - self.climb * aside) / SHELF[0];
-        let out = x * self.way[0] + y * self.way[1];
-        if out <= 0. || level <= 0. || level >= 1. {
-            return None;
-        }
-        let far = length(x, y);
-        let strong = smooth([0.5, 0.85], out / far) * smooth([REACH[0], 46.], far);
-        Some([level, strong])
-    }
-}
-
 /// What a ledge adds to a height this far up it, and how steep it makes the slope there, against the slope without it.
 /// The lower part is level and the upper part a cliff.
 fn ledge(level: f32, strong: f32, tall: f32) -> [f32; 2] {
@@ -386,7 +340,6 @@ impl Mountain {
         }
         Some(Self {
             crests,
-            shelves: all.iter().flat_map(|&i| shelves(i, middle(i))).collect(),
             ends,
             rivers,
             own: here.is_some(),
@@ -456,7 +409,7 @@ impl Mountain {
         let floor = [0.32 * inside, 0.32 * way[0], 0.32 * way[1], 0.];
         let mut lie = joined(joined(rock, floor, 5.), foot, -4.);
         // Hard beds of rock stand out as ledges with a cliff under each, here strong and there worn away. In a range they
-        // wander, and one bed runs on from slope to slope. A peak has two short ones of its own.
+        // wander, and one bed runs on from slope to slope. A lone peak has none.
         let bare = lie[0];
         let face = smooth([9., 16.], bare)
             * smooth([3., 9.], lie[3])
@@ -468,18 +421,6 @@ impl Mountain {
             let wander = 9. * swell(at, 55., 760) + 1.8 * swell(at, 12., 761);
             let bed = (bare + 0.2 * at[0] - 0.13 * at[1] + wander) / BEDS[0];
             ledges = ledge(bed - bed.floor(), strong, BEDS[0]);
-        }
-        if face * (1. - range) > 0. {
-            let high = bare + 1.8 * swell(at, 12., 763);
-            for shelf in &self.shelves {
-                let Some([level, sure]) = shelf.at(at, high) else {
-                    continue;
-                };
-                let sure = SHELF[1] * (1. - range) * face * sure;
-                let more = ledge(level, sure, SHELF[0]);
-                ledges = [ledges[0] + more[0], ledges[1] + more[1]];
-                strong += sure;
-            }
         }
         lie[0] += ledges[0];
         let stand = (1. + ledges[1]).max(0.05);
@@ -495,8 +436,13 @@ impl Mountain {
             let [rib, change] = stripes(at, way, size, 750 + k as i32);
             // Some faces are smooth and some are cut deep.
             let cut = 1. + 0.9 * swell(at, 26., 770 + k as i64);
-            let deep = deep * cut * (1. - 0.45 * strong.min(1.)) * full * (slope / 1.1).min(1.2);
-            let deep = deep * if k == 0 { fan - FAN * (1. - fan) } else { fan };
+            let deep = deep * cut * (1. - 0.45 * strong) * full * (slope / 1.1).min(1.2);
+            let deep = deep
+                * if k == 0 {
+                    fan - FAN * range * (1. - fan)
+                } else {
+                    fan
+                };
             carved += deep * rib;
             // The runnels turn down into the gully.
             let across = deep * change * TAU / size;
@@ -510,10 +456,10 @@ impl Mountain {
         let ragged = 0.6 * swell(at, 5., 746) + 0.4 * swell(at, 1.8, 747);
         Rise {
             high,
-            // Grass climbs the gentle foot and the gullies.
+            // Grass climbs the gentle foot, but no gully: it would show as holes in the stone.
             rock: smooth(
                 [4., 15.],
-                high + 5. * (steep - 0.8) + 2. * carved + 3. * ragged + 4. * swell(at, 15., 749),
+                high + 5. * (steep - 0.8) + 3. * ragged + 4. * swell(at, 15., 749),
             ),
             // Snow lies in the gullies, and steep rock sheds it. A ledge gathers none of its own. The paint begins it at
             // one height in cold country and at another elsewhere (`snow` in ground.wgsl).
