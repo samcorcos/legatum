@@ -379,6 +379,7 @@ fn refine_research(
         let mut prereq_bonus = 0i64;
         for next in &view.research.catalog {
             if !next.researchable
+                && legatum_core::eras::in_tree(view.rule_experiments, next.tech)
                 && next.missing_prerequisites.len() == 1
                 && next.missing_prerequisites[0] == opt.tech
             {
