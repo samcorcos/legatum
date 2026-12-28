@@ -723,9 +723,11 @@ def vehicle(fine):
 
 
 def seen(p):
-    """Which faces show from anywhere the map can look: level with the table up to straight down, all the way round. One that
-    never covers more than 2 of the 100 pixels in a map unit's square covers less than half a pixel at the map's closest zoom.
-    The shadow comes from the far copy, so a face left out does nothing there either."""
+    """Which faces show in 109 sampled directions, from level with the table up to straight down, all the way round. A face goes
+    if it covers at most 2 pixels in each of them, drawn at 10 pixels to a map unit, at rest and with parallel lines.
+    That is a sample, not a limit for every view: the 3D map goes to 4.8x, 9.6 device pixels a unit on a sharp screen, and its
+    perspective draws what is nearer still larger. The learnings entry on this Tank says what the rule was measured to cost.
+    The shadow comes from the far copy, so a face left out does nothing there."""
     out = np.zeros(len(p), int)
     order = np.arange(p.size // 3).reshape(-1, 3)
     for lean in (0, 10, 22, 36, 52, 70, 90):

@@ -5,11 +5,12 @@
     python3 tools/art/tabletop/tank/measure.py --pack DIR      another one, such as the Tank before it was rebuilt
 
 These are estimates, not readings of the running game. The vehicle is drawn here without its stone, ground or neighbours, with
-parallel lines instead of the game's perspective, in the sums of `lit` and `shown` in crates/render/src/board/light.wgsl, with a
-plain picture of the shadow that the far copy casts on either copy, as in the game. Contrast is the brightness (0.2126 R + 0.7152 G + 0.0722 B of the screen's 0 to 255) at the
-95th percentile less that at the 5th. The rows "on the map" have the map's own few pixels, which blur light into dark. They change
-a little with where the piece falls on the pixels, so the last column gives the lowest contrast over every such place. Needs NumPy
-and Pillow; takes under a minute.
+parallel lines instead of the game's perspective, in the sums of `lit` and `shown` in crates/render/src/board/light.wgsl as they were
+before #3538, which made the sky brighter on the sun's side. Adding that raised this Tank's contrast by 0.2 to 1.2 in the nine
+rows "on the map". The shadow is a plain picture of the one that the far copy casts on either copy, as in the game. Contrast is the
+brightness (0.2126 R + 0.7152 G + 0.0722 B of the screen's 0 to 255) at the 95th percentile less that at the 5th. The rows "on the
+map" have the map's own few pixels, which blur light into dark. They change a little with where the piece falls on the pixels, so the
+last column gives the lowest contrast over every such place. Needs NumPy and Pillow; takes under a minute.
 """
 import argparse
 import json

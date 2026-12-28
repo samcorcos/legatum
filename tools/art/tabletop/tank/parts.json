@@ -19,13 +19,13 @@
       "outside_the_default": "The usual pass is within 10% of the painting. At 1.25x the Tank is 13% narrower than the still picture and 21% narrower than the animated one; at 2.4x it is much larger than both. The brief keeps the piece's scale and its stone, and the vehicle already spans 47 of the stone's 50 px. The heights differ as the 3D view looks down at 50 degrees and the painting at about 11."
     },
     "contrast": {
-      "about": "Brightness at the 95th percentile less that at the 5th, 0 to 255, inside the vehicle's outline, at the size the map draws (screen density 1), at 1.25x, 2.4x and 4.8x. The pass is 0.8 of the full-size painting's 125.7, or 100.5. `estimate` is printed by measure.py; `lowest` is its least at 1.25x over every place the piece can take on the pixels. `live` was measured in pictures of the running game. `turned` is the view after the camera turns 30 degrees left, the hardest one.",
+      "about": "Brightness at the 95th percentile less that at the 5th, 0 to 255, inside the vehicle's outline, at the size the map draws (screen density 1), at 1.25x, 2.4x and 4.8x. The pass is 0.8 of the full-size painting's 125.7, or 100.5. `estimate` is printed by measure.py, in the light the game had before #3538; `lowest` is its least at 1.25x over every place the piece can take on the pixels. `live` was measured in pictures of the running game, built from b81fb02a9, also before #3538. `turned` is the view after the camera turns 30 degrees left, the hardest one.",
       "painting": 125.7,
       "shipped": {"estimate": [110.2, 119.9, 127.8], "lowest": 104.8, "live": [108, 127, 129], "turned_estimate": [102.6, 111.6, 116.9], "turned_live": [105, 111]},
       "first_paint": {"estimate": [88.1, 95.5, 98.8], "lowest": 84.5, "live": [89, 98, 101]},
       "second_paint": {"estimate": [104.9, 112.9, 115.1], "lowest": 101.5, "live": [103, 113, 118], "live_forest": [102, 111, 114], "turned_estimate": [96.4, 106.1, 109.5], "turned_live": [95, 107]},
       "final_paint_detailed_near_copy": {"estimate": [117.0, 126.7, 130.3], "lowest": 113.9, "live": [114, 127, 131], "live_forest": [112, 123, 127], "turned_estimate": [109.7, 119.0, 123.4], "turned_lowest": 105.1, "turned_live": [105, 119]},
-      "now": {"about": "The same paint and far copy with a lighter near copy, so only the last figure differs. That one has no live picture yet.", "estimate": [117.0, 126.7, 136.3], "lowest": 113.9, "turned_estimate": [109.7, 119.0, 129.0], "turned_lowest": 105.1},
+      "now": {"about": "The same paint and far copy with a lighter near copy, so only the last figure differs. No live contrast of it is recorded here.", "estimate": [117.0, 126.7, 136.3], "lowest": 113.9, "turned_estimate": [109.7, 119.0, 129.0], "turned_lowest": 105.1},
       "median_near_copy": {"painting": 91, "shipped": 110, "first_paint": 87, "second_paint": 96, "now": 100}
     },
     "note": "The width and length are fitted from a perspective picture, so read them as within about 10%."
