@@ -239,23 +239,24 @@ fn a_pennant_rises_with_its_roof() {
             gpu.picture_at(board, [720, 480], seconds)
         })
     };
-    // How far down the screen the pennant is, on average.
+    // How many pixels of the pennant show, and how far down the screen they are on average.
     let row = |[a, b]: [image::RgbaImage; 2]| {
         let changed = a.enumerate_pixels().filter(|(x, y, p)| {
             let q = b.get_pixel(*x, *y);
             p.0.iter().zip(q.0).any(|(p, q)| p.abs_diff(q) > 8)
         });
         let rows: Vec<_> = changed.map(|(_, y, _)| y as f32).collect();
-        assert!(rows.len() > 20, "{} pixels", rows.len());
-        rows.iter().sum::<f32>() / rows.len() as f32
+        (rows.len(), rows.iter().sum::<f32>() / rows.len() as f32)
     };
     look(&mut boards, 5.);
     boards
         .iter_mut()
         .for_each(|(board, town)| board.update_cities(&town.to_string()).unwrap());
-    let [first, then, rest] = [6., 6.2, 7.].map(|seconds| row(look(&mut boards, seconds)));
-    println!("{first} {then} {rest}");
-    assert!(first > then + 3. && then > rest + 3.);
+    let [first, then, rest] = [6., 6.3, 7.].map(|seconds| row(look(&mut boards, seconds)));
+    println!("{first:?} {then:?} {rest:?}");
+    // It starts in the ground with its house, and comes up with it.
+    assert!(first.0 * 4 < rest.0 && then.0 > 20);
+    assert!(then.1 > rest.1 + 3.);
 }
 
 /// A Royal Tomb may move to the next hex, or come before its moment in the turn, and its row does not say which.
