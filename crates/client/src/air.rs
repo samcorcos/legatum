@@ -8731,6 +8731,15 @@ mod tests {
                 &[Faction::Athens, Faction::Athens, Faction::Rome],
                 RelationState::Peace,
             );
+            if label == SOLD {
+                let mut setup = s.setup.clone();
+                setup.width = 26;
+                let relations = s.diplomacy.as_ref().unwrap().relations.clone();
+                let map = legatum_core::state::Map::new(26, 10, Terrain::Grassland);
+                s = legatum_core::game::blank_game(&setup, map);
+                s.diplomacy.as_mut().unwrap().relations = relations;
+                s.turn = 5;
+            }
             let (t0, t2) = (s.team_of(p0), s.team_of(PlayerId(2)));
             for r in &mut s.diplomacy.as_mut().unwrap().relations {
                 if r.between(t0, t2) {
@@ -8750,6 +8759,14 @@ mod tests {
             city(&mut s, 2, hex(10, 8));
             let dest = city(&mut s, 1, hex(2, 7));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            if label == SOLD {
+                // A hungry city beyond the buyer, by a road cut out of sight: the seller thinks
+                // earlier feeds it and has nothing to sell.
+                let far = city(&mut s, 0, hex(22, 2));
+                s.cities.get_mut(&far).unwrap().population = 60;
+                legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 2), hex(22, 2)]);
+                unit(&mut s, 2, UnitKind::Spearman, hex(16, 2));
+            }
 
             // Give P1 rich Grassland Farms + Granary so P1 has ample surplus to export 3 Food/turn.
             for h in hex(10, 2).neighbors() {
@@ -8773,7 +8790,7 @@ mod tests {
                     .push(ActiveFoodDeal {
                         from: if label == SOLD { p0 } else { p1 },
                         to: if label == SOLD { p1 } else { p0 },
-                        food_per_turn: 3,
+                        food_per_turn: if label == SOLD { 20 } else { 3 },
                         turns_left: 10,
                     });
             }
@@ -8800,8 +8817,10 @@ mod tests {
             let earlier_local_net = earlier_local_y.food - legatum_core::data::FOOD_PER_POP;
             {
                 let e = s.cities.get_mut(&earlier).unwrap();
-                e.food_stored =
-                    (earlier_thresh - earlier_local_net - i32::from(label != SOLD)).max(0);
+                // Grows with what it keeps (half goes to the far city) unless that is sold too.
+                let sold = earlier_thresh - (earlier_local_net - earlier_local_net / 2);
+                let other = earlier_thresh - earlier_local_net - 1;
+                e.food_stored = if label == SOLD { sold } else { other }.max(0);
                 e.production_stored = base_settler_cost - 1;
             }
             {
@@ -8879,10 +8898,13 @@ mod tests {
             let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
             let client_safe = !crate::plan::is_razing_final_turn(&view, dest_view, &turn_orders);
             if label == SOLD {
-                // The view says the shipment never leaves, though the known road is open.
+                assert!(view.units.iter().all(|u| u.owner == p0));
+                assert_eq!(view.diplomacy.food_sent_fixed, vec![p1]);
+                assert!(view.diplomacy.effective_food_transfers[0].1 < 0);
+                // By the known roads alone the Food would stay and earlier would grow.
                 let mut kept = view.clone();
                 kept.diplomacy.effective_food_transfers.clear();
-                kept.diplomacy.food_sent_fixed = vec![p1];
+                kept.diplomacy.food_sent_fixed.clear();
                 let dest_view = kept.cities.iter().find(|c| c.id == dest).unwrap();
                 assert!(!crate::plan::is_razing_final_turn(
                     &kept,

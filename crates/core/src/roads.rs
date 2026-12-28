@@ -1272,6 +1272,65 @@ mod tests {
         }
     }
 
+    /// The buyer last saw the seller's only road city being razed, and it has stopped since: the
+    /// goods arrive, and nothing says otherwise (review of #3705).
+    #[test]
+    fn an_old_sight_of_razing_does_not_stop_a_delivery() {
+        use crate::{Order, ProductionItem};
+        let mut s = trade_world();
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        found(&mut s, P0, at(3, 15));
+        let seller = s.city_at(at(3, 6)).unwrap().id;
+        let c = s.cities.get_mut(&seller).unwrap();
+        (c.population, c.founder) = (4, P2);
+        (c.is_capital, c.original_capital, c.razing) = (false, false, true);
+        add_iron_sale(&mut s);
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .food_deals
+            .push(crate::diplomacy::ActiveFoodDeal {
+                from: P0,
+                to: P1,
+                food_per_turn: 1,
+                turns_left: 10,
+            });
+        s.player_mut(P1).techs.insert(TechId::Mathematics);
+        for i in 0..s.map.len() {
+            s.player_mut(P1).explored.set(i);
+        }
+        let scout = crate::game::spawn_unit(&mut s, P1, UnitKind::Scout, at(4, 6));
+        crate::visibility::update_explored(&mut s);
+        s.units.remove(&scout);
+        s.cities.get_mut(&seller).unwrap().razing = false;
+        crate::visibility::update_explored(&mut s);
+        assert!(commercial_connected(&s, P0, P1));
+        assert!(!commercial_connected_visible(&s, P0, P1, P1));
+        let food = crate::food::effective_food_transfers(&s);
+        assert_eq!(food, vec![(P0, P1, 1)]);
+
+        let v = crate::player_view(&s, P1);
+        assert_eq!(
+            v.diplomacy.effective_resource_transfers,
+            vec![(P0, Resource::Iron, 1)]
+        );
+        assert_eq!(v.diplomacy.effective_food_transfers, vec![(P0, 1)]);
+        assert!(v.diplomacy.blocked_partners.is_empty());
+        let iron = v.supply.iter().find(|x| x.resource == Resource::Iron);
+        let iron = iron.unwrap();
+        assert_eq!(iron.supplied.total, 1);
+        assert!(iron.undelivered.is_empty());
+        let home = s.city_at(at(15, 6)).unwrap().id;
+        let build = |city| Order::SetProduction {
+            city,
+            item: ProductionItem::Unit {
+                unit: UnitKind::Phalangite,
+            },
+        };
+        let told = crate::rules::validate_orders(&s, P1, &[build(home)]);
+        assert!(told.is_empty(), "{told:?}");
+    }
+
     /// Planning tells the payer that promised Gold isn't arriving; what a proposal is checked
     /// against, at the turn boundary too, stays the roads they know.
     #[test]

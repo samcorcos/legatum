@@ -6629,6 +6629,7 @@ fn raze_forecast_single_pass(
                 amount,
                 both,
                 partner_endpoints,
+                fixed: sent_fixed,
             });
         }
         food::viewer_adjustments_from(

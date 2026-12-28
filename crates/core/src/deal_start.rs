@@ -30,7 +30,8 @@ pub(crate) struct DealStart {
     routes: BTreeMap<PlayerId, Route>,
     goods: BTreeMap<(PlayerId, Resource), i32>,
     food: BTreeMap<PlayerId, i32>,
-    /// The viewer's own Food sales that go differently from what the known roads say.
+    /// The viewer's own Food sales, when any goes differently from what the known roads say: they
+    /// share one harvest, so then every open one is recorded.
     food_sent: BTreeMap<PlayerId, i32>,
     /// What the viewer's team sees at the start. A plan (a bought tile, a promoted unit) can see
     /// farther, and must not find a hidden unit on a road before the turn is played.
@@ -82,10 +83,12 @@ impl DealStart {
         let (known_arriving, known_sent) =
             food(crate::food::effective_food_transfers_visible(state, viewer));
         let n = |sums: &BTreeMap<PlayerId, i32>, p| sums.get(p).copied().unwrap_or(0);
+        let differs = |p| n(&sent, p) != n(&known_sent, p);
+        let any = routes.keys().any(differs);
         let food_sent = routes
-            .keys()
-            .filter(|p| n(&sent, p) != n(&known_sent, p))
-            .map(|p| (*p, n(&sent, p)))
+            .iter()
+            .filter(|(p, route)| differs(p) || any && route.open)
+            .map(|(p, _)| (*p, n(&sent, p)))
             .collect();
         let actual = Self {
             viewer,
@@ -148,20 +151,19 @@ impl DealStart {
                 open: false,
                 known: true,
             }) => false,
-            // Open by a road the viewer has not seen: it lasts while both ends have a road city.
+            // Open though the known roads say not: it lasts while the viewer keeps a road city.
+            // What the viewer remembers of the partner's cities can be out of date.
             Some(Route {
                 open: true,
                 known: false,
             }) if !known => {
                 let sight = CommercialSight::new(state, Some(self.viewer));
                 !state.at_war(self.viewer, partner)
-                    && [self.viewer, partner].into_iter().all(|p| {
-                        state.player(p).alive
-                            && state.cities_of(p).any(|c| {
-                                state.map.index(c.pos).is_some_and(|i| {
-                                    state.map.is_road(c.pos) && sight.endpoint(state, c, i)
-                                })
-                            })
+                    && state.player(partner).alive
+                    && state.cities_of(self.viewer).any(|c| {
+                        state.map.index(c.pos).is_some_and(|i| {
+                            state.map.is_road(c.pos) && sight.endpoint(state, c, i)
+                        })
                     })
             }
             _ => known,

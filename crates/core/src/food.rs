@@ -107,6 +107,24 @@ impl Network {
         local + pooled
     }
 
+    /// Food that leaves whatever the network seems able to spare: the start of the turn showed it
+    /// going, and a cut out of sight can split the network. Never more than was harvested.
+    fn debit(&mut self, amount: i32) -> i32 {
+        let mut left = amount;
+        for city in &mut self.cities {
+            let kept = city.net.max(0) - city.contribution - city.retained_sale;
+            let taken = left.min(kept.max(0));
+            city.retained_sale += taken;
+            left -= taken;
+        }
+        let pooled = left.min(self.pool.max(0));
+        self.pool -= pooled;
+        let sent = amount - left + pooled;
+        self.available = (self.available - sent).max(0);
+        self.available_pool = self.available_pool.min(self.pool);
+        sent
+    }
+
     fn distribute(self, turn: u32, out: &mut BTreeMap<CityId, Flow>) {
         let count = self.cities.len();
         let mut flows: Vec<_> = self
@@ -263,13 +281,15 @@ impl Plan {
         if known && start.food_sent(to).is_none() {
             return self.ship(state, sight, from, to, amount);
         }
-        let anywhere: Vec<_> = state
-            .map
-            .tiles
-            .iter()
-            .map(|t| t.is_road().then_some(0))
-            .collect();
-        self.route(state, sight, from, to, amount, &anywhere)
+        let mut sent = self.route(state, sight, from, to, amount, None);
+        if from == viewer && start.food_sent(to).is_some() {
+            for (&(owner, _), net) in &mut self.networks {
+                if owner == viewer && sent < amount {
+                    sent += net.debit(amount - sent);
+                }
+            }
+        }
+        sent
     }
 
     fn ship(
@@ -284,9 +304,12 @@ impl Plan {
             return 0;
         }
         let both = sight.components(state, from, to);
-        self.route(state, sight, from, to, amount, &both)
+        self.route(state, sight, from, to, amount, Some(&both))
     }
 
+    /// `both` labels the roads the two empires share. `None`: the known roads don't explain a
+    /// delivery that is known to pass, so all of the viewer's road cities are on it, and the
+    /// partner's are not asked for (the viewer may not know them, or remember them wrongly).
     fn route(
         &mut self,
         state: &GameState,
@@ -294,18 +317,22 @@ impl Plan {
         from: PlayerId,
         to: PlayerId,
         amount: i32,
-        both: &[Option<usize>],
+        both: Option<&[Option<usize>]>,
     ) -> i32 {
-        let label = |id: &CityId| state.map.index(state.cities[id].pos).and_then(|i| both[i]);
+        let at = |i: usize| both.map_or(Some(0), |both| both[i]);
+        let label = |id: &CityId| state.map.index(state.cities[id].pos).and_then(at);
         // Visible forecasts know the contract and public endpoints, never
         // another player's private harvest, production or competing sales.
         let foreign = |p| self.viewer.is_some_and(|v| v != p);
         let endpoints = |p| {
+            if both.is_none() && foreign(p) {
+                return BTreeSet::from([0]);
+            }
             state
                 .cities_of(p)
                 .filter_map(|c| {
                     let i = state.map.index(c.pos)?;
-                    both[i].filter(|_| sight.endpoint(state, c, i))
+                    at(i).filter(|_| state.map.is_road(c.pos) && sight.endpoint(state, c, i))
                 })
                 .collect::<BTreeSet<_>>()
         };
@@ -416,6 +443,8 @@ pub struct ViewerFoodDeal {
     pub both: Vec<Option<usize>>,
     /// Counterparty public commercial endpoint tile indices (non-razing cities).
     pub partner_endpoints: Vec<usize>,
+    /// A sale whose `amount` leaves even when the known roads show no Food to spare.
+    pub fixed: bool,
 }
 
 /// Pure single-viewer shared Food harvest and Food-deal adjustment helper sharing [`Network`]
@@ -504,6 +533,11 @@ pub fn viewer_adjustments_from(
                 }
                 if left == 0 {
                     break;
+                }
+            }
+            if deal.fixed {
+                for net in networks.values_mut() {
+                    left -= net.debit(left);
                 }
             }
         }
@@ -640,7 +674,7 @@ impl ExportBatch {
         for (seller, buyer, owed) in std::mem::take(&mut plan.unfilled) {
             if seller == from {
                 let labels = physical.get_or_insert_with(|| sight.physical_components(state));
-                plan.route(state, sight, from, buyer, owed, labels);
+                plan.route(state, sight, from, buyer, owed, Some(&**labels));
             }
         }
         for &(buyer, amount) in reservations {

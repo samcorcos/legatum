@@ -5,6 +5,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { TradeAlertPill, TradeAlerts } from './ui/TradeAlerts';
 import { useGame } from './store';
 import type { PlayerView } from './types';
+import { activeFoodLines } from './deals';
 import { undeliveredLines, undeliveredTitle, undeliveredTrades, undeliveredWhy } from './undelivered';
 
 const view = (over: object = {}, undelivered: object[] = [{ from: 1, amount: 4, road_blocked: true }]): PlayerView => ({
@@ -48,4 +49,14 @@ it('shows nothing while trade flows', () => {
   const v = view({ blocked_partners: undefined }, []);
   const { container } = render(<><TradeAlerts view={v} /><TradeAlertPill view={v} /></>);
   expect(container.innerHTML).toBe('');
+});
+
+it('says nothing is missing when this turn\'s Food is what was agreed, either way', () => {
+  // The core's tests hold it to these figures when a road is cut out of sight or a memory is out of date.
+  for (const [from, to, moved] of [[0, 1, -1], [1, 0, 1]]) {
+    const deal = { food_deals: [{ from, to, food_per_turn: 1, turns_left: 9 }], blocked_partners: undefined };
+    const lines = (delta: number[][]) => activeFoodLines(view({ ...deal, effective_food_transfers: delta }, []), 1);
+    expect(lines([[1, moved]]).some((l) => l.startsWith('This turn'))).toBe(false);
+    expect(lines([])).toContain('This turn: 0 Food.');
+  }
 });

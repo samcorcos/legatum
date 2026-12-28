@@ -462,3 +462,43 @@ fn a_sellers_view_shows_the_food_that_leaves_not_the_promise() {
     };
     assert_eq!(shared, kept - left);
 }
+
+/// Two cities that share Food by a road that is cut out of sight: the near one, freed from feeding
+/// the far one, sells what the seller thinks it needs at home (review of #3705).
+#[test]
+fn a_hidden_split_at_home_does_not_hide_a_sale() {
+    let (mut s, _) = fixture(&[B, A, A], &[0, 0, 0]);
+    let far = Hex::from_offset(20, 5);
+    s.cities.get_mut(&CityId(3)).unwrap().pos = far;
+    s.cities.get_mut(&CityId(3)).unwrap().population = 10;
+    let near = s.cities.get_mut(&CityId(2)).unwrap();
+    near.population = 1;
+    near.buildings.insert(crate::types::BuildingKind::Granary);
+    roads::connect(&mut s.map, Hex::from_offset(3, 5), &[far]);
+    transit_war(&mut s, A, C);
+    for p in [A, B] {
+        for i in 0..s.map.len() {
+            s.player_mut(p).explored.set(i);
+        }
+    }
+    let shared = |s: &GameState| -> i32 {
+        let v = crate::player_view(s, A);
+        let own = v.cities.iter().filter(|c| c.owner == A);
+        own.map(|c| c.detail.as_ref().unwrap().shared_food).sum()
+    };
+    let free = shared(&s);
+    contract(&mut s, A, B, 1);
+    assert!(effective_food_transfers(&s).is_empty());
+    assert_eq!(shared(&s), free);
+    let at = Hex::from_offset(14, 5);
+    assert!(s.map.is_road(at));
+    crate::game::spawn_unit(&mut s, C, crate::types::UnitKind::Spearman, at);
+    assert_eq!(effective_food_transfers(&s), vec![(A, B, 1)]);
+    let (seller, buyer) = (crate::player_view(&s, A), crate::player_view(&s, B));
+    assert!(seller.units.iter().all(|u| u.owner != C));
+    assert_eq!(seller.diplomacy.effective_food_transfers, vec![(B, -1)]);
+    assert_eq!(buyer.diplomacy.effective_food_transfers, vec![(A, 1)]);
+    assert_eq!(seller.diplomacy.food_sent_fixed, vec![B]);
+    assert!(seller.diplomacy.blocked_partners.is_empty());
+    assert_eq!(shared(&s), free - 1);
+}
