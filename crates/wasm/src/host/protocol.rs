@@ -182,10 +182,24 @@ pub struct Status {
     pub staging: Option<StagingState>,
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct TurnReport {
+    /// The new planning turn, matching the following view and autosave.
+    pub(crate) turn: u32,
+    pub(crate) events: Vec<crate::host::events::VisibleEvent>,
+    /// A decimal u64 that is the same for every seat this turn. It is the state hash masked
+    /// with a key only the host holds, never the state hash itself.
+    pub(crate) hash: String,
+    pub(crate) finished: bool,
+    pub(crate) winner: Option<TeamId>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum ServerMessage {
     Welcome {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        last_turn: Option<TurnReport>,
         seat: usize,
         game_id: String,
         orders: Vec<Order>,
@@ -244,16 +258,7 @@ pub(crate) enum ServerMessage {
     Validation {
         errors: Vec<OrderError>,
     },
-    Turn {
-        /// The new planning turn, matching the following view and autosave.
-        turn: u32,
-        events: Vec<crate::host::events::VisibleEvent>,
-        /// A decimal u64 that is the same for every seat this turn. It is the state hash masked
-        /// with a key only the host holds, never the state hash itself.
-        hash: String,
-        finished: bool,
-        winner: Option<TeamId>,
-    },
+    Turn(TurnReport),
     Forecast {
         req_id: Value,
         forecast: Option<BattleForecast>,
