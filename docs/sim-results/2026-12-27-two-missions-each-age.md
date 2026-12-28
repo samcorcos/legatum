@@ -1,6 +1,6 @@
 # Two missions an Age against the old mission trees, 2026-12-27
 
-1,000 seeds (from 440001), each played on both, six Hard AI empires drawn from all 13 peoples, Standard, missions on ([run 52197480467](https://github.com/samcorcos/legatum/actions/runs/52197480467), free runners). **New** is `cb0dec6d9` (rules 180: eight chapters of two missions, 1 VP each, two under way). **Old** is `master` at `456f86812` (four chapters of three missions, later ones worth 2 and 3 VP, three under way, a world wonder worth 1 VP). The new arm also has a newer mission AI, so the gap between them is rules and AI together. No game crashed.
+1,000 seeds (from 440001), each played on both, six Hard AI empires drawn from all 13 peoples, Standard, missions on ([run 52197480467](https://github.com/samcorcos/legatum/actions/runs/52197480467), free runners). **New** is `cb0dec6d9` (rules 180 on this branch, 182 once merged: eight chapters of two missions, 1 VP each, two under way). **Old** is `master` at `456f86812` (four chapters of three missions, later ones worth 2 and 3 VP, three under way, a world wonder worth 1 VP). The new arm also has a newer mission AI, so the gap between them is rules and AI together. No game crashed.
 
 Data: [new](2026-12-27-two-missions-each-age-new.json.gz), [old](2026-12-27-two-missions-each-age-old.json.gz), cut down to what `tools/sim/mission_report.py` reads. Unzip and run `python3 tools/sim/mission_report.py new=FILE`. The variants further down have [one line for each game](2026-12-27-two-missions-each-age-variants.tsv.gz).
 

@@ -1162,22 +1162,6 @@
     },
     {
      "k": "h",
-     "t": "Campaigns"
-    },
-    {
-     "k": "p",
-     "t": "A campaign hands a group of your land military units one enemy city to take, one you are at War with. Send a unit at an enemy city and its tray offers **Start campaign**, or **Join campaign** if one already attacks that city. From turn 100 or the Medieval era, when 3 of your units are headed for the same enemy city, the game offers a campaign at the bottom of the screen. It also offers to join one when a unit is sent at a city a campaign already attacks. × is Not now, which asks again only when another unit is sent there. Each turn, when you end it, the game gives every member its order: it marches on the city and attacks it until it falls. A member in one of your cities marches too. Rings mark the campaign’s city on the map; tap it to select the campaign’s first unit. A member’s card replaces its tray: it shows the stage (March, Gather, Assault, Taken), the army and the city’s health."
-    },
-    {
-     "k": "p",
-     "t": "When every member ends a turn within 3 tiles of the city, the army has gathered. It gains a **Prepared assault**: +25% strength on its attacks for its first 2 turns of fighting. Members do not wait for each other, so a scattered army fights without it. A campaign never spends Gold, upgrades or disbands a unit. Leave campaign on a member’s card takes it out. Call off, tapped twice, ends it for all. The campaign ends when the city falls or is destroyed, when its owner makes Peace with you, or when its army is gone."
-    },
-    {
-     "k": "p",
-     "t": "**Campaign Mobilization (Beta).** After researching Mass Mobilisation, you can turn on **Maintain this force** on an active campaign. It locks the army’s composition and queues replacement units from your chosen supplier cities, or the nearest idle cities automatically. Replacements under construction already count toward the campaign target. Picking any manual build in a supplying city overrides its replacement."
-    },
-    {
-     "k": "h",
      "t": "Rest and make space"
     },
     {

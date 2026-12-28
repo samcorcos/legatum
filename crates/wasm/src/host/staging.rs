@@ -100,9 +100,6 @@ pub struct StagingConfig {
     /// Provinces & Outposts (Beta) (`RuleExperiments::provinces`, #3333). Off unless the host turns it on; omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
-    /// Campaign Mobilization (Beta) (`RuleExperiments::mobilization`, #3333). Off unless the host turns it on; omitted when off.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub mobilization: bool,
     /// Mission trees (Beta) (`RuleExperiments::missions`, #3430). Off unless the host turns it on; omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub missions: bool,
@@ -159,8 +156,6 @@ pub struct StagingSettings {
     pub industry: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub mobilization: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub missions: bool,
     pub seats: Vec<StagingSeat>,
@@ -333,7 +328,6 @@ impl Room {
                 deals: self.config.deals,
                 industry: self.config.industry,
                 provinces: self.config.provinces,
-                mobilization: self.config.mobilization,
                 missions: self.config.missions,
                 seats: self.config.seats.clone(),
             },
@@ -643,7 +637,6 @@ impl Room {
             ai_alliances: self.config.ai_alliances,
             rule_experiments: legatum_core::experiments::RuleExperiments {
                 provinces: self.config.provinces,
-                mobilization: self.config.mobilization,
                 missions: self.config.missions,
                 ..legatum_core::experiments::RuleExperiments::default()
             },
@@ -698,7 +691,6 @@ mod faction_tests {
                 deals: false,
                 industry: false,
                 provinces: false,
-                mobilization: false,
                 missions: false,
                 seats,
             },
@@ -802,7 +794,6 @@ mod faction_tests {
             deals: false,
             industry: false,
             provinces: false,
-            mobilization: false,
             missions: false,
             seats: vec![
                 StagingSeat {

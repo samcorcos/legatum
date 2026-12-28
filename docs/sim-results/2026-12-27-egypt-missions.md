@@ -1,6 +1,6 @@
 # Why Egypt wins more with missions, 2026-12-27
 
-Egypt in every game with five other peoples drawn at random, six Hard AI empires, Standard speed, 1,000 seeds (from 480001) played on all four arms. Rules 180 on this branch (181 once merged), the mission trees at `e1641c16d`. No game crashed. Runs: [52218583597](https://github.com/samcorcos/legatum/actions/runs/52218583597) (missions, standard) and [52217815939](https://github.com/samcorcos/legatum/actions/runs/52217815939) (no prizes, the Celts' tree). [One line for each game](2026-12-27-egypt-missions.tsv.gz).
+Egypt in every game with five other peoples drawn at random, six Hard AI empires, Standard speed, 1,000 seeds (from 480001) played on all four arms. Rules 180 on this branch (182 once merged), the mission trees at `e1641c16d`. No game crashed. Runs: [52218583597](https://github.com/samcorcos/legatum/actions/runs/52218583597) (missions, standard) and [52217815939](https://github.com/samcorcos/legatum/actions/runs/52217815939) (no prizes, the Celts' tree). [One line for each game](2026-12-27-egypt-missions.tsv.gz).
 
 | Arm | Egypt wins | Missions done | Cities at the end | Median last turn |
 | --- | --- | --- | --- | --- |

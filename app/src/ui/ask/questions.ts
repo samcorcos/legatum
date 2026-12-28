@@ -1,6 +1,5 @@
 // The questions the command bar answers, each from the player's own view. No JSX, no order: an answer may only point at a control.
 import { isExploring } from '../../automation';
-import { campaignOf } from '../../campaigns';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
 import { builtInSiege, itemKey, itemName, isNoGoldPlayer, landMilitary, sameItem, SIEGE_USES_IRON, TECH_NAME } from '../../data';
@@ -64,10 +63,9 @@ function where(v: PlayerView, u: UnitView): string {
   return unitName(v, u) + (home ? (distance(home.pos, u.pos) ? ' near ' : ' in ') + home.name : '');
 }
 /** Why a unit's card offers no Siege, Heal or Upgrade, so no answer points at one. `saved`: an upgrade survives city fire. */
-function noOrders({ view: v, orders }: AskContext, u: UnitView, saved = false): string | null {
+function noOrders({ view: v }: AskContext, u: UnitView, saved = false): string | null {
   const held = occupationRefusal(v, u);
   if (held) return `${held}.`;
-  if (campaignOf(u, orders) !== null) return `Your ${where(v, u)} is on campaign. Choose Leave campaign to give it other orders.`;
   return !saved && cityFireIsLethal(v, u) ? `City fire will destroy your ${where(v, u)} this turn.` : null;
 }
 /** Why this is no city to choose builds in, so no answer points at one. */

@@ -3,8 +3,6 @@ import SwiftUI
 struct UnitTray: View {
     let unit: Selected
     @ObservedObject var game: NativeGame
-    /// A unit sent at an enemy city can start (or join) a campaign against it (NativeCampaign.swift).
-    var campaign: CampaignCard? = nil
 
     private var stats: String {
         let hp = unit.hp ?? 0
@@ -32,20 +30,13 @@ struct UnitTray: View {
                         .font(Atlas.title(22))
                         .foregroundColor(Atlas.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(campaign.map { "Headed for \($0.cityName)" } ?? unit.status ?? unit.order.map(orderLine) ?? stats)
+                    Text(unit.status ?? unit.order.map(orderLine) ?? stats)
                         .font(Atlas.body(14))
-                        .foregroundColor(campaign == nil && unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
+                        .foregroundColor(unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 CloseButton { game.deselect() }
-            }
-            if let campaign, !campaign.member, unit.order != nil {
-                Button(campaign.joining ? "Join campaign" : "Start campaign") {
-                    game.setCampaign([unit.id], city: campaign.city)
-                }
-                .buttonStyle(AtlasButtonStyle())
-                .accessibilityHint("Joins the campaign against \(campaign.cityName)")
             }
             // A founder in hand brings the Settle lens: its key (NativeMapTools.swift).
             if let lens = game.snapshot?.lens, lens.settle {

@@ -126,7 +126,6 @@ pub(crate) fn city(s: &mut GameState, owner: u8, at: Hex) -> CityId {
             founded_turn: 1,
             resistance: 0,
             razing: false,
-            campaign_reinforcement: None,
             province_seat: false,
             province_programme: None,
             province_pattern: Vec::new(),
