@@ -231,8 +231,23 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   };
   /** From far away a blow is no more than this: a puff or two in the colour of its ground, and a flash where something burst. All of it scales with the hex. */
   const speck = (tone: Air, seed: number, t0: number, life: number, p: Pt, n: number, big: number, climb: number, thick: number, flash = false) => {
-    if (flash) glow(t0, p.x, p.y, Math.min(6, hp * 0.5), 170);
+    if (flash) glow(t0, p.x, p.y, Math.min(8, hp * 0.5), 220);
     air(tone, seed, t0, life, p.x, p.y, n, big * 0.4, big, 0.3, climb, thick);
+  };
+  /** A blow from far away: dust that stands up over the struck piece's head and hangs there long enough to be found, over a darker foot that sets it off from pale land and sea. */
+  const plume = (on: Ground, seed: number, t0: number, p: Pt, thick: number, flash: boolean) => {
+    const foot = t - t0, wide = hp * 0.5 * easeOut(Math.min(1, foot / 260));
+    if (foot >= 0 && foot < 900) stamp(softShadow(), p.x, p.y + hp * 0.12, wide, wide * 0.5, 0.6 * thick * (1 - foot / 900) * veil(p.x, p.y, wide));
+    speck(on, seed, t0, 1000, p, 4, 0.42, 0.95, thick, flash);
+  };
+  /** Something on its way from far away: a body no smaller than the eye can hold, and the light it leaves behind. */
+  const flying = (s: FxShot, a: Pt, b: Pt) => {
+    const k = (t - s.launch) / s.flight, high = Math.hypot(b.x - a.x, b.y - a.y) * ARC[s.kind] * 4;
+    if (k <= 0 || k >= 1) return;
+    const path = (q: number) => ({ x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q - hp * 0.5 * (1 - q) - high * q * (1 - q) });
+    const p = path(k), r = Math.max(1.8, hp * 0.11), back = path(Math.max(0, k - 0.3)), long = Math.min(1, hp * 1.4 / (Math.hypot(p.x - back.x, p.y - back.y) || 1));
+    streak({ x: p.x + (back.x - p.x) * long, y: p.y + (back.y - p.y) * long }, p, r * 1.2);
+    stamp(round(false), p.x, p.y, r, r, 1);
   };
   const glint = (t0: number, x: number, y: number) => {
     const k = (t - t0) / 110;
@@ -288,9 +303,9 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   function shot(s: FxShot) {
     const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
     if (v.far) {
-      const k = (t - s.launch) / s.flight;
-      if (k > 0 && k < 1) stamp(round(false), a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - Math.hypot(b.x - a.x, b.y - a.y) * ARC[s.kind] * 4 * k * (1 - k), 1.8, 1.8, 1);
-      speck(on, s.seed, s.launch + s.flight, 480, b, 2, 0.32, 0.15, 0.9 * thick, s.hit && BURSTS.has(s.kind));
+      flying(s, a, b);
+      if (GUNPOWDER.has(s.kind)) speck('smoke', s.seed + 9, s.launch, 800, { x: a.x + (b.x - a.x) * 0.12, y: a.y + (b.y - a.y) * 0.12 - hp * 0.3 }, 3, 0.34, 0.2, 0.85);
+      plume(on, s.seed, s.launch + s.flight, b, thick, s.hit && BURSTS.has(s.kind));
       return;
     }
     const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1, sx = (b.x - a.x) / dist, sy = (b.y - a.y) / dist;
@@ -433,7 +448,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const a = v.toScreen(c.from), b = v.toScreen(c.to), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, thick = share.get(c) ?? 1, on: Ground = c.atCity ? 'stone' : v.ground(c.to), under = v.ground(c.from);
     const p = { x: a.x + dx * 0.62, y: a.y + dy * 0.62 };
     if (v.far) {
-      speck(on, c.seed, c.t, 480, p, 2, 0.32, 0.15, 0.9 * thick, c.hit && c.armour);
+      plume(on, c.seed, c.t, p, thick, c.hit && !!c.armour);
       return;
     }
     const ux = dx / d, uy = dy / d;

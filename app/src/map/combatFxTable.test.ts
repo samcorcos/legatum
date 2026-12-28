@@ -113,13 +113,21 @@ it('stays within a hex from far away, down to the whole world in one view', () =
   }
 });
 
+it('shows a blow from far away long enough and large enough to be found', () => {
+  // Half a second after it lands: a good share of a hex, and well over its foot.
+  const hexPx = 21, dust = calls(plan({ shots: [shot('arrows')] }), 2200, { far: true, hexPx }).filter((c) => c.name === 'drawImage' && keys.get(c.args[0])!.startsWith('table-air'));
+  expect(dust.length).toBeGreaterThan(2);
+  expect(Math.max(...dust.map((c) => c.args[3]!))).toBeGreaterThan(hexPx * 0.6);
+  expect(Math.min(...dust.map((c) => c.args[2]!))).toBeLessThan(200 * 0.77 - hexPx * 0.7);
+});
+
 it('throws up the ground of what is struck, and the dust of the approach from the ground it crosses', () => {
   const ground = (p: Pt): Ground => p.x < 130 ? 'sand' : 'snow';
   const tank = sprites(clash({ armour: true, mounted: false }), 1600, 1700, { ground });
   expect(tank.has('air-snow')).toBe(true);
   expect(tank.has('air-sand') || tank.has('lump-sand')).toBe(false);
   expect(sprites(clash(), 1450, 1560, { ground })).toEqual(new Set(['air-sand']));
-  expect(sprites(clash(), 1600, 1700, { ground, far: true })).toEqual(new Set(['air-snow']));
+  expect(sprites(clash(), 1600, 1700, { ground, far: true })).toEqual(new Set(['air-snow', 'shadow']));
 });
 
 it('tells a fallen man, a burning machine and a sinking boat apart, near and far', () => {
