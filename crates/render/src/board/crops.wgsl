@@ -1,33 +1,25 @@
 // The wind over ripe crops, after wind.wgsl: the gust that crosses a wood goes on over the fields (`gust`).
 // How much more light the crops give back at the strongest gust, as a share of the square root that the paint is stored in.
 const STRAW = .1;
-// How much paler a place of the ground is for the gust over it, from 0 between two of them. Ploughed plots, hedges, ditches, roads,
-// yards and water (`wet`) take no part. `CROPS` in wind.rs says how far off to ask for frames.
-fn in_the_wind(p: vec2f, n: Near, wet: f32, zoom: f32) -> f32 {
-    let clear = smoothstep(.5,1.,zoom)*(1.-smoothstep(.03,.2,wet));
+// How much of the gust a place of a farm shows, by the hue of its stored paint. The rows only make a crop lighter or darker, so
+// its green and its blue over its red tell it from the rest (`CROPS` in ground.wgsl): ripe corn is .92 to .94 and at most .66, green
+// crops are up to 1.1 and .71 and show it less. Ploughed earth and yards have less green, banks and ditches more, and roads more blue.
+// `farmed` mixes a green into watered crops, which is taken out again first, or their ploughed earth would pass for ripe.
+fn crop_of(paint: vec3f, watered: bool) -> f32 {
+    var own = paint;
+    if watered { own = pow(max(pow(paint,vec3(1./1.1))/1.1-.3*vec3(128.,156.,96.)/255.,vec3(.01)),vec3(1.1)); }
+    let hue = own.gb/own.r;
+    return smoothstep(.885,.915,hue.x)*mix(1.,.45,smoothstep(.96,1.03,hue.x))*(1.-smoothstep(1.095,1.125,hue.x))
+        *(1.-smoothstep(.71,.735,hue.y));
+}
+// The light a gust adds to a place of the ground, the same to each colour so that no field turns brighter in hue. `CROPS` in wind.rs
+// says how far off to ask for frames.
+fn in_the_wind(p: vec2f, n: Near, paint: vec4f, zoom: f32) -> f32 {
+    let clear = smoothstep(.5,1.,zoom)*(1.-smoothstep(.03,.2,paint.a));
     if board.seconds <= 0. || clear <= 0. || (n.hex.x&3u) != 2u || (n.hex.x&BURNT) != 0u || !tilled(n.hex) { return 0.; }
-    // Rows differ by 20 units at most, which is less than .21 of a gust. Between two gusts there is nothing to work out.
-    if gust(p) < .09 { return 0.; }
-    let plot = plot_at(p,zoom);
-    let crop = CROPS[u32(plot.own.x*11.)];
-    // Ploughed plots have the widest rows. Ripe corn is yellower than it is green, and bends more than what is still green.
-    if crop.w > 2. { return 0.; }
-    let ripe = select(.45,1.,crop.r > crop.g);
-    let at = p-middle(n.at);
-    var share = ripe*clear*smoothstep(1.4,3.2,plot.bank)*farm_cover(p,n.at,zoom);
-    if share <= 0. { return 0.; }
-    if (n.hex.w&63u) != 0u {
-        let road = course(at,n.hex,n.hex.z>>4u,0.,1./zoom);
-        share *= smoothstep(road.half_+1.,road.half_+3.,road.way-1.8*road.meets);
-    }
-    let yard = n.hex.w>>8u;
-    if yard != 0u && (n.hex.w&TOWN) == 0u {
-        let turn = (f32(yard&7u)-1.)*1.0471976;
-        let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
-        share *= smoothstep(2.,5.,textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).x*18.214-2.);
-    }
-    // Some rows give way a little before others, so the gust comes in along them and has no straight front.
-    let way = rows_way(plot.own);
-    let row = grain(vec2(dot(p,vec2(-way.y,way.x)),.08*dot(p,way)),.3,zoom);
-    return STRAW*share*smoothstep(.3,1.,gust(p+40.*row*WIND));
+    // It comes in streaks, with no straight front.
+    let along = dot(p,WIND);
+    let streak = grain(vec2(.2*along,dot(p,vec2(-WIND.y,WIND.x))),.16,zoom);
+    let field = smoothstep(4.,9.,deep_in_farmland(p-middle(n.at),n.at));
+    return STRAW*clear*field*crop_of(max(paint.rgb,vec3(.01)),((n.hex.z>>2u)&3u) == 2u)*smoothstep(.3,1.,gust(p+40.*streak*WIND))*dot(paint.rgb,vec3(.3,.6,.1));
 }
