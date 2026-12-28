@@ -547,6 +547,40 @@ mod tests {
         }
     }
 
+    /// Whoever rebuilds a pack with its rods elsewhere moves `held` in `FLEET` too.
+    #[test]
+    fn each_rod_ends_where_its_body_is_held() {
+        for (piece, pack, _, flight) in fleet() {
+            for level in &pack.models[piece].levels {
+                let corners = level.corners.start as usize..level.corners.end as usize;
+                let order = level.indices.start as usize..level.indices.end as usize;
+                let places: Vec<Vec3> = (pack.corners[corners].iter())
+                    .map(|c| c.position.into())
+                    .collect();
+                let mut rods = BTreeMap::<_, Vec<Vec3>>::new();
+                for (part, p) in parts(&places, &pack.indices[order]).iter().zip(&places) {
+                    rods.entry(*part).or_default().push(*p);
+                }
+                let top = |rod: &Vec<Vec3>| {
+                    let ends = rod.iter().map(|p| p.z);
+                    let [low, high] = ends.fold([f32::MAX, 0.], |[a, b], z| [z.min(a), z.max(b)]);
+                    let ring: Vec<_> = rod.iter().filter(|p| p.z > high - 0.05).collect();
+                    let middle = ring.iter().copied().sum::<Vec3>() / ring.len() as f32;
+                    (low < 4.5 && high > 12.).then_some(middle)
+                };
+                let tops: Vec<_> = rods.values().filter_map(top).collect();
+                assert_eq!(tops.len(), flight.craft.bodies.len(), "{piece}");
+                for body in flight.craft.bodies {
+                    let near = |t: &&Vec3| {
+                        let off = **t - body.held;
+                        off.truncate().length() < 1.3 && (0. ..4.).contains(&off.z)
+                    };
+                    assert!(tops.iter().any(|t| near(&t)), "{piece}: {tops:?}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn discs_come_and_go_with_the_blades_without_a_jump() {
         let (_, _, flight) = loaded("drones").unwrap();
