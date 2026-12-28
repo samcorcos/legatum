@@ -1137,8 +1137,7 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
             .map(|(a, b)| u64::from(a.abs_diff(*b)));
         off.sum::<u64>()
     };
-    // The Musketman has no clip of his own, and breathes.
-    for kind in ["Spearman", "Archer", "Rifleman", "Horseman", "Musketman"] {
+    for kind in ["Spearman", "Archer", "Rifleman", "Horseman", "Pikeman"] {
         let mut draw = figure(&gpu, kind, None);
         let still = draw(0., 0., 0.);
         // A movement that starts or ends on a stopped clock does so from the same pose.

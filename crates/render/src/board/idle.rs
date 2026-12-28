@@ -176,10 +176,29 @@ mod tests {
     }
 
     /// The pieces with a clip of their own, with each hand that holds something and a bone of what it holds.
-    const OWN: [(&str, &[[usize; 2]]); 3] = [
+    const OWN: [(&str, &[[usize; 2]]); 22] = [
         ("foot", &[[15, 19], [9, 20]]),
         ("archer", &[[9, 19], [15, 19], [15, 24]]),
         ("rifleman", &[[9, 19], [15, 19]]),
+        ("legionary", &[[15, 19], [9, 20]]),
+        ("spartan-hoplite", &[[15, 19], [9, 20]]),
+        ("phalangite", &[[9, 19], [15, 19], [9, 20]]),
+        ("pikeman", &[[9, 19], [15, 19]]),
+        ("reislaufer", &[[15, 19]]),
+        ("tagmatic-soldier", &[[15, 19], [9, 20]]),
+        ("peltast", &[[15, 19], [9, 20]]),
+        ("gaesatae", &[[15, 19], [9, 20]]),
+        ("eagle-warrior", &[[15, 19], [9, 20]]),
+        ("warakaq", &[[15, 19], [9, 20]]),
+        ("composite-archer", &[[9, 19], [15, 19], [15, 24]]),
+        ("barbarian-archer", &[[9, 19], [15, 19], [15, 24]]),
+        ("crossbowman", &[[15, 19], [9, 22]]),
+        ("arquebusier", &[[15, 19]]),
+        ("musketman", &[[9, 19], [15, 19]]),
+        ("infantry", &[[9, 19], [15, 20]]),
+        ("trench-infantry", &[[15, 19]]),
+        ("scout", &[[15, 20], [9, 6]]),
+        ("settler", &[[15, 20]]),
     ];
 
     /// The animals with a clip of their own, with the bones that carry their weight.
@@ -270,14 +289,15 @@ mod tests {
                     farthest = farthest.max(off);
                     // The stone's top is at 2.77. The foot's bone never moves, but the Spearman's soles hang partly
                     // on his shins, and give 0.275 at the strength chosen for the clips: under 0.7 pixels at the
-                    // closest zoom, 2.4. The other two give nothing.
+                    // closest zoom, 2.4. The others give next to nothing.
                     let sole = matches!(b.holds[at].bones[0], 12 | 18) && corner.position[2] < 3.6;
                     assert!(!sole || off < 0.28, "{piece} row {row}: {off}");
                     assert!(b.holds[at].bones[0] != 0 || off < 1e-3);
                 }
             }
-            // Enough to see at the usual zoom, and never a bounce: the three go 2.0 to 2.65 at the chosen strength.
-            assert!((1.9..2.7).contains(&farthest), "{piece}: {farthest}");
+            // Enough to see at the usual zoom, and never a bounce: most go 1.8 to 2.8 at the chosen strength. The hems of the
+            // Scout's cloak and the Settler's load go farthest.
+            assert!((1.8..3.4).contains(&farthest), "{piece}: {farthest}");
         }
     }
 

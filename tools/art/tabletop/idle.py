@@ -24,13 +24,36 @@ PARENT = dict(zip(TRUNK[1:], TRUNK)) | {f'{b}_{s}': a if a in BONES else f'{a}_{
 TURN, SHIFT = 3., np.array([9., 3., 1.5])  # How much of the library's own turns and of its hips' shift to take.
 SEATED = 1.5  # The same turns for a rider, who takes all of the spine's at the waist.
 
-# What each unit holds: the hands on it, its bones after the body's, and how much of the chest's movement it follows. The rest
-# is taken up by the elbows. One that stands on the ground only leans about its foot. Then the bones that hang on the chest.
+# What each unit holds: the hands on it, its bones after the body's, how much of the chest's movement it follows, and what it stands
+# on. The rest is taken up by the elbows. One that stands on the ground only leans about its foot: below the hand, or its own lowest
+# end. An empty hand goes with the chest, or with the head it touches. Then the bones that hang on the chest, and on the pelvis.
+SHIELD, THROWN, BOW = ('l', [20], .7, ''), ('r', [19], .6, ''), ('lr', [19, 20, 21, 22, 23, 24], .8, '')
+EMPTY = 'l', [], 1, 'spine_03'
 UNITS = {
-    'foot': ([('r', [19], .45, True), ('l', [20], .7, False)], [21, 22, 23]),
-    'archer': ([('lr', [19, 20, 21, 22, 23, 24], .8, False)], []),
-    'rifleman': ([('lr', [19, 20], .6, False)], []),
+    'foot': ([('r', [19], .45, 'hand'), SHIELD], [21, 22, 23]),
+    'archer': ([BOW], []),
+    'rifleman': ([('lr', [19, 20], .6, '')], []),
+    'legionary': ([('r', [19], .45, 'end'), SHIELD], []),
+    'spartan-hoplite': ([('r', [19], .45, 'end'), SHIELD], []),
+    'phalangite': ([('lr', [19, 20], .7, 'end')], []),  # His shield hangs on the arm that holds the pike, and keeps clear of it.
+    'pikeman': ([('lr', [19], .7, 'end')], []),
+    'reislaufer': ([('r', [19], .4, 'end'), EMPTY], []),
+    'tagmatic-soldier': ([THROWN, SHIELD], []),
+    'peltast': ([THROWN, SHIELD], []),
+    'gaesatae': ([THROWN, SHIELD], []),
+    'eagle-warrior': ([THROWN, SHIELD], []),
+    'warakaq': ([THROWN, SHIELD], []),
+    'composite-archer': ([BOW], []),
+    'barbarian-archer': ([BOW], []),
+    'crossbowman': ([('r', [19, 20, 21], .4, 'end'), ('l', [22], .2, 'end')], []),
+    'arquebusier': ([('r', [19, 20], .8, ''), EMPTY], []),
+    'musketman': ([('lr', [19, 20], .6, '')], []),
+    'infantry': ([('l', [19], .4, 'end'), ('r', [20], .8, '')], []),
+    'trench-infantry': ([('r', [19, 20], .4, 'end'), EMPTY], []),
+    'scout': ([('r', [20], .45, 'end'), ('l', [], 1, 'Head')], [19], [21]),
+    'settler': ([('r', [20], .45, 'end'), EMPTY], [19]),
 }
+KNEELS = 'composite-archer',  # His hips can't shift without his knee sliding on the stone.
 
 # The bones of a horse's tail. Then its rider's hips, chest and head, what goes with the chest, and the hand on a weapon.
 MOUNTED = dict.fromkeys(('horseman', 'cataphract', 'cavalry', 'cuirassier'), ([4, 5], 18, 19, 20, [21, 22, 25, 26], 27, 30))
@@ -121,8 +144,8 @@ def yaw(J, a, b):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
 
 
-def standing(poses, held, worn):
-    """The clip's rows for a pack's bones."""
+def standing(poses, feet, sway, held, worn, belted=()):
+    """The clip's rows for a pack's bones. `feet` is where each thing held stands, and `sway` how far the hips shift."""
     J, (turns, shifts) = joints(poses), library()
     hips, chest = yaw(J, 'thigh_l', 'thigh_r'), yaw(J, 'upperarm_l', 'upperarm_r')
     legs = {s: [np.linalg.norm(J[f'{b}_{s}'] - J[f'{a}_{s}']) for a, b in (('thigh', 'calf'), ('calf', 'foot'))] for s in 'lr'}
@@ -132,7 +155,7 @@ def standing(poses, held, worn):
         m = {}
         for b in TRUNK:
             v = turns[b][i] * TURN @ (hips if b == 'pelvis' else chest).T
-            shift = shifts[i] * SHIFT * sum(legs['l']) @ hips.T - [0, 0, low]
+            shift = shifts[i] * sway * sum(legs['l']) @ hips.T - [0, 0, low]
             m[b] = about(turned(v), J[b], J[b] + shift if b == 'pelvis' else at(m[PARENT[b]], J[b]))
         return m
 
@@ -148,17 +171,28 @@ def standing(poses, held, worn):
             m |= reach(J, ('thigh', 'calf', 'foot'), s, m['pelvis'], still)
         # A weapon follows the chest a little late and not all of the way. The hands never move on it.
         late = trunk((i - 1) % ROWS, low)['spine_03']
-        for hands, bones, share, stands in held:
+        for (hands, bones, share, on), foot in zip(held, feet):
             grip = np.mean([J[f'hand_{s}'] for s in hands], 0)
             v = turns['spine_03'][(i - 1) % ROWS] * TURN * share @ chest.T
             moved = grip + share * (at(late, grip) - grip)
-            foot = grip * [1, 1, 0]
-            weapon = about(onto(grip - foot, moved - foot), foot, foot) if stands else about(turned(v), grip, moved)
+            foot = grip * [1, 1, 0] if on == 'hand' else foot
+            if on in ('hand', 'end'):
+                weapon = about(onto(grip - foot, moved - foot), foot, foot)
+            elif on:
+                weapon = m[on]
+            else:
+                weapon = about(turned(v), grip, moved)
+            # A nearly straight arm draws it in by what it lacks.
+            for s in hands:
+                arm = [J[f'{b}_{s}'] for b in ('upperarm', 'lowerarm', 'hand')]
+                pull = at(m['spine_03'], arm[0]) - at(weapon, arm[2])
+                lacks = np.linalg.norm(pull) - .9985 * (np.linalg.norm(arm[1] - arm[0]) + np.linalg.norm(arm[2] - arm[1]))
+                weapon = weapon + np.c_[np.zeros((3, 3)), pull / np.linalg.norm(pull) * max(lacks, 0)]
             for s in hands:
                 m[f'hand_{s}'] = weapon
                 m |= reach(J, ('upperarm', 'lowerarm', 'hand'), s, m['spine_03'], weapon)
             out[i, bones] = weapon
-        out[i, worn] = m['spine_03']
+        out[i, worn], out[i, list(belted)] = m['spine_03'], m['pelvis']
         for b, row in m.items():
             out[i, BONES.index(b)] = row
     return out
@@ -260,6 +294,12 @@ def palm(folder, hand):
     return (points.min(0) + points.max(0)) / 2
 
 
+def lowest(folder, bones):
+    """The middle of the low end of a thing that stands on the ground."""
+    points = np.concatenate([corners(folder, b) for b in bones])
+    return points[points[:, 2] < points[:, 2].min() + .6].mean(0)
+
+
 def made(folder, unit):
     """A pack's list and poses with the clip in them, whether or not they had it."""
     listed = json.loads((folder / 'manifest.json').read_text())
@@ -269,8 +309,8 @@ def made(folder, unit):
         poses = poses[:old['first']]
     if len(poses) != max(c['first'] + c['count'] for c in clips.values()):
         raise ValueError(f'{unit}: rows of no clip')
-    for _, bones, _, stands in UNITS.get(unit, [[]])[0]:
-        if stands:
+    for _, bones, _, on in UNITS.get(unit, [[]])[0]:
+        if on == 'hand':
             poses = unspun(folder, listed, poses, bones[0])
     moving = np.concatenate([poses[c['first']:][:c['count']] for n, c in clips.items() if n != 'fall']).astype(float)
     if unit == 'elephant':
@@ -278,7 +318,8 @@ def made(folder, unit):
     elif unit in MOUNTED:
         rows = mounted(moving, palm(folder, MOUNTED[unit][-2]), *MOUNTED[unit])
     else:
-        rows = standing(moving, *UNITS[unit])
+        feet = [lowest(folder, bones) if on == 'end' else None for _, bones, _, on in UNITS[unit][0]]
+        rows = standing(moving, feet, 0 * SHIFT if unit in KNEELS else SHIFT, *UNITS[unit])
     clips['idle'] = {'first': len(poses), 'count': ROWS, 'loop': True, 'seconds': SECONDS}
     data = np.concatenate([poses, rows.astype('<f4')])
     listed['poses'] = len(data)
