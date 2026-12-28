@@ -54,10 +54,17 @@ export function techsOnTheWay(view: PlayerView, tech: TechId): string | null {
   return `On the way: ${before.slice(0, 3).join(', ')}${before.length > 3 ? ` and ${before.length - 3} more` : ''}.`;
 }
 
+/** Why, short enough to lead a tooltip: a shortage's remedy stays in the linked line under the buttons. */
+function tipReason(why: string): string {
+  const short = /^(Upgrade and Siege|Upgrade|Siege) needs? 1 ([^.:]+)\. /.exec(why);
+  if (short) return `${short[1]} ${short[1] === 'Upgrade and Siege' ? 'each need' : 'needs'} 1 spare ${short[2]}.`;
+  return `${why.replace(/\.$/, '')}.`;
+}
+
 /** A blocked button's tooltip opens with why, then what the order would give. */
 function BlockedTip({ why, more, effect }: { why: string | null; more?: string | null; effect: string }) {
   if (!why) return <Amounts text={effect} />;
-  return <><p><b><Amounts text={`${why.replace(/\.$/, '')}.`} /></b>{more && ` ${more}`}</p><p><Amounts text={effect} /></p></>;
+  return <><p><b><Amounts text={tipReason(why)} /></b>{more && ` ${more}`}</p><p><Amounts text={effect} /></p></>;
 }
 
 export function upgradeGain(unit: UnitView, faction: Faction, to: UpgradeCheck['to']): string {
@@ -112,7 +119,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
       summary={<BlockedTip why={upgradeWhy} more={onTheWay} effect={upgradeEffect} />} icon="ui-trend-up" hotkey="U" cost={check.cost} resource={check.need}
       primary={primary === 'upgrade'} active={pending === 'UpgradeUnit'} blocked={!!check.blocker} reasonId={upgradeReasonId} onClick={upgradeSelected}
       tip={<>
-        {upgradeWhy && <p><b><Amounts text={`${upgradeWhy.replace(/\.$/, '')}.`} /></b>{onTheWay && ` ${onTheWay}`}</p>}
+        {upgradeWhy && <p><b><Amounts text={tipReason(upgradeWhy)} /></b>{onTheWay && ` ${onTheWay}`}</p>}
         <p>{unitStatsFor(faction, check.to).moves} moves · {unitStatsFor(faction, check.to).strength} strength before promotions{unitStatsFor(faction, check.to).ranged > 0 && ` · ${unitStatsFor(faction, check.to).ranged} ranged · range ${unitStatsFor(faction, check.to).range}`}.</p>
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on, so the Iron the bought Siege used is freed.</p>}

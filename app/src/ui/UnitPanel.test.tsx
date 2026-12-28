@@ -267,6 +267,21 @@ it('shares one Iron reason between Upgrade and Siege and links both disabled con
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('aria-describedby')).toContain(reasons[0].id);
   });
+  // The hover leads with the need alone: the remedy stays in the line under the buttons.
+  vi.useFakeTimers();
+  try {
+    for (const button of buttons) {
+      const pointer = (type: string, relatedTarget: Element) => act(() => {
+        button.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget }));
+        vi.advanceTimersByTime(1000);
+      });
+      pointer('pointerover', document.body);
+      const text = [...document.querySelectorAll<HTMLElement>('.tip-bubble')].filter((b) => !b.hidden).map((b) => b.textContent).join(' ');
+      expect(text).toContain('Upgrade and Siege each need 1 spare Iron.');
+      expect(text).not.toContain('all in use');
+      pointer('pointerout', document.body);
+    }
+  } finally { vi.useRealTimers(); }
 });
 
 it('does not compact unrelated engine refusals or call reserved/idle supply in use', async () => {
