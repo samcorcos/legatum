@@ -1,0 +1,17 @@
+/* Trade that doesn't arrive (#3695): its own card in This Turn, below a city under attack. */
+.trade-alerts { display: grid; gap: 6px; padding: 6px 10px 0; margin-bottom: 6px; }
+.trade-alert { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; align-items: end; padding: 6px 8px; border: 1px solid var(--bad); border-left-width: 5px; background: color-mix(in srgb, var(--bad) 8%, var(--panel)); color: var(--ink); }
+.trade-alert h4 { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: 0; font: 700 14px/1.2 var(--sans); color: var(--bad); }
+.trade-alert h4 .icon { flex: none; }
+.trade-alert p { margin: 0; font-size: 12px; line-height: 1.3; }
+.trade-alert .btn { min-height: 26px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+.right-sidebar .trade-alerts { padding: 5px 0; margin-bottom: 0; }
+.trade-alert-tip > * + * { margin-top: 10px; }
+.trade-alert-tip .btn { margin-top: 6px; }
+/* The desktop strip has no This Turn in view, so the coin says it itself until the strip runs out of room. */
+.supply-cut { display: none; }
+.d-strip .supply-cut { display: inline; font: 600 12px/1 var(--sans); white-space: nowrap; }
+.d-strip[data-compact~='names'] .supply-cut { display: none; }
+/* The phone's pill takes the alarm's place, or the row under it. */
+.m-trade-in { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.m-alarm + .m-trade-alert { margin-top: 40px; }

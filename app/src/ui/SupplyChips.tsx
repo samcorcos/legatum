@@ -7,6 +7,7 @@ import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
 import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Faction, Hex, Order, OrderError, PlayerView, Resource, SupplyView } from '../types';
+
 import { placeName } from '../empires';
 import { BreakdownTable, Tip } from './index';
 import { Icon, MaskIcon } from './bits';
@@ -17,6 +18,7 @@ import { UNIT_STATS, itemName, pluralUnit, sameItem } from '../data';
 import { ammoniaPlant, corridorCityName, isIndustryMode, itemMachinesNeed, showIndustryChips, unitMachinesNeed } from '../industry';
 import { blockerChip } from '../whereToBuild';
 import { liveResourceBlocker, pendingSupply } from './productionPurchases';
+import { undeliveredLines } from '../undelivered';
 
 /** True when the buildings and units that need it outnumber the supply: the newest are idle. */
 const isShort = (s: SupplyView): boolean => (s.idle?.length ?? 0) > 0;
@@ -225,7 +227,7 @@ function UsedRow({ e, className }: { e: UsedEntry; className?: string }) {
   </div>;
 }
 
-export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }: { s: SupplyView; idleEntries?: IdleEntry[]; used?: { users: UsedEntry[]; held: UsedEntry[]; queued?: UsedEntry[] }; view?: Pick<PlayerView, 'cities' | 'players' | 'me' | 'industry' | 'rule_experiments'>; missing?: MissingNote; era?: number }) {
+export function SupplyTip({ cut = [], s, idleEntries: entries, used, view, missing, era }: { /** Goods a deal promises that don't arrive, a sentence each. */ cut?: string[]; s: SupplyView; idleEntries?: IdleEntry[]; used?: { users: UsedEntry[]; held: UsedEntry[]; queued?: UsedEntry[] }; view?: Pick<PlayerView, 'cities' | 'players' | 'me' | 'industry' | 'rule_experiments'>; missing?: MissingNote; era?: number }) {
   const faction = view?.players.find((p) => p.id === view.me)?.faction;
   const industry = isIndustryMode(view);
   const levy = view ? levyUntil(view, s) : null;
@@ -242,6 +244,7 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
   // Nothing supplies it and nothing uses it: the title and the no-deposit line say it all.
   const none = noDeposit && !missing && users.length === 0 && held.length === 0 && queued.length === 0 && idle.length === 0;
   return <div className="bd supply-tip">
+    {cut.map((line) => <div key={line} className="bd-note neg supply-cut-note"><Icon name="ui-alert" size={12} className="ui-mark" /> {line}</div>)}
     {missing
       ? <>
         <div className="bd-title supply-missing-title"><Icon name="ui-alert" size={12} className="ui-mark" /> Missing {name}{idle.length > 0 && `, ${idle.length} idle`}</div>
@@ -345,7 +348,8 @@ export function supplyChip(view: PlayerView, s: SupplyView, orders: readonly Ord
     return chip === s.resource || (chip === 'Machines' && s.resource === 'Oil' && blocker.includes('Oil'));
   }));
   const upgradeShort = blockedUpgrade(view, s.resource, orders, delta, effective.spare);
-  const short = effective.used.total > effective.supplied.total || isShort(effective) || (effective.spare <= 0 && (blockedBuild || upgradeShort));
+  const cut = (s.undelivered ?? []).reduce((n, u) => n + u.amount, 0);
+  const short = cut > 0 || effective.used.total > effective.supplied.total || isShort(effective) || (effective.spare <= 0 && (blockedBuild || upgradeShort));
   const missing = isMissing(view, effective);
   const rawHeld = heldEntries(view, effective);
   const held = pending?.replacedCities.size
@@ -354,9 +358,9 @@ export function supplyChip(view: PlayerView, s: SupplyView, orders: readonly Ord
   const queued: UsedEntry[] = pending
     ? pending.entries.filter((e) => e.resource === s.resource).map((e) => ({ label: e.label, count: e.delta, targets: e.targets }))
     : [];
-  const tip = <SupplyTip s={effective} idleEntries={idleEntries(view, effective)} used={{ users: usedEntries(view, effective), held, queued }} view={view} era={view.research.era} missing={missing ? missingNote(view, effective) : undefined} />;
-  const summary = `${missing ? missingLine(view, effective) : `${supplySummary(effective, levyUntil(view, effective), view, queuedCount, freedCount)}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`;
-  return { name, short, missing, tip, summary, idle: isShort(effective) ? effective.idle!.length : 0, spare: Math.max(0, effective.spare), supplied: effective.supplied.total, fraction: supplyFraction(effective) };
+  const tip = <SupplyTip cut={undeliveredLines(view, s)} s={effective} idleEntries={idleEntries(view, effective)} used={{ users: usedEntries(view, effective), held, queued }} view={view} era={view.research.era} missing={missing ? missingNote(view, effective) : undefined} />;
+  const summary = `${undeliveredLines(view, s).map((l) => `${l} `).join('')}${missing ? missingLine(view, effective) : `${supplySummary(effective, levyUntil(view, effective), view, queuedCount, freedCount)}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`;
+  return { cut, name, short, missing, tip, summary, idle: isShort(effective) ? effective.idle!.length : 0, spare: Math.max(0, effective.spare), supplied: effective.supplied.total, fraction: supplyFraction(effective) };
 }
 
 /** Chips for revealed supplies, plus Steel & Machines in Industry (Beta) once relevant. */
@@ -368,14 +372,15 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
   const ind = showInd ? industryChips(view, orders, errors) : null;
   return <div className="supplies">
     {chips.map((s) => {
-      const { name, short, missing, tip, summary, idle, spare, fraction } = supplyChip(view, s, orders, errors);
+      const { cut, name, short, missing, tip, summary, idle, spare, fraction } = supplyChip(view, s, orders, errors);
       return <Tip key={s.resource} rich content={tip} summary={summary}
         className={`stat supply-stat supply-${s.resource.toLowerCase()}${s.resource === mine ? ' supply-era' : ''}${short || missing ? ' supply-short' : ''}${missing ? ' supply-missing' : ''}`}>
         <SupplyIcon resource={s.resource} size={24} />
         <span className="supply-name">{name}</span>
-        {(short || missing) && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={missing ? `Missing ${name}` : `No ${name} to spare`} />}
+        {(short || missing) && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={cut > 0 ? `${cut} ${name} not arriving` : missing ? `Missing ${name}` : `No ${name} to spare`} />}
         <b data-testid={`supply-${s.resource}`} data-spare={spare} aria-label={`${name}: ${fraction} spare and total`}>{fraction}</b>
         {idle > 0 && <span className="supply-idle neg">{idle} idle</span>}
+        {cut > 0 && <span className="supply-cut neg">{cut} not arriving</span>}
       </Tip>;
     })}
     {ind && <>

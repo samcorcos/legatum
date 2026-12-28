@@ -168,6 +168,8 @@ Standalone Trade and economic terms on treaties require a route, except that Pea
 
 Gold and strategic trade can use any city at either end outside resistance, razing and unannexed outposts (`roads.rs::commercial_connected`). Food must reach the actual supplying network. When the last route closes, recurring trade pauses and the term continues to run. Reconnection allows remaining deliveries. Direct war between trading partners cancels the contracts. Suspended strategic leases still reserve the supplier’s exports (`resources.rs::exportable_spare`).
 
+Your own running deals are judged on the true map while planning too, so planning and resolution agree (user, 2026-12-28, #3695): supply, Gold and Food forecasts drop what doesn’t arrive, `SupplyView::undelivered` lists the missing goods by seller and `DiplomacyView::blocked_partners` the partners no open road reaches. Neither says what blocks the road, whose it is or where. New offers (`commercial_partners`) and other empires’ deals still use the viewer’s known roads.
+
 ## Deals (rules 61, behind GameSetup::deals)
 
 Sam approved the first slice of "more ways to deal with other empires than war or peace" on 2026-11-25. Everything here

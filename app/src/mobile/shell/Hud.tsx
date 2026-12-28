@@ -20,6 +20,7 @@ import { Amounts } from '../../ui/Amounts';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../ui/index';
 import { signed } from '../../ui/bits';
 import { pendingSpend } from '../../ui/productionPurchases';
+import { TradeAlertPill } from '../../ui/TradeAlerts';
 import { chipSupplies, industryChips, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
 import { showIndustryChips } from '../../industry';
 import { techCardUnlocks } from '../../ui/techCardUnlocks';
@@ -237,6 +238,6 @@ export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
       <span className="m-menu-slot">{menu}</span>
     </header>
     <SupplyRail view={view} chips={chips} ind={ind} extras={extras} />
-    <span style={(chips.length || ind) ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm /></span>
+    <span style={(chips.length || ind) ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm />{!godView && <TradeAlertPill view={view} />}</span>
   </>;
 }

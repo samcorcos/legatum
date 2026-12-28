@@ -30,6 +30,7 @@ describe('shortBlocker', () => {
     expect(shortBlocker('No Iron to spare after your queued orders.')).toBe('No spare Iron');
     expect(shortBlocker('Units upgrade only in your territory')).toBe('Not in your territory');
     expect(shortBlocker('Units upgrade only in your own cities')).toBe('Not in a city'); // the core's words too
+    expect(shortBlocker("Needs 1 Coal: 4 Coal from Byzantium isn't arriving because the road is blocked.")).toBe('Coal not arriving');
     expect(shortBlocker('Something else entirely.')).toBe('Not now');
   });
 });
