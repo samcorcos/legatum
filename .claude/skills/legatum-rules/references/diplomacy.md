@@ -370,7 +370,7 @@ says whether it is on.
     turn ("This game can’t price Gold a turn."). Quick deals
     and the leader screen ask once per AI empire, agreement and turn ("Asking for a price…", then "No price yet / No reply
     yet." if none comes), and so do its Sell and Buy tabs (`dealQuotes.ts::useHostResourceQuotes`; a Gold-a-turn price takes a few asks,
-    `quickTrade.ts::leastAccepted`). Both tabs keep an empire with no road and say so (`quickTrade.ts::knownSpare`). The deal table offers "Ask again" after a failed ask. Validates the hypothetical
+    `quickTrade.ts::leastAccepted`; prices are kept for the turn while Sell or Buy stays open, asked again after a visit to Treaties, and a failed ask is retried when the view changes). Both tabs keep an empire with no road and say so (`quickTrade.ts::tradePartners`). The deal table offers "Ask again" after a failed ask. Validates the hypothetical
     incoming response in the sender→AI direction (`incoming_treaty_legal`, so an AI's own betrayal cooldown against the
     player does not block quoting the player's incoming Alliance offer, while a player betrayal against the AI is refused),
     runs the shared live response preparation (`diplomacy.rs::prepare_and_answer_incoming`, `response_base_score`) on a

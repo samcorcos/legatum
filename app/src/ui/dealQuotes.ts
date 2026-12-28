@@ -170,8 +170,9 @@ const MAX_RESOURCE_QUOTES = 1024;
 
 /**
  * Online games: the host's prices for resource Trades, as `buildResourceTradeRows` asks for them.
- * A price not known yet reads as "asking" and is requested after the render, once a turn; its answer
- * renders again, which may ask for the next one. A failed ask is tried again when the view changes.
+ * A price not known yet reads as "asking" and is requested after the render; its answer renders again,
+ * which may ask for the next one. Answers are kept for the turn while Sell or Buy stays open (Treaties
+ * drops them). A failed ask is tried again when the view changes.
  * Returns undefined in local games (they ask the engine directly) and when the host cannot answer.
  */
 export function useHostResourceQuotes(view: PlayerView, goldPerTurn: boolean): ResourceQuote | undefined {
@@ -181,18 +182,15 @@ export function useHostResourceQuotes(view: PlayerView, goldPerTurn: boolean): R
   const scope = useMemo<QuoteScope>(() => ({ client: client ?? null, player: view.me, turn: view.turn }), [client, view.me, view.turn]);
   const [cache, setCache] = useState<TurnQuoteCache>(() => emptyQuoteCache(scope));
   const wanted = useRef(new Map<string, { scope: QuoteScope; to: number; gpt: number; resources: ResourceTerm[] }>());
-  const asked = useRef<{ scope: QuoteScope; keys: Set<string> }>({ scope, keys: new Set() });
-  const live = useRef(scope);
+  // Asks still waiting for an answer. Another client, player or turn starts a new batch, and the old one's answers are dropped.
+  const inFlight = useRef<{ scope: QuoteScope; keys: Set<string> }>({ scope, keys: new Set() });
   useEffect(() => {
-    live.current = scope;
-    return () => { live.current = { client: null, player: -1, turn: -1 }; };
+    if (!sameQuoteScope(inFlight.current.scope, scope)) inFlight.current = { scope, keys: new Set() };
   }, [scope]);
   useEffect(() => {
     setCache((c) => {
       const kept = [...c.entries].filter(([, q]) => q.status !== 'failed');
-      if (kept.length === c.entries.size) return c;
-      for (const [k, q] of c.entries) if (q.status === 'failed') asked.current.keys.delete(k);
-      return { scope: c.scope, entries: new Map(kept) };
+      return kept.length === c.entries.size ? c : { scope: c.scope, entries: new Map(kept) };
     });
   }, [view]);
   // After every render: send what that render found missing.
@@ -201,13 +199,14 @@ export function useHostResourceQuotes(view: PlayerView, goldPerTurn: boolean): R
     const requests = [...wanted.current];
     wanted.current.clear();
     if (!online) return;
-    if (!sameQuoteScope(asked.current.scope, scope)) asked.current = { scope, keys: new Set() };
-    const { keys } = asked.current;
+    const batch = inFlight.current;
     for (const [key, ask] of requests) {
-      if (keys.has(key) || !sameQuoteScope(ask.scope, scope)) continue;
-      keys.add(key);
+      if (batch.keys.has(key) || !sameQuoteScope(ask.scope, scope)) continue;
+      batch.keys.add(key);
       const settle = (state: QuoteState) => {
-        if (sameQuoteScope(live.current, scope)) setCache((c) => setCachedQuote(c, scope, key, state, MAX_RESOURCE_QUOTES));
+        if (inFlight.current !== batch) return;
+        batch.keys.delete(key);
+        setCache((c) => setCachedQuote(c, scope, key, state, MAX_RESOURCE_QUOTES));
       };
       client!.requestDealGold!(scope.player, ask.to, 'Trade', ask.gpt, ask.resources).then(
         (quote) => settle({ status: 'done', quote }),

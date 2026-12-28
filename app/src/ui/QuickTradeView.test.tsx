@@ -466,13 +466,13 @@ it('online games price Sell and Buy from the host, in lump Gold and Gold a turn'
   // Positive: what that AI pays for 1 Iron, in lump Gold.
   const pays = { [t1]: 45, [t2]: 200 } as Record<number, number>;
   let failing = false;
-  const requestDealGold = vi.fn((_from: number, to: number, _kind: TreatyKind, gpt = 0) => failing
+  const requestDealGold = vi.fn((_from: number, to: number, _kind: TreatyKind, gpt = 0, resources: readonly { amount: number }[] = []) => failing
     ? Promise.reject(new Error('No answer from the host'))
-    : Promise.resolve({ acceptable: true, gold: -(pays[to] ?? 0) - 24 * gpt, affordable: true }));
+    : Promise.resolve({ acceptable: true, gold: ((resources[0]?.amount ?? 1) < 0 ? 60 : -(pays[to] ?? 0)) - 24 * gpt, affordable: true }));
   const prev = useGame.getState().client!;
   const patched = {
     ...view,
-    diplomacy: { ...view.diplomacy, spare_supply: { [view.me]: { Iron: 2 }, [t1]: { Iron: 0 }, [t2]: { Iron: 0 } } },
+    diplomacy: { ...view.diplomacy, spare_supply: { [view.me]: { Iron: 2 }, [t1]: { Iron: 1 }, [t2]: { Iron: 0 } } },
   };
   useGame.setState({
     client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, {
@@ -490,9 +490,11 @@ it('online games price Sell and Buy from the host, in lump Gold and Gold a turn'
 
   act(() => container.querySelector<HTMLButtonElement>('[data-testid=quick-deals-tab-sell]')!.click());
   expect(row(1).textContent).toContain('Asking for a price…');
+  expect(container.querySelector('.trade-res-hint')!.textContent).not.toContain('sorted');
   await act(async () => {});
   expect(row(1).textContent).toContain('+45 Gold');
   expect(row(2).textContent).toContain('+200 Gold');
+  expect(container.querySelector('.trade-res-hint')!.textContent).toContain('sorted by highest offer first');
   expect(row(2).querySelector('[data-testid=trade-res-propose]')).toBeTruthy();
   expect(requestDealGold.mock.calls[0]).toEqual([view.me, expect.any(Number), 'Trade', 0, [{ resource: 'Iron', amount: 1 }]]);
   expect(new Set(requestDealGold.mock.calls.map((c) => c[1])).size).toBe(requestDealGold.mock.calls.length);
@@ -510,6 +512,16 @@ it('online games price Sell and Buy from the host, in lump Gold and Gold a turn'
   await press('trade-pay-lump');
   await press('trade-pay-gpt');
   expect(requestDealGold).not.toHaveBeenCalled();
+
+  // Buy asks the host the other way round.
+  await press('quick-deals-tab-buy');
+  await press('trade-pay-lump');
+  await act(async () => {});
+  expect(row(1).textContent).toContain('−60 Gold');
+  expect(row(2)).toBeUndefined();
+  expect(requestDealGold.mock.lastCall![4]).toEqual([{ resource: 'Iron', amount: -1 }]);
+  await press('quick-deals-tab-sell');
+  await press('trade-pay-gpt');
 
   // A failed ask says so, and is tried again when the view changes.
   failing = true;

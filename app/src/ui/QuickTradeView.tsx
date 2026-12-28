@@ -143,6 +143,9 @@ function ResourceTradeSection({
     [view, orders, errors, client, side, activeResource, paymentMode, hostQuote],
   );
 
+  /** Prices are still arriving, so the rows aren't in price order yet. */
+  const asking = rows.some((row) => row.reason === ASKING_FOR_PRICE);
+
   if (!activeResource) {
     return (
       <div className="trade-empty" data-testid={`trade-${side}-empty`}>
@@ -236,8 +239,8 @@ function ResourceTradeSection({
 
       <p className="trade-res-hint muted">
         {side === 'sell'
-          ? `Lease 1 ${activeResource} for ${RESOURCE_DEAL_TURNS} turns — sorted by highest offer first.`
-          : `Lease 1 ${activeResource} for ${RESOURCE_DEAL_TURNS} turns — sorted by lowest price first.`}
+          ? `Lease 1 ${activeResource} for ${RESOURCE_DEAL_TURNS} turns${asking ? '.' : ' — sorted by highest offer first.'}`
+          : `Lease 1 ${activeResource} for ${RESOURCE_DEAL_TURNS} turns${asking ? '.' : ' — sorted by lowest price first.'}`}
       </p>
 
       {rows.length === 0 ? (

@@ -412,17 +412,19 @@ export function sellableResources(view: PlayerView, orders: readonly Order[]): S
 }
 
 /**
- * The most spare `resource` any one living member of `team` holds, or undefined when none has revealed it.
- * Counts only members we have a road to, if there are any. With no road at all it still answers, so a
+ * Who on `team` could take or supply 1 `resource`. `revealed`: any living member knows it. `reachable`: one we have a
+ * road to can make this trade. `spare`: the most any one of the reachable members holds, else of any member, so a
  * missing road is never reported as a missing technology or an empty stock.
  */
-function knownSpare(view: PlayerView, team: TeamId, resource: Resource): number | undefined {
-  const partners = roadTo(view, team) ? view.diplomacy.commercial_partners : undefined;
-  const spares = view.players
-    .filter((p) => p.team === team && p.alive && (!partners || partners.includes(p.id)))
-    .map((p) => spareSupplyOf(view, p.id, resource))
-    .filter((spare) => spare !== undefined);
-  return spares.length ? Math.max(...spares) : undefined;
+function tradePartners(view: PlayerView, team: TeamId, resource: Resource, sign: 1 | -1): { revealed: boolean; reachable: boolean; spare: number } {
+  const reachable = eligibleTeamRecipients(view, team, [{ resource, amount: sign }]);
+  const knowing = view.players.filter((p) => p.team === team && p.alive && spareSupplyOf(view, p.id, resource) !== undefined);
+  const holders = reachable.length ? reachable : knowing;
+  return {
+    revealed: knowing.length > 0,
+    reachable: reachable.length > 0,
+    spare: Math.max(0, ...holders.map((p) => spareSupplyOf(view, p.id, resource) ?? 0)),
+  };
 }
 
 /** Strategic resources at least one met living rival has public exportable spare supply for. */
@@ -434,7 +436,7 @@ export function buyableResources(view: PlayerView, orders: readonly Order[], err
     let totalSpare = 0;
     let sellerCount = 0;
     for (const s of metTeams) {
-      const sp = knownSpare(view, s.team, resource) ?? 0;
+      const sp = tradePartners(view, s.team, resource, -1).spare;
       if (sp > 0) {
         totalSpare += sp;
         sellerCount += 1;
@@ -445,7 +447,7 @@ export function buyableResources(view: PlayerView, orders: readonly Order[], err
   return out;
 }
 
-/** What 1 Gold a turn over a 30-turn deal is worth to an AI in lump Gold (`crates/ai/src/deals.rs`, 80% of 30). Only a first guess. */
+/** Where to start looking for a Gold-a-turn price: about this much lump Gold to 1 Gold a turn. A heuristic, not the AI's own valuation; it changes how many asks a price takes, never the price. */
 const GPT_LUMP_GUESS = 24;
 
 /** A resource quote: `undefined` while an online host is still asked, `null` when it did not reply. */
@@ -555,9 +557,7 @@ export function buildResourceTradeRows(
   for (const standing of metTeams) {
     const team = standing.team;
     const relation = relationWith(view, team);
-    const known = knownSpare(view, team, resource);
-    const revealed = known !== undefined;
-    const theirSpare = known ?? 0;
+    const { revealed, reachable, spare: theirSpare } = tradePartners(view, team, resource, sign);
     const rest = withoutOrdersTo(view, orders, team);
     const ourSpare = freeExportableResource(view, rest, resource);
     const action = proposeAction(view, team, 'Trade');
@@ -588,7 +588,8 @@ export function buildResourceTradeRows(
     // Buy tab lists only empires that publicly hold spare supply of this resource.
     if (side === 'buy' && theirSpare <= 0) continue;
 
-    if (!revealed) {
+    // War first, then a missing technology: a road would not help with either.
+    if (!revealed && relation?.state !== 'War') {
       rows.push({
         team,
         relation,
@@ -623,6 +624,29 @@ export function buildResourceTradeRows(
         theirSpare,
         ourSpare,
         reason: unavailableReason(view, team, 'Trade', relation, action),
+        action,
+        queuedOrder: undefined,
+        canQuickOffer: false,
+        canOpenDeal: false,
+        replaces: null,
+      });
+      continue;
+    }
+
+    // Our road reaches the team, but not the member who can make this trade.
+    if (!reachable) {
+      rows.push({
+        team,
+        relation,
+        resource,
+        side,
+        paymentMode,
+        status: 'unavailable',
+        gold: null,
+        gpt: null,
+        theirSpare,
+        ourSpare,
+        reason: `You need a road to their teammate who can trade ${resource}.`,
         action,
         queuedOrder: undefined,
         canQuickOffer: false,
@@ -687,7 +711,9 @@ export function buildResourceTradeRows(
       rows.push({ ...baseRow, status: 'human', gold: null, gpt: null, reason: 'Human empire — negotiate directly.' });
       continue;
     }
-    if (!quoteFor) {
+    // An online host prices only a team's first living seat (`DealQuote` in crates/wasm/src/host/mod.rs).
+    const hostCannotPrice = quoteFor === hostQuote && aiTarget.id !== aiDealTarget(view, team)?.id;
+    if (!quoteFor || hostCannotPrice) {
       rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: 'Live resource quotes unavailable here.' });
       continue;
     }
