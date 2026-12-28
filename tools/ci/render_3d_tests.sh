@@ -2,7 +2,7 @@
 #   tools/ci/render_3d_tests.sh [all | build | hidden-land | rest]
 #
 # The 3D map's own Rust tests: crates/render with its `landscape` feature, which no group in rust_test_groups.py turns
-# on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which gives the three longest tests a runner of their
+# on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which gives three long-running tests a runner of their
 # own (hidden-land) beside the others (rest). A new library or board test runs here unless it is named below.
 #
 # The drawing tests need a graphics chip; on Linux a software one does (apt-get install mesa-vulkan-drivers). Without
