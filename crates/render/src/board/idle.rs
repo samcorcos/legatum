@@ -274,9 +274,9 @@ mod tests {
                 for (at, corner) in pack.corners.iter().enumerate() {
                     let off = place(&pack, row, at).distance(corner.position.into());
                     farthest = farthest.max(off);
-                    // The stone's top is at 2.77. The foot's bone never moves, but the Spearman's soles hang partly
-                    // on his shins, and give 0.275 at the strength chosen for the clips: under 0.7 pixels at the
-                    // closest zoom, 2.4. The others give next to nothing.
+                    // The stone's top is at 2.77. The foot's bone never moves, and every sole now hangs on it alone, so
+                    // they give next to nothing. The bound leaves room for a sole that hangs partly on the shin: 0.28
+                    // is under 0.7 pixels at the closest zoom, 2.4.
                     let sole = matches!(b.holds[at].bones[0], 12 | 18) && corner.position[2] < 3.6;
                     assert!(!sole || off < 0.28, "{piece} row {row}: {off}");
                     assert!(b.holds[at].bones[0] != 0 || off < 1e-3);
