@@ -342,9 +342,15 @@ mod tests {
         let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
         for (name, model) in &pack.models {
             let herd = matches!(name.as_str(), "pasture" | "ranch");
-            for level in &model.levels {
+            for (far, level) in model.levels.iter().enumerate() {
                 let corners =
                     &pack.corners[level.corners.start as usize..level.corners.end as usize];
+                if herd {
+                    let beasts = if name == "pasture" { 5 } else { 8 };
+                    let marked = corners.iter().filter(|c| c.extra[3] == 255).count();
+                    assert_eq!(marked % beasts, 0, "{name}");
+                    assert!(marked / beasts <= [480, 240][far], "{name}");
+                }
                 let sides = &pack.indices[level.indices.start as usize..level.indices.end as usize];
                 let mark = |&i: &u16| corners[i as usize].extra[3];
                 assert_eq!(corners.iter().any(|c| c.extra[3] == 255), herd, "{name}");

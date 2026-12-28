@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 from mesh import normals, reduce, smooth, weld  # noqa: E402
 
 LONG = 6.7  # from its nose to its rump
-NEAR, FAR = 640, 250  # triangles
+NEAR, FAR = 624, 250  # triangles, for at most 480 and 240 corners with the seams of the coat
 SKIN = 256  # pixels a side for one coat
 # The neck, from between the shoulders to the head, seen from the side, in the source's own units.
 NECK = np.array([[3.5, 9.6], [9.0, 12.0]])
