@@ -189,6 +189,9 @@ class Horse:
         tris = tris[keep]
 
         used, tris = np.unique(tris, return_inverse=True)
+        # For tabletop.py, which needs the horse's bones: the corners of the pack it came from.
+        self.used = np.nonzero(np.isin(weld, used))[0]
+        Horse.last = self
         tris = tris.reshape(-1, 3)
         p, bone = spots[used], bone[used]
         nose, tail = p[:, 1].max(), p[:, 1].min()

@@ -109,6 +109,23 @@ The page keeps its usual move and combat times. Legs follow the steps across ben
 along the path. At either end the figure blends with its current standing pose over a quarter of a footfall.
 The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.
 
+## Caravans
+
+Loaded caravans go along the roads where the seat's own goods travel (#3389). The core says which way and how much
+(`crates/core/src/caravans.rs`, `PlayerView::caravans`), for the picture alone: Food is pooled, so it picks the nearest
+giver for each city that gains, and a deal between empires runs between their nearest connected cities. The page sends
+the routes after the roads they follow (`caravanPacket`), and `leaks` checks them.
+
+`crates/render/src/board/caravans.rs` keeps everyone on the road from frame to frame. Ten Food send one every 15 seconds and
+thirty send three times as many. The most on the whole map is about 60, and with more goods every road sends fewer by the
+same share. They keep to the right, make way for one coming towards them, wait behind a slower one and bear out round a
+piece. They follow the course the ground paints (`bridges::course`). They are drawn only on hexes in sight, and not on a
+natural wonder, whose road has a course of its own. While one is in view it asks for 24 frames a second.
+
+One pack holds the four models (`assets/tabletop/caravans`): the packhorse to the Medieval era, the wagon to the Industrial era,
+the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with
+the legs of the Horseman's march, at the stride their speed asks for.
+
 ## Fish
 
 A small school swims just below the surface of each Fish hex in sight (`crates/render/src/board/fish.rs`, `fish.wgsl`). The

@@ -31,9 +31,9 @@ pub struct Bridge {
     pub model: &'static str,
 }
 
-/// A hex's own road from the middle of side `e` inward, in steps of about a quarter of a unit (`from_road` in
-/// ground.wgsl).
-fn road_in(
+/// A hex's own road in steps of about a quarter of a unit (`from_road` in ground.wgsl): from the middle of side `e` to the
+/// one other side it leads to, or else to the middle, which in a town is its square.
+pub fn course(
     i: usize,
     w: i32,
     bits: u8,
@@ -72,9 +72,23 @@ fn road_in(
         };
         [x + a, y + b]
     };
-    let gate = on(0);
-    let near = |p: &[f32; 2]| (p[0] - gate[0]).hypot(p[1] - gate[1]) < WANDERS;
-    (0..=200).map(on).take_while(near).collect()
+    (0..=200).map(on).collect()
+}
+
+/// The part of that road a river may wander to.
+fn road_in(
+    i: usize,
+    w: i32,
+    bits: u8,
+    e: usize,
+    square: Option<[f32; 2]>,
+    strays: [f32; 2],
+) -> Vec<[f32; 2]> {
+    let mut way = course(i, w, bits, e, square, strays);
+    let gate = way[0];
+    let far = |p: &[f32; 2]| (p[0] - gate[0]).hypot(p[1] - gate[1]) >= WANDERS;
+    way.truncate(way.iter().position(far).unwrap_or(way.len()));
+    way
 }
 
 /// Every bridge on the land the seat knows. `roads` is a byte a hex, a bit for each edge from the east clockwise.

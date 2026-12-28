@@ -218,6 +218,9 @@ fn packets(gpu: &Gpu, folder: &Path) -> Board {
         board.update_landmarks(&text("landmarks.json")).unwrap();
     }
     board.update_roads(&bytes("roads.bin")).unwrap();
+    if folder.join("caravans.json").exists() {
+        board.update_caravans(&text("caravans.json")).unwrap();
+    }
     if folder.join("borders.bin").exists() {
         board.update_borders(&bytes("borders.bin")).unwrap();
     }
@@ -2181,6 +2184,72 @@ fn sea(gpu: &Gpu, [remembered, hidden]: [i32; 2], shore: f32) -> Board {
     });
     let texels = texels.collect();
     small_board(gpu, &land.to_string(), (size, texels))
+}
+
+#[test]
+fn caravans_go_only_where_the_seat_sees_the_road() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // A road east through the middle of plain land, in sight or only remembered.
+    let from = 4 * SIZE[0] + 3;
+    let path: Vec<i32> = (from..from + 6).collect();
+    let mut roads = vec![0u8; (SIZE[0] * SIZE[1]) as usize];
+    for &t in &path {
+        roads[t as usize] = u8::from(t < from + 5) | u8::from(t > from) << 3;
+    }
+    let open = |live: bool| {
+        let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+            .map(|t| ("Plains", live || !path.contains(&t), 0))
+            .collect();
+        let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles});
+        let size = [
+            ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+            (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+        ];
+        let texels = [248, 0, 160, 0].repeat((size[0] * size[1]) as usize);
+        let mut board = bare_board(&gpu, &land.to_string(), (size, texels));
+        board.update_roads(&roads).unwrap();
+        let [x, y] = middle(from + 2);
+        board
+            .set_view([x + 30., y], 1.25, 50., 0., [720., 450.])
+            .unwrap();
+        board
+    };
+    let send = |board: &mut Board, load: i32, era: u8| {
+        let row = serde_json::json!([0, [{"path": path, "load": load, "era": era}]]);
+        board.update_caravans(&row.to_string()).unwrap();
+        gpu.packs(board);
+    };
+    let shot = |board: &mut Board, seconds| gpu.picture_at(board, [720, 450], seconds);
+    let mut board = open(true);
+    let empty = shot(&mut board, 1.);
+    assert_eq!(board.ambient(), 0);
+    let mut looks: Vec<image::RgbaImage> = vec![];
+    for era in [0, 4, 6, 8] {
+        let mut board = open(true);
+        assert!(!board.packs_wanted().contains(&"caravans".to_string()));
+        send(&mut board, 40, era);
+        let still = shot(&mut board, 0.);
+        assert_eq!(board.ambient(), 0, "a stopped clock asks for no frames");
+        assert!(shot(&mut board, 0.) == still);
+        let there = shot(&mut board, 0.4);
+        assert_eq!(board.ambient(), 24);
+        let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
+            a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count()
+        };
+        assert!(differ(&there, &empty) > 400, "{}", differ(&there, &empty));
+        assert!(differ(&there, &still) > 50, "nobody moves");
+        assert!(looks.iter().all(|l| differ(l, &still) > 200), "era {era}");
+        looks.push(still);
+    }
+    // On a road it only remembers, the seat sees nobody, and the board asks for no frames.
+    let mut board = open(false);
+    gpu.packs(&mut board);
+    let bare = shot(&mut board, 1.);
+    send(&mut board, 40, 0);
+    assert!(shot(&mut board, 1.4) == bare, "caravans in the fog");
+    assert_eq!(board.ambient(), 0);
 }
 
 #[test]

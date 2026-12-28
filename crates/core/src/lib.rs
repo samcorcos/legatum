@@ -11,6 +11,7 @@ pub mod blitz;
 pub mod buy_city;
 pub mod calendar;
 pub mod campaigns;
+pub mod caravans;
 pub mod combat;
 pub mod data;
 pub mod diplomacy;

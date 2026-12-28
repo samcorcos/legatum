@@ -5,6 +5,7 @@
 //! can tell of the land there.
 
 mod bridges;
+mod caravans;
 pub mod cast;
 mod deposits;
 mod finish;
@@ -112,6 +113,7 @@ pub struct Board {
     borders: Vec<u8>,
     units: Vec<Unit>,
     poses: Vec<Pose>,
+    caravans: caravans::Caravans,
     /// The clock at the last frame.
     drawn: f32,
     /// Highest idle frame rate requested by a visible model. Rebuilt during each draw.
@@ -325,6 +327,7 @@ impl Board {
             borders: vec![],
             units: vec![],
             poses: vec![],
+            caravans: Default::default(),
             drawn: 0.,
             ambient: 0,
             growth: vec![],
@@ -383,6 +386,7 @@ impl Board {
             self.burnt.clear();
             self.landmarks.clear();
             self.fish.clear();
+            self.caravans = Default::default();
             self.bare.clear();
             // Without known land no ground is laid, and nothing would set the bridges out again.
             (self.bridges, self.bridges_changed) = Default::default();
@@ -769,6 +773,15 @@ impl Board {
         Ok(())
     }
 
+    /// Where the seat's goods travel this turn: `[seat, [{path, load, era}, ...]]`. After the roads.
+    pub fn update_caravans(&mut self, json: &str) -> Result<(), String> {
+        self.caravans.set(caravans::read(
+            json,
+            self.land.sight.as_ref().ok_or("No land yet")?,
+        )?);
+        Ok(())
+    }
+
     /// The six edges each hex's road leaves by, a bit for each, from the east clockwise. Trees keep clear of them.
     pub fn update_roads(&mut self, edges: &[u8]) -> Result<(), String> {
         let sight = self.sight()?;
@@ -928,6 +941,9 @@ impl Board {
         }
         if self.land.sight.iter().any(|s| !s.wonders.is_empty()) {
             names.insert("wonders".into());
+        }
+        if !self.caravans.is_empty() {
+            names.insert(caravans::PACK.into());
         }
         names.extend(self.landmarks.iter().map(Landmark::pack));
         names.retain(|n| self.models.find(n).is_none());
@@ -1172,6 +1188,7 @@ impl Board {
             return;
         };
         if std::mem::take(&mut self.hexes_changed) {
+            self.caravans.stir();
             // `TOWN` and `WALLED` in ground.wgsl with the place of its yard among the towns', from 1, and how large it
             // stands in hundredths.
             let bits = |c: &City| if c.walls > 0 { 192 } else { 64 };
@@ -1239,6 +1256,33 @@ impl Board {
         for (tile, growth) in self.plant(sight, &bare) {
             self.growth[tile as usize] = growth;
         }
+    }
+
+    /// Set the caravans on their roads, and let them go on to this moment.
+    fn drive(&mut self, seconds: f32) {
+        if self.caravans.is_empty() {
+            return;
+        }
+        let mut caravans = std::mem::take(&mut self.caravans);
+        let [w, h] = self.size();
+        let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
+        caravans.lay(|tile, before, after| {
+            let i = tile as usize;
+            let square = town(i).then(|| plan::square(i));
+            let bits = self.roads[i] & 63;
+            let side =
+                |to: u32| (0..6).find(|&e| noise::neighbor_index(i, e, w, h) == Some(to as usize));
+            let way = |e| bridges::course(i, w, bits, e, square, self.strays(i));
+            let mut whole = before.and_then(side).map(way).unwrap_or_default();
+            // A road with only two sides is one bend, which that already followed to its end.
+            let bend = square.is_none() && bits.count_ones() == 2 && before.is_some();
+            if let Some(out) = after.and_then(side).filter(|_| !bend) {
+                whole.extend(way(out).into_iter().rev());
+            }
+            whole
+        });
+        caravans.go(seconds);
+        self.caravans = caravans;
     }
 
     /// The hexes with something on them that no tree beside it may hide, each with how far from its middle that reaches.
@@ -1472,10 +1516,11 @@ impl Board {
         ];
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
         self.drawn = seconds;
+        self.drive(seconds);
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
-            self.ambient = 8;
+            self.ambient = self.ambient.max(8);
         }
         self.spray.rise(d, q, &self.falls, seconds);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
@@ -1758,7 +1803,7 @@ impl Board {
                 if idle.is_some() {
                     let middle = [x, y, at[2] + model.high / 2.];
                     if sees(middle, model.radius.hypot(model.high / 2.)) {
-                        self.ambient = 4;
+                        self.ambient = self.ambient.max(4);
                     }
                 }
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
@@ -1778,6 +1823,37 @@ impl Board {
                 });
                 let body = Stand::new([x, y, land.at(x, y) - down], 0., true);
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
+            }
+        }
+        if let Some((pack, loaded)) = models.find(caravans::PACK) {
+            for c in self.caravans.shown(&room) {
+                let [x, y] = c.at;
+                let (col, row) = geom::tile_at(x, y);
+                let tile = (row * land.width() + col) as u32;
+                // Nobody is seen in the fog, nor on a natural wonder, where the road has a way of its own.
+                let Some(model) = (loaded.pack.models.get(c.model))
+                    .filter(|_| c.scale > 0. && live(tile) && land.wonder(tile).is_none())
+                else {
+                    continue;
+                };
+                let over = match bridges::lift(&self.bridges, c.at, 4.) {
+                    0. => f32::MIN,
+                    up => land::BANK + up,
+                };
+                let (rows, part) = (loaded.clips.get(c.model))
+                    .map_or(([0; 2], 0), |clip| clip.at(c.rolled / clip.stride));
+                let [r, g, b, _] = Stand::new([0.; 3], 0., true).owner;
+                let body = Stand {
+                    rows,
+                    scale: c.scale,
+                    owner: [r, g, b, part],
+                    ..Stand::new([x, y, land.under(x, y, 3.).max(over)], c.turn, true)
+                };
+                if stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.)
+                    && self.drawn > 0.
+                {
+                    self.ambient = caravans::RATE;
+                }
             }
         }
         for city in &self.cities {
@@ -1820,7 +1896,7 @@ impl Board {
                         let pixels = near([x, y, foot]);
                         self.falls.push((wonder, [x, y, foot], pixels));
                         if self.drawn > 0. && spray::stirs(pixels) {
-                            self.ambient = 8;
+                            self.ambient = self.ambient.max(8);
                         }
                     }
                 }
@@ -1883,7 +1959,7 @@ impl Board {
                 };
                 let visible = stand(pack, model, body, [60., 0.], 1.);
                 if visible && seen && work.model == "ruin" && self.drawn > 0. {
-                    self.ambient = 8;
+                    self.ambient = self.ambient.max(8);
                 }
             }
         }

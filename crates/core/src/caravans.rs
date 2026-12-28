@@ -1,0 +1,357 @@
+//! The caravans a player sees on the 3D map: which road each load follows, and how much it carries.
+//!
+//! Food is pooled, so no rule says whose Food feeds whom. This picks one answer for the picture: what a city
+//! gives up beyond what comes back to it goes to the nearest cities that gain. Every city that gains is sent
+//! exactly what it gains (the road bonus included), and no other city is sent anything. A deal names two empires and
+//! no city, so its goods take the shortest open road between a city of each; from there a buyer's own caravans carry on.
+//! Nothing in the rules reads this.
+use crate::food::Flow;
+use crate::resources::Resource;
+use crate::roads::{self, CommercialSight};
+use crate::state::GameState;
+use crate::types::{CityId, PlayerId};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+/// How much Food one unit of a leased resource counts for as a load.
+pub const RESOURCE_LOAD: i32 = 5;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Caravan {
+    /// The tiles of its road, from the sender's city to the receiver's.
+    pub path: Vec<u32>,
+    /// Food a turn, or as much as leased resources count for.
+    pub load: i32,
+    /// The sender's era, 0-based. Public.
+    pub era: u8,
+}
+
+/// Goods between the viewer and another empire each turn, positive for what the viewer gets.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Trade {
+    pub with: PlayerId,
+    pub food: i32,
+    pub resources: i32,
+}
+
+/// One trade for each partner and direction, from the signed deliveries of the viewer's diplomacy view.
+pub(crate) fn trades(food: &[(PlayerId, i32)], leases: &[(PlayerId, Resource, i32)]) -> Vec<Trade> {
+    let mut sums: BTreeMap<(PlayerId, bool), (i32, i32)> = BTreeMap::new();
+    for &(with, n) in food {
+        sums.entry((with, n > 0)).or_default().0 += n;
+    }
+    for &(with, _, n) in leases {
+        sums.entry((with, n > 0)).or_default().1 += n;
+    }
+    sums.into_iter()
+        .map(|((with, _), (food, resources))| Trade {
+            with,
+            food,
+            resources,
+        })
+        .collect()
+}
+
+type Labels = [Option<usize>];
+
+/// The road tiles that goods can reach from `from`, each with the one before it and how far along it is.
+fn reach(state: &GameState, open: &Labels, from: usize) -> Vec<Option<(usize, u32)>> {
+    let map = &state.map;
+    let mut seen = vec![None; map.len()];
+    seen[from] = Some((from, 0));
+    let mut next = VecDeque::from([from]);
+    while let Some(i) = next.pop_front() {
+        let (here, far) = (map.hex_at(i), seen[i].map_or(0, |s| s.1));
+        for near in here.neighbors() {
+            if let Some(j) = map.index(near)
+                && seen[j].is_none()
+                && open[j].is_some()
+                && open[j] == open[i]
+                && roads::linked(map, here, near)
+            {
+                seen[j] = Some((i, far + 1));
+                next.push_back(j);
+            }
+        }
+    }
+    seen
+}
+
+fn path(seen: &[Option<(usize, u32)>], to: usize) -> Vec<u32> {
+    let mut path = vec![to as u32];
+    let mut at = to;
+    while let Some((before, _)) = seen[at].filter(|s| s.0 != at) {
+        path.push(before as u32);
+        at = before;
+    }
+    path.reverse();
+    path
+}
+
+/// `flows` are the viewer's own cities on the roads, and `known` every city it knows.
+pub(crate) fn caravans(
+    state: &GameState,
+    viewer: PlayerId,
+    sight: &CommercialSight,
+    flows: &BTreeMap<CityId, Flow>,
+    trades: &[Trade],
+    known: &BTreeSet<CityId>,
+) -> Vec<Caravan> {
+    let place = |id: &CityId| state.map.index(state.cities[id].pos);
+    let mut gains: BTreeMap<CityId, i32> = flows.iter().map(|(&id, f)| (id, f.net())).collect();
+    let mut out = Vec::new();
+
+    for trade in trades {
+        let open = sight.components(state, viewer, trade.with);
+        let ends = |p: PlayerId| {
+            state
+                .cities_of(p)
+                .filter(|c| known.contains(&c.id))
+                .filter_map(|c| Some((c.id, state.map.index(c.pos)?)))
+                .filter(|&(id, i)| {
+                    open[i].is_some() && sight.endpoint(state, &state.cities[&id], i)
+                })
+                .collect::<Vec<_>>()
+        };
+        let theirs = ends(trade.with);
+        let shortest = ends(viewer)
+            .into_iter()
+            .filter_map(|(own, from)| {
+                let seen = reach(state, &open, from);
+                let far = |&(id, i): &(CityId, usize)| seen[i].map(|s| (s.1, id, i));
+                let (far, _, to) = theirs.iter().filter_map(far).min()?;
+                Some((far, own, path(&seen, to)))
+            })
+            .min();
+        let Some((_, own, mut road)) = shortest else {
+            continue;
+        };
+        let load = trade.food + trade.resources * RESOURCE_LOAD;
+        // What the nearest city hands on, or has to gather first.
+        if let Some(gain) = gains.get_mut(&own) {
+            *gain -= trade.food;
+        }
+        if load > 0 {
+            road.reverse();
+        }
+        let sender = if load > 0 { trade.with } else { viewer };
+        if load != 0 {
+            out.push(Caravan {
+                path: road,
+                load: load.abs(),
+                era: crate::eras::era_of(state, sender),
+            });
+        }
+    }
+
+    // The viewer's own cities, one road network at a time.
+    let open = sight.components(state, viewer, viewer);
+    let mut networks: BTreeMap<usize, Vec<(CityId, usize, i32)>> = BTreeMap::new();
+    for (id, gain) in gains.into_iter().filter(|g| g.1 != 0) {
+        if let Some(i) = place(&id)
+            && let Some(label) = open[i]
+        {
+            networks.entry(label).or_default().push((id, i, gain));
+        }
+    }
+    let era = crate::eras::era_of(state, viewer);
+    for cities in networks.into_values() {
+        let (from, to): (Vec<_>, Vec<_>) = cities.into_iter().partition(|c| c.2 < 0);
+        let (given, wanted) = (
+            from.iter().map(|c| -c.2).sum::<i32>(),
+            to.iter().map(|c| c.2).sum::<i32>(),
+        );
+        // The bonus is made on the road: share it among the senders by what each gives.
+        let mut before = 0;
+        let mut left: Vec<i32> = (from.iter())
+            .map(|c| {
+                let first = before * wanted / given;
+                before -= c.2;
+                before * wanted / given - first
+            })
+            .collect();
+        let mut wants: Vec<i32> = to.iter().map(|c| c.2).collect();
+        let roads: Vec<_> = from.iter().map(|c| reach(state, &open, c.1)).collect();
+        let mut pairs: Vec<_> = (0..from.len())
+            .flat_map(|a| (0..to.len()).map(move |b| (a, b)))
+            .filter_map(|(a, b)| Some((roads[a][to[b].1]?.1, a, b)))
+            .collect();
+        pairs.sort_unstable();
+        for (_, a, b) in pairs {
+            let load = left[a].min(wants[b]);
+            if load > 0 {
+                left[a] -= load;
+                wants[b] -= load;
+                out.push(Caravan {
+                    path: path(&roads[a], to[b].1),
+                    load,
+                    era,
+                });
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::{blank_game, spawn_unit};
+    use crate::hex::Hex;
+    use crate::rules::test_support::bare_city;
+    use crate::state::{GameSetup, Map};
+    use crate::types::{Terrain, UnitKind};
+
+    const A: PlayerId = PlayerId(0);
+    const B: PlayerId = PlayerId(1);
+
+    /// A hub with an arm of road to each of three cities. The hub's city is 1.
+    fn fork(owners: [PlayerId; 4]) -> (GameState, CommercialSight) {
+        let mut setup = GameSetup::all_ai(12);
+        setup.players.truncate(2);
+        let mut s = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+        let places = [(4, 8), (18, 3), (18, 13), (10, 1)].map(|(x, y)| Hex::from_offset(x, y));
+        for (k, (pos, owner)) in places.into_iter().zip(owners).enumerate() {
+            let id = CityId(k as u32 + 1);
+            s.cities.insert(id, bare_city(id, owner, pos, k == 0));
+        }
+        roads::connect(&mut s.map, places[0], &places[1..]);
+        (s, CommercialSight::default())
+    }
+
+    fn flows(net: [i32; 4]) -> BTreeMap<CityId, Flow> {
+        let flow = |n: i32| Flow {
+            sent: 50,
+            received: 50 + n,
+        };
+        (1..).map(CityId).zip(net.map(flow)).collect()
+    }
+
+    fn see(
+        s: &GameState,
+        sight: &CommercialSight,
+        net: [i32; 4],
+        trades: &[Trade],
+    ) -> Vec<(usize, usize, i32)> {
+        let known = s.cities.keys().copied().collect();
+        let rows = caravans(s, A, sight, &flows(net), trades, &known);
+        for row in &rows {
+            let hex = |i: u32| s.map.hex_at(i as usize);
+            assert!(
+                row.path
+                    .windows(2)
+                    .all(|w| roads::linked(&s.map, hex(w[0]), hex(w[1])))
+            );
+        }
+        let city = |i: u32| {
+            let at = s.map.hex_at(i as usize);
+            s.cities.values().find(|c| c.pos == at).unwrap().id.0 as usize
+        };
+        rows.iter()
+            .map(|r| (city(r.path[0]), city(*r.path.last().unwrap()), r.load))
+            .collect()
+    }
+
+    #[test]
+    fn each_city_is_sent_what_it_gains_and_no_other_sees_a_load() {
+        let (s, sight) = fork([A; 4]);
+        // 37 leave the hub and the bonus makes 40 of them: three loads to one, and none to the city that gains nothing.
+        let mut rows = see(&s, &sight, [-37, 30, 10, 0], &[]);
+        rows.sort_unstable();
+        assert_eq!(rows, [(1, 2, 30), (1, 3, 10)]);
+        assert!(
+            see(&s, &sight, [1, 1, 1, 0], &[]).is_empty(),
+            "nobody gives up any"
+        );
+    }
+
+    #[test]
+    fn two_senders_share_the_bonus_and_send_to_the_nearest() {
+        let (s, sight) = fork([A; 4]);
+        let rows = see(&s, &sight, [-10, 11, 11, -10], &[]);
+        for to in [2, 3] {
+            assert_eq!(
+                rows.iter().filter(|r| r.1 == to).map(|r| r.2).sum::<i32>(),
+                11
+            );
+        }
+        for from in [1, 4] {
+            assert_eq!(
+                rows.iter()
+                    .filter(|r| r.0 == from)
+                    .map(|r| r.2)
+                    .sum::<i32>(),
+                11
+            );
+        }
+    }
+
+    #[test]
+    fn a_cut_branch_loses_its_loads_until_the_road_is_clear() {
+        let (mut s, sight) = fork([A; 4]);
+        let teams = [s.team_of(A), s.team_of(B)];
+        for r in s.diplomacy.iter_mut().flat_map(|d| &mut d.relations) {
+            if teams.contains(&r.a) && teams.contains(&r.b) {
+                r.state = crate::diplomacy::RelationState::War;
+            }
+        }
+        let road = caravans(
+            &s,
+            A,
+            &sight,
+            &flows([-20, 0, 20, 0]),
+            &[],
+            &s.cities.keys().copied().collect(),
+        );
+        let on = s.map.hex_at(road[0].path[road[0].path.len() - 2] as usize);
+        let raider = spawn_unit(&mut s, B, UnitKind::Spearman, on);
+        assert!(see(&s, &sight, [-20, 0, 20, 0], &[]).is_empty());
+        assert_eq!(
+            see(&s, &sight, [-20, 20, 0, 0], &[]),
+            [(1, 2, 20)],
+            "the other branch goes on"
+        );
+        s.units.remove(&raider);
+        assert_eq!(see(&s, &sight, [-20, 0, 20, 0], &[]), [(1, 3, 20)]);
+    }
+
+    #[test]
+    fn a_deal_runs_between_the_nearest_cities_and_goes_on_from_there() {
+        let (s, sight) = fork([A, B, A, A]);
+        let trade = |food, resources| Trade {
+            with: B,
+            food,
+            resources,
+        };
+        let sold = see(&s, &sight, [0; 4], &[trade(0, -2)]);
+        assert_eq!(
+            (sold.len(), sold[0].1, sold[0].2),
+            (1, 2, 2 * RESOURCE_LOAD)
+        );
+        let gate = sold[0].0;
+        // 12 Food come in at that city, and 8 of them are for city 3.
+        let mut net = [0; 4];
+        net[gate - 1] += 4;
+        net[2] += 8;
+        let mut rows = see(&s, &sight, net, &[trade(12, 0)]);
+        rows.sort_unstable();
+        let mut want = vec![(2, gate, 12)];
+        if gate != 3 {
+            want.push((gate, 3, 8));
+        }
+        want.sort_unstable();
+        assert_eq!(rows, want);
+    }
+
+    #[test]
+    fn a_city_the_viewer_does_not_know_of_is_never_named() {
+        let (s, sight) = fork([A, B, A, A]);
+        let known = BTreeSet::from([CityId(1), CityId(3), CityId(4)]);
+        let trades = [Trade {
+            with: B,
+            food: 0,
+            resources: 1,
+        }];
+        assert!(caravans(&s, A, &sight, &BTreeMap::new(), &trades, &known).is_empty());
+    }
+}

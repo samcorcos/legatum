@@ -3,7 +3,7 @@ import { tileIndex } from '../hex';
 import { neighborIndex } from './grid';
 import { GROUND_KINDS, openGround, type GroundTextureKind } from './groundTerrain';
 import { ShoreField } from './shoreField';
-import { fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
+import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
 import { unitPoser } from './unitPoses';
 import type { RenderInput } from './render';
 import { TablePage, type PageHost } from './tablePage';
@@ -30,6 +30,8 @@ interface WebMap extends TableRenderer, PageHost {
   update_sites(sites: string): void;
   update_landmarks(landmarks: string): void;
   update_fish(tiles: string): void;
+  /** After the roads they follow. */
+  update_caravans(routes: string): void;
   /** The tiles whose built wonder stands solid. */
   landmarks(): Uint32Array;
   /** The tiles whose land work, camp or ruin stands solid. */
@@ -328,7 +330,7 @@ export async function createMapSurface(
     uploaded = undefined;
     sent = { seat, packets: held };
     const changed = (method: string, packet: string) => held.get(method) !== packet && !!held.set(method, packet);
-    const put = (method: 'update' | 'update_cities' | 'update_improvements' | 'update_sites' | 'update_landmarks' | 'update_fish', packet: string) => { if (changed(method, packet)) map[method](packet); };
+    const put = (method: 'update' | 'update_cities' | 'update_improvements' | 'update_sites' | 'update_landmarks' | 'update_fish' | 'update_caravans', packet: string) => { if (changed(method, packet)) map[method](packet); };
     const land = last?.tiles !== view.tiles || !held.size;
     if (land) put('update', terrainRevision(view));
     // Every town the seat knows bends the rivers beside it, in sight or remembered.
@@ -348,6 +350,7 @@ export async function createMapSurface(
       const roads = Uint8Array.from(view.tiles, (t) => t.explored ? edges(t.road ?? 0) : 0);
       if (changed('update_roads', String(roads))) map.update_roads(roads);
     }
+    put('update_caravans', JSON.stringify([view.me, caravanPacket(view)]));
     if (land && view.tiles.some((t) => t.explored && t.terrain === 'Tundra')) needGround('Tundra');
     uploaded = view;
   }

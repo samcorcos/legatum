@@ -1,6 +1,7 @@
 import { tileIndex } from '../hex';
 import type { BuildingKind, ImprovementKind, PlayerView } from '../types';
 import { constructionStage, sitesOf } from './constructionSites';
+import { neighborIndex } from './grid';
 import { landmarksOf } from './landmarks';
 import { tombPieces } from './tombLandmark';
 
@@ -43,6 +44,17 @@ export function sitePacket(view: PlayerView): Site[] {
 
 /** The hexes in sight where this seat sees Fish, in order. The board shows none on remembered water. */
 export const fishPacket = (view: PlayerView): number[] => view.tiles.flatMap((t, tile) => t.explored && t.visible && t.resource === 'Fish' ? [tile] : []);
+
+/** Matches legatum_render::board::caravans::Route. */
+export type CaravanRoute = NonNullable<PlayerView['caravans']>[number];
+
+/** Where this seat's goods travel. While a turn plays back, a road may not be there yet, and then nothing goes along it. */
+export function caravanPacket(view: PlayerView): CaravanRoute[] {
+  const { tiles, width, height } = view;
+  const linked = (a: number, b: number) => [0, 1, 2, 3, 4, 5].some((side) => neighborIndex(a, side, width, height) === b && (tiles[a]!.road ?? 0) >> (6 - side) % 6 & 1);
+  return (view.caravans ?? []).filter(({ path }) => path.every((tile, k) => tiles[tile]?.explored && (!k || linked(path[k - 1]!, tile))))
+    .map(({ path, load, era }) => ({ path, load, era }));
+}
 
 /** The works standing on the land this seat knows, by tile. */
 export function improvementPacket(view: PlayerView): ImprovementSite[] {

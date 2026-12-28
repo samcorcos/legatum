@@ -1535,7 +1535,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const spriteIdleActive = idleLife && spriteEnabled && spriteCfg.idle && spriteIdleInView;
       const modelRate = onTable ? cam.current.table!.board.ambient : 0;
       const tableIdle = onTable && (idleInView || modelRate > 0);
-      const idleRate = idleInView || spriteIdleActive ? IDLE_FPS : Math.min(modelRate, IDLE_FPS);
+      const idleRate = Math.max(idleInView || spriteIdleActive ? IDLE_FPS : 0, modelRate);
       const idleTick = idleLife && idleRate > 0 && t - lastIdle > 1000 / idleRate;
       if (idleTick) lastIdle = t;
       // Damaged cities smoulder while Map animations are on (about 20 frames a second is enough for smoke).

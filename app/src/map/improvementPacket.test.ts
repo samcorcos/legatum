@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { neighbors, tileIndex } from '../hex';
 import { leaks } from '../test/surfaceAudit';
 import type { PlayerView } from '../types';
-import { fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
+import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
 
 const kinds = ['Farm', 'Pasture', 'Mine', 'Quarry', 'LumberMill', 'SaltpetreWorks', 'OilWell', 'QuartzMine'];
 const land = () => ({
@@ -108,4 +108,24 @@ it('sends Fish in sight alone, and the audit catches any other', () => {
   expect(fishPacket(view)).toEqual([0, 5, 6, 7]);
   expect(leaks(view, 'update_fish', [JSON.stringify([0, fishPacket(view)])])).toEqual([]);
   for (const tile of [1, 2, 3, 4]) expect(leaks(view, 'update_fish', [JSON.stringify([0, [tile]])]), `tile ${tile}`).not.toEqual([]);
+});
+
+it('sends a caravan only along roads the view has, and the audit catches any other', () => {
+  const view = land(), road = { path: [0, 1, 2], load: 12, era: 0 };
+  view.tiles.forEach((t) => { t.road = 0; });
+  // The engine counts a hex's sides from the east, anticlockwise: 0 is east and 3 is west.
+  view.tiles[0].road = 1; view.tiles[1].road = 1 | 1 << 3; view.tiles[2].road = 1 << 3;
+  view.caravans = [road];
+  const told = (rows: unknown[]) => leaks(view, 'update_caravans', [JSON.stringify([0, rows])]);
+  expect(caravanPacket(view)).toEqual([road]);
+  expect(told([road])).toEqual([]);
+  expect(told([{ ...road, load: 30 }]), 'another load').toHaveLength(1);
+  expect(told([{ ...road, city: 4 }]), 'more than its road and load').toHaveLength(1);
+  view.tiles[2].explored = false;
+  expect(told([road])).not.toEqual([]);
+  expect(caravanPacket(view), 'not explored yet').toEqual([]);
+  Object.assign(view.tiles[2], { explored: true });
+  view.tiles[1].road = 1 << 3;
+  expect(told([road])).not.toEqual([]);
+  expect(caravanPacket(view), 'not laid yet').toEqual([]);
 });
