@@ -75,6 +75,15 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await other.evaluate(() => localStorage.setItem('legatum.askClaude', 'off'));
     await other.close();
     await expect(control).not.toBeChecked();
+    await page.keyboard.press('Escape');
+    if (phone) {
+      await page.getByTestId('menu-medallion').click();
+      await page.getByTestId('menu-ask').click();
+    } else await page.keyboard.press('Control+k');
+    const bar = page.locator('dialog.command-bar');
+    await bar.getByRole('combobox').fill('how do my units heal?');
+    await bar.getByRole('combobox').press('Enter');
+    await expect(bar.getByRole('status')).toContainText('Leave the unit alone');
     expect(asked).toBe(0);
   });
 });

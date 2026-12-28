@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_ASK_URL', 'https://ask.example/'); });
+import rules from '../../rules.generated.json';
 import { useGame } from '../../store';
 import { citiesFixture } from '../../test/citiesFixture';
 import { viewFromFixture } from '../../test/fixtureEngine';
@@ -125,7 +126,9 @@ it('sends the question and the written answers, and nothing else of the game', a
   expect(url).toBe('https://ask.example/v1/ask');
   expect(init.credentials).toBe('omit');
   const body = JSON.parse(init.body);
-  expect(Object.keys(body)).toEqual(['question', 'facts']);
+  expect(Object.keys(body)).toEqual(['rules', 'question', 'facts']);
+  // The Worker compares it with this file's.
+  expect(body.rules).toBe(rules.saveVersion);
   expect(body.question).toBe('why am I poor?');
   for (const f of body.facts) {
     expect(Object.keys(f)).toEqual(['id', 'question', 'text', 'can_show']);

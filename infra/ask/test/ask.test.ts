@@ -1,6 +1,6 @@
 import { env as workerEnv } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import worker, { type Env } from "../src/index";
+import worker, { RULES, type Env } from "../src/index";
 import { MODEL, check, type Reply } from "../src/model";
 import { SECTIONS, SYSTEM } from "../src/prompt";
 
@@ -21,7 +21,7 @@ const model = (reply: unknown, stop_reason = "end_turn") => vi.stubGlobal("fetch
 });
 let caller = 0;
 const post = (body: unknown, { origin = ORIGIN, ip = `203.0.${++caller}.1`, e = env as Env } = {}) => worker.fetch(new Request("https://ask.test/v1/ask", {
-  method: "POST", headers: { Origin: origin, "CF-Connecting-IP": ip }, body: typeof body === "string" ? body : JSON.stringify(body),
+  method: "POST", headers: { Origin: origin, "CF-Connecting-IP": ip }, body: typeof body === "string" ? body : JSON.stringify({ rules: RULES, ...(body as object) }),
 }), e);
 
 beforeEach(() => { sent = []; model(good); });
@@ -61,6 +61,13 @@ describe("asking", () => {
     for (const body of [{ question: "", facts }, { question: "x".repeat(201), facts }, { question: "q", facts: [] },
       { question: "q", facts, seed: 7 }, { question: "q", facts: [{ ...facts[0], owner: 3 }] }]) expect((await post(body)).status).toBe(422);
     expect(sent).toEqual([]);
+  });
+
+  it("asks nothing and counts nothing for a game on other rules than its Guide", async () => {
+    const e = { ...env, MAX_QUESTIONS_PER_DAY: "1000" }, ip = "198.51.100.99";
+    for (let i = 0; i < 41; i++) expect((await post({ rules: i ? RULES - 1 : undefined, question: "q", facts }, { ip, e })).status).toBe(409);
+    expect(sent).toEqual([]);
+    expect((await post({ question: "q", facts }, { ip, e })).status).toBe(200);
   });
 
   it("stops at the day's limits, for one address and for everyone", async () => {

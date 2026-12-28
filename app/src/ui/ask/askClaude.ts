@@ -1,8 +1,9 @@
 // Typed questions go to Claude Haiku through infra/ask, only after the player says yes, and only in a game played alone.
-// The request holds the question and what the bar's own written answers say, never the game itself.
+// The request holds the question, the rules version and what the bar's own written answers say, never the game itself.
 import { create } from 'zustand';
 import { TECH_NAME, factionName } from '../../data';
 import { inDesktopApp } from '../../platform/app';
+import { RULES_VERSION } from '../../platform/online';
 import { inNativeApp } from '../../platform/phone';
 import { localGet, localSet, safeRemoveItem } from '../../platform/storage';
 import type { State } from '../../store';
@@ -55,7 +56,7 @@ export async function askClaude(question: string, c: AskContext): Promise<Reply 
   try {
     const response = await fetch(`${ASK_URL}/v1/ask`, {
       method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(15_000),
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: question.trim().slice(0, MAX_QUESTION), facts: factsFor(c) }),
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules: RULES_VERSION, question: question.trim().slice(0, MAX_QUESTION), facts: factsFor(c) }),
     });
     if (!response.ok) return null;
     const r = await response.json() as Partial<Reply>;

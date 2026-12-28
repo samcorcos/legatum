@@ -6,9 +6,9 @@ name: Typed questions
 on:
   push:
     branches: [master]
-    paths: ['infra/ask/**', 'infra/games/src/**', 'app/public/guide/phone.json', '.github/workflows/ask.yml']
+    paths: ['infra/ask/**', 'infra/games/src/**', 'app/public/guide/phone.json', 'app/src/rules.generated.json', '.github/workflows/ask.yml']
   pull_request:
-    paths: ['infra/ask/**', 'infra/games/src/**', 'app/public/guide/phone.json', '.github/workflows/ask.yml']
+    paths: ['infra/ask/**', 'infra/games/src/**', 'app/public/guide/phone.json', 'app/src/rules.generated.json', '.github/workflows/ask.yml']
   workflow_dispatch:
 
 permissions:

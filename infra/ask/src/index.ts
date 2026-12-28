@@ -4,11 +4,12 @@
  * back: known sources only, and no number that its sources do not hold. Anything else is an error, and the page shows
  * its own written answer instead. Questions and answers are never stored or logged.
  */
+import { saveVersion as RULES } from "../../../app/src/rules.generated.json";
 import { originAllowed } from "../../games/src/index";
 import { Quota, capFrom, clientIp } from "../../games/src/quota";
 import { Ask, askModel, check } from "./model.ts";
 
-export { Quota };
+export { Quota, RULES };
 
 export interface Env {
   QUOTA: DurableObjectNamespace<Quota>;
@@ -32,7 +33,10 @@ async function ask(request: Request, env: Env): Promise<Response> {
   if (bytes.byteLength > MAX_BODY_BYTES) return json({ error: "too large" }, 413);
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return json({ error: "body must be JSON" }, 400); }
-  const parsed = Ask.safeParse(body);
+  // An older build, kept so that a saved game can be finished, has other rules than the Guide this Worker holds.
+  const { rules, ...question } = Object(body) as Record<string, unknown>;
+  if (rules !== RULES) return json({ error: "other rules" }, 409);
+  const parsed = Ask.safeParse(question);
   if (!parsed.success) return json({ error: "bad question" }, 422);
   const taken = await env.QUOTA.getByName("quota").take(
     clientIp(request), QUESTIONS_PER_ADDRESS, Date.now(), capFrom(env.MAX_QUESTIONS_PER_DAY, DEFAULT_QUESTIONS_PER_DAY));
