@@ -184,7 +184,7 @@ mod tests {
         assert_eq!(at(2.), [3.; 3]);
         let [a, b, c] = at(2.3);
         assert!(a < b && b < c, "{a} {b} {c}");
-        assert!(RISE + APART[1] < 1.);
+        const { assert!(RISE + APART[1] < 1.) };
         assert!(at(2. + RISE + APART[1]).iter().all(|&v| v < 0.01));
     }
 
