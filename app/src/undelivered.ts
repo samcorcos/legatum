@@ -55,10 +55,9 @@ export const undeliveredTitle = (t: UndeliveredTrade): string =>
 /** On the partner's own page: whether running deals with them pass, and whether a new one could. A running deal is judged by
  *  what the core says of its road, a new one by the roads you know. */
 export function tradeRoadLines(view: PlayerView, team: TeamId): string[] {
-  if (!dealsOn(view)) return [];
   const blocked = (view.diplomacy.blocked_partners ?? []).filter((id) => view.players.find((p) => p.id === id)?.team === team);
   if (blocked.length) return blocked.map((id) => `The road to ${partnerName(view, id)} is blocked. Deliveries and payments pause until a road is open.`);
-  return roadTo(view, team) ? [] : ['No known road for a new deal. It must connect your cities through peaceful territory.'];
+  return !dealsOn(view) || roadTo(view, team) ? [] : ['No known road for a new deal. It must connect your cities through peaceful territory.'];
 }
 
 /** Opens the deal with that partner. */
