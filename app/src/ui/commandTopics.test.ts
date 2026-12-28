@@ -163,3 +163,17 @@ it('never shows an empty explanation', () => {
     for (const r of rows) if (r.topic) expect(r.text?.join(' '), r.label).toMatch(/\p{L}{2}/u);
   }
 });
+
+it('says what uses each resource in this game, Industry or not', () => {
+  const told = (query: string) => find(query).flatMap((r) => r.text ?? []).join(' ');
+  expect(told('niter banks')).toContain('Cuirassiers and Banks');
+  expect(told('oil howitzers')).toContain('Machine Age · Oil · Trench Infantry, Howitzers');
+  load(true);
+  expect(told('niter banks')).toContain('Banks use no Niter');
+  expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
+  expect(told('iron howitzers')).toContain('Machine Age · Iron · Trench Infantry and Howitzers');
+  const table = rows.flatMap((r) => r.body ?? []).filter((line) => / · (Iron|Niter|Coal|Oil|Silicon) · /.test(line));
+  expect(table).toHaveLength(8);
+  for (const line of table) expect(line).not.toMatch(/· Oil ·|Universities|Banks|Research Labs/);
+  expect(told('fusion power')).not.toContain('Research Labs from');
+});
