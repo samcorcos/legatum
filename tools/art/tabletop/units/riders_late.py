@@ -263,7 +263,7 @@ def cuirassier():
     man = seen & np.isin(bone, [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29])
     plate = man & grey & (top > 30)
     shine = light(old[plate])
-    pack.rgb[plate] = np.array([.96, 1., 1.06]) * (20 + 1.02 * shine * (.66 + .5 * step(-.3, .9, up[plate])))[:, None]
+    pack.rgb[plate] = np.array([.96, 1., 1.06]) * (20 + .93 * shine * (.66 + .5 * step(-.3, .9, up[plate])))[:, None]
     gilt = seen & (old[..., 0] > 120) & (old[..., 1] > .55 * old[..., 0]) & (old[..., 2] < .6 * old[..., 0]) & (bone != 0) & (bone != WEAPON)
     pack.rgb[gilt] = old[gilt] * [1.08, 1.1, .95]
     cloth = seen & (bone == 1) & (old[..., 0] > 2.2 * old[..., 1]) & (old[..., 0] > 80)
@@ -274,6 +274,16 @@ def cuirassier():
     v['extra'][np.isin(pack.part, beast), 1] = 95
     shot(pack)
     pack.write()
+
+
+def groomed(pack):
+    """The bay's coat without the blotches that the light copies gave it. The Keshig's horse takes it from here."""
+    beast = [pack.part[at[0]] for at, bones, _, _ in pack.parts() if bones <= set(HORSE) and len(bones) > 1]
+    r, _, b = np.moveaxis(pack.rgb, -1, 0)
+    bay = (pack.near >= 0) & np.isin(pack.part[np.maximum(pack.near, 0)], beast) & (r > 1.55 * b) & (r > 34)
+    up, side = pack.way[bay, 2], np.abs(pack.way[bay, 0])
+    form = .66 + .5 * step(-.3, .9, up) + .1 * step(.4, 1, side)
+    tone(pack, bay, (118, 68, 42), 1., .8, form * (.62 + .38 * step(9, 19, pack.place[bay, 2])))
 
 
 def cavalry():
@@ -293,11 +303,7 @@ def cavalry():
     seen, bone = pack.near >= 0, pack.bone[np.maximum(pack.near, 0)]
     old, z, up = pack.rgb.copy(), pack.place[..., 2], pack.way[..., 2]
     r, g, b = np.moveaxis(old, -1, 0)
-    beast = [pack.part[at[0]] for at, bones, _, _ in pack.parts() if bones <= set(HORSE) and len(bones) > 1]
-    bay = seen & np.isin(pack.part[np.maximum(pack.near, 0)], beast) & (r > 1.55 * b) & (r > 34)
-    form = .66 + .5 * step(-.3, .9, up[bay]) + .1 * step(.4, 1, np.abs(pack.way[..., 0][bay]))
-    form *= .62 + .38 * step(9, 19, z[bay])
-    tone(pack, bay, (118, 68, 42), 1., .8, form)
+    groomed(pack)
     man = seen & np.isin(bone, [18, 19, 20, 21, 22, 25, 26])
     navy = man & (b > 1.08 * r)
     tone(pack, navy, (47, 54, 76), .8, .8, .72 + .55 * step(-.3, .9, up[navy]))

@@ -17,9 +17,13 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "tabletop/units"))
+from riders_late import Pack as Shipped, groomed  # noqa: E402
 
 SOURCE = "c48ef4dd781d994966224625a1587a833bff102e"
 PACK = Path("assets/tabletop/unit-keshig")
@@ -492,10 +496,34 @@ def strike(share):
     return rider(**pose)
 
 
+DOCK, TAIL = np.array([0, -12.52, 24.9]), np.array([0, -15.22, 19.7])  # where the two bones of the tail hang
 CARRY = dict(REST, yaw=8, lean=5, lift=-24, cant=30, slack=SLACK, look=-26)
 
 
-def poses(cavalry):
+def stance(cavalry):
+    """How the horse stands: at full stretch, as in the painting, on its right hind hoof. The legs come from two moments of the gallop."""
+    rows = np.tile(np.eye(4), (180, 32, 1, 1))
+    rows[:, :, :3] = cavalry["poses"][:180]
+    out = np.tile(np.eye(4), (32, 1, 1))
+    for row, legs in ((17, range(6, 12)), (36, range(12, 18))):
+        out[legs] = np.linalg.inv(rows[row, 1]) @ rows[row, legs]
+    # The tail streams, and his chin is up.
+    out[4] = about((1, 0, 0), -30, DOCK)
+    out[5] = out[4] @ about((1, 0, 0), -14, TAIL)
+    out[HEAD] = about((1, 0, 0), 12, NK)
+    return out
+
+
+def stand(mesh, stance):
+    """Put a level into the stance. It is the pose in which the pack is stored."""
+    share = mesh.h[:, 4:].astype(float) / 255
+    bones = sum(stance[mesh.h[:, k]] * share[:, k, None, None] for k in range(4))
+    p, n = mesh.v["p"].astype(float), mesh.v["n"][:, :3].astype(float)
+    mesh.v["p"] = np.einsum("nij,nj->ni", bones[:, :3, :3], p) + bones[:, :3, 3]
+    mesh.v["n"][:, :3] = unit_bytes(np.einsum("nij,nj->ni", bones[:, :3, :3], n))
+
+
+def poses(cavalry, stance):
     rows = np.tile(np.eye(4), (180, 32, 1, 1))
     rows[:, :, :3] = cavalry["poses"]
     planted = [k for k in range(32) if k not in UPPER]
@@ -505,6 +533,7 @@ def poses(cavalry):
             m[:] = np.eye(4)
         elif i < MARCH.stop:
             m[REINS] = m[2]
+            m[4:18] = m[4:18] @ np.linalg.inv(stance[4:18])  # the gallop itself is as it was
             bob = 0.8 * np.sin(4 * np.pi * (i - MARCH.start) / 60)
             for k, pose in rider(**dict(CARRY, lift=CARRY["lift"] + 1.5 * bob, lean=CARRY["lean"] + bob)).items():
                 m[k] = m[HIPS] @ pose
@@ -605,8 +634,10 @@ def hat(level):
     a = a[:-1]
     front = np.cos(a)
     drop = np.where(front > 0, 0, 1.5 * np.abs(front) ** 1.0) + 1.0 * np.abs(np.sin(a)) ** 3
-    ring = middle + np.stack([2.7 * np.sin(a), 3.0 * np.cos(a), 30.45 - 0.62 * drop], 1)
-    thick = np.stack([0.62 + 0.05 * np.cos(5 * a), 0.8 + 0.55 * drop], 1)
+    # Over the face the fur is turned up and lies close, or it would hide him from above.
+    brow = np.maximum(front, 0)
+    ring = middle + np.stack([2.7 * np.sin(a), (3.0 - 0.35 * brow) * np.cos(a), 30.45 - 0.62 * drop + 0.5 * brow], 1)
+    thick = np.stack([0.62 - 0.14 * brow + 0.05 * np.cos(5 * a), 0.8 + 0.55 * drop - 0.1 * brow], 1)
     brim = tube(ring, thick, [5, 5, 4][level], FUR)
     return [m.held((6, 1)) for m in (crown, brim)]
 
@@ -846,7 +877,7 @@ LIMITS = {"coat": 0.33, "face": 0.55, "sleeve": 0.7, "hand": 0.75, "quiver": 0.6
 REIN_DROP, REIN_WIDE = 2.6, 0.9
 # Where thinning the fine level stops, by its own count, which misses corners that go with a dropped triangle: 6,426 are
 # left. This only tunes the shape. The ceilings are the Cavalry's counts, in parts.json, and `within_limits` holds to them.
-THIN_TO = 6450
+THIN_TO = 6430
 LOOKS = [0, *range(1, 61, 3), *range(61, 140, 3), *range(140, 180, 3)]  # the poses in which a hidden face is looked for
 SMALL, DEAR = 200, 30  # parts with fewer triangles than this keep their shape better, by this factor
 SEAM_SLIP = 4  # texels a paint seam may move
@@ -1002,6 +1033,9 @@ def paint(cavalry, archer, colours):
         elif name == "roll":
             navy = blue > red * 1.02
             rgb[navy] = dye(rgb[navy], (146, 124, 90))
+        elif name == "face":
+            skin = (red > 1.2 * blue) & (lightness(rgb) > 60)
+            rgb[skin] = np.minimum(rgb[skin] * [1.2, 1.24, 1.24], 235)
         elif name in ("coat", "sleeve"):
             scarlet = (red > 1.75 * green) & (green < 0.36 * top + 4) & (low < 90)
             rgb[scarlet] = dye(rgb[scarlet], BLUE, 0.75)
@@ -1012,13 +1046,19 @@ def paint(cavalry, archer, colours):
 
 def main():
     cavalry, archer = pack("cavalry"), pack("composite-archer")
+    shipped = Shipped("cavalry")
+    shipped.bake()
+    groomed(shipped)
+    cavalry["paint"] = shipped.rgb
+    still = stance(cavalry)
     meshes, colours = [], {}
     for level in range(3):
         mesh, used = assemble(cavalry, archer, level)
+        stand(mesh, still)
         meshes.append(mesh)
         for name, some in used.items():
             colours.setdefault(name, []).extend(some)
-    moves = poses(cavalry)
+    moves = poses(cavalry, still)
     meshes[0] = lighten(meshes[0], moves)
     within_limits(meshes[0])
     levels, corners, indices = [], 0, 0
