@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildCombatPlan, interceptionHex, interceptImpacts, interceptPoses, INTERCEPT_FALL_MS, type FxIntercept } from './combatFx';
-import { interceptBad, interceptCaption } from './combatFxDraw';
+import { buildCombatPlan, interceptionHex, interceptImpacts, interceptPoses, INTERCEPT_FALL_MS, INTERCEPT_LABEL_MS, type FxIntercept } from './combatFx';
+import { airAt, drawInterceptLabel, interceptBad, interceptCaption, type FxView } from './combatFxDraw';
 import { pixelToHex } from '../hex';
 import { HEX_SIZE } from './grid';
 import { battleCues } from './cues';
@@ -134,5 +134,53 @@ describe('an air strike met in the air', () => {
     const lines = formatEvents([intercept(), destroyed(40, 0, 'JetBomber', { q: 3, r: 3 })], contextFromViews(v, v)).map((l) => l.text);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/intercepted by .*The Jet Bomber was shot down\.$/);
+  });
+});
+
+describe('the "Intercepted" slip keeps clear (#2428)', () => {
+  type Box = { x: number; y: number; w: number; h: number };
+  const HEX_PX = 72;
+  const seen = (over: Partial<FxView> = {}): FxView => ({ toScreen: (p) => ({ x: p.x * HEX_PX / HEX_SIZE, y: p.y * HEX_PX / HEX_SIZE }), hexPx: HEX_PX, far: false, w: 1000, h: 600, colorOf: () => '#000', ...over });
+  /** A strike flying in along `course` (radians), met `home` from the Fighter's base, both sides living. */
+  const met = (course: number, home: { x: number; y: number }): FxIntercept => ({
+    ...buildCombatPlan([intercept({ attacker_hp_after: 40, damage_to_attacker: 60 })], view(), view())!.intercepts[0],
+    meet: { x: 500, y: 500 }, strikerFrom: { x: 500 - Math.cos(course) * 300, y: 500 - Math.sin(course) * 300 }, base: { x: 500 + home.x, y: 500 + home.y },
+  });
+  /** The slip as drawn at `t`: 9 px a letter wide. */
+  const slip = (x: FxIntercept, t: number, v: FxView): Box => {
+    let box: Box | null = null;
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (o, k: string) => k === 'measureText' ? (s: string) => ({ width: s.length * 9 }) : k === 'fillRect' ? (bx: number, y: number, w: number, h: number) => { box ??= { x: bx, y, w, h }; } : o[k] ?? (() => undefined),
+      set: (o, k: string, value) => { o[k] = value; return true; },
+    });
+    drawInterceptLabel(ctx as unknown as CanvasRenderingContext2D, x, t, v);
+    return box!;
+  };
+  const meets = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const times = (x: FxIntercept) => Array.from({ length: Math.floor((INTERCEPT_LABEL_MS - 500) / 100) }, (_, i) => x.tMeet + 300 + i * 100);
+  /** The middle of each aircraft still in plain sight. */
+  const hidden = (x: FxIntercept, v: FxView) => times(x).filter((t) => {
+    const { striker, fighter } = interceptPoses(x, t), box = slip(x, t, v);
+    return [striker, fighter].some((p) => { if (!p || p.alpha < 0.3) return false; const at = airAt(p, v); return meets(box, { x: at.x - 6, y: at.y - 6, w: 12, h: 12 }); });
+  });
+
+  it('is never over an aircraft, whichever way the strike came and the Fighter goes home', () => {
+    const over: string[] = [];
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) {
+      const x = met(a * Math.PI / 6, { x: Math.cos(b * Math.PI / 6) * 120, y: Math.sin(b * Math.PI / 6) * 120 });
+      const n = hidden(x, seen()).length;
+      if (n) over.push(`strike ${a * 30}, home ${b * 30}: ${n}`);
+    }
+    expect(over).toEqual([]);
+  });
+
+  it("gives way to a city's banner, and stays where it went for the whole fight", () => {
+    const x = met(0, { x: 120, y: 0 }), end = x.tOut + 600, usual = slip(x, end, seen());
+    const plate = { x: usual.x, y: usual.y, w: usual.w, h: usual.h };
+    const y = met(0, { x: 120, y: 0 }), v = seen({ plates: [plate] });
+    expect(times(y).filter((t) => meets(slip(y, t, v), plate))).toEqual([]);
+    expect(new Set(times(y).map((t) => { const b = slip(y, t, v); return Math.round(b.x + b.w / 2); })).size).toBe(1);
+    const far = met(0, { x: 120, y: 0 }), out = seen({ far: true, hexPx: 14 }), at = slip(far, end, out);
+    expect(meets(slip(met(0, { x: 120, y: 0 }), end, { ...out, plates: [at] }), at)).toBe(false);
   });
 });

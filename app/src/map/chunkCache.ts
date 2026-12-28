@@ -110,6 +110,19 @@ export function fallbackLevels(level: number, present: Iterable<number>, overvie
 }
 
 /**
+ * The level whose chunk shows at a point, as the frame drew it: the current level's where it has landed, else the topmost
+ * stand-in of `under` (`fallbackLevels`) that covers it; null with no chunk there. `keyAt` names a level's chunk at the point.
+ */
+export function shownLevel(chunks: ReadonlyMap<string, { stale: boolean }>, level: number, under: readonly number[], standIn: number, keyAt: (level: number) => string): number | null {
+  if (chunks.has(keyAt(level))) return level;
+  for (let i = under.length - 1; i >= 0; i--) {
+    const chunk = chunks.get(keyAt(under[i]));
+    if (chunk && (!chunk.stale || under[i] === standIn)) return under[i];
+  }
+  return null;
+}
+
+/**
  * Whether the terrain cache paints one more stage of a chunk now. A forced caller always gets its first stage (the map
  * must fill in however slow the machine); after that, and for a caller that is not forced, a stage runs only if it is
  * expected to end inside the budget, `stageMs` being what a stage has cost lately.

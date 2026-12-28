@@ -100,10 +100,17 @@ export function cueSpot(text: string, size: number, hexPx: number, tile: { x: nu
   const down = meetsBanner(banners, at.x, y, text.length * size * 0.3, size);
   return { x: at.x, y: down ? under : y, down, under };
 }
+/** The nearest place clear of the banners for a figure that hangs below what it is about (`x`, `y`: its middle): under the one it meets, else past its side. */
+function pastBanner(banners: readonly Box[], x: number, y: number, half: number, size: number): { x: number; y: number } {
+  const met = banners.filter((b) => meetsBanner([b], x, y, half, size));
+  const spots = met.flatMap((b) => [{ x, y: b.y + b.h + size / 2 + CUE_DRIFT }, { x: b.x - half, y }, { x: b.x + b.w + half, y }]);
+  const far = (p: { x: number; y: number }) => Math.abs(p.x - x) + Math.abs(p.y - y);
+  return spots.filter((p) => !meetsBanner(banners, p.x, p.y, half, size)).sort((a, b) => far(a) - far(b))[0] ?? { x, y };
+}
 /**
  * Figures that would cover one another step apart, a line at a time, away from what they are about. The first ones keep
- * their place. One that would step up into a city's banner goes below instead. Pass every figure of the turn, shown or
- * not: then none jumps when its neighbour appears or fades.
+ * their place. One that would step up into a city's banner goes below instead, and one below steps past a banner there.
+ * Pass every figure of the turn, shown or not: then none jumps when its neighbour appears or fades.
  */
 export function spreadCues(figures: readonly { text: string; spot: CueSpot }[], size: number, banners: readonly Box[]): CueSpot[] {
   const out: { half: number; spot: CueSpot }[] = [];
@@ -112,8 +119,9 @@ export function spreadCues(figures: readonly { text: string; spot: CueSpot }[], 
     for (let i = 0; i < 8; i++) {
       const hit = out.find((o) => Math.abs(o.spot.x - at.x) < o.half + half && Math.abs(o.spot.y - at.y) < size);
       if (hit) at.y = hit.spot.y + (at.down ? size : -size);
-      else if (!at.down && at.under != null && meetsBanner(banners, at.x, at.y, half, size)) { at.y = at.under; at.down = true; }
-      else break;
+      else if (at.under == null || !meetsBanner(banners, at.x, at.y, half, size)) break;
+      else if (at.down) Object.assign(at, pastBanner(banners, at.x, at.y, half, size));
+      else { at.y = at.under; at.down = true; }
     }
     out.push({ half, spot: at });
   }

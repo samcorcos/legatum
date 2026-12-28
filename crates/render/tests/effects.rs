@@ -515,6 +515,18 @@ fn cases() -> Vec<Value> {
     out.push(s.lettered("shot down", mid, 1.2, |p| p.intercepts[0].t_out + 900.0));
     let s = meet("JetFighter", true, false);
     out.push(s.lettered("Air Defence", mid, 1.2, |p| p.intercepts[0].t_meet + 560.0));
+    // The Fighter flies home over the slip's usual place: the slip stands clear of it.
+    let mut s = Scene::new(8);
+    s.city(WE, at(20, 20), 0, false);
+    s.events.push(battle(json!({
+        "attacker": 90, "attacker_owner": foe, "attacker_at": at(17, 26), "at": at(20, 20), "air_strike": true,
+        "ranged": false, "damage_to_attacker": 60, "attacker_hp_after": 40,
+        "damage_to_defender": 0, "defender_hp_after": 100,
+        "defender": { "kind": "Unit", "unit": 91, "owner": WE, "unit_kind": "Fighter" },
+    })));
+    out.push(s.lettered("the slip gives way", at(20, 21), 1.2, |p| {
+        p.intercepts[0].t_out + 900.0
+    }));
     out
 }
 

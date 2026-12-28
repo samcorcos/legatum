@@ -724,8 +724,8 @@ impl Spots {
 
     /// Place `cues` (`cueSpot`, then `spreadCues`): figures `size` px tall that would cover one another step apart, a
     /// line at a time, away from what they are about. A city's own keeps its place. One that would step up into a
-    /// banner goes below instead. Pass every cue of the turn, shown or not: then none jumps when its neighbour appears
-    /// or fades.
+    /// banner goes below instead, and one below steps past a banner there. Pass every cue of the turn, shown or not:
+    /// then none jumps when its neighbour appears or fades.
     pub fn place(&self, cues: &mut [Cue], size: f64, cam: &CssCamera) {
         let city = |c: &Cue| c.unit.is_none() && self.covers.iter().any(|(hex, _)| *hex == c.hex);
         let (first, rest): (Vec<_>, Vec<_>) = cues.iter_mut().partition(|c| city(c));
@@ -739,10 +739,14 @@ impl Spots {
                 };
                 if let Some(hit) = placed.iter().find(meets) {
                     at.y = hit.1.y + if down { size } else { -size };
-                } else if let (false, Some(y)) = (down, under)
+                } else if let Some(y) = under
                     && self.meets_banner(at, half, size)
                 {
-                    (at.y, down) = (y, true);
+                    if down {
+                        at = self.past_banner(at, half, size);
+                    } else {
+                        (at.y, down) = (y, true);
+                    }
                 } else {
                     break;
                 }
@@ -754,12 +758,27 @@ impl Spots {
 
     /// `meetsBanner`: whether a figure `half` as wide as its words, its middle at `p`, would meet a banner, drift and all.
     fn meets_banner(&self, p: Pt, half: f64, size: f64) -> bool {
-        self.covers.iter().any(|&(_, (bx, by, bw, bh))| {
-            p.x + half > bx
-                && p.x - half < bx + bw
-                && p.y + size / 2.0 > by
-                && p.y - size / 2.0 - CUE_DRIFT < by + bh
-        })
+        self.covers.iter().any(|&(_, b)| meets(b, p, half, size))
+    }
+
+    /// `pastBanner`: the nearest place clear of the banners for a figure that hangs below what it is about: under the
+    /// one it meets, else past its side.
+    fn past_banner(&self, p: Pt, half: f64, size: f64) -> Pt {
+        let far = |q: &Pt| (q.x - p.x).abs() + (q.y - p.y).abs();
+        self.covers
+            .iter()
+            .map(|c| c.1)
+            .filter(|&b| meets(b, p, half, size))
+            .flat_map(|(bx, by, bw, bh)| {
+                [
+                    Pt::new(p.x, by + bh + size / 2.0 + CUE_DRIFT),
+                    Pt::new(bx - half, p.y),
+                    Pt::new(bx + bw + half, p.y),
+                ]
+            })
+            .filter(|&q| !self.meets_banner(q, half, size))
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+            .unwrap_or(p)
     }
 
     /// `cueSpot`: the middle of a damage figure `size` px tall, before its drift, whether it hangs below what it is
@@ -802,6 +821,14 @@ impl Spots {
             Some(under),
         )
     }
+}
+
+/// Whether a figure `half` as wide as its words, its middle at `p`, would meet banner `b`, drift and all.
+fn meets((bx, by, bw, bh): Rect, p: Pt, half: f64, size: f64) -> bool {
+    p.x + half > bx
+        && p.x - half < bx + bw
+        && p.y + size / 2.0 > by
+        && p.y - size / 2.0 - CUE_DRIFT < by + bh
 }
 
 /// How far over a tile's or a unit's centre its damage figure is (hexes).

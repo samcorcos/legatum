@@ -1576,7 +1576,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // Combat playback: missiles, clashes, losses and captures over the units and banners, under the damage cues.
   if (inp.fx) {
     const f0 = performance.now();
-    const fxView: FxView = { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far, w, h, colorOf: mapPlayerColor,
+    const fxView: FxView = { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far, w, h, colorOf: mapPlayerColor, plates: bannerCovers,
       cityGround: (id) => {
         const c = view.cities.find((x) => x.id === id);
         if (!c) return null;
