@@ -422,8 +422,12 @@ test.describe('optional Rust map surface', () => {
     await page.getByRole('button', { name: 'Close settings' }).click();
     await mode(page, '2d');
     expect(await savedChoice(page)).toBe('2d');
+    await expect.poll(async () => (await newestAutosave(page))?.turn).toBe(1);
     requests.length = 0;
-    await generated(page, false);
+    await page.reload();
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+    await clearOverlays(page);
     await mode(page, '2d');
     expect(requests).toEqual([]);
     expect(errors).toEqual([]);
