@@ -1016,6 +1016,7 @@ mod tests {
             deposits: Vec::new(),
             used: u,
             idle: Vec::new(),
+            undelivered: Vec::new(),
             held: Vec::new(),
             spare: supplied - used,
         }

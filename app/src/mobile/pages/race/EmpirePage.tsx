@@ -7,7 +7,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
 import { isNoGoldPlayer } from '../../../data';
 import { Amounts } from '../../../ui/Amounts';
-import { activeFoodLines, roadTo, activeTradeLines, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient, giftShort, queuedGift } from '../../../deals';
+import { activeFoodLines, activeTradeLines, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient, giftShort, queuedGift } from '../../../deals';
+import { tradeRoadLines } from '../../../undelivered';
 import type { TradeRow } from '../../../quickTrade';
 import { betrayalsBy, blockedByContact, incomingCalls, incomingOffers, notMetText, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
 import { actionLabel, betrayalLines, fitsRelation, callHeadline, queuedCallText, relationText } from '../../../diplomacyTerms';
@@ -129,8 +130,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
 
       <div className="m-ep-where">
         {relation && relationText(relation, view, { security: !(live && leaving) }).map((line) => <p key={line}>{line}</p>)}
-        {dealsOn(view) && !unmet && relation?.state !== 'War' && !roadTo(view, team) &&
-          <p data-testid="trade-road-missing">No trade route. Deliveries and payments pause until a road connects your cities through peaceful territory.</p>}
+        {!unmet && relation?.state !== 'War' && tradeRoadLines(view, team).map((line) => <p key={line} data-testid="trade-road-missing">{line}</p>)}
         {activeFoodLines(view, team).map((line, i) => <p key={`food-${i}`} data-testid="active-food-deal"><Amounts text={line} /></p>)}
         {activeTradeLines(view, team).map(({ sending, kind, text }, i) =>
           <p key={`${kind}-${i}`} className={sending ? 'm-neg' : 'm-pos'} data-testid={`active-${kind}-deal`}><Amounts text={text} /></p>)}

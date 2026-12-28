@@ -1099,6 +1099,16 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let whole = vec2f(textureDimensions(store).xy);
     return textureSampleGrad(store,repeated,at/whole,place.z,dx*scale/whole,dy*scale/whole);
 }
+// How the lie of soft land takes the light. People read a shape as lit from above. The sun stands still over the board, so in
+// some turned views it shines from below on the screen, and a hill's bright near side and dark far side would look like a pit. There
+// its slopes lean the other way in the light, half as far, so the near side is the shaded one. The pale top and
+// dark foot tell the shape. Rock keeps its light. The last part lifts a slope out of the hill's own shadow, which would
+// draw a black rim along its far side.
+fn eased(n: vec3f, rock: f32) -> vec4f {
+    let up = normalize(vec2(board.view[0][1],board.view[1][1]));
+    let below = smoothstep(.5,.85,-dot(up,normalize(board.sun.xy)))*(1.-smoothstep(.05,.3,rock));
+    return vec4(normalize(vec3(n.xy*(1.-1.5*below),n.z)),below*min(6.,12.*length(n.xy)));
+}
 @fragment fn ground_color(v: Ground) -> @location(0) vec4f {
     let p = v.at.xy+v.hex;
     let own = near(p);
@@ -1129,7 +1139,9 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     // Fine unevenness of the paint itself.
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
-    var n = normalize(normalize(lie.xyz*2.-1.)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
+    let slope_ = normalize(lie.xyz*2.-1.);
+    let ease = eased(slope_,lie.w);
+    var n = normalize(ease.xyz+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
     var base = c.rgb;
     var gloss = c.a;
     if c.a > .004 {
@@ -1172,7 +1184,11 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
             gloss = max(c.a,.8*film)*(1.-.7*surf.x);
         }
     }
-    var color = lit(base*base,n,vec3(p,v.at.z),v.clip.xy,mix(.9,.34,gloss),.03,1.);
+    // The sunny side of a sand hill is painted pale, for warm light. Where the view puts it in the shade it takes on the brown of
+    // the hill's other side, or it looks like grey rock.
+    let sand = smoothstep(.01,.06,base.r-base.g)*smoothstep(.0,.25,dot(slope_.xy,normalize(board.sun.xy)));
+    base *= mix(vec3(1.),vec3(1.06,.985,.89),sand*ease.w/6.);
+    var color = lit(base*base,n,vec3(p,v.at.z+ease.w),v.clip.xy,mix(.9,.34,gloss),.03,1.);
     let fogs = fogs_on(p,own);
     let veil = fogs.x;
     if veil > 0. {

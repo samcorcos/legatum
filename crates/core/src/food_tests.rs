@@ -361,6 +361,156 @@ fn unannexed_outposts_do_not_draw_from_the_shared_harvest() {
     assert!(adjustments(&s, &y, None)[&CityId(2)] >= 10);
 }
 
+/// #3695: the buyer's forecast shows the Food that really arrives, partial deliveries included,
+/// and trying orders out never looks at the true map again.
+#[test]
+fn a_buyers_view_shows_the_food_that_arrives_not_the_promise() {
+    let (mut s, _) = fixture(&[B, A, A], &[0, 0, 0]);
+    let rich = s.cities.get_mut(&CityId(3)).unwrap();
+    rich.population = 1;
+    rich.buildings.insert(crate::types::BuildingKind::Granary);
+    transit_war(&mut s, A, C);
+    s.cities.get_mut(&CityId(2)).unwrap().population = 1;
+    contract(&mut s, A, B, 30);
+    for i in 0..s.map.len() {
+        s.player_mut(B).explored.set(i);
+    }
+    let arrives = |s: &GameState| -> (i32, i32, i32) {
+        let v = crate::player_view(s, B);
+        assert!(v.diplomacy.blocked_partners.is_empty());
+        let settled: i32 = effective_food_transfers(s).iter().map(|t| t.2).sum();
+        let told = v.diplomacy.effective_food_transfers.iter();
+        let city = v.cities.iter().find(|c| c.id == CityId(1)).unwrap();
+        let shared = city.detail.as_ref().unwrap().shared_food;
+        (settled, told.map(|t| t.1).sum(), shared)
+    };
+    let (whole, told, shared) = arrives(&s);
+    assert!(whole > 0 && whole < 30, "{whole}");
+    assert_eq!((told, shared), (whole, whole));
+    // Hostile to the seller only, and out of the buyer's sight, between the seller's two cities.
+    let at = Hex::from_offset(11, 5);
+    assert!(s.map.is_road(at));
+    crate::game::spawn_unit(&mut s, C, crate::types::UnitKind::Spearman, at);
+    let (part, told, shared) = arrives(&s);
+    assert!(part < whole, "{part} {whole}");
+    assert_eq!((told, shared), (part, part));
+}
+
+/// The deal runs by a road the buyer has never seen: the Food still shows.
+#[test]
+fn food_by_an_unseen_road_is_counted() {
+    let (mut s, _) = fixture(&[B, A], &[0, 0]);
+    let seller = s.cities.get_mut(&CityId(2)).unwrap();
+    seller.population = 1;
+    seller.buildings.insert(crate::types::BuildingKind::Granary);
+    contract(&mut s, A, B, 1);
+    let v = crate::player_view(&s, B);
+    assert!(v.diplomacy.commercial_partners.is_empty());
+    assert_eq!(v.diplomacy.effective_food_transfers, vec![(A, 1)]);
+    let shared = |c: &crate::view::CityView| c.detail.as_ref().map(|d| d.shared_food);
+    assert_eq!(v.cities.iter().find_map(shared), Some(1));
+}
+
+/// Both sides of one shipment read the same total, whoever the hidden unit is hostile to.
+#[test]
+fn a_sellers_view_shows_the_food_that_leaves_not_the_promise() {
+    let (mut s, _) = fixture(&[B, A, A], &[0, 0, 0]);
+    let far = s.cities.get_mut(&CityId(3)).unwrap();
+    far.population = 1;
+    far.pos = Hex::from_offset(20, 5);
+    far.buildings.insert(crate::types::BuildingKind::Granary);
+    let far = far.pos;
+    s.cities.get_mut(&CityId(2)).unwrap().population = 3;
+    roads::connect(&mut s.map, Hex::from_offset(3, 5), &[far]);
+    for h in far.neighbors() {
+        let t = s.map.get_mut(h).unwrap();
+        (t.owner, t.city) = (Some(A), Some(CityId(3)));
+        t.terrain_improvement = Some(crate::types::ImprovementKind::Farm);
+    }
+    transit_war(&mut s, B, C);
+    contract(&mut s, A, B, 3);
+    for i in 0..s.map.len() {
+        s.player_mut(A).explored.set(i);
+        s.player_mut(B).explored.set(i);
+    }
+    let told = |s: &GameState, p| -> i32 {
+        let v = crate::player_view(s, p);
+        assert!(v.diplomacy.blocked_partners.is_empty());
+        let moved = v.diplomacy.effective_food_transfers.iter();
+        moved.map(|t| t.1).sum()
+    };
+    let actual = |s: &GameState| effective_food_transfers(s).iter().map(|t| t.2).sum::<i32>();
+    let open = actual(&s);
+    assert!(open > 0);
+    assert_eq!((told(&s, A), told(&s, B)), (-open, open));
+    let at = Hex::from_offset(14, 5);
+    assert!(s.map.is_road(at));
+    crate::game::spawn_unit(&mut s, C, crate::types::UnitKind::Spearman, at);
+    let left = actual(&s);
+    assert!(left < open);
+    assert_eq!((told(&s, A), told(&s, B)), (-left, left));
+    let v = crate::player_view(&s, A);
+    assert_eq!(v.diplomacy.food_sent_fixed, vec![B]);
+    let own = v.cities.iter().filter(|c| c.owner == A);
+    let shared: i32 = own.map(|c| c.detail.as_ref().unwrap().shared_food).sum();
+    let kept: i32 = {
+        let mut free = s.clone();
+        free.diplomacy.as_mut().unwrap().food_deals.clear();
+        let v = crate::player_view(&free, A);
+        let own = v.cities.iter().filter(|c| c.owner == A);
+        own.map(|c| c.detail.as_ref().unwrap().shared_food).sum()
+    };
+    assert_eq!(shared, kept - left);
+}
+
+/// Two cities that share Food by a road that is cut out of sight: the near one, freed from feeding
+/// the far one, sells what the seller thinks it needs at home (review of #3705).
+#[test]
+fn a_hidden_split_at_home_does_not_hide_a_sale() {
+    let (mut s, _) = fixture(&[B, A, A], &[0, 0, 0]);
+    let far = Hex::from_offset(20, 5);
+    s.cities.get_mut(&CityId(3)).unwrap().pos = far;
+    s.cities.get_mut(&CityId(3)).unwrap().population = 10;
+    let near = s.cities.get_mut(&CityId(2)).unwrap();
+    near.population = 1;
+    near.buildings.insert(crate::types::BuildingKind::Granary);
+    roads::connect(&mut s.map, Hex::from_offset(3, 5), &[far]);
+    transit_war(&mut s, A, C);
+    for p in [A, B] {
+        for i in 0..s.map.len() {
+            s.player_mut(p).explored.set(i);
+        }
+    }
+    let shared = |s: &GameState| -> i32 {
+        let v = crate::player_view(s, A);
+        let own = v.cities.iter().filter(|c| c.owner == A);
+        own.map(|c| c.detail.as_ref().unwrap().shared_food).sum()
+    };
+    let free = shared(&s);
+    contract(&mut s, A, B, 1);
+    assert!(effective_food_transfers(&s).is_empty());
+    assert_eq!(shared(&s), free);
+    let at = Hex::from_offset(14, 5);
+    assert!(s.map.is_road(at));
+    crate::game::spawn_unit(&mut s, C, crate::types::UnitKind::Spearman, at);
+    assert_eq!(effective_food_transfers(&s), vec![(A, B, 1)]);
+    let (seller, buyer) = (crate::player_view(&s, A), crate::player_view(&s, B));
+    assert!(seller.units.iter().all(|u| u.owner != C));
+    assert_eq!(seller.diplomacy.effective_food_transfers, vec![(B, -1)]);
+    assert_eq!(buyer.diplomacy.effective_food_transfers, vec![(A, 1)]);
+    assert_eq!(seller.diplomacy.food_sent_fixed, vec![B]);
+    assert!(seller.diplomacy.blocked_partners.is_empty());
+    assert_eq!(shared(&s), free - 1);
+    let carried = seller.caravans.iter().filter(|c| {
+        c.path.last()
+            == s.map
+                .index(Hex::from_offset(3, 5))
+                .map(|i| i as u32)
+                .as_ref()
+    });
+    assert_eq!(carried.map(|c| c.load).sum::<i32>(), 1);
+}
+
 /// The ends and loads of the viewer's caravans, by the forecast's own plan.
 fn drawn(
     s: &GameState,
@@ -451,4 +601,291 @@ fn caravans_take_the_network_that_supplies_or_gets_the_food() {
     let d = adjustments(&s, &yields(0), Some(A));
     assert_eq!(d.get(&CityId(1)), Some(&10), "the forecast's own choice");
     assert_eq!(drawn(&s, &yields(0), &[]), [(2, 1, 10)]);
+}
+
+/// The seller has not seen the road that joins its own cities, so it can't explain the bonus that
+/// sharing earns there. The total is still what settlement sends (review of #3705).
+#[test]
+fn a_bonus_earned_out_of_sight_counts_in_the_sale() {
+    let (mut s, _) = fixture(&[A, B, A], &[0, 0, 0]);
+    let places = [(3, 6), (15, 6), (3, 16)].map(|(x, y)| Hex::from_offset(x, y));
+    s.map = Map::new(40, 20, Terrain::Grassland);
+    for (city, pos) in s.cities.values_mut().zip(places) {
+        city.pos = pos;
+        city.population = 3;
+        city.buildings.insert(crate::types::BuildingKind::Granary);
+    }
+    for id in [CityId(1), CityId(3)] {
+        for h in s.cities[&id].pos.neighbors() {
+            let t = s.map.get_mut(h).unwrap();
+            (t.owner, t.city) = (Some(A), Some(id));
+            t.terrain_improvement = Some(crate::types::ImprovementKind::Farm);
+        }
+    }
+    roads::connect(&mut s.map, places[0], &places[1..]);
+    s.player_mut(A).techs.extend(TechId::ALL);
+    for p in [A, B] {
+        let all = crate::bitset::BitSet::new(s.map.len());
+        s.player_mut(p).explored = all;
+        s.player_mut(p).tile_memory = vec![None; s.map.len()];
+        for i in 0..s.map.len() {
+            // Between the two cities' sight.
+            if p == B || s.map.hex_at(i).to_offset().1 != 11 {
+                s.player_mut(p).explored.set(i);
+            }
+        }
+    }
+    let rate = exportable(&s, A, B);
+    assert!(rate > exportable_visible(&s, A, B, A), "no hidden bonus");
+    contract(&mut s, A, B, rate);
+    assert_eq!(effective_food_transfers(&s), vec![(A, B, rate)]);
+    let seller = crate::player_view(&s, A);
+    let buyer = crate::player_view(&s, B);
+    assert_eq!(seller.diplomacy.effective_food_transfers, vec![(B, -rate)]);
+    assert_eq!(buyer.diplomacy.effective_food_transfers, vec![(A, rate)]);
+    // The cities give what they have, and the client's projection says the same.
+    let shared: BTreeMap<_, _> = (seller.cities.iter().filter(|c| c.owner == A))
+        .map(|c| (c.id, c.detail.as_ref().unwrap().shared_food))
+        .collect();
+    let yields = harvest(&s, &BTreeSet::from([A]), Some(A), None);
+    let at = |id: &CityId| s.map.index(s.cities[id].pos).unwrap();
+    let sources: Vec<_> = (yields.iter())
+        .map(|(id, y)| (*id, at(id), y.food - s.cities[id].population * FOOD_PER_POP))
+        .collect();
+    let ends: Vec<_> = sources.iter().map(|c| c.1).collect();
+    let roads: Vec<_> = (s.map.tiles.iter())
+        .map(|t| t.is_road().then_some(0))
+        .collect();
+    let sight = roads::CommercialSight::new(&s, Some(A));
+    let client = viewer_adjustments_from(
+        s.turn,
+        bonus_percent(&s, A),
+        &sources,
+        &sight.components(&s, A, A),
+        &ends,
+        &[ViewerFoodDeal {
+            outgoing: true,
+            amount: rate,
+            both: roads,
+            partner_endpoints: ends.clone(),
+            fixed: true,
+        }],
+    );
+    assert_eq!(client, shared);
+    assert!(sources.iter().all(|c| c.2 + shared[&c.0] >= 0));
+}
+
+/// Sends each partner the most that `v` lets its player offer. Returns how many offers that made.
+fn what_the_view_offers_is_valid(s: &GameState, v: &crate::PlayerView, case: i32) -> u32 {
+    use crate::diplomacy::{RelationState, ResourceTerm, TreatyKind};
+    use crate::resources::Resource::Iron;
+    let d = &v.diplomacy;
+    let spare = |p: PlayerId| d.spare_supply.get(&p).and_then(|s| s.get(&Iron)).copied();
+    // As `free_gpt` in the client.
+    let owed = d.gpt_deals.iter();
+    let owed = owed.filter(|g| g.from == v.me && d.blocked_partners.contains(&g.to));
+    let gpt = v.economy.gold_per_turn.total - owed.map(|g| g.gold_per_turn).sum::<i32>();
+    let gpt = gpt.min(d.offer_gpt_cap.unwrap_or(i32::MAX));
+    let mut made = 0;
+    for &q in &d.commercial_partners {
+        let (us, them) = (s.team_of(v.me), s.team_of(q));
+        let all = s.diplomacy.as_ref().unwrap();
+        if all.relation(us, them).unwrap().state != RelationState::Peace {
+            continue;
+        }
+        let food = d
+            .exportable_food
+            .iter()
+            .find(|o| o.0 == q)
+            .map_or(0, |o| o.1);
+        let (sell, buy) = (spare(v.me).unwrap_or(0), spare(q).unwrap_or(0));
+        for (food, gpt, iron) in [(food, 0, 0), (0, gpt, 0), (0, 0, sell), (0, 0, -buy)] {
+            if food <= 0 && gpt <= 0 && iron == 0 {
+                continue;
+            }
+            let order = crate::Order::ProposeTreaty {
+                to: them,
+                kind: TreatyKind::Trade,
+                gold: 0,
+                gold_per_turn: gpt,
+                food_per_turn: food,
+                resources: (iron != 0)
+                    .then_some(ResourceTerm {
+                        resource: Iron,
+                        amount: iron,
+                    })
+                    .into_iter()
+                    .collect(),
+            };
+            let told = crate::rules::validate_orders(s, v.me, std::slice::from_ref(&order));
+            assert!(
+                told.is_empty(),
+                "case {case}, {:?}: {order:?} {told:?}",
+                v.me
+            );
+            made += 1;
+        }
+    }
+    made
+}
+
+/// Both sides of every running deal read what settlement does, whatever they have seen of the
+/// roads, the cities and the units on them.
+#[test]
+fn every_partys_view_agrees_with_settlement() {
+    use crate::resources::{Resource, effective_resource_transfers};
+    let mut seed = 1u32;
+    let mut roll = move |n: u32| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 12) % n
+    };
+    let (mut odd, mut cut, mut offered) = (0, 0, 0);
+    for case in 0..800 {
+        let owners: Vec<_> = (0..7)
+            .map(|k| {
+                if k < 3 {
+                    PlayerId(k)
+                } else {
+                    PlayerId(roll(3) as u8)
+                }
+            })
+            .collect();
+        let (mut s, _) = fixture(&owners, &[0; 7]);
+        // Two road nets, which can meet, over three rows of cities.
+        let places: Vec<_> = (0..7)
+            .map(|k| Hex::from_offset(3 + k * 5, [2, 6, 9][roll(3) as usize]))
+            .collect();
+        s.map = Map::new(40, 12, Terrain::Grassland);
+        for (city, &pos) in s.cities.values_mut().zip(&places) {
+            city.pos = pos;
+        }
+        for _ in 0..2 {
+            let hub = places[roll(7) as usize];
+            let ends: Vec<_> = (places.iter().copied())
+                .filter(|&p| p != hub && roll(2) == 0)
+                .collect();
+            roads::connect(&mut s.map, hub, &ends);
+        }
+        let techs = crate::eras::TECHS
+            .iter()
+            .filter(|t| t.era <= 6)
+            .map(|t| t.id);
+        let techs: Vec<_> = techs.collect();
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        for p in [A, B, C] {
+            s.player_mut(p).gold = roll(30) as i32;
+            s.player_mut(p).techs.extend(techs.iter().copied());
+            for i in 0..s.map.len() {
+                if roll(12) > 0 {
+                    s.player_mut(p).explored.set(i);
+                }
+            }
+        }
+        for id in s.cities.keys().copied().collect::<Vec<_>>() {
+            let owner = s.cities[&id].owner;
+            let c = s.cities.get_mut(&id).unwrap();
+            c.population = 1 + roll(12) as i32;
+            c.buildings.insert(crate::types::BuildingKind::Granary);
+            c.resistance = u32::from(roll(12) == 0) as _;
+            for h in s.cities[&id].pos.neighbors() {
+                let farm = roll(2) == 0;
+                let iron = roll(8) == 0;
+                let t = s.map.get_mut(h).unwrap();
+                (t.owner, t.city) = (Some(owner), Some(id));
+                t.terrain_improvement = farm.then_some(crate::types::ImprovementKind::Farm);
+                t.improved = farm || iron;
+                t.resource = iron.then_some(Resource::Iron);
+            }
+        }
+        // Cities seen razing, some of which have stopped since.
+        for c in s.cities.values_mut() {
+            c.razing = roll(8) == 0;
+        }
+        crate::visibility::update_explored(&mut s);
+        for c in s.cities.values_mut() {
+            c.razing &= roll(2) == 0;
+        }
+        if roll(2) == 0 {
+            transit_war(&mut s, [A, B][roll(2) as usize], C);
+        }
+        let paved: Vec<_> = (0..s.map.len())
+            .map(|i| s.map.hex_at(i))
+            .filter(|&h| s.map.is_road(h))
+            .collect();
+        for _ in 0..roll(4).min(paved.len() as u32) {
+            let at = paved[roll(paved.len() as u32) as usize];
+            if s.city_at(at).is_none() && s.units.values().all(|u| u.pos != at) {
+                crate::game::spawn_unit(&mut s, C, crate::types::UnitKind::Spearman, at);
+            }
+        }
+        for _ in 0..3 {
+            let from = roll(3) as u8;
+            let to = (from + 1 + roll(2) as u8) % 3;
+            let (from, to) = (PlayerId(from), PlayerId(to));
+            contract(&mut s, from, to, 1 + roll(20) as i32);
+            let d = s.diplomacy.as_mut().unwrap();
+            d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+                from,
+                to,
+                resource: Resource::Iron,
+                amount: 1 + roll(2) as i32,
+                turns_left: 10,
+            });
+            d.gpt_deals.push(crate::diplomacy::ActiveGptDeal {
+                from: to,
+                to: from,
+                gold_per_turn: 1 + roll(30) as i32,
+                turns_left: 10,
+            });
+        }
+        let sums = |food: Vec<Transfer>, goods: Vec<(PlayerId, PlayerId, Resource, i32, u32)>| {
+            let mut sums: BTreeMap<_, i32> = BTreeMap::new();
+            for (from, to, n) in food {
+                *sums.entry((from, to, "Food")).or_default() += n;
+            }
+            for (from, to, _, n, _) in goods {
+                *sums.entry((from, to, "Iron")).or_default() += n;
+            }
+            sums.retain(|_, n| *n != 0);
+            sums
+        };
+        let forecast = |s: &GameState, p| {
+            let goods = crate::resources::effective_resource_transfers_visible(s, p);
+            sums(effective_food_transfers_visible(s, p), goods)
+        };
+        let truth = sums(
+            effective_food_transfers(&s),
+            effective_resource_transfers(&s),
+        );
+        for p in [A, B, C] {
+            let mut real = truth.clone();
+            real.retain(|k, _| k.0 == p || k.1 == p);
+            let mut told = forecast(&crate::deal_start::DealStart::carried(&s, p), p);
+            told.retain(|k, _| k.0 == p || k.1 == p);
+            assert_eq!(told, real, "case {case}, {p:?}");
+            let mut known = forecast(&s, p);
+            known.retain(|k, _| k.0 == p || k.1 == p);
+            odd += u32::from(known != real);
+            // The whole view is slow to build, so only some cases check that it says the same.
+            if case % 16 == 0 {
+                let v = crate::player_view(&s, p);
+                offered += what_the_view_offers_is_valid(&s, &v, case);
+                let v = v.diplomacy;
+                for q in [A, B, C].into_iter().filter(|&q| q != p) {
+                    let food = v.effective_food_transfers.iter().filter(|t| t.0 == q);
+                    let iron = v.effective_resource_transfers.iter().filter(|t| t.0 == q);
+                    let net = |what| {
+                        let n = |a, b| real.get(&(a, b, what)).copied().unwrap_or(0);
+                        n(q, p) - n(p, q)
+                    };
+                    assert_eq!(food.map(|t| t.1).sum::<i32>(), net("Food"));
+                    assert_eq!(iron.map(|t| t.2).sum::<i32>(), net("Iron"));
+                    cut += u32::from(v.blocked_partners.contains(&q));
+                }
+            }
+        }
+    }
+    let tame = odd < 50 || cut < 20 || offered < 50;
+    assert!(!tame, "{odd} {cut} {offered}");
 }

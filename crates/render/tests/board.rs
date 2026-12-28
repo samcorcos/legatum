@@ -2707,9 +2707,14 @@ const LONE_HILL: i32 = 4 * SIZE[0] + 5;
 
 /// One hill in a dry Desert, all of it in sight.
 fn lone_hill(gpu: &Gpu) -> Board {
+    lone_hill_on(gpu, "Desert")
+}
+
+/// The same with other land all round it.
+fn lone_hill_on(gpu: &Gpu, round: &str) -> Board {
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
         .map(|i| {
-            let terrain = if i == LONE_HILL { "Hills" } else { "Desert" };
+            let terrain = if i == LONE_HILL { "Hills" } else { round };
             Some((terrain, true, 0u8))
         })
         .collect();
@@ -2756,6 +2761,62 @@ fn a_hill_is_paler_on_top_than_round_its_foot() {
     println!("{top} on top, {foot} round the foot");
     // With paint that follows only the light it is about 17.
     assert!(top > foot + 24.);
+}
+
+/// People read a shape as lit from above. The sun stands still over the board, so from some sides it shines from below on the
+/// screen, and a hill whose far side is much darker than its near side looks like a pit.
+#[test]
+fn a_lone_hill_reads_as_a_hill_from_every_side() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let [x, y] = middle(LONE_HILL);
+    let mut worst = f32::MAX;
+    for (round, turn) in ["Desert", "Grassland"]
+        .into_iter()
+        .flat_map(|round| (0..8).map(move |k| (round, 45. * k as f32)))
+    {
+        let mut board = lone_hill_on(&gpu, round);
+        let picture = see(&gpu, &mut board, [x, y, 1.25, 50., turn]);
+        let across = board
+            .set_view([x, y], 1.25, 50., turn, [720., 450.])
+            .unwrap();
+        let on_screen = |dx: f32, dy: f32| {
+            let at = glam::vec3(x + dx, y + dy, board.ground(x + dx, y + dy));
+            let p = across.project_point3(at);
+            [(0.5 + 0.5 * p.x) * 1440., (0.5 - 0.5 * p.y) * 900.]
+        };
+        // The way on the board that runs straight up the screen.
+        let away = (0..360)
+            .map(|k| (k as f32).to_radians())
+            .min_by(|a, b| {
+                let height = |t: f32| on_screen(300. * t.cos(), 300. * t.sin())[1];
+                height(*a).total_cmp(&height(*b))
+            })
+            .unwrap();
+        let light = |middle: f32| {
+            let places = (-60..=60).flat_map(|k| (8..=20).map(move |r| (k as f32, r as f32)));
+            let light = places.map(|(k, r)| {
+                let (s, c) = (middle + k.to_radians()).sin_cos();
+                let [u, v] = on_screen(r * c, r * s);
+                let p = picture.get_pixel(u as u32, v as u32).0;
+                p[..3].iter().map(|&v| f32::from(v)).sum::<f32>() / 3.
+            });
+            light.sum::<f32>() / (121. * 13.)
+        };
+        let [far, near] = [light(away), light(away + std::f32::consts::PI)];
+        println!(
+            "{round}, turned {turn}: far side {far:.1}, near side {near:.1}, {:.1}",
+            far - near
+        );
+        // Unturned, the light comes from the side, and hills keep it as it is.
+        if turn > 0. {
+            worst = worst.min(far - near);
+        }
+    }
+    println!("worst {worst:.1}");
+    // With a light that takes no notice of the view it is about -82.
+    assert!(worst > -25., "{worst}");
 }
 
 /// A Desert hill keeps the sand's warm hue across its slopes—no green hill tint—while shading its lee side cleanly

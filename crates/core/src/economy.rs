@@ -1892,7 +1892,8 @@ pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerInco
     player_income_with_wonders(state, p, &wonders)
 }
 
-/// Planning income uses only the viewer's known routes and revealed blockers.
+/// What a proposal is checked against: income by the viewer's known routes and revealed blockers.
+/// The view shows [`player_income`] instead, what the running deals really pay.
 pub fn player_income_visible(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
     player_income_with_wonders_and_yields(state, p, &map_wonders(state), None, Some(p))
 }
@@ -1952,8 +1953,60 @@ pub(crate) fn player_income_with_exports(
     wonders: &[(usize, crate::wonders::Wonder)],
     corridor_out: &std::collections::BTreeMap<crate::types::CityId, i32>,
 ) -> PlayerIncome {
+    let city_yields = yields_with_exports(state, p, wonders, corridor_out);
+    player_income_with_wonders_and_yields(state, p, wonders, Some(&city_yields), None)
+}
+
+/// The same with the Gold deals pay as measured, one amount for each of `gpt_deals`.
+pub(crate) fn player_income_with_payments(
+    state: &GameState,
+    p: crate::types::PlayerId,
+    corridor_out: &std::collections::BTreeMap<crate::types::CityId, i32>,
+    paid: &[i32],
+) -> PlayerIncome {
+    let wonders = map_wonders(state);
+    let yields = yields_with_exports(state, p, &wonders, corridor_out);
+    let mut income = base_player_income_inner(state, p, Some(&yields), &wonders);
+    if let Some(d) = state.diplomacy.as_ref() {
+        apply_gpt_deals(state, p, d, paid, &mut income);
+    }
+    income
+}
+
+/// Whether `p` runs a project whose yield falls when its Production goes to another city.
+pub(crate) fn may_export_a_project(state: &GameState, p: crate::types::PlayerId) -> bool {
+    state.setup.rule_experiments.industry
+        && state.cities_of(p).any(|c| {
+            matches!(c.producing, Some(ProductionItem::Project { project })
+                if project != crate::types::IndustryProject::Grow)
+        })
+}
+
+/// What each of `gpt_deals` pays when the turn resolves with no orders: a payer's project earns
+/// nothing on the Production its corridors really carry off. For `deal_start` only.
+pub(crate) fn settled_gpt_transfers(state: &GameState) -> Vec<i32> {
+    let wonders = map_wonders(state);
+    effective_gpt_transfers(state, |payer| {
+        let none = Default::default();
+        let mut yields = yields_with_exports(state, payer, &wonders, &none);
+        if may_export_a_project(state, payer) {
+            let corridors = crate::industry::corridors_for_player(state, payer, &yields);
+            let exports = crate::industry::transfers_from_corridors(&corridors).1;
+            yields = yields_with_exports(state, payer, &wonders, &exports);
+        }
+        let base = base_player_income_inner(state, payer, Some(&yields), &wonders);
+        i64::from(state.player(payer).gold) + i64::from(base.gold.total)
+    })
+}
+
+fn yields_with_exports(
+    state: &GameState,
+    p: crate::types::PlayerId,
+    wonders: &[(usize, crate::wonders::Wonder)],
+    corridor_out: &std::collections::BTreeMap<crate::types::CityId, i32>,
+) -> std::collections::BTreeMap<crate::types::CityId, Yields> {
     let denials = denial_sources(state, p);
-    let city_yields: std::collections::BTreeMap<crate::types::CityId, Yields> = state
+    state
         .cities_of(p)
         .map(|c| {
             let exported = corridor_out.get(&c.id).copied().unwrap_or(0);
@@ -1962,8 +2015,7 @@ pub(crate) fn player_income_with_exports(
                 city_totals_with_wonders_denials_and_export(state, c, wonders, &denials, exported),
             )
         })
-        .collect();
-    player_income_with_wonders_and_yields(state, p, wonders, Some(&city_yields), Some(p))
+        .collect()
 }
 
 fn player_income_with_wonders_and_yields(

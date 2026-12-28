@@ -1646,6 +1646,22 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
         .find((t) => t.chip.resource === 'Iron'),
     ).toMatchObject({ spare: 3, deposits: { total: 4 } });
 
+    // The known road looks open but something unseen cuts it (#3695): the buyer takes none of the new Iron either.
+    const cutView: PlayerView = { ...dv, diplomacy: { ...dv.diplomacy, commercial_partners: [2], blocked_partners: [2] } };
+    expect(supplyChip(cutView, dIron, buyDiscTile, []).fraction).toBe('3/4');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(cutView, { m: 'supply', orders: buyDiscTile, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 3 });
+
+    // The other way: the deal runs by a road we have not seen, so the buyer takes the new Iron.
+    const openView: PlayerView = { ...dv, diplomacy: { ...dv.diplomacy, commercial_partners: [], blocked_partners: [] } };
+    expect(supplyChip(openView, dIron, buyDiscTile, []).fraction).toBe('1/2');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(openView, { m: 'supply', orders: buyDiscTile, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 1 });
+
     // Connected by road: the active export lease delivers 3 of 4 Iron, leaving 1 for the existing Pikeman (0/1 spare).
     connectForTrade(exportBase);
     const exportSave = coreFixture(exportBase).replace(
@@ -1856,6 +1872,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       gold = 20000,
       faction: 'Athens' | 'Inca' = 'Athens',
       lastUnitInCity = false,
+      coalMined = true,
     ) => {
       const setup = makeStandardSetup(seed, faction, 'India', 'P0', 'P1');
       setup.width = setup.height = 20;
@@ -1894,7 +1911,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       st.resource![idxOf(st, ring[1]!)] = 'Oil'; // 2 Oil
       st.resource![idxOf(st, ring[2]!)] = 'Silicon'; // 2 Silicon
       st.resource![idxOf(st, ring[5]!)] = 'Coal'; // 2 Coal for Cavalry + Factories
-      st.improved![idxOf(st, ring[5]!)] = 1;
+      st.improved![idxOf(st, ring[5]!)] = coalMined ? 1 : 0;
       for (let i = 0; i < siliconUsers; i++) {
         spawnUnit(st, 0, 'CombatDrone', fromOffset(8 + i, 8), false);
       }
@@ -1906,6 +1923,19 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       wasm.load(coreFixture(st));
       return { wasm, view: wasm.view(0), ids };
     };
+
+    // 0. One Coal to spare and no Machines: the first Cuirassier takes the Coal, and the second is refused for Coal at
+    // Cavalry, in the engine and here, never for the Machines a newer form needs (#3695).
+    const cuiFix = buildUpgradeFixture('700018', 1, 0, ['Cuirassier', 'Cuirassier', 'Cavalry', 'Tank'], 20000, 'Athens', true, false);
+    const [cui1, cui2] = cuiFix.ids as [number, number];
+    const cuiUp: Order[] = [{ type: 'UpgradeUnit', unit: cui1 }, { type: 'UpgradeUnit', unit: cui2 }];
+    expect(cuiFix.view.supply!.find((x) => x.resource === 'Coal')!.spare).toBe(1);
+    const cuiErrors = cuiFix.wasm.validate(0, cuiUp);
+    expect(cuiErrors.map((e) => e.index)).toEqual([1]);
+    expect(cuiErrors[0]!.message).toMatch(/upgrading to Cavalry: .*Coal/);
+    const cuiQueued = pendingSpend(cuiFix.view, cuiUp.slice(0, 1), []).available({ type: 'UpgradeUnit', unit: cui2 });
+    const cuiCheck = upgradeCheck(cuiFix.view.units.find((u) => u.id === cui2)!, cuiFix.view, cuiQueued.gold, cuiQueued.supply, cuiQueued.machines)!;
+    expect(cuiCheck).toMatchObject({ to: 'Cavalry', steps: ['Cavalry'], cost: 100, need: 'Coal', blocker: 'No Coal to spare after your queued orders.' });
 
     // 1. 1 Factory, 2 Oil, 2 Silicon, 2 Cavalry: upgrading Cav 1 uses 1 Oil, 1 Silicon, 1 Machine, frees 1 Coal,
     // and blocks Cav 2 for Machines (matching WASM rejecting index 1).

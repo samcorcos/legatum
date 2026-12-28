@@ -8308,8 +8308,9 @@ mod tests {
     ///   import lease from P1, dropping Oil to 0 so `EarlyTank` is supply-blocked and `dest`
     ///   falls through to `Settler` and razes (destroying the Fighter).
     /// - Case C: When a hidden hostile P2 unit sits on a fogged road tile carrying P0's active Oil
-    ///   import lease (with `home` also on the road), neither `rebase_options` nor core's
-    ///   `projected_raze_lost_aircraft` leaks the fogged blocker through `advance_queue`.
+    ///   import lease (with `home` also on the road), `rebase_options` and core's
+    ///   `projected_raze_lost_aircraft` both count the Oil as not arriving, as resolution does, so
+    ///   the Fighter is not sent to a city it would be lost in (#3695).
     #[test]
     fn rebase_options_and_projected_raze_account_for_road_gated_leases_and_fog_3378() {
         use crate::tests::{city, game_with, hex, unit};
@@ -8477,10 +8478,10 @@ mod tests {
                 false,
             ),
             (
-                "Case C: hidden P2 enemy on fogged road -> planning visibility keeps Oil import -> no fog leak",
+                "Case C: hidden P2 enemy on fogged road -> P0's own deal delivers nothing -> planning agrees with resolution",
                 true,
                 true,
-                true,
+                false,
                 false,
             ),
         ] {
@@ -8658,7 +8659,7 @@ mod tests {
     /// Settler, escalates Settler cost, and saves `dest` (and the rebased Fighter).
     #[test]
     fn rebase_options_and_projected_raze_account_for_active_food_deal_3378() {
-        use crate::tests::{city, game_with, hex};
+        use crate::tests::{city, game_with, hex, unit};
         use legatum_core::diplomacy::{ActiveFoodDeal, RelationState};
         use legatum_core::state::Aircraft;
         use legatum_core::types::ImprovementKind;
@@ -8674,24 +8675,83 @@ mod tests {
             unit: UnitKind::Settler,
         };
 
-        for (label, with_food_deal, expect_safe) in [
+        const SOLD: &str = "earlier sells its spare Food: stays pop 1 -> dest razes (#3695)";
+        type Row = (&'static str, bool, bool, bool, &'static [(i32, i32)], bool);
+        let rows: [Row; 7] = [
+            (SOLD, true, false, false, &[], false),
             (
                 "without Food deal: earlier stays pop 1 -> dest razes",
                 false,
                 false,
+                false,
+                &[],
+                false,
+            ),
+            (
+                "Food deal cut by a unit out of sight: nothing ships -> dest razes (#3695)",
+                true,
+                true,
+                false,
+                &[],
+                false,
+            ),
+            (
+                "the seller's near city is connected but has no Food, its rich one is cut off out of sight -> dest razes (#3695)",
+                true,
+                true,
+                true,
+                &[],
+                false,
+            ),
+            (
+                "the deal runs by a road never seen: it still feeds earlier -> dest survives (#3695)",
+                true,
+                false,
+                false,
+                &[(8, 2)],
+                true,
+            ),
+            (
+                "the deal runs by a road never seen, to a city never seen: it still feeds earlier -> dest survives (#3695)",
+                true,
+                false,
+                false,
+                &[(8, 2), (10, 2)],
+                true,
             ),
             (
                 "with active Food deal over road: earlier grows -> completes Settler -> dest survives",
                 true,
+                false,
+                false,
+                &[],
                 true,
             ),
-        ] {
+        ];
+        for (label, with_food_deal, hidden_blocker, near_city, unseen, expect_safe) in rows {
             let mut s = game_with(
-                &[0, 1],
-                &[Faction::Athens, Faction::Athens],
+                &[0, 1, 2],
+                &[Faction::Athens, Faction::Athens, Faction::Rome],
                 RelationState::Peace,
             );
+            if label == SOLD {
+                let mut setup = s.setup.clone();
+                setup.width = 26;
+                let relations = s.diplomacy.as_ref().unwrap().relations.clone();
+                let map = legatum_core::state::Map::new(26, 10, Terrain::Grassland);
+                s = legatum_core::game::blank_game(&setup, map);
+                s.diplomacy.as_mut().unwrap().relations = relations;
+                s.turn = 5;
+            }
+            let (t0, t2) = (s.team_of(p0), s.team_of(PlayerId(2)));
+            for r in &mut s.diplomacy.as_mut().unwrap().relations {
+                if r.between(t0, t2) {
+                    r.state = RelationState::War;
+                }
+            }
             s.setup.deals = true;
+            let t1 = s.team_of(p1);
+            s.diplomacy.as_mut().unwrap().meet(t0, t1);
             for p in [p0, p1] {
                 for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 5) {
                     s.player_mut(p).techs.insert(t.id);
@@ -8699,8 +8759,17 @@ mod tests {
             }
             let p1_cap = city(&mut s, 1, hex(10, 2));
             let earlier = city(&mut s, 0, hex(2, 2));
+            city(&mut s, 2, hex(10, 8));
             let dest = city(&mut s, 1, hex(2, 7));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            if label == SOLD {
+                // A hungry city beyond the buyer, by a road cut out of sight: the seller thinks
+                // earlier feeds it and has nothing to sell.
+                let far = city(&mut s, 0, hex(22, 2));
+                s.cities.get_mut(&far).unwrap().population = 60;
+                legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 2), hex(22, 2)]);
+                unit(&mut s, 2, UnitKind::Spearman, hex(16, 2));
+            }
 
             // Give P1 rich Grassland Farms + Granary so P1 has ample surplus to export 3 Food/turn.
             for h in hex(10, 2).neighbors() {
@@ -8712,15 +8781,19 @@ mod tests {
                 }
             }
             legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 2)]);
+            if near_city {
+                let near = city(&mut s, 1, hex(6, 2));
+                s.cities.get_mut(&near).unwrap().population = 9;
+            }
             if with_food_deal {
                 s.diplomacy
                     .as_mut()
                     .unwrap()
                     .food_deals
                     .push(ActiveFoodDeal {
-                        from: p1,
-                        to: p0,
-                        food_per_turn: 3,
+                        from: if label == SOLD { p0 } else { p1 },
+                        to: if label == SOLD { p1 } else { p0 },
+                        food_per_turn: if label == SOLD { 20 } else { 3 },
                         turns_left: 10,
                     });
             }
@@ -8747,7 +8820,10 @@ mod tests {
             let earlier_local_net = earlier_local_y.food - legatum_core::data::FOOD_PER_POP;
             {
                 let e = s.cities.get_mut(&earlier).unwrap();
-                e.food_stored = (earlier_thresh - earlier_local_net - 1).max(0);
+                // Grows with what it keeps (half goes to the far city) unless that is sold too.
+                let sold = earlier_thresh - (earlier_local_net - earlier_local_net / 2);
+                let other = earlier_thresh - earlier_local_net - 1;
+                e.food_stored = if label == SOLD { sold } else { other }.max(0);
                 e.production_stored = base_settler_cost - 1;
             }
             {
@@ -8770,9 +8846,34 @@ mod tests {
                 name: None,
                 record: Default::default(),
             });
+            if hidden_blocker {
+                let at = hex(8, 2);
+                assert!(s.map.is_road(at), "{label}: no road at {at:?}");
+                unit(&mut s, 2, UnitKind::Spearman, at);
+                let seen = legatum_core::visibility::visible_tiles(&s, t0);
+                assert!(
+                    !seen.get(s.map.index(at).unwrap()),
+                    "{label}: blocker in sight"
+                );
+            }
             legatum_core::visibility::update_explored(&mut s);
             for i in 0..s.map.len() {
                 if s.map.tiles[i].is_road() {
+                    s.player_mut(p0).explored.set(i);
+                }
+            }
+            let unseen_road = !unseen.is_empty();
+            if unseen_road {
+                let hide: Vec<usize> = unseen
+                    .iter()
+                    .map(|&(col, row)| s.map.index(hex(col, row)).unwrap())
+                    .collect();
+                let tiles = s.map.len();
+                let known: Vec<usize> = (0..tiles)
+                    .filter(|i| !hide.contains(i) && s.player(p0).explored.get(*i))
+                    .collect();
+                s.player_mut(p0).explored = legatum_core::bitset::BitSet::new(tiles);
+                for i in known {
                     s.player_mut(p0).explored.set(i);
                 }
             }
@@ -8787,12 +8888,33 @@ mod tests {
             assert!(validate_orders(&s, p0, &turn_orders).is_empty());
 
             let view = player_view(&s, p0);
+            let blocked = &view.diplomacy.blocked_partners;
+            assert_eq!(!blocked.is_empty(), hidden_blocker && !near_city, "{label}");
+            if with_food_deal && !hidden_blocker {
+                let open = view.diplomacy.commercial_partners.contains(&p1);
+                assert_eq!(open, !unseen_road, "{label}");
+            }
             let opt = rebase_options(&view, earlier, &plan_orders)
                 .into_iter()
                 .find(|o| o.city == dest)
                 .unwrap();
             let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
             let client_safe = !crate::plan::is_razing_final_turn(&view, dest_view, &turn_orders);
+            if label == SOLD {
+                assert!(view.units.iter().all(|u| u.owner == p0));
+                assert_eq!(view.diplomacy.food_sent_fixed, vec![p1]);
+                assert!(view.diplomacy.effective_food_transfers[0].1 < 0);
+                // By the known roads alone the Food would stay and earlier would grow.
+                let mut kept = view.clone();
+                kept.diplomacy.effective_food_transfers.clear();
+                kept.diplomacy.food_sent_fixed.clear();
+                let dest_view = kept.cities.iter().find(|c| c.id == dest).unwrap();
+                assert!(!crate::plan::is_razing_final_turn(
+                    &kept,
+                    dest_view,
+                    &turn_orders
+                ));
+            }
             let core_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,

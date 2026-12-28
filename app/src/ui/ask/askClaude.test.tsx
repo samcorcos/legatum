@@ -1,0 +1,327 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_ASK_URL', 'https://ask.example/'); });
+import rules from '../../rules.generated.json';
+import { useGame } from '../../store';
+import { citiesFixture } from '../../test/citiesFixture';
+import { viewFromFixture } from '../../test/fixtureEngine';
+import { CommandBar } from '../CommandBar';
+import { useAskClaude } from './askClaude';
+import { AskSettings } from './AskSettings';
+import { SettingsPage } from '../../mobile/pages/SettingsPage';
+
+const openMenu = vi.fn();
+
+const fetched = vi.fn();
+const reply = (body: unknown, status = 200) => fetched.mockImplementation(async () => Response.json(body, { status }));
+const start = (change = {}) => {
+  const view = viewFromFixture(citiesFixture(), 0);
+  useGame.setState({ ...useGame.getInitialState(), views: [view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false], ...change });
+  render(<CommandBar close={vi.fn()} places={{ menu: openMenu, sidebar: vi.fn() }} />);
+  return view;
+};
+/** The choice as saved by an earlier visit. */
+const choose = (allowed: boolean | null) => {
+  if (allowed === null) localStorage.removeItem('legatum.askClaude'); else localStorage.setItem('legatum.askClaude', allowed ? 'on' : 'off');
+  useAskClaude.setState({ allowed });
+};
+const type = (text: string) => userEvent.type(screen.getByRole('combobox'), text);
+const status = () => screen.getByRole('status').textContent;
+
+beforeEach(() => {
+  localStorage.clear();
+  fetched.mockReset();
+  vi.stubGlobal('fetch', fetched);
+  choose(true);
+  reply({ answer: 'Units with Siege.', show: 'win', next: ['gold', 'nope'] });
+});
+afterEach(cleanup);
+
+it('asks before anything is sent, and Enter alone is not a yes', async () => {
+  choose(null);
+  start();
+  await type('why do my spearmen lose?{Enter}{Enter}');
+  expect(status()).toContain('Anthropic');
+  expect(fetched).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('option', { name: /Yes/ }));
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(status()).toContain('Answered by Claude');
+  expect(localStorage.getItem('legatum.askClaude')).toBe('on');
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Show me the Victory race', 'How do I get more Gold?Ask']);
+});
+
+it('takes no for an answer, then gives the written one and does not ask again', async () => {
+  choose(null);
+  start();
+  await type('how do my units heal?{Enter}');
+  await userEvent.click(screen.getByRole('option', { name: /^No/ }));
+  expect(status()).toContain('Leave the unit alone');
+  await type('how do my units heal?');
+  expect(screen.queryByRole('option', { name: /Claude/ })).toBeNull();
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it('says before the yes that it covers later questions, then does not ask again', async () => {
+  choose(null);
+  start();
+  await type('why am I poor?{Enter}');
+  expect(status()).toContain('this and future typed questions');
+  expect(status()).toContain('city names');
+  await userEvent.click(screen.getByRole('option', { name: 'Yes, turn on and ask' }));
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  cleanup();
+  start();
+  await type('why is my army weak?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(fetched).toHaveBeenCalledTimes(2);
+});
+
+it('turns on only through Settings, and off from the bar', async () => {
+  for (const allowed of [null, false]) {
+    openMenu.mockReset();
+    choose(allowed);
+    start();
+    await type('claude{Enter}');
+    expect(openMenu).toHaveBeenCalledWith('settings');
+    expect(useAskClaude.getState().allowed).toBe(allowed);
+    cleanup();
+  }
+  choose(true);
+  start();
+  await type('claude');
+  await userEvent.click(screen.getByRole('option', { name: /Turn off Claude/ }));
+  expect(useAskClaude.getState().allowed).toBe(false);
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it.each([['goes online', { net: {} as never }], ['gets a second player', { humans: [0, 1] }], ['moves to another turn', null]])(
+  'drops the prompt when the game %s, and sends nothing', async (_, change) => {
+    choose(null);
+    const view = start();
+    await type('why am I poor?{Enter}');
+    const yes = screen.getByRole('option', { name: /^Yes/ });
+    // The press lands on the row drawn before the change.
+    act(() => { useGame.setState(change ?? { views: [{ ...view, turn: view.turn + 1 }] }); yes.click(); });
+    await waitFor(() => expect(screen.queryByRole('option', { name: /^Yes/ })).toBeNull());
+    expect(status()).not.toContain('Anthropic');
+    expect(useAskClaude.getState().allowed).toBeNull();
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+it('does not send from a row drawn before the game went online', async () => {
+  start();
+  await type('why am I poor?');
+  const row = screen.getByRole('option', { name: /Claude/ });
+  act(() => { useGame.setState({ net: {} as never }); row.click(); });
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it('comes after a thing asked for by name, and before the Guide where it only mentions the words', async () => {
+  start();
+  const rows = () => screen.getAllByRole('option').map((o) => o.textContent!);
+  await type('what is a granary?');
+  await waitFor(() => expect(rows()[0]).toMatch(/^Granary/));
+  expect(rows()).toContain('Ask “what is a granary?”Claude');
+  await userEvent.clear(screen.getByRole('combobox'));
+  await type('end turn');
+  expect(rows().join()).not.toContain('Claude');
+  await userEvent.clear(screen.getByRole('combobox'));
+  await type('soldiers hungry');
+  expect(rows()[0]).toBe('Ask “soldiers hungry”Claude');
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+/** Another tab turns Claude off: its row goes, and the rest move up. */
+const off = () => act(() => { localStorage.setItem('legatum.askClaude', 'off'); window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude' })); });
+
+it('gives no order when the rows move between a press and its release', async () => {
+  const pressed = vi.fn(), card = document.createElement('div');
+  card.className = 'unit-panel';
+  card.innerHTML = '<button>Heal</button>';
+  card.addEventListener('click', pressed);
+  document.body.append(card);
+  const user = userEvent.setup();
+  start();
+  await type('how do I heal?');
+  const rows = () => screen.getAllByRole('option');
+  expect(rows()[1]!.textContent).toBe('How do I heal my units?Ask');
+  await user.pointer({ keys: '[MouseLeft>]', target: rows()[1]! });
+  off();
+  expect(rows()[1]!.textContent).toMatch(/^Heal/);
+  await user.pointer({ keys: '[/MouseLeft]', target: rows()[1]! });
+  expect(pressed).not.toHaveBeenCalled();
+  // A press and release on the row itself still does.
+  await user.click(rows()[1]!);
+  expect(pressed).toHaveBeenCalledOnce();
+  card.remove();
+});
+
+it('takes the unit that was picked, of two that read the same', async () => {
+  const view = viewFromFixture(citiesFixture(), 0), unit = view.units.find((u) => u.owner === view.me)!;
+  start({ views: [{ ...view, units: [{ ...unit, id: 901, name: 'Boudica' }, { ...unit, id: 902, name: 'Boudica' }] }] });
+  await type('how is boudica?');
+  const rows = screen.getAllByRole('option'), at = rows.findIndex((o) => o.textContent!.startsWith('Boudica'));
+  expect(rows[0]!.textContent).toContain('Claude');
+  expect(rows[at + 1]!.textContent).toBe(rows[at]!.textContent);
+  await userEvent.keyboard('{ArrowDown}'.repeat(at));
+  off();
+  await userEvent.keyboard('{Enter}');
+  expect(useGame.getState().selection).toMatchObject({ kind: 'unit', id: 901 });
+});
+
+it('never lets Enter take a row the player did not pick when the rows change under it', async () => {
+  const pressed = vi.fn(), card = document.createElement('div');
+  card.className = 'unit-panel';
+  card.innerHTML = '<button>Heal</button>';
+  card.addEventListener('click', pressed);
+  document.body.append(card);
+  const highlighted = () => screen.queryByRole('option', { selected: true })?.textContent;
+  start();
+  await type('how do I heal?{ArrowDown}');
+  expect(highlighted()).toBe('How do I heal my units?Ask');
+  off();
+  expect(highlighted()).toBe('How do I heal my units?Ask');
+  await userEvent.keyboard('{Enter}');
+  expect(status()).toContain('Leave the unit alone');
+  cleanup();
+  // The picked row itself goes: nothing is highlighted, and Enter does nothing.
+  choose(true);
+  start();
+  await type('how do I heal?{ArrowDown}{ArrowUp}');
+  expect(highlighted()).toContain('Claude');
+  off();
+  expect(highlighted()).toBeUndefined();
+  await userEvent.keyboard('{Enter}');
+  expect(pressed).not.toHaveBeenCalled();
+  expect(fetched).not.toHaveBeenCalled();
+  card.remove();
+});
+
+it.each(['arrives', 'fails'])('does not send a word on Enter before the Guide %s, but does send a question', async (end) => {
+  let settle!: () => void;
+  const real = await vi.importActual<typeof import('../guideIndex')>('../guideIndex');
+  vi.doMock('../guideIndex', () => new Promise((yes, no) => { settle = () => end === 'arrives' ? yes(real) : no(new Error('offline')); }));
+  try {
+    start();
+    await waitFor(() => expect(settle).toBeTruthy());
+    await type('bankruptcy{Enter}');
+    expect(fetched).not.toHaveBeenCalled();
+    await act(async () => { settle(); await new Promise((r) => setTimeout(r, 20)); });
+    if (end === 'arrives') await waitFor(() => expect(screen.getAllByRole('option')[0]!.textContent).toMatch(/^Bankruptcy/));
+    else await userEvent.keyboard('{Enter}');
+    expect(fetched).not.toHaveBeenCalled();
+    await userEvent.clear(screen.getByRole('combobox'));
+    await type('why am I poor?{Enter}');
+    expect(fetched).toHaveBeenCalledOnce();
+  } finally { vi.doUnmock('../guideIndex'); }
+});
+
+it('sends the question and the written answers, and nothing else of the game', async () => {
+  const view = start();
+  await type('why am I poor?{Enter}');
+  const [url, init] = fetched.mock.calls[0]!;
+  expect(url).toBe('https://ask.example/v1/ask');
+  expect(init.credentials).toBe('omit');
+  const body = JSON.parse(init.body);
+  expect(Object.keys(body)).toEqual(['rules', 'question', 'facts']);
+  // The Worker compares it with this file's.
+  expect(body.rules).toBe(rules.saveVersion);
+  expect(body.question).toBe('why am I poor?');
+  for (const f of body.facts) {
+    expect(Object.keys(f)).toEqual(['id', 'question', 'text', 'can_show']);
+    // The Worker's limits (infra/ask/src/model.ts).
+    expect(f.id).toMatch(/^[a-z]{2,16}$/);
+    expect(f.question.length).toBeLessThanOrEqual(120);
+    expect(f.text.length).toBeGreaterThan(0);
+    expect(f.text.length).toBeLessThanOrEqual(2000);
+  }
+  expect(body.facts.length).toBeLessThanOrEqual(20);
+  expect(init.body.length).toBeLessThan(16 * 1024);
+  for (const p of view.players) expect(init.body).not.toContain(p.name);
+});
+
+it('never sends a name the player typed, or a place they cannot see', async () => {
+  const view = viewFromFixture(citiesFixture(), 0);
+  const rival = view.cities.find((c) => c.owner !== view.me) ?? view.cities[0]!;
+  start({ views: [{ ...view, players: view.players.map((p) => ({ ...p, name: 'SENTINEL' + p.id })),
+    cities: [...view.cities, { ...rival, id: 9999, owner: view.players.find((p) => p.id !== view.me)!.id, name: 'HIDDENTOWN', visible: false, detail: undefined }] }] });
+  await type('what is going on?{Enter}');
+  expect(fetched.mock.calls[0]![1].body).not.toMatch(/SENTINEL|HIDDENTOWN/);
+});
+
+it('falls back to the written answer when Claude cannot be reached', async () => {
+  reply({ error: 'off' }, 503);
+  start();
+  await type('how do my units heal?{Enter}');
+  await waitFor(() => expect(status()).toContain('Claude can’t answer right now.'));
+  expect(status()).toContain('Leave the unit alone');
+});
+
+it('says it does not know when Claude does not', async () => {
+  reply({ answer: null, show: null, next: [] });
+  start();
+  await type('who was napoleon?{Enter}');
+  await waitFor(() => expect(status()).toContain('don’t know'));
+});
+
+it('drops a reply to a turn that is over, or to a question left behind', async () => {
+  let answer!: (r: Response) => void;
+  const late = () => fetched.mockImplementation(() => new Promise((r) => { answer = r; }));
+  late();
+  const view = start();
+  await type('how do my units heal?{Enter}');
+  expect(status()).toContain('Thinking');
+  useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] });
+  answer(Response.json({ answer: 'Late words.', show: null, next: [] }));
+  await waitFor(() => expect(status()).toContain('Leave the unit alone'));
+  expect(status()).not.toContain('Late words');
+  late();
+  await type('how do my units heal?{Enter}');
+  await userEvent.keyboard('{Backspace}');
+  answer(Response.json({ answer: 'Late words.', show: null, next: [] }));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(status()).toBe('');
+});
+
+it('keeps to the written answers in a shared or online game', async () => {
+  start({ net: {} as never });
+  await type('how do my units heal?');
+  expect(screen.queryByRole('option', { name: /Claude/ })).toBeNull();
+});
+
+it.each([['turns it off', 'off'], ['clears the site data', null]])('sends nothing once another tab %s', async (_, value) => {
+  start();
+  await type('how do my units heal?');
+  if (value) localStorage.setItem('legatum.askClaude', value); else localStorage.removeItem('legatum.askClaude');
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(status()).toContain('Leave the unit alone'));
+  expect(status()).not.toContain('Claude');
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it('follows a choice made in another tab', () => {
+  localStorage.setItem('legatum.askClaude', 'off');
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude' })); });
+  expect(useAskClaude.getState().allowed).toBe(false);
+});
+
+it('a no that full storage refuses still ends the saved yes', () => {
+  let kept: string | null = 'on';
+  vi.stubGlobal('localStorage', { getItem: () => kept, setItem: () => { throw new DOMException('', 'QuotaExceededError'); }, removeItem: () => { kept = null; } });
+  useAskClaude.getState().allow(false);
+  vi.unstubAllGlobals();
+  expect(kept).toBeNull();
+  expect(useAskClaude.getState().allowed).toBeNull();
+});
+
+it('says what is sent beside the switch, on a computer and a phone', () => {
+  for (const screenOf of [<AskSettings />, <SettingsPage onClose={vi.fn()} onAccount={vi.fn()} />]) {
+    const { container } = render(screenOf);
+    expect(container.textContent).toContain('Let Claude answer typed questions');
+    expect(container.textContent).toContain('Anthropic gets your typed questions and game facts, including city names');
+    cleanup();
+  }
+});

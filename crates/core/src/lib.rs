@@ -13,6 +13,7 @@ pub mod calendar;
 pub mod caravans;
 pub mod combat;
 pub mod data;
+pub(crate) mod deal_start;
 pub mod diplomacy;
 pub mod economy;
 pub mod eras;

@@ -731,10 +731,12 @@ pub fn projected_raze_lost_aircraft(
         return Vec::new();
     }
     let prospective = orders_with_prospective_raze(city, orders);
+    let carried = crate::deal_start::DealStart::planned(state, player);
+    let (given, state) = (state, &*carried);
     // Pin start-of-turn planning visibility once so neither hidden enemies in fog nor newly bought
     // units can leak unseen map state through Confirm Raze across corridors, shared Food, or leases.
     let visible = crate::visibility::visible_tiles(state, state.team_of(player));
-    let pre_city = super::project_unit_orders_before_cities(state, player, &prospective);
+    let pre_city = super::project_unit_orders_before_cities(given, state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
     let (_, mut sim, manual_production) =
         validate_city_orders_with_manual_visible(sim_base, player, &prospective, Some(&visible));

@@ -640,6 +640,7 @@ mod tests {
                 parts: vec![],
             },
             idle: vec![],
+            undelivered: Vec::new(),
             held: vec!["University in Bellinzona".into()],
             spare: 1,
         });
@@ -696,6 +697,7 @@ mod tests {
                 parts: vec![],
             },
             idle: vec![],
+            undelivered: Vec::new(),
             held: vec![],
             spare: 2,
         });
@@ -751,6 +753,7 @@ mod tests {
             deposits: Vec::new(),
             used: Default::default(),
             idle: Vec::new(),
+            undelivered: Vec::new(),
             held: Vec::new(),
             spare: 1,
         });
@@ -794,6 +797,7 @@ mod tests {
             deposits: Vec::new(),
             used: Default::default(),
             idle: Vec::new(),
+            undelivered: Vec::new(),
             held: Vec::new(),
             spare: 1,
         });
@@ -874,6 +878,7 @@ mod tests {
                 parts: vec![],
             },
             idle: vec![],
+            undelivered: Vec::new(),
             held: vec![],
             spare: 0,
         });
@@ -1503,6 +1508,7 @@ mod tests {
                 deposits: Vec::new(),
                 used: Default::default(),
                 idle: Vec::new(),
+                undelivered: Vec::new(),
                 held: Vec::new(),
                 spare: 0,
             },
@@ -1514,6 +1520,7 @@ mod tests {
                 deposits: Vec::new(),
                 used: Default::default(),
                 idle: Vec::new(),
+                undelivered: Vec::new(),
                 held: Vec::new(),
                 spare: 2,
             },
@@ -1525,6 +1532,7 @@ mod tests {
                 deposits: Vec::new(),
                 used: Default::default(),
                 idle: Vec::new(),
+                undelivered: Vec::new(),
                 held: Vec::new(),
                 spare: 2,
             },

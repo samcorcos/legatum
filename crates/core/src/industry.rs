@@ -878,6 +878,14 @@ pub(crate) fn munitions_shortage<R: Reason>(
         } else if niter_avail < needed {
             if let Some(text) = resources::levy_text_for(state, player, Resource::Niter, supply) {
                 format!("Needs 1 Munitions: {text}")
+            } else if let Some(text) =
+                resources::undelivered_clause(state, player, Resource::Niter, supply)
+            {
+                if niter_avail == 0 {
+                    format!("Needs 1 Munitions: {text}.")
+                } else {
+                    format!("No Munitions to spare: {text}.")
+                }
             } else if niter_avail == 0 {
                 format!(
                     "Needs 1 Munitions: you have no spare Niter. {}",
@@ -909,6 +917,14 @@ pub(crate) fn munitions_shortage<R: Reason>(
             }
         } else if let Some(text) = resources::levy_text_for(state, player, Resource::Coal, supply) {
             format!("Needs 1 Munitions: {text}")
+        } else if let Some(text) =
+            resources::undelivered_clause(state, player, Resource::Coal, supply)
+        {
+            if summary.coal_available == 0 {
+                format!("Needs 1 Munitions: {text}.")
+            } else {
+                format!("No Munitions to spare: {text}.")
+            }
         } else if summary.coal_available == 0 {
             format!(
                 "Needs 1 Munitions: you have no Coal yet. {}",
@@ -988,6 +1004,14 @@ pub(crate) fn machines_shortage<R: Reason>(
             }
         } else if let Some(text) = resources::levy_text_for(state, player, Resource::Oil, supply) {
             format!("Needs 1 Machines: {text}")
+        } else if let Some(text) =
+            resources::undelivered_clause(state, player, Resource::Oil, supply)
+        {
+            if summary.oil_available == 0 {
+                format!("Needs 1 Machines: {text}.")
+            } else {
+                format!("No Machines to spare: {text}.")
+            }
         } else if summary.oil_available == 0 {
             format!(
                 "Needs 1 Machines: you have no Oil yet. {}",
@@ -1044,8 +1068,24 @@ pub(crate) fn existing_material_blocker(
             Some(SupplyBottleneck::MunitionsWorks) => {
                 "Needs 1 Munitions: build a Munitions Works.".into()
             }
-            Some(SupplyBottleneck::Niter) => "Needs 1 Munitions: this unit has no Niter.".into(),
-            Some(SupplyBottleneck::Coal) => "Needs 1 Munitions: this unit has no Coal.".into(),
+            Some(SupplyBottleneck::Niter) => {
+                if let Some(text) =
+                    resources::undelivered_clause(state, player, Resource::Niter, supply)
+                {
+                    format!("Needs 1 Munitions: {text}.")
+                } else {
+                    "Needs 1 Munitions: this unit has no Niter.".into()
+                }
+            }
+            Some(SupplyBottleneck::Coal) => {
+                if let Some(text) =
+                    resources::undelivered_clause(state, player, Resource::Coal, supply)
+                {
+                    format!("Needs 1 Munitions: {text}.")
+                } else {
+                    "Needs 1 Munitions: this unit has no Coal.".into()
+                }
+            }
             _ => "Needs 1 Munitions: this unit is unsupplied.".into(),
         },
         ManufacturedGood::Machines => {
@@ -1064,6 +1104,10 @@ pub(crate) fn existing_material_blocker(
                             resources::levy_text_for(state, player, Resource::Oil, supply)
                         {
                             format!("Needs 1 Machines: {text}")
+                        } else if let Some(text) =
+                            resources::undelivered_clause(state, player, Resource::Oil, supply)
+                        {
+                            format!("Needs 1 Machines: {text}.")
                         } else {
                             format!(
                                 "Needs 1 Machines: this unit has no Oil. {}",
@@ -1081,7 +1125,15 @@ pub(crate) fn existing_material_blocker(
                             )
                         }
                     }
-                    _ => "Needs 1 Machines: this unit is unsupplied.".into(),
+                    _ => {
+                        if let Some(text) =
+                            resources::undelivered_clause(state, player, Resource::Oil, supply)
+                        {
+                            format!("Needs 1 Machines: {text}.")
+                        } else {
+                            "Needs 1 Machines: this unit is unsupplied.".into()
+                        }
+                    }
                 }
             }
         }
