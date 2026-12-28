@@ -267,8 +267,6 @@ pub(crate) mod tests {
             | Order::AirHeal { plane }
             | Order::AirRecon { plane, .. }
             | Order::UpgradeAircraft { plane, .. } => *plane == uid,
-            Order::SetCampaign { unit, .. } => *unit == uid,
-            Order::SetCampaignMaintain { .. } => false,
             Order::Action { action } => match action {
                 Action::RetireVeteran { unit } => *unit == uid,
                 Action::PayAgeCard { units, .. } => units.contains(&uid),
@@ -307,6 +305,7 @@ pub(crate) mod tests {
             | Order::RangedAttack { .. }
             | Order::UpgradeUnit { .. }
             | Order::UpgradeSiege { .. }
+            | Order::RemoveSiege { .. }
             | Order::PromoteUnit { .. }
             | Order::RenameUnit { .. }
             | Order::Pillage { .. }

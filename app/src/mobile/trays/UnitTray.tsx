@@ -89,7 +89,6 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
     : m.broken ? <p className="m-line warn" role="alert">{m.why}</p>
     : pending && m.status ? <p className="m-line" data-testid="phone-order-status">{m.status}</p>
     : m.locked ? <p className="m-line">{occupationLead(view, unit)}</p>
-    : m.campaignName ? <p className="m-line">{m.status}</p>
     : null;
   return shell(<>
     {head}

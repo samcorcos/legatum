@@ -177,7 +177,6 @@ fn plan_fight_inner(
         ranged: shot,
         from: ground(state, a.pos).0,
         across_river: kind == FightKind::Melee && state.map.has_river_between(a.pos, at),
-        prepared: a.prepared,
         city: foe.is_none(),
         foe: foe.as_ref(),
     });
@@ -1635,7 +1634,6 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.occupied_from = occupied_from;
     c.owner = captor;
     c.razing = false;
-    c.campaign_reinforcement = None;
     c.province_seat = false;
     c.province_programme = None;
     c.province_pattern.clear();
