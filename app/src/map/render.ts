@@ -79,7 +79,7 @@ import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
 import { standardBox, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces, weaponSpot } from './tableMarks';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -1596,11 +1596,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         return { x: p.x, y: p.y + (far ? CITY_DROP : cityDrawDrop()) * z };
       },
       muzzle: (s) => {
-        const posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter), u = table && posed && view.units.find((x) => x.id === s.shooter);
+        const posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter), u = table && posed && (view.units.find((x) => x.id === s.shooter) ?? inp.ghosts?.find((g) => g.unit.id === s.shooter)?.unit);
+        // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
         // Engines and drones are not in the unit's own hands.
         if (!u || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs') return null;
-        const at = table.board.stand(cam, w, h, posed), { reach, high, tail } = shotStart(view, u, factionOf.get(u.owner), posed.home), far = Math.hypot(s.to.x - at.x, s.to.y - at.y) || 1;
-        return { ...worldToScreen(cam, w, h, at.x + (s.to.x - at.x) / far * reach, at.y + (s.to.y - at.y) / far * reach, high), tail };
+        const at = table.board.stand(cam, w, h, posed), start = shotStart(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start);
+        return { ...worldToScreen(cam, w, h, tip.x, tip.y, start.high), tail: start.tail };
       },
     };
     const fell = (d: FxDeath) => deathPos(inp.fx!.plan, d);

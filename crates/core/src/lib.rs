@@ -10,6 +10,7 @@ pub mod bitset;
 pub mod blitz;
 pub mod buy_city;
 pub mod calendar;
+pub mod caravans;
 pub mod combat;
 pub mod data;
 pub(crate) mod deal_start;

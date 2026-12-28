@@ -1319,6 +1319,8 @@ export interface DeedProgress {
   now?: [number, number];
   /** A saving of Gold, once some was spent: the Gold saved now, below 0 with less than at the start. `have` keeps the best. */
   saved?: number;
+  /** What you can count yourself, now and to finish, where `have` and `need` are not it: a growing city's population, or the great deed's own count. */
+  total?: [number, number];
 }
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
@@ -1414,6 +1416,8 @@ export interface PlayerView {
   royal_tombs?: GoalCityView[];
   /** Where each Royal Tomb under construction will stand (core `goals::tomb_site`), one per empire whose work is on (public). `holder` is the city's owner. */
   tomb_sites?: GoalCityView[];
+  /** Your goods on the roads this turn, for the 3D map: the tiles from the sender's city to the receiver's, Food a turn (or as much as leased resources count for), and the sender's era, 0-based. */
+  caravans?: { path: number[]; load: number; era: number }[];
   /** Your team's aircraft, each in one city's hangar (never on the map). */
   aircraft?: AircraftView[];
   /** Rival aircraft currently visible in a city's hangar; no private health or supply. */
