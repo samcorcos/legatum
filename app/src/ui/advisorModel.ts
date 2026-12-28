@@ -592,7 +592,9 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const guns = !seen.includes('barbarianGuns') && !ctx.techOpen && !ctx.selection ? campGunsInReach(v) : null;
   if (guns) {
     return { id: 'barbarianGuns', title: 'Barbarian guns fire over hills',
-      why: `Half the empires know ${techName('Steel', isIndustryMode(v))}, so barbarian guns now fire over hills and forests.`,
+      why: isIndustryMode(v)
+        ? 'Half the empires know Indirect Fire, so barbarian guns now fire over hills and forests.'
+        : 'Half the empires know Steel, so barbarian guns now fire over hills and forests.',
       steps: [{ instruction: `Keep your ${unitName(v, guns.unit)} back from the barbarians, or clear their camp.`, target: { kind: 'tile', hex: guns.at } }],
       current: 0, acknowledge: true };
   }
