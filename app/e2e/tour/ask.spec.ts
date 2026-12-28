@@ -154,9 +154,9 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
             if (c.owner !== v.me || !c.detail) return c;
             const spearman = c.detail.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
             const item = { kind: 'Unit', unit: 'Phalangite' } as const;
-            return { ...c, detail: { ...c.detail, producing: null, production_queue: [item], options: [
-              ...c.detail.options.filter((o) => !(o.item.kind === 'Unit' && o.item.unit === 'Phalangite')),
-              { ...spearman, item, resource_blocker: short ? 'No Iron to spare: 1 of 1 used.' : null, supply_need: short ? 'Iron' : null }] } };
+            return { ...c, detail: { ...c.detail, producing: null, production_queue: [item], options: c.detail.options
+              .filter((o) => !(o.item.kind === 'Unit' && o.item.unit === 'Phalangite')).flatMap((o) => o !== spearman ? [o]
+                : [o, { ...o, item, resource_blocker: short ? 'No Iron to spare: 1 of 1 used.' : null, supply_need: short ? 'Iron' : null }]) } };
           }) }) } as never);
       }, blocked);
       await page.getByTestId('menu-medallion').click();
