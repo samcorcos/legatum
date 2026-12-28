@@ -31,6 +31,33 @@ pub fn enabled(state: &GameState) -> bool {
     state.setup.rule_experiments.missions
 }
 
+/// Which version of the trees a game's missions were begun in (`GameState::mission_edition`). A
+/// record keeps its counts by the deed's place and its mission by the slot, so a game begun with
+/// other trees would be misread. **Raise it whenever a tree's deeds or slots change**; a test
+/// (`the_edition_changes_with_the_deeds`) fails until you do.
+pub const EDITION: u32 = 1;
+
+/// The edition a new game with this setup carries: 0 without missions, and then never saved.
+pub fn edition_for(setup: &crate::state::GameSetup) -> u32 {
+    if setup.rule_experiments.missions {
+        EDITION
+    } else {
+        0
+    }
+}
+
+/// Why a saved game's missions can't be read here: it has missions, of other trees than these.
+pub fn check_edition(state: &GameState) -> Result<(), String> {
+    let has_missions = enabled(state) || state.players.iter().any(|p| !p.missions.is_empty());
+    if has_missions && state.mission_edition != EDITION {
+        return Err(WRONG_EDITION.into());
+    }
+    Ok(())
+}
+
+/// Shown to the player as it is: both apps pass on a reason that starts "This game was saved by ".
+pub const WRONG_EDITION: &str = "This game was saved by another Playtest with different missions and can't continue. The file is not changed.";
+
 /// One mission's place in its tree. `chapter` is 1..=`CHAPTERS`, `route` (left or right)
 /// 1..=`ROUTES`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -248,6 +275,11 @@ impl ProjectedMissions {
         true
     }
 
+    /// Whether a mission is under way in `city`.
+    pub fn hosts(&self, city: CityId) -> bool {
+        self.active.values().any(|c| *c == city)
+    }
+
     /// Whether a mission asking for `Deed::GreatDeed` is currently active.
     pub fn great_deed_open(&self) -> bool {
         self.active.keys().any(|s| s.has_great_deed(self.faction))
@@ -391,17 +423,79 @@ pub fn locked(state: &GameState, p: PlayerId, slot: Slot) -> Option<String> {
     })
 }
 
+/// One of an empire's cities, as far as choosing its home goes.
+pub struct HomeCandidate {
+    pub city: CityId,
+    pub is_capital: bool,
+    /// Its own first capital, which a capture stripped of the title.
+    pub first_capital: bool,
+    pub population: i32,
+}
+
+/// The city that counts as an empire's capital in mission rules: its capital; without one, its own
+/// first capital while it holds it; otherwise its largest city, the lowest id on a tie. Losing a
+/// capital must not close a tree, and only a new city is ever made capital again.
+pub fn home_among(cities: impl Iterator<Item = HomeCandidate>) -> Option<CityId> {
+    cities
+        .min_by_key(|c| {
+            let rank = match (c.is_capital, c.first_capital) {
+                (true, _) => 0,
+                (_, true) => 1,
+                _ => 2,
+            };
+            (rank, if rank == 2 { -c.population } else { 0 }, c.city)
+        })
+        .map(|c| c.city)
+}
+
+/// `home_among` `p`'s cities.
+pub fn home(state: &GameState, p: PlayerId) -> Option<&City> {
+    home_among(state.cities_of(p).map(|c| HomeCandidate {
+        city: c.id,
+        is_capital: c.is_capital,
+        first_capital: c.original_capital && c.founder == p,
+        population: c.population,
+    }))
+    .map(|id| &state.cities[&id])
+}
+
+/// `home` for the viewer.
+pub fn home_in_view(view: &crate::view::PlayerView) -> Option<CityId> {
+    home_among(
+        view.cities
+            .iter()
+            .filter(|c| c.owner == view.me)
+            .map(|c| HomeCandidate {
+                city: c.id,
+                is_capital: c.is_capital,
+                first_capital: c.original_capital_of == Some(view.me),
+                population: c.population,
+            }),
+    )
+}
+
+/// The city that stands in for the capital of an empire without one, for a mission whose rules
+/// speak of the capital.
+fn stand_in(state: &GameState, p: PlayerId, mission: &Mission) -> Option<CityId> {
+    let named = mission
+        .site
+        .iter()
+        .any(|s| matches!(s, Site::Capital | Site::Provincial | Site::Distant(_)))
+        || mission.deeds.contains(&Deed::Road);
+    home(state, p)
+        .filter(|c| named && !c.is_capital)
+        .map(|c| c.id)
+}
+
 /// Why `city` does not fit `site`.
 fn site_blocker(state: &GameState, p: PlayerId, c: &City, site: Site) -> Option<String> {
     let map = &state.map;
-    let from_capital = || {
-        state
-            .capital_of(p)
-            .map_or(0, |capital| capital.pos.distance(c.pos))
-    };
+    let home = home(state, p);
+    let is_home = home.is_some_and(|h| h.id == c.id);
+    let from_capital = || home.map_or(0, |home| home.pos.distance(c.pos));
     let fits = site_fits(
         site,
-        c.is_capital,
+        is_home,
         c.population,
         from_capital,
         |n| frontier_distance(state, p, c, n).is_some(),
@@ -416,15 +510,25 @@ fn site_blocker(state: &GameState, p: PlayerId, c: &City, site: Site) -> Option<
     if fits {
         return None;
     }
+    // Without a capital, the city that counts as one is named.
+    let named = home.filter(|h| !h.is_capital).map(|h| h.name.as_str());
+    let this_is_it = || match named {
+        Some(name) => format!("{name} counts as your capital"),
+        None => "This is your capital".into(),
+    };
     Some(match site {
-        Site::Distant(_) if c.is_capital => "This is your capital".into(),
-        Site::Distant(n) => match from_capital() {
-            1 => format!("Only 1 tile from your capital, needs {n}"),
-            d => format!("Only {d} tiles from your capital, needs {n}"),
-        },
+        Site::Distant(_) if is_home => this_is_it(),
+        Site::Distant(n) => {
+            let (d, from) = (from_capital(), named.unwrap_or("your capital"));
+            let tiles = if d == 1 { "tile" } else { "tiles" };
+            format!("Only {d} {tiles} from {from}, needs {n}")
+        }
         Site::Small(n) => format!("Population {}, needs {n} or less", c.population),
-        Site::Provincial => "This is your capital".into(),
-        Site::Capital => "Only in your capital".into(),
+        Site::Provincial => this_is_it(),
+        Site::Capital => match named {
+            Some(name) => format!("Only in {name}, which counts as your capital"),
+            None => "Only in your capital".into(),
+        },
         Site::Frontier(n) => format!("No rival land seen within {n} tiles"),
         Site::Coastal => "Not on the coast".into(),
         Site::River => "No river here".into(),
@@ -482,10 +586,11 @@ pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<Str
         return Some("Still resisting your rule".into());
     }
     let mission = slot.mission(state.player(p).faction);
-    if let Some(reason) = mission
-        .site
-        .iter()
-        .find_map(|site| site_blocker(state, p, c, *site))
+    if !holds_its_work(state, p, mission, c)
+        && let Some(reason) = mission
+            .site
+            .iter()
+            .find_map(|site| site_blocker(state, p, c, *site))
     {
         return Some(reason);
     }
@@ -501,6 +606,17 @@ pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<Str
     // A city where everything is done already is welcome: the mission scores next turn. Refusing
     // it could close a wonder's mission for good, for no other city may begin that one.
     None
+}
+
+/// Whether `c` holds what the mission can only be given once: its world wonder, or the great deed
+/// that stands in a city. Such a city always fits, though the capital has moved, the border has or
+/// the town has grown since: no other city could take its place.
+fn holds_its_work(state: &GameState, p: PlayerId, mission: &Mission, c: &City) -> bool {
+    mission.deeds.iter().any(|d| match d {
+        Deed::Wonder(_) => wonder_stands(state, p, c.id),
+        Deed::GreatDeed => goals::standing_city(state, p).is_some_and(|home| home.id == c.id),
+        _ => false,
+    })
 }
 
 fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> MissionRecord {
@@ -666,11 +782,11 @@ fn progress(
             },
             1 + i32::from(n),
         ),
+        // Joined once, it stays done when another city becomes the home; see `count`.
         Deed::Road => {
-            let joined = state
-                .capital_of(p)
-                .is_some_and(|capital| joined(state, p, c.pos, capital.pos, sight));
-            of(i32::from(joined), 1)
+            let kept =
+                counted != 0 && home(state, p).is_none_or(|h| road_mark(h) != counted as u32);
+            of(i32::from(kept || joined_home(state, p, c, sight)), 1)
         }
         Deed::Garrison { units, turns } => DeedProgress {
             now: Some((units_at(state, p, c, |_| true), units)),
@@ -815,6 +931,16 @@ pub fn wonder_verdict(
         Some(name) => format!("Begin the mission “{name}” in this city first"),
         None => "None of your missions asks for this wonder".into(),
     })
+}
+
+/// Whether a road joins `c` to the empire's home. The home itself needs none.
+fn joined_home(state: &GameState, p: PlayerId, c: &City, sight: Option<&BitSet>) -> bool {
+    home(state, p).is_some_and(|h| h.id == c.id || joined(state, p, c.pos, h.pos, sight))
+}
+
+/// How `Deed::Road` counts the home its city was joined to: never 0.
+fn road_mark(home: &City) -> u32 {
+    home.id.0.saturating_add(1)
 }
 
 fn joined(state: &GameState, p: PlayerId, a: Hex, b: Hex, sight: Option<&BitSet>) -> bool {
@@ -1032,25 +1158,35 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
 /// What a prize costs to produce: the Gold given when it can't be handed over.
 fn prize_price(faction: Faction, prize: Prize) -> i32 {
     match prize {
-        Prize::Gold { amount } => amount,
+        Prize::Gold { amount } | Prize::Food { amount } => amount,
         Prize::Units { unit, count } => data::unit_stats_for(faction, unit).cost * i32::from(count),
         Prize::Building { building } => data::building_stats_for(faction, building).cost,
     }
 }
 
 /// Hand a prize over in `city` and return what was given: the prize, or its price in Gold when
-/// the city has the building already or no tile near it can take the units.
+/// the city has the building already or no tile near it can take the units. An empire that uses no
+/// Gold gets Food for it (`rules::gold_as_food_target`). Gold stops at the treasury cap.
 fn award(state: &mut GameState, p: PlayerId, city: CityId, prize: Prize) -> Prize {
     let faction = state.player(p).faction;
     let in_gold = |state: &mut GameState| {
-        let amount = prize_price(faction, prize);
+        let price = prize_price(faction, prize);
+        let at = state.cities[&city].pos;
+        if let Some(reward) = rules::gold_as_food_target(state, p, at, price) {
+            rules::credit_food_reward(state, reward);
+            return Prize::Food {
+                amount: reward.food,
+            };
+        }
         let player = state.player_mut(p);
-        player.gold = player.gold.saturating_add(amount);
+        let before = player.gold;
+        player.gold = crate::validation::credit_gold(before, price);
+        let amount = player.gold - before;
         unearned(state, p, amount);
         Prize::Gold { amount }
     };
     match prize {
-        Prize::Gold { .. } => in_gold(state),
+        Prize::Gold { .. } | Prize::Food { .. } => in_gold(state),
         Prize::Building { building } => {
             let c = state.cities.get_mut(&city).expect("the mission's city");
             if data::has_building(&c.buildings, building) {
@@ -1232,6 +1368,13 @@ fn count(
                 });
                 n + u32::from(ran)
             }
+            // The home it is joined to. When the home moves, the road built to the old one still
+            // counts; a road cut while the home stays does not.
+            Deed::Road => match home(state, p).map(road_mark) {
+                Some(mark) if joined_home(state, p, c, None) => mark,
+                Some(mark) if mark == n => 0,
+                _ => n,
+            },
             _ => n,
         };
     }
@@ -1304,6 +1447,10 @@ pub struct MissionView {
     /// What its city builds next for it, by itself. Your own missions only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ProductionItem>,
+    /// The city that counts as your capital while you have none (`home`), on your own missions
+    /// whose rules speak of the capital.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stand_in: Option<CityId>,
     /// Your own cities, best placed first, for a mission you can begin or move.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cities: Vec<MissionCity>,
@@ -1363,6 +1510,7 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                     .filter(|r| own && r.active && r.auto)
                     .and_then(|r| auto::next_item(state, q.id, r, mission, Some(visible), &[])),
                 deeds,
+                stand_in: own.then(|| stand_in(state, me, mission)).flatten(),
                 cities: if own && open {
                     host_cities(state, me, slot, mission, visible)
                 } else {

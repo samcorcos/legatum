@@ -18,10 +18,10 @@ export function MissionArt({ faction, text, eager, seal = 40, className = '' }: 
   </span>;
 }
 
-const prizeItem = (p: Exclude<MissionPrize, { kind: 'Gold' }>): ProductionItem => p.kind === 'Units' ? { kind: 'Unit', unit: p.unit } : { kind: 'Building', building: p.building };
+const prizeItem = (p: Exclude<MissionPrize, { kind: 'Gold' | 'Food' }>): ProductionItem => p.kind === 'Units' ? { kind: 'Unit', unit: p.unit } : { kind: 'Building', building: p.building };
 /** The picture of what a mission gives: the unit, the building, or the game's Gold coin. Its name stands beside it. */
 export function PrizeArt({ prize, faction, size }: { prize: MissionPrize; faction: Faction; size: number }) {
-  if (prize.kind === 'Gold') return <Icon name="yield-gold" size={Math.round(size * 0.8)} color="var(--y-gold)" className="ms-prize-art" />;
+  if ('amount' in prize) return <Icon name={prize.kind === 'Gold' ? 'yield-gold' : 'yield-food'} size={Math.round(size * 0.8)} color={prize.kind === 'Gold' ? 'var(--y-gold)' : 'var(--y-food)'} className="ms-prize-art" />;
   const src = itemArtUrl(prizeItem(prize), faction, size > 40 ? 128 : 64);
   return src ? <img className="ms-prize-art" src={src} alt="" width={size} height={size} decoding="async" draggable={false} /> : null;
 }

@@ -13,7 +13,7 @@ import { hallCardText } from '../ui/goalText';
 import { contextFromViews, formatEvents, nearRule } from '../format';
 import { unlockHover, type BuildingHover } from '../ui/unlockCardModel';
 import { goalRow } from '../goalActionModel';
-import { describeOrder, productionQueue, setProductionQueue } from '../orders';
+import { describeOrder, isReplacedOrder, productionQueue, setProductionQueue, shownOrders } from '../orders';
 import { pendingDecisions } from '../turnFlow';
 import { pointsAvailable } from '../pointsAvailable';
 import { rivalPointNotices } from '../rivalNotices';
@@ -173,6 +173,42 @@ describe('the model', () => {
     it('a hand-picked item the mission also wants is the player’s, and stays', () => {
       const v = city(granary, [], warrior), mine = setProductionQueue([], home, [warrior], [granary]);
       expect(withoutMission(beginIn(mine, v, one, home), v, one)).toEqual(mine);
+    });
+    it('a saved turn’s orders are taken back like this turn’s own', () => {
+      const saved = (o: Order[]) => JSON.parse(JSON.stringify(o)) as Order[];
+      const v = city(granary, [], warrior), mine = setProductionQueue([], home, [granary, warrior], [granary]);
+      const begun = beginIn(mine, v, one, home);
+      expect(line(begun, v)).toEqual([warrior, granary]);
+      expect(withoutMission(saved(begun), v, one)).toEqual(mine);
+      const edited = setProductionQueue(saved(begun), home, [...line(begun, v), walls], [granary]);
+      expect(line(withoutMission(saved(edited), v, one), v)).toEqual([warrior, granary, walls]);
+      expect(withoutMission(saved(edited), v, one)).toHaveLength(1);
+      // Stopping one, with a queue ordered this turn, and beginning another in its place.
+      const cities = [{ city: home, deeds: [deed(0, 2)], next: walls }];
+      const both = city(science, [granary], science, 'active');
+      both.missions = both.missions!.map((x) => (x.chapter === 1 && x.route === 2 ? { ...x, status: 'available' as const, cities } : x));
+      const own = setProductionQueue([], home, [science, warrior, granary], [science, granary]);
+      const swapped = beginIn(stopIn(own, both, one), both, two, home);
+      expect(line(swapped, both)).toEqual([walls, warrior, granary]);
+      expect(line(withoutMission(saved(swapped), both, two), both)).toEqual([warrior, granary]);
+      expect(withoutMission(saved(swapped), both, one)).toEqual(own);
+    });
+    it('a purchase still comes after the production of its city', () => {
+      const v = city(granary, [], warrior), buy: Order = { type: 'BuyItem', city: home, item: granary };
+      const mine = [...setProductionQueue([], home, [granary, walls], [granary]), buy], begun = beginIn(mine, v, one, home);
+      expect(begun.map((o) => o.type)).toEqual(['SetProductionQueue', 'PursueMission', 'SetProductionQueue', 'BuyItem']);
+      expect(withoutMission(begun, v, one)).toEqual(mine);
+      expect(beginIn([buy], v, one, home).map((o) => o.type)).toEqual(['PursueMission', 'SetProductionQueue', 'BuyItem']);
+    });
+    it('the turn’s list shows the city’s production once, and its cross takes all of it', () => {
+      const v = city(granary, [], warrior), begun = beginIn(setProductionQueue([], home, [granary, warrior], [granary]), v, one, home);
+      expect(begun.map((_, i) => isReplacedOrder(begun, i))).toEqual([true, false, false]);
+      expect(shownOrders(begun)).toBe(2);
+      expect(withoutOrderAt(begun, v, 2).map((o) => o.type)).toEqual(['PursueMission']);
+    });
+    it('fifty builds in the queue all stay behind the mission’s', () => {
+      const full = Array.from({ length: 49 }, () => warrior), v = city(warrior, full, granary);
+      expect(line(beginIn([], v, one, home), v)).toEqual([granary, warrior, ...full]);
     });
     it('stopping drops the mission’s project and keeps the player’s own', () => {
       const v = city(science, [granary, science], science, 'active'), stopped = stopIn([], v, one);

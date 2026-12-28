@@ -1,0 +1,7 @@
+## 2026-12-28: A mission rule outlives the city it names
+
+- **A capital can be gone for good.** Capture clears `is_capital`, retaking the city does not restore it, and only a new city gets the title. Any rule that asks for "the capital" needs an answer for an empire without one. Missions use `missions::home`; the client's order check and the AI must ask the same function (`home_among`), not `is_capital`.
+- **A stand-in that can change makes a finished deed flicker.** With "largest city" as the home, a road would be done or undone as two cities grew. `Deed::Road` remembers which home it was joined to: a new home undoes nothing, a cut road to the same home does.
+- **One of a kind plus a site rule is a dead end.** A wonder can't move or be built twice, so its city must be let in even when its site no longer fits. Look for this wherever a rule combines "only one" with "only here".
+- **Progress kept by place needs its own version.** Mission counts are stored by the deed's position, so changing a tree misreads old saves without any error. The rules number is shared with every other game, so the trees have their own (`missions::EDITION`), pinned by a digest test.
+- **Don't keep a second copy of a player's order.** The app remembered the replaced queue in a `WeakMap`, which a reload emptied, so cancelling then lost the queue. Leaving the player's order in the list and putting the mission's order after it needs no memory.

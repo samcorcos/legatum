@@ -85,9 +85,20 @@ pub enum Deed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum Prize {
-    Gold { amount: i32 },
-    Units { unit: UnitKind, count: u8 },
-    Building { building: BuildingKind },
+    Gold {
+        amount: i32,
+    },
+    /// Never in a tree: what an empire without Gold (the Inca) gets where another gets Gold.
+    Food {
+        amount: i32,
+    },
+    Units {
+        unit: UnitKind,
+        count: u8,
+    },
+    Building {
+        building: BuildingKind,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]

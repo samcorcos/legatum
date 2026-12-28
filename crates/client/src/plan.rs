@@ -85,7 +85,8 @@ pub fn production_queue(
     current: Option<ProductionItem>,
     tail: &[ProductionItem],
 ) -> Vec<ProductionItem> {
-    match orders.iter().find(|o| is_production_order(o, city)) {
+    // The last one stands: a mission's queue follows the player's own (TS `missions/plan.ts`).
+    match orders.iter().rfind(|o| is_production_order(o, city)) {
         Some(Order::SetProductionQueue { queue, .. }) => queue.clone(),
         Some(Order::SetProduction { item, .. }) => vec![*item],
         _ => current.into_iter().chain(tail.iter().copied()).collect(),
@@ -3327,10 +3328,32 @@ fn sim_mission_city_eligible(
         return false;
     }
     let mission = slot.mission(faction);
-    let capital_pos = sim_cities
-        .values()
-        .find(|c| c.view.is_capital)
-        .map(|c| c.view.pos);
+    // Core `holds_its_work`: the city with the mission's wonder or great deed always fits.
+    let listed = view
+        .missions
+        .iter()
+        .find(|m| m.player == view.me && m.chapter == slot.chapter && m.route == slot.route)
+        .and_then(|m| m.cities.iter().find(|mc| mc.city == cid));
+    if listed.is_some_and(|mc| {
+        mission.deeds.iter().zip(&mc.deeds).any(|(d, now)| {
+            use legatum_core::missions::Deed;
+            now.done && matches!(d, Deed::Wonder(_) | Deed::GreatDeed)
+        })
+    }) {
+        return true;
+    }
+    let home = legatum_core::missions::home_among(
+        sim_cities
+            .iter()
+            .filter(|(_, c)| c.view.owner == view.me)
+            .map(|(id, c)| legatum_core::missions::HomeCandidate {
+                city: *id,
+                is_capital: c.view.is_capital,
+                first_capital: c.view.original_capital_of == Some(view.me),
+                population: c.population,
+            }),
+    );
+    let home_pos = home.map(|id| sim_cities[&id].view.pos);
     let player_team = |p: PlayerId| view.players.iter().find(|q| q.id == p).map(|q| q.team);
     mission.site.iter().all(|&site| {
         if view.tiles.is_empty()
@@ -3351,9 +3374,9 @@ fn sim_mission_city_eligible(
         }
         legatum_core::missions::site_fits(
             site,
-            sim.view.is_capital,
+            home == Some(cid),
             sim.population,
-            || capital_pos.map_or(0, |cap| cap.distance(sim.view.pos)),
+            || home_pos.map_or(0, |pos| pos.distance(sim.view.pos)),
             |reach| {
                 sim.view.pos.within_iter(reach).any(|h| {
                     view.tile(h).is_some_and(|t| {
@@ -4446,7 +4469,15 @@ fn raze_forecast_single_pass(
                 manual_production.insert(*cid);
             }
             Order::SetProductionQueue { city: cid, queue } => {
-                if !sim_cities.contains_key(cid) || queue.len() > 50 {
+                let Some(sim) = sim_cities.get(cid) else {
+                    continue;
+                };
+                // Core: a mission's work runs ahead of a full queue of the player's own.
+                let host = view.rule_experiments.missions && projected_missions.hosts(*cid);
+                let standing = sim.production_queue.len() + usize::from(sim.producing.is_some());
+                if queue.len() > standing.max(50) + usize::from(host)
+                    || (queue.len() > 50 && !view.rule_experiments.missions)
+                {
                     continue;
                 }
                 let empire = SimEmpireContext::for_city(

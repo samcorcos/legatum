@@ -14,7 +14,7 @@ import { empireOfPlayer } from '../../empires';
 import { withLocalDiplomacy } from '../../diplomacy';
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
-import { describeOrder, joinWontHappen, orderUnit, setUnitOrder } from '../../orders';
+import { describeOrder, isReplacedOrder, joinWontHappen, shownOrders, orderUnit, setUnitOrder } from '../../orders';
 import { connectionOver, noConnectionReason } from '../../connectionWords';
 import { canResolveToEnd, isGodView, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
@@ -162,6 +162,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // Joins that a plan settles first: the closed row must not promise them.
   const lapsed = seatOrders.filter((o) => joinWontHappen(o, planned)).length;
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
+  const given = shownOrders(seatOrders) + automated.length;
   const solo = !remote && humans.length === 1;
   const tab = (report: boolean) => { useGame.getState().set(report ? { reportOpen: true, reportTurn: null, reportFocus: undefined } : { reportOpen: false, reportArrow: null }); feel.select(); };
   const go = (i: number) => { const d = decisions[rows[i]?.decision ?? -1]; if (!d) return; close(); useGame.getState().openDecision(d); feel.select(); };
@@ -296,15 +297,15 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
         {seatOrders.length + automated.length > 0 && <div className="m-orders">
           <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
             <span className="m-row-art m-emblem"><Icon name={lapsed ? 'ui-alert' : 'ui-check'} size={18} /></span>
-            <span className="m-row-text"><span className="m-row-line">{seatOrders.length + automated.length} {seatOrders.length + automated.length === 1 ? 'order' : 'orders'} given</span>
-              <small>{ordersOpen ? 'Tap × to cancel an order' : !lapsed ? 'Carried out when the turn ends' : lapsed === seatOrders.length + automated.length ? (lapsed > 1 ? 'None will happen' : 'Won’t happen') : `${lapsed} won’t happen`}</small></span>
+            <span className="m-row-text"><span className="m-row-line">{given} {given === 1 ? 'order' : 'orders'} given</span>
+              <small>{ordersOpen ? 'Tap × to cancel an order' : !lapsed ? 'Carried out when the turn ends' : lapsed === given ? (lapsed > 1 ? 'None will happen' : 'Won’t happen') : `${lapsed} won’t happen`}</small></span>
             <Icon name={ordersOpen ? "ui-chevron-up" : "ui-chevron-down"} size={14} className="m-chev-v" />
           </button>
           {ordersOpen && <ul className="m-order-list">
             {automated.map((u) => <li key={`auto-${u.id}`}><span>{itemName({ kind: 'Unit', unit: u.kind }, faction)}: exploring by itself</span>
               <button type="button" className="m-x" aria-label={`Stop auto-explore for ${itemName({ kind: 'Unit', unit: u.kind }, faction)}`} disabled={busy || ready}
                 onClick={() => { useGame.getState().editOrders((o) => setUnitOrder(o, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={12} /></button></li>)}
-            {seatOrders.map((o, i) => { const text = describeOrder(o, planned, seatOrders); return <li key={i}><span><OrderText order={o} view={planned} text={text} /></span>
+            {seatOrders.map((o, i) => { if (isReplacedOrder(seatOrders, i)) return null; const text = describeOrder(o, planned, seatOrders); return <li key={i}><span><OrderText order={o} view={planned} text={text} /></span>
               <button type="button" className="m-x" aria-label={`Cancel ${text}`} disabled={busy || ready} onClick={() => useGame.getState().editOrders((ord) => withoutOrderAt(ord, view, i))}><Icon name="ui-cross" size={12} /></button></li>; })}
           </ul>}
         </div>}

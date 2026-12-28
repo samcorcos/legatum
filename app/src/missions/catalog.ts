@@ -72,10 +72,10 @@ export function missionText(faction: Faction | undefined, chapter: number, route
   return missionTree(faction)?.missions.find((m) => m.chapter === chapter && m.route === route) ?? null;
 }
 
-/** What a completed mission really gave: its prize, or the Gold paid when that could not be handed over. */
+/** What a completed mission really gave: its prize, or the Gold (for the Inca, Food) paid when that could not be handed over. */
 export function prizeGiven(text: MissionText | null, prize: MissionPrize | undefined): string | null {
   if (!prize || !text) return null;
-  return prize.kind === 'Gold' ? `${prize.amount.toLocaleString('en-US')} Gold` : text.prize.name;
+  return prize.kind === 'Gold' || prize.kind === 'Food' ? `${prize.amount.toLocaleString('en-US')} ${prize.kind}` : text.prize.name;
 }
 
 // The addresses only: a painting is fetched when its <img loading="lazy"> comes near the screen. `import.meta.glob` is

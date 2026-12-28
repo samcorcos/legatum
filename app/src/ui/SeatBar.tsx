@@ -22,7 +22,7 @@ import { useStoryWaits } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
 import { teamName, withLocalDiplomacy } from '../diplomacy';
-import { describeOrder } from '../orders';
+import { describeOrder, isReplacedOrder, shownOrders } from '../orders';
 import { playerColor, playerInk } from '../theme';
 import { Icon, Kbd, Tip } from './index';
 import { CrestMedallion, PanelHead } from '../brand/ornaments';
@@ -70,6 +70,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
     </div>)}
     {orders.map((o, i) => {
       const err = errors.find((e) => e.index === i);
+      if (!err && isReplacedOrder(orders, i)) return null;
       const description = describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
         <span><OrderText order={o} view={view} text={description} /></span>
@@ -286,7 +287,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       <SiegeAlerts />
       <CampaignRows view={view} />
       {!race && !missionsOn(view) && <><GoalActionRow /><FactionGoalProgressLine view={view} /></>}
-      <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(seatOrders.length + automated.length, 'order')}</summary>
+      <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(shownOrders(seatOrders) + automated.length, 'order')}</summary>
       <AirWatch view={view} />
       {remote && net && <OnlineSeats />}
       <CityList view={view} />
@@ -295,7 +296,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
         <button className="orders-toggle" aria-expanded={showOrders} aria-controls="pending-orders" onClick={() => setShowOrders(!showOrders)}>
           {/* The same disclosure mark as Cities above: a lone accent chevron read as a red dot. */}
           <span className={`orders-disclosure${showOrders ? ' open' : ''}`} aria-hidden="true">▶</span>
-          Pending orders <b>{seatOrders.length + automated.length}</b>
+          Pending orders <b>{shownOrders(seatOrders) + automated.length}</b>
           {myErrors.length > 0 && <span className="err-count">{myErrors.length} issue{myErrors.length > 1 ? 's' : ''}</span>}
         </button>
         <div id="pending-orders" className="orders-list" hidden={!showOrders}>

@@ -241,7 +241,14 @@ fn check_order(
         }
         Order::SetProductionQueue { city, ref queue } => {
             let c = owned_city(state, player, city)?;
-            if queue.len() > 50 {
+            // A mission's work runs ahead of the player's own 50, so a full queue can be longer.
+            let standing = c.production_queue.len() + usize::from(c.producing.is_some());
+            let most = if crate::missions::enabled(state) {
+                standing.max(50)
+            } else {
+                50
+            };
+            if queue.len() > most {
                 return Err("A production queue can contain at most 50 items".into());
             }
             let mut projected = c.clone();

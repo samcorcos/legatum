@@ -128,17 +128,35 @@ export function pendingRenameOrder(orders: Order[], unit: UnitId): RenameOrder |
   return orders.find((o): o is RenameOrder => o.type === 'RenameUnit' && o.unit === unit);
 }
 
+/**
+ * What the player ordered for a city before a mission's order (`missions/plan.ts`) laid its own work ahead of it. It
+ * stays in the list, so taking the mission back brings it back, also after a reload; the city's last order stands.
+ */
+function keptUnderMission(orders: readonly Order[], city: CityId): Set<Order> {
+  const last = orders.findLastIndex((o) => isProductionOrder(o, city));
+  return new Set(orders.filter((o, i) => isProductionOrder(o, city)
+    && orders.some((m, j) => j > i && m.type === 'PursueMission' && (m.city === city || j < last))));
+}
+/** Whether a later order for the same city replaces this one, so a list of the turn's orders leaves it out. */
+export const isReplacedOrder = (orders: readonly Order[], index: number): boolean => {
+  const o = orders[index];
+  return !!o && 'city' in o && o.city !== null && isProductionOrder(o, o.city) && orders.some((x, i) => i > index && isProductionOrder(x, o.city!));
+};
+
+/** How many orders a list of the turn shows. */
+export const shownOrders = (orders: readonly Order[]): number => orders.filter((_, i) => !isReplacedOrder(orders, i)).length;
+
 export function setProductionQueue(
   orders: Order[],
   city: CityId,
   queue: ProductionItem[],
   standing?: readonly ProductionItem[],
 ): Order[] {
-  const rest = orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city));
+  const kept = keptUnderMission(orders, city), rest = orders.filter((o) => !isProductionOrder(o, city) || kept.has(o));
   // Reverting an initially empty queue drops the redundant empty-queue order so core's provincial
   // scheduler still runs; non-empty queues (such as Resume after a lost wonder race) always emit
   // an explicit SetProductionQueue so the waiting head starts.
-  if (standing?.length === 0 && queue.length === 0) {
+  if (standing?.length === 0 && queue.length === 0 && !kept.size) {
     return rest;
   }
   const buy = rest.findIndex((o) => isPurchase(o, city));
@@ -147,7 +165,7 @@ export function setProductionQueue(
 }
 
 export function productionQueue(orders: Order[], city: CityId, current: ProductionItem | null, tail: ProductionItem[] = []): ProductionItem[] {
-  const pending = orders.find((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city);
+  const pending = orders.findLast((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city);
   if (pending?.type === 'SetProductionQueue') return pending.queue;
   if (pending?.type === 'SetProduction') return [pending.item];
   return [...(current ? [current] : []), ...tail];
@@ -177,7 +195,7 @@ export function effectiveProduction(orders: Order[], city: CityId, current: Prod
 }
 
 export function pendingProduction(orders: Order[], city: CityId): ProductionItem | null {
-  const o = orders.find((x) => (x.type === 'SetProduction' || x.type === 'SetProductionQueue') && x.city === city);
+  const o = orders.findLast((x) => (x.type === 'SetProduction' || x.type === 'SetProductionQueue') && x.city === city);
   return o?.type === 'SetProduction' ? o.item : o?.type === 'SetProductionQueue' ? o.queue[0] ?? null : null;
 }
 

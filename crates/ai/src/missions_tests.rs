@@ -48,6 +48,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
                 saved: None,
             })
             .collect(),
+        stand_in: None,
         next: None,
         cities: vec![],
     });
@@ -342,6 +343,25 @@ fn distant_and_frontier_settlements_follow_explored_land() {
     assert!(fits(&v, site, Site::Frontier(3)));
 }
 
+/// An empire that lost its capital measures from the city that counts as one, as the rules do.
+#[test]
+fn an_empire_without_a_capital_still_plans_its_missions() {
+    let mut v = fixture(|d| matches!(d, Deed::Road));
+    v.cities[0].is_capital = false;
+    let site = off(10, 3);
+    for first in [Some(ME), None] {
+        v.cities[0].original_capital_of = first;
+        assert!(fits(&v, site, Site::Distant(6)));
+        assert!(!fits(&v, site, Site::Distant(8)));
+    }
+    let mut host = v.cities[0].clone();
+    (host.id, host.pos, host.population) = (CityId(3), off(8, 3), 2);
+    v.cities.push(host);
+    let p = hard(&v);
+    let host = p.ctx.own_cities.iter().find(|c| c.id == CityId(3)).unwrap();
+    assert!(p.road_hubs(host, Deed::Road).is_some());
+}
+
 #[test]
 fn raid_makes_even_a_full_health_farm_pillage_worthwhile() {
     let mut v = fixture(|d| matches!(d, Deed::Raid(_)));
@@ -621,6 +641,7 @@ fn the_first_of_a_pair_is_worth_more_than_a_leftover() {
         city_name: None,
         since: None,
         deeds: vec![],
+        stand_in: None,
         next: None,
         cities: vec![],
     };
