@@ -554,19 +554,37 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const munitionsWorksCount = (iv.munitions_cities?.length ?? 0) + (pending?.boughtMunitionsWorksCities.size ?? 0);
   const niterAdded = pending?.supplyAdded.get('Niter') ?? 0;
   const coalAdded = pending?.supplyAdded.get('Coal') ?? 0;
+  const niterNet = pending?.net.get('Niter') ?? 0;
+  const coalNet = pending?.net.get('Coal') ?? 0;
   const munitionsDelta = pending?.munitionsDelta ?? 0;
-  const niterForMunitions = iv.niter_for_munitions !== undefined
-    ? Math.max(0, iv.niter_for_munitions + niterAdded)
-    : (niterRevealed ? Math.max(0, (niterView?.supplied.total ?? 0) + niterAdded) : 0);
-  const coalAvailable = iv.coal_available !== undefined
-    ? Math.max(0, iv.coal_available + coalAdded)
-    : (coalRevealed ? Math.max(0, (coalView?.supplied.total ?? 0) + coalAdded) : 0);
-  const munitionsSupply = (pending?.boughtMunitionsWorksCities.size || niterAdded || coalAdded)
-    ? Math.min(munitionsWorksCount, niterForMunitions, coalAvailable)
-    : (iv.munitions_supply ?? 0);
+  const directNiterDelta = niterNet - munitionsDelta;
   const munitionsUsed = Math.max(0, (iv.munitions_used ?? 0) - freedMunitions);
   const munitionsReserved = iv.munitions_reserved ?? 0;
   const munitionsCommitted = Math.max(0, (iv.munitions_used ?? 0) + munitionsReserved + munitionsDelta);
+  const munitionsChanged = Boolean(
+    pending && (
+      pending.boughtMunitionsWorksCities.size > 0
+      || niterAdded !== 0
+      || coalAdded !== 0
+      || directNiterDelta !== 0
+      || munitionsDelta !== 0
+    ),
+  );
+  const baseNiterForMunitions = iv.niter_for_munitions !== undefined
+    ? iv.niter_for_munitions
+    : (niterRevealed ? Math.max(0, niterView?.supplied.total ?? 0) : 0);
+  const niterForMunitions = munitionsChanged
+    ? (niterView
+      ? Math.max(0, niterView.spare + niterAdded - niterNet + munitionsCommitted)
+      : Math.max(0, baseNiterForMunitions + niterAdded - directNiterDelta))
+    : Math.max(0, baseNiterForMunitions);
+  const baseCoalAvailable = iv.coal_available !== undefined
+    ? iv.coal_available
+    : (coalRevealed ? Math.max(0, coalView?.supplied.total ?? 0) : 0);
+  const coalAvailable = Math.max(0, baseCoalAvailable + coalAdded - Math.max(0, coalNet - munitionsDelta));
+  const munitionsSupply = (pending?.boughtMunitionsWorksCities.size || niterAdded || coalAdded || directNiterDelta !== 0)
+    ? Math.min(munitionsWorksCount, niterForMunitions, coalAvailable)
+    : (iv.munitions_supply ?? 0);
   const munitionsSpare = Math.max(0, munitionsSupply - munitionsCommitted);
   const munitionsIdle = iv.munitions_idle ?? 0;
   const steelIdle = iv.steel_idle ?? 0;
@@ -575,7 +593,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
     || view.units.some((u) => u.owner === view.me && (u.unsupplied_manufactured === 'Machines' || (!u.unsupplied_manufactured && !u.unsupplied_siege_steel && u.unsupplied_steel && unitMachinesNeed(u.kind))))
     || (view.aircraft ?? []).some((a) => a.owner === view.me && Boolean(a.unsupplied_steel || a.unsupplied_manufactured === 'Machines'));
   const steelReconciled = Boolean(pending && (pending.steelSupplyDelta !== 0 || freedSteel > 0 || freedMachines > 0));
-  const munitionsReconciled = Boolean(pending && (pending.boughtMunitionsWorksCities.size > 0 || niterAdded !== 0 || coalAdded !== 0 || freedMunitions > 0));
+  const munitionsReconciled = Boolean(pending && (pending.boughtMunitionsWorksCities.size > 0 || niterAdded !== 0 || coalAdded !== 0 || directNiterDelta !== 0 || freedMunitions > 0));
   const machinesReconciled = Boolean(pending && (pending.steelSupplyDelta !== 0 || oilAdded !== 0 || freedMachines > 0 || pending.boughtFactoryCities.size > 0));
   const steelShort = steelCommitted > steelSupply || (!steelReconciled && steelIdle > 0);
   const munitionsShort = munitionsCommitted > munitionsSupply || (!munitionsReconciled && munitionsIdle > 0);
@@ -602,6 +620,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
     munitionsSupply,
     munitionsUsed,
     munitionsReserved,
+    munitionsCommitted,
     munitionsSpare,
     munitionsIdle,
     munitionsShort,
@@ -851,14 +870,18 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
     coalAvailable,
     steelSupply,
     steelUsed,
+    steelCommitted,
     steelSpare,
     steelIdle,
     steelShort,
+    munitionsWorksCount,
     munitionsSupply,
     munitionsUsed,
+    munitionsCommitted,
     munitionsSpare,
     munitionsIdle,
     munitionsShort: existingMunitionsShort,
+    factoryCount,
     steelForMachines,
     machinesSupply,
     machinesUsed,
@@ -876,30 +899,60 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
   const munitionsShort = existingMunitionsShort || (munitionsSpare <= 0 && hasBlockedFor('Munitions'));
   const machinesShort = existingMachinesShort || (machinesSpare <= 0 && hasBlockedFor('Machines'));
   const hint = coarsePointer() ? 'Tap to see the breakdown.' : CLICK_HINT;
+  const steelPendingParts: string[] = [];
+  if (pending?.steelQueued) steelPendingParts.push(`${pending.steelQueued} queued this turn`);
+  if (pending?.steelFreed) steelPendingParts.push(`${pending.steelFreed} freed this turn`);
+  const steelPendingMid = steelPendingParts.length ? `, ${steelPendingParts.join(', ')}` : '';
   const steelSummary = steelShort
-    ? `Steel: needs ${steelUsed}, supplies ${steelSupply}. ${hint}`
+    ? `Steel: needs ${Math.max(steelUsed, steelCommitted)}, supplies ${steelSupply}. ${hint}`
     : steelSupply === 0
       ? `Steel: no Forge supplying Steel yet. ${hint}`
-      : `Steel: ${steelSpare} of ${steelSupply} spare (${steelUsed} in use). ${hint}`;
-  const munitionsLimit = niterForMunitions < coalAvailable ? 'needs more Niter' : coalAvailable < niterForMunitions ? 'needs more Coal' : 'needs a Munitions Works';
+      : `Steel: ${steelSpare} of ${steelSupply} spare (${steelUsed} in use${steelPendingMid}). ${hint}`;
+  const munitionsMin = Math.min(munitionsWorksCount, niterForMunitions, coalAvailable);
+  const munitionsLimit = munitionsWorksCount === 0
+    ? 'needs a Munitions Works'
+    : munitionsWorksCount === munitionsMin && niterForMunitions > munitionsMin && coalAvailable > munitionsMin
+      ? 'needs another Munitions Works'
+      : niterForMunitions === munitionsMin && coalAvailable > munitionsMin
+        ? (niterForMunitions === 0 ? 'needs Niter' : 'needs more Niter')
+        : coalAvailable === munitionsMin && niterForMunitions > munitionsMin
+          ? (coalAvailable === 0 ? 'needs Coal' : 'needs more Coal')
+          : niterForMunitions === munitionsMin && coalAvailable === munitionsMin && munitionsWorksCount > munitionsMin
+            ? 'needs more Niter and Coal'
+            : 'needs another Munitions Works';
+  const munitionsPendingParts: string[] = [];
+  if (pending?.munitionsQueued) munitionsPendingParts.push(`${pending.munitionsQueued} queued this turn`);
+  if (pending?.munitionsFreed) munitionsPendingParts.push(`${pending.munitionsFreed} freed this turn`);
+  const munitionsPendingMid = munitionsPendingParts.length ? `, ${munitionsPendingParts.join(', ')}` : '';
   const munitionsSummary = existingMunitionsShort
-    ? `Munitions: needs ${munitionsUsed}, supplies ${munitionsSupply} (${munitionsLimit}). ${hint}`
+    ? `Munitions: needs ${Math.max(munitionsUsed, munitionsCommitted)}, supplies ${munitionsSupply} (${munitionsLimit}). ${hint}`
     : munitionsSupply === 0
       ? `Munitions: ${munitionsLimit}. ${hint}`
-      : `Munitions: ${munitionsSpare} of ${munitionsSupply} spare (${munitionsUsed} in use). ${hint}`;
-  const machinesLimit = steelForMachines < oilSupply ? 'needs more Steel' : oilSupply < steelForMachines ? 'needs more Oil' : 'needs another working Factory';
+      : `Munitions: ${munitionsSpare} of ${munitionsSupply} spare (${munitionsUsed} in use${munitionsPendingMid}). ${hint}`;
+  const machinesMin = Math.min(factoryCount, steelForMachines, oilSupply);
+  const machinesLimit = factoryCount === 0
+    ? (oilSupply === 0 ? 'needs a working Factory and Oil' : steelForMachines === 0 ? 'needs a working Factory and Steel' : 'needs a working Factory')
+    : factoryCount === machinesMin && steelForMachines > machinesMin && oilSupply > machinesMin
+      ? 'needs another working Factory'
+      : steelForMachines === machinesMin && oilSupply > machinesMin
+        ? (steelForMachines === 0 ? 'needs Steel' : 'needs more Steel')
+        : oilSupply === machinesMin && steelForMachines > machinesMin
+          ? (oilSupply === 0 ? 'needs Oil' : 'needs more Oil')
+          : steelForMachines === machinesMin && oilSupply === machinesMin && factoryCount > machinesMin
+            ? 'needs more Steel and Oil'
+            : 'needs another working Factory';
   const machinesPendingParts: string[] = [];
   if (pending?.machinesQueued) machinesPendingParts.push(`${pending.machinesQueued} queued this turn`);
   if (pending?.machinesFreed) machinesPendingParts.push(`${pending.machinesFreed} freed this turn`);
-  const machinesPendingMid = machinesPendingParts.length ? `${machinesPendingParts.join(', ')}, ` : '';
+  const machinesPendingMid = machinesPendingParts.length ? `, ${machinesPendingParts.join(', ')}` : '';
   const machinesSummary = existingMachinesShort
     ? `Machines: needs ${machinesUsed}, supplies ${machinesSupply} (${machinesLimit}). ${hint}`
     : machinesSupply === 0
-      ? `Machines: ${steelForMachines === 0 ? 'needs a working Factory and Steel' : 'needs Oil'}. ${hint}`
-      : `Machines: ${machinesSpare} of ${machinesSupply} spare (${machinesUsed} in use${machinesPendingMid ? `, ${machinesPendingMid.slice(0, -2)}` : ''}). ${hint}`;
+      ? `Machines: ${machinesLimit}. ${hint}`
+      : `Machines: ${machinesSpare} of ${machinesSupply} spare (${machinesUsed} in use${machinesPendingMid}). ${hint}`;
   return {
-    steel: { used: steelUsed, supply: steelSupply, spare: steelSpare, idle: steelIdle, short: steelAnyShort, summary: steelSummary, tip: <SteelTip view={view} orders={orders} errors={errors} /> },
-    munitions: { used: munitionsUsed, supply: munitionsSupply, spare: munitionsSpare, idle: munitionsIdle, short: munitionsShort, summary: munitionsSummary, tip: <MunitionsTip view={view} orders={orders} errors={errors} /> },
+    steel: { used: steelCommitted, supply: steelSupply, spare: steelSpare, idle: steelIdle, short: steelAnyShort, summary: steelSummary, tip: <SteelTip view={view} orders={orders} errors={errors} /> },
+    munitions: { used: munitionsCommitted, supply: munitionsSupply, spare: munitionsSpare, idle: munitionsIdle, short: munitionsShort, summary: munitionsSummary, tip: <MunitionsTip view={view} orders={orders} errors={errors} /> },
     machines: { used: machinesCommitted, supply: machinesSupply, spare: machinesSpare, idle: machinesIdle, short: machinesShort, summary: machinesSummary, tip: <MachinesTip view={view} orders={orders} errors={errors} /> },
   };
 }

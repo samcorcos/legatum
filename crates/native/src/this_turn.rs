@@ -447,7 +447,7 @@ impl ClientSession {
                 state: "goal",
                 spoken: format!(
                     "Research: heading for {}",
-                    legatum_core::data::tech_name(goal)
+                    legatum_core::data::tech_name_in(view.rule_experiments, goal)
                 ),
             };
         }
@@ -464,7 +464,7 @@ impl ClientSession {
                 },
             };
         };
-        let name = legatum_core::data::tech_name(tech);
+        let name = legatum_core::data::tech_name_in(view.rule_experiments, tech);
         // A Treatise being paid takes the stored Science first, then all of each turn's.
         let owed = view
             .players

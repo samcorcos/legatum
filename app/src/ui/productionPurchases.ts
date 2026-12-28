@@ -192,19 +192,39 @@ export function resolveUpgradePlan(
     const needsSteel = newGood === 'Steel' && oldGood !== 'Steel';
     const needsMunitions = newGood === 'Munitions' && oldGood !== 'Munitions';
     const needsMachine = newGood === 'Machines' && oldGood !== 'Machines';
-    if (industry && oldGood) {
+    if (industry && oldGood && newGood === oldGood) {
+      // Matches core `industry::existing_material_covered`: same-material upgrades require the
+      // unit's existing allocation to be non-idle AND the empire to hold >= 1 supply of the
+      // material. Mid-turn Phase 0 disbands do NOT clear `industry_supply[i].idle`, so an
+      // unsupplied unit stays blocked on same-material upgrades, whereas cross-material
+      // upgrades (`newGood !== oldGood`) never check the old material's idle flag.
       const mfgIdle = unit.unsupplied_manufactured === oldGood
         || (!unit.unsupplied_manufactured && Boolean(unit.unsupplied_steel) && !unit.unsupplied_siege_steel);
-      if (mfgIdle) {
-        if (oldGood === 'Steel' && reservedSteel >= 0 && reservedMachines >= 0) {
-          return { blocker: unit.upgrade_supply_blocker ?? 'This unit is short of Steel.', missingNeed: null };
+      const iv0 = view.industry;
+      const missingEmpireSupply = Boolean(iv0) && (
+        (oldGood === 'Steel' && iv0!.steel_supply < 1)
+        || (oldGood === 'Munitions' && (
+          !view.research?.known?.includes('Gunpowder')
+          || !view.research?.known?.includes('Industrialization')
+          || (iv0!.munitions_cities?.length ?? 0) < 1
+          || (iv0!.coal_available ?? 0) < 1
+          || (view.supply?.find((s) => s.resource === 'Niter')?.supplied.total ?? 0) < 1
+        ))
+        || (oldGood === 'Machines' && (
+          !view.research?.known?.includes('Combustion')
+          || (iv0!.factory_cities?.length ?? 0) < 1
+          || (iv0!.oil_available ?? 0) < 1
+          || iv0!.steel_supply < 1
+        ))
+      );
+      if (mfgIdle || missingEmpireSupply) {
+        if (oldGood === 'Steel') {
+          return { blocker: unit.upgrade_supply_blocker ?? 'Needs 1 Steel: this unit is unsupplied.', missingNeed: null };
         }
-        if (oldGood === 'Munitions' && reservedMunitions >= 0 && (reserved.get('Niter') ?? 0) >= 0 && (reserved.get('Coal') ?? 0) >= 0) {
-          return { blocker: unit.upgrade_supply_blocker ?? 'This unit is short of Munitions.', missingNeed: null };
+        if (oldGood === 'Munitions') {
+          return { blocker: unit.upgrade_supply_blocker ?? 'Needs 1 Munitions: this unit is unsupplied.', missingNeed: null };
         }
-        if (oldGood === 'Machines' && reservedMachines >= 0 && reservedSteel >= 0 && (reserved.get('Oil') ?? 0) >= 0) {
-          return { blocker: unit.upgrade_supply_blocker ?? 'This unit is short of Machines.', missingNeed: 'Oil' };
-        }
+        return { blocker: unit.upgrade_supply_blocker ?? 'Needs 1 Machines: this unit is unsupplied.', missingNeed: 'Oil' };
       }
     }
     const iv = view.industry;
@@ -756,10 +776,49 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       const iv = view.industry;
       if (!iv || !runningFactories.has(c.id)) return false;
       const diverted = runningDiverted.has(c.id) ? 0 : 1;
-      return (iv.steel_supply + runningSteelDelta) - diverted >= iv.machines_used + (iv.machines_reserved ?? 0) + runningMachinesDelta;
+      const steelCommitted = (iv.steel_direct_used ?? 0)
+        + (iv.steel_reserved ?? 0)
+        + runningSteelDemand
+        + iv.machines_used
+        + (iv.machines_reserved ?? 0)
+        + runningMachinesDelta;
+      return (iv.steel_supply + runningSteelDelta) - diverted >= steelCommitted;
     }
+    const isSteel = industry && itemSteelNeed(item);
+    const isMunitions = industry && itemMunitionsNeed(item);
     const isMachines = industry && itemMachinesNeed(item);
     const needs = opt ? optionNeeds(view, opt, item) : itemNeedsFor(view, item);
+    if (isSteel) {
+      const iv = view.industry;
+      const ironView = view.supply?.find((e) => e.resource === 'Iron');
+      if (ironView && !ironView.revealed) return false;
+      if (iv) {
+        const availSteel = iv.steel_supply
+          + runningSteelDelta
+          - (iv.steel_direct_used ?? 0)
+          - (iv.steel_reserved ?? 0)
+          - runningSteelDemand
+          - iv.machines_used
+          - (iv.machines_reserved ?? 0)
+          - runningMachinesDelta;
+        if (availSteel <= 0) return false;
+      }
+    }
+    if (isMunitions) {
+      const iv = view.industry;
+      const niterView = view.supply?.find((e) => e.resource === 'Niter');
+      const coalView = view.supply?.find((e) => e.resource === 'Coal');
+      const niterRevealed = Boolean(niterView?.revealed || view.research?.known?.includes('Gunpowder'));
+      const coalRevealed = Boolean(coalView?.revealed || view.research?.known?.includes('Industrialization'));
+      if (!niterRevealed || !coalRevealed) return false;
+      const availNiter = (niterView?.spare ?? 0) + (runningAdded.get('Niter') ?? 0) - (runningNet.get('Niter') ?? 0);
+      const availCoal = (coalView?.spare ?? 0) + (runningAdded.get('Coal') ?? 0) - (runningNet.get('Coal') ?? 0);
+      if (availNiter <= 0 || availCoal <= 0) return false;
+      if (iv) {
+        const availMw = runningMunitionsWorks.size - (iv.munitions_used ?? 0) - (iv.munitions_reserved ?? 0) - runningMunitionsDelta;
+        if (availMw <= 0) return false;
+      }
+    }
     if (isMachines) {
       const iv = view.industry;
       const oilView = view.supply?.find((e) => e.resource === 'Oil');
@@ -769,12 +828,19 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       if (availOil <= 0) return false;
       if (iv) {
         const factoryCap = runningFactories.size;
-        const steelAvail = Math.max(0, iv.steel_supply + runningSteelDelta - (iv.steel_direct_used ?? 0) - (iv.steel_reserved ?? 0));
+        const steelAvail = Math.max(
+          0,
+          iv.steel_supply + runningSteelDelta - (iv.steel_direct_used ?? 0) - (iv.steel_reserved ?? 0) - runningSteelDemand,
+        );
         const availMachines = Math.min(factoryCap, steelAvail) - (iv.machines_used + (iv.machines_reserved ?? 0) + runningMachinesDelta);
         if (availMachines <= 0) return false;
       }
     }
-    const checked = isMachines ? needs.filter((r) => r !== 'Oil') : needs;
+    const checked = isMachines
+      ? needs.filter((r) => r !== 'Oil')
+      : isMunitions
+        ? needs.filter((r) => r !== 'Niter' && r !== 'Coal')
+        : needs;
     for (const r of checked) {
       const s = view.supply?.find((e) => e.resource === r);
       const avail = (s?.spare ?? 0) + (runningAdded.get(r) ?? 0) - (runningNet.get(r) ?? 0);
@@ -1571,11 +1637,14 @@ function liveSupplyBlocker(
     const iv = view.industry;
     if (!iv) return baseBlocker;
     const replacing = mode.kind === 'build';
-    const startReleased = replacing && startItem && itemMachinesNeed(startItem) ? 1 : 0;
-    const curReleased = replacing && curItem && itemMachinesNeed(curItem) ? 1 : 0;
+    const usesSteelOrMachines = (item: ProductionItem | null) =>
+      Boolean(item && (itemSteelNeed(item) || itemMachinesNeed(item)));
+    const startReleased = replacing && usesSteelOrMachines(startItem) ? 1 : 0;
+    const curReleased = replacing && usesSteelOrMachines(curItem) ? 1 : 0;
     const startDiverted = hasBuiltPlant || isPlant(startItem);
     const curDiverted = hasBuiltPlant || isPlant(curItem) || (pending.boughtPlantCities.has(city.id) && ownBuyCredit === 0);
     const plantChanged = pending.steelSupplyDelta !== 0
+      || pending.steelDemandDelta !== 0
       || pending.machinesDelta !== 0
       || startReleased !== curReleased
       || startDiverted !== curDiverted
@@ -1583,9 +1652,14 @@ function liveSupplyBlocker(
     if (!plantChanged) return baseBlocker;
     const ownBuySteelRelease = ownBuyCredit > 0 && !hasBuiltPlant && !isPlant(curItem) ? 1 : 0;
     const projectedSteelSupply = iv.steel_supply + pending.steelSupplyDelta + ownBuySteelRelease;
-    const projectedMachinesCommitted = iv.machines_used + (iv.machines_reserved ?? 0) + pending.machinesDelta;
+    const projectedSteelCommitted = (iv.steel_direct_used ?? 0)
+      + (iv.steel_reserved ?? 0)
+      + pending.steelDemandDelta
+      + iv.machines_used
+      + (iv.machines_reserved ?? 0)
+      + pending.machinesDelta;
     const diverted = curDiverted ? 0 : 1;
-    if (projectedSteelSupply - diverted < projectedMachinesCommitted - curReleased) {
+    if (projectedSteelSupply - diverted < projectedSteelCommitted - curReleased) {
       return baseBlocker ?? PLANT_STEEL_BLOCKER;
     }
     return null;

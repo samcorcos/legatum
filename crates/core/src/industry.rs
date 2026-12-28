@@ -1230,9 +1230,9 @@ pub struct IndustryView {
     pub munitions_reserved: i32,
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub munitions_idle: i32,
-    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    #[serde(default)]
     pub niter_for_munitions: i32,
-    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    #[serde(default)]
     pub coal_available: i32,
     pub machines_supply: i32,
     pub machines_used: i32,

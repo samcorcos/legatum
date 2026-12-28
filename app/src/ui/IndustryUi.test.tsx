@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { CityView, PlayerView, SupplyView, UnitView } from '../types';
-import { SupplyChips, SteelTip, MachinesTip, SupplyTip } from './SupplyChips';
+import type { CityView, Order, PlayerView, ProductionOption, SupplyView, UnitView } from '../types';
+import { SupplyChips, SteelTip, MachinesTip, SupplyTip, industryChips } from './SupplyChips';
+import { armyRows } from '../armyUpgrades';
+import { describeOrder } from '../orders';
+import { liveResourceBlocker, pendingSupply } from './productionPurchases';
+import { upgradeCheck } from './UnitImprovements';
 import { GuideContent } from './GuideContent';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
@@ -548,5 +552,205 @@ describe('Industry (Beta) Web UI', () => {
     } as unknown as CanvasRenderingContext2D;
     drawCorridorCutMarkers(ctx, sharedView, 3, (h) => ({ x: h.q * 60, y: h.r * 60 }), 48, 800, 600, 'atlas');
     expect(texts).toEqual(['Cut · Dresden']);
+  });
+
+  it('matches core for Round 2 forecasts: Haber–Bosch direct Steel, queued-item skip, Munitions chip projection, and upgrade parity (#3691)', () => {
+    const base = makeView();
+    const berlin = base.cities[0]!;
+    const opt = (item: ProductionOption['item'], extra: Partial<ProductionOption> = {}): ProductionOption => ({
+      item,
+      cost: 120,
+      production_stored: 0,
+      production_banked: 0,
+      buy_cost: 240,
+      buy_blocker: null,
+      yields: berlin.detail!.yields,
+      turns: 4,
+      supply_need: null,
+      resource_blocker: null,
+      ...extra,
+    });
+
+    // 1. Haber–Bosch Plant blocks when direct Steel is committed, and unblocks when replacing a Knight build.
+    const knightItem = { kind: 'Unit' as const, unit: 'Knight' as const };
+    const plantItem = { kind: 'Building' as const, building: 'HaberBoschPlant' as const };
+    const granaryItem = { kind: 'Building' as const, building: 'Granary' as const };
+    const spearItem = { kind: 'Unit' as const, unit: 'Spearman' as const };
+    const rifleItem = { kind: 'Unit' as const, unit: 'Rifleman' as const };
+    const plantCity: CityView = {
+      ...berlin,
+      detail: {
+        ...berlin.detail!,
+        buildings: ['Workshop', 'Forge', 'Factory'],
+        producing: knightItem,
+        production_queue: [],
+        options: [opt(knightItem), opt(plantItem), opt(granaryItem), opt(spearItem), opt(rifleItem)],
+      },
+    };
+    const plantView = makeView({
+      cities: [plantCity],
+      industry: {
+        steel_supply: 1,
+        steel_used: 0,
+        steel_direct_used: 0,
+        steel_reserved: 1,
+        machines_supply: 0,
+        machines_used: 0,
+        forge_cities: [1],
+        factory_cities: [1],
+        munitions_cities: [],
+        active_corridors: [],
+      },
+    });
+    // Replacing the active Knight build frees its 1 Steel, so Haber–Bosch Plant is allowed.
+    const psReplace = pendingSupply(plantView, [{ type: 'SetProduction', city: 1, item: granaryItem }], []);
+    expect(liveResourceBlocker(plantView, plantCity, opt(plantItem), psReplace)).toBeNull();
+    // Buying a Knight in the city consumes the 1 Steel, so Haber–Bosch Plant becomes blocked.
+    const psBuyKnight = pendingSupply(plantView, [
+      { type: 'SetProduction', city: 1, item: granaryItem },
+      { type: 'BuyItem', city: 1, item: knightItem },
+    ], []);
+    expect(liveResourceBlocker(plantView, plantCity, opt(plantItem), psBuyKnight)).toContain('Steel');
+
+    // 2. Buying an active Granary skips an impossible queued Rifleman/Knight and advances to Spearman.
+    const skipCity: CityView = {
+      ...plantCity,
+      detail: {
+        ...plantCity.detail!,
+        producing: granaryItem,
+        production_queue: [rifleItem, spearItem],
+      },
+    };
+    const skipView = makeView({
+      economy: { ...base.economy, gold: 1000 },
+      cities: [skipCity],
+      supply: [supply('Iron', 2, 1), supply('Niter', 1, 0), supply('Coal', 1, 0)],
+      industry: {
+        steel_supply: 1,
+        steel_used: 0,
+        steel_direct_used: 0,
+        munitions_supply: 0,
+        munitions_used: 0,
+        niter_for_munitions: 1,
+        coal_available: 1,
+        machines_supply: 0,
+        machines_used: 0,
+        forge_cities: [1],
+        munitions_cities: [],
+        factory_cities: [],
+        active_corridors: [],
+      },
+    });
+    const afterBuyGranary = pendingSupply(skipView, [{ type: 'BuyItem', city: 1, item: granaryItem }], []);
+    expect(afterBuyGranary.effectiveProducing.get(1)).toEqual(spearItem);
+
+    // 3. Munitions chip updates on Musketman -> Rifleman upgrade, Musketman build, and disband, and names missing converter.
+    const musket: UnitView = {
+      id: 41, owner: 0, kind: 'Musketman', pos: { q: 1, r: 1 }, hp: 100, moves_left: 2, max_moves: 2,
+      goto: null, fortify: 0, strength: 25, ranged: 0, range: 0, military: true,
+      upgrade_to: 'Rifleman', upgrade_cost: 60, upgrade_steps: ['Rifleman'],
+    };
+    const munView = makeView({
+      economy: { ...base.economy, gold: 500 },
+      units: [musket],
+      supply: [supply('Iron', 2, 0), supply('Niter', 1, 1), supply('Coal', 1, 0)],
+      industry: {
+        steel_supply: 0,
+        steel_used: 0,
+        munitions_supply: 0,
+        munitions_used: 0,
+        niter_for_munitions: 0,
+        coal_available: 1,
+        machines_supply: 0,
+        machines_used: 0,
+        forge_cities: [],
+        munitions_cities: [1],
+        factory_cities: [],
+        active_corridors: [],
+      },
+    });
+    const upgradedChips = industryChips(munView, [{ type: 'UpgradeUnit', unit: 41 }]);
+    expect(upgradedChips.munitions.supply).toBe(1);
+    expect(upgradedChips.munitions.spare).toBe(0);
+    expect(upgradedChips.munitions.used).toBe(1);
+    expect(upgradedChips.munitions.short).toBe(false);
+    expect(upgradedChips.munitions.summary).toContain('0 of 1 spare');
+
+    const disbandedChips = industryChips(munView, [{ type: 'DisbandUnit', unit: 41 }]);
+    expect(disbandedChips.munitions.supply).toBe(1);
+    expect(disbandedChips.munitions.spare).toBe(1);
+
+    const noMwChips = industryChips({
+      ...munView,
+      supply: [supply('Iron', 2, 0), supply('Niter', 2, 0), supply('Coal', 2, 0)],
+      industry: { ...munView.industry!, munitions_cities: [], niter_for_munitions: 2, coal_available: 2, factory_cities: [] },
+    });
+    expect(noMwChips.munitions.summary).toContain('needs a Munitions Works');
+    expect(noMwChips.machines.summary).toContain('needs a working Factory');
+
+    // 4. armyRows tracks queued Steel reservations so a second Knight upgrade is blocked.
+    const cat1: UnitView = {
+      id: 51, owner: 0, kind: 'Cataphract', pos: { q: 1, r: 1 }, hp: 100, moves_left: 3, max_moves: 3,
+      goto: null, fortify: 0, strength: 22, ranged: 0, range: 0, military: true,
+      upgrade_to: 'Knight', upgrade_cost: 60, upgrade_steps: ['Knight'],
+    };
+    const cat2: UnitView = { ...cat1, id: 52, pos: { q: 2, r: 1 } };
+    const armyView = makeView({
+      economy: { ...base.economy, gold: 500 },
+      units: [cat1, cat2],
+      research: { ...base.research, known: [...base.research.known, 'Chivalry'] },
+      industry: {
+        steel_supply: 1,
+        steel_used: 0,
+        steel_direct_used: 0,
+        machines_supply: 0,
+        machines_used: 0,
+        forge_cities: [1],
+        factory_cities: [],
+        munitions_cities: [],
+        active_corridors: [],
+      },
+    });
+    const rowsAfterFirst = armyRows(armyView, [{ type: 'UpgradeUnit', unit: 51 }], []);
+    const row2 = rowsAfterFirst.find((r) => r.id === 52)!;
+    expect(row2.offers[0]?.blocker).toContain('Steel');
+
+    // 5. Cross-material upgrade of unsupplied Howitzer -> CombatDrone is allowed;
+    //    same-material upgrade of unsupplied Crossbowman -> FieldCannon stays blocked even after disbanding a Knight.
+    const unsupHowitzer: UnitView = {
+      id: 61, owner: 0, kind: 'Howitzer', pos: { q: 1, r: 1 }, hp: 100, moves_left: 2, max_moves: 2,
+      goto: null, fortify: 0, strength: 30, ranged: 42, range: 2, military: true,
+      upgrade_to: 'CombatDrone', upgrade_cost: 120, upgrade_steps: ['CombatDrone'],
+      unsupplied_manufactured: 'Steel', unsupplied_steel: true,
+    };
+    const unsupCrossbow: UnitView = {
+      id: 62, owner: 0, kind: 'Crossbowman', pos: { q: 2, r: 1 }, hp: 100, moves_left: 2, max_moves: 2,
+      goto: null, fortify: 0, strength: 16, ranged: 22, range: 2, military: true,
+      upgrade_to: 'FieldCannon', upgrade_cost: 80, upgrade_steps: ['FieldCannon'],
+      unsupplied_manufactured: 'Steel', unsupplied_steel: true,
+    };
+    const parityView = makeView({
+      economy: { ...base.economy, gold: 500 },
+      units: [unsupHowitzer, unsupCrossbow],
+      supply: [supply('Iron', 2, 1), supply('Silicon', 2, 0)],
+      research: { ...base.research, known: [...base.research.known, 'Cannonry', 'AutonomousSystems'] },
+      industry: {
+        steel_supply: 1,
+        steel_used: 1,
+        steel_direct_used: 1,
+        machines_supply: 0,
+        machines_used: 0,
+        forge_cities: [1],
+        factory_cities: [],
+        munitions_cities: [],
+        active_corridors: [],
+      },
+    });
+    expect(upgradeCheck(unsupHowitzer, parityView, 500, new Map(), 0, 0, 0)?.blocker).toBeNull();
+    expect(upgradeCheck(unsupCrossbow, parityView, 500, new Map(), 0, -1, 0)?.blocker).toContain('Steel');
+
+    // 6. Research orders display Indirect Fire in Industry mode.
+    const steelResearch: Order = { type: 'SetResearch', tech: 'Steel' };
+    expect(describeOrder(steelResearch, parityView)).toBe('Research Indirect Fire');
   });
 });

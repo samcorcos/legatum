@@ -26,7 +26,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
     const pending = pendingUnitOrder(orders, u.id);
     const order: Order = { type: 'UpgradeUnit', unit: u.id };
     const balance = spend.available(order);
-    const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines);
+    const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions);
     const status = unitStatus(u, orders);
     const held = check ? check.heldBack : u.upgrade_held_back;
     return { id: u.id, air: false, name: name(u.kind), class: unitClass(u.kind) ?? 'Civilian', era: unitEraTier(u.kind), hp: u.hp, status, heldBack: held ? `${name(held.to)} needs ${held.need}` : undefined,

@@ -6012,8 +6012,8 @@ fn raze_forecast_single_pass(
                 view.rule_experiments,
                 old_kind,
                 to,
-                existing_covered,
                 false,
+                existing_covered,
             ) {
                 continue;
             }

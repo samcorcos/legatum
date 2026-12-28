@@ -17,7 +17,8 @@ import type {
   VeteranPerk,
 } from './types';
 import { sentOfferGold } from './deals';
-import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
+import { RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
+import { isIndustryMode } from './industry';
 import { hexEq, tileIndex, toOffset } from './hex';
 import { atWar, diplomaticCost, joinLapse, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
 import { defenderAt } from './combat';
@@ -520,10 +521,10 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return `${city(o.city)}: buy the tile at ${coord(o.tile)}${tilePrice === undefined ? '' : ` for ${tilePrice} Gold`}`;
     }
     case 'SetResearch':
-      return `Research ${TECH_NAME[o.tech]}`;
+      return `Research ${techName(o.tech, isIndustryMode(view))}`;
     case 'SetResearchQueue':
-      return o.techs.length ? `Research ${o.techs.map((t) => TECH_NAME[t]).join(' → ')}` : 'Clear research queue';
-    case 'SetResearchGoal': return o.tech ? `Research goal: ${TECH_NAME[o.tech]}` : 'Clear the research goal';
+      return o.techs.length ? `Research ${o.techs.map((t) => techName(t, isIndustryMode(view))).join(' → ')}` : 'Clear research queue';
+    case 'SetResearchGoal': return o.tech ? `Research goal: ${techName(o.tech, isIndustryMode(view))}` : 'Clear the research goal';
     case 'SetScienceConversion': return `Convert Science to ${o.to}`;
     case 'Coalition': return `${o.join ? 'Join' : 'Leave'} the coalition against ${headNameIfMet(view, o.against)}`;
     case 'GiveGold': return `Give ${o.amount} Gold to ${withThe(empireOfPlayer(view, o.to))}`;
@@ -548,7 +549,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
           return card ? `${paymentWords(card)} · when the turn ends` : 'Pay an Age card · when the turn ends';
         }
         case 'CallTheWild': return `Raise the Warbands: a warband camp in the territory of ${view.actions?.wild?.sites.length ?? 'every'} ${view.actions?.wild?.sites.length === 1 ? 'city' : 'cities'}`;
-        case 'ChooseFreeTechs': return `Take free ${o.action.techs.length === 1 ? 'technology' : 'technologies'}: ${o.action.techs.map((t) => TECH_NAME[t]).join(', ')}`;
+        case 'ChooseFreeTechs': return `Take free ${o.action.techs.length === 1 ? 'technology' : 'technologies'}: ${o.action.techs.map((t) => techName(t, isIndustryMode(view))).join(', ')}`;
       }
   }
   return `Unknown order (${String((o as { type?: unknown }).type ?? 'missing kind')})`;

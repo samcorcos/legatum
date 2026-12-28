@@ -5,7 +5,8 @@
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
 import { distance, hexAt, hexEq, neighbors } from '../hex';
-import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, SIEGE_USES_IRON, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { isIndustryMode } from '../industry';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
@@ -347,13 +348,14 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
     : !v.research.known.includes('GuidedMissiles') ? 'GuidedMissiles' : null;
   if (!tech || v.research.current === tech || v.research.queue?.includes(tech)) return null;
   const open = v.research.available.some((t) => t.tech === tech);
+  const techLabel = techName(tech, isIndustryMode(v));
   return {
-    key, kind: 'airDefense', title: `Research ${TECH_NAME[tech]} for air defence`,
-    why: `${threat} ${TECH_NAME[tech]} unlocks ${tech === 'AirPower' ? `Fighters to intercept strikes within ${guardRange('Fighter')} tiles` : 'Air Defence to guard your cities'}.`,
+    key, kind: 'airDefense', title: `Research ${techLabel} for air defence`,
+    why: `${threat} ${techLabel} unlocks ${tech === 'AirPower' ? `Fighters to intercept strikes within ${guardRange('Fighter')} tiles` : 'Air Defence to guard your cities'}.`,
     steps: open
       ? [{ instruction: `${click(touch)} Research at the top.`, target: { kind: 'control', name: 'research' } },
-        { instruction: `${click(touch)} ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'tech', value: tech } }]
-      : [{ instruction: `${click(touch)} Research and plan a path to ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'research' } }],
+        { instruction: `${click(touch)} ${techLabel}.`, target: { kind: 'control', name: 'tech', value: tech } }]
+      : [{ instruction: `${click(touch)} Research and plan a path to ${techLabel}.`, target: { kind: 'control', name: 'research' } }],
   };
 }
 
@@ -387,19 +389,21 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   if (reach === 0) {
     if (v.research.current === 'Mathematics' || v.research.queue?.includes('Mathematics')) return null;
     const open = v.research.available.some((t) => t.tech === 'Mathematics');
-    return { key, kind: 'siege', title: `Research ${TECH_NAME.Mathematics} to break Walls`,
-      why: `${walls} ${TECH_NAME.Mathematics} lets you equip Siege, which does more damage to ${targetWalls}.`,
+    const mathLabel = techName('Mathematics', isIndustryMode(v));
+    return { key, kind: 'siege', title: `Research ${mathLabel} to break Walls`,
+      why: `${walls} ${mathLabel} lets you equip Siege, which does more damage to ${targetWalls}.`,
       steps: open
         ? [{ instruction: `${click(touch)} Research at the top.`, target: { kind: 'control', name: 'research' } },
-          { instruction: `${click(touch)} ${TECH_NAME.Mathematics}.`, target: { kind: 'control', name: 'tech', value: 'Mathematics' } }]
-        : [{ instruction: `${click(touch)} Research and plan a path to ${TECH_NAME.Mathematics}.`, target: { kind: 'control', name: 'research' } }] };
+          { instruction: `${click(touch)} ${mathLabel}.`, target: { kind: 'control', name: 'tech', value: 'Mathematics' } }]
+        : [{ instruction: `${click(touch)} Research and plan a path to ${mathLabel}.`, target: { kind: 'control', name: 'research' } }] };
   }
   const byDistance = [...mine].sort((a, b) => distance(a.pos, target.pos) - distance(b.pos, target.pos) || a.id - b.id);
-  // Gold and Iron this turn's orders already use can block the button too, as on the unit's card.
+  const industry = isIndustryMode(v);
+  // Gold and Iron (or Steel in Industry) this turn's orders already use can block the button too, as on the unit's card.
   const spend = pendingSpend(v, [...orders], []);
   const ready = byDistance.find((u) => {
-    const { gold, supply } = spend.available({ type: 'UpgradeSiege', unit: u.id });
-    return u.siege_offer && !siegeBlocker(u, v, gold, supply) && !cityFireIsLethal(v, u);
+    const { gold, supply, steel, machines } = spend.available({ type: 'UpgradeSiege', unit: u.id });
+    return u.siege_offer && !siegeBlocker(u, v, gold, supply, steel, machines) && !cityFireIsLethal(v, u);
   });
   if (ready) {
     const name = itemName({ kind: 'Unit', unit: ready.kind }, faction);
@@ -411,22 +415,37 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
         { instruction: `${click(touch)} Siege.`, target: { kind: 'control', name: 'siege' } }] };
   }
   const blockers = byDistance.map((u) => {
-    const { gold, supply } = spend.available({ type: 'UpgradeSiege', unit: u.id });
-    return siegeBlocker(u, v, gold, supply) ? (u.siege_offer?.blocker ?? '') : '';
+    const { gold, supply, steel, machines } = spend.available({ type: 'UpgradeSiege', unit: u.id });
+    return siegeBlocker(u, v, gold, supply, steel, machines) ? (u.siege_offer?.blocker ?? '') : '';
   });
-  // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
-  // names Iron. Walking it home is no use with none to spare, so the Iron is checked here as well.
-  const spareIron = v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
   // A unit that city fire destroys this turn never makes the trip.
   const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory') && !cityFireIsLethal(v, u));
-  const noIron = !!outside && SIEGE_USES_IRON && (spend.available({ type: 'UpgradeSiege', unit: outside.id }).supply.get('Iron') ?? 0) >= spareIron;
-  if (noIron || blockers.some((b) => b.includes('Iron'))) {
-    // A Levy takes new Iron too, so there is nothing to do until it ends.
-    if (v.players.find((p) => p.id === v.me)?.levy?.resources.includes('Iron')) return null;
-    const iron = v.supply?.find((s) => s.resource === 'Iron');
-    return { key, kind: 'siege', title: 'Get Iron to equip Siege',
-      why: `${walls} Each unit needs 1 spare Iron to equip Siege.`,
-      steps: [{ instruction: fixClause('Iron', !!iron && suppliesAny(iron), faction), target: null }] };
+  if (industry) {
+    const iv = v.industry;
+    const baseSteelSpare = iv
+      ? iv.steel_supply - (iv.steel_direct_used ?? 0) - (iv.steel_reserved ?? 0) - iv.machines_used - (iv.machines_reserved ?? 0)
+      : 0;
+    const outsideBal = outside ? spend.available({ type: 'UpgradeSiege', unit: outside.id }) : null;
+    const noSteel = !!outside && SIEGE_USES_IRON && baseSteelSpare - (outsideBal?.steel ?? 0) - (outsideBal?.machines ?? 0) < 1;
+    if (noSteel || blockers.some((b) => b.includes('Steel'))) {
+      const forgeName = faction === 'Germany' ? 'Ruhr Foundry' : 'Forge';
+      return { key, kind: 'siege', title: 'Get Steel to equip Siege',
+        why: `${walls} Each unit needs 1 spare Steel to equip Siege.`,
+        steps: [{ instruction: `Build a working ${forgeName} (1 Iron → 1 Steel).`, target: null }] };
+    }
+  } else {
+    // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
+    // names Iron. Walking it home is no use with none to spare, so the Iron is checked here as well.
+    const spareIron = v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
+    const noIron = !!outside && SIEGE_USES_IRON && (spend.available({ type: 'UpgradeSiege', unit: outside.id }).supply.get('Iron') ?? 0) >= spareIron;
+    if (noIron || blockers.some((b) => b.includes('Iron'))) {
+      // A Levy takes new Iron too, so there is nothing to do until it ends.
+      if (v.players.find((p) => p.id === v.me)?.levy?.resources.includes('Iron')) return null;
+      const iron = v.supply?.find((s) => s.resource === 'Iron');
+      return { key, kind: 'siege', title: 'Get Iron to equip Siege',
+        why: `${walls} Each unit needs 1 spare Iron to equip Siege.`,
+        steps: [{ instruction: fixClause('Iron', !!iron && suppliesAny(iron), faction), target: null }] };
+    }
   }
   const home = outside && nearest(cities, outside.pos);
   if (outside && home) {
@@ -673,8 +692,8 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
   for (const id of planned) {
     const unit = v.units.find((u) => u.id === id && u.owner === v.me && u.occupation_lock == null);
     if (!unit) continue;
-    const { gold, supply, machines } = spend.available({ type: 'UpgradeUnit', unit: id });
-    const check = upgradeCheck(unit, v, gold, supply, machines);
+    const { gold, supply, machines, steel, munitions } = spend.available({ type: 'UpgradeUnit', unit: id });
+    const check = upgradeCheck(unit, v, gold, supply, machines, steel, munitions);
     const liveTarget = check && !check.blocker && check.cost != null ? check.to : null;
     // A doomed unit's card offers no Upgrade (#1632), unless the upgrade itself saves it.
     if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit, liveTarget)) continue;

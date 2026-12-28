@@ -168,7 +168,7 @@ function liveUpgradeTarget(view: PlayerView, u: UnitView): UnitKind | null {
   const order: Order = { type: 'UpgradeUnit', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
   const balance = pendingSpend(view, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
-  const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines);
+  const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions);
   return check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
 }
 
@@ -499,7 +499,7 @@ export function upgradeSelected() {
   const order: Order = { type: 'UpgradeUnit', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
   const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
-  const check = upgradeCheck(u, v, balance.gold, balance.supply, balance.machines);
+  const check = upgradeCheck(u, v, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions);
   const liveTarget = check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
   if (!upgradeSaves(v, u, liveTarget) && doomedRefusal(u)) return;
   if (!check) return;

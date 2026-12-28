@@ -4206,6 +4206,12 @@ dialog.gameover::backdrop {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
+/* Top-bar supply chips sit tight against neighbouring chips and the army icon, so keep their focus frame inside. */
+:root .topbar .supply-stat:focus-visible,
+:root .topbar .supply-stat[data-esc-focus] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .player-badge {
   display: inline-grid;
   place-items: center;
