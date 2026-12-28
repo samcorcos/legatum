@@ -246,6 +246,13 @@ def sampled(high, path, out, far):
     return np.convolve(np.pad(v, 3, 'edge'), np.ones(7) / 7, 'valid')
 
 
+def tucked(ground, path, out, far):
+    """How high the far side of a cliff's brow ends so far out: just under the ground, so that no gap shows from behind."""
+    p = [path + out * (far + d) for d in (-.3, 0, .3)]
+    i = [((q[:, ::-1] + 36) / 72 * PAINT).astype(int).clip(0, PAINT - 1) for q in p]
+    return np.min([ground[tuple(k.T)] for k in i], axis=0) - .12
+
+
 class Pack:
     """The published pack, with some of its wonders built anew. Everything else in it stays byte for byte as it was."""
 

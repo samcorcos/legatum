@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 from wonder_kit import (FALLS, FLOWS, HIGH, PAINT, ROCK, SHEET, STRIP, brim, coves, distance, edge, field, foot as footing, joined, line, mixed, noise,
-                        off, on_rock, ribbon, rgb, sampled, scree, shrunk, side_of, smooth, texture)
+                        off, on_rock, ribbon, rgb, sampled, scree, shrunk, side_of, smooth, texture, tucked)
 
 # Where each picture of rock lies on the sheet: left, top, width, height. `wonders.py` had filled it down to 1544.
 BASALT = 0, 1552, 1024, 150
@@ -165,7 +165,8 @@ def victoria(pack):
     pack.ground('VictoriaFalls', np.dstack([c, own]), small_high)
 
     # ---- the model
-    parts = [wall(BASALT, brow, along, side_of(brow, (0, 30)), TOP - .55, FLOOR - .8, 1.0, 3, brow=3.2)]
+    parts = [wall(BASALT, brow, along, side_of(brow, (0, 30)), TOP - .55, FLOOR - .8, 1.0, 3, brow=3.2,
+                  behind=tucked(ground, brow, off(brow, side_of(brow, (0, -30))), 3.2))]
     breaks = [(.2, 4.2), (5.0, 12.4), (12.9, 23.6), (24.3, 27.6), (28.6, 39.0), (39.7, 46.4)]
     for k, (a, b) in enumerate(breaks):
         i = np.flatnonzero((along >= a) & (along <= b))

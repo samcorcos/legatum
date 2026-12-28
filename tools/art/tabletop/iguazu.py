@@ -3,7 +3,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from falls import BASALT, curtain, stream, wall
 from wonder_kit import (HIGH, PAINT, brim, coves, distance, edge, field, foot as footing, joined, line, mixed, noise, off, rgb, ribbon, sampled, scree, shrunk,
-                        side_of, smooth, texture)
+                        side_of, smooth, texture, tucked)
 
 
 def inside(*lines):
@@ -80,7 +80,7 @@ def iguazu(pack):
     down = side_of(brow, (0, 6))
     foot = np.where(np.arange(len(brow)) < joins, SHELF, FLOOR)
     level_at = lambda px: np.minimum(TOP, np.interp(abs(px), [19.5, 23.4], [TOP, 9.5])) - .5
-    parts = [wall(BASALT, brow, along, down, level_at(brow[:, 0]), foot - .8, .8, 31, brow=3.)]
+    parts = [wall(BASALT, brow, along, down, level_at(brow[:, 0]), foot - .8, .8, 31, brow=3., behind=tucked(ground, brow, off(brow, -down), 3.))]
     for k, (a, b) in enumerate([(2.6, 6.4), (7.2, 13.6), (14.4, 17), (17.8, 23.6), (24.0, 33.4), (34.2, 38.6), (39.6, 43.4), (44.6, 48.4)]):
         i = np.flatnonzero((along >= a) & (along <= b))
         if len(i) > 3:
