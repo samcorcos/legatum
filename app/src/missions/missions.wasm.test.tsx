@@ -18,13 +18,14 @@ import { pendingDecisions } from '../turnFlow';
 import { pointsAvailable } from '../pointsAvailable';
 import { rivalPointNotices } from '../rivalNotices';
 import { useGame } from '../store';
-import { unmetTeam } from '../empires';
+import { hideUnmetLandmarks, unmetTeam, withDeclaredWars } from '../empires';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { DeedProgress, Event, Faction, ProductionItem, MissionStatus, MissionView, Order, PlayerView } from '../types';
 import { stepInstruction, targetElement } from '../ui/Advisor';
 import { advisorSuggestion, howToWin } from '../ui/advisorModel';
 import { DISCOVERY_IDS, discoverySuggestion } from '../ui/advisorDiscovery';
 import { strategyTip } from '../ui/advisorTips';
+import { CityPanel } from '../ui/CityPanel';
 import { GuideContent } from '../ui/GuideContent';
 import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
@@ -37,6 +38,7 @@ import { MissionsPage } from './MissionsPage';
 import { MissionTree } from './MissionTree';
 import { SidebarMissions } from './SidebarMissions';
 import { MissionRows } from '../mobile/sheets/MissionRows';
+import { CityLookTray } from '../mobile/trays/CityLookTray';
 import { CityTray } from '../mobile/trays/CityTray';
 import type { CityOrders } from '../mobile/trays/useCityOrders';
 import { cityNow } from '../mobile/trays/cityCards';
@@ -89,7 +91,8 @@ const granary: ProductionItem = { kind: 'Building', building: 'Granary' }, warri
 const one = { chapter: 1, route: 1 }, two = { chapter: 1, route: 2 };
 /** A mission that saves Gold, and its people. */
 const saver = (): [Faction, MissionText] => { for (const [f, t] of missionTrees()!) for (const m of t.missions) if (m.treasury !== undefined) return [f, m]; throw new Error('no Treasury deed in any tree'); };
-const saving = (f: Faction, m: MissionText, have: number, need: number): PlayerView => ({ ...stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map((_, i) => (i === m.treasury ? deed(have, need) : deed(0, 1))) }] }),
+const holding = (v: PlayerView, gold: number): PlayerView => ({ ...v, economy: { ...v.economy, gold } });
+const saving = (f: Faction, m: MissionText, have: number, need: number, more: Partial<DeedProgress> = {}): PlayerView => ({ ...stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map((_, i) => (i === m.treasury ? { ...deed(have, need), ...more } : deed(0, 1))) }] }),
   players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)) });
 
 describe('the model', () => {
@@ -256,7 +259,10 @@ describe('the model', () => {
   });
   it('warns that spending Gold sets a saving back, until it is reached', () => {
     const [f, m] = saver();
-    expect(savingWarning(saving(f, m, 90, 150))).toBe(`Saving Gold for “${m.name}”: 90 of 150. Spending slows it.`);
+    const at = (gold: number, d: Partial<DeedProgress> = {}) => holding(saving(f, m, 0, 150, d), gold);
+    expect(savingWarning(at(160))).toBe(`Saving for “${m.name}”: 160 of 310 Gold. Spending slows it.`);
+    // Begun at 160, saved 90, then spent 200: the total to reach stays the same.
+    expect(savingWarning(at(50, { have: 90, saved: -110 }))).toContain('50 of 310 Gold');
     expect(savingWarning(saving(f, m, 150, 150))).toBeNull();
     expect(savingWarning(view)).toBeNull();
   });
@@ -316,6 +322,34 @@ describe('an empire you have not met', () => {
     expect(lines).toHaveLength(5);
     for (const l of lines) { expect(l.text).toContain(place); expect(l.text).toContain(missionText(rival().faction, 1, 1)!.name); }
     expect(rivalPointNotices(events(1), met())[0]!.text).toContain(place);
+  });
+  // The phone says only "Out of sight" in the fog, so there an ally shows the city.
+  it('its city keeps its missions to itself, on the desktop, the phone and the map, until you meet or declare War', async () => {
+    const mine = view.cities.find((c) => c.id === home)!, at = view.tiles.findIndex((t) => t.explored);
+    const city = { ...mine, id: 77, owner: rival().id, name: place, pos: { q: at % view.width, r: Math.floor(at / view.width) }, visible: false, detail: null };
+    const title = (chapter: number) => missionText(rival().faction, chapter, 1)!.name;
+    const war: Order = { type: 'DeclareWar', against: rival().team };
+    for (const [chapter, status] of [[1, 'active'], [5, 'scored']] as const) {
+      const fogged = (v: PlayerView): PlayerView => ({ ...v, cities: [...v.cities, city], missions: [...v.missions!, { player: rival().id, chapter, route: 1, status, city: 77 }] });
+      const texts = async (v: PlayerView, orders: Order[] = []) => {
+        useGame.setState({ views: [v], seat: 0, orders: [orders], errors: [[]], net: null });
+        const out: string[] = [];
+        for (const card of [<CityPanel key="desktop" city={city} view={v} />, <CityLookTray key="phone" city={{ ...city, visible: true }} view={v} />]) {
+          const box = document.createElement('div'), shown = createRoot(box);
+          await act(async () => shown.render(card));
+          out.push(box.textContent!);
+          act(() => shown.unmount());
+        }
+        return out;
+      };
+      const seal = (v: PlayerView, orders: Order[] = []) => missionSeal(hideUnmetLandmarks(v, withDeclaredWars(v, orders)), 77);
+      for (const words of await texts(fogged(view))) expect(words).not.toContain(title(chapter));
+      expect(seal(fogged(view))).toBeNull();
+      for (const words of [...await texts(fogged(met())), ...await texts(fogged(view), [war])]) expect(words).toContain(title(chapter));
+      expect(seal(fogged(met()))).toMatchObject({ of: rival().id });
+      expect(seal(fogged(view), [war])).toMatchObject({ of: rival().id });
+    }
+    useGame.setState({ orders: [[]] });
   });
   it('it has no moment', () => {
     for (const e of events(3)) expect(momentsForTurn([e], 0, null, view)).toEqual([]);
@@ -756,11 +790,15 @@ describe('the screens', () => {
     expect(host.querySelector('.ms-line')!.textContent).toContain('2 missions already under way');
     expect(by('mission-2-1')!.textContent).toContain('2 missions already under way');
   });
-  it('a Treasury deed shows the Gold saved so far', async () => {
+  it('a Treasury deed shows your treasury and the total to reach, and never a rival’s total', async () => {
     const [f, m] = saver();
-    const v = saving(f, m, 90, 150);
+    const v = holding(saving(f, m, 0, 150), 160);
     await show(<MissionCardBody view={v} node={missionNode(v, 0, m)} tree={missionTree(f)!} mine />);
-    expect(host.textContent).toContain('90 of 150 Gold saved');
+    expect(host.textContent).toContain('160 of 310 Gold');
+    expect(host.textContent).toMatch(/Raise your treasury by [\d,]+ Gold/);
+    await show(<MissionCardBody view={v} node={missionNode(v, 0, m)} tree={missionTree(f)!} mine={false} />);
+    expect(host.textContent).toMatch(/Raise their treasury by [\d,]+ Gold/);
+    expect(host.textContent).not.toContain('310');
   });
   it('a lost mission shows no prize to win, on the card and on the tree, also once it is begun again', async () => {
     const tree = missionTree('Russia')!, m = text(4, 1), where = { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] };

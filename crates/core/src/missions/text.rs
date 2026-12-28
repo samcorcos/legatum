@@ -226,7 +226,8 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
         ),
         Deed::Treasury(n) => {
             format!(
-                "Have {} more Gold than when the mission began, not counting gifts, deals and prizes",
+                "Raise {} treasury by {} Gold",
+                whose.pick("your", "their"),
                 goals::thousands(n)
             )
         }

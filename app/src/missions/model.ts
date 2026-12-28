@@ -227,19 +227,21 @@ export const wonderWaits = (view: PlayerView, city: CityId, orders: readonly Ord
 /** Whether your mission under way in this city asks for a world wonder still to build. */
 export const wonderAskedIn = (view: PlayerView, city: CityId, orders: readonly Order[] = []): boolean => missionsOn(view)
   && ownNodes(view, orders).some((n) => n.state === 'active' && n.view?.city === city && n.text.wonder !== undefined && !n.view.deeds?.[n.text.wonder]?.done);
-/** The saving of Gold a mission under way asks for, until it is reached. The count keeps its best, so spending slows it and never lowers it. */
-export function savingFor(view: PlayerView, orders: readonly Order[] = []): { name: string; have: number; need: number } | null {
+/** Your treasury and the total a saving of Gold must bring it to. Your own missions only: a rival's total would show its treasury. */
+export const treasuryGoal = (view: PlayerView, d: DeedProgress): { gold: number; goal: number } => ({ gold: view.economy.gold, goal: view.economy.gold - (d.saved ?? d.have) + d.need });
+/** The saving of Gold a mission under way asks for, until it is reached. */
+export function savingFor(view: PlayerView, orders: readonly Order[] = []): { name: string; gold: number; goal: number } | null {
   if (!missionsOn(view)) return null;
   for (const n of ownNodes(view, orders)) {
     const d = n.state === 'active' && n.text.treasury !== undefined ? n.view?.deeds?.[n.text.treasury] : undefined;
-    if (d && !d.done) return { name: n.text.name, have: d.have, need: d.need };
+    if (d && !d.done) return { name: n.text.name, ...treasuryGoal(view, d) };
   }
   return null;
 }
 /** The one line beside anything that costs Gold, while a mission saves it. */
 export function savingWarning(view: PlayerView, orders: readonly Order[] = []): string | null {
   const s = savingFor(view, orders);
-  return s && `Saving Gold for “${s.name}”: ${s.have.toLocaleString('en-US')} of ${s.need.toLocaleString('en-US')}. Spending slows it.`;
+  return s && `Saving for “${s.name}”: ${s.gold.toLocaleString('en-US')} of ${s.goal.toLocaleString('en-US')} Gold. Spending slows it.`;
 }
 /** The missions that score only while this city is held. */
 export function missionsHeldBy(view: PlayerView, city: CityId): { text: MissionText; player: PlayerId }[] {

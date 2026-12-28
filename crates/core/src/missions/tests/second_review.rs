@@ -270,6 +270,40 @@ fn a_prize_never_fills_the_treasury_past_its_cap() {
     assert_eq!(own(&s), earned);
 }
 
+/// The screens show the total to reach as the treasury, less the Gold saved, plus the Gold asked
+/// for. Spending leaves that total alone, a gift raises it, and a total once reached stays done.
+#[test]
+fn a_hoard_has_one_total_to_reach() {
+    let (mut s, capital, _) = late(Faction::Switzerland, slot(5, 2));
+    let hoard = with(Faction::Switzerland, |d| matches!(d, Deed::Treasury(_)));
+    s.player_mut(P0).gold = 160;
+    begin(&mut s, hoard, capital);
+    let deed = hoard
+        .mission(Faction::Switzerland)
+        .deeds
+        .iter()
+        .position(|d| matches!(d, Deed::Treasury(_)))
+        .unwrap();
+    let shown = |s: &GameState| {
+        let r = record(s, P0, hoard).unwrap();
+        let d = hoard.mission(Faction::Switzerland).deeds[deed];
+        progress(s, P0, r, deed, d, None)
+    };
+    let total = |s: &GameState| {
+        let d = shown(s);
+        s.player(P0).gold - d.saved.unwrap_or(d.have) + d.need
+    };
+    let need = shown(&s).need;
+    assert_eq!(total(&s), 160 + need);
+    s.player_mut(P0).gold = 40;
+    assert_eq!(total(&s), 160 + need);
+    unearned(&mut s, P0, 50);
+    s.player_mut(P0).gold += 50;
+    assert_eq!(total(&s), 210 + need);
+    s.player_mut(P0).gold = 210 + need;
+    assert!(shown(&s).done);
+}
+
 /// The player's fifty builds all stay when the mission's work goes ahead of them, and the longer
 /// queue can be reordered but never made longer still.
 #[test]

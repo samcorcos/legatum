@@ -41,14 +41,15 @@ export function deedCount(d: DeedProgress): string | null {
 }
 
 /** The checklist: every deed as an instruction, ticked when done, with its live number. */
-export function Deeds({ words, deeds, scored, saving }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean; /** Which deed saves Gold. */ saving?: number }) {
+export function Deeds({ words, deeds, scored, saving, treasury }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean; /** Which deed saves Gold. */ saving?: number; /** Your treasury and the total that deed must bring it to; none for a rival. */ treasury?: { gold: number; goal: number } }) {
   return <ul className="ms-deeds">
     {words.map((deed, i) => {
-      const d = deeds?.[i], done = scored || !!d?.done, count = d && !done ? i === saving ? `${n(d.have)} of ${n(d.need)} Gold saved` : deedCount(d) : null;
+      const d = deeds?.[i], done = scored || !!d?.done, total = i === saving ? treasury : undefined;
+      const count = d && !done ? total ? `${n(total.gold)} of ${n(total.goal)} Gold` : i === saving ? `${n(d.have)} of ${n(d.need)} Gold saved` : deedCount(d) : null;
       return <li key={i} className={`${done ? 'done' : ''}${i === saving ? ' saving' : ''}`}>
         <span className="ms-box" role="img" aria-label={done ? 'Done' : 'Not done'}>{done && <Icon name="ui-check" size={12} />}</span>
         <span className="ms-deed">{deed}
-          {d && !done && d.need > 1 && <span className="ms-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (100 * d.have) / d.need)}%` }} /></span>}
+          {d && !done && d.need > 1 && <span className="ms-bar" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, total ? (100 * total.gold) / Math.max(1, total.goal) : (100 * d.have) / d.need))}%` }} /></span>}
         </span>
         {count && <b className="ms-count">{count}</b>}
       </li>;
