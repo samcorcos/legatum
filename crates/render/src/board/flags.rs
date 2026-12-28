@@ -130,8 +130,8 @@ const HEM: f32 = 2.8;
 /// From nothing to all of it between these page pixels to a map unit. Farther off no one could see it move, and it asks for no
 /// frames either.
 const NEAR: [f32; 2] = [0.65, 0.95];
-/// How many page pixels long the cloth is at the least, for whoever looks from farther off: at normal zoom its true size is a
-/// speck. It grows no larger than `MOST` times its size for that.
+/// How many page pixels long the cloth should be for whoever looks from farther off: at normal zoom its true size is a speck.
+/// It grows no larger than `MOST` times its size for that, so from far enough off it falls short.
 const REACH: f32 = 10.;
 const MOST: f32 = 2.;
 /// The way the wind blows, as in wind.wgsl.

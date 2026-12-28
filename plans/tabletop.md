@@ -95,11 +95,11 @@ the body still snaps.
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
 
-Every town flies a pennant or two in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
+Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
 `update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
 each kind of town: picked by eye, because the highest thing on a lot is often a tree or the cross of a church. **A new town pack, or
-new houses in an old one, needs its row there**; a test fails for a town without a clear roof. They are never drawn shorter than 10 page pixels until they fade out,
-because at normal zoom their true size is a speck.
+new houses in an old one, needs its row there**; a test fails for an open town without a clear roof. Their true size is a
+speck at normal zoom, so farther off the renderer aims for a cloth 10 page pixels long, at most twice its size in the world.
 
 The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal,
 Bletchley Park, Great Library and Kennedy Space Center. `tools/art/tabletop/landmark_water.py` marks it in the packs, with
