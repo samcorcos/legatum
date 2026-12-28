@@ -10,12 +10,12 @@ import { beginIn, stopIn, withoutMission } from './plan';
 
 export function beginMission(node: MissionNode, city: CityChoice, faction: Faction | undefined): boolean {
   const first = city.next ? `, starting with ${itemName(city.next, faction)}` : '';
-  const done = answerDecision(`${city.name} works on ${node.text.name}${first}.`, (orders, view) => beginIn(orders, view, node, city.city));
+  const done = answerDecision(`${city.name} works on “${node.text.name}”${first}.`, (orders, view) => beginIn(orders, view, node, city.city));
   if (done) feel.queue();
   return done;
 }
 export function stopMission(node: MissionNode): void {
-  if (answerDecision(`${node.text.name} stopped.`, (orders, view) => stopIn(orders, view, node))) feel.queue();
+  if (answerDecision(`“${node.text.name}” stopped.`, (orders, view) => stopIn(orders, view, node))) feel.queue();
 }
 export function cancelMission(node: MissionNode): void {
   useGame.getState().editOrders((orders, view) => withoutMission(orders, view, node));

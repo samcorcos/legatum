@@ -376,7 +376,10 @@ pub fn locked(state: &GameState, p: PlayerId, slot: Slot) -> Option<String> {
     let open = needs.peek().is_none()
         || needs.any(|s| record(state, p, s).is_some_and(|r| r.done.is_some()));
     (!open).then(|| {
-        let names: Vec<&str> = slot.needs().map(|s| s.mission(faction).name).collect();
+        let names: Vec<String> = slot
+            .needs()
+            .map(|s| format!("“{}”", s.mission(faction).name))
+            .collect();
         format!("Finish {} first", names.join(" or "))
     })
 }
@@ -484,7 +487,7 @@ pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<Str
         && !wonder_stands(state, p, c.id)
     {
         return Some(format!(
-            "Your one world wonder is elsewhere: the {}",
+            "You already have a world wonder in another city: {}",
             data::building_name_for(state.player(p).faction, b)
         ));
     }
@@ -785,8 +788,8 @@ pub fn wonder_verdict(
         }
     }
     Some(match asked {
-        Some(name) => format!("Begin the mission {name} in this city first"),
-        None => "Not one of your missions".into(),
+        Some(name) => format!("Begin the mission “{name}” in this city first"),
+        None => "None of your missions asks for this wonder".into(),
     })
 }
 
@@ -873,7 +876,7 @@ pub fn great_deed_blocker(state: &GameState, p: PlayerId) -> Option<String> {
     }
     let faction = state.player(p).faction;
     Some(match Slot::all().find(|s| s.has_great_deed(faction)) {
-        Some(s) => format!("Begin the mission {} first", s.mission(faction).name),
+        Some(s) => format!("Begin the mission “{}” first", s.mission(faction).name),
         None => "Not used in a missions game".into(),
     })
 }

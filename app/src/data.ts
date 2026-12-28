@@ -954,7 +954,7 @@ const wonderGives = (building: BuildingKind, faction?: Faction): string => nileW
 function missionWonder(building: BuildingKind, faction?: Faction): { summary: string; blurb: string } {
   const gives = wonderGives(building, faction), needs = greatWorkRequirement(building);
   const name = needs && itemName({ kind: 'Building', building: needs[0] }, faction);
-  const where = !needs ? '' : needs[1] > 1 ? ` Needs ${needs[1]} cities with ${name}, this one included.` : ` Needs ${name} in its city.`;
+  const where = !needs ? '' : needs[1] > 1 ? ` Needs a ${name} in ${needs[1]} cities, this one included.` : ` Needs a ${name} in its city.`;
   return { summary: `World wonder: ${gives}`, blurb: `Built for a mission. Its city gains ${gives}.${where}` };
 }
 export const missionBuilding = (item: ProductionItem, missions: boolean, faction?: Faction) => (!missions || (item.kind !== 'Building' && item.kind !== 'Wonder') ? undefined

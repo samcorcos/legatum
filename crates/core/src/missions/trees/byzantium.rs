@@ -36,7 +36,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Settle the holy mountain",
-                why: "Give the monks a far headland, and they will keep your books when cities burn.",
+                why: "Give the monks a far headland, a road and walls, and they will stay for good.",
                 history: "Hermits lived on Mount Athos before Athanasius built a great monastery there in the 960s. The hermits complained to the emperor, who ruled that both ways of life could stay. His charter was written on goatskin and is still called the Goat.",
                 site: &[Distant(5)],
                 deeds: &[Road, Fortify(0), Treasury(180)],
@@ -114,7 +114,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Speak for the sultan",
-                why: "The sultan needs people who know every tongue. Make yourselves hard to replace.",
+                why: "The sultan needs people who know every language. Make yourselves hard to replace.",
                 history: "After the empire fell, some Greek families of Constantinople rose through trade and learning. From the 1660s they supplied the Ottoman court’s chief interpreters. In the next century many were sent to rule Wallachia and Moldavia, north of the Danube.",
                 site: &[Frontier(5)],
                 deeds: &[Build(StockExchange), Gift(420), Friends(2)],

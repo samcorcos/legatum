@@ -777,7 +777,7 @@ function missionTip(v: PlayerView, touch: boolean, orders: readonly Order[], she
   const { ready, active } = missionSummary(v, orders);
   if (!ready.length || active.length) return null;
   return { key: 'mission:begin', kind: 'mission', title: 'Begin a mission',
-    why: `Missions score VP. ${ready.length === 1 ? `${ready[0]!.text.name} is open to you` : `${ready.length} are open to you`}: choose one and the city to do it in.`,
+    why: `Missions score VP. ${ready.length === 1 ? `“${ready[0]!.text.name}” is open to you` : `${ready.length} are open to you`}: choose one and the city to do it in.`,
     detail: 'The city starts on it at once. You can work on two missions at a time.',
     steps: [{ instruction: shell ? `${click(touch)} ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} to begin a mission.` : `${click(touch)} the mission line beside the map.`, target: { kind: 'control', name: 'missions' } }] };
 }
