@@ -168,7 +168,7 @@ it('sends only what this seat knows of the land, once a view, and never reads wh
   expect(surface.draw(frame(surface, view))).toBe(true);
   for (const call of ['update', 'update_cities', 'update_improvements', 'update_roads'] as const) expect(boot.map[call], call).toHaveBeenCalledOnce();
   expect(boot.map.draw_view).toHaveBeenCalledTimes(2);
-  expect(sent(boot.map.update)).toEqual({ format: 5, seat: 0, size: [3, 1], tiles: [['Grassland', true, 17], ['Forest', false, 0], null] });
+  expect(sent(boot.map.update)).toEqual({ format: 6, seat: 0, size: [3, 1], tiles: [['Grassland', true, 17], ['Forest', false, 0], null] });
   expect([...boot.map.update_roads.mock.lastCall![0]]).toEqual([0, 1, 0]);
   surface.draw(frame(surface, land([tiles[0], { ...tiles[1], visible: true }, tiles[2]])));
   expect(sent(boot.map.update).tiles[1]).toEqual(['Forest', true, 0]);

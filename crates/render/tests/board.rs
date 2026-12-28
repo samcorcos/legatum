@@ -2337,7 +2337,12 @@ fn a_pennant_streams_only_over_a_town_in_sight() {
             board.update_cities(&town.to_string()).unwrap();
         };
         own(&mut board, red);
-        gpu.packs(&mut board);
+        // Its houses alone: no scrub, which sways too.
+        let own_houses = board
+            .packs_wanted()
+            .into_iter()
+            .filter(|p| p.starts_with("town-"));
+        gpu.install(&mut board, &own_houses.collect::<Vec<_>>());
         assert_eq!(board.towns(), [tile as u32]);
         let look = |board: &mut Board, [x, y, zoom]: [f32; 3], seconds| {
             board.set_view([x, y], zoom, 50., 0., [180., 120.]).unwrap();

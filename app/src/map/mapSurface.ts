@@ -86,9 +86,9 @@ function borders({ view: { tiles, width, height }, moments }: RenderInput) {
 }
 
 /** The form of all the packets: `FORMAT` in crates/render/src/board/packets.rs. Whoever changes what one of them holds raises both together. */
-const FORMAT = 5;
+const FORMAT = 6;
 
-/** Surface resources drawn by the 3D board (format 5 `resources` allow-list). */
+/** Surface resources drawn by the 3D board (the `resources` allow-list). */
 const DRAWN_RESOURCES: ReadonlySet<string> = new Set(['Stone', 'Copper', 'Iron', 'Coal', 'Niter', 'Silicon']);
 /** Drawn resources limited to tiles currently in sight (never remembered fog); ready for live-only kinds like Fish. */
 const LIVE_ONLY_RESOURCES: ReadonlySet<string> = new Set();
