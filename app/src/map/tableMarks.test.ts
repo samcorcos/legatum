@@ -4,7 +4,7 @@ import { BUILDING_NAME } from '../data';
 import { hexToPixel, tileIndex } from '../hex';
 import type { BuildingKind, Faction, Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
-import { HEX_SIZE } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, CITY_UNIT_DROP, HEX_SIZE, pieceOffset } from './grid';
 import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces, weaponSpot } from './tableMarks';
 import { CONTACT } from './unitPoses';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
@@ -12,7 +12,7 @@ import { FACTION_PALETTE } from '../theme';
 import { mapFactionColor, mapPlayerColor } from './style';
 import { tableStandIn } from './tableStandIn';
 import { drawWonderBadges, WONDER_HIGH, wonderBoxes } from './wonderArt';
-import { Board, hexUnder, LEVEL_GROUND, worldToScreen, type Camera } from './view';
+import { Board, hexUnder, LEVEL_GROUND, worldToScreen, type Camera, type Point } from './view';
 
 vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
 const none = {} as CanvasRenderingContext2D;
@@ -171,6 +171,41 @@ describe('a unit\'s badge', () => {
     // The reach of an aircraft is `AIRCRAFT_REACH`: a larger model needs a larger one.
     expect(least, where).toBeGreaterThan(0);
   });
+  /** How far a model at rest comes out in each of 48 directions, for every 2 units of its height and what is next to them. */
+  const outline = (pack: string) => {
+    const at = `../assets/tabletop/unit-${pack}/`, mesh = readFileSync(`${at}mesh.v`), { rest } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8')).base as { rest: number };
+    const cos = Math.cos(rest), sin = Math.sin(rest), ways = Array.from({ length: 48 }, (_, k) => [Math.cos(k * Math.PI / 24), Math.sin(k * Math.PI / 24)] as const), bands = new Map<number, number[]>();
+    for (let k = 0; k < mesh.length; k += 24) {
+      const x = mesh.readFloatLE(k), y = mesh.readFloatLE(k + 4), band = Math.floor(mesh.readFloatLE(k + 8) / 2), east = cos * x - sin * y, south = sin * x + cos * y;
+      for (const b of [band - 1, band, band + 1]) {
+        let out = bands.get(b);
+        if (!out) bands.set(b, out = ways.map(() => -Infinity));
+        for (let i = 0; i < 48; i++) out[i] = Math.max(out[i]!, east * ways[i]![0] + south * ways[i]![1]);
+      }
+    }
+    return { ways, bands };
+  };
+  /** The narrowest gap between two such models, `b` at `d` from `a`. Below zero they run into each other. */
+  const gap = (a: ReturnType<typeof outline>, b: ReturnType<typeof outline>, d: Point) => {
+    let least = Infinity;
+    for (const [band, out] of a.bands) {
+      const other = b.bands.get(band);
+      if (other) least = Math.min(least, Math.max(...a.ways.map(([x, y], i) => d.x * x + d.y * y - out[i]! - other[(i + 24) % 48]!)));
+    }
+    return least;
+  };
+  it('goes with an aircraft that clears every piece it shares its city with, stone and wings', () => {
+    const planes = AIRCRAFT.filter((p) => p !== 'drones').map((p) => [p, outline(p)] as const), apart = (a: number, b: number) => { const p = pieceOffset(a), q = pieceOffset(b); return { x: q.x - p.x, y: q.y - p.y }; };
+    for (const pack of readdirSync('../assets/tabletop').filter((p) => p.startsWith('unit-')).map((p) => p.slice(5))) {
+      if (planes.some(([p]) => p === pack)) continue;
+      const piece = outline(pack);
+      for (const [name, plane] of planes) for (const [place, back] of [[BESIDE_AIR, AIR_BESIDE], [0, AIR_BEHIND], ...pack === 'settler' ? [[1, AIR_BEHIND]] : []] as const)
+        expect(gap(piece, plane, apart(place!, back!)), `${name} at ${back}, ${pack} at ${place}`).toBeGreaterThan(0.3);
+    }
+    // No stone goes farther over the edge of the hex than one of two units, the first with the largest stone there is.
+    const over = (i: number, stone: number) => { const { x, y } = pieceOffset(i), down = y + HEX_SIZE * CITY_UNIT_DROP; return Math.max(Math.abs(x), Math.abs(x) / 2 + Math.abs(down) * Math.sqrt(3) / 2) + stone - HEX_SIZE * Math.sqrt(3) / 2; };
+    for (const [place, stone] of [[BESIDE_AIR, 20], [AIR_BESIDE, 13], [AIR_BEHIND, 13]] as const) expect(over(place, stone), `${place}`).toBeLessThan(over(0, 20));
+  }, 20_000);
   it('of an aircraft covers no more of the unit in the hex behind than that of a man does', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Fighter' }]), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), behind = hexToPixel({ q: 5, r: 4 }, HEX_SIZE);
     const [plane, man] = (['Fighter', 'Archer'] as const).map((kind) => pieceHeight(v, { ...v.units[0]!, kind }, 'Rome'));

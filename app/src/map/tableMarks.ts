@@ -8,7 +8,7 @@ import type { BuildingKind, Faction, Hex, PlayerView, UnitKind, UnitView } from 
 import type { LookId } from '../brand/look';
 import type { CityTier } from './cityArt';
 import type { Rect } from './compass';
-import { CITY_UNIT_DROP, HEX_SIZE, isFar, sealRadius, stackOffset, stackSpacing } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, CITY_UNIT_DROP, HEX_SIZE, isFar, pieceOffset, sealRadius } from './grid';
 import { ELEPHANT_ASIDE, elephantWithGear, isRigid, unitPiece } from './unitModel';
 import { TOKEN_INK } from './sprites';
 import { ATLAS, mapPlayerColor } from './style';
@@ -157,23 +157,26 @@ export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, c
 /** Zoomed out a city's own seal fills its hex, so the badges of units in it stand at the lower right of the seal, whose middle is `p`. */
 export const bySeal = (p: Point, hexPx: number): Point => ({ x: p.x + sealRadius(hexPx) * 0.8 + 3, y: p.y + sealRadius(hexPx) * 0.7 + 3 });
 
-/** Where each unit's badge stands with everyone at rest: what a town's plate or name keeps clear of. */
-export function restingBadges(view: PlayerView, cam: Camera, w: number, h: number, factions: ReadonlyMap<number, Faction>, stacks: ReadonlyMap<string, { sorted: UnitView[] }>, held: number | null = null): PieceBox[] {
+/** Where each unit's badge stands with everyone at rest, and that of the `plane` shown over its city: what a town's plate or name keeps clear of. */
+export function restingBadges(view: PlayerView, cam: Camera, w: number, h: number, factions: ReadonlyMap<number, Faction>, stacks: ReadonlyMap<string, { sorted: readonly UnitView[] }>, held: number | null = null, plane: UnitView | null = null): PieceBox[] {
   const hexPx = HEX_SIZE * cam.zoom, r = badgeRadius(hexPx);
   const towns = new Set(view.cities.map((c) => `${c.pos.q},${c.pos.r}`));
   const out: PieceBox[] = [];
-  for (const [key, { sorted }] of stacks) sorted.forEach((u, i) => {
+  const box = (u: UnitView, key: string, slot: number | null) => {
     const at = hexToPixel(u.pos, HEX_SIZE);
-    if (sorted.length > 1) { const o = stackOffset(i, hexPx, stackSpacing(hexPx)); at.x += o.x / cam.zoom; at.y += o.y / cam.zoom; }
+    if (slot !== null) { const o = pieceOffset(slot); at.x += o.x; at.y += o.y; }
     if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
-    if (sorted.length === 1 && u.kind === 'Knight' && elephantWithGear(view, unitPiece(view, u), tileIndex(u.pos, view.width, view.height))) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
+    if (slot === null && u.kind === 'Knight' && elephantWithGear(view, unitPiece(view, u), tileIndex(u.pos, view.width, view.height))) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
     const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
     if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx); }
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;
     // Your own units always keep the room for an order, so that no plate moves when you give one.
     const badge = badgeRect(spot.badge, r, u, factions.get(u.owner), u.owner === view.me, !!leftMark(view, u)), half = PIECE_BASE * cam.zoom, x = Math.min(badge.x, spot.foot.x - half);
     out.push({ pos: u.pos, held: u.id === held, badge, rect: { x, y: badge.y, w: Math.max(badge.x + badge.w, spot.foot.x + half) - x, h: spot.front.y - badge.y } });
-  });
+  };
+  const over = plane && `${plane.pos.q},${plane.pos.r}`, beside = over ? stacks.get(over)?.sorted.length ?? 0 : 0;
+  for (const [key, { sorted }] of stacks) sorted.forEach((u, i) => box(u, key, sorted.length > 1 ? i : key === over ? BESIDE_AIR : null));
+  if (plane && over) box(plane, over, beside > 1 ? AIR_BEHIND : beside ? AIR_BESIDE : null);
   return out;
 }
 
