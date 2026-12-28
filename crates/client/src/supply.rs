@@ -1501,13 +1501,14 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     remaining_gold -= cost;
                     affordable_indices.insert(idx);
                     affordable_entries.push((0, idx, order));
-                    if data::SIEGE_USES_IRON {
+                    if data::SIEGE_USES_IRON && !view.rule_experiments.industry {
                         *running_net.entry(Resource::Iron).or_default() += 1;
                     }
                 }
             }
             Order::RemoveSiege { unit }
                 if data::SIEGE_USES_IRON
+                    && !view.rule_experiments.industry
                     && view
                         .units
                         .iter()
@@ -2405,8 +2406,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
         }
     }
 
-    // Removed Siege frees its Iron.
-    if data::SIEGE_USES_IRON {
+    // Removed Siege frees its Iron (in Industry mode, Siege uses Steel, not raw Iron).
+    if data::SIEGE_USES_IRON && !view.rule_experiments.industry {
         for (idx, order) in orders.iter().enumerate() {
             let Order::RemoveSiege { unit } = order else {
                 continue;
@@ -3184,7 +3185,8 @@ mod tests {
             city1.buildings.insert(BuildingKind::Library);
             city1.producing = None;
             // Clear existing strategic resources & units for p0, then place exactly 1 unimproved Iron
-            // deposit (+2 Iron) and 1 Pikeman (-1 Iron) so spare Iron == 1.
+            // deposit (+2 Iron) and consume 1 Iron (via an existing Forge in Industry mode, or a
+            // Pikeman in Standard mode) so spare Iron == 1 in both modes.
             let all_hexes: Vec<Hex> = s.map.hexes().collect();
             for h in all_hexes {
                 if let Some(t) = s.map.get_mut(h)
@@ -3209,7 +3211,15 @@ mod tests {
             iron_tile.resource = Some(Resource::Iron);
             iron_tile.improved = false;
             s.units.retain(|_, u| u.owner != p0);
-            legatum_core::game::spawn_unit(&mut s, p0, UnitKind::Pikeman, iron_hex);
+            if industry {
+                s.cities
+                    .get_mut(&c1)
+                    .unwrap()
+                    .buildings
+                    .insert(BuildingKind::Forge);
+            } else {
+                legatum_core::game::spawn_unit(&mut s, p0, UnitKind::Pikeman, iron_hex);
+            }
             let player = s.player_mut(p0);
             player.gold = 5000;
             for tech in TechId::ALL {
@@ -3295,7 +3305,8 @@ mod tests {
                 assert_eq!(tip_buy.queued.len(), 1);
             }
 
-            // 2. TrenchInfantry uses Iron in Industry mode and Oil in Standard mode.
+            // 2. Under Industry #3691, TrenchInfantry uses Munitions (Niter + Coal), not Iron,
+            //    and Oil in Standard mode — so queueing TrenchInfantry never reserves raw Iron.
             let trench = ProductionItem::Unit {
                 unit: UnitKind::TrenchInfantry,
             };
@@ -3304,8 +3315,8 @@ mod tests {
                 queue: vec![trench],
             }];
             let tip_trench_iron = supply_tip_with_orders(&view, iron, &queue_trench, &[]);
-            assert_eq!(tip_trench_iron.spare, if industry { 0 } else { 1 });
-            assert_eq!(tip_trench_iron.queued.len(), usize::from(industry));
+            assert_eq!(tip_trench_iron.spare, 1);
+            assert!(tip_trench_iron.queued.is_empty());
         }
     }
 

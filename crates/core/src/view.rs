@@ -659,12 +659,19 @@ pub struct UnitView {
     /// Own units: the strategic supply the upgrade also uses (Phalangite→Pikeman: 1 Iron).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade_need: Option<crate::resources::Resource>,
+    /// Industry (Beta) (#3691): direct strategic supply kinds newly required by this upgrade
+    /// (e.g. `[Machines]` for Cavalry → Early Tank, `[Munitions]` for Musketman → Rifleman).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upgrade_supply_needs: Vec<crate::industry::SupplyKind>,
     /// Any visible unit short of the strategic supply it needs: it fights with
     /// `resources::UNSUPPLIED_STRENGTH_PERCENT` less strength until supply returns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsupplied: Option<crate::resources::Resource>,
-    /// Industry (Beta) (#3333): short of `Steel` (working `Factory` capacity), separate from raw
-    /// `Oil` or `Silicon` supply; fights at −25% strength (`unsupplied_loss`).
+    /// Industry (Beta) (#3333, #3691): manufactured good (`Steel`, `Munitions`, `Machines`) this
+    /// unit is currently short of; fights at −25% strength (`unsupplied_loss`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsupplied_manufactured: Option<crate::industry::ManufacturedGood>,
+    /// Industry (Beta) (#3333): true whenever `unsupplied_manufactured` is set.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsupplied_steel: bool,
     /// The strength an unsupplied unit loses in every fight (the forecast's "No Iron supply"
@@ -740,7 +747,9 @@ impl UnitView {
             upgrade_steps: Vec::new(),
             upgrade_breakdown: None,
             upgrade_need: self.upgrade_need,
+            upgrade_supply_needs: Vec::new(),
             unsupplied: self.unsupplied,
+            unsupplied_manufactured: self.unsupplied_manufactured,
             unsupplied_steel: self.unsupplied_steel,
             unsupplied_loss: self.unsupplied_loss,
             upgrade_supply_blocker: None,
@@ -762,6 +771,10 @@ pub struct UpgradeHeldBack {
     pub to: UnitKind,
     /// The resource it would use and the empire can't spare ("Musketman needs Niter").
     pub need: crate::resources::Resource,
+    /// Industry (Beta) (#3691): direct supply kind (`Steel`, `Munitions`, `Machines`, or raw)
+    /// holding back this upgrade when `industry` is enabled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_need: Option<crate::industry::SupplyKind>,
     /// The first sentence of the supply refusal ("No Niter to spare."); the fix is on the build card.
     pub reason: String,
 }
@@ -826,6 +839,10 @@ pub struct ProductionOption {
     /// Strategic supply this item uses for as long as it exists (1 of this resource).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_need: Option<crate::resources::Resource>,
+    /// Industry (Beta) (#3691): direct strategic supply kinds this item consumes (`[Steel]`,
+    /// `[Munitions]`, `[Machines]`, `[Machines, Silicon]`, etc.). Omitted outside Industry mode.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub supply_needs: Vec<crate::industry::SupplyKind>,
     /// Why this item can't start now for lack of that supply, with how to get more. It can
     /// still be queued behind other work; the queue starts it once supply is spare.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1081,10 +1098,18 @@ pub fn item_min_population(item: ProductionItem) -> i32 {
     }
 }
 
-/// The population `item` needs in `owner`'s city, including Russian Mass Conscription's pop >= 2 gate.
+/// The population `item` needs in `owner`'s city, including Russian Mass Conscription's pop >= 2 gate
+/// and Industry (Beta) Forge's pop 3 gate.
 pub fn item_min_population_for(state: &GameState, owner: PlayerId, item: ProductionItem) -> i32 {
     if economy::consumes_population(state, owner, item) {
         data::SETTLER_MIN_POP
+    } else if let ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } =
+        item
+    {
+        state
+            .setup
+            .rule_experiments
+            .building_min_population(building)
     } else {
         item_min_population(item)
     }
@@ -1129,7 +1154,10 @@ pub struct AircraftView {
     /// The supply missing at its base; an unsupplied plane strikes and intercepts at a penalty.
     #[serde(default)]
     pub unsupplied: Option<crate::resources::Resource>,
-    /// Industry (Beta) (#3333): short of `Steel` (working `Factory` capacity).
+    /// Industry (Beta) (#3691): manufactured good (`Machines`) this aircraft is short of.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unsupplied_manufactured: Option<crate::industry::ManufacturedGood>,
+    /// Industry (Beta) (#3333): true whenever `unsupplied_manufactured` is set.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsupplied_steel: bool,
     /// What it regains on a turn it rests in its hangar (no order, no interception).
@@ -1204,6 +1232,10 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
                     .collect(),
 
                 unsupplied: crate::resources::aircraft_unsupplied(state, a),
+                unsupplied_manufactured: crate::resources::aircraft_unsupplied_manufactured(
+                    state, a,
+                )
+                .map(|(m, _)| m),
                 unsupplied_steel: crate::resources::aircraft_unsupplied_steel(state, a),
                 resting_heal: crate::rules::air::resting_heal(state, a),
             })
@@ -4457,7 +4489,9 @@ fn unit_view(
         None
     };
     let unsupplied = crate::resources::unit_unsupplied(state, u);
-    let unsupplied_steel = crate::resources::unit_unsupplied_steel(state, u);
+    let unsupplied_manufactured =
+        crate::resources::unit_unsupplied_manufactured(state, u).map(|(m, _)| m);
+    let unsupplied_steel = unsupplied_manufactured.is_some();
     UnitView {
         id: u.id,
         owner: u.owner,
@@ -4530,9 +4564,22 @@ fn unit_view(
         upgrade_need: plan.as_ref().and_then(|plan| {
             crate::resources::unit_upgrade_need_to_in(state.setup.rule_experiments, u, plan.0)
         }),
+        upgrade_supply_needs: if state.setup.rule_experiments.industry {
+            plan.as_ref()
+                .map(|plan| {
+                    crate::industry::upgrade_supply_needs(
+                        state.setup.rule_experiments,
+                        u.kind,
+                        plan.0,
+                    )
+                })
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        },
         upgrade_held_back: (full && own)
             .then(|| {
-                crate::rules::units::upgrade_held_back_with_supply(
+                crate::rules::units::upgrade_held_back_view(
                     state,
                     u.owner,
                     u,
@@ -4540,8 +4587,7 @@ fn unit_view(
                     unit_supply,
                 )
             })
-            .flatten()
-            .map(|(to, need, reason)| UpgradeHeldBack { to, need, reason }),
+            .flatten(),
         upgrade_full_plan: (full && own)
             .then(|| {
                 let planned_to = plan.as_ref()?.0;
@@ -4556,6 +4602,7 @@ fn unit_view(
             .flatten(),
 
         unsupplied,
+        unsupplied_manufactured,
         unsupplied_steel,
         unsupplied_loss: (unsupplied.is_some() || unsupplied_steel)
             .then(|| crate::resources::unsupplied_penalty(stats.strength)),
@@ -4872,6 +4919,15 @@ fn city_detail(
         let preview = yields_for(Some(item));
         let supply_need =
             crate::resources::item_need_in(state.setup.rule_experiments, owner_player, item);
+        let supply_needs = if state.setup.rule_experiments.industry {
+            crate::industry::item_supply_kinds(
+                state.setup.rule_experiments,
+                &owner_player.techs,
+                item,
+            )
+        } else {
+            Vec::new()
+        };
         let works = matches!(
             item,
             ProductionItem::Building {
@@ -4889,9 +4945,12 @@ fn city_detail(
                 .then_some(farms.len() as i32 * economy::FOOD_PER_FERTILIZED_FARM),
             fertilizer_farms: if full { farms } else { Vec::new() },
             plant_machines_after: (item == crate::industry::PLANT).then(|| {
-                let summary = crate::industry::supply_summary_for(
+                let summary = crate::industry::supply_summary_with_raw(
                     state,
                     c.owner,
+                    None,
+                    supply.supplied(c.owner, crate::resources::Resource::Niter),
+                    supply.supplied(c.owner, crate::resources::Resource::Coal),
                     supply.supplied(c.owner, crate::resources::Resource::Oil),
                 );
                 let diverted = if crate::industry::steel_diverted(c)
@@ -4899,9 +4958,9 @@ fn city_detail(
                 {
                     0
                 } else {
-                    crate::industry::STEEL_PER_FACTORY
+                    crate::industry::STEEL_PER_FORGE
                 };
-                (summary.steel_supply - diverted).clamp(0, summary.machines_supply)
+                (summary.steel_for_machines - diverted).clamp(0, summary.machines_supply)
             }),
             cost,
             production_stored: stored,
@@ -4929,11 +4988,14 @@ fn city_detail(
             },
             yields: preview,
             supply_need,
+            supply_needs,
             no_room: full && economy::placement_blocker(state, c, item).is_some(),
             resource_blocker: (!is_producing
                 && (supply_need.is_some()
                     || (state.setup.rule_experiments.industry
-                        && (crate::industry::item_machines_need(item)
+                        && (crate::industry::item_steel_need(item)
+                            || crate::industry::item_munitions_need(item)
+                            || crate::industry::item_machines_need(item)
                             || item == crate::industry::PLANT))))
                 .then(|| {
                     worded(

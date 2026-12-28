@@ -497,6 +497,9 @@ impl RuleExperiments {
     ) -> crate::data::BuildingStats {
         let mut stats =
             crate::data::building_stats_for_rules(self.faction_rules_off, faction, kind);
+        if self.industry && kind == crate::BuildingKind::Forge {
+            stats.cost = crate::industry::INDUSTRY_FORGE_COST;
+        }
         if self.industry
             && faction == crate::Faction::Egypt
             && self.egypt_nile()
@@ -505,6 +508,11 @@ impl RuleExperiments {
             stats.yields.production = 0;
         }
         stats
+    }
+
+    /// `data::building_min_population_in` for this rule set.
+    pub fn building_min_population(self, kind: crate::BuildingKind) -> i32 {
+        crate::data::building_min_population_in(self, kind)
     }
 
     /// `data::unit_stats_for` with the switched-off faction rules applied.
@@ -531,13 +539,13 @@ impl RuleExperiments {
         crate::data::unit_stats_made_by_rules(self.faction_rules_off, faction, made_by, kind).moves
     }
 
-    /// `data::tech_card_effects_for` with the switched-off faction rules applied.
+    /// `data::tech_card_effects_in` with the switched-off faction rules and `industry` applied.
     pub fn tech_card_effects_for(
         self,
         faction: crate::Faction,
         tech: crate::TechId,
     ) -> Vec<&'static str> {
-        crate::data::tech_card_effects_for_rules(self.faction_rules_off, faction, tech)
+        crate::data::tech_card_effects_in(self, faction, tech)
     }
 
     /// `data::min_city_gap` with the switched-off faction rules applied.

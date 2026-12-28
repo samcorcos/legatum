@@ -5,6 +5,7 @@ import { cancelSelected, disbandSelected, foundCitySelected, healSelected, pilla
 import { attacksInMelee, canAutoExplore, SIEGE_USES_IRON } from '../../data';
 import { clearRetire } from '../../goalActions';
 import { hexEq } from '../../hex';
+import { isIndustryMode } from '../../industry';
 import { useGame } from '../../store';
 import { canRemoveSiege } from '../shared';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
@@ -85,7 +86,7 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
       const firing = m.standing === 'AutoFire' || (pending?.type === 'SetAutoFire' && pending.enabled);
       orbs.push({ key: 'autoFire', label: firing ? 'Stop auto-fire' : 'Auto-fire', icon: 'mark-autofire', onClick: toggleAutoFireSelected, on: firing });
     }
-    if (canRemoveSiege(unit, view)) orbs.push({ key: 'removeSiege', label: 'Remove Siege', icon: 'ui-siege', onClick: removeSiegeSelected, on: pending?.type === 'RemoveSiege', sub: SIEGE_USES_IRON ? 'Frees 1 Iron' : undefined });
+    if (canRemoveSiege(unit, view)) orbs.push({ key: 'removeSiege', label: 'Remove Siege', icon: 'ui-siege', onClick: removeSiegeSelected, on: pending?.type === 'RemoveSiege', sub: SIEGE_USES_IRON ? (isIndustryMode(view) ? 'Frees 1 Steel' : 'Frees 1 Iron') : undefined });
     // A Settler founds and never rests; a Roman melee unit can found a city and is still a soldier.
     if (!m.canFound || unit.military) orbs.push({ key: 'rest', label: m.canFortify ? 'Fortify' : 'Sleep', icon: m.canFortify ? 'fortify' : 'mark-sleep', onClick: sleepSelected, on: m.standing === 'Sleep' && !m.released, target: 'fortify' });
     orbs.push({ key: 'skip', label: 'Skip turn', icon: 'mark-skip', onClick: skipSelected, on: pending?.type === 'SkipUnit' });

@@ -177,7 +177,14 @@ export type BuildingKind =
   | 'BletchleyPark'
   | 'KennedySpaceCenter'
   | 'FertilizerWorks'
-  | 'HaberBoschPlant';
+  | 'HaberBoschPlant'
+  | 'MunitionsWorks';
+
+/** One manufactured strategic material in Industry (Beta). */
+export type ManufacturedGood = 'Steel' | 'Munitions' | 'Machines';
+
+/** Unified direct strategic supply kind shown on build, unit, upgrade, and aircraft cards. */
+export type SupplyKind = Resource | ManufacturedGood;
 /** Declaration order is research order: five or six per era, nine eras (core `eras::TECHS`). `Cannonry` is the
  * Industrial-era "Ballistics". */
 export type TechId =
@@ -436,9 +443,13 @@ export interface UnitView {
   upgrade_breakdown?: Breakdown | null;
   /** Own units: the strategic supply the upgrade also uses (Phalangite→Pikeman: 1 Iron). */
   upgrade_need?: Resource | null;
+  /** Industry (Beta) (#3691): direct strategic supply kinds newly required by this upgrade. */
+  upgrade_supply_needs?: SupplyKind[];
   /** Any visible unit short of the supply it needs: it fights weaker until supply returns. */
   unsupplied?: Resource | null;
-  /** Industry (Beta) (#3333): short of Steel (working Factory capacity), separate from raw Oil/Silicon. */
+  /** Industry (Beta) (#3691): manufactured good (Steel, Munitions, Machines) this unit is short of. */
+  unsupplied_manufactured?: ManufacturedGood | null;
+  /** Industry (Beta) (#3333): true whenever `unsupplied_manufactured` is set. */
   unsupplied_steel?: boolean;
   /** The strength an unsupplied unit loses in every fight: show `strength - unsupplied_loss`, "27, was 36: no Iron". */
   unsupplied_loss?: number | null;
@@ -446,7 +457,7 @@ export interface UnitView {
   /** Own units: why the upgrade can't take the supply it needs now (the build card's sentence). */
   upgrade_supply_blocker?: string | null;
   /** Own units whose upgrade stops short of the newest researched unit for want of supply (core `UpgradeHeldBack`): that unit, the resource it needs, and why it can't be supplied. */
-  upgrade_held_back?: { to: UnitKind; need: Resource; reason: string } | null;
+  upgrade_held_back?: { to: UnitKind; need: Resource; supply_need?: SupplyKind | null; reason: string } | null;
   /** Full researched upgrade path and price quote when `upgrade_to` stopped short at turn start, so queued disbands can project the unlocked upgrade. */
   upgrade_full_plan?: { to: UnitKind; steps: UnitKind[]; breakdown: Breakdown } | null;
   /** The unit has bought Siege (core `siege`): its attacks on a city ignore the Walls its owner's technology reaches. Public, like its gear on the map. */
@@ -498,6 +509,8 @@ export interface ProductionOption {
   turns: number;
   /** Strategic supply the item uses (1 of this resource) for as long as it exists. */
   supply_need?: Resource | null;
+  /** Industry (Beta) (#3691): direct strategic supply kinds this item consumes. */
+  supply_needs?: SupplyKind[];
   /** Why it can't start now for lack of that supply, with how to get more. It can still be queued. */
   resource_blocker?: string | null;
   /** A unit with nowhere to stand (an aircraft: no hangar slot) now, so it waits in the queue. Unlike `buy_block`, no other reason hides it. */
@@ -1291,10 +1304,27 @@ export interface CorridorView {
 export interface IndustryView {
   steel_supply: number;
   steel_used: number;
+  steel_direct_used?: number;
+  steel_reserved?: number;
+  steel_idle?: number;
+  munitions_supply?: number;
+  munitions_used?: number;
+  munitions_reserved?: number;
+  munitions_idle?: number;
+  niter_for_munitions?: number;
+  coal_available?: number;
   machines_supply: number;
   machines_used: number;
   machines_reserved?: number;
+  machines_idle?: number;
+  steel_for_machines?: number;
+  oil_available?: number;
+  forge_cities?: CityId[];
+  munitions_cities?: CityId[];
   factory_cities?: CityId[];
+  building_forge?: boolean;
+  building_munitions_works?: boolean;
+  building_factory?: boolean;
   active_corridors?: CorridorView[];
 }
 
@@ -1792,8 +1822,12 @@ export type Event =
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
   /** The number of your buildings and units idle for lack of `resource` changed (0: supply covers every user again). */
   | { type: 'SupplyShortage'; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
-  /** Industry (Beta) (#3333): armoured/air units idle for lack of Steel (working Factory capacity). */
+  /** Industry (Beta) (#3333, #3691): Steel-using units idle for lack of Steel. */
   | { type: 'SteelShortage'; player: PlayerId; idle: number; supplied: number; used: number }
+  /** Industry (Beta) (#3691): Munitions-using units idle for lack of Munitions. */
+  | { type: 'MunitionsShortage'; player: PlayerId; idle: number; supplied: number; used: number }
+  /** Industry (Beta) (#3691): Machines-using units and aircraft idle for lack of Machines. */
+  | { type: 'MachinesShortage'; player: PlayerId; idle: number; supplied: number; used: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
@@ -1989,7 +2023,7 @@ export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; cit
   /** The two air promotions ready to choose, if any (`Order::PromoteUnit`, a free action). */ promotion_choices?: [VeteranPerk, VeteranPerk] | null;
   /** Its nose-art name, earned with its third air promotion or chosen by its owner. */ name?: string | null;
   /** Strikes and air duels fought, enemy units destroyed. */ record?: BattleRecord;
-  upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; unsupplied_steel?: boolean; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
+  upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; unsupplied_manufactured?: ManufacturedGood | null; unsupplied_steel?: boolean; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
 export interface AirSightingView { owner: PlayerId; kind: UnitKind; city: CityId }
 export interface AirContactView { owner: PlayerId; kind?: UnitKind | null; turn: number; city?: CityId | null }
 

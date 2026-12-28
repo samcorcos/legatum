@@ -2989,7 +2989,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
     );
     assert_eq!(
         steel_short.text,
-        "Short of Steel. Build or restore a Factory for +1 Steel."
+        "Short of Steel. Build or restore a Forge for +1 Steel."
     );
     assert_eq!(steel_short.tone, Tone::Bad);
     let steel_restored = format_one(
@@ -3003,6 +3003,34 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
     );
     assert_eq!(steel_restored.text, "Steel supply restored");
     assert_eq!(steel_restored.tone, Tone::Good);
+    let munitions_short = format_one(
+        &v,
+        Event::MunitionsShortage {
+            player: PlayerId(0),
+            idle: 1,
+            supplied: 0,
+            used: 1,
+        },
+    );
+    assert_eq!(
+        munitions_short.text,
+        "Short of Munitions. Build a Munitions Works and secure Niter and Coal."
+    );
+    assert_eq!(munitions_short.tone, Tone::Bad);
+    let machines_short = format_one(
+        &v,
+        Event::MachinesShortage {
+            player: PlayerId(0),
+            idle: 1,
+            supplied: 0,
+            used: 1,
+        },
+    );
+    assert_eq!(
+        machines_short.text,
+        "Short of Machines. Build a working Factory and secure Steel and Oil."
+    );
+    assert_eq!(machines_short.tone, Tone::Bad);
     assert_eq!(
         format_one(
             &levy_v,

@@ -428,14 +428,22 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         }
         let item_machines =
             industry && item.is_some_and(legatum_core::industry::item_machines_need);
+        let item_munitions =
+            industry && item.is_some_and(legatum_core::industry::item_munitions_need);
         let plant = Some(ProductionItem::Building {
             building: legatum_core::BuildingKind::HaberBoschPlant,
         });
         let steel_for = |it: Option<ProductionItem>| {
             if industry && it == plant {
-                legatum_core::industry::STEEL_PER_FACTORY
+                legatum_core::industry::STEEL_PER_FORGE
             } else {
-                i32::from(industry && it.is_some_and(legatum_core::industry::item_machines_need))
+                i32::from(
+                    industry
+                        && it.is_some_and(|x| {
+                            legatum_core::industry::item_steel_need(x)
+                                || legatum_core::industry::item_machines_need(x)
+                        }),
+                )
             }
         };
         // Buying a different item leaves the current production reservation intact.
@@ -443,8 +451,11 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         let freed = released.and_then(|it| item_need_for_view(view, it));
         let freed_machines =
             industry && released.is_some_and(legatum_core::industry::item_machines_need);
+        let freed_munitions =
+            industry && released.is_some_and(legatum_core::industry::item_munitions_need);
         let steel_delta = steel_for(released) - steel_for(item);
         let machine_delta = i32::from(freed_machines) - i32::from(item_machines);
+        let _munitions_delta = i32::from(freed_munitions) - i32::from(item_munitions);
         if (steel_delta < 0 && steel_spare < -steel_delta)
             || (machine_delta < 0 && machines_spare < -machine_delta)
         {

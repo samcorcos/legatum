@@ -374,13 +374,17 @@ fn validate_upgrade(
         }
         if !crate::industry::unit_machines_need(aircraft.kind) {
             if let Some(reason) =
-                crate::industry::machines_shortage::<String>(state, player, None, 0, supply)
+                crate::industry::machines_shortage::<String>(state, player, None, 0, 0, supply)
             {
                 return Err(reason);
             }
-        } else if let Some(reason) =
-            crate::industry::existing_machines_blocker(state, player, aircraft.id, supply)
-        {
+        } else if let Some(reason) = crate::industry::existing_material_blocker(
+            state,
+            player,
+            aircraft.id,
+            crate::industry::ManufacturedGood::Machines,
+            supply,
+        ) {
             return Err(reason);
         }
     }

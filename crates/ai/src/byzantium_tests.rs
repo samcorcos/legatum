@@ -362,6 +362,7 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
         yields: CityYields::empty(),
         turns,
         supply_need: None,
+        supply_needs: Vec::new(),
         resource_blocker: None,
         no_room: false,
         improvement: None,
@@ -457,6 +458,7 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
         yields: CityYields::empty(),
         turns,
         supply_need: None,
+        supply_needs: Vec::new(),
         resource_blocker: None,
         no_room: false,
         improvement: None,
@@ -545,6 +547,7 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            unsupplied_manufactured: None,
             unsupplied_steel: false,
             resting_heal: Default::default(),
         })

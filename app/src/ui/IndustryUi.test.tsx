@@ -209,14 +209,14 @@ describe('Industry (Beta) Web UI', () => {
     expect(chipsHtml).toContain('>1/2<');
 
     const steelTip = renderToStaticMarkup(<SteelTip view={machine} />);
-    expect(steelTip).toContain('Factory in Berlin');
+    expect(steelTip).toContain('Ruhr Foundry in Berlin');
     expect(steelTip).toContain('Berlin → Munich');
-    expect(steelTip).toContain('Upgraded into Machines');
+    expect(steelTip).toContain('Assembled into Machines');
 
     const machinesTip = renderToStaticMarkup(<MachinesTip view={machine} />);
-    expect(machinesTip).toContain('Steel (working Factories)');
+    expect(machinesTip).toContain('Working Factories');
     expect(machinesTip).toContain('Oil supplied');
-    expect(machinesTip).toContain('Limited by Steel: build another working Factory');
+    expect(machinesTip).toContain('Limited by Factories');
   });
 
   it('reserves Steel during conversion and keeps the new buildings out of standard games', () => {
@@ -288,12 +288,12 @@ describe('Industry (Beta) Web UI', () => {
     });
     const unitHtml = renderToStaticMarkup(<UnitPanel unit={tank} view={view} />);
     expect(unitHtml).toContain('data-testid="unit-unsupplied-steel"');
-    expect(unitHtml).toContain('no Steel supply — needs a working Factory');
+    expect(unitHtml).toContain('no Steel supply — needs a working Forge and Iron');
     expect(unitHtml).toContain('was 52: no Steel');
 
     const airHtml = renderToStaticMarkup(<AirWing city={view.cities[0]!} view={view} planeId={20} />);
     expect(airHtml).toContain('data-testid="unit-unsupplied-steel"');
-    expect(airHtml).toContain('no Steel supply — needs a working Factory');
+    expect(airHtml).toContain('no Steel supply — needs a working Forge and Iron');
   });
 
   it('exposes interrupted corridor passes in corridorOverlay and TileCard tooltip', () => {
@@ -482,7 +482,7 @@ describe('Industry (Beta) Web UI', () => {
     const era4PreIndustrial = makeView({
       research: { era: 4, era_name: 'Industrial', era_total: 6, era_known: 1, era_firsts: [], schedule: [], current: null, progress: 0, cost: null, turns_left: null, known: ['Rifling'], available: [], catalog: [], unlocks: [] },
       industry: { steel_supply: 0, steel_used: 0, machines_supply: 0, machines_used: 0, factory_cities: [], active_corridors: [] },
-      cities: [{ ...makeView().cities[0]!, detail: { ...makeView().cities[0]!.detail!, buildings: ['Workshop', 'Forge'], options: [] } }],
+      cities: [{ ...makeView().cities[0]!, detail: { ...makeView().cities[0]!.detail!, buildings: ['Workshop'], options: [] } }],
     });
     expect(showIndustryChips(era4PreIndustrial)).toBe(false);
 
@@ -496,14 +496,14 @@ describe('Industry (Beta) Web UI', () => {
       id: 77, owner: 0, kind: 'TrenchInfantry', pos: { q: 2, r: 2 }, hp: 100, moves_left: 2, max_moves: 2,
       goto: null, fortify: 0, strength: 45, ranged: 0, range: 0, military: true, upgrade_cost: null,
     };
-    const ironSupply: SupplyView = {
-      resource: 'Iron', revealed: true, revealed_by: 'IronWorking',
-      supplied: { total: 4, parts: [['Iron deposit', 4]] },
+    const coalSupply: SupplyView = {
+      resource: 'Coal', revealed: true, revealed_by: 'Industrialization',
+      supplied: { total: 4, parts: [['Coal deposit', 4]] },
       used: { total: 1, parts: [['Trench Infantry', 1]] },
       idle: [], held: [], spare: 3,
     };
-    const v = makeView({ units: [trench], supply: [ironSupply, supply('Oil', 4, 0)] });
-    const entries = usedEntries(v, ironSupply);
+    const v = makeView({ units: [trench], supply: [coalSupply, supply('Oil', 4, 0)] });
+    const entries = usedEntries(v, coalSupply);
     expect(entries[0]?.targets).toEqual([{ kind: 'unit', id: 77, hex: { q: 2, r: 2 } }]);
     const oilTipHtml = renderToStaticMarkup(<SupplyTip s={v.supply![1]!} view={v} era={5} />);
     expect(oilTipHtml).not.toContain('Stock Exchanges');

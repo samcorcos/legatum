@@ -1850,6 +1850,7 @@ mod tests {
             upgrade_cost: None,
             upgrade_options: vec![],
             unsupplied: None,
+            unsupplied_manufactured: None,
             unsupplied_steel: false,
             resting_heal: Default::default(),
         });

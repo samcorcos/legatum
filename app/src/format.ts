@@ -1057,8 +1057,18 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
   }
   if (e.type === 'SteelShortage') {
     const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Steel: ${e.idle} armoured or air ${unitWord} idle`
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Steel: ${e.idle} ${unitWord} idle`
       : e.used > 0 ? `${whose} Steel supply is restored` : `${whose} units no longer use Steel`;
+  }
+  if (e.type === 'MunitionsShortage') {
+    const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Munitions: ${e.idle} ${unitWord} idle`
+      : e.used > 0 ? `${whose} Munitions supply is restored` : `${whose} units no longer use Munitions`;
+  }
+  if (e.type === 'MachinesShortage') {
+    const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Machines: ${e.idle} ${unitWord} idle`
+      : e.used > 0 ? `${whose} Machines supply is restored` : `${whose} units no longer use Machines`;
   }
   return { ...l, text: capEmpire(text), details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map((d) => capEmpire(plain(d))) };
 }
@@ -2127,12 +2137,36 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Steel any more', { players: [e.player], weight: 0, tone: 'neutral' });
       if (e.idle === 0) return line('economy', 'Steel supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
       const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-      const have = e.supplied === 0 ? 'no working Factories' : e.supplied === 1 ? '1 working Factory' : `${e.supplied} working Factories`;
-      return line('economy', 'Short of Steel. Build or restore a Factory for +1 Steel.', {
+      const have = e.supplied === 0 ? 'no working Forges' : e.supplied === 1 ? '1 Steel' : `${e.supplied} Steel`;
+      return line('economy', 'Short of Steel. Build or restore a Forge for +1 Steel.', {
         players: [e.player],
         weight: mine(e.player) ? 2 : 0,
         tone: toneFor(e.player, false),
-        details: [`${e.idle} armoured or air ${unitWord} idle (${have}; need ${e.used}).`],
+        details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
+      });
+    }
+    case 'MunitionsShortage': {
+      if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Munitions any more', { players: [e.player], weight: 0, tone: 'neutral' });
+      if (e.idle === 0) return line('economy', 'Munitions supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
+      const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+      const have = e.supplied === 0 ? 'no Munitions' : `${e.supplied} Munitions`;
+      return line('economy', 'Short of Munitions. Build a Munitions Works and secure Niter and Coal.', {
+        players: [e.player],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player, false),
+        details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
+      });
+    }
+    case 'MachinesShortage': {
+      if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Machines any more', { players: [e.player], weight: 0, tone: 'neutral' });
+      if (e.idle === 0) return line('economy', 'Machines supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
+      const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+      const have = e.supplied === 0 ? 'no Machines' : `${e.supplied} Machines`;
+      return line('economy', 'Short of Machines. Build a working Factory and secure Steel and Oil.', {
+        players: [e.player],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player, false),
+        details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
       });
     }
     case 'SiegeBought':

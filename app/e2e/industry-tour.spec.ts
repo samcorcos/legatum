@@ -13,7 +13,7 @@ import { loadWasmModule } from '../src/wasmClient';
 import { test, expect } from './fixtures';
 import { seedSave } from './autosave';
 import type { GameWindow } from './tour/helpers';
-import type { PlayerView, ProductionOption, TechId } from '../src/types';
+import type { PlayerView, ProductionOption, TechId, UnitView } from '../src/types';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
 const shot = async (page: Page, name: string) => {
@@ -237,6 +237,15 @@ for (const vp of VIEWPORTS) {
                 buildings: ['Workshop' as const, 'Forge' as const, 'Factory' as const],
                 options: [
                   {
+                    item: { kind: 'Building' as const, building: 'MunitionsWorks' as const },
+                    cost: 200,
+                    production_stored: 0,
+                    production_banked: 0,
+                    buy_cost: 400,
+                    yields: cap.detail.yields,
+                    turns: 7,
+                  } as ProductionOption,
+                  {
                     item: { kind: 'Unit' as const, unit: 'EarlyTank' as const },
                     cost: 140,
                     production_stored: 0,
@@ -244,7 +253,19 @@ for (const vp of VIEWPORTS) {
                     buy_cost: 280,
                     yields: cap.detail.yields,
                     turns: 9,
-                    supply_need: 'Oil' as const,
+                    supply_need: null,
+                    supply_needs: ['Machines'],
+                  } as ProductionOption,
+                  {
+                    item: { kind: 'Unit' as const, unit: 'Rifleman' as const },
+                    cost: 110,
+                    production_stored: 0,
+                    production_banked: 0,
+                    buy_cost: 220,
+                    yields: cap.detail.yields,
+                    turns: 5,
+                    supply_need: null,
+                    supply_needs: ['Munitions'],
                   } as ProductionOption,
                   ...cap.detail.options,
                 ],
@@ -268,10 +289,10 @@ for (const vp of VIEWPORTS) {
             : null,
         };
 
-        const activeTank = {
+        const activeTank: UnitView = {
           id: 949,
           owner: v0.me,
-          kind: 'EarlyTank' as const,
+          kind: 'EarlyTank',
           pos: { q: cap.pos.q + 1, r: cap.pos.r + 1 },
           hp: 100,
           moves_left: 3,
@@ -288,10 +309,35 @@ for (const vp of VIEWPORTS) {
           sight: 2,
         };
 
-        const enemyBlocker = {
+        const cavUpgrade: UnitView = {
+          id: 948,
+          owner: v0.me,
+          kind: 'Cavalry',
+          pos: { q: cap.pos.q, r: cap.pos.r + 1 },
+          hp: 100,
+          moves_left: 4,
+          max_moves: 4,
+          goto: null,
+          fortify: 0,
+          strength: 45,
+          ranged: 0,
+          range: 0,
+          military: true,
+          upgrade_to: 'EarlyTank',
+          upgrade_steps: ['EarlyTank'],
+          upgrade_cost: 62,
+          upgrade_breakdown: { total: 62, parts: [['Base upgrade Gold', 62]] },
+          upgrade_need: null,
+          upgrade_supply_needs: ['Machines'],
+          unsupplied: null,
+          unsupplied_steel: false,
+          sight: 2,
+        };
+
+        const enemyBlocker: UnitView = {
           id: 951,
           owner: 1,
-          kind: 'Infantry' as const,
+          kind: 'Infantry',
           pos: passHex,
           hp: 100,
           moves_left: 2,
@@ -311,24 +357,34 @@ for (const vp of VIEWPORTS) {
           ...v0,
           tiles,
           cities: [donorCity, donor2City, recipCity, blockedRecipCity, ...v0.cities.filter((c) => c.id !== cap.id)],
-          units: [...v0.units, activeTank, enemyBlocker],
+          units: [...v0.units, cavUpgrade, activeTank, enemyBlocker],
           research: {
             ...v0.research,
             era: 5,
             era_name: 'Machine Age',
-            known: [...new Set<TechId>([...v0.research.known, 'IronWorking', 'Industrialization', 'Combustion', 'Flight'])],
+            known: [...new Set<TechId>([...v0.research.known, 'IronWorking', 'Gunpowder', 'Industrialization', 'Rifling', 'Combustion', 'Flight'])],
           },
           supply: [
             { resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 6, parts: [['Iron deposit', 6]] }, used: { total: 3, parts: [['Ruhr Foundry in ' + cap.name, 1], ['Ruhr Foundry in Cologne', 1], ['Ruhr Foundry in Hamburg', 1]] }, idle: [], held: [], spare: 3 },
-            { resource: 'Coal', revealed: true, revealed_by: 'Industrialization', supplied: { total: 4, parts: [['Coal field', 4]] }, used: { total: 2, parts: [['Factory in ' + cap.name, 1], ['Factory in Cologne', 1]] }, idle: [], held: ['Factory in Hamburg'], spare: 1 },
+            { resource: 'Niter', revealed: true, revealed_by: 'Gunpowder', supplied: { total: 3, parts: [['Niter deposit', 3]] }, used: { total: 1, parts: [['Rifleman', 1]] }, idle: [], held: [], spare: 2 },
+            { resource: 'Coal', revealed: true, revealed_by: 'Industrialization', supplied: { total: 4, parts: [['Coal field', 4]] }, used: { total: 1, parts: [['Rifleman', 1]] }, idle: [], held: [], spare: 3 },
             { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 4, parts: [['Oil field', 4]] }, used: { total: 1, parts: [['Early Tank', 1]] }, idle: [], held: [], spare: 3 },
           ],
           industry: {
-            steel_supply: 2,
-            steel_used: 1,
+            steel_supply: 3,
+            steel_used: 2,
+            steel_direct_used: 1,
+            steel_reserved: 0,
+            munitions_supply: 2,
+            munitions_used: 1,
+            munitions_reserved: 0,
+            niter_for_munitions: 2,
+            coal_available: 4,
             machines_supply: 2,
             machines_used: 1,
             machines_reserved: 0,
+            forge_cities: [donorCity.id, donor2City.id, recipCity.id],
+            munitions_cities: [donorCity.id, donor2City.id],
             factory_cities: [donorCity.id, donor2City.id],
             active_corridors: [
               { from: donorCity.id, to: recipCity.id, production: 12, path: roadHexes },
@@ -341,13 +397,15 @@ for (const vp of VIEWPORTS) {
         const views = s.views!.map((v, i) => (i === s.seat ? nextView : v));
         s.set({ views });
         s.select({ kind: 'city', id: recipCity.id }, true);
-        return { donorId: donorCity.id, donor2Id: donor2City.id, recipId: recipCity.id, tankId: activeTank.id, capName: donorCity.name };
+        return { donorId: donorCity.id, donor2Id: donor2City.id, recipId: recipCity.id, tankId: activeTank.id, cavId: cavUpgrade.id, capName: donorCity.name };
       });
 
-      // Verify Steel & Machines chips appear cleanly in TopBar with used/supply.
+      // Verify Steel, Munitions & Machines chips appear cleanly in TopBar with spare/total.
       const steelChip = page.getByTestId('supply-Steel');
+      const munitionsChip = page.getByTestId('supply-Munitions');
       const machinesChip = page.getByTestId('supply-Machines');
-      await expect(steelChip).toHaveText('1/2');
+      await expect(steelChip).toHaveText('1/3');
+      await expect(munitionsChip).toHaveText('1/2');
       await expect(machinesChip).toHaveText('1/2');
 
       // Verify CityPanel on recipient city shows road corridor transfer & unavailable Tank/Biplane.
@@ -356,13 +414,28 @@ for (const vp of VIEWPORTS) {
       await expect(page.locator('.city-panel')).toContainText('Needs a working Factory');
       await shot(page, `industry-city-corridor-${vp.name}`);
 
-      // Select donor city to verify Working Factory badge, Machines unit option, & outgoing corridor.
+      // Select donor city to verify Working Factory badge, Munitions Works recipe, Machines/Munitions unit options, & outgoing corridor.
       await page.evaluate((id) => {
         (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true);
       }, staged.donorId);
       await expect(page.getByTestId('city-working-factory')).toContainText('Working Factory · supplies 1 Steel');
       await expect(page.getByTestId('city-corridor-out')).toContainText('Sending 12');
+      await expect(page.locator('.city-panel')).toContainText('Munitions Works');
+      await expect(page.locator('.city-panel')).toContainText('1 Niter + 1 Coal → 1 Munitions');
       await expect(page.locator('.city-panel')).toContainText('Uses 1 Machines');
+      await expect(page.locator('.city-panel')).toContainText('Uses 1 Munitions');
+      await shot(page, `industry-donor-munitions-${vp.name}`);
+      await page.locator('.city-panel').getByText('Munitions Works', { exact: true }).scrollIntoViewIfNeeded();
+      await shot(page, `industry-munitions-card-${vp.name}`);
+
+      // Select Cavalry to verify Upgrade to Early Tank shows ONLY "Uses 1 Machines" (never raw Oil).
+      await page.evaluate((id) => {
+        (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true);
+      }, staged.cavId);
+      await expect(page.locator('.unit-panel')).toContainText('Upgrade to Early Tank');
+      await expect(page.locator('.unit-panel .improve-row')).toContainText('Uses 1 Machines');
+      await expect(page.locator('.unit-panel .improve-row')).not.toContainText('Uses 1 Oil');
+      await shot(page, `industry-cav-upgrade-${vp.name}`);
 
       // Select second donor city (Cologne) to verify interrupted corridor to Dresden.
       await page.evaluate((id) => {
@@ -374,17 +447,23 @@ for (const vp of VIEWPORTS) {
       // Click Steel chip to inspect breakdown tooltip.
       await steelChip.click();
       await expect(page.getByTestId('steel-tip')).toBeVisible();
-      await expect(page.getByTestId('steel-tip')).toContainText(`Factory in ${staged.capName}`);
+      await expect(page.getByTestId('steel-tip')).toContainText(`Ruhr Foundry in ${staged.capName}`);
       await expect(page.getByTestId('steel-tip')).toContainText(`${staged.capName} → Hamburg`);
       await shot(page, `industry-hud-steel-${vp.name}`);
+
+      // Click Munitions chip to inspect breakdown tooltip.
+      await munitionsChip.click();
+      await expect(page.getByTestId('munitions-tip')).toBeVisible();
+      await expect(page.getByTestId('munitions-tip')).toContainText(`Munitions Works in ${staged.capName}`);
+      await shot(page, `industry-hud-munitions-${vp.name}`);
 
       // Click Machines chip to inspect breakdown tooltip & bottleneck diagnosis.
       await machinesChip.click();
       await expect(page.getByTestId('machines-tip')).toBeVisible();
-      await expect(page.getByTestId('machines-bottleneck')).toContainText('Limited by Steel');
+      await expect(page.getByTestId('machines-bottleneck')).toContainText('Limited by Factories and Steel');
       await shot(page, `industry-hud-machines-${vp.name}`);
 
-      // Transition to a consistent Steel-shortage state (1 working Factory, 2 Tanks -> second Tank unsupplied_steel)
+      // Transition to a consistent Machines-shortage state (1 working Factory, 2 Tanks -> second Tank unsupplied Machines)
       // and inspect UnitPanel warning.
       await page.keyboard.press('Escape');
       const starvedId = await page.evaluate(({ tankId, donorId }) => {
@@ -396,6 +475,7 @@ for (const vp of VIEWPORTS) {
           id: 950,
           pos: { q: baseTank.pos.q + 1, r: baseTank.pos.r },
           unsupplied: null,
+          unsupplied_manufactured: 'Machines' as const,
           unsupplied_steel: true,
           unsupplied_loss: 13,
         };
@@ -411,8 +491,11 @@ for (const vp of VIEWPORTS) {
             ...cur.industry!,
             steel_supply: 1,
             steel_used: 2,
+            steel_direct_used: 0,
             machines_supply: 1,
             machines_used: 2,
+            machines_idle: 1,
+            forge_cities: [donorId],
             factory_cities: [donorId],
             active_corridors: [],
           },
@@ -422,9 +505,9 @@ for (const vp of VIEWPORTS) {
         return starvedTank.id;
       }, { tankId: staged.tankId, donorId: staged.donorId });
       expect(starvedId).toBe(950);
-      await expect(page.getByTestId('supply-Steel')).toHaveText('2/1');
-      await expect(page.getByTestId('unit-unsupplied-steel')).toContainText('no Steel supply — needs a working Factory');
-      await expect(page.getByTestId('unit-strength-was')).toContainText('was 52: no Steel');
+      await expect(page.getByTestId('supply-Machines')).toHaveText('0/1');
+      await expect(page.getByTestId('unit-unsupplied-steel')).toContainText('no Machines supply — needs a working Factory, Steel and Oil');
+      await expect(page.getByTestId('unit-strength-was')).toContainText('was 52: no Machines');
       await shot(page, `industry-unit-unsupplied-${vp.name}`);
     });
 
@@ -518,9 +601,16 @@ test.describe('Industry (Beta) phone supply rail & aircraft stats at 320x568', (
         industry: {
           steel_supply: 1,
           steel_used: 1,
+          munitions_supply: 1,
+          munitions_used: 0,
+          munitions_reserved: 0,
+          niter_for_munitions: 4,
+          coal_available: 3,
           machines_supply: 1,
           machines_used: 1,
           machines_reserved: 0,
+          forge_cities: [cap.id],
+          munitions_cities: [cap.id],
           factory_cities: [cap.id],
           active_corridors: [],
         },
@@ -533,15 +623,19 @@ test.describe('Industry (Beta) phone supply rail & aircraft stats at 320x568', (
 
     const tray = page.getByTestId('city-tray');
     const steel = page.getByTestId('supply-Steel');
+    const munitions = page.getByTestId('supply-Munitions');
     const machines = page.getByTestId('supply-Machines');
     await expect(tray).toBeVisible();
     await expect(steel).toBeVisible();
+    await expect(munitions).toBeVisible();
     await expect(machines).toBeVisible();
 
     const trayBox = (await tray.boundingBox())!;
     const steelBox = (await steel.boundingBox())!;
+    const munitionsBox = (await munitions.boundingBox())!;
     const machinesBox = (await machines.boundingBox())!;
     expect(steelBox.y + steelBox.height).toBeLessThan(trayBox.y);
+    expect(munitionsBox.y + munitionsBox.height).toBeLessThan(trayBox.y);
     expect(machinesBox.y + machinesBox.height).toBeLessThan(trayBox.y);
     await shot(page, 'industry-mobile-320x568');
 

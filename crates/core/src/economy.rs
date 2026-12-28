@@ -3339,7 +3339,7 @@ pub fn building_item_check<R: Reason>(
     if building == BuildingKind::HaberBoschPlant && starting && !env.has_working_factory() {
         return Some(R::word(|| crate::industry::NEEDS_WORKING_FACTORY.into()));
     }
-    let required = data::building_min_population(building);
+    let required = rules.building_min_population(building);
     if (starting || (faction == Faction::Egypt && rules.egypt_construction()))
         && env.population() < required
     {

@@ -2278,6 +2278,7 @@ mod tests {
             machines_reserved: 1,
             factory_cities: vec![CityId(1), CityId(2)],
             active_corridors: Vec::new(),
+            ..Default::default()
         });
         view.supply.push(legatum_core::resources::SupplyView {
             resource: Resource::Oil,

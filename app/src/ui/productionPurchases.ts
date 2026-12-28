@@ -10,7 +10,7 @@ import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, BuildingKind, CityBuildFocus, CityView, Hex, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView, UnitKind, UnitView } from '../types';
 import { isStrategic, itemNeedsFor, RESOURCE_INFO, SUPPLY_PER_DEPOSIT, SUPPLY_PER_MINE, unitNeedFor, unitNeedsFor, type SupplyTarget } from '../resources';
-import { isIndustryMode, itemMachinesNeed, unitMachinesNeed } from '../industry';
+import { isIndustryMode, itemMachinesNeed, unitMachinesNeed, unitSteelNeed } from '../industry';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -197,8 +197,12 @@ export function resolveUpgradePlan(
           return { blocker: 'Needs Machines: Combustion reveals Oil on the map.', missingNeed: 'Oil' };
         }
         if (iv) {
-          const steelSpare = iv.steel_supply - iv.machines_used - (iv.machines_reserved ?? 0) - reservedMachines;
-          if (steelSpare < 1) {
+          const factoryCap = iv.factory_cities?.length ?? iv.machines_supply;
+          const reusedSteel = unit.kind && unitSteelNeed(unit.kind) ? 1 : 0;
+          const steelAvail = iv.steel_supply - Math.max(0, (iv.steel_direct_used ?? 0) - Math.max(0, reservedMachines) - reusedSteel) - (iv.steel_reserved ?? 0);
+          const machinesCap = Math.min(factoryCap, Math.max(0, steelAvail));
+          const machinesSpare = machinesCap - iv.machines_used - (iv.machines_reserved ?? 0) - reservedMachines;
+          if (machinesSpare < 1) {
             return { blocker: 'No Machines to spare after your queued orders: build another working Factory.', missingNeed: 'Oil' };
           }
           if (oilSpare < 1) {
@@ -395,7 +399,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       phase0NetBefore.set(i, new Map(runningNet));
       phase0MachinesBefore.set(i, runningMachinesDelta);
       const gold = units.find((u) => u.id === order.unit)?.siege_offer?.price.total ?? 0;
-      const supplies: Resource[] = SIEGE_USES_IRON ? ['Iron'] : [];
+      const supplies: Resource[] = SIEGE_USES_IRON && !industry ? ['Iron'] : [];
       if (gold <= remaining) {
         remaining -= gold;
         affordableSpend.add(i);
@@ -403,7 +407,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
         for (const r of supplies) bump(runningNet, r, 1);
       }
     } else if (order.type === 'RemoveSiege') {
-      if (SIEGE_USES_IRON && units.some((u) => u.id === order.unit && u.owner === view.me && u.siege)) bump(runningNet, 'Iron', -1);
+      if (SIEGE_USES_IRON && !industry && units.some((u) => u.id === order.unit && u.owner === view.me && u.siege)) bump(runningNet, 'Iron', -1);
     }
   }
   const phase0NetEnd = new Map(runningNet);
@@ -658,8 +662,10 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       const availOil = (oilView?.spare ?? 0) + (runningAdded.get('Oil') ?? 0) - (runningNet.get('Oil') ?? 0);
       if (availOil <= 0) return false;
       if (iv) {
-        const availSteel = Math.max(0, iv.steel_supply + runningSteelDelta) - (iv.machines_used + (iv.machines_reserved ?? 0) + runningMachinesDelta);
-        if (availSteel <= 0) return false;
+        const factoryCap = runningFactories.size;
+        const steelAvail = Math.max(0, iv.steel_supply + runningSteelDelta - (iv.steel_direct_used ?? 0) - (iv.steel_reserved ?? 0));
+        const availMachines = Math.min(factoryCap, steelAvail) - (iv.machines_used + (iv.machines_reserved ?? 0) + runningMachinesDelta);
+        if (availMachines <= 0) return false;
       }
     }
     const checked = isMachines ? needs.filter((r) => r !== 'Oil') : needs;
@@ -754,9 +760,11 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
         }
       }
       if (industry && c) {
+        if (o.item.kind === 'Building' && o.item.building === 'Forge' && !hasBuilding(c.id, 'Forge') && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
+          runningSteelDelta += 1;
+        }
         if (o.item.kind === 'Building' && o.item.building === 'Factory' && !runningFactories.has(c.id) && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
           runningFactories.add(c.id);
-          if (!runningDiverted.has(c.id)) runningSteelDelta += 1;
         }
         if (isPlant(o.item)) {
           if (runningFactories.has(c.id) && !runningDiverted.has(c.id)) {
@@ -1024,15 +1032,15 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       machinesFreed += 1;
       machinesEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
     }
-    if (u.siege && SIEGE_USES_IRON) {
+    if (u.siege && SIEGE_USES_IRON && !industry) {
       add(net, 'Iron', -1);
       add(freed, 'Iron', 1);
       entries.push({ resource: 'Iron', delta: -1, label: `Disbanding ${uName} (Siege)`, targets: target });
     }
   }
-  // Removed Siege frees its Iron.
+  // Removed Siege frees its Iron (in Industry mode, Siege uses Steel, not raw Iron).
   orderList.forEach((order, i) => {
-    if (order.type !== 'RemoveSiege' || !SIEGE_USES_IRON || errorList.some((e) => e.index === i)) return;
+    if (order.type !== 'RemoveSiege' || !SIEGE_USES_IRON || industry || errorList.some((e) => e.index === i)) return;
     if (orderList.findIndex((o) => actionUnit(o) === order.unit) !== i) return;
     const u = units.find((x) => x.id === order.unit && x.owner === view.me && x.siege);
     if (!u) return;
@@ -1165,13 +1173,18 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     }
   }
 
-  // 4. Steel supply delta across all owned cities (Factory purchases + Haber–Bosch Plant diversions).
+  // 4. Steel supply delta across all owned cities (Forge purchases + Haber–Bosch Plant diversions).
   if (industry) {
-    const factoryIds = new Set(view.industry?.factory_cities ?? []);
+    const forgeIds = new Set(view.industry?.forge_cities ?? view.industry?.factory_cities ?? []);
+    const boughtForgeCities = new Set(
+      spend.entries
+        .filter((e) => e.order.type === 'BuyItem' && e.order.item.kind === 'Building' && e.order.item.building === 'Forge')
+        .map((e) => (e.order as Extract<Order, { type: 'BuyItem' }>).city),
+    );
     for (const c of cities) {
       if (c.owner !== view.me || !c.detail) continue;
-      const workingStart = view.industry ? factoryIds.has(c.id) : Boolean(c.detail.buildings?.includes('Factory'));
-      const workingEnd = workingStart || boughtFactoryCities.has(c.id);
+      const workingStart = view.industry ? forgeIds.has(c.id) : Boolean(c.detail.buildings?.includes('Forge') || c.detail.buildings?.includes('Factory'));
+      const workingEnd = workingStart || boughtForgeCities.has(c.id);
       const hasBuiltPlant = Boolean(c.detail.buildings?.includes('HaberBoschPlant'));
       const startDiverted = hasBuiltPlant || isPlant(c.detail.producing);
       const endDiverted = hasBuiltPlant || boughtPlantCities.has(c.id) || isPlant(spend.effectiveProducing.get(c.id));
@@ -1343,9 +1356,11 @@ function liveSupplyBlocker(
     const oilAdded = pending.supplyAdded.get('Oil') ?? 0;
     const availOil = (oilView?.spare ?? 0) + oilAdded - oilDelta + curMachinesCredit + ownBuyCredit;
     if (iv) {
-      const projectedSteelSupply = Math.max(0, iv.steel_supply + pending.steelSupplyDelta + curSteelRelease);
+      const baseFactories = iv.factory_cities?.length ?? iv.machines_supply;
+      const factoryCap = baseFactories + pending.boughtFactoryCities.size;
+      const projectedSteelSupply = Math.max(0, iv.steel_supply + pending.steelSupplyDelta + curSteelRelease - (iv.steel_direct_used ?? 0) - (iv.steel_reserved ?? 0));
       const projectedMachinesCommitted = iv.machines_used + (iv.machines_reserved ?? 0) + pending.machinesDelta;
-      const availSteel = projectedSteelSupply - projectedMachinesCommitted + curMachinesCredit + ownBuyCredit;
+      const availSteel = Math.min(factoryCap, projectedSteelSupply) - projectedMachinesCommitted + curMachinesCredit + ownBuyCredit;
       const machinesAvail = Math.min(availSteel, availOil);
       if (machinesAvail <= 0) {
         // Match core `industry::machines_shortage`: Steel is checked before Oil so Oil chips are

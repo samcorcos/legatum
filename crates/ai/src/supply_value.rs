@@ -564,84 +564,24 @@ pub(crate) fn industry_building_reserve_after(
     };
     match resource {
         Resource::Coal => {
-            if view
-                .research
-                .known
-                .contains(&legatum_core::TechId::FusionPower)
-            {
-                return 0;
-            }
-            let ind_ready = view
-                .research
-                .known
-                .contains(&legatum_core::TechId::Industrialization)
-                || view.research.current == Some(legatum_core::TechId::Industrialization)
-                || view.era_of(view.me) >= 3;
-            if !ind_ready {
-                return 0;
-            }
-            let mut have_or_building = 0i32;
-            let mut ready_forge_cities = 0i32;
-            let mut upcoming_cities = 0i32;
-            let factory_pop = data::building_min_population(BuildingKind::Factory);
-            let has_iron_supply = view
-                .supply
-                .iter()
-                .any(|s| s.resource == Resource::Iron && s.supplied.total > 0);
-            for c in view.cities.iter().filter(|c| c.owner == view.me) {
-                let Some(d) = c.detail.as_ref() else { continue };
-                let producing = effective_city_producing(c, orders);
-                let has_factory = d
-                    .buildings
-                    .iter()
-                    .any(|b| data::building_satisfies(*b, BuildingKind::Factory));
-                let building_factory = producing
-                    == Some(legatum_core::ProductionItem::Building {
-                        building: BuildingKind::Factory,
-                    })
-                    || city_bought(c.id, BuildingKind::Factory);
-                if has_factory || building_factory {
-                    have_or_building += 1;
-                    continue;
-                }
-                let has_forge = d
-                    .buildings
-                    .iter()
-                    .any(|b| data::building_satisfies(*b, BuildingKind::Forge));
-                let building_forge = producing
-                    == Some(legatum_core::ProductionItem::Building {
-                        building: BuildingKind::Forge,
-                    })
-                    || city_bought(c.id, BuildingKind::Forge);
-                if has_forge && c.population >= factory_pop {
-                    ready_forge_cities += 1;
-                } else if ((has_forge || building_forge) && c.population >= factory_pop - 1)
-                    || (has_iron_supply
-                        && c.population >= factory_pop
-                        && d.buildings
-                            .iter()
-                            .any(|b| data::building_satisfies(*b, BuildingKind::Workshop)))
-                {
-                    upcoming_cities += 1;
-                }
-            }
-            let need = (TARGET_CORE - have_or_building).max(0);
-            if need == 0 {
-                return 0;
-            }
-            // Reserve Coal for every ready Forge city up to `need`, plus up to 2 upcoming cities
-            // while the empire still has < 2 Factories so Riflemen/FieldCannons do not drain 100%
-            // of Coal before the first Factories can start.
-            let upcoming_cap = (2 - have_or_building - ready_forge_cities).max(0);
-            (ready_forge_cities + upcoming_cities.min(upcoming_cap)).min(need)
+            // In Industry (Beta) (#3691), Factories consume 0 Coal (Coal feeds Munitions Works
+            // on demand), so no Coal building reserve is needed.
+            0
         }
         Resource::Iron => {
-            if view.era_of(view.me) < 3 {
+            if view.era_of(view.me) < 1
+                && !view
+                    .research
+                    .known
+                    .contains(&legatum_core::TechId::IronWorking)
+            {
                 return 0;
             }
             let mut have_or_building = 0i32;
             let mut ready_ws_cities = 0i32;
-            let forge_pop = data::building_min_population(BuildingKind::Forge);
+            let forge_pop = view
+                .rule_experiments
+                .building_min_population(BuildingKind::Forge);
             for c in view.cities.iter().filter(|c| c.owner == view.me) {
                 let Some(d) = c.detail.as_ref() else { continue };
                 let producing = effective_city_producing(c, orders);
@@ -1268,6 +1208,7 @@ mod tests {
             machines_reserved: 0,
             factory_cities: vec![CityId(1), CityId(2)],
             active_corridors: vec![],
+            ..Default::default()
         });
         v.supply = vec![supply(Resource::Niter, 0, 0), supply(Resource::Oil, 1, 0)].into();
         let farm = Hex::new(4, 5);
@@ -1330,6 +1271,7 @@ mod tests {
             machines_reserved: 0,
             factory_cities: vec![legatum_core::CityId(1), legatum_core::CityId(2)],
             active_corridors: Vec::new(),
+            ..Default::default()
         });
         v.supply = vec![supply(Resource::Coal, 0, 0), supply(Resource::Oil, 1, 0)].into();
         // No building uses Oil in industry mode, so aircraft production must not pay a bogus
@@ -1355,31 +1297,17 @@ mod tests {
         assert_eq!(industry_building_reserve(&v, Resource::Coal), 0);
 
         v.rule_experiments.industry = true;
-        // Three pop-6 Workshop cities with 0 Iron supply: reserve Iron for Forges, but do not
-        // reserve Coal for Workshop-only cities that lack Iron to build Forges first.
+        // Three pop-6 Workshop cities: reserve Iron for Forges (Coal reserve is 0 since Factories
+        // do not consume Coal in Industry #3691).
         assert_eq!(industry_building_reserve(&v, Resource::Iron), 3);
         assert_eq!(industry_building_reserve(&v, Resource::Coal), 0);
 
-        // Once Iron is supplied, Workshop-only cities reserve up to 2 Coal for upcoming Factories.
-        v.supply = vec![supply(Resource::Iron, 2, 0)].into();
-        assert_eq!(industry_building_reserve(&v, Resource::Coal), 2);
-
-        // Once 3 cities hold Forges, Iron reserve drops to 0 and Coal reserves all 3 ready cities.
+        // Once 3 cities hold Forges, Iron reserve drops to 0.
         for c in &mut v.cities {
             c.detail.as_mut().unwrap().buildings =
                 vec![BuildingKind::Workshop, BuildingKind::Forge];
         }
         assert_eq!(industry_building_reserve(&v, Resource::Iron), 0);
-        assert_eq!(industry_building_reserve(&v, Resource::Coal), 3);
-
-        // Once 3 cities hold Factories, Coal reserve drops to 0 as well.
-        for c in &mut v.cities {
-            c.detail.as_mut().unwrap().buildings = vec![
-                BuildingKind::Workshop,
-                BuildingKind::Forge,
-                BuildingKind::Factory,
-            ];
-        }
         assert_eq!(industry_building_reserve(&v, Resource::Coal), 0);
     }
 
@@ -1401,6 +1329,7 @@ mod tests {
             machines_reserved: 1,
             factory_cities: vec![legatum_core::CityId(1), legatum_core::CityId(2)],
             active_corridors: Vec::new(),
+            ..Default::default()
         });
         v.supply = vec![supply(Resource::Oil, 2, 1)].into();
 

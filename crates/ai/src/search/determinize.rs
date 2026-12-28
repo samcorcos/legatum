@@ -227,20 +227,48 @@ pub(crate) fn determinize_with(
         player.observed_threats = view.observed_threats.clone();
         player.supply = own_supply(view);
         if view.rule_experiments.industry {
-            let mut steel_idle: Vec<UnitId> = view
+            let mut ind_supply: Vec<legatum_core::industry::IndustrySupplyRecord> = view
                 .units
                 .iter()
                 .filter(|u| u.owner == view.me && u.unsupplied_steel)
-                .map(|u| u.id)
+                .map(|u| {
+                    let mat = u
+                        .unsupplied_manufactured
+                        .or_else(|| legatum_core::industry::unit_manufactured_need(u.kind))
+                        .unwrap_or(legatum_core::industry::ManufacturedGood::Steel);
+                    let user = if mat == legatum_core::industry::ManufacturedGood::Steel
+                        && !legatum_core::industry::unit_steel_need(u.kind)
+                        && u.siege
+                    {
+                        legatum_core::resources::SupplyUser::Siege { unit: u.id }
+                    } else {
+                        legatum_core::resources::SupplyUser::Unit { unit: u.id }
+                    };
+                    legatum_core::industry::IndustrySupplyRecord {
+                        user,
+                        material: mat,
+                        since: 0,
+                        idle: true,
+                        bottleneck: None,
+                    }
+                })
                 .chain(
                     view.aircraft
                         .iter()
                         .filter(|a| a.owner == view.me && a.unsupplied_steel)
-                        .map(|a| a.id),
+                        .map(|a| legatum_core::industry::IndustrySupplyRecord {
+                            user: legatum_core::resources::SupplyUser::Unit { unit: a.id },
+                            material: a
+                                .unsupplied_manufactured
+                                .unwrap_or(legatum_core::industry::ManufacturedGood::Machines),
+                            since: 0,
+                            idle: true,
+                            bottleneck: None,
+                        }),
                 )
                 .collect();
-            steel_idle.sort();
-            player.steel_idle = steel_idle;
+            ind_supply.sort_by_key(|r| (r.user, r.material));
+            player.industry_supply = ind_supply;
         }
         // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.
         player.wild_called_turn = view.actions.wild.as_ref().and_then(|w| w.called_turn);
