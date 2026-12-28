@@ -52,24 +52,22 @@ cleanup() {
   if [ "$ALLOCATED" = "1" ]; then
     local stop_rc=0 sessions_rc=0 sessions_out=""
     local target="${ENDPOINT:-$SESSION}"
-    if ! "$COLAB" --auth=adc --config "$CFG" stop -s "$SESSION" </dev/null; then
-      stop_rc=$?
-      if [ -n "$ENDPOINT" ] && [ "$ENDPOINT" != "$SESSION" ]; then
-        stop_rc=0
-        "$COLAB" --auth=adc --config "$CFG" stop -s "$ENDPOINT" </dev/null || stop_rc=$?
-      fi
+    "$COLAB" --auth=adc --config "$CFG" stop -s "$SESSION" </dev/null || stop_rc=$?
+    if [ "$stop_rc" -ne 0 ] && [ -n "$ENDPOINT" ] && [ "$ENDPOINT" != "$SESSION" ]; then
+      stop_rc=0
+      "$COLAB" --auth=adc --config "$CFG" stop -s "$ENDPOINT" </dev/null || stop_rc=$?
     fi
     sessions_out="$("$COLAB" --auth=adc --config "$CFG" sessions </dev/null 2>&1)" || sessions_rc=$?
-    if [ "$stop_rc" -ne 0 ] || [ "$sessions_rc" -ne 0 ]; then
+    if [ -z "$ENDPOINT" ] || [ "$stop_rc" -ne 0 ] || [ "$sessions_rc" -ne 0 ]; then
       teardown_ok=0
-    elif [ -n "$ENDPOINT" ] && printf '%s\n' "$sessions_out" | grep -Fq "$ENDPOINT"; then
+    elif printf '%s\n' "$sessions_out" | grep -Fq "$ENDPOINT"; then
       teardown_ok=0
     elif printf '%s\n' "$sessions_out" | grep -Fq "[$SESSION]"; then
       teardown_ok=0
     fi
     if [ "$teardown_ok" -ne 1 ]; then
       echo "ERROR: could not verify teardown (session=$SESSION endpoint=${ENDPOINT:-unknown} stop_rc=$stop_rc sessions_rc=$sessions_rc)." >&2
-      echo "Config preserved at $CFG. Stop manually with: $COLAB --auth=adc stop -s $target" >&2
+      echo "Config preserved at $CFG. Stop manually with: $COLAB --auth=adc --config $CFG stop -s $target" >&2
       [ "$exit_rc" -eq 0 ] && exit_rc=1
       exit "$exit_rc"
     fi
@@ -98,6 +96,10 @@ try:
   print(json.load(open(sys.argv[1])).get(sys.argv[2], {}).get("endpoint", ""))
 except Exception:
   pass' "$CFG" "$SESSION" 2>/dev/null || true)"
+if [ -z "$ENDPOINT" ]; then
+  echo "ERROR: failed to capture allocated endpoint from $CFG for $SESSION" >&2
+  exit 1
+fi
 
 "$COLAB" --auth=adc --config "$CFG" upload -s "$SESSION" local_script.py /content/local_script.py </dev/null
 "$COLAB" --auth=adc --config "$CFG" ssh -s "$SESSION" -- 'python3 -u /content/local_script.py' </dev/null
