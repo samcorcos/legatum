@@ -84,6 +84,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       return page.locator('.tilecard').filter({ hasText: /barbarian camp/i }).isVisible();
     }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
     await expect(page.getByTestId('forecast-bombard')).toHaveCount(0);
+    await expect(page.getByTestId('camp-prize')).toHaveText(/^Nobody guards it\. Move a military unit in for 50\s*Gold\.$/);
     await page.screenshot({ path: path.join(shots, `camp-walk-in-${width}.png`) });
     const at = await point(page, fx.campAt);
     await page.mouse.click(at.x, at.y, { button: 'right' });
@@ -180,6 +181,8 @@ test.describe('phone bombardment', () => {
     await page.touchscreen.tap(at.x, at.y);
     await page.waitForTimeout(600);
     await expect(page.getByTestId('forecast-strip')).toHaveCount(0);
+    await expect(page.locator('.map-touch-head b')).toHaveText('Move into the Barbarian camp');
+    await expect(page.getByTestId('camp-clear-note')).toHaveText(/^Clears the camp for 50\s*Gold\.$/);
     await page.screenshot({ path: path.join(shots, 'phone-camp-walk-in.png') });
     const again = await page.evaluate((hex) => {
       const p = (window as unknown as GameWindow).legatumMap.toScreen(hex), b = document.querySelector('[data-game-map]')!.getBoundingClientRect();

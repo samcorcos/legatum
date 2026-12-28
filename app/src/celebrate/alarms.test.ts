@@ -132,8 +132,14 @@ describe('alarmsForTurn', () => {
 
     it('says you are at War too, that your cities are untouched, and the closest cities with who holds them', () => {
       const v = known();
-      expect(texts(v)).toEqual([`You are now at War with ${enemy()} too. None of your cities was attacked.`,
+      expect(texts(v)).toEqual([`You are now at War with ${enemy()} too.`, 'None of your cities was attacked.',
         `Closest known cities: Tenochtitlan (${empireTitle(v, 1)}) and Ostia (${empireTitle(v, 2)}), 9 tiles apart.`]);
+      const alarm = alarmsForTurn(attack(), v, v)[0];
+      expect(alarmKicker(alarm)).toBe('You join the war');
+      // Good news reads as good news, and Show on map goes to the ally's city.
+      const facts = alarmFacts(v, alarm);
+      expect(facts.find((f) => f.text.startsWith('None of your cities'))).toMatchObject({ tone: 'good' });
+      expect(facts.filter((f) => f.at)).toMatchObject([{ text: expect.stringMatching(/^Closest/), at: { q: 18, r: 0 } }]);
       // The phone's plate says the same.
       expect(phoneAlarmFacts(v, alarmsForTurn(attack(), v, v)[0]).map((f) => f.text)).toEqual(texts(v));
     });
@@ -142,11 +148,15 @@ describe('alarmsForTurn', () => {
       const v = known(), at = { q: 30, r: 0 };
       const battle = (defender: object, where = at) => ({ type: 'Battle', attacker: 90, attacker_owner: 255, defender, at: where }) as unknown as Event;
       const plain = `You are now at War with ${enemy()} too.`;
+      const safe = 'None of your cities was attacked.';
       for (const hit of [battle({ kind: 'City', city: 1, owner: 0 }), battle({ kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Archer' }),
-        { type: 'CityLooted', city: 1, owner: 0, at, gold: 5, population_lost: 1 } as Event]) expect(texts(v, [...attack(), hit])[0]).toBe(plain);
+        { type: 'CityLooted', city: 1, owner: 0, at, gold: 5, population_lost: 1 } as Event]) {
+        expect(texts(v, [...attack(), hit])[0]).toBe(plain);
+        expect(texts(v, [...attack(), hit])).not.toContain(safe);
+      }
       // A fight in the field, or at someone else's city, leaves the line true.
       for (const other of [battle({ kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Archer' }, { q: 27, r: 0 }), battle({ kind: 'City', city: 5, owner: seat(2) }, { q: 18, r: 0 })])
-        expect(texts(v, [...attack(), other])[0]).toBe(`${plain} None of your cities was attacked.`);
+        expect(texts(v, [...attack(), other]).slice(0, 2)).toEqual([plain, safe]);
     });
 
     it('leaves the place out when you know no city of one side, and names only cities you know', () => {
@@ -154,12 +164,21 @@ describe('alarmsForTurn', () => {
       for (const team of [1, 2]) {
         const blind = world(v.cities.filter((c) => c.owner !== seat(team)));
         expect(closestCities(blind, 1, 2)).toBeNull();
-        expect(texts(blind)).toHaveLength(1);
+        expect(texts(blind)).toHaveLength(2);
       }
       // Ostia not explored: the closest pair is among the cities on the map, and Ostia is never named.
       const partly = world(v.cities.filter((c) => c.name !== 'Ostia'));
-      expect(closestCities(partly, 1, 2)).toMatch(/^Closest known cities: Tenochtitlan \(.+\) and Rome \(.+\), 15 tiles apart\.$/);
+      expect(closestCities(partly, 1, 2)?.text).toMatch(/^Closest known cities: Tenochtitlan \(.+\) and Rome \(.+\), 15 tiles apart\.$/);
       expect(texts(partly).join(' ')).not.toContain('Ostia');
+    });
+
+    it('names who holds a city only when its name does not say so', () => {
+      const [a, b] = [1, 2].map((t) => empireTitle(view, t));
+      const v = world([city(1, 0, 'Home', 30), city(2, seat(1), a, 0), city(3, seat(2), b, 7)]);
+      expect(closestCities(v, 1, 2)?.text).toBe(`Closest known cities: ${a} and ${b}, 7 tiles apart.`);
+      // Taken by the attacker, the ally's old capital needs its holder said.
+      const taken = world([city(1, 0, 'Home', 30), city(2, seat(1), b, 0), city(3, seat(2), 'Ostia', 7)]);
+      expect(closestCities(taken, 1, 2)?.text).toBe(`Closest known cities: ${b} (${a}) and Ostia (${b}), 7 tiles apart.`);
     });
   });
 

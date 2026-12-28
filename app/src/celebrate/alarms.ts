@@ -428,9 +428,10 @@ export function alarmFocus(view: PlayerView, alarms: readonly Alarm[]): Hex | nu
 
 /**
  * Where an ally's war is: the attacker's city and the ally's city nearest each other, among the cities this view knows
- * (explored ones; a city's owner stays public through fog). Null when the viewer knows no city of one side.
+ * (explored ones; a city's owner stays public through fog), and the ally's city, for the map. Null when the viewer knows
+ * no city of one side.
  */
-export function closestCities(view: PlayerView, attacker: TeamId, ally: TeamId): string | null {
+export function closestCities(view: PlayerView, attacker: TeamId, ally: TeamId): { text: string; at: Hex } | null {
   const of = (team: TeamId) => {
     const members = new Set(empireMembers(view, team).map((p) => p.id));
     return view.cities.filter((c) => members.has(c.owner));
@@ -439,9 +440,12 @@ export function closestCities(view: PlayerView, attacker: TeamId, ally: TeamId):
   const pairs = of(attacker).flatMap((a) => allied.map((b) => ({ a, b, tiles: distance(a.pos, b.pos) })));
   if (!pairs.length) return null;
   const { a, b, tiles } = pairs.reduce((best, p) => (p.tiles < best.tiles ? p : best));
-  // The owner beside each name: a captured city still has its old people's name.
-  const named = (c: typeof a) => `${c.name} (${empireOfPlayer(view, c.owner)})`;
-  return `Closest known cities: ${named(a)} and ${named(b)}, ${counted(tiles, 'tile')} apart.`;
+  // The owner beside a name that doesn't say it: a captured city keeps its old people's name; Sparta's capital is Sparta.
+  const named = (c: typeof a) => {
+    const owner = empireOfPlayer(view, c.owner);
+    return c.name === owner ? c.name : `${c.name} (${owner})`;
+  };
+  return { at: b.pos, text: `Closest known cities: ${named(a)} and ${named(b)}, ${counted(tiles, 'tile')} apart.` };
 }
 
 export type AlarmTone = 'good' | 'bad' | 'neutral';
@@ -450,7 +454,11 @@ export type AlarmTone = 'good' | 'bad' | 'neutral';
  * every line; a phone plate (`phoneAlarmFacts`) leaves out a general `rule` (the Guide and the report keep it), a line
  * that only `restates` the headline, and a combined assault's per-battle `detail`, and keeps what to `act` on.
  */
-export interface AlarmFact { tone: AlarmTone; text: string; strong?: boolean; rule?: boolean; restates?: boolean; detail?: boolean; act?: boolean }
+export interface AlarmFact {
+  tone: AlarmTone; text: string; strong?: boolean; rule?: boolean; restates?: boolean; detail?: boolean; act?: boolean;
+  /** The place it names: the leader screen puts Show on map beside it. */
+  at?: Hex;
+}
 
 /** What the viewer is told, in the order it matters. Exported for tests. */
 export function holdFacts(a: Alarm): AlarmFact[] {
@@ -522,9 +530,10 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
   } else if (a.kind === 'peaceDeclined' || a.kind === 'peaceExpired') {
     facts.push(...peaceOfferFacts(view, a));
   } else if (a.kind === 'allyWar') {
-    facts.push({ tone: 'bad', strong: true, text: `You are now at War with ${withThe(name(a.enemy!))} too.${a.citiesSafe ? ' None of your cities was attacked.' : ''}` });
+    facts.push({ tone: 'bad', strong: true, text: `You are now at War with ${withThe(name(a.enemy!))} too.` });
+    if (a.citiesSafe) facts.push({ tone: 'good', text: 'None of your cities was attacked.' });
     const where = closestCities(view, a.enemy!, a.team);
-    if (where) facts.push({ tone: 'neutral', text: where });
+    if (where) facts.push({ tone: 'neutral', ...where });
     for (const d of a.line.details) facts.push({ tone: 'neutral', rule: true, text: d });
   } else {
     // A combined assault's capture line (its battles in the details) says again that the city fell, as the headline does.
@@ -583,5 +592,5 @@ const ALARM_KICKER: Record<Exclude<AlarmKind, 'victoryHold' | 'victoryNear'>, st
   war: 'Declaration of war', warByYou: 'Declaration of war', peace: 'Peace signed',
   peaceDeclined: 'Peace offer declined', peaceExpired: 'Peace offer unanswered',
   alliance: 'Alliance formed', allianceEnded: 'Alliance ended', callJoined: 'Call to arms answered',
-  callDeclined: 'Call to arms declined', breach: 'A treaty broken', cityLost: 'A city is lost', allyWar: 'Your ally is attacked',
+  callDeclined: 'Call to arms declined', breach: 'A treaty broken', cityLost: 'A city is lost', allyWar: 'You join the war',
 };

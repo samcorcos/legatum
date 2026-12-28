@@ -19,7 +19,7 @@ export function bombardFixture() {
   const campAt = fromOffset(6, 8);
   f.setup.barbarians = true;
   f.barbarians = newBarbarians();
-  f.barbarians.camps.push({ id: 0, pos: campAt, founded_turn: 1, guard: null, scout: null, raiders: [], scout_report: null, raid: null, next_raid_turn: 0, next_spawn_turn: 99, rite: 0 });
+  f.barbarians.camps.push({ id: 0, pos: campAt, founded_turn: 1, guard: null, scout: null, raiders: [], scout_report: null, raid: null, next_raid_turn: 0, next_spawn_turn: 99 });
   f.barbarians.next_camp_id = 1;
   f.barbarians.known = { 0: [campAt] } as never;
   const campArcher = spawnUnit(f, 0, 'Archer', fromOffset(5, 7), false);

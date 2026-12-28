@@ -32,6 +32,6 @@ it.skipIf(!available)('the alarm fixture loads in core, and each event set raise
   expect(headline('cityLost')).toBe('Brasslock has fallen');
   expect(headline('allyWar')).toBe('Sparta attacked your ally India');
   const [alarm] = alarmsForTurn(ALARM_EVENTS.allyWar, view, view);
-  expect(alarmFacts(view, alarm).filter((f) => !f.rule).map((f) => f.text)).toEqual(['You are now at War with Sparta too. None of your cities was attacked.',
+  expect(alarmFacts(view, alarm).filter((f) => !f.rule).map((f) => f.text)).toEqual(['You are now at War with Sparta too.', 'None of your cities was attacked.',
     expect.stringMatching(/^Closest known cities: Brasslock \(Sparta\) and Hymnal Reach \(India\), \d+ tiles apart\.$/)]);
 });

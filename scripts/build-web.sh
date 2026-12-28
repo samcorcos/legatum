@@ -108,7 +108,8 @@ if [ "${LEGATUM_SKIP_VERSION_ARCHIVE:-0}" != 1 ]; then
     ${legacy_keep[@]+"${legacy_keep[@]}"}
   # Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
   # a kept v/<id>/ build page above.
-  if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
+  if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" \
+    ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
   # The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
   # "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.
   mkdir -p dist/media

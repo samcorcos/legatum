@@ -6,7 +6,8 @@
 #
 # Used while GitHub Actions is unavailable (2026-11-21: the private repo's Actions limit). Every step runs even if an
 # earlier one fails, so one run shows every failure. In a Claude cloud container set LEGATUM_WASM_NO_OPT=1: its proxy
-# blocks the binaryen download wasm-pack needs for wasm-opt. Exit status is non-zero if any step failed.
+# blocks the binaryen download wasm-pack needs for wasm-opt. On Linux, install mesa-vulkan-drivers first, or the 3D map
+# step fails. Exit status is non-zero if any step failed.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -54,6 +55,7 @@ step "Doctests" cargo test --workspace --doc
 for g in $(python3 tools/ci/rust_test_groups.py names | tr -d '[]",'); do
   step "Rust tests: $g" rust_group "$g"
 done
+step "3D map Rust tests" tools/ci/render_3d_tests.sh
 if ! command -v wasm-pack >/dev/null 2>&1; then
   # Same version as CI; a fresh cloud container has none (about a minute to build).
   step "Install wasm-pack 0.15.0" cargo install wasm-pack --version 0.15.0 --locked

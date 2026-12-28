@@ -250,7 +250,7 @@
     },
     {
      "k": "li",
-     "t": "**Clear a camp:** beat the guard, then move any military unit onto the camp for 50 Gold (the Inca get 50 Food in their nearest city). Settlers held there are freed. Archers and other ranged units walk in too. An air strike can also destroy an empty camp, but that pays nothing. Borders that grow over a camp disperse it with no reward."
+     "t": "**Clear a camp:** beat the guard, then move any military unit onto the camp for 50 Gold (the Inca get 50 Food in their nearest city). Settlers held there are freed. Sending an Archer or other ranged unit to an empty camp moves it in; it doesn't shoot. An air strike can also destroy an empty camp, but that pays nothing. Borders that grow over a camp disperse it with no reward."
     },
     {
      "k": "li",
