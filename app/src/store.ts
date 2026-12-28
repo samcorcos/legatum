@@ -2038,7 +2038,7 @@ export const useGame = create<State>((set, get) => {
         const reportState = recovered ? {
           report: recovered,
           reportHistory: [recovered],
-          reportOpen: !!missed && hasTeamNews(recovered.lines[0], view),
+          reportOpen: !!missed && hasTeamNews(recovered.lines[0] ?? [], view),
         } : {};
         if (!prev || get().client !== rc) {
           // First view after joining.
