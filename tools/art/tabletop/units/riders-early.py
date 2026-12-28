@@ -244,7 +244,7 @@ def cataphract(sheet, levels):
 
     def armour(c, p, n, level):
         grey = light(c)
-        plate = np.array([146, 144, 140.]) * np.clip(grey / 84, .4, 1.15)[:, None]
+        plate = np.array([150, 148, 144.]) * (scales(p, .95, .85, 60, (-1.7, -1.7), 3.6) * np.clip(grey / 84, .6, 1.1))[:, None]
         keep = np.maximum(red(c), skin(c) * (p[:, 2] > 37.5))
         return mix(plate, lifted(c, 8, 1.1), keep)
 
