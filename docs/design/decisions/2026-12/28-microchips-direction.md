@@ -10,21 +10,18 @@
 3. **Chip Fab recipe: `1 Machines + 1 Oil + 1 Silicon → 2 Microchips`.** The Oil stands for energy, on top of the Oil already inside Machines.
 4. **Jet Fighter, Stealth Fighter and Rocket Artillery use Microchips**, not Machines or Munitions. The consensus already had Jet Bomber, Combat Drone, Autonomous Armour and Stealth Bomber on Microchips.
 5. **Germany gets no Silicon exception.** Its normal doubled deposits apply, even if that gives it a lot.
-
 6. **Steel, Munitions, Machines and Microchips can all be traded,** and the AI values them properly in negotiations. This replaces the consensus's "raw Silicon only" and #3691's later "Steel-only Lend-Lease".
 7. **An empire without Silicon may have no answer to a Stealth Bomber.** Only a Stealth Fighter can intercept one. That is how it works in real life, and it is a reason to trade.
-
-8. **Recursive AI does not cost one chip per city.** There will not be that many chips.
-
-## Sam's idea, not decided
-
-**Recursive AI could be researched again and again.** Each time would add Production to the whole empire (he suggested 5% or 10%) and use one more Microchip, so every step competes with a weapon. If so, there must also be an endless research option that needs no chips. Sam has not picked one. A candidate is today's rule: once every technology is known, half of Science becomes Gold, Food or Production.
+8. **Recursive AI can be researched again and again.** Each time adds 10% Production to the whole empire and uses one more Microchip, so every step competes with a weapon. One chip per city was rejected: there will not be that many chips.
+9. **Converting Science is the endless option without chips.** Today's rule is good enough: once every technology is known, half of Science becomes Gold, Food or Production.
+10. **A new Computers tech gives +25% Science in cities with a Research Lab.**
+11. **A new tech needs the same historical weight as the rest of the tree.** Caterpillar Tracks was rejected for the Early Tank on those grounds.
 
 ## Still open
 
-- Whether Recursive AI repeats, its size and Science cost per step, and what it gives Egypt, which has no Production.
-- The endless option without chips, and when an empire with no chips can start using it. Today's conversion waits for every technology, Recursive AI included.
-- The chip tech's name (Semiconductors proposed), place and cost.
+- The Science cost of each Recursive AI step, and what a step gives Egypt, which has no Production.
+- Whether the Chip Fab unlocks with Computers (Sam's assumption) or with the tech that reveals Silicon (Semiconductors proposed).
+- Which tech unlocks the Early Tank (Automobile proposed).
 
 The wider rethink of the tree, including the Gunpowder and Combustion fixes, is [#3784](https://github.com/samcorcos/legatum/issues/3784).
 
