@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { aiDealTargetForTerms, buildQuickTradeRows, buildResourceTradeRows, canQuoteDeal, dealPrice } from './quickTrade';
+import { ROAD_REQUIRED } from './deals';
+import { aiDealTargetForTerms, buildQuickTradeRows, buildResourceTradeRows, buyableResources, canQuoteDeal, dealPrice } from './quickTrade';
 import type { Order, PlayerView, TreatyKind } from './types';
 
 function makeView(gold = 100): PlayerView {
@@ -162,5 +163,45 @@ describe('buildResourceTradeRows unavailable quotes', () => {
         expect(row.reason, `${side}/${paymentMode}`).toBe('Live resource quotes unavailable here.');
       }
     }
+  });
+});
+
+describe('buildResourceTradeRows without a road', () => {
+  const client = { suggestTradeGold: () => ({ acceptable: true, gold: 0, affordable: true }) };
+  const roadless = (partners: number[]): PlayerView => {
+    const view = makeView();
+    view.diplomacy.commercial_partners = partners;
+    // Empire 1 has revealed Iron; empire 2 has not.
+    view.diplomacy.spare_supply = { 0: { Iron: 4 }, 1: { Iron: 2 } };
+    return view;
+  };
+  const reasonFor = (view: PlayerView, side: 'sell' | 'buy', team: number) =>
+    buildResourceTradeRows(view, [], client, side, 'Iron', 'lump').find((r) => r.team === team)?.reason;
+
+  it('blames the missing road, and the technology only when it is really missing', () => {
+    const view = roadless([]);
+    expect(reasonFor(view, 'sell', 1)).toBe(ROAD_REQUIRED);
+    expect(reasonFor(view, 'sell', 2)).toBe('They have not revealed Iron yet.');
+  });
+
+  it('says At War before the missing road', () => {
+    const view = roadless([]);
+    view.diplomacy.relations[0].state = 'War';
+    expect(reasonFor(view, 'sell', 1)).toBe('At War: make Peace first.');
+  });
+
+  it('keeps a seller without a road on the Buy tab, with no offer to send', () => {
+    const view = roadless([]);
+    expect(buyableResources(view, [])).toEqual([{ resource: 'Iron', totalSpare: 2, sellerCount: 1 }]);
+    const rows = buildResourceTradeRows(view, [], client, 'buy', 'Iron', 'lump');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ team: 1, status: 'unavailable', theirSpare: 2, reason: ROAD_REQUIRED, canQuickOffer: false, canOpenDeal: false });
+  });
+
+  it('judges a two-seat team by the seat the road reaches', () => {
+    const view = roadless([2]);
+    view.players[2].team = 1;
+    expect(reasonFor(view, 'sell', 1)).toBe('They have not revealed Iron yet.');
+    expect(buyableResources(view, [])).toEqual([]);
   });
 });
