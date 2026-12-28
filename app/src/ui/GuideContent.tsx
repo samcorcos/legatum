@@ -91,7 +91,7 @@ function MissionGuide() {
     <p><b>Scoring.</b> A mission scores when all its deeds are done, but never on the turn it begins. Missions from before the {held} are kept for good. From the {held} on, a mission scores only while you hold its city. If you lose the city, retake it or do the mission again in another. If the mission founded or built a Colonia, a Royal Tomb, an Imperial Diwan or a Yam Relay Station, the city to hold is the one it stands in.</p>
     <p><b>Prizes.</b> Each mission also gives a prize: Gold, units or a building. You get it once, and you keep it if you lose the city. If the building already stands in the city, or there is no free tile for the units, you get their Production cost in Gold.</p>
     <p><b>World wonders.</b> One of your missions asks for a world wonder. Build it in that mission’s city, from the city’s build list, where you also pick its tile. You can have one world wonder at a time. Other empires building one doesn’t stop you.</p>
-    <p><b>Fine points.</b> Open Borders or an Alliance with 2 rival teams means all of them if fewer remain. An enemy counts as destroyed only if your own units or city fought it that turn.</p>
+    <p><b>Fine points.</b> Open Borders or an Alliance with 2 rival teams means all of them if fewer remain. An enemy counts as destroyed only if your own units or city fought it that turn. Barbarians count as enemy units. Retaking a city you founded does not count as a capture.</p>
     <p>Every empire sees which missions its rivals have begun and scored. Open a rival’s missions from its portrait on the Missions page.</p>
   </section>;
 }

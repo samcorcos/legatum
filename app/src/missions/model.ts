@@ -174,12 +174,12 @@ export function missionWork(view: PlayerView, city: CityId, orders: readonly Ord
 /** What a city's work has to do with its mission: "For Nine Ways", or, after a build picked by hand, "Then back to Nine Ways". */
 export function missionTag(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): string | null {
   const work = missionWork(view, city, orders);
-  return work && (now && sameItem(now, work.next) ? `For ${work.name}` : `Then back to ${work.name}`);
+  return work && (now && sameItem(now, work.next) ? `For “${work.name}”` : `Then back to “${work.name}”`);
 }
 /** Said after a build picked by hand replaces a mission's work: the city goes back to it by itself. */
 export function handPickNote(view: PlayerView, city: CityId, orders: readonly Order[], item: ProductionItem): string {
   const work = missionWork(view, city, orders);
-  return work && !sameItem(item, work.next) ? ` Then it goes back to ${work.name}.` : '';
+  return work && !sameItem(item, work.next) ? ` Then it goes back to “${work.name}”.` : '';
 }
 /** A mission of yours under way still waits for you to choose its world wonder. `soon`: it began this turn, and its city lists wonders from the next. `none`: the city can build none yet. */
 export function wonderToChoose(view: PlayerView, node: MissionNode, orders: readonly Order[]): 'now' | 'soon' | 'none' | null {
@@ -204,7 +204,7 @@ export function savingFor(view: PlayerView, orders: readonly Order[] = []): { na
 /** The one line beside anything that costs Gold, while a mission saves it. */
 export function savingWarning(view: PlayerView, orders: readonly Order[] = []): string | null {
   const s = savingFor(view, orders);
-  return s && `Saving Gold for ${s.name}: ${s.have.toLocaleString('en-US')} of ${s.need.toLocaleString('en-US')}. Spending slows it.`;
+  return s && `Saving Gold for “${s.name}”: ${s.have.toLocaleString('en-US')} of ${s.need.toLocaleString('en-US')}. Spending slows it.`;
 }
 /** The missions that score only while this city is held. */
 export function missionsHeldBy(view: PlayerView, city: CityId): { text: MissionText; player: PlayerId }[] {

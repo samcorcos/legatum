@@ -20,7 +20,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Win foreign trade",
                 why: "Get your coins into your neighbours’ purses, and their Gold into yours.",
-                history: "Some old Swiss coins were named after their pictures. The cavallotto showed a horse and rider, and the testone showed a head.",
+                history: "From the early fifteenth century, traders led pack animals over three high passes to Italy. They took salt and hard cheese from central Switzerland, and came home with wine, spices and cloth.",
                 site: &[Provincial, Small(5)],
                 deeds: &[Build(Market), Gift(100), Friends(1)],
                 prize: Prize::Gold { amount: 300 },
@@ -146,7 +146,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Care for the wounded",
-                why: "Ask every army to care for the wounded, whichever side they fought on.",
+                why: "Persuade every army to treat a wounded enemy like one of its own.",
                 history: "In 1864 a committee in Geneva, now the Red Cross, persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem.",
                 site: &[Provincial, Small(12)],
                 deeds: &[Gift(450), Build(University), Work(Food, 8)],

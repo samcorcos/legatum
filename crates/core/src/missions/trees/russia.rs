@@ -112,7 +112,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Outlast Napoleon",
-                why: "Do not risk your army in one battle. Dig in, train fresh men and let hunger win.",
+                why: "Do not risk your army in one battle. Dig in, keep your best men and let hunger win.",
                 history: "In 1812 Kutuzov gave up Moscow to Napoleon to save his army. Napoleon waited there five weeks for peace, but the tsar never answered his messages. At Tarutino the Russians dug in and gathered fresh troops, and it was Napoleon who had to leave.",
                 site: &[River, Provincial],
                 deeds: &[
