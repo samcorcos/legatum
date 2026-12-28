@@ -158,7 +158,7 @@ fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
         // The bare ground is there at once, so what differs is the houses, and a little grass in the wind.
         let houses = differ(&first, &halfway);
         println!("{era}: {houses}");
-        assert!(houses > 5000, "{era}: {houses}");
+        assert!(houses > 15_000, "{era}: {houses}");
         look(&mut board, start + 0.8);
         assert!(!board.rising(), "{era}");
     }
