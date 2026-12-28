@@ -57,7 +57,7 @@ export function isMissing(view: Pick<PlayerView, 'units' | 'me' | 'research' | '
 export const missingText = (r: Resource, faction?: string, industry = false): string => `Missing ${RESOURCE_INFO[r].name}: ${resourceUsers(r, faction, industry) ?? 'your buildings and units'} need it.`;
 
 /** Lead with the unclaimed deposits, then name the empires that hold others. */
-export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 'width' | 'cities' | 'units'>, r: Resource): string {
+export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 'width' | 'cities' | 'units' | 'team' | 'diplomacy'>, r: Resource): string {
   const name = RESOURCE_INFO[r].name;
   const { empires, held, unclaimed, nearestUnclaimed } = depositHolders(view, r);
   const deposits = (n: number) => `${n} ${name} deposit${n === 1 ? '' : 's'}`;

@@ -80,7 +80,7 @@ fn intercept_caption(x: &Intercept) -> String {
         (true, true, _) => "Both aircraft shot down".into(),
         (true, false, _) => whose(x.striker_mine, x.striker),
         (false, true, Some(f)) => whose(x.fighter_mine, f),
-        _ if x.fighter_hit => "Both Fighters engaged".into(),
+        _ if x.dogfight => "Both Fighters engaged".into(),
         _ => "The strike did not land".into(),
     }
 }
@@ -90,7 +90,7 @@ fn intercept_bad(x: &Intercept) -> bool {
     if x.striker_down || x.fighter_down {
         (x.striker_down && x.striker_mine) || (x.fighter_down && x.fighter_mine)
     } else {
-        !x.fighter_hit && x.striker_mine && !x.fighter_mine
+        !x.dogfight && x.striker_mine && !x.fighter_mine
     }
 }
 
@@ -339,7 +339,7 @@ impl Fx<'_> {
         let at =
             |(side, up): (f64, f64)| pt(c.x + away * r * side, c.y - r * (AIR_HEIGHT + over + up));
         let caption = intercept_caption(x);
-        let title = if x.fighter_hit {
+        let title = if x.dogfight {
             "Dogfight"
         } else {
             "Intercepted"

@@ -4006,6 +4006,11 @@ fn interception_report_lines_and_helper_formatters() {
         defender_leaving: false,
     };
 
+    let raid = [duel(foe_bomber, 1, 0)];
+    let plan = legatum_client::combat_fx::build_combat_plan(&raid, None, &v, false).unwrap();
+    assert!(plan.intercepts[0].fighter_hit);
+    assert!(!plan.intercepts[0].dogfight);
+
     let own_guard = format_one(&v, duel(foe_bomber, 1, 0));
     assert_eq!(
         own_guard.text,
@@ -4042,6 +4047,7 @@ fn interception_report_lines_and_helper_formatters() {
     }
     let events = std::slice::from_ref(&over_bern);
     let plan = legatum_client::combat_fx::build_combat_plan(events, None, &v, false).unwrap();
+    assert!(plan.intercepts[0].dogfight);
     assert_eq!(plan.intercepts[0].striker, UnitKind::Fighter);
     assert_eq!(plan.intercepts[0].meet_hex, hex(4, 4));
     assert_eq!(

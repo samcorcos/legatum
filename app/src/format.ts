@@ -1079,6 +1079,10 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
 
 export function formatEvent(e: Event, ctx: ReportContext): ReportLine {
   const l = ctx.watching ? watcherLine(e, formatEventLine(e, ctx), ctx) : formatEventLine(e, ctx);
+  // Some goal lines supply their own emblem, so mask it before falling back to eventIcon.
+  if ((e.type === 'FactionGoalCompleted' || e.type === 'FactionGoalLost') && ctx.playerFaction && !ctx.playerFaction(e.player)) {
+    return { ...l, icon: 'vp' };
+  }
   return l.icon ? l : { ...l, icon: eventIcon(e, (p) => ctx.playerFaction?.(p), (p) => ctx.team.includes(p)) };
 }
 

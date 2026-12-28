@@ -35,7 +35,7 @@ function web(events: Event[], before: PlayerView | null, after: PlayerView, queu
       captures: p.captures.map(({ orderedRaze, ...c }) => ({ ...c, ordered_raze: orderedRaze })),
       loots: p.loots,
       intercepts: p.intercepts.map((x) => ({ striker: x.striker, fighter: x.fighter, striker_from: x.strikerFrom, base: x.base, meet: x.meet, meet_hex: x.meetHex, t0: x.t0, t_meet: x.tMeet, t_out: x.tOut,
-        striker_hit: x.strikerHit, fighter_hit: x.fighterHit, striker_down: x.strikerDown, fighter_down: x.fighterDown, striker_mine: x.strikerMine, fighter_mine: x.fighterMine, seed: x.seed })),
+        striker_hit: x.strikerHit, fighter_hit: x.fighterHit, dogfight: x.dogfight, striker_down: x.strikerDown, fighter_down: x.fighterDown, striker_mine: x.strikerMine, fighter_mine: x.fighterMine, seed: x.seed })),
       impacts: p.intercepts.map((x) => interceptImpacts(x).map((i) => [i.at, i.t])),
       breaches: p.breaches,
       wallMax: Object.fromEntries([...p.wallBars].map(([id, w]) => [id, w.max])),
@@ -134,7 +134,7 @@ describe.skipIf(!available)('the Rust combat timeline agrees with the web map', 
       battle({ attacker: 7002, attacker_owner: rival, attacker_at: undefined, air_strike: true, defender: { kind: 'City', city: mine.id, owner: me }, at: mine.pos, damage_to_defender: 0, defender_hp_after: 100 }),
       { type: 'CityBombarded', city: mine.id, owner: me, by: rival, at: mine.pos, population_lost: 2, population_left: 3 },
       battle({ ...air, attacker: 7003, attacker_owner: rival, attacker_at: step(mine.pos, 5), at: mine.pos, damage_to_attacker: 100, attacker_hp_after: 0, damage_to_defender: 20, defender_hp_after: 80 }),
-      battle({ ...air, attacker: 7004, attacker_owner: rival, attacker_at: undefined, at: mine.pos, damage_to_attacker: 10, attacker_hp_after: 90, damage_to_defender: 100, defender_hp_after: 0 }),
+      battle({ ...air, meeting: true, attacker: 7004, attacker_owner: rival, attacker_at: undefined, at: mine.pos, damage_to_attacker: 10, attacker_hp_after: 90, damage_to_defender: 100, defender_hp_after: 0 }),
       { type: 'UnitDestroyed', unit: 7003, owner: rival, unit_kind: 'Bomber', at: mine.pos },
       { type: 'UnitMoved', unit: c.id, owner: me, from: c.pos, to: step(c.pos, 1) },
       { type: 'UnitMoved', unit: b.id, owner: me, from: b.pos, to: step(b.pos, 0, 1) },
@@ -151,6 +151,7 @@ describe.skipIf(!available)('the Rust combat timeline agrees with the web map', 
     ] as unknown as Event[];
     const plan = buildCombatPlan(events, base, base, { queue: true })!;
     for (const [what, n] of Object.entries({ shots: 3, clashes: 2, deaths: 2, captures: 2, loots: 1, intercepts: 2 })) expect(plan[what as 'shots'], what).toHaveLength(n);
+    expect(plan.intercepts.map((x) => x.dogfight)).toEqual([false, true]);
     expect(compare('one of everything', events, base, base)).toBe(true);
     expect(compare('with no view from before', events, null, base)).toBe(true);
   });
