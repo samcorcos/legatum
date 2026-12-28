@@ -4,8 +4,16 @@ use super::relief::smooth;
 
 /// How far the top of a plant goes in the strongest gust, as a share of its height.
 pub const TREE: f32 = 0.14;
+/// A fir's dark, narrow crown flickers more for the same bend, so it bends less.
+const FIR: f32 = 0.09;
 pub const HEDGE: f32 = 0.05;
 pub const GRASS: f32 = 0.26;
+
+/// How far one of [`super::scatter::MODELS`] goes.
+pub fn tree(model: u8) -> f32 {
+    let fir = super::scatter::MODELS[usize::from(model)].starts_with("fir");
+    if fir { FIR } else { TREE }
+}
 
 /// Frames a second it asks of the page's slow clock: the water's own.
 pub const RATE: u8 = 8;
@@ -35,6 +43,7 @@ mod tests {
         assert_eq!(give(TREE, 12., 0.2)[0], 0);
         // Close up it goes no further in pixels.
         assert_eq!(give(TREE, 12., 7.)[0], 64);
+        assert_eq!([0, 3, 4, 5].map(tree), [TREE, TREE, FIR, FIR]);
         // The tallest tree there is still fits.
         assert!(give(TREE, 25., 1.8).iter().all(|&b| b < 255));
     }

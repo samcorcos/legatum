@@ -1974,7 +1974,7 @@ impl Board {
                         rows: [scatter::TREE, 0],
                         ..seen
                     };
-                    grow(pack, model, body, [20., 0.], wind::TREE);
+                    grow(pack, model, body, [20., 0.], wind::tree(tree.model));
                 }
             }
             // A bush is the crown of an oak, its trunk under the ground.
