@@ -23,7 +23,6 @@ use legatum_core::forecast::{AttackMode, forecast_attack_mode};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{Hex, Order, UnitId};
 use serde::{Deserialize, Serialize};
-use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How to plan (TS `RouteOptions`, plus the start TS passes as `from`). The default is the plain
@@ -175,15 +174,8 @@ struct Friend<'v> {
 
 /// TS `suresToClear` (core `movement::sure_to_clear`, from the attack forecast): `friend`, one of
 /// the viewer's melee units, attacks the enemy military unit on adjacent `target` (a city still
-/// at HP never counts), kills it for certain and cannot lose. `forecast_view` is the view the
-/// forecasts run on: the viewer's own units are out of their campaigns (an order of the
-/// player's gives up a Prepared assault), as the web client's forecast view is.
-pub fn sure_to_clear(
-    view: &PlayerView,
-    forecast_view: &PlayerView,
-    friend: &UnitView,
-    target: Hex,
-) -> bool {
+/// at HP never counts), kills it for certain and cannot lose.
+pub fn sure_to_clear(view: &PlayerView, friend: &UnitView, target: Hex) -> bool {
     if friend.owner != view.me
         || !friend.military
         || !legatum_core::data::attacks_in_melee(friend.kind)
@@ -202,17 +194,8 @@ pub fn sure_to_clear(
     {
         return false;
     }
-    forecast_attack_mode(forecast_view, friend.id, target, AttackMode::Melee)
+    forecast_attack_mode(view, friend.id, target, AttackMode::Melee)
         .is_some_and(|f| !f.ranged && f.win_chance == 100 && f.loss_chance == 0)
-}
-
-/// The web client's forecast view of `view`: the viewer's units out of their campaigns.
-pub fn forecast_view(view: &PlayerView) -> PlayerView {
-    let mut v = view.clone();
-    for u in v.units.iter_mut().filter(|u| u.owner == view.me) {
-        u.prepared = false;
-    }
-    v
 }
 
 /// Preview `unit` moving to `to` with this turn's pending `orders`, the plain planner (TS
@@ -267,16 +250,8 @@ pub fn preview_route_with(
         find_path(view, &border, a, b, cost)
     };
     let own_order = pending_unit_order(orders, mover.id);
-    let forecasts: OnceCell<PlayerView> = OnceCell::new();
-    let clears = |friend: &UnitView, target: Hex| {
-        options.clears
-            && sure_to_clear(
-                view,
-                forecasts.get_or_init(|| forecast_view(view)),
-                friend,
-                target,
-            )
-    };
+    let clears =
+        |friend: &UnitView, target: Hex| options.clears && sure_to_clear(view, friend, target);
 
     let mut reserved = BTreeSet::new();
     let mut persistent = BTreeSet::new();

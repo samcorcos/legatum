@@ -802,27 +802,6 @@ impl ClientSession {
                 };
                 unit(*id, line.into(), false)
             }
-            Order::SetCampaign { unit: id, city: at } => unit(
-                *id,
-                match at {
-                    Some(c) => format!("Joins the campaign on {}", self.city_called(*c)),
-                    None => "Leaves its campaign".into(),
-                },
-                false,
-            ),
-            Order::SetCampaignMaintain {
-                city: target,
-                maintain,
-                ..
-            } => city(
-                *target,
-                if *maintain {
-                    "Maintains campaign force"
-                } else {
-                    "Stops maintaining campaign force"
-                }
-                .into(),
-            ),
             Order::Raze { city: id, razing } => city(
                 *id,
                 if *razing {

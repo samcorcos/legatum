@@ -72,9 +72,6 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
             return Some(unit_icon(ctx.unit_kind(*unit)?, ctx.faction(*owner)));
         }
         E::UnitHealed { .. } => "mark-heal",
-        E::CampaignEnded { .. } | E::CampaignStalled { .. } | E::CampaignReinforcement { .. } => {
-            "mark-campaign"
-        }
         E::CityFounded { .. } => "emblem-founded",
         E::FlowerWars { .. } | E::CityGrew { .. } => "emblem-growth",
         E::CityStarved { .. } | E::TributeBegun { .. } => "yield-food",

@@ -184,7 +184,7 @@ export const SIEGE_USES_IRON: boolean = RULES.siege.usesIron;
 export const BUILT_IN_SIEGE_ERA: number = RULES.siege.builtInEra;
 /** Core `data::BUILT_IN_SIEGE_NOTE`: what built-in Siege does, after the unit's name. */
 export const BUILT_IN_SIEGE_NOTE: string = RULES.siege.builtInNote;
-/** Core `campaigns::can_join`: a land military unit (no Scout, no aircraft) can join a campaign. */
+/** A land military unit: no Scout, no aircraft. */
 export const landMilitary = (kind: UnitKind): boolean => UNIT_STATS[kind].military && kind !== 'Scout' && unitClass(kind) !== 'Air';
 /** Core `data::can_auto_explore`: a Scout or any land military unit (designer, 2026-11-14); civilians and aircraft never. */
 export const canAutoExplore = (kind: UnitKind): boolean => kind === 'Scout' || landMilitary(kind);
@@ -380,6 +380,12 @@ export function unitTileMoveCost(
   if (t === 'Coast' && canEmbarkCoast(view, owner)) return 1;
   if (t === 'Mountains' && canCrossMountains(view, owner)) return tileMoveCost('Hills', road);
   return tileMoveCost(t, road);
+}
+
+/** What a tile costs the viewer's units: `unitTileMoveCost`, with the Inca's 1 move through Hills and Forest. */
+export function viewerMoveCost(view: Parameters<typeof unitTileMoveCost>[0], t: Terrain, road?: number | null): number | null {
+  return (t === 'Hills' || t === 'Forest') && view.players.find((p) => p.id === view.me)?.faction === 'Inca'
+    && !view.rule_experiments?.faction_rules_off?.includes('inca_terrain_mobility') ? 1 : unitTileMoveCost(view, t, road);
 }
 
 /** Whether `owner` (defaults to the viewer `view.me`) plays under Inca's moneyless Mit'a rule. */
@@ -1004,7 +1010,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   }
   if (item.kind === 'Improvement') {
     const info = IMPROVEMENT_INFO[item.improvement];
-    const upgradeNote = info.upgradeTech
+    const upgradeNote = info.upgradeTech && info.upgradedName !== info.name
       ? ` Becomes ${/^[AEIOU]/.test(info.upgradedName) ? 'an' : 'a'} ${info.upgradedName} by itself with ${TECH_NAME[info.upgradeTech]}.`
       : '';
     return `Improves a worked tile owned by this city.${upgradeNote}`;

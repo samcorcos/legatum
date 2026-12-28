@@ -6,7 +6,6 @@
 //! strength cue of `map/unitEra.ts`, `hover`, `hoverSelect`, the Shift `waypointBase`). The iPhone's session and the
 //! web's Rust map (`crates/painted-map-web`) both build their marks here; `crates/render` draws them.
 
-use crate::campaigns::campaign_of;
 use crate::intent::{PointerIntent, TapMode, TapOrder, pointer_intent};
 use crate::plan::{pending_unit_order, unit_action};
 use crate::reach::reach_tiles;
@@ -62,8 +61,6 @@ pub enum Picked {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OrderMark {
-    /// A campaign's member: its standard, whatever else it was told.
-    Campaign,
     Explore,
     Move,
     Sleep,
@@ -120,7 +117,7 @@ pub struct TargetTag {
     pub tone: TagTone,
 }
 
-/// The turn's marks (`legatum_render::Marks` without the air, campaign and lens marks).
+/// The turn's marks (`legatum_render::Marks` without the air and lens marks).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct TurnMarks {
     /// The selected unit's or city's tile.
@@ -297,10 +294,6 @@ pub fn turn_marks_with(
             continue;
         };
         seen.push(id);
-        // A campaign's members march under its arrow, not on lines of their own.
-        if campaign_of(u, orders).is_some() {
-            continue;
-        }
         pending.push(PendingLine {
             from: u.pos,
             to,
@@ -314,7 +307,6 @@ pub fn turn_marks_with(
             if u.owner != view.me
                 || seen.contains(&u.id)
                 || Some(u.id) == unit.map(|s| s.id)
-                || campaign_of(u, orders).is_some()
                 || pending_unit_order(orders, u.id).is_some()
             {
                 continue;
@@ -362,8 +354,7 @@ pub fn turn_marks_with(
 }
 
 /// TS `pendingMarksFor`: the badge each own unit wears for this turn's order, an order at `errors` marked as one
-/// that will fail; a campaign's members carry its standard (a failing order still shows), and an exploring unit with
-/// no other order its scout.
+/// that will fail, and an exploring unit with no other order its scout.
 pub fn order_marks(view: &PlayerView, orders: &[Order], errors: &[usize]) -> Vec<UnitMark> {
     let mut marks: Vec<UnitMark> = Vec::new();
     fn put(marks: &mut Vec<UnitMark>, unit: UnitId, mark: OrderMark) {
@@ -407,14 +398,6 @@ pub fn order_marks(view: &PlayerView, orders: &[Order], errors: &[usize]) -> Vec
             _ => continue,
         };
         put(&mut marks, u, mark);
-    }
-    let failing: Vec<UnitId> = marks
-        .iter()
-        .filter(|m| m.mark == OrderMark::Invalid)
-        .map(|m| m.unit)
-        .collect();
-    for u in own().filter(|u| !failing.contains(&u.id) && campaign_of(u, orders).is_some()) {
-        put(&mut marks, u.id, OrderMark::Campaign);
     }
     marks
 }

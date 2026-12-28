@@ -10,7 +10,6 @@ pub mod bitset;
 pub mod blitz;
 pub mod buy_city;
 pub mod calendar;
-pub mod campaigns;
 pub mod combat;
 pub mod data;
 pub mod deal_start;
@@ -183,7 +182,8 @@ pub mod rules;
 /// 178: Counter-offers (#3450): `Order::ProposeTreaty` to an empire whose own offer to you is open replaces their offer with yours at the boundary (`Event::ProposalInvalidated`, reason `diplomacy::COUNTERED`, no cooldown). Save shape is unchanged.
 /// 179: A unit on a Mountain sees 4 tiles, over Forest and Hills (#3565); only Swiss units stand there. Lines of fire and the save shape are unchanged.
 /// 180: `Order::RemoveSiege` takes Siege off a unit in its own territory and frees its Iron (#3692). Save shape unchanged.
-pub const RULES_VERSION: u32 = 180;
+/// 181: Player campaigns removed (#3694): `Order::SetCampaign` and `SetCampaignMaintain`, *Prepared assault*, `RuleExperiments::mobilization`, the campaign events and the unit, player and city fields that rules 131 and 170 added. The AI empires' own campaign planning is unchanged.
+pub const RULES_VERSION: u32 = 181;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -217,8 +217,6 @@ pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup, dice_reads};
 mod bicycle_tests;
 #[cfg(test)]
 mod bomber_veteran_tests;
-#[cfg(test)]
-mod campaigns_tests;
 #[cfg(test)]
 mod chariot_tests;
 #[cfg(test)]
