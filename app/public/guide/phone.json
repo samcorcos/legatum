@@ -1114,7 +1114,7 @@
     },
     {
      "k": "p",
-     "t": "A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. Walls are drawn as a ring around the city on the map. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
+     "t": "A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. The Walls are drawn around the city on the map. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
     },
     {
      "k": "p",

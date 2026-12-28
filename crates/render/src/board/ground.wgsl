@@ -340,7 +340,11 @@ fn course(at: vec2f, hex: vec4u, wonder: u32, rough: f32, pixel: f32) -> Course 
     // The gate is as large as its town.
     let town = f32(hex.x>>8u)/100.;
     let wide = select(2.55,1.9,(bits&TOWN) != 0u);
-    let gate = select(wide,mix(1.15*town,wide,smoothstep(2.5*town,5.5*town,abs(length(at)-21.*town))),(bits&WALLED) != 0u);
+    var gate = wide;
+    if (bits&WALLED) != 0u && (bits>>8u) != 0u {
+        let walls = 10.2*textureSampleLevel(yards,clamped,at/72.+.5,YARDS+(bits>>8u)-1u,0.).z;
+        gate = mix(1.15*town,wide,smoothstep(2.5*town,5.5*town,walls));
+    }
     let half_ = max(gate*mix(.45,1.,on),1.3*pixel);
     var way = 0.;
     if wonder == 0u { way = from_road(at,bits,square_of(hex)); } else { way = from_wonder_road(at,bits,wonder); }

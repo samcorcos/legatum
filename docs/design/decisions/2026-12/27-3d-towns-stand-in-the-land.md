@@ -20,7 +20,7 @@ the plan in issue #3443: ground and layout together, then the Walls.
   towns. The Ancient hamlet's farm fits inside its ring, but often finds no second place there, and is gone when a road takes its
   first.
 - **Roads** run straight in through their gate and turn to the square inside.
-- **Walls, next.** The present ring stands until the second part replaces it with one that follows the town.
+- **Walls** follow the town since the second part (`27-3d-walls-follow-the-town.md`), which also fills walled cities up again.
 
 **What stays.** Units keep their round stone bases: they are pieces, a town is a place. The 2D map does not change.
 
