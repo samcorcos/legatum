@@ -2,7 +2,7 @@ import { unitClass } from '../data';
 import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
-import { deathPos, DEATH_MS, glideEase, stepPos, world, type CombatPlan, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { deathPos, DEATH_MS, glideEase, lungeAmount, stepPos, world, type CombatPlan, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { CITY_UNIT_DROP, HEX_SIZE, stackOffset, stackSpacing } from './grid';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './unitModel';
@@ -197,7 +197,7 @@ export interface Poses {
 
 /** One map's units, with what each body was doing on the last frame. */
 export function unitPoser() {
-  let shown: { view: PlayerView; plan?: CombatPlan; plane?: number; members: Member[]; elephants: Set<number> } | undefined;
+  let shown: { view: PlayerView; plan?: CombatPlan; plane?: number; members: Member[]; pieces: UnitPiece[] } | undefined;
   let memory = new Map<number, Memory>();
   let rooms = new Map<Beat, number>();
   let last = 0;
@@ -208,9 +208,9 @@ export function unitPoser() {
       if (shown?.view === view && shown.plan === plan && shown.plane === plane?.id) return;
       if (shown?.view.me !== view.me) memory.clear();
       const all = members(view, plan, plane);
-      shown = { view, plan, plane: plane?.id, members: all, elephants: new Set(all.filter(m => elephantWithGear(view, m.unit)).map(m => m.unit.id)) };
+      shown = { view, plan, plane: plane?.id, members: all, pieces: all.map(m => unitPiece(view, m.unit)) };
       rooms = new Map();
-      return shown.members.map(m => unitPiece(view, m.unit));
+      return shown.pieces;
     },
     pose(input: RenderInput, now: number): Poses {
       const { view, fx, cam } = input;
@@ -252,15 +252,19 @@ export function unitPoser() {
           at.y += o.y / cam.zoom;
         }
         if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
-        const elephant = !stacked && shown!.elephants.has(u.id);
+        // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
+        const under = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
+          : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), home = under >= 0 ? under : footing(view, u.pos);
+        const elephant = !stacked && elephantWithGear(view, shown!.pieces[index]!, home);
         if (elephant) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
         const still = { ...at };
         const shift = ghost ? undefined : input.unitShift?.get(u.id);
-        if (shift) {
-          // Every rider's charge ends as deep in the next hex, so one that starts nearer goes less far.
-          const far = Math.hypot(shift.x, shift.y), nearer = elephant && far ? Math.max(0, (ELEPHANT_ASIDE.x * shift.x + ELEPHANT_ASIDE.y * shift.y) / far) : 0;
-          const share = 1 - nearer / (HEX_SIZE * Math.sqrt(3) / 2);
-          at.x += shift.x * share; at.y += shift.y * share;
+        if (shift) { at.x += shift.x; at.y += shift.y; }
+        // A charge ends as deep in the next hex as any rider's, though this one starts nearer. What else moves it, such as a blow it takes, stays whole.
+        if (elephant) for (const c of fx?.plan.clashes ?? []) if (c.lunge && c.attacker === u.id) {
+          const dx = c.to.x - c.from.x, dy = c.to.y - c.from.y, far = Math.hypot(dx, dy) || 1;
+          const back = Math.max(0, (ELEPHANT_ASIDE.x * dx + ELEPHANT_ASIDE.y * dy) / far) * lungeAmount(t - c.t, c.stepMs ?? fx!.plan.stepMs, c.mounted) / lungeAmount(0, 1, c.mounted);
+          at.x -= dx / far * back; at.y -= dy / far * back;
         }
 
         const was = memory.get(u.id);
@@ -332,10 +336,7 @@ export function unitPoser() {
           return room;
         });
         const place = { x: at.x + m.slip.x + back.x, y: at.y + m.slip.y + back.y };
-        // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
-        const home = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
-          : moved ? pixelToHex(still.x, still.y, HEX_SIZE) : u.pos);
-        rows.push(index, home >= 0 ? home : footing(view, u.pos), place.x, place.y, m.facing, smooth(m.turn),
+        rows.push(index, home, place.x, place.y, m.facing, smooth(m.turn),
           clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y);
         places.set(u.id, place);
       });

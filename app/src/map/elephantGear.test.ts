@@ -87,15 +87,15 @@ const ME = 18, hex = (i: number) => hexAt(i, 8), middle = world(hex(ME));
 const SIDES = ['E', 'SE', 'SW', 'W', 'NW', 'NE'].map((name, i) => ({ name, x: Math.cos(i * Math.PI / 3) * HEX_SIZE * Math.sqrt(3), y: Math.sin(i * Math.PI / 3) * HEX_SIZE * Math.sqrt(3) }));
 const CONTACT = 400;
 
-interface Scene { town?: boolean; stack?: 0 | 1; turn?: number; zoom?: number; faction?: string; size?: number; tile?: object }
+interface Scene { town?: boolean; stack?: 0 | 1; turn?: number; zoom?: number; faction?: string; size?: number; tile?: object; met?: boolean }
 /** What the poser sends the board, frame by frame, from before a blow until all is at rest. */
 function* played(scene: Scene, side: { x: number; y: number }, struck: boolean, every = 50) {
-  const { town = false, stack, turn = 0, zoom = 1.25, faction = 'India', size = 1.05, tile = {} } = scene;
+  const { town = false, stack, turn = 0, zoom = 1.25, faction = 'India', size = 1.05, tile = {}, met = true } = scene;
   const unit = (id: number, kind: string, owner: number, tile: number) => ({ id, kind, owner, pos: hex(tile), hp: 100, military: true, siege: id === 5 }) as unknown as UnitView;
   const view = {
-    width: 8, height: 5, me: 1, turn: 4,
+    width: 8, height: 5, me: 1, team: 1, turn: 4, finished: false, diplomacy: { met: met ? [0, 1] : [1], strangers: met ? [] : [0], relations: [] },
     tiles: Array.from({ length: 40 }, (_, i) => ({ visible: true, explored: true, terrain: 'Grassland', ...(i === ME && tile) })),
-    players: [{ id: 0, faction, era: 3 }, { id: 1, faction: 'Rome', era: 3 }],
+    players: [{ id: 0, team: 0, faction, era: 3 }, { id: 1, team: 1, faction: 'Rome', era: 3 }],
     cities: town ? [{ pos: hex(ME) }] : [], barbarian_camps: [], research: { known: [] },
     units: [unit(5, 'Knight', 0, ME), ...(stack === undefined ? [] : [unit(stack === 0 ? 9 : 2, 'Spearman', 0, ME)])],
   } as unknown as RenderInput['view'];
@@ -115,7 +115,7 @@ function* played(scene: Scene, side: { x: number; y: number }, struck: boolean, 
   for (let t = 0; t <= 1500; t += every) {
     const fx = fxUnits(plan, t), input = { view, cam, width: 1000, height: 600, fx: { plan, t }, unitPos: fx.pos, unitShift: fx.shift, ghosts: fx.ghosts } as unknown as RenderInput;
     const cast = poser.cast(input);
-    if (cast) expect(cast.find(p => p.id === 5)?.gear).toBe('siege-tower');
+    if (cast) expect(cast.find(p => p.id === 5)).toMatchObject({ gear: 'siege-tower', faction: met ? faction : null });
     const { rows } = poser.pose(input, t);
     for (let i = 0; i < rows.length; i += POSE_WIDTH) if (view.units[rows[i]!]!.id === 5) {
       const [, , x, y, facing, turned, clip, progress, , , , gx, gy] = rows.slice(i, i + POSE_WIDTH) as unknown as number[];
@@ -151,7 +151,7 @@ it('would go through it from any other rider\'s places', () => {
 const elsewhere: [string, Scene][] = [
   ['in a town', { town: true }], ['first of two in a town', { town: true, stack: 0 }], ['second of two in a town', { town: true, stack: 1 }],
   ['first of two on open ground', { stack: 0 }], ['second of two on open ground', { stack: 1 }],
-  ['on a natural wonder', { tile: { wonder: 'Uluru' } }], ['on a landmark', { tile: { landmark: { building: 'MaribDam', city: 1, of: 0 } } }],
+  ['on a natural wonder', { tile: { wonder: 'Uluru' } }], ['at sea', { tile: { terrain: 'Coast' } }], ['for a seat that has not met its empire', { met: false }], ['on a landmark', { tile: { landmark: { building: 'MaribDam', city: 1, of: 0 } } }],
 ];
 it.each(elsewhere)('stands, charges and keeps its gear as any other rider does %s', (_, scene) => {
   for (const side of SIDES) for (const struck of [false, true]) {
@@ -159,6 +159,54 @@ it.each(elsewhere)('stands, charges and keeps its gear as any other rider does %
     expect(own.length).toBeGreaterThan(20);
     expect(own.map(f => f.sent), `${side.name}, ${struck}`).toEqual(other.map(f => f.sent));
   }
+});
+
+it('takes a blow on open ground as any other rider does', () => {
+  const moves = (faction: string, side: { x: number; y: number }) => { const all = [...played({ faction }, side, true)].map(f => f.posed); return all.map(p => [p.x - all[0]!.x, p.y - all[0]!.y]); };
+  for (const side of SIDES) {
+    const own = moves('India', side), other = moves('Rome', side);
+    expect(Math.max(...other.map(([x, y]) => Math.hypot(x!, y!))), side.name).toBeGreaterThan(5);
+    own.forEach((p, k) => expect(Math.hypot(p[0]! - other[k]![0]!, p[1]! - other[k]![1]!), `${side.name}, frame ${k}`).toBeLessThan(0.001));
+  }
+});
+
+/** A Knight goes one hex east, from rest to rest. The view already has it where it is going. */
+function* crossed(from: string, to: string, faction: string, met = true) {
+  const start = world(hex(ME)), end = world(hex(ME + 1));
+  const view = {
+    width: 8, height: 5, me: 1, team: 1, turn: 4, finished: false, diplomacy: { met: met ? [0, 1] : [1], strangers: met ? [] : [0], relations: [] },
+    tiles: Array.from({ length: 40 }, (_, i) => ({ visible: true, explored: true, terrain: i === ME ? from : i === ME + 1 ? to : 'Grassland' })),
+    players: [{ id: 0, team: 0, faction, era: 3 }, { id: 1, team: 1, faction: 'Rome', era: 3 }], cities: [], barbarian_camps: [], research: { known: [] },
+    units: [{ id: 5, kind: 'Knight', owner: 0, pos: hex(ME + 1), hp: 100, military: true, siege: true }],
+  } as unknown as RenderInput['view'];
+  const cam = { x: 0, y: 0, zoom: 1.25, table: { lean: 50, turn: 0, board: {} } }, poser = unitPoser();
+  let casts = 0;
+  for (let t = -200; t <= 3000; t += 20) {
+    const share = Math.max(0, Math.min(1, t / 1000)), at = { x: start.x + (end.x - start.x) * share, y: start.y + (end.y - start.y) * share };
+    const input = { view, cam, width: 1000, height: 600, unitPos: new Map(share < 1 ? [[5, at]] : []), walks: new Map([[5, { path: [hex(ME), hex(ME + 1)], share, elapsed: share }]]) } as unknown as RenderInput;
+    if (poser.cast(input)) casts++;
+    const sent = [...poser.pose(input, t + 200).rows];
+    yield { t, sent, home: sent[1]!, off: { x: sent[2]! - at.x, y: sent[3]! - at.y }, casts };
+  }
+}
+it.each([['Coast', 'Grassland'], ['Grassland', 'Coast'], ['Ocean', 'Grassland'], ['Coast', 'Coast'], ['Grassland', 'Grassland']])('makes room only while it is drawn on land, on its way from %s to %s', (from, to) => {
+  const own = [...crossed(from, to, 'India')], other = [...crossed(from, to, 'Rome')], wet = (home: number) => (home === ME ? from : to) !== 'Grassland';
+  expect(own.map(f => f.home)).toEqual(other.map(f => f.home));
+  expect(new Set(own.map(f => f.home))).toEqual(new Set([ME, ME + 1]));
+  // The board was given its pieces once.
+  expect(own.at(-1)!.casts).toBe(1);
+  const firstLand = own.findIndex(f => !wet(f.home));
+  own.forEach((f, k) => {
+    // Before it first stands on land nothing tells it from any other ship.
+    if (firstLand < 0 || k < firstLand) expect(f.sent, `${f.t} ms`).toEqual(other[k]!.sent);
+    // It never jumps aside: 7.2 units take several frames, on top of its own walk.
+    if (k) expect(Math.hypot(f.off.x - own[k - 1]!.off.x, f.off.y - own[k - 1]!.off.y), `${f.t} ms`).toBeLessThan(3);
+  });
+  const last = own.at(-1)!;
+  if (wet(ME + 1)) expect(last.sent).toEqual(other.at(-1)!.sent);
+  else expect([last.off.x, last.off.y]).toEqual([expect.closeTo(ELEPHANT_ASIDE.x, 3), expect.closeTo(ELEPHANT_ASIDE.y, 3)]);
+  // Of an empire this seat has not met, it is any Knight all the way.
+  expect([...crossed(from, to, 'India', false)].map(f => f.sent)).toEqual([...crossed(from, to, 'Rome', false)].map(f => f.sent));
 });
 
 /** How far it goes toward a side from where it stood, and from the middle of its hex. */
