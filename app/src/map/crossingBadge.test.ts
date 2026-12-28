@@ -1,0 +1,81 @@
+// @vitest-environment happy-dom
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { hexAt, hexToPixel } from '../hex';
+import type { PlayerView } from '../types';
+import { HEX_SIZE } from './grid';
+import { draw, type RenderInput } from './render';
+import { badgeRadius, badgeRect, pieceSpot } from './tableMarks';
+import { tableStandIn } from './tableStandIn';
+import { unitPoser } from './unitPoses';
+import { drawUnitStandard } from './unitStandard';
+import { Board, type Camera } from './view';
+
+// A unit on its way over a shore: `pos` is already where it is going, while the board draws it on the tile it is crossing. Its badge, the box
+// that takes its clicks and the hole in a flat picture over it go with what is drawn.
+
+vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
+const getContext = HTMLCanvasElement.prototype.getContext;
+const transforms: number[][] = [];
+const paper = () => new Proxy({
+  canvas: { width: 1000, height: 600 }, measureText: () => ({ width: 20 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }),
+  createPattern: () => ({ setTransform() {} }), getImageData: () => ({ data: new Uint8ClampedArray(16) }), createImageData: () => ({ data: new Uint8ClampedArray(16) }),
+  setTransform: (...m: number[]) => { transforms.push(m); },
+}, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true }) as unknown as CanvasRenderingContext2D;
+beforeAll(() => {
+  vi.stubGlobal('OffscreenCanvas', undefined);
+  vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} arc() {} });
+  HTMLCanvasElement.prototype.getContext = (() => paper()) as unknown as typeof getContext;
+});
+afterAll(() => { vi.unstubAllGlobals(); HTMLCanvasElement.prototype.getContext = getContext; });
+
+const W = 1000, H = 600, A = hexAt(14, 6), B = hexAt(15, 6), SHIP = 17, ELEPHANT = 50, RIDER = 46;
+/** The Marib Dam lifts a piece 14.5 units. */
+const DAM = ELEPHANT + 14.5;
+const ground = (name: string) => name === 'Dam' ? { terrain: 'Plains', landmark: { building: 'MaribDam', city: 1, of: 1 } } : { terrain: name };
+/** Each share of the way from A to B, all from one cast, as the page draws it. */
+function crossing(from: string, to: string, faction: string, met: boolean, shares: number[]) {
+  const view = {
+    me: 0, team: 0, turn: 5, width: 6, height: 6, finished: false, diplomacy: { met: met ? [0, 1] : [0], strangers: met ? [] : [1], relations: [] },
+    tiles: Array.from({ length: 36 }, (_, i) => ({ explored: true, visible: true, ...ground(i === 14 ? from : i === 15 ? to : 'Plains'), owner: null, resource: null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
+    players: [{ id: 0, name: 'Rome', faction: 'Rome', era: 3, team: 0, alive: true }, { id: 1, name: 'Other', faction, era: 3, team: 1, alive: true }],
+    units: [{ id: 7, owner: 1, kind: 'Knight', military: true, siege: true, pos: B, hp: 100, moves_left: 2, max_moves: 2, strength: 10, level: 2, xp: 0 }],
+    cities: [], barbarian_camps: [], research: { known: [] },
+  } as unknown as PlayerView;
+  const a = hexToPixel(A, HEX_SIZE), b = hexToPixel(B, HEX_SIZE), board = new Board(tableStandIn(6, 6, 0, undefined, true));
+  const cam: Camera = { x: (a.x + b.x) / 2, y: a.y, zoom: 1.25, table: { board, lean: 50, turn: 0 } };
+  board.look(cam, W, H);
+  const poser = unitPoser();
+  return shares.map((share, k) => {
+    const at = { x: a.x + (b.x - a.x) * share, y: a.y };
+    const input: RenderInput = {
+      view, cam, width: W, height: H, dpr: 1, time: 1000 * k, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null,
+      pendingLines: [], pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(share < 1 ? [[7, at]] : []), seatColor: '#8c3a32', reducedMotion: false,
+      walks: new Map([[7, { path: [A, B], share, elapsed: share }]]),
+    };
+    expect(!!poser.cast(input)).toBe(k === 0);
+    input.modeledUnits = poser.pose(input, 1000 * k).places;
+    vi.mocked(drawUnitStandard).mockClear();
+    transforms.length = 0;
+    const { unitHits } = draw(paper(), input), { home, ...place } = input.modeledUnits.get(7)!;
+    const [, , badge] = vi.mocked(drawUnitStandard).mock.calls[0]!;
+    return { home, badge, hit: unitHits.find((u) => u.id === 7)!.rect, unit: view.units[0]!, hole: transforms.find((m) => Math.abs(m[0]! - 1.7 * 12 * cam.zoom) < 1e-6)!, spot: (high: number) => pieceSpot(cam, W, H, place, high) };
+  });
+}
+
+it.each([
+  ['Plains', 'Coast', 'India', true, ELEPHANT, SHIP], ['Coast', 'Plains', 'India', true, SHIP, ELEPHANT],
+  ['Plains', 'Coast', 'Rome', true, RIDER, SHIP], ['Coast', 'Plains', 'Rome', true, SHIP, RIDER],
+  ['Plains', 'Coast', 'India', false, RIDER, SHIP], ['Coast', 'Plains', 'India', false, SHIP, RIDER],
+  ['Plains', 'Dam', 'India', true, ELEPHANT, DAM], ['Dam', 'Plains', 'India', true, DAM, ELEPHANT],
+] as const)('goes with the piece drawn, from %s to %s, of %s, met: %s', (from, to, faction, met, before, after) => {
+  const shares = [0, 0.25, 0.49, 0.51, 0.75, 1];
+  crossing(from, to, faction, met, shares).forEach(({ home, badge, hit, unit, hole, spot }, k) => {
+    const share = shares[k]!, high = share < 0.5 ? before : after, want = spot(high), wrong = spot(share < 0.5 ? after : before);
+    expect(home, `${share}`).toBe(share < 0.5 ? 14 : 15);
+    expect(Math.abs(want.badge.y - wrong.badge.y)).toBeGreaterThan(10);
+    expect([badge.x, badge.y], `badge at ${share}`).toEqual([expect.closeTo(want.badge.x, 4), expect.closeTo(want.badge.y, 4)]);
+    const box = badgeRect(want.badge, badgeRadius(HEX_SIZE * 1.25), unit, met ? faction : undefined, false, false);
+    for (const side of ['x', 'y', 'w', 'h'] as const) expect(hit[side], `clicks at ${share}, ${side}`).toBeCloseTo(box[side], 4);
+    expect(hole[5], `hole at ${share}`).toBeCloseTo((want.front.y + want.badge.y) / 2, 4);
+  });
+});

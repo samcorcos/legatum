@@ -118,12 +118,12 @@ async function openMapReplayWithHistory(
       };
     });
 
-    const chronicle = [
-      { turn: 1, kind: 'Era', player: winnerId, era: 1 },
+    const chronicle: NonNullable<PlayerView['history']>['chronicle'] = [
+      { turn: 1, kind: 'Era', player: winnerId, era: 1, first: true },
       ...(rivalCity
-        ? [{ turn: captureTurn, kind: 'Captured', player: winnerId, from: rivalCity.owner, city: rivalCity.name, capital: rivalCity.is_capital }]
+        ? [{ turn: captureTurn, kind: 'Captured' as const, by: winnerId, from: rivalCity.owner, city: rivalCity.name }]
         : []),
-      { turn: turns, kind: 'Era', player: winnerId, era: 4 },
+      { turn: turns, kind: 'Era', player: winnerId, era: 4, first: true },
     ];
 
     const patched: PlayerView = {
@@ -134,7 +134,7 @@ async function openMapReplayWithHistory(
         ...origHist,
         first_turn: 1,
         empires,
-        chronicle: chronicle as NonNullable<PlayerView['history']>['chronicle'],
+        chronicle,
         owner_deltas: ownerDeltas,
         city_events: cityEvents,
       },

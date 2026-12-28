@@ -235,7 +235,7 @@ impl Ground {
                 TextureFormat::Rgba8UnormSrgb,
             ),
             wonders: small("wonders", TextureFormat::Rgba8UnormSrgb),
-            yards: small("yards", TextureFormat::Rg8Unorm),
+            yards: small("yards", TextureFormat::Rgba8Unorm),
             store: paint("stored ground", [1, 1, 1], 1, plain),
             ready: small("page table", TextureFormat::Rgba8Uint),
             sheet: sheet.make(d),
@@ -417,7 +417,7 @@ impl Ground {
     }
 
     /// Take the maps of the ground round each land work, a layer each.
-    pub fn yards(&mut self, d: &Device, q: &Queue, maps: &[[u8; 2]]) {
+    pub fn yards(&mut self, d: &Device, q: &Queue, maps: &[[u8; 4]]) {
         let side = super::works::YARD;
         let size = [side, side, maps.len() as u32 / (side * side)];
         let yards = Picture {
@@ -425,13 +425,13 @@ impl Ground {
             size,
             mips: 1,
             samples: 1,
-            format: TextureFormat::Rg8Unorm,
+            format: TextureFormat::Rgba8Unorm,
             usage: DATA,
         }
         .make(d);
         let rows = wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(2 * side),
+            bytes_per_row: Some(4 * side),
             rows_per_image: Some(side),
         };
         let bytes = bytemuck::cast_slice(maps);
