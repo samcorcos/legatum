@@ -13,14 +13,13 @@ fn place(at: vec2i) -> vec3f {
     let q = board.back*vec4((vec2f(a)+.5)/vec2f(size)*vec2(2.,-2.)+vec2(-1.,1.),textureLoad(depth,a,0),1.);
     return q.xyz/q.w;
 }
-// Of the steps to the two places beside this one, the shorter, which stays on the same thing. At the picture's own edge there is
-// no place on one side and that step is nothing.
-fn beside(a: vec3f, b: vec3f) -> vec3f {
+// The shorter of the steps to the two places beside this one, which stays on the same thing. At the picture's edge there is no
+// place on one side, and that step is nothing.
+fn shorter(a: vec3f, b: vec3f) -> vec3f {
     let aa = dot(a,a);
     let bb = dot(b,b);
-    return select(a,b,(bb < aa && (bb > 0. || NOTHING)) || (aa == 0. && !NOTHING));
+    return select(a,b,aa == 0. || (bb > 0. && bb < aa));
 }
-const NOTHING = false;
 @fragment fn contact(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let c = 2*vec2i(at.xy);
     let p = place(c);
@@ -29,7 +28,7 @@ const NOTHING = false;
     let d = place(c+vec2(0,2))-p;
     let u = p-place(c-vec2(0,2));
     let to_eye = board.eye-p;
-    var n = normalize(cross(beside(d,u),beside(r,l)));
+    var n = normalize(cross(shorter(d,u),shorter(r,l)));
     n *= sign(dot(n,to_eye));
     let away = length(to_eye);
     let reach = 11.;
@@ -61,11 +60,9 @@ const NOTHING = false;
     }
     return vec4(s/w,m.y,0.,1.);
 }
-const NOSHADE = false;
 @fragment fn laid(@builtin(position) at: vec4f) -> @location(0) vec4f {
     // The fog of war shows as little alpha: what stands close by does not darken it, or the land under it would show.
     let c = textureLoad(picture,vec2i(at.xy),0);
-    if NOSHADE { return vec4(c.rgb,1.); }
     let s = textureSampleLevel(shade,soft,at.xy/vec2f(textureDimensions(picture)),0.).x;
     return vec4(c.rgb*mix(vec3(1.),vec3(s,s,mix(s,1.,.08)),.85*c.a),1.);
 }

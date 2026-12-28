@@ -205,37 +205,10 @@ impl Rows {
     }
 }
 
-fn diagnosed(mut text: String) -> String {
-    for name in std::env::var("LEGATUM_DIAG").unwrap_or_default().split(',') {
-        if !name.is_empty() {
-            text = text.replace(
-                &format!("const {name} = false;"),
-                &format!("const {name} = true;"),
-            );
-        }
-    }
-    if std::env::var("LEGATUM_DIAG").is_ok_and(|v| v.contains("CENTROID")) {
-        for (of, count) in [("struct Solid {", 4), ("struct Ground {", 1)] {
-            if let Some(at) = text.find(of) {
-                let end = at + text[at..].find('}').unwrap();
-                let mut part = text[at..end].to_owned();
-                for k in 0..count {
-                    part = part.replace(
-                        &format!("@location({k}) "),
-                        &format!("@location({k}) @interpolate(perspective, centroid) "),
-                    );
-                }
-                text.replace_range(at..end, &part);
-            }
-        }
-    }
-    text
-}
-
 pub fn module(d: &Device, label: &str, parts: &[&str]) -> ShaderModule {
     d.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(diagnosed(parts.join("\n")).into()),
+        source: wgpu::ShaderSource::Wgsl(parts.join("\n").into()),
     })
 }
 

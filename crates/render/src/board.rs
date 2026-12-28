@@ -1450,15 +1450,6 @@ impl Board {
         self.painting()
     }
 
-    /// Diagnostic.
-    pub fn dump(
-        &self,
-        d: &Device,
-        q: &Queue,
-    ) -> std::collections::BTreeMap<(pages::Key, u32), Vec<u8>> {
-        self.ground.dump(d, q, self.pages.places())
-    }
-
     /// Draw one frame, `size` device pixels across and down, seen as [`Self::set_view`] last said.
     pub fn draw(
         &mut self,
