@@ -341,14 +341,16 @@ it.each(['Iron', 'room'])('a soldier waiting in the queue for %s is not one in t
   const [waits, other] = city.detail!.options;
   Object.assign(waits, need === 'Iron' ? { resource_blocker: 'No Iron to spare: 1 of 1 used.', supply_need: 'Iron' } : { no_room: true });
   city.detail!.production_queue = [pikeman];
-  const free = answer('siege', c);
-  expect(free.text.join(' ')).toContain('You can train these now: Spearman.');
-  expect(free.text.join(' ')).toContain(`Train a Spearman in ${city.name}.`);
-  expect(free.text.join(' ')).not.toContain('Reisläufer');
-  expect(free.show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
-  // One free behind the one that waits can be put first.
-  city.detail!.production_queue = [pikeman, spearman];
-  expect(answer('siege', c).show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
+  if (need === 'Iron') {
+    const free = answer('siege', c);
+    expect(free.text.join(' ')).toContain('You can train these now: Spearman.');
+    expect(free.text.join(' ')).toContain(`Train a Spearman in ${city.name}.`);
+    expect(free.text.join(' ')).not.toContain('Reisläufer');
+    expect(free.show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
+    // One free behind the one that waits can be put first.
+    city.detail!.production_queue = [pikeman, spearman];
+    expect(answer('siege', c).show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
+  }
   // Nothing can start: say what the soldier waits for.
   city.detail!.production_queue = [pikeman];
   city.detail!.options = [waits];
@@ -382,4 +384,20 @@ it('promises no Iron and no start: it says what Siege and the soldier take', () 
   expect(queued.text.join(' ')).toContain(`The Reisläufer in ${city.name} is first in its queue.`);
   expect(queued.text.join(' ')).not.toMatch(/training|You can train/);
   expect(queued.show).toBeUndefined();
+});
+
+it('names a soldier whose card shows, not one folded under the newer one in the queue', () => {
+  const [spearman, phalangite, archer] = (['Spearman', 'Phalangite', 'Archer'] as const).map((unit): ProductionItem => ({ kind: 'Unit', unit }));
+  const { c, city } = oneCity(spearman, phalangite, archer);
+  c.view.units = [];
+  city.detail!.production_queue = [phalangite];
+  const ring = (item: ProductionItem) => ({ kind: 'control', name: 'build', value: itemKey(item) });
+  expect(answer('siege', c).show?.ring).toEqual(ring(archer));
+  // Blocked, the newer one no longer leads its line: the Spearman does.
+  city.detail!.options[1] = { ...city.detail!.options[1], resource_blocker: 'No Iron to spare: 1 of 1 used.', supply_need: 'Iron' };
+  expect(answer('siege', c).show?.ring).toEqual(ring(spearman));
+  // Only a folded one could start: say what is next instead of pointing at a card that is not there.
+  city.detail!.options = [city.detail!.options[0], { ...city.detail!.options[1], resource_blocker: null, supply_need: null }];
+  expect(answer('siege', c).show).toBeUndefined();
+  expect(answer('siege', c).text.at(-1)).toContain('is first in its queue.');
 });

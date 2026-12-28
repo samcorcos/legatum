@@ -135,6 +135,47 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await expect(bar.getByRole('option', { name: /^Show me/ })).toHaveCount(0);
   });
 
+  test('the soldier to train first has a card to point at, whatever waits in the queue', async ({ page }) => {
+    test.skip(!phone, 'the desktop panel shows every older unit');
+    test.setTimeout(90_000);
+    const state = improvementCity(), home = state.cities[0];
+    state.players[0].techs = [...new Set([...state.players[0].techs, 'BronzeWorking', 'Masonry', 'Mathematics', 'IronWorking'] as const)];
+    await loadFixture(page, coreFixture(state), state.turn);
+    await dismissCelebrations(page);
+    const orders = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders);
+    const before = await orders();
+    const bar = page.locator('dialog.command-bar');
+    for (const blocked of [false, true]) {
+      // No soldiers, and a Phalangite waiting in an idle city: free to start, then short of Iron.
+      await page.evaluate((short) => {
+        const game = (window as unknown as GameWindow).legatum, s = game.getState();
+        game.setState({ selection: null, views: s.views!.map((v, i) => i !== s.seat ? v : { ...v, units: v.units.filter((u) => u.owner !== v.me),
+          cities: v.cities.map((c) => {
+            if (c.owner !== v.me || !c.detail) return c;
+            const spearman = c.detail.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
+            const item = { kind: 'Unit', unit: 'Phalangite' } as const;
+            return { ...c, detail: { ...c.detail, producing: null, production_queue: [item], options: [
+              ...c.detail.options.filter((o) => !(o.item.kind === 'Unit' && o.item.unit === 'Phalangite')),
+              { ...spearman, item, resource_blocker: short ? 'No Iron to spare: 1 of 1 used.' : null, supply_need: short ? 'Iron' : null }] } };
+          }) }) } as never);
+      }, blocked);
+      await page.getByTestId('menu-medallion').click();
+      await page.getByTestId('menu-ask').click();
+      await bar.getByRole('combobox').fill('what units are good for attacking cities?');
+      await bar.getByRole('option', { name: /^What units are good/ }).click();
+      const said = await bar.getByRole('status').innerText();
+      await bar.getByRole('option', { name: 'Show me ' + home.name }).click();
+      await expect(page.getByTestId('advisor-ring')).toBeVisible();
+      const card = page.locator('[data-advisor-build]:focus');
+      await expect(card).toBeVisible();
+      expect(said).toMatch(new RegExp('Train an? ' + await card.getAttribute('data-name') + ' in ' + home.name));
+      if (blocked) await expect(card).toHaveAttribute('data-item', 'u:Spearman');
+      await page.screenshot({ path: `test-results/train-${blocked}-${width}.png` });
+      expect(await orders()).toEqual(before);
+      await page.getByTestId('city-tray-close').click();
+    }
+  });
+
   test('the Royal Tomb explains why the Granary is waiting', async ({ page }) => {
     test.setTimeout(150_000);
     const { fixture, b } = goalCitiesFixture('egyptWork');

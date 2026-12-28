@@ -119,7 +119,7 @@ function siege(c: AskContext): Answer {
     const o = building(c, city, pending);
     return o && soldier(o) ? [{ city, o }] : [];
   });
-  const choices = ownCities(v).map((city) => ({ city, options: startable(c, city, pending).filter(soldier) }));
+  const choices = ownCities(v).map((city) => ({ city, options: startable(c, city, pending).filter(soldier) })).filter((x) => x.options.length);
   const trains = [...new Set([...training.map((t) => t.o), ...choices.flatMap((x) => x.options)].map((o) => itemName(o.item, factionOf(v))))];
   if (trains.length) text.push(`You can train these now: ${list(trains)}.`);
   if (!siegeTier(v.research.known)) {
@@ -140,8 +140,11 @@ function siege(c: AskContext): Answer {
   const equipping = army.find((u) => given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id));
   if (equipping) return { text: [...text, `Your ${where(v, equipping)} equips Siege when the turn ends.`], next };
   if (!offers.length && !ready.length) {
-    // No soldier to equip yet: train one first. A line's older units are folded away, so it points at the line's best.
-    const start = training[0] ?? choices.flatMap(({ city, options }) => unitLines(options, factionOf(v)!).map((line) => ({ city, o: line.main })))[0];
+    // No soldier to equip yet: train one first. The build list folds older units under a newer one, the one waiting in the
+    // queue included, so group the whole list as it does and name a soldier whose card shows.
+    const start = training[0] ?? choices.flatMap(({ city, options }) =>
+      unitLines(city.detail!.options.map((o) => ({ ...o, resource_blocker: liveResourceBlocker(v, city, o, pending) })), factionOf(v)!)
+        .flatMap((line) => options.filter((o) => sameItem(o.item, line.main.item))).map((o) => ({ city, o })))[0];
     if (!start) {
       const queued = ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => x.detail!.options.filter((o) => soldier(o) && sameItem(o.item, queueOf(c, x)[0])).map((o) => ({ x, o })))[0];
       if (!queued) return { text: [...text, 'None of your cities can train a soldier now.'], next: ['production', ...next.slice(0, 2)] };
