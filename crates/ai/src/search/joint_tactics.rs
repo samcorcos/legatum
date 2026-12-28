@@ -11195,8 +11195,8 @@ mod tests {
                 setup.legacy_all_war = true;
                 setup.barbarians = false;
                 let mut map = Map::new(16, 12, Terrain::Plains);
-                // Give PlayerId(1) an Oil deposit so the enemy Infantry defender is supplied in core
-                // (matching the Arena's own-supply-only scope, which leaves rival supply empty).
+                // Give PlayerId(1) an Oil deposit so the enemy Infantry defender stays supplied in both
+                // core and the Arena, isolating the viewer's own air-supply penalty in this test.
                 {
                     let foe_oil = map.get_mut(off(12, 6)).unwrap();
                     foe_oil.owner = Some(PlayerId(1));
@@ -11327,8 +11327,8 @@ mod tests {
             tile.owner = Some(PlayerId(0));
             tile.resource = Some(Resource::Oil);
         }
-        // Supply PlayerId(1)'s Iron so the rival Infantry defender is supplied in core
-        // (matching the Arena's own-supply-only scope, which leaves rival supply empty).
+        // Supply PlayerId(1)'s Iron so the rival Infantry defender stays supplied in both core and
+        // the Arena, isolating the viewer's own Steel shortage in this test.
         {
             let foe_iron = map.get_mut(off(12, 6)).unwrap();
             foe_iron.owner = Some(PlayerId(1));
