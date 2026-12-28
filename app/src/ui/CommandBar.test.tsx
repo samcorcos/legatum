@@ -119,9 +119,12 @@ it('presses the selected card’s own buttons, and gives a blocked one’s reaso
 
 it('finds what to use by the words for what a player wants to do', async () => {
   cleanup();
+  const game = citiesFixture();
+  game.setup.deals = true;
+  useGame.setState({ views: [viewFromFixture(game, 0)] });
   render(<CommandBar close={close} menu={menu} sidebar={vi.fn()} />);
   for (const [query, label] of [['mute', 'Turn off sound'], ['declare war', 'Diplomacy'], ['give gold', 'Diplomacy'], ['change production', 'Cities'],
-    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn']] as const) {
+    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy'], ['buy', 'Buy resources'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn']] as const) {
     await search(query);
     expect(first().textContent, query).toContain(label);
   }

@@ -63,7 +63,8 @@ function ranked(rows: Destination[], q: string) {
     }
     const rank = name === q ? 0 : aliases.split(' ').includes(q) ? 1 : name.startsWith(q) ? 2 : name.includes(q) || aliases.includes(q) ? 3 : 4;
     // A place of that name or alias comes before a thing to look up: "scout" is your Scout, "war" is Diplomacy.
-    return [{ entry, rank: entry.topic && rank < 2 ? 1.5 + rank / 10 : rank }];
+    // So does one whose first words are those: "buy" is Buy resources, before an order that can't be given now.
+    return [{ entry, rank: entry.topic && rank < 2 ? 1.5 + rank / 10 : !entry.topic && rank === 2 && name.startsWith(q + ' ') ? 1.4 : rank }];
   });
 }
 
