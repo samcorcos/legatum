@@ -1243,7 +1243,8 @@ fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
     let count = SIZE[0] * SIZE[1];
     let tiles = vec![("Grassland", true, 0); count as usize];
     let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
-    let (size, _) = shores(&vec![true; count as usize], 4., [0; 4]);
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
     let plain = 6 * SIZE[0] + 4;
     let [x, y] = middle(plain);

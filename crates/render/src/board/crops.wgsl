@@ -8,7 +8,9 @@ const CROP = vec2f(.025,.1);
 // How much of a gust a plot shows. Ploughed plots have the widest rows. Ripe corn is redder than it is green, and bends more than
 // what is still green.
 fn sways(crop: vec4f) -> f32 { return select(select(.45,1.,crop.r > crop.g),0.,crop.w > 2.); }
-fn sow(share: f32) -> f32 { return select(0.,mix(CROP.x,CROP.y,share),share > 0.); }
+// All of a farm's inland has at least the least of the two. With none between the plots, the paint would pass through a beach's mark
+// round every one, and a frame would look for water there.
+fn sow(share: f32) -> f32 { return mix(CROP.x,CROP.y,share); }
 // ---- in every frame
 // What that number tells of a farm: how much of a gust it shows, and how much of it is water.
 fn sown(a: f32) -> f32 { return clamp((a-CROP.x)/(CROP.y-CROP.x),0.,1.)*(1.-smoothstep(CROP.y,.16,a)); }
