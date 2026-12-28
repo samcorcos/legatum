@@ -112,6 +112,8 @@ const LAND_BATCH_MS = 200;
 /** Feature art strength under the Settle lens, and a little under the Yields overlay (the biome colour stays; the trees, peaks and region wash recede). */
 const ART_FADE = 0.38;
 const ART_FADE_OVERLAY = 0.72;
+/** A country's wash on the 3D table: on its land, lighter than on the painted map to keep the woods' and hills' own colours, and on its sea. */
+const TABLE_WASH = { land: 0.12, sea: 0.063 };
 const G = COAST_GRID;
 /** Soft layer scales (canvas px per world px). */
 const SC_COLOR = 0.5;
@@ -2929,14 +2931,24 @@ export class TerrainCache {
       const col = mapBorderColor(owner);
       const area = new Path2D();
       for (const i of idx) hexPath(area, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.4 * K);
-      // On the 3D table a mountain keeps its own rock: only the line crosses its foot.
-      let soft = area;
+      // On the 3D table the sea shows depth by how light the water is, so a full wash would make a country's shallows look deep.
+      let wash = area;
       if (this.marksOnly) {
-        soft = new Path2D();
-        for (const i of idx) if (this.tiles[i].terrain !== 'Mountains') hexPath(soft, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.4 * K);
+        wash = new Path2D();
+        const sea = new Path2D();
+        let wet = false;
+        for (const i of idx) {
+          const water = isWater(this.tiles[i].terrain);
+          hexPath(water ? sea : wash, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.4 * K);
+          wet ||= water;
+        }
+        if (wet) {
+          g.fillStyle = rgba(col, TABLE_WASH.sea);
+          g.fill(sea);
+        }
       }
-      g.fillStyle = rgba(col, spec.tint);
-      g.fill(soft);
+      g.fillStyle = rgba(col, this.marksOnly ? TABLE_WASH.land : spec.tint);
+      g.fill(wash);
       const free = new Path2D();
       const shared = new Path2D();
       const all = new Path2D();
@@ -2963,15 +2975,13 @@ export class TerrainCache {
       // The inner band: a stack of strokes, each narrower than the last, fading from the boundary inward.
       const depth = floor(spec.band, spec.bandMin);
       const steps = 6;
-      g.save();
-      if (soft !== area) g.clip(soft);
       g.strokeStyle = col;
       g.globalAlpha = spec.bandAlpha / steps;
       for (let k = 0; k < steps; k++) {
         g.lineWidth = 2 * depth * (1 - k / steps);
         g.stroke(all);
       }
-      g.restore();
+      g.globalAlpha = 1;
       const outerCol = spec.outer > 0 ? mixHex(col, S.tone.vellum, spec.outerMix) : col;
       for (const [path, mul] of [[free, 1], [shared, spec.shared]] as const) {
         const inkW = floor(spec.ink, spec.inkMin) * mul;

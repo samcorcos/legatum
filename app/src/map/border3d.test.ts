@@ -4,28 +4,58 @@ import { drawTargets } from './render';
 import { ATLAS } from './style';
 import { TerrainCache } from './terrain';
 
-it('draws the same borders on the 3D table as on the painted map, in the same strength', () => {
-  vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
+// The renderer keeps the wash off bare rock itself, so the page gives a mountain's foot the same as any land.
+it('draws the same lines and bands on the 3D table as on the painted map, in the same strength, and a lighter wash, on mountains too', () => {
+  class Trace { hexes = 0; lines = 0; moveTo() {} lineTo() { this.lines++; } closePath() { this.hexes++; } }
+  vi.stubGlobal('Path2D', Trace);
   try {
     const marks = (marksOnly: boolean, zoom: number) => {
-      const drawn: unknown[] = [];
+      const drawn: unknown[][] = [];
       const g = {
-        fillStyle: '', strokeStyle: '', lineWidth: 0, globalAlpha: 1, save() {}, restore() {}, clip() {}, setLineDash(d: number[]) { drawn.push(d); },
-        fill() { drawn.push(this.fillStyle); },
-        stroke() { drawn.push([this.strokeStyle, this.lineWidth, this.globalAlpha]); },
+        fillStyle: '', strokeStyle: '', lineWidth: 0, globalAlpha: 1, save() {}, restore() {}, setLineDash(d: number[]) { drawn.push(d); },
+        clip(area: Trace) { drawn.push(['clip', area.hexes]); },
+        fill(area: Trace) { drawn.push(['fill', this.fillStyle, area.hexes]); },
+        stroke(path: Trace) { drawn.push([this.strokeStyle, this.lineWidth, this.globalAlpha, path.lines]); },
       };
       const cache = Object.assign(Object.create(TerrainCache.prototype), {
         variant: 'c', marksOnly, style: ATLAS, w: 3, h: 1, ownerOf: (i: number) => [0, 1, null][i], unmet: new Set([1]),
-        tiles: [{ explored: true, visible: true }, { explored: true, visible: false }, { explored: true, visible: true }],
+        tiles: [{ explored: true, visible: true, terrain: 'Mountains' }, { explored: true, visible: false }, { explored: true, visible: true }],
       });
       cache.drawTerritory(g, [0, 1, 2], 0, 0, zoom * 2, 1 / zoom);
       return drawn;
     };
     for (const zoom of [0.4, 1.25, 2.4, 4.8]) {
       const painted = marks(false, zoom), table = marks(true, zoom);
-      expect(painted).toHaveLength(26); // two owners, seen or remembered: each a wash, six band strokes and two lines on two kinds of edge; dashes on and off for the unmet one
-      expect(table).toEqual(painted);
+      const wash = (d: unknown[]) => d[0] === 'fill' ? [d[0], String(d[1]).replace(/[\d.]+\)$/, ''), d[2]] : d;
+      expect(table.map(wash)).toEqual(painted.map(wash));
+      expect(table.filter((d) => d[0] === 'fill').every((d) => String(d[1]).endsWith(',0.12)'))).toBe(true);
+      // Each country's wash covers its one hex, the mountain as well, and nothing cuts an owner's band back to less.
+      expect(table.filter((d) => d[0] === 'fill').map((d) => d[2])).toEqual([1, 1]);
+      expect(table.filter((d) => d[0] === 'clip').map((d) => d[1])).toEqual([1, 1]);
     }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('washes a country\'s sea more lightly than its land on the 3D table, so shallows never look deep', () => {
+  vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
+  try {
+    const washes = (marksOnly: boolean) => {
+      const fills: number[] = [];
+      const g = {
+        fillStyle: '', save() {}, restore() {}, clip() {}, setLineDash() {}, stroke() {},
+        fill() { fills.push(Number(/([\d.]+)\)$/.exec(this.fillStyle)![1])); },
+      };
+      const cache = Object.assign(Object.create(TerrainCache.prototype), {
+        variant: 'c', marksOnly, style: ATLAS, w: 2, h: 1, ownerOf: () => 0, unmet: new Set(),
+        tiles: [{ terrain: 'Plains', explored: true, visible: true }, { terrain: 'Coast', explored: true, visible: true }],
+      });
+      cache.drawTerritory(g, [0, 1], 0, 0, 2.5, 0.8);
+      return fills;
+    };
+    expect(washes(false)).toEqual([ATLAS.borders.c.tint]);
+    expect(washes(true)).toEqual([0.063, 0.12]);
   } finally {
     vi.unstubAllGlobals();
   }

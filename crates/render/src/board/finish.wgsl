@@ -27,14 +27,15 @@ fn place(at: vec2i) -> vec3f {
     let reach = 11.;
     let wide = clamp(reach*board.reach.w/away,6.,150.);
     let turn = 6.2831853*dither(at.xy);
+    // What rises gently, as a hill does, counts for little: the shade is for things that stand.
     var sum = 0.;
     for (var i = 0; i < 14; i++) {
         let a = turn+2.3999632*f32(i);
         let v = place(c+vec2i(vec2(cos(a),sin(a))*(f32(i)+.5)/14.*wide))-p;
         let vv = dot(v,v);
-        sum += max(0.,dot(v,n)-.12-.0012*away)*max(0.,1.-vv/(reach*reach))/(sqrt(vv)+.4);
+        sum += max(0.,dot(v,n)-.12-.0003*away-.3*sqrt(vv))*max(0.,1.-vv/(reach*reach))/(sqrt(vv)+.4);
     }
-    return vec4(max(0.,1.-sum*.24),away/6000.,0.,1.);
+    return vec4(max(0.,1.-sum*.6),away/6000.,0.,1.);
 }
 @fragment fn calm(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let c = vec2i(at.xy);

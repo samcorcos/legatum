@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, expect, it } from 'vitest';
 import { WasmClient } from '../wasmClient';
-import { alarmHeadline, alarmsForTurn } from '../celebrate/alarms';
+import { alarmFacts, alarmHeadline, alarmsForTurn } from '../celebrate/alarms';
 import { ALARM_CITY, ALARM_EVENTS, ALARM_TURN, alarmCoreSave } from './alarmFixture';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -30,5 +30,8 @@ it.skipIf(!available)('the alarm fixture loads in core, and each event set raise
   // The betrayal is public: core keeps the record the fixture saved.
   expect(view.diplomacy.betrayals).toEqual([{ by: 3, against: 0, turn: ALARM_TURN, until: ALARM_TURN + 20 }]);
   expect(headline('cityLost')).toBe('Brasslock has fallen');
-  expect(headline('allyWar')).toBe('The Spartans attacked the Indians, your ally, and you are at War with them too');
+  expect(headline('allyWar')).toBe('Sparta attacked your ally India');
+  const [alarm] = alarmsForTurn(ALARM_EVENTS.allyWar, view, view);
+  expect(alarmFacts(view, alarm).filter((f) => !f.rule).map((f) => f.text)).toEqual(['You are now at War with Sparta too. None of your cities was attacked.',
+    expect.stringMatching(/^Closest known cities: Brasslock \(Sparta\) and Hymnal Reach \(India\), \d+ tiles apart\.$/)]);
 });

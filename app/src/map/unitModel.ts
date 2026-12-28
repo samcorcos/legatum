@@ -1,6 +1,7 @@
 import { isBarbarian } from '../barbarians';
 import { FACTIONS } from '../data';
 import { unmetSeats } from '../empires';
+import { tileIndex } from '../hex';
 import { siegePropFor, type SiegeProp } from '../siegeProps';
 import { colorFactions } from '../theme';
 import type { Faction, PlayerView, UnitKind, UnitView } from '../types';
@@ -42,3 +43,17 @@ export function unitPiece(view: PlayerView, unit: UnitView): UnitPiece {
   const met = of.get(owner), gear = siegePropFor(view, unit);
   return { id, kind, faction: met?.faction ?? null, color: met?.color ?? (isBarbarian(owner) ? RAIDER_COLOR : UNMET_COLOR), ...(gear && { gear }), ...(isBarbarian(owner) && { raider: true as const }) };
 }
+
+/**
+ * Whether this piece, drawn on `tile`, is a War Elephant with siege gear beside it on open ground: so long that both make a little room (`unitPoses.ts`).
+ * Only what is drawn counts: an empire not met yet shows a plain Knight, and on the water every unit is a ship without gear. In a town or on a wonder
+ * both keep any other rider's places.
+ */
+export function elephantWithGear(view: PlayerView, piece: UnitPiece, tile: number): boolean {
+  if (piece.kind !== 'Knight' || piece.faction !== 'India' || piece.raider || !piece.gear) return false;
+  const on = view.tiles[tile];
+  return !!on?.terrain && on.terrain !== 'Coast' && on.terrain !== 'Ocean' && !on.wonder && !on.landmark
+    && !view.cities.some(c => tileIndex(c.pos, view.width, view.height) === tile);
+}
+/** How far that elephant stands from the place of any other piece when it has its hex to itself, in world units: that leaves room for the gear. */
+export const ELEPHANT_ASIDE = { x: -6, y: -4 };

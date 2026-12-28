@@ -28,6 +28,7 @@ import { useGame } from '../store';
 import type { CityDispositionChoice, CityView, Faction, Order, PlayerView, ProductionItem } from '../types';
 import { Amounts } from './Amounts';
 import { RazeConfirm } from './RazeConfirm';
+import { useFocusBack } from '../useFocusBack';
 import './CityProvinces.css';
 
 interface Props {
@@ -54,6 +55,8 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
   useEffect(() => {
     setRazeConfirmCity((prev) => (prev === city.id ? prev : null));
   }, [city.id]);
+  const razeButton = useFocusBack();
+  const keep = () => { razeButton.back(); setRazeConfirmCity(null); };
   const d = city.detail;
   if (!view.rule_experiments?.provinces || city.owner !== view.me || !d) return null;
 
@@ -99,7 +102,7 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
             orders={orders}
             noGold={noGold}
             disabled={observerActive || view.finished}
-            onCancel={() => setRazeConfirmCity(null)}
+            onCancel={keep}
             onConfirm={() => choose('Raze')}
           />
         ) : (
@@ -134,6 +137,7 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
               </button>
             )}
             <button
+              ref={razeButton.ref}
               type="button"
               className={`cp-disp-btn danger${pending?.disposition === 'Raze' ? ' on' : ''}`}
               data-testid="disposition-raze"
@@ -189,7 +193,7 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
           orders={orders}
           noGold={noGold}
           disabled={observerActive || view.finished}
-          onCancel={() => setRazeConfirmCity(null)}
+          onCancel={keep}
           onConfirm={() => choose('Raze')}
         />
       ) : !observerActive && (
@@ -204,6 +208,7 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
             Annex city
           </button>
           <button
+            ref={razeButton.ref}
             type="button"
             className="btn danger"
             data-testid="outpost-raze"

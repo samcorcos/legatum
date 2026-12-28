@@ -16,6 +16,7 @@ import type { Event, PlayerView } from '../types';
  *     view names for it, and one being built is as far on as that empire's public count.
  *   - A built wonder is the one the view lists on that tile, and one being built is as far on as the view says of its city. Both are public
  *     also on land the seat has not explored, so a row is the tile, the name and the stage and nothing else.
+ *   - Fish swim on a tile in sight now where the view lists Fish.
  *   - Border lines lie on explored tiles the view gives an owner, on the sides toward another's or unexplored land.
  *   - Roads lie on explored tiles only, and leave by the sides the view has there. So do rivers.
  *   - While a turn plays back (`before`, the seat's own view of the turn before), a town, a work, a camp, a ruin, a road
@@ -176,6 +177,9 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     } else if (method === 'update_sites') {
       const { tile, kind } = row as { tile: number; kind: string }, t = tiles[tile];
       if (!t?.explored || !views.some((v) => kind === 'Ruin' ? v.tiles[tile]!.ruin : kind === 'Camp' ? v.barbarian_camps?.some((c) => at(c.pos) === tile) : tomb(v, tile, kind))) found.push(`${kind} on tile ${tile} is not in the view`);
+    } else if (method === 'update_fish') {
+      seen(row, 'fish');
+      if (tiles[row as number]?.resource !== 'Fish') found.push(`fish on tile ${String(row)} that the view does not have`);
     } else if (method === 'update_landmarks') {
       const [tile, building, stage, ...more] = row as [number, string, number?, ...unknown[]];
       const site = (v: PlayerView) => v.cities.some((c) => {

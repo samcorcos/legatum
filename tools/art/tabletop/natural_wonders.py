@@ -6,10 +6,16 @@ model, and the ground lies hidden behind and under it. Every surface is drawn fr
 ground textures. The 2D map's paintings (app/public/wonders) were looked at, never copied. The trees are the map's own
 (`assets/tabletop/trees`)."""
 import sys
+from bay import halong
+from canyon import canyon
+from causeway import causeway
 from falls import victoria
+from iguazu import iguazu
+from mountains import fuji, uluru
+from reef import reef
 from wonder_kit import Pack
 
-BUILT = {'VictoriaFalls': victoria}
+BUILT = {'VictoriaFalls': victoria, 'GrandCanyon': canyon, 'IguazuFalls': iguazu, 'Uluru': uluru, 'MountFuji': fuji, 'HaLongBay': halong, 'GiantsCauseway': causeway, 'GreatBarrierReef': reef}
 if __name__ == '__main__':
     pack = Pack()
     for name in sys.argv[1:] or BUILT:

@@ -207,7 +207,7 @@ pub fn tufts(sight: &Sight, tile: u32, clear: impl Fn([f32; 2]) -> bool) -> Vec<
 }
 
 /// The reeds along a hex's rivers, `river` being how far a place lies from the water. Most grow in the desert, a few on
-/// open ground and none in the cold.
+/// open ground and none in the cold. They stand back where the sand meets the grass, so that no blade is in the water.
 pub fn reeds(sight: &Sight, tile: u32, river: impl Fn([f32; 2]) -> f32) -> Vec<Tuft> {
     let share = match sight.tile(tile) {
         Some((Terrain::Desert, ..)) => 0.75,
@@ -228,7 +228,7 @@ pub fn reeds(sight: &Sight, tile: u32, river: impl Fn([f32; 2]) -> f32) -> Vec<T
             let along = 34. * (bed[0] - 0.5) + 9. * (own[1] - 0.5);
             let off = 31. - 9. * own[0];
             let at = [mx + off * cos - along * sin, my + off * sin + along * cos];
-            if bed[1] < share && (0.4..2.6).contains(&river(at)) {
+            if bed[1] < share && (2.2..4.4).contains(&river(at)) {
                 out.push(Tuft {
                     tile,
                     model: ["tuftA", "tuftB", "tuftC"][(look[0] * 3.) as usize],

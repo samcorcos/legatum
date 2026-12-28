@@ -143,9 +143,8 @@ export function AwayPlaque({ onOpen }: { onOpen: () => void }) {
   const key = useGame((s) => JSON.stringify(awayPlayers(s)));
   const away = JSON.parse(key) as AwayPlayer[];
   if (!away.length) return null;
-  const label = away.length === 1 ? `${away[0]!.name} away` : `${away.length} players away`;
   return <button type="button" className="m-fl m-plq m-readout m-away" data-testid="away-plaque" aria-label={`${awayLine(away, 'until')} Tap to see the players.`}
     onClick={() => { onOpen(); feel.select(); }}>
-    <i className="m-away-dot" aria-hidden="true" />{label}
+    <i className="m-away-dot" aria-hidden="true" />{away.length === 1 ? <><span className="m-away-name">{away[0]!.name}</span>{' away'}</> : `${away.length} players away`}
   </button>;
 }

@@ -70,6 +70,30 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.screenshot({ path: path.join(shots, `forecast-camp-${width}.png`) });
   });
 
+  test(`a right-click sends an Archer into an empty camp, and Ranged Attack shoots it, at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ techOpen: false }); s.select({ kind: 'unit', id }, true); }, fx.campArcher);
+    const ordered = () => page.evaluate((id) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      return s.orders[s.seat].filter((o) => 'unit' in o && o.unit === id).map((o) => o.type);
+    }, fx.campArcher);
+    await expect.poll(async () => {
+      const p = await point(page, fx.campAt);
+      await page.mouse.move(p.x + 3, p.y + 3);
+      await page.mouse.move(p.x, p.y, { steps: 3 });
+      return page.locator('.tilecard').filter({ hasText: /barbarian camp/i }).isVisible();
+    }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
+    await expect(page.getByTestId('forecast-bombard')).toHaveCount(0);
+    await page.screenshot({ path: path.join(shots, `camp-walk-in-${width}.png`) });
+    const at = await point(page, fx.campAt);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await expect.poll(ordered).toEqual(['MoveUnit']);
+    await aim(page, fx.campArcher);
+    const again = await point(page, fx.campAt);
+    await page.mouse.click(again.x, again.y, { button: 'right' });
+    await expect.poll(ordered).toEqual(['RangedAttack']);
+  });
+
   test(`your own exposed city says so on its card, and a shot costs a rival city 1 population, at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.evaluate((h) => {
@@ -145,6 +169,27 @@ test.describe('phone bombardment', () => {
     await expect(strip).toBeVisible();
     await expect(strip).toContainText('Kills 1 population');
     await page.screenshot({ path: path.join(shots, 'phone-forecast.png') });
+  });
+
+  test('an Archer tapping an empty camp gets a route in, and a second tap orders it', async ({ page }) => {
+    await startPhone(page);
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), fx.campArcher);
+    await expect(page.getByTestId('mobile-unit-tray')).toBeVisible();
+    await page.waitForTimeout(900);
+    const at = await centre(page, fx.campAt);
+    await page.touchscreen.tap(at.x, at.y);
+    await page.waitForTimeout(600);
+    await expect(page.getByTestId('forecast-strip')).toHaveCount(0);
+    await page.screenshot({ path: path.join(shots, 'phone-camp-walk-in.png') });
+    const again = await page.evaluate((hex) => {
+      const p = (window as unknown as GameWindow).legatumMap.toScreen(hex), b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+      return { x: p.x + b.left, y: p.y + b.top };
+    }, fx.campAt);
+    await page.touchscreen.tap(again.x, again.y);
+    await expect.poll(() => page.evaluate((id) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      return s.orders[s.seat].filter((o) => 'unit' in o && o.unit === id).map((o) => o.type);
+    }, fx.campArcher)).toEqual(['MoveUnit']);
   });
 
   test('your own exposed city says so on its page', async ({ page }) => {

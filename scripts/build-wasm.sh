@@ -77,8 +77,7 @@ if [ -n "$cache_entry" ] && [ -d "$cache_entry/pkg" ] && [ -f "$cache_entry/mani
     echo "restored WASM package from exact-input cache ($cache_key)"
     exit 0
   fi
-  echo "discarding invalid WASM cache entry ($cache_key)" >&2
-  rm -rf "$cache_entry"
+  echo "ignoring invalid WASM cache entry ($cache_key); publish will replace under lock" >&2
 fi
 
 rm -rf "$out_dir"
@@ -96,7 +95,7 @@ if [ -n "$cache_entry" ]; then
   cp -a "$out_dir/." "$cache_tmp/pkg/"
   cache_manifest "$cache_tmp/pkg" > "$cache_tmp/manifest"
   printf '%s\n' "$cache_key" > "$cache_tmp/key"
-  mv "$cache_tmp" "$cache_entry"
+  python3 scripts/wasm-cache-key.py --publish "$cache_tmp" "$cache_entry"
   prune_cache
 fi
 

@@ -4,12 +4,13 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCombatFx } from '../feel';
-import { hexEq, tileIndex } from '../hex';
+import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
 import type { Event, Hex } from '../types';
 import { centerOnWorld } from './camera';
+import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
 import { MapCanvas } from './MapCanvas';
 import { createMapSurface, type MapSurface } from './mapSurface';
@@ -109,6 +110,42 @@ it('opens in the normal view and clicks land on the hex they appear to land on, 
     expect(useGame.getState().selection).toEqual({ kind: 'unit', id: other.id });
   }
   expect(checked).toBeGreaterThan(200);
+});
+
+it('asks for the ground once, not at every step of the search, when it brings a selected unit clear of the panels', async () => {
+  act(() => useGame.setState({ selection: null }));
+  hook().camera.zoom = 2.4;
+  document.body.firstElementChild!.className = 'game';
+  for (let i = 0; i < 30; i++) frame();
+  const { renderer } = surface.board as unknown as { renderer: { ground(x: number, y: number): number } }, ground = vi.spyOn(renderer, 'ground');
+  act(() => useGame.setState({ selection: { kind: 'unit', id: own.id } }));
+  // Two places on the screen, 65 samples under each, and the few points that every selection asks for.
+  await vi.waitFor(() => { frame(); expect(ground.mock.calls.length).toBeGreaterThan(130); }, { timeout: 5000 });
+  for (let i = 0; i < 40; i++) frame();
+  expect(ground.mock.calls.length).toBeLessThan(300);
+});
+
+it('stays exactly where it is when a unit in clear view is selected', () => {
+  act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas), createElement(TableControls))));
+  map = document.querySelector('canvas.map-canvas')!;
+  const at = hexToPixel(own.pos, HEX_SIZE);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    for (const s of STANCES) {
+      act(() => setStance(s));
+      for (let i = 0; i < 5; i++) { act(() => vi.advanceTimersByTime(500)); now += 400; frame(); }
+      for (let i = 0; i < 6; i++) {
+        act(() => useGame.setState({ selection: null }));
+        Object.assign(hook().camera, { x: at.x + 5.3 * i, y: at.y - 3.7 * i, zoom: 0.9 });
+        frame();
+        const before = { x: hook().camera.x, y: hook().camera.y };
+        act(() => useGame.getState().select({ kind: 'unit', id: own.id }));
+        act(() => vi.advanceTimersByTime(420));
+        for (let k = 0; k < 6; k++) { now += 100; frame(); }
+        expect({ x: hook().camera.x, y: hook().camera.y }).toEqual(before);
+      }
+    }
+  } finally { vi.useRealTimers(); }
 });
 
 it('ticks visible solid movement at idle speed and stops when it leaves the camera', () => {
