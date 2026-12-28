@@ -340,6 +340,7 @@ fn ui_rules_match_core() {
         "celtsWarbandFeedRadius": data::CELTS_WARBAND_FEED_RADIUS,
         "spartaRetireLevel": goals::SPARTA_RETIRE_LEVEL,
         "coloniaLevel": goals::COLONIA_LEVEL,
+        "missionColoniaLevel": goals::MISSION_COLONIA_LEVEL,
         "coloniaBorderReach": goals::COLONIA_BORDER_REACH,
         "tombTurns": goals::TOMB_TURNS,
         "incaGranariesNetFood": goals::INCA_GRANARIES_NET_FOOD,

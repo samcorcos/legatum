@@ -25,27 +25,27 @@ pub struct GoalCityTelemetry {
     /// At the end: the seat holds its goal city; a rival holds it.
     pub held_at_end: bool,
     pub rival_holds_at_end: bool,
-    /// Rome: first resolved turn the seat had a level-3 melee unit while the Colonia was open.
+    /// Rome: first resolved turn the seat had a melee unit of the founding level (`goals::colonia_level`) while the Colonia was open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub founder_turn: Option<u32>,
-    /// Rome: resolved turns with a level-3 melee unit and the Colonia open.
+    /// Rome: resolved turns with a melee unit of the founding level (`goals::colonia_level`) and the Colonia open.
     #[serde(default)]
     pub founder_turns: u32,
     /// Rome: of those, turns on which no legal Colonia site existed anywhere on the map (full
-    /// information, reachability ignored): a level-3 veteran had nowhere to found it.
+    /// information, reachability ignored): a veteran had nowhere to found it.
     #[serde(default)]
     pub no_site_turns: u32,
-    /// Rome: first resolved turn the seat had a level-2 melee unit while the Colonia was open
+    /// Rome: first resolved turn the seat had a melee unit one level below the founding one while the Colonia was open
     /// (the Colonia's founder in waiting).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level2_turn: Option<u32>,
-    /// Rome: resolved turns with at least one level-2 melee unit and the Colonia open.
+    /// Rome: resolved turns with at least one melee unit one level below the founding one and the Colonia open.
     #[serde(default)]
     pub level2_turns: u32,
-    /// Rome: distinct melee units seen at level 2 while the Colonia was open.
+    /// Rome: distinct melee units seen one level below it while the Colonia was open.
     #[serde(default)]
     pub level2_units: u32,
-    /// Rome: turns on which every level-3 melee unit was held in a captured city by the
+    /// Rome: turns on which every melee unit of the founding level (`goals::colonia_level`) was held in a captured city by the
     /// occupation lock (it cannot leave to found).
     #[serde(default)]
     pub founder_locked_turns: u32,
@@ -168,6 +168,7 @@ impl Observer {
                 t.work_turns += 1;
             }
             if player.alive && goals::colonia_open(state, p) {
+                let needed = goals::colonia_level(state.setup.rule_experiments);
                 let melee = || {
                     state.units.values().filter(|u| {
                         u.owner == p && data::unit_class(u.kind) == Some(UnitClass::Melee)
@@ -177,7 +178,7 @@ impl Observer {
                     legatum_core::rules::promotion::level_for(player.faction, u.xp)
                 };
                 let mut level2 = false;
-                for u in melee().filter(|u| level(u) == goals::COLONIA_LEVEL - 1) {
+                for u in melee().filter(|u| level(u) == needed - 1) {
                     level2 = true;
                     if self.level2_seen.insert(u.id) {
                         t.level2_units += 1;
@@ -187,9 +188,7 @@ impl Observer {
                     t.level2_turns += 1;
                     t.level2_turn.get_or_insert(resolved_turn);
                 }
-                let founders: Vec<_> = melee()
-                    .filter(|u| level(u) >= goals::COLONIA_LEVEL)
-                    .collect();
+                let founders: Vec<_> = melee().filter(|u| level(u) >= needed).collect();
                 if !founders.is_empty()
                     && founders
                         .iter()
