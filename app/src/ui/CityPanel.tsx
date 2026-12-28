@@ -705,9 +705,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   </div>;
   const industryFood = (item: ProductionItem) =>
     owner?.faction === 'Germany' && (item.kind === 'Building' || item.kind === 'Wonder') && isProductionBuilding(item.building);
+  const fortName = itemName({ kind: 'Building', building: 'Walls' }, owner?.faction);
   const renderOption = (o: ProductionOption, keeps?: string) => {
     // A tile-chosen build not yet placed stands for every eligible tile, so it goes by its plain name.
-    const name = o.item.kind === 'Building' && o.item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, owner?.faction), wallsRepairing(city, owner?.era ?? 1)) : o.item.kind === 'Wonder' && !siteChosen(o) ? baseItemName(o.item, owner?.faction) : itemName(o.item, owner?.faction);
+    const name = o.item.kind === 'Building' && o.item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, fortName, wallsRepairing(city, owner?.era ?? 1)) : o.item.kind === 'Wonder' && !siteChosen(o) ? baseItemName(o.item, owner?.faction) : itemName(o.item, owner?.faction);
     if (o.item.kind === 'Project') {
       const grow = isGrow(o.item);
       const positions = grow ? queue.flatMap((item, i) => sameItem(item, o.item) ? [i + 1] : []) : [];
@@ -790,7 +791,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // A card whose every copy was just queued stays for the confirmation, with nothing left to click.
     const spent = !!allFlash && allItems.length === 0;
     const allWhat = terrainAuto ? `${allItems.length} ${improvementName(imp!.improvement, null)}${imp!.improvement === 'Aquaculture' ? '' : 's'}, nearest first,`
-      : wallsUpgradeNext ? `${name} and ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `${allItems.length} Walls upgrades`;
+      : wallsUpgradeNext ? `${name} and ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `${allItems.length} ${fortName} upgrades`;
     // The label says what it counts where the card's name doesn't (a Walls card queues Walls and its upgrades).
     const allLabel = terrainAuto ? `Queue all ${allItems.length}` : wallsUpgradeNext ? `Queue ${name} + ${allItems.length - 1} upgrade${allItems.length === 2 ? '' : 's'}` : `Queue ${allItems.length} upgrades`;
     const queueAll = allItems.length > 1 || allFlash ? <button className={`queue-all${allFlash?.startsWith('Queued') ? ' queued' : ''}`} data-testid="queue-all"

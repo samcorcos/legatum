@@ -328,8 +328,10 @@ it('queues a nested building upgrade after its prerequisite', async () => {
 });
 
 /** The player's capital with Masonry known and, given `upgrades`, standing Walls with that many upgrades. */
-async function renderWalledCity(upgrades: number | null) {
-  const { client, city } = await renderCity('India');
+const fortNames = [['India', 'Walls'], ['Switzerland', 'Alpine Redoubt'], ['Rome', 'Castrum']] as const;
+
+async function renderWalledCity(upgrades: number | null, faction: Faction = 'India') {
+  const { client, city } = await renderCity(faction);
   const state = client.debugState();
   if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
   if (upgrades !== null) state.cities.find((x) => x.id === city.id)!.buildings.push('Walls');
@@ -375,12 +377,14 @@ it('queues Walls and then every Walls upgrade from the Walls card', async () => 
   expect(button().disabled).toBe(true);
 });
 
-it('Queue all adds every Walls stack left in one click, on desktop too', async () => {
+it.each(fortNames)('Queue all names the fort and adds every remaining upgrade for %s', async (faction, name) => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-  const city = await renderWalledCity(1);
+  const city = await renderWalledCity(1, faction);
   const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
   const all = container.querySelector<HTMLButtonElement>('[data-item="b:UpgradeWalls"] [data-testid="queue-all"]')!;
   expect(all.textContent).toBe('Queue 4 upgrades');
+  expect(all.getAttribute('aria-label')).toBe(`Queue all: 4 ${name} upgrades`);
+  expect(all.title).toBe(`Add 4 ${name} upgrades to the end of the queue`);
   act(() => all.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [upgrade, upgrade, upgrade, upgrade] }]);
   // Nothing left to add: the link stays only to confirm, greyed out, then goes.
@@ -1605,7 +1609,7 @@ it('summarizes when another city is building a wonder, and hides every wonder on
     .toBe("You built your world wonder: Marib Dam. Each empire builds only one.");
 });
 
-it.each([['India', 'Walls'], ['Switzerland', 'Alpine Redoubt']] as const)('names the %s fort in the queue and disabled Buy controls', async (faction, name) => {
+it.each(fortNames)('names the %s fort in the queue and disabled Buy controls', async (faction, name) => {
   const { client, city } = await renderCity(faction);
   const state = client.debugState();
   state.players[0].techs.push('Masonry');
