@@ -397,7 +397,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       if (queuedRaze && queuedRaze.razing === false) {
         return <div className="raze-row">
           <p>Stopping raze this turn: remaining {city.population} population kept, growth resumes.</p>
-          <button className="btn" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Stop ordered · Undo</button>
+          <button className="btn" aria-label="Undo stop razing" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Stop ordered · Undo</button>
         </div>;
       }
       return <div className="raze-row">
@@ -408,7 +408,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     if (queuedRaze && queuedRaze.razing !== false) {
       return <div className="raze-row">
         <p>Razing starts this turn: −1 population/turn ({turnLabel} left), growth paused{noGold ? '.' : ', +10 Gold/turn.'}</p>
-        <button className="btn" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
+        <button className="btn" aria-label="Undo raze" onClick={() => editOrders((list) => withoutRaze(list, city.id))}>Raze ordered · Undo</button>
       </div>;
     }
     return <div className="raze-row">
@@ -913,8 +913,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {queueAll}
         {hasBuy ? <>
         <Tip content={`${reason ? `${reason}${reason.endsWith('.') ? ' ' : '. '}` : price !== null && !selectedBuy ? `Costs ${thousands(price)} of your ${thousands(purchase.gold)} Gold, leaving ${thousands(purchase.gold - price)}. ` : ''}${o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') ? 'Consumes 1 population (Mass Conscription). ' : ''}${purchase.breakdown}`}>
-          <button className={`btn-buy ${selectedBuy ? 'active' : ''}`} aria-pressed={selectedBuy}
-            aria-label={`Buy ${name}${price === null ? '' : ` for ${thousands(price)} Gold`}`}
+          <button className={`btn-buy ${selectedBuy ? 'active' : ''}`}
+            aria-label={selectedBuy ? `Cancel buying ${name}` : `Buy ${name}${price === null ? '' : ` for ${thousands(price)} Gold`}`}
             aria-describedby={`purchase-status-${city.id}`}
             disabled={view.finished || (!selectedBuy && !!reason)} onClick={() => unplaced && !selectedBuy ? openPlace('buy') : selectedBuy ? editOrders((ord) => toggleBuy(ord, city.id, o.item)) : buy(o.item, price)}>
             {/* G16: the price is a spend chip; a chosen buy keeps it, with ✓ (clicking again cancels). */}
@@ -1257,7 +1257,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
         {productionErrs.map((m, i) => <div key={i} className="order-error production-refused" role="alert" data-testid="production-refused"><Amounts text={`${refusalLine(m)} Choose another build.`} /></div>)}
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}
-        {pendingBuy && <div className="production-switch" data-testid="pending-purchase" role="status"><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
+        {pendingBuy && <div className="production-switch" data-testid="pending-purchase" role="status"><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" aria-label={`Cancel buying ${placedName(pendingBuy.item)}`} disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
         {egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{nileSurplus > 0 ? `${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? placedName(producing) : 'build'} this turn${growth?.state === 'growing' ? '' : `, so ${city.name} doesn't grow`}.` : `${city.name} has no surplus Food to build with this turn.`}{growOption && nileSurplus > 0 && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
         {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}

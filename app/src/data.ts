@@ -171,13 +171,19 @@ export const CLASS_NOTE: Record<UnitClass, string> = {
 };
 
 /** Siege's rule, in one wording for the unit card, tech card and Guide. */
-/** Indirect fire on a card or tip: the headline (the Guide prints ARTILLERY_RULE in full). */
+/** Indirect fire on a card or tip: the headline (the Guide prints `artilleryRule(industry)` in full). */
 export const ARTILLERY_HEADLINE = 'Fires over terrain at targets your team can see, with built-in Siege.';
-export const ARTILLERY_RULE = 'From Steel, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend.';
-/** Siege on a card or tip, at this unit's reach: the short rule (the Guide prints SIEGE_RULE in full). */
+export const artilleryRule = (industry = false): string =>
+  `From ${industry ? 'Indirect Fire' : 'Steel'}, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend.`;
+export const ARTILLERY_RULE = artilleryRule(false);
+/** Siege on a card or tip, at this unit's reach: the short rule (the Guide prints `siegeRule(industry)` in full). */
 export const siegeExplained = (reach: number): string =>
   `Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level ${wallLevelLabel(reach)}.`;
-export const SIEGE_RULE = "A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 Iron supply. The unit keeps it until you remove it in your own territory, which frees the Iron. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.";
+export const siegeRule = (industry = false): string => {
+  const mat = industry ? 'Steel' : 'Iron';
+  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 ${mat} supply. The unit keeps it until you remove it in your own territory, which frees the ${mat}. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
+};
+export const SIEGE_RULE = siegeRule(false);
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
 /** Core `data::SIEGE_USES_IRON`: each Siege unit uses 1 Iron supply while it exists. */

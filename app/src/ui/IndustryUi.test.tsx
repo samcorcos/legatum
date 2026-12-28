@@ -5,8 +5,11 @@ import type { CityView, Order, PlayerView, ProductionOption, SupplyView, UnitVie
 import { SupplyChips, SteelTip, MachinesTip, SupplyTip, industryChips } from './SupplyChips';
 import { armyRows } from '../armyUpgrades';
 import { describeOrder } from '../orders';
-import { liveResourceBlocker, pendingSupply } from './productionPurchases';
+import { liveResourceBlocker, pendingSupply, purchasePreviews } from './productionPurchases';
 import { upgradeCheck } from './UnitImprovements';
+import { unlockHover } from './unlockCardModel';
+import { techCardUnlocks } from './techCardUnlocks';
+import { artilleryRule, siegeRule } from '../data';
 import { GuideContent } from './GuideContent';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
@@ -752,5 +755,133 @@ describe('Industry (Beta) Web UI', () => {
     // 6. Research orders display Indirect Fire in Industry mode.
     const steelResearch: Order = { type: 'SetResearch', tech: 'Steel' };
     expect(describeOrder(steelResearch, parityView)).toBe('Research Indirect Fire');
+
+    // 7. Round 3 QA regressions: online unit buys never reuse training build credit, Musketman->Rifleman
+    //    build replacement credits its old Niter hold, and live chips preserve senior coverage without fake spare.
+    const musketItem = { kind: 'Unit' as const, unit: 'Musketman' as const };
+    const buyCity: CityView = {
+      ...berlin,
+      detail: {
+        ...berlin.detail!,
+        buildings: ['Workshop', 'Forge', 'MunitionsWorks'],
+        producing: null,
+        production_queue: [],
+        options: [opt(musketItem, { supply_need: 'Niter' }), opt(rifleItem)],
+      },
+    };
+    const buyCity2: CityView = {
+      ...base.cities[1]!,
+      detail: {
+        ...base.cities[1]!.detail!,
+        producing: null,
+        production_queue: [],
+        options: [opt(musketItem, { supply_need: 'Niter' })],
+      },
+    };
+    const buyView = makeView({
+      economy: { ...base.economy, gold: 2000 },
+      cities: [buyCity, buyCity2],
+      supply: [supply('Iron', 2, 1), supply('Niter', 2, 1), supply('Coal', 2, 0)],
+      industry: {
+        steel_supply: 1,
+        steel_used: 0,
+        munitions_supply: 1,
+        munitions_used: 0,
+        niter_for_munitions: 1,
+        coal_available: 2,
+        machines_supply: 0,
+        machines_used: 0,
+        forge_cities: [1],
+        munitions_cities: [1],
+        factory_cities: [],
+        active_corridors: [],
+      },
+    });
+    // City 1 trains a Musketman (holds the 2nd Niter); remote buy of a second Musketman must be blocked.
+    const remoteClient = { kind: 'remote' } as never;
+    const remoteBuy = purchasePreviews(remoteClient, buyCity, buyView, [{ type: 'SetProduction', city: 1, item: musketItem }], []);
+    expect(remoteBuy.options.get('u:Musketman')?.reason).toContain('Niter');
+
+    // City 1 already holds 1 Niter for Musketman; City 2 starts Musketman (uses 2nd Niter); switching City 1
+    // from Musketman -> Rifleman reuses City 1's Niter hold and is legal.
+    const switchCity: CityView = { ...buyCity, detail: { ...buyCity.detail!, producing: musketItem } };
+    const niter2View = makeView({
+      ...buyView,
+      cities: [switchCity, buyCity2],
+      supply: [supply('Iron', 2, 1), { ...supply('Niter', 2, 0), held: ['Musketman in Berlin'], spare: 1 }, supply('Coal', 2, 0)],
+    });
+    const psSwitch = pendingSupply(niter2View, [{ type: 'SetProduction', city: 2, item: musketItem }], []);
+    expect(liveResourceBlocker(niter2View, switchCity, opt(rifleItem), psSwitch)).toBeNull();
+
+    // Contested senior coverage: 1 Rifleman (covered) + 3 Musketmen (2 idle) with 1 Works, 2 Niter, 2 Coal.
+    // Disbanding an idle Musketman keeps Rifleman covered (1 supplied, 0 spare, not short).
+    // Disbanding the Rifleman leaves 0 spare (the freed Niter goes to an idle Musketman, never fake 1 spare).
+    const mkUnit = (id: number, kind: UnitView['kind']): UnitView => ({
+      id, owner: 0, kind, pos: { q: 1, r: 1 }, hp: 100, moves_left: 2, max_moves: 2,
+      goto: null, fortify: 0, strength: 30, ranged: 0, range: 0, military: true, upgrade_cost: null,
+    });
+    const contestedMunView = makeView({
+      units: [mkUnit(70, 'Rifleman'), mkUnit(71, 'Musketman'), mkUnit(72, 'Musketman'), mkUnit(73, 'Musketman')],
+      supply: [supply('Iron', 2, 0), { ...supply('Niter', 2, 4), spare: -2 }, supply('Coal', 2, 1)],
+      industry: {
+        steel_supply: 0,
+        steel_used: 0,
+        munitions_supply: 1,
+        munitions_used: 1,
+        munitions_idle: 0,
+        niter_for_munitions: 1,
+        coal_available: 2,
+        machines_supply: 0,
+        machines_used: 0,
+        forge_cities: [],
+        munitions_cities: [1],
+        factory_cities: [],
+        active_corridors: [],
+      },
+    });
+    const afterIdleDisband = industryChips(contestedMunView, [{ type: 'DisbandUnit', unit: 73 }]);
+    expect(afterIdleDisband.munitions.supply).toBe(1);
+    expect(afterIdleDisband.munitions.spare).toBe(0);
+    expect(afterIdleDisband.munitions.short).toBe(false);
+    const afterRifleDisband = industryChips(contestedMunView, [{ type: 'DisbandUnit', unit: 70 }]);
+    expect(afterRifleDisband.munitions.supply).toBe(0);
+    expect(afterRifleDisband.munitions.spare).toBe(0);
+
+    // Same for Machines: 1 Factory, 2 Steel, 2 Oil, 1 Tank (covered) + 4 Knights (3 idle).
+    // Disbanding an idle Knight keeps Tank covered (1 supplied); disbanding Tank yields 0 spare.
+    const contestedMachView = makeView({
+      units: [mkUnit(80, 'EarlyTank'), mkUnit(81, 'Knight'), mkUnit(82, 'Knight'), mkUnit(83, 'Knight'), mkUnit(84, 'Knight')],
+      supply: [supply('Iron', 2, 2), supply('Oil', 2, 1)],
+      industry: {
+        steel_supply: 2,
+        steel_used: 5,
+        steel_direct_used: 4,
+        steel_idle: 3,
+        machines_supply: 1,
+        machines_used: 1,
+        machines_idle: 0,
+        steel_for_machines: 1,
+        oil_available: 2,
+        forge_cities: [1, 2],
+        factory_cities: [1],
+        munitions_cities: [],
+        active_corridors: [],
+      },
+    });
+    const afterIdleKnight = industryChips(contestedMachView, [{ type: 'DisbandUnit', unit: 84 }]);
+    expect(afterIdleKnight.machines.supply).toBe(1);
+    expect(afterIdleKnight.machines.spare).toBe(0);
+    expect(afterIdleKnight.machines.summary).toContain('0 of 1 spare');
+    const afterTankDisband = industryChips(contestedMachView, [{ type: 'DisbandUnit', unit: 80 }]);
+    expect(afterTankDisband.machines.supply).toBe(0);
+    expect(afterTankDisband.machines.spare).toBe(0);
+
+    // 8. Industry rules text & Mathematics Siege hover use Steel and Indirect Fire.
+    expect(artilleryRule(true)).toContain('From Indirect Fire');
+    expect(siegeRule(true)).toContain('using 1 Steel supply');
+    expect(siegeRule(true)).toContain('frees the Steel');
+    const mathSiege = techCardUnlocks(base.research, 'Mathematics', 'Germany', true).find((e) => e.label.includes('Siege'))!;
+    const hover = unlockHover(mathSiege, 'Germany', false, true);
+    expect(hover.type === 'effect' && hover.why).toContain('using 1 Steel.');
   });
 });

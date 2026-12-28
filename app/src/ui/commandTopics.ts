@@ -1,10 +1,11 @@
 import {
-  ageName, BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, SIEGE_RULE, TECHS, TECH_ERA, TERRAIN_NAME,
+  ageName, BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECHS, TECH_ERA, TERRAIN_NAME,
   RULES, UNIT_KINDS, UNIT_NAME, UNIT_STATS, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, techName, terrainYieldsFor, viewerMoveCost,
 } from '../data';
 import { perkName, perkSummary } from '../promotion';
 import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
 import { missionTree } from '../missions/catalog';
+import { missionsOn, missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
 import type { State } from '../store';
 import type { ProductionItem, TechId, Terrain, VeteranPerk } from '../types';
@@ -26,7 +27,7 @@ export function topics(s: State): Destination[] {
   const faction = view?.players.find((p) => p.id === view.me)?.faction;
   if (!view || !faction) return [];
   const { research } = view;
-  const industry = !!view.industry, missions = !!view.rule_experiments?.missions;
+  const industry = !!view.industry, missions = missionsOn(view);
   const topic = (label: string, detail: string, aliases: string, text: string[], go: () => void): Destination =>
     ({ label, detail, aliases, text: text.map(sentence), topic: true, go });
   const guide = (section: GuideSection, heading: string) => () => useGuide.getState().show(section, heading);
@@ -83,7 +84,8 @@ export function topics(s: State): Destination[] {
     guide('cities', 'Improvements: resources and terrain'));
   for (const project of ['Gold', 'Science', 'Food', 'Grow'] as const) item({ kind: 'Project', project }, 'City project', '', null, guide('cities', 'Growth and production'));
 
-  if (missions) missionTree(faction)?.missions.forEach((m) => rows.push(
+  // The tree is hidden until its first Age.
+  if (missions && missionsOpen(view)) missionTree(faction)?.missions.forEach((m) => rows.push(
     topic(m.name, 'Mission · ' + ageName(m.age_name), 'deed', [`${m.vp} VP. Its city: ${m.site.join('; ') || 'any city of yours'}`, ...m.deeds,
       ...(m.held ? ['Scores only while you hold the city'] : [])],
       () => openMissions({ slot: { chapter: m.chapter, route: m.route } }))));
@@ -99,6 +101,6 @@ export function topics(s: State): Destination[] {
     ], guide('combat', 'Sight and terrain')));
   }
   for (const perk of Object.keys(RULES.promotion.perks) as VeteranPerk[]) rows.push(topic(perkName(perk), 'Promotion', 'perk', [perkSummary(perk)], guide('combat', 'Veterans')));
-  rows.push(topic('Siege', 'Combat', '', [SIEGE_RULE], guide('combat', 'Walls levels')));
+  rows.push(topic('Siege', 'Combat', '', [siegeRule(industry)], guide('combat', 'Walls levels')));
   return rows;
 }

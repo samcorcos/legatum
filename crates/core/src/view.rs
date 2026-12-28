@@ -1922,6 +1922,9 @@ pub struct PlayerView {
     /// empire whose work is on. Public, like the work and its count: rivals see the city to watch.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tomb_sites: Vec<GoalCityView>,
+    /// The viewer's goods on the roads this turn, for the 3D map (`caravans`). Only in the `Full` view.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caravans: Vec<crate::caravans::Caravan>,
     /// Your team's aircraft, each in one city's hangar (`rules::air`); nobody else's are visible.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aircraft: Vec<AircraftView>,
@@ -2179,6 +2182,7 @@ impl PlayerView {
             colonias: Vec::new(),
             royal_tombs: Vec::new(),
             tomb_sites: Vec::new(),
+            caravans: Vec::new(),
             aircraft: self.aircraft.clone(),
             air_sightings: Vec::new(),
             air_contacts: Vec::new(),
@@ -3508,10 +3512,10 @@ fn build_player_view(
         .as_ref()
         .map(|iv| crate::industry::transfers_from_corridors(&iv.active_corridors))
         .unwrap_or_default();
-    let food = if lightweight || !state.map.has_roads() {
-        BTreeMap::new()
+    let (food, food_legs) = if lightweight || !state.map.has_roads() {
+        Default::default()
     } else {
-        crate::food::forecast_flows(state, me, Some(&corridor_out))
+        crate::food::forecast_flows_and_legs(state, me, Some(&corridor_out))
     };
     let has_project_export = corridor_out.iter().any(|(&cid, &exported)| {
         exported > 0
@@ -3967,6 +3971,7 @@ fn build_player_view(
             city_buys: Vec::new(),
             cities_bought: 0,
             byzantine_capitals: public.byzantine_capitals.clone(),
+            caravans: Vec::new(),
             great_works: Vec::new(),
             standings: Default::default(),
             winner: state.winner,
@@ -4154,18 +4159,26 @@ fn build_player_view(
     let known_cities: BTreeSet<CityId> = cities.iter().map(|c| c.id).collect();
     // The map-only view returned above; every other view carries the city prices.
     let city_buys = crate::buy_city::buy_views(state, me, &known_cities);
+    let diplomacy = crate::diplomacy::view_detail_with_public(
+        state,
+        me,
+        full,
+        Some(diplomacy_shared.get_or_init(|| crate::diplomacy::PublicDiplomacy::new(state))),
+        Some(visible),
+    );
+    let caravans = if full && state.map.has_roads() {
+        let leases = &diplomacy.effective_resource_transfers;
+        let trades = crate::caravans::trades(me, food_legs, leases);
+        let sight = crate::roads::CommercialSight::with_visible(state, me, visible.clone());
+        crate::caravans::caravans(state, me, &sight, &food, &trades, &known_cities)
+    } else {
+        Vec::new()
+    };
     PlayerView {
         added_city_upkeep: crate::economy::added_city_upkeep(state, me),
         rule_experiments: state.setup.rule_experiments,
         ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
-        diplomacy: crate::diplomacy::view_detail_with_public(
-            state,
-            me,
-            full,
-            Some(diplomacy_shared.get_or_init(|| crate::diplomacy::PublicDiplomacy::new(state))),
-            Some(visible),
-        )
-        .into(),
+        diplomacy: diplomacy.into(),
         turn: state.turn,
         turn_limit: state.setup.turn_limit,
         me,
@@ -4219,6 +4232,7 @@ fn build_player_view(
         colonias,
         royal_tombs,
         tomb_sites,
+        caravans,
         aircraft: aircraft_views(state, team),
         air_sightings: state
             .aircraft

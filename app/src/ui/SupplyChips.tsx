@@ -545,12 +545,34 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const steelCommitted = Math.max(0, (iv.steel_direct_used ?? 0) + steelReserved + steelDemandDelta + iv.machines_used + reserved + machinesDelta);
   const steelSpare = Math.max(0, steelSupply - steelCommitted);
   const factoryCount = (iv.factory_cities?.length ?? 0) + (pending?.boughtFactoryCities.size ?? 0);
-  const steelForMachines = Math.max(0, steelSupply - Math.max(0, (iv.steel_direct_used ?? 0) + steelReserved + steelDemandDelta));
-  const machinesSupply = (pending?.steelSupplyDelta || pending?.steelDemandDelta || oilAdded || pending?.boughtFactoryCities.size)
-    ? Math.min(factoryCount, steelForMachines, oilRevealed ? oilSupply : 0)
-    : iv.machines_supply;
-  const machinesSpare = Math.max(0, machinesSupply - iv.machines_used - reserved - machinesDelta);
+  const steelDirectDemand = Math.max(0, (iv.steel_direct_used ?? 0) + steelReserved + steelDemandDelta);
+  const steelForNewMachines = Math.max(0, steelSupply - steelDirectDemand);
   const machinesCommitted = Math.max(0, iv.machines_used + reserved + machinesDelta);
+  const machinesIdle = iv.machines_idle ?? 0;
+  const machinesChanged = Boolean(
+    pending && (
+      pending.steelSupplyDelta !== 0
+      || pending.steelDemandDelta !== 0
+      || oilAdded !== 0
+      || pending.boughtFactoryCities.size > 0
+      || machinesDelta !== 0
+    ),
+  );
+  const machinesNewCap = Math.min(factoryCount, steelForNewMachines, oilRevealed ? oilSupply : 0);
+  const machinesSpareForNew = Math.max(0, machinesNewCap - machinesCommitted);
+  const machinesCovered = Math.min(
+    Math.max(0, iv.machines_used - machinesIdle - freedMachines),
+    factoryCount,
+    steelSupply,
+    oilRevealed ? oilSupply : 0,
+  );
+  const machinesSupply = machinesChanged
+    ? Math.max(machinesNewCap, machinesCovered + machinesSpareForNew)
+    : iv.machines_supply;
+  const steelForMachines = machinesChanged
+    ? Math.max(steelForNewMachines, machinesCovered)
+    : (iv.steel_for_machines ?? steelForNewMachines);
+  const machinesSpare = Math.max(0, machinesSupply - machinesCommitted);
   const munitionsWorksCount = (iv.munitions_cities?.length ?? 0) + (pending?.boughtMunitionsWorksCities.size ?? 0);
   const niterAdded = pending?.supplyAdded.get('Niter') ?? 0;
   const coalAdded = pending?.supplyAdded.get('Coal') ?? 0;
@@ -561,6 +583,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const munitionsUsed = Math.max(0, (iv.munitions_used ?? 0) - freedMunitions);
   const munitionsReserved = iv.munitions_reserved ?? 0;
   const munitionsCommitted = Math.max(0, (iv.munitions_used ?? 0) + munitionsReserved + munitionsDelta);
+  const munitionsIdle = iv.munitions_idle ?? 0;
   const munitionsChanged = Boolean(
     pending && (
       pending.boughtMunitionsWorksCities.size > 0
@@ -573,7 +596,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const baseNiterForMunitions = iv.niter_for_munitions !== undefined
     ? iv.niter_for_munitions
     : (niterRevealed ? Math.max(0, niterView?.supplied.total ?? 0) : 0);
-  const niterForMunitions = munitionsChanged
+  const niterForNewMunitions = munitionsChanged
     ? (niterView
       ? Math.max(0, niterView.spare + niterAdded - niterNet + munitionsCommitted)
       : Math.max(0, baseNiterForMunitions + niterAdded - directNiterDelta))
@@ -582,13 +605,23 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
     ? iv.coal_available
     : (coalRevealed ? Math.max(0, coalView?.supplied.total ?? 0) : 0);
   const coalAvailable = Math.max(0, baseCoalAvailable + coalAdded - Math.max(0, coalNet - munitionsDelta));
-  const munitionsSupply = (pending?.boughtMunitionsWorksCities.size || niterAdded || coalAdded || directNiterDelta !== 0)
-    ? Math.min(munitionsWorksCount, niterForMunitions, coalAvailable)
+  const niterTotalSupply = (niterView?.supplied.total ?? baseNiterForMunitions) + niterAdded;
+  const munitionsNewCap = Math.min(munitionsWorksCount, niterForNewMunitions, coalAvailable);
+  const munitionsSpareForNew = Math.max(0, munitionsNewCap - munitionsCommitted);
+  const munitionsCovered = Math.min(
+    Math.max(0, (iv.munitions_used ?? 0) - munitionsIdle - freedMunitions),
+    munitionsWorksCount,
+    niterTotalSupply,
+    coalAvailable,
+  );
+  const munitionsSupply = munitionsChanged
+    ? Math.max(munitionsNewCap, munitionsCovered + munitionsSpareForNew)
     : (iv.munitions_supply ?? 0);
+  const niterForMunitions = munitionsChanged
+    ? Math.max(niterForNewMunitions, munitionsCovered)
+    : Math.max(0, baseNiterForMunitions);
   const munitionsSpare = Math.max(0, munitionsSupply - munitionsCommitted);
-  const munitionsIdle = iv.munitions_idle ?? 0;
   const steelIdle = iv.steel_idle ?? 0;
-  const machinesIdle = iv.machines_idle ?? 0;
   const anyMachinesUnsupplied = machinesIdle > 0
     || view.units.some((u) => u.owner === view.me && (u.unsupplied_manufactured === 'Machines' || (!u.unsupplied_manufactured && !u.unsupplied_siege_steel && u.unsupplied_steel && unitMachinesNeed(u.kind))))
     || (view.aircraft ?? []).some((a) => a.owner === view.me && Boolean(a.unsupplied_steel || a.unsupplied_manufactured === 'Machines'));

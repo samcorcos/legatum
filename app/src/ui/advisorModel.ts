@@ -1,11 +1,11 @@
 /** The advisor explains one decision from a Hard plan made from this seat's own view. */
+import { isIndustryMode } from '../industry';
 import { missionsOn, missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { aimSteps } from './advisorAim';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, techName, wallsRepairing, wallsUpgradeName } from '../data';
-import { isIndustryMode } from '../industry';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
@@ -592,7 +592,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const guns = !seen.includes('barbarianGuns') && !ctx.techOpen && !ctx.selection ? campGunsInReach(v) : null;
   if (guns) {
     return { id: 'barbarianGuns', title: 'Barbarian guns fire over hills',
-      why: 'Half the empires know Steel, so barbarian guns now fire over hills and forests.',
+      why: `Half the empires know ${techName('Steel', isIndustryMode(v))}, so barbarian guns now fire over hills and forests.`,
       steps: [{ instruction: `Keep your ${unitName(v, guns.unit)} back from the barbarians, or clear their camp.`, target: { kind: 'tile', hex: guns.at } }],
       current: 0, acknowledge: true };
   }

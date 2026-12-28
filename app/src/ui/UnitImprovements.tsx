@@ -201,7 +201,7 @@ export function ImproveRow({ label, effect, icon, cost, resource, resources, fre
     : supplyLabel ?? 'Price unavailable';
   return <div className={`improve-row${blocked ? ' blocked' : ''}${primary ? ' chosen-primary' : ''}`}>
     <Tip rich content={tip} summary={summary ?? effect} placement="top">
-      <button className={`act${primary ? ' primary' : ''}${active ? ' active' : ''}`} disabled={blocked}
+      <button className={`act${primary ? ' primary' : ''}${active ? ' active' : ''}`} disabled={blocked} data-command={label === 'Siege' ? 'Equip Siege' : label}
         aria-describedby={reasonId} aria-pressed={active} onClick={onClick}>
         <RingMedallion icon={icon} tone="neutral" size={26} />
         <span className="improve-copy"><span>{label}</span>{locked ? <small className="improve-locked">{locked}</small> : <small>{effect}</small>}</span>

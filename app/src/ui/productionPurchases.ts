@@ -1589,7 +1589,7 @@ type SupplyCheckMode =
   | { kind: 'build' }
   | { kind: 'buy'; selectedOwnBuy: boolean; fallbackBlocker: string | null };
 
-const PLANT_STEEL_BLOCKER = 'This Factory’s Steel is needed for existing or reserved Machines';
+const PLANT_STEEL_BLOCKER = 'This city’s Steel is needed for existing or reserved Steel or Machines users';
 
 /**
  * Shared live strategic-supply and Industry Machines/Steel availability check for both city builds
@@ -1680,12 +1680,12 @@ function liveSupplyBlocker(
 
   const buildCreditFor = (need: Resource): number => {
     if (mode.kind === 'build') return itemNeedsFor(view, curItem).includes(need) ? 1 : 0;
-    if (isMachines || isMunitions) return 0;
+    if (isMachines || isMunitions || (industry && option.item.kind === 'Unit')) return 0;
     return sameItem(curItem, option.item) ? 1 : 0;
   };
   const startBuildCreditFor = (need: Resource): number => {
     if (mode.kind === 'build') return itemNeedsFor(view, startItem).includes(need) ? 1 : 0;
-    if (isMachines || isMunitions) return 0;
+    if (isMachines || isMunitions || (industry && option.item.kind === 'Unit')) return 0;
     return sameItem(startItem, option.item) ? 1 : 0;
   };
 
@@ -1693,6 +1693,10 @@ function liveSupplyBlocker(
   const curSteelCredit = mode.kind === 'build' && curItem && itemSteelNeed(curItem) ? 1 : 0;
   const startMunitionsCredit = mode.kind === 'build' && startItem && itemMunitionsNeed(startItem) ? 1 : 0;
   const curMunitionsCredit = mode.kind === 'build' && curItem && itemMunitionsNeed(curItem) ? 1 : 0;
+  const startNiterBuildCredit = mode.kind === 'build' && itemNeedsFor(view, startItem).includes('Niter') ? 1 : 0;
+  const curNiterBuildCredit = mode.kind === 'build' && itemNeedsFor(view, curItem).includes('Niter') ? 1 : 0;
+  const startCoalBuildCredit = mode.kind === 'build' && itemNeedsFor(view, startItem).includes('Coal') ? 1 : 0;
+  const curCoalBuildCredit = mode.kind === 'build' && itemNeedsFor(view, curItem).includes('Coal') ? 1 : 0;
   const startMachinesCredit = mode.kind === 'build' && startItem && itemMachinesNeed(startItem) ? 1 : 0;
   const curMachinesCredit = mode.kind === 'build' && curItem && itemMachinesNeed(curItem) ? 1 : 0;
   const startSteelRelease = mode.kind === 'build' && isPlant(startItem) && !hasBuiltPlant ? 1 : 0;
@@ -1711,6 +1715,8 @@ function liveSupplyBlocker(
     pending.munitionsDelta !== 0
     || pending.boughtMunitionsWorksCities.size > 0
     || startMunitionsCredit !== curMunitionsCredit
+    || startNiterBuildCredit !== curNiterBuildCredit
+    || startCoalBuildCredit !== curCoalBuildCredit
     || ownBuyCredit > 0
     || (pending.net.get('Niter') ?? 0) !== 0
     || (pending.supplyAdded.get('Niter') ?? 0) !== 0
@@ -1756,8 +1762,8 @@ function liveSupplyBlocker(
     const mwAvail = mwCap - (iv.munitions_used ?? 0) - (iv.munitions_reserved ?? 0) - pending.munitionsDelta + curMunitionsCredit + ownBuyCredit;
     const niterView = view.supply?.find((entry) => entry.resource === 'Niter');
     const coalView = view.supply?.find((entry) => entry.resource === 'Coal');
-    const niterAvail = (niterView?.spare ?? 0) + (pending.supplyAdded.get('Niter') ?? 0) - (pending.net.get('Niter') ?? 0) + curMunitionsCredit + ownBuyCredit;
-    const coalAvail = (coalView?.spare ?? 0) + (pending.supplyAdded.get('Coal') ?? 0) - (pending.net.get('Coal') ?? 0) + curMunitionsCredit + ownBuyCredit;
+    const niterAvail = (niterView?.spare ?? 0) + (pending.supplyAdded.get('Niter') ?? 0) - (pending.net.get('Niter') ?? 0) + curNiterBuildCredit + ownBuyCredit;
+    const coalAvail = (coalView?.spare ?? 0) + (pending.supplyAdded.get('Coal') ?? 0) - (pending.net.get('Coal') ?? 0) + curCoalBuildCredit + ownBuyCredit;
     if (mwAvail <= 0) {
       return baseBlocker?.includes('Munitions') ? baseBlocker : 'No Munitions to spare after your queued orders: build another Munitions Works.';
     }

@@ -33,7 +33,7 @@ afterAll(() => vi.unstubAllGlobals());
 async function recorder() {
   const uploads: Upload[] = [];
   const accept: Record<string, (...args: never[]) => unknown> = {
-    update: () => undefined, update_shores: () => undefined, update_cities: () => undefined, update_improvements: () => undefined, update_sites: () => undefined, update_landmarks: () => undefined, update_fish: () => undefined, update_roads: () => undefined, update_borders: () => undefined,
+    update: () => undefined, update_shores: () => undefined, update_cities: () => undefined, update_improvements: () => undefined, update_sites: () => undefined, update_landmarks: () => undefined, update_fish: () => undefined, update_caravans: () => undefined, update_roads: () => undefined, update_borders: () => undefined,
     update_units: () => undefined,
     pose_units: (rows: Float32Array) => {
       const units = placed(uploads, 'update_units') as { id: number }[];
@@ -88,7 +88,7 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
       expect(audit(view, uploads), `player ${view.me}`).toEqual([]);
       // A new view must replace every layer: one that is not sent again would still show the last empire's.
       expect([...new Set(uploads.map((u) => u.method))].sort()).toEqual(expect.arrayContaining(
-        ['update', 'update_cities', 'update_improvements', 'update_sites', 'update_landmarks', 'update_fish', 'update_roads', 'update_borders', 'update_units', 'pose_units']));
+        ['update', 'update_cities', 'update_improvements', 'update_sites', 'update_landmarks', 'update_fish', 'update_roads', 'update_caravans', 'update_borders', 'update_units', 'pose_units']));
       for (const tile of input.modeledCities ?? []) {
         expect(view.tiles[tile]!.explored, `player ${view.me}: tile ${tile} counted as drawn`).toBe(true);
       }

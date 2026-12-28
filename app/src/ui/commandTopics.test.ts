@@ -118,10 +118,15 @@ it('explains another people’s own building, and says you can’t build it', ()
   }
 });
 
-it('finds each of your missions, and opens it', () => {
+it('finds each of your missions once the Classical Age opens them, and opens it', () => {
   const view = useGame.getState().views![0]!;
-  useGame.setState({ views: [{ ...view, rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view] });
-  rows = [...destinations(useGame.getState(), () => {}, () => {}), ...guideTopics()];
+  const enter = (era: number) => {
+    useGame.setState({ views: [{ ...view, eras: [{ era, name: '', objectives: [], entered_by: [0], scored_by: [] }], rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view] });
+    rows = [...destinations(useGame.getState(), () => {}, () => {}), ...guideTopics()];
+  };
+  enter(1);
+  expect(rows.filter((r) => r.detail.startsWith('Mission · '))).toEqual([]);
+  enter(2);
   const missions = missionTree(view.players.find((p) => p.id === view.me)!.faction)!.missions;
   expect(missions.length).toBe(CHAPTERS.length * ROUTES.length);
   for (const m of missions) {

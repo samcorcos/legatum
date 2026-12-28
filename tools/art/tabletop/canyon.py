@@ -133,10 +133,11 @@ def canyon(pack):
 
     sand = texture('desert/texture-variety-1024')
     c = mixed(rgb(222, 184, 132) * sand, rgb(206, 150, 100) * sand, smooth(-.6, 1.2, big + .4 * mid))
-    c = mixed(c, rgb(198, 128, 82) * (1 + .1 * small)[..., None], .7 * smooth(5, 1, rim_far + mid))
+    # Red earth along the rim, broad enough to frame the cut from the normal distance, also where the land is only remembered.
+    c = mixed(c, rgb(190, 122, 82) * (1 + .05 * small)[..., None], .8 * smooth(9, 1, rim_far + 1.4 * mid + .2 * small))
     c = mixed(c, rgb(122, 128, 74), .55 * smooth(.9, 1.5, .8 * mid + .5 * small))
     # On the bench: dusty aprons under the cliffs, then beds that follow its brink, with grey-green scrub.
-    apron = mixed(rgb(190, 116, 78) * sand, rgb(202, 158, 114) * sand, smooth(.5, 4, rim_far + .8 * mid))
+    apron = mixed(rgb(160, 96, 66) * sand, rgb(178, 126, 88) * sand, smooth(.5, 4, rim_far + .8 * mid))
     lines = np.interp((from_river + .35 * mid).ravel() * 1.6, np.arange(80), np.random.default_rng(6).uniform(-1, 1, 80)).reshape(x.shape)
     apron = apron * (1 + .10 * lines + .06 * small)[..., None]
     apron = mixed(apron, rgb(138, 134, 92), .5 * smooth(.5, 1.4, .8 * small + .5 * mid) * smooth(1, 3, rim_far))

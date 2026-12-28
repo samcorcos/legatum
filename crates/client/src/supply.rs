@@ -2532,6 +2532,18 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             }
         }
         if industry {
+            if start_item.is_some_and(legatum_core::industry::item_steel_need) {
+                out.steel_demand_delta -= 1;
+            }
+            if end_item.is_some_and(legatum_core::industry::item_steel_need) {
+                out.steel_demand_delta += 1;
+            }
+            if start_item.is_some_and(legatum_core::industry::item_munitions_need) {
+                out.munitions_delta -= 1;
+            }
+            if end_item.is_some_and(legatum_core::industry::item_munitions_need) {
+                out.munitions_delta += 1;
+            }
             if start_item.is_some_and(legatum_core::industry::item_machines_need) {
                 out.machines_delta -= 1;
             }
