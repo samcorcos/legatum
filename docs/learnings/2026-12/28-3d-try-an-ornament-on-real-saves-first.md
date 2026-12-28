@@ -9,3 +9,8 @@
   someone who isn't looking for it would notice it. Polish it only if the answer is yes.
 - **Size and ground.** True to scale, a bird was 1.4 map units wide, or 6 device pixels close up, and nobody could find one in a film.
   Over a wood no size or colour that was tried worked.
+- **The same day this saved a second effect from being built.** Cloud shadows were a 20-line throwaway edit to the shaders, with the
+  strength chosen by the clock, so that one build and one turn on the GPU gave pictures without them and at three strengths
+  (`docs/design/decisions/2026-12/28-3d-no-cloud-shadows.md`).
+- **Less sun darkens the 3D map much less than you expect.** Taking away half the sunlight made the land about 15% darker at most,
+  because `lit()` in `light.wgsl` makes the sky's light stronger in the shade. Measure the picture, not the number in the shader.
