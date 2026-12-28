@@ -37,6 +37,8 @@ import { MissionsPage } from './MissionsPage';
 import { MissionTree } from './MissionTree';
 import { SidebarMissions } from './SidebarMissions';
 import { MissionRows } from '../mobile/sheets/MissionRows';
+import { CityTray } from '../mobile/trays/CityTray';
+import type { CityOrders } from '../mobile/trays/useCityOrders';
 import { cityNow } from '../mobile/trays/cityCards';
 import { useMissionsUi } from './state';
 
@@ -657,6 +659,13 @@ describe('the screens', () => {
     expect(useGame.getState().selection).toEqual({ kind: 'city', id: home });
     expect(pendingDecisions(v, []).find((d) => d.kind === 'city')!.label).toMatch(/^Start the wonder in /);
     expect(pendingDecisions(cannot, []).find((d) => d.kind === 'city')!.label).toMatch(/^Choose what /);
+    // It heads the list, ahead of one nearer to done, and the phone's city tray says what the wonder is for.
+    const other = missionTree(f)!.missions.find((x) => x.chapter !== m.chapter)!;
+    const both = { ...v, missions: v.missions!.map((x) => (x.chapter === other.chapter && x.route === other.route ? { ...x, status: 'active' as const, city: 901, deeds: other.deeds.map(() => deed(3, 4)) } : x)) };
+    expect(missionSummary(both).active.map((n) => n.text.name)).toEqual([m.name, other.name]);
+    const cityHere = v.cities.find((c) => c.id === home)!;
+    await show(<CityTray city={cityHere} view={v} act={{} as CityOrders} onDetail={() => {}} onPage={() => {}} />);
+    expect(by('city-wonder-ask')!.textContent).toBe(`Start the wonder for “${m.name}”`);
     // The sidebar and the phone's turn list ask in the same words, and go to the same place.
     for (const [node, id] of [[<SidebarMissions view={v} />, 'side-mission'], [<MissionRows view={v} onLeave={() => {}} />, 'turn-mission']] as const) {
       useGame.setState({ selection: null });
@@ -716,6 +725,37 @@ describe('the screens', () => {
     const v = saving(f, m, 90, 150);
     await show(<MissionCardBody view={v} node={missionNode(v, 0, m)} tree={missionTree(f)!} mine />);
     expect(host.textContent).toContain('90 of 150 Gold saved');
+  });
+  it('a lost mission shows no prize to win, on the card and on the tree, also once it is begun again', async () => {
+    const tree = missionTree('Russia')!, m = text(4, 1), where = { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] };
+    const page = (v: PlayerView, orders: Order[]) => <><MissionCardBody view={v} node={missionNode(v, 0, m, orders)} tree={tree} mine orders={orders} /><MissionTree view={v} tree={tree} rows={missionRows(v, tree, 0, orders)} orders={orders} mine selected={null} onSelect={() => {}} /></>;
+    const lost = stand({ '4.1': ['lost', { ...where, prize_given: true }] }), again = beginIn([], lost, m, home);
+    for (const orders of [[], again]) {
+      await show(page(lost, orders));
+      expect(by('mission-prize')!.textContent).toBe(`${m.prize.name}You already have this prize.`);
+      const node = by('mission-4-1')!;
+      expect(node.dataset.state).toBe(orders.length ? 'active' : 'lost');
+      expect(node.querySelector('.ms-gives')!.textContent).toBe('1 VP');
+      expect(node.querySelector('.ms-chip')).toBeNull();
+      expect(node.getAttribute('aria-label')).not.toContain(m.prize.name);
+    }
+    await show(page(stand({ '4.1': ['available', where] }), []));
+    expect(by('mission-prize')!.textContent).toBe(`${m.prize.name}${m.prize.rule}`);
+    expect(by('mission-4-1')!.querySelector('.ms-gives')!.textContent).toBe(`1 VP + ${m.prize.name}`);
+  });
+  it('a move this turn does not offer the city already on the mission', async () => {
+    const v = stand({ '1.2': ['available', open()] });
+    load(v);
+    useGame.setState({ orders: [beginIn([], v, two, home)] });
+    useMissionsUi.setState({ picking: two });
+    await show(<MissionPicker view={v} />);
+    const row = by(`mission-city-${home}`)!, before = useGame.getState().orders[0];
+    expect(row.textContent).toContain('Working on it now');
+    expect(row.textContent).not.toContain('Choose');
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => row.click());
+    expect(useGame.getState().orders[0]).toBe(before);
+    expect(useMissionsUi.getState().picking).not.toBeNull();
   });
   it('a city that cannot host it gives its reason and cannot be chosen', async () => {
     const v = stand({ '1.1': ['available', { cities: [{ city: home, blocker: 'Not on the coast' }] }] });

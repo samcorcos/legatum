@@ -122,6 +122,8 @@
 .ms-card-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .ms-art.big { height: clamp(104px, 19vh, 260px); border-bottom: 1px solid var(--ink); }
 @media (min-height: 800px) { .ms-card .ms-art.big { height: auto; aspect-ratio: 3 / 2; } }
+/* A short window: the tree shows the same painting beside it, and what to do comes first. */
+@media (max-height: 700px) { .ms-card .ms-art.big { display: none; } }
 .ms-card-text { padding: 10px 18px 14px; font: 500 14px/1.4 var(--sans); }
 .ms-card-text h3 { margin: 0; font: 600 25px/1.05 var(--display); }
 .ms-card-text h4 { margin: 10px 0 2px; font: 600 17px/1.2 var(--display); }
@@ -134,7 +136,7 @@
 .ms-prize { display: flex; align-items: center; gap: 12px; margin-top: 9px; padding: 6px 12px 6px 8px; border: 1px solid var(--rule); border-radius: 3px; background: var(--panel-2); text-align: left; }
 .ms-prize .ms-prize-art { flex: none; }
 .ms-prize svg.ms-prize-art { margin: 6px; }
-.ms-prize b { display: block; font: 600 19px/1.1 var(--display); color: var(--ink); }
+.ms-prize b { display: block; font: 600 19px/1.1 var(--display); font-variant-numeric: lining-nums; color: var(--ink); }
 .ms-prize small { display: block; margin-top: 2px; font: 500 13px/1.3 var(--sans); color: var(--ink-2); }
 /* The dot stands before each rule in a 16 px gutter that is clipped at the left edge, so no line begins or ends with one. */
 .ms-foot > .ms-why { margin: 0 0 8px; }
@@ -236,6 +238,8 @@
 .ms-mpage .ms-acts .m-btn { padding-inline: 12px; }
 .ms-mpage .ms-acts > :last-child { flex: 1 1 auto; }
 .ms-mpage .m-dock > .m-btn { width: 100%; }
+/* At either height a row is cut in half, so the list never looks complete when it is not. */
 .ms-pick.phone { max-height: 58vh; padding: 0; overflow: hidden; }
+@media (min-height: 600px) { .ms-pick.phone { max-height: 54vh; } }
 .ms-mpage .ms-why-text { font-size: 18px; }
 .ms-pick.phone .ms-cities { overscroll-behavior: contain; }

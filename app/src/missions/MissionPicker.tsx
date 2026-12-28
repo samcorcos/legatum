@@ -25,9 +25,11 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
   const open = !!node && !readOnly && !view.finished && (node.state === 'available' || node.state === 'lost' || node.state === 'active');
   const list = useRef<HTMLUListElement>(null);
   const look = (id: number, clear = false) => { const pos = view.cities.find((c) => c.id === id)?.pos; if (pos) useGame.getState().jumpTo(pos, clear); };
+  // The city already on it is no choice, begun this turn too.
+  const isHere = (c: CityChoice) => node?.state === 'active' && c.city === node.view?.city;
   const choose = (c: CityChoice) => {
     look(c.city, true);
-    if (!c.blocker && node && beginMission(node, c, faction)) { stopPicking(); return; }
+    if (!c.blocker && !isHere(c) && node && beginMission(node, c, faction)) { stopPicking(); return; }
     set({ city: c.city });
     feel.invalid();
     list.current?.querySelector(`[data-city="${c.city}"]`)?.scrollIntoView({ block: 'nearest' });
@@ -50,7 +52,7 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
     return () => window.removeEventListener('keydown', key, true);
   });
   if (!open || !node || !text) return null;
-  const moving = node.state === 'active', fits = cities.some((c) => !c.blocker);
+  const moving = node.state === 'active', fits = cities.some((c) => !c.blocker && !isHere(c));
   return <section className={phone ? 'm-fl m-tray ms-pick phone' : 'ms-pick panel'} aria-label={`${text.name}: choose a city`} data-testid="mission-picker">
     <header>
       <h3>{text.name}</h3>
@@ -58,14 +60,14 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
     </header>
     <ul ref={list} className="ms-cities">
       {cities.map((c) => {
-        const here = moving && c.city === node.view?.city, has = c.blocker ? [] : text.deeds.filter((_, i) => c.deeds?.[i]?.done);
-        return <li key={c.city} className={`${c.city === pointed ? 'on' : ''}${c.blocker ? ' blocked' : ''}`}>
-          <button type="button" data-city={c.city} aria-disabled={!!c.blocker} data-testid={`mission-city-${c.city}`} onClick={() => choose(c)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') look(c.city); }}>
+        const here = isHere(c), no = here || !!c.blocker, has = c.blocker ? [] : text.deeds.filter((_, i) => c.deeds?.[i]?.done);
+        return <li key={c.city} className={`${c.city === pointed ? 'on' : ''}${no ? ' blocked' : ''}`}>
+          <button type="button" data-city={c.city} aria-disabled={no} data-testid={`mission-city-${c.city}`} onClick={() => choose(c)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') look(c.city); }}>
             <span><b>{c.name}</b>
               <small>{here ? 'Working on it now' : c.blocker ?? (allDone(c.deeds) ? 'All done: scores next turn' : c.next ? `First: ${itemName(c.next, faction)}` : text.wonder !== undefined && !c.deeds?.[text.wonder]?.done ? 'You start the wonder' : 'Keeps its own builds')}</small>
               {has.map((deed) => <small key={deed} className="ms-has"><Icon name="ui-check" size={12} /> {deed}</small>)}
             </span>
-            {!c.blocker && <span className="ms-choose">Choose</span>}
+            {!no && <span className="ms-choose">Choose</span>}
           </button>
         </li>;
       })}

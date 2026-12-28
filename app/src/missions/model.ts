@@ -106,7 +106,7 @@ export const wayFrom = (node: MissionNode): Way => (node.was === 'scored' ? 'won
 
 /** Your own missions as the sidebar, the phone and the advisor need them. */
 export interface MissionSummary {
-  /** Under way, begun this turn included, nearest to done first. */
+  /** Under way, begun this turn included: one that waits for its world wonder first, then nearest to done. */
   active: MissionNode[];
   /** Can be begun now in some city of yours, and no order is given: the prompt. */
   ready: MissionNode[];
@@ -120,9 +120,9 @@ const ownNodes = (view: PlayerView, orders: readonly Order[]): MissionNode[] => 
   });
 };
 export function missionSummary(view: PlayerView, orders: readonly Order[] = []): MissionSummary {
-  const nodes = ownNodes(view, orders);
+  const nodes = ownNodes(view, orders), waits = (n: MissionNode) => Number(wonderToChoose(view, n, orders) === 'now');
   return {
-    active: nodes.filter((n) => n.state === 'active').sort((a, b) => b.percent - a.percent || a.chapter - b.chapter || a.route - b.route),
+    active: nodes.filter((n) => n.state === 'active').sort((a, b) => waits(b) - waits(a) || b.percent - a.percent || a.chapter - b.chapter || a.route - b.route),
     ready: nodes.filter((n) => (n.state === 'available' || n.state === 'lost') && !n.order && cityChoices(view, n, orders).some((c) => !c.blocker)),
     scored: nodes.filter((n) => n.state === 'scored'),
   };
@@ -191,13 +191,13 @@ export function projectHolds(view: PlayerView, city: CityId, orders: readonly Or
   const automated = set?.type === 'SetCityAutomation' ? set.focus : d?.build_automation;
   return ordered || !automated || !d?.last_auto_pick || !sameItem(d.last_auto_pick, now);
 }
-/** What a city's work has to do with its mission: "For “Nine Ways”", or, after a build picked by hand, "Then back to “Nine Ways”". */
-export function missionTag(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): string | null {
+/** What a city's work has to do with its mission: "For “Nine Ways”", or, after a build picked by hand, "Then back to “Nine Ways”" (`short`, on a phone: "Then “Nine Ways”"). */
+export function missionTag(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null, short = false): string | null {
   const work = missionWork(view, city, orders);
   if (!work) return null;
   if (!now) return `Next for “${work.name}”`;
   if (sameItem(now, work.next)) return `For “${work.name}”`;
-  return projectHolds(view, city, orders, now) ? `Holds up “${work.name}” until you change it` : `Then back to “${work.name}”`;
+  return projectHolds(view, city, orders, now) ? `Holds up “${work.name}” until you change it` : `Then ${short ? '' : 'back to '}“${work.name}”`;
 }
 /** What the mission's city makes once its present build is finished, ahead of its own queue (core `missions::fill`). Null when it is making it already, or runs a project that never finishes. */
 export function missionThen(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): { name: string; next: ProductionItem } | null {
