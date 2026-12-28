@@ -328,6 +328,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   FreeTechsChosen: (p) => ({ player: p.player(false), from: p.chance() ? p.player(false) : null, techs: Array.from({ length: 1 + p.int(1) }, () => p.tech()) }),
   UnitUpgraded: (p) => ({ unit: p.unit(), owner: p.player(false), to: p.chance() ? p.of(p.units).kind : p.kind(), gold: 90 }),
   SiegeBought: (p) => ({ unit: p.unit(), owner: p.player(false), gold: p.of([0, 40]) }),
+  SiegeRemoved: (p) => ({ unit: p.unit(), owner: p.player(false) }),
   BarbarianCampSpawned: (p) => ({ camp: 1, at: p.tile() }),
   BarbarianCampDiscovered: (p) => ({ camp: 1, team: p.view.team, at: p.tile() }),
   BarbarianScoutSpotted: (p) => ({ unit: p.unit(), city: p.city(), owner: p.player(false), at: p.tile() }),

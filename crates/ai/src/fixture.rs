@@ -987,6 +987,10 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 );
                 assert!(acted.insert(*unit), "two unit orders for {unit:?}");
             }
+            Order::RemoveSiege { unit } => {
+                assert!(own_unit(*unit).siege, "no Siege to remove");
+                assert!(acted.insert(*unit), "two unit orders for {unit:?}");
+            }
             Order::PromoteUnit { unit, perk } if view.aircraft.iter().any(|a| a.id == *unit) => {
                 let a = view
                     .aircraft
