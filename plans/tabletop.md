@@ -62,7 +62,7 @@ and judge the normal view, the unit size and the controls. The full set of looks
 
 The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
 was made, and which script made it where that script is here. `tools/art/tabletop/natural_wonders.py` builds a natural wonder anew
-inside the finished pack. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
+inside the finished pack, and `works.py` beside it builds the whole pack of land works. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
 (`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack
@@ -86,6 +86,10 @@ rebuilding one. A clip named `idle` must loop, hold 3 to 255 rows and be the las
 for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
 strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
 
+A builder that rolls a forearm or a hand for each row alone can turn it over between two rows. `tools/art/tabletop/roll.py`
+spreads such turns out in a finished pack (#3551); run it before `idle.py`. `app/src/map/tableStrike.test.ts` refuses a pack in which
+the body still snaps.
+
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
 
@@ -104,3 +108,17 @@ a separate step for each half of the last hex.
 The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
 along the path. At either end the figure blends with its current standing pose over a quarter of a footfall.
 The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.
+
+## Fish
+
+A small school swims just below the surface of each Fish hex in sight (`crates/render/src/board/fish.rs`, `fish.wgsl`). The
+renderer draws the fish itself, so there is no pack. The page sends the tiles where the seat sees Fish now, and the board
+checks its sight again: remembered water has none. The school goes round open water in its own hex:
+`Haunt::find` tries the whole bodies of the outermost fish and the ripple all the way round, against the hex's edge, the shore,
+the Fishing Boats and the pens of Aquaculture. That search is kept for each hex, and done again only when its ground,
+its work or the seat's sight of it changes. A ship on the hex hides the fish under it. Now and then a faint ring spreads from
+one of the fish. There is no jump: it would last about five frames of the slow clock. On a stopped clock the fish are there and
+hold still. Far off they fade away as they get shorter than about five of the page's pixels (not the screen's, so that a plain
+screen and a sharp one show the same). While any show, `Board::ambient` asks for 8 Hz, also where the flat map is too far
+out to count its water. Once they are gone they ask for no frame. Beside
+unknown land they go into the fog of war with the water.

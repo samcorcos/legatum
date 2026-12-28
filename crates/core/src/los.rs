@@ -2,14 +2,24 @@
 
 use crate::{Hex, Terrain};
 
-/// The first intervening tile that blocks a line. Unknown terrain is treated as opaque so a
+/// The first intervening tile that blocks a line of fire. Unknown terrain is treated as opaque so a
 /// player-view caller cannot infer hidden map data. Endpoints and adjacent tiles never block.
 pub fn blocker(from: Hex, to: Hex, mut terrain: impl FnMut(Hex) -> Option<Terrain>) -> Option<Hex> {
+    let high = terrain(from) == Some(Terrain::Hills);
+    blocker_from(high, from, to, terrain)
+}
+
+/// `blocker` for a viewer that looks over Forest and Hills when `high`.
+fn blocker_from(
+    high: bool,
+    from: Hex,
+    to: Hex,
+    mut terrain: impl FnMut(Hex) -> Option<Terrain>,
+) -> Option<Hex> {
     let distance = from.distance(to);
     if distance <= 1 {
         return None;
     }
-    let high = terrain(from) == Some(Terrain::Hills);
     let opaque = |h: Hex, terrain: &mut dyn FnMut(Hex) -> Option<Terrain>| match terrain(h) {
         Some(Terrain::Mountains) | None => true,
         Some(Terrain::Forest | Terrain::Hills) => !high,
@@ -71,12 +81,19 @@ fn line_offsets(dq: i32, dr: i32) -> Option<&'static [LineStep]> {
     Some(&TABLE[((dr + LINE_TABLE_RADIUS) * side + dq + LINE_TABLE_RADIUS) as usize])
 }
 
-/// Geometry only: whether terrain leaves a clear line between two tiles. This does not
+/// Geometry only: whether terrain leaves a clear line of fire between two tiles (`sees` is sight). This does not
 /// enforce a source's sight radius, team/alliance membership, fog, or unit concealment.
 /// For current team sight use `visibility::visible_tiles`; for native team sources only
 /// use `visibility::native_visible_tiles`. Apply unit concealment separately.
 pub fn visible(from: Hex, to: Hex, terrain: impl FnMut(Hex) -> Option<Terrain>) -> bool {
     blocker(from, to, terrain).is_none()
+}
+
+/// Whether a unit or city at `from` can see `to`, its sight radius aside. A peak looks over Forest
+/// and Hills as a hilltop does, though a shot from it keeps the ordinary line of fire (`visible`).
+pub fn sees(from: Hex, to: Hex, mut terrain: impl FnMut(Hex) -> Option<Terrain>) -> bool {
+    let high = matches!(terrain(from), Some(Terrain::Hills | Terrain::Mountains));
+    blocker_from(high, from, to, terrain).is_none()
 }
 
 /// Aircraft strike from the air (no terrain blocks them); every other ranged unit needs a clear
@@ -217,6 +234,27 @@ mod tests {
             })),
             Some(middle)
         );
+    }
+
+    #[test]
+    fn a_peak_sees_over_forest_and_hills_but_shoots_like_low_ground() {
+        let from = Hex::new(0, 0);
+        let to = Hex::new(2, 0);
+        let middle = Hex::new(1, 0);
+        let between = |t: Terrain| {
+            move |h: Hex| {
+                Some(match h {
+                    h if h == from => Terrain::Mountains,
+                    h if h == middle => t,
+                    _ => Terrain::Plains,
+                })
+            }
+        };
+        for t in [Terrain::Forest, Terrain::Hills] {
+            assert!(sees(from, to, between(t)));
+            assert!(!visible(from, to, between(t)));
+        }
+        assert!(!sees(from, to, between(Terrain::Mountains)));
     }
 
     #[test]

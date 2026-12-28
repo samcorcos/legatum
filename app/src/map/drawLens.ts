@@ -1,3 +1,4 @@
+import { afresh, type Hold } from './hold';
 import type { LookId } from '../brand/look';
 import { centerX, centerY, HEX_SIZE, hexPath } from './grid';
 import { lensMetrics, type LensTile } from './lenses';
@@ -19,7 +20,7 @@ function settleColors(look: LookId): Record<SiteBand, { color: string; alpha: nu
 
 /** The Yields overlay occupies the foot of each hex; Settle badges keep clear of its clusters. */
 export interface LensDrawOptions {
-  yieldsOn?: boolean; /** The yield icon clusters in view: a recommendation badge keeps off them where it can. */ yieldRects?: readonly Rect[] }
+  yieldsOn?: boolean; /** The yield icon clusters in view: a recommendation badge keeps off them where it can. */ yieldRects?: readonly Rect[]; /** Keeps the badges' places while the 3D view moves. */ hold?: Hold }
 
 /** Settle tint below tokens, with ranked site badges above them. */
 export function drawLens(ctx: CanvasRenderingContext2D, tiles: LensTile[], cam: Camera, width: number, height: number, mapWidth: number, dpr: number, look: LookId, pass: 'tint' | 'labels' = 'tint', unitBottoms: ReadonlyMap<number, number> = new Map(), avoid: readonly Rect[] = [], medallionAbove: (index: number) => number = () => 0, opts: LensDrawOptions = {}) {
@@ -35,7 +36,7 @@ export function drawLens(ctx: CanvasRenderingContext2D, tiles: LensTile[], cam: 
   const L = MAP_STYLES[look].lens;
   const { paper, ink } = L;
   const washes = pass === 'tint' && tiles.some((tile) => tile.band) ? settleColors(look) : null;
-  const badges: { rank: number; x: number; y: number; below: number; colonia?: boolean }[] = [];
+  const badges: { rank: number; x: number; y: number; below: number; colonia?: boolean; index: number; center: number }[] = [];
   for (const tile of tiles) {
     // Yield clusters are drawn separately.
     if (!tile.band && !tile.fighters) continue;
@@ -86,7 +87,7 @@ export function drawLens(ctx: CanvasRenderingContext2D, tiles: LensTile[], cam: 
       const medallion = medallionAbove(tile.index);
       const above = medallion ? Math.max(r * (onUnit ? 0.9 : 0.8), medallion + 12) : r * (onUnit ? 0.9 : 0.8);
       // With the Yields overlay on, the badge keeps below its tile, past the tile's own icons and clear of the next row's, rather than over the icons of the tile above.
-      badges.push({ rank: tile.rank, colonia: tile.colonia, x, y: center - above, below: center + Math.max(r * 0.8 + (opts.yieldsOn ? 6 : 0), (unitBottom ?? 0) + 11) });
+      badges.push({ index: tile.index, center, rank: tile.rank, colonia: tile.colonia, x, y: center - above, below: center + Math.max(r * 0.8 + (opts.yieldsOn ? 6 : 0), (unitBottom ?? 0) + 11) });
     }
   }
   // A badge keeps off the tokens too, where it can: the units on a recommended site are what a player needs to see.
@@ -113,13 +114,16 @@ export function drawLens(ctx: CanvasRenderingContext2D, tiles: LensTile[], cam: 
     const free = (x: number, y: number) => placed.every((p) => x + w / 2 + 2 <= p.x - p.w / 2 || x - w / 2 - 2 >= p.x + p.w / 2 || y + 22 <= p.y || y - 22 >= p.y);
     // Where the Yields overlay is on, the first spot that also leaves every icon cluster uncovered; failing that, the first spot that is merely free.
     const clear = (x: number, y: number) => ![...(opts.yieldRects ?? []), ...tokenRects].some((c) => x + w / 2 > c.x && x - w / 2 < c.x + c.w && y + 10 > c.y && y - 10 < c.y + c.h);
-    const position = candidates.find(({ x, y }) => free(x, y) && !covered(x, y) && clear(x, y)) ?? candidates.find(({ x, y }) => free(x, y) && !covered(x, y));
-    if (!position) continue;
-    const { x, y } = position;
+    const spot = (opts.hold ?? afresh)(badge.index, r, () => {
+      const at = candidates.find(({ x, y }) => free(x, y) && !covered(x, y) && clear(x, y)) ?? candidates.find(({ x, y }) => free(x, y) && !covered(x, y));
+      return at && { dx: at.x - badge.x, dy: at.y - badge.center };
+    }, (at, by) => at && { dx: at.dx * by, dy: at.dy * by });
+    if (!spot) continue;
+    const x = badge.x + spot.dx, y = badge.center + spot.dy;
     // At overview zoom nearby recommendations need a short leader to stay distinct.
     ctx.fillStyle = ctx.strokeStyle = badge.colonia ? COLONIA_GILT : L.badge;
     const anchor = Math.abs(y - badge.below) < Math.abs(y - badge.y) ? badge.below : badge.y;
-    if (x !== badge.x || y !== anchor) {
+    if (Math.hypot(x - badge.x, y - anchor) > 0.01) {
       ctx.beginPath(); ctx.moveTo(badge.x, anchor); ctx.lineTo(x, y); ctx.lineWidth = 1.5; ctx.stroke();
     }
     ctx.fillRect(x - w / 2, y - 10, w, 20);

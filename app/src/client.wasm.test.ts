@@ -217,7 +217,7 @@ function webFacts(view: PlayerView, u: UnitView) {
   if (mine && u.military && u.fortify > 0) notes.push(`Resting defence +${u.fortify}.`);
   const price = u.upgrade_breakdown;
   return {
-    tiles: statTiles(u, { moves: comingTurnMoves(view, u), moveBonus: moveBonusSource(view, u), fullStrength: u.strength + strengthBonus(u.strength, level), idleLoss: (u.unsupplied || u.unsupplied_steel) ? u.unsupplied_loss ?? 0 : 0, level, mine, onHills: tile?.terrain === 'Hills', woundsIgnored: ignoresWounds(faction, kind) })
+    tiles: statTiles(u, { moves: comingTurnMoves(view, u), moveBonus: moveBonusSource(view, u), fullStrength: u.strength + strengthBonus(u.strength, level), idleLoss: (u.unsupplied || u.unsupplied_steel) ? u.unsupplied_loss ?? 0 : 0, level, mine, ground: tile?.terrain, woundsIgnored: ignoresWounds(faction, kind) })
       .map((t) => ({ key: t.key, icon: t.icon, value: t.value, word: t.word, tip: t.tip, bad: !!t.bad })),
     class_words: classWords(kind, u.military),
     class_rule: u.military ? classRule(kind) : null,
