@@ -692,7 +692,7 @@ mod tests {
             c.set(routes);
             c.lay(|t, _, _| {
                 let [x, y] = crate::geom::center(t as i32 % SIZE, t as i32 / SIZE);
-                vec![[x as f32, y as f32]]
+                vec![[x, y]]
             });
             let mut sent = vec![[0; 3]; c.routes.len()];
             for k in 0..900 * 4 {
