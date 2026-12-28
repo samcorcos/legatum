@@ -36,7 +36,7 @@ use legatum_render::overlay::{
 };
 use legatum_render::pieces::{Focus, PieceFx, Placed, Seats, SpriteQuad};
 use legatum_render::terrain::TerrainPainter;
-use legatum_render::{Camera, Chunks, Effects, Headless, Mesh, Pieces, build, build_with, geom};
+use legatum_render::{Camera, Chunks, Effects, Mesh, Pieces, build, build_with, geom};
 use serde_json::json;
 
 const VIEWPORTS: [(f32, f32); 11] = [

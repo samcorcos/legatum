@@ -1237,7 +1237,7 @@ fn combined_assault_split_counterattack_and_city_garrison_capture() {
 
 #[test]
 fn lost_goal_return_rules() {
-    let (v, city, _, _) = base_view(
+    let (v, _, _, _) = base_view(
         [
             Faction::Germany,
             Faction::India,

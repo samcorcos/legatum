@@ -223,12 +223,12 @@ fn sure_to_clear_needs_a_certain_kill_with_no_loss_against_a_unit() {
     s.units.get_mut(&weak).unwrap().hp = 1;
     let view = seen(s, 0);
     let friend = unit_view(&view, cav);
-    assert!(sure_to_clear(&view, &view, friend, a.neighbor(3)));
+    assert!(sure_to_clear(&view, friend, a.neighbor(3)));
     // A fair fight is not sure.
-    assert!(!sure_to_clear(&view, &view, friend, a.neighbor(0)));
+    assert!(!sure_to_clear(&view, friend, a.neighbor(0)));
     // Nothing there, or not adjacent.
-    assert!(!sure_to_clear(&view, &view, friend, a.neighbor(4)));
-    assert!(!sure_to_clear(&view, &view, friend, hex(9, 9)));
+    assert!(!sure_to_clear(&view, friend, a.neighbor(4)));
+    assert!(!sure_to_clear(&view, friend, hex(9, 9)));
 }
 
 /// A Shift stop's leg goes round units, as `commands.ts::addWaypointSelected` plans it.
@@ -359,7 +359,7 @@ fn peak_melee_is_a_destination_only_and_never_promises_a_free_tile() {
     assert!(rules::units::shelter_notice(&v, peak).is_none());
     let attacker = unit_view(&v, me);
     assert!(preview_route(&v, &[], me, peak).attack_in_place);
-    assert!(!sure_to_clear(&v, &v, attacker, peak));
+    assert!(!sure_to_clear(&v, attacker, peak));
     assert!(preview_route(&v, &[], me, hex(6, 5)).path.is_none());
     let reach = crate::reach::reach_tiles(&v, attacker, None);
     assert!(reach.contains(&v.index(peak).unwrap()));

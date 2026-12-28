@@ -1047,13 +1047,11 @@ mod tests {
         biplane: UnitId,
         home: CityId,
         second: CityId,
-        target: CityId,
         foe_unit: Hex,
-        soldiers: Vec<UnitId>,
     }
 
     /// A small map at War: your two cities (a Bomber and a Biplane in the first), an enemy city 6 tiles east with a
-    /// Rifleman beside it, and three of your Riflemen near it. `turn` sets the turn (offers wait for turn 100).
+    /// Rifleman beside it, and three of your Riflemen near it. `turn` sets the turn.
     fn world(turn: u32) -> World {
         world_at(turn, legatum_core::diplomacy::RelationState::War)
     }
@@ -1084,9 +1082,9 @@ mod tests {
         let foe_unit = at(8, 8);
         spawn_unit(&mut state, FOE, UnitKind::Rifleman, foe_unit);
         spawn_unit(&mut state, ME, UnitKind::FieldCannon, at(5, 5));
-        let soldiers = (0..3)
-            .map(|i| spawn_unit(&mut state, ME, UnitKind::Rifleman, at(7, 4 + i)))
-            .collect();
+        for i in 0..3 {
+            spawn_unit(&mut state, ME, UnitKind::Rifleman, at(7, 4 + i));
+        }
         let p = state.player_mut(ME);
         p.gold = 2000;
         p.techs
@@ -1104,9 +1102,7 @@ mod tests {
             biplane,
             home,
             second,
-            target,
             foe_unit,
-            soldiers,
         }
     }
 

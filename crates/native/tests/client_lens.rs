@@ -120,7 +120,6 @@ fn a_selected_founder_brings_the_settle_lens_until_another_unit_is_taken_up() {
 
 const SIEGE: &str =
     include_str!("../../wasm/tests/fixtures/saves/siege-constantinople.current.legatum");
-const LISTS_LONG: &str = include_str!("../../wasm/tests/fixtures/saves/lists-long.current.legatum");
 const ALLIANCE_LOOP: &str =
     include_str!("../../wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum");
 const LOOK_CARDS: &str = include_str!("../../wasm/tests/fixtures/saves/look-cards.current.legatum");

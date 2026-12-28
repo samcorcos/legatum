@@ -1325,15 +1325,6 @@ fn an_online_deal_table_says_it_has_no_price_and_a_new_turn_closes_it() {
     assert!(w.snapshot(1)["deal"].is_null());
 }
 
-/// An order that moves or stands `unit` this turn (`legatum_client::plan::unit_action`), in a list of orders.
-fn acts(orders: &[Order], unit: UnitId) -> Vec<Order> {
-    orders
-        .iter()
-        .filter(|o| legatum_client::plan::unit_action(o) == Some(unit))
-        .cloned()
-        .collect()
-}
-
 #[test]
 fn a_guests_aircraft_gets_the_hosts_forecast_and_a_new_turn_ends_its_aim() {
     let mut bomber = UnitId(0);

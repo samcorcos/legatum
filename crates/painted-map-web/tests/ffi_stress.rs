@@ -1,16 +1,14 @@
 //! Deterministic adversarial FFI, viewport, DPR, and memory-safety stress suite for
 //! `legatum-painted-map-web`.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use legatum_core::diplomacy::RelationState;
 use legatum_core::game::{blank_game, new_game, spawn_unit};
 use legatum_core::hex::Hex;
 use legatum_core::rules::cities::found_city;
 use legatum_core::state::{GameSetup, Map};
-use legatum_core::types::{Faction, PlayerId, TeamId, TechId, Terrain, UnitKind};
+use legatum_core::types::{Faction, PlayerId, TechId, Terrain, UnitKind};
 use legatum_core::view::{PlayerView, observer_view_for, player_view};
 use legatum_painted_map_web::state::{
     MAX_AVOID_RECTS, MAX_DPR, MAX_HEX_COORD, MAX_MAP_DIM, MAX_MAP_TILES, MAX_OVERLAY_DASH_HEXES,
