@@ -10,8 +10,8 @@ name: CI
 #   pre-generated `THIRD_PARTY_LICENSES.txt` in `wasm-map` so downstream browser jobs skip `rustup` and
 #   crates.io downloads; production `deploy-web.yml` still ships full `wasm-release` + `wasm-opt`),
 #   5 snake-balanced arm64 Vitest shards, master-saved pruned WebP cache, and parallel Playwright workers
-#   (2 x `--workers=4` shards + `mode: 'parallel'` for `e2e-smoke`; dedicated 1-worker `match` shard +
-#   3 x 2-worker shards with `--trace off` for `map-3d` to stay within the 5-macOS concurrency cap).
+#   (2 x `--workers=4` shards + `mode: 'parallel'` for `e2e-smoke`; `map-3d` in 2 macOS jobs with
+#   `--trace off`, so two CI runs fit under the 5-macOS concurrency cap).
 on:
   push:
     branches: [master]
@@ -495,6 +495,8 @@ jobs:
   map-3d:
     # The optional 3D map on the built site, under the live site's headers. It needs a graphics card, which the Linux
     # runners lack: there Chromium's software one loses the device on the second picture.
+    # Two jobs, because GitHub runs at most 5 macOS jobs at once for this account: with four, one CI run at a time got
+    # its Macs and the next one waited (issue 3623).
     needs: [wasm-engine, wasm-map]
     runs-on: macos-26
     timeout-minutes: 40
@@ -503,21 +505,13 @@ jobs:
       matrix:
         include:
           - id: match
-            label: match
-            workers: 1
-            args: --grep @long-match
-          - id: shard-1
-            label: 1 of 3
-            workers: 2
-            args: --grep-invert @long-match --shard=1/3
-          - id: shard-2
-            label: 2 of 3
-            workers: 2
-            args: --grep-invert @long-match --shard=2/3
-          - id: shard-3
-            label: 3 of 3
-            workers: 2
-            args: --grep-invert @long-match --shard=3/3
+            label: 1 of 2
+            long-match: true
+            shards: 1/3
+          - id: rest
+            label: 2 of 2
+            long-match: false
+            shards: 2/3 3/3
     name: map-3d (${{ matrix.label }})
     env:
       LEGATUM_WEB_MAP: 1
@@ -568,10 +562,15 @@ jobs:
           wait "$pid_pw" || rc=$?
           exit "$rc"
       - name: 3D map tests (${{ matrix.label }})
-        run: npm run e2e:hosted -- mapSurface ${{ matrix.args }} --trace off --reporter=list
+        # The long match has the machine to itself. Everything else runs two at a time.
+        run: |
+          if ${{ matrix.long-match }}; then
+            LEGATUM_HOSTED_WORKERS=1 npm run e2e:hosted -- mapSurface --grep @long-match --trace off --reporter=list
+          fi
+          for shard in ${{ matrix.shards }}; do
+            LEGATUM_HOSTED_WORKERS=2 npm run e2e:hosted -- mapSurface --grep-invert @long-match --shard="$shard" --trace off --reporter=list
+          done
         working-directory: app
-        env:
-          LEGATUM_HOSTED_WORKERS: ${{ matrix.workers }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
