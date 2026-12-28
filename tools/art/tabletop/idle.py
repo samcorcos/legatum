@@ -27,7 +27,7 @@ SEATED = 1.5  # The same turns for a rider, who takes all of the spine's at the 
 # What each unit holds: the hands on it, its bones after the body's, and how much of the chest's movement it follows. The rest
 # is taken up by the elbows. One that stands on the ground only leans about its foot. Then the bones that hang on the chest.
 UNITS = {
-    'foot': ([('r', [19], .45, True), ('l', [20], .7, False)], [21, 22, 23]),
+    'foot': ([('r', [19], .45, True), ('l', [20], 1., False)], []),
     'archer': ([('lr', [19, 20, 21, 22, 23, 24], .8, False)], []),
     'rifleman': ([('lr', [19, 20], .6, False)], []),
 }
