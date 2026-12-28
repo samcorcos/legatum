@@ -1,0 +1,567 @@
+//! How aircraft and drones wait in the air. Each leans on its rod in the wind, in its own time, and its propellers turn
+//! too fast to follow: while they do, a soft disc (flight.wgsl) stands in for the blades, which would only jump about on
+//! the slow clock.
+//!
+//! The packs have two bones, the base and all the rest. When one arrives it gets a bone for each drone and each propeller,
+//! and a standing clip of its own after its other poses. So the lean meets a strike or a fall as any [`Idle::Own`] does.
+//!
+//! [`Idle::Own`]: super::idle::Idle
+use super::models::{Clip, Stand};
+use super::pack::{Bend, Pack};
+use super::{gpu, relief::smooth};
+use crate::noise::hash3;
+use glam::{Mat4, Vec3, vec3};
+use std::collections::BTreeMap;
+use std::f32::consts::TAU;
+use wgpu::{
+    BindGroupLayout, BlendState, Device, Queue, RenderPass, RenderPipeline, VertexBufferLayout,
+    VertexStepMode, vertex_attr_array,
+};
+
+/// One body on a rod: where the rod holds it, and its propellers.
+struct Body {
+    held: Vec3,
+    /// How far it goes at most, in map units, and how far it banks and pitches, in radians.
+    lean: [f32; 3],
+    hubs: &'static [Vec3],
+}
+
+struct Craft {
+    bodies: &'static [Body],
+    /// From a hub to a blade's tip.
+    reach: f32,
+    /// Its propellers lift it, and turn level. The others pull it along.
+    lifts: bool,
+}
+
+const PLANE: [f32; 3] = [0.5, 0.05, 0.02];
+const DRONE: [f32; 3] = [0.6, 0.06, 0.05];
+
+const fn plane(hubs: &'static [Vec3]) -> Body {
+    Body {
+        held: vec3(0., 0., 20.),
+        lean: PLANE,
+        hubs,
+    }
+}
+
+const JET: Craft = Craft {
+    bodies: &[plane(&[])],
+    reach: 0.,
+    lifts: false,
+};
+
+fn craft(pack: &str) -> Option<Craft> {
+    Some(match pack.strip_prefix("unit-")? {
+        "jet-fighter" | "jet-bomber" | "stealth-fighter" | "stealth-bomber" => JET,
+        "biplane" => Craft {
+            bodies: &[plane(&[vec3(0., 12.8, 22.775)])],
+            reach: 7.13,
+            ..JET
+        },
+        "fighter" => Craft {
+            bodies: &[plane(&[vec3(0., 14.535, 22.775)])],
+            reach: 6.33,
+            ..JET
+        },
+        "bomber" => Craft {
+            bodies: &[plane(&[vec3(-5.59, 6.78, 23.08), vec3(5.59, 6.78, 23.08)])],
+            reach: 3.5,
+            ..JET
+        },
+        "drones" => Craft {
+            bodies: &[
+                Body {
+                    held: vec3(2.15, 7.05, 25.3),
+                    lean: DRONE,
+                    hubs: &[
+                        vec3(-1.05, 4.61, 26.51),
+                        vec3(-1.05, 9.61, 26.51),
+                        vec3(5.46, 4.61, 26.51),
+                        vec3(5.46, 9.61, 26.51),
+                    ],
+                },
+                Body {
+                    held: vec3(6.4, -6.95, 27.7),
+                    lean: DRONE,
+                    hubs: &[
+                        vec3(3.17, -9.45, 28.85),
+                        vec3(3.17, -4.45, 28.85),
+                        vec3(9.68, -9.45, 28.85),
+                        vec3(9.68, -4.45, 28.85),
+                    ],
+                },
+                Body {
+                    held: vec3(-6.15, -3.95, 26.3),
+                    lean: DRONE,
+                    hubs: &[
+                        vec3(-9.45, -6.51, 27.57),
+                        vec3(-9.45, -1.51, 27.57),
+                        vec3(-2.94, -6.51, 27.57),
+                        vec3(-2.94, -1.51, 27.57),
+                    ],
+                },
+            ],
+            reach: 2.2,
+            lifts: true,
+        },
+        _ => return None,
+    })
+}
+
+/// Blades are thinner than this either side of their hub, and nothing else so near it is.
+const THIN: f32 = 0.14;
+
+impl Craft {
+    fn hubs(&self) -> impl Iterator<Item = (usize, Vec3)> {
+        let bodies = self.bodies.iter().enumerate();
+        bodies.flat_map(|(k, b)| b.hubs.iter().map(move |h| (k, *h)))
+    }
+
+    /// The propeller to which a part of the model belongs whose box is this.
+    fn blade(&self, [low, high]: [Vec3; 2]) -> Option<usize> {
+        self.hubs().position(|(_, hub)| {
+            let across = if self.lifts { Vec3::Z } else { Vec3::Y };
+            let room = Vec3::splat(self.reach + 0.3) * (Vec3::ONE - across) + THIN * across;
+            (low - hub).cmpge(-room).all() && (high - hub).cmple(room).all()
+        })
+    }
+}
+
+/// Bone 1 is the first body. The others follow, then the blades of each propeller.
+fn bone_of_body(k: usize) -> usize {
+    1 + k
+}
+
+/// Which part of a level each of its corners belongs to: those that touch are one, across a seam in the paint too.
+fn parts(places: &[Vec3], order: &[u16]) -> Vec<usize> {
+    fn root(up: &mut [usize], mut k: usize) -> usize {
+        while up[k] != k {
+            up[k] = up[up[k]];
+            k = up[k];
+        }
+        k
+    }
+    let mut first = BTreeMap::new();
+    let mut up: Vec<usize> = (places.iter().enumerate())
+        .map(|(k, p)| *first.entry(p.to_array().map(f32::to_bits)).or_insert(k))
+        .collect();
+    for side in order.as_chunks::<3>().0 {
+        let [a, b, c] = side.map(|k| root(&mut up, k.into()));
+        up[b] = a;
+        let c = root(&mut up, c);
+        up[c] = a;
+    }
+    (0..places.len()).map(|k| root(&mut up, k)).collect()
+}
+
+fn read(pose: &[f32]) -> Mat4 {
+    let mut m = [0.; 16];
+    m[..12].copy_from_slice(&pose[..12]);
+    m[15] = 1.;
+    Mat4::from_cols_array(&m).transpose()
+}
+
+fn write(pose: &mut [f32], m: Mat4) {
+    pose[..12].copy_from_slice(&m.transpose().to_cols_array()[..12]);
+}
+
+/// Its poses, and seconds from the first to the first again.
+const POSES: u16 = 48;
+const ROUND: f32 = 11.;
+
+/// How a body leans at a share of its round. `own` keeps the drones of one swarm out of step.
+fn lean(body: &Body, share: f32, own: f32) -> Mat4 {
+    let t = TAU * (share + own);
+    let [far, bank, pitch] = body.lean;
+    // Slow, with a smaller, quicker give on top, so that it doesn't rock like a pendulum.
+    let side = 0.72 * (2. * t).sin() + 0.28 * (5. * t + 1.3).sin();
+    let along = 0.7 * (t + 0.8).sin() + 0.3 * (3. * t + 2.1).sin();
+    // It goes over the way it leans.
+    Mat4::from_translation(vec3(far * side, 0.6 * far * along, 0.) + body.held)
+        * Mat4::from_rotation_y(bank * side)
+        * Mat4::from_rotation_x(-pitch * along)
+        * Mat4::from_translation(-body.held)
+}
+
+/// What a loaded aircraft keeps to place its discs.
+pub struct Flight {
+    craft: Craft,
+    bones: usize,
+    poses: Vec<f32>,
+    pub clip: Clip,
+}
+
+/// Give an aircraft's pack its bones and its standing clip. `None` for any other.
+pub fn prepare(name: &str, pack: &mut Pack, clips: &BTreeMap<String, Clip>) -> Option<Flight> {
+    let craft = craft(name)?;
+    let bend = pack.bend.as_mut().filter(|b| b.bones == 2)?;
+    for level in pack.models.values().flat_map(|m| &m.levels) {
+        let corners = level.corners.start as usize..level.corners.end as usize;
+        let order = level.indices.start as usize..level.indices.end as usize;
+        let places: Vec<Vec3> = (pack.corners[corners.clone()].iter())
+            .map(|c| c.position.into())
+            .collect();
+        let parts = parts(&places, &pack.indices[order]);
+        let mut boxes = BTreeMap::new();
+        for (part, p) in parts.iter().zip(&places) {
+            let whole = boxes.entry(part).or_insert([*p; 2]);
+            *whole = [whole[0].min(*p), whole[1].max(*p)];
+        }
+        for ((part, p), hold) in parts.iter().zip(&places).zip(&mut bend.holds[corners]) {
+            let away = |b: &Body| (b.held - *p).truncate().length();
+            let body = (0..craft.bodies.len())
+                .min_by(|&a, &b| away(&craft.bodies[a]).total_cmp(&away(&craft.bodies[b])))?;
+            let bone = match craft.blade(boxes[part]) {
+                Some(hub) => bone_of_body(craft.bodies.len()) + hub,
+                None => bone_of_body(body),
+            };
+            for held in hold.bones.iter_mut().filter(|b| **b == 1) {
+                *held = bone as u8;
+            }
+        }
+    }
+    let bones = bone_of_body(craft.bodies.len()) + craft.hubs().count();
+    let first = (bend.poses.len() / 24) as u16;
+    let spins = clips
+        .get("strike")
+        .map_or(0..0, |c| c.first..c.first + c.count);
+    let mut poses = vec![0.; (first + POSES) as usize * bones * 12];
+    for (row, pose) in poses.chunks_exact_mut(bones * 12).enumerate() {
+        let stands = row as u16 >= first;
+        let from = if stands { 0 } else { row * 24 };
+        pose[..12].copy_from_slice(&bend.poses[from..from + 12]);
+        let whole = read(&bend.poses[from + 12..]);
+        let bodies: Vec<Mat4> = (craft.bodies.iter().enumerate())
+            .map(|(k, body)| {
+                let share = (row as f32 - f32::from(first)) / f32::from(POSES);
+                let own = 0.37 * k as f32;
+                if stands {
+                    lean(body, share, own) * whole
+                } else {
+                    whole
+                }
+            })
+            .collect();
+        for (k, m) in bodies.iter().enumerate() {
+            write(&mut pose[12 * bone_of_body(k)..], *m);
+        }
+        // The blades of a propeller that turns are drawn into its hub, and its disc shows instead.
+        let turns = stands || spins.contains(&(row as u16));
+        for (n, (k, hub)) in craft.hubs().enumerate() {
+            let size = if turns { 0. } else { 1. };
+            let own = Mat4::from_translation(hub)
+                * Mat4::from_scale(Vec3::splat(size))
+                * Mat4::from_translation(-hub);
+            let at = bone_of_body(bodies.len()) + n;
+            write(&mut pose[12 * at..], bodies[k] * own);
+        }
+    }
+    bend.bones = bones as u32;
+    bend.poses.clone_from(&poses);
+    Some(Flight {
+        craft,
+        bones,
+        poses,
+        clip: Clip {
+            first,
+            count: POSES,
+            stride: 0.,
+            round: true,
+            seconds: ROUND,
+        },
+    })
+}
+
+/// Device pixels to a map unit where the lean begins to show. Farther off nobody could see it move.
+const NEAR: f32 = 0.6;
+
+/// Frames a second it asks of the page's slow clock.
+pub fn rate(pixels: f32) -> u8 {
+    if pixels > NEAR { 4 } else { 0 }
+}
+
+/// The disc of a propeller: its hub and how much of it shows, then two spokes at right angles, each with a number: which way
+/// its paint lies, and whether it has the pale tips of an aeroplane's.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct Disc {
+    hub: [f32; 3],
+    shown: f32,
+    spoke: [f32; 3],
+    turned: f32,
+    other: [f32; 3],
+    tips: f32,
+}
+
+impl Flight {
+    /// A bone of a piece that stands so, as `pose` in models.wgsl has it.
+    fn bone(&self, k: usize, s: &Stand) -> Mat4 {
+        let row = |row: usize| read(&self.poses[(row * self.bones + k) * 12..]);
+        let between = |[a, b]: [usize; 2], part: f32| row(a) * (1. - part) + row(b) * part;
+        let moving = between(s.rows.map(usize::from), f32::from(s.owner[3]) / 255.);
+        let [weight, part, _, count] = s.blend.map(usize::from);
+        let end = self.poses.len() / (12 * self.bones);
+        let step = part * count;
+        let rest = if count > 1 {
+            [step >> 8, ((step >> 8) + 1) % count].map(|k| end - count + k)
+        } else {
+            [0; 2]
+        };
+        let weight = weight as f32 / 255.;
+        moving * (1. - weight) + between(rest, (step & 255) as f32 / 256.) * weight
+    }
+
+    /// The discs of a piece that stands so. As much of each shows as is missing of its blades.
+    pub fn discs(&self, id: u32, s: &Stand, seconds: f32) -> impl Iterator<Item = Disc> {
+        let place = Mat4::from_translation(s.at.into())
+            * Mat4::from_rotation_z(s.turn)
+            * Mat4::from_scale(Vec3::splat(s.scale));
+        let reach = self.craft.reach;
+        let bodies = self.craft.bodies.len();
+        self.craft
+            .hubs()
+            .enumerate()
+            .filter_map(move |(n, (k, hub))| {
+                let body = self.bone(bone_of_body(k), s);
+                let blades = self.bone(bone_of_body(bodies) + n, s);
+                let left = blades.x_axis.length() / body.x_axis.length().max(1e-3);
+                let shown = smooth(0., 1., 1. - left);
+                let m = place * body;
+                let other = if self.craft.lifts { Vec3::Y } else { Vec3::Z };
+                // Neighbours turn against each other, as they do on a real drone.
+                let way = if n % 2 == 0 { 1. } else { -1. };
+                let luck = hash3(id as i32, n as i32, 3645) as f32;
+                (shown > 0.01).then(|| Disc {
+                    hub: m.transform_point3(hub).into(),
+                    shown,
+                    spoke: m.transform_vector3(Vec3::X * reach).into(),
+                    turned: TAU * (luck + way * seconds / 9.).fract(),
+                    other: m.transform_vector3(other * reach).into(),
+                    tips: f32::from(!self.craft.lifts),
+                })
+            })
+    }
+}
+
+/// Every disc in view.
+pub struct Discs {
+    pipe: RenderPipeline,
+    pub list: Vec<Disc>,
+    rows: gpu::Rows,
+}
+
+impl Discs {
+    pub fn new(d: &Device, light: &BindGroupLayout) -> Self {
+        let parts = [include_str!("light.wgsl"), include_str!("flight.wgsl")];
+        let module = gpu::module(d, "discs", &parts);
+        let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("discs"),
+            bind_group_layouts: &[Some(light)],
+            immediate_size: 0,
+        });
+        let rows = VertexBufferLayout {
+            array_stride: size_of::<Disc>() as u64,
+            step_mode: VertexStepMode::Instance,
+            attributes: &vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4],
+        };
+        let pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("discs"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("disc"),
+                compilation_options: Default::default(),
+                buffers: &[Some(rows)],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            // What is solid hides it, and it hides nothing.
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: gpu::DEPTH,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: crate::gpu::SAMPLES,
+                ..Default::default()
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("disc_color"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: gpu::PICTURE,
+                    blend: Some(BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        Self {
+            pipe,
+            list: Vec::new(),
+            rows: Default::default(),
+        }
+    }
+
+    pub fn send(&mut self, d: &Device, q: &Queue) {
+        self.rows.set(d, q, &self.list);
+    }
+
+    /// Over everything solid.
+    pub fn draw(&self, pass: &mut RenderPass) {
+        let Some(rows) = self.rows.get() else { return };
+        pass.set_pipeline(&self.pipe);
+        pass.set_vertex_buffer(0, rows.slice(..));
+        pass.draw(0..4, 0..self.rows.count);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::{cast, pack};
+
+    fn loaded(piece: &str) -> Option<(Pack, Bend, Flight)> {
+        let name = format!("unit-{piece}");
+        let mut pack = Pack::read(&pack::files(&name)).unwrap();
+        let clips = serde_json::from_value(pack.manifest["clips"].clone()).unwrap_or_default();
+        let before = Pack::read(&pack::files(&name)).unwrap().bend;
+        let flight = prepare(&name, &mut pack, &clips)?;
+        Some((pack, before.unwrap(), flight))
+    }
+
+    fn fleet() -> impl Iterator<Item = (&'static str, Pack, Bend, Flight)> {
+        (cast::PIECES.into_iter()).filter_map(|p| loaded(p).map(|(a, b, c)| (p, a, b, c)))
+    }
+
+    /// Where a corner is in one row.
+    fn place(pack: &Pack, bend: &Bend, row: usize, corner: usize) -> Vec3 {
+        let p = Vec3::from(pack.corners[corner].position);
+        let hold = &bend.holds[corner];
+        (hold.bones.iter().zip(hold.shares))
+            .map(|(&bone, share)| {
+                let at = (row * bend.bones as usize + usize::from(bone)) * 12;
+                read(&bend.poses[at..]).transform_point3(p) * f32::from(share) / 255.
+            })
+            .sum()
+    }
+
+    #[test]
+    fn each_aircraft_leans_a_little_and_its_stone_never() {
+        let mut found = vec![];
+        for (piece, pack, before, flight) in fleet() {
+            found.push(piece);
+            let bend = pack.bend.as_ref().unwrap();
+            let first = usize::from(flight.clip.first);
+            assert_eq!(first, before.poses.len() / 24, "{piece}");
+            let blades = 1 + flight.craft.bodies.len();
+            let mut farthest = 0_f32;
+            for k in (0..pack.corners.len()).step_by(7) {
+                let hold = &bend.holds[k];
+                let from = place(&pack, bend, 0, k);
+                assert!(from.distance(pack.corners[k].position.into()) < 1e-4);
+                if hold.bones.iter().any(|&b| usize::from(b) >= blades) {
+                    continue;
+                }
+                // Its strike and its fall are as they were.
+                for row in [first / 3, first - 1] {
+                    let now = place(&pack, bend, row, k);
+                    assert!(
+                        now.distance(place(&pack, &before, row, k)) < 1e-4,
+                        "{piece}"
+                    );
+                }
+                let mut last = place(&pack, bend, first + usize::from(POSES) - 1, k);
+                for row in first..first + usize::from(POSES) {
+                    let now = place(&pack, bend, row, k);
+                    farthest = farthest.max(now.distance(from));
+                    assert!(now.distance(last) < 0.45, "{piece} jumps at {row}");
+                    last = now;
+                    let stone = from.z < 2.78;
+                    assert!(!stone || now == from, "{piece}: its stone moves");
+                }
+            }
+            assert!((0.8..1.8).contains(&farthest), "{piece}: {farthest}");
+        }
+        assert_eq!(found.len(), 8, "{found:?}");
+    }
+
+    #[test]
+    fn blades_give_way_to_discs_and_nothing_else_does() {
+        for (piece, pack, _, flight) in fleet() {
+            let bend = pack.bend.as_ref().unwrap();
+            let blades = 1 + flight.craft.bodies.len();
+            for (n, (_, hub)) in flight.craft.hubs().enumerate() {
+                for level in &pack.models[piece].levels {
+                    let own: Vec<_> = (level.corners.clone())
+                        .map(|k| k as usize)
+                        .filter(|&k| {
+                            usize::from(bend.holds[k].bones[0]) == blades + n
+                                || usize::from(bend.holds[k].bones[1]) == blades + n
+                        })
+                        .collect();
+                    let far = |k: &usize| Vec3::from(pack.corners[*k].position).distance(hub);
+                    let tip = own.iter().map(far).fold(0., f32::max);
+                    let gap = (tip - flight.craft.reach).abs();
+                    assert!(gap < 0.35, "{piece} {n}: {tip}");
+                    // Opposite blades: their middle is the hub.
+                    let low = own.iter().map(|&k| Vec3::from(pack.corners[k].position));
+                    let [low, high] =
+                        low.fold([Vec3::MAX, Vec3::MIN], |[a, b], p| [a.min(p), b.max(p)]);
+                    let off = ((low + high) / 2.).distance(hub);
+                    assert!(piece == "bomber" || off < 0.12, "{piece} {n}: {off}");
+                    for k in own {
+                        let row = usize::from(flight.clip.first);
+                        let shrunk = place(&pack, bend, row, k).distance(hub);
+                        assert!(shrunk < 2., "{piece} {n}: {shrunk}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn discs_come_and_go_with_the_blades_without_a_jump() {
+        let (_, _, flight) = loaded("drones").unwrap();
+        let shown = |s: &Stand| -> Vec<f32> { flight.discs(1, s, 3.).map(|d| d.shown).collect() };
+        let mut stand = Stand::new([0.; 3], 0., true);
+        assert!(shown(&stand).is_empty());
+        let idle = crate::board::idle::Idle::Own(flight.clip);
+        let ([a, b], part) = idle.at(1, 3.);
+        (stand.rows, stand.owner[3]) = ([a, b], part);
+        assert_eq!(shown(&stand), [1.; 12]);
+        // It falls: pose 37 on is the fall, and it leaves its lean as `kept` says.
+        let mut last = 1.;
+        for step in 0..=30 {
+            let share = step as f32 / 100.;
+            stand.rows = [37, 38];
+            stand.owner[3] = 0;
+            stand.blend = idle.under(1, 3., crate::board::idle::kept("fall", share));
+            let now = shown(&stand).first().copied().unwrap_or(0.);
+            assert!(now <= last && last - now < 0.2, "{last} {now}");
+            last = now;
+        }
+        assert_eq!(last, 0.);
+        assert_eq!(
+            loaded("jet-fighter")
+                .unwrap()
+                .2
+                .discs(1, &stand, 3.)
+                .count(),
+            0
+        );
+        assert!(loaded("foot").is_none());
+    }
+
+    #[test]
+    fn far_off_it_asks_for_no_frames() {
+        assert_eq!([NEAR, 1.25].map(rate), [0, 4]);
+    }
+}

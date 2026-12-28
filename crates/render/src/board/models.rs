@@ -1,4 +1,5 @@
 //! The packs of solid models, and everything that stands on the board in one frame (models.wgsl).
+use super::flight::{self, Flight};
 use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
 use super::idle::{self, Idle};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
@@ -96,6 +97,7 @@ pub struct Loaded {
     pub pack: Pack,
     pub clips: BTreeMap<String, Clip>,
     pub idle: Option<Idle>,
+    pub flight: Option<Flight>,
     pub base: Option<Base>,
     corners: Buffer,
     order: Buffer,
@@ -288,7 +290,9 @@ impl Models {
             }
             super::march::prepare(name, bend, clip);
         }
+        let flight = flight::prepare(name, &mut pack, &clips);
         let idle = match (clips.get("idle"), &mut pack.bend) {
+            (None, Some(_)) if flight.is_some() => flight.as_ref().map(|f| Idle::Own(f.clip)),
             // The gun's crew has no room for it in `Stand::blend`.
             (Some(&clip), Some(_)) if name != "unit-gun" => {
                 Some(Idle::own(clip, rows).ok_or_else(|| format!("{name}: invalid idle"))?)
@@ -297,7 +301,8 @@ impl Models {
             (None, Some(bend)) => idle::prepare(name, bend).map(Idle::Breath),
             (None, None) => None,
         };
-        let rows = rows + 2 * u32::from(matches!(idle, Some(Idle::Breath(_))));
+        // The breath or the lean came after them.
+        let rows = (pack.bend.as_ref()).map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
         let [w, h] = pack.size;
         let paint = Picture {
             label: name,
@@ -340,6 +345,7 @@ impl Models {
         let [paint, poses] = [paint, poses].map(|t| t.create_view(&Default::default()));
         let loaded = Loaded {
             idle,
+            flight,
             clips,
             base,
             corners: make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX),
@@ -443,6 +449,7 @@ impl Models {
             },
             clips: BTreeMap::new(),
             idle: Default::default(),
+            flight: None,
             base: None,
             corners: buffer(
                 d,
