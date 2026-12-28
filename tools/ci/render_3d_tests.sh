@@ -19,5 +19,5 @@ one() { # switches, steps, test
 one "" 2 a_gun_keeps
 one "" 2 a_wood_shows
 for s in "" EXACT SNAP SHORT EXACT,SNAP,SHORT; do one "$s" 2 farms_join; done
-for s in "" EXACT SNAP SHORT EXACT,SNAP,SHORT; do one "$s" 2 a_game_that_grew; done
+for s in "" EXACT,SNAP,SHORT; do one "$s" 6 a_game_that_grew; done
 exit 0

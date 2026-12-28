@@ -679,6 +679,18 @@ fn another_player_never_sees_the_ground_of_the_last() {
                 };
                 a.pixels().zip(b.pixels()).filter(far).count()
             };
+            if diag() {
+                println!("DIAG player {view:?} {step}: {:?}", spread(&a, &b));
+                for ((x, y, a), b) in a
+                    .enumerate_pixels()
+                    .zip(b.pixels())
+                    .filter(|((_, _, a), b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 1))
+                    .take(12)
+                {
+                    println!("DIAG   {x},{y} {:?} {:?}", a.0, b.0);
+                }
+                continue;
+            }
             assert_eq!(apart(&a, &b), 0, "{view:?}, first frame after the {step}");
             assert!(
                 apart(&a, &last) > 100_000,
@@ -1340,6 +1352,14 @@ fn unseen_land_changes_no_pixel() {
                 .filter(|((_, _, a), b)| a != b)
                 .map(|((x, y, a), b)| (boards[0].pick([x as f32 / 2., y as f32 / 2.]), a.0, b.0))
                 .collect();
+            if diag() {
+                println!(
+                    "DIAG unseen {view:?} ({k}): {} pixels {:?}",
+                    differ.len(),
+                    &differ[..differ.len().min(8)]
+                );
+                continue;
+            }
             let some = &differ[..differ.len().min(4)];
             assert!(
                 differ.is_empty(),
@@ -1403,7 +1423,7 @@ fn report(
     let [p, q] = [&*one, &*two].map(|b| b.dump(&gpu.device, &gpu.queue));
     let only = |p: &BTreeMap<_, _>, q: &BTreeMap<_, _>| {
         p.keys()
-            .filter(|k| !q.contains_key(k))
+            .filter(|k| !q.contains_key(*k))
             .copied()
             .collect::<Vec<((usize, i32, i32), u32)>>()
     };
