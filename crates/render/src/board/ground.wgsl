@@ -5,7 +5,8 @@
 @group(1) @binding(1) var lay: texture_2d<f32>;
 // A hex: 0 unknown, 1 remembered or 2 in sight, with `BURNT` where its work was pillaged, `EDGE` beside land the seat does
 // not know or the end of the map, and `BARE_SEA` on water where nothing stands. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
-// field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1. Its roads, a bit for each edge
+// field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1, and 512 times
+// how much of it has yet to come out of the fog (`LATE` in unveil.rs). Its roads, a bit for each edge
 // from the east clockwise, with `TOWN` and `WALLED`, and 256 times its yard: which way its land work is turned, from 1, and
 // eight times the work's layer in `yards`. For a town, its place among the towns' own layers, from 1, and in the first
 // number 256 times how large it stands, in hundredths.
@@ -54,6 +55,8 @@ const REEF = 8u;
 
 // ---- where things are
 fn middle(t: vec2i) -> vec2f { return vec2((f32(t.x)+.5*f32(t.y&1))*ACROSS,f32(t.y)*DOWN); }
+fn wonder_of(hex: vec4u) -> u32 { return (hex.z>>4u)&31u; }
+fn late(hex: vec4u) -> f32 { return f32(hex.z>>9u)/127.; }
 fn hex_at(t: vec2i) -> vec4u {
     let on = all(t >= vec2(0)) && all(t < vec2i(textureDimensions(hexes)));
     return select(vec4(0u,NONE,0u,0u),textureLoad(hexes,max(t,vec2(0)),0),on);
@@ -339,7 +342,9 @@ fn course(at: vec2f, hex: vec4u, wonder: u32, rough: f32, pixel: f32) -> Course 
     let bits = hex.w;
     let ways = countOneBits(bits&63u);
     let open = (bits&TOWN) == 0u && wonder == 0u;
-    let on = select(1.,smoothstep(1.,16.,length(at)+rough),ways == 1u && open);
+    // In a town it frays out on the square, over less ground.
+    let ends = select(smoothstep(1.,16.,length(at)+rough),smoothstep(0.,9.,distance(at,square_of(hex))+.7*rough),(bits&TOWN) != 0u);
+    let on = select(1.,ends,ways == 1u && wonder == 0u);
     // The gate is as large as its town.
     let town = f32(hex.x>>8u)/100.;
     let wide = select(2.55,1.9,(bits&TOWN) != 0u);
@@ -827,7 +832,7 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     let hex = max(n.at,vec2(0));
     let here = shore_at(p);
     let wet = clamp(.7-here.inland/4.2,0.,1.);
-    let wonder = n.hex.z>>4u;
+    let wonder = wonder_of(n.hex);
     var lie = lay_at(p,scale);
     // The board counts a natural wonder as bare rock, for the borders (`natural` in land.rs). Where its paint thins out there is
     // open ground under it.
@@ -878,22 +883,26 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
 }
 
 // ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit
-struct Sheet { @builtin(position) clip: vec4f, @location(0) p: vec2f, @location(1) @interpolate(flat) scale: f32 }
+struct Sheet { @builtin(position) clip: vec4f, @location(0) @interpolate(flat) part: vec4f }
 @vertex fn page(@builtin(vertex_index) i: u32, @location(0) to: vec4f, @location(1) part: vec4f) -> Sheet {
     let c = vec2(f32(i&1u),f32(i>>1u));
-    return Sheet(vec4(to.xy+c*to.zw,0.,1.),part.xy+c*part.z,part.w);
+    return Sheet(vec4(to.xy+c*to.zw,0.,1.),part);
 }
 // Past the known land a page repeats the paint of its edge, so whatever lies under the unknown never reaches it.
 @fragment fn paint_page(v: Sheet) -> @location(0) vec4f {
-    let n = near(v.p);
+    // Counted in whole texels from the page's own corner. Blended from corner to corner it would be rounded otherwise in every
+    // place on the sheet, and one page would have as many paints as places.
+    let across = round(v.part.z*v.part.w);
+    let p = v.part.xy+v.clip.xy%across*(v.part.z/across);
+    let n = near(p);
     if n.hex.x == 0u { return vec4(.45,.47,.35,0.); }
-    let at = v.p-middle(n.at);
+    let at = p-middle(n.at);
     var out = vec2(0.);
     for (var i = 0; i < 6; i++) {
         let d = vec2(cos(f32(i)*1.0471976),sin(f32(i)*1.0471976));
         out += d*max(dot(at-out,d)-31.8,0.);
     }
-    return painted(v.p-out,v.scale);
+    return painted(p-out,v.part.w);
 }
 
 // ---- fog of war
@@ -931,14 +940,18 @@ fn fog(p: vec3f) -> vec3f {
 // all the fog lies there and past them. Further in its lines run smooth, and do not follow the hexes. On land it stops
 // short, to leave clear what stands there and what the page marks. Bare sea has little to hide, and shows every bay in
 // the line: there it looks further round, and lies deeper and smoother.
-fn fog_on(p: vec2f, n: Near) -> f32 {
-    if n.hex.x == 0u { return 1.; }
-    if (n.hex.x&EDGE) == 0u { return 0.; }
+fn fog_on(p: vec2f, n: Near) -> f32 { return fogs_on(p,n).x; }
+// The same now, while land just found still comes out of it, and then how deep it rests once that is done.
+fn fogs_on(p: vec2f, n: Near) -> vec2f {
+    if n.hex.x == 0u { return vec2(1.); }
+    if (n.hex.x&EDGE) == 0u { return vec2(0.); }
     let row = i32(round(p.y/DOWN));
     // On land, then on bare sea.
     var hidden = vec2f(0.);
+    var unknown = vec2f(0.);
     var all = vec2f(0.);
-    var water = 0.;
+    // Now, then at rest.
+    var water = vec2f(0.);
     for (var r = row-1; r <= row+1; r++) {
         let col = i32(round(p.x/ACROSS-.5*f32(r&1)));
         for (var c = col-1; c <= col+1; c++) {
@@ -947,12 +960,21 @@ fn fog_on(p: vec2f, n: Near) -> f32 {
             let share = near_by*near_by*near_by;
             let hex = hex_at(vec2(c,r));
             all += share;
-            if hex.x == 0u { hidden += share; } else if (hex.x&BARE_SEA) != 0u { water += share.y; }
+            // Land just found is still partly unknown.
+            let dark = select(late(hex),1.,hex.x == 0u);
+            hidden += dark*share;
+            if hex.x == 0u { unknown += share; }
+            if (hex.x&BARE_SEA) != 0u { water += vec2(1.-dark,1.)*share.y; }
         }
     }
     let ragged = clamp(.5+2.*raw_swell(p*.027).x+1.3*raw_swell(p*.075+9.).x,0.,1.);
-    let deep = smoothstep(mix(vec2(.1,.13),vec2(.05,.035),ragged),mix(vec2(.325),vec2(.26,.15),ragged),hidden/all);
-    return mix(deep.x,deep.y,smoothstep(.3,.8,water/(all.y-hidden.y)));
+    let thin = mix(vec2(.1,.13),vec2(.05,.035),ragged);
+    let full = mix(vec2(.325),vec2(.26,.15),ragged);
+    let now = smoothstep(thin,full,hidden/all);
+    let rest = smoothstep(thin,full,unknown/all);
+    // On the first frame of a find nothing round a place may be clear yet.
+    let sea = smoothstep(vec2(.3),vec2(.8),water/max(all.y-vec2(hidden.y,unknown.y),vec2(.0001)));
+    return mix(vec2(now.x,rest.x),vec2(now.y,rest.y),sea);
 }
 // The same on the plain plot of a wonder on unknown land, `at` from its middle. It ends in fog all round.
 fn fog_on_plot(at: vec3f, p: vec2f) -> f32 {
@@ -1044,7 +1066,9 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         scale = FINEST/f32(1u<<u32(level));
         let q = vec2i(floor((p+LEAD)*scale/240.));
         place = textureLoad(ready,clamp(q,vec2(0),size-1)+vec2(0,level*size.y),0);
-        if place.w == 1u { at = vec2f(place.xy)*256.+8.+(p+LEAD)*scale-vec2f(q)*240.; break; }
+        // In 256ths of a texel, as fine as the chip blends: with more, the same place would be rounded otherwise in every page of
+        // the store.
+        if place.w == 1u { at = vec2f(place.xy)*256.+8.+round(256.*((p+LEAD)*scale-vec2f(q)*240.))/256.; break; }
     }
     if place.w == 0u { return vec4(.45,.47,.35,0.); }
     let whole = vec2f(textureDimensions(store).xy);
@@ -1076,13 +1100,13 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     // Mount Fuji's meadow runs on up its slope with no line of rock, so there the tint fades by height, from
     // just over level ground (`OPEN` in land.rs) to a little way up the cone.
     if mark.a > 0. {
-        let rise = select(0.,smoothstep(5.,13.,v.at.z),own.hex.z>>4u == FUJI);
+        let rise = select(0.,smoothstep(5.,13.,v.at.z),wonder_of(own.hex) == FUJI);
         mark *= 1.-max(stony(p,lie.w,zoom),rise)*(1.-smoothstep(.5,.85,mark.a));
     }
     // A road keeps most of its own pale earth under a country's tint, or it takes on a colour no road has. The border's line
     // still crosses it.
     if mark.a > 0. && (own.hex.w&63u) != 0u {
-        let road = course(p-middle(own.at),own.hex,own.hex.z>>4u,0.,1./zoom);
+        let road = course(p-middle(own.at),own.hex,wonder_of(own.hex),0.,1./zoom);
         let bed = road.on*(1.-smoothstep(road.half_,road.half_+1.5,road.way-1.8*road.meets));
         mark *= 1.-.75*bed*(1.-smoothstep(.5,.85,mark.a));
     }
@@ -1126,7 +1150,7 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
         if here.inland < 3.6 && here.inland > -15.9 && open > 0. {
             var surf = surf_at(p,here,live,zoom);
             // It goes round a wonder's isles.
-            if (own.hex.z>>4u) != 0u { surf.x *= 1.-(1.-c.a)*smoothstep(.8,1.6,-here.inland); }
+            if wonder_of(own.hex) != 0u { surf.x *= 1.-(1.-c.a)*smoothstep(.8,1.6,-here.inland); }
             let film = surf.y*(1.-c.a)*open;
             base = mix(base,base*.8+vec3(.10,.16,.15),.6*film);
             base *= 1.+.045*surf.z*open;
@@ -1140,11 +1164,12 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     let sand = smoothstep(.01,.06,base.r-base.g)*smoothstep(.0,.25,dot(slope_.xy,normalize(board.sun.xy)));
     base *= mix(vec3(1.),vec3(1.06,.985,.89),sand*ease.w/6.);
     var color = lit(base*base,n,vec3(p,v.at.z+ease.w),v.clip.xy,mix(.9,.34,gloss),.03,1.);
-    let veil = fog_on(p,own);
+    let fogs = fogs_on(p,own);
+    let veil = fogs.x;
     if veil > 0. {
         color = mix(color,fog(vec3(p,v.at.z)),veil);
-        // A country's border shows through the fog, and its tint fades into it.
-        mark *= 1.-veil*(1.-smoothstep(.5,.85,mark.a));
+        // A country's border shows through the fog, and its tint fades into it, but no mark waits for land just found.
+        mark *= 1.-fogs.y*(1.-smoothstep(.5,.85,mark.a));
     }
     return vec4(mark.rgb+color*(1.-mark.a),1.-veil);
 }

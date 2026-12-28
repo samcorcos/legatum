@@ -110,10 +110,13 @@ fn placed(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+turned(p*s.at.w,s.turn)
 fn solid(w: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
     return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u);
 }
-// How deep in the fog of war a place on a tree or a prop is. Seen from the side, what stands up out of it is clear.
-fn fog_on_growth(p: vec3f, foot: vec3f) -> f32 {
+// How deep in the fog of war a place on a tree or a prop is. Seen from the side, what stands up out of it is clear,
+// but on land just found it comes out with its ground. Now, then at rest, as `fogs_on`.
+fn fogs_on_growth(p: vec3f, foot: vec3f) -> vec2f {
     let steep = smoothstep(.4,.75,normalize(board.eye-p).z);
-    return fog_on(p.xy,near(p.xy))*mix(1.-smoothstep(1.,7.,p.z-foot.z),1.,steep);
+    let clear = mix(1.-smoothstep(1.,7.,p.z-foot.z),1.,steep);
+    let own = near(p.xy);
+    return fogs_on(p.xy,own)*vec2(max(clear,smoothstep(0.,.4,late(own.hex))),clear);
 }
 // The herd of a pillaged pasture, which `extra.w` marks in the works' own pack: nothing there is painted clear.
 fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED && c.extra.w > .5; }
@@ -133,7 +136,7 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     if driven_off(c,s) { v.clip = vec4(0.,0.,2.,1.); }
     if v.fires == TREE || v.fires == PROP {
         // What is lost in the fog goes back from the eye, so that it cuts no hole in a wonder that stands there.
-        let gone = 30.*smoothstep(.8,1.,fog_on_growth(v.p,v.foot));
+        let gone = 30.*smoothstep(.8,1.,fogs_on_growth(v.p,v.foot).x);
         v.clip = board.view*vec4(v.p+normalize(v.p-board.eye)*gone,1.);
     }
     return v;
@@ -288,10 +291,13 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     let mark = marks_at(mix(v.p.xy,board.eye.xy,(v.p.z-v.foot.z)/(v.p.z-board.eye.z)))*f32(v.fires == TREE);
     // The fog's edge takes trees and props too, or a wood seen from above would end in the outline of its hexes. Seen from the side
     // their crowns stand out of it: pale ones would show against the wood behind them.
-    var veil = 0.;
-    if v.fires == TREE || v.fires == PROP { veil = fog_on_growth(v.p,v.foot); }
-    if v.fires == PLOT { veil = fog_on_plot(v.p-v.foot,v.p.xy); }
-    let color = mark.rgb+(shade+fire*(1.-shade))*(1.-mark.a);
-    if veil == 0. { return vec4(color,1.); }
-    return vec4(mix(color,fog(v.p),veil),1.-veil);
+    var veil = vec2(0.);
+    if v.fires == TREE || v.fires == PROP { veil = fogs_on_growth(v.p,v.foot); }
+    if v.fires == PLOT { veil = vec2(fog_on_plot(v.p-v.foot,v.p.xy)); }
+    let color = shade+fire*(1.-shade);
+    if veil.x == 0. { return vec4(mark.rgb+color*(1.-mark.a),1.); }
+    // What fog lies there only while land just found comes out of it goes under the mark, and what stays goes over it.
+    let away = fog(v.p);
+    let passing = max(veil.x-veil.y,0.)/max(1.-veil.y,.001);
+    return vec4(mix(mark.rgb+mix(color,away,passing)*(1.-mark.a),away,veil.y),1.-veil.x);
 }
