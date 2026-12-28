@@ -3,7 +3,7 @@ import { coreFixture } from '../../src/test/coreFixture';
 import { goalCitiesFixture } from '../../src/test/goalCitiesFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { tileIndex } from '../../src/hex';
-import { siegeUnitsFixture } from '../../src/test/siegeUnitsFixture';
+import { spawnUnit } from '../../src/test/fixtureEngine';
 import { dismissCelebrations, loadFixture, selectThing, type GameWindow } from './helpers';
 
 for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]) test.describe('Questions at ' + width, () => {
@@ -43,13 +43,12 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
 
   test('a typed question names the unit that can equip Siege and points at the button', async ({ page }) => {
     test.setTimeout(150_000);
-    const { client, cityAt } = siegeUnitsFixture();
-    const state = client.debugState();
-    // An Iron deposit inside the borders, so there is supply to spare.
-    const home = state.cities.find((c) => c.owner === 0)!;
-    const spot = state.tileCity.findIndex((id, i) => id === home.id && i !== tileIndex(cityAt, state.width, state.height) && i !== tileIndex(home.pos, state.width, state.height));
+    // A Spearman beside a city that owns an Iron deposit, with the technologies for both.
+    const state = improvementCity(), home = state.cities[0];
+    const spot = state.tileCity.findIndex((id, i) => id === home.id && i !== tileIndex(home.pos, state.width, state.height));
     (state.resource ??= state.terrain.map(() => null))[spot] = 'Iron';
-    state.players[0].techs.push('IronWorking');
+    state.players[0].techs = [...new Set([...state.players[0].techs, 'BronzeWorking', 'Masonry', 'Mathematics', 'IronWorking'] as const)];
+    spawnUnit(state, 0, 'Spearman', home.pos, false);
     await loadFixture(page, coreFixture(state), state.turn);
     await dismissCelebrations(page);
     if (phone) {
@@ -60,6 +59,8 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await bar.getByRole('combobox').fill('what units are good for attacking cities?');
     await bar.getByRole('option').first().click();
     await expect(bar.getByRole('status')).toContainText('can equip Siege now');
+    // The whole answer shows, down to the unit it names.
+    expect(await bar.getByRole('status').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: 'test-results/siege-' + width + '.png' });
     await bar.getByRole('option', { name: 'Show me' }).click();
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
