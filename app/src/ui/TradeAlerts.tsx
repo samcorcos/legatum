@@ -1,15 +1,8 @@
-import { feel } from '../feel';
-import { useGame } from '../store';
-import type { PlayerView, TeamId } from '../types';
-import { undeliveredTitle, undeliveredTrades, undeliveredWhy } from '../undelivered';
+import type { PlayerView } from '../types';
+import { openTrade, undeliveredTitle, undeliveredTrades, undeliveredWhy } from '../undelivered';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import './tradeAlerts.css';
-
-const openTrade = (team: TeamId) => {
-  useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: team, reportOpen: false, techOpen: false });
-  feel.select();
-};
 
 /** Desktop, in This Turn: one card for each partner whose goods don't arrive (#3695). It stays while they don't. */
 export function TradeAlerts({ view }: { view: PlayerView }) {
@@ -18,8 +11,8 @@ export function TradeAlerts({ view }: { view: PlayerView }) {
   return <div className="trade-alerts" role="region" aria-label="Trade not arriving" data-testid="trade-alerts">
     {trades.map((t) => <section key={t.partner} className="trade-alert" aria-label={undeliveredTitle(t)}>
       <h4><Icon name="ui-alert" size={16} className="ui-mark" />{undeliveredTitle(t)}</h4>
-      <p>{undeliveredWhy(view, t)}</p>
       <button type="button" className="btn" onClick={() => openTrade(t.team)}>See the deal</button>
+      <p>{undeliveredWhy(view, t)}</p>
     </section>)}
   </div>;
 }

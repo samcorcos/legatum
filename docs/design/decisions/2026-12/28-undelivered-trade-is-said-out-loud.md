@@ -4,7 +4,7 @@
 
 - Planning now uses the true roads for your own running deals (goods, Gold a turn and Food). The supply count, the upgrade and build checks and the income forecast say what the turn will do.
 - The game says that nothing passes and which partner it concerns. It never says what blocks the road, whose it is or where. Offers of new deals and other empires' deals still go by the roads you know.
-- The marker is its own card in This Turn ("4 Coal not arriving", why, See the deal), a pill on the phone, and a line on the resource's coin. A tooltip or a report line alone is not enough.
+- The marker is its own card in This Turn ("4 Coal not arriving", why, See the deal), a pill on the phone, a chip in the desktop frame's console, and a line on the resource's tip. A tooltip or a report line alone is not enough.
 - When no newer form can be supplied, a blocked upgrade names the next one up and what it lacks, not the newest.
 
 This replaces the rule that a hidden blocker never shows in the buyer's forecast (rules 176). It leaks one fact, that the road is cut, to the two empires who would notice the missing goods anyway. (#3695)

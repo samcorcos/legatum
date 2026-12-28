@@ -20,7 +20,7 @@ import { Amounts } from '../../ui/Amounts';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../ui/index';
 import { signed } from '../../ui/bits';
 import { pendingSpend } from '../../ui/productionPurchases';
-import { TradeAlertPill } from '../../ui/TradeAlerts';
+import { TradeAlertPill } from '../shared';
 import { chipSupplies, industryChips, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
 import { showIndustryChips } from '../../industry';
 import { techCardUnlocks } from '../../ui/techCardUnlocks';

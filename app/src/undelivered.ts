@@ -2,7 +2,9 @@
 // a seller that can't supply it. The core says only that nothing passes, never what blocks the road or where, so
 // neither does this.
 import { empireIfMet } from './empires';
+import { feel } from './feel';
 import { listEmpires } from './resources';
+import { useGame } from './store';
 import type { PlayerId, PlayerView, SupplyView, TeamId } from './types';
 
 export interface UndeliveredTrade {
@@ -49,11 +51,17 @@ export function undeliveredTrades(view: PlayerView): UndeliveredTrade[] {
 export const undeliveredTitle = (t: UndeliveredTrade): string =>
   `${t.goods.length < 2 ? t.goods.join('') : `${t.goods.slice(0, -1).join(', ')} and ${t.goods[t.goods.length - 1]}`} not arriving`;
 
+/** Opens the deal with that partner. */
+export const openTrade = (team: TeamId) => {
+  useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: team, reportOpen: false, techOpen: false });
+  feel.select();
+};
+
 /** Why, and what it means for you. */
 export function undeliveredWhy(view: PlayerView, t: UndeliveredTrade): string {
   const who = partnerName(view, t.partner);
-  if (!t.blocked) return `Your deal with ${who} is still on, but they can't supply it now, so you can't use it.`;
-  return `The road to ${who} is blocked, so you can't use what they owe you.${t.sending ? ' They get nothing from you either.' : ''} Trade starts again when a road is open.`;
+  if (!t.blocked) return `Your deal with ${who} is still on, but they can't supply it now, so you don't have it.`;
+  return `The road to ${who} is blocked, so you don't have it.${t.sending ? ' They get nothing from you either.' : ''} Trade starts again when a road is open.`;
 }
 
 /** The same for one resource, on its own supply tip: "4 Coal from Byzantium isn't arriving: the road is blocked." */

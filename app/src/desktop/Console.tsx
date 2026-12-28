@@ -13,6 +13,7 @@ import { useGame } from '../store';
 import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { readyAndPass, requestReady } from '../turnReady';
 import type { PlayerView } from '../types';
+import { openTrade, undeliveredTrades, undeliveredWhy } from '../undelivered';
 import { Glyph } from '../ui/glyph';
 import { Kbd } from '../ui/index';
 
@@ -50,11 +51,14 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
   // The host takes Ready back when it loses a player, so a dropped one is not told they are ready.
   const connected = useGame((s) => s.client?.kind !== 'remote' || s.net?.conn === 'open');
   const busy = useGame((s) => !!s.busy);
-  const more = decisions.length - CHIPS;
+  // Goods a deal promises that don't arrive (#3695): no decision, so Return never stops here, but always in view.
+  const trades = undeliveredTrades(view), cut = trades[0];
+  const shown = CHIPS - (cut ? 1 : 0);
+  const more = decisions.length - shown;
   return (
     <div className="d-mid">
       <div className="d-chips" data-pending-decisions={decisions.length}>
-        {decisions.slice(0, CHIPS).map((d) => {
+        {decisions.slice(0, shown).map((d) => {
           const w = words(d);
           // A chip says what kind of decision it is, in a word or two.
           const kind = d.kind === 'unit' && d.issue ? 'Fix order' : KIND[d.kind];
@@ -66,6 +70,10 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
             </button>
           );
         })}
+        {cut && <button type="button" className="d-chip alarm" data-testid="desk-trade-alert" title={trades.map((t) => undeliveredWhy(view, t)).join(' ')} onClick={() => openTrade(cut.team)}>
+          <span className="d-chip-art"><Glyph name="ui-alert" size={20} /></span>
+          <span><small>Not arriving</small><b>{cut.goods[0]}{trades.length + cut.goods.length > 2 && ` +${trades.reduce((n, t) => n + t.goods.length, 0) - 1}`}</b></span>
+        </button>}
         {more > 0 && <button type="button" className="d-more" aria-label={`${more} more: open the list`} onClick={onOpenList}>{more} more</button>}
         {decisions.length === 0 && !view.finished && <p className="d-quiet">{ready && connected ? 'You are ready.' : 'Nothing is waiting for you.'}</p>}
       </div>

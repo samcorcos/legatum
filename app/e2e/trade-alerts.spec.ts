@@ -53,6 +53,19 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop
   await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyOpen)).toBe(true);
 });
 
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop frame ${width}x${height}: a chip in the console says so`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await page.addInitScript(() => { if (location.protocol.startsWith('http')) localStorage.setItem('legatum.desk-shell', '1'); });
+  await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
+  await cutTrade(page);
+  const chip = page.getByTestId('desk-trade-alert');
+  await expect(chip).toContainText('Not arriving');
+  await expect(chip).toBeInViewport({ ratio: 1 });
+  await shot(page, `desk-${width}`);
+  await chip.click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyOpen)).toBe(true);
+});
+
 for (const [width, height] of [[320, 568], [390, 844]] as const) test.describe(`phone ${width}x${height}`, () => {
   test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
   test('a pill says what is not arriving, and a tap says why', async ({ page }) => {
@@ -62,7 +75,7 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) test.describe(`
     await expect(pill).toContainText('not arriving');
     await inWindow(page, 'mobile-trade-alert');
     await shot(page, `phone-${width}`);
-    await pill.tap();
+    await page.locator('.m-trade-alert').tap();
     await expect(page.locator('.trade-alert-tip')).toContainText('is blocked');
     await shot(page, `phone-${width}-tip`);
   });

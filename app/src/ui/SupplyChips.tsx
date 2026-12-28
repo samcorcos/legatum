@@ -380,7 +380,6 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
         {(short || missing) && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={cut > 0 ? `${cut} ${name} not arriving` : missing ? `Missing ${name}` : `No ${name} to spare`} />}
         <b data-testid={`supply-${s.resource}`} data-spare={spare} aria-label={`${name}: ${fraction} spare and total`}>{fraction}</b>
         {idle > 0 && <span className="supply-idle neg">{idle} idle</span>}
-        {cut > 0 && <span className="supply-cut neg">{cut} not arriving</span>}
       </Tip>;
     })}
     {ind && <>
