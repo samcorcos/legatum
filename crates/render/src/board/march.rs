@@ -75,10 +75,12 @@ impl Foot {
     /// How much of the clip it takes at a point of the round. It bears weight where that is 0.
     fn lifted(&self, phase: f32) -> f32 {
         let k = (phase - self.lift).rem_euclid(1.) / self.swing;
-        if k < 1. {
-            relief::smooth(0., 0.3, k.min(1. - k))
-        } else {
+        // It lands and lifts on a row, though a third or a 48th is never quite one in these numbers.
+        let edge = k.min(1. - k);
+        if edge < 1e-3 {
             0.
+        } else {
+            relief::smooth(0., 0.3, edge)
         }
     }
 }
@@ -162,7 +164,7 @@ impl Gait {
     /// Tell the shader of the wheels and tracks: their corners by the number of the bone that holds them, and what moves each in columns
     /// after the last bone, the last first. This has to come after everything else that touches the poses. It gives back
     /// how many bones wide they are now.
-    pub fn mount(&self, bend: &mut Bend) -> u32 {
+    pub fn mount(&self, bend: &mut Bend) -> Result<u32, String> {
         let wheels = self.wheels.iter().map(|w| {
             let [x, y, z] = w.axle;
             let turns = (LAP / (TAU * w.radius)).round();
@@ -175,11 +177,23 @@ impl Gait {
         let parts: Vec<(u32, [f32; 8])> = wheels.chain(tracks).collect();
         let (old, more) = (bend.bones as usize * 12, parts.len());
         if more == 0 {
-            return bend.bones;
+            return Ok(bend.bones);
         }
-        for bone in bend.holds.iter_mut().flat_map(|h| &mut h.bones) {
-            if let Some(k) = parts.iter().position(|p| p.0 == u32::from(*bone)) {
-                *bone = (WHEEL + k) as u8;
+        for hold in &mut bend.holds {
+            for i in 0..4 {
+                let here = |p: &(u32, [f32; 8])| p.0 == u32::from(hold.bones[i]);
+                let Some(k) = parts.iter().position(here).filter(|_| hold.shares[i] > 0) else {
+                    continue;
+                };
+                hold.bones[i] = (WHEEL + k) as u8;
+                // The shader looks for a track in the first place.
+                if k >= self.wheels.len() {
+                    if hold.shares[i] < 255 {
+                        return Err("a track with a corner that hangs on something else too".into());
+                    }
+                    hold.bones.swap(0, i);
+                    hold.shares.swap(0, i);
+                }
             }
         }
         let mut poses = Vec::with_capacity(bend.poses.len() / old * (old + 12 * more));
@@ -194,7 +208,7 @@ impl Gait {
             }
         }
         bend.poses = poses;
-        bend.bones + more as u32
+        Ok(bend.bones + more as u32)
     }
 }
 
@@ -461,6 +475,17 @@ mod tests {
             swing: 0.5,
         };
         let short = Clip { count: 8, ..clip };
+        // So is one that lands on the row where the next lifts, wherever that row is.
+        for row in 0..48_u8 {
+            let first = f32::from(row) / 48.;
+            let gait = Gait {
+                cycles: 1.,
+                feet: vec![pair(first, 1), pair((first + 0.5) % 1., 2)],
+                wheels: vec![],
+                tracks: vec![],
+            };
+            assert_eq!(gait.check(3, Some(&clip)), Ok(()), "row {row}");
+        }
         for (first, stands) in [(0., true), (0.0625, false)] {
             let gait = Gait {
                 cycles: 1.,
@@ -470,6 +495,37 @@ mod tests {
             };
             assert_eq!(gait.check(3, Some(&short)).is_ok(), stands, "{first}");
         }
+    }
+
+    #[test]
+    fn a_track_is_found_wherever_a_corner_names_it() {
+        let gait: Gait = serde_json::from_value(serde_json::json!({
+            "wheels": [{"bone": 2, "axle": [0, 0, 5], "radius": 5}],
+            "tracks": [{"bone": 1, "x": 9, "link": 2, "ahead": [0, 0.01]}]}))
+        .unwrap();
+        let mounted = |bones, shares| {
+            let holds = vec![pack::Hold { bones, shares }];
+            let mut bend = Bend {
+                bones: 3,
+                holds,
+                poses: vec![0.; 36],
+            };
+            gait.mount(&mut bend).map(|_| bend.holds[0])
+        };
+        let hold = |bones, shares| Ok(pack::Hold { bones, shares });
+        let [belt, wheel] = [WHEEL as u8 + 1, WHEEL as u8];
+        assert_eq!(
+            mounted([0, 1, 0, 0], [0, 255, 0, 0]),
+            hold([belt, 0, 0, 0], [255, 0, 0, 0])
+        );
+        // The stone's corner only names it, with no weight.
+        let stone = ([1, 0, 0, 0], [0, 255, 0, 0]);
+        assert_eq!(mounted(stone.0, stone.1), hold(stone.0, stone.1));
+        assert_eq!(
+            mounted([0, 2, 0, 0], [55, 200, 0, 0]),
+            hold([0, wheel, 0, 0], [55, 200, 0, 0])
+        );
+        assert!(mounted([0, 1, 0, 0], [55, 200, 0, 0]).is_err());
     }
 
     #[test]

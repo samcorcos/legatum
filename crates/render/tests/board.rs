@@ -970,6 +970,10 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
         .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
         .into();
     let mut pack = legatum_render::board::pack::Pack::read(&files).unwrap();
+    if pack.manifest.get("gait").is_some() {
+        // Then its wheels are like any others: `a_declared_wheel_turns_by_the_ground_under_it`.
+        return;
+    }
     let march = pack.manifest["clips"]
         .as_object_mut()
         .unwrap()
@@ -1046,15 +1050,29 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
         .into();
     let mut pack = legatum_render::board::pack::Pack::read(&files).unwrap();
     let march = pack.manifest["clips"].as_object_mut().unwrap();
-    let march = march.remove("march").unwrap();
-    // One turn in the clip that the pack has now: its axle is what stays where it is half-way round.
-    let radius = march["stride"].as_f64().unwrap() as f32 / std::f32::consts::TAU;
+    let march = march.remove("march");
     let bend = pack.bend.as_ref().unwrap();
-    let half = march["first"].as_u64().unwrap() + march["count"].as_u64().unwrap() / 2;
-    let half = &bend.poses[(half as u32 * bend.bones + 2) as usize * 12..][..12];
-    let axle = [9., half[7] / 2., half[11] / 2.];
-    pack.manifest["gait"] =
-        serde_json::json!({"wheels": [{"bone": 2, "axle": axle, "radius": radius}]});
+    if pack.manifest.get("gait").is_none() {
+        // One turn in the clip that the pack has instead: its axle is what stays where it is half-way round.
+        let march = march.unwrap();
+        let half = march["first"].as_u64().unwrap() + march["count"].as_u64().unwrap() / 2;
+        let half = &bend.poses[(half as u32 * bend.bones + 2) as usize * 12..][..12];
+        let radius = march["stride"].as_f64().unwrap() / std::f64::consts::TAU;
+        pack.manifest["gait"] = serde_json::json!({"wheels": [
+            {"bone": 2, "axle": [9., half[7] / 2., half[11] / 2.], "radius": radius}]});
+    }
+    let wheels: Vec<(usize, [f32; 3], f32)> = (pack.manifest["gait"]["wheels"].as_array().unwrap())
+        .iter()
+        .map(|w| {
+            let number = |v: &serde_json::Value| v.as_f64().unwrap() as f32;
+            let axle = std::array::from_fn(|k| number(&w["axle"][k]));
+            (
+                w["bone"].as_u64().unwrap() as usize,
+                axle,
+                number(&w["radius"]),
+            )
+        })
+        .collect();
     let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);
@@ -1108,26 +1126,27 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
     let mut plain = pack.manifest.clone();
     plain.as_object_mut().unwrap().remove("gait");
     for (rolled, more) in [(2.8125, 0.), (-7., 0.), (0., 0.5), (700., -1.)] {
-        // A wheel turns a whole number of times in 2048 units.
-        let turns = (2048. / (std::f32::consts::TAU * radius)).round();
-        let angle = (rolled + (rest + more) * axle[0]) * turns * std::f32::consts::TAU / 2048.;
-        let (s, c) = angle.sin_cos();
         let mut baked = bend.poses.clone();
-        let [_, y, z] = axle;
-        baked[24..36].copy_from_slice(&[
-            1.,
-            0.,
-            0.,
-            0.,
-            0.,
-            c,
-            s,
-            y - c * y - s * z,
-            0.,
-            -s,
-            c,
-            z + s * y - c * z,
-        ]);
+        for &(bone, [far, y, z], radius) in &wheels {
+            // A wheel turns a whole number of times in 2048 units.
+            let turns = (2048. / (std::f32::consts::TAU * radius)).round();
+            let angle = (rolled + (rest + more) * far) * turns * std::f32::consts::TAU / 2048.;
+            let (s, c) = angle.sin_cos();
+            baked[bone * 12..][..12].copy_from_slice(&[
+                1.,
+                0.,
+                0.,
+                0.,
+                0.,
+                c,
+                s,
+                y - c * y - s * z,
+                0.,
+                -s,
+                c,
+                z + s * y - c * z,
+            ]);
+        }
         let actual = shot(&pack.manifest, &bend.poses, rolled, more);
         let expected = shot(&plain, &baked, rolled, more);
         let unturned = shot(&plain, &bend.poses, rolled, more);
