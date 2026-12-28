@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { tileIndex } from '../hex';
+import { useGame } from '../store';
 import { UnitImprovements, upgradeCheck } from './UnitImprovements';
 
 it('shows the queued-spend balance for both land and Siege upgrades', async () => {
@@ -24,6 +25,39 @@ it('shows the queued-spend balance for both land and Siege upgrades', async () =
     expect(buttons.every((button) => button.disabled)).toBe(true);
     expect(container.textContent).toContain('Upgrade needs 60 Gold (you have 40)');
     expect(container.textContent).toContain('Siege needs 50 Gold (you have 30)');
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('offers Remove Siege for equipped Siege at home only, and queues the order', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
+  const view = structuredClone(client.view(0));
+  const unit = view.units.find((u) => u.owner === view.me && u.kind === 'Spearman')!;
+  const tile = view.tiles[tileIndex(unit.pos, view.width, view.height)]!;
+  unit.siege = true;
+  unit.siege_offer = null;
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const row = (doomed = false) => {
+    act(() => root.render(<UnitImprovements unit={unit} view={view} gold={0} siegeGold={0} check={null} primary={null} noSiege={doomed} />));
+    return container.querySelector<HTMLButtonElement>('.improve-row button.act');
+  };
+  try {
+    tile.owner = null;
+    expect(row()).toBeNull();
+    tile.owner = view.me;
+    expect(row(true)).toBeNull();
+    const button = row()!;
+    expect(button.textContent).toContain('Remove Siege');
+    expect(container.querySelector('.improve-cost')?.textContent).toBe('Frees 1 Iron');
+    act(() => button.click());
+    expect(useGame.getState().orders[0]).toContainEqual({ type: 'RemoveSiege', unit: unit.id });
   } finally {
     act(() => root.unmount());
     container.remove();

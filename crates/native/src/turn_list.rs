@@ -1013,6 +1013,7 @@ impl ClientSession {
             | Order::DisbandUnit { .. }
             | Order::UpgradeUnit { .. }
             | Order::UpgradeSiege { .. }
+            | Order::RemoveSiege { .. }
             | Order::PromoteUnit { .. }
             | Order::RenameUnit { .. }
             | Order::Pillage { .. }

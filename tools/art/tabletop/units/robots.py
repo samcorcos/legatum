@@ -511,7 +511,7 @@ def moves():
     clip("fall", 30, fall, seconds=0.7)
     # A round of it carries the piece over two hexes: one full walk, all four feet, for each.
     clip("march", 48, march, seconds=1.6, stride=124.708, loop=True)
-    clip("idle", 48, idle, seconds=11.0, loop=True)
+    clip("idle", 24, idle, seconds=11.0, loop=True)
     return np.stack(rows).astype("<f4"), clips
 
 

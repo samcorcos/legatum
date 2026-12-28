@@ -564,7 +564,7 @@ pub struct Unit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attack_target: Option<UnitId>,
     /// Bought Siege (`Order::UpgradeSiege`, `rules::siege`): this unit's attacks on a city ignore
-    /// the Walls its owner's siege technology reaches. Permanent, kept through unit upgrades
+    /// the Walls its owner's siege technology reaches. Kept until removed (`Order::RemoveSiege`) and through unit upgrades
     /// until one into an Industrial or later kind, which has Siege built in and drops this
     /// (`data::built_in_siege`; it is always false on those). Public (the siege gear is drawn
     /// beside it). Omitted when false.
