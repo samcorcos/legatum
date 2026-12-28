@@ -30,6 +30,7 @@ export function useStoryHolds(): boolean {
   return holding || heldMoment(active);
 }
 export { canRemoveSiege, improvementReason, SIEGE_TERRITORY, UPGRADE_TERRITORY } from '../ui/UnitImprovements';
+export { TradeAlertPill } from '../ui/TradeAlerts';
 export { keepNameTogether } from '../ui/nameWrap';
 /** An online connection is over: no tray fills an order, because the banner's Rejoin or Reclaim leads. */
 export { useConnectionOver } from '../ui/turnLead';

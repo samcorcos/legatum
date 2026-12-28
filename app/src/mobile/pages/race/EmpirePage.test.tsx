@@ -38,14 +38,19 @@ const orders = () => useGame.getState().orders[0];
 it('separates agreed terms from current deliveries when a road is cut', async () => {
   const view = await start();
   const rival = view.players.find((p) => p.team === 1)!.id;
-  const diplomacy = { ...view.diplomacy, commercial_partners: [],
+  // The known road looks open, but the view says the running deal's is cut (#3695).
+  const diplomacy = { ...view.diplomacy, commercial_partners: [rival], blocked_partners: [rival],
     gpt_deals: [{ from: rival, to: view.me, gold_per_turn: 3, turns_left: 7 }],
     resource_deals: [{ from: view.me, to: rival, amount: 2, resource: 'Iron' as const, turns_left: 1 }],
   };
   act(() => root.render(<RaceLayer view={{ ...view, diplomacy }} />));
-  expect($('trade-road-missing')?.textContent).toContain('No trade route');
+  expect($('trade-road-missing')?.textContent).toMatch(/^The road to .+ is blocked\. Deliveries and payments pause until a road is open\.$/);
   expect($('active-gpt-deal')?.textContent).toBe('They agreed to send 3 Gold a turn (7 turns left).');
   expect($('active-resource-deal')?.textContent).toBe('You agreed to send 2 Iron (1 turn left).');
+  // The other way: the deal passes by a road never seen, so nothing pauses; only a new deal has no known road.
+  act(() => root.render(<RaceLayer view={{ ...view, diplomacy: { ...diplomacy, commercial_partners: [], blocked_partners: [] } }} />));
+  expect($('trade-road-missing')?.textContent).toMatch(/^No known road for a new deal\./);
+  expect($('trade-road-missing')?.textContent).not.toContain('pause');
 });
 
 it('Give Gold opens in place, forecasts what you keep, queues the gift with its own Cancel', async () => {

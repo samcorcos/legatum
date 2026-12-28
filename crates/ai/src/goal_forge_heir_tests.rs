@@ -57,6 +57,7 @@ fn germany(n: u32, last_has_factory: bool) -> PlayerView {
             deposits: vec![],
             used: Default::default(),
             idle: vec![],
+            undelivered: Vec::new(),
             held: vec![],
             spare: 4,
         });

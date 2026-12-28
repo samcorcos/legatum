@@ -45,13 +45,25 @@ it('shows food terms from the correct side and drops a removed shipment', () => 
 
 it('reserves suspended outgoing payments without subtracting live transfers twice', () => {
   const v = view(50, [], 20);
-  v.diplomacy.commercial_partners = [1];
+  // Both roads look open; the view says the one to 2 is cut (#3695).
+  v.diplomacy.commercial_partners = [1, 2];
+  v.diplomacy.blocked_partners = [2];
   v.diplomacy.gpt_deals = [
     { from: 0, to: 1, gold_per_turn: 5, turns_left: 10 },
     { from: 0, to: 2, gold_per_turn: 6, turns_left: 10 },
     { from: 2, to: 0, gold_per_turn: 3, turns_left: 10 },
   ];
   expect(freeGpt(v, [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold_per_turn: 4 }])).toBe(10);
+  // A deal that runs by a road we have not seen is already in the income.
+  v.diplomacy.commercial_partners = [];
+  v.diplomacy.blocked_partners = [];
+  expect(freeGpt(v, [])).toBe(20);
+  // But an offer is checked by the roads you know, so the core's cap holds.
+  v.diplomacy.offer_gpt_cap = 7;
+  expect(freeGpt(v, [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold_per_turn: 4 }])).toBe(3);
+  expect(offerGptForecast(v, 8, [])?.error).toBe('You have 7 Gold a turn to spare, so offer at most 7.');
+  v.diplomacy.offer_gpt_cap = 90;
+  expect(freeGpt(v, [])).toBe(20);
 });
 
 it('describes both sides of queued shipments and recurring payments', () => {

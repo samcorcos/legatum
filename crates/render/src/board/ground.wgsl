@@ -422,6 +422,37 @@ fn worn(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
     earth *= 1.+.16*grain(p,.46,scale)+.18*grain(p,1.6,scale)+.07*grass.shade*grass.cover;
     return mix(ground,pow(earth,vec3(2.2)),.86*max(trodden,.8*lane))*(1.-.24*ruts);
 }
+// The ground of a pillaged land work, burnt round what stood there and through its pen. The land shows through the char. Flames ran
+// out from it before the wind in tongues, and past them the grass is only singed. The char is nearly grey: a country's red or yellow
+// over a brown one makes it mud.
+fn burnt(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
+    let yard = ways>>8u;
+    if yard == 0u { return ground; }
+    let turn = (f32(yard&7u)-1.)*1.0471976;
+    let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
+    // A farm's fields burn with it: `WORN` in works.rs lists the two farms first.
+    let field = select(1e3,length(at)-20.,(yard>>3u) < 2u);
+    let off = min(textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).x*18.214-4.,field);
+    // It goes out before the hex ends, so no burn is cut off straight at a side.
+    let inside = 31.177-max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y));
+    let far = max(off,14.-2.2*inside);
+    let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
+    let blades = grass.shade*grass.cover;
+    let tongues = grain(vec2(.94*p.x-.34*p.y,.3*(.34*p.x+.94*p.y)),.27,scale);
+    let edge = far+7.*tongues+4.*grain(p,.12,scale)+2.*grain(p,.5,scale)+1.2*blades;
+    let within = smoothstep(0.,1.5,inside);
+    let singed = (1.-smoothstep(6.5,12.5,edge))*within;
+    let black = (1.-smoothstep(4.5,8.,edge))*within;
+    var c = sqrt(ground);
+    let soot = .4*mix(vec3(dot(c,vec3(.3,.6,.1))),c,.3);
+    c = mix(c,c*vec3(.78,.72,.62),.8*singed);
+    let char_ = mix(soot,vec3(48.,44.,42.)/255.,.5)*(1.+.3*grain(p,.4,scale)+.25*grain(p,1.4,scale)+.16*blades);
+    c = mix(c,char_,(.88+.5*min(grain(p.yx,.16,scale),.1))*black);
+    // Pale ash has settled here and there.
+    let ash = smoothstep(.12,.3,grain(p,.21,scale)+.35*grain(p,.8,scale))*black;
+    c = mix(c,vec3(138.,132.,125.)/255.,.25*ash);
+    return c*c;
+}
 // The ground of a town: beaten earth round the houses and along the lanes between them, or paving in later ages. It has no
 // edge of its own: it gives out in tongues, and grass grows through it wherever nobody walks.
 fn settled(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32) -> vec3f {
@@ -774,12 +805,6 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
         let grazed = 1.-smoothstep(20.,29.,distance(p,middle(hex))+14.*grain(p,.07,scale));
         c = mix(c,vec3(172.,186.,128.)/255.,.45*grazed);
     }
-    if (info.x&BURNT) != 0u {
-        // Ash and burnt soil out to a ragged edge, some of it only singed.
-        let edge = distance(p,middle(hex))+11.*grain(p,.09,scale)+5.*grain(p,.3,scale);
-        let deep = (1.-smoothstep(20.,28.,edge))*(.92+.4*min(grain(p.yx,.13,scale),.1));
-        c = mix(c,mix(vec3(dot(c,vec3(.3,.6,.1))),c,.12)*.2+vec3(.1,.088,.078),deep);
-    }
     let shade = facing+.24*grain(q,.27,scale)+.12*grain(q,.8,scale);
     if rock > 0. {
         let s = crag(p,q,lie,shade,b.z,scale);
@@ -845,8 +870,8 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
         base = mix(base,own.rgb,own.a);
         held = own.a;
     }
-    // Burnt soil hides what was trodden.
-    if (n.hex.x&BURNT) == 0u { base = worn(base,p,p-middle(hex),n.hex.w,scale); }
+    base = worn(base,p,p-middle(hex),n.hex.w,scale);
+    if (n.hex.x&BURNT) != 0u { base = burnt(base,p,p-middle(hex),n.hex.w,scale); }
     let road = roaded(base,p,p-middle(hex),n.hex,wonder,scale);
     base = road.rgb;
     var river = River(base,vec3(0.),1e3,0.);
@@ -1074,6 +1099,16 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let whole = vec2f(textureDimensions(store).xy);
     return textureSampleGrad(store,repeated,at/whole,place.z,dx*scale/whole,dy*scale/whole);
 }
+// How the lie of soft land takes the light. People read a shape as lit from above. The sun stands still over the board, so in
+// some turned views it shines from below on the screen, and a hill's bright near side and dark far side would look like a pit. There
+// its slopes lean the other way in the light, half as far, so the near side is the shaded one. The pale top and
+// dark foot tell the shape. Rock keeps its light. The last part lifts a slope out of the hill's own shadow, which would
+// draw a black rim along its far side.
+fn eased(n: vec3f, rock: f32) -> vec4f {
+    let up = normalize(vec2(board.view[0][1],board.view[1][1]));
+    let below = smoothstep(.5,.85,-dot(up,normalize(board.sun.xy)))*(1.-smoothstep(.05,.3,rock));
+    return vec4(normalize(vec3(n.xy*(1.-1.5*below),n.z)),below*min(6.,12.*length(n.xy)));
+}
 @fragment fn ground_color(v: Ground) -> @location(0) vec4f {
     let p = v.at.xy+v.hex;
     let own = near(p);
@@ -1104,7 +1139,9 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     // Fine unevenness of the paint itself.
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
-    var n = normalize(normalize(lie.xyz*2.-1.)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
+    let slope_ = normalize(lie.xyz*2.-1.);
+    let ease = eased(slope_,lie.w);
+    var n = normalize(ease.xyz+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
     var base = c.rgb;
     var gloss = c.a;
     if c.a > .004 {
@@ -1147,7 +1184,11 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
             gloss = max(c.a,.8*film)*(1.-.7*surf.x);
         }
     }
-    var color = lit(base*base,n,vec3(p,v.at.z),v.clip.xy,mix(.9,.34,gloss),.03,1.);
+    // The sunny side of a sand hill is painted pale, for warm light. Where the view puts it in the shade it takes on the brown of
+    // the hill's other side, or it looks like grey rock.
+    let sand = smoothstep(.01,.06,base.r-base.g)*smoothstep(.0,.25,dot(slope_.xy,normalize(board.sun.xy)));
+    base *= mix(vec3(1.),vec3(1.06,.985,.89),sand*ease.w/6.);
+    var color = lit(base*base,n,vec3(p,v.at.z+ease.w),v.clip.xy,mix(.9,.34,gloss),.03,1.);
     let fogs = fogs_on(p,own);
     let veil = fogs.x;
     if veil > 0. {

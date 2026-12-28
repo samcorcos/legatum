@@ -1248,14 +1248,29 @@ fn resolve_upgrade_plan(
             .filter(|r| !new_needs.contains(r))
             .collect()
     };
+    // No form can be supplied: name the next one up, as the core does
+    // (`rules::units::next_upgrade_step`).
+    let blocked = |to: UnitKind| {
+        let own = u
+            .upgrade_breakdown
+            .as_ref()
+            .filter(|_| u.upgrade_to == Some(to));
+        ResolvedUpgradePlan {
+            to,
+            cost: match own {
+                Some(b) if full.is_some() => b.total,
+                _ => steps
+                    .iter()
+                    .position(|&k| k == to)
+                    .map_or(base_cost, |i| cost_for(i + 1)),
+            },
+            added_needs: added_for(to),
+            freed_needs: freed_for(to),
+        }
+    };
     let any_freed = reserved_machines < 0 || reserved.values().any(|&v| v < 0);
     if u.upgrade_supply_blocker.is_some() && !any_freed {
-        return Some(ResolvedUpgradePlan {
-            to: newest,
-            cost: base_cost,
-            added_needs: added_for(newest),
-            freed_needs: freed_for(newest),
-        });
+        return Some(blocked(full.and(u.upgrade_to).unwrap_or(newest)));
     }
     let step_has_supply = |step_kind: UnitKind| -> bool {
         let needs_machine = industry
@@ -1344,12 +1359,9 @@ fn resolve_upgrade_plan(
             }
         }
     }
-    Some(ResolvedUpgradePlan {
-        to: newest,
-        cost: base_cost,
-        added_needs: added_for(newest),
-        freed_needs: freed_for(newest),
-    })
+    // The step and its reason both come from what is left after the queued orders.
+    let next = steps[0];
+    Some(blocked(if step_has_supply(next) { newest } else { next }))
 }
 
 pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]) -> PendingSupply {
@@ -1615,29 +1627,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 continue;
             }
             let to_faction = data::faction_name(target.faction);
-            let turns_word = if deal.turns_left == 1 {
-                "turn"
-            } else {
-                "turns"
-            };
-            let export_label = format!(
-                "Exported to {to_faction} ({} {turns_word})",
-                deal.turns_left
-            );
-            let delivered_on_view = view
-                .supply
-                .iter()
-                .find(|sv| sv.resource == deal.resource)
-                .is_some_and(|sv| {
-                    sv.supplied
-                        .parts
-                        .iter()
-                        .any(|(label, v)| label == &export_label && *v < 0)
-                });
-            if view.diplomacy.deals
-                && !view.diplomacy.commercial_partners.contains(&deal.to)
-                && !delivered_on_view
-            {
+            // Whether a running deal's road is open is told, not read off the known roads.
+            if view.diplomacy.blocked_partners.contains(&deal.to) {
                 continue;
             }
             let already = rem_start.entry(deal.resource).or_default();

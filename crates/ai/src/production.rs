@@ -11122,6 +11122,7 @@ mod obsolete_and_thrashing_tests {
             deposits: vec![],
             used: Default::default(),
             idle: vec![],
+            undelivered: Vec::new(),
             held: vec![],
             spare: 2,
         });
@@ -12365,6 +12366,7 @@ mod coastal_fish_tests {
             deposits: Vec::new(),
             used: Default::default(),
             idle: Vec::new(),
+            undelivered: Vec::new(),
             held: Vec::new(),
             spare: 1,
         }]
@@ -12513,6 +12515,7 @@ mod coastal_fish_tests {
             deposits: Vec::new(),
             used: Default::default(),
             idle: Vec::new(),
+            undelivered: Vec::new(),
             held: Vec::new(),
             spare: 1,
         }]
@@ -12602,6 +12605,7 @@ mod coastal_fish_tests {
                 deposits: Vec::new(),
                 used: Default::default(),
                 idle: Vec::new(),
+                undelivered: Vec::new(),
                 held: Vec::new(),
                 spare: 2,
             },
@@ -12616,6 +12620,7 @@ mod coastal_fish_tests {
                 deposits: Vec::new(),
                 used: Default::default(),
                 idle: Vec::new(),
+                undelivered: Vec::new(),
                 held: Vec::new(),
                 spare: 1,
             },
@@ -12796,6 +12801,7 @@ mod coastal_fish_tests {
                     deposits: Vec::new(),
                     used: Default::default(),
                     idle: Vec::new(),
+                    undelivered: Vec::new(),
                     held: Vec::new(),
                     spare: 2,
                 },
@@ -12810,6 +12816,7 @@ mod coastal_fish_tests {
                     deposits: Vec::new(),
                     used: Default::default(),
                     idle: Vec::new(),
+                    undelivered: Vec::new(),
                     held: Vec::new(),
                     spare: 1,
                 },
@@ -12937,6 +12944,7 @@ mod coastal_fish_tests {
             deposits: Vec::new(),
             used: Default::default(),
             idle: Vec::new(),
+            undelivered: Vec::new(),
             held: Vec::new(),
             spare: 1,
         }]

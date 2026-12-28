@@ -43,6 +43,7 @@ import { buyIsPrimary } from './CityBuy';
 import { Amounts } from './Amounts';
 import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
+import { TradeAlerts } from './TradeAlerts';
 import { useCityAlarms } from './useCityAlarms';
 import { missionsOn } from '../missions/model';
 
@@ -280,6 +281,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       {phoneDetails && report && <LastTurnButton className="phone-turn-row" />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
+      <TradeAlerts view={view} />
       {!race && !missionsOn(view) && <><GoalActionRow /><FactionGoalProgressLine view={view} /></>}
       <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(shownOrders(seatOrders) + automated.length, 'order')}</summary>
       <AirWatch view={view} />

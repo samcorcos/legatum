@@ -387,6 +387,7 @@ mod tests {
                 deposits: vec![],
                 used: Default::default(),
                 idle: vec![],
+                undelivered: Vec::new(),
                 held: vec![],
                 spare: 4,
             });
