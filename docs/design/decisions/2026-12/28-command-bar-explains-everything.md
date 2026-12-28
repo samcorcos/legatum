@@ -10,5 +10,7 @@
 - **Enter:** opens Research at the technology (for a unit or building, the one that unlocks it), or the Guide at that rule.
 - **Order:** a place with that exact name or alias stays first ("scout" is your Scout, "war" opens Diplomacy), then the thing
   itself.
+- **With questions** ([ask in the command bar](28-ask-in-the-command-bar.md)): "what is Siege?" shows the thing first, any other question its
+  answers first. A Guide rule that only mentions the words comes last. A phone's bar still only answers questions.
 - **Not changed:** the bar gives no orders, and things to look up stay out of the list until the player types.
 - **Another people's own units and buildings** are explained too, marked "Your empire can't build it." and naming the player's own version.

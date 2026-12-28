@@ -5,7 +5,7 @@ import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import type { AircraftView, CityView, UnitView } from '../types';
 import { MissionPicker } from '../missions/MissionPicker';
 import { useMissionsUi } from '../missions/state';
-import { useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
+import { AskBar, useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
 import { NamePlate } from './moments/NamePlate';
 import { PayLayer } from './moments/PayPlate';
 import { RivalNotice } from './moments/RivalNotice';
@@ -304,6 +304,7 @@ export default function MobileShell() {
       {/* Paying an Age card, from the New Age plate, the Race page or the ledger (moments/PayPlate.tsx). */}
       <PayLayer view={view} reduced={reduced} />
       {loadFile.question}
+      {!readOnly && <AskBar />}
       {menuDialog === 'settings' && <SettingsPage onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
       {menuDialog === 'account' && <AccountPage onClose={() => setMenuDialog(null)} />}
       {menuDialog === 'earlier' && <EarlierTurnPage current={view.turn} onClose={() => setMenuDialog(null)} />}

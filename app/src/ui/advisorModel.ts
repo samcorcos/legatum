@@ -667,8 +667,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   if (!decisions.length && learned(practice, 'endTurn') && !ctx.touch && !ctx.shell && !ctx.phone &&
       !ctx.techOpen && !ctx.placingBuild && !seen.includes('commandBar') && v.cities.length >= 3) {
-    return { id: 'commandBar', title: 'Find a city or screen', why: 'The command bar takes you straight to a place by name.',
-      steps: [{ instruction: 'Press ⌘K on Mac or Ctrl+K, then type a city name or “trade”.', target: control('menu') }], current: 0, acknowledge: true };
+    return { id: 'commandBar', title: 'Ask a question', why: 'The command bar answers questions about your game. It also finds a city or screen by name.',
+      steps: [{ instruction: 'Press ⌘K on Mac or Ctrl+K, then type a question or a city name.', target: control('menu') }], current: 0, acknowledge: true };
   }
   if (decisions.length || learned(practice, 'endTurn')) return null;
   const solo = ctx.humans <= 1 && !ctx.remote; // Matches the turn button's label (SeatBar).

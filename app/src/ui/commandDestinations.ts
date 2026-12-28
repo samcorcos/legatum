@@ -23,7 +23,9 @@ export interface Destination { label: string; detail: string; aliases: string; n
   /** What it is, shown while it is highlighted. */
   text?: string[];
   /** A part of the Guide: its paragraphs. One that holds the searched words is found by them, and shown. */
-  body?: string[] }
+  body?: string[];
+  /** Found only by words in one of those paragraphs. */
+  mention?: boolean }
 const row = (label: string, detail: string, aliases: string, go: () => void): Destination => ({ label, detail, aliases, go });
 const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").replace(/[‐-―]/g, '-').trim();
 
@@ -35,6 +37,10 @@ const hasWords = (text: string, words: string[]) => {
   const starts = tokens(text).flatMap((token) => [token, ...token.split('-')]);
   return !!words.length && words.every((word) => starts.some((start) => start.startsWith(word)));
 };
+
+/** "What is Siege?" asks for the thing of that name, not for a question that shares the word. */
+export const asksWhatIs = (query: string, entry?: Destination) =>
+  !!entry && normalize(query).replace(/^(what|who)('s| is| are) (an? |the )?|\?+$/g, '').trim() === normalize(entry.label);
 
 export function searchDestinations(rows: Destination[], query: string): Destination[] {
   const q = normalize(query);
@@ -59,7 +65,7 @@ function ranked(rows: Destination[], q: string) {
     // The name as shown always matches, even "?".
     if (name !== q && !(entry.topic ? hasWords(text, looked) : words.every((word) => text.includes(word)))) {
       const found = q.length < 3 ? undefined : entry.body?.find((paragraph) => hasWords(normalize(paragraph), looked));
-      return found ? [{ entry: { ...entry, text: [found] }, rank: 5 }] : [];
+      return found ? [{ entry: { ...entry, text: [found], mention: true }, rank: 5 }] : [];
     }
     const rank = name === q ? 0 : aliases.split(' ').includes(q) ? 1 : name.startsWith(q) ? 2 : name.includes(q) || aliases.includes(q) ? 3 : 4;
     // A place of that name or alias comes before a thing to look up: "scout" is your Scout, "war" is Diplomacy.
