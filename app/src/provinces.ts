@@ -43,6 +43,11 @@ export function isUnannexedOutpost(city: Pick<CityView, 'detail'>): boolean {
   return disp === 'Pending' || disp === 'Occupied';
 }
 
+/** Food the city's people eat a turn. An outpost not yet annexed and a city in resistance neither eat nor grow (core `rules::cities`). */
+export function foodEaten(city: Pick<CityView, 'population' | 'detail'>): number {
+  return isUnannexedOutpost(city) || (city.detail?.resistance ?? 0) > 0 ? 0 : 2 * city.population;
+}
+
 export function effectiveDisposition(
   city: Pick<CityView, 'id' | 'detail'>,
   orders: readonly Order[],
