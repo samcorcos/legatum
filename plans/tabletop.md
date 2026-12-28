@@ -120,11 +120,11 @@ Loaded caravans go along the roads where the seat's own goods travel (#3389). Th
 giver for each city that gains, and a deal between empires runs between their nearest connected cities. The page sends
 the routes after the roads they follow (`caravanPacket`), and `leaks` checks them.
 
-`crates/render/src/board/caravans.rs` keeps everyone on the road from frame to frame. Ten Food send one every 15 seconds and
-thirty send three times as many. The most on the whole map is about 60, and with more goods every road sends fewer by the
+`crates/render/src/board/caravans.rs` keeps everyone on the road from frame to frame. Ten Food send one every 12 seconds and
+thirty send three times as many; 1 to 3 Food, which is what most cities send, all send one every 30 seconds, or nobody would notice them. The most on the whole map is about 60, and with more goods every road sends fewer by the
 same share. They keep to the right, make way for one coming towards them, wait behind a slower one and bear out round a
 piece. They follow the course the ground paints (`bridges::course`). They are drawn only on hexes in sight, and not on a
-natural wonder, whose road has a course of its own. While one is in view it asks for 24 frames a second.
+natural wonder, whose road has a course of its own. While one is in view it asks for 12 frames a second.
 
 One pack holds the four models (`assets/tabletop/caravans`): the packhorse to the Medieval era, the wagon to the Industrial era,
 the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with

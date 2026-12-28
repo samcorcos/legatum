@@ -8,12 +8,14 @@ use crate::noise::{hash3, neighbor_index};
 use serde::Deserialize;
 
 pub const PACK: &str = "caravans";
-/// How often a second they ask to be drawn: a slow walk seen from high up needs no more.
-pub const RATE: u8 = 24;
-/// The seconds between two that carry one Food. Ten Food send one every 15 seconds.
-const OFTEN: f32 = 150.;
-/// Even the smallest load is seen now and then.
-const SELDOM: f32 = 75.;
+/// How often a second they ask to be drawn. At the normal zoom that is about a point each time, and twice as often cost
+/// a small graphics card too much for a map nobody touches.
+pub const RATE: u8 = 12;
+/// The seconds between two that carry one Food. Ten Food send one every 12 seconds. More often, and
+/// two busy roads out of one town would hold each other up at its gate.
+const OFTEN: f32 = 120.;
+/// Most cities send only 1 to 3 Food, and that has to be seen too.
+const SELDOM: f32 = 30.;
 /// The most on all roads together. With more goods than that every road sends fewer by the same share.
 const MOST: f32 = 60.;
 /// How far right of the road's middle one keeps, and how far while another comes by.
@@ -133,7 +135,7 @@ pub struct Shown {
     pub model: &'static str,
     /// Units it has gone since it set off.
     pub rolled: f32,
-    /// It comes out of the sender's town and goes into the receiver's.
+    /// It grows as it comes out of the sender's gate and shrinks as it goes in at the receiver's.
     pub scale: f32,
 }
 
@@ -323,7 +325,7 @@ impl Caravans {
                 turn: (front[1] - at[1]).atan2(front[0] - at[0]),
                 model: route.kind().0,
                 rolled: w.gone,
-                scale: smooth(0., 8., w.gone.min(way.long - w.gone)),
+                scale: smooth(10., 26., w.gone.min(way.long - w.gone)),
             }
         })
     }
@@ -391,8 +393,8 @@ mod tests {
         let mut c = Caravans::default();
         c.set(vec![route(0, 6, 30, 0), route(100, 106, 10, 0)]);
         let sent = sent(&mut c, 600.);
-        assert!((118..=122).contains(&sent[0]), "{sent:?}");
-        assert!((39..=41).contains(&sent[1]), "{sent:?}");
+        assert!((147..=153).contains(&sent[0]), "{sent:?}");
+        assert!((49..=51).contains(&sent[1]), "{sent:?}");
     }
 
     #[test]

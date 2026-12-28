@@ -2281,7 +2281,7 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         assert_eq!(board.ambient(), 0, "a stopped clock asks for no frames");
         assert!(shot(&mut board, 0.) == still);
         let there = shot(&mut board, 0.4);
-        assert_eq!(board.ambient(), 24);
+        assert_eq!(board.ambient(), 12);
         let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
             a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count()
         };
