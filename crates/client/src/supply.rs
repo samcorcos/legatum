@@ -1248,15 +1248,21 @@ fn resolve_upgrade_plan(
             .filter(|r| !new_needs.contains(r))
             .collect()
     };
-    // No form can be supplied: the core names the next one up (`rules::units::next_upgrade_step`).
-    let blocked = || {
-        let to = full.and(u.upgrade_to).unwrap_or(newest);
+    // No form can be supplied: name the next one up, as the core does
+    // (`rules::units::next_upgrade_step`).
+    let blocked = |to: UnitKind| {
+        let own = u
+            .upgrade_breakdown
+            .as_ref()
+            .filter(|_| u.upgrade_to == Some(to));
         ResolvedUpgradePlan {
             to,
-            cost: if full.is_some() {
-                u.upgrade_breakdown.as_ref().map_or(base_cost, |b| b.total)
-            } else {
-                base_cost
+            cost: match own {
+                Some(b) if full.is_some() => b.total,
+                _ => steps
+                    .iter()
+                    .position(|&k| k == to)
+                    .map_or(base_cost, |i| cost_for(i + 1)),
             },
             added_needs: added_for(to),
             freed_needs: freed_for(to),
@@ -1264,7 +1270,7 @@ fn resolve_upgrade_plan(
     };
     let any_freed = reserved_machines < 0 || reserved.values().any(|&v| v < 0);
     if u.upgrade_supply_blocker.is_some() && !any_freed {
-        return Some(blocked());
+        return Some(blocked(full.and(u.upgrade_to).unwrap_or(newest)));
     }
     let step_has_supply = |step_kind: UnitKind| -> bool {
         let needs_machine = industry
@@ -1353,7 +1359,9 @@ fn resolve_upgrade_plan(
             }
         }
     }
-    Some(blocked())
+    // The step and its reason both come from what is left after the queued orders.
+    let next = steps[0];
+    Some(blocked(if step_has_supply(next) { newest } else { next }))
 }
 
 pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]) -> PendingSupply {
@@ -1629,9 +1637,12 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         .iter()
                         .any(|(label, v)| label == &export_label && *v < 0)
                 });
-            if view.diplomacy.deals
-                && !view.diplomacy.commercial_partners.contains(&deal.to)
-                && !delivered_on_view
+            // A buyer behind a blocked road takes none of the new supply, however open the known
+            // roads look (`blocked_partners`).
+            if view.diplomacy.blocked_partners.contains(&deal.to)
+                || (view.diplomacy.deals
+                    && !view.diplomacy.commercial_partners.contains(&deal.to)
+                    && !delivered_on_view)
             {
                 continue;
             }

@@ -3505,13 +3505,6 @@ fn build_player_view(
             let wonders = economy::map_wonders(state);
             return economy::player_income_with_exports(state, me, &wonders, &corridor_out);
         }
-        if state
-            .diplomacy
-            .as_ref()
-            .is_some_and(|d| !d.gpt_deals.is_empty())
-        {
-            return economy::player_income_visible(state, me);
-        }
         let cached = public
             .player_incomes
             .get(me.0 as usize)

@@ -8658,7 +8658,7 @@ mod tests {
     /// Settler, escalates Settler cost, and saves `dest` (and the rebased Fighter).
     #[test]
     fn rebase_options_and_projected_raze_account_for_active_food_deal_3378() {
-        use crate::tests::{city, game_with, hex};
+        use crate::tests::{city, game_with, hex, unit};
         use legatum_core::diplomacy::{ActiveFoodDeal, RelationState};
         use legatum_core::state::Aircraft;
         use legatum_core::types::ImprovementKind;
@@ -8674,23 +8674,37 @@ mod tests {
             unit: UnitKind::Settler,
         };
 
-        for (label, with_food_deal, expect_safe) in [
+        for (label, with_food_deal, hidden_blocker, expect_safe) in [
             (
                 "without Food deal: earlier stays pop 1 -> dest razes",
                 false,
+                false,
+                false,
+            ),
+            (
+                "Food deal cut by a unit out of sight: nothing ships -> dest razes (#3695)",
+                true,
+                true,
                 false,
             ),
             (
                 "with active Food deal over road: earlier grows -> completes Settler -> dest survives",
                 true,
+                false,
                 true,
             ),
         ] {
             let mut s = game_with(
-                &[0, 1],
-                &[Faction::Athens, Faction::Athens],
+                &[0, 1, 2],
+                &[Faction::Athens, Faction::Athens, Faction::Rome],
                 RelationState::Peace,
             );
+            let (t0, t2) = (s.team_of(p0), s.team_of(PlayerId(2)));
+            for r in &mut s.diplomacy.as_mut().unwrap().relations {
+                if r.between(t0, t2) {
+                    r.state = RelationState::War;
+                }
+            }
             s.setup.deals = true;
             for p in [p0, p1] {
                 for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 5) {
@@ -8699,6 +8713,7 @@ mod tests {
             }
             let p1_cap = city(&mut s, 1, hex(10, 2));
             let earlier = city(&mut s, 0, hex(2, 2));
+            city(&mut s, 2, hex(10, 8));
             let dest = city(&mut s, 1, hex(2, 7));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
 
@@ -8770,6 +8785,16 @@ mod tests {
                 name: None,
                 record: Default::default(),
             });
+            if hidden_blocker {
+                let at = hex(8, 2);
+                assert!(s.map.is_road(at), "{label}: no road at {at:?}");
+                unit(&mut s, 2, UnitKind::Spearman, at);
+                let seen = legatum_core::visibility::visible_tiles(&s, t0);
+                assert!(
+                    !seen.get(s.map.index(at).unwrap()),
+                    "{label}: blocker in sight"
+                );
+            }
             legatum_core::visibility::update_explored(&mut s);
             for i in 0..s.map.len() {
                 if s.map.tiles[i].is_road() {

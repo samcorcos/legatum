@@ -983,6 +983,56 @@ fn commercial_connected_partners_from_endpoints(
     connected
 }
 
+/// Own cities that can trade by road at start of turn, as tile indices.
+fn start_endpoints(view: &PlayerView) -> Vec<usize> {
+    view.cities
+        .iter()
+        .filter(|c| {
+            c.owner == view.me
+                && !c.razing
+                && c.detail.as_ref().is_some_and(|d| {
+                    d.resistance == 0
+                        && !(view.rule_experiments.provinces
+                            && d.disposition != CityDisposition::Annexed)
+                })
+        })
+        .filter_map(|c| view.index(c.pos).filter(|&i| view.tiles[i].road != 0))
+        .collect()
+}
+
+/// `partners` the view's own roads reach at start of turn.
+fn start_connected(
+    view: &PlayerView,
+    endpoints: &[usize],
+    partners: &BTreeSet<PlayerId>,
+) -> BTreeSet<PlayerId> {
+    let military: Vec<(PlayerId, Hex)> = view
+        .units
+        .iter()
+        .filter(|u| u.military)
+        .map(|u| (u.owner, u.pos))
+        .collect();
+    let empty = BTreeSet::new();
+    commercial_connected_partners_from_endpoints(
+        view, endpoints, partners, &military, &empty, &empty,
+    )
+}
+
+/// Trade partners the view's roads seem to reach although the core says nothing passes: something
+/// out of sight blocks the road. Nothing planned here can count on their deals, unless an order
+/// opens a new endpoint, and then only as an uncertain one.
+fn hidden_blocks(view: &PlayerView, endpoints: &[usize]) -> BTreeSet<PlayerId> {
+    let blocked: BTreeSet<PlayerId> = view.diplomacy.blocked_partners.iter().copied().collect();
+    if blocked.is_empty() {
+        return blocked;
+    }
+    if view.tiles.is_empty() {
+        let known = &view.diplomacy.commercial_partners;
+        return blocked.into_iter().filter(|p| known.contains(p)).collect();
+    }
+    start_connected(view, endpoints, &blocked)
+}
+
 #[derive(Clone)]
 struct SimSupply {
     has_supply: bool,
@@ -1014,8 +1064,10 @@ struct SimSupply {
     lease_partners: BTreeSet<PlayerId>,
     /// Lease counterparties commercially connected at start of turn.
     initial_connected: BTreeSet<PlayerId>,
-    /// Lease counterparties cut off by something the viewer can't see (`blocked_partners`).
+    /// Partners cut off by something the viewer can't see (`hidden_blocks`).
     hidden_block: BTreeSet<PlayerId>,
+    /// Own commercial road endpoints at start of turn.
+    start_endpoints: BTreeSet<usize>,
     /// Lease counterparties currently commercially connected after applied orders.
     connected_partners: BTreeSet<PlayerId>,
     deposit_before_levy: [i32; Resource::ALL.len()],
@@ -1060,7 +1112,8 @@ impl SimSupply {
             deposit_before_levy[idx] = dep_sum;
         }
         let mut initial_connected = BTreeSet::new();
-        let mut hidden_block: BTreeSet<PlayerId> = BTreeSet::new();
+        let start_endpoints = start_endpoints(view);
+        let hidden_block = hidden_blocks(view, &start_endpoints);
         if has_supply && me_player.is_none_or(|p| p.alive) {
             let partner_known = |other: PlayerId, r: Resource| -> bool {
                 if !view.diplomacy.deals || !revealed[r as usize] {
@@ -1139,35 +1192,7 @@ impl SimSupply {
             }
             if !lease_partners.is_empty() {
                 if !view.tiles.is_empty() {
-                    let own_endpoints: Vec<usize> = view
-                        .cities
-                        .iter()
-                        .filter(|c| {
-                            c.owner == view.me
-                                && !c.razing
-                                && c.detail.as_ref().is_some_and(|d| {
-                                    d.resistance == 0
-                                        && !(view.rule_experiments.provinces
-                                            && d.disposition != CityDisposition::Annexed)
-                                })
-                        })
-                        .filter_map(|c| view.index(c.pos).filter(|&i| view.tiles[i].road != 0))
-                        .collect();
-                    let mil: Vec<(PlayerId, Hex)> = view
-                        .units
-                        .iter()
-                        .filter(|u| u.military)
-                        .map(|u| (u.owner, u.pos))
-                        .collect();
-                    let empty = BTreeSet::new();
-                    initial_connected = commercial_connected_partners_from_endpoints(
-                        view,
-                        &own_endpoints,
-                        &lease_partners,
-                        &mil,
-                        &empty,
-                        &empty,
-                    );
+                    initial_connected = start_connected(view, &start_endpoints, &lease_partners);
                 } else {
                     for &p in &view.diplomacy.commercial_partners {
                         if lease_partners.contains(&p) && !crate::rel::at_war(view, p) {
@@ -1180,15 +1205,6 @@ impl SimSupply {
                         }
                     }
                 }
-                // The view's roads look open, yet the core says nothing passes: something out of
-                // sight blocks them, so no order planned here can count on the goods.
-                hidden_block = view
-                    .diplomacy
-                    .blocked_partners
-                    .iter()
-                    .copied()
-                    .filter(|p| initial_connected.contains(p))
-                    .collect();
                 initial_connected.retain(|p| !hidden_block.contains(p));
                 for &(to, r, amount) in &outgoing_leases {
                     if initial_connected.contains(&to) {
@@ -1310,6 +1326,7 @@ impl SimSupply {
             lease_partners,
             connected_partners: initial_connected.clone(),
             hidden_block,
+            start_endpoints: start_endpoints.into_iter().collect(),
             initial_connected,
             deposit_before_levy,
             steel_supply,
@@ -1600,14 +1617,25 @@ impl SimSupply {
         }
     }
 
+    /// Whether the orders so far gave the player a commercial endpoint it lacked at start of turn.
+    fn opens_endpoint(&self, own_endpoints: &[usize]) -> bool {
+        own_endpoints
+            .iter()
+            .any(|i| !self.start_endpoints.contains(i))
+    }
+
     /// Update active outgoing and incoming strategic resource leases when `Order::Raze` or
     /// `Order::SetCityDisposition` changes which counterparties have a commercial road endpoint.
     fn sync_commercial_partners(
         &mut self,
         mut new_connected: BTreeSet<PlayerId>,
+        own_endpoints: &[usize],
         resumed_policy: &ResumedImportPolicy<'_>,
     ) {
-        new_connected.retain(|p| !self.hidden_block.contains(p));
+        // A new endpoint may lead round a hidden blocker; the start-of-turn ones do not.
+        if !self.opens_endpoint(own_endpoints) {
+            new_connected.retain(|p| !self.hidden_block.contains(p));
+        }
         if !self.has_supply || new_connected == self.connected_partners {
             return;
         }
@@ -1652,7 +1680,9 @@ impl SimSupply {
             }
             let amount = if self.initial_connected.contains(&from) {
                 initial_delivered
-            } else if self.proven_full_resumed.contains(&(from, r)) {
+            } else if self.proven_full_resumed.contains(&(from, r))
+                && !self.hidden_block.contains(&from)
+            {
                 contract_amount
             } else {
                 if now_conn && contract_amount > 0 {
@@ -3971,6 +4001,8 @@ fn raze_forecast_single_pass(
         )
     });
     let mut supply = SimSupply::from_view(view, me_player, has_call_the_wild);
+    let food_hidden_block = supply.hidden_block.clone();
+    let food_start_endpoints = supply.start_endpoints.clone();
     let mut alloc_seq: u32 = 0;
     let mut new_aircraft_at_dest: Vec<u32> = Vec::new();
     let mut outpost_suppressed: BTreeSet<CityId> = BTreeSet::new();
@@ -4241,7 +4273,7 @@ fn raze_forecast_single_pass(
             claimed_tiles,
             &edits.released_tiles,
         );
-        supply.sync_commercial_partners(next_connected, resumed_policy);
+        supply.sync_commercial_partners(next_connected, &own_endpoints, resumed_policy);
     };
 
     for order in orders {
@@ -6448,6 +6480,16 @@ fn raze_forecast_single_pass(
             }
             let outgoing = deal.from == view.me;
             let partner = if outgoing { deal.to } else { deal.from };
+            // Cut by something out of sight: nothing ships. If an order opened another way round,
+            // count the uncertain sale but not the uncertain import.
+            if food_hidden_block.contains(&partner)
+                && !(outgoing
+                    && own_endpoints
+                        .iter()
+                        .any(|i| !food_start_endpoints.contains(i)))
+            {
+                continue;
+            }
             if !view
                 .players
                 .iter()
@@ -8766,5 +8808,82 @@ mod tests {
             let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
             assert!(!after.cities.contains_key(&dest));
         }
+    }
+
+    /// #3695: a deal cut by something out of sight stays cut whatever is planned on the same
+    /// roads. An order that opens another endpoint may lead round it, so the import is then
+    /// uncertain: never counted, never ruled out, even with goods to spare at the seller.
+    #[test]
+    fn a_hidden_cut_reopens_only_as_uncertain_and_only_through_a_new_endpoint() {
+        use crate::tests::{city, game_with, hex, unit};
+        use legatum_core::diplomacy::{ActiveResourceDeal, RelationState};
+        use legatum_core::{Faction, player_view};
+
+        let (p0, p1) = (PlayerId(0), PlayerId(1));
+        let mut s = game_with(
+            &[0, 1, 2],
+            &[Faction::Athens, Faction::Rome, Faction::India],
+            RelationState::Peace,
+        );
+        s.setup.deals = true;
+        let (t0, t2) = (s.team_of(p0), s.team_of(PlayerId(2)));
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            if r.between(t0, t2) {
+                r.state = RelationState::War;
+            }
+        }
+        city(&mut s, 0, hex(1, 8));
+        let seller = city(&mut s, 1, hex(10, 8));
+        city(&mut s, 2, hex(10, 1));
+        for p in [p0, p1] {
+            let known = legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6);
+            s.player_mut(p).techs.extend(known.map(|t| t.id));
+        }
+        for at in [hex(9, 8), hex(11, 8)] {
+            let t = s.map.get_mut(at).unwrap();
+            t.owner = Some(p1);
+            t.city = Some(seller);
+            t.resource = Some(Resource::Oil);
+            t.improved = true;
+        }
+        legatum_core::roads::connect(&mut s.map, hex(1, 8), &[hex(10, 8)]);
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .resource_deals
+            .push(ActiveResourceDeal {
+                from: p1,
+                to: p0,
+                resource: Resource::Oil,
+                amount: 2,
+                turns_left: 10,
+            });
+        unit(&mut s, 2, UnitKind::Spearman, hex(6, 8));
+        for i in 0..s.map.len() {
+            s.player_mut(p0).explored.set(i);
+        }
+        let view = player_view(&s, p0);
+        assert!(view.units.iter().all(|u| u.owner != PlayerId(2)));
+        assert_eq!(view.diplomacy.blocked_partners, vec![p1]);
+
+        let me = view.players.iter().find(|p| p.id == p0);
+        let mut supply = SimSupply::from_view(&view, me, false);
+        let start: Vec<usize> = supply.start_endpoints.iter().copied().collect();
+        assert!(!start.is_empty());
+        let oil = Resource::Oil as usize;
+        let reached = BTreeSet::from([p1]);
+        let zero = ResumedImportPolicy::Zero;
+        supply.sync_commercial_partners(reached.clone(), &start, &zero);
+        assert_eq!(supply.supplied_total[oil], 0);
+        assert!(supply.reconnected_uncertain.is_empty());
+
+        let mut wider = start;
+        wider.push(view.index(hex(2, 4)).unwrap());
+        supply.sync_commercial_partners(reached, &wider, &zero);
+        assert_eq!(supply.supplied_total[oil], 0);
+        assert_eq!(
+            supply.reconnected_uncertain,
+            BTreeMap::from([((p1, Resource::Oil), 2)])
+        );
     }
 }

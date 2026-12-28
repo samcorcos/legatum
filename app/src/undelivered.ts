@@ -61,7 +61,7 @@ export const openTrade = (team: TeamId) => {
 export function undeliveredWhy(view: PlayerView, t: UndeliveredTrade): string {
   const who = partnerName(view, t.partner);
   if (!t.blocked) return `Your deal with ${who} is still on, but they can't supply it now, so you don't have it.`;
-  return `The road to ${who} is blocked, so you don't have it.${t.sending ? ' They get nothing from you either.' : ''} Trade starts again when a road is open.`;
+  return t.sending ? `The road to ${who} is blocked. Neither side gets its shipment.` : `The road to ${who} is blocked, so you can't use this shipment.`;
 }
 
 /** The same for one resource, on its own supply tip: "4 Coal from Byzantium isn't arriving: the road is blocked." */

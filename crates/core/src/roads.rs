@@ -798,7 +798,7 @@ mod tests {
     use crate::diplomacy::{ActiveGptDeal, ActiveResourceDeal, RelationState};
     use crate::resources::Resource;
     use crate::rules::cities::tests::{P0, P1, P2, at, found, test_game};
-    use crate::types::{Faction, TechId, UnitKind};
+    use crate::types::{Faction, PlayerId, TechId, UnitKind};
 
     fn trade_world() -> GameState {
         let mut state = test_game(&[
@@ -981,6 +981,181 @@ mod tests {
                 Order::UpgradeSiege { unit },
             ],
         );
+    }
+
+    /// `trade_world` with a fourth empire at War with P2, and P0's Iron (3) promised to P2 first and
+    /// P1 second. P1 knows every road. Returns a road tile only the P0-P2 route uses.
+    fn competing_sales() -> (GameState, Hex) {
+        let mut s = test_game(&[
+            (Faction::Athens, 0),
+            (Faction::Rome, 1),
+            (Faction::India, 2),
+            (Faction::Germany, 3),
+        ]);
+        s.setup.deals = true;
+        let (t2, t3) = (s.team_of(P2), s.team_of(PlayerId(3)));
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            let war = (r.a, r.b) == (t2, t3) || (r.a, r.b) == (t3, t2);
+            r.state = if war {
+                RelationState::War
+            } else {
+                RelationState::Peace
+            };
+        }
+        found(&mut s, P0, at(3, 6));
+        found(&mut s, P1, at(15, 6));
+        found(&mut s, P2, at(3, 16));
+        found(&mut s, PlayerId(3), at(15, 16));
+        connect(&mut s.map, at(3, 6), &[at(3, 16)]);
+        let own_route: Vec<Hex> = (0..s.map.len())
+            .filter(|&i| s.map.tiles[i].is_road())
+            .map(|i| s.map.hex_at(i))
+            .collect();
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        s.map.get_mut(at(3, 6)).unwrap().resource = Some(Resource::Iron);
+        for p in [P0, P1, P2, PlayerId(3)] {
+            s.player_mut(p)
+                .techs
+                .extend([TechId::BronzeWorking, TechId::IronWorking]);
+        }
+        for i in 0..s.map.len() {
+            s.player_mut(P1).explored.set(i);
+        }
+        let d = s.diplomacy.as_mut().unwrap();
+        for to in [P2, P1] {
+            d.resource_deals.push(ActiveResourceDeal {
+                from: P0,
+                to,
+                resource: Resource::Iron,
+                amount: 2,
+                turns_left: 10,
+            });
+        }
+        let mid = own_route
+            .into_iter()
+            .max_by_key(|h| h.distance(at(3, 6)).min(h.distance(at(3, 16))))
+            .unwrap();
+        (s, mid)
+    }
+
+    /// What `p`'s view says of its own Iron import, and what settlement delivers.
+    fn iron_import(s: &GameState, p: PlayerId) -> (i32, i32, i32) {
+        let v = crate::player_view(s, p);
+        let iron = v
+            .supply
+            .iter()
+            .find(|x| x.resource == Resource::Iron)
+            .unwrap();
+        let missing = iron.undelivered.iter().map(|u| u.amount).sum();
+        let settled = crate::resources::effective_resource_transfers(s)
+            .into_iter()
+            .filter(|t| t.1 == p)
+            .map(|t| t.3)
+            .sum();
+        (iron.supplied.total, missing, settled)
+    }
+
+    #[test]
+    fn a_buyers_forecast_counts_the_sellers_other_sales_as_settlement_does() {
+        let p3 = PlayerId(3);
+        let (mut s, mid) = competing_sales();
+        // P2 is served first and leaves P1 one of its two.
+        assert_eq!(iron_import(&s, P1), (1, 1, 1));
+        // Out of P1's sight, P3 cuts P2's road: P1 now gets both, and is not told why.
+        crate::game::spawn_unit(&mut s, p3, UnitKind::Spearman, mid);
+        assert_eq!(iron_import(&s, P1), (2, 0, 2));
+        let v = crate::player_view(&s, P1);
+        assert!(v.diplomacy.blocked_partners.is_empty());
+        assert!(v.diplomacy.resource_deals.iter().all(|d| d.to != P2));
+        // The other way: P2's road is open but P1 has never seen it. P1 is not promised too much.
+        let (mut s, _) = competing_sales();
+        let tiles = s.map.len();
+        s.player_mut(P1).explored = crate::bitset::BitSet::new(tiles);
+        crate::visibility::update_explored(&mut s);
+        assert_eq!(iron_import(&s, P1), (1, 1, 1));
+    }
+
+    #[test]
+    fn a_hidden_cut_shows_to_no_one_outside_the_deal() {
+        let p3 = PlayerId(3);
+        for teammate in [false, true] {
+            let (mut s, mid) = competing_sales();
+            // The watcher knows the roads but is no party: P1 as an outsider or as P2's teammate.
+            s.diplomacy.as_mut().unwrap().resource_deals.pop();
+            if teammate {
+                s.players[P1.0 as usize].team = s.team_of(P2);
+            }
+            let before = crate::resources::effective_resource_transfers_visible(&s, P1);
+            assert_eq!(before.len(), 1);
+            let mid = (0..s.map.len())
+                .map(|i| s.map.hex_at(i))
+                .filter(|&h| s.map.is_road(h) && h.distance(mid) <= 1)
+                .find(|&h| {
+                    let seen = crate::visibility::visible_tiles(&s, s.team_of(P1));
+                    !seen.get(s.map.index(h).unwrap())
+                })
+                .expect("a road tile out of sight");
+            crate::game::spawn_unit(&mut s, p3, UnitKind::Spearman, mid);
+            assert!(crate::resources::effective_resource_transfers(&s).is_empty());
+            assert_eq!(
+                crate::resources::effective_resource_transfers_visible(&s, P1),
+                before,
+                "teammate {teammate}"
+            );
+            let v = crate::player_view(&s, P1);
+            assert!(v.diplomacy.blocked_partners.is_empty());
+            assert!(v.supply.iter().all(|x| x.undelivered.is_empty()));
+        }
+    }
+
+    #[test]
+    fn a_payer_short_of_gold_pays_the_forecast_amount() {
+        let (mut s, mid) = competing_sales();
+        s.diplomacy.as_mut().unwrap().resource_deals.clear();
+        let own = |s: &GameState| crate::player_view(s, P1).economy.gold_per_turn.total;
+        let without = own(&s);
+        s.player_mut(P0).gold = 4 - crate::economy::player_income(&s, P0).gold.total;
+        for to in [P2, P1] {
+            s.diplomacy.as_mut().unwrap().gpt_deals.push(ActiveGptDeal {
+                from: P0,
+                to,
+                gold_per_turn: 4,
+                turns_left: 10,
+            });
+        }
+        assert_eq!(own(&s), without);
+        crate::game::spawn_unit(&mut s, PlayerId(3), UnitKind::Spearman, mid);
+        assert_eq!(own(&s), without + 4);
+        assert_eq!(own(&s), crate::economy::player_income(&s, P1).gold.total);
+    }
+
+    #[test]
+    fn a_hidden_cut_does_not_free_promised_gold() {
+        let (mut s, mid) = competing_sales();
+        let d = s.diplomacy.as_mut().unwrap();
+        d.resource_deals.clear();
+        d.gpt_deals.push(ActiveGptDeal {
+            from: P0,
+            to: P2,
+            gold_per_turn: 2,
+            turns_left: 10,
+        });
+        // Income to promise from.
+        d.gpt_deals.push(ActiveGptDeal {
+            from: P1,
+            to: P0,
+            gold_per_turn: 20,
+            turns_left: 10,
+        });
+        s.player_mut(P0).gold = 100;
+        s.player_mut(P1).gold = 100;
+        for i in 0..s.map.len() {
+            s.player_mut(P0).explored.set(i);
+        }
+        let capacity = crate::diplomacy::available_gpt(&s, P0);
+        assert!(capacity > 0);
+        crate::game::spawn_unit(&mut s, PlayerId(3), UnitKind::Spearman, mid);
+        assert_eq!(crate::diplomacy::available_gpt(&s, P0), capacity);
     }
 
     #[test]

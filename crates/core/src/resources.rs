@@ -453,9 +453,45 @@ fn resource_transfers_with_visible(
     let Some(d) = state.diplomacy.as_ref() else {
         return Vec::new();
     };
-    if d.resource_deals.is_empty() {
-        return Vec::new();
+    // A party to a deal is told whether its goods arrive (user, 2026-12-28), so its own deals show
+    // what settlement delivers, competing sales by the same seller included. Other empires' deals
+    // are allocated only by the roads the viewer knows.
+    let own = |i: usize| {
+        let deal = &d.resource_deals[i];
+        viewer.is_none_or(|v| v == deal.from || v == deal.to)
+    };
+    let deals = 0..d.resource_deals.len();
+    let mut out = Vec::new();
+    if deals.clone().any(own) {
+        out = allocate_transfers(state, d, None, None);
+        out.retain(|&(i, _)| own(i));
     }
+    if deals.clone().any(|i| !own(i)) {
+        let known = allocate_transfers(state, d, viewer, visible);
+        out.extend(known.into_iter().filter(|&(i, _)| !own(i)));
+        out.sort_unstable_by_key(|&(i, _)| i);
+    }
+    out.into_iter()
+        .map(|(i, delivered)| {
+            let deal = &d.resource_deals[i];
+            (
+                deal.from,
+                deal.to,
+                deal.resource,
+                delivered,
+                deal.turns_left,
+            )
+        })
+        .collect()
+}
+
+/// Each delivering deal's index and amount, by the roads `viewer` knows (`None`: the true roads).
+fn allocate_transfers(
+    state: &GameState,
+    d: &crate::diplomacy::DiplomacyState,
+    viewer: Option<PlayerId>,
+    visible: Option<&crate::bitset::BitSet>,
+) -> Vec<(usize, i32)> {
     let mut active_indices = Vec::with_capacity(d.resource_deals.len());
     let mut remaining: BTreeMap<(PlayerId, Resource), i32> = BTreeMap::new();
     for (idx, deal) in d.resource_deals.iter().enumerate() {
@@ -464,15 +500,11 @@ fn resource_transfers_with_visible(
         }
         let from = state.player(deal.from);
         let to = state.player(deal.to);
-        // A party to the deal is told whether its goods arrive (user, 2026-12-28), so its own deals
-        // use the true roads, as resolution does. Other empires' deals stay behind the fog.
-        let connected = match (viewer.filter(|&v| v != deal.from && v != deal.to), visible) {
+        let connected = match (viewer, visible) {
             (Some(v), Some(vis)) => {
                 crate::roads::commercial_connected_with_visible(state, deal.from, deal.to, v, vis)
             }
-            (outsider, _) => {
-                crate::roads::commercial_connected_inner(state, deal.from, deal.to, outsider)
-            }
+            _ => crate::roads::commercial_connected_inner(state, deal.from, deal.to, viewer),
         };
         if !from.alive
             || !to.alive
@@ -528,13 +560,7 @@ fn resource_transfers_with_visible(
         let delivered = capped_outgoing_exports(*avail, deal.amount, false);
         if delivered > 0 {
             *avail -= delivered;
-            out.push((
-                deal.from,
-                deal.to,
-                deal.resource,
-                delivered,
-                deal.turns_left,
-            ));
+            out.push((idx, delivered));
         }
     }
     out
@@ -575,7 +601,7 @@ pub fn undelivered_imports(
     if out.is_empty() {
         return out;
     }
-    for (from, to, r, delivered, _) in resource_transfers(state, Some(p)) {
+    for (from, to, r, delivered, _) in effective_resource_transfers(state) {
         if to == p
             && r == resource
             && let Some(u) = out.iter_mut().find(|u| u.from == from)

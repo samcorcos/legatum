@@ -20,9 +20,14 @@ it('names the goods, the partner and the cut, and leads to the deal', () => {
   const v = view({ gpt_deals: [{ from: 0, to: 1, gold_per_turn: 6, turns_left: 9 }] });
   render(<TradeAlerts view={v} />);
   expect(screen.getByRole('heading').textContent).toBe('4 Coal not arriving');
-  expect(screen.getByTestId('trade-alerts').textContent).toContain('The road to Byzantium is blocked, so you don\'t have it. They get nothing from you either. Trade starts again when a road is open.');
+  expect(screen.getByTestId('trade-alerts').textContent).toContain('The road to Byzantium is blocked. Neither side gets its shipment.');
   fireEvent.click(screen.getByRole('button', { name: 'See the deal' }));
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1 });
+});
+
+it('says what a one-way deal costs you', () => {
+  const v = view();
+  expect(undeliveredWhy(v, undeliveredTrades(v)[0]!)).toBe("The road to Byzantium is blocked, so you can't use this shipment.");
 });
 
 it('says so when the seller, not the road, is the cause', () => {

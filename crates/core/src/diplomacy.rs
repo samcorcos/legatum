@@ -3470,9 +3470,6 @@ fn deal_gpt_payment(p: &PeaceProposal, accepter: PlayerId) -> Option<(PlayerId, 
 
 /// Available positive net Gold per turn an empire can commit to new GPT diplomatic deals.
 pub fn available_gpt(state: &GameState, player: PlayerId) -> i32 {
-    gpt_capacity(state, player, true)
-}
-fn gpt_capacity(state: &GameState, player: PlayerId, visible: bool) -> i32 {
     // A temporary interruption frees cash this turn but does not release the promise.
     let suspended = state.diplomacy.as_ref().map_or(0, |d| {
         d.gpt_deals
@@ -3480,20 +3477,12 @@ fn gpt_capacity(state: &GameState, player: PlayerId, visible: bool) -> i32 {
             .filter(|g| {
                 g.from == player
                     && d.contract_live(state, g.from, g.to, g.turns_left)
-                    && !(if visible {
-                        crate::roads::commercial_connected_visible(state, g.from, g.to, player)
-                    } else {
-                        crate::roads::commercial_connected(state, g.from, g.to)
-                    })
+                    && !crate::roads::commercial_connected(state, g.from, g.to)
             })
             .map(|g| g.gold_per_turn)
             .fold(0_i32, i32::saturating_add)
     });
-    let income = if visible {
-        crate::economy::player_income_visible(state, player)
-    } else {
-        crate::economy::player_income(state, player)
-    };
+    let income = crate::economy::player_income(state, player);
     income.gold.total.saturating_sub(suspended).max(0)
 }
 
@@ -3540,7 +3529,7 @@ fn deal_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Opt
 fn deal_gpt_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Option<String> {
     let (payer, _, n) = deal?;
     let p = state.player(payer);
-    (!p.alive || gpt_capacity(state, payer, false) < n).then(|| {
+    (!p.alive || available_gpt(state, payer) < n).then(|| {
         format!(
             "{} could not commit {n} Gold/turn",
             crate::data::faction_name(p.faction)

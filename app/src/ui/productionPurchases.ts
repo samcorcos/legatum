@@ -166,13 +166,13 @@ export function resolveUpgradePlan(
     }
   }
   // No form can be supplied: the core names the next one up (`rules::units::next_upgrade_step`), not the newest.
-  const blockedPlan = (blocker: string): ResolvedUpgradePlan => {
-    const to = (full && unit.upgrade_to) || newest;
-    const own = full ? unit.upgrade_breakdown ?? null : breakdown;
+  const blockedPlan = (to: UnitKind, blocker: string): ResolvedUpgradePlan => {
+    const own = !full ? breakdown : to === unit.upgrade_to ? unit.upgrade_breakdown ?? null : null;
+    const at = steps.indexOf(to);
     return {
       to,
-      steps: full && unit.upgrade_steps?.length ? unit.upgrade_steps : steps,
-      cost: full ? own?.total ?? unit.upgrade_cost ?? null : baseCost,
+      steps: at < 0 ? [to] : steps.slice(0, at + 1),
+      cost: own && full ? own.total : at < 0 ? unit.upgrade_cost ?? baseCost : costFor(at + 1),
       breakdown: own,
       addedNeeds: addedFor(to),
       freedNeeds: freedFor(to),
@@ -182,7 +182,7 @@ export function resolveUpgradePlan(
     };
   };
   if (unit.upgrade_supply_blocker && !anyFreed) {
-    return blockedPlan(unit.upgrade_supply_blocker);
+    return blockedPlan((full && unit.upgrade_to) || newest, unit.upgrade_supply_blocker);
   }
   const hasViewSupply = Boolean(view.supply?.length);
   const stepSupplyBlocker = (stepKind: UnitKind): { blocker: string; missingNeed: Resource | null } | null => {
@@ -268,7 +268,10 @@ export function resolveUpgradePlan(
       }
     }
   }
-  return blockedPlan(unit.upgrade_supply_blocker ?? targetBlocker.blocker);
+  // The step and its reason both come from what is left after the queued orders.
+  const next = steps[0]!;
+  const short = stepSupplyBlocker(next);
+  return short ? blockedPlan(next, unit.upgrade_supply_blocker ?? short.blocker) : blockedPlan(newest, targetBlocker.blocker);
 }
 
 /** Live upgrade target `unit` can legally upgrade into right now (tech, territory/city, Gold, and live supply/Machines), or null if blocked. */
@@ -493,6 +496,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       const deliveredOnView = (view.supply ?? [])
         .find((sv) => sv.resource === deal.resource)
         ?.supplied.parts.some(([label, v]) => label === exportLabel && v < 0);
+      // A buyer behind a blocked road takes none of the new supply, however open the known roads look.
+      if (view.diplomacy?.blocked_partners?.includes(deal.to)) continue;
       if (commercialPartners && !commercialPartners.has(deal.to) && !deliveredOnView) continue;
       const already = remStart.get(deal.resource) ?? 0;
       const deliveredStart = Math.min(deal.amount, already);
