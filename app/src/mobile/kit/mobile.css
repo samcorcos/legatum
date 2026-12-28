@@ -117,7 +117,8 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-coin.short { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad), var(--m-float); }
 .m-coin .m-badge { font-size: 10px; height: 16px; line-height: 16px; min-width: 16px; }
 .m-coin.short .m-badge { background: var(--bad); color: var(--spend-ink); }
-.m-extras { position: relative; display: flex; gap: 6px; }
+.m-extras { position: relative; display: flex; gap: 6px; max-width: calc(100vw - 24px); }
+.m-extras .m-tomb { flex: none; }
 /* A faction readout (shell/Readouts.tsx): a plaque the height of a coin, icon and figure, the share done as a hairline under the figure. */
 .m-extras .m-readout { position: relative; height: 32px; border-radius: 16px; padding: 0 10px 0 8px; font-size: 13px; }
 .m-extras .m-readout::before { inset: -6px -2px; }
