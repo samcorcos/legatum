@@ -18,7 +18,9 @@ struct Disc {
     // Two faint broad sheens that go slowly round, as the eye makes them of real blades.
     let sheen = .5+.5*cos(2.*(atan2(v.at.y,v.at.x)-v.own.y));
     // Blades are close together at the hub and narrow at the tip.
-    let blades = mix(.36,.2,smoothstep(.1,1.,r))*mix(.7,1.3,sheen*smoothstep(.1,.4,r));
+    // An aeroplane's are seen edge on, against the ground far below, and need more to be seen at all.
+    let thick = mix(vec2(.36,.2),vec2(.66,.44),v.own.z);
+    let blades = mix(thick.x,thick.y,smoothstep(.1,1.,r))*mix(.75,1.25,sheen*smoothstep(.1,.4,r));
     let tip = v.own.z*smoothstep(.84-edge,.9,r);
     let color = mix(vec3(.045,.036,.03),vec3(.5,.36,.12),tip);
     return vec4(color,blades*inside*v.own.x);
