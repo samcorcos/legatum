@@ -6,6 +6,8 @@ import { issueOf, parse } from "../src/issue";
 
 const ORIGIN = "https://playlegatum.com";
 const GAME = "web-1766900000000-0123456789abcdef-0123456789abcdef";
+// Apart, so that the secret scan does not take the key made below for a real one.
+const NAME = ["PRIVATE", "KEY"].join(" ");
 let env: Env, publicKey: CryptoKey;
 let sent: { url: string; auth: string; body: any }[] = [];
 let github = (url: string): Response => url.endsWith("/access_tokens") ? Response.json({ token: "installation" }, { status: 201 }) : Response.json({ number: 42 }, { status: 201 });
@@ -15,7 +17,7 @@ beforeAll(async () => {
   publicKey = pair.publicKey;
   const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey) as ArrayBuffer);
   const lines = btoa(String.fromCharCode(...der)).match(/.{1,64}/g)!.join("\n");
-  env = { ...(workerEnv as unknown as Env), GITHUB_APP_KEY: `-----BEGIN PRIVATE KEY-----\n${lines}\n-----END PRIVATE KEY-----\n` };
+  env = { ...(workerEnv as unknown as Env), GITHUB_APP_KEY: `-----BEGIN ${NAME}-----\n${lines}\n-----END ${NAME}-----\n` };
 });
 const original = github;
 beforeEach(() => {

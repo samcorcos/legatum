@@ -102,7 +102,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const signedIn = !!session && accountsEnabled();
   const { rows, more } = menuRows({
     kind, hostHere, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash, pause: pausable, ask: !readOnly && !view.finished, feedback: canSendFeedback(),
-    liveFeedback: !readOnly && kind !== 'remote' && speechRecognitionSupported(),
+    liveFeedback: !readOnly && (kind !== 'remote' || hostHere) && speechRecognitionSupported(),
   });
   // God view is nobody's: no empire's name or portrait in the head.
   const faction = godView ? undefined : view.players.find((p) => p.id === view.me)?.faction;

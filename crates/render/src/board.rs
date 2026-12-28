@@ -1828,23 +1828,27 @@ impl Board {
             let at = [x, y, land.under(x, y, base).max(over) + on];
             let march = loaded.clips.get("march");
             // pose_units already rejects tiles that are only remembered.
-            // The War Elephant, aircraft and drones have no march, so they stand as they glide along.
+            // Whatever has no march, such as an aircraft, stands as it glides along.
             let clip = p.clip.filter(|&c| c != "march" || march.is_some());
             let idle = loaded.idle.filter(|_| self.drawn > 0. && clip.is_none());
             let mut blend = [0; 4];
-            let gun = name == "unit-gun";
+            let gait = loaded.gait.as_ref();
+            let gun = name == "unit-gun" && gait.is_none();
             // Keep the wheel angle through a strike or fall as well as at rest.
             if let Some(clip) = march.filter(|_| gun) {
                 let ([a, b], part) = clip.at(p.rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
             let (rows, part) = match (clip, march) {
-                (Some("march") | None, Some(clip)) if loaded.idle.is_none() && !gun => {
+                (Some("march") | None, Some(clip))
+                    if loaded.idle.is_none() && !gun && gait.is_none() =>
+                {
                     clip.at(p.rolled / clip.stride)
                 }
                 (Some("march"), Some(clip)) => {
                     let bones = loaded.pack.bend.as_ref().map_or(0, |b| b.bones);
-                    let (phase, rest) = march::step(p.share, p.steps, bones);
+                    let steps = gait.map_or(p.steps, |g| 2. * g.cycles * p.steps);
+                    let (phase, rest) = march::step(p.share, steps, bones);
                     blend[0] = rest;
                     if let Some(idle) = loaded.idle {
                         blend = idle.under(unit.id, self.drawn, rest);
@@ -1875,6 +1879,9 @@ impl Board {
                     owner: [r, g, b, part],
                     ..Stand::new(at, p.turn(loaded.base.map_or(0., |b| b.rest)), true)
                 };
+                if gait.is_some() {
+                    [body.tint[0], body.tint[1]] = march::rolled(p.rolled);
+                }
                 if idle.is_some() {
                     let middle = [x, y, at[2] + model.high / 2.];
                     if sees(middle, model.radius.hypot(model.high / 2.)) {

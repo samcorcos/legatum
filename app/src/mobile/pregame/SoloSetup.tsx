@@ -12,10 +12,9 @@ import { activeCount, addSlot, DIFFICULTY_INFO, gameLine, INDUSTRY_DESCRIPTION, 
 import { randomSeed, useLobbyFlow } from '../../lobbyFlow';
 import { sharedTeams, watchingAll } from '../../lobbySeats';
 import { blitzCardLines } from '../../score';
-import { speechRecognitionSupported } from '../../liveFeedback';
-import { LIVE_FEEDBACK_CONSENT_TEXT } from '../../useLiveFeedback';
 import { Icon } from '../../ui/index';
 import { Page, SwitchRow } from '../kit/Page';
+import { LiveFeedbackOption } from './LiveFeedbackOption';
 import { OpponentsPage, opponentsSummary } from './OpponentsPage';
 import { PeopleRoster } from './PeopleRoster';
 import { peopleCard } from './peopleCard';
@@ -210,7 +209,6 @@ export function SoloSetup() {
 function MoreOptions({ lobby, onChange }: { lobby: Lobby; onChange: (l: Lobby) => void }) {
   const seedOk = /^\d{1,20}$/.test(lobby.seed);
   const watching = lobby.slots[0]?.kind === 'ai';
-  const speechSupported = speechRecognitionSupported();
   return (
     <div className="m-more-opts" data-testid="setup-more-options">
       <div className="m-sec">Optional rules</div>
@@ -246,16 +244,7 @@ function MoreOptions({ lobby, onChange }: { lobby: Lobby; onChange: (l: Lobby) =
         {(['Play', 'Watch'] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={(v === 'Watch') === watching} className={(v === 'Watch') === watching ? 'on' : ''}
           onClick={() => { touchHaptic('select'); onChange(setSlot(lobby, 0, { kind: v === 'Watch' ? 'ai' : 'you' })); }}>{v}</button>)}
       </div>
-      {!watching && <>
-        <ul className="m-rows m-setup-teams">
-          <li><SwitchRow label="Live game feedback" on={Boolean(lobby.liveFeedback && speechSupported)} disabled={!speechSupported} testid="setup-live-feedback"
-            sub={speechSupported ? 'Dictate thoughts as you play' : 'Needs Chrome, Edge, or Safari'}
-            onChange={(on) => onChange({ ...lobby, liveFeedback: on && speechSupported })} /></li>
-        </ul>
-        {lobby.liveFeedback && speechSupported && (
-          <p className="m-hint" data-testid="live-feedback-note">{LIVE_FEEDBACK_CONSENT_TEXT} You can pause anytime.</p>
-        )}
-      </>}
+      {!watching && <LiveFeedbackOption lobby={lobby} onChange={onChange} />}
       <div className="m-sec">Map seed</div>
       <div className="m-field">
         <input className="m-input" inputMode="numeric" value={lobby.seed} aria-label="Map seed" aria-invalid={!seedOk} spellCheck={false} autoComplete="off"

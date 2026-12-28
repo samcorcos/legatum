@@ -160,7 +160,8 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
   const readOnly = useGame(isReadOnlyObserver);
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
-  const inOnlineGame = useGame((s) => s.client?.kind === 'remote' || s.net !== null);
+  // In an online game only the host is offered it: the notes go in the game record, which the host's browser keeps.
+  const feedbackOffered = useGame((s) => (s.client?.kind === 'remote' ? !!s.net?.status.is_local : s.net === null)) && !readOnly && speechRecognitionSupported();
   const pausable = useGame(canPause);
   const paused = useGame((s) => isPaused(s.net));
   useActivePlayClock();
@@ -195,7 +196,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
     { id: 'load', label: 'Load from file…', aliases: 'load game open import', run: loadFile.pick });
   else if (hostHere) actions.push({ id: 'save', label: 'Save to file…', aliases: 'save game download export', run: saveHostedGameToFile });
   if (pausable) actions.push({ id: 'pause', label: paused ? 'Resume the game' : 'Pause the game', aliases: paused ? 'unpause continue timer' : 'stop break timer', run: () => setPaused(!paused) });
-  if (!readOnly && !inOnlineGame && speechRecognitionSupported()) actions.push({ id: 'feedback', label: `Turn ${liveFeedbackEnabled ? 'off' : 'on'} live game feedback`,
+  if (feedbackOffered) actions.push({ id: 'feedback', label: `Turn ${liveFeedbackEnabled ? 'off' : 'on'} live game feedback`,
     aliases: 'voice microphone speak', run: toggleFeedback });
   if (canSendFeedback()) actions.push({ id: 'sendFeedback', label: 'Send feedback…', aliases: 'give us feedback suggestion suggest idea improve report bug problem issue github contact', run: () => setOpenDialog('feedback') });
   const leaving = 'exit quit leave main menu title new game restart surrender resign concede';
@@ -265,7 +266,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
           )}
           {commands.open && <button onClick={openWindow(commands.open)}>Ask or search <span className="menu-key">⌘K / Ctrl+K</span></button>}
           <button onClick={openDialogFromMenu('settings')}>Settings</button>
-          {!readOnly && !inOnlineGame && speechRecognitionSupported() && (
+          {feedbackOffered && (
             <button
               role="menuitemcheckbox"
               aria-checked={liveFeedbackEnabled}

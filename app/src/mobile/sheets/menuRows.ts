@@ -32,7 +32,7 @@ export interface MenuContext {
   pause?: boolean;
   /** This build can post feedback (sendFeedback.ts). */
   feedback?: boolean;
-  /** Opt-in voice narration is available (local non-observer game with Web Speech API support). */
+  /** Opt-in voice narration is available (your own game or one you host, with Web Speech API support). */
   liveFeedback?: boolean;
 }
 
