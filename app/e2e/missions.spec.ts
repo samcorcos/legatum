@@ -237,7 +237,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, 
     const tomb = egypt.missions.find((m) => m.great_deed !== undefined)!, grow = egypt.missions.find((m) => m.grow !== undefined && m !== tomb)!;
     await openMissionGame(page, { phone, faction: 'Egypt', missions: { [key(grow.chapter, grow.route)]: active(35, 'Basel', 90, [0, 0, 0]), [key(tomb.chapter, tomb.route)]: active(28, 'Bern', 90, [0, 0, 0]) } });
     if (phone) { await page.locator('.m-turn').tap(); await page.getByTestId('turn-missions').tap(); } else await page.getByTestId('open-missions').click();
-    for (const [m, deed, count] of [[grow, grow.grow!, /^\d+ of 9\d population$/], [tomb, tomb.great_deed!, /^0\/20$/]] as const) {
+    for (const [m, deed, count] of [[grow, grow.grow!, /^\d+ of 9\d population$/], [tomb, tomb.great_deed!, /^0\/15$/]] as const) {
       await page.getByTestId(`mission-${m.chapter}-${m.route}`).click();
       const row = page.locator('.ms-deeds li').nth(deed), number = row.locator('.ms-count');
       await expect(number).toHaveText(count);

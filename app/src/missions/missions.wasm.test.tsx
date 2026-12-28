@@ -892,7 +892,7 @@ describe('the screens', () => {
     const find = (f: Faction, key: 'grow' | 'great_deed') => missionTree(f)!.missions.find((m) => m[key] !== undefined)!;
     const g = find('Russia', 'grow'), e = find('Egypt', 'great_deed');
     await check('Russia', g, g.grow!, { have: 1, need: 3, done: false, total: [7, 9] }, '7 of 9 population', 700 / 9);
-    await check('Egypt', e, e.great_deed!, { have: 0, need: 1, done: false, total: [5, 20] }, '5/20', 25);
+    await check('Egypt', e, e.great_deed!, { have: 0, need: 1, done: false, total: [5, 15] }, '5/15', 100 / 3);
   });
   it('a lost mission shows no prize to win, on the card and on the tree, also once it is begun again', async () => {
     const tree = missionTree('Russia')!, m = text(4, 1), where = { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] };
