@@ -774,9 +774,24 @@ impl Planner<'_> {
         !self.resource_sell_refused(other)
     }
 
-    /// Extra export capacity this AI unlocks when renewing expiring leases to `other`.
-    fn renewal_export_credit_for(&self, other: TeamId, resource: Resource) -> i32 {
+    /// Extra export capacity this AI unlocks when renewing expiring leases to a specific buyer
+    /// (`Some(buyer)`) or any living member of `other` (`None`, used for team quotes).
+    fn renewal_export_credit_for(
+        &self,
+        other: TeamId,
+        known_buyer: Option<PlayerId>,
+        resource: Resource,
+    ) -> i32 {
         let v = self.view();
+        if let Some(buyer) = known_buyer {
+            return v
+                .diplomacy
+                .renewable_export_credit
+                .get(&buyer)
+                .and_then(|m| m.get(&resource))
+                .copied()
+                .unwrap_or(0);
+        }
         v.players
             .iter()
             .filter(|p| p.team == other && p.alive)
@@ -788,6 +803,92 @@ impl Planner<'_> {
                     .copied()
             })
             .fold(0, i32::max)
+    }
+
+    /// Best ordinary (non-renewal) public spare supply of `resource` held by a living member of
+    /// `other` (or a specific `known_seller` when evaluating a real incoming proposal).
+    fn ordinary_spare_of(
+        &self,
+        other: TeamId,
+        known_seller: Option<PlayerId>,
+        resource: Resource,
+    ) -> i32 {
+        let v = self.view();
+        if let Some(seller) = known_seller {
+            return v
+                .diplomacy
+                .spare_supply
+                .get(&seller)
+                .and_then(|m| m.get(&resource))
+                .copied()
+                .unwrap_or(0);
+        }
+        v.players
+            .iter()
+            .filter(|p| p.team == other && p.alive)
+            .filter_map(|p| {
+                v.diplomacy
+                    .spare_supply
+                    .get(&p.id)
+                    .and_then(|m| m.get(&resource))
+                    .copied()
+            })
+            .fold(0, i32::max)
+    }
+
+    /// Best renewal-inclusive public spare supply of `resource` available from `other`.
+    fn renewable_spare_of(&self, other: TeamId, resource: Resource) -> i32 {
+        let v = self.view();
+        v.players
+            .iter()
+            .filter(|p| p.team == other && p.alive)
+            .filter_map(|p| {
+                v.diplomacy
+                    .renewable_import_spare
+                    .get(&p.id)
+                    .and_then(|m| m.get(&resource))
+                    .or_else(|| {
+                        v.diplomacy
+                            .spare_supply
+                            .get(&p.id)
+                            .and_then(|m| m.get(&resource))
+                    })
+                    .copied()
+            })
+            .fold(0, i32::max)
+    }
+
+    /// Whether Gold is barred between this AI and `known_proposer` (real proposal from a bound
+    /// seat) or `other` (synthetic team quote).
+    fn no_gold_for_food_barter(
+        &self,
+        other: TeamId,
+        known_proposer: Option<PlayerId>,
+        has_gold_terms: bool,
+    ) -> bool {
+        if self.no_gold() {
+            return true;
+        }
+        let v = self.view();
+        let off = v.rule_experiments.faction_rules_off;
+        if let Some(proposer) = known_proposer {
+            return v.players.iter().any(|p| {
+                p.id == proposer && p.alive && legatum_core::data::no_gold_rules(off, p.faction)
+            });
+        }
+        if has_gold_terms {
+            let mut any_alive = false;
+            let all_no_gold = v
+                .players
+                .iter()
+                .filter(|p| p.team == other && p.alive)
+                .all(|p| {
+                    any_alive = true;
+                    legatum_core::data::no_gold_rules(off, p.faction)
+                });
+            return any_alive && all_no_gold;
+        }
+        self.no_gold_between(other)
     }
 
     /// Units of `resource` this AI currently imports from `other` on active leases within
@@ -824,7 +925,12 @@ impl Planner<'_> {
 
     /// Net lump-sum Gold value to this AI of `p.resources` (`None` = refuse outright because of
     /// invalid/duplicate terms, unrevealed resource, insufficient exportable supply, or threat/leader refusal).
-    fn resource_terms_value_gold(&self, p: &PeaceProposal, other: TeamId) -> Option<i32> {
+    fn resource_terms_value_gold(
+        &self,
+        p: &PeaceProposal,
+        other: TeamId,
+        known_proposer: Option<PlayerId>,
+    ) -> Option<i32> {
         let v = self.view();
         let mut seen = BTreeSet::new();
         let mut net = 0i32;
@@ -851,14 +957,34 @@ impl Planner<'_> {
                 return None;
             }
             if signed_for_us > 0 {
-                let renewed = signed_for_us.min(self.expiring_import_from(other, term.resource));
-                let extra = signed_for_us - renewed;
+                // Core funds new leases from ordinary spare first and only replaces expiring
+                // leases for the shortfall beyond ordinary spare.
+                let ordinary = self.ordinary_spare_of(other, known_proposer, term.resource);
+                let extra = signed_for_us.min(ordinary);
+                let expiring = if let Some(seller) = known_proposer {
+                    v.diplomacy
+                        .resource_deals
+                        .iter()
+                        .filter(|d| {
+                            d.from == seller
+                                && d.to == v.me
+                                && d.resource == term.resource
+                                && d.turns_left > 0
+                                && d.turns_left <= legatum_core::diplomacy::LEASE_RENEWAL_WINDOW
+                        })
+                        .map(|d| d.amount)
+                        .sum()
+                } else {
+                    self.expiring_import_from(other, term.resource)
+                };
+                let renewed = (signed_for_us - extra).min(expiring);
+                let extra_unmet = signed_for_us - renewed;
                 net += self.resource_renewal_buy_gold(term.resource, renewed)
-                    + self.resource_buy_gold(term.resource, extra);
+                    + self.resource_buy_gold(term.resource, extra_unmet);
             } else {
                 let need = -signed_for_us;
                 let avail = self.available_resource(term.resource)
-                    + self.renewal_export_credit_for(other, term.resource);
+                    + self.renewal_export_credit_for(other, known_proposer, term.resource);
                 if self.resource_sell_refused(other) || avail < need {
                     return None;
                 }
@@ -913,13 +1039,27 @@ impl Planner<'_> {
             .iter()
             .filter(|c| v.index(c.pos).is_some_and(|i| v.tiles[i].road != 0))
             .count() as i32;
-        (connected * 4).clamp(0, 24)
+        let already_imported: i32 = v
+            .diplomacy
+            .food_deals
+            .iter()
+            .filter(|d| d.to == v.me && d.turns_left > 0)
+            .map(|d| d.food_per_turn)
+            .sum::<i32>()
+            + self.food_bought;
+        ((connected * 4).clamp(0, 24) - already_imported).max(0)
     }
 
     /// Price exports like outgoing GPT. A life-saving import justifies a starvation premium;
     /// additional Food into connected cities carries a modest growth value strictly below export
     /// cost (`21 < 30`), enabling Inca Food-for-Oil barter without arbitrage.
-    fn food_terms_value(&self, other: TeamId, incoming: i32) -> Option<i32> {
+    fn food_terms_value(
+        &self,
+        other: TeamId,
+        incoming: i32,
+        known_proposer: Option<PlayerId>,
+        has_gold_terms: bool,
+    ) -> Option<i32> {
         if incoming == 0 {
             return Some(0);
         }
@@ -940,9 +1080,9 @@ impl Planner<'_> {
         }
         let starving = incoming.min(self.food_need());
         // Gold empires pay for incoming grain only to prevent starvation; when bartering with a
-        // moneyless Inca empire (`no_gold_between`), connected cities also accept Food for growth
-        // at 70% GPT equivalent (`21` < `30` export cost) so Inca can barter Food for Oil.
-        let growth = if self.no_gold_between(other) {
+        // moneyless Inca empire (checked per actual proposer on real offers), connected cities
+        // also accept Food for growth at 70% GPT equivalent (`21` < `30` export cost).
+        let growth = if self.no_gold_for_food_barter(other, known_proposer, has_gold_terms) {
             (incoming - starving).min(self.connected_growth_food_cap())
         } else {
             0
@@ -981,7 +1121,8 @@ impl Planner<'_> {
             }
         }
         let base = score.ok_or(TreatyVeto::Private);
-        match self.deal_response_with_veto(p, other, base) {
+        match self.deal_response_with_veto(p, other, base, (p.from == other).then_some(p.proposer))
+        {
             Ok(s) => Some(s),
             Err(TreatyVeto::Public(DealRefusalReason::NoGptPayment)) => Some(-100),
             Err(_) if p.kind == TreatyKind::OpenBorders => Some(-100),
@@ -996,6 +1137,7 @@ impl Planner<'_> {
         p: &PeaceProposal,
         other: TeamId,
         base: Result<i32, TreatyVeto>,
+        known_proposer: Option<PlayerId>,
     ) -> Result<i32, TreatyVeto> {
         let lump_pays_us = if p.from == other { p.gold } else { -p.gold };
         let gpt_pays_us = if p.from == other {
@@ -1018,7 +1160,9 @@ impl Planner<'_> {
         } else {
             -p.food_per_turn
         };
-        let Some(food_value) = self.food_terms_value(other, grain) else {
+        let has_gold_terms = lump_pays_us != 0 || gpt_pays_us != 0;
+        let Some(food_value) = self.food_terms_value(other, grain, known_proposer, has_gold_terms)
+        else {
             return Ok(-100);
         };
         // Grain can stop arriving as soon as the seller loses its harvest or
@@ -1027,7 +1171,7 @@ impl Planner<'_> {
         let goods_net = if p.resources.is_empty() {
             0
         } else {
-            let Some(val) = self.resource_terms_value_gold(p, other) else {
+            let Some(val) = self.resource_terms_value_gold(p, other, known_proposer) else {
                 return Ok(-100);
             };
             val
@@ -1405,24 +1549,9 @@ impl Planner<'_> {
                     {
                         continue;
                     }
-                    let other_spare = v
-                        .players
-                        .iter()
-                        .filter(|p| p.team == other && p.alive)
-                        .filter_map(|p| {
-                            v.diplomacy
-                                .renewable_import_spare
-                                .get(&p.id)
-                                .and_then(|m| m.get(&s.resource))
-                                .or_else(|| {
-                                    v.diplomacy
-                                        .spare_supply
-                                        .get(&p.id)
-                                        .and_then(|m| m.get(&s.resource))
-                                })
-                                .copied()
-                        })
-                        .fold(0, i32::max);
+                    // Step 2 buys new supply from ordinary spare; expiring lease renewals are
+                    // handled separately in Step 2b with renewal pricing.
+                    let other_spare = self.ordinary_spare_of(other, None, s.resource);
                     if other_spare < 1 {
                         continue;
                     }
@@ -1491,24 +1620,7 @@ impl Planner<'_> {
                     {
                         continue;
                     }
-                    let other_spare = v
-                        .players
-                        .iter()
-                        .filter(|p| p.team == other && p.alive)
-                        .filter_map(|p| {
-                            v.diplomacy
-                                .renewable_import_spare
-                                .get(&p.id)
-                                .and_then(|m| m.get(&s.resource))
-                                .or_else(|| {
-                                    v.diplomacy
-                                        .spare_supply
-                                        .get(&p.id)
-                                        .and_then(|m| m.get(&s.resource))
-                                })
-                                .copied()
-                        })
-                        .fold(0, i32::max);
+                    let other_spare = self.ordinary_spare_of(other, None, s.resource);
                     if other_spare < 1 {
                         continue;
                     }
@@ -1537,18 +1649,7 @@ impl Planner<'_> {
                 if expiring <= 0 {
                     continue;
                 }
-                let renew_cap = v
-                    .players
-                    .iter()
-                    .filter(|p| p.team == other && p.alive)
-                    .filter_map(|p| {
-                        v.diplomacy
-                            .renewable_import_spare
-                            .get(&p.id)
-                            .and_then(|m| m.get(&s.resource))
-                            .copied()
-                    })
-                    .fold(0, i32::max);
+                let renew_cap = self.renewable_spare_of(other, s.resource);
                 let qty = expiring.min(renew_cap);
                 if qty <= 0 {
                     continue;
@@ -2178,7 +2279,7 @@ impl Planner<'_> {
                     required_teams: vec![from_team, v.team],
                     explanation: None,
                 };
-                self.deal_response_with_veto(&proposal, from_team, base_score)
+                self.deal_response_with_veto(&proposal, from_team, base_score, None)
             } else {
                 base_score
             }
@@ -3267,7 +3368,7 @@ mod tests {
         );
         p.food_bought = p.food_need();
         assert_eq!(p.food_need(), 0);
-        assert_eq!(p.food_terms_value(TeamId(1), 1), Some(0));
+        assert_eq!(p.food_terms_value(TeamId(1), 1, None, false), Some(0));
         v.diplomacy.commercial_partners.clear();
         assert!(planner(&v).plan_trade_offers(&BTreeSet::new()).is_empty());
     }
@@ -3361,8 +3462,8 @@ mod tests {
             }
         );
         p.food_sold = spare;
-        assert_eq!(p.food_terms_value(other, -1), None);
-        assert_eq!(p.food_terms_value(other, 1), Some(0));
+        assert_eq!(p.food_terms_value(other, -1, None, false), None);
+        assert_eq!(p.food_terms_value(other, 1, None, false), Some(0));
         v.diplomacy.commercial_partners.clear();
         let mut p = planner(&v);
         assert_eq!(
@@ -5452,7 +5553,7 @@ mod tests {
         p_control.difficulty = legatum_core::AiDifficulty::Hard;
         assert!(
             p_control
-                .deal_response_with_veto(&proposal_from(TeamId(1)), TeamId(1), Ok(0))
+                .deal_response_with_veto(&proposal_from(TeamId(1)), TeamId(1), Ok(0), None)
                 .is_ok_and(|score| score >= 0),
             "control: untargeted Team 1 outgoing-GPT trade (30 Gold for 1 GPT) must be accepted"
         );
@@ -5484,7 +5585,7 @@ mod tests {
             misses: 0,
         });
         assert_eq!(
-            p_campaign.deal_response_with_veto(&proposal_from(TeamId(1)), TeamId(1), Ok(0)),
+            p_campaign.deal_response_with_veto(&proposal_from(TeamId(1)), TeamId(1), Ok(0), None),
             Ok(-100),
             "live deal_response_with_veto must refuse outgoing GPT trade to active Campaign target"
         );
@@ -5495,7 +5596,7 @@ mod tests {
         );
         assert!(
             p_campaign
-                .deal_response_with_veto(&proposal_from(TeamId(2)), TeamId(2), Ok(0))
+                .deal_response_with_veto(&proposal_from(TeamId(2)), TeamId(2), Ok(0), None)
                 .is_ok_and(|score| score >= 0),
             "non-target friend Team 2 outgoing-GPT trade must remain accepted"
         );
@@ -5522,7 +5623,7 @@ mod tests {
             8,
         ));
         assert_eq!(
-            p_strike.deal_response_with_veto(&proposal_from(TeamId(1)), TeamId(1), Ok(0)),
+            p_strike.deal_response_with_veto(&proposal_from(TeamId(1)), TeamId(1), Ok(0), None),
             Ok(-100),
             "live deal_response_with_veto must refuse outgoing GPT trade to active Strike target"
         );
@@ -5783,6 +5884,42 @@ mod tests {
         assert!(
             matches!(quote, DealSuggestion::Accepted { gold, .. } if gold > 0),
             "AI seller with 0 ordinary spare must still quote atomic renewal, got {quote:?}"
+        );
+
+        // Mixed-team Gold proposer regression (Astra #4): Athens (Gold) teamed with a living Inca
+        // teammate must NOT receive growth-Food GPT from non-starving Rome.
+        let mut v_mixed = v_rome.clone();
+        v_mixed.players[0].faction = Faction::Athens;
+        let mut inca_mate = v_mixed.players[0].clone();
+        inca_mate.id = PlayerId(2);
+        inca_mate.name = "Inca mate".into();
+        inca_mate.faction = Faction::Inca;
+        inca_mate.team = TeamId(0);
+        inca_mate.alive = true;
+        v_mixed.players.push(inca_mate);
+        let gpt_food_offer = PeaceProposal {
+            id: ProposalId(99),
+            kind: TreatyKind::Trade,
+            from: TeamId(0),
+            to: TeamId(1),
+            proposer: p0,
+            created_turn: v_mixed.turn,
+            respond_by: v_mixed.turn + 3,
+            relation_version: 0,
+            gold: 0,
+            gold_per_turn: -1,
+            food_per_turn: 2,
+            resources: Vec::new(),
+            consents: Vec::new(),
+            needs: vec![TeamId(1)],
+            required_teams: vec![TeamId(0), TeamId(1)],
+            explanation: None,
+        };
+        let mixed_score =
+            planner(&v_mixed).deal_response_score(&gpt_food_offer, TeamId(0), Some(0));
+        assert!(
+            mixed_score.is_none_or(|sc| sc < 0),
+            "Gold proposer on mixed Gold+Inca team must not buy GPT with growth Food, got {mixed_score:?}"
         );
     }
 }

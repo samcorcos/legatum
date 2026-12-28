@@ -3243,3 +3243,270 @@ fn atomic_lease_renewal_and_five_turn_expiry_warning_in_industry() {
     assert_eq!(deals[0].turns_left, crate::diplomacy::RESOURCE_DEAL_TURNS);
     assert_eq!(resources::supplied(&s, p0, Resource::Oil), 3);
 }
+
+#[test]
+fn ordinary_spare_funds_extra_purchase_and_six_to_five_boundary_never_replaces() {
+    let mut setup = make_industry_setup(9102, 20, 20, 2);
+    setup.deals = true;
+    setup.players[0].faction = Faction::Germany;
+    setup.players[1].faction = Faction::Rome;
+    let mut base = blank_game(&setup, Map::new(20, 20, Terrain::Grassland));
+    let (p0, p1) = (PlayerId(0), PlayerId(1));
+    for p in &mut base.players {
+        p.techs = TechId::ALL.into_iter().collect();
+        p.gold = 1000;
+    }
+    let c0 = CityId(1);
+    let c1 = CityId(2);
+    base.cities
+        .insert(c0, bare_city(1, p0, Hex::from_offset(3, 4), true, 8));
+    base.cities
+        .insert(c1, bare_city(2, p1, Hex::from_offset(7, 4), true, 8));
+    base.next_city_id = 3;
+    claim_ring(&mut base, c0);
+    claim_ring(&mut base, c1);
+    base.map.roaded = true;
+    for col in 3..7 {
+        let a = Hex::from_offset(col, 4);
+        let b = Hex::from_offset(col + 1, 4);
+        base.map.get_mut(a).unwrap().road |= (1 << 6) | (1 << 0);
+        base.map.get_mut(b).unwrap().road |= (1 << 6) | (1 << 3);
+    }
+    spawn_unit(&mut base, p0, UnitKind::Scout, Hex::from_offset(6, 3));
+    spawn_unit(&mut base, p1, UnitKind::Scout, Hex::from_offset(4, 3));
+    // Rome has 1 Oil deposit (= 3 Oil in Industry with all techs) -> plenty of ordinary spare!
+    put_deposit(&mut base, p1, c1, Hex::from_offset(7, 5), Resource::Oil);
+    base.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(1));
+    crate::visibility::update_explored(&mut base);
+
+    // Case A (Opus #1): Lease at 5 turns left, seller has 2 ordinary spare. Buying 1 more must
+    // fund from ordinary spare first (supply goes 1 -> 2, leaving the expiring lease intact).
+    let mut s_spare = base.clone();
+    s_spare
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .resource_deals
+        .push(crate::diplomacy::ActiveResourceDeal {
+            from: p1,
+            to: p0,
+            resource: Resource::Oil,
+            amount: 1,
+            turns_left: 5,
+        });
+    resources::update_supply(&mut s_spare, &mut Vec::new());
+    let prop_order = crate::orders::Order::ProposeTreaty {
+        to: TeamId(1),
+        kind: crate::diplomacy::TreatyKind::Trade,
+        gold: 150,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: vec![crate::diplomacy::ResourceTerm {
+            resource: Resource::Oil,
+            amount: -1,
+        }],
+    };
+    let mut o1 = BTreeMap::new();
+    o1.insert(p0, vec![prop_order.clone()]);
+    let (s_spare, _) = resolve_turn(&s_spare, &o1);
+    let pid = s_spare.diplomacy.as_ref().unwrap().proposals[0].id;
+    let mut o2 = BTreeMap::new();
+    o2.insert(
+        p1,
+        vec![crate::orders::Order::RespondToProposal {
+            proposal: pid,
+            accept: true,
+            explanation: None,
+        }],
+    );
+    let (s_spare, _) = resolve_turn(&s_spare, &o2);
+    let deals = &s_spare.diplomacy.as_ref().unwrap().resource_deals;
+    assert_eq!(
+        deals.len(),
+        2,
+        "buying extra Oil when seller has ordinary spare must keep expiring lease: {deals:?}"
+    );
+    assert_eq!(resources::supplied(&s_spare, p0, Resource::Oil), 2);
+
+    // Case B (Astra #1): Lease starts at 7 -> 6 when accepted, ticking 6 -> 5 at the resolution
+    // boundary. Neither party saw a renewable lease, so resolution must keep 1x5 AND add 1x30.
+    let mut s_bdy = base.clone();
+    s_bdy
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .resource_deals
+        .push(crate::diplomacy::ActiveResourceDeal {
+            from: p1,
+            to: p0,
+            resource: Resource::Oil,
+            amount: 1,
+            turns_left: 7,
+        });
+    resources::update_supply(&mut s_bdy, &mut Vec::new());
+    let mut ob1 = BTreeMap::new();
+    ob1.insert(p0, vec![prop_order]);
+    let (s_bdy, _) = resolve_turn(&s_bdy, &ob1);
+    assert_eq!(
+        s_bdy.diplomacy.as_ref().unwrap().resource_deals[0].turns_left,
+        6
+    );
+    let pid2 = s_bdy.diplomacy.as_ref().unwrap().proposals[0].id;
+    let mut ob2 = BTreeMap::new();
+    ob2.insert(
+        p1,
+        vec![crate::orders::Order::RespondToProposal {
+            proposal: pid2,
+            accept: true,
+            explanation: None,
+        }],
+    );
+    let (s_bdy, _) = resolve_turn(&s_bdy, &ob2);
+    let deals_bdy = &s_bdy.diplomacy.as_ref().unwrap().resource_deals;
+    assert_eq!(
+        deals_bdy.len(),
+        2,
+        "6 -> 5 boundary lease must never be consumed: {deals_bdy:?}"
+    );
+    assert!(deals_bdy.iter().any(|d| d.turns_left == 5 && d.amount == 1));
+    assert!(
+        deals_bdy
+            .iter()
+            .any(|d| d.turns_left == crate::diplomacy::RESOURCE_DEAL_TURNS && d.amount == 1)
+    );
+}
+
+#[test]
+fn expiring_lease_warnings_ignore_undelivered_and_catch_multi_lease_shortage() {
+    let mut setup = make_industry_setup(9103, 20, 20, 3);
+    setup.deals = true;
+    let mut base = blank_game(&setup, Map::new(20, 20, Terrain::Grassland));
+    let (p0, p1, p2) = (PlayerId(0), PlayerId(1), PlayerId(2));
+    for p in &mut base.players {
+        p.techs = TechId::ALL.into_iter().collect();
+    }
+    let (c0, c1, c2) = (CityId(1), CityId(2), CityId(3));
+    base.cities
+        .insert(c0, bare_city(1, p0, Hex::from_offset(3, 4), true, 8));
+    base.cities
+        .insert(c1, bare_city(2, p1, Hex::from_offset(7, 4), true, 8));
+    base.cities
+        .insert(c2, bare_city(3, p2, Hex::from_offset(11, 4), true, 8));
+    base.next_city_id = 4;
+    claim_ring(&mut base, c0);
+    claim_ring(&mut base, c1);
+    claim_ring(&mut base, c2);
+    base.map.roaded = true;
+    for col in 3..11 {
+        let a = Hex::from_offset(col, 4);
+        let b = Hex::from_offset(col + 1, 4);
+        base.map.get_mut(a).unwrap().road |= (1 << 6) | (1 << 0);
+        base.map.get_mut(b).unwrap().road |= (1 << 6) | (1 << 3);
+    }
+    base.cities.get_mut(&c0).unwrap().buildings = [
+        BuildingKind::Workshop,
+        BuildingKind::Forge,
+        BuildingKind::Factory,
+    ]
+    .into_iter()
+    .collect();
+    put_deposit(&mut base, p0, c0, Hex::from_offset(3, 5), Resource::Iron);
+    base.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(1));
+    base.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+
+    // Case A (Astra #2): Buyer has 3 domestic Oil + 1 Tank, seller has 0 deposits (non-delivering
+    // 3-Oil contract at 6 turns). Advancing must NOT emit a false shortage warning.
+    let mut s_empty = base.clone();
+    put_deposit(&mut s_empty, p0, c0, Hex::from_offset(4, 5), Resource::Oil);
+    spawn_unit(&mut s_empty, p0, UnitKind::Tank, Hex::from_offset(3, 3));
+    s_empty
+        .diplomacy
+        .as_mut()
+        .unwrap()
+        .resource_deals
+        .push(crate::diplomacy::ActiveResourceDeal {
+            from: p1,
+            to: p0,
+            resource: Resource::Oil,
+            amount: 3,
+            turns_left: 6,
+        });
+    resources::update_supply(&mut s_empty, &mut Vec::new());
+    let (_, ev_empty) = resolve_turn(&s_empty, &BTreeMap::new());
+    assert!(
+        !ev_empty
+            .iter()
+            .any(|e| matches!(e, crate::Event::ResourceLeaseExpiring { .. })),
+        "non-delivering lease must not emit false expiry warning: {ev_empty:?}"
+    );
+
+    // Case B (Opus #3): Demand 2 Oil, zero domestic Oil, two delivering 2-Oil leases at 7 and 9
+    // turns left. When the second lease reaches 5 turns left (first is at 3), letting both lapse
+    // leaves 0 < 2, so ResourceLeaseExpiring MUST fire!
+    let mut s_multi = base.clone();
+    let c0b = CityId(4);
+    s_multi
+        .cities
+        .insert(c0b, bare_city(4, p0, Hex::from_offset(3, 8), false, 8));
+    s_multi.next_city_id = 5;
+    claim_ring(&mut s_multi, c0b);
+    s_multi.cities.get_mut(&c0b).unwrap().buildings = [
+        BuildingKind::Workshop,
+        BuildingKind::Forge,
+        BuildingKind::Factory,
+    ]
+    .into_iter()
+    .collect();
+    put_deposit(
+        &mut s_multi,
+        p0,
+        c0b,
+        Hex::from_offset(3, 9),
+        Resource::Iron,
+    );
+    put_deposit(&mut s_multi, p1, c1, Hex::from_offset(7, 5), Resource::Oil);
+    put_deposit(&mut s_multi, p2, c2, Hex::from_offset(11, 5), Resource::Oil);
+    spawn_unit(&mut s_multi, p0, UnitKind::Tank, Hex::from_offset(3, 3));
+    spawn_unit(&mut s_multi, p0, UnitKind::Tank, Hex::from_offset(3, 7));
+    {
+        let d = s_multi.diplomacy.as_mut().unwrap();
+        d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+            from: p1,
+            to: p0,
+            resource: Resource::Oil,
+            amount: 2,
+            turns_left: 7,
+        });
+        d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+            from: p2,
+            to: p0,
+            resource: Resource::Oil,
+            amount: 2,
+            turns_left: 9,
+        });
+    }
+    resources::update_supply(&mut s_multi, &mut Vec::new());
+    let mut saw_warning = false;
+    let mut cur = s_multi;
+    for _ in 0..4 {
+        let (next, evs) = resolve_turn(&cur, &BTreeMap::new());
+        if evs.iter().any(|e| {
+            matches!(
+                e,
+                crate::Event::ResourceLeaseExpiring {
+                    player,
+                    resource: Resource::Oil,
+                    turns_left: 5,
+                    ..
+                } if *player == p0
+            )
+        }) {
+            saw_warning = true;
+        }
+        cur = next;
+    }
+    assert!(
+        saw_warning,
+        "staggered leases expiring within the 5-turn window must warn before shortage hits"
+    );
+}

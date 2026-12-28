@@ -280,6 +280,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(panel).toBeVisible();
     await expect(panel.getByTestId('trade-buy-panel')).toBeVisible();
     await expect(panel.getByTestId('trade-res-oil')).toHaveAttribute('aria-pressed', 'true');
+    // Switzerland has 0 ordinary spare Oil and 2 renewable Oil -> row explicitly discloses replacement.
+    await expect(panel).toContainText('2 renewable Oil (replaces expiring lease)');
     // Known Oil deposits outside own territory (Switzerland + Sparta + unowned) are listed with Show on map.
     await expect(panel.getByTestId('trade-known-deposits')).toBeVisible();
     await expect(panel.getByTestId('trade-deposit-row')).toHaveCount(3);
@@ -302,6 +304,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(dealTable).toBeVisible();
     await expect(dealTable.getByTestId('deal-kind-Trade')).toHaveAttribute('aria-pressed', 'true');
     await expect(dealTable.getByTestId('deal-they-give')).toContainText('Oil, 30 turns');
+    await expect(dealTable).toContainText('replaces your expiring lease; no extra Oil now');
     await expect(dealTable).not.toContainText('They have no spare Oil');
     if (process.env.LEGATUM_SHOTS) {
       await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/oil-crisis-renew-deal-${width}x${height}.png` });

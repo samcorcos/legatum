@@ -327,13 +327,15 @@ export function freeExportableResource(
 
 /**
  * Living members of `team` that individually satisfy core's single-recipient rule for `terms`:
- * the same living member has revealed every resource in `terms` and holds enough public spare
- * supply (including atomic renewal credit for expiring leases) to cover every requested resource (`amount < 0`).
+ * the same living member has revealed every resource in `terms`, holds enough public/renewable
+ * spare for every requested resource (`amount < 0`), and unlocks enough viewer export capacity
+ * (`freeExportableResource + renewable_export_credit[member]`) for every offered resource (`amount > 0`).
  */
 export function eligibleTeamRecipients(
-  view: Pick<PlayerView, 'players' | 'diplomacy'>,
+  view: Pick<PlayerView, 'players' | 'diplomacy'> & Partial<Pick<PlayerView, 'me' | 'team'>>,
   team: TeamId,
   terms: readonly ResourceTerm[] = [],
+  orders: readonly Order[] = [],
 ): PlayerView['players'][number][] {
   const active = terms.filter((t) => t.amount !== 0);
   return view.players.filter((p) => {
@@ -342,9 +344,34 @@ export function eligibleTeamRecipients(
     return active.every((t) => {
       const spare = renewableSpareSupplyOf(view, p.id, t.resource);
       if (spare === undefined) return false;
-      return t.amount < 0 ? spare >= -t.amount : true;
+      if (t.amount < 0) return spare >= -t.amount;
+      if (view.me === undefined || view.team === undefined) return true;
+      const credit = view.diplomacy?.renewable_export_credit?.[p.id]?.[t.resource] ?? 0;
+      const ordinary = freeExportableResource(
+        { me: view.me, team: view.team, players: view.players, diplomacy: view.diplomacy },
+        orders,
+        t.resource,
+      );
+      return ordinary + credit >= t.amount;
     });
   });
+}
+
+/** Ordinary (non-renewal) spare units of `resource` available from `team` among eligible recipients. */
+export function theirOrdinaryExportableResource(
+  view: Pick<PlayerView, 'players' | 'diplomacy'> & Partial<Pick<PlayerView, 'me' | 'team'>>,
+  team: TeamId,
+  resource: Resource,
+  existingTerms: readonly ResourceTerm[] = [],
+  orders: readonly Order[] = [],
+): number {
+  const candidates = eligibleTeamRecipients(view, team, existingTerms, orders);
+  let best = 0;
+  for (const p of candidates) {
+    const sp = spareSupplyOf(view, p.id, resource);
+    if (sp !== undefined && sp > best) best = sp;
+  }
+  return best;
 }
 
 /**
@@ -353,12 +380,13 @@ export function eligibleTeamRecipients(
  * `existingTerms` (matching core's single-recipient rule).
  */
 export function theirExportableResource(
-  view: Pick<PlayerView, 'players' | 'diplomacy'>,
+  view: Pick<PlayerView, 'players' | 'diplomacy'> & Partial<Pick<PlayerView, 'me' | 'team'>>,
   team: TeamId,
   resource: Resource,
   existingTerms: readonly ResourceTerm[] = [],
+  orders: readonly Order[] = [],
 ): number {
-  const candidates = eligibleTeamRecipients(view, team, existingTerms);
+  const candidates = eligibleTeamRecipients(view, team, existingTerms, orders);
   let best = 0;
   for (const p of candidates) {
     const sp = renewableSpareSupplyOf(view, p.id, resource);
@@ -372,18 +400,20 @@ export function theirExportableResource(
  * eligible for `existingTerms` (in canonical era order).
  */
 export function mutuallyRevealedResources(
-  view: Pick<PlayerView, 'players' | 'diplomacy'>,
+  view: Pick<PlayerView, 'players' | 'diplomacy'> & Partial<Pick<PlayerView, 'me' | 'team'>>,
   team: TeamId,
   existingTerms: readonly ResourceTerm[] = [],
+  orders: readonly Order[] = [],
 ): Resource[] {
-  const candidates = eligibleTeamRecipients(view, team, existingTerms);
+  const candidates = eligibleTeamRecipients(view, team, existingTerms, orders);
   if (candidates.length === 0) return [];
   return STRATEGIC_RESOURCES.filter((r) => candidates.some((p) => spareSupplyOf(view, p.id, r) !== undefined));
 }
 
 /**
  * Forecasts for each strategic resource lease in an offer we are making: who supplies it, for 30 turns,
- * and whether both sides (including a single living recipient on `team` for bundles) have enough spare supply.
+ * whether it replaces an expiring lease, and whether both sides (including a single living recipient
+ * on `team` for bundles) have enough spare supply.
  */
 export function offerResourcesForecast(
   view: Pick<PlayerView, 'me' | 'team' | 'players' | 'diplomacy'>,
@@ -398,12 +428,19 @@ export function offerResourcesForecast(
     if (amount === 0) continue;
     active.push({ resource: raw.resource, amount });
     if (amount > 0) {
-      const cap = freeExportableResource(view, orders, raw.resource)
-        + renewalExportCreditForTeam(view, team, raw.resource);
+      const ordinary = freeExportableResource(view, orders, raw.resource);
+      const credit = renewalExportCreditForTeam(view, team, raw.resource);
+      const cap = ordinary + credit;
       const pending = pendingOutgoingResources(view, raw.resource);
+      const replaced = Math.max(0, Math.min(amount, cap) - ordinary);
+      const text = replaced > 0 && replaced === amount
+        ? `You renew ${amount} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns (replaces their expiring lease; no extra ${raw.resource} now).`
+        : replaced > 0
+          ? `You supply ${amount} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns (${replaced} replaces their expiring lease; +${amount - replaced} new now). You have ${ordinary} ordinary spare and ${credit} renewable.`
+          : `You supply ${amount} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns. You have ${cap} spare.`;
       out.push({
         tone: 'cost',
-        text: `You supply ${amount} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns. You have ${cap} spare.`,
+        text,
         ...(amount > cap
           ? {
               error: cap === 0
@@ -416,10 +453,17 @@ export function offerResourcesForecast(
       });
     } else {
       const want = -amount;
+      const ordinary = theirOrdinaryExportableResource(view, team, raw.resource);
       const theirCap = theirExportableResource(view, team, raw.resource);
+      const replaced = Math.max(0, Math.min(want, theirCap) - ordinary);
+      const text = replaced > 0 && replaced === want
+        ? `They renew ${want} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns (replaces your expiring lease; no extra ${raw.resource} now).`
+        : replaced > 0
+          ? `They supply ${want} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns (${replaced} replaces your expiring lease; +${want - replaced} new now).`
+          : `They supply ${want} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns.`;
       out.push({
         tone: 'gain',
-        text: `They supply ${want} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns.`,
+        text,
         ...(want > theirCap
           ? {
               error: theirCap === 0
@@ -430,7 +474,7 @@ export function offerResourcesForecast(
       });
     }
   }
-  if (active.length > 0 && !out.some((f) => f.error) && eligibleTeamRecipients(view, team, active).length === 0) {
+  if (active.length > 0 && !out.some((f) => f.error) && eligibleTeamRecipients(view, team, active, orders).length === 0) {
     out.push({
       tone: 'cost',
       text: 'No single empire on that team can supply all these resources: ask for fewer.',

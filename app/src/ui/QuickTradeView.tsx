@@ -305,9 +305,15 @@ function ResourceTradeSection({
                           <strong>{empire}</strong>
                           <span className="trade-empire-meta">
                             <RelationBadge kind={state} size={13} />
-                            {side === 'buy' && row.theirSpare > 0 && (
-                              <small className="trade-spare-tag">{row.theirSpare} spare {row.resource}</small>
-                            )}
+                            {side === 'buy' && row.theirSpare > 0 && (() => {
+                              const renewable = Math.max(0, row.theirSpare - row.theirOrdinarySpare);
+                              const label = renewable === 0
+                                ? `${row.theirOrdinarySpare} spare ${row.resource}`
+                                : row.theirOrdinarySpare > 0
+                                  ? `${row.theirOrdinarySpare} spare · ${renewable} renewable ${row.resource}`
+                                  : `${renewable} renewable ${row.resource} (replaces expiring lease)`;
+                              return <small className="trade-spare-tag">{label}</small>;
+                            })()}
                           </span>
                         </span>
                       </span>

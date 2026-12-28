@@ -491,10 +491,26 @@ fn resource_transfers(
     resource_transfers_with_visible(state, viewer, None)
 }
 
+pub(crate) fn effective_resource_transfers_min_turns(
+    state: &GameState,
+    min_turns_left: u32,
+) -> Vec<(PlayerId, PlayerId, Resource, i32, u32)> {
+    resource_transfers_with_visible_min_turns(state, None, None, min_turns_left)
+}
+
 fn resource_transfers_with_visible(
     state: &GameState,
     viewer: Option<PlayerId>,
     visible: Option<&crate::bitset::BitSet>,
+) -> Vec<(PlayerId, PlayerId, Resource, i32, u32)> {
+    resource_transfers_with_visible_min_turns(state, viewer, visible, 1)
+}
+
+fn resource_transfers_with_visible_min_turns(
+    state: &GameState,
+    viewer: Option<PlayerId>,
+    visible: Option<&crate::bitset::BitSet>,
+    min_turns_left: u32,
 ) -> Vec<(PlayerId, PlayerId, Resource, i32, u32)> {
     let Some(d) = state.diplomacy.as_ref() else {
         return Vec::new();
@@ -508,7 +524,7 @@ fn resource_transfers_with_visible(
     let mut active_indices = Vec::with_capacity(d.resource_deals.len());
     let mut remaining: BTreeMap<(PlayerId, Resource), i32> = BTreeMap::new();
     for (idx, deal) in d.resource_deals.iter().enumerate() {
-        if deal.turns_left == 0 || deal.amount <= 0 || !is_strategic(deal.resource) {
+        if deal.turns_left < min_turns_left || deal.amount <= 0 || !is_strategic(deal.resource) {
             continue;
         }
         let from = state.player(deal.from);
@@ -781,6 +797,28 @@ pub fn renewable_exportable_spare(
     resource: Resource,
     viewer: Option<PlayerId>,
 ) -> i32 {
+    renewable_exportable_spare_with_window(
+        state,
+        supplier,
+        receiver,
+        resource,
+        viewer,
+        crate::diplomacy::LEASE_RENEWAL_WINDOW,
+    )
+}
+
+/// Same as [`renewable_exportable_spare`] with an explicit upper bound on `turns_left`
+/// (at turn boundary resolution after `turns_left` decrements by 1, callers pass
+/// `LEASE_RENEWAL_WINDOW - 1` so leases that had 6 turns left during planning are not treated as
+/// renewable).
+pub(crate) fn renewable_exportable_spare_with_window(
+    state: &GameState,
+    supplier: PlayerId,
+    receiver: PlayerId,
+    resource: Resource,
+    viewer: Option<PlayerId>,
+    max_turns_left: u32,
+) -> i32 {
     if levied(state, supplier, resource) {
         return 0;
     }
@@ -789,7 +827,7 @@ pub fn renewable_exportable_spare(
     for deal in committed_leases(state) {
         if deal.from == supplier && deal.resource == resource {
             all_exported += deal.amount;
-            if deal.to == receiver && deal.turns_left <= crate::diplomacy::LEASE_RENEWAL_WINDOW {
+            if deal.to == receiver && deal.turns_left <= max_turns_left {
                 expiring_to_receiver += deal.amount;
             }
         }

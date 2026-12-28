@@ -6,7 +6,7 @@ import { isNoGoldPlayer } from './data';
 import { ROAD_REQUIRED, roadTo, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, renewableSpareSupplyOf, renewalExportCreditForTeam, spareSupplyOf } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { distance, hexAt } from './hex';
-import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, upkeepPrice, upkeepWaiver } from './empires';
+import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { STRATEGIC_RESOURCES } from './resources';
 import { thousands } from './score';
@@ -388,8 +388,10 @@ export interface ResourceTradeRow {
   gold: number | null;
   /** Signed 30-turn Gold/turn from the player's side: negative = they pay you, positive = you pay them. */
   gpt: number | null;
-  /** Counterparty's public exportable spare supply of this resource. */
+  /** Counterparty's public exportable spare supply of this resource (including atomic renewal credit on Buy). */
   theirSpare: number;
+  /** Counterparty's ordinary (non-renewal) spare supply of this resource. */
+  theirOrdinarySpare: number;
   /** Viewer's free exportable spare supply of this resource (excluding any order to this team). */
   ourSpare: number;
   reason: string | null;
@@ -423,8 +425,14 @@ export function sellableResources(view: PlayerView, orders: readonly Order[]): S
  * road to can make this trade. `spare`: the most any one of the reachable members holds, else of any member, so a
  * missing road is never reported as a missing technology or an empty stock.
  */
-function tradePartners(view: PlayerView, team: TeamId, resource: Resource, sign: 1 | -1): { revealed: boolean; reachable: boolean; spare: number } {
-  const reachable = eligibleTeamRecipients(view, team, [{ resource, amount: sign }]);
+function tradePartners(
+  view: PlayerView,
+  team: TeamId,
+  resource: Resource,
+  sign: 1 | -1,
+  orders: readonly Order[] = [],
+): { revealed: boolean; reachable: boolean; spare: number; ordinarySpare: number } {
+  const reachable = eligibleTeamRecipients(view, team, [{ resource, amount: sign }], orders);
   const knowing = view.players.filter((p) => p.team === team && p.alive && spareSupplyOf(view, p.id, resource) !== undefined);
   const holders = reachable.length ? reachable : knowing;
   const spareOf = (id: number) => (sign < 0 ? renewableSpareSupplyOf(view, id, resource) : spareSupplyOf(view, id, resource)) ?? 0;
@@ -432,6 +440,7 @@ function tradePartners(view: PlayerView, team: TeamId, resource: Resource, sign:
     revealed: knowing.length > 0,
     reachable: reachable.length > 0,
     spare: Math.max(0, ...holders.map((p) => spareOf(p.id))),
+    ordinarySpare: Math.max(0, ...holders.map((p) => spareSupplyOf(view, p.id, resource) ?? 0)),
   };
 }
 
@@ -456,7 +465,9 @@ export function knownResourceDeposits(view: PlayerView, resource: Resource, limi
       : null;
     const ownerLabel = t.owner === null || t.owner === undefined
       ? 'Unclaimed'
-      : empireOfPlayer(view, t.owner);
+      : unmetPlayer(view, t.owner)
+        ? 'Unknown empire'
+        : empireOfPlayer(view, t.owner);
     out.push({
       at,
       distance: dist,
@@ -619,8 +630,8 @@ export function buildResourceTradeRows(
   for (const standing of metTeams) {
     const team = standing.team;
     const relation = relationWith(view, team);
-    const { revealed, reachable, spare: theirSpare } = tradePartners(view, team, resource, sign);
     const rest = withoutOrdersTo(view, orders, team);
+    const { revealed, reachable, spare: theirSpare, ordinarySpare: theirOrdinarySpare } = tradePartners(view, team, resource, sign, rest);
     const ourSpare = freeExportableResource(view, rest, resource) + renewalExportCreditForTeam(view, team, resource);
     const action = proposeAction(view, team, 'Trade');
     const queuedOrder = orders.find((o) => isExactQueuedResourceTrade(o, team, resource, sign));
@@ -636,6 +647,7 @@ export function buildResourceTradeRows(
         gold: queuedOrder.gold ?? 0,
         gpt: queuedOrder.gold_per_turn ?? 0,
         theirSpare,
+        theirOrdinarySpare,
         ourSpare,
         reason: null,
         action,
@@ -662,6 +674,7 @@ export function buildResourceTradeRows(
         gold: null,
         gpt: null,
         theirSpare,
+        theirOrdinarySpare,
         ourSpare,
         reason: `They have not revealed ${resource} yet.`,
         action,
@@ -684,31 +697,9 @@ export function buildResourceTradeRows(
         gold: null,
         gpt: null,
         theirSpare,
+        theirOrdinarySpare,
         ourSpare,
         reason: unavailableReason(view, team, 'Trade', relation, action),
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: false,
-        replaces: null,
-      });
-      continue;
-    }
-
-    // Our road reaches the team, but not the member who can make this trade.
-    if (!reachable) {
-      rows.push({
-        team,
-        relation,
-        resource,
-        side,
-        paymentMode,
-        status: 'unavailable',
-        gold: null,
-        gpt: null,
-        theirSpare,
-        ourSpare,
-        reason: `You need a road to their teammate who can trade ${resource}.`,
         action,
         queuedOrder: undefined,
         canQuickOffer: false,
@@ -730,10 +721,35 @@ export function buildResourceTradeRows(
         gold: null,
         gpt: null,
         theirSpare,
+        theirOrdinarySpare,
         ourSpare,
         reason: pending > 0
           ? `Your spare ${resource} is already pledged in an open offer.`
           : `Your spare ${resource} is already promised to another offer.`,
+        action,
+        queuedOrder: undefined,
+        canQuickOffer: false,
+        canOpenDeal: false,
+        replaces: null,
+      });
+      continue;
+    }
+
+    // Our road reaches the team, but not the member who can make this trade.
+    if (!reachable) {
+      rows.push({
+        team,
+        relation,
+        resource,
+        side,
+        paymentMode,
+        status: 'unavailable',
+        gold: null,
+        gpt: null,
+        theirSpare,
+        theirOrdinarySpare,
+        ourSpare,
+        reason: `You need a road to their teammate who can trade ${resource}.`,
         action,
         queuedOrder: undefined,
         canQuickOffer: false,
@@ -761,6 +777,7 @@ export function buildResourceTradeRows(
       side,
       paymentMode,
       theirSpare,
+      theirOrdinarySpare,
       ourSpare,
       action,
       queuedOrder: undefined,

@@ -6,6 +6,7 @@ import {
   clampDealGold,
   clampDealGpt,
   clampDealResource,
+  eligibleTeamRecipients,
   freeExportableResource,
   freeGold,
   freeGpt,
@@ -363,6 +364,64 @@ describe('strategic resource leases', () => {
       [],
     );
     expect(bundleForecasts.some((f) => f.error?.includes('No single empire on that team'))).toBe(true);
+
+    // Positive-term renewal credit must also bind to the same single recipient (Astra #3):
+    // seller has 0 ordinary Oil spare, 1 Oil renewal credit only for teammate 1, while only
+    // teammate 2 holds spare Iron. Offering +1 Oil / -1 Iron has no valid single recipient.
+    const splitRenewalView = {
+      team: 0,
+      me: 0,
+      players: [
+        { id: 0, team: 0, alive: true, faction: 'Rome' },
+        { id: 1, team: 1, alive: true, faction: 'Sparta' },
+        { id: 2, team: 1, alive: true, faction: 'Athens' },
+      ],
+      diplomacy: {
+        deals: true,
+        commercial_partners: [1, 2],
+        proposals: [],
+        spare_supply: {
+          0: { Oil: 0, Iron: 0 },
+          1: { Oil: 0, Iron: 0 },
+          2: { Oil: 0, Iron: 1 },
+        },
+        renewable_export_credit: {
+          1: { Oil: 1 },
+        },
+      },
+    } as unknown as PlayerView;
+    expect(
+      eligibleTeamRecipients(splitRenewalView, 1, [
+        { resource: 'Oil', amount: 1 },
+        { resource: 'Iron', amount: -1 },
+      ]),
+    ).toHaveLength(0);
+    const splitForecasts = offerResourcesForecast(
+      splitRenewalView,
+      1,
+      [{ resource: 'Oil', amount: 1 }, { resource: 'Iron', amount: -1 }],
+      [],
+    );
+    expect(splitForecasts.some((f) => f.error?.includes('No single empire on that team'))).toBe(true);
+
+    // Renewal forecast explicitly states replacement when seller has 0 ordinary spare (Opus #2).
+    const renewOnlyView = {
+      team: 0,
+      me: 0,
+      players: [
+        { id: 0, team: 0, alive: true, faction: 'Germany' },
+        { id: 1, team: 1, alive: true, faction: 'Switzerland' },
+      ],
+      diplomacy: {
+        deals: true,
+        commercial_partners: [1],
+        proposals: [],
+        spare_supply: { 0: { Oil: 0 }, 1: { Oil: 0 } },
+        renewable_import_spare: { 1: { Oil: 2 } },
+      },
+    } as unknown as PlayerView;
+    const renewForecasts = offerResourcesForecast(renewOnlyView, 1, [{ resource: 'Oil', amount: -2 }], []);
+    expect(renewForecasts[0]?.text).toContain('replaces your expiring lease; no extra Oil now');
   });
 
   it('selects a living Gold-using recipient on a mixed Inca team and blocks gifts from or to pure Inca', () => {

@@ -44,7 +44,7 @@ function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
 /** One report line: its emblem, the sentence with each health change coloured from your side, and where. */
 function ReportRowView({ line, icon, place, onGo }: { line: ReportLine; icon: string; place: string | null; onGo: () => void }) {
   const [open, setOpen] = useState(false);
-  const goes = !!line.at || !!line.reopenTech || !!line.reopenEra || line.openInboxTeam !== undefined || !!line.findResource || !!line.renewLease || !!line.openLedger || !!line.reopenHold;
+  const goes = !!line.at || !!line.reopenTech || !!line.reopenEra || line.openInboxTeam !== undefined || !!line.renewLease || !!line.openLedger || !!line.reopenHold;
   const more = line.details.length > 0;
   const Tag = goes || more ? 'button' : 'div';
   return (
@@ -61,7 +61,7 @@ function ReportRowView({ line, icon, place, onGo }: { line: ReportLine; icon: st
       </Tag>
       {open && <div className="m-row-details">
         {line.details.map((d, k) => <p key={k}><Amounts text={d} /></p>)}
-        {goes && <button type="button" className="m-link" onClick={onGo}>{line.at ? 'Show on map' : 'Show'}</button>}
+        {goes && <button type="button" className="m-link" onClick={onGo}>{line.at ? 'Show on map' : line.renewLease ? 'Renew' : 'Show'}</button>}
       </div>}
     </li>
   );
@@ -181,7 +181,6 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     if (l.reopenTech) { close(); s.reopenUnlock(l.reopenTech); return; }
     if (l.reopenEra) { close(); s.reopenEra(l.reopenEra.era, l.reopenEra.first, l.reopenEra.age); return; }
     if (l.openInboxTeam !== undefined) { close(); s.set({ diplomacyOpen: true, diplomacyTeam: l.openInboxTeam }); return; }
-    if (l.findResource && view.diplomacy?.deals) { close(); s.set({ diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: l.findResource }); return; }
     if (l.renewLease && view.diplomacy?.deals) {
       const partnerTeam = view.players.find((p) => p.id === l.renewLease!.from && p.alive)?.team;
       if (partnerTeam !== undefined) {

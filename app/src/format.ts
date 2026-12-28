@@ -205,6 +205,8 @@ export interface ReportContext {
   levyUntil?(resource: Resource): number | null;
   /** What a city's new population unlocked ("Settler"), from the post-turn view's forecasts. */
   growthUnlocks?(city: number, population: number): string | null;
+  /** Whether the viewer's Machines supply in Industry is limited by Oil (gates the Find Oil action on MachinesShortage). */
+  oilLimitedForMachines?: boolean;
   /** A claimed border tile's terrain and yields as its owner works it, when the viewer knows it. */
   claimedTile?(tile: Hex, owner: PlayerId): { terrain: string; yields: string | null } | null;
 }
@@ -234,6 +236,16 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
     missions: missionsOn(after),
     industry: isIndustryMode(after),
+    oilLimitedForMachines: (() => {
+      const ind = after.industry;
+      if (!ind) return undefined;
+      const oil = after.supply?.find((s) => s.resource === 'Oil');
+      const oilSupplied = oil?.revealed ? (typeof oil.supplied === 'number' ? oil.supplied : oil.supplied.total) : 0;
+      const oilSupply = ind.oil_available ?? oilSupplied;
+      const factories = ind.factory_cities?.length ?? 0;
+      const steelAvail = ind.steel_for_machines ?? ind.steel_supply;
+      return oilSupply === 0 || (factories > 0 && oilSupply < factories && oilSupply <= steelAvail);
+    })(),
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
@@ -2185,7 +2197,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: mine(e.player) ? 2 : 0,
         tone: toneFor(e.player, false),
         details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
-        ...(mine(e.player) ? { findResource: 'Oil' as const } : {}),
+        ...(mine(e.player) && ctx.oilLimitedForMachines !== false ? { findResource: 'Oil' as const } : {}),
       });
     }
     case 'ResourceLeaseExpiring': {

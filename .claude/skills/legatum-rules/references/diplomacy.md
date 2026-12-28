@@ -229,16 +229,20 @@ says whether it is on.
   `diplomacy::resolve_boundary` so expiry/cancellation naturally idles newest users. `DiplomacyView::spare_supply` exposes
   each met living empire's `exportable_spare` for mutually revealed strategic resources when deals are on.
 - **Atomic lease renewal & 5-turn expiry warnings (rules 184, #3691).** Active strategic resource leases with
-  `1 <= turns_left <= LEASE_RENEWAL_WINDOW` (`5`) can be renewed atomically between the exact same supplier and buyer
-  without requiring duplicate export capacity: `resources::renewable_exportable_spare` evaluates the supplier's exportable
-  supply as if those expiring `(supplier, buyer, resource)` leases were replaced (still capped by the supplier's current
-  non-levied deposits and domestic usage, so pillaged mines or other buyers' leases are never over-committed). Upon
-  acceptance in `add_deal_resources`, expiring leases for the same `(from, to, resource)` are consumed shortest-`turns_left`
-  first up to the renewed amount before inserting the fresh 30-turn lease. `DiplomacyView` exposes
-  `renewable_import_spare` and `renewable_export_credit` (omitted when empty) for pairs with expiring leases. After
-  `update_supply` at the turn boundary, `diplomacy::emit_expiring_lease_warnings` emits team-private
-  `Event::ResourceLeaseExpiring { player, from, resource, amount, turns_left }` when an active lease reaches `5` turns
-  left and losing it would leave the buyer short of current demand (including Industry Munitions/Machines demand).
+  `1 <= turns_left <= LEASE_RENEWAL_WINDOW` (`5`) during planning can be renewed atomically between the exact same
+  supplier and buyer without requiring duplicate export capacity: `resources::renewable_exportable_spare` evaluates the
+  supplier's exportable supply as if those expiring `(supplier, buyer, resource)` leases were replaced (still capped
+  by the supplier's current non-levied deposits and domestic usage, so pillaged mines or other buyers' leases are
+  never over-committed). At boundary resolution (after `turns_left` decrements by 1, so planning `6 -> 5` is outside
+  the window and only `1..=4` remain eligible), `add_deal_resources` funds the new 30-turn lease from ordinary
+  `exportable_spare` first and consumes expiring `(from, to, resource)` leases (shortest-`turns_left` first) only for
+  the shortfall beyond ordinary spare. `DiplomacyView` exposes `renewable_import_spare` and `renewable_export_credit`
+  (omitted when empty) for pairs with expiring leases. After `update_supply` at the turn boundary,
+  `diplomacy::emit_expiring_lease_warnings` inspects actually-delivered transfers (`effective_resource_transfers`) so
+  blocked, levied, or empty contracts never warn, and emits team-private
+  `Event::ResourceLeaseExpiring { player, from, resource, amount, turns_left }` when a delivering lease reaches `5`
+  turns left and letting all leases ending within `<= 5` turns lapse would leave the buyer short of current demand
+  (including Industry Munitions/Machines demand).
 - **Open Borders** (`TreatyKind::OpenBorders`, no upkeep, no breach cost). Offered and accepted only between two teams
   that have met, are at Peace (not War, not Alliance) and don't already have them; never with a closed country
   (Sakoku, `closed_refusal`: "a closed country can't open its borders"; `vow_conflict` likewise). State:
@@ -342,7 +346,7 @@ says whether it is on.
     so Inca can acquire Oil and other needed supplies. For coalition gifts
     (`plan_coalition_gift`), `Order::GiveGold` targets a specific player, so a moneyless proposer skips gifting and Gold-using
     proposers filter out living moneyless players when picking a recipient.
-  - **Food and commercial roads (rules 176, 184).** The AI looks for connected partners. It can offer 2 Gold per turn per Food needed by cities on roads facing starvation. It avoids another purchase during an active import deal and values incoming Food at the starvation premium up to `food_need()`, plus (when bartering with a moneyless Inca empire via `no_gold_between`) a modest growth value for connected cities (`TRADE_INCOMING_GPT_PERCENT` = `21` lump Gold per Food/turn, strictly below outgoing Food's `30` cost so zero arbitrage exists while enabling Inca Food-for-Oil barter; incoming Food can credit outgoing 30-turn strategic resource leases as well as outgoing GPT, never lump cash). Sales use the connected export limit and strategic-resource seller checks (`crates/ai/src/deals.rs::food_need`, `food_terms_value`, `plan_trade_offers`).
+  - **Food and commercial roads (rules 176, 184).** The AI looks for connected partners. It can offer 2 Gold per turn per Food needed by cities on roads facing starvation. It avoids another purchase during an active import deal and values incoming Food at the starvation premium up to `food_need()`, plus (only when the actual proposer or AI itself is a moneyless Inca empire via `no_gold_for_food_barter`, never granting growth-Food GPT to a Gold teammate on a mixed team) a modest growth value for connected cities (`TRADE_INCOMING_GPT_PERCENT` = `21` lump Gold per Food/turn, strictly below outgoing Food's `30` cost, capped after existing incoming Food imports so zero arbitrage exists while enabling Inca Food-for-Oil barter; incoming Food can credit outgoing 30-turn strategic resource leases as well as outgoing GPT, never lump cash). Sales use the connected export limit and strategic-resource seller checks (`crates/ai/src/deals.rs::food_need`, `food_terms_value`, `plan_trade_offers`).
   - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, rules 184 / #3691, gated behind
     `DiplomacyView::deals`, so `deals: false` simulations and pins are unchanged): values 30-turn resource leases from
     `supply_value::own_gain_cached` / `own_loss_cached` (and `resource_renewal_buy_gold` for expiring imports within `LEASE_RENEWAL_WINDOW`) with a strict `bid < ask` spread (marginal bid `40` Gold/PPT capped at

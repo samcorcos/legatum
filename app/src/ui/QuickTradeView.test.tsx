@@ -534,13 +534,15 @@ it('online games price Sell and Buy from the host, in lump Gold and Gold a turn'
   expect(row(2).textContent).toContain('+8 Gold/turn');
 });
 
-it('Find Oil pre-filters Buy to Oil even with 0 sellers, shows known Oil deposits, and jumps on missing road', async () => {
-  const { view } = await start({ gold: 500 });
+it('Find Oil pre-filters Buy to Oil even with 0 sellers, hides unmet deposit owners, and shows renewable spare separately', async () => {
+  const { view } = await start({ gold: 500, unmet: [1] });
   const t1 = view.players.find((p) => p.team === 1)!.id;
   const tiles = view.tiles.map((t, idx) =>
     idx === 10
-      ? { ...t, visibility: 'Visible' as const, resource: 'Oil' as const, owner: null, improvement: null }
-      : t,
+      ? { ...t, explored: true, visible: true, resource: 'Oil' as const, owner: null, improvement: null }
+      : idx === 11
+        ? { ...t, explored: true, visible: true, resource: 'Oil' as const, owner: t1, improvement: null }
+        : t,
   );
   const patched = {
     ...view,
@@ -558,17 +560,26 @@ it('Find Oil pre-filters Buy to Oil even with 0 sellers, shows known Oil deposit
   expect(oilPill).toBeTruthy();
   expect(oilPill.getAttribute('aria-pressed')).toBe('true');
   expect(oilPill.textContent).toContain('0 spare');
-  // Known unclaimed Oil deposit on the map is listed with a Show on map action.
+  // Known Oil deposits list Unclaimed and hide unmet empire names (Opus #4).
   const deposits = container.querySelector('[data-testid=trade-known-deposits]')!;
   expect(deposits).toBeTruthy();
   expect(deposits.textContent).toContain('Unclaimed');
+  expect(deposits.textContent).toContain('Unknown empire');
+  expect(deposits.textContent).not.toContain(view.players.find((p) => p.id === t1)!.faction);
   expect(container.querySelector('[data-testid=trade-deposit-show]')).toBeTruthy();
 
-  // When a met seller has spare Oil but no road, Show on map appears on that row.
+  // When a met seller has only renewable Oil (0 ordinary spare), the row discloses replacement
+  // and shows Show on map when blocked by a missing road.
   const withSeller = {
     ...patched,
-    diplomacy: { ...patched.diplomacy, spare_supply: { [t1]: { Oil: 2 } } },
+    diplomacy: {
+      ...patched.diplomacy,
+      met: [1],
+      spare_supply: { [t1]: { Oil: 0 } },
+      renewable_import_spare: { [t1]: { Oil: 2 } },
+    },
   };
   act(() => { useGame.setState({ views: [withSeller] }); });
+  expect(container.textContent).toContain('2 renewable Oil (replaces expiring lease)');
   expect(container.querySelector('[data-testid=trade-res-show-road]')).toBeTruthy();
 });
