@@ -106,6 +106,7 @@ pub fn kept(clip: &str, share: f32) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::march::Gait;
     use super::*;
     use crate::board::{cast, pack};
 
@@ -139,8 +140,9 @@ mod tests {
             let size = b.bones as usize * 12;
             let original = b.poses.len();
             let Some(rows) = prepare(&name, &mut b) else {
-                // `prepare` knows a person by the number of bones.
-                assert!(!(20..=25).contains(&b.bones) || piece == "gun", "{piece}");
+                // Whatever else has as many bones as a person or more is named here, so that no person slips through.
+                let known = b.bones < 20 || b.bones == 32 || matches!(piece, "gun" | "elephant");
+                assert!(known, "{piece} has {} bones", b.bones);
                 assert_eq!(original, b.poses.len());
                 continue;
             };
@@ -257,10 +259,30 @@ mod tests {
 
     #[test]
     fn feet_stay_planted_and_hands_keep_their_hold_through_a_clip() {
-        let found: Vec<_> = (cast::PIECES.into_iter())
-            .filter(|p| own(p).is_some())
+        let listed: Vec<_> = (OWN.iter().map(|o| o.0))
+            .chain(BEASTS.iter().map(|b| b.0))
             .collect();
-        assert_eq!(found.len(), OWN.len() + BEASTS.len());
+        assert!(listed.iter().all(|piece| own(piece).is_some()));
+        // Any other has to say itself what carries it.
+        for piece in cast::PIECES.iter().filter(|p| !listed.contains(p)) {
+            let Some((pack, clip, _)) = own(piece) else {
+                continue;
+            };
+            let gait: Gait = serde_json::from_value(pack.manifest["gait"].clone()).expect(piece);
+            let b = pack.bend.as_ref().unwrap();
+            // A leg may give above the sole, the last of its bones.
+            let still: Vec<usize> = (gait.feet.iter().filter_map(|f| f.bones.last().copied()))
+                .chain(gait.wheels.iter().map(|w| w.bone as usize))
+                .chain(gait.tracks.iter().map(|t| t.bone as usize))
+                .chain([0])
+                .collect();
+            for row in clip.first..clip.first + clip.count {
+                for &bone in &still {
+                    let (now, then) = (pose(b, row, bone), pose(b, 0, bone));
+                    assert_eq!(now, then, "{piece} row {row} bone {bone}");
+                }
+            }
+        }
         for (piece, held) in OWN {
             let (pack, clip, _) = own(piece).expect(piece);
             let b = pack.bend.as_ref().unwrap();

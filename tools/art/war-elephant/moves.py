@@ -290,11 +290,11 @@ def strike(count, hit):
     return np.array(rows)
 
 
-def fall(path):
+def fall(path, count):
     """It rolls over onto its side. The men are thrown the way it goes, a little after it, and the trunk, ears and legs go slack."""
-    rows = []
-    for i, (turn, x, z) in enumerate(np.array(path)):
-        t = i / (len(path) - 1)
+    rows, path = [], np.array(path)
+    for t in np.linspace(0, 1, count):
+        turn, x, z = (np.interp(t, np.linspace(0, 1, len(path)), c) for c in path.T)
         body = hung(np.eye(4), np.zeros(3), [("y", turn)], (x, 0, z))
         reel, thrown = np.sin(np.pi * ease(t, 0, 0.55)), ease(t, 0.35, 0.72)
         animal = {

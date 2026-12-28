@@ -274,6 +274,14 @@ mod tests {
         }
     }
 
+    /// How much of 255 a corner hangs on these bones, in whichever place it names them.
+    fn share(hold: &pack::Hold, bones: &[usize]) -> u32 {
+        (hold.bones.iter().zip(hold.shares))
+            .filter(|(b, _)| bones.contains(&usize::from(**b)))
+            .map(|(_, share)| u32::from(share))
+            .sum()
+    }
+
     // A point on the sole, measured in the same coordinates and with the
     // same two pose rows and standing weight as the vertex shader.
     fn hoof_travel(pack: &pack::Pack, clip: &Clip, foot: usize, declared: bool) -> f32 {
@@ -282,7 +290,7 @@ mod tests {
             .holds
             .iter()
             .zip(&pack.corners)
-            .filter(|(h, _)| h.bones[0] as usize == foot && h.shares[0] > 200)
+            .filter(|(h, _)| share(h, &[foot]) > 200)
             .min_by(|(_, a), (_, b)| a.position[2].total_cmp(&b.position[2]))
             .expect("a vertex on the hoof");
         let point = glam::Vec3::from(corner.position).extend(1.);
@@ -345,17 +353,43 @@ mod tests {
                 hoof_travel(pack, clip, sole, true) > 1.,
                 "{name}: bone {sole}"
             );
-            // The stone's top is at 2.77.
-            let low = |(h, c): &(&pack::Hold, &pack::Corner)| {
-                c.position[2] < 3.6 && usize::from(h.bones[0]) == sole
+            let slips = slips(pack, foot);
+            assert!(slips.is_none(), "{name}: the sole at {slips:?}");
+        }
+    }
+
+    /// A corner of a foot's sole that something else than that leg carries too.
+    fn slips(pack: &pack::Pack, foot: &Foot) -> Option<[f32; 3]> {
+        let sole = &foot.bones[foot.bones.len() - 1..];
+        // The stone's top is at 2.77.
+        (pack.bend.as_ref().unwrap().holds.iter().zip(&pack.corners))
+            .filter(|(h, c)| c.position[2] < 3.6 && share(h, sole) > 0)
+            .find(|(h, _)| share(h, &foot.bones) <= 240)
+            .map(|(_, c)| c.position)
+    }
+
+    #[test]
+    fn a_sole_is_found_wherever_a_corner_names_it() {
+        let (gait, clip, mut pack) = walker(|_| ()).unwrap();
+        let old = pack.bend.as_ref().unwrap().poses.clone();
+        gait.plant(pack.bend.as_mut().unwrap(), &clip);
+        for hold in &mut pack.bend.as_mut().unwrap().holds {
+            hold.bones.rotate_right(1);
+            hold.shares.rotate_right(1);
+        }
+        stands_on_its_feet("unit-walker", &pack, &clip, &gait, &old);
+        // Half of one low corner goes to the next leg, which then drags it along.
+        let [foot, other] = [&gait.feet[0], &gait.feet[1]];
+        let (sole, next) = (foot.bones[2], other.bones[2]);
+        let low = (pack.corners.iter().zip(&pack.bend.as_ref().unwrap().holds))
+            .position(|(c, h)| c.position[2] < 3.6 && share(h, &[sole]) > 240)
+            .unwrap();
+        for [first, second] in [[sole, next], [next, sole]] {
+            pack.bend.as_mut().unwrap().holds[low] = pack::Hold {
+                bones: [first as u8, second as u8, 0, 0],
+                shares: [128, 127, 0, 0],
             };
-            for (hold, corner) in b.holds.iter().zip(&pack.corners).filter(low) {
-                let own = (hold.bones.iter().zip(hold.shares))
-                    .filter(|(b, _)| foot.bones.contains(&usize::from(**b)))
-                    .map(|(_, share)| u32::from(share))
-                    .sum::<u32>();
-                assert!(own > 240, "{name}: the sole at {:?}", corner.position);
-            }
+            assert_eq!(slips(&pack, foot), Some(pack.corners[low].position));
         }
     }
 
@@ -575,7 +609,7 @@ mod tests {
                 "rider" => &[7, 10, 13, 16],
                 "walker" => &[6, 9, 12, 15],
                 _ if b.bones == 32 => &[8, 11, 14, 17],
-                _ if b.bones >= 20 => &[12, 18],
+                _ if (20..=25).contains(&b.bones) => &[12, 18],
                 _ => {
                     assert_eq!(old, b.poses);
                     continue;

@@ -15,6 +15,7 @@ import numpy as np
 HERE = Path(__file__).parent
 PACKS = HERE / '../../../assets/tabletop'
 ROWS, SECONDS = 24, 7.  # Two slow breaths and one shift of the weight.
+BEAST = 16  # Rows for the War Elephant, whose 38 bones make each one dear.
 BONES = ['base', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
          'upperarm_l', 'lowerarm_l', 'hand_l', 'thigh_l', 'calf_l', 'foot_l',
          'upperarm_r', 'lowerarm_r', 'hand_r', 'thigh_r', 'calf_r', 'foot_r']
@@ -218,7 +219,7 @@ def elephant():
     """The War Elephant and its two men at rest: all of it is in `war-elephant/moves.py`, with their other movements."""
     sys.path.insert(0, str(HERE / '../war-elephant'))
     from moves import idle
-    return idle(ROWS)
+    return idle(BEAST)
 
 
 def mounted(poses, grip, chin, tail, hips, chest, head, upper, held):
@@ -310,7 +311,7 @@ def made(folder, unit):
     else:
         feet = [lowest(folder, bones) if on == 'end' else None for _, bones, _, on in UNITS[unit][0]]
         rows = standing(moving, feet, 0 * SHIFT if unit in KNEELS else SHIFT, *UNITS[unit])
-    clips['idle'] = {'first': len(poses), 'count': ROWS, 'loop': True, 'seconds': SECONDS}
+    clips['idle'] = {'first': len(poses), 'count': len(rows), 'loop': True, 'seconds': SECONDS}
     data = np.concatenate([poses, rows.astype('<f4')])
     listed['poses'] = len(data)
     listed['sha256']['poses.f32'] = hashlib.sha256(data.tobytes()).hexdigest()

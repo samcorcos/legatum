@@ -800,7 +800,7 @@ def poses():
     clips = PARTS["clips"]
     still = np.tile(np.eye(3, 4), (1, len(BONES), 1, 1))
     assert np.abs(moves.still() - still).max() < 1e-9
-    return np.concatenate([still, moves.march(clips["march"]["count"]), moves.strike(clips["strike"]["count"], clips["strike"]["hit"]), moves.fall(clips["fall"]["path"])])
+    return np.concatenate([still, moves.march(clips["march"]["count"]), moves.strike(clips["strike"]["count"], clips["strike"]["hit"]), moves.fall(clips["fall"]["path"], clips["fall"]["count"])])
 
 
 def shares(hold):
@@ -912,7 +912,7 @@ def write(b, folder):
     bend = poses()
     out["poses.f32"] = bend.astype("<f4").tobytes()
     picture = io.BytesIO()
-    Image.fromarray(np.rint(np.clip(b.sheet.rgb, 0, 255)).astype("u1")).save(picture, "WEBP", quality=88, method=6)
+    Image.fromarray(np.rint(np.clip(b.sheet.rgb, 0, 255)).astype("u1")).save(picture, "WEBP", quality=82, method=6)
     out["paint.webp"] = picture.getvalue()
     march, strike, fall = (PARTS["clips"][k] for k in ("march", "strike", "fall"))
     first = 1 + march["count"]
@@ -920,7 +920,7 @@ def write(b, folder):
         "base": {"high": FLOOR, "radius": 20.0, "rest": -0.8},
         "bones": len(BONES),
         "clips": {
-            "fall": {"count": len(fall["path"]), "first": first + strike["count"], "seconds": fall["seconds"]},
+            "fall": {"count": fall["count"], "first": first + strike["count"], "seconds": fall["seconds"]},
             "march": {"count": march["count"], "first": 1, "loop": True, "stride": march["stride"]},
             "strike": {"count": strike["count"], "first": first, "hit": strike["hit"], "seconds": strike["seconds"]},
         },
@@ -928,7 +928,7 @@ def write(b, folder):
         # A hind foot, then the fore foot of the same side: how the renderer knows which foot bears weight.
         "gait": {"cycles": 1, "feet": [{"bones": [B[f"{name}.{k}"] for k in ("upper", "lower", "foot")], "lift": lift, "swing": moves.SWING[name[:4]]} for name, lift in moves.ORDER.items()]},
         "models": {"elephant": {"high": round(high, 3), "levels": levels, "radius": round(reach, 3)}},
-        "paint": {"quality": 88, "size": [b.sheet.wide, b.sheet.high]},
+        "paint": {"quality": 82, "size": [b.sheet.wide, b.sheet.high]},
         "poses": len(bend),
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(out.items())},
     }

@@ -74,12 +74,22 @@ impl Gpu {
     }
 
     fn install(&self, board: &mut Board, names: &[String]) {
+        self.install_with(board, names, &|_| {});
+    }
+
+    /// `edit` may change what a pack's manifest says.
+    fn install_with(
+        &self,
+        board: &mut Board,
+        names: &[String],
+        edit: &dyn Fn(&mut serde_json::Value),
+    ) {
         for name in names {
             let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../assets/tabletop")
                 .join(name);
             let entries = std::fs::read_dir(&folder).unwrap_or_else(|e| panic!("{name}: {e}"));
-            let files: BTreeMap<_, _> = entries
+            let mut files: BTreeMap<_, _> = entries
                 .map(|e| e.unwrap())
                 .map(|e| {
                     (
@@ -88,6 +98,9 @@ impl Gpu {
                     )
                 })
                 .collect();
+            let mut list = serde_json::from_slice(&files["manifest.json"]).unwrap();
+            edit(&mut list);
+            files.insert("manifest.json".into(), list.to_string().into_bytes());
             board
                 .install_pack(
                     &self.device,
@@ -1569,6 +1582,16 @@ fn figure(
     kind: &str,
     people: Option<&str>,
 ) -> impl FnMut(f32, f32, f32) -> image::RgbaImage {
+    figure_with(gpu, kind, people, &|_| {})
+}
+
+/// The same with another manifest.
+fn figure_with(
+    gpu: &Gpu,
+    kind: &str,
+    people: Option<&str>,
+    edit: &dyn Fn(&mut serde_json::Value),
+) -> impl FnMut(f32, f32, f32) -> image::RgbaImage {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
@@ -1576,7 +1599,8 @@ fn figure(
     let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
         "raider": people == Some("Barbarians"), "color": [20, 80, 100, 255]}]]);
     board.update_units(&units.to_string()).unwrap();
-    gpu.packs(&mut board);
+    let wanted = board.packs_wanted();
+    gpu.install_with(&mut board, &wanted, edit);
     let home = SIZE[0] * 4 + 5;
     let [x, y] = middle(home);
     board
@@ -1603,7 +1627,10 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
     };
     // The Barbarian Spearman has no clip of his own, and breathes.
     let kinds = ["Spearman", "Archer", "Rifleman", "Horseman", "Pikeman"].map(|k| (k, None));
-    for (kind, people) in kinds.into_iter().chain([("Spearman", Some("Barbarians"))]) {
+    for (kind, people) in kinds
+        .into_iter()
+        .chain([("Spearman", Some("Barbarians")), ("Knight", Some("India"))])
+    {
         let mut draw = figure(&gpu, kind, people);
         let still = draw(0., 0., 0.);
         // A movement that starts or ends on a stopped clock does so from the same pose.
@@ -1692,13 +1719,37 @@ fn a_boat_rides_the_swell_only_in_sight() {
     assert!(board.pose_units(&row).is_empty(), "only remembered");
 }
 
-/// The War Elephant has no march of its own. It goes on standing as it glides along, and doesn't freeze.
+/// How it leaves and takes up its standing is in `people_stand_still_on_a_stopped_clock_and_never_jump`.
 #[test]
-fn a_war_elephant_stands_as_it_glides() {
+fn a_war_elephant_walks() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
     let mut draw = figure(&gpu, "Knight", Some("India"));
+    for t in [0., 1., 3.] {
+        let standing = draw(t, 0., 0.);
+        for share in [0.3, 0.5, 0.7] {
+            let step = draw(t, 1., share);
+            let moved = standing.pixels().zip(step.pixels());
+            let moved = moved.filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24));
+            let moved = moved.count();
+            assert!(moved > 300, "{moved} at {t}, {share} of the way");
+        }
+    }
+}
+
+/// A piece with a standing clip and no march goes on standing as it glides along, and doesn't freeze.
+#[test]
+fn what_has_no_march_stands_as_it_glides() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut draw = figure_with(&gpu, "Knight", Some("India"), &|list| {
+        if list["clips"].get("march").is_some() {
+            list["clips"].as_object_mut().unwrap().remove("march");
+            list.as_object_mut().unwrap().remove("gait");
+        }
+    });
     let standing = [1., 3.].map(|t| draw(t, 0., 0.));
     assert!(standing[0] != standing[1], "it never moves");
     for (t, alone) in [1., 3.].into_iter().zip(&standing) {

@@ -19,7 +19,7 @@
   "stone": 20.0,
   "feet_off_stone": 0.2,
   "flat_share": 0.15,
-  "bytes": 1000000
+  "bytes": 773529
  },
  "source": {
   "title": "Elephant",
@@ -147,12 +147,12 @@
  },
  "clips": {
   "strike": {
-   "count": 36,
+   "count": 28,
    "seconds": 1.0,
    "hit": 0.35
   },
   "fall": {
-   "seconds": 0.7,
+   "count": 21, "seconds": 0.7,
    "path": [
     [-0.0, -0.0, -0.0],
     [-0.08, -0.04, -0.01],
@@ -197,7 +197,7 @@
    ]
   },
   "march": {
-   "count": 40,
+   "count": 24,
    "stride": 54.0
   }
  },
