@@ -1052,11 +1052,13 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
 }
 // How the lie of soft land takes the light. People read a shape as lit from above. The sun stands still over the board, so in
 // some views it shines from below on the screen, and a hill's bright near side and dark far side would look like a pit. There
-// the two sides come closer together, and the pale top and dark foot of its paint tell the shape. Rock keeps its light.
-fn eased(n: vec3f, rock: f32) -> vec3f {
+// its slopes lean the other way in the light, a little further than its painted sides need to come out even. The pale top and
+// dark foot tell the shape. Rock keeps its light. The last part lifts a slope out of the hill's own shadow, which would
+// draw a black rim along its far side.
+fn eased(n: vec3f, rock: f32) -> vec4f {
     let up = normalize(vec2(board.view[0][1],board.view[1][1]));
-    let below = smoothstep(.2,.9,-dot(up,normalize(board.sun.xy)));
-    return normalize(vec3(n.xy*(1.-.75*below*(1.-smoothstep(.05,.3,rock))),n.z));
+    let below = smoothstep(.0,.8,-dot(up,normalize(board.sun.xy)))*(1.-smoothstep(.05,.3,rock));
+    return vec4(normalize(vec3(n.xy*(1.-1.25*below),n.z)),below*min(6.,12.*length(n.xy)));
 }
 @fragment fn ground_color(v: Ground) -> @location(0) vec4f {
     let p = v.at.xy+v.hex;
@@ -1088,7 +1090,8 @@ fn eased(n: vec3f, rock: f32) -> vec3f {
     // Fine unevenness of the paint itself.
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
-    var n = normalize(eased(normalize(lie.xyz*2.-1.),lie.w)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
+    let ease = eased(normalize(lie.xyz*2.-1.),lie.w);
+    var n = normalize(ease.xyz+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
     var base = c.rgb;
     var gloss = c.a;
     if c.a > .004 {
@@ -1131,7 +1134,7 @@ fn eased(n: vec3f, rock: f32) -> vec3f {
             gloss = max(c.a,.8*film)*(1.-.7*surf.x);
         }
     }
-    var color = lit(base*base,n,vec3(p,v.at.z),v.clip.xy,mix(.9,.34,gloss),.03,1.);
+    var color = lit(base*base,n,vec3(p,v.at.z+ease.w),v.clip.xy,mix(.9,.34,gloss),.03,1.);
     let veil = fog_on(p,own);
     if veil > 0. {
         color = mix(color,fog(vec3(p,v.at.z)),veil);
