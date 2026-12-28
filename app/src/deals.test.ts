@@ -58,6 +58,12 @@ it('reserves suspended outgoing payments without subtracting live transfers twic
   v.diplomacy.commercial_partners = [];
   v.diplomacy.blocked_partners = [];
   expect(freeGpt(v, [])).toBe(20);
+  // But an offer is checked by the roads you know, so the core's cap holds.
+  v.diplomacy.offer_gpt_cap = 7;
+  expect(freeGpt(v, [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold_per_turn: 4 }])).toBe(3);
+  expect(offerGptForecast(v, 8, [])?.error).toBe('You have 7 Gold a turn to spare, so offer at most 7.');
+  v.diplomacy.offer_gpt_cap = 90;
+  expect(freeGpt(v, [])).toBe(20);
 });
 
 it('describes both sides of queued shipments and recurring payments', () => {

@@ -176,7 +176,8 @@ export function freeGpt(view: PlayerView, orders: Order[]): number {
   const blocked = view.diplomacy?.blocked_partners ?? [];
   const suspended = (view.diplomacy?.gpt_deals ?? []).reduce((sum, d) =>
     d.from === view.me && d.turns_left > 0 && blocked.includes(d.to) ? sum + d.gold_per_turn : sum, 0);
-  return Math.max(0, view.economy.gold_per_turn.total - suspended - promisedGpt(view, orders));
+  const spare = Math.min(view.economy.gold_per_turn.total - suspended, view.diplomacy?.offer_gpt_cap ?? Infinity);
+  return Math.max(0, spare - promisedGpt(view, orders));
 }
 
 /** Thousands grouped, as every Gold figure reads ("1,200 Gold"). */

@@ -1384,6 +1384,158 @@ mod tests {
         assert!(told(&s).effective_food_transfers.is_empty());
     }
 
+    /// A deal by a road the viewer hasn't seen arrives, but an offer is checked by the roads it
+    /// knows: what it is told it can offer or accept is what the check allows (review of #3705).
+    #[test]
+    fn an_unseen_road_never_widens_what_can_be_offered() {
+        use crate::Order;
+        use crate::diplomacy::{PeaceProposal, ProposalId, ResourceTerm, TreatyKind};
+        let mut s = trade_world();
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        connect(&mut s.map, at(15, 6), &[at(3, 6), at(9, 16)]);
+        add_iron_sale(&mut s);
+        s.player_mut(P2)
+            .techs
+            .extend([TechId::BronzeWorking, TechId::IronWorking]);
+        s.map.get_mut(at(16, 6)).unwrap().resource = Some(Resource::Iron);
+        s.player_mut(P1).techs.insert(TechId::Mathematics);
+        crate::game::spawn_unit(&mut s, P1, UnitKind::Phalangite, at(15, 6));
+        let (me, them) = (s.team_of(P1), s.team_of(P2));
+        let d = s.diplomacy.as_mut().unwrap();
+        (d.gpt_deals[0].from, d.gpt_deals[0].to) = (P0, P1);
+        d.gpt_deals[0].gold_per_turn = 20;
+        s.player_mut(P0).gold = 100;
+        let unseen = s.map.index(at(9, 6)).unwrap();
+        for i in (0..s.map.len()).filter(|&i| i != unseen) {
+            s.player_mut(P1).explored.set(i);
+        }
+        let (turn, d) = (s.turn, s.diplomacy.as_mut().unwrap());
+        d.proposals.push(PeaceProposal {
+            explanation: None,
+            id: ProposalId(900),
+            kind: TreatyKind::Trade,
+            from: them,
+            to: me,
+            proposer: P2,
+            created_turn: turn,
+            respond_by: turn + 5,
+            relation_version: d.relation(them, me).unwrap().version,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: vec![ResourceTerm {
+                resource: Resource::Iron,
+                amount: -2,
+            }],
+            consents: vec![them],
+            needs: Vec::new(),
+            required_teams: Vec::new(),
+        });
+        let seen = {
+            let mut s = s.clone();
+            s.player_mut(P1).explored.set(unseen);
+            s
+        };
+        for (s, iron, open) in [(&s, 1, false), (&seen, 2, true)] {
+            let v = crate::player_view(s, P1);
+            assert_eq!(
+                v.diplomacy.effective_resource_transfers,
+                vec![(P0, Resource::Iron, 1)]
+            );
+            assert_eq!(v.diplomacy.spare_supply[&P1][&Resource::Iron], iron);
+            assert_eq!(v.diplomacy.offer_gpt_cap.is_none(), open);
+            let accept = Order::RespondToProposal {
+                proposal: v.diplomacy.proposals[0].id,
+                accept: true,
+                explanation: None,
+            };
+            let action = v.diplomacy.actions.iter().find(|a| a.order == accept);
+            let refused = action.unwrap().blocked_reason.is_some();
+            let told = crate::rules::validate_orders(s, P1, &[accept]);
+            assert_eq!((refused, told.is_empty()), (!open, open), "{told:?}");
+        }
+    }
+
+    /// The payer's Gold project loses the Production that a corridor carries to its other city.
+    /// Both sides read what is paid, though only one can see that (review of #3705).
+    #[test]
+    fn both_sides_of_a_gold_deal_read_what_a_project_really_pays() {
+        use crate::types::{BuildingKind, ImprovementKind, IndustryProject};
+        use crate::{Order, ProductionItem};
+        use std::collections::BTreeMap;
+        let mut s = test_game(&[(Faction::Germany, 0), (Faction::Sparta, 1)]);
+        s.setup.deals = true;
+        s.setup.industry = true;
+        s.setup.rule_experiments.industry = true;
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            r.state = RelationState::Peace;
+        }
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        for h in [at(4, 6), at(10, 6)] {
+            found(&mut s, P0, h);
+        }
+        found(&mut s, P1, at(18, 6));
+        let (donor, taker) = (at(4, 6), at(10, 6));
+        let (donor, taker) = (s.city_at(donor).unwrap().id, s.city_at(taker).unwrap().id);
+        let techs = TechId::ALL
+            .into_iter()
+            .filter(|t| *t != TechId::FusionPower);
+        s.player_mut(P0).techs.extend(techs);
+        s.player_mut(P0).gold = 5;
+        for (h, r) in [(at(3, 6), Resource::Iron), (at(5, 6), Resource::Coal)] {
+            let t = s.map.get_mut(h).unwrap();
+            (t.owner, t.city, t.resource) = (Some(P0), Some(donor), Some(r));
+            t.improved = true;
+            t.terrain_improvement = Some(ImprovementKind::Mine);
+        }
+        let c = s.cities.get_mut(&donor).unwrap();
+        c.population = 8;
+        crate::economy::install_building(c, BuildingKind::Factory);
+        c.producing = Some(ProductionItem::Project {
+            project: IndustryProject::Gold,
+        });
+        let c = s.cities.get_mut(&taker).unwrap();
+        c.population = 6;
+        crate::economy::install_building(c, BuildingKind::Forge);
+        c.producing = Some(ProductionItem::Building {
+            building: BuildingKind::Factory,
+        });
+        connect(&mut s.map, at(4, 6), &[at(10, 6), at(18, 6)]);
+        crate::resources::update_supply(&mut s, &mut Vec::new());
+        for i in 0..s.map.len() {
+            s.player_mut(P0).explored.set(i);
+            if i != s.map.index(at(14, 6)).unwrap() {
+                s.player_mut(P1).explored.set(i);
+            }
+        }
+        let free = s.clone();
+        s.diplomacy.as_mut().unwrap().gpt_deals.push(ActiveGptDeal {
+            from: P0,
+            to: P1,
+            gold_per_turn: 50,
+            turns_left: 10,
+        });
+        let none = BTreeMap::<PlayerId, Vec<Order>>::new();
+        let after = |s: &GameState| crate::resolve_turn(s, &none).0;
+        let (paid, kept) = (after(&s), after(&free));
+        let moved = |p| paid.player(p).gold - kept.player(p).gold;
+        let told = |p| {
+            let gold = |s: &GameState| crate::player_view(s, p).economy.gold_per_turn.clone();
+            let part = gold(&s)
+                .parts
+                .into_iter()
+                .find(|l| l.0.starts_with("Deal "));
+            part.unwrap().1
+        };
+        assert!(moved(P1) > 0 && moved(P1) < 50);
+        assert_eq!((told(P0), told(P1)), (moved(P0), moved(P1)));
+        let naive = crate::economy::player_income(&s, P1).gold;
+        let naive = naive.parts.iter().find(|l| l.0.starts_with("Deal "));
+        assert!(naive.unwrap().1 > moved(P1), "nothing was exported");
+    }
+
     /// Planning tells the payer that promised Gold isn't arriving; what a proposal is checked
     /// against, at the turn boundary too, stays the roads they know.
     #[test]

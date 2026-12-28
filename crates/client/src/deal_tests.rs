@@ -456,6 +456,11 @@ fn suspended_gold_stays_promised_and_food_quotes_use_a_connected_teammate() {
     v.diplomacy.commercial_partners.clear();
     v.economy.gold_per_turn.total -= 5;
     assert_eq!(free_gpt(&v, &[]), 7);
+    // An offer is checked by the known roads.
+    v.diplomacy.offer_gpt_cap = Some(3);
+    assert_eq!(free_gpt(&v, &[]), 3);
+    v.diplomacy.offer_gpt_cap = Some(90);
+    assert_eq!(free_gpt(&v, &[]), 7);
 }
 
 #[test]

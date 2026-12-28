@@ -1132,6 +1132,8 @@ export interface DiplomacyView {
   blocked_partners?: PlayerId[];
   /** Buyers whose Food from you is fixed at `effective_food_transfers` this turn (core `DiplomacyView::food_sent_fixed`). Omitted when none. */
   food_sent_fixed?: PlayerId[];
+  /** The most Gold a turn an offer may promise by the roads you know, when your income shows something else (core `DiplomacyView::offer_gpt_cap`). Omitted when they agree. */
+  offer_gpt_cap?: number;
   exportable_food?: [PlayerId, number][];
   effective_food_transfers?: [PlayerId, number][];
   /** Active strategic resource supply leases involving this team. Omitted when none. */

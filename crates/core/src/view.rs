@@ -3441,6 +3441,7 @@ fn build_player_view(
 ) -> PlayerView {
     let full = mode == BuildMode::Full;
     let tactical = mode == BuildMode::Tactical;
+    let given = state;
     let carried = if tactical {
         std::borrow::Cow::Borrowed(state)
     } else {
@@ -3494,7 +3495,11 @@ fn build_player_view(
                 )
             })
     });
+    let paid = crate::deal_start::DealStart::of(state, Some(me)).and_then(|s| s.gold());
     let income = (!lightweight).then(|| {
+        if let Some(paid) = paid {
+            return economy::player_income_with_payments(state, me, &corridor_out, paid);
+        }
         if has_project_export {
             let wonders = economy::map_wonders(state);
             return economy::player_income_with_exports(state, me, &wonders, &corridor_out);
@@ -4121,6 +4126,7 @@ fn build_player_view(
     // The map-only view returned above; every other view carries the city prices.
     let city_buys = crate::buy_city::buy_views(state, me, &known_cities);
     let diplomacy = crate::diplomacy::view_detail_with_public(
+        given,
         state,
         me,
         full,

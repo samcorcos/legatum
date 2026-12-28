@@ -400,6 +400,7 @@ impl Planner<'_> {
             .gold_per_turn
             .total
             .saturating_sub(suspended)
+            .min(v.diplomacy.offer_gpt_cap.unwrap_or(i32::MAX))
             .saturating_sub(pending)
             .saturating_sub(self.gpt_committed)
             .max(0)

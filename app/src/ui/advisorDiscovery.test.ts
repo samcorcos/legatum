@@ -845,6 +845,9 @@ describe('feature discovery', () => {
     d.commercial_partners = [rival.id];
     const known = DISCOVERY_IDS.filter((id) => id !== 'foodTrade');
     expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
+    // Sold out, or promised already.
+    d.exportable_food = [[rival.id, 0]];
+    expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
     d.exportable_food = [[rival.id, 2]];
     expect(discoverySuggestion(ctx, known, [], {})).toMatchObject({
       id: 'foodTrade', why: expect.stringContaining('30 turns'),

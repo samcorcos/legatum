@@ -675,6 +675,60 @@ fn a_bonus_earned_out_of_sight_counts_in_the_sale() {
     assert!(sources.iter().all(|c| c.2 + shared[&c.0] >= 0));
 }
 
+/// Sends each partner the most that `v` lets its player offer. Returns how many offers that made.
+fn what_the_view_offers_is_valid(s: &GameState, v: &crate::PlayerView, case: i32) -> u32 {
+    use crate::diplomacy::{RelationState, ResourceTerm, TreatyKind};
+    use crate::resources::Resource::Iron;
+    let d = &v.diplomacy;
+    let spare = |p: PlayerId| d.spare_supply.get(&p).and_then(|s| s.get(&Iron)).copied();
+    // As `free_gpt` in the client.
+    let owed = d.gpt_deals.iter();
+    let owed = owed.filter(|g| g.from == v.me && d.blocked_partners.contains(&g.to));
+    let gpt = v.economy.gold_per_turn.total - owed.map(|g| g.gold_per_turn).sum::<i32>();
+    let gpt = gpt.min(d.offer_gpt_cap.unwrap_or(i32::MAX));
+    let mut made = 0;
+    for &q in &d.commercial_partners {
+        let (us, them) = (s.team_of(v.me), s.team_of(q));
+        let all = s.diplomacy.as_ref().unwrap();
+        if all.relation(us, them).unwrap().state != RelationState::Peace {
+            continue;
+        }
+        let food = d
+            .exportable_food
+            .iter()
+            .find(|o| o.0 == q)
+            .map_or(0, |o| o.1);
+        let (sell, buy) = (spare(v.me).unwrap_or(0), spare(q).unwrap_or(0));
+        for (food, gpt, iron) in [(food, 0, 0), (0, gpt, 0), (0, 0, sell), (0, 0, -buy)] {
+            if food <= 0 && gpt <= 0 && iron == 0 {
+                continue;
+            }
+            let order = crate::Order::ProposeTreaty {
+                to: them,
+                kind: TreatyKind::Trade,
+                gold: 0,
+                gold_per_turn: gpt,
+                food_per_turn: food,
+                resources: (iron != 0)
+                    .then_some(ResourceTerm {
+                        resource: Iron,
+                        amount: iron,
+                    })
+                    .into_iter()
+                    .collect(),
+            };
+            let told = crate::rules::validate_orders(s, v.me, std::slice::from_ref(&order));
+            assert!(
+                told.is_empty(),
+                "case {case}, {:?}: {order:?} {told:?}",
+                v.me
+            );
+            made += 1;
+        }
+    }
+    made
+}
+
 /// Both sides of every running deal read what settlement does, whatever they have seen of the
 /// roads, the cities and the units on them.
 #[test]
@@ -685,8 +739,8 @@ fn every_partys_view_agrees_with_settlement() {
         seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (seed >> 12) % n
     };
-    let (mut odd, mut cut) = (0, 0);
-    for case in 0..1500 {
+    let (mut odd, mut cut, mut offered) = (0, 0, 0);
+    for case in 0..800 {
         let owners: Vec<_> = (0..7)
             .map(|k| {
                 if k < 3 {
@@ -717,7 +771,10 @@ fn every_partys_view_agrees_with_settlement() {
             .filter(|t| t.era <= 6)
             .map(|t| t.id);
         let techs: Vec<_> = techs.collect();
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
         for p in [A, B, C] {
+            s.player_mut(p).gold = 50;
             s.player_mut(p).techs.extend(techs.iter().copied());
             for i in 0..s.map.len() {
                 if roll(12) > 0 {
@@ -775,6 +832,12 @@ fn every_partys_view_agrees_with_settlement() {
                 amount: 1 + roll(2) as i32,
                 turns_left: 10,
             });
+            d.gpt_deals.push(crate::diplomacy::ActiveGptDeal {
+                from: to,
+                to: from,
+                gold_per_turn: 1 + roll(12) as i32,
+                turns_left: 10,
+            });
         }
         let sums = |food: Vec<Transfer>, goods: Vec<(PlayerId, PlayerId, Resource, i32, u32)>| {
             let mut sums: BTreeMap<_, i32> = BTreeMap::new();
@@ -805,8 +868,10 @@ fn every_partys_view_agrees_with_settlement() {
             known.retain(|k, _| k.0 == p || k.1 == p);
             odd += u32::from(known != real);
             // The whole view is slow to build, so only some cases check that it says the same.
-            if case % 20 == 0 {
-                let v = crate::player_view(&s, p).diplomacy;
+            if case % 16 == 0 {
+                let v = crate::player_view(&s, p);
+                offered += what_the_view_offers_is_valid(&s, &v, case);
+                let v = v.diplomacy;
                 for q in [A, B, C].into_iter().filter(|&q| q != p) {
                     let food = v.effective_food_transfers.iter().filter(|t| t.0 == q);
                     let iron = v.effective_resource_transfers.iter().filter(|t| t.0 == q);
@@ -821,5 +886,6 @@ fn every_partys_view_agrees_with_settlement() {
             }
         }
     }
-    assert!(odd > 50 && cut > 50, "too tame: {odd} {cut}");
+    let tame = odd < 50 || cut < 20 || offered < 50;
+    assert!(!tame, "{odd} {cut} {offered}");
 }

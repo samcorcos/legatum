@@ -207,6 +207,7 @@ pub fn free_gpt(view: &PlayerView, orders: &[Order]) -> i32 {
         .gold_per_turn
         .total
         .saturating_sub(suspended)
+        .min(view.diplomacy.offer_gpt_cap.unwrap_or(i32::MAX))
         .saturating_sub(promised_gpt(view, orders))
         .max(0)
 }
