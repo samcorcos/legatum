@@ -175,7 +175,7 @@ export const ARTILLERY_RULE = 'From Steel, Howitzers, Artillery, Rocket Artiller
 /** Siege on a card or tip, at this unit's reach: the short rule (the Guide prints SIEGE_RULE in full). */
 export const siegeExplained = (reach: number): string =>
   `Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level ${wallLevelLabel(reach)}.`;
-export const SIEGE_RULE = "A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped once in your own territory using 1 Iron supply, and the unit keeps it for good. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.";
+export const SIEGE_RULE = "A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 Iron supply. The unit keeps it until you remove it in your own territory, which frees the Iron. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.";
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
 /** Core `data::SIEGE_USES_IRON`: each Siege unit uses 1 Iron supply while it exists. */
@@ -184,7 +184,7 @@ export const SIEGE_USES_IRON: boolean = RULES.siege.usesIron;
 export const BUILT_IN_SIEGE_ERA: number = RULES.siege.builtInEra;
 /** Core `data::BUILT_IN_SIEGE_NOTE`: what built-in Siege does, after the unit's name. */
 export const BUILT_IN_SIEGE_NOTE: string = RULES.siege.builtInNote;
-/** Core `campaigns::can_join`: a land military unit (no Scout, no aircraft) can join a campaign. */
+/** A land military unit: no Scout, no aircraft. */
 export const landMilitary = (kind: UnitKind): boolean => UNIT_STATS[kind].military && kind !== 'Scout' && unitClass(kind) !== 'Air';
 /** Core `data::can_auto_explore`: a Scout or any land military unit (designer, 2026-11-14); civilians and aircraft never. */
 export const canAutoExplore = (kind: UnitKind): boolean => kind === 'Scout' || landMilitary(kind);
@@ -380,6 +380,12 @@ export function unitTileMoveCost(
   if (t === 'Coast' && canEmbarkCoast(view, owner)) return 1;
   if (t === 'Mountains' && canCrossMountains(view, owner)) return tileMoveCost('Hills', road);
   return tileMoveCost(t, road);
+}
+
+/** What a tile costs the viewer's units: `unitTileMoveCost`, with the Inca's 1 move through Hills and Forest. */
+export function viewerMoveCost(view: Parameters<typeof unitTileMoveCost>[0], t: Terrain, road?: number | null): number | null {
+  return (t === 'Hills' || t === 'Forest') && view.players.find((p) => p.id === view.me)?.faction === 'Inca'
+    && !view.rule_experiments?.faction_rules_off?.includes('inca_terrain_mobility') ? 1 : unitTileMoveCost(view, t, road);
 }
 
 /** Whether `owner` (defaults to the viewer `view.me`) plays under Inca's moneyless Mit'a rule. */
@@ -1004,7 +1010,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   }
   if (item.kind === 'Improvement') {
     const info = IMPROVEMENT_INFO[item.improvement];
-    const upgradeNote = info.upgradeTech
+    const upgradeNote = info.upgradeTech && info.upgradedName !== info.name
       ? ` Becomes ${/^[AEIOU]/.test(info.upgradedName) ? 'an' : 'a'} ${info.upgradedName} by itself with ${TECH_NAME[info.upgradeTech]}.`
       : '';
     return `Improves a worked tile owned by this city.${upgradeNote}`;
