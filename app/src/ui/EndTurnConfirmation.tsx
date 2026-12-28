@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef } from 'react';
 import { keepTurns } from '../format';
 import { connectionOver, noConnectionReason } from '../connectionWords';
 import { useGame } from '../store';
-import { pendingDecisions, queueOrder, reviewDecision, type PendingDecision } from '../turnFlow';
+import { pendingDecisions, queueOrder, reviewDecision, WONDER_CHOICE, type PendingDecision } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
 import { Icon } from './bits';
 import { availableWords, pointsAvailable, sourceList } from '../pointsAvailable';
@@ -32,7 +32,7 @@ export function endTurnPrimaryLabel(first: PendingDecision | null | undefined, a
     case 'treasury': return 'Fix the treasury';
     case 'unit': return `Give the ${(first.label.split(':')[0] ?? '').replace(/ #\d+$/, '')} orders`;
     case 'air': return 'Review the aircraft';
-    case 'city': return first.disposition ? 'Decide conquered city' : 'Choose production';
+    case 'city': return first.disposition ? 'Decide conquered city' : first.label.startsWith(WONDER_CHOICE) ? WONDER_CHOICE : 'Choose production';
     case 'research': return 'Choose research';
   }
 }

@@ -29,11 +29,13 @@ import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityChoices, forMission, goalRuleIn, goalVpIn, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionWork, savingWarning, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
+import { beforeMissions, cannotBegin, cityChoices, cityMissionLines, forMission, goalRuleIn, goalVpIn, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, savingWarning, standWords, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
 import { MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
+import { MissionTree } from './MissionTree';
 import { SidebarMissions } from './SidebarMissions';
+import { MissionRows } from '../mobile/sheets/MissionRows';
 import { useMissionsUi } from './state';
 
 const deed = (have: number, need: number): DeedProgress => ({ have, need, done: have >= need });
@@ -110,6 +112,11 @@ describe('the model', () => {
     expect(missionWork(v, home, orders)).toEqual({ name: text(1, 1).name, next: granary });
     expect(missionTag(v, home, orders, granary)).toBe(`For “${text(1, 1).name}”`);
     expect(missionTag(v, home, orders, warrior)).toBe(`Then back to “${text(1, 1).name}”`);
+    expect(missionTag(v, home, orders, null)).toBe(`Next for “${text(1, 1).name}”`);
+    // Its item comes before the queue, so the queue's list opens with it, unless the city is on it already.
+    expect(missionThen(v, home, orders, granary)).toBeNull();
+    expect(missionThen(v, home, orders, warrior)).toEqual({ name: text(1, 1).name, next: granary });
+    expect(cityMissionLines(v, home, orders)).toEqual([{ text: `Mission: ${text(1, 1).name}, 0 of 1 done`, slot: one }]);
     // Taking it back, from the page or from the turn's list, leaves nothing behind.
     expect(withoutMission(orders, v, one)).toEqual([]);
     expect(withoutOrderAt(orders, v, 0)).toEqual([]);
@@ -167,8 +174,26 @@ describe('the model', () => {
     const both = beginIn(first, v, two, 901), third = missionNode(v, 0, text(2, 1), both);
     expect(cannotBegin(v, third, both)).toBe('2 missions are under way: finish or stop one first');
     expect(missionSummary(v, both).ready).toEqual([]);
+    // The tree and the card say why in the same words, a lost one too, and neither is lit.
+    expect(standWords(v, third, true, both)).toBe('2 missions already under way');
+    expect(standWords(v, { ...third, state: 'lost' }, true, both)).toBe('Lost · 2 missions already under way');
+    expect(standWords(v, third, false, both)).toBe('Can begin');
+    expect(isYourMove(v, third, both)).toBe(false);
+    expect(inTheWay(v, third, both).map(({ chapter, route }) => ({ chapter, route }))).toEqual([one, two]);
     // Taking one back makes room again.
     expect(cannotBegin(v, third, withoutMission(both, v, one))).toBeNull();
+  });
+  it('a mission no city fits says so, and one just stopped is not lit', () => {
+    const none = stand({ '1.1': ['available', { cities: [{ city: home, blocker: 'Not on the coast' }] }] });
+    expect(standWords(none, missionNode(none, 0, text(1, 1)), true)).toBe('No city fits yet');
+    const v = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], cities: [{ city: home, deeds: [deed(0, 1)] }] }] }), orders = stopIn([], v, one);
+    expect(isYourMove(v, missionNode(v, 0, text(1, 1)), [])).toBe(true);
+    expect(isYourMove(v, missionNode(v, 0, text(1, 1), orders), orders)).toBe(false);
+  });
+  it('moving a mission lists its own city first', () => {
+    const base = { ...view, cities: [{ ...view.cities.find((c) => c.id === home)!, id: 901, name: 'City 901' }, ...view.cities] };
+    const v = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], cities: [{ city: 901, deeds: [deed(0, 1)] }, { city: home, deeds: [deed(0, 1)] }] }] }, base);
+    expect(cityChoices(v, missionNode(v, 0, text(1, 1)), []).map((c) => c.city)).toEqual([home, 901]);
   });
   it('warns that spending Gold sets a saving back, until it is reached', () => {
     const [f, m] = saver();
@@ -439,13 +464,13 @@ describe('the screens', () => {
     await show(<MissionCardBody view={later} node={missionNode(later, 0, text(1, 1))} tree={tree} mine />);
     expect(by('mission-work')!.textContent).toBe('Everything is done. It scores when this turn ends.');
   });
-  it('Cancel takes back this turn’s order; Stop mission is for one already running; neither is a cross', async () => {
+  it('Cancel mission takes back this turn’s order; Stop mission is for one already running; neither is a cross', async () => {
     const begun = stand({ '1.1': ['available', open()] });
     load(begun);
     useGame.setState({ orders: [beginIn([], begun, { chapter: 1, route: 1 }, home)] });
     const orders = useGame.getState().orders[0]!;
     await show(<MissionActions view={begun} node={missionNode(begun, 0, text(1, 1), orders)} orders={orders} onOpen={() => {}} />);
-    expect(by('mission-cancel')!.textContent).toBe('Cancel');
+    expect(by('mission-cancel')!.textContent).toBe('Cancel mission');
     expect(by('mission-stop')).toBeNull();
     await act(async () => by('mission-cancel')!.click());
     expect(useGame.getState().orders[0]).toEqual([]);
@@ -513,6 +538,18 @@ describe('the screens', () => {
     await show(<MissionActions view={v} node={node} orders={[]} onOpen={() => {}} />);
     await act(async () => by('mission-wonder')!.click());
     expect(useGame.getState().selection).toEqual({ kind: 'city', id: home });
+    expect(pendingDecisions(v, []).find((d) => d.kind === 'city')!.label).toMatch(/^Choose the wonder in /);
+    expect(pendingDecisions(cannot, []).find((d) => d.kind === 'city')!.label).toMatch(/^Choose what /);
+    // The sidebar and the phone's turn list ask in the same words, and go to the same place.
+    for (const [node, id] of [[<SidebarMissions view={v} />, 'side-mission'], [<MissionRows view={v} onLeave={() => {}} />, 'turn-mission']] as const) {
+      useGame.setState({ selection: null });
+      await show(node);
+      const row = by(`${id}-${m.chapter}-${m.route}`)!;
+      expect(row.textContent).toContain('Choose the wonder · ');
+      await act(async () => row.click());
+      expect(useGame.getState().selection, id).toEqual({ kind: 'city', id: home });
+      expect(useMissionsUi.getState().slot, id).toBeNull();
+    }
     const chosen: Order[] = [{ type: 'SetProduction', city: home, item: wonder }];
     expect(wonderToChoose(v, node, chosen)).toBeNull();
     // Without its mission the city may not go on with the wonder: stopping takes it out, and taking that back returns it.
@@ -524,6 +561,38 @@ describe('the screens', () => {
     const begun = beginIn([], stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, cannot), m, home);
     const fresh = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, cannot);
     expect(wonderToChoose(fresh, missionNode(fresh, 0, m, begun), begun)).toBe('soon');
+    // Giving it to the city says the choice is coming.
+    load(fresh);
+    useMissionsUi.setState({ picking: { chapter: m.chapter, route: m.route } });
+    await show(<MissionPicker view={fresh} />);
+    await act(async () => by(`mission-city-${home}`)!.click());
+    expect(useGame.getState().notice?.text).toMatch(/ takes on “.+”.*\. Choose the wonder next turn\.$/);
+  });
+  it('the bar names what is under way, this turn’s too, and folds the ones that can begin into one button', async () => {
+    const v = stand({ '1.1': ['available', open()], '1.2': ['available', open()], '2.1': ['available', open()] }, { ...view, cities: [...view.cities, { ...view.cities.find((c) => c.id === home)!, id: 901, name: 'City 901' }] });
+    v.missions = v.missions!.map((x) => (x.cities ? { ...x, cities: [...x.cities, { ...x.cities[0]!, city: 901 }] } : x));
+    load(v);
+    const page = <MissionsPage view={v} close={() => {}} closeRef={{ current: null }} ledger={null} />;
+    await show(page);
+    expect(by('mission-todo-ready')!.textContent).toBe('3 missions can begin');
+    await act(async () => useGame.setState({ orders: [beginIn([], v, two, home)] }));
+    await show(page);
+    expect(by('mission-todo')!.querySelector('button')!.textContent).toContain(`Finish ${text(1, 2).name}`);
+    expect(by('mission-todo-ready')!.textContent).toBe('2 missions can begin');
+  });
+  it('with two under way, a third’s card leads to each of them, not to cities that cannot help', async () => {
+    const cities = [home, 901].map((city) => ({ city, deeds: [deed(0, 1)] })), under = (city: number): [MissionStatus, Partial<MissionView>] => ['active', { city, deeds: [deed(0, 1)] }];
+    const v = stand({ '1.1': under(home), '1.2': under(901), '2.1': ['available', { cities }] }, { ...view, cities: [...view.cities, { ...view.cities.find((c) => c.id === home)!, id: 901, name: 'City 901' }] });
+    const opened: unknown[] = [], third = missionNode(v, 0, text(2, 1));
+    await show(<MissionActions view={v} node={third} orders={[]} onOpen={(s) => opened.push(s)} />);
+    expect(by('mission-choose')).toBeNull();
+    expect(by('mission-busy-1-1')!.textContent).toBe(`Open ${text(1, 1).name}`);
+    await act(async () => by('mission-busy-1-2')!.click());
+    expect(opened).toEqual([two]);
+    const tree = missionTree('Russia')!;
+    await show(<><MissionCardBody view={v} node={third} tree={tree} mine /><MissionTree view={v} tree={tree} rows={missionRows(v, tree, 0)} orders={[]} mine selected={null} onSelect={() => {}} /></>);
+    expect(host.querySelector('.ms-line')!.textContent).toContain('2 missions already under way');
+    expect(by('mission-2-1')!.textContent).toContain('2 missions already under way');
   });
   it('a Treasury deed shows the Gold saved so far', async () => {
     const [f, m] = saver();

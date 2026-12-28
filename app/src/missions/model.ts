@@ -128,6 +128,8 @@ export function missionSummary(view: PlayerView, orders: readonly Order[] = []):
   };
 }
 
+export const readyLine = (n: number): string => (n === 1 ? '1 mission can begin' : `${n} missions can begin`);
+
 export interface CityChoice extends MissionCity { name: string; population: number }
 
 /** Your missions under way and their cities, as this turn's orders leave them. */
@@ -148,14 +150,23 @@ export function cityChoices(view: PlayerView, node: MissionNode, orders: readonl
       : others.length >= MAX_UNDER_WAY ? HANDS_FULL : undefined;
     return [{ ...c, name: city.name, population: city.population, blocker: c.deeds ? inTheWay : c.blocker }];
   });
-  return [...all.filter((c) => !c.blocker), ...all.filter((c) => c.blocker)];
+  // A mission being moved: the city it is in heads the list, not among the ones that can't take it.
+  const here = (c: CityChoice) => node.state === 'active' && c.city === node.view?.city;
+  return [...all.filter(here), ...all.filter((c) => !here(c) && !c.blocker), ...all.filter((c) => !here(c) && c.blocker)];
 }
 const HANDS_FULL = `${MAX_UNDER_WAY} missions are under way: finish or stop one first`;
 /** Why a mission that is open cannot begin now, or null when some city of yours can take it. */
 export function cannotBegin(view: PlayerView, node: MissionNode, orders: readonly Order[] = []): string | null {
   const cities = cityChoices(view, node, orders);
   if (cities.some((c) => !c.blocker)) return null;
-  return cities.some((c) => c.blocker === HANDS_FULL) ? HANDS_FULL : 'No city of yours fits yet';
+  // A city that fits but is busy with one of the two counts as well: making room is what helps, not another city.
+  const full = underWay(view, orders).filter((m) => !sameSlot(m, node)).length >= MAX_UNDER_WAY;
+  return full && cities.some((c) => c.deeds) ? HANDS_FULL : 'No city of yours fits yet';
+}
+/** The missions under way that leave no room for another, or none when something else is in the way. */
+export function inTheWay(view: PlayerView, node: MissionNode, orders: readonly Order[] = []): MissionNode[] {
+  if (cannotBegin(view, node, orders) !== HANDS_FULL) return [];
+  return ownNodes(view, orders).filter((n) => n.state === 'active' && !sameSlot(n, node));
 }
 
 /** The mission a city hosts, with this turn's orders laid over it, whoever owns it. */
@@ -171,10 +182,15 @@ export function missionWork(view: PlayerView, city: CityId, orders: readonly Ord
   const node = missionsOn(view) ? missionAt(view, city, orders) : null;
   return node?.view?.player === view.me && node.view.next ? { name: node.text.name, next: node.view.next } : null;
 }
-/** What a city's work has to do with its mission: "For Nine Ways", or, after a build picked by hand, "Then back to Nine Ways". */
+/** What a city's work has to do with its mission: "For “Nine Ways”", or, after a build picked by hand, "Then back to “Nine Ways”". */
 export function missionTag(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): string | null {
   const work = missionWork(view, city, orders);
-  return work && (now && sameItem(now, work.next) ? `For “${work.name}”` : `Then back to “${work.name}”`);
+  return work && (!now ? `Next for “${work.name}”` : sameItem(now, work.next) ? `For “${work.name}”` : `Then back to “${work.name}”`);
+}
+/** What the mission's city makes once its present build is finished, ahead of its own queue (core `missions::fill`). Null when it is making it already. */
+export function missionThen(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): { name: string; next: ProductionItem } | null {
+  const work = missionWork(view, city, orders);
+  return work && !(now && sameItem(now, work.next)) ? work : null;
 }
 /** Said after a build picked by hand replaces a mission's work: the city goes back to it by itself. */
 export function handPickNote(view: PlayerView, city: CityId, orders: readonly Order[], item: ProductionItem): string {
@@ -189,6 +205,9 @@ export function wonderToChoose(view: PlayerView, node: MissionNode, orders: read
   if (d.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
   return node.order ? 'soon' : 'none';
 }
+/** Whether this city's mission waits, now, for you to choose its world wonder. */
+export const wonderWaits = (view: PlayerView, city: CityId, orders: readonly Order[]): boolean => missionsOn(view)
+  && ownNodes(view, orders).some((n) => n.view?.city === city && wonderToChoose(view, n, orders) === 'now');
 /** Whether your mission under way in this city asks for a world wonder still to build. */
 export const wonderAskedIn = (view: PlayerView, city: CityId, orders: readonly Order[] = []): boolean => missionsOn(view)
   && ownNodes(view, orders).some((n) => n.state === 'active' && n.view?.city === city && n.text.wonder !== undefined && !n.view.deeds?.[n.text.wonder]?.done);
@@ -221,13 +240,13 @@ export function missionSeal(view: Pick<PlayerView, 'missions'>, city: CityId): {
   return m ? { of: m.player, dashed: m.status === 'active' } : null;
 }
 
-/** A city panel's lines: the mission it hosts, and each one that scores while it is held. */
-export function cityMissionLines(view: PlayerView, city: CityId, orders: readonly Order[] = []): string[] {
+/** A city panel's lines: the mission it hosts, and each one that scores while it is held. `slot` is yours to open. */
+export function cityMissionLines(view: PlayerView, city: CityId, orders: readonly Order[] = []): { text: string; slot: Slot | null }[] {
   if (!missionsOn(view)) return [];
   const at = missionAt(view, city, orders), deeds = at?.view?.deeds;
   return [
-    ...(at ? [`${at.view?.player === view.me ? 'Mission' : 'A rival mission'}: ${at.text.name}${deeds?.length ? `, ${at.done} of ${deeds.length} done` : ''}`] : []),
-    ...missionsHeldBy(view, city).map((m) => `${m.text.name}: ${m.text.vp} VP while ${m.player === view.me ? 'you hold' : 'its empire holds'} this city`),
+    ...(at ? [{ text: `${at.view?.player === view.me ? 'Mission' : 'A rival mission'}: ${at.text.name}${deeds?.length ? `, ${at.done} of ${deeds.length} done` : ''}`, slot: at.view?.player === view.me ? { chapter: at.chapter, route: at.route } : null }] : []),
+    ...missionsHeldBy(view, city).map((m) => ({ text: `${m.text.name}: ${m.text.vp} VP while ${m.player === view.me ? 'you hold' : 'its empire holds'} this city`, slot: m.player === view.me ? { chapter: m.text.chapter, route: m.text.route } : null })),
   ];
 }
 
@@ -245,9 +264,16 @@ export function stateWords(node: MissionNode, mine: boolean): string {
     case 'unknown': return mine ? '' : 'Not begun';
   }
 }
+/** The same for the tree and the card, which must agree: one of yours that is open but cannot begin says why. */
+export function standWords(view: PlayerView, node: MissionNode, mine: boolean, orders: readonly Order[] = []): string {
+  const why = mine && !node.order && (node.state === 'available' || node.state === 'lost') ? cannotBegin(view, node, orders) : null;
+  if (!why) return stateWords(node, mine);
+  const short = why === HANDS_FULL ? `${MAX_UNDER_WAY} missions already under way` : 'No city fits yet';
+  return node.state === 'lost' ? `Lost · ${short}` : short;
+}
 /** Yours to act on now: under way, or some city of yours can begin it. The tree lights these and nothing else. */
 export const isYourMove = (view: PlayerView, node: MissionNode, orders: readonly Order[] = []): boolean => node.state === 'active'
-  || ((node.state === 'available' || node.state === 'lost') && !cannotBegin(view, node, orders));
+  || (node.order?.city !== null && (node.state === 'available' || node.state === 'lost') && !cannotBegin(view, node, orders));
 /** What is left of a mission under way: "Build a Bank, and 1 more". */
 export function deedsLeft(node: MissionNode, mine: boolean): string | null {
   const words = mine ? node.text.deeds : node.text.rival_deeds, left = words.filter((_, i) => node.view?.deeds?.[i] && !node.view.deeds[i]!.done);

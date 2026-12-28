@@ -64,7 +64,7 @@ export const INDUSTRY_DESCRIPTION = 'Coal and Oil sit in contested fields. Facto
 export const PROVINCES_DESCRIPTION = 'Seats manage local builds via standing programmes; conquered cities choose Annex, Occupy, or Raze.';
 /** Plain-language summary of Campaign Mobilization (Beta), shared by desktop and phone lobbies. */
 export const MOBILIZATION_DESCRIPTION = 'After Mass Mobilisation, campaigns can auto-queue replacement units from chosen cities.';
-export const MISSIONS_DESCRIPTION = 'Score VP from each people’s missions instead of Age cards and goals. Rival capitals still score.';
+export const MISSIONS_DESCRIPTION = 'Score VP from your people’s missions and from rival capitals. Age cards, goals and world wonders score nothing.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */

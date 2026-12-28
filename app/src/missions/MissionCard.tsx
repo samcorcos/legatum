@@ -8,7 +8,7 @@ import { effectiveProduction } from '../orders';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { allDone, cannotBegin, cityOf, stateWords, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, cityOf, inTheWay, standWords, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { pickCity } from './state';
 
@@ -44,7 +44,7 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   if (allDone(node.view?.deeds)) return `Everything is done. It scores when ${node.order ? 'next' : 'this'} turn ends.`;
   const wonder = wonderToChoose(view, node, orders);
   if (wonder === 'none') return `${city.name} can’t build its world wonder yet.`;
-  if (wonder) return wonder === 'soon' ? `Choose its world wonder in ${city.name} from next turn.` : `${city.name} waits for you to choose its world wonder.`;
+  if (wonder) return wonder === 'soon' ? `Choose the wonder in ${city.name} next turn.` : `${city.name} waits for you to choose the wonder.`;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
   return `${city.name} finishes ${itemName(now, faction)} first, then ${itemName(next, faction)} for this mission.`;
@@ -53,13 +53,12 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
 export function MissionCardBody({ view, node, tree, mine, orders = [], heading = true }: { view: PlayerView; node: MissionNode; tree: MissionTreeText; mine: boolean; orders?: Order[]; heading?: boolean }) {
   const { text } = node, site = mine ? text.site : text.rival_site;
   const city = node.state === 'active' || node.state === 'scored' || node.state === 'lost' ? cityOf(view, node.view) : null;
-  const other = tree.missions.find((m) => m.chapter === node.chapter && m.route !== node.route), after = tree.missions.find((m) => m.chapter === node.chapter + 1);
   const work = mine ? cityWork(view, node, orders) : null;
   return <div className="ms-card-body">
     <MissionArt faction={tree.faction} text={text} eager seal={84} className="big" />
     <div className="ms-card-text">
       {heading && <h3>{text.name}</h3>}
-      <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}`}><StateMark state={node.state} />{stateWords(node, mine)}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
+      <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}`}><StateMark state={node.state} />{standWords(view, node, mine, orders)}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
       <p className="ms-why-text">{text.why}</p>
       <PrizeRow prize={text.prize} faction={tree.faction} />
       {node.state !== 'active' && <><h4>Where to begin</h4>
@@ -67,7 +66,6 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
       <h4>What to do</h4>
       <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} />
       {work && <p className="ms-keep" data-testid="mission-work">{work}</p>}
-      {other && after && <p className="ms-keep">This or “{other.name}” opens the {after.age_name} missions.</p>}
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>
       <p className="ms-history">{text.history}</p>
     </div>
@@ -83,7 +81,7 @@ export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primar
     <button type="button" className={primary} onClick={() => cancelMission(node)} data-testid="mission-cancel">Keep going</button>
   </>;
   if (node.state === 'active') return <div className="ms-acts">
-    {node.order ? <button type="button" className={btn} onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel'}</button>
+    {node.order ? <button type="button" className={btn} onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
       : <button type="button" className={btn} onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}
     <button type="button" className={btn} onClick={() => pickCity(slot)} data-testid="mission-move">Move</button>
     {wonderToChoose(view, node, orders) === 'now' ? <button type="button" className={primary} onClick={() => chooseWonder(view, node)} data-testid="mission-wonder">Choose the wonder</button>
@@ -91,7 +89,10 @@ export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primar
   </div>;
   if (node.state === 'scored') return <button type="button" className={btn} onClick={() => showMissionCity(view, node)}>Show {city ?? 'city'} on the map</button>;
   if (node.state === 'available' || node.state === 'lost') {
-    const why = cannotBegin(view, node, orders);
+    const why = cannotBegin(view, node, orders), busy = inTheWay(view, node, orders);
+    // No city can help while two are under way: the way on is one of those.
+    if (busy.length) return <div className="ms-busy"><p className="ms-why">{why}.</p>
+      {busy.map((n) => <button key={`${n.chapter}-${n.route}`} type="button" className={btn} data-testid={`mission-busy-${n.chapter}-${n.route}`} onClick={() => onOpen({ chapter: n.chapter, route: n.route })}>Open {n.text.name}</button>)}</div>;
     return <>{why && <p className="ms-why">{why}.</p>}
       <button type="button" className={why ? btn : primary} onClick={() => { feel.select(); pickCity(slot); }} data-testid="mission-choose">{why ? 'See your cities' : 'Choose a city'}</button></>;
   }

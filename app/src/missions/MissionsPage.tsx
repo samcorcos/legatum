@@ -13,13 +13,13 @@ import { empireOfPlayer } from '../empires';
 import { useMissionTree } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionTree, reveal, TreeTodo } from './MissionTree';
-import { beforeMissions, isYourMove, missionRows, missionsOpen, treeOwners, type MissionNode, type Slot } from './model';
+import { beforeMissions, isYourMove, missionRows, missionsOpen, treeOwners, wonderToChoose, type MissionNode, type Slot } from './model';
 import { useMissionsUi } from './state';
 
-/** The mission a page opens on: one you can begin, else one under way, else one that scores, else the first. */
+/** The mission a page opens on: one waiting for its world wonder, else one you can begin, else one under way, else one that scores, else the first. */
 function firstSlot(view: PlayerView, rows: MissionNode[][], orders: Order[]): Slot {
   const all = rows.flat();
-  const n = all.find((x) => x.order) ?? all.find((x) => x.state !== 'active' && isYourMove(view, x, orders)) ?? all.find((x) => x.state === 'active') ?? all.find((x) => x.state === 'scored') ?? all[0]!;
+  const n = all.find((x) => wonderToChoose(view, x, orders) === 'now') ?? all.find((x) => x.order) ?? all.find((x) => x.state !== 'active' && isYourMove(view, x, orders)) ?? all.find((x) => x.state === 'active') ?? all.find((x) => x.state === 'scored') ?? all[0]!;
   return { chapter: n.chapter, route: n.route };
 }
 
@@ -94,7 +94,7 @@ export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerVi
     <header className="ms-head">
       <div>
         <h2 id="vh-sheet-title">{p.mine ? tree?.title ?? 'Missions' : upperFirst(`${possessiveName(withThe(empireOfPlayer(view, p.player)))} missions: ${tree?.title ?? ''}`)}</h2>
-        {tree && <p className="ms-ambition">{tree.ambition}</p>}
+        {tree && <p className="ms-ambition" title={tree.ambition}>{tree.ambition}</p>}
       </div>
       <TreeOwners view={view} owners={p.owners} player={p.player} onPick={(id) => ui.set({ player: id, slot: null })} />
       <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close missions">Close <kbd className="kbd">Esc</kbd></button>

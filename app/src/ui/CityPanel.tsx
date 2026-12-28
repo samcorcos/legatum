@@ -1,4 +1,5 @@
-import { cityMissionLines, handPickNote, missionTag, MISSION_ICON, savingWarning, wonderAskedIn } from '../missions/model';
+import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, savingWarning, wonderAskedIn } from '../missions/model';
+import { openMissions } from '../missions/state';
 import { ProductionAdvice } from './ProductionAdvice';
 import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { rivalBuilders as rivalsOnWonder, rivalBuilderText } from '../wonderRace';
@@ -330,7 +331,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>}
       {capMark && !(capMark.founder === reader.me && city.owner === reader.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Mission trees: the mission this city hosts, and any that score while it is held. */}
-      {cityMissionLines(view, city.id, orders).map((l) => <div key={l} className="cp-capital cp-goal-city" data-testid="city-mission"><Icon name={MISSION_ICON} size={16} /><span>{l}</span></div>)}
+      {cityMissionLines(view, city.id, orders).map(({ text, slot }) => {
+        const line = <><Icon name={MISSION_ICON} size={16} /><span>{text}</span></>;
+        return slot ? <button key={text} type="button" className="cp-capital cp-goal-city cp-mission" data-testid="city-mission" onClick={() => { openMissions({ slot }); feel.select(); }}>{line}<span aria-hidden="true">›</span></button>
+          : <div key={text} className="cp-capital cp-goal-city" data-testid="city-mission">{line}</div>;
+      })}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
       {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
@@ -1145,7 +1150,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       disabled={view.finished} onClick={() => changeQueue(after)}><Icon name="ui-cross" size={12} /></button></Tip>;
   })();
 
-  const missionNote = city.owner === view.me ? missionTag(view, city.id, orders ?? [], producing) : null;
+  // The mission's work comes before the queue (core `missions::fill`): the item under way says so, or the next one heads the list.
+  const missionNext = city.owner === view.me && !raceLost && !tombStopped ? missionThen(view, city.id, orders ?? [], producing) : null;
+  const missionNote = city.owner === view.me && !missionNext && !raceLost ? missionTag(view, city.id, orders ?? [], producing) : null;
+  const missionFirst = missionNext && <div className="cp-mission-next" data-testid="queue-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" /><b>{placedName(missionNext.next)}</b> for “{missionNext.name}”</div>;
   const saving = city.owner === view.me && !noGold ? savingWarning(view, orders ?? []) : null;
   const buyline = <div className="cp-buyline">
     {!noGold && <div className="purchase-status" id={`purchase-status-${city.id}`} role="status">
@@ -1330,12 +1338,15 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           // The stopped city lists its whole waiting queue: nothing above is "now producing" it.
           ? <div data-testid="wonder-lost-queue"><p className="queue-empty"><span className="lbl">Queue</span> {queue.map((item) => itemName(item, owner?.faction)).join(' → ')} · waits for your choice</p>
             <div className="cp-resume"><button className="btn" disabled={view.finished} onClick={() => changeQueue(queue)}>Resume {itemName(queue[0], owner?.faction)}</button></div></div>
+          : queue.length <= 1 && missionFirst
+          ? <><div className="queue-head"><span className="lbl">Next</span></div>{missionFirst}</>
           : queue.length === 0
           ? <p className="queue-empty"><span className="lbl">Queue</span> Empty{!occupiedLine && ' · add from the list below'}</p>
           : queue.length === 1
             ? <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this{!occupiedLine && ' · add from the list below'}</p>
           : <>
-            <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{queue.length - 1} item{queue.length === 2 ? '' : 's'} · builds in this order</span></div>
+            <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{queue.length - 1} item{queue.length === 2 ? '' : 's'} · {missionNote || missionNext ? 'after the mission’s work' : 'builds in this order'}</span></div>
+            {missionFirst}
             <ol aria-label="Production queue" start={2}>
               {queue.map((item, i) => {
                 if (i === 0) return null;

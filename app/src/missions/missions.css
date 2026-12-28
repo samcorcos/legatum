@@ -17,6 +17,8 @@
 .ms-head > div:first-child { flex: 1 1 auto; min-width: 0; }
 .ms-head h2 { margin: 0; font: 600 26px/1.05 var(--display); }
 .ms-ambition { margin: 2px 0 0; font: italic 500 15px/1.25 var(--display); color: var(--ink-2); }
+.ms-head .ms-ambition { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1100px) { .ms-head .ms-ambition { font-size: 14px; } }
 .ms-owners { flex: none; display: flex; gap: 6px; }
 .ms-owners button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 .ms-owners button:hover { box-shadow: 0 0 0 2px var(--rule-2); }
@@ -25,14 +27,20 @@
 .ms-scroll { min-height: 0; overflow: auto; background: var(--mt-ground); }
 
 /* What you can act on now, over the tree, and the last mission at its right. */
-.ms-todo { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 7px 20px; border-top: 1px solid var(--rule); background: var(--panel-2); font: 500 13px/1.2 var(--sans); color: var(--ink); }
-.ms-todo h3 { margin: 0 4px 0 0; font: 600 18px/1.1 var(--display); }
+.ms-todo { flex: none; display: flex; align-items: center; gap: 8px; padding: 7px 20px; border-top: 1px solid var(--rule); background: var(--panel-2); font: 500 13px/1.2 var(--sans); color: var(--ink); }
+.ms-todo h3 { flex: none; margin: 0 4px 0 0; font: 600 18px/1.1 var(--display); }
 .ms-todo p { margin: 0; color: var(--ink-2); }
 .ms-todo button { display: flex; align-items: center; gap: 5px; min-height: 34px; padding: 3px 12px; border: 1px solid var(--ink); border-radius: 3px; background: var(--tip-bg); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .ms-todo button:hover { background: var(--panel-3); }
 .ms-todo button b { font-weight: 700; }
+/* One row, always: long names give way, the verb and the count never do. */
+.ms-todo > button { min-width: 0; white-space: nowrap; }
+.ms-todo > button > :is(span, small) { flex: none; }
+.ms-todo > button > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ms-todo > [data-testid="mission-todo-ready"] { flex: none; }
+.ms-todo > .wonder > span { color: var(--accent); font-weight: 700; }
 .ms-todo button small { font-size: 12px; color: var(--ink-2); }
-.ms-todo .ms-goal { margin-left: auto; padding: 2px 10px 2px 2px; border-color: var(--rule-2); background: none; }
+.ms-todo .ms-goal { flex: none; margin-left: auto; padding: 2px 10px 2px 2px; border-color: var(--rule-2); background: none; }
 .ms-goal .ms-art { flex: none; width: 48px; height: 32px; border-radius: 2px; }
 .ms-goal small, .ms-goal b { display: block; }
 
@@ -143,6 +151,8 @@
 .ms-bar i { display: block; height: 100%; background: var(--y-gold); }
 .ms-foot { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--ink); background: var(--panel); }
 .ms-foot > .btn { width: 100%; }
+.ms-busy .btn, .ms-busy .m-btn { width: 100%; }
+.ms-busy > button + button { margin-top: 6px; }
 .ms-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .ms-acts > .btn { padding-inline: 8px; letter-spacing: .03em; }
 .ms-acts > :last-child { flex: 1 1 auto; }
@@ -183,11 +193,13 @@
 .ms-side-name b { min-width: 0; font: 600 15px/1.15 var(--display); }
 .ms-side-name i { flex: none; font-style: normal; font-weight: 700; color: var(--y-gold); }
 .ms-side-row small { font-size: 12px; color: var(--ink-2); }
+.ms-side-row.wonder { border-color: var(--ink); }
+.ms-side-row.wonder small { color: var(--accent); font-weight: 700; }
 .ms-side-ready { display: flex; justify-content: space-between; width: 100%; margin-top: 6px; padding: 7px; border: 1px solid var(--rule-2); border-radius: 3px; background: none; color: var(--ink); font: 600 13px/1.2 var(--sans); cursor: pointer; }
 .ms-city-line { display: block; width: 100%; }
 
 /* The phone: the same tree, two missions to an Age. */
-.ms-phone .ms-todo { margin: 10px 0 0; padding: 0; border: 0; background: none; }
+.ms-phone .ms-todo { flex-wrap: wrap; margin: 10px 0 0; padding: 0; border: 0; background: none; }
 .ms-phone .ms-todo h3, .ms-phone .ms-todo p { flex: 1 0 100%; }
 .ms-phone .ms-todo button { flex: 1 1 100%; min-height: 44px; font-size: 15px; }
 .ms-phone .ms-todo .ms-goal { flex: 1 1 100%; margin: 0; }
@@ -213,6 +225,7 @@
 .ms-phone .ms-node.finish .ms-chip .ms-prize-art { width: 42px; height: 42px; }
 .ms-phone .ms-stamp { top: 5px; right: 5px; width: 28px; height: 28px; }
 .ms-phone .ms-head { padding: 10px 0 0; flex-wrap: wrap; gap: 8px; }
+.ms-phone .ms-head .ms-ambition { font-size: 15px; white-space: normal; }
 .ms-phone .ms-owners { flex: 0 1 auto; flex-wrap: wrap; }
 .ms-phone .ms-owners button { width: 44px; height: 44px; }
 .ms-mpage .m-page-body { padding: 0; }

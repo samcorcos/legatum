@@ -19,7 +19,7 @@ import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { industryForecast, isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
-import { missionsOn, missionTag } from '../../missions/model';
+import { missionsOn, missionTag, missionThen } from '../../missions/model';
 import { liveResourceBlocker, pendingSupply } from '../../ui/productionPurchases';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
@@ -311,6 +311,8 @@ export interface CityNow {
   banked: { item: ProductionItem; name: string; progress: number; cost: number | null; why: string | null }[];
   /** What this work has to do with the city's mission ("for Nine Ways", "then back to Nine Ways"). */
   mission: string | null;
+  /** The mission's next item, which comes before every queued row. */
+  then: { name: string; next: ProductionItem } | null;
   /** A build changed this turn: what the old one keeps ("Forge keeps 30"). */
   setAside: { name: string; progress: number } | null;
 }
@@ -396,7 +398,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   return {
     item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, raceLost, changed,
     choose: city.owner === view.me && !item && !mission && !automated && !occupied && !unannexed && !provinceManaged,
-    provinceSeatName, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside, mission,
+    provinceSeatName, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside, mission, then: tag ? missionThen(view, city.id, orders, item) : null,
   };
 }
 

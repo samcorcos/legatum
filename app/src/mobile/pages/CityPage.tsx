@@ -5,6 +5,7 @@
 // upgrade queues after its building). A captured city ends with Raze, which lists what it destroys before it is ordered.
 // The desktop's full city panel is not opened from here: everything it lets you do is on this page or the tray.
 import { cityMissionLines, MISSION_ICON, savingWarning } from '../../missions/model';
+import { openMissions } from '../../missions/state';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cityAutomationFocus, setCityAutomation, storedCityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
@@ -462,11 +463,12 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {refusedRows(otherRefused, 'other')}
           {now.item ? <li data-testid="city-page-now"><div className="m-row">
             <ItemPicture item={now.item} faction={faction} size={40} className="m-row-art" />
-            <span className="m-row-text"><span className="m-row-line"><b>{now.name}</b></span><small>{now.level ? `${now.level} · ` : now.cost !== null ? `${now.stored} of ${now.cost} · ` : ''}{keepTogether(now.status)}{now.mission && ` · ${now.mission}`}</small></span>
+            <span className="m-row-text"><span className="m-row-line"><b>{now.name}</b></span><small>{now.level ? `${now.level} · ` : now.cost !== null ? `${now.stored} of ${now.cost} · ` : ''}{keepTogether(now.status)}{now.mission && !now.then && ` · ${now.mission}`}</small></span>
             {now.cost !== null && meter(now.stored, now.cost, now.underAttack ? 'var(--muted)' : 'var(--y-production)')}
             {!done && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
           </div></li>
             : !occupied && <Row art={<Emblem><Icon name="city" size={18} /></Emblem>} line={now.choose ? <b>Choose what {city.name} builds</b> : <b>{now.provinceSeatName ? `${now.provinceSeatName} picks at turn end` : automated ? 'Automate picks at turn end' : 'Nothing to build'}</b>} sub={now.choose ? 'Pick from the builds below' : undefined} />}
+          {now.then && <Row testId="queue-mission" art={<ItemPicture item={now.then.next} faction={faction} size={40} className="m-row-art" />} line={<b>{itemLabel(view, city, now.then.next)}</b>} sub={`For “${now.then.name}”${now.rows.length ? ', before your queue' : ''}`} />}
           {now.rows.map((r) => <li key={r.key} data-testid="city-page-queue-row"><div className="m-row">
             <ItemPicture item={r.item} faction={faction} size={40} className="m-row-art" />
             <span className="m-row-text"><span className="m-row-line">{r.index + 1}. <b>{r.name}</b></span>{r.note && <small>{keepTogether(r.note)}</small>}</span>
@@ -534,7 +536,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {fire && <Row art={<Emblem><Icon name="mark-autofire" size={18} /></Emblem>} line={fire.text} />}
           {exposed && <li><Tip as="div" className="m-row alarm" content={BOMBARD_RULE}><span className="m-row-art m-emblem alarm"><Icon name="ui-alert" size={18} /></span><span className="m-row-text"><span className="m-row-line">{exposed}</span></span></Tip></li>}
           {mark && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={<b>Original capital</b>} sub={capitalLine(view, mark)} />}
-          {cityMissionLines(view, city.id, orders).map((l) => <Row key={l} testId="city-mission" art={<Emblem><Icon name={MISSION_ICON} size={18} /></Emblem>} line={l} />)}
+          {cityMissionLines(view, city.id, orders).map(({ text, slot }) => <Row key={text} testId="city-mission" art={<Emblem><Icon name={MISSION_ICON} size={18} /></Emblem>} line={text}
+            onClick={slot ? () => { onClose(); openMissions({ slot }); feel.select(); } : undefined} end={slot ? <Chev /> : undefined} />)}
           {goalCitiesAt(view, city.id).map((g) => <Row key={g.kind} testId={`city-goal-${g.kind}`} art={<Emblem><Icon name={GOAL_CITY_ICON[g.kind]} size={18} /></Emblem>} line={goalCityLine(view, g)} />)}
           {now.tomb && <Row testId="city-tomb-work" art={<Emblem><Icon name="goal-royal-tomb" size={18} /></Emblem>} line={<b>Royal Tomb</b>} sub={tombCityNote(growth?.state === 'growing', buildTurns === 1)} />}
           {fall && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={fall} />}

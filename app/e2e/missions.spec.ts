@@ -23,7 +23,11 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.getByTestId('open-missions').click();
     await expect(page.locator('.ms-node')).toHaveCount(16);
     expect(await cut(page)).toEqual([]);
-    // It opens on a mission you can begin, whole, and the bar names each one to act on.
+    // The bar is one row: the mission under way by name, one button for those that can begin, and the finish.
+    expect((await page.getByTestId('mission-todo').boundingBox())!.height).toBeLessThan(60);
+    await expect(page.getByTestId('mission-todo').getByRole('button')).toHaveCount(3);
+    await expect(page.getByTestId('mission-todo-ready')).toHaveText(/^\d missions can begin$/);
+    // It opens on a mission you can begin, whole.
     await expect(page.getByTestId('mission-3-2')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('mission-3-2')).toBeInViewport({ ratio: 1 });
     // Under way: stopping is one labelled button, and can be taken back.
