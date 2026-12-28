@@ -633,8 +633,8 @@ def paint_barbarian(paint):
     legs = paint.where(lambda m: m.on(10, 11, 12) | m.on(16, 17, 18))
     z = paint.p[..., 2]
     hide = legs & (z > 12.5) & (light(paint.c) < 190)
-    paint.c[hide] = toward(paint.c[hide], [122, 104, 78], np.full(hide.sum(), .55))
-    cloth(paint, hide, creases((1, 1, .45), 2.6, 21), [176, 156, 120], [48, 38, 30], 1.4)
+    paint.c[hide] = toward(paint.c[hide], [156, 136, 104], np.full(hide.sum(), .55))
+    cloth(paint, hide, creases((1, 1, .45), 2.6, 21), [196, 176, 138], [66, 52, 40], 1.2)
     patch = grain(paint.p, 5.5, 33)
     paint.c[hide & (patch > .62)] = paint.c[hide & (patch > .62)] * [.84, .74, .64]
     seam = hide & (np.abs(patch - .62) < .07) & (np.sin((paint.p @ [3., 2., 5.]) * 2) > -.3)
