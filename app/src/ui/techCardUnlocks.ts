@@ -61,8 +61,8 @@ export const techUnlockSummary = (entry: TechCardUnlock) =>
 /** What `tech` gives this faction. The view's unlocks are already faction-accurate (core
  * `research::tech_unlocks`: replacements under their own names, nothing the faction can't use),
  * and the effects come from the generated card effects (core
- * `data::tech_card_effects_for`), so both clients render the same card. */
-export function techCardUnlocks(research: ResearchView, tech: TechId, faction: Faction): TechCardUnlock[] {
+ * `data::tech_card_effects_for`), so both clients render the same card. `industry`: an Industry game, whose supplies differ. */
+export function techCardUnlocks(research: ResearchView, tech: TechId, faction: Faction, industry = false): TechCardUnlock[] {
   const items = research.unlocks.filter((unlock) => unlock.tech === tech).map((unlock): TechCardUnlock => ({
     label: unlock.name,
     key: itemKey(unlock.item),
@@ -88,7 +88,9 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     ({ label, key: null, icon: effectIcon(label), kind: 'Effect', yields: [], strength: null, upgradeFrom: null, notes: [], upgrades: [], unlock: null, locked: null, wonder: false, tech, ...extra });
   const unitRow = (unit: UnitKind) => items.find((item) => item.unlock?.item.kind === 'Unit' && item.unlock.item.unit === unit);
   const effects: TechCardUnlock[] = [];
-  const lines = techCardEffectsFor(faction, tech);
+  // There, of the buildings Fusion Power frees, only a Factory uses supply (core `building_need_with_techs`).
+  const lines = techCardEffectsFor(faction, tech).map((line) =>
+    industry ? line.replace(/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Factories no longer need Coal') : line);
   // A rule that only describes a unit this card unlocks belongs in that unit's row, so the card never states a unit's stats twice.
   for (const label of lines) {
     const detail = parseUpgradeDetail(label);
@@ -113,7 +115,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     const supply = /^(\w+) .+? use (Iron|Niter|Coal|Oil|Silicon)\b/.exec(label);
     const users = supply ? items.filter((item) => item.unlock?.item.kind === 'Unit' && unitNeed(item.unlock.item.unit) === supply[2] && item.label.startsWith(`${supply[1]} `)) : [];
     if (supply && users.length) {
-      for (const row of users) row.notes.push(`uses ${supply[2]}`);
+      for (const row of users) row.notes.push(`uses ${supply[2]}${industry ? ' and Machines' : ''}`);
       continue;
     }
     effects.push(effect(label));

@@ -175,5 +175,11 @@ it('says what uses each resource in this game, Industry or not', () => {
   const table = rows.flatMap((r) => r.body ?? []).filter((line) => / · (Iron|Niter|Coal|Oil|Silicon) · /.test(line));
   expect(table).toHaveLength(8);
   for (const line of table) expect(line).not.toMatch(/· Oil ·|Universities|Banks|Research Labs/);
-  expect(told('fusion power')).not.toContain('Research Labs from');
+  expect(told('new land units use')).toContain('Forges use Iron, Factories Coal');
+  const fusion = () => find('fusion power')[0]!.text!.join(' ');
+  expect(fusion()).toContain('Factories no longer need Coal.');
+  expect(fusion()).not.toMatch(/Stock Exchanges|Labs/);
+  expect(told('fusion power')).toContain('frees Factories from Coal.');
+  load();
+  expect(fusion()).toContain('Factories, Stock Exchanges and Labs need no Coal or Oil');
 });
