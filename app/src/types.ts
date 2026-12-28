@@ -1595,8 +1595,10 @@ export type Order =
   | { type: 'UpgradeAircraft'; plane: UnitId; to?: UnitKind }
   | { type: 'UpgradeUnit'; unit: UnitId }
   | { type: 'BuyTile'; city: CityId; tile: Hex }
-  /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, for good (core `rules::siege`). */
+  /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, until it is removed (core `rules::siege`). */
   | { type: 'UpgradeSiege'; unit: UnitId }
+  /** Take equipped Siege off a unit in own territory, which frees its Iron (core `rules::siege`). */
+  | { type: 'RemoveSiege'; unit: UnitId }
   /** Choose one of the two A/B veteran specializations for a ground combat unit (core `Order::PromoteUnit`). */
   | { type: 'PromoteUnit'; unit: UnitId; perk: VeteranPerk }
   /** Rename a level 3+ ground combat veteran (core `Order::RenameUnit`). */
@@ -1806,6 +1808,8 @@ export type Event =
   | { type: 'UnitUpgraded'; unit: UnitId; owner: PlayerId; to: UnitKind; gold: number }
   /** A unit was given Siege (core `Event::SiegeBought`). */
   | { type: 'SiegeBought'; unit: UnitId; owner: PlayerId; gold: number }
+  /** A unit's Siege was removed (core `Event::SiegeRemoved`). */
+  | { type: 'SiegeRemoved'; unit: UnitId; owner: PlayerId }
   | { type: 'BarbarianCampSpawned'; camp: number; at: Hex }
   | { type: 'BarbarianCampDiscovered'; camp: number; team: TeamId; at: Hex }
   | { type: 'BarbarianScoutSpotted'; unit: UnitId; city: CityId; owner: PlayerId; at: Hex }

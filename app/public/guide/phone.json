@@ -1102,7 +1102,7 @@
     },
     {
      "k": "p",
-     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It uses 1 Iron supply while the unit lives, like a Pikeman. Short of supply, the newest units go idle and fight 25% weaker. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped once in your own territory using 1 Iron supply, and the unit keeps it for good. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
+     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It uses 1 Iron supply until you remove it. Short of supply, the newest units go idle and fight 25% weaker. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 Iron supply. The unit keeps it until you remove it in your own territory, which frees the Iron. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
     },
     {
      "k": "p",

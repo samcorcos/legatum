@@ -299,6 +299,7 @@ pub fn visible_events(
                 | Event::UnitDisbanded { owner, .. }
                 | Event::UnitUpgraded { owner, .. }
                 | Event::SiegeBought { owner, .. }
+                | Event::SiegeRemoved { owner, .. }
                 | Event::WonderRaceLost { owner, .. }
                 | Event::AttackPursuit { owner, .. }
                 | Event::UnitPromoted { owner, .. }

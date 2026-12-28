@@ -179,9 +179,14 @@ pub enum Order {
         unit: UnitId,
     },
     /// Buy Siege for a land military unit in own territory (`rules::siege`): its attacks on a
-    /// city then ignore enemy Walls, for good. Costs Gold and 1 Iron supply; the unit acts next
+    /// city then ignore enemy Walls until it is removed (`RemoveSiege`). Costs Gold and 1 Iron supply; the unit acts next
     /// turn.
     UpgradeSiege {
+        unit: UnitId,
+    },
+    /// Take equipped Siege off a unit in own territory (`rules::siege`): no Gold, frees its Iron for
+    /// later orders this turn; the unit acts next turn.
+    RemoveSiege {
         unit: UnitId,
     },
     /// Choose one of the two A/B veteran specializations for a ground combat unit that has

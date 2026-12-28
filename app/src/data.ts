@@ -175,7 +175,7 @@ export const ARTILLERY_RULE = 'From Steel, Howitzers, Artillery, Rocket Artiller
 /** Siege on a card or tip, at this unit's reach: the short rule (the Guide prints SIEGE_RULE in full). */
 export const siegeExplained = (reach: number): string =>
   `Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level ${wallLevelLabel(reach)}.`;
-export const SIEGE_RULE = "A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped once in your own territory using 1 Iron supply, and the unit keeps it for good. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.";
+export const SIEGE_RULE = "A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 Iron supply. The unit keeps it until you remove it in your own territory, which frees the Iron. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.";
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
 /** Core `data::SIEGE_USES_IRON`: each Siege unit uses 1 Iron supply while it exists. */

@@ -5,7 +5,7 @@ import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON
 import { siegeTier } from '../combat';
 import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
 import { strengthBonus } from '../promotion';
-import { siegeSelected, upgradeSelected } from '../commands';
+import { removeSiegeSelected, siegeSelected, upgradeSelected } from '../commands';
 import { tileIndex } from '../hex';
 import { Amounts } from './Amounts';
 import { thousands } from '../score';
@@ -85,7 +85,8 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
   const reasons = [...new Set([upgradeChecklist ? null : upgradeWhy, siegeWhy].filter((r): r is string => !!r))];
   const upgradeReasonId = upgradeChecklist ? `${id}-upgrade-needs` : upgradeWhy ? `${id}-${reasons.indexOf(upgradeWhy)}` : undefined;
   const siegeReasonId = siegeWhy ? `${id}-${reasons.indexOf(siegeWhy)}` : undefined;
-  if (!check && !offer) return null;
+  const removable = !noSiege && canRemoveSiege(unit, view);
+  if (!check && !offer && !removable) return null;
   return <section className="unit-improve" aria-label="Improve unit">
     <h3><Star size={10} /> Improve <span /></h3>
     {check && <ImproveRow label={`Upgrade to ${itemName({ kind: 'Unit', unit: check.to }, faction)}`}
@@ -106,9 +107,12 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
     {offer && <ImproveRow label="Siege" effect={`Full damage to Walls up to level ${['', 'I', 'II', 'III'][siegeTier(view.research.known)]}`}
       icon="ui-siege" cost={offer.price.total > 0 ? offer.price.total : null} resource={SIEGE_USES_IRON ? 'Iron' : null}
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
-      tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and the unit keeps Siege for good.</p>{SIEGE_USES_IRON && <p>Uses 1 Iron supply while it exists.</p>}
+      tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and you can remove it later.</p>{SIEGE_USES_IRON && <p>Uses 1 Iron supply until it is removed.</p>}
         {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold`} />.</p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
+    {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={null} resource={SIEGE_USES_IRON ? 'Iron' : null} frees
+      primary={false} active={pending === 'RemoveSiege'} blocked={false} onClick={removeSiegeSelected}
+      tip={<><p>Removing Siege uses the unit's turn and frees its Iron.</p><p>You can equip it again in your own territory.</p></>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>
       <span className="act-needs"><b>Upgrade needs</b>{check.needs.map((n) =>
         <span key={n.label} className={n.met ? 'met' : 'unmet'}>
@@ -140,13 +144,13 @@ function ImproveReason({ text, resource }: { text: string; resource: Resource | 
   return <>{subject && <b>{subject}</b>}{resource && rest.includes(resource) ? <ResourceReason text={rest} resource={resource} /> : <Amounts text={rest} />}</>;
 }
 
-export function ImproveRow({ label, effect, icon, cost, resource, closed, primary, active, blocked, reasonId, onClick, tip, hotkey }: {
-  label: string; effect: string; icon: string; cost: number | null; resource?: Resource | null; closed?: string | null;
+export function ImproveRow({ label, effect, icon, cost, resource, frees, closed, primary, active, blocked, reasonId, onClick, tip, hotkey }: {
+  label: string; effect: string; icon: string; cost: number | null; resource?: Resource | null; /** The row gives its resource back instead of using it. */ frees?: boolean; closed?: string | null;
   primary: boolean; active: boolean; blocked: boolean; reasonId?: string; onClick(): void; tip: ReactNode; hotkey?: string;
 }) {
   const costAria = cost !== null && cost > 0
     ? `Costs ${thousands(cost)} Gold${resource ? `; uses 1 ${resource}` : ''}`
-    : resource ? `Uses 1 ${resource}` : 'Price unavailable';
+    : resource ? `${frees ? 'Frees' : 'Uses'} 1 ${resource}` : 'Price unavailable';
   return <div className={`improve-row${blocked ? ' blocked' : ''}${primary ? ' chosen-primary' : ''}`}>
     <Tip rich content={tip} summary={effect} placement="top">
       <button className={`act${primary ? ' primary' : ''}${active ? ' active' : ''}`} disabled={blocked}
@@ -159,7 +163,7 @@ export function ImproveRow({ label, effect, icon, cost, resource, closed, primar
     {closed ? <div className="improve-cost improve-closed" id={reasonId}>{closed}</div>
       : <div className="improve-cost" aria-label={costAria}>
         {cost !== null && cost > 0 && <span><Amounts text={`−${thousands(cost)} Gold`} /></span>}
-        {resource && <span className="improve-supply"><Amounts text={`Uses 1 ${resource}`} /></span>}
+        {resource && <span className="improve-supply"><Amounts text={`${frees ? 'Frees' : 'Uses'} 1 ${resource}`} /></span>}
       </div>}
   </div>;
 }
@@ -182,6 +186,18 @@ export type UpgradeCheck = {
   heldBack?: { to: UnitKind; need: Resource; reason: string } | null;
 };
 
+/** The unit stands in an occupied outpost of its owner's (core `provinces::in_unannexed_outpost_territory`). */
+const standsInOutpost = (unit: UnitView, view: PlayerView): boolean => view.cities.some(
+  (c) => c.owner === unit.owner
+    && c.detail?.disposition != null && c.detail.disposition !== 'Annexed'
+    && ((c.pos.q === unit.pos.q && c.pos.r === unit.pos.r)
+      || c.detail.territory.some((h) => h.q === unit.pos.q && h.r === unit.pos.r)),
+);
+
+/** The unit has equipped Siege that can come off here (core `rules::siege::check_remove`). */
+export const canRemoveSiege = (unit: UnitView, view: PlayerView): boolean => !!unit.siege && unit.owner === view.me
+  && view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me && !standsInOutpost(unit, view);
+
 /**
  * Why an upgrade can or can't happen, checked like the engine does (the technology, the unit
  * standing on its owner's own tile, then the Gold), so the panel can name each requirement.
@@ -200,12 +216,7 @@ export function upgradeCheck(
   const tech = UNIT_STATS[to].requires;
   const hasTech = !tech || view.research.known.includes(tech);
   const noGold = isNoGoldPlayer(view, unit.owner);
-  const inUnannexedOutpost = view.cities.some(
-    (c) => c.owner === unit.owner
-      && c.detail?.disposition != null && c.detail.disposition !== 'Annexed'
-      && ((c.pos.q === unit.pos.q && c.pos.r === unit.pos.r)
-        || c.detail.territory.some((h) => h.q === unit.pos.q && h.r === unit.pos.r)),
-  );
+  const inUnannexedOutpost = standsInOutpost(unit, view);
   const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
   const inSpot = !inUnannexedOutpost && (noGold ? inOwnCity : inTerritory);

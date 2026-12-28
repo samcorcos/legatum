@@ -209,7 +209,7 @@ pub const CONSTANTINOPLE_WALLS_COST: i32 = 600;
 pub const YAM_RELAY_STATION_COST: i32 = 600;
 /// Roadworks: Production cost, and the range in hexes of the cities its city is linked to.
 pub const ROADWORKS_COST: i32 = 140;
-/// Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): a permanent upgrade
+/// Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): an upgrade
 /// that makes one land military unit ignore enemy Walls when it attacks a city. Costs 0 Gold and
 /// is gated solely by 1 Iron supply (`SIEGE_USES_IRON`), Mathematics, own territory, and the unit's turn.
 pub const SIEGE_BASE_GOLD: i32 = 0;

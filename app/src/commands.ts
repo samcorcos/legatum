@@ -18,7 +18,7 @@ import { answerDecision } from './notice';
 import { empireTitle, headNameIfMet, nameIfMet } from './empires';
 import { withThe } from './resources';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
-import { siegeBlocker, upgradeCheck } from './ui/UnitImprovements';
+import { canRemoveSiege, siegeBlocker, upgradeCheck } from './ui/UnitImprovements';
 import { pendingSpend } from './ui/productionPurchases';
 
 const st = () => useGame.getState();
@@ -521,6 +521,14 @@ export function siegeSelected() {
   const blocked = siegeBlocker(u, v, balance.gold, balance.supply);
   if (blocked && at < 0) { refuse(blocked); return; }
   issue(order, false);
+}
+
+/** Take Siege off the selected unit to free its Iron (core `Order::RemoveSiege`). */
+export function removeSiegeSelected() {
+  const u = selectedOwnUnit();
+  const v = seatView();
+  if (!u || !v || !canRemoveSiege(u, v) || doomedRefusal(u)) return;
+  issue({ type: 'RemoveSiege', unit: u.id }, false);
 }
 
 /** Queue a free-action veteran specialization for a specific own unit without touching its normal order (core `Order::PromoteUnit`). */

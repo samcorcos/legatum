@@ -890,6 +890,11 @@ pub enum Event {
         owner: PlayerId,
         gold: i32,
     },
+    /// A unit's Siege was removed (`Order::RemoveSiege`).
+    SiegeRemoved {
+        unit: UnitId,
+        owner: PlayerId,
+    },
     UnitUpgraded {
         unit: UnitId,
         owner: PlayerId,

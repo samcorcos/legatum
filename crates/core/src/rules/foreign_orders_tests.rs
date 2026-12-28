@@ -31,6 +31,7 @@ fn foreign_orders(s: &GameState, victim: PlayerId) -> Vec<Order> {
             Order::RangedAttack { unit, target },
             Order::UpgradeUnit { unit },
             Order::UpgradeSiege { unit },
+            Order::RemoveSiege { unit },
             Order::PromoteUnit {
                 unit,
                 perk: VeteranPerk::Bulwark,

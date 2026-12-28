@@ -62,6 +62,13 @@ describe('unitOrbs', () => {
     expect(rest.map((o) => o.key)).toEqual(['pillage', 'explore', 'campaign']);
   });
 
+  it('offers Remove Siege in your own territory only', () => {
+    const sieged = { ...unit, owner: 0, pillage: null, siege: true, siege_offer: null } as unknown as UnitView;
+    const on = (owner: number | null) => ({ ...view, width: 1, height: 1, tiles: [{ owner }] }) as unknown as PlayerView;
+    expect(unitOrbs(card(), sieged, on(0)).find((o) => o.key === 'removeSiege')).toMatchObject({ label: 'Remove Siege', sub: 'Frees 1 Iron' });
+    expect(unitOrbs(card(), sieged, on(null)).some((o) => o.key === 'removeSiege')).toBe(false);
+  });
+
   it('keeps Fortify beside Found city for a Roman melee unit, and gives a Settler no idle orb but Skip turn (#2431)', () => {
     const founder = card({ canFound: true, foundLabel: 'Found city', foundBlocked: 'Needs a promotion.' });
     const soldier = { ...unit, pillage: null, siege_offer: null } as unknown as UnitView;

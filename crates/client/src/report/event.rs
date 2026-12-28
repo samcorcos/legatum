@@ -2237,6 +2237,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             };
             line(Economy, text).players([*owner])
         }
+        Event::SiegeRemoved { unit, owner } => {
+            let unit = ctx.unit(*unit, *owner, None);
+            line(Economy, format!("{unit} removed Siege: its Iron is free")).players([*owner])
+        }
         Event::UnitUpgraded {
             unit,
             owner,

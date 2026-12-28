@@ -401,9 +401,9 @@ pub fn order_marks(view: &PlayerView, orders: &[Order], errors: &[usize]) -> Vec
             Order::RangedAttack { unit, .. } | Order::Pillage { unit, .. } => {
                 (*unit, OrderMark::Ranged)
             }
-            Order::UpgradeUnit { unit, .. } | Order::UpgradeSiege { unit, .. } => {
-                (*unit, OrderMark::Upgrade)
-            }
+            Order::UpgradeUnit { unit, .. }
+            | Order::UpgradeSiege { unit, .. }
+            | Order::RemoveSiege { unit } => (*unit, OrderMark::Upgrade),
             _ => continue,
         };
         put(&mut marks, u, mark);

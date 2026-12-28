@@ -2174,6 +2174,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });
+    case 'SiegeRemoved':
+      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege: its Iron is free`, {
+        players: [e.owner],
+        icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
+      });
     case 'UnitUpgraded': {
       // The after-turn view already shows the new kind, so the source comes from the view before;
       // with no earlier view (or the same name) the line names no source rather than "X upgraded to X".

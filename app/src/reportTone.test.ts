@@ -338,6 +338,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ],
   FreeTechsChosen: [['yours', ev({ type: 'FreeTechsChosen', player: 0, from: 2, techs: ['BronzeWorking', 'Currency'] }), 'good']],
   SiegeBought: [['yours', ev({ type: 'SiegeBought', unit: 7, owner: 0, gold: 160 }), 'neutral']],
+  SiegeRemoved: [['yours', ev({ type: 'SiegeRemoved', unit: 7, owner: 0 }), 'neutral']],
   UnitUpgraded: [['routine', ev({ type: 'UnitUpgraded', unit: 7, owner: 0, to: 'Crossbowman', gold: 80 }), 'neutral']],
   BarbarianCampSpawned: [['camp', ev({ type: 'BarbarianCampSpawned', camp: 1, at }), 'neutral']],
   BarbarianCampDiscovered: [['camp', ev({ type: 'BarbarianCampDiscovered', camp: 1, team: 0, at }), 'neutral']],

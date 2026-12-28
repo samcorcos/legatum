@@ -402,6 +402,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
         entries.push({ order, index: i, gold, supplies });
         for (const r of supplies) bump(runningNet, r, 1);
       }
+    } else if (order.type === 'RemoveSiege') {
+      if (SIEGE_USES_IRON && units.some((u) => u.id === order.unit && u.owner === view.me && u.siege)) bump(runningNet, 'Iron', -1);
     }
   }
   const phase0NetEnd = new Map(runningNet);
@@ -1028,6 +1030,16 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       entries.push({ resource: 'Iron', delta: -1, label: `Disbanding ${uName} (Siege)`, targets: target });
     }
   }
+  // Removed Siege frees its Iron.
+  orderList.forEach((order, i) => {
+    if (order.type !== 'RemoveSiege' || !SIEGE_USES_IRON || errorList.some((e) => e.index === i)) return;
+    if (orderList.findIndex((o) => actionUnit(o) === order.unit) !== i) return;
+    const u = units.find((x) => x.id === order.unit && x.owner === view.me && x.siege);
+    if (!u) return;
+    add(net, 'Iron', -1);
+    add(freed, 'Iron', 1);
+    entries.push({ resource: 'Iron', delta: -1, label: `Removing Siege from ${itemName({ kind: 'Unit', unit: u.kind }, faction)}`, targets: [{ kind: 'unit', id: u.id, hex: u.pos }] });
+  });
   for (const a of spend.disbandedAircraft) {
     const needs = unitNeedsFor(view, a.kind);
     const usesMachines = industry && unitMachinesNeed(a.kind);

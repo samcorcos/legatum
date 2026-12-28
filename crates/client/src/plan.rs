@@ -53,6 +53,7 @@ pub fn unit_action(order: &Order) -> Option<UnitId> {
         | Order::RangedAttack { unit, .. }
         | Order::UpgradeUnit { unit, .. }
         | Order::UpgradeSiege { unit, .. }
+        | Order::RemoveSiege { unit }
         | Order::Pillage { unit, .. } => Some(*unit),
         _ => None,
     }
@@ -829,6 +830,14 @@ fn project_pre_city_unit_orders(
                     }
                     upgraded_units.insert(id, (u.kind, true));
                 }
+            }
+            Order::RemoveSiege { .. } if u.siege => {
+                if supply.has_supply
+                    && let Some(r) = resources::siege_need()
+                {
+                    supply.spare[r as usize] += 1;
+                }
+                upgraded_units.insert(id, (u.kind, false));
             }
             _ => {}
         }
