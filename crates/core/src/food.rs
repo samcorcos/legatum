@@ -312,6 +312,11 @@ impl Plan {
                     });
                 }
             }
+            // The measured total stands even when the known roads explain less of it, such as a
+            // sharing bonus earned over a road the viewer has not seen. No city pays for the rest.
+            if self.networks.keys().any(|n| n.0 == viewer) {
+                return amount;
+            }
         }
         sent
     }
