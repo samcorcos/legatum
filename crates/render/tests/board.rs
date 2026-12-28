@@ -661,6 +661,23 @@ fn packs_fetched_ahead_follow_from_what_the_seat_knows() {
     );
 }
 
+/// The page paints a ruin in 2D as long as its solid piece is not here, so the pack comes before the first ruin does.
+#[test]
+fn the_first_ruin_found_stands_solid_at_once() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    let (packet, known) = land(|_| true);
+    board.update(&gpu.device, &packet).unwrap();
+    assert!(board.packs_wanted().contains(&"works".into()));
+    gpu.packs(&mut board);
+    let tile = known.iter().position(|&k| k).unwrap() as u32;
+    let sites = serde_json::json!([0, [{"tile": tile, "kind": "Ruin"}]]);
+    board.update_sites(&sites.to_string()).unwrap();
+    assert_eq!(board.works(), [tile]);
+}
+
 /// When another player takes the board, no frame shows the last one's ground or borders: each is what a board that
 /// never knew the last player draws.
 #[test]

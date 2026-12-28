@@ -912,7 +912,9 @@ impl Board {
         };
         let sea = |t: &packets::Known| matches!(t.0, Terrain::Ocean | Terrain::Coast);
         if known().any(|t| !sea(t)) {
-            names.extend(["trees", "tufts"].map(String::from));
+            // The works come with the first land, before the seat knows any: it may find a ruin or a camp on any march, and
+            // the page would show its 2D painting until the pack is here.
+            names.extend(["trees", "tufts", "works"].map(String::from));
         }
         // Whoever knows some sea may see a unit cross it.
         if known().any(sea) {
