@@ -48,30 +48,27 @@ impl Unveil {
     }
 
     /// The hexes as a frame at `seconds` shows them, from what they are, or nothing where they are just that. `units` is where
-    /// units stand. A stopped clock, or none of the land in sight, ends it.
+    /// units stand. A stopped clock ends it, and land out of sight is done with at once.
     pub fn frame(
         &mut self,
         hexes: &[[u16; 4]],
         [w, h]: [i32; 2],
         seconds: f32,
-        units: &[[f32; 2]],
+        units: impl Iterator<Item = [f32; 2]>,
         sees: impl Fn([f32; 2]) -> bool,
     ) -> Option<Vec<[u16; 4]>> {
         if self.0.is_empty() {
             return None;
         }
         let middle = |tile: u32| geom::center(tile as i32 % w, tile as i32 / w);
-        if seconds <= 0. || !self.0.keys().any(|&t| sees(middle(t))) {
-            self.clear();
-        }
+        self.0.retain(|&t, _| seconds > 0. && sees(middle(t)));
         // Whoever stands on the new land itself did not find it.
         let off = |[x, y]: [f32; 2], tile: u32| {
             let [a, b] = middle(tile);
             (a - x).hypot(b - y)
         };
         let finders: Vec<_> = units
-            .iter()
-            .filter(|&&at| self.0.keys().all(|&t| off(at, t) > geom::HEX_W / 2.))
+            .filter(|&at| self.0.keys().all(|&t| off(at, t) > geom::HEX_W / 2.))
             .collect();
         let waits: BTreeMap<u32, f32> = (self.0.iter())
             .filter(|(_, begins)| begins.is_none())
@@ -130,7 +127,7 @@ mod tests {
     /// How much of each hex is still to clear at `seconds`.
     fn late(unveil: &mut Unveil, seconds: f32, units: &[[f32; 2]]) -> Option<Vec<u16>> {
         let hexes = vec![HEX; tiles(0).len()];
-        let out = unveil.frame(&hexes, SIZE, seconds, units, |_| true)?;
+        let out = unveil.frame(&hexes, SIZE, seconds, units.iter().copied(), |_| true)?;
         assert!(
             out.iter()
                 .all(|h| (h[1], h[2] & 511, h[3]) == (HEX[1], HEX[2], HEX[3]))
@@ -174,8 +171,17 @@ mod tests {
         assert!(!still.busy());
         let mut away = found(2, 5);
         let hexes = [HEX; 40];
-        assert_eq!(away.frame(&hexes, SIZE, 3., &[], |_| false).unwrap(), hexes);
-        assert!(!away.busy());
+        let none = || std::iter::empty();
+        let out = away.frame(&hexes, SIZE, 3., none(), |_| false).unwrap();
+        assert!(out == hexes && !away.busy());
+        // Of two finds the one out of view is done with, also once the view gets there, and holds up no other.
+        let mut two = found(2, 5);
+        let mut late = |seconds, sees: fn([f32; 2]) -> bool| -> Vec<_> {
+            let out = two.frame(&hexes, SIZE, seconds, none(), sees).unwrap();
+            out[16..24].iter().map(|h| h[2] >> LATE).collect()
+        };
+        assert_eq!(late(3., |[x, _]| x > 260.), [0, 0, 0, 0, 0, 127, 0, 0]);
+        assert_eq!(late(3.1, |[x, _]| x < 260.), [0; 8]);
         let all = vec![Some((Terrain::Plains, true, 0)); 80];
         let mut shared = Unveil::default();
         shared.see(&[&[true; 10][..], &[false; 70]].concat(), &all);

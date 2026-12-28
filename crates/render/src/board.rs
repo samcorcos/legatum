@@ -1509,9 +1509,9 @@ impl Board {
         ];
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
         self.drawn = seconds;
-        let units: Vec<_> = self.poses.iter().map(|p| p.at).collect();
+        let units = self.poses.iter().map(|p| p.at);
         let seen = |[x, y]: [f32; 2]| sees([x, y, 12.], 60.);
-        let unveiled = (self.unveil).frame(&self.hexes, [w, h], seconds, &units, seen);
+        let unveiled = (self.unveil).frame(&self.hexes, [w, h], seconds, units, seen);
         if let Some(hexes) = unveiled {
             self.ground.write_hexes(q, &hexes);
         }

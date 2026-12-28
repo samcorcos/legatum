@@ -9,5 +9,5 @@ found comes out of the fog in about three quarters of a second, nearest the unit
 - Units, towns, works and the page's marks are never held back. Fog that comes back closes at once.
 - This is the one exception to "the fog stands still" in `27-3d-fog-of-war.md`: once the land is clear, the fog rests again and
   asks for no frames.
-- Opening a game, changing seat, moving the camera and being given a large part of the map at once do not play it. Nor does
+- Opening a game, changing seat, moving the camera, land out of view and being given a large part of the map at once do not play it. Nor does
   anything with Map animations Off or reduced motion.

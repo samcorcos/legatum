@@ -1939,6 +1939,24 @@ fn land_just_found_comes_softly_out_of_the_fog() {
     still.update(d, &packet).unwrap();
     assert!(differ(&shot(&mut still, 0.), &shot(&mut asks, 0.)) < 100);
     assert!(!still.painting());
+    // A faint mark of the page's shows on the new land from the first frame, while the fog still hides the ground.
+    still.update(d, &old).unwrap();
+    shot(&mut still, 5.);
+    still.update(d, &packet).unwrap();
+    let page = image::RgbaImage::from_pixel(1024, 1024, image::Rgba([97, 0, 0, 97]));
+    let (corner, whole) = ([380. - 512., 240. - 512.], [1024.; 2]);
+    let send = |to: TexelCopyTextureInfo| gpu.send(to, &page);
+    still
+        .install_page(d, q, [1024; 2], corner, whole, send)
+        .unwrap();
+    let marked = shot(&mut still, 5.1);
+    assert!(still.painting());
+    let red = |&[x, y]: &[u32; 2]| {
+        let [r, g, ..] = marked.get_pixel(x, y).0;
+        r.saturating_sub(g) > 60
+    };
+    let shown = places.iter().filter(|at| red(at)).count();
+    assert_eq!(shown, places.len(), "the fog hides the page's marks");
     // What lies under land that is still unknown changes no pixel on the way.
     for view in [VIEWS[1], VIEWS[2]] {
         let mut boards = [0, 1].map(|k| start(k, view));

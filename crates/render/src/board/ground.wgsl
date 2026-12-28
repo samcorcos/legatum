@@ -934,14 +934,18 @@ fn fog(p: vec3f) -> vec3f {
 // all the fog lies there and past them. Further in its lines run smooth, and do not follow the hexes. On land it stops
 // short, to leave clear what stands there and what the page marks. Bare sea has little to hide, and shows every bay in
 // the line: there it looks further round, and lies deeper and smoother.
-fn fog_on(p: vec2f, n: Near) -> f32 {
-    if n.hex.x == 0u { return 1.; }
-    if (n.hex.x&EDGE) == 0u { return 0.; }
+fn fog_on(p: vec2f, n: Near) -> f32 { return fogs_on(p,n).x; }
+// The same now, while land just found still comes out of it, and then how deep it rests once that is done.
+fn fogs_on(p: vec2f, n: Near) -> vec2f {
+    if n.hex.x == 0u { return vec2(1.); }
+    if (n.hex.x&EDGE) == 0u { return vec2(0.); }
     let row = i32(round(p.y/DOWN));
     // On land, then on bare sea.
     var hidden = vec2f(0.);
+    var unknown = vec2f(0.);
     var all = vec2f(0.);
-    var water = 0.;
+    // Now, then at rest.
+    var water = vec2f(0.);
     for (var r = row-1; r <= row+1; r++) {
         let col = i32(round(p.x/ACROSS-.5*f32(r&1)));
         for (var c = col-1; c <= col+1; c++) {
@@ -953,12 +957,18 @@ fn fog_on(p: vec2f, n: Near) -> f32 {
             // Land just found is still partly unknown.
             let dark = select(late(hex),1.,hex.x == 0u);
             hidden += dark*share;
-            if (hex.x&BARE_SEA) != 0u { water += (1.-dark)*share.y; }
+            if hex.x == 0u { unknown += share; }
+            if (hex.x&BARE_SEA) != 0u { water += vec2(1.-dark,1.)*share.y; }
         }
     }
     let ragged = clamp(.5+2.*raw_swell(p*.027).x+1.3*raw_swell(p*.075+9.).x,0.,1.);
-    let deep = smoothstep(mix(vec2(.1,.13),vec2(.05,.035),ragged),mix(vec2(.325),vec2(.26,.15),ragged),hidden/all);
-    return mix(deep.x,deep.y,smoothstep(.3,.8,water/(all.y-hidden.y)));
+    let thin = mix(vec2(.1,.13),vec2(.05,.035),ragged);
+    let full = mix(vec2(.325),vec2(.26,.15),ragged);
+    let now = smoothstep(thin,full,hidden/all);
+    let rest = smoothstep(thin,full,unknown/all);
+    // On the first frame of a find nothing round a place may be clear yet.
+    let sea = smoothstep(vec2(.3),vec2(.8),water/max(all.y-vec2(hidden.y,unknown.y),vec2(.0001)));
+    return mix(vec2(now.x,rest.x),vec2(now.y,rest.y),sea);
 }
 // The same on the plain plot of a wonder on unknown land, `at` from its middle. It ends in fog all round.
 fn fog_on_plot(at: vec3f, p: vec2f) -> f32 {
@@ -1130,11 +1140,12 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         }
     }
     var color = lit(base*base,n,vec3(p,v.at.z),v.clip.xy,mix(.9,.34,gloss),.03,1.);
-    let veil = fog_on(p,own);
+    let fogs = fogs_on(p,own);
+    let veil = fogs.x;
     if veil > 0. {
         color = mix(color,fog(vec3(p,v.at.z)),veil);
-        // A country's border shows through the fog, and its tint fades into it.
-        mark *= 1.-veil*(1.-smoothstep(.5,.85,mark.a));
+        // A country's border shows through the fog, and its tint fades into it, but no mark waits for land just found.
+        mark *= 1.-fogs.y*(1.-smoothstep(.5,.85,mark.a));
     }
     return vec4(mark.rgb+color*(1.-mark.a),1.-veil);
 }
