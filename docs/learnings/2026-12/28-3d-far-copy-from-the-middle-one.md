@@ -19,6 +19,7 @@
   graphics chip a little more than the old copy, on a T4 and on an M3 Max. So we tried fewer. With 300 triangles in the body instead of 400, every
   limit still holds. The price is a more ragged hem from behind. Fewer do not go in step with worse: 360 failed a limit that 330 and 300 passed, so
   try each number. A stiffer hem (`EDGE`) did not keep the hem whole at 300, and failed.
-- **Look at every frame of a motion, in finer detail, before you settle.** `--verify` takes every fifth, at 4 pixels to a map unit. 270 passed it. With
-  every frame drawn at 8, the strike put 1.03% outside the middle copy, over the 1% limit, against 0.99% with 300. At 4, a frame that `--verify`
-  skips reads 1.06% with 300 too, so that limit has nothing left to give.
+- **Measure every frame of a motion, in fine detail.** `--verify` once took every fifth, at 4 pixels to a map unit. It passed 270, which puts 1.03%
+  outside the middle copy in the strike when every frame is drawn at 8, over the 1% limit. And at 4, a frame that it skipped read 1.06% with 300,
+  where finer drawing says 0.92%: that was the coarse pixels. It now draws all 157 poses from three sides at 8, and names the worst. With 300 that is
+  0.99065%, so there is almost no room left.

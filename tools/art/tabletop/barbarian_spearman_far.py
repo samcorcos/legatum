@@ -13,6 +13,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from multiprocessing import Pool
 from pathlib import Path
 
 import numpy as np
@@ -351,9 +352,13 @@ def verify(folder, files):
     print(f'the three files together: {grown:+} bytes')
     for name, far in (('before', Copy(source, 2)), ('now', Copy(read, 2))):
         judge = Judge(middle, far, poses)
-        rest = np.array([judge.outline(0, eye(50, t)) for t in turns])
-        moving = {clip: np.max([judge.outline(row, eye(50, t), 4) for row in range(c['first'], c['first'] + c['count'], 5)
-                                for t in turns], 0) for clip, c in listed['clips'].items()}
+        views = [('rest', 0, t) for t in turns] + [
+            (clip, row, t) for clip, c in listed['clips'].items() for row in range(c['first'], c['first'] + c['count']) for t in turns]
+        with Pool(4) as pool:
+            drawn = pool.starmap(judge.outline, [(row, eye(50, t)) for _, row, t in views], 8)
+        rest = np.array(drawn[:len(turns)])
+        moving = {clip: np.max([x for x, v in zip(drawn, views) if v[0] == clip], 0) for clip in listed['clips']}
+        most, (clip, pose, turn) = max((x[1], v) for x, v in zip(drawn, views))
         shade = np.array([judge.outline(0, from_sun(np.pi * k / 4), 6) for k in range(8)])
         inner = np.mean([judge.inside(row, eye(50, t)) for row in ROWS[::3] for t in turns], 0)
         head = judge.head(sheet, [eye(50, t) for t in (0, 60, 120, 180, 240, 300)])
@@ -364,6 +369,7 @@ def verify(folder, files):
         for label, row in [*((f'rest, turned {t}', r) for t, r in zip(turns, rest)), *((f'worst in the {k}', r) for k, r in moving.items()),
                            ('shadow, mean of 8 headings', shade.mean(0)), ('shadow, worst', shade.max(0))]:
             print(f'  {label:27}' + ''.join(f'{x:7.1f}' for x in row))
+        print(f'  most outside in all {len(views)} views: {most:.5f} per cent, in the {clip}, pose {pose}, turned {turn}')
         print(f'  inner sides in view: middle copy {inner[0]:.1f}, this one {inner[1]:.1f} per cent')
         print(f'  head paint: middle copy {head[0]:.1f}, this one {head[1]:.1f}')
         worst = np.max(list(moving.values()), 0)
