@@ -321,7 +321,7 @@ mod wasm {
             self.board.update_units(json).map_err(JsValue::from)
         }
 
-        /// Place the named units, thirteen numbers each, until the next call. Returns the ids that stand as solid pieces.
+        /// Place the named units, fifteen numbers each, how far it leans east and south last, until the next call. Returns the ids that stand as solid pieces.
         pub fn pose_units(&mut self, rows: &[f32]) -> Vec<u32> {
             let safe = sanitize_pose_rows(rows);
             self.board.pose_units(&safe)

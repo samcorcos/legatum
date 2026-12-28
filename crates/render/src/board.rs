@@ -21,6 +21,7 @@ mod growth;
 mod idle;
 mod land;
 mod landmarks;
+mod lean;
 mod light;
 mod march;
 mod models;
@@ -64,7 +65,7 @@ const FOG: Color = Color {
 };
 
 /// Numbers in a row of [`Board::pose_units`].
-pub const POSE: usize = 13;
+pub const POSE: usize = 15;
 
 /// `Board` in light.wgsl.
 #[repr(C)]
@@ -207,11 +208,13 @@ struct Pose {
     fade: f32,
     /// Where its siege gear stands, if it has any.
     gear: [f32; 2],
+    /// How far it leans east and south for each unit of its height, from a blow, a shot of its own or a turn.
+    lean: [f32; 2],
 }
 
 impl Pose {
     /// Unit, tile, place, heading, share of the turn to it, clip, how far through, of how much, distance rolled, fade, and the
-    /// place of its siege gear.
+    /// place of its siege gear, and how it leans.
     fn read(row: &[f32; POSE]) -> Option<Self> {
         let &[
             unit,
@@ -227,6 +230,8 @@ impl Pose {
             fade,
             gear_x,
             gear_y,
+            lean_x,
+            lean_y,
         ] = row;
         let whole = |v: f32| v >= 0. && v.fract() == 0.;
         if !row.iter().all(|v| v.is_finite()) || !whole(unit) || !whole(home) {
@@ -236,8 +241,7 @@ impl Pose {
             0. => (None, 0.),
             1. if total > 0. => (Some("march"), done / total),
             2. | 5. => (Some("strike"), done),
-            // A struck piece has no movement of its own yet.
-            3. => (None, 0.),
+            3. => (Some("hit"), done),
             4. => (Some("fall"), done),
             _ => return None,
         };
@@ -253,6 +257,7 @@ impl Pose {
             steps: total,
             fade: fade.clamp(0., 1.),
             gear: [gear_x, gear_y],
+            lean: [lean_x, lean_y].map(|v| v.clamp(-0.5, 0.5)),
         })
     }
 
@@ -1829,7 +1834,9 @@ impl Board {
             let march = loaded.clips.get("march");
             // pose_units already rejects tiles that are only remembered.
             // Whatever has no march, such as an aircraft, stands as it glides along.
-            let clip = p.clip.filter(|&c| c != "march" || march.is_some());
+            // Without a movement of its own for a blow it goes on standing, and only leans.
+            let own = |c: &&str| !matches!(*c, "march" | "hit") || loaded.clips.contains_key(*c);
+            let clip = p.clip.filter(own);
             let idle = loaded.idle.filter(|_| self.drawn > 0. && clip.is_none());
             let mut blend = [0; 4];
             let gait = loaded.gait.as_ref();
@@ -1846,8 +1853,9 @@ impl Board {
                     clip.at(p.rolled / clip.stride)
                 }
                 (Some("march"), Some(clip)) => {
-                    let bones = loaded.pack.bend.as_ref().map_or(0, |b| b.bones);
                     let steps = gait.map_or(p.steps, |g| 2. * g.cycles * p.steps);
+                    // A pack that says how it walks has said how many steps that is.
+                    let bones = if gait.is_some() { 0 } else { loaded.bones };
                     let (phase, rest) = march::step(p.share, steps, bones);
                     blend[0] = rest;
                     if let Some(idle) = loaded.idle {
@@ -1891,6 +1899,13 @@ impl Board {
                         self.ambient = self.ambient.max(rate);
                     }
                 }
+                let carriage = if loaded.flight.is_some() {
+                    lean::FLIES
+                } else if lean::drives(unit.kind) {
+                    lean::ROLLS
+                } else {
+                    lean::STANDS
+                };
                 let mut lap = None;
                 if piece == "ship" {
                     let middle = |tile: u32| {
@@ -1904,12 +1919,15 @@ impl Board {
                     let shown =
                         afloat::takes(afloat::rests(p.clip, p.share, p.steps), harbour, near(at));
                     afloat::ride(&mut body, unit.id, home, self.drawn, shown);
+                    lean::heel(&mut body, p.lean);
                     lap = (shown > 0.).then_some(afloat::Lap {
                         at: [x, y],
                         base,
                         shown,
                         tip: body.tip,
                     });
+                } else {
+                    lean::give(&mut body, p.lean, carriage);
                 }
                 let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
                 if let Some(lap) = lap.filter(|_| visible) {
@@ -2414,7 +2432,7 @@ mod tests {
     #[test]
     fn a_fallen_piece_lies_a_moment_and_then_goes_under() {
         let down = |fade| {
-            let row = [1., 0., 0., 0., 0., 0., 4., 1., 1., 0., fade, 0., 0.];
+            let row = [1., 0., 0., 0., 0., 0., 4., 1., 1., 0., fade, 0., 0., 0., 0.];
             Pose::read(&row).unwrap().sunk(38., 14.)
         };
         assert_eq!(down(0.), 0.);
@@ -2464,7 +2482,23 @@ mod tests {
             model: "bridge2",
         };
         let up = |clip: f32, done: f32, along: f32| {
-            let row = [0., 34., x + along, y, 0., 0., clip, done, 1., 0., 0., x, y];
+            let row = [
+                0.,
+                34.,
+                x + along,
+                y,
+                0.,
+                0.,
+                clip,
+                done,
+                1.,
+                0.,
+                0.,
+                x,
+                y,
+                0.,
+                0.,
+            ];
             let pose = Pose::read(&row).unwrap();
             pose.lifted(8) * bridges::lift(std::slice::from_ref(&bridge), pose.at, 20.)
         };
@@ -2497,7 +2531,9 @@ mod tests {
 
     #[test]
     fn a_pose_reads_whole_or_not_at_all() {
-        let walk = [3., 7., 40., 50., 1., 0.5, 1., 12., 60., 99., 0., 60., 55.];
+        let walk = [
+            3., 7., 40., 50., 1., 0.5, 1., 12., 60., 99., 0., 60., 55., 0.1, 0.,
+        ];
         let p = Pose::read(&walk).unwrap();
         assert_eq!((p.unit, p.home, p.at), (3, 7, [40., 50.]));
         assert_eq!(p.gear, [60., 55.]);
@@ -2610,7 +2646,7 @@ mod tests {
             board.update(d, &land.to_string()).unwrap();
             let units = serde_json::json!([0, [{"id": 1, "kind":kind, "color":[20,80,100,255]}]]);
             board.update_units(&units.to_string()).unwrap();
-            board.pose_units(&[0., 34., x, y, 0., 0., 0., 0., 0., 0., 0., x, y]);
+            board.pose_units(&[0., 34., x, y, 0., 0., 0., 0., 0., 0., 0., x, y, 0., 0.]);
             board.set_view(aim, 1., 90., 0., [128., 128.]).unwrap();
             board.draw(d, q, &screen, [128, 128], seconds);
             (

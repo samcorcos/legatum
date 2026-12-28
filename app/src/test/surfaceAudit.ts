@@ -1,3 +1,4 @@
+import { POSE_WIDTH } from '../map/unitPoses';
 import type { Event, PlayerView } from '../types';
 
 /**
@@ -161,9 +162,9 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     return found;
   }
   if (method === 'pose_units') {
-    // unitPoses.ts sends thirteen numbers a unit, the second its tile.
+    // unitPoses.ts sends `POSE_WIDTH` numbers a unit, the second its tile.
     const rows = args[0] as Float32Array;
-    for (let i = 1; i < rows.length; i += 13) seen(rows[i], 'a unit placed');
+    for (let i = 1; i < rows.length; i += POSE_WIDTH) seen(rows[i], 'a unit placed');
     return found;
   }
   const [owner, rows] = JSON.parse(args[0] as string) as [number, unknown[]];

@@ -98,6 +98,7 @@ fn round(clip: &Clip, id: u32, seconds: f32) -> f32 {
 pub fn kept(clip: &str, share: f32) -> u8 {
     let rest = match clip {
         "strike" => 1. - relief::smooth(0., 0.06, share) + relief::smooth(0.9, 1., share),
+        "hit" => 1. - relief::smooth(0., 0.1, share) + relief::smooth(0.8, 1., share),
         "fall" => 1. - relief::smooth(0., 0.15, share),
         _ => 0.,
     };

@@ -353,16 +353,23 @@ impl Flight {
                 let left = blades.x_axis.length() / body.x_axis.length().max(1e-3);
                 let shown = smooth(0., 1., 1. - left);
                 let m = place * body;
+                let hub = m.transform_point3(hub);
+                let lean = |v: Vec3| super::lean::flown(v, s);
+                let foot: Vec3 = s.at.into();
+                let turned = |v: Vec3| {
+                    let v = m.transform_vector3(v * reach);
+                    (v + lean(v)).into()
+                };
                 let other = if self.craft.lifts { Vec3::Y } else { Vec3::Z };
                 // Neighbours turn against each other, as they do on a real drone.
                 let way = if n % 2 == 0 { 1. } else { -1. };
                 let luck = hash3(id as i32, n as i32, 3645) as f32;
                 (shown > 0.01).then(|| Disc {
-                    hub: m.transform_point3(hub).into(),
+                    hub: (hub + lean(hub - foot - Vec3::Z * super::lean::ROD)).into(),
                     shown,
-                    spoke: m.transform_vector3(Vec3::X * reach).into(),
+                    spoke: turned(Vec3::X),
                     turned: TAU * (luck + way * seconds / 9.).fract(),
-                    other: m.transform_vector3(other * reach).into(),
+                    other: turned(other),
                     tips: f32::from(!self.craft.lifts),
                 })
             })

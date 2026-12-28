@@ -42,7 +42,7 @@ function frame(p: CombatPlan, t: number, change: (view: RenderInput['view']) => 
   };
   return { ...at(t), at };
 }
-interface Row { home: number; x: number; y: number; facing: number; turned: number; clip: number; progress: number; total: number; rolled: number; fade: number; gear: { x: number; y: number } }
+interface Row { home: number; x: number; y: number; facing: number; turned: number; clip: number; progress: number; total: number; rolled: number; fade: number; gear: { x: number; y: number }; lean: { x: number; y: number } }
 /** One map played through a list of frames: what each unit did on the last one. */
 function player() {
   const poser = unitPoser();
@@ -54,8 +54,8 @@ function player() {
       const { rows, places, settling } = poser.pose(input, clock += ms);
       const out = new Map<number, Row>();
       for (let i = 0; i < rows.length; i += POSE_WIDTH) {
-        const [index, home, x, y, facing, turned, clip, progress, total, rolled, fade, gearX, gearY] = rows.slice(i, i + POSE_WIDTH);
-        out.set(ids[index!]!, { home, x, y, facing, turned, clip, progress, total, rolled, fade, gear: { x: gearX, y: gearY } } as Row);
+        const [index, home, x, y, facing, turned, clip, progress, total, rolled, fade, gearX, gearY, leanX, leanY] = rows.slice(i, i + POSE_WIDTH);
+        out.set(ids[index!]!, { home, x, y, facing, turned, clip, progress, total, rolled, fade, gear: { x: gearX, y: gearY }, lean: { x: leanX, y: leanY } } as Row);
       }
       expect([...places.keys()]).toEqual([...out.keys()]);
       return Object.assign(out, { settling });
@@ -603,4 +603,67 @@ it('works out who gives way only for those who meet', () => {
   const rest = Array.from({ length: 240 }, (_, i) => i % 2 ? settler(100 + i, 0, 40 + i % 24) : unit(100 + i, 'Musketman', 0, 40 + i % 24));
   const alone = played(p, two, 1400, 2200), among = played(p, [...two, ...rest], 1400, 2200);
   for (const [k, { rows }] of alone.entries()) for (const id of [5, 9]) expect(among[k]!.rows.get(id)).toEqual(rows.get(id));
+});
+
+it('leans a struck unit away from the blow, and rocks a gun back as it fires', () => {
+  const f = frame(plan(), 0), much = (r: Row) => Math.hypot(r.lean.x, r.lean.y);
+  // The Crossbowman's bolt lands on the Spearman east of him at 440 ms.
+  expect(much(one(f.at(430), 4)!)).toBe(0);
+  const deep = one(f.at(510), 4)!;
+  expect(deep.lean.x).toBeGreaterThan(0.07);
+  expect(Math.abs(deep.lean.y)).toBeLessThan(1e-6);
+  // It never jumps, never leans far, and is upright again before the next order could come.
+  let last = 0;
+  for (let t = 440; t <= 1060; t += 10) {
+    const now = one(f.at(t), 4)!.lean.x;
+    expect(Math.abs(now - last)).toBeLessThan(0.05);
+    expect(now).toBeGreaterThan(-0.02);
+    expect(now).toBeLessThan(0.3);
+    last = now;
+  }
+  expect(last).toBe(0);
+  // The Field Cannon fires east at 200 ms, and only a little of that shows.
+  const kick = one(f.at(270), 5)!;
+  expect(kick.lean.x).toBeLessThan(-0.03);
+  expect(much(kick)).toBeLessThan(0.05);
+  // Who fires a crossbow stands firm.
+  expect(much(one(f.at(70), 3)!)).toBe(0);
+});
+
+it('leans nobody when nothing may move, and nobody who falls', () => {
+  const f = frame(plan(), 0);
+  for (const t of [70, 270, 510, 800, 1770]) {
+    const rows = player().show(Object.assign(f.at(t), { reducedMotion: true }));
+    for (const row of rows.values()) expect(row.lean).toEqual({ x: 0, y: 0 });
+  }
+  expect(one(f.at(810), 6)!.lean).toEqual({ x: 0, y: 0 });
+});
+
+it('leans a rider and a vehicle a little as they set off, turn and stop, and nobody on foot', () => {
+  const path = [hex(33), hex(34), hexAt(3, 2)], MS = 300, legs = path.length - 1;
+  const lean = (kind: string, dt: number, change = {}) => {
+    const p = player(), out: { x: number; y: number; settling: boolean }[] = [], show = quiet(v => { v.units.find(u => u.id === 1)!.kind = kind as UnitView['kind']; });
+    const input = (k: number) => Object.assign(show(k > 0 && k < 1 ? { id: 1, path, elapsed: k, share: k } : undefined), change);
+    for (let t = 0; t <= legs * MS + 1500; t += dt) {
+      const drawn = p.show(input(t / (legs * MS)), dt), row = drawn.get(1)!;
+      out.push({ ...row.lean, settling: drawn.settling });
+    }
+    return out;
+  };
+  const most = (rows: { x: number; y: number }[]) => Math.max(...rows.map(r => Math.hypot(r.x, r.y)));
+  const rider = lean('Horseman', 10), tank = lean('Tank', 10);
+  // He goes east first: a rider leans that way, and a tank sits back. Each comes upright again, with no jump on the way.
+  expect(rider[8]!.x).toBeGreaterThan(0.01);
+  expect(tank[8]!.x).toBeLessThan(-0.01);
+  for (const [rows, limit] of [[rider, 0.16], [tank, 0.085]] as const) {
+    expect(most(rows)).toBeGreaterThan(limit / 3);
+    expect(most(rows)).toBeLessThan(limit);
+    for (const [k, r] of rows.slice(1).entries()) expect(Math.hypot(r.x - rows[k]!.x, r.y - rows[k]!.y)).toBeLessThan(0.045);
+    expect(rows.at(-1)).toEqual({ x: 0, y: 0, settling: false });
+  }
+  // As the frames come more slowly it stays the same movement.
+  expect(Math.abs(most(lean('Horseman', 30)) - most(rider))).toBeLessThan(0.02);
+  expect(most(lean('Fighter', 10))).toBeGreaterThan(2 * most(rider));
+  expect(most(lean('Spearman', 10))).toBe(0);
+  expect(most(lean('Horseman', 10, { reducedMotion: true }))).toBe(0);
 });

@@ -27,6 +27,12 @@ const MACHINE_LIES = 0.35;
 /** How far a blow shoves what it strikes, in world units, and how long until it stands in its place again. */
 const SHOVE: Record<ShotKind, number> = { arrows: 2, bolts: 3, shot: 3, stone: 6, ball: 6, shell: 7, rocket: 8, drone: 5, bombs: 5 };
 const SHOVE_MS = 560, SHOVE_MOST = 9;
+/** How far a body gives under a blow, for each unit of its height, at the hardest shove, and a machine or an aircraft. */
+const BENDS = 0.13, ROCKS = 0.05, SWAYS = 0.16, LEAN_MOST = 0.3;
+/** How far its own shot rocks a machine back. */
+const KICKS: Partial<Record<UnitKind, number>> = { FieldCannon: 0.04, Howitzer: 0.05, Artillery: 0.05, RocketArtillery: 0.035, EarlyTank: 0.04, Tank: 0.07, MainBattleTank: 0.07, MechanisedInfantry: 0.025, AutonomousArmour: 0.045 };
+/** The blow is at its deepest after this long. */
+const DEEP_MS = 70, LEAN_MS = 600;
 /** The share of a shove that a machine gives, and that there is room for before a town's houses or beside a partner. */
 const HEAVY = 0.3, TIGHT = 0.35;
 /** How far apart two of one side keep as one attacks or walks past the other, middle to middle, in world units. */
@@ -49,7 +55,7 @@ interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: num
 interface Member { unit: UnitView; death?: number }
 /** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
 type Allied = (a: number, b: number) => boolean;
-interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number }
+interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number; gone?: Pt; pace: Pt; usual: Pt }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -124,6 +130,36 @@ function shoved(beats: readonly Beat[], t: number, death: number | undefined, ro
   }
   const k = Math.min(1, SHOVE_MOST / (Math.hypot(whole.x, whole.y) || 1));
   return { x: given.x * k, y: given.y * k };
+}
+
+/** How much of a lean is left at `dt` after the blow: over at once, back more slowly, and a very little past upright before it rests. */
+function spring(dt: number): number {
+  if (dt <= 0 || dt >= LEAN_MS) return 0;
+  if (dt < DEEP_MS) return smooth(dt / DEEP_MS);
+  const k = (dt - DEEP_MS) / (LEAN_MS - DEEP_MS);
+  return (1 - k) ** 2 * Math.cos(Math.PI * k);
+}
+/** How far a piece leans at `t`, for each unit of its height, away from the blows it took and from its own shots. */
+function leaning(beats: readonly Beat[], t: number, death: number | undefined, kind: UnitKind): Pt {
+  if (!beats.length) return { x: 0, y: 0 };
+  const out = { x: 0, y: 0 }, give = unitClass(kind) === 'Air' || kind === 'CombatDrone' ? SWAYS : MACHINES.has(kind) ? ROCKS : BENDS;
+  for (const b of beats) {
+    if (death !== undefined && b.at >= death) continue;
+    const k = spring(t - b.at) * (b.clip === Clip.Strike ? KICKS[kind] ?? 0 : give * Math.min(1, 0.4 + b.shove / 12));
+    out.x += Math.sin(b.heading) * k; out.y -= Math.cos(b.heading) * k;
+  }
+  const k = Math.min(1, LEAN_MOST / (Math.hypot(out.x, out.y) || 1));
+  return { x: out.x * k, y: out.y * k };
+}
+
+/** How far a piece leans, for each unit of its height, as it sets off, turns or stops at the pace of a combat move. A rider and an aircraft lean into it, a vehicle's body the other way.
+ *  Who goes on foot, or on a boat, doesn't. */
+const RIDES = 0.17, SWINGS = -0.09, BANKS = 0.48, PACE = 0.2;
+/** How soon its body takes up a new pace, and how soon it settles in it. */
+const TAKES_MS = 70, SETTLES_MS = 200;
+function carried(kind: UnitKind): number {
+  const of = unitClass(kind);
+  return of === 'Air' || kind === 'CombatDrone' ? BANKS : MACHINES.has(kind) ? kind === 'HunterKiller' ? 0 : SWINGS : of === 'Mounted' ? RIDES : 0;
 }
 
 /** The painter's order of the units on one hex. */
@@ -340,7 +376,7 @@ function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied
   };
 }
 
-export const POSE_WIDTH = 13;
+export const POSE_WIDTH = 15;
 export interface Poses {
   rows: Float32Array;
   /** Where each body stands, in map pixels, and the tile it is drawn on. Its marks go there too. */
@@ -434,7 +470,7 @@ export function unitPoser() {
         }
 
         const was = memory.get(u.id);
-        const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0 };
+        const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0, pace: { x: 0, y: 0 }, usual: { x: 0, y: 0 } };
         // Between a stack's two places, the open hex and a town gate the painted token jumps a little. A body steps across.
         const state = `${!!moved}${slot}${towns.has(key)}${elephant}`;
         if (was && was.state !== state) {
@@ -467,6 +503,19 @@ export function unitPoser() {
           m.rolled += m.road === road ? Math.max(0, leg.done - m.done) : leg.done;
           m.done = leg.done;
         }
+        // How it goes over the ground, taken up by its body at once and by the rest of it later: between the two it leans.
+        const sway = { x: 0, y: 0 }, bends = carried(u.kind as UnitKind), gone = bends && leg && !fighting ? { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share } : undefined;
+        // Most units stand, and have not moved yet.
+        if (gone || m.gone || m.usual.x || m.usual.y) {
+          const spent = Math.max(dt, went);
+          const by = gone && m.gone && m.road === road && spent > 0 ? { x: (gone.x - m.gone.x) / spent, y: (gone.y - m.gone.y) / spent } : { x: 0, y: 0 };
+          const mix = (from: Pt, to: Pt, ms: number) => { const k = Math.exp(-spent / ms); return { x: to.x + (from.x - to.x) * k, y: to.y + (from.y - to.y) * k }; };
+          m.gone = gone;
+          m.pace = mix(m.pace, by, TAKES_MS);
+          m.usual = mix(m.usual, m.pace, SETTLES_MS);
+          const much = view.tiles[home]?.terrain === 'Coast' ? 0 : bends / PACE, x = (m.pace.x - m.usual.x) * much, y = (m.pace.y - m.usual.y) * much;
+          if (Math.hypot(x, y) >= 0.0005) { sway.x = x; sway.y = y; }
+        }
         m.road = road;
         if (fighting && beat.clip === Clip.Strike) {
           clip = Clip.Strike;
@@ -495,7 +544,7 @@ export function unitPoser() {
         if (input.reducedMotion) m.turn = facing === undefined ? 0 : 1;
         else if (facing !== undefined) m.turn = clamp(m.turn + Math.max(dt / TURN_MS, (1 - m.turn) * due));
         else if (!fallen) m.turn = clamp(m.turn - dt / RETURN_MS);
-        settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0;
+        settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
         next.set(u.id, m);
 
         const back = shoved(beats?.get(u.id) ?? [], t, death, b => {
@@ -506,8 +555,10 @@ export function unitPoser() {
         // One who falls stays where he was struck.
         const way = fx && giving?.at(member, fallen ? death : t) || { x: 0, y: 0 };
         const place = { x: at.x + m.slip.x + back.x + way.x, y: at.y + m.slip.y + back.y + way.y };
+        const lean = leaning(beats?.get(u.id) ?? [], t, death, u.kind as UnitKind);
+        lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, place.x, place.y, m.facing, smooth(m.turn),
-          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y);
+          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, lean.x, lean.y);
         places.set(u.id, { ...place, home });
       });
       memory = next;
