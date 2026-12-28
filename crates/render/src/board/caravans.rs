@@ -358,7 +358,9 @@ impl Caravans {
             |r: &Route| -> BTreeSet<[u32; 2]> { r.path.windows(2).map(|p| [p[0], p[1]]).collect() };
         let steps: Vec<_> = self.routes.iter().map(steps).collect();
         let mut most = 0f32;
-        for (k, r) in self.routes.iter().enumerate() {
+        // None sets off any more where only the last of an earlier era are on their way.
+        let sending = self.routes.iter().enumerate().filter(|r| r.1.load > 0);
+        for (k, r) in sending {
             let (_, speed, half) = r.kind();
             let ahead = self.ways[k].on(0.).1;
             let mut gate = 0.;
@@ -856,6 +858,28 @@ mod tests {
             assert!(count(&c, route(0, 9, 1, after).kind().0) > 3);
             c.set(vec![route(0, 9, 40, after)]);
             assert_eq!(c.routes.len(), 1);
+        }
+    }
+
+    /// The slower wagons of the era before do not set the pace of the lorries that follow them.
+    #[test]
+    fn a_new_era_sends_as_many_as_if_it_had_always_been() {
+        for load in [12, 36] {
+            let mut fresh = Caravans::default();
+            fresh.set(vec![route(0, 6, load, 5)]);
+            fresh.lay(course);
+            let mut c = Caravans::default();
+            c.set(vec![route(0, 6, load, 4)]);
+            c.lay(course);
+            c.set(vec![route(0, 6, load, 5)]);
+            c.lay(course);
+            assert_eq!(c.every[0], fresh.every[0]);
+            (1..2400).for_each(|k| c.go(k as f32 / 12.));
+            c.set(vec![route(0, 6, load, 5)]);
+            c.stir();
+            c.lay(course);
+            assert_eq!(c.every[0], fresh.every[0]);
+            assert_eq!(c.every[0], OFTEN / load as f32, "the road has room");
         }
     }
 

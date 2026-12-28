@@ -3,9 +3,10 @@
 //! Food is pooled, so no rule says whose Food feeds whom. This picks one answer for the picture: what a city
 //! gives up beyond what comes back to it goes to the nearest cities that gain. Every city that gains is sent
 //! exactly what it gains (the road bonus included), and no other city is sent anything. A deal names two empires and
-//! no city, so its goods take the shortest open road between a city of each; from there a buyer's own caravans carry on.
+//! no city. Its goods take the shortest open road between a city of each, Food only from or to the road network that the
+//! forecast says supplies or gets it. From there the viewer's own caravans carry on.
 //! Nothing in the rules reads this.
-use crate::food::Flow;
+use crate::food::{Flow, Leg};
 use crate::resources::Resource;
 use crate::roads::{self, CommercialSight};
 use crate::state::GameState;
@@ -27,29 +28,45 @@ pub struct Caravan {
 }
 
 /// Goods between the viewer and another empire each turn, positive for what the viewer gets.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Trade {
     pub with: PlayerId,
     pub food: i32,
     pub resources: i32,
+    /// The viewer's cities that they can leave from or come in at. All of them if `None`.
+    pub cities: Option<Vec<CityId>>,
 }
 
-/// One trade for each partner and direction, from the signed deliveries of the viewer's diplomacy view.
-pub(crate) fn trades(food: &[(PlayerId, i32)], leases: &[(PlayerId, Resource, i32)]) -> Vec<Trade> {
-    let mut sums: BTreeMap<(PlayerId, bool), (i32, i32)> = BTreeMap::new();
-    for &(with, n) in food {
-        sums.entry((with, n > 0)).or_default().0 += n;
-    }
+/// The viewer's Food, and one trade for each partner and direction from its signed leases.
+pub(crate) fn trades(
+    viewer: PlayerId,
+    food: Vec<Leg>,
+    leases: &[(PlayerId, Resource, i32)],
+) -> Vec<Trade> {
+    let mut sums: BTreeMap<(PlayerId, bool), i32> = BTreeMap::new();
     for &(with, _, n) in leases {
-        sums.entry((with, n > 0)).or_default().1 += n;
+        *sums.entry((with, n > 0)).or_default() += n;
     }
-    sums.into_iter()
-        .map(|((with, _), (food, resources))| Trade {
+    let food = food.into_iter().map(|leg| {
+        let (with, food) = if leg.to == viewer {
+            (leg.from, leg.food)
+        } else {
+            (leg.to, -leg.food)
+        };
+        Trade {
             with,
             food,
-            resources,
-        })
-        .collect()
+            resources: 0,
+            cities: Some(leg.cities),
+        }
+    });
+    food.chain(sums.into_iter().map(|((with, _), resources)| Trade {
+        with,
+        food: 0,
+        resources,
+        cities: None,
+    }))
+    .collect()
 }
 
 type Labels = [Option<usize>];
@@ -99,7 +116,7 @@ pub(crate) fn caravans(
 ) -> Vec<Caravan> {
     let place = |id: &CityId| state.map.index(state.cities[id].pos);
     let mut gains: BTreeMap<CityId, i32> = flows.iter().map(|(&id, f)| (id, f.net())).collect();
-    let mut out = Vec::new();
+    let mut out: Vec<Caravan> = Vec::new();
 
     for trade in trades {
         let open = sight.components(state, viewer, trade.with);
@@ -114,8 +131,10 @@ pub(crate) fn caravans(
                 .collect::<Vec<_>>()
         };
         let theirs = ends(trade.with);
+        let used = |id: &CityId| trade.cities.as_ref().is_none_or(|c| c.contains(id));
         let shortest = ends(viewer)
             .into_iter()
+            .filter(|(id, _)| used(id))
             .filter_map(|(own, from)| {
                 let seen = reach(state, &open, from);
                 let far = |&(id, i): &(CityId, usize)| seen[i].map(|s| (s.1, id, i));
@@ -133,7 +152,9 @@ pub(crate) fn caravans(
             road.reverse();
         }
         let sender = if load > 0 { trade.with } else { viewer };
-        if load != 0 {
+        if let Some(same) = out.iter_mut().find(|c| c.path == road) {
+            same.load += load.abs();
+        } else if load != 0 {
             out.push(Caravan {
                 path: road,
                 load: load.abs(),
@@ -326,6 +347,7 @@ mod tests {
             with: B,
             food,
             resources,
+            cities: None,
         };
         let sold = see(&s, &sight, [0; 4], &[trade(0, -2)]);
         assert_eq!(
@@ -355,6 +377,7 @@ mod tests {
             with: B,
             food,
             resources: 0,
+            cities: None,
         };
         let gate = see(&s, &sight, [0; 4], &[trade(1)])[0].1;
         let inland = if gate == 3 { 4 } else { 3 };
@@ -381,6 +404,7 @@ mod tests {
             with: B,
             food: 0,
             resources: 1,
+            cities: None,
         }];
         assert!(caravans(&s, A, &sight, &BTreeMap::new(), &trades, &known).is_empty());
     }

@@ -3474,10 +3474,10 @@ fn build_player_view(
         .as_ref()
         .map(|iv| crate::industry::transfers_from_corridors(&iv.active_corridors))
         .unwrap_or_default();
-    let food = if lightweight || !state.map.has_roads() {
-        BTreeMap::new()
+    let (food, food_legs) = if lightweight || !state.map.has_roads() {
+        Default::default()
     } else {
-        crate::food::forecast_flows(state, me, Some(&corridor_out))
+        crate::food::forecast_flows_and_legs(state, me, Some(&corridor_out))
     };
     let has_project_export = corridor_out.iter().any(|(&cid, &exported)| {
         exported > 0
@@ -4129,10 +4129,8 @@ fn build_player_view(
         Some(visible),
     );
     let caravans = if full && state.map.has_roads() {
-        let trades = crate::caravans::trades(
-            &diplomacy.effective_food_transfers,
-            &diplomacy.effective_resource_transfers,
-        );
+        let leases = &diplomacy.effective_resource_transfers;
+        let trades = crate::caravans::trades(me, food_legs, leases);
         let sight = crate::roads::CommercialSight::with_visible(state, me, visible.clone());
         crate::caravans::caravans(state, me, &sight, &food, &trades, &known_cities)
     } else {

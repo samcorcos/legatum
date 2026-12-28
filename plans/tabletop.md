@@ -129,7 +129,7 @@ The gun crew steps independently of the wheels. See #3390 and the 27 December no
 
 Loaded caravans go along the roads where the seat's own goods travel (#3389). The core says which way and how much
 (`crates/core/src/caravans.rs`, `PlayerView::caravans`), for the picture alone: Food is pooled, so it picks the nearest
-giver for each city that gains, and a deal between empires runs between their nearest connected cities. The page sends
+giver for each city that gains, and a deal between empires runs between their nearest connected cities (for Food, on the network the forecast uses). The page sends
 the routes after the roads they follow (`caravanPacket`), and `leaks` checks them.
 
 `crates/render/src/board/caravans.rs` keeps everyone on the road from frame to frame. Ten Food send one every 12 seconds and

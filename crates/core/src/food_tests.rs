@@ -360,3 +360,61 @@ fn unannexed_outposts_do_not_draw_from_the_shared_harvest() {
     s.cities.get_mut(&CityId(2)).unwrap().disposition = CityDisposition::Annexed;
     assert!(adjustments(&s, &y, None)[&CityId(2)] >= 10);
 }
+
+/// Two road networks that never meet, each to a city of the partner. The caravans take the one that the Food takes, and a
+/// lease the shorter one.
+#[test]
+fn caravans_take_the_network_that_supplies_or_gets_the_food() {
+    use crate::caravans::{RESOURCE_LOAD, caravans, trades};
+    let (mut s, _) = fixture(&[A, B, A, B], &[0; 4]);
+    s.map = Map::new(40, 12, Terrain::Grassland);
+    // The north road is the longer one.
+    let places = [(3, 2), (15, 2), (3, 9), (8, 9)].map(|(x, y)| Hex::from_offset(x, y));
+    for (city, pos) in s.cities.values_mut().zip(places) {
+        city.pos = pos;
+    }
+    roads::connect(&mut s.map, places[0], &places[1..2]);
+    roads::connect(&mut s.map, places[2], &places[3..]);
+    for i in 0..s.map.len() {
+        s.player_mut(A).explored.set(i);
+    }
+    let yields = |north: i32| -> Harvest {
+        let food = [12 + north, 12, 12, 12];
+        (1..)
+            .map(CityId)
+            .zip(food.map(|f| Yields::new(f, 0, 0, 0)))
+            .collect()
+    };
+    let seen = |s: &GameState, y: &Harvest, leases: &[_]| {
+        let (flows, legs) = flows_and_legs(s, y, Some(A));
+        let own = flows
+            .into_iter()
+            .filter(|f| s.cities[&f.0].owner == A)
+            .collect();
+        let sight = roads::CommercialSight::new(s, Some(A));
+        let known = s.cities.keys().copied().collect();
+        let rows = caravans(s, A, &sight, &own, &trades(A, legs, leases), &known);
+        let city = |i: u32| {
+            let at = s.map.hex_at(i as usize);
+            s.cities.values().find(|c| c.pos == at).unwrap().id.0
+        };
+        let ends =
+            |r: &crate::caravans::Caravan| (city(r.path[0]), city(*r.path.last().unwrap()), r.load);
+        let mut rows: Vec<_> = rows.iter().map(ends).collect();
+        rows.sort_unstable();
+        rows
+    };
+    let iron = crate::resources::Resource::Iron;
+    contract(&mut s, A, B, 10);
+    assert_eq!(seen(&s, &yields(10), &[]), [(1, 2, 10)]);
+    assert_eq!(
+        seen(&s, &yields(10), &[(B, iron, -1)]),
+        [(1, 2, 10), (3, 4, RESOURCE_LOAD)]
+    );
+    assert!(seen(&s, &yields(0), &[]).is_empty(), "nothing to sell");
+    s.diplomacy.as_mut().unwrap().food_deals.clear();
+    contract(&mut s, B, A, 10);
+    let d = adjustments(&s, &yields(0), Some(A));
+    assert_eq!(d.get(&CityId(1)), Some(&10), "the forecast's own choice");
+    assert_eq!(seen(&s, &yields(0), &[]), [(2, 1, 10)]);
+}
