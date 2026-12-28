@@ -9,6 +9,7 @@ mod bridges;
 mod campfire;
 mod caravans;
 pub mod cast;
+mod crops;
 mod deposits;
 mod finish;
 mod fish;

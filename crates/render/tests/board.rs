@@ -1348,7 +1348,8 @@ fn a_gust_leaves_a_farms_river_and_beach_alone() {
             [255, near, 90, if near > 0 { 40 } else { 0 }]
         };
         let texels: Vec<u8> = (0..size[0] * size[1]).flat_map(texel).collect();
-        for (zoom, least) in [(4., 8), (1.25, 8), (0.45, 2)] {
+        // The last is farther out than the whole of a large map, where a river is painted wider than it is.
+        for (zoom, least) in [(4., 8), (1.25, 8), (0.45, 2), (0.06, 0)] {
             let film = |tilled: bool| {
                 let mut board = bare_board(&gpu, &packet.to_string(), (size, texels.clone()));
                 if tilled {
@@ -1384,7 +1385,7 @@ fn a_gust_leaves_a_farms_river_and_beach_alone() {
                     continue;
                 }
                 let off = if sea { coast - dx } else { (dx - river).abs() };
-                if off < if sea { 9. } else { 4. } {
+                if off < if sea { 9. } else { 6.5 } {
                     water = water.max(most(&apart));
                 }
                 // Well in the water, the paint under it does not show.
@@ -1400,8 +1401,13 @@ fn a_gust_leaves_a_farms_river_and_beach_alone() {
                 "sea {sea}, zoom {zoom}: water and its edge {water}, open water {open}, moves {flows}, other land {other}, ripe {ripe}"
             );
             println!("{what}");
-            assert!(water <= 3 && open <= 3 && other == 0, "{what}");
-            assert!(ripe >= least && flows > 0, "{what}");
+            assert!(water <= 3 && other == 0 && ripe >= least, "{what}");
+            // There a pixel is wider than the river, and the crops ask for nothing.
+            if least > 0 {
+                assert!(open <= 3 && flows > 0, "{what}");
+            } else {
+                assert!(ripe <= 1, "{what}");
+            }
         }
     }
 }
