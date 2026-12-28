@@ -363,7 +363,9 @@ for (const size of SIZES) test.describe(`Tile aim and the Cities list at ${size.
     const own = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]; return v.cities.filter((c) => c.owner === v.me).length; });
     const rows = list.getByTestId('list-city');
     await expect(rows).toHaveCount(own);
-    // Each city is one row: two lines, its numbers as icons.
+    // A long build and its waiting reason can wrap, but neither may be clipped at 320px.
+    const clipped = await rows.locator('.m-ldoing').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight).map((e) => e.textContent));
+    expect(clipped).toEqual([]);
     for (const h of await rows.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height))) expect(h).toBeLessThanOrEqual(64);
     await expect(rows.first().locator('[data-fig]')).toHaveCount(await rows.first().locator('[data-fig]').count());
     expect(await rows.first().locator('[data-fig]').count()).toBeGreaterThanOrEqual(5);

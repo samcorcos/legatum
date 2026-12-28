@@ -259,7 +259,7 @@ it('shares one Iron reason between Upgrade and Siege and links both disabled con
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const reasons = container.querySelectorAll('.improve-reason');
   expect(reasons).toHaveLength(1);
-  expect(reasons[0].textContent).toBe('Upgrade and Siege need 1 Iron. 6 Iron in use: claim another Iron deposit or build a Mine on one (+1 Iron).');
+  expect(reasons[0].textContent).toBe('Upgrade and Siege need 1 Iron. No spare Iron (6 in use): claim another Iron deposit or build a Mine on one (+1 Iron).');
   expect(reasons[0].querySelector('.resource-reason-link')?.getAttribute('aria-label')).toBe('Open Iron supply');
   const buttons = [...container.querySelectorAll<HTMLButtonElement>('.improve-row button.act')];
   expect(buttons.length).toBeGreaterThan(0);
@@ -278,7 +278,7 @@ it('shares one Iron reason between Upgrade and Siege and links both disabled con
       pointer('pointerover', document.body);
       const text = [...document.querySelectorAll<HTMLElement>('.tip-bubble')].filter((b) => !b.hidden).map((b) => b.textContent).join(' ');
       expect(text).toContain('Upgrade and Siege each need 1 spare Iron.');
-      expect(text).not.toContain('Iron in use');
+      expect(text).not.toContain('No spare Iron');
       pointer('pointerout', document.body);
     }
   } finally { vi.useRealTimers(); }

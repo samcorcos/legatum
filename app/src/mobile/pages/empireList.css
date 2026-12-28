@@ -11,7 +11,7 @@
 .m-lrow { gap: 10px; }
 .m-lline { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .m-lname { flex: none; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
-.m-lcap { flex: none; align-self: center; display: inline-flex; }
+.m-lcap { flex: none; align-self: flex-start; margin-top: 2px; display: inline-flex; }
 .m-lcap .star { color: var(--ink); }
 .m-lnamed { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); font-size: 13px; }
 /* Let a long build and its reason share the available column, even at 320px. */
