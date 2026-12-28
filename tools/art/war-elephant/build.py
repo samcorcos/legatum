@@ -7,6 +7,8 @@ From the repository root:
 It reads the two shipped packs out of git history, at the commit `packs` in parts.json (c48ef4dd7). A full clone has it. In a
 shallow clone, first run `git fetch origin c48ef4dd781d994966224625a1587a833bff102e`, or `git fetch --unshallow`. After that it needs no network.
 
+The pack it writes has no standing clip. Then run `python3 tools/art/tabletop/idle.py elephant`, which adds it. `check.py` asks for it.
+
 Made with Blender 4.0.2, NumPy 1.26.4 and Pillow 10.2.0. Pack axes: x east, y south (the way it faces), z up.
 """
 
