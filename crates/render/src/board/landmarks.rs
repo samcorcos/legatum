@@ -143,7 +143,7 @@ mod tests {
             BuildingKind::YamRelayStation,
         ] {
             let mark = Landmark(0, kind, 0);
-            let pack = Pack::read(&crate::board::pack::files(&mark.pack())).unwrap();
+            let pack = Pack::named(&mark.pack(), &crate::board::pack::files(&mark.pack())).unwrap();
             for (name, model) in &pack.models {
                 for level in &model.levels {
                     let corners =

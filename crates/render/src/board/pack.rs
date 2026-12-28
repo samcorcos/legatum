@@ -121,11 +121,14 @@ fn within([first, count]: [u32; 2], len: usize) -> Option<Range<u32>> {
 }
 
 impl Pack {
-    /// The pack of this name. Only the land works have parts that come round: nothing that bends may go without its skin.
+    /// The pack of this name. Only the land works and the built wonders, which stand stiff, have parts that come round: nothing
+    /// that bends may go without its skin.
     pub fn named(name: &str, files: &BTreeMap<String, Vec<u8>>) -> Result<Self, String> {
         let pack = Self::read(files)?;
         match pack.round {
-            Some(_) if name != "works" => Err("Parts that move, outside the land works".into()),
+            Some(_) if name != "works" && !name.starts_with("landmark-") => {
+                Err("Parts that move, outside the land works and built wonders".into())
+            }
             _ => Ok(pack),
         }
     }
@@ -329,9 +332,11 @@ mod tests {
     }
 
     #[test]
-    fn only_the_works_have_parts_that_come_round() {
+    fn only_what_stands_stiff_has_parts_that_come_round() {
         let read = |name: &str, files: &Files| Pack::named(name, files).map(|_| ());
-        read("works", &files("works")).unwrap();
+        for name in ["works", "landmark-grandcanal", "landmark-venetianarsenal"] {
+            read(name, &files(name)).unwrap();
+        }
         read("unit-panzer", &files("unit-panzer")).unwrap();
         // A unit can't get by without its skin, whatever its list says.
         let mut unit = relisted("unit-panzer", |l| l["round"] = 24.into());
