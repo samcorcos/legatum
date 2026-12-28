@@ -47,13 +47,13 @@ fn stopping_or_moving_a_mission_gives_the_city_back_its_queue() {
         c.population = 6;
         c.producing = Some(project);
         c.production_queue = vec![mine];
-        apply_order(&mut s, P0, x.chapter, x.route, to, &mut Vec::new());
+        apply_order(&mut s, P0, x.chapter, x.route, to, None, &mut Vec::new());
         assert_eq!(s.cities[&town].producing, Some(mine), "{to:?}");
     }
     // A build is finished, whatever becomes of the mission.
     begin(&mut s, x, town);
     s.cities.get_mut(&town).unwrap().producing = Some(mine);
-    apply_order(&mut s, P0, x.chapter, x.route, None, &mut Vec::new());
+    apply_order(&mut s, P0, x.chapter, x.route, None, None, &mut Vec::new());
     assert_eq!(s.cities[&town].producing, Some(mine));
 }
 
@@ -63,7 +63,7 @@ fn units_the_city_trains_count_wherever_they_go() {
     let (mut s, capital, town) = game();
     s.cities.get_mut(&town).unwrap().population = 5;
     let (mut r, m) = hand_made(&s, town, &[MELEE]);
-    assert!(auto::next_item(&s, P0, &r, &m).is_some());
+    assert!(auto::next_item(&s, P0, &r, &m, None, &[]).is_some());
     let men = [
         trained(town, UnitKind::Spearman),
         trained(town, UnitKind::Archer),
@@ -81,7 +81,7 @@ fn units_the_city_trains_count_wherever_they_go() {
     assert_eq!(progress(&s, P0, &r, 0, MELEE, None).have, 1);
     count(&s, P0, &mut r, &m, &men[..1]);
     assert!(progress(&s, P0, &r, 0, MELEE, None).done);
-    assert_eq!(auto::next_item(&s, P0, &r, &m), None);
+    assert_eq!(auto::next_item(&s, P0, &r, &m, None, &[]), None);
 }
 
 #[test]
@@ -140,7 +140,15 @@ fn an_egyptian_city_grows_for_its_mission() {
         })
         .unwrap();
     let start = s.cities[&town].population;
-    apply_order(&mut s, P0, x.chapter, x.route, Some(town), &mut Vec::new());
+    apply_order(
+        &mut s,
+        P0,
+        x.chapter,
+        x.route,
+        Some(town),
+        None,
+        &mut Vec::new(),
+    );
     for _ in 0..120 {
         (s, _) = resolve_turn(&s, &BTreeMap::new());
         if s.cities[&town].population >= start + need {
@@ -168,7 +176,7 @@ fn retaking_the_city_ends_the_second_go() {
     finish(&mut s, x, town);
     s.cities.get_mut(&town).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
-    apply_order(&mut s, P0, 4, 1, Some(third), &mut Vec::new());
+    apply_order(&mut s, P0, 4, 1, Some(third), None, &mut Vec::new());
     update(&mut s, &mut Vec::new());
     assert_eq!(status(&s, P0, x), Status::Active);
     s.cities.get_mut(&town).unwrap().owner = P0;
@@ -217,7 +225,7 @@ fn the_player_places_the_wonder() {
     let (mut s, _, town) = game();
     s.player_mut(P0).techs.extend(TechId::ALL);
     let (r, m) = hand_made(&s, town, &[Deed::Wonder(None)]);
-    assert_eq!(auto::next_item(&s, P0, &r, &m), None);
+    assert_eq!(auto::next_item(&s, P0, &r, &m, None, &[]), None);
 }
 
 #[test]

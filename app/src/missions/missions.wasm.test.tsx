@@ -13,7 +13,7 @@ import { hallCardText } from '../ui/goalText';
 import { contextFromViews, formatEvents, nearRule } from '../format';
 import { unlockHover, type BuildingHover } from '../ui/unlockCardModel';
 import { goalRow } from '../goalActionModel';
-import { describeOrder, productionQueue } from '../orders';
+import { describeOrder, productionQueue, setProductionQueue } from '../orders';
 import { pendingDecisions } from '../turnFlow';
 import { pointsAvailable } from '../pointsAvailable';
 import { rivalPointNotices } from '../rivalNotices';
@@ -113,6 +113,44 @@ describe('the model', () => {
     // Taking it back, from the page or from the turn's list, leaves nothing behind.
     expect(withoutMission(orders, v, one)).toEqual([]);
     expect(withoutOrderAt(orders, v, 0)).toEqual([]);
+  });
+  describe('the player’s own queue', () => {
+    const walls: ProductionItem = { kind: 'Building', building: 'UpgradeWalls' }, science: ProductionItem = { kind: 'Project', project: 'Science' };
+    const city = (producing: ProductionItem | null, queue: ProductionItem[], next: ProductionItem, status: MissionStatus = 'available') => stand(
+      { '1.1': [status, { ...(status === 'active' ? { city: home, next } : {}), cities: [{ city: home, deeds: [deed(0, 2)], next }] }] },
+      { ...view, cities: view.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing, production_queue: queue } } : c)) });
+    const line = (orders: Order[], v: PlayerView) => { const d = v.cities.find((c) => c.id === home)!.detail!; return productionQueue(orders, home, d.producing, d.production_queue); };
+    it('keeps every build: one matching item moves up, and taking it back restores the rest', () => {
+      const v = city(granary, [warrior, warrior, warrior, warrior], warrior), begun = beginIn([], v, one, home);
+      expect(line(begun, v)).toEqual([warrior, granary, warrior, warrior, warrior]);
+      expect(withoutMission(begun, v, one)).toEqual([]);
+      const up = city(granary, [walls, walls], walls);
+      expect(line(beginIn([], up, one, home), up)).toEqual([walls, granary, walls]);
+      const busy = city(warrior, [warrior, warrior], granary);
+      expect(line(beginIn([], busy, one, home), busy)).toEqual([granary, warrior, warrior, warrior]);
+    });
+    it('ordered this same turn comes back as it was, and an edit made since is kept', () => {
+      const v = city(granary, [], warrior), mine = setProductionQueue([], home, [granary, warrior, warrior], [granary]);
+      const begun = beginIn(mine, v, one, home);
+      expect(line(begun, v)).toEqual([warrior, granary, warrior]);
+      expect(line(withoutMission(begun, v, one), v)).toEqual([granary, warrior, warrior]);
+      const edited = setProductionQueue(begun, home, [...line(begun, v), walls], [granary]);
+      expect(line(withoutMission(edited, v, one), v)).toEqual([warrior, granary, warrior, walls]);
+      // The item only the mission wanted goes with it.
+      const plain = beginIn([], v, one, home), more = setProductionQueue(plain, home, [...line(plain, v), walls], [granary]);
+      expect(line(withoutMission(more, v, one), v)).toEqual([granary, walls]);
+      // Orders that came back from a saved turn are taken back too.
+      expect(withoutMission(JSON.parse(JSON.stringify(plain)) as Order[], v, one)).toEqual([]);
+    });
+    it('a hand-picked item the mission also wants is the player’s, and stays', () => {
+      const v = city(granary, [], warrior), mine = setProductionQueue([], home, [warrior], [granary]);
+      expect(withoutMission(beginIn(mine, v, one, home), v, one)).toEqual(mine);
+    });
+    it('stopping drops the mission’s project and keeps the player’s own', () => {
+      const v = city(science, [granary, science], science, 'active'), stopped = stopIn([], v, one);
+      expect(line(stopped, v)).toEqual([granary, science]);
+      expect(withoutMission(stopped, v, one)).toEqual([]);
+    });
   });
   it('a city with a mission is not reported idle', () => {
     const v = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: granary }] });
@@ -384,6 +422,22 @@ describe('the screens', () => {
     await show(<SidebarMissions view={v} />);
     expect(by('side-mission-1-1')!.textContent).toContain(`1 of ${text(1, 1).deeds.length}`);
     expect(host.textContent).not.toMatch(/turn end|Beginning/i);
+  });
+  it('a mission with everything done begins, and says when it scores', async () => {
+    const deeds = text(1, 1).deeds.map(() => deed(1, 1)), v = stand({ '1.1': ['available', { cities: [{ city: home, deeds }] }] });
+    load(v);
+    useMissionsUi.setState({ picking: one });
+    await show(<MissionPicker view={v} />);
+    expect(by(`mission-city-${home}`)!.textContent).toContain('All done: scores next turn');
+    await act(async () => by(`mission-city-${home}`)!.click());
+    const orders = useGame.getState().orders[0]!, tree = missionTree('Russia')!;
+    expect(orders).toEqual([{ type: 'PursueMission', chapter: 1, route: 1, city: home }]);
+    expect(useGame.getState().notice?.text).toMatch(/ is all done in .+\. It scores next turn\.$/);
+    await show(<MissionCardBody view={v} node={missionNode(v, 0, text(1, 1), orders)} tree={tree} mine orders={orders} />);
+    expect(by('mission-work')!.textContent).toBe('Everything is done. It scores when next turn ends.');
+    const later = stand({ '1.1': ['active', { city: home, deeds }] });
+    await show(<MissionCardBody view={later} node={missionNode(later, 0, text(1, 1))} tree={tree} mine />);
+    expect(by('mission-work')!.textContent).toBe('Everything is done. It scores when this turn ends.');
   });
   it('Cancel takes back this turn’s order; Stop mission is for one already running; neither is a cross', async () => {
     const begun = stand({ '1.1': ['available', open()] });

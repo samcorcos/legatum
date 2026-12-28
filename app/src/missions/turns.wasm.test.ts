@@ -31,6 +31,19 @@ describe('through real turns', () => {
     expect(line.some((x) => x && sameItem(x, p.old)) || p.old.kind === 'Project').toBe(true);
     expect(sameItem(d.producing, at(after, p.slot).next ?? null) || !at(after, p.slot).next).toBe(true);
   });
+  it('the app and the engine put the mission’s item in the queue alike', () => {
+    const c = game(), v = c.view(0), p = pick(v);
+    const line = (x: PlayerView) => { const d = cityOf(x, p.city); return [d.producing, ...d.production_queue ?? []]; };
+    // A queue with the mission's item and the build under way in it, each more than once.
+    const queue = [p.old, p.next, p.old, ...(p.next.kind === 'Unit' ? [p.next] : [])].filter((x, i) => i === 0 || x.kind === 'Unit');
+    const mine = setProductionQueue([], p.city, queue, [p.old]);
+    const app = beginIn(mine, v, p.slot, p.city), engine = [...mine, { type: 'PursueMission' as const, ...p.slot, city: p.city }];
+    expect(c.validate(0, app)).toEqual([]);
+    c.endTurn({ 0: app });
+    const other = game();
+    other.endTurn({ 0: engine });
+    expect(line(c.view(0))).toEqual(line(other.view(0)));
+  });
   it('a build picked by hand after it comes first, and the mission stays', () => {
     const c = game(), v = c.view(0), p = pick(v), begun = beginIn([], v, p.slot, p.city);
     const orders = setProductionQueue(begun, p.city, [p.old, p.next], [p.old]);
