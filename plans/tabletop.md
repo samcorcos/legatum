@@ -99,6 +99,9 @@ same clock. A page without a visible effect can rest.
 One wind blows over the board, the way the sea's swell runs. Trees, hedges and tufts of grass bend with it, and their shadows
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
+The same gusts pass over ripe crops as light alone (`in_the_wind` in `crops.wgsl`), some rows a little ahead of others. The fields' paint
+is stored, so the gust is added where a frame lights it. It adds neutral light and no colour. Green crops show it less, and ploughed
+plots, hedges, ditches, roads, yards, burnt farms and remembered land not at all. A farm in sight and in view asks for the same 8 Hz.
 
 ## Walking on the 3D map
 

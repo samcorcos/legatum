@@ -1052,6 +1052,64 @@ fn a_wood_sways_only_in_sight() {
     }
 }
 
+/// The gust passes over ripe crops as light alone, with no hedges here to sway. Remembered, burnt and distant farms keep still,
+/// and so does every one while the clock stands at 0.
+#[test]
+fn a_gust_crosses_the_crops_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let middle_ = 5 * SIZE[0] + 5;
+    let [x, y] = middle(middle_);
+    for (live, burnt) in [(true, false), (false, false), (true, true)] {
+        let tiles = vec![("Grassland", live, 0); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let farms: Vec<_> = [middle_ - 1, middle_, middle_ + 1]
+            .map(|t| serde_json::json!({"tile": t, "kind": "Farm", "upgraded": false, "pillaged": burnt}))
+            .into();
+        board
+            .update_improvements(&serde_json::json!([0, farms]).to_string())
+            .unwrap();
+        let mut look = |[x, y, zoom]: [f32; 3], seconds| {
+            board.set_view([x, y], zoom, 50., 0., [360., 240.]).unwrap();
+            let picture = gpu.picture_at(&mut board, [720, 480], seconds);
+            (picture, board.ambient())
+        };
+        let near = [x, y, 2.4];
+        let (still, asked) = look(near, 0.);
+        assert_eq!(asked, 0, "a stopped clock");
+        let moves = live && !burnt;
+        let mut most = 0;
+        for k in 1..=6 {
+            let (then, asked) = look(near, 2. * k as f32);
+            assert_eq!(asked, if moves { 8 } else { 0 });
+            let changed: Vec<_> = (still.pixels().zip(then.pixels()))
+                .filter(|(a, b)| a != b)
+                .collect();
+            most = most.max(changed.len());
+            for (a, b) in changed {
+                let spread = |p: &image::Rgba<u8>| {
+                    let [r, g, b, _] = p.0;
+                    r.max(g).max(b) - r.min(g).min(b)
+                };
+                assert!((0..3).all(|i| b.0[i] >= a.0[i]), "only light: {a:?} {b:?}");
+                assert!((0..3).all(|i| b.0[i] - a.0[i] < 28), "slight: {a:?} {b:?}");
+                assert!(spread(b) <= spread(a) + 3, "no more colour: {a:?} {b:?}");
+            }
+        }
+        println!("{live} {burnt}: {most}");
+        assert!(if moves { most > 9000 } else { most == 0 }, "{most}");
+        assert_eq!(look(near, 0.), (still, 0), "as it was");
+        assert_eq!(look([x, y, 0.1], 6.).1, 0, "too far off");
+        assert_eq!(look([x + 9000., y, 2.4], 6.).1, 0, "out of view");
+    }
+}
+
 /// Near the sea the third number of a river's texels turns from a bearing into the depth of the water. A river that runs
 /// straight looks the same there whatever the depth: a depth read as a bearing would show it breaking up, as at a bend.
 #[test]

@@ -1918,6 +1918,20 @@ impl Board {
         }
         // What grows gives way to the wind where the seat sees it, and near enough to be seen moving.
         let blows = self.drawn > 0.;
+        // The gust shows on crops too.
+        let across = land.sight.as_ref().map_or(1, |s| s.size[0]);
+        let waves = |(i, &field): (usize, &u8)| {
+            let [x, y] = geom::center(i as i32 % across, i as i32 / across);
+            let at = [x, y, 0.];
+            matches!(field, 1 | 2)
+                && live(i as u32)
+                && !self.burnt.contains(&(i as u32))
+                && near(at) > wind::CROPS
+                && sees(at, 45.)
+        };
+        if blows && self.fields.iter().enumerate().any(waves) {
+            self.ambient = self.ambient.max(wind::RATE);
+        }
         let mut grow = |pack, model: &pack::Model, mut plant: Stand, fine, share| {
             if blows && plant.tint[3] > 0 {
                 plant.blend = wind::give(share, model.high * plant.scale, near(plant.at));

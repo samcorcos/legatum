@@ -175,6 +175,8 @@ impl Ground {
             include_str!("light.wgsl"),
             include_str!("ground.wgsl"),
             include_str!("water.wgsl"),
+            include_str!("wind.wgsl"),
+            include_str!("crops.wgsl"),
         ];
         let module = gpu::module(d, "ground", &parts);
         let row = |array_stride, step_mode, attributes| wgpu::VertexBufferLayout {

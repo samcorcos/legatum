@@ -10,6 +10,9 @@ pub const GRASS: f32 = 0.26;
 /// Frames a second it asks of the page's slow clock: the water's own.
 pub const RATE: u8 = 8;
 
+/// Device pixels to a map unit below which no gust shows on the crops (`in_the_wind` in crops.wgsl).
+pub const CROPS: f32 = 0.5;
+
 /// The most device pixels a plant's top may go.
 const MOST: f32 = 7.;
 
@@ -26,6 +29,12 @@ pub fn give(share: f32, high: f32, pixels: f32) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_crops_ask_for_frames_as_far_off_as_they_show_the_gust() {
+        let shader = include_str!("crops.wgsl");
+        assert!(shader.contains("smoothstep(.5,1.,zoom)") && CROPS == 0.5);
+    }
 
     #[test]
     fn a_plant_bends_by_its_height_and_stands_still_far_off() {

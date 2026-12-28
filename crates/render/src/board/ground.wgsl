@@ -573,8 +573,10 @@ fn plot_watered(p: vec2f, own: bool) -> bool {
     }
     return out;
 }
-struct Farm { color: vec3f, cover: f32, way: vec2f }
-fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
+// The plot a place lies on: the way to its middle and that middle, both on the grid, how far off its bank runs, twice over, and
+// four numbers of its own.
+struct Plot { off: vec2f, mid: vec2f, bank: f32, own: vec4f }
+fn plot_at(p: vec2f, scale: f32) -> Plot {
     let bent = p+1.1*vec2(grain(p,.08,scale),grain(p.yx,.08,scale));
     let q = vec2(dot(bent,ASKEW),dot(bent,vec2(-ASKEW.y,ASKEW.x)))/OBLONG;
     let home = vec2i(floor(q));
@@ -590,14 +592,24 @@ fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
         if d < one { two = one; other = off; one = d; plot = cell; off = away; }
         else if d < two { two = d; other = away; }
     }
-    // Twice as far as the next plot lies.
-    let bank = (two*two-one*one)/length((other-off)/OBLONG);
-    let own = toss(plot,78u);
+    return Plot(off,(q-off)*OBLONG,(two*two-one*one)/length((other-off)/OBLONG),toss(plot,78u));
+}
+fn rows_way(own: vec4f) -> vec2f { return vec2(cos(own.y*3.1415927),sin(own.y*3.1415927)); }
+// How much of a place of a farm is field, out to a ragged edge.
+fn farm_cover(p: vec2f, hex: vec2i, scale: f32) -> f32 {
+    let ragged = min(7.*grain(p,.075,scale)+3.*grain(p,.26,scale),3.);
+    return smoothstep(3.5,5.5,deep_in_farmland(p-middle(hex),hex)+ragged);
+}
+struct Farm { color: vec3f, cover: f32, way: vec2f }
+fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
+    let plot = plot_at(p,scale);
+    let off = plot.off;
+    let own = plot.own;
+    let bank = plot.bank;
     let crop = CROPS[u32(own.x*11.)];
-    let mid = (q-off)*OBLONG;
+    let mid = plot.mid;
     let watered = plot_watered(vec2(dot(mid,vec2(ASKEW.x,-ASKEW.y)),dot(mid,ASKEW.yx)),own_water);
-    let a = own.y*3.1415927;
-    let way = vec2(cos(a),sin(a));
+    let way = rows_way(own);
     let side = vec2(-way.y,way.x);
     let there = vec2(dot(off*OBLONG,vec2(ASKEW.x,-ASKEW.y)),dot(off*OBLONG,ASKEW.yx));
     let across = dot(there,side)+1.8*sin(.061*dot(there,way)+6.*own.z);
@@ -616,8 +628,7 @@ fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
     // Watered fields have a ditch down the middle of every bank.
     if watered { c = mix(vec3(96.,138.,142.)/255.,c,smoothstep(.45,1.1+.4/scale,bank)); }
     out.color = c;
-    let ragged = min(7.*grain(p,.075,scale)+3.*grain(p,.26,scale),3.);
-    out.cover = smoothstep(3.5,5.5,deep_in_farmland(p-middle(hex),hex)+ragged);
+    out.cover = farm_cover(p,hex,scale);
     return out;
 }
 
@@ -1080,6 +1091,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let g = raw_swell(p*.83);
     var n = normalize(normalize(lie.xyz*2.-1.)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
     var base = c.rgb;
+    base += in_the_wind(p,own,c.a,zoom)*dot(base,vec3(.3,.6,.1));
     var gloss = c.a;
     if c.a > .004 {
         // Water moves only where it is in sight.
