@@ -59,6 +59,28 @@ describe('treaty offers in the advisor’s plan', () => {
     expect(asks(base.economy.gold + 1, null)?.id).not.toBe('tip:peace:7');
   });
 
+  it('only prices the planned online Alliance and checks its road and remaining Gold', () => {
+    const view = JSON.parse(humanGame('sidebar-mid-t119', 2, 0).view(2)) as PlayerView;
+    const partner = view.players.find((p) => p.team === 5)!.id;
+    view.diplomacy.commercial_partners = [partner];
+    const plan: Order[] = [{ type: 'ProposeTreaty', to: 5, kind: 'Alliance' }];
+    const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== 'ally').map((k) => [k, view.turn - TIP_GAP]));
+    const price = { acceptable: true, affordable: true, gold: 10 };
+    const tip = (reply: DealSuggestion | null | undefined, orders: Order[] = []) =>
+      strategyTip(view, log, false, null, orders, null, {}, [], plan, false, null, null,
+        (team, kind) => dealPrice({}, view, orders, team, kind, (to, treaty) => {
+          expect([to, treaty]).toEqual([partner, 'Alliance']);
+          return reply;
+        }));
+    expect(tip(undefined)).toBeNull();
+    expect(tip({ ...price, acceptable: false })).toBeNull();
+    expect(tip(null)?.id).toBe('tip:ally:5');
+    expect(tip(price)?.why).toContain('10 Gold');
+    expect(tip(price, [{ type: 'GiveGold', to: view.players.find((p) => p.team === 4)!.id, amount: view.economy.gold }])).toBeNull();
+    view.diplomacy.commercial_partners = [];
+    expect(tip(price)).toBeNull();
+  });
+
   it('teaches no Open Borders or Trade offer the plan holds', () => {
     const view = JSON.parse(humanGame('p892-race-panel-t203', 2, 0).view(2)) as PlayerView;
     const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== 'peace' && k !== 'ally').map((k) => [k, view.turn - TIP_GAP]));

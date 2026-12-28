@@ -1,4 +1,5 @@
 # Empire fall cinematic: russia (#3700)
+# HELD BACK 2026-12-29, not in manifest.json: modern apartment blocks stand behind the walls. The still card shows until a new cut passes art review.
 # Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
 # Date: 2026-12-28
 # Delivery: https://cinematics.playlegatum.com/fall/russia/ca1cd96d81a4f402f3e3f90892e18e8325b0a2a994616c9d3551bbbdb86214e8.mp4

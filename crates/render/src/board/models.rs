@@ -28,14 +28,15 @@ pub struct Stand {
     pub owner: [u8; 4],
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
-    /// (`march::rolled`), for its wheels.
+    /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`).
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
     /// instead carry the wheel interpolation and its two rows, independent of the crew.
     /// What grows has the wind here instead (`wind::give`), and a land work how far its parts are (`works::moved`).
     pub blend: [u8; 4],
-    /// How much higher it lies for each unit east and south of its foot, for a boat on the swell (`afloat::ride`).
+    /// How much higher it lies for each unit east and south of its foot, for a boat on the swell (`afloat::ride`) and for
+    /// what leans (`lean::give`).
     pub tip: [i16; 2],
 }
 
@@ -106,6 +107,8 @@ pub struct Loaded {
     pub flight: Option<Flight>,
     pub base: Option<Base>,
     pub gait: Option<Gait>,
+    /// How many it bends by, before `Gait::mount`.
+    pub bones: u32,
     corners: Buffer,
     order: Buffer,
     holds: Option<Buffer>,
@@ -114,6 +117,11 @@ pub struct Loaded {
 
 /// What of a piece of size 1 lies this low is its foot.
 const FOOT: f32 = 0.12;
+
+/// A town put together ([`Models::build`]): the whole of it, and while it settles what stood before and what is new.
+pub const TOWN: &str = "town";
+pub const KEPT: &str = "kept";
+pub const FRESH: &str = "fresh";
 
 pub struct Models {
     layout: BindGroupLayout,
@@ -346,6 +354,7 @@ impl Models {
         self.halver
             .run(d, &mut encoder, &self.halve, &paint, 0, None);
         q.submit([encoder.finish()]);
+        let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
         let mut across = 3;
         if let Some(bend) = &mut pack.bend {
             across *= match &gait {
@@ -378,6 +387,7 @@ impl Models {
             clips,
             base,
             gait,
+            bones,
             corners: make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX),
             order: make(bytemuck::cast_slice(&pack.indices), BufferUsages::INDEX),
             holds: pack
@@ -414,10 +424,11 @@ impl Models {
         }
     }
 
-    /// Put a town together as one model named `town` in a pack `name` of its own, so that it draws at one stroke however many
+    /// Put a town together as one model named [`TOWN`] in a pack `name` of its own, so that it draws at one stroke however many
     /// houses it has. It keeps the sheet of `from`, the pack its lots and the pieces of its Walls come from. Its measures are
     /// the map's. It gives back the corners and indices of the nearest level. `ground` is how high the land lies at a place from
-    /// the middle, against the middle itself.
+    /// the middle, against the middle itself. While a town settles, `fresh` says which of its houses are new: they are then a
+    /// second model, [`FRESH`], and the rest is [`KEPT`].
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         &mut self,
@@ -428,6 +439,7 @@ impl Models {
         walls: Option<(&Walls, Vec<(&str, usize)>)>,
         scale: f32,
         ground: &dyn Fn([f32; 2]) -> f32,
+        fresh: Option<&dyn Fn(usize) -> bool>,
     ) -> (Vec<Corner>, Vec<u16>) {
         let Some((_, source)) = self.find(from) else {
             return Default::default();
@@ -435,11 +447,13 @@ impl Models {
         let pack = &source.pack;
         let (mut corners, mut indices): (Vec<Corner>, Vec<u16>) = Default::default();
         let mut levels = vec![];
+        let mut parts: [Vec<Level>; 2] = Default::default();
         for level in 0..2 {
             let first = [corners.len(), indices.len()];
             let mut put = |model: &str, stand: &dyn Fn(&[Corner]) -> Vec<Corner>| {
+                let start = indices.len();
                 let Some(model) = pack.models.get(model) else {
-                    return;
+                    return start;
                 };
                 let own = &model.levels[level.min(model.levels.len() - 1)];
                 let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
@@ -448,32 +462,60 @@ impl Models {
                 reach_down(&mut stood, scale, ground);
                 corners.extend(stood);
                 indices.extend(pack.indices[part(&own.indices)].iter().map(|&i| i + base));
+                start
             };
+            // Where the indices of each house begin, and at last those of the Walls.
+            let mut starts = vec![];
             for (model, place) in houses {
-                put(model, &|own| place.stand(own, scale));
+                starts.push(put(model, &|own| place.stand(own, scale)));
             }
+            starts.push(put("", &|_| vec![]));
             if let Some((walls, pieces)) = &walls {
                 for &(model, side) in pieces {
                     put(model, &|own| walls.bend(side, own));
                 }
             }
-            levels.push(Level {
+            let own = Level {
                 corners: first[0] as u32..corners.len() as u32,
                 indices: first[1] as u32..indices.len() as u32,
-            });
+            };
+            // The two parts are more indices to the same corners. The whole keeps its own order: of two walls in one
+            // place, the first drawn shows.
+            for (part, new) in parts.iter_mut().zip([false, true]) {
+                let Some(fresh) = fresh else { continue };
+                let from = indices.len();
+                for (k, w) in starts.windows(2).enumerate() {
+                    if fresh(k) == new {
+                        indices.extend_from_within(w[0]..w[1]);
+                    }
+                }
+                if !new {
+                    indices.extend_from_within(starts[houses.len()]..own.indices.end as usize);
+                }
+                part.push(Level {
+                    corners: own.corners.clone(),
+                    indices: from as u32..indices.len() as u32,
+                });
+            }
+            levels.push(own);
         }
         let nearest: [u32; 2] = [levels[0].corners.end, levels[0].indices.end];
         let most = |far: &dyn Fn([f32; 3]) -> f32| {
             corners.iter().map(|c| far(c.position)).fold(1., f32::max)
         };
-        let town = Model {
-            radius: most(&|[x, y, _]| x.hypot(y)),
-            high: most(&|[.., z]| z),
+        let [radius, high] = [most(&|[x, y, _]| x.hypot(y)), most(&|[.., z]| z)];
+        let model = |levels| Model {
+            radius,
+            high,
             levels,
         };
+        let [kept, new] = parts;
+        let own = [(TOWN, levels), (KEPT, kept), (FRESH, new)].into_iter();
+        // Nothing may be kept, or nothing new. Two parts that start at one index would draw as one.
+        let own = own.filter(|(_, levels)| levels.iter().any(|l| !l.indices.is_empty()));
         let loaded = Loaded {
             pack: Pack {
-                models: BTreeMap::from([("town".into(), town)]),
+                models: own.map(|(name, l)| (name.into(), model(l))).collect(),
                 corners: vec![],
                 indices: vec![],
                 bend: None,
@@ -486,6 +528,7 @@ impl Models {
             flight: None,
             base: None,
             gait: None,
+            bones: 0,
             corners: buffer(
                 d,
                 name,

@@ -53,12 +53,14 @@ export async function inject(options: { kind?: UnitKind; faction?: Faction; mode
   }
   if (options.eliminated) {
     const rival = after.players.find(p => p.team !== after.team)!;
+    // Swapped, so no two empires share a people (their names would then carry the player's too).
+    for (const p of after.players) if (p.faction === options.eliminated) p.faction = rival.faction;
     rival.faction = options.eliminated;
     after.winner = null;
     if (after.diplomacy) after.diplomacy.met = [...new Set([...(after.diplomacy.met ?? []), rival.team])];
     events.push(
-      { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me },
-      { type: 'PlayerEliminated', player: rival.id, rebels: 0 },
+      { type: 'CityCaptured', city: city.id, from: rival.id, to: after.me, decisive: true },
+      { type: 'PlayerEliminated', player: rival.id, rebels: 3 },
     );
   }
   const moments = [...momentsForTurn(events, after.me, before, after), ...unitIntroMoments(events, before, after, history)];

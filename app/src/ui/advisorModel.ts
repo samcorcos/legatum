@@ -65,7 +65,7 @@ export interface AdvisorContext {
   pingArmed?: boolean;
   /** True when "What would it take?" AI deal Gold quotes are on offer (local games, or an online host that answers them). */
   canSuggestDeal?: boolean;
-  /** What an empire asks for a treaty now (`quickTrade.ts::dealPrice`); null where that isn't known at once (online games). */
+  /** What an empire asks for a treaty now (`quickTrade.ts::dealPrice`); null when quotes are unavailable. */
   dealPrice?: (team: TeamId, kind: TreatyKind) => number | 'refused' | null;
   /** Optional lessons pause for the rest of a turn after one is learned. */
   discoveryTurn?: number;

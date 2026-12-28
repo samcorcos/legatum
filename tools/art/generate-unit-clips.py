@@ -131,31 +131,40 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "archer": {
         "idle": (
-            "Animate this ancient archer miniature standing ready in place in a subtle calm breathing loop: "
-            "chest rises and falls slightly, bow and quiver shift a fraction, both feet stay firmly planted on the exact same spot."
+            "Animate this miniature standing ready in place in a subtle calm breathing loop: "
+            "chest rises and falls slightly, the wooden bow and the nocked arrow shift a fraction. No wind: the tunic hem and belt ends hang "
+            "straight down and still. Both feet stay firmly planted on the exact same spot."
         ),
         "move": (
-            "Game sprite animation on a treadmill: the ancient archer immediately marches steadily in place and keeps marching "
-            "for the entire clip without slowing down or stopping, rhythmic heel-to-toe stride with bow held steady."
+            "Game sprite animation on a treadmill: the bareheaded levy archer in a plain wool tunic immediately marches in place and keeps "
+            "marching steadily for the entire clip without slowing down or stopping. Rhythmic heel-to-toe stride in place, wooden bow and nocked "
+            "arrow held steady before him, always the same size, quiver at his hip bobbing slightly, tunic hem swaying naturally. "
+            "No cloak, no helmet, no armour."
         ),
         "attack": (
-            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the archer stays the exact same size in the frame throughout. "
-            "Raises the wooden bow, draws the bowstring smoothly back, looses one arrow diagonally toward the bottom-right without the camera following the arrow, "
-            "and returns cleanly to the exact starting ready pose."
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the archer stays the exact same size in the frame throughout "
+            "and both feet stay planted on the exact same spot. "
+            "He levels the wooden bow, draws the bowstring smoothly back to his cheek, looses the one arrow, which flies out to the right and is gone, "
+            "then lowers the bow and returns cleanly to the exact starting ready pose. No cloak, no helmet, no armour."
         ),
     },
     "horseman": {
         "idle": (
-            "Mounted ancient horseman waiting in place, subtle calm idle loop: the horse shifts weight gently, "
-            "ears flick, tail and mane sway slightly, rider breathes steadily with spear/weapon at the ready. Hooves stay planted."
+            "Mounted levy horseman waiting in place, subtle calm idle loop: the pale dun horse shifts weight gently, "
+            "ears flick, tail and mane sway slightly, rider breathes steadily with his plain wooden spear held level above his shoulder, "
+            "round hide shield still on his back. All four hooves stay planted. No breath, no steam, no vapour, no dust."
         ),
         "move": (
-            "Game sprite animation on a treadmill: the ancient horseman's horse immediately canters in place at a steady rhythmic pace "
-            "for the entire clip without slowing down or stopping, all four legs cycling naturally in a smooth four-beat gait, mane and tail flowing."
+            "Game sprite animation on a treadmill: the bareheaded horseman's pale dun horse immediately canters in place at a steady rhythmic pace "
+            "for the entire clip without slowing down or stopping, all four legs cycling naturally in a smooth four-beat gait, mane and tail flowing. "
+            "The wooden spear stays level above his right shoulder, always the same full length, round hide shield on his back. "
+            "No helmet, no cloak, no armour, no saddle, no stirrups."
         ),
         "attack": (
             "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the horse and rider stay the exact same size in the frame throughout. "
-            "From the saddle, the rider leans forward and delivers one crisp spear thrust diagonally toward the bottom-right, then smoothly recovers to the exact starting ready pose."
+            "From the horse's back, the rider draws his raised right hand back, then stabs the spear overhand forward and down toward the bottom-right past the "
+            "horse's neck, never letting go of it, and draws it back up to the exact starting ready pose. The spear is one rigid straight pole of constant "
+            "length with its bronze point always at the front end. No helmet, no cloak, no armour, no stirrups."
         ),
     },
     "phalangite": {
@@ -204,16 +213,21 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "pikeman": {
         "idle": (
-            "Animate this medieval pikeman miniature standing ready in place in a subtle calm breathing loop: "
-            "chest rises and falls slightly, tall steel-tipped pike shifts a fraction, both feet stay firmly planted."
+            "Animate this medieval militia pikeman miniature standing ready in place in a subtle calm breathing loop: "
+            "chest rises and falls slightly, while both arms and the long pike stay almost perfectly still at exactly the same height and exactly the same slight downward angle: the pike never swings, tips up or tips down. No wind: the wool surcoat and belt end "
+            "hang straight down and still. Both feet stay firmly planted on the exact same spot."
         ),
         "move": (
-            "Game sprite animation on a treadmill: the medieval pikeman immediately marches steadily in place and keeps marching "
-            "for the entire clip without slowing down or stopping, sturdy heel-to-toe march with tall pike bobbing slightly."
+            "Game sprite animation on a treadmill: the medieval militia pikeman in an iron skull cap, mail and a plain blue wool surcoat "
+            "immediately marches in place to the right and keeps marching for the entire clip without slowing down or stopping. Sturdy "
+            "heel-to-toe march in place, always the same size, the long pike held level at shoulder height in both hands, always the same "
+            "full length, bobbing slightly, surcoat hem swaying naturally. No plate armour, no shield."
         ),
         "attack": (
-            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the pikeman stays the exact same size in the frame throughout. "
-            "Lowers and thrusts the pike sharply forward diagonally toward the bottom-right, then smoothly withdraws back to the exact starting ready pose."
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the pikeman stays the exact same size in the frame throughout "
+            "and both feet stay planted on the exact same spot. "
+            "He draws the long pike well back past his ear, then jabs it forward in one crisp short push that ends only a hand's breadth beyond "
+            "where the point started, both elbows still bent, always the same full length, then smoothly returns it to the exact starting ready pose."
         ),
     },
     "crossbowman": {

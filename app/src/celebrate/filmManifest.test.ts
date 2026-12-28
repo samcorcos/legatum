@@ -56,9 +56,11 @@ it('limits hosted media to local audio and the dedicated cinematic origin', () =
 });
 
 it('covers every playable faction with first-contact and empire-fall cinematics', () => {
+  // Cuts that show the wrong period or a national flag wait for a new take (their prompt files say why); the still card stands in.
+  const held = ['Athens', 'Byzantium', 'Russia', 'Switzerland'];
   for (const faction of FACTIONS) {
     const slug = faction.toLowerCase();
     expect(filmUrl(`first-contact/${slug}`), `first-contact/${slug}`).toBeTruthy();
-    expect(filmUrl(`fall/${slug}`), `fall/${slug}`).toBeTruthy();
+    expect(!!filmUrl(`fall/${slug}`), `fall/${slug}`).toBe(!held.includes(faction));
   }
 });

@@ -28,11 +28,13 @@ async function playing(page: Page, id: string) {
     error: v.error?.message ?? null,
   })), { timeout: 25000, message: `Real R2 decode and playback required for ${id}` }).toEqual({ decoded: true, advancing: true, error: null });
 }
-async function skipToCard(page: Page) {
+/** One press ends a first unit's scene: there is no second card behind it. */
+async function endScene(page: Page) {
   await expect(page.locator('.et-skip')).toBeFocused();
+  await page.waitForTimeout(650);
   await page.keyboard.press('Escape');
   await expect(page.locator('video')).toHaveCount(0);
-  await expect(page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ })).toBeFocused();
+  await expect(page.getByTestId('unit-intro')).toHaveCount(0);
 }
 test('current wonder media decode independently of completion events', async ({ page }) => {
   test.setTimeout(120000);
@@ -81,7 +83,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
           await expect(page.locator('video')).toHaveCount(0);
         } else {
           await playing(page, filmId);
-          await skipToCard(page);
         }
         const box = await page.getByTestId('unit-intro').boundingBox();
         expect(box!.x).toBeGreaterThanOrEqual(-1); expect(box!.width).toBeLessThanOrEqual(viewport.width + 1);
@@ -105,12 +106,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
       await inject(page, { kind: 'CombatDrone', muted: true, queue: true });
       await playing(page, 'unit/drone-swarm');
       await expect(page.locator('video')).toHaveJSProperty('muted', true);
-      // Do not dispatch ended or seek: let the full remote clip end naturally.
-      await expect(page.getByTestId('unit-intro-film')).toHaveCount(0, { timeout: 20000 });
+      // Do not dispatch ended or seek: let the full remote clip reach its last clear frame.
+      await expect(page.getByTestId('unit-intro-film')).toHaveAttribute('data-phase', 'held', { timeout: 20000 });
       await expect(page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ })).toBeFocused();
-      await page.waitForTimeout(650);
       await page.getByTestId('unit-intro').getByRole('button', { name: /^Continue\b/ }).click();
-      await playing(page, 'unit/archer'); await skipToCard(page);
+      await playing(page, 'unit/archer'); await endScene(page);
     });
     test('failed acquisition, repeat and load baseline do not create introductions', async ({ page }) => {
       for (const mode of ['failed', 'repeat', 'load']) {

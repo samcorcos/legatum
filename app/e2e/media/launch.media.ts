@@ -182,18 +182,24 @@ clip('race', async (page) => {
   await film.stop();
 });
 
-/** The research screen at turn 203: what each technology unlocks, and a unit card that says what it beats. */
+/** The research screen at turn 203: compare the benefits of Combustion and Electricity without changing the research queue. */
 clip('research', async (page) => {
   await load(page, save(LATE));
   const film = await Film.start(page, 'research');
   await film.frames(20);
   await film.glide(await centre(page, page.locator('.topbar .research-chip')), 30, { x: 700, y: 400 });
   await press(page, film);
-  await film.frames(70);
-  const d = page.locator('dialog.tech-modal');
-  const unit = d.locator('.era-unlock.unit').first();
-  if (await unit.count()) { await unit.scrollIntoViewIfNeeded(); await film.glide(await centre(page, unit), 36); await film.frames(170); }
-  else await film.frames(120);
+  const tree = page.getByTestId('tech-tree');
+  await tree.locator('.tree-inspector[data-tech="Combustion"]').waitFor();
+  await film.frames(80);
+  for (const tech of ['Electricity', 'Combustion']) {
+    const card = tree.locator(`.tree-node[data-tech="${tech}"]`);
+    await card.scrollIntoViewIfNeeded();
+    await film.glide(await centre(page, card), 36);
+    await press(page, film);
+    await tree.locator(`.tree-inspector[data-tech="${tech}"]`).waitFor();
+    await film.frames(95);
+  }
   await film.still('research');
   await film.stop();
 });

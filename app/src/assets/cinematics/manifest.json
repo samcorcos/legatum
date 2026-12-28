@@ -584,23 +584,11 @@
       "bytes": 5373321,
       "durationSeconds": 7.833
     },
-    "fall/athens": {
-      "url": "https://cinematics.playlegatum.com/fall/athens/c87ad48a4b28f61d056e1afd2197afecb35b830f7162c063c1d74cc3cc75f51c.mp4",
-      "sha256": "c87ad48a4b28f61d056e1afd2197afecb35b830f7162c063c1d74cc3cc75f51c",
-      "bytes": 7620475,
-      "durationSeconds": 8.043
-    },
     "fall/aztecs": {
       "url": "https://cinematics.playlegatum.com/fall/aztecs/723c9688e00cfe622f774627ee8ab318d01868a1b42797caf8b69758877db3b8.mp4",
       "sha256": "723c9688e00cfe622f774627ee8ab318d01868a1b42797caf8b69758877db3b8",
       "bytes": 5070735,
       "durationSeconds": 8.043
-    },
-    "fall/byzantium": {
-      "url": "https://cinematics.playlegatum.com/fall/byzantium/ec5812692bb636f6d870df23225bb559d48ca4f23ff1b9389a4b2b8d5a027dd4.mp4",
-      "sha256": "ec5812692bb636f6d870df23225bb559d48ca4f23ff1b9389a4b2b8d5a027dd4",
-      "bytes": 4030442,
-      "durationSeconds": 4.032
     },
     "fall/celts": {
       "url": "https://cinematics.playlegatum.com/fall/celts/c3fd921ea71f7c62605fb37120fda6c6893ccb6b908b1e198fb6b6532aeebfc2.mp4",
@@ -644,22 +632,10 @@
       "bytes": 5165758,
       "durationSeconds": 8.043
     },
-    "fall/russia": {
-      "url": "https://cinematics.playlegatum.com/fall/russia/ca1cd96d81a4f402f3e3f90892e18e8325b0a2a994616c9d3551bbbdb86214e8.mp4",
-      "sha256": "ca1cd96d81a4f402f3e3f90892e18e8325b0a2a994616c9d3551bbbdb86214e8",
-      "bytes": 5999670,
-      "durationSeconds": 8.043
-    },
     "fall/sparta": {
       "url": "https://cinematics.playlegatum.com/fall/sparta/e3cd482653ebb8f77394d0e449ba266e9dabe7448682dc7f2c1d36cfd113ee4b.mp4",
       "sha256": "e3cd482653ebb8f77394d0e449ba266e9dabe7448682dc7f2c1d36cfd113ee4b",
       "bytes": 5988317,
-      "durationSeconds": 8.043
-    },
-    "fall/switzerland": {
-      "url": "https://cinematics.playlegatum.com/fall/switzerland/f0b2408b0c1886c0537fd81785e64b3431ec701ec72677e8b542de3581898d3f.mp4",
-      "sha256": "f0b2408b0c1886c0537fd81785e64b3431ec701ec72677e8b542de3581898d3f",
-      "bytes": 6462138,
       "durationSeconds": 8.043
     }
   }

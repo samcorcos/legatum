@@ -1,3 +1,4 @@
+import { useAdvisorQuotes } from './dealQuotes';
 import { keepTurns } from '../format';
 import { warForecast } from '../map/targetTags';
 import { canQuoteDeal, dealPrice } from '../quickTrade';
@@ -802,8 +803,9 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   // A timed game's Turn medallion shows its clock in place of "Turn" (mobile/shell/CommandCluster.tsx).
   const turnClock = !!document.querySelector('.m-turn [role="timer"]');
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
+  const hostQuote = useAdvisorQuotes(view);
   const advice = view && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind), discoveryTurn, yieldsVisible: overlays.yields, tableView, touch, phone: shell, shell, diplomacyTeam, touchQueue, techOpen, mode, turnLabel, turnClock, placingTile, placingBuild, placePreview: place?.preview ?? null, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView, touch, phone: shell, shell, diplomacyTeam, touchQueue, techOpen, mode, turnLabel, turnClock, placingTile, placingBuild, placePreview: place?.preview ?? null, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),

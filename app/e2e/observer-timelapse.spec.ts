@@ -40,12 +40,26 @@ test('720x600: a spectator\'s bar covers neither the minimap nor the turn dock',
   await context.close();
 });
 
-test('1000x600: a watcher\'s tile card leaves the playback bar clear', async ({ page }) => {
+test('a watcher\'s tile card leaves both the playback bar and turn dock clear', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
   await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: false });
   await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ selection: null, spectator: { ...s.spectator, unlocked: true, perspective: 'god' } })));
   const bar = page.getByTestId('spectator-bar');
   await expect(bar).toBeVisible();
+  // At 720px the card cleared the bar by landing on Promote veteran instead (#2535).
+  await page.setViewportSize({ width: 720, height: 600 });
+  const dock = page.getByTestId('turn-action-dock');
+  await expect(dock).toBeVisible();
+  for (const [x, y] of [[140, 230], [340, 315]]) {
+    await page.mouse.move(x, y);
+    const card = page.locator('.tilecard');
+    await expect(card).toBeVisible();
+    for (const control of [bar, dock]) {
+      await expect.poll(async () => rectsOverlap((await card.boundingBox())!, (await control.boundingBox())!)).toBe(false);
+    }
+    await page.mouse.move(5, 5);
+  }
+  await page.setViewportSize({ width: 1000, height: 600 });
   // Each of these framed a city's tall card over the bar.
   for (const [city, x, y] of [[0, 427, 535], [1, 571, 500], [2, 679, 500]]) {
     await page.evaluate((city) => {

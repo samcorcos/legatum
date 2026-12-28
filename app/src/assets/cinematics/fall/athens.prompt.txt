@@ -1,4 +1,5 @@
 # Empire fall cinematic: athens (#3700)
+# HELD BACK 2026-12-29, not in manifest.json: an invented crest with a fleur-de-lis fills the frame on the banner. The still card shows until a new cut passes art review.
 # Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
 # Date: 2026-12-28
 # Delivery: https://cinematics.playlegatum.com/fall/athens/c87ad48a4b28f61d056e1afd2197afecb35b830f7162c063c1d74cc3cc75f51c.mp4

@@ -396,17 +396,12 @@ pub(super) fn plan_for(
                     Pt::new(meet.x - HEX_SIZE * 3.6, meet.y - HEX_SIZE * 1.4)
                 }
             });
+        let dogfight = *meeting && *damage_to_defender > 0;
         let t0 = plan.intercepts.len() as f64 * INTERCEPT_GAP_MS;
         let t_meet = t0 + INTERCEPT_APPROACH_MS;
         plan.intercepts.push(Intercept {
             striker: as_craft(striker.and_then(|id| craft_of.get(&id).copied()), || {
-                rival_strike_craft(
-                    *attacker_owner,
-                    *attacker_at,
-                    *meeting && *damage_to_defender > 0,
-                    before,
-                    after,
-                )
+                rival_strike_craft(*attacker_owner, *attacker_at, dogfight, before, after)
             }),
             fighter: (!air_defence).then(|| as_craft(Some(*unit_kind), || UnitKind::Fighter)),
             striker_from,
@@ -418,6 +413,7 @@ pub(super) fn plan_for(
             t_out: t_meet + INTERCEPT_EXCHANGE_MS,
             striker_hit: *damage_to_attacker > 0,
             fighter_hit: *damage_to_defender > 0,
+            dogfight,
             striker_down: *attacker_hp_after <= 0,
             fighter_down: !air_defence && *defender_hp_after <= 0,
             striker_mine: team.contains(attacker_owner),

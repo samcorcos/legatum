@@ -43,11 +43,11 @@ struct Stand {
     // this much of its look from the ground instead.
     @location(9) owner: vec4f,
     // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered. What bends has the ground
-    // it has covered in the first two instead (`march::rolled`).
+    // it has covered in the first two instead (`march::rolled`), and how it leans in the third (`lean`).
     @location(10) tint: vec4f,
     // What doesn't bend has the wind here (`wind::give`), or how far a work's parts are (`works::moved`).
     @location(11) blend: vec4u,
-    // How a boat tips on the swell (`afloat::ride`).
+    // How a boat tips on the swell (`afloat::ride`), or how far a piece leans (`lean`).
     @location(12) tip: vec2f,
 }
 struct Solid {
@@ -179,12 +179,26 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
 }
 // A place or a direction, counted from its foot, as the swell tips it. So small a turn needs no sines.
 fn tipped(p: vec3f, tip: vec2f) -> vec3f { return vec3(p.xy-tip*p.z,p.z+dot(tip,p.xy)); }
-fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+tipped(turned(p*s.at.w,s.turn),s.tip); }
+// A place counted from its foot, as `lean.rs` has it. The stone and what is planted on it stay.
+fn leant(p: vec3f, s: Stand) -> vec3f {
+    let way = u32(s.tint.z*255.+.5);
+    if way > 3u { return tipped(p,s.tip); }
+    if way == 3u {
+        // It turns about the end of its rod.
+        let much = s.tip*smoothstep(8.,15.,p.z);
+        return vec3(p.xy-much*(p.z-20.),p.z+dot(much,p.xy));
+    }
+    let high = max(p.z-2.8,0.);
+    // A body gives at the waist and above, hardly at the knees. A vehicle keeps its shape, and rocks over wheels that stay on the ground.
+    if way == 1u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
+    return vec3(p.xy-s.tip*high,p.z+dot(s.tip,p.xy)*smoothstep(1.,7.,high));
+}
+fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.turn),s); }
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
     let m = bent(h,s);
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
-    v.tint = vec4(vec3(128./255.),1.);
+    v.tint = vec4(vec3(128./255.),s.tint.w);
     v.uv -= run(h,s);
     return v;
 }

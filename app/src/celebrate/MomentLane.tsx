@@ -450,6 +450,6 @@ function MomentCardFilm({ card, dismiss, children }: { card: Moment; dismiss: ()
     if (!card.noReward || e.target !== e.currentTarget || e.currentTarget.closest('[data-settling="true"]')) return;
     e.stopPropagation(); dismiss();
   };
-  if (card.wonder || card.naturalWonder || card.eliminated) return <MomentFilm moment={card}><div className="world-wonder-backdrop" data-game-overlay="wonder" onClick={outside}>{children}</div></MomentFilm>;
+  if (card.wonder || card.naturalWonder || card.eliminated) return <MomentFilm moment={card} dismiss={dismiss}><div className="world-wonder-backdrop" data-game-overlay="wonder" onClick={outside}>{children}</div></MomentFilm>;
   return children;
 }

@@ -1,10 +1,7 @@
 //! The 8.9.25 India start (coach review 2026-11-03): Germany's and the Celts' first Settlers.
+use crate::fixture::load;
 use crate::{Brain, ScriptedBrain};
 use legatum_core::{AiDifficulty, Hex, Order, PlayerView, ProductionItem, UnitId, UnitKind};
-
-fn load<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
-    serde_json::from_reader(flate2::read::GzDecoder::new(bytes)).unwrap()
-}
 
 macro_rules! fixture {
     ($name:literal) => {

@@ -17,12 +17,13 @@ import { worldEra } from '../../celebrate/eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from '../../celebrate/eraCinematic';
 import { useFilmScope } from '../../celebrate/filmScope';
 import type { EraUpCard } from '../../celebrate/eraUp';
+import { ERA_FILM_KICKER, filmCaption } from '../../celebrate/filmCaption';
 import { filmUrl } from '../../celebrate/filmManifest';
 import { GREETING } from '../../celebrate/greetings';
 import { treatyUpkeep, type Moment } from '../../celebrate/moments';
 import type { NamingCard } from '../../celebrate/naming';
 import type { ScoreCheckCard } from '../../celebrate/scoreCheckCards';
-import { unitIntroCopy, type UnitIntroCard } from '../../celebrate/unitIntroModel';
+import { unitIntroCopy, unitScene, unitSceneCaption, type UnitIntroCard } from '../../celebrate/unitIntroModel';
 import { renameUnit } from '../../commands';
 import { ageName, costInFactionYield, costYield, FACTION_INFO, itemName } from '../../data';
 import { relationWith } from '../../diplomacy';
@@ -270,10 +271,11 @@ export function RevealPlate({ card, dismiss, reduced }: PhoneMomentProps) {
   const building = pieceAt(128);
   const film = reduced ? null : world ? filmUrl(`wonders/${world}`) : card.naturalWonder ? filmUrl(`natural-wonders/${WONDER_INFO[card.naturalWonder].slug}`) : card.eliminated ? filmUrl(`fall/${card.eliminated.toLowerCase()}`) : null;
   const go = () => { feel.select(); momentPrimary(card).act(); dismiss(); };
-  return <PlateFilm id={card} url={film} title={card.title} kicker={card.kicker ?? (world ? 'World wonder' : undefined)} testId="moment-film">
-    <Plate testId="reveal-plate" label={card.title} reduced={reduced} className={world ? 'world' : 'natural'}
-      art={world ? eraPic(myEra(view)) : card.art ? { src: card.art } : null}
-      figure={building ? { src: building, x2: pieceAt(256), kind: 'building' } : null}
+  const portrait = card.eliminated && leaderPortraitUrl(card.eliminated);
+  return <PlateFilm id={card} url={film} {...filmCaption(card)} scene={card.eliminated ? { onContinue: () => { feel.select(); dismiss(); } } : undefined} testId="moment-film">
+    <Plate testId="reveal-plate" label={card.title} reduced={reduced} className={world ? 'world' : card.eliminated ? 'fallen' : 'natural'}
+      art={world || card.eliminated ? eraPic(myEra(view)) : card.art ? { src: card.art } : null}
+      figure={building ? { src: building, x2: pieceAt(256), kind: 'building' } : portrait ? { src: portrait, x2: largePortraitUrl(card.eliminated!), kind: 'portrait' } : null}
       kicker={world ? wonderKicker(card) : card.kicker} title={card.title}
       onBackdrop={card.noReward ? () => { feel.select(); dismiss(); } : undefined}
       actions={<>
@@ -300,7 +302,7 @@ function EraPlate({ card, dismiss, reduced }: { card: EraUpCard; dismiss(): void
   const brings = eraBrings(card);
   const pieces = card.brings.map((b) => ({ key: b.key, url: itemArtUrl(b.item, b.faction, 64), x2: itemArtUrl(b.item, b.faction, 128) })).filter((b) => b.url).slice(0, 5);
   const research = card.primary === 'research';
-  return <PlateFilm id={card} url={film} title={eraTitle(card.eraName)} testId="era-cinematic" onStart={() => markEraFilmPlayed(card.era, filmScope)}>
+  return <PlateFilm id={card} url={film} kicker={ERA_FILM_KICKER} title={eraTitle(card.eraName)} testId="era-cinematic" onStart={() => markEraFilmPlayed(card.era, filmScope)}>
     <Plate testId="era-plate" label={`${eraTitle(card.eraName)} begins`} reduced={reduced} art={eraPic(card.era)}
       kicker={card.first ? `Era ${card.numeral} · you are the first into it` : `Era ${card.numeral}`} title={eraTitle(card.eraName)}
       actions={<>
@@ -403,7 +405,7 @@ function ContactPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss():
   const portrait = leaderPortraitUrl(lead.faction);
   const close = () => { feel.select(); dismiss(); showMeetingPlace(meeting); };
   const diplomacy = () => { feel.select(); dismiss(); useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: meeting.team, reportOpen: false, techOpen: false }); };
-  return <PlateFilm id={moment} url={film} title={name} kicker="First contact" testId="moment-film">
+  return <PlateFilm id={moment} url={film} {...filmCaption(moment)} testId="moment-film">
     <Plate testId="meeting-plate" label={`You meet ${name}`} reduced={reduced} className="contact" art={eraPic(myEra(view))}
       figure={portrait ? { src: portrait, x2: largePortraitUrl(lead.faction), kind: 'portrait' } : null}
       kicker={<>First contact · {relation === 'War' ? <span className="m-neg">at War</span> : relation === 'Alliance' ? 'in an Alliance' : 'at Peace'}</>} title={name}
@@ -424,11 +426,13 @@ function UnitPlate({ card, dismiss, reduced }: { card: UnitIntroCard; dismiss():
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const copy = unitIntroCopy(card);
   const film = reduced ? null : filmUrl(`unit/${card.id}`);
-  return <PlateFilm id={card} url={film} title={copy.name} kicker="New unit" testId="unit-intro-film">
+  const guide = () => useGuide.getState().show(copy.guide);
+  const close = () => { feel.select(); dismiss(); };
+  return <PlateFilm id={card} url={film} {...unitSceneCaption(card, copy)} scene={{ ...unitScene(card, copy), onContinue: close, onGuide: guide }} testId="unit-intro-film">
     <Plate testId="unit-intro" label={`Introducing the ${copy.name}`} reduced={reduced} className="unit" art={eraPic(myEra(view))}
       figure={unitPic(card.kind, card.faction)}
       kicker="New unit" title={copy.name}
-      actions={<><PlateLink onClick={() => useGuide.getState().show(copy.guide)}>How to Play</PlateLink><PlateButton testId="unit-intro-continue" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateButton></>}>
+      actions={<><PlateLink onClick={guide}>How to Play</PlateLink><PlateButton testId="unit-intro-continue" onClick={close}>Continue</PlateButton></>}>
       <p className="m-plate-stats">
         <span><Icon name="fortify" size={16} /><b>{copy.stats.strength}</b> strength</span>
         {copy.aircraft ? <span><Icon name="mark-move" size={16} /><b>{copy.strikeRange}</b> range</span> : <span><Icon name="mark-move" size={16} /><b>{copy.stats.moves}</b> moves</span>}

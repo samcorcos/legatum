@@ -2,8 +2,9 @@
 //! too fast to follow: while they do, a soft disc (flight.wgsl) stands in for the blades, which would only jump about on
 //! the slow clock.
 //!
-//! The packs have two bones, the base and all the rest. When one arrives it gets a bone for each drone and each propeller,
-//! and a standing clip of its own after its other poses. So the lean meets a strike or a fall as any [`Idle::Own`] does.
+//! A pack has two bones, the base and all the rest, or one for each of its bodies, as the drones do to strike and fall
+//! one by one. When it arrives it gets a bone for each propeller, and a standing clip of its own after its other poses.
+//! So the lean meets a strike or a fall as any [`Idle::Own`] does.
 //!
 //! [`Idle::Own`]: super::idle::Idle
 use super::models::{Clip, Stand};
@@ -85,37 +86,37 @@ static FLEET: [(&str, Craft); 8] = [
         Craft {
             bodies: &[
                 Body {
-                    held: vec3(2.15, 7.05, 25.3),
+                    held: vec3(0.9, 6.8, 21.7),
                     lean: DRONE,
                     hubs: &[
-                        vec3(-1.05, 4.61, 26.51),
-                        vec3(-1.05, 9.61, 26.51),
-                        vec3(5.46, 4.61, 26.51),
-                        vec3(5.46, 9.61, 26.51),
+                        vec3(-4.849, 1.451, 23.7),
+                        vec3(-4.849, 12.949, 23.7),
+                        vec3(6.649, 1.451, 23.7),
+                        vec3(6.649, 12.949, 23.7),
                     ],
                 },
                 Body {
-                    held: vec3(6.4, -6.95, 27.7),
+                    held: vec3(7., -4.4, 25.9),
                     lean: DRONE,
                     hubs: &[
-                        vec3(3.17, -9.45, 28.85),
-                        vec3(3.17, -4.45, 28.85),
-                        vec3(9.68, -9.45, 28.85),
-                        vec3(9.68, -4.45, 28.85),
+                        vec3(1.251, -9.749, 27.9),
+                        vec3(1.251, 1.749, 27.9),
+                        vec3(12.749, -9.749, 27.9),
+                        vec3(12.749, 1.749, 27.9),
                     ],
                 },
                 Body {
-                    held: vec3(-6.15, -3.95, 26.3),
+                    held: vec3(-6.9, -4.3, 23.8),
                     lean: DRONE,
                     hubs: &[
-                        vec3(-9.45, -6.51, 27.57),
-                        vec3(-9.45, -1.51, 27.57),
-                        vec3(-2.94, -6.51, 27.57),
-                        vec3(-2.94, -1.51, 27.57),
+                        vec3(-12.649, -9.649, 25.8),
+                        vec3(-12.649, 1.849, 25.8),
+                        vec3(-1.151, -9.649, 25.8),
+                        vec3(-1.151, 1.849, 25.8),
                     ],
                 },
             ],
-            reach: 2.13,
+            reach: 3.5,
             lifts: true,
         },
     ),
@@ -212,7 +213,9 @@ pub struct Flight {
 /// Give an aircraft's pack its bones and its standing clip. `None` for any other.
 pub fn prepare(name: &str, pack: &mut Pack, clips: &BTreeMap<String, Clip>) -> Option<Flight> {
     let craft = craft(name)?;
-    let bend = pack.bend.as_mut().filter(|b| b.bones == 2)?;
+    let count = craft.bodies.len();
+    let bend = (pack.bend.as_mut()).filter(|b| [2, 1 + count].contains(&(b.bones as usize)))?;
+    let had = bend.bones as usize;
     for level in pack.models.values().flat_map(|m| &m.levels) {
         let corners = level.corners.start as usize..level.corners.end as usize;
         let order = level.indices.start as usize..level.indices.end as usize;
@@ -227,32 +230,37 @@ pub fn prepare(name: &str, pack: &mut Pack, clips: &BTreeMap<String, Clip>) -> O
         }
         for ((part, p), hold) in parts.iter().zip(&places).zip(&mut bend.holds[corners]) {
             let away = |b: &Body| (b.held - *p).truncate().length();
-            let body = (0..craft.bodies.len())
-                .min_by(|&a, &b| away(&craft.bodies[a]).total_cmp(&away(&craft.bodies[b])))?;
+            // Drones reach over one another, so a pack that says whose a corner is knows better than its place does.
+            let body = if had > 2 {
+                usize::from(hold.bones.into_iter().max()?.max(1)) - 1
+            } else {
+                (0..count)
+                    .min_by(|&a, &b| away(&craft.bodies[a]).total_cmp(&away(&craft.bodies[b])))?
+            };
             let bone = match craft.blade(boxes[part]) {
                 Some(hub) => bone_of_body(craft.bodies.len()) + hub,
                 None => bone_of_body(body),
             };
-            for held in hold.bones.iter_mut().filter(|b| **b == 1) {
+            for held in hold.bones.iter_mut().filter(|b| **b > 0) {
                 *held = bone as u8;
             }
         }
     }
     let bones = bone_of_body(craft.bodies.len()) + craft.hubs().count();
-    let first = (bend.poses.len() / 24) as u16;
+    let first = (bend.poses.len() / (12 * had)) as u16;
     let spins = clips
         .get("strike")
         .map_or(0..0, |c| c.first..c.first + c.count);
     let mut poses = vec![0.; (first + POSES) as usize * bones * 12];
     for (row, pose) in poses.chunks_exact_mut(bones * 12).enumerate() {
         let stands = row as u16 >= first;
-        let from = if stands { 0 } else { row * 24 };
+        let from = if stands { 0 } else { row * had * 12 };
         pose[..12].copy_from_slice(&bend.poses[from..from + 12]);
-        let whole = read(&bend.poses[from + 12..]);
         let bodies: Vec<Mat4> = (craft.bodies.iter().enumerate())
             .map(|(k, body)| {
                 let share = (row as f32 - f32::from(first)) / f32::from(POSES);
                 let own = 0.37 * k as f32;
+                let whole = read(&bend.poses[from + 12 * bone_of_body(k).min(had - 1)..]);
                 if stands {
                     lean(body, share, own) * whole
                 } else {
@@ -345,16 +353,23 @@ impl Flight {
                 let left = blades.x_axis.length() / body.x_axis.length().max(1e-3);
                 let shown = smooth(0., 1., 1. - left);
                 let m = place * body;
+                let hub = m.transform_point3(hub);
+                let lean = |v: Vec3| super::lean::flown(v, s);
+                let foot: Vec3 = s.at.into();
+                let turned = |v: Vec3| {
+                    let v = m.transform_vector3(v * reach);
+                    (v + lean(v)).into()
+                };
                 let other = if self.craft.lifts { Vec3::Y } else { Vec3::Z };
                 // Neighbours turn against each other, as they do on a real drone.
                 let way = if n % 2 == 0 { 1. } else { -1. };
                 let luck = hash3(id as i32, n as i32, 3645) as f32;
                 (shown > 0.01).then(|| Disc {
-                    hub: m.transform_point3(hub).into(),
+                    hub: (hub + lean(hub - foot - Vec3::Z * super::lean::ROD)).into(),
                     shown,
-                    spoke: m.transform_vector3(Vec3::X * reach).into(),
+                    spoke: turned(Vec3::X),
                     turned: TAU * (luck + way * seconds / 9.).fract(),
-                    other: m.transform_vector3(other * reach).into(),
+                    other: turned(other),
                     tips: f32::from(!self.craft.lifts),
                 })
             })
@@ -480,7 +495,11 @@ mod tests {
             found.push(piece);
             let bend = pack.bend.as_ref().unwrap();
             let first = usize::from(flight.clip.first);
-            assert_eq!(first, before.poses.len() / 24, "{piece}");
+            assert_eq!(
+                first,
+                before.poses.len() / (12 * before.bones as usize),
+                "{piece}"
+            );
             let blades = 1 + flight.craft.bodies.len();
             let mut farthest = 0_f32;
             for k in (0..pack.corners.len()).step_by(7) {

@@ -1,11 +1,8 @@
 use super::*;
-use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+use crate::fixture::{ENEMY, ME, ViewBuilder, load, off};
 use crate::{Brain, ScriptedBrain};
 use legatum_core::{AiDifficulty, CityId, PlayerId, ProductionItem, UnitId};
 
-fn load<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
-    serde_json::from_reader(flate2::read::GzDecoder::new(bytes)).unwrap()
-}
 fn germany() -> (PlayerView, ScriptedBrain) {
     let mut view: PlayerView = load(include_bytes!(
         "../fixtures/japan-1026/T185-p2.view.json.gz"

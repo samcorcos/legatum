@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useCombatFx } from '../feel';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { Cinematic } from './Cinematic';
+import { filmCaption } from './filmCaption';
 import { filmUrl } from './filmManifest';
 import { useFilmSettle } from './useFilmSettle';
 import { WONDER_INFO } from '../wonders';
@@ -11,7 +12,8 @@ import './momentFilm.css';
 // A Guide/dialog can temporarily unmount a held moment. Its film must not restart.
 const played = new WeakSet<Moment>();
 
-export function MomentFilm({ moment, children }: { moment: Moment; children: ReactNode }) {
+/** `dismiss` closes the moment itself: a rival's defeat has little to read, so its film and card are one scene. */
+export function MomentFilm({ moment, dismiss, children }: { moment: Moment; dismiss?(): void; children: ReactNode }) {
   const reduced = useReducedMotion();
   const animations = useCombatFx((s) => s.enabled);
   const leadFaction = moment.meeting?.members[0]?.faction;
@@ -55,7 +57,8 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
     window.addEventListener('keydown', trap, true);
     return () => window.removeEventListener('keydown', trap, true);
   }, []);
+  const scene = moment.eliminated && dismiss ? { onContinue: dismiss } : undefined;
   return <div ref={panel} style={{ display: 'contents' }} data-settling={settling || undefined}>
-    {playing && playingUrl ? <div className="moment-film" data-game-overlay="film"><Cinematic src={playingUrl} title={moment.title} kicker={moment.kicker ?? (leadFaction ? 'First contact' : moment.wonder ? 'World wonder' : moment.eliminated ? 'Empire conquered' : undefined)} testId="moment-film" started={() => played.add(moment)} done={finish} /></div> : children}
+    {playing && playingUrl ? <div className="moment-film" data-game-overlay="film" {...(scene && { role: 'dialog', 'aria-modal': true, 'aria-label': moment.title })}><Cinematic src={playingUrl} {...filmCaption(moment)} scene={scene} testId="moment-film" started={() => played.add(moment)} done={finish} /></div> : children}
   </div>;
 }

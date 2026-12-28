@@ -22,7 +22,7 @@ use legatum_core::{
     GameSetup, GameState, Order, PlayerId, forecast_attack_mode, forecast_city_assault,
     forecast_combined_attack_with_departing, player_view, validate_orders,
 };
-use protocol::{ClientMessage, ServerMessage};
+use protocol::{ClientMessage, ServerMessage, TurnReport};
 use serde::Serialize;
 use staging::{Room, RoomError, clean_name};
 use std::{collections::BTreeMap, sync::Arc};
@@ -217,6 +217,8 @@ struct Seat {
     name: String,
     state: SeatState,
     orders: Vec<Order>,
+    /// Latest filtered report for this credential, including turns played while away.
+    last_turn: Option<TurnReport>,
     /// The planning turn and how many map pings this seat has sent in it.
     pings: (u32, u32),
 }
@@ -313,6 +315,7 @@ impl Seat {
         }
         let ever_joined = self.ever_joined();
         self.state = SeatState::Open { ever_joined };
+        self.last_turn = None;
         self.orders.clear();
         Ok(())
     }
@@ -322,6 +325,7 @@ impl Seat {
     fn reset_open(&mut self) -> Option<ConnectionId> {
         let previous = self.connection();
         self.state = SeatState::Open { ever_joined: false };
+        self.last_turn = None;
         self.orders.clear();
         previous
     }
@@ -330,6 +334,7 @@ impl Seat {
     fn remove(&mut self) -> Option<ConnectionId> {
         let previous = self.connection();
         self.state = SeatState::Closed { ever_joined: true };
+        self.last_turn = None;
         self.orders.clear();
         previous
     }
@@ -340,6 +345,7 @@ impl Seat {
         let previous = self.connection();
         let ever_joined = self.ever_joined();
         self.state = SeatState::Reserved { token, ever_joined };
+        self.last_turn = None;
         self.orders.clear();
         previous
     }
@@ -522,6 +528,7 @@ impl Game {
                     .map_or_else(|| p.name.clone(), |s| s.name.clone()),
                 state: SeatState::Open { ever_joined: false },
                 orders: Vec::new(),
+                last_turn: None,
                 pings: (0, 0),
             })
             .collect();
@@ -1309,6 +1316,7 @@ impl Host {
             };
             game.session.end_stand_in(s.player);
             let welcome = ServerMessage::Welcome {
+                last_turn: s.last_turn.clone(),
                 seat,
                 game_id: game.id.clone(),
                 orders: s.orders.clone(),
@@ -1636,7 +1644,9 @@ impl Host {
             .seats
             .iter()
             .map(|s| {
-                s.connection()?;
+                if !s.is_connected() && !s.is_away() {
+                    return None;
+                }
                 if game.can_observe(s.player) {
                     s.observer_perspective()
                         .map(|target| player_view(&game.session.state, target))
@@ -1674,10 +1684,15 @@ impl Host {
         // Guests never get the real state hash: it would let them test guesses at hidden state.
         let hash = credentials::masked_hash(game.hash_key, state.hash()).to_string();
         let mut messages = Vec::new();
-        for (seat, before) in game.seats.iter().zip(&before) {
-            if let Some(connection) = seat.connection() {
-                let (view, observer, perspective) = game.seat_view(seat);
-                let turn_events = if observer && perspective.is_none() {
+        for (i, before) in before.iter().enumerate() {
+            let seat = &game.seats[i];
+            if !seat.is_connected() && !seat.is_away() {
+                continue;
+            }
+            let (view, observer, perspective) = game.seat_view(seat);
+            let report = TurnReport {
+                turn: state.turn,
+                events: if observer && perspective.is_none() {
                     events
                         .iter()
                         .cloned()
@@ -1685,17 +1700,16 @@ impl Host {
                         .collect()
                 } else {
                     visible_events(&events, before.as_ref().expect("pre-turn view"), &view)
-                };
+                },
+                hash: hash.clone(),
+                finished: state.finished,
+                winner: state.winner,
+            };
+            if let Some(connection) = seat.connection() {
                 messages.push((
                     connection,
                     [
-                        ServerMessage::Turn {
-                            turn: state.turn,
-                            events: turn_events,
-                            hash: hash.clone(),
-                            finished: state.finished,
-                            winner: state.winner,
-                        },
+                        ServerMessage::Turn(report.clone()),
                         ServerMessage::View {
                             view: Box::new(view),
                             observer,
@@ -1704,6 +1718,7 @@ impl Host {
                     ],
                 ));
             }
+            game.seats[i].last_turn = Some(report);
         }
         for (connection, message) in messages {
             self.send_batch(connection, &message);
@@ -3373,6 +3388,58 @@ mod tests {
         join_as(&mut host, b, 0, "Grace");
         assert_eq!(host.game.as_ref().unwrap().seats[0].name, "Grace");
         assert!(host.take_save().is_some());
+    }
+
+    #[test]
+    fn rejoin_recovers_only_the_latest_report_for_the_same_credential() {
+        let mut host = two_seat_host();
+        let (a, ra) = peer(&mut host);
+        let (b, rb) = peer(&mut host);
+        join_as(&mut host, a, 0, "Ada");
+        join_as(&mut host, b, 1, "Bo");
+        assert!(
+            last_of_type(&drain(&rb), "welcome")
+                .get("last_turn")
+                .is_none()
+        );
+        host.disconnect(b);
+        for _ in 0..2 {
+            let m = ready(&host, true);
+            host.message(a, m).unwrap();
+        }
+        let live = last_of_type(&drain(&ra), "turn");
+        let (b, rb) = peer(&mut host);
+        join_as(&mut host, b, 1, "Bo");
+        let frames = drain(&rb);
+        let report = &last_of_type(&frames, "welcome")["last_turn"];
+        assert_eq!(report["turn"], 3);
+        assert_eq!(
+            report["turn"],
+            last_of_type(&frames, "view")["view"]["turn"]
+        );
+        assert_eq!(report["hash"], live["hash"]);
+        assert!(!report["events"].as_array().unwrap().is_empty());
+
+        // Reload after an ordinary connected turn restores exactly the live payload.
+        for id in [a, b] {
+            let m = ready(&host, true);
+            host.message(id, m).unwrap();
+        }
+        let mut live = last_of_type(&drain(&rb), "turn");
+        live.as_object_mut().unwrap().remove("type");
+        host.disconnect(b);
+        let (b, rb) = peer(&mut host);
+        join_as(&mut host, b, 1, "Bo");
+        assert_eq!(last_of_type(&drain(&rb), "welcome")["last_turn"], live);
+        host.disconnect(b);
+        host.game.as_mut().unwrap().seats[1].release().unwrap();
+        let (b, rb) = peer(&mut host);
+        join_as(&mut host, b, 1, "New");
+        assert!(
+            last_of_type(&drain(&rb), "welcome")
+                .get("last_turn")
+                .is_none()
+        );
     }
 
     #[test]

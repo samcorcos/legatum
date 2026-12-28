@@ -3,7 +3,7 @@
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, pluralUnit } from './data';
 import { isIndustryMode, unitDirectRawNeed, unitMachinesNeed, unitMunitionsNeed } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
-import { empireOfPlayer, PEOPLE_NAME } from './empires';
+import { empireIfMet, PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
 import { possessiveName } from './plural';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
@@ -408,7 +408,7 @@ export interface DepositSurvey {
 }
 
 /** Where the deposits of a resource the viewer has seen lie. Your own team's deposits are not counted: they already supply you. */
-export function depositHolders(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 'width'> & Partial<Pick<PlayerView, 'cities' | 'units'>>, resource: Resource): DepositSurvey {
+export function depositHolders(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 'width' | 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'cities' | 'units'>>, resource: Resource): DepositSurvey {
   const team = view.players.find((p) => p.id === view.me)?.team;
   const origins: Hex[] = [...(view.cities ?? []).filter((c) => c.owner === view.me).map((c) => c.pos), ...(view.cities?.some((c) => c.owner === view.me) ? [] : (view.units ?? []).filter((u) => u.owner === view.me).map((u) => u.pos))];
   const away = (h: Hex) => (origins.length ? Math.min(...origins.map((o) => distance(o, h))) : 0);
@@ -426,7 +426,7 @@ export function depositHolders(view: Pick<PlayerView, 'tiles' | 'players' | 'me'
     } else return;
     if (!nearest || away(hex) < away(nearest)) nearest = hex;
   });
-  return { empires: [...holders].sort((a, b) => a - b).map((id) => empireOfPlayer(view, id)), held, unclaimed, nearestUnclaimed, nearest };
+  return { empires: [...holders].sort((a, b) => a - b).map((id) => empireIfMet(view, id)), held, unclaimed, nearestUnclaimed, nearest };
 }
 
 const PEOPLES = new Set(Object.values(PEOPLE_NAME));
@@ -441,7 +441,9 @@ export function withThe(name: string): string {
 
 /** "Switzerland holds", "The Mongols hold", "Byzantium and the Celts hold": who holds something, in a sentence. */
 export function empireHolds(names: readonly string[]): string {
-  const list = listEmpires(names);
+  const known = names.filter((name) => name !== UNKNOWN_EMPIRE);
+  const hidden = names.length - known.length;
+  const list = listEmpires(hidden > 1 ? [...known, `${hidden} unknown empires`] : names);
   const plural = names.length > 1 || PEOPLES.has(names[0].split(' · ')[0]);
   return `${list.replace(/^./, (c) => c.toUpperCase())} ${plural ? 'hold' : 'holds'}`;
 }

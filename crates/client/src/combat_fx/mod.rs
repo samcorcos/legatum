@@ -186,6 +186,7 @@ pub struct Intercept {
     pub t_out: f64,
     pub striker_hit: bool,
     pub fighter_hit: bool,
+    pub dogfight: bool,
     pub striker_down: bool,
     pub fighter_down: bool,
     pub striker_mine: bool,

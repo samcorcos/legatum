@@ -258,8 +258,7 @@ fn doing(
     let edited = plan.production_edited(city.id);
     let changed = edited && d.producing != Some(item);
     if tomb_working(view) {
-        // The one-line Cities row cuts the full name off on a phone.
-        return with("Waits for the tomb", false);
+        return with("Waits for the Royal Tomb", false);
     }
     let waiting = !edited && d.producing.is_none();
     if !waiting

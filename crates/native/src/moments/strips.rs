@@ -149,7 +149,7 @@ fn treaty(
     let pair = |a: TeamId, b: TeamId| [a, b].contains(&other) && [a, b].contains(&after.team);
     let mut quiet_until = None;
     for (n, e) in events.iter().enumerate().skip(i + 1) {
-        let VisibleEvent::Complete(e) = e else {
+        let Some(e) = e.as_event() else {
             continue;
         };
         let same = match e {
@@ -221,13 +221,7 @@ pub fn strips(
         let mut cities = after.cities.iter().filter(|c| c.owner == p);
         cities.find(|c| c.is_capital).map(|c| c.pos)
     };
-    let all: Vec<Option<&Event>> = events
-        .iter()
-        .map(|e| match e {
-            VisibleEvent::Complete(e) => Some(e),
-            VisibleEvent::Spatial(_) => None,
-        })
-        .collect();
+    let all: Vec<Option<&Event>> = events.iter().map(VisibleEvent::as_event).collect();
     let any = |test: &dyn Fn(&Event) -> bool| all.iter().flatten().any(|e| test(e));
     let had_a_city = |p: PlayerId| before.cities.iter().any(|c| c.owner == p);
     let mut out: Vec<Strip> = Vec::new();

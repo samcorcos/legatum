@@ -60,7 +60,7 @@ export const MIN_SEATS = 2;
 export const INDUSTRY_DESCRIPTION = 'Coal and Oil sit in contested fields. Factories make Steel and Machines for tanks, aircraft and road-linked builds.';
 /** Plain-language summary of Provinces & Outposts (Beta), shared by desktop and phone lobbies. */
 export const PROVINCES_DESCRIPTION = 'Seats manage local builds via standing programmes; conquered cities choose Annex, Occupy, or Raze.';
-export const MISSIONS_DESCRIPTION = 'Score VP from your people’s missions and from rival capitals. Age cards, goals and world wonders score nothing.';
+export const MISSIONS_DESCRIPTION = 'Each empire scores VP from its missions and from rival capitals. Age cards, goals and world wonders score nothing.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */

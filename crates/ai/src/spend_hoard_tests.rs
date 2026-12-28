@@ -1,10 +1,7 @@
 //! Gene `decisive_buy`: the reserve releases for a purchase with decisive value.
+use crate::fixture::load;
 use crate::{Brain, ScriptedBrain};
 use legatum_core::{AiDifficulty, CityId, Order, PlayerView, ProductionItem, UnitKind};
-
-fn load<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
-    serde_json::from_reader(flate2::read::GzDecoder::new(bytes)).unwrap()
-}
 
 /// The designer's 8.9.24 Swiss seat at T140 (Flight known one turn, 4,358 Gold, at War with
 /// three empires, routed plan Peace), with the seat's Hard memory warmed over T1 to T139.

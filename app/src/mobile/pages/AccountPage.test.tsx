@@ -74,6 +74,8 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
   await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   await settled(() => expect(host.querySelector('[data-testid="dev-code-hint"]')?.textContent).toContain('654321'));
   expect(button('Change email')).toBeTruthy();
+  expect(page.querySelector('.m-hint')?.textContent).toContain('6‑digit code');
+  expect(page.querySelector('label[for="m-account-code"]')?.textContent).toBe('6‑digit code');
   // So does the code step.
   expect(document.activeElement?.id).toBe('m-account-code');
   await act(async () => setVal(host.querySelector('#m-account-code')!, '654 321'));
@@ -211,6 +213,24 @@ it('says on Settings that a game only this phone has is not synced, until it is'
   await settled(() => expect(line()).toBe('1 game not synced'));
   await act(async () => { await importLocalSaveToAccount((await findImportableLocalSave())!); });
   await settled(() => expect(line()).toBe('Your games are kept across devices'));
+});
+
+it('shows progress on Settings until the list of games arrives', async () => {
+  localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'c'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
+  resetAccountStateForTest();
+  let answer!: (response: Response) => void;
+  const reply = new Promise<Response>((resolve) => { answer = resolve; });
+  globalThis.fetch = vi.fn(() => reply) as typeof fetch;
+  await act(async () => root.render(<SettingsPage onClose={vi.fn()} onAccount={vi.fn()} />));
+  const line = () => host.querySelector('[data-testid="settings-account"] small')?.textContent;
+  let refresh!: ReturnType<typeof refreshCloudSaves>;
+  await act(async () => { refresh = refreshCloudSaves(); });
+  expect(line()).toBe('Syncing…');
+  await act(async () => {
+    answer(Response.json({ saves: [] }));
+    await refresh;
+  });
+  expect(line()).toBe('Your games are kept across devices');
 });
 
 it('disables Sync, Delete account, and Refresh during resume while keeping Sign out available, and resets two-tap confirmations on session change', async () => {

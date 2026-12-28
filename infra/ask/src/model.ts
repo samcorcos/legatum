@@ -54,13 +54,16 @@ export function troubleOf(e: unknown): Trouble {
 }
 
 export async function askModel(apiKey: string, { question, facts }: Ask): Promise<Reply> {
+  // Claude can write only ids that exist. The reply is still read as a plain `Reply`, and `check` judges it.
+  const id = z.enum([...facts, ...SECTIONS].map((s) => s.id)), fact = z.enum(facts.map((f) => f.id));
+  const { schema } = zodOutputFormat(Reply.extend({ sources: z.array(id), show: fact.nullable(), next: z.array(fact) }));
   const client = new Anthropic({ apiKey, timeout: 12_000, maxRetries: 0 });
   const message = await client.messages.parse({
     model: MODEL,
     max_tokens: 2048,
     system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: `Facts from the player's game:\n${JSON.stringify(facts)}\n\nThe player's question:\n${JSON.stringify(question)}` }],
-    output_config: { effort: "low", format: zodOutputFormat(Reply) },
+    output_config: { effort: "low", format: { ...zodOutputFormat(Reply), schema } },
   });
   if (message.stop_reason !== "end_turn" || !message.parsed_output) throw new Error(`no usable reply: ${message.stop_reason}`);
   return message.parsed_output;

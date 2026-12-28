@@ -1,4 +1,5 @@
 # Empire fall cinematic: switzerland (#3700)
+# HELD BACK 2026-12-29, not in manifest.json: the modern Swiss cross flies on the flag and hangs on the wall. The still card shows until a new cut passes art review.
 # Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
 # Date: 2026-12-28
 # Delivery: https://cinematics.playlegatum.com/fall/switzerland/f0b2408b0c1886c0537fd81785e64b3431ec701ec72677e8b542de3581898d3f.mp4
