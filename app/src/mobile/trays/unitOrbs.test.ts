@@ -25,7 +25,7 @@ describe('splitOrbs', () => {
 
 describe('shortBlocker', () => {
   it('cuts a blocker sentence to the few words that fit under an orb', () => {
-    expect(shortBlocker('Needs Gunpowder')).toBe('Needs Gunpowder');
+    expect(shortBlocker('Research Gunpowder first')).toBe('Needs Gunpowder');
     expect(shortBlocker('Needs 80 Gold (20 on hand)')).toBe('Needs 80 Gold');
     expect(shortBlocker('No Iron to spare after your queued orders.')).toBe('No spare Iron');
     expect(shortBlocker('Units upgrade only in your territory')).toBe('Not in your territory');

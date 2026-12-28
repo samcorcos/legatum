@@ -28,6 +28,7 @@ import { isNormal, useStance } from '../map/stance';
 import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
 import { researchChosen } from '../orders';
+import { useAsk } from './ask/askState';
 import { advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorStep, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useFightsPlaying } from '../celebrate/FightStrip';
@@ -739,6 +740,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const reportHistory = useGame((s) => s.reportHistory);
   const client = useGame((s) => s.client);
   const animationsOn = useCombatFx((s) => s.enabled);
+  // An answer the player asked for is pointing at something: one ring at a time.
+  const pointing = useAsk((s) => !!s.ring);
   const gamePaused = useGame((s) => isPaused(s.net));
   // The phone shell's empire page keeps the card up: a diplomacy tip's second step rings its Make a deal or Give Gold.
   const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || (s.diplomacyOpen && !shell) || !!s.ready[s.seat] ||
@@ -1062,7 +1065,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const effectiveAnchorKind = liveAnchorKind ?? targetAnchorKind(resolvedStepTarget);
   const content = <>
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
-    <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={placing && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
+    <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={placing && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
     <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>

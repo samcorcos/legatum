@@ -912,7 +912,9 @@ impl Board {
         };
         let sea = |t: &packets::Known| matches!(t.0, Terrain::Ocean | Terrain::Coast);
         if known().any(|t| !sea(t)) {
-            names.extend(["trees", "tufts"].map(String::from));
+            // The works come with the first land, before the seat knows any: it may find a ruin or a camp on any march, and
+            // the page would show its 2D painting until the pack is here.
+            names.extend(["trees", "tufts", "works"].map(String::from));
         }
         // Whoever knows some sea may see a unit cross it.
         if known().any(sea) {
@@ -1725,17 +1727,19 @@ impl Board {
                 up * (1. - relief::smooth(4., 12., (a + e - x).hypot(b + s - y)))
             });
             let at = [x, y, land.under(x, y, base).max(over) + on];
-            // pose_units already rejects tiles that are only remembered.
-            let idle = loaded.idle.filter(|_| self.drawn > 0. && p.clip.is_none());
-            let mut blend = [0; 4];
             let march = loaded.clips.get("march");
+            // pose_units already rejects tiles that are only remembered.
+            // The War Elephant has no march, so it stands as it glides along.
+            let clip = p.clip.filter(|&c| c != "march" || march.is_some());
+            let idle = loaded.idle.filter(|_| self.drawn > 0. && clip.is_none());
+            let mut blend = [0; 4];
             let gun = name == "unit-gun";
             // Keep the wheel angle through a strike or fall as well as at rest.
             if let Some(clip) = march.filter(|_| gun) {
                 let ([a, b], part) = clip.at(p.rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
-            let (rows, part) = match (p.clip, march) {
+            let (rows, part) = match (clip, march) {
                 (Some("march") | None, Some(clip)) if loaded.idle.is_none() && !gun => {
                     clip.at(p.rolled / clip.stride)
                 }

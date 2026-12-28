@@ -210,6 +210,8 @@ export interface RenderInput {
   paintedUnits?: ReadonlyMap<number, { x: number; y: number }>;
   /** The 3D board's trees did not come, so its woods are painted. */
   paintedWoods?: boolean;
+  /** The solid ruins are still being fetched for this presented surface, so none is painted for a moment only. */
+  ruinsOnTheirWay?: boolean;
   /** Units gliding outside a fight, on the same eased clock as `unitPos`. */
   walks?: ReadonlyMap<number, import('./unitPoses').Walk>;
   /** Visible towns standing in 3D on this presented surface only. */
@@ -1015,7 +1017,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const townTiles = vc.townTiles;
   for (const rt of vc.ruinTiles) {
     const i = rt.index;
-    if (solidWorks?.has(i)) continue;
+    if (solidWorks?.has(i) || table && inp.ruinsOnTheirWay) continue;
     const p = worldToScreen(cam, w, h, rt.x, rt.y);
     if (p.x < -40 || p.x > w + 40 || p.y < -40 || p.y > h + 40) continue;
     const image = mapFeatureImage('ruin', isFar(hexPx), rt.visible, hexPx);
