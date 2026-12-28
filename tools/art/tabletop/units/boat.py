@@ -46,7 +46,8 @@ LEG, HAT = (513, 471, 123, 38), (642, 471, 123, 38)
 PARTS = json.loads((HERE / "boat-parts.json").read_text())
 STRAKES = 6
 RIBS = np.linspace(.12, .84, 10)
-THWARTS = [-19.75 + 40.6 * k for k in PARTS["thwarts"]]
+AFT, LONG = -19.35, 39.97  # the after edge of the rudder, and from there to the stem head: `measured` holds them to it
+THWARTS = [AFT + LONG * k for k in PARTS["thwarts"]]
 
 
 def shipped(name):
@@ -214,10 +215,10 @@ def crew():
     for k, y in enumerate(THWARTS):
         side, at = boat_crew.SIDES[k], y - .37 * boat_crew.K
         men.append(boat_crew.Rower(k, y, [side * (skin(along(at, 1.), 1.)[0] - .05), at, sheer(along(at, 1.)) + .42]))
-    return men, boat_crew.Coxswain([-.55, -14.1, BENCH + .10 * boat_crew.K], TILLER)
+    return men, boat_crew.Coxswain([-.55, -13.35, BENCH + .10 * boat_crew.K], TILLER)
 
 
-BENCH, TILLER = 5.95, (1.75, -13.5, 7.75)
+BENCH, TILLER = 5.95, (1.75, -12.7, 7.75)
 
 
 def boat(level):
@@ -291,14 +292,19 @@ def boat(level):
 
     # A bench across the stern and one along each side of it, a thwart for each oar, and the boards forward.
     board(-17.3, -12.7, BENCH, 3 if level < 2 else 2)
-    ys = np.array([-12.7, -10.2, -7.6])
+    ys = np.array([-12.7, -8.6, THWARTS[0] - .7])
     outer = np.array([inside(along(q), BENCH, .3) for q in ys])
     if level < 2:
         b.side([np.c_[outer, ys, ys * 0 + BENCH], np.c_[outer - 1.35, ys, ys * 0 + BENCH]],
-               [np.c_[(ys + 17.3) / 9.9, ys * 0 + v] for v in (.02, .22)], DECK, ("way", (0, 0, 1)), gloss=50)
+               [np.c_[(ys + 17.3) / 14, ys * 0 + v] for v in (.02, .22)], DECK, ("way", (0, 0, 1)), gloss=50)
         b.side([np.c_[outer - 1.35, ys, ys * 0 + BENCH], np.c_[outer - 1.35, ys, ys * 0 + BENCH - .42]],
-               [np.c_[(ys + 17.3) / 9.9, ys * 0 + v] for v in (.40, .46)], TIMBER, ("way", (-1, 0, 0)))
-    wide = PARTS["thwart_width"] * boat_crew.K / 2
+               [np.c_[(ys + 17.3) / 14, ys * 0 + v] for v in (.40, .46)], TIMBER, ("way", (-1, 0, 0)))
+    # The helmsman's backboard.
+    if level < 2:
+        y = AFT + LONG * PARTS["backboard"]
+        x = np.array([-1, 0, 1]) * (inside(along(y), 7.2, .3) - .05)
+        b.bar(np.c_[x, y - .12 + 0 * x, [7.05, 7.2, 7.05]], .22, [1.5, 1.9, 1.5], TIMBER, shift=.15, faces="tlr" if near else "tr", ends=False)
+    wide = PARTS["estimated"]["thwart_width"] * boat_crew.K / 2
     for y in THWARTS:
         board(y - wide, y + wide, boat_crew.SEAT, 2)
     board(14.4, 18.2, 7.35, 3 if level < 2 else 2)
@@ -330,6 +336,22 @@ def measured(b):
     x, y, z = np.ptp(own, axis=0)
     real, scale = PARTS["metres"], y / PARTS["metres"]["length"]
     out = {"breadth": x / scale / real["breadth"], "height": z / scale / real["height"], "a man's metre": boat_crew.K / scale}
+    metre = y / real["length"]
+    men, _ = crew()
+    ends = own[:, 1].min()
+    assert abs(ends - AFT) < .05 and abs(y - LONG) < .05, (ends, y)
+    # The boards laid at a thwart's height, but for the benches: where they really are.
+    near = lambda a, b: abs(a / b - 1) < .05  # noqa: E731
+    laid = sorted({round(float(np.mean(p[:, 1])), 3) for p in b.p if np.ptp(p[:, 2]) < 1e-6 and abs(p[0, 2] - boat_crew.SEAT) < 1e-6 and len(p) == 4})
+    assert len(laid) == 4 and all(near((a - ends) / y, k) for a, k in zip(laid, PARTS["thwarts"])), laid
+    half = PARTS["estimated"]["thwart_width"] / 2
+    for m, at in zip(men, laid):
+        assert abs(m.hips[1] - at) < .05
+        for name, is_ in (("abaft", (at - m.lock[1]) / metre - half), ("over", (m.lock[2] - boat_crew.SEAT) / metre)):
+            low, high = PARTS["rowlock"][name]
+            assert low * .95 < is_ < high * 1.05, (name, is_)
+    assert near((boat_crew.INBOARD + boat_crew.OUTBOARD) / metre, PARTS["not_to_scale"]["oar"])
+    print("thwarts at", [round((a - ends) / y, 3) for a in laid], "of the length")
     print("against the real boat:", {k: f"{v:.3f}" for k, v in out.items()}, f"length {y:.2f}")
     assert all(abs(v - 1) < .05 for v in out.values()), out
 

@@ -2,13 +2,20 @@
   "type": "Ship's cutter, clinker built, about 21 ft, British, about 1838",
   "sources": {
     "size": "https://www.rmg.co.uk/collections/objects/rmgc-object-66735 (Royal Museums Greenwich SLR0774, a full-hull model at 1:24: 44 x 265 x 74 mm over all; clinker; four thwarts, bottom boards, stern seating, a rudder)",
-    "class": "https://en.wikipedia.org/wiki/Cutter_(boat) (clinker, a transom stern, rowlocks cut in the top strake; in small ones each thwart seats one man with one oar)"
+    "stations": "The museum's two broadside photographs of that model on the same page, one from each side: shares of the length from the after edge of the rudder to the stem head, read off both, which agree within 0.003",
+    "rowlocks": "https://en.wikipedia.org/wiki/Thwart, after McKee, Working Boats of Britain (1983), pp. 137 and 149: 10 to 12 inches abaft the thwart's after edge, and as far over its top",
+    "class": "https://en.wikipedia.org/wiki/Cutter_(boat) (clinker, a transom stern, rowlocks cut in the top strake; in small ones each thwart seats one man with one oar)",
+    "oars": "https://en.wikipedia.org/wiki/Montagu_whaler (17 ft oars, pulled singly, in a boat 6 ft broad: 2.83 times the breadth)"
   },
   "checked": "2026-12-28",
-  "note": "Length, breadth and height are the museum's, times 24. No second source gives this boat's breadth and height. `share` is of the length: read off the kind of boat, not published.",
   "metres": {"length": 6.36, "breadth": 1.776, "height": 1.056},
-  "thwarts": [0.375, 0.505, 0.635, 0.765],
-  "thwart_width": 0.22,
-  "oar": 3.3,
-  "man": {"sitting": 0.88}
+  "thwarts": [0.389, 0.517, 0.648, 0.780],
+  "backboard": 0.126,
+  "rowlock": {"abaft": [0.254, 0.305], "over": [0.254, 0.305]},
+  "estimated": {"thwart_width": 0.22, "sitting_man": 0.88},
+  "not_to_scale": {
+    "oar": 3.3,
+    "real_oar": 5.0,
+    "why": "Oars of the real length would reach most of the way across the hex, past the stone the boat stands on."
+  }
 }

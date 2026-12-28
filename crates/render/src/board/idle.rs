@@ -269,8 +269,21 @@ mod tests {
             let Some((pack, clip, _)) = own(piece) else {
                 continue;
             };
-            let gait: Gait = serde_json::from_value(pack.manifest["gait"].clone()).expect(piece);
             let b = pack.bend.as_ref().unwrap();
+            if *piece == "ship" {
+                // Only her crew move: the stone and the hull lie still, and the swell rocks both.
+                for row in clip.first..clip.first + clip.count {
+                    for bone in [0, 1] {
+                        assert_eq!(
+                            pose(b, row, bone),
+                            pose(b, 0, bone),
+                            "row {row} bone {bone}"
+                        );
+                    }
+                }
+                continue;
+            }
+            let gait: Gait = serde_json::from_value(pack.manifest["gait"].clone()).expect(piece);
             // A leg may give above the sole, the last of its bones.
             let still: Vec<usize> = (gait.feet.iter().filter_map(|f| f.bones.last().copied()))
                 .chain(gait.wheels.iter().map(|w| w.bone as usize))

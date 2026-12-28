@@ -10,3 +10,6 @@
 - **A bone count is a type in the renderer.** 20 to 25 is a person and 32 a horse (`march::prepare`, `idle::prepare`). The boat and her
   crew have 33.
 - **A fall belongs to its hull.** The old capsize, played by a narrower boat, left her in the air. The build now sets each row down on the stone.
+- **Two photographs of a scale model from opposite sides are a scaled view.** Read the stations off both as shares of the length from one
+  stated edge; where they agree, they stand. `boat.py` then finds the seats as laid in the mesh and compares those, because a check on the
+  numbers they were made from can't fail. What isn't to scale (the oars) is listed as such in `boat-parts.json`, with the real figure.
