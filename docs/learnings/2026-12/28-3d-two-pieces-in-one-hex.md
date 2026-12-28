@@ -10,4 +10,6 @@
 - The gap is measured in slices 2 units high, not on the whole outline: wings may reach over a stone. The narrowest is about 1 unit with every pack there is, the
   B-52 and the B-2 beside the War Elephant and the Rocket Artillery among them. `tableMarks.test.ts` measures it on the packs, so a wider model will say so.
 - That holds at rest. A piece that turns to fight beside the aircraft can still brush a wing for a moment.
+- Zoomed out, the badges of all units in a city hang at one spot, the lower right of its seal, and the aircraft's lay over them. It has the lower left now (`bySeal`), 32 px away, so that
+  a mark on either side of a badge still fits between them. A garrison and a Settler still share their spot there.
 - The town's plate knew nothing of the shown aircraft, so its badge lay over the growth bar. `restingBadges` counts it now, and the plate makes way as for any unit in hand.

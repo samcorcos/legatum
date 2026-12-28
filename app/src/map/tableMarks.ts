@@ -154,8 +154,10 @@ export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, c
   ctx.restore();
 }
 
-/** Zoomed out a city's own seal fills its hex, so the badges of units in it stand at the lower right of the seal, whose middle is `p`. */
-export const bySeal = (p: Point, hexPx: number): Point => ({ x: p.x + sealRadius(hexPx) * 0.8 + 3, y: p.y + sealRadius(hexPx) * 0.7 + 3 });
+/** As far apart as two badges with a mark on each side need to be at their smallest, which they are beside a seal. */
+const BADGES_APART = 32;
+/** Zoomed out a city's own seal fills its hex, so the badges of units in it stand at the lower right of the seal, whose middle is `p`, and that of the aircraft shown over it at the lower left. */
+export const bySeal = (p: Point, hexPx: number, air = false): Point => ({ x: p.x + sealRadius(hexPx) * 0.8 + 3 - (air ? BADGES_APART : 0), y: p.y + sealRadius(hexPx) * 0.7 + 3 });
 
 /** Where each unit's badge stands with everyone at rest, and that of the `plane` shown over its city: what a town's plate or name keeps clear of. */
 export function restingBadges(view: PlayerView, cam: Camera, w: number, h: number, factions: ReadonlyMap<number, Faction>, stacks: ReadonlyMap<string, { sorted: readonly UnitView[] }>, held: number | null = null, plane: UnitView | null = null): PieceBox[] {
@@ -168,7 +170,7 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
     if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
     if (slot === null && u.kind === 'Knight' && elephantWithGear(view, unitPiece(view, u), tileIndex(u.pos, view.width, view.height))) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
     const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
-    if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx); }
+    if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx, u === plane); }
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;
     // Your own units always keep the room for an order, so that no plate moves when you give one.
     const badge = badgeRect(spot.badge, r, u, factions.get(u.owner), u.owner === view.me, !!leftMark(view, u)), half = PIECE_BASE * cam.zoom, x = Math.min(badge.x, spot.foot.x - half);

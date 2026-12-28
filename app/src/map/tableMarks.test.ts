@@ -206,18 +206,32 @@ describe('a unit\'s badge', () => {
     const over = (i: number, stone: number) => { const { x, y } = pieceOffset(i), down = y + HEX_SIZE * CITY_UNIT_DROP; return Math.max(Math.abs(x), Math.abs(x) / 2 + Math.abs(down) * Math.sqrt(3) / 2) + stone - HEX_SIZE * Math.sqrt(3) / 2; };
     for (const [place, stone] of [[BESIDE_AIR, 20], [AIR_BESIDE, 13], [AIR_BEHIND, 13]] as const) expect(over(place, stone), `${place}`).toBeLessThan(over(0, 20));
   }, 20_000);
-  it('of an aircraft covers no more of the unit in the hex behind than that of a man does', () => {
-    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Fighter' }]), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), behind = hexToPixel({ q: 5, r: 4 }, HEX_SIZE);
+  it('of an aircraft, alone or in a shared city, covers no more of a neighbour than that of a man may, however the table is turned', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Fighter' }]), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), row = HEX_SIZE * CITY_UNIT_DROP;
+    const ring = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]].map(([q, r]) => hexToPixel({ q: 5 + q!, r: 5 + r! }, HEX_SIZE));
     const [plane, man] = (['Fighter', 'Archer'] as const).map((kind) => pieceHeight(v, { ...v.units[0]!, kind }, 'Rome'));
-    for (const zoom of [1.25, 2.4, 4.8]) {
-      const r = badgeRadius(HEX_SIZE * zoom), badge = (turn: number, high: number) => {
-        const { x, y } = pieceSpot(cam(50, turn, zoom), W, H, at, high).badge, { half, top, bottom } = standardBox(r, 6);
-        return { x: x - half, y: y + top, w: 2 * half, h: bottom - top };
+    for (const zoom of [0.8, 1.25, 2.4, 4.8]) {
+      const r = badgeRadius(HEX_SIZE * zoom), cloth = standardBox(r, 0), covered = (turn: number, place: Point, high: number) => {
+        const c = cam(50, turn, zoom), { x, y } = pieceSpot(c, W, H, { x: at.x + place.x, y: at.y + place.y }, high).badge;
+        const badge = { x: x - cloth.half, y: y + cloth.top, w: 2 * cloth.half, h: cloth.bottom - cloth.top };
+        // Each neighbour from his feet to the top of his head.
+        return Math.max(...ring.map((p) => { const { foot, front, badge: his } = pieceSpot(c, W, H, p, man!), top = his.y + r + 7; return meet(badge, { x: foot.x - 9 * zoom, y: top, w: 18 * zoom, h: front.y - top }); }));
       };
-      // It stands to one side of the unit behind it, until the table is turned.
-      const other = pieceSpot(cam(50, 0, zoom), W, H, behind, man!), wide = 12 * zoom;
-      expect(meet(badge(0, plane!), { x: other.foot.x - wide, y: other.badge.y, w: 2 * wide, h: other.front.y - other.badge.y }), `zoom ${zoom}`).toBe(0);
-      for (const turn of [0, 30, 90]) expect(badge(turn, man!).y - badge(turn, plane!).y, `zoom ${zoom}, turn ${turn}`).toBeLessThan(6 * zoom);
+      const turns = Array.from({ length: 24 }, (_, k) => k * 15), alone = { x: 0, y: 0 }, worst = (place: Point, high: number) => Math.max(...turns.map((turn) => covered(turn, place, high)));
+      const most = worst(alone, man!);
+      // Nothing, until the table is turned and one hex lies straight behind another.
+      expect(covered(0, alone, plane!), `zoom ${zoom}`).toBe(0);
+      for (const [name, place] of [['alone', alone], ...[AIR_BESIDE, AIR_BEHIND].map((i) => [`${i}`, { x: pieceOffset(i).x, y: pieceOffset(i).y + row }] as const)] as const)
+        expect(worst(place, plane!), `${name}, zoom ${zoom}`).toBeLessThan(most * 1.1 + 1);
+    }
+  });
+  it('of the aircraft shown over a city stands apart from its units\' beside the seal, zoomed out', () => {
+    const pos = { q: 5, r: 5 }, v = { ...view([{ pos, kind: 'FieldCannon', occupation_lock: 3 }, { pos, kind: 'Settler', military: false }]), cities: [{ id: 9, pos, owner: 0 }] } as unknown as PlayerView;
+    const plane = { ...v.units[0]!, id: 7, kind: 'Fighter' } as UnitView;
+    for (const zoom of [0.3, 0.5, 0.6]) {
+      const boxes = restingBadges(v, cam(50, 0, zoom), W, H, new Map([[0, 'Rome']]), new Map([['5,5', { sorted: v.units }]]), null, plane).map((b) => b.badge);
+      expect(boxes).toHaveLength(3);
+      for (const other of boxes.slice(0, 2)) expect(meet(boxes[2]!, other), `zoom ${zoom}`).toBe(0);
     }
   });
 

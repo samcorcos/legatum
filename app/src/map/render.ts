@@ -747,8 +747,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const faction = factionOf.get(u.owner);
     const solid = inp.modeledUnits?.get(u.id);
     const spot = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction, solid?.home));
-    // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right.
-    if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) spot.badge = bySeal(S2(u.pos), hexPx);
+    // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right, and the aircraft shown over it at the lower left.
+    if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) spot.badge = bySeal(S2(u.pos), hexPx, u.id === plane?.id);
     return { faction, spot };
   };
   // Improvements change the land itself: drawn on it, under every lens, overlay, unit and banner.
