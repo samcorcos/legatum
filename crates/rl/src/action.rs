@@ -791,10 +791,10 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
     // 1. Research head
     if let Ok(index) = usize::try_from(action.research)
         && let Some(tech) = eras::standard_techs().nth(index)
+        && economy::tech_available(state, player, tech)
+        && p.researching != Some(tech)
     {
-        if economy::tech_available(state, player, tech) && p.researching != Some(tech) {
-            orders.push(Order::SetResearch { tech });
-        }
+        orders.push(Order::SetResearch { tech });
     }
 
     // 2. City Economy head
