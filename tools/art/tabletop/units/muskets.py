@@ -265,16 +265,14 @@ def arquebusier(levels, J):
     return head, colour
 
 
-def swell(levels, parts, by, out=0):
-    """Make small parts larger about the middle of their upper ends, and move them out from the body."""
+def swell(levels, parts, by):
+    """Make small parts larger about the middle of their upper ends."""
     for b in parts:
         p = levels[0]['pos'][of_parts(levels[0], b)]
         top = p[p[:, 2] > p[:, 2].max() - .8].mean(0)
-        away = (top - [1.3, -.7, 0]) * [1, 1, 0]
-        away /= np.linalg.norm(away)
         for l in levels:
             on = of_parts(l, b)
-            l['pos'][on] = top + (l['pos'][on] - top) * by + out * away
+            l['pos'][on] = top + (l['pos'][on] - top) * by
 
 
 def slim(level, parts, by, line):
@@ -306,7 +304,7 @@ def boots(t, lit, parts, sole=3.4):
 
 
 def musketman(levels, J):
-    swell(levels, (20, 21, 22, 23, 25), 1.3), swell(levels, (9, 12, 19), 1.25, .8)
+    swell(levels, (20, 21, 22, 23, 25), 1.3), swell(levels, (9, 12, 19), 1.25)
     head = dict(yaw=-42, up=12, hat=15, hats=[6], heads=[28, 31], drop=.4)
     BUFF = (164, 128, 82)
 
