@@ -7,7 +7,7 @@ import { attacksInMelee, canAutoExplore, SIEGE_USES_IRON } from '../../data';
 import { clearRetire } from '../../goalActions';
 import { hexEq } from '../../hex';
 import { useGame } from '../../store';
-import { canRemoveSiege } from '../../ui/UnitImprovements';
+import { canRemoveSiege } from '../shared';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
 import type { useUnitCard } from '../../ui/unitCardModel';
 
