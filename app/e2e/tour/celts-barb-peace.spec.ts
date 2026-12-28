@@ -222,7 +222,7 @@ for (const size of SIZES) test.describe(`celts barbarian peace ${size.name}`, ()
     await page.getByRole('button', { name: /^How to Play/ }).click();
     const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
     for (const [chapter, text, name] of [[/Simultaneous combat/, /^Feeding the warbands\./, '05-guide-feeding-the-warbands'], [/The victory race/, /^Raise the Warbands \(Celts\)/, '06-guide-race-raise-the-warbands']] as const) {
-      await guide.getByRole('button', { name: chapter }).click();
+      await guide.getByRole('button', { name: chapter }).click(); // gate-allow: `chapter` is this loop’s variable, not text on screen
       const para = guide.locator('.guide-page p', { hasText: text }).first();
       await para.scrollIntoViewIfNeeded();
       await expect(para).toBeVisible();

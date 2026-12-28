@@ -3,6 +3,7 @@
 // the tiles; a tap previews one, and this tray names it with its price and what it adds or gives up. A second tap on
 // the tile, or the one filled button, orders it (map/tilePickers.ts::pickerClick). The advisor's ring stays on its tile.
 import { pickerClick } from '../../map/tilePickers';
+import { savingWarning } from '../../missions/model';
 import { useGame } from '../../store';
 import type { CityView, PlayerView } from '../../types';
 import { Amounts } from '../../ui/Amounts';
@@ -16,6 +17,7 @@ export function TileAim({ city, view }: { city: CityView; view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const aim = tileAim(view, city, place, orders, errors);
+  const saving = place.intent === 'tile' || place.intent === 'buy' ? savingWarning(view, orders) : null;
   const confirm = () => {
     const at = useGame.getState().place?.preview;
     if (at) pickerClick(at, true);
@@ -27,6 +29,7 @@ export function TileAim({ city, view }: { city: CityView; view: PlayerView }) {
           <span className="m-aim-title" data-testid="aim-title"><span>{aim.title}</span>
             {aim.price !== null && <b className="m-aim-price" data-testid="aim-price"><YieldIcon k="gold" size={14} />{aim.price.toLocaleString('en-US')}</b>}</span>
           <small className={aim.short ? 'm-neg' : undefined} data-testid="aim-sub"><Amounts text={aim.sub} /></small>
+          {saving && <small data-testid="saving-warning">{saving}</small>}
         </p>
         {aim.confirm ? <>
           <button type="button" className="m-btn pri" data-testid="aim-confirm" disabled={!aim.ready} onClick={confirm}>{aim.confirm}</button>

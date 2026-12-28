@@ -2,7 +2,8 @@ import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys';
 import { isReadOnlyObserver, useGame } from '../store';
 import { useAdvisor } from './advisorModel';
-import { asksWhatIs, destinations, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
+import { actions, type MenuAction } from './commandActions';
+import { asksWhatIs, destinations, mustPick, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
 import { Amounts } from './Amounts';
 import { AskRing } from './ask/AskRing';
 import { useSettingRows } from './commandSettings';
@@ -11,11 +12,12 @@ import { ASK_EVENT, show, useAsk } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type AskContext } from './ask/questions';
 import './commandBar.css';
 
-const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover';
+const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover, [role="alertdialog"]';
 
 export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
-  const [seat, setSeat] = useState<number | null>(null);
-  const available = useGame((s) => !s.busy && !s.place && !!s.views?.[s.seat] && !s.views[s.seat]?.finished && !isReadOnlyObserver(s) ? s.seat : null);
+  const [seat, setSeat] = useState<string | null>(null);
+  // The turn and Ready belong to it: a bar left open over a new turn closes, or its Enter would answer the wrong one.
+  const available = useGame((s) => !s.busy && !s.place && !!s.views?.[s.seat] && !s.views[s.seat]?.finished && !isReadOnlyObserver(s) ? [s.seat, s.views[s.seat]!.turn, !!s.ready[s.seat]].join() : null);
   const close = () => setSeat(null);
   const open = () => {
     if (available === null || document.querySelector(blockers)) return;
@@ -55,7 +57,7 @@ function useAskContext(): AskContext | null {
 }
 
 /** `places`: the desktop's screens, settings and names. Without it (a phone) the bar only answers questions. */
-export function CommandBar({ close, places }: { close(): void; places?: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void } }) {
+export function CommandBar({ close, places }: { close(): void; places?: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void; actions?: readonly MenuAction[] } }) {
   const input = useRef<HTMLInputElement>(null);
   const { dialogProps } = useModalDialog({ onClose: close, initialFocus: places ? input : undefined, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
   const [query, setQuery] = useState('');
@@ -66,6 +68,10 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   const menu = places?.menu, sidebar = places?.sidebar;
   const rows = useMemo(() => menu && sidebar ? destinations(state, menu, sidebar) : [], [state, menu, sidebar]);
   const settings = useSettingRows(() => menu?.('settings'));
+  // After the places, so Enter in a bar just opened never ends the turn. Read from the card on the screen, so after it is drawn.
+  const [doing, setDoing] = useState<Destination[]>([]);
+  useLayoutEffect(() => { if (places) setDoing(actions(useGame.getState(), places.actions ?? [])); },
+    [state.views?.[state.seat], state.selection, state.orders[state.seat], places?.actions?.map((a) => a.label).join()]);
   // The Guide's text is a large file of its own: it arrives while the player types.
   const [guide, setGuide] = useState<Destination[]>([]);
   useEffect(() => {
@@ -78,7 +84,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   const switches = settings.map((r) => r.label).join();
   const all = useMemo(() => [
     ...rows.map((r) => r.detail === 'Guide' ? { ...guide.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
-    ...guide.filter((g) => g.detail !== 'Guide'), ...settings], [rows, guide, switches]);
+    ...doing, ...guide.filter((g) => g.detail !== 'Guide'), ...settings], [rows, doing, guide, switches]);
   const questions = (ids: string[]): Destination[] => ids.flatMap((id) => QUESTIONS.filter((q) => q.id === id)).map((q) => ({
     label: q.ask(context!), detail: 'Ask', aliases: '', stays: true, go: () => {
       // The city's own panel holds the forecast this answer reads.
@@ -107,7 +113,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     : !query.trim() || unanswered ? [...questions(suggested(context)), ...(unanswered ? [] : found)]
     : isQuestion(query) && !asksWhatIs(query, named[0]) ? [...typed, ...named, ...mentions] : [...named, ...typed, ...mentions];
   // Questions offered in place of an answer are not one: Enter takes one only once it is picked.
-  const unpicked = unanswered ? 1 : 0;
+  const unpicked = unanswered || mustPick(query, matches) ? 1 : 0;
   const active = Math.min(index - unpicked, matches.length - 1);
   const text = matches[active]?.text;
   useLayoutEffect(() => {
@@ -128,7 +134,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
       </svg>
       <input ref={input} role="combobox" aria-label={places ? 'Ask a question, or find anything in the game' : 'Ask a question'} aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
-        placeholder={places ? 'Ask a question, or find anything: Steel, a city…' : 'Ask a question'} value={query} autoComplete="off" spellCheck={false}
+        placeholder={places ? 'Ask a question, or find or do anything' : 'Ask a question'} value={query} autoComplete="off" spellCheck={false}
         onChange={(e) => { setQuery(e.target.value); setAsked(null); setIndex(0); }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
