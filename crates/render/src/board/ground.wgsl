@@ -1083,8 +1083,8 @@ fn kept_at(p: vec2f, dx: vec2f, dy: vec2f) -> Kept {
     return Kept(at,place.z,scale*f32(place.w));
 }
 // The stored paint at a place, as `painted` gives it.
-fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
-    let kept = kept_at(p,dx,dy);
+fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f { return paint_of(kept_at(p,dx,dy),dx,dy); }
+fn paint_of(kept: Kept, dx: vec2f, dy: vec2f) -> vec4f {
     if kept.scale == 0. { return vec4(.45,.47,.35,0.); }
     let whole = vec2f(textureDimensions(store).xy);
     return textureSampleGrad(store,repeated,kept.at/whole,kept.layer,dx*kept.scale/whole,dy*kept.scale/whole);
@@ -1096,7 +1096,8 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
     let dx = dpdx(p);
     let dy = dpdy(p);
-    let c = stored(p,dx,dy);
+    let kept = kept_at(p,dx,dy);
+    let c = paint_of(kept,dx,dy);
     let a = length(dx);
     let b = length(dy);
     let zoom = 1./max(max(a,b),.001);
@@ -1120,7 +1121,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
     var n = normalize(normalize(lie.xyz*2.-1.)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
-    var base = c.rgb+in_the_wind(p,dx,dy,own.hex,zoom)*dot(c.rgb,vec3(.3,.6,.1));
+    var base = c.rgb+in_the_wind(p,kept,dx,dy,own.hex,zoom)*dot(c.rgb,vec3(.3,.6,.1));
     var gloss = c.a;
     if c.a > .004 {
         // Water moves only where it is in sight.

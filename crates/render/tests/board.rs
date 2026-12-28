@@ -1359,6 +1359,65 @@ fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
     }
 }
 
+/// The first frame of a find paints its pages while the fog still lies on it, and they are kept.
+#[test]
+fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let farm = 6 * SIZE[0] + 4;
+    let land = |found: bool| {
+        let tile = |i| (i != farm || found).then_some(("Grassland", true, 0));
+        let tiles: Vec<_> = (0..count).map(tile).collect();
+        serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []})
+            .to_string()
+    };
+    let (size, _) = shores(&vec![true; count as usize], 4., [0; 4]);
+    let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let film = |known: bool, road: bool| {
+        let mut board = bare_board(&gpu, &land(known), (size, inland.clone()));
+        board
+            .set_view(middle(farm), 4., 90., 0., [360., 240.])
+            .unwrap();
+        gpu.picture_at(&mut board, [720, 480], 1.);
+        board.update(&gpu.device, &land(true)).unwrap();
+        let works = serde_json::json!([0, [{"tile": farm, "kind": "Farm", "upgraded": false, "pillaged": false}]]);
+        board.update_improvements(&works.to_string()).unwrap();
+        // From the east to the west.
+        let mut roads = vec![0; count as usize];
+        roads[farm as usize] = if road { 0b1001 } else { 0 };
+        board.update_roads(&roads).unwrap();
+        let mut look = |seconds| gpu.picture_at(&mut board, [720, 480], seconds);
+        look(5.);
+        let still = look(0.);
+        (still, (6..=18).map(|k| look(k as f32)).collect::<Vec<_>>())
+    };
+    let (plain, _) = film(true, false);
+    let films = [true, false].map(|known| film(known, true));
+    let apart = |a: &image::RgbaImage, b: &image::RgbaImage, x, y| {
+        let [a, b] = [a, b].map(|p| p.get_pixel(x, y).0);
+        a[1].abs_diff(b[1])
+    };
+    for (known, (still, moves)) in [true, false].into_iter().zip(&films) {
+        let (mut road, mut crops, mut on) = (0, 0, 0);
+        for (x, y, _) in still.enumerate_pixels() {
+            let most = moves.iter().map(|m| apart(m, still, x, y)).max().unwrap();
+            // The road is where the same farm without one looks quite another.
+            if apart(still, &plain, x, y) > 24 {
+                (road, on) = (road.max(most), on + 1);
+            } else {
+                crops = crops.max(most);
+            }
+        }
+        println!("always known {known}: road {road} on {on} pixels, crops {crops}");
+        assert!(
+            on > 2000 && road == 0 && crops >= 8,
+            "{known}: {road} {on} {crops}"
+        );
+    }
+}
+
 /// A river and the sea lie in the farms' own hexes. The same land without farms, at the same moments, tells what the water does alone.
 #[test]
 fn a_gust_leaves_a_farms_river_and_beach_alone() {
