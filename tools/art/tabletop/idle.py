@@ -42,7 +42,7 @@ UNITS = {
     'peltast': ([THROWN, SHIELD], []),
     'gaesatae': ([THROWN, SHIELD], []),
     'eagle-warrior': ([THROWN, SHIELD], []),
-    'warakaq': ([THROWN, SHIELD], []),
+    'warakaq': ([('r', [19, 21], .6, ''), SHIELD], []),  # The stone in his sling is a bone of its own: it flies.
     'composite-archer': ([BOW], []),
     'barbarian-archer': ([BOW], []),
     'crossbowman': ([('r', [19, 20, 21], .4, 'end'), ('l', [22], .2, 'end')], []),

@@ -12,3 +12,6 @@
 - **Compare each triangle's winding with its corners' directions.** Both faces are drawn, so a triangle lit from behind leaves no hole, only a wrong
   shade. Nine had corners that were pulled onto the edge of some cloth, where only the other side's directions were to be had. They now take
   them from the nearest corner that faces their way, and `--verify` refuses such a triangle.
+- **The same script need not make the same pack on another processor.** `barbarian_spearman_far.py --verify` passes on Linux x86-64 with NumPy
+  1.26.4. On an ARM Mac it makes a slightly different mesh, with NumPy 1.26.4 and 2.5.5 alike, and refuses the pack. Run it on Linux x86-64, and
+  do not write the pack from a Mac.

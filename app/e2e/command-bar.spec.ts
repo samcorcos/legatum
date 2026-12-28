@@ -5,7 +5,8 @@ import { citiesFixture } from '../src/test/citiesFixture';
 import type { useGame } from '../src/store';
 
 for (const [width, height] of [[1000, 600], [1440, 900]]) {
-  test('command bar navigates without issuing orders at ' + width, async ({ page }, testInfo) => {
+  test('command bar finds, explains and does things at ' + width, async ({ page }, testInfo) => {
+    test.slow(); // A long tour: on a busy machine it passes the usual limit with every step passing.
     await page.setViewportSize({ width, height });
     const game = citiesFixture();
     game.setup.deals = true;
@@ -16,7 +17,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
       return { orders: s.orders, selection: s.selection, focus: s.focus, turn: s.views![s.seat]!.turn };
     });
     const before = await state();
-    const search = page.getByRole('combobox', { name: 'Ask a question, or find a screen, place or setting' });
+    const search = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
     const go = async (q: string) => {
       await page.keyboard.press('Control+k');
       await expect(search).toBeFocused();
@@ -66,6 +67,54 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await expect(page.locator('dialog[data-dismissible="guide"]')).toContainText('⌘K');
     await go('victory');
     await expect(page.getByTestId('objective-sheet')).toBeVisible();
+    // Looking something up: what it is, whole inside the window, and Enter opens it.
+    const told = page.locator('.command-text');
+    for (const [query, name, says] of [['steel', 'Steel', 'Howitzer'], ['uluru', 'Uluru', 'Gold'], ['what is occupation lock', 'Occupation lock', 'conquered']]) {
+      await page.keyboard.press('Control+k');
+      await search.fill(query!);
+      await expect(page.getByRole('option', { selected: true })).toContainText(name!);
+      await expect(told).toContainText(says!);
+      const box = (await page.locator('.command-bar').boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      await page.screenshot({ path: testInfo.outputPath(`command-bar-${query}.png`) });
+      await search.press('Escape');
+    }
+    await go('steel');
+    await expect(page.locator('dialog.tech-modal')).toBeVisible();
+    await expect(page.locator('dialog.tech-modal').getByRole('heading', { name: 'Steel' })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath('research-at-steel.png') });
+    await go('occupation lock');
+    await expect(page.locator('dialog[data-dismissible="guide"]').getByText('Occupation lock.')).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath('guide-at-rule.png') });
+    // Doing something: the same order the unit's own button gives, and why not when it can't be done.
+    const type = async (q: string) => { await page.keyboard.press('Control+k'); await search.fill(q); };
+    const best = page.getByRole('option', { selected: true });
+    await type('pause');
+    await expect(best).toContainText('Pause the game');
+    await expect(told).toContainText('waits until you end');
+    await page.screenshot({ path: testInfo.outputPath('command-bar-pause.png') });
+    await search.press('Enter');
+    await expect(search).toBeFocused();
+    await search.fill('save');
+    await expect(best).toContainText('Save to file');
+    await search.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const s = (window as unknown as Window & { legatum: typeof useGame }).legatum.getState();
+      s.select({ kind: 'unit', id: s.views![s.seat]!.units.find((u) => u.owner === s.views![s.seat]!.me && u.military)!.id });
+    });
+    await expect(page.locator('.unit-panel')).toBeVisible();
+    const given = (await state()).orders.flat().length;
+    await type('skip');
+    await expect(best).toContainText('Skip this turn');
+    await page.screenshot({ path: testInfo.outputPath('command-bar-order.png') });
+    await search.press('Enter');
+    await expect(search).toHaveCount(0);
+    expect((await state()).orders.flat().length).toBe(given + 1);
+    await type('end turn');
+    await expect(best).toContainText('End turn');
+    await search.press('Escape');
+    await go('victory');
     await page.keyboard.press('Control+k');
     await search.fill('sound');
     await search.press('Enter');

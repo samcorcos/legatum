@@ -200,7 +200,7 @@ struct SettleKey: View {
     }
 }
 
-/// The Settle key's line inside a foot surface (unit tray, campaign card, campaign offer, promotion chooser, forecast
+/// The Settle key's line inside a foot surface (unit tray, promotion chooser, forecast
 /// strip and look cards) while the lens is on, since those surfaces hide the map tools and their key.
 struct SettleTrayKey: View {
     let lens: LensSnapshot

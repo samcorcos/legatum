@@ -9,5 +9,5 @@
   when the pack loads (`march::prepare`).
 - **Sample each level equally closely.** A coarse level has bigger triangles; the same number of points on each made its forearm gap look
   up to twice its size.
-- `tools/art/tabletop/phalangite_shield.py --verify` makes the shield again and measures it in every clip of the pack, so run it after
-  adding a standing clip (#3404).
+- `tools/art/tabletop/phalangite_shield.py` measures the pack in every clip, so run it after any change to his clips, pike or shield. Since #3707
+  `units/spears.py` makes the pack.
