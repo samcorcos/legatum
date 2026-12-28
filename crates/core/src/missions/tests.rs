@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// What the design review of 2026-12-27 found could go wrong in play.
 mod play;
+/// What an independent review reproduced on 2026-12-28.
+mod review;
 
 fn deeds(f: Faction) -> impl Iterator<Item = (Slot, &'static Mission)> {
     Slot::all().map(move |s| (s, s.mission(f)))
@@ -683,7 +685,7 @@ fn giving_up_a_second_go_does_not_score_the_new_city() {
     s.cities.get_mut(&town).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
     for city in [Some(third), None] {
-        apply_order(&mut s, P0, 4, 1, city, &mut Vec::new());
+        apply_order(&mut s, P0, 4, 1, city, None, &mut Vec::new());
         update(&mut s, &mut Vec::new());
     }
     assert_eq!(status(&s, P0, x), Status::Lost);
@@ -977,7 +979,7 @@ fn stopping_a_great_deed_drops_the_work_on_it() {
     begin(&mut s, x, capital);
     let p = s.player_mut(P0);
     (p.tomb_work, p.tomb_turns) = (true, 14);
-    apply_order(&mut s, P0, x.chapter, x.route, None, &mut Vec::new());
+    apply_order(&mut s, P0, x.chapter, x.route, None, None, &mut Vec::new());
     let p = s.player(P0);
     assert_eq!((p.tomb_work, p.tomb_turns), (false, 0));
 }
@@ -1194,7 +1196,7 @@ fn a_city_works_out_what_its_mission_needs_next() {
     // Only what the Market needs: with every technology, new infantry asks for Oil.
     let tech = data::building_stats_for(Faction::Russia, BuildingKind::Market).requires;
     s.player_mut(P0).techs.extend(tech);
-    let next = |s: &GameState, r: &MissionRecord| auto::next_item(s, P0, r, &m);
+    let next = |s: &GameState, r: &MissionRecord| auto::next_item(s, P0, r, &m, None, &[]);
     let market = ProductionItem::Building {
         building: BuildingKind::Market,
     };
@@ -1236,7 +1238,15 @@ fn a_humans_city_starts_at_once_and_an_ais_does_not() {
     for human in [false, true] {
         let mut s = s.clone();
         s.player_mut(P0).is_human = human;
-        apply_order(&mut s, P0, x.chapter, x.route, Some(town), &mut Vec::new());
+        apply_order(
+            &mut s,
+            P0,
+            x.chapter,
+            x.route,
+            Some(town),
+            None,
+            &mut Vec::new(),
+        );
         let c = &s.cities[&town];
         if human {
             let ProductionItem::Building { building: first } = c.producing.unwrap() else {
@@ -1324,7 +1334,15 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
     c.population = 6;
     c.food_stored = 50;
     c.producing = Some(old);
-    apply_order(&mut s, P0, x.chapter, x.route, Some(town), &mut Vec::new());
+    apply_order(
+        &mut s,
+        P0,
+        x.chapter,
+        x.route,
+        Some(town),
+        None,
+        &mut Vec::new(),
+    );
     assert_eq!(
         s.cities[&town].producing,
         Some(ProductionItem::Building { building })
@@ -1341,6 +1359,6 @@ fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
     let c = &s.cities[&town];
     assert!(c.buildings.contains(&building), "{f:?} {building:?}");
     assert_eq!(c.producing, Some(old), "{:?}", c.production_queue);
-    // The turn it starts counts, and it stops at the end of its last turn.
-    assert_eq!(projects + 1, turns);
+    // Picked at the end of a turn, it first runs on the next, and stops at the end of its last.
+    assert_eq!(projects, turns);
 }

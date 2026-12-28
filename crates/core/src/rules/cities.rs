@@ -392,7 +392,15 @@ fn apply_order(
         city,
     } = *order
     {
-        crate::missions::apply_order(state, player, chapter, route, city, events);
+        crate::missions::apply_order(
+            state,
+            player,
+            chapter,
+            route,
+            city,
+            planning_visible,
+            events,
+        );
         return;
     }
     match *order {
@@ -630,14 +638,16 @@ fn validate_city_orders_with_manual(
     player: PlayerId,
     orders: &[Order],
 ) -> (Vec<OrderError>, GameState, BTreeSet<CityId>) {
-    let owned_visible = state
-        .diplomacy
-        .as_ref()
-        .is_some_and(|d| {
-            d.resource_deals
-                .iter()
-                .any(|deal| deal.from == player || deal.to == player)
-        })
+    let deals = state.diplomacy.as_ref().is_some_and(|d| {
+        d.resource_deals
+            .iter()
+            .any(|deal| deal.from == player || deal.to == player)
+    });
+    // A city that begins a mission picks its first item from what the empire sees.
+    let begins = orders
+        .iter()
+        .any(|o| matches!(o, Order::PursueMission { .. }));
+    let owned_visible = (deals || (begins && crate::missions::enabled(state)))
         .then(|| crate::visibility::visible_tiles(state, state.team_of(player)));
     validate_city_orders_with_manual_visible(state, player, orders, owned_visible.as_ref())
 }
@@ -1648,6 +1658,7 @@ pub(crate) fn process_cities_recorded_with_manual(
         corridor_out,
         food,
     } = city_snapshot(state);
+    crate::missions::note_projects(state);
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
@@ -1723,11 +1734,13 @@ pub(crate) fn process_cities_recorded_with_manual(
         i64::from(state.player(payer).gold) + pre_gpt_nets.get(&payer).copied().unwrap_or(0)
     });
     let mut gpt_net: BTreeMap<PlayerId, i64> = BTreeMap::new();
+    let mut gpt_received: BTreeMap<PlayerId, i64> = BTreeMap::new();
     if let Some(d) = state.diplomacy.as_mut() {
         for (deal, paid) in d.gpt_deals.iter_mut().zip(transfers) {
             if paid > 0 {
                 *gpt_net.entry(deal.from).or_default() -= i64::from(paid);
                 *gpt_net.entry(deal.to).or_default() += i64::from(paid);
+                *gpt_received.entry(deal.to).or_default() += i64::from(paid);
             }
             deal.turns_left = deal.turns_left.saturating_sub(1);
         }
@@ -1736,7 +1749,15 @@ pub(crate) fn process_cities_recorded_with_manual(
     for (p, income) in incomes {
         let base_net = pre_gpt_nets.get(&p).copied().unwrap_or(0);
         let deal_net = gpt_net.get(&p).copied().unwrap_or(0);
-        pay_gold(state, p, base_net + deal_net, events);
+        // What the deals add to the treasury is not saved up by the empire (`missions`). Any part
+        // that only covers a debt adds nothing.
+        let net = base_net + deal_net;
+        let received = gpt_received.get(&p).copied().unwrap_or(0);
+        let gold = i64::from(state.player(p).gold);
+        let left = |net: i64| (gold + net).clamp(0, i64::from(crate::validation::MAX_GOLD));
+        let unearned = (left(net) - left(net - received)) as i32;
+        pay_gold(state, p, net, events);
+        crate::missions::unearned(state, p, unearned);
         let history_turns = crate::data::SCIENCE_HISTORY_TURNS;
         let history = &mut state.player_mut(p).science_history;
         history.push(income.science.total.clamp(0, crate::validation::MAX_STORED));
@@ -2016,21 +2037,17 @@ pub(crate) fn announce_start(
     }
 }
 
-/// Give a city with nothing under construction its next item (`missions::before_queue`, then its
-/// queue).
-pub(crate) fn advance_queue(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
-    advance_queue_with_planning(state, id, None, events);
-}
-
-/// Visit each queued item once. Temporary placement failures retain their relative order.
-fn advance_queue_with_planning(
+/// Give a city with nothing under construction its next item: what its mission wants
+/// (`missions::fill`), then its queue. Each queued item is visited once, and temporary placement
+/// failures retain their relative order.
+pub(crate) fn advance_queue_with_planning(
     state: &mut GameState,
     id: CityId,
     planning: Option<(PlayerId, &BitSet)>,
     events: &mut Vec<Event>,
 ) {
     // A city on a mission makes what the mission needs before its own queue.
-    crate::missions::fill(state, id, events);
+    crate::missions::fill(state, id, planning, events);
     let mut skipped = Vec::new();
     let count = state.cities[&id].production_queue.len();
     for _ in 0..count {

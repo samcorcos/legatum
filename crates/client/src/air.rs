@@ -9286,6 +9286,7 @@ mod tests {
                         counts: vec![0; slot.mission(Faction::Egypt).deeds.len()],
                         taken: BTreeSet::new(),
                         done_in: None,
+                        ran: None,
                     }
                 };
                 s.player_mut(p0).missions.insert(slot.key(), record);
@@ -9680,6 +9681,7 @@ mod tests {
                     counts: vec![0; prev.mission(Faction::India).deeds.len()],
                     taken: BTreeSet::new(),
                     done_in: None,
+                    ran: None,
                 }
             };
             s.player_mut(p0).missions.insert(prev.key(), record);

@@ -231,6 +231,8 @@ export function cityMissionLines(view: PlayerView, city: CityId, orders: readonl
   ];
 }
 
+/** Everything it asks for is there: only the turn it scores is left to wait for. */
+export const allDone = (deeds: readonly DeedProgress[] | undefined): boolean => !!deeds?.length && deeds.every((d) => d.done);
 /** Where a mission stands, in a few words, for its node and its rows. */
 export function stateWords(node: MissionNode, mine: boolean): string {
   if (node.order?.city === null) return 'Stopped';
