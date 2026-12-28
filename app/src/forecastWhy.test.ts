@@ -86,6 +86,23 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(w.rules.length).toBeGreaterThan(0);
   });
 
+  it('explains a Celtic sack and omits healing only when the city certainly falls', async () => {
+    const v = await arenaView('Celts');
+    const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
+    const city = addCity(v, 2, 'Geneva', { q: 8, r: 5 }, false);
+    city.hp = 10;
+    const shot = fight({ defender_hp: 10, expected_damage_to_defender: 10 });
+    const why = (chance: number) => {
+      const assault = { attacks: 2, city_hp: 10, city_hp_after: 0, can_capture: true, capture_chance: chance } as CityAssaultForecast;
+      return forecastWhy(shot, forecastModel(shot, true, v, archer, city.pos, [], assault), v, archer, city.pos, { ranged: true });
+    };
+    expect(why(100).notes.some((n) => n.key === 'city-heal')).toBe(false);
+    expect(why(99).notes.some((n) => n.key === 'city-heal')).toBe(true);
+    expect(why(100).rules.find((r) => r.key === 'capture')?.text).toContain('sack this city');
+    city.original_capital = true;
+    expect(why(100).rules.find((r) => r.key === 'capture')?.text).toContain("can't capture");
+  });
+
   it('a capture says what it scores and that the unit stays as its garrison; the strip says the lock in one line', async () => {
     const v = await arenaView('Mongols');
     const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 4 });

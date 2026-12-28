@@ -1,582 +1,463 @@
 #!/usr/bin/env python3
 """Build the 3D map's Panzer: `assets/tabletop/unit-panzer/`.
 
-    python3 tools/art/tabletop/units/panzer.py            write the pack
-    python3 tools/art/tabletop/units/panzer.py --check    rebuild it in memory and compare
-    python3 tools/art/tabletop/units/panzer.py --out DIR  write it somewhere else
+    python3 tools/art/tabletop/units/panzer.py             write the pack
+    python3 tools/art/tabletop/units/panzer.py --check     rebuild it in memory and compare it with the pack
+    python3 tools/art/tabletop/units/panzer.py --out DIR   write it somewhere else
 
-Needs NumPy and Pillow only. The shapes, tracks, light and packing come from the Tank's script (`../tank/build.py`); this file
-has the Panzer's own parts, in numbers fitted by eye to its painting, and its paint. No picture is read but the stone's.
-The stone's mesh and picture are the Tank's (`../tank/kept/`). The poses, clips and base settings are those of the first Panzer,
-read from Git at a fixed commit.
-
-Map units: x to the vehicle's left, y ahead, z up from the top of the stone. The big plates lie on `CHARTS`, flat pictures
-seen along an axis. Each pixel there knows its place on the vehicle, so the camouflage runs on from plate to plate, edges wear
-where the shape turns, and corners darken.
+A Panzer IV Ausf. H of 1943 with its spaced plates (Schuerzen), as on the unit's painting. `panzer-parts.json` has the published
+sizes and where they come from, and each build is held against them. Needs NumPy and Pillow. No picture is read but the stone's.
+`tracked.py` has the belt, the movement and the paint; `bake.py` lays the detailed shape's picture over the light ones.
 """
-import argparse
-import hashlib
-import io
-import json
 import math
-import subprocess
 import sys
-from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tank"))
-import build as T  # noqa: E402
-from measure import raster  # noqa: E402
+import tracked as T
+from bake import AHEAD, NEAR, OUT, WHOLE, Flat, mix, noise3, turned
+from tracked import GUN, HATCH, HULL, TURRET, Part, both, prism, rod
 
-SOURCE = "7450f6e19f3f2c27316f774be2e4493509fe028f"
-ROOT = Path(__file__).resolve().parents[4]
-NAME = "assets/tabletop/unit-panzer"
-FAR, NEAR = T.FAR, T.NEAR
+NAME = "panzer"
+SIZE, QUALITY = (1024, 1024), 86
+M = Part.metre = 5.95  # map units to a metre
 
-# The running gear, as the Tank's `track` reads it.
-WHEEL_R = 1.46
-# In pairs, and clear of the idler and of the drive wheel's teeth.
-WHEELS = tuple(-11.65 + 3.15 * k - 0.1 * (k % 2) for k in range(8))
-T.WHEELS, T.WHEEL_R, T.WHEEL_Z = WHEELS, WHEEL_R, WHEEL_R + 0.75
-T.IDLER_AT, T.IDLER_R, T.SPROCKET_AT, T.SPROCKET_R = (-14.6, 5.1), 2.45, (14.2, 5.0), 2.75
-T.TRACK_X = (5.3, 8.7)
-
-# Where each picture lies on the sheet: left, top, width, height. The stone has 512..768 by 0..256, PLAIN what is below it.
-T.TREAD, T.SIDE, T.INNER = (4, 400, 128, 48), (4, 456, 128, 14), (4, 474, 128, 14)
-T.WHEEL, T.SPROCKET, T.IDLER = (428, 254, 80, 80), (428, 342, 80, 80), (428, 430, 78, 78)
-T.RUBBER, T.DARK, T.GLASS, T.GRIME = (140, 448, 52, 52), (200, 448, 24, 24), (232, 448, 24, 24), (308, 402, 112, 106)
-BARREL = (140, 400, 160, 40)
-# Flat pictures: the sheet's box, what runs right and down on it, the axis it is seen along, and its reach right and down.
-X, Y, Z = np.eye(3)
-CHARTS = {
-    "deck": ((4, 4, 152, 264), X, -Y, Z, (-9.6, 9.6), (-18.2, 17.2)),
-    "skirt": ((164, 4, 328, 72), Y, -Z, X, (-14.2, 13.4), (-10.2, -4.1)),
-    "side": ((164, 130, 312, 48), Y, -Z, X, (-17.2, 9), (-12.8, -8.7)),
-    "front": ((4, 276, 180, 116), X, -Z, Y, (-9.2, 9.2), (-12.8, -1.5)),
-    "rear": ((192, 254, 112, 84), X, -Z, -Y, (-8.4, 8.4), (-12.4, -1.5)),
-    "roof": ((312, 254, 108, 140), X, -Y, Z, (-5.4, 5.4), (-6.4, 7.0)),
-    "cheek": ((164, 186, 144, 60), Y, -Z, X, (-6.8, 6.4), (-17.4, -12.3)),
-    "face": ((316, 186, 124, 60), X, -Z, Y, (-5.4, 5.4), (-17.4, -12.3)),
-}
-WRAP = (164, 84, 344, 38)  # the plates round the turret, unrolled
+WHEELS = [1.80 - 0.5 * k for k in range(8)]
+WHEEL_R, WHEEL_Z = 0.235, 0.275
+SPROCKET, SPROCKET_R = (2.33, 0.76), 0.375
+IDLER, IDLER_R = (-2.32, 0.61), 0.32
+ROLLERS, ROLLER_R, ROLLER_Z = (1.45, 0.45, -0.55, -1.50), 0.12, 1.00
+TRACK = (1.03, 1.43)
+WHEEL_X = 1.29
+RING_Y = 0.12  # the turret's middle
+FIRE = 1.96  # the bore's height
+TRUNNION = (0, 0.95, FIRE)
+MUZZLE = 4.10
+SKIRT = 1.64
+DECK = 0.10  # how much higher the guards and all on them sit than the numbers in `hull`
+BOX_TOP = 1.70  # the superstructure's roof
+ROOF = [2.35, 2.35, 2.38, 2.38, 2.29, 2.29, 2.38, 2.38]  # the turret's, at its eight corners
 
 
-# ---------------------------------------------------------------- shapes
-
-def on(chart, p):
-    (x, y, w, h), right, down, _, (a0, a1), (b0, b1) = CHARTS[chart]
-    a, b = p @ right, p @ down
-    if chart in ("skirt", "side", "cheek"):
-        a = p[..., 1]
-    return np.stack([x + 2 + (a - a0) / (a1 - a0) * (w - 4), y + 2 + (b - b0) / (b1 - b0) * (h - 4)], -1)
-
-
-def dress(solid, top, side, front, rear):
-    """Lay each face on the picture that looks at it."""
-    out = T.Solid()
-    for p, _, n, g in zip(solid.p, solid.uv, solid.n, solid.gloss):
-        flat = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-        flat /= np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-9)
-        for k in range(len(p)):
-            a = np.abs(flat[k])
-            name = top if flat[k, 2] > 0.5 else side if a[0] >= a[1] else front if flat[k, 1] > 0 else rear
-            out.add(p[k:k + 1], on(name, p[k:k + 1]), n[k:k + 1], g[0])
-    return out
-
-
-def hull_paint(solid):
-    return dress(solid, "deck", "side", "front", "rear")
-
-
-def turret_paint(solid):
-    return dress(solid, "roof", "cheek", "face", "face")
-
-
-def loft(foot, top, foot_z, top_z, crease=25):
-    """Straight walls from one flat outline, given the usual way round, up to another, and a lid."""
-    foot, top = np.array(foot, float), np.array(top, float)
-    n = len(foot)
-    v = np.concatenate([np.column_stack([foot, np.broadcast_to(foot_z, n)]), np.column_stack([top, np.broadcast_to(top_z, n)])])
-    s = T.Solid()
-    s.mesh(v, [f for i in range(n) for f in ((i, (i + 1) % n, n + (i + 1) % n), (i, n + (i + 1) % n, n + i))]
-           + [(n, n + i, n + i + 1) for i in range(1, n - 1)], T.patch(v), crease)
-    return s
-
-
-def slab(outline, x, thick, lean=0.0):
-    """A flat plate standing along the vehicle's left side: `outline` in y and z, counted the usual way round from outside."""
-    q = np.array(outline, float)
-    n = len(q)
-    out = x + lean * (q[:, 1] - 9.8) / -5.5
-    v = np.concatenate([np.column_stack([out, q]), np.column_stack([out - thick, q])])
-    s = T.Solid()
-    fan = [(0, i, i + 1) for i in range(1, n - 1)]
-    s.mesh(v, fan + [(n + a, n + c, n + b) for a, b, c in fan]
-           + [f for i in range(n) for f in ((i, n + i, n + (i + 1) % n), (i, n + (i + 1) % n, (i + 1) % n))], on("skirt", v), 25)
-    return s
-
-
-def sheet(rows, thick, x0, x1):
-    """A long guard: `rows` of y and z, bent down at its outer edge."""
-    v = np.array([[(x0, y, z), (x1 - 0.15, y, z), (x1, y, z - 0.12), (x1, y, z - thick), (x0, y, z - thick)] for y, z in rows]).reshape(-1, 3)
-    s = T.Solid()
-    n = len(rows)
-    ends = [f for a in (0, (n - 1) * 5) for f in ((a, a + 1, a + 2), (a, a + 2, a + 3), (a, a + 3, a + 4))]
-    ends = [f[::-1] if f[0] == 0 else f for f in ends]
-    s.mesh(v, np.concatenate([T.grid(n, 5), ends]), T.patch(v), 40)
-    return s
-
-
-def bar(size, at, shift=0, box=T.PLAIN):
-    return moved(T.block(size, box=box, shift=shift, fine=NEAR), at)
-
-
-def moved(solid, at, turn=np.eye(3)):
-    s = T.Solid()
-    s.take(solid, turn, at)
-    return s
-
-
-SKIRT_X = 9.5
-PLATES = np.linspace(-14.0, 13.0, 7)
-
-
-def running(fine):
-    s = T.track(fine)
-    sides = (8, 10)[fine]
-    r = WHEEL_R
-    dish = [(r, -2.2), (r, 0), (0.72 * r, -0.24), (0.3 * r, 0.28), (0, 0.36)]
-    dish = dish if fine else [(r, -1.6), (r, 0), (0.3 * r, 0.1), (0, 0.2)]
-    for k, y in enumerate(WHEELS):
-        s.take(T.lathe(dish, sides, uv=T.disc(T.WHEEL, r, k * 1.3), crease=60, turn=math.pi / sides), T.OUT, (8.55, y, T.WHEEL_Z))
-    r = T.IDLER_R
-    s.take(T.lathe([(0, -2.4), (r, -2.4), (r, 0), (0.8 * r, 0.1), (0.72 * r, -0.2), (0.2 * r, 0.1), (0, 0.3)][:: 1 if fine else 2], (9, 12)[fine],
-                   uv=T.disc(T.IDLER, r), crease=60), T.OUT, (8.4, *T.IDLER_AT))
-    r = T.SPROCKET_R
-    s.take(T.lathe([(r - 0.3, -2.6), (r - 0.3, 0)], (8, 12)[fine], uv=T.disc(T.RUBBER, 4)), T.OUT, (8.3, *T.SPROCKET_AT))
-    s.take(T.gear(14, 2.45, 3.1, 0.3, fine), T.OUT, (8.45, *T.SPROCKET_AT))
-    if fine:
-        s.take(T.lathe([(1.15, 0), (0.95, 0.4), (0.4, 0.5), (0, 0.62)], 10, uv=T.disc(T.SPROCKET, 3.1), crease=60), T.OUT, (8.75, *T.SPROCKET_AT))
-    return s
-
-
-def flank(fine):
-    """What hangs on the left side: the guard over the track, and the side plates on their rail."""
-    s = T.Solid()
-    s.take(hull_paint(sheet([(-17.4, 8.2), (-16.4, 9.05), (12.2, 9.05), (15.0, 8.75), (17.0, 7.9), (18.0, 6.7)], 0.32, 4.9, 9.2)))
-    for k, (a, b) in enumerate(zip(PLATES, PLATES[1:])):
-        foot, top = 4.35 + 0.16 * (k % 2), 9.85
-        plate = [(a + 0.04, foot), (b - 0.04, foot), (b - 0.04, top), (a + 0.04, top)]
-        if k == 0:
-            plate = [(a + 1.5, foot), *plate[1:], (a, 6.6)]
-        if k == 5:
-            plate = [plate[0], (b - 3.1, foot), (b, 7.6), *plate[2:]]
-        s.take(slab(plate, SKIRT_X + 0.13 * (k % 2), 0.16, (0.12, -0.06, 0.2)[k % 3]))
-    s.take(bar((0.26, 27.6, 0.26), (SKIRT_X - 0.35, -0.5, 10.12), 1))
-    if fine:
-        s.take(bar((0.24, 24.0, 0.24), (SKIRT_X - 1.0, -1.5, 9.55), 2, T.GRIME))
-        for y in np.r_[PLATES[:-1] + 0.35, 12.6]:
-            s.take(bar((0.5, 0.5, 1.0), (SKIRT_X, y, 9.85), y))
-    # Lamp, and a hook on the nose.
-    lamp = [(0.4, -0.7), (0.78, -0.2), (0.86, 0.4)]
-    s.take(T.lathe(lamp, (6, 9)[fine], crease=50), T.AHEAD, (7.1, 10.4, 10.35))
-    s.take(T.lathe([(0.86, 0), (0, 0.15)], (6, 9)[fine], uv=T.disc(T.GLASS, 0.9)), T.AHEAD, (7.1, 10.78, 10.35))
-    s.take(bar((0.5, 0.6, 1.0), (7.1, 10.3, 9.4)))
-    s.take(bar((0.55, 0.9, 1.5), (4.2, 15.75, 5.6), 4, T.GRIME))
-    # The air intake behind the fighting compartment.
-    s.take(hull_paint(bar((1.7, 3.6, 2.0), (7.35, -8.9, 10.3))))
-    return s
-
+# ---------------------------------------------------------------- hull
 
 def hull(fine):
-    s = T.Solid()
-    s.take(bar((10.4, 24.0, 6.8), (0, -3.9, 5.4), 1, T.GRIME))
-    # The nose, from under it up to the foot of the driver's plate: a side outline drawn out to both sides.
-    line = np.array([(11.0, 1.9), (14.4, 3.2), (15.6, 6.4), (15.0, 8.4), (7.6, 9.9), (7.6, 1.9)])
-    v = np.concatenate([np.column_stack([np.full(6, x), line]) for x in (-5.15, 5.15)])
-    nose = T.Solid()
-    nose.mesh(v, [f for i in range(4) for f in ((i, i + 7, i + 1), (i, i + 6, i + 7))]
-              + [(6, 6 + i + 1, 6 + i) for i in range(1, 5)][::1] + [(0, i, i + 1) for i in range(1, 5)], T.patch(v), 25)
-    s.take(hull_paint(outward(nose, (0, 10, 6))))
-    a, b = 8.55, 8.3
-    s.take(hull_paint(loft([(-a, -6.8), (a, -6.8), (a, 7.3), (a - 0.6, 8.35), (0.6 - a, 8.35), (-a, 7.3)],
-                           [(-b, -6.8), (b, -6.8), (b, 7.0), (b - 0.6, 7.9), (0.6 - b, 7.9), (-b, 7.0)], 9.0, 12.4)))
-    s.take(hull_paint(loft([(-7.4, -16.4), (7.4, -16.4), (7.4, -6.7), (-7.4, -6.7)],
-                           [(-6.5, -15.6), (6.5, -15.6), (6.5, -6.7), (-6.5, -6.7)], 9.0, [11.3, 11.3, 11.95, 11.95])))
-    s.take(bar((10.2, 0.6, 5.0), (0, -16.0, 6.4), 3, T.GRIME))
-    for x, y, w, d in ((-3.5, 6.35, 3.1, 2.1), (3.5, 6.35, 3.1, 2.1)):
-        s.take(hull_paint(bar((w, d, 0.36), (x, y, 12.5))))
-    for x in (-3.3, 3.3):
-        s.take(hull_paint(moved(T.block((5.2, 6.0, 0.3), fine=NEAR), (x, -11.2, 11.72), T.turned(0, 4.2))))
-    # The driver's visor, the gunner's ball, the silencer across the tail.
-    s.take(hull_paint(bar((2.7, 0.7, 1.0), (3.4, 8.35, 11.25))))
-    s.take(bar((1.7, 0.06, 0.26), (3.4, 8.74, 11.2), 0, T.DARK))
-    s.take(T.lathe([(1.15, 0), (0.95, 0.5), (0.35, 0.75), (0.24, 1.7), (0, 1.7)], (6, 9)[fine], crease=50), T.AHEAD, (-3.5, 8.0, 11.0))
-    s.take(T.lathe([(0, -4.4), (1.15, -4.3), (1.15, 4.3), (0, 4.4)], (6, 9)[fine], box=T.RUBBER, crease=50), T.OUT, (0, -17.2, 7.7))
-    left = flank(fine)
-    s.take(left)
-    s.take(left, mirror=True)
-    return s
+    b, whole = Part(), fine == WHOLE
+    n = 24 if whole else 10 if fine else 6
+    # The tub between the tracks, and the nose: a steep plate below, a flat one above it.
+    side = [(-2.72, 0.62), (-2.45, 0.38), (2.12, 0.38), (2.72, 0.66), (2.80, 1.10), (2.62, 1.22), (1.62, 1.34), (-2.80, 1.34)]
+    b.slab(side, -0.93, 0.93)
+    tub, b = b, Part()
+    # The superstructure over the tracks, its front plate leaning back.
+    box = Part()
+    foot = [(-1.40, -0.98), (1.40, -0.98), (1.40, 1.50), (1.31, 1.62), (-1.31, 1.62), (-1.40, 1.50)]
+    head = [(-1.36, -0.98), (1.36, -0.98), (1.36, 1.44), (1.27, 1.54), (-1.27, 1.54), (-1.36, 1.44)]
+    box.loft(prism(foot, head, 1.14, BOX_TOP), crease=20, wrap=True, ends=(False, True))
+    # The engine's deck behind: walls that lean in, a roof that falls toward the tail.
+    foot = [(-1.18, -2.76), (1.18, -2.76), (1.18, -0.98), (-1.18, -0.98)]
+    head = [(-0.98, -2.66), (0.98, -2.66), (0.98, -0.98), (-0.98, -0.98)]
+    box.loft(prism(foot, head, 1.14, [1.52, 1.52, 1.66, 1.66]), crease=20, wrap=True, ends=(False, True))
+    b.take(box)
+    # The guards over the tracks, turned down at both ends.
+    g = Part()
+    line = [(-2.86, 0.86), (-2.74, 1.08), (-2.60, 1.13), (2.30, 1.13), (2.62, 1.08), (2.84, 0.94), (2.92, 0.78)]
+    line = line if fine else [line[k] for k in (0, 2, 3, 6)]
+    for x0, x1 in ((0.94, 1.45),):
+        g.loft([[(x0, y, z), (x1, y, z)] for y, z in line], crease=50)
+        g.loft([[(x1, y, z - 0.02), (x0, y, z - 0.02)] for y, z in line], "dark", 50, chart="inner")
+        g.loft([[(x1, y, z - 0.05), (x1, y, z)] for y, z in line], crease=50, chart="side")
+    # Air for the engine: a box with louvres on each side of its deck.
+    g.box((0.30, 1.12, 0.36), (1.20, -1.86, 1.34), fine, taper=(1, 1))
+    if whole:
+        for k in range(7):
+            g.box((0.30, 0.10, 0.03), (1.205, -1.42 - 0.145 * k, 1.53), fine, "dark", 0.005)
+            g.box((0.03, 0.10, 0.24), (1.352, -1.42 - 0.145 * k, 1.35), fine, "dark", 0.005)
+    both(b, g)
+    # The driver's visor on the left, the gunner's ball on the right.
+    b.box((0.44, 0.10, 0.16), (0.62, 1.61, 1.47), fine)
+    if fine:
+        b.box((0.34, 0.03, 0.04), (0.62, 1.665, 1.445), fine, "dark", 0.004)
+    ball = [(0.20, 0), (0.18, 0.08), (0.11, 0.14), (0, 0.16)]
+    b.round(ball if fine else ball[::3], n, (-0.60, 1.56, 1.44), AHEAD, crease=60)
+    rod(b, (-0.60, 1.66, 1.45), (-0.60, 2.02, 1.47), 0.028, 6 if fine else 4, "tube", "gunmetal")
+    # Hatches over the two men, spare links across the nose, a lamp on the left guard, towing eyes.
+    for x in (-0.66, 0.66):
+        b.box((0.52, 0.46, 0.045), (x, 1.12, 1.715), fine)
+        if fine:
+            b.box((0.44, 0.34, 0.04), (x * 0.78, 2.02, 1.205), fine, turn=turned(0, -6.3))
+    if fine:
+        tub.box((1.30, 0.07, 0.13), (0, 2.80, 0.90), fine, "steel", turn=turned(0, 8))
+        side = Part()
+        side.box((0.09, 0.22, 0.24), (0.78, 2.82, 0.70), fine, "steel")
+        both(tub, side)
+    for x in (1.20,):
+        lamp = [(0.05, -0.16), (0.10, -0.06), (0.115, 0.06)]
+        b.round(lamp, n, (x, 2.18, 1.33), AHEAD, crease=60, chart="olive")
+        b.round([(0.115, 0.06), (0, 0.075)], n, (x, 2.18, 1.33), AHEAD, "lamp", chart="lens")
+        b.box((0.05, 0.06, 0.14), (x, 2.14, 1.19), fine, chart="olive")
+    # The silencer across the tail, and the idlers' housings.
+    drum = [(0, -0.62), (0.15, -0.60), (0.165, -0.55), (0.165, 0.55), (0.15, 0.60), (0, 0.62)]
+    b.round(drum if fine else [drum[k] for k in (0, 1, 4, 5)], n, (0.12, -2.93 + 0.17, 0.98), OUT, "steel", 50, "rust")
+    if fine:
+        rod(b, (0.62, -2.80, 1.08), (0.62, -2.90, 1.30), 0.05, 7, "steel", "rust")
+        b.box((1.7, 0.10, 0.30), (0, -2.74, 0.72), fine)
+    if fine:
+        rod(b, (1.30, -2.52, 1.12), (1.30, -2.56, 2.60), 0.014 if whole else 0.02, 4, "steel", "gunmetal")
+    if not whole:
+        tub.take(b, (0, 0, DECK * M))
+        return tub
+    # Only for the paint: grilles, seams, bolts, tools.
+    for x in (-0.48, 0.48):
+        b.box((0.80, 1.12, 0.03), (x, -1.86, 1.602), fine, turn=turned(0, 4.8))
+        for k in range(8):
+            b.box((0.66, 0.055, 0.03), (x, -1.42 - 0.125 * k, 1.63 - 0.0105 * k), fine, "dark", 0.004, turned(0, 4.8))
+        for y in (-2.32, -1.40):
+            b.box((0.10, 0.05, 0.05), (x + 0.3, y, 1.645), fine, "steel")
+    b.box((0.02, 1.62, 0.03), (0, -1.82, 1.604), fine, "dark", 0.003, turned(0, 4.8))
+    for x in np.linspace(-0.8, 0.8, 9):
+        b.round([(0.022, 0), (0.016, 0.018), (0, 0.02)], 8, (x, 2.55, 1.145), mat="steel")
+    for x in np.linspace(-1.2, 1.2, 9):
+        for z in (1.22, 1.64):
+            b.round([(0.022, 0), (0, 0.02)], 8, (x, 1.60 - (z - 1.18) * 0.14, z), AHEAD, "steel")
+    d = Part()
+    for y in np.linspace(-0.8, 1.4, 11):
+        d.round([(0.020, 0), (0, 0.018)], 8, (1.39 - 0.02, y, 1.62), OUT, "steel")
+    d.box((0.02, 0.02, 0.5), (1.385, 0.28, 1.42), fine, "dark", 0.003)
+    for y in np.arange(-2.4, 2.4, 0.4):
+        d.box((0.46, 0.02, 0.016), (1.20, y, 1.135), fine, bevel=0.004)
+    # Shovel, jack block, wire cutter and crowbar on the guards.
+    d.box((0.05, 1.05, 0.04), (1.42 - 0.03, -0.1, 1.17), fine, "wood", 0.01)
+    d.box((0.10, 0.22, 0.03), (1.39, 0.52, 1.17), fine, "steel", 0.01)
+    both(b, d)
+    b.box((0.02, 0.8, 0.02), (0, 2.1, 1.20), fine, "dark", 0.004, turned(0, -6.3))
+    tub.take(b, (0, 0, DECK * M))
+    return tub
 
 
-def outward(solid, middle):
-    """Turn each face of a convex part to look away from its middle."""
-    s = T.Solid()
-    p, uv, n, g = solid.all()
-    flat = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    back = np.einsum("ij,ij->i", flat, p.mean(1) - middle) < 0
-    p[back], uv[back] = p[back][:, ::-1], uv[back][:, ::-1]
-    flat[back] *= -1
-    n = np.repeat((flat / np.linalg.norm(flat, axis=1, keepdims=True))[:, None], 3, 1)
-    s.add(p, uv, n, g[0])
-    return s
+def skirts(fine):
+    """The left side's six plates on their rail, from the guard over the drive wheel to the idler."""
+    b = Part()
+    ends = np.linspace(-2.45, 2.13, 7)
+    foot, top = 0.54, 1.68
+    for k, (y0, y1) in enumerate(zip(ends, ends[1:])):
+        plate = [(y0 - 0.02, foot), (y1 + 0.02, foot), (y1 + 0.02, top), (y0 - 0.02, top)]
+        if k == 0:
+            plate = [(y0 + 0.30, foot), (y1 + 0.02, foot), (y1 + 0.02, top), (y0, top), (y0, 0.95)]
+        if k == 5:
+            plate = [(y0 - 0.02, foot), (y1 - 0.34, foot), (y1, 0.98), (y1, top), (y0 - 0.02, top)]
+        out = SKIRT - 0.012 + 0.018 * (k % 2)
+        lean = (0.010, -0.008, 0.014, -0.004, 0.008, 0.012)[k]
+        if fine:
+            s = Part()
+            s.slab(plate, out - 0.02, out, chart="skirt")
+            p = s.get("p")
+            p[..., 0] += lean * M * (top * M - p[..., 2]) / M
+            inner = s.get("n")[:, 0, 0] < -0.9
+            s.rows["chart"] = [np.where(inner, "inner", s.get("chart"))]
+            s.rows["p"] = [p]
+            b.take(s)
+        else:
+            o = np.array(plate)
+            for x, c, flip in ((out, "skirt", 1), (out - 0.02, "inner", -1)):
+                b.mesh(np.column_stack([np.full(len(o), x), o]), [(0, i, i + 1)[::flip] for i in range(1, len(o) - 1)], chart=c)
+    # The rail it hangs on, held off the hull by five arms.
+    b.box((0.05, 4.62, 0.045), (SKIRT - 0.06, -0.15, 1.695), fine, "paint", 0.01, chart="olive")
+    if fine:
+        for y in (-2.1, -0.1, 1.75):
+            b.box((0.26 if y > -1 else 0.44, 0.045, 0.035), (SKIRT - (0.17 if y > -1 else 0.26), y, 1.665), fine, "paint", 0.008, chart="olive")
+    if fine == WHOLE:
+        for y0, y1 in zip(ends, ends[1:]):
+            for d in (0.10, 0.66):
+                b.box((0.03, 0.10, 0.07), (SKIRT + 0.012, y0 + d, 1.62), fine, "steel", 0.01)
+                b.round([(0.022, 0), (0, 0.018)], 8, (SKIRT + 0.02, y0 + d, 1.52), OUT, "steel")
+            b.box((0.02, 0.018, 1.12), (SKIRT + 0.004, y1, 1.1), fine, "dark", 0.004)
+    return b
 
 
-GUN = np.array([(1.55, -0.2), (1.45, 0.7), (1.1, 1.0), (1.1, 3.0), (0.86, 3.2), (0.8, 5.0), (0.62, 5.2), (0.52, 16.2)])
-GUN_AT = (0, 5.4, 15.0)
-RING = [(6.7, 4.0), (6.95, 1.0), (6.95, -4.4), (6.2, -6.9), (4.0, -8.7), (0, -9.2)]
-
-
-def gun_uv(v):
-    up = v[:, 0] / np.maximum(np.hypot(v[:, 0], v[:, 1]), 1e-6)
-    return np.stack([BARREL[0] + 3 + (v[:, 2] + 0.2) / 16.4 * (BARREL[2] - 6), BARREL[1] + BARREL[3] / 2 - up * (BARREL[3] / 2 - 3)], -1)
-
+# ---------------------------------------------------------------- turret
 
 def turret(fine):
-    s = T.Solid()
-    s.take(T.lathe([(5.3, 12.2), (5.3, 12.9)], (10, 16)[fine], box=T.GRIME), at=(0, -0.9, 0))
-    s.take(turret_paint(loft([(-4.4, -6.6), (4.4, -6.6), (5.2, -4.8), (5.2, 2.6), (4.2, 5.2), (-4.2, 5.2), (-5.2, 2.6), (-5.2, -4.8)],
-                             [(-3.5, -6.0), (3.5, -6.0), (4.1, -4.5), (4.1, 2.2), (3.4, 4.0), (-3.4, 4.0), (-4.1, 2.2), (-4.1, -4.5)],
-                             12.8, [17.1] * 4 + [16.7] * 2 + [17.1] * 2)))
-    s.take(turret_paint(bar((5.0, 1.5, 3.3), (0, 5.0, 14.95))))
-    sides = (7, 10)[fine]
-    s.take(T.lathe(GUN if fine else GUN[[0, 2, 3, 5, 7]], sides, uv=gun_uv, crease=45), T.AHEAD, GUN_AT)
-    # Two chambers of the muzzle brake, open between their rims.
-    brake = [(0.55, 16.1), (0.98, 16.4), (0.98, 17.0), (0.6, 17.05), (0.6, 17.75), (0.98, 17.8), (0.98, 18.3), (0.6, 18.35), (0.6, 19.0),
-             (0.9, 19.05), (0.9, 19.5), (0.4, 19.5)]
-
-    def brake_uv(v):
-        r = np.hypot(v[:, 0], v[:, 1])
-        dark = (r < 0.7) & (v[:, 2] > 16.9)
-        uv = T.patch(v, shift=4)
-        uv[dark] = T.DARK[0] + 12, T.DARK[1] + 12
-        return uv
-    s.take(T.lathe(brake, sides, uv=brake_uv, crease=30), T.AHEAD, GUN_AT)
-    s.take(T.lathe([(0.42, 0), (0, 0)], sides, uv=T.disc(T.DARK, 1)), T.AHEAD, (GUN_AT[0], GUN_AT[1] + 19.49, GUN_AT[2]))
-    # The commander's cupola, its glass and its lid.
-    at = (0, -3.5, 17.0)
-    rim = [(2.5, -0.3), (2.4, 0.45), (2.05, 0.6), (1.95, 1.75), (2.15, 1.9), (2.1, 2.3), (1.5, 2.45), (0, 2.45)]
-    s.take(T.lathe(rim if fine else [rim[k] for k in (0, 1, 2, 4, 5, 7)], (9, 14)[fine], shift=5, crease=35), at=at)
+    b, whole = Part(), fine == WHOLE
+    y = RING_Y
+    b.round([(0.88, 1.78), (0.88, 1.88)], 24 if whole else 14 if fine else 8, (0, y, 0), chart="tside")
+    # A six-sided house: a front plate, cheeks, long sides, and a tail that draws in.
+    foot = [(-0.64, y - 1.06), (0.64, y - 1.06), (1.00, y - 0.34), (0.98, y + 0.42), (0.80, y + 0.92), (-0.80, y + 0.92), (-0.98, y + 0.42), (-1.00, y - 0.34)]
+    head = [(-0.52, y - 0.94), (0.52, y - 0.94), (0.79, y - 0.28), (0.78, y + 0.38), (0.66, y + 0.76), (-0.66, y + 0.76), (-0.78, y + 0.38), (-0.79, y - 0.28)]
+    b.loft(prism(foot, head, 1.85, ROOF), crease=20, wrap=True, ends=(False, True))
+    # The stowage bin on its tail.
+    b.loft(prism([(-0.72, y - 1.56), (0.72, y - 1.56), (0.80, y - 1.06), (-0.80, y - 1.06)][::1],
+                 [(-0.70, y - 1.52), (0.70, y - 1.52), (0.78, y - 1.02), (-0.78, y - 1.02)], 1.90, 2.26), crease=20, wrap=True, ends=(True, True))
+    # The commander's cupola with its five blocks of glass.
+    at = (0, y - 0.62, 0)
+    rim = [(0.41, 2.34), (0.40, 2.43), (0.35, 2.45), (0.34, 2.57), (0.385, 2.59), (0.375, 2.655), (0.30, 2.66)]
+    b.round(rim if fine else [rim[k] for k in (0, 2, 3, 5)], 28 if whole else 14 if fine else 8, at, crease=40)
     for k in range(5):
-        turn = T.turned(2, 90 + (k - 2) * 72)
-        s.take(bar((0.12, 1.25, 0.6), (0, 0, 0), 0, T.DARK), turn, np.add(at, turn @ [2.05, 0, 1.2]))
+        t = turned(2, 90 + 72 * k)
+        b.box((0.10, 0.23, 0.10), np.add(at, t @ [0.33, 0, 2.50]), fine, "dark", 0.01, t, chart="black")
+        if whole:
+            b.box((0.05, 0.30, 0.03), np.add(at, t @ [0.37, 0, 2.565]), fine, turn=t)
+            b.box((0.05, 0.30, 0.03), np.add(at, t @ [0.37, 0, 2.435]), fine, turn=t)
     if fine:
-        s.take(bar((1.7, 0.35, 0.25), (0, -3.5, 19.5), 2))
-    for x in (-2.1, 2.1):
-        s.take(turret_paint(bar((2.5, 2.1, 0.34), (x, 0.9, 17.2))))
-    # The plates round it, standing off on brackets, with daylight between.
-    half = np.array(RING)
+        # The gunner's and loader's vents on the roof.
+        b.round([(0.15, 2.32), (0.15, 2.405), (0.10, 2.425), (0, 2.43)], 20 if whole else 9, (0.02, y + 0.30, 0), crease=40)
+        side = Part()
+        side.box((0.09, 0.10, 0.10), (0.62, y + 0.12, 2.39), fine, "steel")
+        both(b, side)
+    if whole:
+        for x in (-0.5, 0.5):
+            b.box((0.30, 0.26, 0.03), (x, y + 0.42, 2.37), fine)
+        b.box((1.30, 0.015, 0.02), (0, y - 0.04, 2.38), fine, "dark", 0.003)
+        for x in np.linspace(-0.6, 0.6, 7):
+            b.box((0.10, 0.02, 0.05), (x, y - 1.55, 2.18), fine, "steel", 0.004)
+        b.box((1.42, 0.03, 0.03), (0, y - 1.545, 2.20), fine, "dark", 0.004)
+        d = Part()
+        for y0 in (y - 0.27, y + 0.32):
+            d.box((0.03, 0.02, 0.42), (0.90, y0, 2.09), fine, "dark", 0.003, turned(1, -20))
+        d.box((0.05, 0.10, 0.10), (0.92, y + 0.02, 2.06), fine, "steel", 0.01, turned(1, -20))
+        both(b, d)
+    return b
+
+
+def ring(half):
+    """Where the turret's plates run, seen from above: along both sides and round the tail in one sweep. Half of it, from the front."""
+    y = RING_Y
+    line = [(1.03, y + 1.12), (1.30, y + 0.74), (1.36, y + 0.45), (1.37, y - 0.45)]
+    for a in np.radians(np.linspace(0, 90, {WHOLE: 19, NEAR: 7}.get(half, 4))[1:]):
+        line.append((1.37 * math.cos(a) ** 0.72, y - 0.45 - 1.36 * math.sin(a) ** 0.86))
+    return np.array(line)
+
+
+def collar(fine):
+    """The plates round the turret, nearly closed: open ahead for the gun, with a double door on each side."""
+    b = Part()
+    half = ring(fine)
     line = np.concatenate([half, half[-2::-1] * [-1, 1]])[::-1]
-    run = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
-    n = len(line)
-    way = np.gradient(line, axis=0)
-    way /= np.linalg.norm(way, axis=1, keepdims=True)
-    out = np.stack([way[:, 1], -way[:, 0]], -1)
-    if (out[0] @ line[0]) < 0:
-        out = -out
-    low, high = np.full(n, 13.1), np.full(n, 16.5)
-    low[[0, -1]] += 0.5
-    ring = [np.column_stack([line - out * d, z]) for d, z in ((0, low), (0, high), (0.22, high), (0.22, low))]
-    v = np.stack(ring + ring[:1], 1).reshape(-1, 3)
-    uv = np.stack([WRAP[0] + 3 + np.repeat(run, 5) / run[-1] * (WRAP[2] - 6),
-                   WRAP[1] + 2 + (16.5 - v[:, 2]) / 3.4 * (WRAP[3] - 4)], -1)
-    f = T.grid(n, 5)
-    f = np.concatenate([f, [(0, 1, 2), (0, 2, 3), (n * 5 - 5, n * 5 - 3, n * 5 - 4), (n * 5 - 5, n * 5 - 2, n * 5 - 3)]])
-    p = v[f[0]]
-    if np.cross(p[1] - p[0], p[2] - p[0])[:2] @ out[0] < 0:
-        f = f[:, ::-1]
-    s.mesh(v, f, uv, 40)
-    for side in (-1, 1):
-        for y in (2.6, -1.0, -4.4) if fine else (2.6, -4.4):
-            s.take(bar((2.6, 0.4, 0.4), (side * 5.6, y, 16.1), y))
-    return s
+    low, high = np.full(len(line), 1.80), np.full(len(line), 2.36)
+    low[[0, -1]] = 1.86
+    b.hollow([[(x, y, z0), (x, y, z1)] for (x, y), z0, z1 in zip(line, low, high)], 0.022, chart="", inside="collar in")
+    if fine:
+        # Slim arms, two to a side and two behind, below the plates' upper edge.
+        side = Part()
+        for a, c in (((0.80, RING_Y + 0.62, 2.22), (1.31, RING_Y + 0.66, 2.24)), ((0.84, RING_Y - 0.40, 2.26), (1.35, RING_Y - 0.44, 2.26)),
+                     ((0.60, RING_Y - 1.42, 2.18), (0.80, RING_Y - 1.62, 2.20))):
+            rod(side, a, c, 0.018, 6 if fine == WHOLE else 4, "steel", "gunmetal")
+        both(b, side)
+    if fine != WHOLE:
+        return b
+    d = Part()
+    for y in (RING_Y + 0.42, RING_Y + 0.02, RING_Y - 0.38):
+        d.box((0.02, 0.018, 0.55), (1.372, y, 2.08), fine, "dark", 0.004)
+    for y in (RING_Y + 0.42, RING_Y - 0.38):
+        for z in (1.91, 2.25):
+            d.box((0.035, 0.11, 0.05), (1.385, y, z), fine, "steel", 0.01)
+    d.box((0.04, 0.10, 0.03), (1.39, RING_Y + 0.08, 2.10), fine, "steel", 0.008)
+    d.box((0.018, 0.018, 0.55), (1.17, RING_Y - 1.17, 2.08), fine, "dark", 0.004)
+    both(b, d)
+    for x in (-0.45, 0.45):
+        b.box((0.018, 0.02, 0.55), (x, RING_Y - 1.77, 2.08), fine, "dark", 0.004)
+    return b
 
 
-def vehicle(fine):
-    s = T.Solid()
-    s.take(hull(fine))
-    s.take(turret(fine))
-    left = running(fine)
-    s.take(left)
-    s.take(left, mirror=True)
-    p, uv, n, gloss = s.all()
-    return p + [0, 0, T.STONE], uv, n, gloss
+# Along the barrel: (radius, y). The sleeve over the brake cylinders, then the tube, which draws in once.
+TUBE = [(0.185, 1.28), (0.185, 1.42), (0.155, 1.46), (0.150, 1.86), (0.125, 1.90), (0.115, 2.40), (0.103, 2.44), (0.092, 3.76)]
+BRAKE = [(0.092, 3.74), (0.152, 3.78), (0.155, 3.86), (0.098, 3.875), (0.098, 3.945), (0.155, 3.96), (0.152, 4.02), (0.088, 4.035), (0.092, 4.09), (0.075, MUZZLE)]
 
 
-# ---------------------------------------------------------------- paint
-
-SAND = np.array([214, 177, 114.])
-PALE = np.array([222, 192, 134.])
-GREEN = np.array([108, 108, 74.])
-DEEP = np.array([78, 56, 32.])
-RUST = np.array([122, 74, 42.])
-MUD = np.array([128, 100, 70.])
-STEEL = np.array([88, 74, 64.])
-SOOT = np.array([30, 26, 22.])
-
-
-def lumps(p, cell, seed):
-    """Soft spots in space, from 0 to 1."""
-    g = np.random.default_rng(seed).random((32, 32, 32))
-    q = np.asarray(p, float) / cell + 200.5
-    i = np.floor(q).astype(int)
-    f = q - i
-    f = f * f * (3 - 2 * f)
-    out = 0
-    for k in range(8):
-        d = np.array([k & 1, k >> 1 & 1, k >> 2])
-        j = (i + d) % 32
-        out = out + g[j[..., 0], j[..., 1], j[..., 2]] * np.prod(np.where(d, f, 1 - f), -1)
-    return out
-
-
-def camouflage(p):
-    """How green a place is: slanted bands with soft, wandering edges, as if sprayed."""
-    q = p[..., 1] * 0.86 - p[..., 2] * 0.62 + p[..., 0] * 0.55
-    wave = np.sin(q * math.tau / 6.0 + 2.6 * (lumps(p, 5.5, 5) - 0.5)) + 1.1 * (lumps(p, 3.1, 6) - 0.5)
-    return np.clip((wave - 0.42) / 0.5, 0, 1)
+def gun(fine):
+    b, whole = Part(), fine == WHOLE
+    # The mantlet, rounded in height, in its frame.
+    t = np.linspace(-70, 70, 9 if whole else 5 if fine else 3)
+    rows = [[(x, 0.93 + 0.34 * math.cos(math.radians(a)), FIRE + 0.03 + 0.235 * math.sin(math.radians(a)) / math.sin(math.radians(70))) for a in t]
+            for x in (-0.46, 0.46)]
+    b.loft(rows, crease=50)
+    for x, flip in ((0.46, 1), (-0.46, -1)):
+        o = [(x, y, z) for _, y, z in rows[0]] + [(x, 0.93, FIRE + 0.265), (x, 0.93, FIRE - 0.205)]
+        b.mesh(o, [(0, k, k + 1)[::flip] for k in range(1, len(o) - 1)])
+    n = 24 if whole else 12 if fine else 7
+    b.round(TUBE if fine else [TUBE[k] for k in (0, 3, 4, 7)], n, (0, 0, FIRE), AHEAD, crease=40)
+    b.round(BRAKE if fine else [BRAKE[k] for k in (0, 1, 6, 9)], n, (0, 0, FIRE), AHEAD, "tube", 35)
+    b.round([(0.075, MUZZLE), (0.05, MUZZLE - 0.02), (0, MUZZLE - 0.03)][::1 if fine else 2], n, (0, 0, FIRE), AHEAD, "dark", chart="black")
+    if fine:
+        rod(b, (-0.30, 1.22, FIRE + 0.02), (-0.30, 1.38, FIRE + 0.02), 0.03, 5, "tube", "gunmetal")
+        for s in (-1, 1):  # the brake's two open windows a side
+            for y in (3.91, 3.99 + 0.005):
+                b.box((0.02, 0.055, 0.10), (s * 0.097, y, FIRE), fine, "dark", 0.004, chart="black")
+    if whole:
+        for x in (-0.38, 0.38):
+            for z in (-0.12, 0.17):
+                b.round([(0.025, 0), (0, 0.02)], 8, (x, 1.225, FIRE + z), AHEAD, "steel")
+    return b
 
 
-def coat(shape, rng, green=0.0, wear=1.0):
-    c = T.mix(np.tile(SAND, (*shape, 1)), GREEN, np.broadcast_to(green, shape) * 0.92)
-    c = c * (0.86 + 0.28 * T.noise(shape, 17, rng) * (0.8 + 0.4 * T.noise(shape, 4, rng)))[..., None]
-    c = T.mix(c, PALE, (T.noise(shape, 21, rng) - 0.58) * 0.8)
-    return T.mix(c, RUST, np.clip(T.noise(shape, 1.8, rng) * T.noise(shape, 13, rng) - 0.56, 0, 1) * 2.4 * wear)
+def hatch(fine):
+    """The cupola's round lid, shut."""
+    b = Part()
+    lid = [(0.30, 2.655), (0.29, 2.68), (0, 2.685)]
+    b.round(lid, 24 if fine == WHOLE else 12 if fine else 7, (0, RING_Y - 0.62, 0), crease=40, chart="ttop")
+    if fine == WHOLE:
+        b.box((0.20, 0.03, 0.03), (0, RING_Y - 0.62, 2.70), fine, "steel", 0.006)
+        b.box((0.10, 0.14, 0.04), (0, RING_Y - 0.90, 2.675), fine, "steel", 0.006)
+    return b
 
 
-def blur(a, r):
-    return np.asarray(Image.fromarray((np.clip(a, 0, 1) * 255).astype("u1")).filter(ImageFilter.GaussianBlur(r)), float) / 255
+# ---------------------------------------------------------------- what rolls
+
+def road_wheel(fine):
+    b, r = Part(), WHEEL_R
+    n = 40 if fine == WHOLE else 12 if fine else 8
+    edge = [(r, -0.12), (r, 0.12)] if fine != WHOLE else [(r, -0.12), (r, 0.11), (0.97 * r, 0.12)]
+    b.round(edge, n, turn=OUT, mat="rubber", chart="rubber" if fine != WHOLE else "wheel")
+    disc = [(r if fine != WHOLE else 0.97 * r, 0.12), (0.77 * r, 0.118), (0.72 * r, 0.085), (0.36 * r, 0.10), (0.30 * r, 0.15), (0, 0.17)]
+    if fine == WHOLE:
+        b.round(disc[:2], n, turn=OUT, mat="rubber", chart="wheel")
+        b.round(disc[1:], n, turn=OUT, mat="hub", crease=30, chart="wheel")
+        for k in range(8):
+            a = k * math.tau / 8
+            b.round([(0.013, 0), (0, 0.016)], 6, (0.092, 0.55 * r * math.cos(a), 0.55 * r * math.sin(a)), OUT, "steel", chart="wheel")
+        b.box((0.012, 0.03, 0.05), (0.165, 0.03, 0), fine, "steel", 0.004, chart="wheel")
+        return b
+    b.round([disc[0], disc[2], disc[5]] if fine else [disc[0], disc[5]], n, turn=OUT, crease=70, mat="hub", chart="wheel")
+    return b
 
 
-def surface(p, uv, n, axis):
-    """The place and direction behind each pixel of the sheet that a face covers, the outermost one first."""
-    tall = p @ axis if axis is not None else np.zeros(p.shape[:2])
-    at = np.concatenate([uv, tall[..., None]], -1).reshape(-1, 3)
-    _, face, part = raster(at, np.arange(len(at)).reshape(-1, 3), *T.SHEET, False)
-    share = np.concatenate([1 - part.sum(-1, keepdims=True), part], -1)[..., None]
-    k = np.maximum(face, 0)
-    return face >= 0, (p[k] * share).sum(2), (n[k] * share).sum(2)
+def idler(fine):
+    b, r = Part(), IDLER_R
+    n = 40 if fine == WHOLE else 14 if fine else 9
+    b.round([(r, -0.17), (r, 0.17)], n, turn=OUT, mat="steel", chart="wheel2" if fine == WHOLE else "gunmetal")
+    if fine != WHOLE:
+        b.round([(r, 0.17), (0.3 * r, 0.15), (0, 0.21)] if fine else [(r, 0.17), (0, 0.19)], n, turn=OUT, crease=70, mat="hub", chart="wheel2")
+        return b
+    b.round([(r, 0.17), (0.80 * r, 0.17), (0.78 * r, 0.02)], n, turn=OUT, mat="hub", chart="wheel2")
+    b.round([(0.8 * r, -0.05), (0, -0.05)], n, turn=OUT, mat="dark", chart="wheel2")
+    for k in range(7):
+        a = k * math.tau / 7
+        rod(b, (0.12, 0, 0), (0.12, 0.82 * r * math.cos(a), 0.82 * r * math.sin(a)), 0.034, 10, "hub", "wheel2")
+    b.round([(0.27 * r, 0), (0.27 * r, 0.19), (0.18 * r, 0.21), (0, 0.21)], 20, turn=OUT, mat="hub", chart="wheel2")
+    return b
 
 
-def paint(shape, stone):
-    rng = np.random.default_rng(3707)
-    sheet = np.tile(SAND, (T.SHEET[1], T.SHEET[0], 1))
-    p, uv, n, _ = shape
-    p = p - [0, 0, T.STONE]
-    mid = uv.mean(1)
-
-    def put(box, c):
-        x, y, w, h = box
-        c = np.pad(c, ((2, 2), (2, 2), (0, 0)), "edge")
-        sheet[y - 2:y + h + 2, x - 2:x + w + 2] = c[:T.SHEET[1] - y + 2]
-
-    def pixels(box):
-        return np.meshgrid(np.arange(box[2]) + 0.5, np.arange(box[3]) + 0.5)
-
-    def plate(name, box, axis):
-        """One flat picture, painted from the vehicle's own shape."""
-        x, y, w, h = box
-        own = ((mid > [x, y]) & (mid < [x + w, y + h])).all(1)
-        # Both sides share these pictures. They are painted from the left one.
-        if axis is X:
-            own &= p[:, :, 0].mean(1) > 0
-        elif axis is not None:
-            own &= (np.abs(on(name, p) - uv) < 1).all((1, 2))
-        ok, place, way = (a[y:y + h, x:x + w] for a in surface(p[own], uv[own], n[own], axis))
-        free = T.openness(p, place[ok], way[ok] / np.maximum(np.linalg.norm(way[ok], axis=1, keepdims=True), 1e-6), 40)
-        c = coat((h, w), rng, np.where(ok, camouflage(place), 0))
-        # Where the shape turns or steps, the paint is worn on the high side and dirt lies on the low one.
-        tall = np.where(ok, place @ axis if axis is not None else 0, 0)
-        turn = np.zeros((h, w))
-        step = np.zeros((h, w))
-        for k in (0, 1):
-            for d in (-1, 1):
-                there = np.roll(ok, d, k)
-                turn = np.maximum(turn, ok & (~there | (np.linalg.norm(way - np.roll(way, d, k), axis=-1) > 0.25)))
-                rise = np.where(ok & there, tall - np.roll(tall, d, k), 0)
-                turn = np.maximum(turn, rise > 0.4)
-                step = np.maximum(step, rise < -0.4)
-        c = T.mix(c, DEEP * 0.6, blur(step, 1.1) * 1.5)
-        c = T.mix(c, PALE, blur(turn, 0.6) * (0.45 + 0.75 * T.noise((h, w), 5, rng)) * 0.95)
-        shade = np.ones((h, w))
-        shade[ok] = 0.55 + 0.45 * free ** 0.8
-        c = c * shade[..., None]
-        mud = np.clip((8.8 - place[..., 2]) / 5.0, 0, 1) * ok * (axis is not Z)
-        c = T.mix(c, MUD * 0.8, mud * (T.noise((h, w), 9, rng) * 0.9 - 0.25))
-        return c, place, ok
-
-    def dot(c, d, light=0.75):
-        """A bolt: a pale head and the dark under it, from its distance in pixels right and down."""
-        c = T.mix(c, DEEP * 0.5, T.line(np.hypot(d[0] - 0.3, d[1] - 0.9), 1.0) * 0.7)
-        return T.mix(c, PALE, T.line(np.hypot(*d), 0.75) * light)
-
-    for name, (box, _, _, axis, (a0, a1), (b0, b1)) in CHARTS.items():
-        c, place, ok = plate(name, box, axis)
-        gx, gy = pixels(box)
-        a, b = a0 + (gx - 2) / (box[2] - 4) * (a1 - a0), b0 + (gy - 2) / (box[3] - 4) * (b1 - b0)
-        ka, kb = (box[2] - 4) / (a1 - a0), (box[3] - 4) / (b1 - b0)
-
-        def bolts(c, points):
-            for u, v in points:
-                c = dot(c, ((a - u) * ka, (b - v) * kb))
-            return c
-
-        def seam(c, d, where=True):
-            return T.seam(c, np.where(where, d, 9))
-        if name == "skirt":
-            for y in PLATES[1:-1]:
-                c = T.mix(c, SOOT, T.line((a - y) * ka, 0.6, 1.2) * 0.8)
-            streak = np.tile(T.noise((1, box[2]), 3, rng), (box[3], 1))
-            c = T.mix(c, DEEP, (streak - 0.7) * 0.8)
-            c = bolts(c, [(y + d, -9.3) for y in PLATES[:-1] for d in (0.5, 4.0)])
-        if name == "side":
-            c = seam(c, (a - 0.6) * ka)
-            vent = (np.abs(a + 8.9) < 1.6) & (np.abs(b + 10.3) < 0.85)
-            c = T.mix(c, SOOT, vent * np.clip(0.6 + np.sin(b * math.tau / 0.5), 0, 1) * 0.85)
-            c = bolts(c, [(y, z) for y in np.arange(-6.2, 7.2, 1.7) for z in (-12.0, -9.6)])
-        if name == "deck":
-            y = -b
-            for x in (-3.3, 3.3):
-                vent = (np.abs(a - x) < 2.2) & (np.abs(y + 11.2) < 2.6)
-                c = T.mix(c, SOOT, vent * np.clip(0.45 + np.sin(y * math.tau / 0.85), 0, 1) * 0.85)
-            c = seam(c, a * ka, (y < -7) & (y > -15.6))
-            box_d = np.maximum(np.abs(a) - 3.0, np.abs(y - 11.6) - 2.0)
-            c = seam(c, box_d * ka)
-            c = bolts(c, [(x, -v) for x in np.arange(-3.0, 3.1, 1.2) for v in (9.2, 14.0)])
-            c = bolts(c, [(s * x, -v) for s in (-1, 1) for x, v in ((4.4, 9.2), (4.4, 11.6), (4.4, 14.0), (2.6, 5.7), (4.4, 5.7))])
-            c = T.mix(c, SOOT, np.clip((np.hypot(a, y + 0.9) - 6.2) / -0.8, 0, 1) * (y < 5) * 0.25)
-        if name == "front":
-            z = -b
-            c = bolts(c, [(x, -v) for x in np.arange(-4.6, 4.7, 1.15) for v in (4.0, 8.0)])
-            c = bolts(c, [(x, -v) for x in (-7.2, -5.9, -1.2, 0.6, 5.9, 7.2) for v in (9.9, 12.0)])
-        if name == "roof":
-            c = seam(c, (-b - 2.2) * kb)
-        if name == "face":
-            c = bolts(c, [(s * 2.1, -v) for s in (-1, 1) for v in (13.7, 14.95, 16.2)])
-        if name == "cheek":
-            c = seam(c, (a + 1.4) * ka)
-        put(box, c)
-
-    c, place, ok = plate("wrap", WRAP, None)
-    gx, gy = pixels(WRAP)
-    for k in range(1, 8):
-        c = T.seam(c, gx - k * WRAP[2] / 8, 0.5, 0.7)
-        for side in (-5, 5):
-            for v in (6, 31):
-                c = dot(c, (gx - k * WRAP[2] / 8 - side, gy - v))
-    edge = np.minimum(gy, WRAP[3] - gy)
-    put(WRAP, T.mix(c, PALE, np.clip(1.6 - edge / 2, 0, 1) * 0.55))
-
-    # The gun, in the same bands, dark below.
-    gx, gy = pixels(BARREL)
-    along = gx / BARREL[2] * 16.4
-    up = 1 - gy / BARREL[3] * 2
-    c = coat(gx.shape, rng, camouflage(np.stack([up * 0, along + 5.4, 15 + up], -1)))
-    c = T.mix(c, PALE, np.clip(up - 0.2, 0, 1) * 0.5) * (1 - 0.4 * np.clip(-up * 1.6, 0, 1))[..., None]
-    for y in (1.0, 3.1, 5.1):
-        c = T.mix(c, DEEP * 0.6, T.line((along - y - 0.2) * 9.7, 1.0, 1.2) * 0.75)
-    put(BARREL, c)
-
-    # The tracks: eight shoes, each with a worn bar and a dark joint.
-    gx, gy = pixels(T.TREAD)
-    at = gx % 16 - 8
-    c = T.mix(np.tile(STEEL, (*gx.shape, 1)), MUD * 0.8, 0.1 + 0.7 * T.noise(gx.shape, 6, rng))
-    c = T.mix(c, SOOT, T.line(np.abs(at) - 8, 1.7, 1.2))
-    c = T.mix(c, [176, 158, 138], T.line(np.abs(at) - 3.6, 0.5) * 0.6)
-    c = T.mix(c, SOOT, np.maximum(T.line(gy - 13, 0.9), T.line(gy - 35, 0.9)) * 0.6)
-    put(T.TREAD, T.mix(c, RUST, np.clip(T.noise(gx.shape, 3, rng) - 0.6, 0, 1) * 1.6))
-    for box, tone in ((T.SIDE, 1.0), (T.INNER, 0.55)):
-        gx, gy = pixels(box)
-        c = T.mix(np.tile(STEEL * tone, (*gx.shape, 1)), MUD * tone, T.noise(gx.shape, 5, rng) * 0.6)
-        put(box, T.mix(c, SOOT, T.line(np.abs(gx % 16 - 8) - 7.6, 1.6, 1.0)))
-
-    # Wheels: a black tyre on a sand dish; spokes on the idler and the drive wheel.
-    for box, tyre, spokes, hub in ((T.WHEEL, 0.76, 0, 0.3), (T.IDLER, 0.9, 7, 0.24), (T.SPROCKET, 1.2, 7, 0.36)):
-        gx, gy = pixels(box)
-        half = box[2] / 2 - 1.5
-        r, a = np.hypot(gx - box[2] / 2, gy - box[3] / 2) / half, np.arctan2(gy - box[3] / 2, gx - box[2] / 2)
-        c = T.mix(coat(r.shape, rng), MUD, T.noise(r.shape, 8, rng) * 0.35)
-        if spokes:
-            off = np.abs((a * spokes / math.tau) % 1 - 0.5) * math.tau / spokes * r
-            gap = np.clip((off - 0.085) * 22, 0, 1) * np.clip((r - hub - 0.05) * 18, 0, 1) * np.clip((0.74 - r) * 18, 0, 1)
-            c = T.mix(c, SOOT, gap * 0.92)
-        c = T.mix(c, DEEP * 0.5, T.line((r - hub) * half, 1.0, 1.8) * 0.8)
-        c = T.mix(c, PALE, np.clip(1.2 - r / hub * 1.3, 0, 1) * 0.7)
-        c = T.mix(c, PALE, T.line((r - min(tyre, 1) * 0.94) * half, 0.8, 1.2) * 0.55)
+def sprocket(fine):
+    b, r = Part(), SPROCKET_R
+    n = 40 if fine == WHOLE else 14 if fine else 9
+    teeth = 20
+    b.round([(r - 0.04, -0.16), (r - 0.04, 0.10)], n, turn=OUT, mat="dark", chart="black")
+    if fine:
+        a = (np.arange(teeth * 2) + 0.5) * math.tau / teeth / 2
+        far = np.where(np.arange(teeth * 2) % 2, r + 0.050, r - 0.02)
+        rim = np.column_stack([np.full(len(a), 0.13), far * np.cos(a), far * np.sin(a)])
+        b.mesh(np.concatenate([rim, [[0.13, 0, 0]]]), [(k, (k + 1) % len(a), len(a)) for k in range(len(a))], "hub", 60, "wheel3")
+    else:
+        b.round([(r + 0.02, 0.13), (0, 0.15)], n, turn=OUT, mat="hub", chart="wheel3")
+    cap = [(0.36 * r, 0.13), (0.34 * r, 0.20), (0.16 * r, 0.23), (0, 0.23)]
+    if fine:
+        b.round(cap if fine == WHOLE else cap[::3] + [], n if fine == WHOLE else 8, turn=OUT, mat="hub", crease=40, chart="wheel3")
+    if fine == WHOLE:
         for k in range(6):
-            t = k * math.tau / 6
-            c = dot(c, ((r * np.cos(a) - 0.48 * math.cos(t)) * half, (r * np.sin(a) - 0.48 * math.sin(t)) * half), 0.6 * (not spokes))
-        rubber = T.mix(np.tile(np.array([52, 46, 42.]), (*r.shape, 1)), MUD, T.noise(r.shape, 5, rng) * 0.35)
-        put(box, T.mix(c, rubber, np.clip((r - tyre) * half, 0, 1)))
-
-    # Plain patches for the small parts.
-    sheet[256:, 512:] = coat((256, 256), rng, T.noise((256, 256), 60, rng) * 0.25)
-    gx, _ = pixels(T.GRIME)
-    put(T.GRIME, T.mix(coat(gx.shape, rng) * 0.62, MUD * 0.6, T.noise(gx.shape, 13, rng) * 0.6))
-    gx, _ = pixels(T.RUBBER)
-    put(T.RUBBER, T.mix(np.tile(STEEL * 0.8, (*gx.shape, 1)), RUST, T.noise(gx.shape, 6, rng) * 0.7))
-    gx, gy = pixels(T.GLASS)
-    put(T.GLASS, T.mix(np.tile([196, 190, 170.], (*gx.shape, 1)), [255, 252, 240], T.line(np.hypot(gx - 9, gy - 9), 2, 3)))
-    put(T.DARK, np.tile(SOOT * 0.8, (T.DARK[3], T.DARK[2], 1)))
-    sheet[0:256, 512:768] = stone
-    return Image.fromarray(np.clip(sheet + 0.5, 0, 255).astype("u1"))
+            a = (k + 0.5) * math.tau / 6
+            b.round([(0.062, 0), (0.058, 0.012), (0, 0.012)], 16, (0.125, 0.63 * r * math.cos(a), 0.63 * r * math.sin(a)), OUT, "dark", chart="wheel3")
+        for k in range(12):
+            a = k * math.tau / 12
+            b.round([(0.014, 0), (0, 0.016)], 6, (0.13, 0.88 * r * math.cos(a), 0.88 * r * math.sin(a)), OUT, "steel", chart="wheel3")
+    return b
 
 
-def source(name):
-    return subprocess.check_output(["git", "show", f"{SOURCE}:{NAME}/{name}"], cwd=ROOT)
+def rollers(fine):
+    b = Part()
+    if fine:
+        for y in ROLLERS:
+            b.round([(ROLLER_R, -0.12), (ROLLER_R, 0.10), (0, 0.13)], 20 if fine == WHOLE else 8, (WHEEL_X, y, ROLLER_Z), OUT, "steel", chart="gunmetal")
+    return b
 
 
-def build():
-    manifest = json.loads(source("manifest.json"))
-    shapes = vehicle(NEAR), vehicle(FAR)
-    stone = np.asarray(Image.open(T.KEPT / "stone.png").convert("RGB"), float)
-    sheet = io.BytesIO()
-    with ProcessPoolExecutor(2) as pool:
-        painted, *copies = pool.submit(paint, shapes[0], stone), *(pool.submit(T.level, k, faces) for k, faces in enumerate(shapes))
-        painted, copies = painted.result(), [c.result() for c in copies]
-    painted.save(sheet, "WEBP", quality=T.QUALITY, method=6)
-    files = {"mesh.i": b"", "mesh.v": b"", "paint.webp": sheet.getvalue(), "poses.f32": source("poses.f32"), "skin.v": b""}
-    levels, every = [], []
-    for v, i, hold in copies:
-        levels.append({"corners": [len(files["mesh.v"]) // 24, len(v)], "indices": [len(files["mesh.i"]) // 2, int(i.size)]})
-        every.append(v["p"])
-        for name, data in (("mesh.v", v), ("mesh.i", i), ("skin.v", hold)):
-            files[name] += data.tobytes()
-    p = np.concatenate(every)
-    manifest["models"]["panzer"] = {"high": round(float(p[:, 2].max()), 3), "levels": levels,
-                                    "radius": round(float(np.hypot(p[:, 0], p[:, 1]).max()), 3)}
-    manifest["sha256"] = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
-    print([(x["indices"][1] // 3, x["corners"][1]) for x in levels], "triangles, corners;", sum(map(len, files.values())), "bytes")
-    files["manifest.json"] = (json.dumps(manifest, sort_keys=True) + "\n").encode()
-    return files
+def belt():
+    line = T.wrap([(*IDLER, IDLER_R), (*SPROCKET, SPROCKET_R)] + [(y, WHEEL_Z, WHEEL_R) for y in WHEELS])
+    return T.Belt(T.rested(line, [(y, ROLLER_Z + ROLLER_R) for y in ROLLERS]), 99, 3, TRACK, 0.040, M)
 
 
-def main():
-    ask = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ask.add_argument("--check", action="store_true")
-    ask.add_argument("--out", type=Path, default=ROOT / NAME)
-    ask = ask.parse_args()
-    files = build()
-    if ask.check:
-        wrong = [name for name, data in files.items() if (ROOT / NAME / name).read_bytes() != data]
-        raise SystemExit(f"These differ from the pack: {', '.join(wrong)}" if wrong else 0)
-    ask.out.mkdir(parents=True, exist_ok=True)
-    for name, data in files.items():
-        (ask.out / name).write_bytes(data)
+# ---------------------------------------------------------------- colour
+
+LOOK = {"paint": np.array([206, 172, 108.]), "sun": np.array([226, 200, 146.]), "deep": np.array([72, 54, 32.]), "steel": np.array([96, 84, 72.]),
+        "gun": np.array([150, 128, 88.]), "mud": np.array([124, 98, 68.]), "worn": np.array([176, 160, 140.]), "bleach": 0.55, "wear": 0.8, "mud high": 5.2}
+GREEN = np.array([96, 102, 66.])
+
+
+def colours(p):
+    """Dark yellow with green in slanted bands, sprayed with soft edges, as on the painting."""
+    c = np.broadcast_to(LOOK["paint"], p.shape).copy()
+    q = p[..., 1] * 0.86 - p[..., 2] * 0.62 + np.abs(p[..., 0]) * 0.5
+    wave = np.sin(q * math.tau / 6.4 + 2.8 * (noise3(p, 5.5, 31) - 0.5)) + 1.2 * (noise3(p, 3.0, 32) - 0.5)
+    return mix(c, GREEN, np.clip((wave - 0.40) / 0.30, 0, 1) * 0.95)
+
+
+# ---------------------------------------------------------------- the whole
+
+TONES = {"inner": ("paint", (72, 72), (122, 100, 66), 0.62), "collar in": ("paint", (72, 40), (176, 146, 94), 0.8),
+         "olive": ("paint", (40, 40), (176, 146, 92), 0.95), "gunmetal": ("steel", (40, 40), (112, 98, 78), 0.9),
+         "rust": ("steel", (48, 40), (112, 72, 48), 0.95), "black": ("dark", (20, 20), (30, 26, 22), 1), "lens": ("lamp", (16, 16), (214, 208, 186), 1),
+         "rubber": ("rubber", (40, 24), (54, 50, 46), 0.9)}
+
+
+def charts():
+    y, z, x = [0, 1, 0], np.array([0, 0, 1]), [1, 0, 0]
+    return {
+        "hull": T.flats("", (-1.47, -2.98, 0.36), (1.47, 2.98, 1.90), (13, 12.5, 14, 11)),
+        "skirt": [Flat("skirt", y, -z, x, (-2.50 * M, -1.72 * M), (2.16 * M, -0.52 * M), 18.5, both=True)],
+        "turret": T.flats("t", (-1.04, -1.48, 1.76), (1.04, 1.08, 2.72), (11, 14, 9, 9)),
+        "collar": T.flats("c", (-1.40, -1.72, 1.78), (1.40, 1.26, 2.38), (17, 6, 7, 15)),
+        "gun": T.flats("g", (-0.48, 0.9, 1.70), (0.48, 4.12, 2.24), (10, 10, 13, 2)), "rollers": [],
+        "wheel": T.disc("wheel", WHEEL_R, 24), "idler": T.disc("wheel2", IDLER_R, 20), "sprocket": T.disc("wheel3", SPROCKET_R + 0.05, 18),
+        "plain": T.patches(TONES),
+        "belt": T.tread(LOOK, ((0.5, 0.07, 0.8), (0.24, 0.04, 0.35), (0.76, 0.04, 0.35)),
+                        lambda v: np.maximum(np.clip(1.6 - np.abs(v - 0.32) * 34, 0, 1), np.clip(1.6 - np.abs(v - 0.68) * 34, 0, 1))),
+    }
+
+
+# Each part's builder, its bone, and whether it is made for the left side alone and mirrored.
+PARTS = {"hull": (hull, HULL, False), "skirt": (skirts, HULL, True), "rollers": (rollers, HULL, True), "turret": (turret, TURRET, False),
+         "collar": (collar, TURRET, False), "gun": (gun, GUN, False), "hatch": (hatch, HATCH, False)}
+SHARES = {"hatch": "turret"}  # parts painted on another's pictures
+SHADED = {k: ("turret", "hatch", "gun", "collar") for k in ("turret", "collar")}
+ROLLING = {"wheel": road_wheel, "idler": idler, "sprocket": sprocket}
+PLACES = [("wheel", y, WHEEL_Z, WHEEL_R) for y in WHEELS] + [("idler", *IDLER, IDLER_R), ("sprocket", *SPROCKET, SPROCKET_R)]
+BAR = ((0.12, 0.040), (0.88, 0.040))  # where along a link its edge rises, and how high
+
+
+def rig():
+    middle = np.array([0, 0, 0.6]) * M
+    ring_at, seat, hinge = np.array([0, RING_Y, 1.82]) * M, np.array(TRUNNION) * M, np.array([0, RING_Y - 0.94, 2.66]) * M
+
+    def shot(t, back_, spring):
+        # The hull is thrown back on its springs and squats at the tail; the gun slides home more slowly.
+        body = T.tilt(2.6 * spring, 0, middle, (0, -0.55 * max(spring, 0), 0))
+        return body, T.STILL, T.tilt(0, 0, seat, (0, -0.47 * M * back_, 0)), T.STILL
+
+    def loss(t):
+        # Its ammunition goes up: the hatch flies open, the turret jumps in its ring and settles askew, the hull drops on one side.
+        up = math.sin(min(t / 0.45, 1) * math.pi)
+        fall = T.ease((t - 0.1) / 0.6)
+        body = T.tilt(-0.9 * fall + 1.5 * up, -2.4 * fall, middle, (0, 0, 0.5 * up))
+        crown = np.array(T.tilt(3.5 * up + 5.0 * fall, 7.0 * fall, ring_at, (0.5 * fall, -0.5 * fall, 2.6 * up + 0.75 * fall)))
+        spin = np.column_stack([turned(2, 9 * fall), ring_at + [0, 0, T.STONE] - turned(2, 9 * fall) @ (ring_at + [0, 0, T.STONE])])
+        return body, T.then(crown, spin), T.tilt(-9.0 * T.ease((t - 0.2) / 0.5), 0, seat), T.tilt(112 * T.ease(t / 0.3), 0, hinge)
+    return {"sprung": True, "drive": 0.55, "middle": middle, "shot": shot, "loss": loss}
+
+
+def sizes(own, line):
+    """What `panzer-parts.json` lists, read off the shapes in metres."""
+    def reach(names, axis):
+        p = np.concatenate([own[n].get("p") for n in names]).reshape(-1, 3) / M
+        return p[:, axis].min(), p[:, axis].max()
+    tail, nose = reach(["hull"], 1)
+    lower = [p for p in line.line / M if p[1] < WHEEL_Z - WHEEL_R + 0.012]
+    contact = max(p[0] for p in lower) - min(p[0] for p in lower)
+    return {
+        "hull length": nose - tail, "superstructure roof": BOX_TOP + DECK, "turret roof": max(ROOF), "drive wheel over its teeth": 2 * (SPROCKET_R + 0.05), "idler with its belt": 2 * (IDLER_R + 0.04),
+        "length with gun": reach(["gun"], 1)[1] - tail, "width over plates": 2 * reach(["skirt"], 0)[1],
+        "width over guards": 2 * TRACK[1] + 0.02, "height": reach(["hatch"], 2)[1], "fire height": FIRE, "ground clearance": reach(["hull"], 2)[0],
+        "track width": TRACK[1] - TRACK[0], "link pitch": line.long / M / line.links, "track contact": contact, "middle to middle of tracks": sum(TRACK),
+        "road wheel": 2 * WHEEL_R, "between road wheels": WHEELS[0] - WHEELS[1],
+    }
 
 
 if __name__ == "__main__":
-    main()
+    T.command(__doc__, sys.modules[__name__])

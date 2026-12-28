@@ -1,6 +1,6 @@
 ## 2026-12-28: New kit on old 3D figures, without their sources (#3707)
 
-- **A shipped pack is enough to dress a figure again.** `tools/art/tabletop/units/spears.py` keeps the body, bones and clips, drops the rough
+- **A shipped pack is enough to dress a figure again.** `tools/art/tabletop/units/spears.py` (as it was at `3964f7dcb`) keeps the body, bones and clips, drops the rough
   armour, and lays smooth grids over the old shape. Flexible parts take bone
   weights from nearby old corners. Rigid parts such as greaves and weapons follow one bone.
 - **Grids with a patch of paint each are lighter than reduced sculpts.** The Legionary's near copy went from 8,161 corners to 4,087, and his pack

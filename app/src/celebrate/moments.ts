@@ -958,10 +958,11 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
   attachVpCards(out, points, events.length, viewer, before, after);
   // The first time barbarians loot or burn one of your own cities: the raid film plays just before that city's card
   // (one film for the turn, however many raids; `RaidFilm` decides whether it is still unseen in this game).
-  const raid = events.findIndex((e) => (e.type === 'CityLooted' && e.owner === viewer) || (e.type === 'CityRazed' && isBarbarian(e.by) && e.from === viewer));
+  const raidOn = (e: Event): e is Extract<Event, { type: 'CityLooted' | 'CityRazed' }> => (e.type === 'CityLooted' && e.owner === viewer) || (e.type === 'CityRazed' && isBarbarian(e.by) && e.from === viewer);
+  const raided = events.find(raidOn), raid = raided ? events.indexOf(raided) : -1;
   const me = after.players.find((p) => p.id === viewer);
-  if (raid >= 0 && me) out.unshift({ id: `${after.turn}:${raid}:raid`, eventIndex: raid, owner: viewer, faction: me.faction, partner: false, tier: 'major',
-    at: null, title: 'Barbarians raid your city', effect: '', lore: '', details: [], deltas: [], loss: true, raid: true });
+  if (raided && me) out.unshift({ id: `${after.turn}:${raid}:raid`, eventIndex: raid, owner: viewer, faction: me.faction, partner: false, tier: 'major',
+    at: null, title: `Barbarians ${raided.type === 'CityLooted' ? 'looted' : 'burned'} ${cityName(raided.city)}`, kicker: 'Barbarian raid', effect: '', lore: '', details: [], deltas: [], loss: true, raid: true });
   out.push(...meetingsForTurn(before, after, events.length));
   attachNaturalWondersForTurn(out, before, after, viewer, events.length + 100);
   // Your units lost this turn: one Losses card names them and any city lost with them (#2097). A city's plain loss card

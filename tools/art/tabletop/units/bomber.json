@@ -1,0 +1,54 @@
+{
+  "for": "bomber.py: the Bomber of the 3D map",
+  "type": "North American B-25C/D: glazed nose, upper turret aft of the wing, clear tail cone, no tail gun",
+  "sources": {
+    "https://b-25history.org/hangar/techspec.htm": "span 67 ft 6.7 in, length 53 ft, three-bladed propellers 12 ft 7 in across, fourteen-cylinder radials",
+    "https://www.historyofwar.org/Pictures/pictures_B-25_glazed_nose_plans.html": "recognition plan of the B, C and D: every place and size below was measured on it, scaled by the span and the length",
+    "https://www.historyofwar.org/Pictures/pictures_B-25_plans.html": "recognition plan of a later model with the same wing, engines and fins: a second reading of those"
+  },
+  "notes": "Places are back from the tip of the nose, heights up from the belly, in metres. A size passes within 5% of itself and a place within 5% of the length: the build fails otherwise. The turret is 9.5 back on the plan from above and 11.1 on the one from the side; 10.3 is between. Guns, pods and the probe are not in the length. Gun barrels and propeller blades are a little thicker than life, so that they show.",
+  "budget": {
+    "triangles": [
+      6500,
+      1500,
+      1500
+    ],
+    "bytes": 700000,
+    "before": {
+      "triangles": [
+        2586,
+        1100
+      ],
+      "bytes": 164662
+    }
+  },
+  "parts": {
+    "length": {"is": "size", "metres": 16.13},
+    "span": {"is": "size", "metres": 20.6},
+    "hull width": {"is": "size", "metres": 1.45},
+    "hull depth": {"is": "size", "metres": 2.05},
+    "nose glass": {"is": "place", "metres": 1.76},
+    "windscreen": {"is": "place", "metres": 2.2},
+    "wing root front": {"is": "place", "metres": 5.25},
+    "wing root back": {"is": "place", "metres": 9.2},
+    "wing tip front": {"is": "place", "metres": 6.1},
+    "wing tip back": {"is": "place", "metres": 7.85},
+    "wing rise to engine": {"is": "size", "metres": 0.19},
+    "engine from middle": {"is": "size", "metres": 2.93},
+    "propeller plane": {"is": "place", "metres": 3.5},
+    "propeller": {"is": "size", "metres": 3.84},
+    "cowling front": {"is": "place", "metres": 3.83},
+    "cowling back": {"is": "place", "metres": 4.95},
+    "cowling width": {"is": "size", "metres": 1.45},
+    "nacelle end": {"is": "place", "metres": 9.9},
+    "turret": {"is": "place", "metres": 10.3},
+    "turret width": {"is": "size", "metres": 1.1},
+    "tail span": {"is": "size", "metres": 6.8},
+    "tailplane front": {"is": "place", "metres": 13.55},
+    "tailplane back": {"is": "place", "metres": 15.55},
+    "fin height": {"is": "size", "metres": 2.53},
+    "fin front": {"is": "place", "metres": 14.0},
+    "fin back": {"is": "place", "metres": 15.75},
+    "fin top over belly": {"is": "size", "metres": 3.25}
+  }
+}

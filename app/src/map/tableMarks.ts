@@ -47,14 +47,14 @@ const from = (reach: number, side: number, high: number, tail = false): ShotStar
 /** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, of the tubes, or of the crossbow.
  *  tableMarks.test.ts holds these rows against the packs, and prints the place to put here when a model has changed. */
 const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
-  Crossbowman: from(24, 5, 32.5), Arquebusier: from(32, 1, 32), FieldCannon: from(24, 0, 14.5), Howitzer: from(27, 0, 25.5), Artillery: from(25, 0, 23),
+  Crossbowman: from(22, 7, 35), Arquebusier: from(26, 1, 34.5), FieldCannon: from(24, 0, 14.5), Howitzer: from(27, 0, 25.5), Artillery: from(25, 0, 23),
   MainBattleTank: from(26, 0, 11.5), AutonomousArmour: from(20, 0, 13),
   RocketArtillery: from(-6, 0, 21.5), HunterKiller: from(11, 0, 21.3),
 };
 /** The point of the arrow on the Chariot: its archer stands behind the horses, on the right. */
 const CHARIOT_SHOT = from(-1, 2, 27);
 /** The Keshig (the Mongols' Cataphract) shoots over his horse's head: it is the `tail` of his arrow that leaves his bow hand, or the feathers would hang in the mane. */
-const KESHIG_SHOT = from(15, 0, 38.5, true);
+const KESHIG_SHOT = from(15, -3, 38.5, true);
 /** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
 export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
   const kind = u.kind as UnitKind, own = kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT : SHOT_START[kind];

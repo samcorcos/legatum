@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useCombatFx } from '../feel';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { Cinematic } from './Cinematic';
+import { filmCaption } from './filmCaption';
 import { filmUrl } from './filmManifest';
 import { useFilmSettle } from './useFilmSettle';
 import { WONDER_INFO } from '../wonders';
@@ -54,6 +55,6 @@ export function MomentFilm({ moment, children }: { moment: Moment; children: Rea
     return () => window.removeEventListener('keydown', trap, true);
   }, []);
   return <div ref={panel} style={{ display: 'contents' }} data-settling={settling || undefined}>
-    {playing && playingUrl ? <div className="moment-film" data-game-overlay="film"><Cinematic src={playingUrl} title={moment.title} kicker={moment.kicker ?? (leadFaction ? 'First contact' : moment.wonder ? 'World wonder' : undefined)} testId="moment-film" started={() => played.add(moment)} done={finish} /></div> : children}
+    {playing && playingUrl ? <div className="moment-film" data-game-overlay="film"><Cinematic src={playingUrl} {...filmCaption(moment)} testId="moment-film" started={() => played.add(moment)} done={finish} /></div> : children}
   </div>;
 }
