@@ -10,10 +10,7 @@ import type { GameWindow } from './tour/helpers';
 import type { Hex } from '../src/types';
 import { assaultFixture } from '../src/test/assaultFixture';
 import { coreFixture } from '../src/test/coreFixture';
-import { refreshVision, spawnUnit } from '../src/test/fixtureEngine';
-import { wallsFixture } from '../src/test/wallsFixture';
 import { airWarCoreSave, warPromptCoreSave } from '../src/test/warPromptFixture';
-import { fromOffset } from '../src/hex';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
 const load = (name: string) => readSaveFile(`${name}.current.legatum.gz`);

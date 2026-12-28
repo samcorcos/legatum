@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { activeMapTool, useGame } from './store';
-import { FixtureClient, refreshVision, spawnUnit } from './test/fixtureEngine';
+import { FixtureClient } from './test/fixtureEngine';
 import { explorationFixture } from './test/explorationFixture';
 import { explorationCoreSave } from './test/explorationFixture';
 import { unitsNeedingOrders, setUnitOrder, describeOrder } from './orders';
@@ -12,7 +12,6 @@ import { feel } from './feel';
 import { coreFixture } from './test/coreFixture';
 import { wallsFixture } from './test/wallsFixture';
 import { pendingDecisions } from './turnFlow';
-import { fromOffset } from './hex';
 import type { Order, PlayerView } from './types';
 
 vi.mock('./client', async (original) => ({ ...await original<typeof import('./client')>(), createClient: async () => new FixtureClient() }));

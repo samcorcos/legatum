@@ -2779,7 +2779,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             tile_memory,
             observed_threats,
             failed_city_sites,
-            campaigns,
             ruins_explored,
             settlers_trained,
             military_purchases,
@@ -2863,9 +2862,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         }
         if !dp.failed_city_sites.is_empty() || !failed_city_sites.is_empty() {
             dp.failed_city_sites.clone_from(failed_city_sites);
-        }
-        if !dp.campaigns.is_empty() || !campaigns.is_empty() {
-            dp.campaigns.clone_from(campaigns);
         }
         if !dp.science_history.is_empty() || !science_history.is_empty() {
             dp.science_history.clone_from(science_history);
