@@ -69,6 +69,19 @@ async function get(url) {
   return res.ok ? res : null;
 }
 
+/** Runs fn over a list, 16 at a time, and gives each item's outcome in list order. A failure is returned, not thrown. */
+async function settleAll(list, fn) {
+  const out = new Array(list.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: 16 }, async () => {
+    while (next < list.length) {
+      const i = next++;
+      try { out[i] = { value: await fn(list[i]) }; } catch (error) { out[i] = { error }; }
+    }
+  }));
+  return out;
+}
+
 function writePage(id, html) {
   const file = join(dist, 'v', id, 'index.html');
   mkdirSync(dirname(file), { recursive: true });
@@ -116,6 +129,14 @@ if (opt.from) {
     // for each rules version and fall back to an earlier one if a page is missing on --from.
     const seenRules = new Set([opt.rules]);
     const candidates = [...prior.builds].sort((a, b) => (Date.parse(b?.deployedAt ?? '') || 0) - (Date.parse(a?.deployedAt ?? '') || 0));
+    // Pages are fetched ahead, all at once. Which builds stay is still decided newest first below, and a page that
+    // decision never asks for cannot fail the deploy.
+    const wanted = candidates.filter((b) => b && ID.test(b.id ?? '') && b.id !== opt.id && !(Date.parse(b.retiredAt ?? now) < cutoff));
+    const fetched = await settleAll(wanted, async (b) => {
+      const page = await get(`${base}v/${b.id}/index.html`);
+      return page && (await page.text());
+    });
+    const pages = new Map(wanted.map((b, i) => [b, fetched[i]]));
     for (const b of candidates) {
       if (!b || !ID.test(b.id ?? '') || b.id === opt.id || builds.some((x) => x.id === b.id)) continue;
       const retiredAt = b.retiredAt ?? now;
@@ -123,8 +144,8 @@ if (opt.from) {
       if (retiredMs < cutoff) { dropped++; continue; }
       const rules = Number(b.rules);
       if (retiredMs < recentCutoff && seenRules.has(rules)) { dropped++; continue; }
-      const page = await get(`${base}v/${b.id}/index.html`);
-      const html = page && (await page.text());
+      const { value: html, error } = pages.get(b);
+      if (error) throw error;
       if (!html || !/<html/i.test(html) || /There is nothing at this address/.test(html)) { console.warn(`keep-builds: v/${b.id}/ is not on ${opt.from}; dropping it`); continue; }
       writePage(b.id, html);
       seenRules.add(rules);
@@ -133,17 +154,20 @@ if (opt.from) {
     }
     console.log(`keep-builds: kept ${kept} earlier builds from ${opt.from}${dropped ? `, dropped ${dropped} older than ${opt.keepDays}d or superseded past ${opt.recentDays}d` : ''}`);
     let carried = 0;
-    for (const f of Array.isArray(prior.publicFiles) ? prior.publicFiles : []) {
-      if (typeof f !== 'string' || !/^[A-Za-z0-9_./-]+$/.test(f) || f.includes('..') || publicKept.has(f) || SITE_FILES.has(f)) continue;
-      if (f.startsWith('assets/') || f.startsWith('v/')) continue;
+    const missing = [...new Set(Array.isArray(prior.publicFiles) ? prior.publicFiles : [])].filter((f) => typeof f === 'string'
+      && /^[A-Za-z0-9_./-]+$/.test(f) && !f.includes('..') && !publicKept.has(f) && !SITE_FILES.has(f)
+      && !f.startsWith('assets/') && !f.startsWith('v/'));
+    const copied = await settleAll(missing, async (f) => {
       const got = await get(base + f);
       const type = got?.headers.get('content-type') ?? '';
-      if (!got || type.startsWith('text/html')) continue;
+      if (!got || type.startsWith('text/html')) return;
       mkdirSync(dirname(join(dist, f)), { recursive: true });
       writeFileSync(join(dist, f), Buffer.from(await got.arrayBuffer()));
       publicKept.add(f);
       carried++;
-    }
+    });
+    const lost = copied.find((r) => r.error);
+    if (lost) throw lost.error;
     if (carried) console.log(`keep-builds: ${carried} root files an earlier build used were copied back from ${opt.from}`);
   }
 }
