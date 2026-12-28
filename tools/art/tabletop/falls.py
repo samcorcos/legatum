@@ -1,8 +1,8 @@
 """Victoria Falls on the tabletop."""
 import numpy as np
 from PIL import Image, ImageDraw
-from wonder_kit import (FALLS, FLOWS, HIGH, PAINT, ROCK, SHEET, STRIP, brim, distance, edge, field, finish, grove, joined, line, mixed, noise,
-                        off, on_rock, ribbon, rgb, ring, sampled, shrunk, side_of, smooth, texture)
+from wonder_kit import (FALLS, FLOWS, HIGH, PAINT, ROCK, SHEET, STRIP, brim, distance, edge, field, joined, line, mixed, noise,
+                        off, on_rock, ribbon, rgb, sampled, shrunk, side_of, smooth, texture)
 
 # Where each picture of rock lies on the sheet: left, top, width, height. `wonders.py` had filled it down to 1544.
 BASALT = 0, 1552, 1024, 150
@@ -146,9 +146,9 @@ def victoria(pack):
     c = mixed(c, rgb(112, 96, 74) * (1 + .12 * small + .10 * mid)[..., None], .8 * smooth(.7, 1.5, steep + .25 * small) * (slot < .1))
     # The river: blue slack water with pale threads that lengthen toward the brow.
     threads = noise(x.shape, 4, 31, (1.7, .28))
-    wet = mixed(rgb(74, 112, 122), rgb(112, 150, 156), smooth(-1, 1.2, .6 * mid + .5 * threads))
-    fast = .55 * smooth(9, 0, lip - y)
-    wet = mixed(wet, rgb(232, 240, 238), np.clip((.25 + .75 * fast) * smooth(.9 - 1.1 * fast, 1.7 - .8 * fast, threads), 0, 1))
+    wet = mixed(rgb(76, 112, 112), rgb(108, 144, 140), smooth(-1, 1.2, .6 * mid + .5 * threads))
+    fast = .4 * smooth(5, 0, lip - y)
+    wet = mixed(wet, rgb(232, 240, 238), np.clip((.12 + .75 * fast) * smooth(.9 - 1.1 * fast, 1.7 - .8 * fast, threads), 0, 1))
     shore = smooth(.25, .5, river) * smooth(.98, .7, river)
     c = mixed(c, wet, smooth(.45, .62, river))
     c = mixed(c, rgb(92, 82, 62), .55 * shore)
@@ -186,8 +186,7 @@ def victoria(pack):
             trees.append((px, py, size, ('oakA', 'oakB', 'oakD', 'oakB')[len(trees) % 4]))
     body = joined(parts)
     body['open'] = np.ones(len(body['pos']))
-    for name, own in (('VictoriaFalls', trees), ('VictoriaFalls-road', [t for t in trees if ring(t[0], t[1]) > 4.6])):
-        pack.model(name, finish(joined([body, *grove(pack, own, high, 6)]), ground))
+    pack.wooded('VictoriaFalls', body, trees, high, ground, 6, 4.6)
     left, top, w, h = BASALT
     pack.paint.paste(Image.fromarray((basalt().clip(0, 1) * 255).round().astype(np.uint8)), (left, top))
     return high

@@ -46,6 +46,8 @@ const BUILT = 15u;
 const ULURU = 1u;
 const CANYON = 2u;
 const FUJI = 4u;
+const CAUSEWAY = 5u;
+const BAY = 7u;
 const REEF = 8u;
 
 // ---- where things are
@@ -327,6 +329,24 @@ fn stones(p: vec2f, scale: f32) -> vec3f {
     }
     return vec3(out.x*smoothstep(3.,7.,scale),out.yz);
 }
+// A road's course at a place: how far off its middle runs, how near ways meet, half its width, and how much of it is left
+// where it leads no further. `rough` makes that end uneven.
+struct Course { way: f32, meets: f32, half_: f32, on: f32 }
+fn course(at: vec2f, hex: vec4u, wonder: u32, rough: f32, pixel: f32) -> Course {
+    let bits = hex.w;
+    let ways = countOneBits(bits&63u);
+    let open = (bits&TOWN) == 0u && wonder == 0u;
+    let on = select(1.,smoothstep(1.,16.,length(at)+rough),ways == 1u && open);
+    // The gate is as large as its town.
+    let town = f32(hex.x>>8u)/100.;
+    let wide = select(2.55,1.9,(bits&TOWN) != 0u);
+    let gate = select(wide,mix(1.15*town,wide,smoothstep(2.5*town,5.5*town,abs(length(at)-21.*town))),(bits&WALLED) != 0u);
+    let half_ = max(gate*mix(.45,1.,on),1.3*pixel);
+    var way = 0.;
+    if wonder == 0u { way = from_road(at,bits,square_of(hex)); } else { way = from_wonder_road(at,bits,wonder); }
+    let meets = select(0.,1.-smoothstep(2.,10.,distance(at,square_of(hex))),ways > 2u && open);
+    return Course(way,meets,half_,on);
+}
 // The road over the ground: a pale bed of packed earth between dark banks, so that it can be told from grass, dry
 // ground and snow alike. Neither is ever too narrow to see. Near by, wheels have worn two tracks in it with a little
 // grass between them, and its banks are ragged. Where ways meet they widen into one trodden place. It draws in to fit
@@ -336,20 +356,15 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f3
     let bits = hex.w;
     if (bits&63u) == 0u { return vec4(ground,0.); }
     let pixel = 1./scale;
-    let ways = countOneBits(bits&63u);
     let open = (bits&TOWN) == 0u && wonder == 0u;
-    let on = select(1.,smoothstep(1.,16.,length(at)+4.*grain(p,.35,scale)),ways == 1u && open);
-    // The gate is as large as its town.
-    let town = f32(hex.x>>8u)/100.;
-    let wide = select(2.55,1.9,(bits&TOWN) != 0u);
-    let gate = select(wide,mix(1.15*town,wide,smoothstep(2.5*town,5.5*town,abs(length(at)-21.*town))),(bits&WALLED) != 0u);
-    let half_ = max(gate*mix(.45,1.,on),1.3*pixel);
+    let own = course(at,hex,wonder,4.*grain(p,.35,scale),pixel);
+    let way = own.way;
+    let meets = own.meets;
+    let half_ = own.half_;
+    let on = own.on;
     let bank = max(select(.8,1.5,open),1.1*pixel);
     let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
     let blades = grass.shade*grass.cover;
-    var way = 0.;
-    if wonder == 0u { way = from_road(at,bits,square_of(hex)); } else { way = from_wonder_road(at,bits,wonder); }
-    let meets = select(0.,1.-smoothstep(2.,10.,distance(at,square_of(hex))),ways > 2u && open);
     let far = way-1.8*meets+.5*grain(p,.23,scale)+.4*grain(p,.9,scale)+.4*grain(p,2.3,scale)+.6*blades;
     let ragged = far+.9*grain(p,.4,scale)+.9*grain(p,1.3,scale);
     let soft = .05+.5*pixel;
@@ -755,13 +770,17 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
 
 // The ground of a natural wonder has a paint of its own. It gives way to the land round it on a ragged line, before its
 // heights do at the hex's edge (`share` in wonders.rs).
-// A reef's covers the sea by its own share, wherever there is sea.
-fn wondered(ground: vec3f, at: vec2f, wonder: u32, scale: f32) -> vec3f {
+// A reef's and a bay's cover the sea by their own share, wherever there is sea.
+fn wonder_paint(at: vec2f, wonder: u32, scale: f32) -> vec4f {
     let level = max(log2(512./(72.*scale)),0.);
     let own = textureSampleLevel(wonders,clamped,at/72.+.5,wonder-1u,level);
     let out = max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y))/31.176915;
     let ragged = .16*max(grain(at,.1,scale),0.);
-    return mix(ground,own.rgb,own.a*(1.-smoothstep(.8,.99,out+ragged)));
+    return vec4(own.rgb,own.a*(1.-smoothstep(.8,.99,out+ragged)));
+}
+fn wondered(ground: vec3f, at: vec2f, wonder: u32, scale: f32) -> vec3f {
+    let own = wonder_paint(at,wonder,scale);
+    return mix(ground,own.rgb,own.a);
 }
 
 // The board's paint at one place, as the square root of its colour, then how much of it is water.
@@ -771,11 +790,19 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     let hex = max(n.at,vec2(0));
     let here = shore_at(p);
     let wet = clamp(.7-here.inland/4.2,0.,1.);
-    let lie = lay_at(p,scale);
+    let wonder = n.hex.z>>4u;
+    var lie = lay_at(p,scale);
+    // The board counts a natural wonder as bare rock, for the borders (`natural` in land.rs). Where its paint thins out there is
+    // open ground under it.
+    if wonder != 0u { lie.w = 0.; }
     let bare = smoothstep(.06,.2,lie.w);
     var base = pow(land(p,hex,n.hex,lie,scale),vec3(2.2));
-    let wonder = n.hex.z>>4u;
-    if wonder != 0u && wonder != REEF && wonder != BUILT { base = wondered(base,p-middle(hex),wonder,scale); }
+    var held = 0.;
+    if wonder != 0u && wonder != BAY && wonder != REEF && wonder != BUILT {
+        let own = wonder_paint(p-middle(hex),wonder,scale);
+        base = mix(base,own.rgb,own.a);
+        held = own.a;
+    }
     // Burnt soil hides what was trodden.
     if (n.hex.x&BURNT) == 0u { base = worn(base,p,p-middle(hex),n.hex.w,scale); }
     let road = roaded(base,p,p-middle(hex),n.hex,wonder,scale);
@@ -787,13 +814,19 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
         base = river.color;
     }
     let sea = smoothstep(.62,.9,wet)*(1.-bare);
-    if sea < 1. { base = beached(base,p,here,(1.-river.wet)*(1.-bare),scale); }
+    var water = sea;
+    // A wonder's own ground is no beach.
+    if sea < 1. { base = beached(base,p,here,(1.-river.wet)*(1.-bare)*(1.-held),scale); }
     if sea > 0. {
         // A river runs on past the shore and spreads out thin.
         let out = max(-here.inland,0.);
         let mouth = (1.-smoothstep(-.3-1.6*out,.3+.4*out,river.far))*(1.-smoothstep(.5,8.,out));
         base = mix(base,mix(sea_at(p,here,scale),pow(river.water,vec3(2.2)),mouth),sea);
-        if wonder == REEF { base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea); }
+        if wonder == REEF || wonder == BAY || wonder == CAUSEWAY {
+            base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea);
+            // An isle or a headland in it is no water.
+            water *= 1.-smoothstep(.85,1.,textureSampleLevel(wonders,clamped,(p-middle(hex))/72.+.5,wonder-1u,0.).a);
+        }
     }
     // The line round each hex. Plain water shows it more than land does, so it is fainter there.
     base *= 1.-mix(.21,.10,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
@@ -802,8 +835,9 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     let past = washed(known)*(1.-.24*hatched(p,scale));
     let side = clamp(.5+n.apart*scale,0.,1.);
     let live = mix(f32((n.second.x&3u) == 2u),f32((n.hex.x&3u) == 2u),side);
-    // The sand the waves reach is marked as barely wet, so that a frame knows to look for them there.
-    return vec4(sqrt(mix(past,known,live)),max(max(sea,river.wet),.02*step(here.inland,3.6)));
+    // The sand the waves reach is marked as barely wet, so that a frame knows to look for them there. None reach a wonder's
+    // own ground.
+    return vec4(sqrt(mix(past,known,live)),max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5)));
 }
 
 // ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit
@@ -946,6 +980,13 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         let rise = select(0.,smoothstep(5.,13.,v.at.z),own.hex.z>>4u == FUJI);
         mark *= 1.-max(stony(p,lie.w,zoom),rise)*(1.-smoothstep(.5,.85,mark.a));
     }
+    // A road keeps most of its own pale earth under a country's tint, or it takes on a colour no road has. The border's line
+    // still crosses it.
+    if mark.a > 0. && (own.hex.w&63u) != 0u {
+        let road = course(p-middle(own.at),own.hex,own.hex.z>>4u,0.,1./zoom);
+        let bed = road.on*(1.-smoothstep(road.half_,road.half_+1.5,road.way-1.8*road.meets));
+        mark *= 1.-.75*bed*(1.-smoothstep(.5,.85,mark.a));
+    }
     // Fine unevenness of the paint itself.
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
@@ -981,7 +1022,9 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         // No surf where a river runs out.
         let open = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);
         if here.inland < 3.6 && here.inland > -15.9 && open > 0. {
-            let surf = surf_at(p,here,live,zoom);
+            var surf = surf_at(p,here,live,zoom);
+            // It goes round a wonder's isles.
+            if (own.hex.z>>4u) != 0u { surf.x *= 1.-(1.-c.a)*smoothstep(.8,1.6,-here.inland); }
             let film = surf.y*(1.-c.a)*open;
             base = mix(base,base*.8+vec3(.10,.16,.15),.6*film);
             base *= 1.+.045*surf.z*open;

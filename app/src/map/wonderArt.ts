@@ -217,7 +217,7 @@ export function wonderBoxes(view: PlayerView, cam: Camera, w: number, h: number)
 
 /** As high as each wonder reaches over level ground on the 3D table with its trees, or a little more, in world units (its shape: `assets/tabletop/wonders/high.u16`). */
 export const WONDER_HIGH: Record<Wonder, number> = {
-  Uluru: 14, GrandCanyon: 5, VictoriaFalls: 18, MountFuji: 53, GiantsCauseway: 18, IguazuFalls: 21, HaLongBay: 32, GreatBarrierReef: 4,
+  Uluru: 14, GrandCanyon: 5, VictoriaFalls: 18, MountFuji: 53, GiantsCauseway: 18, IguazuFalls: 18, HaLongBay: 32, GreatBarrierReef: 4,
 };
 
 /** Where the badge may stand on the 3D table, by how far its middle is from the hex's: clear over the wonder's top, or on the near edge of its hex, at its foot. While a piece stands there (`manned`) the foot comes first, whatever units are about. `kept` is the place it had, and how far to the side of its hex's middle. `towns`: what the towns about it cover. `pinned`: `under`, low enough for a pin to show. */
