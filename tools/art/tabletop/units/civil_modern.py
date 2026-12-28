@@ -617,11 +617,11 @@ def settler_clips(pack):
         p.hold(row, [20], staff, turns([(0, one), (.21, tip(12)), (.35, tip(-3)), (.6, tip(-3)), (.92, one), (1, one)], t), place, [('r', 0)])
         rest(row, keys([(0, 0), (.2, -8), (.38, 14), (.55, -4), (.75, 3), (1, 0)], t)[0], keys([(0, 0), (.35, 1), (1, 0)], t)[0])
 
-    down = fall(p, 7.6, -1)
+    down = fall(p, 14, -1, lie=66, feet=7)  # She comes to rest against the bundle on her back.
 
     def drop(row, t):
         k = down(row, t)
-        place = keys([(0, *staff), (.2, -9.6, 4, 28.5), (.64, -13.2, -9, 1.8), (1, -13.2, -9, 1.6)], t)
+        place = keys([(0, *staff), (.2, -9.6, 3.6, 31), (.4, -11.6, -1.5, 21), (.64, -13.2, -9, 3.6), (1, -13.2, -9, 3.4)], t)
         p.hold(row, [20], staff, turns([(0, one), (.2, tip(4)), (.64, tip(82, -6, 14)), (1, tip(82, -6, 14))], t), place, [('r', 0)])
         rest(row, -10 * k)
 
@@ -638,9 +638,9 @@ def scout_clips(pack):
     wrist = pack.J['hand_l']
     still, one = np.eye(3), np.eye(3)
 
-    def worn(row, flow=0.):
+    def worn(row, flow=0., flat=0.):
         m = row[B['spine_03']]
-        hang = between(m[:, :3], np.eye(3), .5)  # Cloth doesn't lean as far as he does.
+        hang = between(m[:, :3], np.eye(3), .5 * (1 - flat)) * [1, 1 - .8 * flat, 1]  # Cloth doesn't lean as far as he does. Under him it lies flat.
         row[19] = about(hang @ tip(flow), pack.J['neck_01'], at(m, pack.J['neck_01']))
         row[21] = row[B['pelvis']]
 
@@ -673,16 +673,16 @@ def scout_clips(pack):
                       (.7, to((-.2, .9, .2), (0, -.3, .95))), (.93, still), (1, still)], t))
         worn(row, keys([(0, 0), (.2, 3), (.36, -12), (.5, -4), (.65, 3), (1, 0)], t)[0])
 
-    down = fall(p, 7.2)
+    down = fall(p, 8, lie=92, knees=(0, 30))
 
     def drop(row, t):
-        k = down(row, t)
-        place = keys([(0, *staff), (.15, -11.4, -8, 28), (.4, -13.4, -9, 20), (.66, -15, -12, 2.6), (1, -15, -12, 2.6)], t)
+        down(row, t)
+        place = keys([(0, *staff), (.15, -11.4, -8, 28), (.4, -13.4, -9, 20), (.66, -15, -12, 4.2), (1, -15, -12, 4.2)], t)
         turn = turns([(0, one), (.15, tip(3)), (.66, tip(66, -14, 10)), (1, tip(66, -14, 10))], t)
         p.hold(row, [20], staff, turn, place, [('r', 0)])
         p.free(row, 'l', keys([(0, *wrist), (.2, 9, 3, 39.5), (.45, 13, 3, 35.5), (.72, 14.0, -3.2, 33.5), (1, 14.0, -3.4, 33)], t),
                turns([(0, still), (.45, to((.4, .8, .3), (-.2, -.2, .9))), (.72, to((.9, -.1, .3), (-.1, .2, .9))), (1, to((.9, -.1, .3), (-.1, .2, .9)))], t))
-        worn(row, -14 * k)
+        worn(row, 0, float(step(t, .2, .5)))
 
     p.clip('march', 48, .9, go, True, stride=35.94)
     p.clip('strike', 64, 1.1, blow, hit=.35)
@@ -867,12 +867,12 @@ def infantry_clips(pack):
         elif t <= .35:
             blow.last = m
 
-    down = fall(p, 7.2)
+    down = fall(p, 7.2, lie=86)
 
     def drop(row, t):
         k = down(row, t)
         p.hold(row, [19], gun, turns([(0, one), (.2, tip(-4)), (.66, tip(74, 12, -14)), (1, tip(74, 12, -14))], t),
-               keys([(0, *gun), (.2, 9., 2, 22.6), (.4, 11.4, -4, 16), (.66, 13.6, -9.5, 3.4), (1, 13.6, -9.5, 3.2)], t), [('l', 0)])
+               keys([(0, *gun), (.2, 9., 2, 23.6), (.4, 11.8, -4, 19), (.66, 13.6, -9.5, 6), (1, 13.6, -9.5, 5.8)], t), [('l', 0)])
         p.free(row, 'r', keys([(0, *pack.J['hand_r']), (.2, -10., 2.5, 35.5), (.45, -12.6, 2.5, 34), (.72, -13.4, -2.6, 33.2), (1, -13.4, -2.8, 32.8)], t),
                turns([(0, one), (.45, tip(-10, -40)), (.72, tip(20, -78)), (1, tip(20, -78))], t))
         row[20] = row[HAND['r']]
@@ -1019,12 +1019,12 @@ def trench_clips(pack):
         m = p.hold(row, [19, 20], spot, turn, place, [('r', 0, slide(d))])
         grasp(row, m, keys([(0, 0), (.06, 0), (.2, 1), (.62, 1), (.76, 0), (1, 0)], t)[0])
 
-    down = fall(p, 7.4)
+    down = fall(p, 8.2, lie=88)
 
     def drop(row, t):
         k = down(row, t)
         p.hold(row, [19, 20], grip, turns([(0, one), (.15, tip(3)), (.66, tip(76, -12, 12)), (1, tip(76, -12, 12))], t),
-               keys([(0, *grip), (.2, -9.6, 2, 25), (.42, -12, -5, 16), (.66, -13.4, -11, 3.4), (1, -13.4, -11, 3.2)], t), [('r', 0)])
+               keys([(0, *grip), (.2, -9.6, 2, 26), (.42, -12, -5, 18.8), (.66, -13.4, -11, 5.4), (1, -13.4, -11, 5.2)], t), [('r', 0)])
         wrist = pack.J['hand_l']
         p.free(row, 'l', keys([(0, *wrist), (.2, 7.2, 5.6, 31), (.45, 11.4, 3.6, 33.6), (.72, 12.8, -2.6, 33), (1, 12.8, -2.8, 32.4)], t),
                turns([(0, one), (.45, tip(-20, 30, -50)), (.72, tip(-60, 30, -80)), (1, tip(-60, 30, -80))], t))

@@ -700,24 +700,25 @@ def march(poser, up=2.6, ahead=(1.6, 5.), lean=-4., sway=.7, bob=.45, twist=6., 
     return pose
 
 
-def fall(poser, height, side=1., far=3.2):
-    """He is hit, his knees give, and he goes down backwards and lies still. `height` is where his hips lie. It gives back how far he is down."""
+def fall(poser, height, side=1., far=3.2, lie=81., feet=4.4, knees=(0, 0)):
+    """He is hit, his knees give, and he goes down backwards and lies still. `height` is where his hips lie, `lie` how far back his trunk goes,
+    `feet` how high his ankles end and `knees` how far each swings round, left and right. It gives back how far he is down."""
     J = poser.J
     drop = height - J['pelvis'][2]
 
     def pose(row, t):
         hips = keys([(0, 0, 0, 0), (.14, .3 * side, -1.4, -.7), (.36, .8 * side, -3.2, .34 * drop), (.62, 1.2 * side, -far - 1.6, drop + .2),
                      (.72, 1.2 * side, -far - 2., drop + .9), (.84, 1.2 * side, -far - 2.2, drop), (1, 1.2 * side, -far - 2.2, drop)], t)
-        tilt = keys([(0, 0, 0, 0), (.14, -7, 3 * side, 0), (.36, 22, 6 * side, 5 * side), (.62, 80, 8 * side, 14 * side), (.72, 76, 8 * side, 15 * side),
-                     (.84, 81, 8 * side, 15 * side), (1, 81, 8 * side, 15 * side)], t)
+        tilt = keys([(0, 0, 0, 0), (.14, -7, 3 * side, 0), (.36, 22, 6 * side, 5 * side), (.62, lie - 1, 8 * side, 14 * side), (.72, lie - 5, 8 * side, 15 * side),
+                     (.84, lie, 8 * side, 15 * side), (1, lie, 8 * side, 15 * side)], t)
         chest = keys([(0, 0, 0, 0), (.12, -16, 5 * side, 8 * side), (.36, -14, 4 * side, 5 * side), (.62, 14, 0, 0), (.74, 2, 0, 0), (1, 6, 0, 0)], t)
         head = keys([(0, 0, 0, 0), (.12, 14, 0, -8 * side), (.36, -26, 0, 0), (.6, -14, 0, 0), (.7, 16, 0, 0), (.85, 4, 6 * side, 24 * side), (1, 4, 6 * side, 24 * side)], t)
         poser.body(row, hips, tilt, chest, head)
-        for s, out, late in (('l', 1, 0.), ('r', -1, .06)):
+        for s, out, late, knee in (('l', 1, 0., knees[0]), ('r', -1, .06, knees[1])):
             foot_ = J[f'foot_{s}']
-            goal = np.array([J['pelvis'][0] + out * 4.2 + 1.2 * side, 10.5 - 2.5 * (out == side), 4.4]) - foot_
+            goal = np.array([J['pelvis'][0] + out * 4.2 + 1.2 * side, 10.5 - 2.5 * (out == side), feet]) - foot_
             k = keys([(0, 0), (.2 + late, 0), (.62 + late, 1), (1, 1)], t)[0]
             up = keys([(0, 0), (.3 + late, 0), (.55 + late, 3.2 if out == side else 1.2), (.76 + late / 2, 0), (1, 0)], t)[0]
-            poser.leg(row, s, goal * k + Z * up, np.array([62, 0, -14 * out]) * k)
+            poser.leg(row, s, goal * k + Z * up, np.array([62, 0, -14 * out]) * k, knee * k)
         return float(step(t, .15, .65))
     return pose
