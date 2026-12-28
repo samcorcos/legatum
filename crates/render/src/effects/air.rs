@@ -13,6 +13,19 @@ use super::{Fx, GOOD, HEX_SIZE};
 use crate::noise::js_round;
 use crate::pieces::ink::atlas::{INK, INK2, RED, VELLUM};
 
+/// Where an interception's slip may stand, first choice first: hexes aside from the meeting, on the
+/// side away from the Fighter's city, and up from its usual height.
+const SLIP_SPOTS: [(f64, f64); 8] = [
+    (0.9, 0.0),
+    (-0.9, 0.0),
+    (2.2, 0.0),
+    (-2.2, 0.0),
+    (0.9, 1.0),
+    (-0.9, 1.0),
+    (2.2, 1.0),
+    (-2.2, 1.0),
+];
+
 /// How wide each aircraft flies, in hexes, along its longer side.
 fn span(craft: UnitKind) -> f64 {
     match craft {
@@ -279,6 +292,34 @@ impl Fx<'_> {
         self.intercept_label(x, t);
     }
 
+    /// The first of the slip's spots clear of both aircraft for as long as it is up, else the one that
+    /// hides least of them. `slip`: its box at a spot (left, top, right, bottom), its result told.
+    fn slip_spot(&self, x: &Intercept, slip: impl Fn((f64, f64)) -> [f64; 4]) -> (f64, f64) {
+        let mut flying = Vec::new();
+        for i in 0..(INTERCEPT_LABEL_MS / 100.0).ceil() as i64 {
+            let (striker, fighter) = intercept_poses(x, x.t_meet + i as f64 * 100.0);
+            for (craft, pose) in [(Some(x.striker), striker), (x.fighter, fighter)] {
+                if let (Some(craft), Some(p)) = (craft, pose) {
+                    flying.push((self.air_at(&p), span(craft) * self.hex_px * 0.42, p.alpha));
+                }
+            }
+        }
+        let mut best = (SLIP_SPOTS[0], f64::INFINITY);
+        for spot in SLIP_SPOTS {
+            let [x0, y0, x1, y1] = slip(spot);
+            let mut cost = 0.0;
+            for &(at, r, alpha) in &flying {
+                let w = (x1.min(at.x + r) - x0.max(at.x - r)).max(0.0);
+                let h = (y1.min(at.y + r) - y0.max(at.y - r)).max(0.0);
+                cost += alpha * w * h / (4.0 * r * r);
+            }
+            if cost < best.1 - 0.05 {
+                best = (spot, cost);
+            }
+        }
+        best.0
+    }
+
     /// "Intercepted", with what came of it, on a vellum slip beside the meeting.
     fn intercept_label(&mut self, x: &Intercept, t: f64) {
         let dt = t - x.t_meet;
@@ -291,16 +332,12 @@ impl Fx<'_> {
         let alpha = shown * ((INTERCEPT_LABEL_MS - dt) / 450.0).min(1.0);
         let size = js_round((r * 0.5).clamp(14.0, 22.0));
         let sub = js_round(size * 0.68).max(12.0);
-        // On the side away from the Fighter's city, so the Fighter flying home never passes under it.
+        // Beside the meeting, first on the side away from the Fighter's city: the Fighter flies home past the other.
         let away = if x.meet.x >= x.base.x { 1.0 } else { -1.0 };
-        let (side, up) = if self.far {
-            (0.0, r * 1.1)
-        } else {
-            // And above them both: a Fighter on the striker's upper flank flies over the meeting.
-            let over = (fighter_rise(x) + 0.65 + size / r).max(1.45);
-            (away * r * 0.9, r * (AIR_HEIGHT + over))
-        };
-        let c = pt(c.x + side, c.y - up - (1.0 - shown) * 5.0);
+        // And above them both: a Fighter on the striker's upper flank flies over the meeting.
+        let over = (fighter_rise(x) + 0.65 + size / r).max(1.45);
+        let at =
+            |(side, up): (f64, f64)| pt(c.x + away * r * side, c.y - r * (AIR_HEIGHT + over + up));
         let caption = intercept_caption(x);
         let title = if x.fighter_hit {
             "Dogfight"
@@ -313,8 +350,20 @@ impl Fx<'_> {
         // What came of it, once the exchange is over: until then the slip is no bigger than its title.
         let told = ease_out(((t - x.t_out) / 300.0).clamp(0.0, 1.0));
         let more = self.art.display_width(&caption, sub).unwrap_or(0.0) - width;
-        let tw = width + more.max(0.0) * told;
+        let more = more.max(0.0);
+        let tw = width + more * told;
         let pad = size * 0.55;
+        let c = if self.far {
+            pt(c.x, c.y - r * 1.1)
+        } else {
+            let half = (width + more) / 2.0 + pad;
+            at(self.slip_spot(x, |spot| {
+                let p = at(spot);
+                let top = p.y - size * 0.9;
+                [p.x - half, top, p.x + half, top + size * 1.12 + sub * 1.15]
+            }))
+        };
+        let c = pt(c.x, c.y - (1.0 - shown) * 5.0);
         let (x0, x1) = (c.x - tw / 2.0 - pad, c.x + tw / 2.0 + pad);
         let (y0, y1) = (
             c.y - size * 0.9,

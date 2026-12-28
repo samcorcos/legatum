@@ -39,8 +39,8 @@ pub fn around(tile: u32, width: i32, reach: f32) -> Rect {
 #[derive(Default)]
 struct Shores {
     size: [usize; 2],
-    /// Distance inland, distance inside a river's bank, and half the river's width.
-    texels: Vec<[u8; 3]>,
+    /// Distance inland, distance inside a river's bank, how shallow the sea is, and half the river's width.
+    texels: Vec<[u8; 4]>,
 }
 
 impl Shores {
@@ -59,7 +59,7 @@ impl Shores {
             row(j) + (row(j + 1) - row(j)) * v.fract()
         };
         let inland = (mix(0) - 128.) / 8.;
-        let half = mix(2) / 32.;
+        let half = mix(3) / 32.;
         if half == 0. {
             return [inland, DRY[1], 0.];
         }
@@ -86,13 +86,108 @@ impl Shores {
             return true;
         }
         let ([i0, j0], [i1, j1]) = (self.texel(x0, y0), self.texel(x1, y1));
-        let dry = |t: &[u8; 3]| t[0] >= 128 + 8 * 7 && t[2] == 0;
+        let dry = |t: &[u8; 4]| t[0] >= 128 + 8 * 7 && t[3] == 0;
         (j0 as usize..=j1 as usize + 1).all(|j| {
             let row = j * self.size[0];
             self.texels[row + i0 as usize..=row + i1 as usize + 1]
                 .iter()
                 .all(dry)
         })
+    }
+}
+
+impl Shores {
+    fn rows(
+        &self,
+        [x, y, w, h]: [usize; 4],
+    ) -> impl Iterator<Item = std::ops::Range<usize>> + use<> {
+        let across = self.size[0];
+        (y..y + h).map(move |j| j * across + x..j * across + x + w)
+    }
+
+    fn write(&mut self, place: [usize; 4], new: &[[u8; 4]]) {
+        for (row, new) in self.rows(place).zip(new.chunks_exact(place[2])) {
+            self.texels[row].copy_from_slice(new);
+        }
+    }
+
+    fn read(&self, place: [usize; 4]) -> Vec<[u8; 4]> {
+        self.rows(place)
+            .flat_map(|row| self.texels[row].iter().copied())
+            .collect()
+    }
+}
+
+/// The part of the map that a rectangle of shore texels shapes.
+pub fn shore_part([x, y, w, h]: [usize; 4]) -> Rect {
+    let (left, top) = (-geom::HEX_W / 2., -geom::HEX_SIZE);
+    let far = |at: usize, len: usize| 2. * (at + len + 1) as f32;
+    [
+        left + 2. * x as f32 - 2.,
+        top + 2. * y as f32 - 2.,
+        left + far(x, w),
+        top + far(y, h),
+    ]
+}
+
+/// From this far inland a texel in a river tells which way it runs, where others tell the depth of the sea (`DRY` in
+/// shoreField.ts, `run_at` in water.wgsl).
+const CLEAR_OF_SEA: u8 = 128 + 8 * 3;
+
+/// The shores round a bay that lies on a land hex, as the page told them.
+struct Bay {
+    place: [usize; 4],
+    raw: Vec<[u8; 4]>,
+}
+
+impl Bay {
+    fn over(tile: u32, width: i32, shores: &Shores) -> Self {
+        let [x0, y0, x1, y1] = around(tile, width, 38.);
+        let ([i0, j0], [i1, j1]) = (shores.texel(x0, y0), shores.texel(x1, y1));
+        let [x, y] = [i0 as usize, j0 as usize];
+        let place = [x, y, i1 as usize + 1 - x, j1 as usize + 1 - y];
+        Self {
+            place,
+            raw: shores.read(place),
+        }
+    }
+
+    /// The page has told a rectangle of the shores anew.
+    fn told(&mut self, [x, y, w, h]: [usize; 4], new: &[[u8; 4]]) {
+        let [left, top, wide, high] = self.place;
+        for j in y.max(top)..(y + h).min(top + high) {
+            for i in x.max(left)..(x + w).min(left + wide) {
+                self.raw[(j - top) * wide + i - left] = new[(j - y) * w + i - x];
+            }
+        }
+    }
+
+    /// The shores with the bay in them.
+    fn opened(&self, (tile, wonder): (u32, Wonder), sight: &Sight, roads: u8) -> Vec<[u8; 4]> {
+        let [w, h] = sight.size;
+        let sea = std::array::from_fn(|e| {
+            let near = noise::neighbor_index(tile as usize, e, w, h);
+            let near = near.and_then(|i| sight.tile(i as u32));
+            matches!(near, Some((Terrain::Coast | Terrain::Ocean, ..)))
+        });
+        let [cx, cy] = geom::center(tile as i32 % w, tile as i32 / w);
+        let mut texels = self.raw.clone();
+        for (k, t) in texels.iter_mut().enumerate() {
+            let [i, j] = [k % self.place[2], k / self.place[2]];
+            let x = 2. * (self.place[0] + i) as f32 + 1. - geom::HEX_W / 2. - cx;
+            let y = 2. * (self.place[1] + j) as f32 + 1. - geom::HEX_SIZE - cy;
+            let inland = wonders::bay(wonder, [x, y], sea, roads);
+            let byte = (128. + 8. * inland).round().clamp(0., 255.) as u8;
+            if byte < t[0] {
+                if byte < CLEAR_OF_SEA {
+                    // Shallow water, as along any coast. The way a river ran here is no depth.
+                    let way = t[0] >= CLEAR_OF_SEA && t[1] > 80 && t[3] > 0;
+                    t[2] = if way { 150 } else { t[2].max(150) };
+                }
+                t[0] = byte;
+            }
+        }
+        texels
     }
 }
 
@@ -200,6 +295,8 @@ pub struct Land {
     mountains: BTreeMap<u32, Mountain>,
     /// A byte a hex, a bit for each side a road leaves by.
     roads: Vec<u8>,
+    /// The bays opened into the shores, by their hex.
+    bays: BTreeMap<u32, Bay>,
     /// The hexes with level ground, and how high it lies. Not a number until it is worked out.
     level: BTreeMap<u32, (Yard, f32)>,
     /// Natural land has changed since those heights were worked out.
@@ -360,28 +457,57 @@ impl Land {
             }
             self.shores = Shores {
                 size,
-                texels: vec![[0; 3]; size[0] * size[1]],
+                texels: vec![[0; 4]; size[0] * size[1]],
             };
         }
-        for (k, row) in bytes.chunks_exact(w * 4).enumerate() {
-            let start = (y + k) * size[0] + x;
-            for (to, t) in self.shores.texels[start..start + w]
-                .iter_mut()
-                .zip(row.as_chunks::<4>().0)
-            {
-                *to = [t[0], t[1], t[3]];
-            }
+        let new = bytes.as_chunks::<4>().0;
+        for bay in self.bays.values_mut() {
+            bay.told([x, y, w, h], new);
         }
-        let (left, top) = (-geom::HEX_W / 2., -geom::HEX_SIZE);
-        let far = |at: usize, len: usize| 2. * (at + len + 1) as f32;
-        let part = [
-            left + 2. * x as f32 - 2.,
-            top + 2. * y as f32 - 2.,
-            left + far(x, w),
-            top + far(y, h),
-        ];
+        self.shores.write([x, y, w, h], new);
+        let part = shore_part([x, y, w, h]);
         self.mark(part, false);
         Ok(part)
+    }
+
+    pub fn shore_size(&self) -> [u32; 2] {
+        self.shores.size.map(|n| n as u32)
+    }
+
+    /// Open the bays that lie on the land, as the land round them, their roads and the shores are now. Returns the
+    /// rectangles of shore that are new, each with its texels.
+    pub fn open_bays(&mut self) -> Vec<([u32; 4], Vec<[u8; 4]>)> {
+        if self.shores.texels.is_empty() {
+            return vec![];
+        }
+        let Some(sight) = self.sight.take() else {
+            return vec![];
+        };
+        let tiles: Vec<(u32, Wonder)> = (self.wonders.all(&sight))
+            .filter(|w| wonders::bayed(w.1))
+            .collect();
+        let mut new = vec![];
+        let gone: Vec<u32> = (self.bays.keys().copied())
+            .filter(|t| !tiles.iter().any(|w| w.0 == *t))
+            .collect();
+        for tile in gone {
+            let bay = self.bays.remove(&tile).unwrap();
+            new.push((bay.place, bay.raw));
+        }
+        for (tile, wonder) in tiles {
+            let bay = (self.bays.entry(tile))
+                .or_insert_with(|| Bay::over(tile, sight.size[0], &self.shores));
+            let roads = self.roads.get(tile as usize).copied().unwrap_or(0);
+            new.push((bay.place, bay.opened((tile, wonder), &sight, roads)));
+        }
+        self.sight = Some(sight);
+        new.retain(|(place, texels)| self.shores.read(*place) != *texels);
+        for (place, texels) in &new {
+            self.shores.write(*place, texels);
+            self.mark(shore_part(*place), false);
+        }
+        let places = new.into_iter();
+        places.map(|(p, t)| (p.map(|v| v as u32), t)).collect()
     }
 
     /// Take the roads: a wonder's bridge or approach may move with them.
@@ -617,7 +743,7 @@ impl Land {
     /// nothing further off than [`FAR`].
     fn crag(&self, sight: &Sight, x: f32, y: f32) -> f32 {
         let [w, h] = sight.size;
-        let (mut high, mut all) = (0., 0.);
+        let (mut high, mut all, mut clear) = (0., 0., 1f32);
         let row = (y / geom::ROW_H).floor() as i32;
         for r in (row..=row + 1).filter(|r| (0..h).contains(r)) {
             let col = (x / geom::HEX_W - 0.5 * (r & 1) as f32).floor() as i32;
@@ -628,13 +754,18 @@ impl Land {
                 };
                 let [a, b] = geom::center(c, r);
                 let far = (x - a).powi(2) + (y - b).powi(2);
+                let wonder = self.wonders.on(sight, tile).is_some();
+                if wonder {
+                    // Nothing comes up through a wonder.
+                    clear = clear.min(smooth(36., 46., far.sqrt()));
+                }
                 if matches!(terrain, Terrain::Ocean | Terrain::Coast) || far > 52. * 52. {
                     continue;
                 }
                 let share = (-0.0055 * far).exp();
                 all += share;
                 let rises = matches!(terrain, Terrain::Hills | Terrain::Mountains);
-                if rises && self.wonders.on(sight, tile).is_none() {
+                if rises && !wonder {
                     high += share;
                 }
             }
@@ -642,27 +773,28 @@ impl Land {
         if all == 0. {
             return 0.;
         }
-        smooth(0.35, 0.65, high / all)
+        clear * smooth(0.35, 0.65, high / all)
     }
 
-    /// Raise what stands out of the sea on the reefs of a square.
+    /// Raise what stands out of the sea on the reefs and in the bays of a square.
     fn reefs(&mut self, sight: &Sight, [x0, y0, x1, y1]: [usize; 4]) {
         for &(tile, _) in &sight.wonders {
             let Some(wonder) = self
                 .wonders
                 .on(sight, tile)
-                .filter(|&k| self.wonders.reef(k))
+                .filter(|&k| self.wonders.wet(k))
             else {
                 continue;
             };
             let [cx, cy] = geom::center(tile as i32 % sight.size[0], tile as i32 / sight.size[0]);
+            let roads = self.roads.get(tile as usize).copied().unwrap_or(0);
             for j in y0..y1 {
                 for i in x0..x1 {
                     let at = [i as f32 + 0.5 - MARGIN - cx, j as f32 + 0.5 - MARGIN - cy];
                     let share = wonders::share(at);
                     if share > 0. {
                         let z = &mut self.z[j * self.grid[0] + i];
-                        *z = z.max(SEA + share * self.wonders.with(wonder, at, 0));
+                        *z = z.max(SEA + share * self.wonders.with(wonder, at, roads));
                     }
                 }
             }
@@ -789,7 +921,7 @@ fn natural_square(near: &Near, [x0, y0]: [usize; 2]) -> [(f32, u8); CHUNK * CHUN
 /// The land before any shore, river or town.
 fn natural(near: &Near, x: f32, y: f32) -> [f32; 2] {
     let [mut z, mut rock] = risen(near, x, y);
-    for ([cx, cy], wonder, roads, shapes) in near.wonders.iter().filter(|w| !w.3.reef(w.1)) {
+    for ([cx, cy], wonder, roads, shapes) in near.wonders.iter().filter(|w| !w.3.wet(w.1)) {
         let at = [x - cx, y - cy];
         let share = wonders::share(at);
         if share > 0. {
@@ -806,7 +938,13 @@ fn natural(near: &Near, x: f32, y: f32) -> [f32; 2] {
 /// Open ground, and the hills and mountains on it.
 fn risen(near: &Near, x: f32, y: f32) -> [f32; 2] {
     let roll = 0.6 * swell(x * 0.021, y * 0.021, 5) + 0.3 * swell(x * 0.055, y * 0.055, 6);
-    let flat = 4.3 + 3.4 * (roll + 0.1 * swell(x * 0.17, y * 0.17, 7));
+    let mut flat = 4.3 + 3.4 * (roll + 0.1 * swell(x * 0.17, y * 0.17, 7));
+    // A natural wonder stands on level ground, and the land round it comes level on its way there. Otherwise a step shows
+    // all round its hex.
+    for ([cx, cy], ..) in near.wonders.iter().filter(|w| !w.3.wet(w.1)) {
+        let uneven = 0.06 * swell(x * 0.13, y * 0.13, 8);
+        flat += (OPEN - flat) * wonders::level([x - cx, y - cy], uneven);
+    }
     let mut z = flat;
     let here = geom::tile_at(x, y);
     if let Some((_, hill)) = near.hills.iter().find(|(at, _)| *at == here) {
@@ -1232,6 +1370,163 @@ mod tests {
         assert_eq!(land.at(0., 0.), SEA);
         assert_eq!(land.at(400., 200.), far);
         assert!(squares < 180 * 180, "{squares}");
+    }
+
+    /// A river beside a bay still runs the way the page says, and none of its bearings is taken for a depth.
+    #[test]
+    fn a_bay_keeps_the_way_a_river_runs() {
+        const TILE: u32 = 2 * 6 + 2;
+        let sight = sight([6, 5], |_, _| Some(Terrain::Plains));
+        let place = [40, 40, 90, 60];
+        let opened = |wonder, texel: [u8; 4]| {
+            let raw = vec![texel; place[2] * place[3]];
+            Bay { place, raw }.opened((TILE, wonder), &sight, 0)
+        };
+        for wonder in [Wonder::GiantsCauseway, Wonder::HaLongBay] {
+            for way in [0, 64, 200, 255] {
+                let [mut dry, mut wet] = [0, 0];
+                for t in opened(wonder, [255, 160, way, 64]) {
+                    assert_eq!([t[1], t[3]], [160, 64]);
+                    if t[0] >= CLEAR_OF_SEA {
+                        assert_eq!(t[2], way, "{wonder:?}: the river turned at {t:?}");
+                        dry += usize::from(t[0] < 255);
+                    } else {
+                        assert_eq!(t[2], 150, "{wonder:?}: a bearing is a depth at {t:?}");
+                        wet += 1;
+                    }
+                }
+                assert!(dry > 0 && wet > 0, "{wonder:?}: {dry} dry, {wet} wet");
+            }
+            // The sea's own depth stays where it is shallower.
+            let sea = opened(wonder, [140, 0, 220, 0]);
+            assert!(sea.iter().any(|t| t[0] < 140) && sea.iter().all(|t| t[2] == 220));
+        }
+    }
+
+    /// A bay on the land is open to the sea the seat knows, and to nothing else.
+    #[test]
+    fn a_bay_joins_the_sea_beside_it_and_leaves_its_neighbours_alone() {
+        const SIZE: [i32; 2] = [6, 5];
+        const BAY: u32 = 2 * 6 + 2;
+        let see = |east: Option<Terrain>| {
+            let mut s = sight(SIZE, |c, r| match (c, r) {
+                (3, 2) => east,
+                _ => Some(Terrain::Plains),
+            });
+            s.wonders = vec![(BAY, Wonder::HaLongBay)];
+            s
+        };
+        let mut land = Land {
+            wonders: Shapes::read(
+                &super::super::pack::Pack::read(&super::super::pack::files("wonders")).unwrap(),
+                &super::super::pack::files("wonders"),
+            )
+            .unwrap(),
+            ..Land::default()
+        };
+        land.see(see(None));
+        assert!(land.open_bays().is_empty());
+        assert!(
+            land.sight.is_some(),
+            "the land is lost before its shores come"
+        );
+        // The page's shores: dry land, and sea on the hex to the east.
+        let size = [203u32, 144];
+        let [sx, sy] = geom::center(3, 2);
+        let inland = |k: u32| {
+            let x = 2. * (k % size[0]) as f32 + 1. - geom::HEX_W / 2. - sx;
+            let y = 2. * (k / size[0]) as f32 + 1. - geom::HEX_SIZE - sy;
+            let out = x.abs().max(0.5 * x.abs() + 0.866 * y.abs()) - geom::HEX_W / 2.;
+            [(128. + 8. * out).clamp(0., 255.) as u8, 0, 0, 0]
+        };
+        let texels: Vec<[u8; 4]> = (0..size[0] * size[1]).map(inland).collect();
+        let whole = [0, 0, size[0], size[1]];
+        land.shores(size, whole, texels.as_flattened()).unwrap();
+        assert_eq!(land.open_bays().len(), 1);
+        assert!(land.open_bays().is_empty(), "nothing is new");
+        let middle = geom::center(2, 2);
+        let wet =
+            |land: &Land, x: f32, y: f32| land.shores.at(middle[0] + x, middle[1] + y)[0] < 0.;
+        assert!(wet(&land, 0., 0.));
+        assert!(!wet(&land, 29.5, 0.), "the unknown hex's sea shows");
+        for e in 0..6 {
+            let (s, c) = (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+            assert!(e == 0 || !wet(&land, 33. * c, 33. * s), "side {e}");
+        }
+        land.see(see(Some(Terrain::Coast)));
+        assert_eq!(land.open_bays().len(), 1);
+        assert!(wet(&land, 29.5, 0.) && !wet(&land, -29.5, 0.));
+        // A road to the west keeps its ground.
+        let mut roads = vec![0; 30];
+        roads[BAY as usize] = 1 << 3;
+        land.pave(&roads);
+        land.open_bays();
+        assert!(!wet(&land, -27.5, 0.));
+        // Told again by the page, the shores end the same.
+        let opened = land.shores.texels.clone();
+        land.shores(size, whole, texels.as_flattened()).unwrap();
+        land.open_bays();
+        assert!(land.shores.texels == opened);
+        let mut gone = see(Some(Terrain::Coast));
+        gone.wonders.clear();
+        land.see(gone);
+        land.open_bays();
+        assert!(land.shores.texels == texels);
+    }
+
+    #[test]
+    fn the_causeways_headland_stands_on_land_and_its_columns_in_the_sea() {
+        let files = super::super::pack::files("wonders");
+        let pack = super::super::pack::Pack::read(&files).unwrap();
+        let shapes = Shapes::read(&pack, &files).unwrap();
+        let mut s = sight([3, 3], |_, _| Some(Terrain::Plains));
+        s.wonders = vec![(4, Wonder::GiantsCauseway)];
+        let shape = shapes.on(&s, 4).unwrap();
+        let bay = |x: f32, y: f32| wonders::bay(Wonder::GiantsCauseway, [x, y], [false; 6], 0);
+        assert!(bay(7.2, -12.4) > 2. && bay(-8., 8.) < -2.);
+        let mut high = 0;
+        for j in -34..=34 {
+            for i in -29..=29 {
+                let at = [i as f32, j as f32];
+                // The ground of the headland rises only where the shores leave land under it.
+                if shapes.with(shape, at, 0) > 1. {
+                    high += 1;
+                    assert!(bay(at[0], at[1]) > 0., "{at:?} stands in the sea");
+                }
+            }
+        }
+        assert!(high > 400, "{high}");
+    }
+
+    #[test]
+    fn the_land_comes_level_where_a_wonder_begins() {
+        let files = super::super::pack::files("wonders");
+        let pack = super::super::pack::Pack::read(&files).unwrap();
+        let see = |wonder: Option<Wonder>| {
+            let mut s = sight([7, 7], |_, _| Some(Terrain::Plains));
+            s.wonders = wonder.map(|w| (24, w)).into_iter().collect();
+            let mut land = Land {
+                wonders: Shapes::read(&pack, &files).unwrap(),
+                ..Land::default()
+            };
+            land.see(s);
+            land.raise(usize::MAX);
+            land
+        };
+        let (bare, land) = (see(None), see(Some(Wonder::Uluru)));
+        let [cx, cy] = geom::center(3, 3);
+        let mut rough = 0f32;
+        for k in 0..360 {
+            let (s, c) = (k as f32).to_radians().sin_cos();
+            // The hex's own side at this bearing.
+            let side = geom::HEX_W / 2. / c.abs().max(0.5 * c.abs() + 0.866_025_4 * s.abs());
+            let at = |l: &Land, far: f32| l.at(cx + far * c, cy + far * s);
+            rough = rough.max((at(&bare, side) - OPEN).abs());
+            let high = at(&land, side);
+            assert!((high - OPEN).abs() < 0.4, "{high} at {k} degrees");
+            assert_eq!(at(&land, NEAR + 2.), at(&bare, NEAR + 2.), "{k} degrees");
+        }
+        assert!(rough > 0.6, "the plain is level here anyway: {rough}");
     }
 
     #[test]

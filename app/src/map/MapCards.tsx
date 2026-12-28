@@ -8,7 +8,8 @@ import type { Hex, Order, PlayerView, SettlementSite, UnitView } from '../types'
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityFireIsLethal, routeCityFireText } from '../cityFire';
 import { shelterNotice, chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
-import { shootsOnTap } from '../rangedTargets';
+import { emptyCampAt, shootsOnTap } from '../rangedTargets';
+import { campClearLine } from '../campPrize';
 import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, queuedAttack, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFounder } from '../settlement';
@@ -292,6 +293,10 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
     <div className="touch-card-foot"><button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {confirmVerb}</button></div>
   );
 
+  // A soldier's move onto an empty camp clears it on arrival: the preview names the camp and what clearing it gives.
+  const clearsCamp = !!view && !!activePreview && !!ownSel?.military && !previewPeace && aim !== 'ranged' && !previewDoomed && !pathInfo?.unreachable
+    && emptyCampAt(view, activePreview.target);
+
   return (
     <>
     {touchInfo && view && !shellForecast && (
@@ -313,6 +318,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
               return d.unit && (!d.city || d.unit.military) ? `${possessiveName(empireTitle(view, previewPeace.team))} ${d.name}` : d.name;
             }
             if (pathAttack || previewPeace) return `Attack ${target ?? place ?? 'here'}`;
+            if (clearsCamp) return 'Move into the Barbarian camp';
             return place ? `Move to ${place}` : 'Move here';
           })()}</b>
           <button className="btn quiet" aria-label="Close tile actions" onClick={clearTouch}>Close</button>
@@ -336,6 +342,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
           {previewReinforcement && (previewReinforcement.late
             ? <p className="route-warning" role="status" data-testid="reinforcement-note"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={previewReinforcement.text} /></p>
             : <p className="reinforce-good" role="status" data-testid="reinforcement-note"><Amounts text={previewReinforcement.text} /></p>)}
+          {clearsCamp && <p className="reinforce-good" data-testid="camp-clear-note"><Amounts text={campClearLine(view, activePreview.target, ownSel!.kind)} /></p>}
           {confirmButton}
           {!blockedShot && !previewDoomed && <p className="muted">{mouse ? (confirmVerb === 'order' ? 'Or right-click to give this order here.' : `Or right-click to ${confirmVerb} here.`) : 'Or tap this tile again to confirm.'}</p>}
         </>}

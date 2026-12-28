@@ -1,4 +1,5 @@
 import { defineConfig, type Project } from '@playwright/test';
+import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS } from '../e2e/chromiumGpu';
 
 // The hosted web build's smoke test: app/dist (built by scripts/build-web.sh) on serve.mjs, a plain
 // static server with no backend, the way Cloudflare Pages serves it.
@@ -19,6 +20,7 @@ type Engine = 'chromium' | 'firefox' | 'webkit';
 const ENGINES: Engine[] = ['chromium', 'firefox', 'webkit'];
 const asked = (process.env.LEGATUM_E2E_BROWSERS ?? 'chromium').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 const mac = process.platform === 'darwin';
+const linuxGpu = hasLinuxHardwareGpu();
 if (mac && asked.includes('webkit')) {
   throw new Error('WebKit never runs on the macOS host (it crashes WindowServer). Use Chromium or Firefox locally, or run WebKit on Linux from app/ after building (`npx playwright install --with-deps webkit && LEGATUM_E2E_BROWSERS=webkit npm run e2e:hosted`).');
 }
@@ -26,17 +28,23 @@ const unknown = asked.filter((name) => name !== 'all' && !ENGINES.includes(name 
 if (unknown.length) throw new Error(`LEGATUM_E2E_BROWSERS: unknown browser ${unknown.join(', ')} (use chromium, firefox, webkit or all)`);
 const engines = asked.includes('all') ? ENGINES.filter((e) => !(mac && e === 'webkit')) : ENGINES.filter((e) => asked.includes(e));
 
-const projects: Project[] = engines.map((browserName) => ({
-  name: browserName,
-  use: {
-    browserName,
-    ...(browserName === 'chromium' && process.env.LEGATUM_CHROMIUM
-      ? { launchOptions: { executablePath: process.env.LEGATUM_CHROMIUM } }
-      : {}),
-  },
-  // Each browser writes its own failure shots.
-  outputDir: `../test-results/hosted/${browserName}`,
-}));
+const projects: Project[] = engines.map((browserName) => {
+  const launchOptions = browserName === 'chromium'
+    ? {
+        ...(process.env.LEGATUM_CHROMIUM ? { executablePath: process.env.LEGATUM_CHROMIUM } : {}),
+        ...(linuxGpu ? { args: [...LINUX_HARDWARE_GPU_ARGS] } : {}),
+      }
+    : undefined;
+  return {
+    name: browserName,
+    use: {
+      browserName,
+      ...(launchOptions && Object.keys(launchOptions).length ? { launchOptions } : {}),
+    },
+    // Each browser writes its own failure shots.
+    outputDir: `../test-results/hosted/${browserName}`,
+  };
+});
 
 export default defineConfig({
   testDir: '.',

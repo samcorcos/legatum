@@ -10,8 +10,9 @@ import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview, setCi
 import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem, ProductionOption, Resource, ImprovementKind, UnavailableOption } from '../types';
 import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
-import { projectedPopulationForRaze, razeLosses, razeWorkText } from '../razeLosses';
+import { projectedPopulationForRaze } from '../razeLosses';
 import { RazeConfirm } from './RazeConfirm';
+import { useFocusBack } from '../useFocusBack';
 import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
 import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, greatWorkRules, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
@@ -76,6 +77,8 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
 const BUILD_RULE = 'Build replaces the current item. Shift+click Build to queue it, or tap + Queue.';
 /** Why a + Queue button is greyed out once the queue holds its 50 items. */
 const QUEUE_FULL = 'The queue is full (50 items)';
+/** The engine's refusal word for Walls (`economy::buy_block`): the card shows it, and a locked card says it itself. */
+const WALLS_NOT_BOUGHT = "Walls can't be bought.";
 
 /**
  * Why reaching this population unlocks the item (legatum-ui: never let a change happen
@@ -97,6 +100,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const city = useMemo(() => cityAfterTombOrder(view, standing, orders), [view, standing, orders]);
   const [razeConfirmCity, setRazeConfirmCity] = useState<number | null>(null);
   const razeConfirm = razeConfirmCity === city.id;
+  const razeButton = useFocusBack();
   useEffect(() => {
     setRazeConfirmCity((prev) => (prev === city.id ? prev : null));
   }, [city.id]);
@@ -151,8 +155,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const autoPick = plannedPick?.type === 'SetCityAutomation' ? plannedPick.picked : null;
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const client = useGame((s) => s.client);
-  // Online, the host's answer about aircraft arrives after the raze confirm opens.
-  useGame((s) => (razeConfirm ? s.forecastTick : 0));
   const editOrders = useGame((s) => s.editOrders);
   // Hovering the territory bar highlights the tile its next growth claims.
   const territory = useGame((s) => s.territory);
@@ -383,8 +385,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   }
 
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
-  const losses = razeLosses(view, city, orders, razeConfirm ? client : null);
-  const razeWorks = [...losses.works, ...losses.goals].map(razeWorkText);
   const turnLabel = razeTurns === 1 ? '1 turn' : `${razeTurns} turns`;
   const razeToggleRow = (() => {
     if (city.razing) {
@@ -406,8 +406,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>;
     }
     return <div className="raze-row">
-      <p>Loses 1 population each turn while on ({turnLabel} to destroy){razeWorks.length ? ` and destroys ${razeWorks.join(' and ')} at 0 population` : ''}: growth paused{noGold ? '.' : ', +10 Gold per population.'}</p>
-      <button className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirmCity(city.id)}>Raze city</button>
+      <p>Gone in {turnLabel}{noGold ? '' : ` · +${RULES.razeGoldPerPopulation} Gold a turn`}</p>
+      <button ref={razeButton.ref} className="btn danger" disabled={view.finished || !!d.raze_blocker} onClick={() => setRazeConfirmCity(city.id)}>Raze city</button>
     </div>;
   })();
   // One compact block: the confirm replaces the idle row in place, so a captured city's build list sits no lower than it must.
@@ -420,7 +420,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         city={city}
         orders={orders}
         noGold={noGold}
-        onCancel={() => setRazeConfirmCity(null)}
+        onCancel={() => { razeButton.back(); setRazeConfirmCity(null); }}
         onConfirm={() => {
           editOrders((list) => withRaze(list, city.id, true), 'commit');
           setRazeConfirmCity(null);
@@ -888,7 +888,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {d?.walls_blocked && isWallsWork(o.item) &&
         <div className="production-blocker prod-blocked" data-testid="walls-under-attack"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
       <EffectMore effect={cardLine}><Amounts text={moreText(detail, cardLine, summaryOf(o.item, owner?.faction))} />{vs && <PieceVsLine comparison={vs} />}</EffectMore>
-      {!noGold && reason === "Walls must be built with Production; they can't be bought." && o.item.kind === 'Building' && buildingFamily(o.item.building) === 'Walls' &&
+      {!noGold && reason === WALLS_NOT_BOUGHT && o.item.kind === 'Building' && buildingFamily(o.item.building) === 'Walls' &&
         <div className="production-refusal"><Amounts text={reason} /></div>}
       {o.item.kind === 'Building' && <WhereToBuild item={o.item} here={city.id} onEdit={keepInPlace} />}
       {flash?.key === key && flash.city === city.id && <span className="sr-only" role="status">{flash.label.startsWith('Queued') ? `${name}: ${flash.label} in the queue` : `${name}: ${flash.label}`}</span>}
@@ -920,7 +920,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const name = u.item.kind === 'Building' && u.item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, faction), wallsRepairing(city, owner?.era ?? 1)) : itemName(u.item, faction);
     const why = whyUnavailable(u);
     const wallsOnly = u.item.kind === 'Building' && buildingFamily(u.item.building) === 'Walls';
-    const buyReason = wallsOnly ? "Walls must be built with Production; they can't be bought." : `Can't buy ${name} yet: ${lowerFirst(why.short)}.`;
+    const buyReason = wallsOnly ? WALLS_NOT_BOUGHT : `Can't buy ${name} yet: ${lowerFirst(why.short)}.`;
     const key = itemKey(u.item);
     const hasBuy = !noGold && !(u.item.kind === 'Wonder' && isGreatWork(u.item.building));
     const hasSecondary = touch || hasBuy;
@@ -1164,7 +1164,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       <div className="cp-block">
         {/* The active item shares this row, keeping at least five choices visible at 1280x800. */}
         <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production} tone={wallsBlocked && !tombStopped ? 'paused' : undefined}
-          label={<span className="cp-now-line"><span className="lbl">{tombStopped && !tombFinishes ? 'Waiting for the tomb' : 'Now producing'}</span>{producing ? <>
+          label={<span className="cp-now-line"><span className="lbl">{tombStopped && !tombFinishes ? 'Waiting for the Royal Tomb' : 'Now producing'}</span>{producing ? <>
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : raceLost ? <>
             <span className="cp-now-item"><ItemArt item={{ kind: 'Building', building: raceLost.building }} faction={owner?.faction} size={16} /><span className="cp-now-name">{BUILDING_NAME[raceLost.building]}</span></span>
@@ -1174,7 +1174,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             <span className={`cp-now-tag${headStarts ? ' starts' : ''}`}>{waitingTag(d) ?? 'waiting'}</span>
           </> : null}{stopBuild}</span>}
           turns={<span className={`cp-now-turns${tombStopped || egyptBuilding ? ' wrap' : ''}`}>
-            {tombStopped ? (producing ? <>{storedProduction}/{buildChanged ? option?.cost ?? '—' : d.production_cost ?? option?.cost ?? '—'} so far · {tombFinishes ? '1 turn' : 'waits for the tomb'}</> : 'Nothing queued') : <>
+            {tombStopped ? (producing ? <>{storedProduction}/{buildChanged ? option?.cost ?? '—' : d.production_cost ?? option?.cost ?? '—'} so far · {tombFinishes ? '1 turn' : 'waits for the Royal Tomb'}</> : 'Nothing queued') : <>
             {producing && pendingQueue && <><span className="pending-dot" aria-hidden="true" /><span className="pending-label" title="Pending until Ready">pending</span>{' '}</>}
             {buildChanged
               ? !producing ? '—' : producing.kind === 'Project' ? projectRate(producing, yields) : option
@@ -1358,7 +1358,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 const growTail = isGrow(item) ? (i < queue.length - 1 ? 'Grow once (+1 pop)' : 'Keeps growing') : null;
                 const unavail = !queued && !nthWalls ? unavailable.find((u) => sameItem(u.item, item)) : undefined;
                 const unavailPrereq = unavail ? (unavail.prerequisite_building ?? (/^Needs a working Factory\b/.test(unavail.reason) ? 'Factory' : null)) : null;
-                const noTurns = tombStopped ? { label: 'waits for the tomb', title: 'Egypt’s Royal Tomb stops every city’s build while it is under way.' }
+                const noTurns = tombStopped ? { label: 'waits for the Royal Tomb', title: 'Egypt’s Royal Tomb stops every city’s build while it is under way.' }
                   : unavail ? {
                     label: unavailPrereq && queue.slice(0, i).some((q) => q.kind === 'Building' && q.building === unavailPrereq)
                       ? `after ${itemName({ kind: 'Building', building: unavailPrereq }, faction)}`
@@ -1396,7 +1396,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {occupiedLine ? <><p className="hint warn" data-testid="city-occupied">{occupiedLine}. Food, Gold and Science continue.</p></> : provinceManaged ? null : <>
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
-        <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (tombStopped ? 'Queue for after the tomb' : `Choose what ${city.name} builds`)}</Tip>
+        <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`)}</Tip>
         {!touch && !autoHeading && !tombStopped && <span className="cp-queue-hint" data-testid="queue-hint">Shift+click to queue</span>}
       </div>
       {tombStopped && <p className="hint" data-testid="city-tomb-picker">You can still buy with Gold.</p>}

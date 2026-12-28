@@ -236,6 +236,10 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(ask.locator('.m-raze-q')).toHaveText(/^Raze Basel\? (It loses 1 population a turn and is destroyed in \d+ turns?|It is destroyed at the end of this turn)\.$/);
     await expect(ask.locator('.m-raze-loses')).toHaveText(/\+\d+ Gold in all\.$/);
     await expect(ask).not.toContainText('Turning Raze off');
+    // Keep it gives the keyboard back to the Raze row it came from.
+    await tapClear(page, 'raze-keep', sheet);
+    await expect(sheet.getByTestId('city-raze-row').getByRole('button')).toBeFocused();
+    await tapClear(page, 'city-raze-row', sheet);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     expect(await fits(page, '[data-testid="city-page"]')).toEqual([]);
     await shot(page, info, size, 'raze-confirm');
