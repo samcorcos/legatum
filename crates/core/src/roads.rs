@@ -215,9 +215,11 @@ pub(crate) struct CommercialSight {
 impl CommercialSight {
     pub(crate) fn new(state: &GameState, viewer: Option<PlayerId>) -> Self {
         Self {
-            viewer: viewer
-                .filter(|_| state.map.has_roads())
-                .map(|p| (p, crate::visibility::visible_tiles(state, state.team_of(p)))),
+            viewer: viewer.filter(|_| state.map.has_roads()).map(|p| {
+                let seen = crate::deal_start::DealStart::of(state, Some(p)).map(|s| s.seen());
+                let now = || crate::visibility::visible_tiles(state, state.team_of(p));
+                (p, seen.cloned().unwrap_or_else(now))
+            }),
             cache: std::cell::RefCell::new(Vec::new()),
         }
     }
@@ -227,6 +229,8 @@ impl CommercialSight {
         viewer: PlayerId,
         visible: crate::bitset::BitSet,
     ) -> Self {
+        let seen = crate::deal_start::DealStart::of(state, Some(viewer)).map(|s| s.seen());
+        let visible = seen.cloned().unwrap_or(visible);
         Self {
             viewer: state.map.has_roads().then_some((viewer, visible)),
             cache: std::cell::RefCell::new(Vec::new()),
@@ -1201,13 +1205,20 @@ mod tests {
             for i in 0..s.map.len() {
                 s.player_mut(P1).explored.set(i);
             }
+            // The one Iron is in use, and a tile that can be bought looks out over the north road.
+            let home = s.city_at(at(15, 6)).unwrap().id;
+            for h in [at(13, 6), at(14, 6)] {
+                let t = s.map.get_mut(h).unwrap();
+                (t.owner, t.city) = (Some(P1), Some(home));
+            }
+            crate::game::spawn_unit(&mut s, P1, UnitKind::Phalangite, at(15, 6));
             if let Some(h) = closed {
                 assert!(s.map.is_road(h));
                 crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, h);
             }
             s
         };
-        let states = [build(None), build(Some(at(9, 6))), build(Some(at(9, 12)))];
+        let states = [build(None), build(Some(at(11, 6))), build(Some(at(11, 12)))];
         let ids: Vec<_> = states[0].cities_of(P1).map(|c| c.id).collect();
         let item = ProductionItem::Unit {
             unit: UnitKind::Phalangite,
@@ -1231,7 +1242,8 @@ mod tests {
             assert_eq!(crate::resources::effective_resource_transfers(s).len(), 1);
             let v = crate::player_view(s, P1);
             let told: Vec<_> = plans.iter().map(|p| validate(s, p)).collect();
-            (v.supply, v.diplomacy.blocked_partners.clone(), told)
+            let blocked = v.diplomacy.blocked_partners.clone();
+            (v.supply, v.cities, blocked, told)
         };
         fn validate(s: &GameState, plan: &[Order]) -> Vec<String> {
             crate::rules::validate_orders(s, P1, plan)
@@ -1242,15 +1254,22 @@ mod tests {
         let open = read(&states[0]);
         assert_eq!(open, read(&states[1]));
         assert_eq!(open, read(&states[2]));
-        // The build goes ahead after razing the other city, and not after razing both.
-        let after = |gone: &[_], city| {
-            let mut plan: Vec<_> = gone.iter().copied().map(raze).collect();
-            plan.push(Order::BuyItem { city, item });
-            validate(&states[1], &plan)
-        };
-        assert_eq!(after(&[ids[1]], ids[0]), Vec::<String>::new());
-        assert_eq!(after(&[ids[0]], ids[1]), Vec::<String>::new());
-        assert!(!after(&ids, ids[0]).is_empty());
+        // Only the build for want of Iron is refused, whichever road carries it.
+        let tile = at(12, 6);
+        let far_city = s_city(&states[1], far);
+        let home = s_city(&states[1], at(15, 6));
+        let plan = [
+            raze(far_city),
+            Order::BuyTile { city: home, tile },
+            Order::SetProduction { city: home, item },
+        ];
+        let told = states.each_ref().map(|s| validate(s, &plan));
+        assert_eq!(told[0].len(), 1, "{told:?}");
+        assert_eq!(told[0], told[1]);
+        assert_eq!(told[0], told[2]);
+        fn s_city(s: &GameState, h: Hex) -> crate::types::CityId {
+            s.city_at(h).unwrap().id
+        }
     }
 
     /// Planning tells the payer that promised Gold isn't arriving; what a proposal is checked

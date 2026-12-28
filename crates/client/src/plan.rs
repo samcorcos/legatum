@@ -1050,7 +1050,7 @@ struct HiddenRoads {
     /// Nothing passes. Nothing planned here can count on these deals, unless an order opens a new
     /// endpoint, and then only as an uncertain one.
     cut: BTreeSet<PlayerId>,
-    /// The deals pass, for as long as both ends keep a road city.
+    /// The deals pass, for as long as the player keeps a road city.
     open: BTreeSet<PlayerId>,
 }
 
@@ -1075,7 +1075,8 @@ fn hidden_roads(view: &PlayerView, endpoints: &[usize]) -> HiddenRoads {
     HiddenRoads { cut, open }
 }
 
-/// The partners a road out of sight still reaches after the orders so far.
+/// The partners a road out of sight still reaches after the orders so far. Their city may be one
+/// the player has never seen, so none is asked for.
 fn still_open(
     view: &PlayerView,
     open: &BTreeSet<PlayerId>,
@@ -1083,15 +1084,7 @@ fn still_open(
 ) -> BTreeSet<PlayerId> {
     open.iter()
         .copied()
-        .filter(|&p| {
-            !own_endpoints.is_empty()
-                && !player_at_war_view(view, view.me, p)
-                && view.cities.iter().any(|c| {
-                    c.owner == p
-                        && !c.razing
-                        && view.index(c.pos).is_some_and(|i| view.tiles[i].road != 0)
-                })
-        })
+        .filter(|&p| !own_endpoints.is_empty() && !player_at_war_view(view, view.me, p))
         .collect()
 }
 
@@ -6568,11 +6561,9 @@ fn raze_forecast_single_pass(
         let mut deals = Vec::new();
         let open = still_open(view, &food_hidden.open, &own_endpoints);
         // What arrives now, which can be less than promised when the seller is short.
-        let mut arriving: BTreeMap<PlayerId, i32> = BTreeMap::new();
-        for &(from, amount) in &view.diplomacy.effective_food_transfers {
-            if amount > 0 {
-                *arriving.entry(from).or_default() += amount;
-            }
+        let mut moving: BTreeMap<(PlayerId, bool), i32> = BTreeMap::new();
+        for &(partner, amount) in &view.diplomacy.effective_food_transfers {
+            *moving.entry((partner, amount < 0)).or_default() += amount.abs();
         }
         for deal in &view.diplomacy.food_deals {
             if deal.turns_left == 0
@@ -6604,13 +6595,16 @@ fn raze_forecast_single_pass(
                 continue;
             }
             let mut amount = deal.food_per_turn;
-            if !outgoing && !view.diplomacy.blocked_partners.contains(&partner) {
-                let left = arriving.entry(partner).or_default();
+            let sent_fixed = outgoing && view.diplomacy.food_sent_fixed.contains(&partner);
+            if sent_fixed || (!outgoing && !view.diplomacy.blocked_partners.contains(&partner)) {
+                let left = moving.entry((partner, outgoing)).or_default();
                 amount = amount.min(*left);
                 *left -= amount;
             }
-            let both = if open.contains(&partner) {
-                // By a road the player has not seen: any of their road cities may take it.
+            let anywhere = open.contains(&partner) || sent_fixed;
+            let both = if anywhere {
+                // The known roads don't explain it: any of the player's road cities may take or
+                // send it (`food::Plan::ship_own`).
                 let roads = view.tiles.iter().map(|t| (t.road != 0).then_some(0));
                 roads.collect()
             } else {
@@ -6623,12 +6617,13 @@ fn raze_forecast_single_pass(
                     &map_edits.released_tiles,
                 )
             };
-            let partner_endpoints: Vec<usize> = view
-                .cities
-                .iter()
-                .filter(|c| c.owner == partner && !c.razing)
-                .filter_map(|c| view.index(c.pos))
-                .collect();
+            let partner_endpoints: Vec<usize> = if anywhere {
+                own_endpoints.clone()
+            } else {
+                let cities = view.cities.iter();
+                let theirs = cities.filter(|c| c.owner == partner && !c.razing);
+                theirs.filter_map(|c| view.index(c.pos)).collect()
+            };
             deals.push(food::ViewerFoodDeal {
                 outgoing,
                 amount,
@@ -9051,6 +9046,24 @@ mod tests {
         for i in 0..s.map.len() {
             s.player_mut(p0).explored.set(i);
         }
+        // Nothing on the road, but the road and the seller's city were never seen: the goods arrive,
+        // and keep arriving while the player keeps a road city.
+        let mut unseen = s.clone();
+        unseen.units.clear();
+        let tiles = unseen.map.len();
+        unseen.player_mut(p0).explored = legatum_core::bitset::BitSet::new(tiles);
+        legatum_core::visibility::update_explored(&mut unseen);
+        let view = player_view(&unseen, p0);
+        assert!(view.cities.iter().all(|c| c.owner == p0));
+        assert!(view.diplomacy.blocked_partners.is_empty());
+        let me = view.players.iter().find(|p| p.id == p0);
+        let supply = SimSupply::from_view(&view, me, false);
+        let start: Vec<usize> = supply.start_endpoints.iter().copied().collect();
+        assert_eq!(supply.supplied_total[Resource::Oil as usize], 2);
+        let open = BTreeSet::from([p1]);
+        assert_eq!(still_open(&view, &supply.hidden.open, &start), open);
+        assert!(still_open(&view, &supply.hidden.open, &[]).is_empty());
+
         let view = player_view(&s, p0);
         assert!(view.units.iter().all(|u| u.owner != PlayerId(2)));
         assert_eq!(view.diplomacy.blocked_partners, vec![p1]);

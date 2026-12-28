@@ -207,7 +207,7 @@ impl Plan {
         if let Some(d) = &state.diplomacy {
             // The viewer's own deals go by what arrives at the start of the turn (`deal_start`).
             let start = crate::deal_start::DealStart::of(state, viewer);
-            let mut arriving: BTreeMap<PlayerId, i32> = BTreeMap::new();
+            let mut arriving: BTreeMap<(PlayerId, bool), i32> = BTreeMap::new();
             for deal in &d.food_deals {
                 if !d.contract_live(state, deal.from, deal.to, deal.turns_left)
                     || viewer.is_some_and(|v| v != deal.from && v != deal.to)
@@ -215,10 +215,15 @@ impl Plan {
                     continue;
                 }
                 let mut amount = deal.food_per_turn;
-                if viewer == Some(deal.to)
-                    && let Some(food) = start.and_then(|s| s.food(deal.from))
-                {
-                    let left = arriving.entry(deal.from).or_insert(food);
+                let (partner, food) = if viewer == Some(deal.to) {
+                    (deal.from, start.and_then(|s| s.food(deal.from)))
+                } else {
+                    (deal.to, start.and_then(|s| s.food_sent(deal.to)))
+                };
+                if let Some(food) = food {
+                    let left = arriving
+                        .entry((partner, deal.from == partner))
+                        .or_insert(food);
                     amount = amount.min(*left);
                     *left -= amount;
                 }
@@ -236,7 +241,8 @@ impl Plan {
     }
 
     /// One running contract. With a `start` record the viewer's own road counts as open or cut
-    /// by it; a road open where the viewer knows none reaches any of their road cities.
+    /// by it; where the known roads don't explain a delivery, any of their road cities may
+    /// send or take it, so as not to show which road is cut.
     fn ship_own(
         &mut self,
         state: &GameState,
@@ -251,10 +257,10 @@ impl Plan {
         };
         let partner = if from == viewer { to } else { from };
         let known = roads::commercial_connected_with_sight(state, from, to, sight);
-        if amount <= 0 || !start.passes(state, sight.visible_mask(), partner, known) {
+        if amount <= 0 || !start.passes(state, partner, known) {
             return 0;
         }
-        if known {
+        if known && start.food_sent(to).is_none() {
             return self.ship(state, sight, from, to, amount);
         }
         let anywhere: Vec<_> = state

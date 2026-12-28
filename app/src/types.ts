@@ -1130,6 +1130,8 @@ export interface DiplomacyView {
   commercial_partners?: PlayerId[];
   /** Partners in a running deal of yours whom no open road reaches now (core `DiplomacyView::blocked_partners`). Omitted when none. */
   blocked_partners?: PlayerId[];
+  /** Buyers whose Food from you is fixed at `effective_food_transfers` this turn (core `DiplomacyView::food_sent_fixed`). Omitted when none. */
+  food_sent_fixed?: PlayerId[];
   exportable_food?: [PlayerId, number][];
   effective_food_transfers?: [PlayerId, number][];
   /** Active strategic resource supply leases involving this team. Omitted when none. */

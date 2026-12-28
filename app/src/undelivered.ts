@@ -2,6 +2,7 @@
 // a seller that can't supply it. The core says only that nothing passes, never what blocks the road or where, so
 // neither does this.
 import { empireIfMet } from './empires';
+import { dealsOn, roadTo } from './deals';
 import { feel } from './feel';
 import { listEmpires } from './resources';
 import { useGame } from './store';
@@ -50,6 +51,15 @@ export function undeliveredTrades(view: PlayerView): UndeliveredTrade[] {
 /** "4 Coal not arriving", "4 Coal and 6 Gold a turn not arriving". */
 export const undeliveredTitle = (t: UndeliveredTrade): string =>
   `${t.goods.length < 2 ? t.goods.join('') : `${t.goods.slice(0, -1).join(', ')} and ${t.goods[t.goods.length - 1]}`} not arriving`;
+
+/** On the partner's own page: whether running deals with them pass, and whether a new one could. A running deal is judged by
+ *  what the core says of its road, a new one by the roads you know. */
+export function tradeRoadLines(view: PlayerView, team: TeamId): string[] {
+  if (!dealsOn(view)) return [];
+  const blocked = (view.diplomacy.blocked_partners ?? []).filter((id) => view.players.find((p) => p.id === id)?.team === team);
+  if (blocked.length) return blocked.map((id) => `The road to ${partnerName(view, id)} is blocked. Deliveries and payments pause until a road is open.`);
+  return roadTo(view, team) ? [] : ['No known road for a new deal. It must connect your cities through peaceful territory.'];
+}
 
 /** Opens the deal with that partner. */
 export const openTrade = (team: TeamId) => {

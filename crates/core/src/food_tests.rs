@@ -410,3 +410,55 @@ fn food_by_an_unseen_road_is_counted() {
     let shared = |c: &crate::view::CityView| c.detail.as_ref().map(|d| d.shared_food);
     assert_eq!(v.cities.iter().find_map(shared), Some(1));
 }
+
+/// Both sides of one shipment read the same total, whoever the hidden unit is hostile to.
+#[test]
+fn a_sellers_view_shows_the_food_that_leaves_not_the_promise() {
+    let (mut s, _) = fixture(&[B, A, A], &[0, 0, 0]);
+    let far = s.cities.get_mut(&CityId(3)).unwrap();
+    far.population = 1;
+    far.pos = Hex::from_offset(20, 5);
+    far.buildings.insert(crate::types::BuildingKind::Granary);
+    let far = far.pos;
+    s.cities.get_mut(&CityId(2)).unwrap().population = 3;
+    roads::connect(&mut s.map, Hex::from_offset(3, 5), &[far]);
+    for h in far.neighbors() {
+        let t = s.map.get_mut(h).unwrap();
+        (t.owner, t.city) = (Some(A), Some(CityId(3)));
+        t.terrain_improvement = Some(crate::types::ImprovementKind::Farm);
+    }
+    transit_war(&mut s, B, C);
+    contract(&mut s, A, B, 3);
+    for i in 0..s.map.len() {
+        s.player_mut(A).explored.set(i);
+        s.player_mut(B).explored.set(i);
+    }
+    let told = |s: &GameState, p| -> i32 {
+        let v = crate::player_view(s, p);
+        assert!(v.diplomacy.blocked_partners.is_empty());
+        let moved = v.diplomacy.effective_food_transfers.iter();
+        moved.map(|t| t.1).sum()
+    };
+    let actual = |s: &GameState| effective_food_transfers(s).iter().map(|t| t.2).sum::<i32>();
+    let open = actual(&s);
+    assert!(open > 0);
+    assert_eq!((told(&s, A), told(&s, B)), (-open, open));
+    let at = Hex::from_offset(14, 5);
+    assert!(s.map.is_road(at));
+    crate::game::spawn_unit(&mut s, C, crate::types::UnitKind::Spearman, at);
+    let left = actual(&s);
+    assert!(left < open);
+    assert_eq!((told(&s, A), told(&s, B)), (-left, left));
+    let v = crate::player_view(&s, A);
+    assert_eq!(v.diplomacy.food_sent_fixed, vec![B]);
+    let own = v.cities.iter().filter(|c| c.owner == A);
+    let shared: i32 = own.map(|c| c.detail.as_ref().unwrap().shared_food).sum();
+    let kept: i32 = {
+        let mut free = s.clone();
+        free.diplomacy.as_mut().unwrap().food_deals.clear();
+        let v = crate::player_view(&free, A);
+        let own = v.cities.iter().filter(|c| c.owner == A);
+        own.map(|c| c.detail.as_ref().unwrap().shared_food).sum()
+    };
+    assert_eq!(shared, kept - left);
+}

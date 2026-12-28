@@ -72,7 +72,7 @@ it('shows why trade is unavailable without a road while allowing a bare Alliance
   render();
   expect(container.querySelector('[data-testid=active-gpt-deal]')?.textContent).toContain('You agreed to send 3 Gold a turn (7 turns left).');
   expect(container.querySelector('[data-testid=active-resource-deal]')?.textContent).toContain('They agreed to send 2 Iron (1 turn left).');
-  expect(container.querySelector('[data-testid=trade-road-missing]')?.textContent).toContain('No trade route');
+  expect(container.querySelector('[data-testid=trade-road-missing]')?.textContent).toMatch(/^No known road for a new deal\./);
   act(() => button('Make a deal')!.click());
   expect(table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Trade]')!.disabled).toBe(true);
   expect(table()!.textContent).toContain('road');

@@ -8672,13 +8672,16 @@ mod tests {
             unit: UnitKind::Settler,
         };
 
-        for (label, with_food_deal, hidden_blocker, near_city, unseen_road, expect_safe) in [
+        const SOLD: &str = "earlier sells its spare Food: stays pop 1 -> dest razes (#3695)";
+        type Row = (&'static str, bool, bool, bool, &'static [(i32, i32)], bool);
+        let rows: [Row; 7] = [
+            (SOLD, true, false, false, &[], false),
             (
                 "without Food deal: earlier stays pop 1 -> dest razes",
                 false,
                 false,
                 false,
-                false,
+                &[],
                 false,
             ),
             (
@@ -8686,7 +8689,7 @@ mod tests {
                 true,
                 true,
                 false,
-                false,
+                &[],
                 false,
             ),
             (
@@ -8694,7 +8697,7 @@ mod tests {
                 true,
                 true,
                 true,
-                false,
+                &[],
                 false,
             ),
             (
@@ -8702,7 +8705,15 @@ mod tests {
                 true,
                 false,
                 false,
+                &[(8, 2)],
                 true,
+            ),
+            (
+                "the deal runs by a road never seen, to a city never seen: it still feeds earlier -> dest survives (#3695)",
+                true,
+                false,
+                false,
+                &[(8, 2), (10, 2)],
                 true,
             ),
             (
@@ -8710,10 +8721,11 @@ mod tests {
                 true,
                 false,
                 false,
-                false,
+                &[],
                 true,
             ),
-        ] {
+        ];
+        for (label, with_food_deal, hidden_blocker, near_city, unseen, expect_safe) in rows {
             let mut s = game_with(
                 &[0, 1, 2],
                 &[Faction::Athens, Faction::Athens, Faction::Rome],
@@ -8759,8 +8771,8 @@ mod tests {
                     .unwrap()
                     .food_deals
                     .push(ActiveFoodDeal {
-                        from: p1,
-                        to: p0,
+                        from: if label == SOLD { p0 } else { p1 },
+                        to: if label == SOLD { p1 } else { p0 },
                         food_per_turn: 3,
                         turns_left: 10,
                     });
@@ -8788,7 +8800,8 @@ mod tests {
             let earlier_local_net = earlier_local_y.food - legatum_core::data::FOOD_PER_POP;
             {
                 let e = s.cities.get_mut(&earlier).unwrap();
-                e.food_stored = (earlier_thresh - earlier_local_net - 1).max(0);
+                e.food_stored =
+                    (earlier_thresh - earlier_local_net - i32::from(label != SOLD)).max(0);
                 e.production_stored = base_settler_cost - 1;
             }
             {
@@ -8827,11 +8840,15 @@ mod tests {
                     s.player_mut(p0).explored.set(i);
                 }
             }
+            let unseen_road = !unseen.is_empty();
             if unseen_road {
-                let at = s.map.index(hex(8, 2)).unwrap();
+                let hide: Vec<usize> = unseen
+                    .iter()
+                    .map(|&(col, row)| s.map.index(hex(col, row)).unwrap())
+                    .collect();
                 let tiles = s.map.len();
                 let known: Vec<usize> = (0..tiles)
-                    .filter(|&i| i != at && s.player(p0).explored.get(i))
+                    .filter(|i| !hide.contains(i) && s.player(p0).explored.get(*i))
                     .collect();
                 s.player_mut(p0).explored = legatum_core::bitset::BitSet::new(tiles);
                 for i in known {
@@ -8861,6 +8878,18 @@ mod tests {
                 .unwrap();
             let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
             let client_safe = !crate::plan::is_razing_final_turn(&view, dest_view, &turn_orders);
+            if label == SOLD {
+                // The view says the shipment never leaves, though the known road is open.
+                let mut kept = view.clone();
+                kept.diplomacy.effective_food_transfers.clear();
+                kept.diplomacy.food_sent_fixed = vec![p1];
+                let dest_view = kept.cities.iter().find(|c| c.id == dest).unwrap();
+                assert!(!crate::plan::is_razing_final_turn(
+                    &kept,
+                    dest_view,
+                    &turn_orders
+                ));
+            }
             let core_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,
                 p0,

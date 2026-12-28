@@ -248,7 +248,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
             .collect();
     }
 
-    let carried = crate::deal_start::DealStart::carried(state, player);
+    let carried = crate::deal_start::DealStart::planned(state, player);
     let (given, state) = (state, &*carried);
     let PreCityUnitProjection {
         mut errors,

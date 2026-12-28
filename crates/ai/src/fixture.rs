@@ -261,6 +261,7 @@ impl ViewBuilder {
                     food_deals: Vec::new(),
                     commercial_partners: Vec::new(),
                     blocked_partners: Vec::new(),
+                    food_sent_fixed: Vec::new(),
                     exportable_food: Vec::new(),
                     effective_food_transfers: Vec::new(),
                     resource_deals: Vec::new(),

@@ -30,11 +30,17 @@ pub(crate) struct DealStart {
     routes: BTreeMap<PlayerId, Route>,
     goods: BTreeMap<(PlayerId, Resource), i32>,
     food: BTreeMap<PlayerId, i32>,
+    /// The viewer's own Food sales that go differently from what the known roads say.
+    food_sent: BTreeMap<PlayerId, i32>,
+    /// What the viewer's team sees at the start. A plan (a bought tile, a promoted unit) can see
+    /// farther, and must not find a hidden unit on a road before the turn is played.
+    seen: BitSet,
 }
 
 impl DealStart {
-    /// `None` when the viewer has no running deals, or the roads they know already tell all of it.
-    fn measure(state: &GameState, viewer: PlayerId) -> Option<Self> {
+    /// The record, and whether the roads the viewer knows already tell all of it. `None` when the
+    /// viewer has no running deals.
+    fn measure(state: &GameState, viewer: PlayerId) -> Option<(Self, bool)> {
         let d = state.diplomacy.as_ref()?;
         let partners = crate::diplomacy::running_deal_partners(state, d, viewer);
         if partners.is_empty() {
@@ -62,44 +68,68 @@ impl DealStart {
             sum
         };
         let food = |transfers: Vec<(PlayerId, PlayerId, i32)>| {
-            let mut sum = BTreeMap::new();
+            let (mut got, mut sent) = (BTreeMap::new(), BTreeMap::new());
             for (from, to, n) in transfers {
                 if to == viewer {
-                    *sum.entry(from).or_insert(0) += n;
+                    *got.entry(from).or_insert(0) += n;
+                } else if from == viewer {
+                    *sent.entry(to).or_insert(0) += n;
                 }
             }
-            sum
+            (got, sent)
         };
+        let (arriving, sent) = food(crate::food::effective_food_transfers(state));
+        let (known_arriving, known_sent) =
+            food(crate::food::effective_food_transfers_visible(state, viewer));
+        let n = |sums: &BTreeMap<PlayerId, i32>, p| sums.get(p).copied().unwrap_or(0);
+        let food_sent = routes
+            .keys()
+            .filter(|p| n(&sent, p) != n(&known_sent, p))
+            .map(|p| (*p, n(&sent, p)))
+            .collect();
         let actual = Self {
             viewer,
             routes,
             goods: goods(crate::resources::effective_resource_transfers(state)),
-            food: food(crate::food::effective_food_transfers(state)),
+            food: arriving,
+            food_sent,
+            seen: crate::visibility::visible_tiles(state, state.team_of(viewer)),
         };
         let told = actual.routes.values().all(|r| r.open == r.known)
             && actual.goods
                 == goods(crate::resources::effective_resource_transfers_visible(
                     state, viewer,
                 ))
-            && actual.food == food(crate::food::effective_food_transfers_visible(state, viewer));
-        (!told).then_some(actual)
+            && actual.food == known_arriving
+            && actual.food_sent.is_empty();
+        Some((actual, told))
     }
 
-    /// `state`, the start of a turn, carrying what `viewer`'s deals deliver in it.
+    /// `state`, the start of a turn, carrying what `viewer`'s deals deliver in it, for a view of it:
+    /// left as it is when the known roads tell the same.
     pub(crate) fn carried(state: &GameState, viewer: PlayerId) -> Cow<'_, GameState> {
+        Self::carry(state, viewer, false)
+    }
+
+    /// The same for trying orders out, where what is seen must stay as it was at the start too.
+    pub(crate) fn planned(state: &GameState, viewer: PlayerId) -> Cow<'_, GameState> {
+        Self::carry(state, viewer, true)
+    }
+
+    fn carry(state: &GameState, viewer: PlayerId, always: bool) -> Cow<'_, GameState> {
         let carries = |d: &crate::diplomacy::DiplomacyState| d.deal_start.is_some();
         if state.diplomacy.as_ref().is_none_or(carries) {
             return Cow::Borrowed(state);
         }
         match Self::measure(state, viewer) {
-            Some(start) => {
+            Some((start, told)) if always || !told => {
                 let mut state = state.clone();
                 if let Some(d) = state.diplomacy.as_mut() {
                     d.deal_start = Some(std::sync::Arc::new(start));
                 }
                 Cow::Owned(state)
             }
-            None => Cow::Borrowed(state),
+            _ => Cow::Borrowed(state),
         }
     }
 
@@ -111,13 +141,7 @@ impl DealStart {
 
     /// Whether the viewer's deals with `partner` pass on `state`, a plan that started from here.
     /// `known` says whether the roads the viewer knows connect them now.
-    pub(crate) fn passes(
-        &self,
-        state: &GameState,
-        visible: Option<&BitSet>,
-        partner: PlayerId,
-        known: bool,
-    ) -> bool {
+    pub(crate) fn passes(&self, state: &GameState, partner: PlayerId, known: bool) -> bool {
         match self.routes.get(&partner) {
             // Cut by something out of sight, and nothing planned can be known to go round it.
             Some(Route {
@@ -129,10 +153,7 @@ impl DealStart {
                 open: true,
                 known: false,
             }) if !known => {
-                let sight = match visible {
-                    Some(v) => CommercialSight::with_visible(state, self.viewer, v.clone()),
-                    None => CommercialSight::new(state, Some(self.viewer)),
-                };
+                let sight = CommercialSight::new(state, Some(self.viewer));
                 !state.at_war(self.viewer, partner)
                     && [self.viewer, partner].into_iter().all(|p| {
                         state.player(p).alive
@@ -145,6 +166,19 @@ impl DealStart {
             }
             _ => known,
         }
+    }
+
+    pub(crate) fn seen(&self) -> &BitSet {
+        &self.seen
+    }
+
+    /// Food sent to `to` at the start, when that is not what the known roads say.
+    pub(crate) fn food_sent(&self, to: PlayerId) -> Option<i32> {
+        self.food_sent.get(&to).copied()
+    }
+
+    pub(crate) fn food_sent_fixed(&self) -> Vec<PlayerId> {
+        self.food_sent.keys().copied().collect()
     }
 
     /// Goods arriving from `from` at the start; `None` if its road was not open then.

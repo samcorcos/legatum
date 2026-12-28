@@ -82,6 +82,7 @@ for (const [width, height] of [[320, 568], [390, 664], [390, 844]] as const) tes
     await page.locator('.trade-alert-tip').getByRole('button', { name: 'See the deal' }).first().tap();
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyOpen)).toBe(true);
     await expect(page.locator('.trade-alert-tip')).toHaveCount(0);
+    await expect(page.getByTestId('trade-road-missing')).toContainText('is blocked. Deliveries and payments pause');
     await shot(page, `phone-${width}x${height}-deal`);
   });
 });

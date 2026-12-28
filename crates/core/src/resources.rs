@@ -476,7 +476,7 @@ fn resource_transfers_with_visible(
         let connected = match (start, viewer) {
             (Some(start), Some(v)) if deal.to == v || deal.from == v => {
                 let partner = if deal.to == v { deal.from } else { deal.to };
-                start.passes(state, visible, partner, connected)
+                start.passes(state, partner, connected)
             }
             _ => connected,
         };
@@ -601,7 +601,7 @@ pub(crate) fn undelivered_imports(
     let start = crate::deal_start::DealStart::of(state, viewer);
     for u in &mut out {
         let known = crate::roads::commercial_connected_inner(state, u.from, p, viewer);
-        u.road_blocked = !start.map_or(known, |s| s.passes(state, None, u.from, known));
+        u.road_blocked = !start.map_or(known, |s| s.passes(state, u.from, known));
     }
     out
 }

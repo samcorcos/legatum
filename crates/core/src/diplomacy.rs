@@ -1641,6 +1641,10 @@ pub struct DiplomacyView {
     /// reaches now, on the true map: the viewer is told that nothing passes, never why or where.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blocked_partners: Vec<PlayerId>,
+    /// Buyers whose Food from the viewer is fixed at `effective_food_transfers` this turn, because
+    /// the viewer's known roads say another amount.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub food_sent_fixed: Vec<PlayerId>,
     /// Own uncommitted Food deliverable to each partner.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exportable_food: Vec<(PlayerId, i32)>,
@@ -1708,6 +1712,7 @@ pub(crate) fn tactical_view(state: &GameState) -> DiplomacyView {
         effective_resource_transfers: Vec::new(),
         commercial_partners: Vec::new(),
         blocked_partners: Vec::new(),
+        food_sent_fixed: Vec::new(),
         exportable_food: Vec::new(),
         effective_food_transfers: Vec::new(),
         spare_supply: BTreeMap::new(),
@@ -1811,6 +1816,7 @@ pub(crate) fn view_detail_with_public(
             effective_resource_transfers: Vec::new(),
             commercial_partners: Vec::new(),
             blocked_partners: Vec::new(),
+            food_sent_fixed: Vec::new(),
             exportable_food: Vec::new(),
             effective_food_transfers: Vec::new(),
             spare_supply: BTreeMap::new(),
@@ -2157,6 +2163,8 @@ pub(crate) fn view_detail_with_public(
             .collect(),
         commercial_partners,
         blocked_partners: blocked_partners(state, d, me),
+        food_sent_fixed: crate::deal_start::DealStart::of(state, Some(me))
+            .map_or_else(Vec::new, |s| s.food_sent_fixed()),
         exportable_food,
         effective_food_transfers,
         food_deals: d
