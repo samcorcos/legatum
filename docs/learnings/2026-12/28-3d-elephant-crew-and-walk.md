@@ -1,0 +1,18 @@
+## 2026-12-28: The War Elephant's men and its walk
+
+- **Loft arms and bodies; don't thin a rider that was made for something else.** The old driver was the Horseman's rider with one forearm
+  bent down by 78 degrees in the mesh, and thinned afterwards: his elbow had one ring left and closed to a point. Now a man is rings
+  round his joints, already in his resting pose, with three rings about the elbow and two at the wrist (`crew.py`). At 164 triangles an
+  arm keeps its thickness through 90 degrees.
+- **Clothes are part of the body's skin.** A strap or a cloth of its own floats as soon as the body is thinned or leans. Painted on the
+  torso's own rings, which stand out a little where it lies, it can't.
+- **Tell the hand where to be, and work out the arm** (`moves.arm`). The left hands belong to the elephant's head and the howdah's rail,
+  so they stay there however the men lean. The right hand is keyed by its place and by the way its shaft points. When a goal is out of
+  reach, the hand is drawn in along with what it holds, so it never leaves the shaft.
+- **An elephant walks hind foot, then the fore foot of the same side, at every speed, and never trots.** Hutchinson and others 2006
+  (https://doi.org/10.1242/jeb.02443); its fore feet are down for longer than its hind ones. `check.py` tests the order, that no
+  more than two feet are up at once, and that none goes into the stone.
+- **The stone travels, so the walk is not a treadmill.** Each foot goes up, back, ahead and down onto its own place. The clip needs no help
+  from `march::prepare`, which leaves a pack with this many bones alone.
+- **A mask by distance from the middle takes the inside of a foot too.** The hind feet had a spur behind them, because the stance moved only what lay
+  more than 1.5 units out, and the tail's bone held what was nearer. Near the ground, whatever isn't the tail is foot.

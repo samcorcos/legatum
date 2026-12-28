@@ -215,24 +215,10 @@ def hung(m, turn, joint):
 
 
 def elephant():
-    """The War Elephant at rest: it fans its ears twice and lets them hang, feels about with its trunk, nods a little and swings its
-    tail. The two men look about. Body, legs, howdah and stone stay as they are. A turn about x tips, about y rolls, about z looks aside."""
-    parts = json.loads((HERE / '../war-elephant/parts.json').read_text())
-    names, joint, x, y, z = parts['bones'], parts['joints'], *np.eye(3)
-    out = np.tile(np.eye(3, 4), (ROWS, len(names), 1, 1))
-    for i, t in enumerate(np.arange(ROWS) / ROWS):
-        turns = {  # In degrees.
-            'head': 1.6 * wave(t) * x + 2.2 * wave(t, 1, .2) * z,
-            'ear.left': -13 * beats(t) * z, 'ear.right': 13 * beats(t - .02) * z,
-            'trunk.base': 3 * wave(t, 2, .1) * x + 5 * wave(t, 1, .3) * z,
-            'trunk.middle': 4 * wave(t, 2, .2) * x + 6 * wave(t, 1, .37) * z,
-            'trunk.tip': 7 * wave(t, 2, .3) * x + 6 * wave(t, 1, .44) * z,
-            'tail': (7 * wave(t, 2) + 4 * wave(t, 3, .1)) * y,
-            'mahout': 3 * wave(t, 1, .6) * z, 'warrior': 5 * wave(t, 1, .1) * z,
-        }
-        for name, parent in parts['parents'].items():
-            out[i, names.index(name)] = hung(out[i, names.index(parent)], turns.get(name, 0 * x), np.array(joint[name]))
-    return out
+    """The War Elephant and its two men at rest: all of it is in `war-elephant/moves.py`, with their other movements."""
+    sys.path.insert(0, str(HERE / '../war-elephant'))
+    from moves import idle
+    return idle(ROWS)
 
 
 def mounted(poses, grip, chin, tail, hips, chest, head, upper, held):

@@ -1,13 +1,15 @@
-"""Build India's War Elephant for the 3D map, offline, from the files in this folder and two shipped packs.
+"""Build India's War Elephant for the 3D map, offline, from the files in this folder and the stone of its first pack.
 
 From the repository root:
 
     blender -b --factory-startup --python-exit-code 1 -P tools/art/war-elephant/build.py [-- another/folder]
 
-It reads the two shipped packs out of git history, at the commit `packs` in parts.json (c48ef4dd7). A full clone has it. In a
+The stone comes out of git history, at the commit `packs` in parts.json (c48ef4dd7). A full clone has it. In a
 shallow clone, first run `git fetch origin c48ef4dd781d994966224625a1587a833bff102e`, or `git fetch --unshallow`. After that it needs no network.
 
 The pack it writes has no standing clip. Then run `python3 tools/art/tabletop/idle.py elephant`, which adds it. `check.py` asks for it.
+
+The two men are in crew.py and every movement is in moves.py.
 
 Made with Blender 4.0.2, NumPy 1.26.4 and Pillow 10.2.0. Pack axes: x east, y south (the way it faces), z up.
 """
@@ -28,6 +30,8 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
+import crew  # noqa: E402
+import moves  # noqa: E402
 from mesh import (  # noqa: E402
     Near, Sheet, bake, box, curve, half, islands, noise, normals, outward, pieces, place, reduce, rim, smooth, sweep, unit, unwrap,
     weld,
@@ -161,7 +165,8 @@ def shape(q, ear):
 def step(p):
     """A slow walk's stance, every foot flat on the stone: how far ahead each part of the legs stands."""
     x, y, z = p.T
-    leg = smooth(z, FLOOR + 13, FLOOR + 1.5) * smooth(np.abs(x), 0.5, 1.5)
+    # Between the legs the belly and the tail stay, but a foot goes whole.
+    leg = smooth(z, FLOOR + 13, FLOOR + 1.5) * np.maximum(smooth(np.abs(x), 0.5, 1.5), smooth(z, FLOOR + 7.5, FLOOR + 5.5))
     fore = y > -6
     ahead = np.where(fore, np.where(x > 0, *PARTS["body"]["fore"]), np.where(x > 0, *PARTS["body"]["hind"]))
     out = p.copy()
@@ -378,12 +383,6 @@ def ivory(x, y):
     return np.where(ring[:, None], BRASS, c)
 
 
-def wound(x, y):
-    """A turban's folds."""
-    fold = np.sin((y * 3 + x * 5) * 2 * np.pi)
-    return rgb(244, 234, 210) * (0.74 + 0.26 * smooth(fold, -0.9, 0.2))[:, None]
-
-
 class Build:
     def __init__(self):
         self.sheet = Sheet(1024)
@@ -409,7 +408,7 @@ class Build:
         x, y, w, h = self.swatches[name]
         return np.clip(uv, 0, 1) * [w - 1, h - 1] + [x + 0.5, y + 0.5]
 
-    def add(self, level, p, faces, uv, hold, n=None, gloss=20, flat=False, paint=None, hard=False, open=None):
+    def add(self, level, p, faces, uv, hold, n=None, gloss=20, flat=False, paint=None, hard=False, open=None, light=0.0):
         """One shape of a level. `hold` is a bone's name or its share of each vertex."""
         if isinstance(hold, str):
             name, hold = hold, np.zeros((len(p), len(BONES)))
@@ -422,7 +421,7 @@ class Build:
                 n = normals(p, faces)[faces]
         elif n.ndim == 2:
             n = n[faces]
-        self.levels[level].append(dict(p=p, f=faces, uv=uv, n=n, hold=hold, gloss=gloss, paint=paint, hard=hard, open=open))
+        self.levels[level].append(dict(p=p, f=faces, uv=uv, n=n, hold=hold, gloss=gloss, paint=paint, hard=hard, open=open, light=light))
 
 
 def swept(b, level, name, line, radius, sides, bone, flat=1.0, gloss=20, open=None):
@@ -492,14 +491,16 @@ def make_body(b):
         n = unit(n)
         # The soles stay flat on the stone however few triangles are left.
         p[lq[:, 1] < 0.35, 2] = FLOOR
-        hold = body_hold(lq, lear, ltrunk)
+        hold = body_hold(lq, lear, ltrunk, p)
         m = len(p)
         other = np.arange(m) + m
         other[edge] = edge
         both = np.vstack([p, p * MIRROR])
         ff = np.vstack([faces, other[faces][:, ::-1]])
         swap = hold.copy()
-        swap[:, [B["ear.left"], B["ear.right"]]] = hold[:, [B["ear.right"], B["ear.left"]]]
+        left = [k for k, name in enumerate(BONES) if "left" in name and "." in name and name.split(".")[0] in ("ear", "hind", "fore")]
+        right = [B[BONES[k].replace("left", "right")] for k in left]
+        swap[:, left + right] = hold[:, right + left]
         nn = np.vstack([n[faces], (n * MIRROR)[faces][:, ::-1]])
         b.add(level, step(both), ff, ("body", level), np.vstack([hold, swap]), n=nn, gloss=26)
     skin = fine
@@ -515,17 +516,27 @@ def agreed(p, faces, n):
     return np.where(((own * n).sum(1) < 0.3)[:, None], own, n)
 
 
-def body_hold(q, ear, trunk):
+def body_hold(q, ear, trunk, p):
+    """Shares of the bones on its left side, from places in the source and in the pack before the stance."""
     x, y, z = q.T
     hold = np.zeros((len(q), len(BONES)))
-    tail = (np.abs(x) < 1.1) * (z < -12.9) * smooth(y, 19.5, 16.5)
-    feet = smooth(y, 11, 1.5) * (1 - tail) * smooth(np.abs(x), 0.4, 1.2)
+    # Low down, what lies there is the inside of a hind foot.
+    tail = (np.abs(x) < 1.1) * (z < -12.9) * smooth(y, 19.5, 16.5) * (y > 6)
     head = smooth(z, 9.5, 14.5) * smooth(y, 14, 18)
     head = np.maximum(head, ear)
     flap = ear * smooth(np.hypot(x - 4.3, z - 14.3), 0.2, 2.2)
     a, c, d = smooth(trunk, 0.04, 0.22), smooth(trunk, 0.32, 0.52), smooth(trunk, 0.62, 0.82)
     hold[:, B["tail"]] = tail
-    hold[:, B["feet"]] = feet
+    # Legs. The knee and the ankle each take a short way to bend, so that a column of a leg stays one.
+    for name, middle, reach in (("fore", 0.4, 4.6), ("hind", -13.0, 5.2)):
+        hip, knee, ankle = (np.array(v) for v in PARTS["legs"][name + ".left"])
+        off = np.abs(p[:, 1] - middle)
+        leg = smooth(p[:, 2], hip[2] - 1, knee[2] + 1.5) * smooth(np.abs(p[:, 0]), 0.4, 1.4) * smooth(off, reach + 1.6, reach - 0.6) * (1 - tail)
+        leg = np.where((p[:, 2] < 9) & ((p[:, 1] > -6) == (name == "fore")), 1 - tail, leg)
+        low, foot = smooth(p[:, 2], knee[2] + 1.6, knee[2] - 1.6), smooth(p[:, 2], ankle[2] + 1.0, ankle[2] - 0.6)
+        hold[:, B[name + ".left.upper"]] = leg * (1 - low)
+        hold[:, B[name + ".left.lower"]] = leg * low * (1 - foot)
+        hold[:, B[name + ".left.foot"]] = leg * foot
     hold[:, B["trunk.base"]] = head * (a - c)
     hold[:, B["trunk.middle"]] = head * (c - d)
     hold[:, B["trunk.tip"]] = head * d
@@ -584,7 +595,7 @@ def make_clothes(b, skin, bare):
                 aim = np.array([x, y, 34 - 7.2 * (1 - t) ** 2.1])
                 hit = skin.ray(aim + way * 9, -way)
                 assert hit[0] is not None
-                row.append(np.array(hit[0][:]) + way * 0.34)
+                row.append(np.array(hit[0][:]) + way * 0.46)
             rows.append(row)
         rows = np.array(rows)
         rows[:, 0, 0] = 0
@@ -605,7 +616,7 @@ def make_clothes(b, skin, bare):
     b.swatch("gilt", 32, 8, plain(GOLD, 0.35))
 
     # Girths round the belly, and a breast strap from the cloth's front corners.
-    for level, n in enumerate((20, 14, 9)):
+    for level, n in enumerate((16, 12, 9)):
         for y in s["girths"]:
             under = []
             for a in np.radians(np.linspace(96, 264, n)):
@@ -687,12 +698,12 @@ def make_howdah(b):
 
     for level in range(3):
         # Two stuffed rolls along the ribs and a pad between them carry the box.
-        rolls = np.linspace(front + 0.9, back - 0.9, (9, 5, 3)[level])
+        rolls = np.linspace(front + 0.9, back - 0.9, (6, 5, 3)[level])
         line = np.stack([0 * rolls + h["rolls"][0], rolls, 0 * rolls + h["rolls"][1]], 1)
         fat = np.full(len(rolls), 1.3)
         fat[[0, -1]] = 0.75
         for turn in (1, -1):
-            swept(b, level, "leather", line * [turn, 1, 1], fat, (10, 7, 5)[level], "howdah", gloss=40)
+            swept(b, level, "leather", line * [turn, 1, 1], fat, (7, 6, 5)[level], "howdah", gloss=40)
         timber(level, (-h["rolls"][0], back + 0.5, low - 2.2), (h["rolls"][0], front - 0.5, low + 0.1), "leather")
         # Sills, floor and cushion.
         timber(level, (x - 0.75, back - 0.5, low - 0.2), (x + 0.45, front + 0.5, low + 0.75), both=True)
@@ -729,225 +740,14 @@ def make_howdah(b):
     b.swatch("cushion", 48, 48, plain(MADDER * 0.92, 0.35))
 
 
-# The crew
-
-
-def crewman(b, name, choose, to, colour, hold, targets, density, care):
-    """A shipped rider, without his horse. `choose` takes each piece's own numbers and says whether it stays."""
-    v, faces, held = shipped_level(name, 0)
-    bone = held[:, 0][np.arange(len(v)), held[:, 1].argmax(1)]
-    first, welded = weld(v["p"], faces)
-    label = pieces(len(first), welded)
-    own = label[welded]
-    stay = np.zeros(len(faces), bool)
-    for k in np.unique(label):
-        mine = own[:, 0] == k
-        if not mine.any():
-            continue
-        at = v["p"][faces[mine]].reshape(-1, 3)
-        stay[mine] = choose(at.min(0), at.max(0), np.bincount(bone[faces[mine]].ravel()).argmax(), mine.sum())
-    at = v["p"].astype(float)
-    stay &= colour.keep(at[faces].mean(1), bone[faces[:, 0]])
-    faces, welded = faces[stay], welded[stay]
-    used, welded = np.unique(welded, return_inverse=True)
-    welded = welded.reshape(-1, 3)
-    source = at[first][used]
-    p = to(source, held[first][used])
-    # Corners to the sheet, at the scale he is drawn.
-    paint = shrink(shipped_paint(name), 2)
-    old = v["uv"][faces] / 65535.0
-    size = np.array([paint.shape[1], paint.shape[0]])
-    spots = place(b.sheet, p, welded, old * size / size.max(), density)
-
-    def painted():
-        def fill(tri, share):
-            c = sample(paint, (old[tri] * share[..., None]).sum(1))
-            return np.clip(colour(c, (source[welded[tri]] * share[..., None]).sum(1)), 0, 255)
-
-        bake(b.sheet, spots, fill)
-
-    b.bakes.append(painted)
-    n = normals(p, welded)
-    fine = Near(p, welded)
-    lows = [(p, welded, old)]
-    if len(welded) > targets[0]:
-        lows = [reduce(p, welded, targets[0], uv=old, keep=care(source))]
-    hold_fine = hold(held[first][used], source)
-    for target in targets[1:]:
-        lows.append(reduce(*lows[-1][:2], target, uv=lows[-1][2], keep=fine.read(lows[-1][0], care(source))[0]))
-    key = f"crew.{name}"
-    b.follow.append(((p, welded, old), spots, lows, key))
-    for level, (lp, lf, _) in enumerate(lows):
-        ln, lh = fine.read(lp, n, hold_fine)
-        b.add(level, lp, lf, (key, level), lh, n=agreed(lp, lf, unit(ln)), gloss=30)
-    return p
-
-
-class Mahout:
-    """The neck rider: the Horseman's rider with his armour off, one shoulder bare."""
-
-    lean, girth = (-0.6, -1.0, -1.6), (2.6, 2.5, 2.7, 2.9, 1.0)
-
-    scale = PARTS["crew"]["scale"]
-    seat = np.array(PARTS["crew"]["mahout"])
-
-    @staticmethod
-    def keep(at, bone):
-        return np.ones(len(at), bool)
-
-    @staticmethod
-    def choose(low, high, bone, count):
-        if bone < 18 or bone in (30, 31):
-            return False
-        if bone == 20:
-            # The helmet's crest reaches higher than his head.
-            return high[2] < 43.2 and not (count < 60 and low[2] > 38)
-        shield = bone == 22 and count > 150 and high[0] > 7
-        crest = bone == 19 and count < 60 and high[2] > 40
-        sword = low[0] < -6 and high[2] < 31 and count < 40 and low[2] > 24
-        return not (shield or crest or sword)
-
-    @classmethod
-    def to(cls, p, held):
-        p = bent(p, held)
-        out = (p - [0, 0, 24.5]) * cls.scale
-        # His knees are drawn in behind the ears.
-        out[:, 0] *= 1 - 0.14 * smooth(p[:, 2], 26, 18)
-        return out + cls.seat
-
-    def __call__(self, c, at):
-        light, vivid = c.mean(1), np.ptp(c, axis=1) / np.maximum(c.max(1), 1)
-        x, y, z = at.T
-        cloth = smooth(light, 105, 135) * smooth(vivid, 0.38, 0.26)
-        skin = smooth(vivid, 0.3, 0.42) * (c[:, 0] > c[:, 2] * 1.35)
-        bare = cloth * smooth(z - (32.0 + (x + 4.2) * 0.72), 0, 0.5) * (z < 39.5)
-        shade = np.clip(light / 175, 0.45, 1.2)[:, None]
-        brown = rgb(184, 126, 88)
-        c = c + (brown * shade - c) * bare[:, None]
-        c = c + (c * [1.12, 1.04, 0.98] - c) * (skin * (1 - bare))[:, None]
-        hem = np.abs(z - (31.6 + (x + 4.2) * 0.72)) < 0.55
-        c = np.where((hem & (cloth > 0.5) & (bare < 0.5) & (z > 30.6))[:, None], MADDER * 1.1 * shade, c)
-        return c
-
-
-def bent(p, held):
-    """His right forearm, which held up a spear, comes down in front of him."""
-    share = (held[:, 1] * np.isin(held[:, 0], (26, 27)) * (held[:, 1] > 0)).sum(1) / 255
-    upper = (held[:, 1] * (held[:, 0] == 25)).sum(1) / 255
-    out = p.copy()
-    for part, about, turn in ((share, (-8.7, -2.2, 34.2), 78), (share + upper, (-4.6, -2.2, 36.4), 16)):
-        a = np.radians(turn) * np.clip(part, 0, 1)
-        y, z = out[:, 1] - about[1], out[:, 2] - about[2]
-        out[:, 1] = about[1] + y * np.cos(a) + z * np.sin(a)
-        out[:, 2] = about[2] - y * np.sin(a) + z * np.cos(a)
-    return out
-
-
-class Warrior:
-    """The man in the howdah: the Cataphract's rider, his helmet, mail and red cloak as they are."""
-
-    lean, girth = (-2.8, -2.4, -1.6), (4.3, 4.2, 3.9, 3.7, 1.4)
-
-    scale = PARTS["crew"]["scale"]
-    seat = np.array(PARTS["crew"]["warrior"])
-
-    @staticmethod
-    def keep(at, bone):
-        # The box hides him from the knees down.
-        return at[:, 2] > 22.4
-
-    @staticmethod
-    def choose(low, high, bone, count):
-        return bone >= 18 and bone not in (30, 31)
-
-    @classmethod
-    def to(cls, p, held):
-        out = (p - [0, 0, 24.5]) * cls.scale
-        out[:, 0] *= 1 - 0.24 * smooth(p[:, 2], 30, 25)
-        out[:, 1] *= 1 - 0.12 * smooth(p[:, 2], 30, 25)
-        return out + cls.seat
-
-    def __call__(self, c, at):
-        light, vivid = c.mean(1), np.ptp(c, axis=1) / np.maximum(c.max(1), 1)
-        skin = smooth(vivid, 0.3, 0.42) * (c[:, 0] > c[:, 2] * 1.35) * (c[:, 1] > c[:, 0] * 0.55)
-        c = c * 1.12
-        # The cloak's turned edges were left the colour of straw.
-        x, y, z = at.T
-        straw = smooth(y, -2.9, -3.4) * smooth(z, 38.2, 37.6) * (smooth(z, 36.5, 35.8) + smooth(np.abs(x), 2.2, 2.8) > 0.5) * (c[:, 0] < c[:, 1] * 1.7) * (np.abs(x) < 6.4) * (light > 60)
-        c = c + (rgb(150, 48, 34) * np.clip(light / 120, 0.5, 1.2)[:, None] - c) * straw[:, None]
-        # What the horse hid was left black: the inside of the cloak, and the lap.
-        black = smooth(c.mean(1), 62, 34) * np.where(y < -1.6, smooth(z, 38.2, 37.6), smooth(z, 30.5, 29.5))
-        c = c + (np.where((y < -1.6)[:, None], rgb(112, 32, 24), rgb(112, 106, 100)) - c) * black[:, None]
-        c = c + (c * [1.16, 1.1, 1.06] - c) * skin[:, None]
-        # His cloak is the madder of the cloths.
-        red = smooth(c[:, 0], c[:, 1] * 1.9, c[:, 1] * 2.6) * (1 - skin)
-        return c + (MADDER * np.clip(c[:, 0] / 140, 0.3, 1.3)[:, None] - c) * (0.85 * red)[:, None]
+# The crew: crew.py
 
 
 def make_crew(b):
-    def head_first(p):
-        # A thin arm goes first, and leaves its hand in the air.
-        arms = smooth(np.abs(p[:, 0]), 4.2, 5.2) * smooth(p[:, 2], 27, 28.5)
-        return np.clip(0.35 + np.maximum(0.5 * smooth(p[:, 2], 36, 39), 0.58 * arms), 0, 1)
-
-    def hold(name):
-        def shares(held, at):
-            out = np.zeros((len(held), len(BONES)))
-            arm = (held[:, 1] * np.isin(held[:, 0], (25, 26, 27))).sum(1) / 255
-            out[:, B[name + ".arm"]], out[:, B[name]] = arm, 1 - arm
-            return out
-
-        return shares
-
-    goal, texels = PARTS["triangles"], PARTS["texels"]["crew"]
-    crewman(b, "horseman", Mahout.choose, Mahout.to, Mahout(), hold("mahout"), goal["mahout"], texels, head_first)
-    crewman(b, "cataphract", Warrior.choose, Warrior.to, Warrior(), hold("warrior"), goal["warrior"], texels, head_first)
-
-    # Their packs leave out what a horse, a saddle or a shield hid. Something of the right colour fills them inside, so that
-    # no slit in the clothes shows an empty shell.
-    for who, name, bone, tall in ((Mahout, "flesh", "mahout", (25.5, 38.4)), (Warrior, "robe", "warrior", (24.0, 38.0))):
-        z = np.linspace(*tall, 5)
-        core = np.stack([0 * z - 0.2, np.interp(z, [24, 31, 38], who.lean), z], 1)
-        core = (core - [0, 0, 24.5]) * who.scale + who.seat
-        for level, sides in enumerate((8, 6, 5)):
-            wide = np.array(who.girth) * who.scale
-            swept(b, level, name, core[:: 1 if level < 2 else 2], wide[:: 1 if level < 2 else 2], sides, bone, flat=0.62, open=0.6)
-    b.swatch("flesh", 16, 16, plain(rgb(160, 108, 76)))
-    b.swatch("robe", 16, 16, plain(rgb(128, 40, 28)))
-
-    k = Mahout.scale
-    head = (np.array([-0.2, -1.35, 0]) - [0, 0, 24.5]) * k + Mahout.seat
-    for level, sides in enumerate((10, 7, 5)):
-        rings = [(41.0, 1.6), (41.35, 2.42), (42.0, 2.72), (42.75, 2.6), (43.4, 1.95), (43.85, 0.9), (43.95, 0.1)]
-        rings = rings if level == 0 else rings[1:-1:2] + rings[-1:] if level == 1 else [rings[1], rings[3], rings[5]]
-        line = [head + [0, -0.06 * (z - 41), z * k] for z, _ in rings]
-        p, faces, uv = sweep(line, [r * k for _, r in rings], sides, up=(0, 1, 0), flat=1.1)
-        b.add(level, p, faces, uv, "mahout", paint="turban")
-    b.swatch("turban", 48, 48, wound)
-
-    # The goad: a rod with a spike and a hook.
-    grip = Mahout.to(np.array([[-9.7, 0.25, 38.1]]), np.array([[[27, 0, 0, 0], [255, 0, 0, 0]]]))[0]
-    way = unit(np.array([0.22, 0.93, 0.34]))
-    for level, sides in enumerate((6, 4, 3)):
-        swept(b, level, "rod", [grip - way * 2.0, grip + way * 5.0], 0.25, sides, "mahout.arm")
-        if level < 2:
-            end = grip + way * 5.0
-            swept(b, level, "steel", [end - way * 0.4, end + way * 0.6, end + way * 2.2], [0.4, 0.36, 0.03], sides, "mahout.arm", gloss=150)
-            hook = [end, end + [0, 0.5, -0.75], end + [0, 0.2, -1.55], end + [0, -0.6, -1.75]]
-            swept(b, level, "steel", hook, [0.28, 0.27, 0.22, 0.05], (5, 3)[level], "mahout.arm", gloss=150)
+    crew.mahout(b, swept)
+    crew.warrior(b, swept)
     b.swatch("rod", 48, 12, grain(rgb(112, 66, 38)))
     b.swatch("steel", 32, 16, plain(STEEL * 1.1, 0.3))
-
-    # His spear stands on the howdah's floor and leans out through his hand.
-    hand = Warrior.to(np.array([[-9.0, 2.7, 36.4]]), np.zeros((1, 2, 4)))[0]
-    foot = np.array(PARTS["crew"]["spear_foot"])
-    way = unit(hand - foot)
-    top = foot + way * ((PARTS["crew"]["spear_top"] - foot[2]) / way[2])
-    neck = top - way * 3.0
-    for level, sides in enumerate((6, 4, 3)):
-        swept(b, level, "rod", [foot, (foot + neck) / 2, neck], 0.24, sides, "warrior.arm")
-        swept(b, level, "gilt", [neck - way * 0.9, neck + way * 0.2], 0.36, sides, "warrior.arm", gloss=110)
-        swept(b, level, "steel", [neck, neck + way * 0.9, top], [0.2, 0.72, 0.03], (6, 4, 4)[level], "warrior.arm", flat=0.45, gloss=150)
 
 
 def make_stone(b):
@@ -996,75 +796,11 @@ def openness(p, n, tree, rays):
     return out[same.ravel()]
 
 
-def turned(axis, degrees, about=(0, 0, 0), shift=(0, 0, 0)):
-    """A 4x4 turn about a line through a place. x: nose down for a positive turn; y: over to the west; z: to the west."""
-    a = np.radians(degrees)
-    c, s = np.cos(a), np.sin(a)
-    i, j = {"x": (1, 2), "y": (2, 0), "z": (0, 1)}[axis]
-    m = np.eye(4)
-    m[i, i] = m[j, j] = c
-    m[i, j], m[j, i] = s, -s
-    about = np.asarray(about, float)
-    m[:3, 3] = about - m[:3, :3] @ about + shift
-    return m
-
-
 def poses():
-    joints = {k: np.array(v) for k, v in PARTS["joints"].items()}
-    still = np.eye(4)
-
-    def pose(body=still, feet=still, **turns):
-        """Every bone from its parent. A turn is (axis, degrees) pairs about its joint."""
-
-        def own(name):
-            m = np.eye(4)
-            for axis, degrees in turns.get(name.replace(".", "_"), ()):
-                m = m @ turned(axis, degrees, joints[name])
-            return m
-
-        at = {"stone": still, "feet": feet, "body": body}
-        for name, parent in PARTS["parents"].items():
-            at[name] = at[parent] @ own(name)
-        return np.stack([at[name][:3] for name in BONES])
-
-    def between(t, times, values):
-        """Smooth through the values, still at each."""
-        k = int(np.clip(np.searchsorted(times, t, "right") - 1, 0, len(times) - 2))
-        s = smooth(t, times[k], times[k + 1])
-        return values[k] * (1 - s) + values[k + 1] * s
-
-    rows = [pose()]
-    strike, fall = PARTS["clips"]["strike"], PARTS["clips"]["fall"]
-    # It gathers itself, drives forward with its tusks, and settles. The feet never leave the stone.
-    at = [0, 0.2, strike["hit"], 0.55, 1]
-    for t in np.linspace(0, 1, strike["count"]):
-        ahead = between(t, at, [0, -0.75, 1.5, 0.9, 0])
-        down = between(t, at, [0, -0.35, -0.1, -0.05, 0])
-        nod = between(t, at, [0, 9, -13, -6, 0])
-        flare = between(t, at, [0, -4, 24, 14, 0])
-        curl = between(t, at, [0, 10, -13, -5, 0])
-        body = turned("x", between(t, at, [0, 1.2, -1.6, -0.6, 0]), (0, -6, 14), (0, ahead, down))
-        rows.append(
-            pose(
-                body,
-                head=[("x", nod)],
-                ear_left=[("z", -flare)],
-                ear_right=[("z", flare)],
-                trunk_base=[("x", curl)],
-                trunk_middle=[("x", curl)],
-                trunk_tip=[("x", curl * 1.3)],
-                tail=[("x", between(t, at, [0, 6, -26, -10, 0]))],
-                mahout=[("x", between(t, at, [0, -4, 7, 3, 0]))],
-                mahout_arm=[("x", between(t, at, [0, -16, 24, 8, 0]))],
-                warrior=[("x", between(t, at, [0, -4, 7, 3, 0]))],
-                warrior_arm=[("x", between(t, at, [0, -7, 9, 4, 0]))],
-            )
-        )
-    # It rolls over onto its side, all of a piece, as the other packs' figures do.
-    for m in np.array(fall["path"]):
-        body = turned("y", m[0], shift=(m[1], 0, m[2]))
-        rows.append(pose(body, body, head=[("x", 0.12 * m[0])], trunk_base=[("x", 0.1 * m[0])], tail=[("x", -0.1 * m[0])]))
-    return np.array(rows)
+    clips = PARTS["clips"]
+    still = np.tile(np.eye(3, 4), (1, len(BONES), 1, 1))
+    assert np.abs(moves.still() - still).max() < 1e-9
+    return np.concatenate([still, moves.march(clips["march"]["count"]), moves.strike(clips["strike"]["count"], clips["strike"]["hit"]), moves.fall(clips["fall"]["path"])])
 
 
 def shares(hold):
@@ -1144,8 +880,8 @@ def write(b, folder):
             raw, hold = raw[first[order]], hold[first[order]]
             # What fills a man inside is lit as the clothes it stands in for.
             seen = q["open"] or openness(raw["p"].astype(float), unit(raw["n"][:, :3].astype(float)), solid, RAYS)
-            if isinstance(q["uv"], tuple) and q["uv"][0].startswith("crew."):
-                seen = np.maximum(seen, 0.38)
+            # The men's own hollows are painted. Under a turban or in the howdah they would else be too dark to read.
+            seen = np.maximum(seen, q["light"])
             raw["n"][:, 3] = np.rint(127 * np.clip(0.2 + 0.95 * seen, 0, 1))
             tris = back[same.ravel()].reshape(-1, 3)
             solid_area = np.linalg.norm(np.cross(*(raw["p"][tris][:, k] - raw["p"][tris][:, 0] for k in (1, 2))), axis=1)
@@ -1168,21 +904,29 @@ def write(b, folder):
         out["skin.v"] += holds.tobytes()
         high = max(high, float(corners["p"][:, 2].max()))
         reach = max(reach, float(np.hypot(*corners["p"][:, :2].T).max()))
+        tally = {}
+        for q in parts:
+            tally[str(q["paint"] or q["uv"][0])] = tally.get(str(q["paint"] or q["uv"][0]), 0) + len(q["f"])
+        report.append(f"    {tally}")
         report.append(f"level {level}: {len(faces)} triangles, {len(corners)} corners, {flat / count:.1%} flat")
     bend = poses()
     out["poses.f32"] = bend.astype("<f4").tobytes()
     picture = io.BytesIO()
     Image.fromarray(np.rint(np.clip(b.sheet.rgb, 0, 255)).astype("u1")).save(picture, "WEBP", quality=88, method=6)
     out["paint.webp"] = picture.getvalue()
-    strike, fall = PARTS["clips"]["strike"], PARTS["clips"]["fall"]
+    march, strike, fall = (PARTS["clips"][k] for k in ("march", "strike", "fall"))
+    first = 1 + march["count"]
     manifest = {
         "base": {"high": FLOOR, "radius": 20.0, "rest": -0.8},
         "bones": len(BONES),
         "clips": {
-            "fall": {"count": len(fall["path"]), "first": 1 + strike["count"], "seconds": fall["seconds"]},
-            "strike": {"count": strike["count"], "first": 1, "hit": strike["hit"], "seconds": strike["seconds"]},
+            "fall": {"count": len(fall["path"]), "first": first + strike["count"], "seconds": fall["seconds"]},
+            "march": {"count": march["count"], "first": 1, "loop": True, "stride": march["stride"]},
+            "strike": {"count": strike["count"], "first": first, "hit": strike["hit"], "seconds": strike["seconds"]},
         },
         "format": 1,
+        # A hind foot, then the fore foot of the same side: how the renderer knows which foot bears weight.
+        "gait": {"cycles": 1, "feet": [{"bones": [B[f"{name}.{k}"] for k in ("upper", "lower", "foot")], "lift": lift, "swing": moves.SWING[name[:4]]} for name, lift in moves.ORDER.items()]},
         "models": {"elephant": {"high": round(high, 3), "levels": levels, "radius": round(reach, 3)}},
         "paint": {"quality": 88, "size": [b.sheet.wide, b.sheet.high]},
         "poses": len(bend),

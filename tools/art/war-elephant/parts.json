@@ -10,7 +10,7 @@
  "targets": {
   "back": [30, 33],
   "head": [35, 38],
-  "mahout_head": [44, 47],
+  "mahout_head": [43, 47],
   "top": [48, 52],
   "helmet": 49.7,
   "length": [42, 44],
@@ -19,7 +19,7 @@
   "stone": 20.0,
   "feet_off_stone": 0.2,
   "flat_share": 0.15,
-  "bytes": 1200000
+  "bytes": 1000000
  },
  "source": {
   "title": "Elephant",
@@ -31,7 +31,7 @@
   "sha256": "d480cd8140266f1b376d144c86c34f5dff26f47e31bbcb6a98072b1e3bce4d84"
  },
  "packs": "c48ef4dd7",
- "bones": ["stone", "feet", "body", "head", "ear.left", "ear.right", "trunk.base", "trunk.middle", "trunk.tip", "tail", "howdah", "mahout", "mahout.arm", "warrior", "warrior.arm"],
+ "bones": ["stone", "body", "hind.left.upper", "hind.left.lower", "hind.left.foot", "hind.right.upper", "hind.right.lower", "hind.right.foot", "fore.left.upper", "fore.left.lower", "fore.left.foot", "fore.right.upper", "fore.right.lower", "fore.right.foot", "head", "ear.left", "ear.right", "trunk.base", "trunk.middle", "trunk.tip", "tail", "howdah", "mahout", "mahout.head", "mahout.right.upper", "mahout.right.fore", "mahout.right.hand", "mahout.left.upper", "mahout.left.fore", "mahout.left.hand", "warrior", "warrior.head", "warrior.right.upper", "warrior.right.fore", "warrior.right.hand", "warrior.left.upper", "warrior.left.fore", "warrior.left.hand"],
  "parents": {
   "head": "body",
   "ear.left": "head",
@@ -40,11 +40,7 @@
   "trunk.middle": "trunk.base",
   "trunk.tip": "trunk.middle",
   "tail": "body",
-  "howdah": "body",
-  "mahout": "body",
-  "mahout.arm": "mahout",
-  "warrior": "howdah",
-  "warrior.arm": "warrior"
+  "howdah": "body"
  },
  "joints": {
   "head": [0, 4.0, 28.0],
@@ -54,11 +50,7 @@
   "trunk.middle": [0, 18.2, 22.6],
   "trunk.tip": [0, 20.4, 26.5],
   "tail": [0, -20.3, 22],
-  "howdah": [0, -6.5, 33],
-  "mahout": [0, 2.2, 33.4],
-  "mahout.arm": [-3.0, 1.0, 41.0],
-  "warrior": [0, -6.2, 35.6],
-  "warrior.arm": [-3.0, -7.2, 43.6]
+  "howdah": [0, -6.5, 33]
  },
  "body": {
   "along": [
@@ -111,16 +103,43 @@
   "rolls": [3.7, 32.2]
  },
  "crew": {
-  "scale": 0.68,
-  "mahout": [0, 1.9, 33.2],
-  "warrior": [0, -5.9, 36.2],
-  "spear_foot": [-3.4, -4.4, 34.0],
-  "spear_top": 51.8
+  "mahout": {
+   "scale": 13.0,
+   "lean": 5,
+   "hips": [0, 2.2, 33.9],
+   "legs": {"knee": [5.2, 4.5, 31.4], "ankle": [5.5, 2.5, 26.7], "toe": [5.8, 3.7, 24.8]},
+   "right": {
+    "hand": [-3.3, 6.3, 37.6],
+    "way": [0.3, 0.38, 0.87],
+    "ahead": [0.25, 0.95, 0.1],
+    "elbow": [-0.45, -0.75, -1.0]
+   },
+   "left": {
+    "hand": [2.3, 6.6, 36.2],
+    "ahead": [-0.1, 0.8, -0.55],
+    "elbow": [0.7, -0.8, -0.25]
+   }
+  },
+  "warrior": {
+   "scale": 12.5,
+   "lean": 3,
+   "hips": [0, -6.6, 38.2],
+   "right": {
+    "hand": [-4.75, -3.3, 43.2],
+    "way": [-0.1, 0.03, 0.99],
+    "ahead": [-0.25, 0.95, 0],
+    "elbow": [-0.55, -0.6, -1.0]
+   },
+   "left": {
+    "hand": [4.9, -3.9, 38.95],
+    "ahead": [0.3, 0.95, -0.12],
+    "elbow": [0.7, -1.0, 0.0]
+   }
+  },
+  "spear": {"foot": 34.3, "top": 51.8}
  },
  "triangles": {
-  "body": [1964, 1020, 480],
-  "mahout": [660, 370, 300],
-  "warrior": [780, 420, 270]
+  "body": [1964, 1020, 480]
  },
  "texels": {
   "body": 11,
@@ -176,6 +195,32 @@
     [-86.38, -24.52, 9.19],
     [-87.3, -24.56, 9.38]
    ]
+  },
+  "march": {
+   "count": 40,
+   "stride": 54.0
   }
+ },
+ "legs": {
+  "hind.left": [
+   [3.2, -12, 19.5],
+   [3.1, -12.0, 12.5],
+   [3.0, -14.2, 5.3]
+  ],
+  "hind.right": [
+   [-3.2, -12, 19.5],
+   [-3.1, -11.6, 12.5],
+   [-3.0, -13.0, 5.3]
+  ],
+  "fore.left": [
+   [3.2, 0.2, 19],
+   [3.25, 1.7, 9.8],
+   [3.4, 2.3, 4.6]
+  ],
+  "fore.right": [
+   [-3.2, -0.3, 19],
+   [-3.25, -0.1, 9.8],
+   [-3.4, -0.7, 4.6]
+  ]
  }
 }

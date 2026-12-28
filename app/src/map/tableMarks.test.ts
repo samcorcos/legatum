@@ -149,7 +149,7 @@ describe('a unit\'s badge', () => {
     const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), all: number[][] = [];
     for (let k = 0; k < mesh.length / 24; k++) {
       const shares = [...skin.subarray(k * 8 + 4, k * 8 + 8)], bone = bones[skin[k * 8 + shares.indexOf(Math.max(...shares))]!];
-      if (bone === 'mahout' || bone === 'warrior') all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
+      if (/^(mahout|warrior)(\.head)?$/.test(bone!)) all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
     }
     expect(all.length).toBeGreaterThan(1000);
     const outer = new Set<number[]>();

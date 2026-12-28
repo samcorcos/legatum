@@ -139,7 +139,8 @@ mod tests {
             let size = b.bones as usize * 12;
             let original = b.poses.len();
             let Some(rows) = prepare(&name, &mut b) else {
-                assert!(b.bones < 20 || b.bones == 32 || piece == "gun");
+                // `prepare` knows a person by the number of bones.
+                assert!(!(20..=25).contains(&b.bones) || piece == "gun", "{piece}");
                 assert_eq!(original, b.poses.len());
                 continue;
             };
@@ -189,7 +190,7 @@ mod tests {
 
     /// The animals with a clip of their own, and the walking machine, with the bones that carry their weight.
     const BEASTS: [(&str, std::ops::RangeInclusive<usize>); 8] = [
-        ("elephant", 1..=2),
+        ("elephant", 1..=13),
         ("horseman", 6..=18),
         ("cataphract", 6..=18),
         ("cavalry", 6..=18),
