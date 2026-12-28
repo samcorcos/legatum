@@ -6,6 +6,29 @@ import numpy as np
 from kit import unit
 
 
+def keyed(*keys):
+    """A value over the round's 24 seconds, eased from each (second, value) to the next."""
+    def at(share):
+        t = 24 * share
+        t += 24 * (t < keys[0][0])
+        for (a, v), (b, u) in zip(keys, (*keys[1:], (keys[0][0] + 24, keys[0][1]))):
+            if t <= b:
+                return v + (u - v) * ease(a, b, t)
+    return at
+
+
+def spin(at, axis, angle):
+    """A turn about an axis through a place."""
+    (x, y, z), c, s = axis, np.cos(angle), np.sin(angle)
+    m = c * np.eye(3) + s * np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]]) + (1 - c) * np.outer(axis, axis)
+    return np.c_[m, np.array(at) - m @ at]
+
+
+def lifted(m, z):
+    """The same, after going up by `z`."""
+    return np.c_[m[:, :3], m[:, 3] + z * m[:, 2]]
+
+
 def ring(turn, far, z=0.):
     t = np.radians(turn)
     return np.array([far * np.sin(t), -far * np.cos(t), z])
@@ -103,8 +126,12 @@ def between(line, t):
     return p + s * along
 
 
-def hoist(w, at, turn, high=9., load=True):
-    """Two pairs of legs, a beam across them, and a block on the rope."""
+def hoist(w, at, turn, high=9., wait=0):
+    """Two pairs of legs, a beam across them, and a block on the rope, which the drum winds up and lets down. `wait` is how many
+    seconds it is behind another."""
+    lift = keyed(*sorted(((t + wait) % 24, z) for t, z in ((1, 4.6), (5, 4.6), (10, .1), (15, .1), (22, 4.6))))
+    # The block swings a little on its rope.
+    swing = lambda t: .035 * np.sin(10 * np.pi * t)
     c, s = np.cos(turn), np.sin(turn)
     put = lambda x, y, z: (at[0] + c * x - s * y, at[1] + s * x + c * y, z)
     for k in (-1, 1):
@@ -112,10 +139,18 @@ def hoist(w, at, turn, high=9., load=True):
             w.beam(put(3.5 * k, 2. * d, -1), put(3.1 * k, .15 * d, high), .68)
         w.beam(put(3.35 * k, -1.2, high * .36), put(3.35 * k, 1.2, high * .36), .45, fine=True)
     w.beam(put(-4.3, 0, high), put(4.3, 0, high), .85)
-    w.round(put(-3.4, -1.3, 2.2), [(0, .55), (2.6, .55)], 'board', 7, .8, axis=[-s, c, 0], fine=True)
-    w.beam(put(0, 0, 4.3), put(0, 0, high), .2, 'iron', .6)
-    if load:
-        w.stone(put(0, 0, 2.3), (2.7, 2.1, 2), 'bench', turn)
+    hub, along = np.array(put(-3.4, 0, 2.4)), np.array([-s, c, 0])
+    with w.moving(lambda t: spin(hub, along, (lift(t) - lift(0)) / .6)):
+        w.round(hub - 1.3 * along, [(0, .6), (2.6, .6)], 'board', 7, .8, axis=along, fine=True)
+        for k in (-1, 1):
+            for a in (0, np.pi / 2):
+                arm = 1.5 * (np.cos(a) * np.array([c, s, 0]) + np.sin(a) * np.array([0, 0, 1]))
+                w.beam(hub + 1.45 * k * along - arm, hub + 1.45 * k * along + arm, .3, tint=1.1, fine=True)
+    w.beam(put(-3.2, 0, 2.9), put(-.3, 0, high - .3), .16, 'iron', .6, fine=True)
+    low, top = lift(0), np.array(put(0, 0, high))
+    with w.moving(lambda t: np.c_[(m := spin(top, along, swing(t)))[:, :3], m[:, 3] + [0, 0, lift(t) - low]], lambda p: p[2] < low + 3):
+        w.beam(put(0, 0, low + 2), put(0, 0, high), .2, 'iron', .6)
+        w.stone(put(0, 0, low), (2.7, 2.1, 2), 'bench', turn)
 
 
 def ladder(w, foot, head, wide=1.1):
@@ -195,7 +230,7 @@ def quarry(w, deep):
     stack(w, ring(-53, 20.4), -.75, ((3, 2), (2, 2), (1, 1)))
     if deep:
         ladder(w, ring(20, face(20, 1) - 2, benches[0][1] - .3), ring(20, face(20, 1) + .6, benches[1][1] + 1.9))
-        hoist(w, ring(-71, 21.5), -.9, 10.5)
+        hoist(w, ring(-71, 21.5), -.9, 10.5, 9)
         stack(w, ring(77, 23), 1.2, ((2, 2), (2, 1)))
     weathered(w)
 
@@ -236,16 +271,21 @@ def mine(w, deep):
         w.beam((-3.5 * k, y + 1.6 - d, 6. * k), (3.5 * k, y + 1.6 - d, 6. * k), (1.1, 1.2), tint=1.15 - .3 * d)
     for s in (-1, 1):
         w.beam((s * 2.5, y + 1.7, 3.6), (s * 1, y + 1.7, 5.6), .55, tint=1.1)
-    # The rails run out to the tip.
-    rail = [np.array([0, y + .5, .35]), np.array([.2, -16.7, .35]), np.array([1.7, -15.1, .35]), np.array([4.9, -14.7, .4])]
+    # The rails run out to the tip, round `bend`. The cart comes out of the dark, tips its load and goes back in for more.
+    bend, wide = np.array([4.9, y - .2, 0]), 4.9
+    on = lambda a: bend + [-wide * np.cos(a), wide * np.sin(a), .35]
+    rail = [on(a) for a in np.radians((0, 18, 36, 54, 72, 90))]
     for a, b in zip(rail, rail[1:]):
         side = unit(np.cross(b - a, [0, 0, 1]))
         for s in (-.8, .8):
             w.beam(a + s * side, b + s * side, .24, 'iron', 1.3)
-        for q in (.2, .7):
+        for q in (.5,):
             p = a + q * (b - a) - [0, 0, .2]
             w.beam(p - 1.35 * side, p + 1.35 * side, (.5, .26), tint=.75, fine=True)
-    cart(w, (.3, -16.6, .5), 1.3)
+    way = keyed((3, 1.28), (8, 1.28), (15, -.6), (20, -.6))
+    load = keyed((4.5, 0), (6.5, -1.), (16, -1.), (18, 0))
+    out = lambda t: spin(bend, [0, 0, 1], way(0) - way(t))
+    cart(w, on(way(0)) + [0, 0, .15], np.pi / 2 - way(0), out, lambda t: lifted(out(t), load(t)))
     w.heap((12.4, -15.6, 0), 4.6, 4.6, 'spoil', .95)
     w.heap((17.2, -11.6, 0), 3., 2.4, 'spoil', .85)
     for _ in range(12):
@@ -261,14 +301,18 @@ def mine(w, deep):
     weathered(w)
 
 
-def cart(w, at, turn):
+def cart(w, at, turn, goes, load):
     c, s = np.cos(turn), np.sin(turn)
     put = lambda x, y, z: np.array(at) + [c * x - s * y, s * x + c * y, z]
-    w.hull([put(x * k, y * k, z) for x in (-1.5, 1.5) for y in (-.95, .95) for z, k in ((.55, .78), (2., 1.))], 'board', [c, s, 0], .85)
-    w.hull([put(x * k, y * k, z) for x in (-1.4, 1.4) for y in (-.85, .85) for z, k in ((2., 1.), (2.7, .4))], 'spoil', None, 1.1)
-    for x in (-.8, .8):
-        for y in (-1, .75):
-            w.round(put(x, y, .5), [(0, .5), (.25, .5)], 'iron', 8, .8, axis=[-s, c, 0], fine=True)
+    with w.moving(goes):
+        w.hull([put(x * k, y * k, z) for x in (-1.5, 1.5) for y in (-.95, .95) for z, k in ((.55, .78), (2., 1.))], 'board', [c, s, 0], .85)
+        # Dark inside, once it is empty.
+        w.face([put(x, y, 2.03) for x, y in ((-1.25, -.72), (1.25, -.72), (1.25, .72), (-1.25, .72))], 'spoil', put(0, 0, 0), .3)
+        for x in (-.8, .8):
+            for y in (-1, .75):
+                w.round(put(x, y, .5), [(0, .5), (.25, .5)], 'iron', 8, .8, axis=[-s, c, 0], fine=True)
+    with w.moving(load):
+        w.hull([put(x * k, y * k, z) for x in (-1.4, 1.4) for y in (-.85, .85) for z, k in ((2., 1.), (2.7, .4))], 'spoil', None, 1.1)
 
 
 def winding(w, at, high=13.5):
@@ -285,8 +329,11 @@ def winding(w, at, high=13.5):
             w.beam((x - r, y + b * r * .88, z), (x + r, y + b * r * .88, z), .45)
     w.box((x, y, high - .2), (3., 2.8, .5), 'board')
     rim = [np.array([x + 2. * np.cos(t), y + .3, high + 2. + 2. * np.sin(t)]) for t in np.arange(10) * np.pi / 5]
-    for k, on in enumerate(rim):
-        w.beam(on, rim[(k + 1) % 10], (.5, .42), 'iron', .9)
-        if k < 5:
-            w.beam(on, rim[k + 5], .2, 'iron', .9, fine=True)
+    # It winds a load up the shaft, then lets the rope down.
+    wound = keyed((1, 0), (10, 9), (13, 9), (22, 0))
+    with w.moving(lambda t: spin([x, y + .3, high + 2.], [0, 1, 0], wound(t) - wound(0))):
+        for k, on in enumerate(rim):
+            w.beam(on, rim[(k + 1) % 10], (.5, .42), 'iron', .9)
+            if k < 5:
+                w.beam(on, rim[k + 5], .2, 'iron', .9, fine=k % 2 == 1)
     w.box((x, y, -1), (3.4, 3., 2.2), 'rubble')

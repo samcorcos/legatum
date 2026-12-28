@@ -2,7 +2,7 @@
 // the leader screen and Quick deals). Local games ask the engine at once; online games ask the
 // host (`requestDealGold`) and show each price when it arrives.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { aiDealTargetForTerms, ASKING_FOR_PRICE, buildQuickTradeRows, canQuoteDeal, NO_HOST_REPLY, TRADE_TREATIES, type TradeRow } from '../quickTrade';
+import { aiDealTargetForTerms, ASKING_FOR_PRICE, buildQuickTradeRows, canQuoteDeal, NO_HOST_REPLY, TRADE_TREATIES, type ResourceQuote, type TradeRow } from '../quickTrade';
 import { thousands } from '../score';
 import { useGame } from '../store';
 import type { DealSuggestion, Order, PlayerView, ResourceTerm, TeamId, TreatyKind } from '../types';
@@ -163,6 +163,63 @@ export function useHostQuotes(view: PlayerView, kind: TreatyKind): ((to: number)
     () => (online ? (to: number) => hostQuoteValue(getCachedQuote(cache, scope, `${scope.turn}:${kind}:${to}`)) : undefined),
     [online, cache, scope, kind],
   );
+}
+
+/** Resource prices kept per turn: every resource, side and probed Gold a turn, for every empire. */
+const MAX_RESOURCE_QUOTES = 1024;
+
+/**
+ * Online games: the host's prices for resource Trades, as `buildResourceTradeRows` asks for them.
+ * A price not known yet reads as "asking" and is requested after the render; its answer renders again,
+ * which may ask for the next one. Answers are kept for the turn while Sell or Buy stays open (Treaties
+ * drops them). A failed ask is tried again when the view changes.
+ * Returns undefined in local games (they ask the engine directly) and when the host cannot answer.
+ */
+export function useHostResourceQuotes(view: PlayerView, goldPerTurn: boolean): ResourceQuote | undefined {
+  const client = useGame((s) => s.client);
+  const online = !!client && typeof client.suggestTradeGold !== 'function' && typeof client.requestDealGold === 'function'
+    && !!client.canQuoteDealTrade?.() && (!goldPerTurn || !!client.canQuoteDealGpt?.()) && !view.finished;
+  const scope = useMemo<QuoteScope>(() => ({ client: client ?? null, player: view.me, turn: view.turn }), [client, view.me, view.turn]);
+  const [cache, setCache] = useState<TurnQuoteCache>(() => emptyQuoteCache(scope));
+  const wanted = useRef(new Map<string, { scope: QuoteScope; to: number; gpt: number; resources: ResourceTerm[] }>());
+  // Asks still waiting for an answer. Another client, player or turn starts a new batch, and the old one's answers are dropped.
+  const inFlight = useRef<{ scope: QuoteScope; keys: Set<string> }>({ scope, keys: new Set() });
+  useEffect(() => {
+    if (!sameQuoteScope(inFlight.current.scope, scope)) inFlight.current = { scope, keys: new Set() };
+  }, [scope]);
+  useEffect(() => {
+    setCache((c) => {
+      const kept = [...c.entries].filter(([, q]) => q.status !== 'failed');
+      return kept.length === c.entries.size ? c : { scope: c.scope, entries: new Map(kept) };
+    });
+  }, [view]);
+  // After every render: send what that render found missing.
+  useEffect(() => {
+    if (!wanted.current.size) return;
+    const requests = [...wanted.current];
+    wanted.current.clear();
+    if (!online) return;
+    const batch = inFlight.current;
+    for (const [key, ask] of requests) {
+      if (batch.keys.has(key) || !sameQuoteScope(ask.scope, scope)) continue;
+      batch.keys.add(key);
+      const settle = (state: QuoteState) => {
+        if (inFlight.current !== batch) return;
+        batch.keys.delete(key);
+        setCache((c) => setCachedQuote(c, scope, key, state, MAX_RESOURCE_QUOTES));
+      };
+      client!.requestDealGold!(scope.player, ask.to, 'Trade', ask.gpt, ask.resources).then(
+        (quote) => settle({ status: 'done', quote }),
+        () => settle({ status: 'failed' }),
+      );
+    }
+  });
+  return useMemo(() => (online ? (to, gpt, resources) => {
+    const key = `${to}:${gpt}:${resources.map((r) => `${r.resource}:${r.amount}`).join(',')}`;
+    const state = getCachedQuote(cache, scope, key);
+    if (!state) wanted.current.set(key, { scope, to, gpt, resources });
+    return hostQuoteValue(state);
+  } : undefined), [online, cache, scope]);
 }
 
 /**

@@ -51,7 +51,12 @@ const REACH: [f32; 2] = [60., 38.];
 /// Slopes that meet run into each other over this height.
 const SOFT: f32 = 2.6;
 /// A gully's width and depth, then those of the runnels in it.
-const GULLIES: [[f32; 2]; 2] = [[12., 2.2], [5.5, 0.85]];
+const GULLIES: [[f32; 2]; 2] = [[15., 2.8], [5.5, 0.7]];
+/// How far apart in height the ledges of a range stand, and at the most how much of one is level.
+const BEDS: [f32; 2] = [14., 0.95];
+/// Under a gully's mouth in a range its stone heaps up in a fan, this high against the gully's depth, up to these heights.
+const FAN: f32 = 0.7;
+const FANS: [f32; 2] = [9., 18.];
 
 fn smooth([a, b]: [f32; 2], v: f32) -> f32 {
     let t = ((v - a) / (b - a)).clamp(0., 1.);
@@ -226,6 +231,17 @@ fn own(tile: usize, middle: [f32; 2]) -> Vec<Crest> {
     crests
 }
 
+/// What a ledge adds to a height this far up it, and how steep it makes the slope there, against the slope without it.
+/// The lower part is level and the upper part a cliff.
+fn ledge(level: f32, strong: f32, tall: f32) -> [f32; 2] {
+    let t = ((level - 0.42) / 0.42).clamp(0., 1.);
+    let steep = 6. * t * (1. - t) / 0.42 - 1.;
+    [
+        strong * tall * (t * t * (3. - 2. * t) - level),
+        strong * steep,
+    ]
+}
+
 /// The crest from one summit to the next, dipping to a pass, with a spur to either side.
 fn joint(a: [f32; 3], b: [f32; 3], luck: impl Fn(i64) -> f32) -> Vec<Crest> {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
@@ -368,8 +384,14 @@ impl Mountain {
             at[1] + 2.2 * swell(at, 13., 744) + 0.8 * swell(at, 5., 745),
         ];
         let mut rock = [-SOFT, 0., 0., 0.];
-        for ([x, y], reach, set) in &self.crests {
-            let past = (length(at[0] - x, at[1] - y) - reach).max(0.);
+        // How near this is to a crest between two mountains.
+        let mut range = 0f32;
+        for &([x, y], reach, ref set) in &self.crests {
+            let far = length(at[0] - x, at[1] - y);
+            if reach == REACH[1] {
+                range = range.max(smooth([reach, 16.], far));
+            }
+            let past = (far - reach).max(0.);
             let past = 0.6 * past * past;
             if past < 60. {
                 rock = set.iter().fold(rock, |lie, c| c.over(lie, bent, past));
@@ -386,35 +408,64 @@ impl Mountain {
         // mountains.
         let floor = [0.32 * inside, 0.32 * way[0], 0.32 * way[1], 0.];
         let mut lie = joined(joined(rock, floor, 5.), foot, -4.);
+        // Hard beds of rock stand out as ledges with a cliff under each, here strong and there worn away. In a range they
+        // wander, and one bed runs on from slope to slope. A lone peak has none.
+        let bare = lie[0];
+        let face = smooth([9., 16.], bare)
+            * smooth([3., 9.], lie[3])
+            * smooth([0.6, 1.1], length(lie[1], lie[2]));
+        let mut ledges = [0.; 2];
+        let mut strong = 0.;
+        if face * range > 0. {
+            strong = BEDS[1] * range * face * smooth([-0.3, 0.2], swell(at, 27., 762));
+            let wander = 9. * swell(at, 55., 760) + 1.8 * swell(at, 12., 761);
+            let bed = (bare + 0.2 * at[0] - 0.13 * at[1] + wander) / BEDS[0];
+            ledges = ledge(bed - bed.floor(), strong, BEDS[0]);
+        }
+        lie[0] += ledges[0];
+        let stand = (1. + ledges[1]).max(0.05);
+        // Gullies follow the slope as it is without them.
+        let slope = length(lie[1], lie[2]);
         let mut carved = 0.;
+        let fan = smooth(FANS, lie[0]);
         let full = smooth([0.5, 9.], lie[0]) * smooth([0.5, 6.], lie[3]);
         for (k, [size, deep]) in GULLIES.into_iter().enumerate() {
             let [_, x, y, _] = lie;
             let steep = length(x, y).max(0.001);
             let way = [x / steep, y / steep];
             let [rib, change] = stripes(at, way, size, 750 + k as i32);
-            let deep = deep * full * (steep / 1.1).min(1.2);
+            // Some faces are smooth and some are cut deep.
+            let cut = 1. + 0.9 * swell(at, 26., 770 + k as i64);
+            let deep = deep * cut * (1. - 0.45 * strong) * full * (slope / 1.1).min(1.2);
+            let deep = deep
+                * if k == 0 {
+                    fan - FAN * range * (1. - fan)
+                } else {
+                    fan
+                };
             carved += deep * rib;
             // The runnels turn down into the gully.
             let across = deep * change * TAU / size;
             lie[1] -= across * way[1];
             lie[2] += across * way[0];
         }
+        lie[1] *= stand;
+        lie[2] *= stand;
         let high = (lie[0] + carved).clamp(0., bank * (0.9 + 0.01 * bank * bank));
         let steep = length(lie[1], lie[2]);
         let ragged = 0.6 * swell(at, 5., 746) + 0.4 * swell(at, 1.8, 747);
         Rise {
             high,
-            // Grass climbs the gentle foot and the gullies.
+            // Grass climbs the gentle foot, but no gully: it would show as holes in the stone.
             rock: smooth(
                 [4., 15.],
-                high + 5. * (steep - 0.8) + 2. * carved + 3. * ragged + 4. * swell(at, 15., 749),
+                high + 5. * (steep - 0.8) + 3. * ragged + 4. * swell(at, 15., 749),
             ),
-            // Snow lies in the gullies, and steep rock sheds it. The paint begins it at one height in cold country and at
-            // another elsewhere (`snow` in ground.wgsl).
-            snow: ((high + 4. * (ragged + swell(at, 60., 748))
-                - 1.5 * carved
-                - 6. * (steep - 1.3)
+            // Snow lies in the gullies, and steep rock sheds it. A ledge gathers none of its own. The paint begins it at
+            // one height in cold country and at another elsewhere (`snow` in ground.wgsl).
+            snow: ((bare + 4. * (ragged + swell(at, 60., 748))
+                - 0.5 * carved
+                - 6. * (slope - 1.3)
                 - 26.)
                 / 30.)
                 .clamp(0., 1.),

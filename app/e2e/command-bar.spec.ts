@@ -16,7 +16,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
       return { orders: s.orders, selection: s.selection, focus: s.focus, turn: s.views![s.seat]!.turn };
     });
     const before = await state();
-    const search = page.getByRole('combobox', { name: 'Find a screen, place or setting' });
+    const search = page.getByRole('combobox', { name: 'Ask a question, or find a screen, place or setting' });
     const go = async (q: string) => {
       await page.keyboard.press('Control+k');
       await expect(search).toBeFocused();
@@ -31,7 +31,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await expect(search).toBeFocused();
     await page.screenshot({ path: testInfo.outputPath('command-bar.png') });
     await search.press('ArrowDown');
-    await expect(page.getByRole('option', { selected: true })).toContainText('Army');
+    await expect(page.getByRole('option', { selected: true })).toContainText('How do I win?');
+    await search.fill('army');
     await search.press('Enter');
     await expect(page.getByRole('heading', { name: 'Army', exact: true })).toBeVisible();
     await go('cities');
@@ -40,6 +41,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await search.fill('zzzzzz');
     await search.press('Enter');
     await expect(search).toBeFocused();
+    await expect(search).toHaveValue('zzzzzz');
     await search.press('Escape');
     await expect(page.getByTestId('cities-overview')).toBeVisible();
     await go('trade');
@@ -80,7 +82,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await expect(search).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('button', { name: /Command bar/ }).click();
+    await page.getByRole('button', { name: /Ask or search/ }).click();
     await expect(search).toBeFocused();
     await page.evaluate(() => {
       const store = (window as unknown as Window & { legatum: typeof useGame }).legatum;

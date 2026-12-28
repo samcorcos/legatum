@@ -715,12 +715,14 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
         c = mix(c,c*vec3(214.,222.,206.)/255.,.35*smoothstep(.06,.24,-patch_));
         c *= mix(vec3(1.),vec3(208.,210.,200.)/255.,.8*g.wood);
         if g.biome.z > 0. {
-            // Long low dunes: a pale crest, then the steep side away from the wind.
-            let phase = fract(dot(q,vec2(.91309,-.40776))/21.6+1.5*grain(q,.031,scale));
+            // Long low dunes: a pale crest, then the steep side away from the wind. They crowd here and spread there, and
+            // between the fields of them the sand lies bare, so that no two hexes have the same.
+            let phase = fract(dot(q,vec2(.91309,-.40776))/27.+2.6*grain(q,.012,scale)+1.1*grain(q,.031,scale));
+            let field_ = smoothstep(-.14,.12,grain(q.yx+vec2(23.,91.),.0135,scale));
             let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(208.,191.,152.),1.);
             let lee = smoothstep(.74,.80,phase)*(1.-smoothstep(.90,1.,phase));
             let crest = smoothstep(.50,.74,phase)*step(phase,.74);
-            c += g.biome.z*mix(mix(sand,vec3(190.,165.,126.)/255.,.60*lee),vec3(222.,208.,172.)/255.,.45*crest);
+            c += g.biome.z*mix(mix(sand,vec3(190.,165.,126.)/255.,.55*lee*field_),vec3(222.,208.,172.)/255.,.45*crest*field_);
         }
         if g.biome.w > 0. {
             let frost = smoothstep(.02,.24,grain(q,.066,scale)+.4*grain(q,.14,scale));
