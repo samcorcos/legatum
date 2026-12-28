@@ -91,9 +91,10 @@ export function placeCard(
       const k = cost(c);
       if (k > bestCost) continue;
       // A clear spot slid to the map edge can be hundreds of pixels farther than one just clear of a panel.
+      // Fractional camera positions can put equal gaps a rounding error apart. Keep the preferred side within half a pixel.
       const distance = Math.max(gap, apart(box(c), hexBox));
-      if (k < bestCost || distance < bestGap) { best = c; bestCost = k; bestGap = distance; }
-      if (bestCost === 0 && bestGap === gap) break;
+      if (k < bestCost || distance < bestGap - 0.5) { best = c; bestCost = k; bestGap = distance; }
+      if (bestCost === 0 && bestGap < gap + 0.5) break;
     }
     return { best, cost: bestCost };
   };

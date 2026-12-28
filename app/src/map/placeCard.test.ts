@@ -230,3 +230,12 @@ it('slides just clear of a panel instead of sending the forecast to the map edge
   expect(p.top + 300).toBe(panel.top - 10);
   expect(p.left).toBe(hex.x + hex.r + 10);
 });
+
+it('keeps the preferred side when equal gaps round differently on a fractional hex', () => {
+  const hex = { x: 470.91574478937116, y: 547.4785208224685, r: 34.29989264546889 };
+  const map = { left: 0, top: 56, right: 1440, bottom: 900 };
+  const card = { width: 368, height: 300 };
+  expect(placeCard(hex, card, map).left).toBeCloseTo(hex.x + hex.r + 10);
+  const route = { from: { x: 400, y: hex.y }, tiles: [] };
+  expect(placeCard(hex, card, map, [], { route }).left).toBeCloseTo(hex.x + hex.r + 10);
+});
