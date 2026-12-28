@@ -1128,14 +1128,15 @@ def likeness(head, box, middle, scale, turn):
     return m
 
 
-def slung(level, box, back):
-    """The rawhide shield on his back: a shallow dish with a stitched rim, hung on his chest's bone."""
-    middle, out = np.array([-1.2, -5.1, 34.1]), norm((-.14, -1, .10))
+def slung(level, box, back, leather):
+    """The rawhide shield on his back: a shallow dish with a stitched rim, lying against his tunic on his chest's bone, and the
+    sling's leather from his shoulder and his ribs in behind it. Wider or farther to his right, it would cut his raised arm."""
+    middle, out, small = np.array([-.62, -4.6, 33.4]), norm((-.14, -1, .06)), 3.85 / 4.42
     up = norm(UP - out * (out @ UP))
     side = np.cross(up, out)
     n = (18, 12, 8)[level]
     a = np.linspace(0, 2 * np.pi, n + 1)
-    ring = lambda r, d: middle + d * out + r * (np.sin(a)[:, None] * side + np.cos(a)[:, None] * up)  # noqa: E731
+    ring = lambda r, d: middle + d * out + r * small * (np.sin(a)[:, None] * side + np.cos(a)[:, None] * up)  # noqa: E731
     dish = [(0, .62), (2.6, .5), (4.05, .2), (4.3, .24), (4.42, .04), (4.28, -.12)]
     dish = [dish[i] for i in ((0, 1, 2, 3, 4, 5), (0, 1, 3, 4, 5), (0, 3, 5))[level]]
     out_ = []
@@ -1146,7 +1147,7 @@ def slung(level, box, back):
         # A disc's paint is laid flat: as seen from in front.
         q = m.v['p'].astype(float) - middle
         x, y, w, h = which
-        m.v['uv'] = np.rint(np.stack([x + w * (.5 + .485 * (q @ side) / 4.42), y + h * (.5 - .485 * (q @ up) / 4.42)], 1) / K.SHEET * 65535)
+        m.v['uv'] = np.rint(np.stack([x + w * (.5 + .485 * (q @ side) / 4.42 / small), y + h * (.5 - .485 * (q @ up) / 4.42 / small)], 1) / K.SHEET * 65535)
         face_ = out if which is box else -out
         t = q[m.f]
         turn_ = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
@@ -1157,6 +1158,8 @@ def slung(level, box, back):
         m.held((19, 1))
         m.v['n'][:, 3], m.v['extra'][:, 1] = 127, 10
         out_.append(m)
+    for path in ([(-2.3, -1.7, 37.25), (-2.2, -3.2, 37.0), (-1.9, -4.45, 36.0)], [(3.2, -2.7, 32.7), (2.75, -3.75, 32.8), (1.8, -4.65, 32.9)]):
+        out_.append(tube([np.array(p) for p in path], [(.4, .14)] * 3, (6, 4, 3)[level], leather, [[(19, 1)]] * 3, UP))
     return out_
 
 
@@ -1197,7 +1200,7 @@ def dress_horseman(sheet, levels, line):
     right = Arm(False, (-3.6, -1.85, 35.5), held_at(line, 36.6), line[1], (-.5, -.5, -1), 5.3, 4.9, .34)
     left = Arm(True, (3.3, -2.0, 35.5), (1.25, 5.1, 31.3), (-.2, .5, .85), (.75, -.5, -1), 5.3, 4.9, .2)
     room = Room((280, 1040, 740, 360), (1420, 776, 364, 624))
-    box = {name: room(*wide) for name, wide in (('horse', (360, 264)), ('head', (352, 248)), ('lock', (64, 96)), ('ear', (72, 72)), ('thumb', (64, 64)), ('tie', (40, 64)), ('belt', (256, 40)),
+    box = {name: room(*wide) for name, wide in (('horse', (360, 264)), ('head', (352, 248)), ('lock', (64, 96)), ('ear', (72, 72)), ('thumb', (64, 64)), ('tie', (40, 64)), ('sling', (32, 48)), ('belt', (256, 40)),
            ('trunk', (328, 208)), ('shield', (248, 248)), ('back', (112, 112)), ('arm', (120, 160)), ('fist', (128, 128)), ('sleeve', (112, 152)))}
     rows = [(29.8, -.2, -1.6, 3.45, 2.55), (30.8, -.2, -1.65, 3.2, 2.35), (31.5, -.2, -1.65, 3.6, 2.62), (32.8, -.2, -1.7, 3.75, 2.6), (34.2, -.2, -1.7, 4.0, 2.65), (35.6, -.2, -1.75, 4.0, 2.4),
             (36.6, -.2, -1.85, 3.5, 1.95), (37.2, -.2, -1.95, 2.55, 1.65), (37.7, -.22, -1.95, 1.75, 1.45), (38.4, -.25, -1.85, 1.38, 1.35), (39.9, -.3, -1.6, 1.25, 1.3)]
@@ -1233,7 +1236,7 @@ def dress_horseman(sheet, levels, line):
     faces, paint_ = levy()
     got, there = seen(faces[0], paint_, *box['head'][2:])
     paints = {'horse': muzzle.paint, 'trunk': tunic, 'shield': rawhide, 'back': inside, 'sleeve': sleeved, 'arm': flesh(SKIN), 'fist': fingers(SKIN), 'thumb': flesh(np.multiply(SKIN, .97)),
-              'belt': belt, 'tie': belt, 'lock': hairy, 'ear': pricked, 'head': lambda u, v: np.where(there[..., None], got, (70, 46, 32))}
+              'belt': belt, 'tie': belt, 'sling': lambda u, v: np.array([116, 74, 46.]) * (.85 + .3 * grain(np.stack([u * 4, v * 6, 0 * u], -1), .5))[..., None], 'lock': hairy, 'ear': pricked, 'head': lambda u, v: np.where(there[..., None], got, (70, 46, 32))}
     for name, colour in paints.items():
         padded(sheet, box[name], spread(box[name], colour))
     for level, parts in enumerate(levels):
@@ -1260,7 +1263,7 @@ def dress_horseman(sheet, levels, line):
         parts.append(trunk(level, [rows[i] for i in n], box['trunk'], 30.2, 32.6, (18, 19, 20), (18, 12, 8)))
         ring = [(-.2 + 3.55 * np.sin(a), -1.65 + 2.66 * np.cos(a)) for a in np.linspace(-np.pi, np.pi, (15, 11, 8)[level])]
         parts.append(shape([[(x, y, z) for x, y in ring] for z in (30.4, 31.1)], box['belt'], 18, (-.2, -1.65, 30.7)))
-        parts += tied(level, box['tie']) + slung(level, box['shield'], box['back'])
+        parts += tied(level, box['tie']) + slung(level, box['shield'], box['back'], box['sling'])
         for arm, held in ((right, (19, 25, 26, 27)), (left, (19, 21, 22, 22))):
             marks, radii = ringed(BARE, level)
             sides = (9, 7, 5)[level]
