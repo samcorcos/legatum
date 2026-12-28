@@ -18,12 +18,10 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     const bar = page.locator('dialog.command-bar'), answer = bar.getByRole('status');
     const orders = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders);
     const before = await orders();
-    const ask = page.getByRole('button', { name: 'Ask a question' });
+    const ask = page.getByRole('button', { name: /^How can .* build faster/ });
     await ask.scrollIntoViewIfNeeded();
     await page.screenshot({ path: 'test-results/ask-button-' + width + '.png' });
     await ask.click();
-    await page.screenshot({ path: 'test-results/ask-' + width + '.png' });
-    await bar.getByRole('option', { name: /^How can .* build faster/ }).click();
     const production = await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState();
       const v = s.views![s.seat];
@@ -96,7 +94,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     const bar = page.locator('dialog.command-bar');
     await selectThing(page, 'city', home.id);
     await page.getByTestId('city-tray-page').click();
-    await page.getByRole('button', { name: 'Ask a question' }).click();
+    await page.getByRole('button', { name: /^How can .* build faster/ }).click();
     await bar.getByRole('combobox').fill('where should I settle?');
     await bar.getByRole('option', { name: /^Where should I settle/ }).click();
     await bar.getByRole('option', { name: 'Show me good sites' }).click();
@@ -183,9 +181,8 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await dismissCelebrations(page);
     await selectThing(page, 'city', b);
     if (phone) await page.getByTestId('city-tray-page').click();
-    await page.getByRole('button', { name: 'Ask a question' }).click();
+    await page.getByRole('button', { name: /^How can .* build faster/ }).click();
     const bar = page.locator('dialog.command-bar'), answer = bar.getByRole('status');
-    await bar.getByRole('option', { name: /^How can .* build faster/ }).click();
     await expect(answer).toContainText('The Royal Tomb takes');
     await expect(answer).toContainText('Granary waits');
     await page.screenshot({ path: 'test-results/tomb-' + width + '.png' });

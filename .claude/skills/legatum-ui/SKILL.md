@@ -5,7 +5,7 @@ description: This skill should be used when designing, building or reviewing any
 
 # Legatum UI preferences
 - The advisor should feel like an experienced friend sitting beside the player. Explain the current position, offer a next step and let the player ask follow-up questions and make the decision (Sam, 2026-12-27, #3447).
-- Questions about the game have one home, the command bar (user, 2026-12-28; `docs/design/decisions/2026-12/28-ask-in-the-command-bar.md`). Add a question to `app/src/ui/ask/questions.ts` rather than a question link to a panel. An answer gives the rule, then what it means in this game now (the player's own unit, city, technology or price), then Show me, then follow-ups. It never gives an order.
+- Questions about the game have one home, the command bar (user, 2026-12-28; `docs/design/decisions/2026-12/28-ask-in-the-command-bar.md`). Add a question to `app/src/ui/ask/questions.ts`. A panel may offer one of them as a link (`AskLink.tsx`; user, 2026-12-28, `28-question-links.md`): the question in full, only when what is happening makes it useful, at most one to a panel, hidden with the advisor's tips. It opens the bar on the written answer at once, with no pretend thinking. An answer gives the rule, then what it means in this game now (the player's own unit, city, technology or price), then Show me, then follow-ups. It never gives an order.
 
 **Scope (maintainer, 2026-12-27).** Follow [Web first](../../../CONTRIBUTING.md#web-first). Keep phone-width browser coverage. Apply SwiftUI, Simulator and TestFlight instructions only in a separate iPhone session requested by the maintainer. Park actual native follow-ups under `deferred:iphone` and proceed with web review.
 

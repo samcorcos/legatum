@@ -1,3 +1,4 @@
+import { AskNudge, facesWalls } from './ask/AskLink';
 import { recordLine } from '../battleRecord';
 import { possessiveName } from '../plural';
 import { unseated } from '../capitalMark';
@@ -166,6 +167,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           <span data-testid="strength-key">Map: <b className={onlyBarbarianStrength ? undefined : 'bad'}>▲</b> stronger · <b className={onlyBarbarianStrength ? undefined : 'good'}>▼</b> weaker{barbarianStrengthKey && ' · barbarians don\'t attack you'}</span>
         </Tip>}
       </div>
+      <AskNudge id="siege" when={mine && facesWalls(view, unit)} />
       {mine && !over && (
         <div className="actions">
           {primaryImprovement && improvements}
