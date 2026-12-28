@@ -88,7 +88,7 @@ describe('a unit\'s badge', () => {
     expect(shotStart(v, at, 'Egypt').reach).toBeLessThan(0);
     expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(19);
     v.tiles[21].terrain = 'Coast';
-    for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 17 * 0.6 });
+    for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 12 * 0.6 });
   });
 
   it('lets a Keshig shoot over his horse\'s head, and from the deck afloat like everyone else', () => {
@@ -208,7 +208,7 @@ describe('a unit\'s badge', () => {
     expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBe(27);
     // Turning the table moves only the War Elephant's.
     const c = cam(50, 0), p = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
-    for (const high of [17, 27, 40, 41, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);
+    for (const high of [12, 27, 40, 41, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);
   });
 
   it.each([0, 1, 5, 6])('ends above the head at rank %i, however long its cloth', (rank) => {

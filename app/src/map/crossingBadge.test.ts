@@ -31,7 +31,7 @@ beforeAll(() => {
 });
 afterAll(() => { vi.unstubAllGlobals(); HTMLCanvasElement.prototype.getContext = getContext; });
 
-const W = 1000, H = 600, A = hexAt(14, 6), B = hexAt(15, 6), SHIP = 17, ELEPHANT = 50, RIDER = 46;
+const W = 1000, H = 600, A = hexAt(14, 6), B = hexAt(15, 6), SHIP = 12, ELEPHANT = 50, RIDER = 46;
 /** The Marib Dam lifts a piece 14.5 units. */
 const DAM = ELEPHANT + 14.5;
 const ground = (name: string) => name === 'Dam' ? { terrain: 'Plains', landmark: { building: 'MaribDam', city: 1, of: 1 } } : { terrain: name };

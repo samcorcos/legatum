@@ -33,7 +33,7 @@ const tileOf = (view: PlayerView, u: UnitView, home: number) => view.tiles[home 
 export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): number {
   const kind = u.kind as UnitKind;
   const tile = tileOf(view, u, home);
-  if (tile?.terrain === 'Coast') return 17;
+  if (tile?.terrain === 'Coast') return 12;
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
   if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);

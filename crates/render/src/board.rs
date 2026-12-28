@@ -1881,7 +1881,8 @@ impl Board {
                 if gait.is_some() {
                     [body.tint[0], body.tint[1]] = march::rolled(p.rolled);
                 }
-                if idle.is_some() {
+                // A boat asks for its frames with the swell below, and for none where that can't be seen.
+                if idle.is_some() && piece != "ship" {
                     let middle = [x, y, at[2] + model.high / 2.];
                     if sees(middle, model.radius.hypot(model.high / 2.)) {
                         let flies = loaded.flight.is_some();

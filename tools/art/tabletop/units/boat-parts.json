@@ -1,0 +1,14 @@
+{
+  "type": "Ship's cutter, clinker built, about 21 ft, British, about 1838",
+  "sources": {
+    "size": "https://www.rmg.co.uk/collections/objects/rmgc-object-66735 (Royal Museums Greenwich SLR0774, a full-hull model at 1:24: 44 x 265 x 74 mm over all; clinker; four thwarts, bottom boards, stern seating, a rudder)",
+    "class": "https://en.wikipedia.org/wiki/Cutter_(boat) (clinker, a transom stern, rowlocks cut in the top strake; in small ones each thwart seats one man with one oar)"
+  },
+  "checked": "2026-12-28",
+  "note": "Length, breadth and height are the museum's, times 24. No second source gives this boat's breadth and height. `share` is of the length: read off the kind of boat, not published.",
+  "metres": {"length": 6.36, "breadth": 1.776, "height": 1.056},
+  "thwarts": [0.375, 0.505, 0.635, 0.765],
+  "thwart_width": 0.22,
+  "oar": 3.3,
+  "man": {"sitting": 0.88}
+}

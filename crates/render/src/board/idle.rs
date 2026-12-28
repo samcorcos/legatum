@@ -141,7 +141,8 @@ mod tests {
             let original = b.poses.len();
             let Some(rows) = prepare(&name, &mut b) else {
                 // Whatever else has as many bones as a person or more is named here, so that no person slips through.
-                let known = b.bones < 20 || b.bones == 32 || matches!(piece, "gun" | "elephant");
+                let known =
+                    b.bones < 20 || b.bones == 32 || matches!(piece, "gun" | "elephant" | "ship");
                 assert!(known, "{piece} has {} bones", b.bones);
                 assert_eq!(original, b.poses.len());
                 continue;
