@@ -396,6 +396,33 @@ describe('useDealQuote', () => {
 });
 
 describe('online advisor treaty prices', () => {
+  it('withholds on the first render after a same-turn retry, including a disconnect', async () => {
+    let connected = true;
+    let reject!: (e: Error) => void;
+    const ask = vi.fn(() => new Promise<DealSuggestion>((_, fail) => { reject = fail; }));
+    const online = makeOnlineClient(ask);
+    online.canQuoteDeals = () => connected;
+    useGame.setState({ client: online });
+    const renders: Array<DealSuggestion | null | undefined> = [];
+    const { rerender } = renderHook((v) => {
+      const quote = useAdvisorQuotes(v);
+      if (quote) renders.push(quote(1, 'Peace'));
+    }, { initialProps: view });
+    await act(async () => reject(new Error('timeout')));
+    expect(renders.at(-1)).toBeNull();
+    renders.length = 0;
+    rerender({ ...view });
+    expect(renders).toEqual([undefined]);
+    connected = false;
+    rerender(view);
+    await act(async () => reject(new Error('disconnected')));
+    connected = true;
+    renders.length = 0;
+    rerender({ ...view });
+    expect(renders).toEqual([undefined]);
+    expect(ask).toHaveBeenCalledTimes(3);
+  });
+
   it('holds only the requested tips, ignores stale replies and falls back on timeout', async () => {
     const pending: Array<(q: DealSuggestion) => void> = [];
     const ask = vi.fn(() => new Promise<DealSuggestion>((resolve) => pending.push(resolve)));
