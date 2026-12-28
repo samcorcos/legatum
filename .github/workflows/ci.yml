@@ -562,14 +562,20 @@ jobs:
           wait "$pid_pw" || rc=$?
           exit "$rc"
       - name: 3D map tests (${{ matrix.label }})
-        # The long match has the machine to itself. Everything else runs two at a time.
+        # The long match has the machine to itself. Everything else runs two at a time. A failure does not stop the next
+        # group, and each group keeps its own results folder, because Playwright empties the folder it writes to.
         run: |
+          rc=0
+          tests() { # workers, results folder, then Playwright's own arguments
+            LEGATUM_HOSTED_WORKERS=$1 npm run e2e:hosted -- mapSurface --output "test-results/$2" --trace off --reporter=list "${@:3}" || rc=1
+          }
           if ${{ matrix.long-match }}; then
-            LEGATUM_HOSTED_WORKERS=1 npm run e2e:hosted -- mapSurface --grep @long-match --trace off --reporter=list
+            tests 1 long-match --grep @long-match
           fi
           for shard in ${{ matrix.shards }}; do
-            LEGATUM_HOSTED_WORKERS=2 npm run e2e:hosted -- mapSurface --grep-invert @long-match --shard="$shard" --trace off --reporter=list
+            tests 2 "shard-${shard%/*}" --grep-invert @long-match --shard="$shard"
           done
+          exit "$rc"
         working-directory: app
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
