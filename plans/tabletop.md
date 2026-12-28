@@ -78,7 +78,14 @@ the seat's current sight. Something drawn only for the sun or remembered from a 
 The page combines those requests with water on its existing slow idle tick.
 
 A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
-pose when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid chariot stay still.
+pose when the pack loads. Both leave the legs and stone untouched. Guns, vehicles and the rigid chariot stay still.
+
+Aircraft and drones lean a little on their rods, each in its own time (`flight.rs`). Their packs hold only a base and a body, so
+the renderer finds the blades by their place when a pack arrives, gives each propeller and each drone of the swarm a bone, and
+adds a standing clip after the pack's own poses. Turning blades would jump about on the slow clock. So while they turn they are
+drawn into the hub, and a soft disc (`flight.wgsl`) shows instead, just as much of it as is missing of the blades. The blades
+come back as the aircraft falls, and on a stopped clock. A pack rebuilt with its blades elsewhere needs its hubs moved in
+`flight::FLEET`, and the tests there say so. Zoomed out below 0.6 device pixels to a map unit an aircraft asks for no frames.
 
 Nearly every person has a standing clip of their own (#3404), which replaces the breath and never adds to it. The Barbarian
 Spearman still breathes. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
@@ -94,6 +101,16 @@ the body still snaps.
 
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
+
+Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
+`update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
+each kind of town: picked by eye, because the highest thing on a lot is often a tree or the cross of a church. **A new town pack, or
+new houses in an old one, needs its row there**; a test fails for an open town without a clear roof. Their true size is a
+speck at normal zoom, so farther off the renderer aims for a cloth 10 page pixels long, at most twice its size in the world.
+
+A boat rides the swell, stone and all (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
+rolls a little in its own time. Where its stone meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
+shows too. It lies level under way and as it goes down, and rides on through a shot. The page isn't told, so its badge stays put.
 
 The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal,
 Bletchley Park, Great Library and Kennedy Space Center. `tools/art/tabletop/landmark_water.py` marks it in the packs, with
@@ -112,7 +129,7 @@ One wind blows over the board, the way the sea's swell runs. Trees, hedges and t
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
 
-A Quarry and a Mine have parts that move while they are in sight and not pillaged: a hoist, an ore cart, a winding wheel. The works'
+Every improvement but the plain Farm has parts that move while it is in sight and not pillaged: a hoist, an ore cart, a nodding pump, cattle that look up. The works'
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
 8 Hz while a map unit is at least a device pixel.
 
