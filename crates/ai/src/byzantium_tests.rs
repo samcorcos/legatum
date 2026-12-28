@@ -1247,6 +1247,7 @@ fn a_city_bought_for_a_conquest_mission_is_worth_more() {
                 saved: None,
             })
             .collect(),
+        stand_in: None,
         next: None,
         cities: vec![],
     };

@@ -2596,6 +2596,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         barbarians,
         diplomacy,
         setup: _,
+        mission_edition: _,
         turn,
         map,
         players,

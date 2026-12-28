@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 mod play;
 /// What an independent review reproduced on 2026-12-28.
 mod review;
+/// What a second one did, the same day.
+mod second_review;
 
 fn deeds(f: Faction) -> impl Iterator<Item = (Slot, &'static Mission)> {
     Slot::all().map(move |s| (s, s.mission(f)))
@@ -229,6 +231,10 @@ fn problems(f: Faction) -> Vec<String> {
                 {
                     say("a prize of Gold for giving or saving Gold".into());
                 }
+                continue;
+            }
+            Prize::Food { .. } => {
+                say("a prize of Food is only what the Inca get for Gold".into());
                 continue;
             }
             Prize::Units { unit, count } => {
@@ -1059,47 +1065,28 @@ fn rivals_who_swap_gifts_have_given_nothing() {
     assert_eq!(given(&[&[gift(p2, P1, 100)]]), 0);
 }
 
+/// Two of Rome's missions changed places in the Beta. A game begun before that has no edition, and
+/// is refused rather than read with one mission's counts on the other's deeds.
 #[test]
-fn a_save_from_before_rome_s_missions_moved_still_plays() {
+fn a_save_from_before_rome_s_missions_moved_is_refused() {
     let mut s = test_game(&[(Faction::Rome, 0), (Faction::Russia, 1)]);
-    s.setup.rule_experiments.missions = true;
     let home = found(&mut s, P0, at(4, 4));
-    let [colonia, sail] = ["Settle among enemies", "Sail in winter"].map(|name| {
-        Slot::all()
-            .find(|x| x.mission(Faction::Rome).name == name)
-            .unwrap()
-    });
-    // Each slot as the other mission left it: "Sail in winter" half done, the Colonia finished.
-    let mut json = serde_json::to_value(&s).unwrap();
-    let rome = json["players"][0].as_object_mut().unwrap();
-    let record = |rest: serde_json::Value| {
-        let mut r = serde_json::json!({ "city": home, "city_name": "Rome", "started": 1, "base_population": 1 });
-        r.as_object_mut()
-            .unwrap()
-            .extend(rest.as_object().unwrap().clone());
-        r
-    };
-    rome.insert(
-        "missions".into(),
-        serde_json::json!({
-            colonia.key().to_string(): record(serde_json::json!({ "active": true, "counts": [0, 90, 1] })),
-            sail.key().to_string(): record(serde_json::json!({ "done": 1, "scoring": true, "counts": [] })),
-        }),
-    );
-    let mut s: GameState = serde_json::from_value(json).unwrap();
-    let mut events = vec![];
-    update(&mut s, &mut events);
-    let r = &s.player(P0).missions;
-    assert!(r[&colonia.key()].active && r[&colonia.key()].done.is_none());
-    assert!(r[&sail.key()].scoring);
+    let colonia = Slot::all()
+        .find(|x| x.mission(Faction::Rome).name == "Settle among enemies")
+        .unwrap();
+    begin(&mut s, colonia, home);
+    let r = s.player_mut(P0).missions.get_mut(&colonia.key()).unwrap();
+    r.counts = vec![0, 90, 1];
+    assert_eq!(check_edition(&s), Err(WRONG_EDITION.into()));
+    s.setup.rule_experiments.missions = true;
+    assert_eq!(check_edition(&s), Err(WRONG_EDITION.into()));
+    s.mission_edition = EDITION;
+    assert_eq!(check_edition(&s), Ok(()));
 
     // Gold given so far is saved with the game.
     let gifts = BTreeMap::from([(s.team_of(P1), 70)]);
-    s.player_mut(P0)
-        .missions
-        .get_mut(&colonia.key())
-        .unwrap()
-        .gifts = gifts.clone();
+    let r = s.player_mut(P0).missions.get_mut(&colonia.key()).unwrap();
+    r.gifts = gifts.clone();
     let s: GameState = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
     assert_eq!(s.player(P0).missions[&colonia.key()].gifts, gifts);
 }

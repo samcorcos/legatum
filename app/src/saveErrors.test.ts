@@ -6,6 +6,9 @@ it('refuses another rules version with the saved playtest label', () => {
   const old = JSON.stringify({ save_version: RULES.saveVersion - 1 });
   expect(saveHasCurrentRules(old)).toBe(false);
   expect(olderRulesMessage('Playtest 8.9.19')).toBe("This game was saved by Playtest 8.9.19 with older rules and can't continue. The file is not changed.");
+  // The engine's own words about another edition of the mission trees (`missions::WRONG_EDITION`).
+  const missions = "This game was saved by another Playtest with different missions and can't continue. The file is not changed.";
+  expect(loadErrorMessage(new Error(missions))).toBe(missions);
   expect(olderAutosaveMessage('Playtest 8.9.19')).toBe("This game was saved by Playtest 8.9.19 with older rules and can't continue. Starting a new game replaces the autosave.");
   expect(loadErrorMessage(new Error('incompatible rules version'), 'Playtest 8.9.19')).toBe(olderRulesMessage('Playtest 8.9.19'));
 });

@@ -1401,6 +1401,9 @@ pub struct GameState {
     /// `resolve_turn`). Empty until a turn resolves; public only once the game is finished.
     #[serde(default, skip_serializing_if = "crate::history::GameHistory::is_empty")]
     pub history: crate::history::GameHistory,
+    /// Which mission trees this game plays (`missions::EDITION`); 0, and omitted, without missions.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub mission_edition: u32,
 }
 
 thread_local! {

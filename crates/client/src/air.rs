@@ -9258,6 +9258,7 @@ mod tests {
                 RelationState::Peace,
             );
             s.setup.rule_experiments.missions = true;
+            s.mission_edition = legatum_core::missions::EDITION;
             for era in 2..=great_deed_slot.age() {
                 s.player_mut(p0).eras.insert(era, Default::default());
             }
@@ -9520,9 +9521,13 @@ mod tests {
 
         // 5. Same-turn start + Action::Tomb { build: true }: mission not yet active at turn start
         // (view.actions.tomb == None); starting it opens the Great Deed before Phase 1 actions so
-        // Action::Tomb pauses production -> Settler waits -> dest & Fighter survive.
-        {
-            let (s, home, host, dest, plane) = build_base(false);
+        // Action::Tomb pauses production -> Settler waits -> dest & Fighter survive. The same for
+        // an empire whose capital was taken and won back: it has no capital, and its first one
+        // counts (`missions::home`).
+        for has_capital in [true, false] {
+            let (mut s, home, host, dest, plane) = build_base(false);
+            let first = s.cities.get_mut(&home).unwrap();
+            (first.original_capital, first.is_capital) = (true, has_capital);
             let view = player_view(&s, p0);
             assert!(
                 view.actions.tomb.is_none(),
@@ -9642,6 +9647,7 @@ mod tests {
             RelationState::Peace,
         );
         s.setup.rule_experiments.missions = true;
+        s.mission_edition = legatum_core::missions::EDITION;
         s.player_mut(p0).techs.insert(TechId::Currency);
         for era in 2..=great_deed_slot.age() {
             s.player_mut(p0).eras.insert(era, Default::default());

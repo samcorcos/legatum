@@ -71,6 +71,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         air_recons: _,
         air_contacts: _,
         history: _,
+        mission_edition,
     } = state;
     let players = players
         .iter()
@@ -209,6 +210,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         air_recons: Vec::new(),
         air_contacts: Default::default(),
         history: Default::default(),
+        mission_edition: *mission_edition,
     }
 }
 

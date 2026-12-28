@@ -208,7 +208,8 @@ fn fits(v: &PlayerView, h: Hex, s: Site) -> bool {
         Site::Distant(n) => v
             .cities
             .iter()
-            .any(|c| c.owner == v.me && c.is_capital && c.pos.distance(h) >= n),
+            .find(|c| Some(c.id) == legatum_core::missions::home_in_view(v))
+            .is_some_and(|home| home.pos.distance(h) >= n),
         Site::Frontier(n) => h.within_iter(n).any(|p| {
             v.tile(p)
                 .and_then(|t| t.owner)
@@ -732,6 +733,7 @@ impl Planner<'_> {
         let links = self.road_links();
         let own = &self.ctx.own_cities;
         let start = own.iter().position(|c| c.id == host.id)?;
+        let home = legatum_core::missions::home_in_view(self.view());
         // Reached cities, each with the Roadworks still to build on the way there.
         let mut best: Vec<[Option<Vec<usize>>; 2]> = vec![[None, None]; own.len()];
         let mut open = vec![(start, false, Vec::new())];
@@ -759,7 +761,7 @@ impl Planner<'_> {
         }
         // Every way found to each city that counts.
         let reach: Vec<(usize, &Vec<usize>)> = (0..own.len())
-            .filter(|&i| i != start && (d != Deed::Road || own[i].is_capital))
+            .filter(|&i| i != start && (d != Deed::Road || Some(own[i].id) == home))
             .flat_map(|i| best[i].iter().flatten().map(move |hubs| (i, hubs)))
             .collect();
         let need = match d {

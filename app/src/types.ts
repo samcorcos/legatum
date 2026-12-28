@@ -1332,7 +1332,8 @@ export interface IndustryView {
 }
 
 /** What a mission hands over (core `missions::Prize`). */
-export type MissionPrize = { kind: 'Gold'; amount: number } | { kind: 'Units'; unit: UnitKind; count: number } | { kind: 'Building'; building: BuildingKind };
+/** `Food`: what the Inca, who use no Gold, get in its place. */
+export type MissionPrize = { kind: 'Gold' | 'Food'; amount: number } | { kind: 'Units'; unit: UnitKind; count: number } | { kind: 'Building'; building: BuildingKind };
 /** Where a mission stands for its empire (core `missions::Status`). `lost`: done once, but its city is held no longer. */
 export type MissionStatus = 'locked' | 'available' | 'active' | 'scored' | 'lost';
 
@@ -1377,6 +1378,8 @@ export interface MissionView {
   deeds?: DeedProgress[];
   /** What its city makes next for it, by itself; your own missions under way only. */
   next?: ProductionItem;
+  /** The city that counts as your capital while you have none, on your own missions whose rules speak of the capital. */
+  stand_in?: CityId;
   /** Your own cities, for a mission you can begin or move. */
   cities?: MissionCity[];
 }

@@ -67,6 +67,7 @@ fn grouped(n: i32) -> String {
 pub fn prize(faction: Faction, prize: Prize) -> String {
     match prize {
         Prize::Gold { amount } => format!("{} Gold", grouped(amount)),
+        Prize::Food { amount } => format!("{} Food", grouped(amount)),
         Prize::Units { unit, count } => units(faction, unit, i32::from(count)),
         Prize::Building { building } => building_name_for(faction, building).into(),
     }
@@ -87,7 +88,7 @@ fn prize_text(faction: Faction, p: Prize) -> PrizeText {
         prize: p,
         name: prize(faction, p),
         rule: match p {
-            Prize::Gold { .. } => "Paid when you finish.".into(),
+            Prize::Gold { .. } | Prize::Food { .. } => "Paid when you finish.".into(),
             Prize::Units { count: 1, .. } => "Appears in or near the mission’s city.".into(),
             Prize::Units { .. } => "They appear in or near the mission’s city.".into(),
             Prize::Building { .. } => {

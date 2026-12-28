@@ -55,6 +55,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
   const { text } = node, site = mine ? text.site : text.rival_site;
   const city = node.state === 'active' || node.state === 'scored' || node.state === 'lost' ? cityOf(view, node.view) : null;
   const work = mine ? cityWork(view, node, orders) : null;
+  const home = mine && node.state !== 'scored' ? view.cities.find((c) => c.id === node.view?.stand_in)?.name : undefined;
   return <div className="ms-card-body">
     <MissionArt faction={tree.faction} text={text} eager seal={84} className="big" />
     <div className="ms-card-text">
@@ -66,6 +67,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
         <ul className="ms-site">{(site.length ? site : [`any city of ${mine ? 'yours' : 'theirs'}`]).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul></>}
       <h4>What to do</h4>
       <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} />
+      {home && <p className="ms-keep" data-testid="mission-home">{home} counts as your capital.</p>}
       {work && <p className="ms-keep" data-testid="mission-work">{work}</p>}
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>
       <p className="ms-history">{text.history}</p>

@@ -1496,6 +1496,7 @@ mod tests {
             city_name: None,
             since: Some(3),
             deeds: vec![],
+            stand_in: None,
             next: None,
             cities: vec![],
         });
