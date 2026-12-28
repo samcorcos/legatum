@@ -170,6 +170,14 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       expect(result.orders).toContainEqual({ type: scenario === 'upgrade-available' ? 'UpgradeUnit' : 'UpgradeSiege', unit: unit.id });
     }
     if (scenario === 'fresh') {
+      // An upgrade waiting on a technology names it on the button and first in the hover.
+      const upgrade = panel.locator('.improve-row', { hasText: 'Upgrade to' });
+      await expect(upgrade.locator('.improve-locked')).toHaveText('Research Mathematics first');
+      await expect(upgrade.locator('.improve-locked')).toBeInViewport({ ratio: 1 });
+      await upgrade.locator('button.act').hover({ force: true });
+      await expect(page.locator('.tip-bubble').filter({ hasText: 'Research Mathematics first.' })).toBeVisible();
+      await shot(page, size, 'upgrade-needs-technology');
+      await page.mouse.move(size.width / 2, size.height / 2);
       await panel.getByRole('button', { name: 'Move or attack' }).click();
       await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().mode)).toBe('move');
       await page.keyboard.press('Escape');

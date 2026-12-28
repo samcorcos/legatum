@@ -53,7 +53,7 @@ async function spearman({ tech, owned, gold, spare = 3 }: { tech: boolean; owned
 }
 
 it.each([
-  [{ tech: false, owned: true, gold: 500 }, 'Needs Mathematics', ['Mathematics ✗', 'in your territory ✓', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
+  [{ tech: false, owned: true, gold: 500 }, 'Research Mathematics first', ['Mathematics ✗', 'in your territory ✓', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
   [{ tech: true, owned: false, gold: 500 }, 'Units upgrade only in your territory', ['Mathematics ✓', 'in your territory ✗', '60 Gold ✓', 'Iron supply: needs 1 spare, you have 3 ✓']],
   // The playtest bug: owned territory, the tech, 59 Gold used to say "Only inside your territory".
   [{ tech: true, owned: true, gold: 59 }, 'Needs 60 Gold (you have 59)', ['Mathematics ✓', 'in your territory ✓', '60 Gold ✗', 'Iron supply: needs 1 spare, you have 3 ✓']],
@@ -183,15 +183,33 @@ it('queues the upgrade from the U key when every requirement is met', async () =
   expect(useGame.getState().error).toBeFalsy();
 });
 
+it('says on the button and first in its tooltip which technology to research', async () => {
+  const { view, unit, client } = await spearman({ tech: false, owned: false, gold: 500, spare: 0 });
+  view.research.known = view.research.known.filter((t) => t !== 'Mathematics');
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  const button = [...container.querySelectorAll<HTMLButtonElement>('button.act')].find((b) => b.textContent?.startsWith('Upgrade'))!;
+  expect(button.disabled).toBe(true);
+  expect(button.textContent).toContain('Research Mathematics first');
+  // The technology is the only thing to do first: no checklist beside it.
+  expect(container.querySelector('.act-needs')).toBeNull();
+  const info = container.querySelector<HTMLButtonElement>('.improve-row .tip-info')!;
+  act(() => info.click());
+  const card = document.getElementById(info.getAttribute('aria-controls')!)!.textContent!;
+  expect(card.replace(/^.*?Research/, 'Research')).toMatch(/^Research Mathematics first\./);
+  upgradeSelected();
+  expect(useGame.getState().error).toBe('Research Mathematics first.');
+});
+
 it('shows marked requirements beside the row when more than one is unmet', async () => {
-  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 500, spare: 0 });
+  const { view, unit, client } = await spearman({ tech: true, owned: false, gold: 500, spare: 0 });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const reason = upgradeReason(container);
   expect(reason.textContent).toContain('Mathematics');
   expect(reason.textContent).toContain('in your territory');
   const marks = [...reason.querySelectorAll('.act-needs .ui-mark[aria-label], .act-needs .not-met-mark')].map((m) => m.getAttribute('aria-label'));
-  expect(marks).toEqual(['missing', 'done', 'done', 'missing']);
+  expect(marks).toEqual(['done', 'missing', 'done', 'missing']);
   expect(reason.querySelector('.resource-reason-link')?.textContent).toBe('Iron');
   const info = container.querySelector<HTMLButtonElement>('.improve-row .tip-info')!;
   act(() => info.click());
