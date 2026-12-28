@@ -44,9 +44,9 @@ Always generate the I2V source clip in Legatum's **painterly HD style**; derive 
 ## 4. Archetype-specific motion clauses
 
 ### Bipedal Infantry (e.g., `spearman`)
-- **`idle`:** `Stands idle in place, a subtle calm breathing loop: chest rises and falls slightly, shield and spear shift a fraction, cloak hem settles gently. Both feet stay firmly planted.`
-- **`move`:** `Game sprite animation on a treadmill: the ancient bronze-armoured spearman immediately marches in place and keeps marching for the whole clip, a steady rhythmic heel-to-toe stride, shield held steady across the body, upright spear bobbing slightly with each step, red cloak swaying naturally.`
-- **`attack`:** `Performs one crisp forward spear thrust toward the bottom-right, bracing behind the bronze shield, then smoothly withdraws back to the exact starting ready pose. Snappy anticipation, fast thrust, short controlled recovery.`
+- **`idle`:** `Stands idle in place, a subtle calm breathing loop: chest rises and falls slightly, round wooden shield and spear shift a fraction. No wind: the tunic hem and belt ends hang straight down and still. Both feet stay firmly planted.`
+- **`move`:** `Game sprite animation on a treadmill: the bareheaded levy spearman in a plain linen tunic immediately marches in place and keeps marching for the whole clip, a steady rhythmic heel-to-toe stride, round plank shield held steady on his left arm, spear carried vertical in his right fist, never tilting, always the same full length from butt to point, bobbing slightly with each step, tunic hem swaying naturally. No cloak, no helmet, no armour.`
+- **`attack`:** `Performs one crisp underarm spear thrust toward the bottom-right: his right hand swings the bronze spearhead forward and down until the spear is level at his hip, drives it straight out past the shield, then raises the spearhead back up to the exact starting ready pose. The spear is one rigid straight pole of constant length with its bronze point always at the front end, held only in his right hand. The shield stays on his left arm with its planked front and metal boss facing the viewer the whole time. Snappy anticipation, fast thrust, short controlled recovery. No cloak, no helmet, no armour.`
 
 ### Mounted Cavalry / Horse Archer (e.g., `keshig`)
 - **`idle`:** `Mounted horse archer waiting in place, subtle calm idle loop: the horse shifts weight gently, ears flick, tail and mane sway slightly, rider breathes steadily with bow at the ready. Hooves stay planted.`
