@@ -3614,9 +3614,9 @@ impl Planner<'_> {
         let forecast =
             forecast_attack_mode_quiet(&self.attack_view(), u.id, target, AttackMode::Melee)?;
         let damage = self.attack_city_damage(u, &forecast);
-        // Volleys share the original snapshot. Credit only the low-roll damage; excess
-        // city-scale damage reaches a garrison through damage_tile_defender.
-        let volley: i32 = self
+        // Volleys share the original snapshot. Credit only the low-roll damage; apply per-hit
+        // against the Walls bar via `damage_tile_defender_hits` so Wall effectiveness is honored.
+        let volley_hits: Vec<crate::analysis::ProjectedCityHit> = self
             .orders
             .iter()
             .filter_map(|order| {
@@ -3632,14 +3632,23 @@ impl Planner<'_> {
                     target,
                     AttackMode::Ranged,
                 )?;
-                Some(legatum_core::combat::damage(
+                let base = legatum_core::combat::damage(
                     shot.attacker_strength.total,
                     shot.defender_strength.total,
                     legatum_core::combat::ROLL_MIN,
-                ))
+                );
+                let raw_damage = legatum_core::combat::damage_to_city_hp(
+                    shot.city_hp_percent.unwrap_or(100),
+                    base,
+                );
+                Some(crate::analysis::ProjectedCityHit {
+                    raw_damage,
+                    wall_percent: shot.walls.map_or(100, |w| w.percent),
+                    expected_damage: base,
+                })
             })
-            .sum();
-        if damage == 0 && volley == 0 {
+            .collect();
+        if damage == 0 && volley_hits.is_empty() {
             return Some(self.queued_split_forecast(u, target, forecast));
         }
         if damage >= u.hp {
@@ -3647,7 +3656,7 @@ impl Planner<'_> {
         }
         let mut projected = self.view().clone_for_combat_sim();
         projected.units.iter_mut().find(|v| v.id == u.id)?.hp -= damage;
-        crate::analysis::damage_tile_defender(&mut projected, target, volley);
+        crate::analysis::damage_tile_defender_hits(&mut projected, target, &volley_hits, true);
         let mut after = forecast_attack_mode_quiet(&projected, u.id, target, AttackMode::Melee)?;
         after.city_strike = forecast.city_strike;
         Some(self.queued_split_forecast(u, target, after))

@@ -808,6 +808,8 @@ impl ViewBuilder {
     }
 
     /// Give a city Walls: it gains their strength and, being walled, fires (city strike).
+    /// Leaves `walls_hp = 0` for legacy pre-breakable-Walls fixtures; use `walled_bar` for an
+    /// active breakable Walls bar.
     pub fn walled(mut self, city: u32) -> Self {
         let c = self
             .view
@@ -820,6 +822,21 @@ impl ViewBuilder {
         if let Some(d) = c.detail.as_mut() {
             d.buildings.push(BuildingKind::Walls);
         }
+        self
+    }
+
+    /// Give a city Walls with a full breakable Walls bar at `level` (`1..=9`).
+    pub fn walled_bar(mut self, city: u32, level: u8) -> Self {
+        self = self.walled(city);
+        let c = self
+            .view
+            .cities
+            .iter_mut()
+            .find(|c| c.id == CityId(city))
+            .expect("city exists");
+        c.walls_level = level.max(1);
+        c.walls_max_hp = legatum_core::combat::walls_max_hp(c.walls_level);
+        c.walls_hp = c.walls_max_hp;
         self
     }
 

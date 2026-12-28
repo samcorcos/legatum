@@ -813,6 +813,142 @@ pub fn defense_power(view: &PlayerView, u: &UnitView) -> i32 {
     )
 }
 
+/// One projected hit in a combat stage, preserving the pre-Walls raw damage and Walls
+/// effectiveness so multi-hit volleys and melee stages can drain `CityView::walls_hp`
+/// hit-by-hit via core `combat::city_hit` (matching `rules::battle`).
+#[derive(Clone, Copy, Debug)]
+pub struct ProjectedCityHit {
+    pub raw_damage: i32,
+    pub wall_percent: i32,
+    pub expected_damage: i32,
+}
+
+impl ProjectedCityHit {
+    pub fn from_forecast(f: &legatum_core::BattleForecast) -> Self {
+        let base = combat::damage(
+            f.attacker_strength.total,
+            f.defender_strength.total,
+            combat::ROLL_MIN,
+        );
+        let raw_damage = combat::damage_to_city_hp(f.city_hp_percent.unwrap_or(100), base);
+        let wall_percent = f.walls.map_or(100, |w| w.percent);
+        Self {
+            raw_damage,
+            wall_percent,
+            expected_damage: f.expected_damage_to_defender,
+        }
+    }
+}
+
+/// Clear a projected city's destroyed Walls fields after a positive Walls bar breaks,
+/// matching `rules::battle::destroy_walls` while preserving Constantinople's identity.
+pub fn clear_projected_walls(city: &mut legatum_core::view::CityView) {
+    city.walls = false;
+    city.walls_level = 0;
+    city.walls_upgrades = 0;
+    city.walls_hp = 0;
+    city.walls_max_hp = 0;
+    city.citadel = false;
+    city.star_fort = false;
+}
+
+/// Apply one combat stage's ordered `hits` aimed at `target` to a projected view.
+///
+/// When the target is an enemy city with a positive Walls bar (`city.walls_hp > 0`), applies
+/// each hit sequentially via core `combat::city_hit` (matching `rules::battle`), tracks garrison
+/// carry strictly from post-breach `hit.past` on stage-start snapshot defenses, and optionally
+/// destroys Walls at the stage boundary when `destroy_walls_on_breach` is true.
+///
+/// When the target is unwalled (`walls_hp <= 0`) or a field unit/garrison, delegates to
+/// `damage_tile_defender` with the summed expected damage so unwalled behavior is bit-identical.
+pub fn damage_tile_defender_hits(
+    view: &mut PlayerView,
+    target: Hex,
+    hits: &[ProjectedCityHit],
+    destroy_walls_on_breach: bool,
+) {
+    if hits.is_empty() {
+        return;
+    }
+    let me = view.me;
+    let city_idx = view
+        .cities
+        .iter()
+        .position(|c| c.pos == target && view.at_war(me, c.owner));
+    let Some(i) = city_idx.filter(|&idx| {
+        view.cities[idx].walls_hp > 0
+            && legatum_core::city_attack_target(view, target)
+                == Some(combat::CityTileDefender::City)
+    }) else {
+        let total: i32 = hits.iter().map(|h| h.expected_damage).sum();
+        damage_tile_defender(view, target, total);
+        return;
+    };
+
+    let unit = view
+        .units
+        .iter()
+        .filter(|u| u.pos == target && u.military && view.at_war(me, u.owner))
+        .min_by_key(|u| u.id)
+        .map(|u| u.id);
+    let city = &view.cities[i];
+    let had_walls = city.walls_hp > 0;
+    let start_hp = city.hp.max(0);
+    let mut front_walls = city.walls_hp;
+    let mut front_hp = start_hp;
+    let city_defense = combat::city_defense_vs(
+        view.rule_experiments,
+        view.faction_of(city.owner),
+        city.population,
+        u8::from(city.walls) + city.fort_tier(),
+        viewer_siege_cover(view),
+        city.hp,
+        view.era_of(city.owner),
+    )
+    .total;
+    let garrison_defense = unit
+        .and_then(|id| view.units.iter().find(|u| u.id == id))
+        .map(|u| {
+            let terrain = view
+                .tile(target)
+                .and_then(|t| t.terrain)
+                .unwrap_or(Terrain::Plains);
+            crate::supply::defense_total(view.faction_of(u.owner), u, u.hp, terrain, u.fortify)
+                .max(1)
+        });
+
+    let mut garrison_damage = 0;
+    for h in hits {
+        let raw = h.raw_damage.max(0);
+        if raw == 0 {
+            continue;
+        }
+        let res = combat::city_hit(front_walls, front_hp, raw, h.wall_percent);
+        front_walls = (front_walls - res.walls).max(0);
+        front_hp = (front_hp - res.hp).max(0);
+        if res.past > 0
+            && let Some(g_def) = garrison_defense
+        {
+            garrison_damage += combat::carried_share(raw * city_defense / g_def, res.past, raw);
+        }
+    }
+
+    view.cities[i].walls_hp = front_walls;
+    view.cities[i].hp = front_hp;
+    if destroy_walls_on_breach && had_walls && front_walls == 0 {
+        clear_projected_walls(&mut view.cities[i]);
+    }
+    debug_assert!(start_hp == 0 || view.cities[i].hp > 0 || view.cities[i].walls_hp == 0);
+    if let Some(id) = unit
+        && garrison_damage > 0
+    {
+        if let Some(u) = view.units.iter_mut().find(|u| u.id == id) {
+            u.hp -= garrison_damage;
+        }
+        view.units.retain(|u| u.id != id || u.hp > 0);
+    }
+}
+
 /// Apply one combat stage's `damage` aimed at `target` to a projected view, the way core
 /// resolves it (`combat::city_tile_defender`): city HP absorbs the stage's pooled damage first,
 /// and excess reaches the garrison at the snapshot defense ratio.
@@ -1192,6 +1328,368 @@ mod embarkation_tests {
         assert!(
             validate_orders(&s, me, &orders).is_empty(),
             "Hard AI orders for embarked unit must validate cleanly"
+        );
+    }
+}
+
+#[cfg(test)]
+mod walls_hp_projection_tests {
+    use super::*;
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off, planner};
+    use legatum_core::game::{new_game, spawn_unit};
+    use legatum_core::{
+        AttackMode, BuildingKind, Faction, GameSetup, Order, PlayerId, UnitId, UnitKind, combat,
+        data, forecast_attack_mode_quiet, forecast_city_strike_quiet, player_view,
+    };
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn per_hit_walls_projection_matches_core_astra_claude_and_mixed_cover() {
+        // 1. Astra counterexample: 2x40 raw on 30 walls_hp @ 50% -> core gives walls_hp=0, hp=180
+        //    (pooled subtraction would wrongly give hp=190).
+        let mut view = ViewBuilder::new(12, 8)
+            .city(1, ENEMY, off(6, 4), 2)
+            .walled_bar(1, 1)
+            .build();
+        view.cities[0].walls_hp = 30;
+        let hits = [
+            ProjectedCityHit {
+                raw_damage: 40,
+                wall_percent: 50,
+                expected_damage: 20,
+            },
+            ProjectedCityHit {
+                raw_damage: 40,
+                wall_percent: 50,
+                expected_damage: 20,
+            },
+        ];
+        damage_tile_defender_hits(&mut view, off(6, 4), &hits, true);
+        let c = &view.cities[0];
+        assert_eq!(c.walls_hp, 0);
+        assert_eq!(c.hp, 180);
+        assert!(!c.walls);
+        assert_eq!(c.walls_level, 0);
+        assert_eq!(c.walls_upgrades, 0);
+        assert_eq!(c.walls_max_hp, 0);
+
+        // 2. Claude counterexample: 8x30 raw on 100 walls_hp @ 50% -> core gives walls_hp=0, hp=160
+        //    (pooled subtraction gives 180; baseline damage_tile_defender gives 80).
+        let mut view2 = ViewBuilder::new(12, 8)
+            .city(1, ENEMY, off(6, 4), 2)
+            .walled_bar(1, 1)
+            .build();
+        view2.cities[0].walls_hp = 100;
+        let hits8 = [ProjectedCityHit {
+            raw_damage: 30,
+            wall_percent: 50,
+            expected_damage: 15,
+        }; 8];
+        damage_tile_defender_hits(&mut view2, off(6, 4), &hits8, true);
+        assert_eq!(view2.cities[0].walls_hp, 0);
+        assert_eq!(view2.cities[0].hp, 160);
+        assert!(!view2.cities[0].walls);
+
+        // 3. Mixed cover in one stage (50%, 75%, 100%) matches sequential combat::city_hit exactly.
+        let mut view3 = ViewBuilder::new(12, 8)
+            .city(1, ENEMY, off(6, 4), 2)
+            .walled_bar(1, 1)
+            .build();
+        view3.cities[0].walls_hp = 60;
+        let mixed = [
+            ProjectedCityHit {
+                raw_damage: 40,
+                wall_percent: 50,
+                expected_damage: 20,
+            },
+            ProjectedCityHit {
+                raw_damage: 40,
+                wall_percent: 75,
+                expected_damage: 30,
+            },
+            ProjectedCityHit {
+                raw_damage: 50,
+                wall_percent: 100,
+                expected_damage: 50,
+            },
+        ];
+        let mut exp_w = 60;
+        let mut exp_hp = 200;
+        for h in &mixed {
+            let r = combat::city_hit(exp_w, exp_hp, h.raw_damage, h.wall_percent);
+            exp_w -= r.walls;
+            exp_hp -= r.hp;
+        }
+        damage_tile_defender_hits(&mut view3, off(6, 4), &mixed, true);
+        assert_eq!(view3.cities[0].walls_hp, exp_w);
+        assert_eq!(view3.cities[0].hp, exp_hp);
+        assert!(!view3.cities[0].walls);
+    }
+
+    #[test]
+    fn walls_breach_destroys_walls_stops_city_fire_preserves_constantinople_and_garrison_bleed() {
+        // 1. Constantinople breach clears walls/level/upgrades/forts, preserves constantinople_walls,
+        //    and removes phantom post-breach city strike and wall defense.
+        let mut view = ViewBuilder::new(12, 8)
+            .city(1, ENEMY, off(6, 4), 3)
+            .walled_bar(1, 1)
+            .unit(10, ME, UnitKind::Archer, off(4, 4))
+            .unit(11, ME, UnitKind::Spearman, off(5, 4))
+            .build();
+        {
+            let c = &mut view.cities[0];
+            c.walls_level = 5;
+            c.walls_upgrades = 2;
+            c.citadel = true;
+            c.star_fort = true;
+            c.constantinople_walls = true;
+            c.walls_max_hp = combat::walls_max_hp_upgraded(5, 2, true);
+            c.walls_hp = 25;
+        }
+        assert!(
+            forecast_city_strike_quiet(&view, &view.cities[0], &view.units[1], off(5, 4)).is_some()
+        );
+        let def_before =
+            forecast_attack_mode_quiet(&view, UnitId(11), off(6, 4), AttackMode::Melee)
+                .unwrap()
+                .defender_strength
+                .total;
+        damage_tile_defender_hits(
+            &mut view,
+            off(6, 4),
+            &[ProjectedCityHit {
+                raw_damage: 40,
+                wall_percent: 100,
+                expected_damage: 40,
+            }],
+            true,
+        );
+        let c = &view.cities[0];
+        assert_eq!(c.walls_hp, 0);
+        assert_eq!(c.hp, 185);
+        assert!(!c.walls);
+        assert_eq!(c.walls_level, 0);
+        assert_eq!(c.walls_upgrades, 0);
+        assert_eq!(c.walls_max_hp, 0);
+        assert!(!c.citadel);
+        assert!(!c.star_fort);
+        assert!(c.constantinople_walls);
+        assert!(
+            forecast_city_strike_quiet(&view, &view.cities[0], &view.units[1], off(5, 4)).is_none(),
+            "breached city must not fire phantom post-breach city strike"
+        );
+        let def_after = forecast_attack_mode_quiet(&view, UnitId(11), off(6, 4), AttackMode::Melee)
+            .unwrap()
+            .defender_strength
+            .total;
+        assert!(
+            def_after < def_before,
+            "breached city must lose Walls defense bonus ({def_before} -> {def_after})"
+        );
+
+        // 2. Garrison bleed is strictly 0 while walls absorb the hit, and carries after breach+overkill.
+        let mut gview = ViewBuilder::new(12, 8)
+            .city(1, ENEMY, off(6, 4), 2)
+            .walled_bar(1, 1)
+            .unit(20, ENEMY, UnitKind::Spearman, off(6, 4))
+            .build();
+        gview.cities[0].hp = 10;
+        gview.cities[0].walls_hp = 50;
+        damage_tile_defender_hits(
+            &mut gview,
+            off(6, 4),
+            &[ProjectedCityHit {
+                raw_damage: 40,
+                wall_percent: 50,
+                expected_damage: 20,
+            }],
+            true,
+        );
+        assert_eq!(gview.cities[0].walls_hp, 30);
+        assert_eq!(gview.cities[0].hp, 10);
+        assert_eq!(
+            gview.units.iter().find(|u| u.id == UnitId(20)).unwrap().hp,
+            100,
+            "garrison must take 0 bleed while walls hold"
+        );
+        // Second hit breaches remaining 30 walls, empties 10 city HP, and spills past into garrison.
+        damage_tile_defender_hits(
+            &mut gview,
+            off(6, 4),
+            &[ProjectedCityHit {
+                raw_damage: 90,
+                wall_percent: 100,
+                expected_damage: 40,
+            }],
+            true,
+        );
+        assert_eq!(gview.cities[0].walls_hp, 0);
+        assert_eq!(gview.cities[0].hp, 0);
+        assert!(!gview.cities[0].walls);
+        let gar_hp = gview
+            .units
+            .iter()
+            .find(|u| u.id == UnitId(20))
+            .map_or(0, |u| u.hp);
+        assert!(
+            gar_hp < 100,
+            "overkill past breached city must bleed garrison (got hp={gar_hp})"
+        );
+
+        // 3. Unwalled control is bit-identical to legacy damage_tile_defender.
+        let mut u1 = ViewBuilder::new(12, 8)
+            .city(1, ENEMY, off(6, 4), 2)
+            .unit(20, ENEMY, UnitKind::Spearman, off(6, 4))
+            .build();
+        u1.cities[0].hp = 120;
+        let mut u2 = u1.clone();
+        damage_tile_defender(&mut u1, off(6, 4), 150);
+        damage_tile_defender_hits(
+            &mut u2,
+            off(6, 4),
+            &[
+                ProjectedCityHit {
+                    raw_damage: 70,
+                    wall_percent: 100,
+                    expected_damage: 70,
+                },
+                ProjectedCityHit {
+                    raw_damage: 80,
+                    wall_percent: 100,
+                    expected_damage: 80,
+                },
+            ],
+            true,
+        );
+        assert_eq!(u1.cities[0].hp, u2.cities[0].hp);
+        assert_eq!(
+            u1.units.iter().find(|u| u.id == UnitId(20)).map(|u| u.hp),
+            u2.units.iter().find(|u| u.id == UnitId(20)).map(|u| u.hp)
+        );
+    }
+
+    #[test]
+    fn melee_forecast_siege_rounds_and_city_assault_honor_walls_bar() {
+        // 1. Real core GameState vs ProjectedCityHit + military::melee_forecast wall_pct check.
+        let setup = GameSetup::standard(7, [Faction::Germany, Faction::Rome]);
+        let mut st = new_game(&setup);
+        let me = PlayerId(0);
+        let foe = PlayerId(2);
+        st.setup.legacy_all_war = true;
+        st.diplomacy = None; // all-war for clean tactical shot forecast
+        let (&c1, c1_pos) = st
+            .cities
+            .iter()
+            .find(|(_, c)| c.owner == foe)
+            .map(|(id, c)| (id, c.pos))
+            .expect("foe city");
+        {
+            let city = st.cities.get_mut(&c1).unwrap();
+            city.buildings.insert(BuildingKind::Walls);
+            city.walls_level = 1;
+            city.walls_damage = city.walls_max_hp() - 20; // 20 walls HP left
+            city.hp = data::CITY_HP;
+        }
+        // Flatten surrounding tiles to clear Plains so Archer LOS to c1_pos is unobstructed.
+        for h in c1_pos.within(2) {
+            if let Some(t) = st.map.get_mut(h) {
+                t.terrain = Terrain::Plains;
+            }
+        }
+        let land_adj: Vec<Hex> = c1_pos
+            .neighbors()
+            .into_iter()
+            .filter(|&h| st.map.get(h).is_some_and(|t| t.terrain.is_land()))
+            .collect();
+        let spear_pos = land_adj[0];
+        let archer_pos = spear_pos
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h.distance(c1_pos) == 2
+                    && st.map.get(h).is_some_and(|t| t.terrain.is_land())
+                    && !st.units.values().any(|u| u.pos == h)
+            })
+            .expect("land hex at dist 2");
+        st.units
+            .retain(|_, u| u.pos != c1_pos && u.pos != spear_pos && u.pos != archer_pos);
+        let archer = spawn_unit(&mut st, me, UnitKind::Archer, archer_pos);
+        let spear = spawn_unit(&mut st, me, UnitKind::Spearman, spear_pos);
+        for hex in st.map.hexes().collect::<Vec<_>>() {
+            let i = st.map.index(hex).unwrap();
+            st.players[0].explored.set(i);
+        }
+        let view = player_view(&st, me);
+
+        let shot = forecast_attack_mode_quiet(&view, archer, c1_pos, AttackMode::Ranged)
+            .expect("archer shot");
+        assert_eq!(shot.walls.expect("walled forecast").percent, 50);
+
+        let mut projected = view.clone_for_combat_sim();
+        let hit = ProjectedCityHit::from_forecast(&shot);
+        damage_tile_defender_hits(&mut projected, c1_pos, &[hit], true);
+        let mut orders = BTreeMap::new();
+        orders.insert(
+            me,
+            vec![Order::RangedAttack {
+                unit: archer,
+                target: c1_pos,
+            }],
+        );
+        let mut after = st.clone();
+        legatum_core::rules::play_tactical_turn(&mut after, &orders);
+        let core_c = &after.cities[&c1];
+        let proj_c = projected.cities.iter().find(|c| c.pos == c1_pos).unwrap();
+        assert_eq!(proj_c.walls_hp, core_c.walls_hp());
+        assert_eq!(proj_c.hp, core_c.hp);
+        assert_eq!(
+            proj_c.walls,
+            core_c.buildings.contains(&BuildingKind::Walls)
+        );
+
+        // military::melee_forecast with queued uncovered Archer matches core wall_percent drain
+        // (legacy raw drain would consume raw >= 20 and falsely breach walls!).
+        let mut p = planner(&view, 7);
+        p.orders.push(Order::RangedAttack {
+            unit: archer,
+            target: c1_pos,
+        });
+        let mf = p
+            .melee_forecast(view.units.iter().find(|u| u.id == spear).unwrap(), c1_pos)
+            .expect("melee forecast");
+        let expected_after =
+            forecast_attack_mode_quiet(&projected, spear, c1_pos, AttackMode::Melee).unwrap();
+        assert_eq!(mf.walls.map(|w| w.hp), expected_after.walls.map(|w| w.hp));
+        assert_eq!(mf.defender_hp, expected_after.defender_hp);
+
+        // 2. opportunity::forecast_siege & city_assault: a walled city with 500 walls_hp + 10 hp
+        //    cannot fall in 1 turn to a single Archer + Spearman (legacy damage_tile_defender
+        //    ignores walls_hp and falsely projects a 1-turn capture!).
+        let mut v_bar = ViewBuilder::new(16, 10)
+            .city(9, ENEMY, off(8, 5), 2)
+            .walled_bar(9, 9)
+            .unit(1, ME, UnitKind::Archer, off(6, 5))
+            .unit(2, ME, UnitKind::Spearman, off(7, 5))
+            .build();
+        v_bar.cities[0].hp = 10;
+        let mut pb = planner(&v_bar, 7);
+        pb.difficulty = legatum_core::AiDifficulty::Hard;
+        let city_view = v_bar.cities[0].clone();
+        let u1 = v_bar.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        let u2 = v_bar.units.iter().find(|u| u.id == UnitId(2)).unwrap();
+        let force = vec![(u1, off(6, 5), 0), (u2, off(7, 5), 0)];
+        assert!(
+            pb.forecast_siege_rounds(&v_bar, &city_view, &force, &[], Some(1))
+                .is_none(),
+            "500 walls_hp + 10 hp city must never forecast 1-turn capture"
+        );
+        pb.plan_military();
+        assert!(
+            !pb.orders
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit: UnitId(2), to } if *to == off(8, 5))),
+            "Hard military planner must not storm into intact 500 walls_hp bar (orders={:?})",
+            pb.orders
         );
     }
 }

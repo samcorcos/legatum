@@ -1012,8 +1012,9 @@ impl Planner<'_> {
                     force_indices.push(idx);
                 }
             }
-            // Our volley shares one snapshot.
-            let volley: i32 = force_indices
+            // Our volley shares one snapshot; apply per-hit against the Walls bar before
+            // destroying broken Walls at the end of the ranged stage.
+            let volley_hits: Vec<crate::analysis::ProjectedCityHit> = force_indices
                 .iter()
                 .map(|&idx| &sim.units[idx])
                 .filter(|u| {
@@ -1022,18 +1023,19 @@ impl Planner<'_> {
                 .filter_map(|u| {
                     forecast_attack_mode_quiet(&sim, u.id, city.pos, AttackMode::Ranged)
                 })
-                .map(|f| f.expected_damage_to_defender)
-                .sum::<i32>()
-                + planes
-                    .iter()
-                    .filter(|(_, arrives)| *arrives < round)
-                    .filter_map(|(plane, _)| {
-                        forecast_attack_mode_quiet(&sim, plane.id, city.pos, AttackMode::Ranged)
-                    })
-                    .map(|f| f.expected_damage_to_defender)
-                    .sum::<i32>();
+                .map(|f| crate::analysis::ProjectedCityHit::from_forecast(&f))
+                .chain(
+                    planes
+                        .iter()
+                        .filter(|(_, arrives)| *arrives < round)
+                        .filter_map(|(plane, _)| {
+                            forecast_attack_mode_quiet(&sim, plane.id, city.pos, AttackMode::Ranged)
+                        })
+                        .map(|f| crate::analysis::ProjectedCityHit::from_forecast(&f)),
+                )
+                .collect();
             // Melee, healthiest first; a 0-HP city with no garrison falls to the next one in.
-            // Collect before `damage_tile_defender` mutates `sim.units` (which only damages
+            // Collect before `damage_tile_defender_hits` mutates `sim.units` (which only damages
             // enemies at `city.pos` and can remove a garrison, shifting unit indices).
             let mut melee: Vec<(i32, UnitId)> = force_indices
                 .iter()
@@ -1042,7 +1044,7 @@ impl Planner<'_> {
                 .map(|u| (-u.hp, u.id))
                 .collect();
             melee.sort();
-            crate::analysis::damage_tile_defender(&mut sim, city.pos, volley);
+            crate::analysis::damage_tile_defender_hits(&mut sim, city.pos, &volley_hits, true);
             // Simultaneous melee attackers share one city counterattack: the resolver takes
             // the counter from the strongest attack, divides it evenly, and gives the
             // remainder to that attacker.
@@ -1068,6 +1070,10 @@ impl Planner<'_> {
                     ));
                 }
             }
+            let had_walls_before_melee = sim
+                .cities
+                .iter()
+                .any(|c| c.pos == city.pos && c.walls_hp > 0);
             for (_, id) in melee {
                 let open = garrison_at(&sim, city.pos).is_none()
                     && sim.cities.iter().any(|c| c.pos == city.pos && c.hp == 0);
@@ -1094,10 +1100,11 @@ impl Planner<'_> {
                 if counter >= hp {
                     continue;
                 }
-                crate::analysis::damage_tile_defender(
+                crate::analysis::damage_tile_defender_hits(
                     &mut sim,
                     city.pos,
-                    f.expected_damage_to_defender,
+                    &[crate::analysis::ProjectedCityHit::from_forecast(&f)],
+                    false,
                 );
                 if let Some(u) = sim.units.iter_mut().find(|u| u.id == id) {
                     u.hp -= counter;
@@ -1115,6 +1122,14 @@ impl Planner<'_> {
                         build_delay,
                     ));
                 }
+            }
+            if had_walls_before_melee
+                && let Some(c) = sim
+                    .cities
+                    .iter_mut()
+                    .find(|c| c.pos == city.pos && c.walls_hp == 0)
+            {
+                crate::analysis::clear_projected_walls(c);
             }
             if !sim
                 .units

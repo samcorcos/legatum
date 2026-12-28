@@ -387,18 +387,18 @@ impl Planner<'_> {
             }
             projected.me = me;
             projected.team = team;
-            // Ranged support and city fire share the original snapshot; excess city damage
-            // reaches the garrison at the defense ratio.
-            let volley: i32 = projected
+            // Ranged support and city fire share the original snapshot; apply per-hit against
+            // the Walls bar and destroy broken Walls at the end of the ranged stage.
+            let volley_hits: Vec<crate::analysis::ProjectedCityHit> = projected
                 .units
                 .iter()
                 .filter(|u| ids.contains(&u.id) && u.hp > 0 && shoots(u, turn, city_hp))
                 .filter_map(|u| {
                     forecast_attack_mode_quiet(&projected, u.id, target, AttackMode::Ranged)
                 })
-                .map(|f| f.expected_damage_to_defender)
-                .sum();
-            crate::analysis::damage_tile_defender(&mut projected, target, volley);
+                .map(|f| crate::analysis::ProjectedCityHit::from_forecast(&f))
+                .collect();
+            crate::analysis::damage_tile_defender_hits(&mut projected, target, &volley_hits, true);
             for u in &mut projected.units {
                 u.hp -= incoming.get(&u.id).copied().unwrap_or(0);
                 if ids.contains(&u.id)
@@ -514,13 +514,13 @@ impl Planner<'_> {
                 // defender and HP: the city while it has HP, else its garrison.
                 let mut unit_damage = BTreeMap::<UnitId, i32>::new();
                 let mut capturers = Vec::new();
-                let mut melee_damage = 0;
+                let mut melee_hits = Vec::new();
                 let mut counter_group = Vec::new();
                 for &(id, _) in attackers {
                     if let Some(f) =
                         forecast_attack_mode_quiet(&projected, id, target, AttackMode::Melee)
                     {
-                        melee_damage += f.expected_damage_to_defender;
+                        melee_hits.push(crate::analysis::ProjectedCityHit::from_forecast(&f));
                         counter_group.push((
                             id,
                             f.attacker_strength.total,
@@ -566,7 +566,12 @@ impl Planner<'_> {
                 }
                 projected.me = me;
                 projected.team = team;
-                crate::analysis::damage_tile_defender(&mut projected, target, melee_damage);
+                crate::analysis::damage_tile_defender_hits(
+                    &mut projected,
+                    target,
+                    &melee_hits,
+                    true,
+                );
                 for u in &mut projected.units {
                     if let Some(damage) = unit_damage.get(&u.id) {
                         u.hp -= damage;
@@ -1077,6 +1082,31 @@ mod tests {
             response_round(&view, u, CITY),
             Some(2),
             "bridged river allows 2-step 1-turn arrival"
+        );
+    }
+
+    #[test]
+    fn coordinate_city_assaults_honors_intact_walls_bar_in_ranged_and_melee_stages() {
+        // City at 10 HP behind an intact 500 HP level-9 Walls bar: legacy `damage_tile_defender`
+        // ignores `walls_hp` and projects a 1-turn capture from a single Archer or two Spearmen.
+        let mut view = ViewBuilder::new(26, 18)
+            .city(9, ENEMY, CITY, 3)
+            .walled_bar(9, 9)
+            .unit(1, ME, UnitKind::Archer, Hex::new(9, 7))
+            .unit(2, ME, UnitKind::Spearman, Hex::new(10, 7))
+            .unit(3, ME, UnitKind::Spearman, Hex::new(10, 8))
+            .build();
+        view.cities[0].hp = 10;
+        let mut p = planner(&view);
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        let army = p.ctx.own_units.clone();
+        p.coordinate_city_assaults(&army);
+        assert!(
+            !p.orders
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { to, .. } if *to == CITY)),
+            "city_assault must not project a 1-turn capture through an intact 500 walls_hp bar: {:?}",
+            p.orders
         );
     }
 }
