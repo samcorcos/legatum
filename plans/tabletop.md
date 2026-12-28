@@ -78,7 +78,7 @@ the seat's current sight. Something drawn only for the sun or remembered from a 
 The page combines those requests with water on its existing slow idle tick.
 
 Foot soldiers and riders breathe at slightly different rates. The renderer makes two variations of their standing pose
-when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid mounts stay still.
+when the pack loads. Both leave the legs and stone untouched. Guns, vehicles and the rigid mounts stay still.
 
 The Spearman, Archer and Rifleman have a standing clip of their own (#3404), which replaces the breath and never adds to
 it. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
@@ -92,6 +92,10 @@ the body still snaps.
 
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
+
+A boat rides the swell, stone and all (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
+rolls a little in its own time. Where its stone meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
+shows too. It lies level under way and as it goes down, and rides on through a shot. The page isn't told, so its badge stays put.
 
 Visible water keeps the shared 8 Hz cadence. On a dry board, a breathing figure requests only 4 Hz on that
 same clock. A page without a visible effect can rest.

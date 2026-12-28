@@ -4,6 +4,7 @@
 //! frames. Of a hex the seat has not explored it knows only a built wonder the seat is told of, so nothing drawn
 //! can tell of the land there.
 
+mod afloat;
 mod bridges;
 pub mod cast;
 mod deposits;
@@ -90,6 +91,7 @@ pub struct Board {
     models: Models,
     finish: finish::Finish,
     fish: fish::Fish,
+    afloat: afloat::Afloat,
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
     falls: Vec<spray::Falls>,
@@ -299,6 +301,7 @@ impl Board {
         Self {
             models: Models::new(d, &lit, &blind, &ground.layouts),
             fish: fish::Fish::new(d, &lit, &ground.layouts),
+            afloat: afloat::Afloat::new(d, &lit, &ground.layouts),
             ground,
             finish: finish::Finish::new(d, &lit, format),
             spray: spray::Spray::new(d, &lit),
@@ -1477,6 +1480,7 @@ impl Board {
         if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
             self.ambient = 8;
         }
+        self.afloat.send(d, q);
         self.spray.rise(d, q, &self.falls, seconds);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = self.view_uniform(&view, &sun, density, seconds);
@@ -1533,6 +1537,7 @@ impl Board {
                 .draw(&mut pass, &self.shown[usize::from(sun)], sun);
             if !sun {
                 self.fish.draw(&mut pass, groups);
+                self.afloat.draw(&mut pass, groups);
                 self.spray.draw(&mut pass);
             }
             drop(pass);
@@ -1651,6 +1656,7 @@ impl Board {
     ) {
         self.ambient = 0;
         self.falls.clear();
+        self.afloat.laps.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
         let pieces: Vec<_> = (self.poses.iter())
             .map(|p| (self.piece(p), self.stand(p.at)))
@@ -1749,7 +1755,7 @@ impl Board {
                     base,
                     high: (model.high - down).max(0.),
                 });
-                let body = Stand {
+                let mut body = Stand {
                     rows,
                     blend,
                     owner: [r, g, b, part],
@@ -1758,10 +1764,36 @@ impl Board {
                 if idle.is_some() {
                     let middle = [x, y, at[2] + model.high / 2.];
                     if sees(middle, model.radius.hypot(model.high / 2.)) {
-                        self.ambient = 4;
+                        self.ambient = self.ambient.max(4);
                     }
                 }
-                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
+                let mut lap = None;
+                if piece == "ship" {
+                    let middle = |tile: u32| {
+                        geom::center(tile as i32 % land.width(), tile as i32 / land.width())
+                    };
+                    let home = middle(p.home);
+                    let harbour = self.cities.iter().any(|c| {
+                        let [a, b] = middle(c.tile);
+                        (a - home[0]).hypot(b - home[1]) < 1.1 * geom::HEX_W
+                    });
+                    let shown =
+                        afloat::takes(afloat::rests(p.clip, p.share, p.steps), harbour, near(at));
+                    afloat::ride(&mut body, unit.id, home, self.drawn, shown);
+                    lap = (shown > 0.).then_some(afloat::Lap {
+                        at: [x, y],
+                        base,
+                        shown,
+                        tip: body.tip,
+                    });
+                }
+                let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
+                if let Some(lap) = lap.filter(|_| visible) {
+                    self.afloat.laps.push(lap);
+                    if self.drawn > 0. {
+                        self.ambient = afloat::RATE;
+                    }
+                }
             }
             // A boat carries it out of sight.
             let gear = unit.gear.filter(|_| piece != "ship" && p.fade < 1.);

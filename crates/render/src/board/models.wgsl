@@ -42,6 +42,8 @@ struct Stand {
     @location(10) tint: vec4f,
     // What doesn't bend has the wind here (`wind::give`).
     @location(11) blend: vec4u,
+    // How a boat tips on the swell (`afloat::ride`).
+    @location(12) tip: vec2f,
 }
 struct Solid {
     @builtin(position) clip: vec4f,
@@ -124,16 +126,21 @@ fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED &&
     }
     return v;
 }
+// A place or a direction, counted from its foot, as the swell tips it. So small a turn needs no sines.
+fn tipped(p: vec3f, tip: vec2f) -> vec3f { return vec3(p.xy-tip*p.z,p.z+dot(tip,p.xy)); }
+fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+tipped(turned(p*s.at.w,s.turn),s.tip); }
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
     let m = bent(h,s);
-    return solid(placed(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
+    var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
+    v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
+    return v;
 }
 @vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {
     if driven_off(c,s) { return vec4(0.,0.,2.,1.); }
     return board.sun_view*vec4(blown(placed(c.p,s),s.at.xyz,s.blend),1.);
 }
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
-    return board.sun_view*vec4(placed(vec4(c.p,1.)*bent(h,s),s),1.);
+    return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.);
 }
 fn speck(p: vec2f) -> f32 {
     let i = floor(p);

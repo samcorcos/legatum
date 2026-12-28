@@ -1159,6 +1159,62 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
     }
 }
 
+/// A boat in sight rides the swell and asks for the water's own frames. It holds still while the clock does, too far off to be seen
+/// moving, and on water that the seat only remembers; and it goes into a voyage, a shot and a sinking from where it lies.
+#[test]
+fn a_boat_rides_the_swell_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let home = SIZE[0] * 4 + 5;
+    let [x, y] = middle(home);
+    let units = r#"[0, [{"id": 1, "kind": "Spearman", "color": [20, 80, 100, 255]}]]"#;
+    let changed = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far = |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| {
+            (0..3).any(|k| a[k].abs_diff(b[k]) > 24)
+        };
+        a.pixels().zip(b.pixels()).filter(far).count()
+    };
+    let mut board = sea(&gpu, [-1, -1], -400.);
+    board.update_units(units).unwrap();
+    gpu.packs(&mut board);
+    let mut draw = |zoom, seconds, clip, share| {
+        board
+            .set_view([x, y - 6.], zoom, 50., 0., [160., 120.])
+            .unwrap();
+        let row = [0., home as f32, x, y, 0., 0., clip, share, 1., 0., 0., x, y];
+        assert_eq!(board.pose_units(&row).len(), 1);
+        (
+            gpu.picture_at(&mut board, [320, 240], seconds),
+            board.ambient(),
+        )
+    };
+    let (still, asked) = draw(2.4, 0., 0., 0.);
+    assert_eq!(asked, 0, "a stopped clock");
+    // A quarter of a swell apart, the masts and the rim have moved against the sky and the sea.
+    let moments = [2., 4.4, 6.8, 9.2].map(|t| (t, draw(2.4, t, 0., 0.)));
+    let moved = moments.windows(2).map(|w| changed(&w[0].1.0, &w[1].1.0));
+    let moved = moved.max().unwrap();
+    assert!(moved > 600, "{moved}");
+    for (t, (alone, asked)) in &moments {
+        assert_eq!(*asked, 8);
+        for (clip, share) in [(1., 0.), (1., 1.), (2., 0.), (2., 1.), (4., 0.)] {
+            let jump = changed(alone, &draw(2.4, *t, clip, share).0);
+            assert!(
+                jump * 20 < moved,
+                "{clip} {share} at {t}: {jump} of {moved}"
+            );
+        }
+    }
+    assert_eq!(draw(2.4, 0., 0., 0.), (still, 0), "as it was");
+    assert_eq!(draw(0.1, 6., 0., 0.).1, 0, "too far off");
+
+    let mut board = sea(&gpu, [home, -1], -400.);
+    board.update_units(units).unwrap();
+    let row = [0., home as f32, x, y, 0., 0., 0., 0., 1., 0., 0., x, y];
+    assert!(board.pose_units(&row).is_empty(), "only remembered");
+}
+
 /// The Spearman's pack from before he had a clip, listing part of his fall as one: he would drop off his stone, over and over.
 #[test]
 fn a_pack_whose_idle_runs_into_its_fall_is_refused() {
