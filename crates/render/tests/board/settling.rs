@@ -234,6 +234,22 @@ fn a_tomb_stands_at_once() {
         look(&gpu, &mut board, 1.25, 5.5 + n as f32);
         assert!(!board.rising(), "{kind} {tile}");
     }
+    // It takes the hex of a mine that is still rising, and leaves it again.
+    let mut show = |mine: bool, tomb: bool, seconds| {
+        let work =
+            serde_json::json!({"tile": MINE, "kind": "Mine", "upgraded": false, "pillaged": false});
+        let works = serde_json::json!([0, vec![work; mine.into()]]);
+        board.update_improvements(&works.to_string()).unwrap();
+        let site = serde_json::json!({"tile": MINE, "kind": "Tomb"});
+        let sites = serde_json::json!([0, vec![site; tomb.into()]]);
+        board.update_sites(&sites.to_string()).unwrap();
+        look(&gpu, &mut board, 1.25, seconds);
+        board.rising()
+    };
+    assert!(!show(false, false, 9.));
+    assert!(show(true, false, 10.));
+    assert!(!show(false, true, 10.1), "the tomb took the mine's rise");
+    assert!(!show(true, false, 10.2), "the mine rose twice");
 }
 
 /// Strips to look at, in the folder `LEGATUM_BOARD`: a turn's works as they settle, at three zooms.

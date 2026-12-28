@@ -1589,9 +1589,16 @@ impl Board {
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
         self.drawn = seconds;
         let sight = self.land.sight.as_ref();
+        // The improvement itself, and not a tomb that has taken its hex since.
+        let improved = |tile| {
+            let k = self.improvements.binary_search_by_key(&tile, |i| i.tile);
+            let model =
+                k.map(|k| works::model(self.improvements[k].kind, self.improvements[k].upgraded));
+            model.is_ok() && self.works.get(&tile).map(|w| w.model) == model.ok()
+        };
         self.settling
             .start(seconds, sight, |kind, tile| match kind {
-                Kind::Work => self.works.contains_key(&tile),
+                Kind::Work => improved(tile),
                 Kind::Town => self.towns.contains_key(&tile),
                 Kind::Wonder => self
                     .landmarks
