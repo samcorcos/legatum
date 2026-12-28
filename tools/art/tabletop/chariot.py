@@ -1,15 +1,13 @@
-"""Builds `assets/tabletop/unit-chariot`, Egypt's Chariot Archer on the 3D map (#3476).
+"""Builds `assets/tabletop/unit-chariot`, Egypt's Chariot Archer on the 3D map (#3476, #3745).
 
     blender -b --factory-startup --python-exit-code 1 -P tools/art/tabletop/chariot.py [-- <folder>]
 
-Blender 4.0.2 with its NumPy and Pillow. The horses come from the Horseman pack, the crew from the Archer;
-everything else is made here, except the stone and the fall, which come from the first Elephant. All three have changed since: the
-Horseman was given a standing clip (#3659), the Archer reworked (#3716) and the Elephant rebuilt (#3499). So the six files of each
-are read from Git at the commits in PINNED: this needs a clone whose history reaches them, not a shallow one. What the piece has
-to look like: chariot-parts.json.
+Blender 4.0.2 with its NumPy and Pillow. The horses come from the Horseman pack, the two faces from the Archer, and the stone and the
+fall from the first Elephant, all read from Git at the commits in PINNED: this needs a clone whose history reaches them, not a shallow
+one. Everything else is made here, and every movement but the fall. Sizes are those of surviving chariots: chariot-parts.json.
 
-A pack is left-handed: x east, y south, z up, and this team faces +y. Triangles run counter-clockwise from outside, so
-their cross product points inward.
+A pack is left-handed: x east, y south, z up, and this team faces +y, so its left is +x. Triangles run counter-clockwise from
+outside, so their cross product points inward.
 """
 import hashlib
 import io
@@ -27,49 +25,39 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3]
 PACKS = ROOT / "assets/tabletop"
+SIZES = json.loads((Path(__file__).parent / "chariot-parts.json").read_text())
 CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("extra", "u1", 4)])
 HOLD = np.dtype([("bones", "u1", 4), ("shares", "u1", 4)])
 SHEET = 768
 QUALITY = 86
 STONE = 2.772
-# How the SHA-256 of each `mesh.v` and `poses.f32` begins, so that the piece numbers and the rows below still mean the same.
+# How the SHA-256 of each `mesh.v` and `poses.f32` begins, so that the piece numbers below still mean the same.
 SOURCES = {"horseman": ("230bd326", "34b57d73"), "archer": ("76999d92", "531db7ba"), "elephant": ("60b1fb9e", "d65b2081")}
 # The commit at which each pack is read from Git.
 PINNED = {"horseman": "919a5703566c60e90fbb7bdc5d1853ad2b858bf4", "archer": "919a5703566c60e90fbb7bdc5d1853ad2b858bf4",
           "elephant": "6425f1a9e553733203d3432a723179bf9c7c253f"}
 
-# The bones, fewer than 20: the renderer reads 20 to 25 as a person on foot and 32 as a rider.
-BONES = ("stone team chest head arm forearm hand draw_arm draw_forearm draw_hand bow bow_top bow_foot string_top "
-         "string_foot arrow driver head_left head_right").split()
+# The Horseman's bones 1 to 17 are the horse. Each leg has three: down to the knee or hock, to the fetlock, and the hoof.
+HORSE_BONES = ("body neck head tail tail_end fore_l knee_l hoof_l fore_r knee_r hoof_r hind_l hock_l heel_l hind_r hock_r heel_r").split()
+SIDES = ("left", "right")
+ARCHER_BONES = "hips chest head arm forearm hand draw_arm draw_forearm draw_hand bow bow_top bow_foot string_top string_foot arrow".split()
+DRIVER_BONES = "driver_hips driver_chest driver_head left_arm left_forearm left_hand right_arm right_forearm right_hand".split()
+BONES = ["stone", "car", "wheel.left", "wheel.right", *(f"{b}.{s}" for s in SIDES for b in (*HORSE_BONES, "plume")), *ARCHER_BONES, *DRIVER_BONES]
 B = {name: i for i, name in enumerate(BONES)}
-# The Archer's own bones, as shares of these.
-ARCHER = {1: "team", 2: ("team", 0.6, "chest", 0.4), 3: ("team", 0.25, "chest", 0.75), 4: "chest", 5: ("chest", 0.5, "head", 0.5),
-          6: "head", 7: "arm", 8: "forearm", 9: "hand", 13: "draw_arm", 14: "draw_forearm", 15: "draw_hand", 19: "bow",
-          20: "bow_top", 21: "bow_foot", 22: "string_top", 23: "string_foot", 24: "arrow"}
 
-HORSE, CREW = 0.58, 0.49
-# Everything on the stone is built at one size and then made this much bigger. The stone keeps its own.
-# The map hangs a chariot's flag just over 27 units (`pieceHeight` in app/src/map/tableMarks.ts): heads stay under it, the bow beside it.
-BIGGER = 1.10
-# The bow is drawn longer and thicker than life, or it can't be seen at the size the map is played at.
-LONGER, THICKER = 1.5, (0.20, 0.42, 0.62)
-# Between orders the Archer stands turned out over the open side of the car, so that the bow is seen against the ground and not
-# against the crew. For the shot he turns to the front, where the bow leans in toward the driver to clear the horses' plumes.
-# Degrees: his feet and hips, which stay; his upper body; how far the bow leans.
-FEET_AT, WATCHES, SHOOTS = 50, (100, -20), (0, 38)
-# The game sends the arrow off 0.35 of the way through a shot (CONTACT in app/src/map/unitPoses.ts): a whole row of the clip.
-# He starts to turn back at the last row, when the bow has risen clear of the wheel.
-ROWS, LOOSES, BACK = 61, 21, 46
-# The pose of the Archer's own shot in which the next arrow is on the string.
-NOCKED = 56
-# Every second pose of the Archer's shot is played. Where his draw arm would turn more than 70 degrees from one to the next, as he
-# has loosed and as he takes the next arrow, the arm and what it holds lag a pose or two of his behind the rest.
-LAGS = {6: 5, 8: 6, 38: 37}
-HORSES = {"left": (-4.9, 6.2), "right": (4.9, 6.2)}
-FLOOR = 8.2
-RADIUS = 4.9
-AXLE = np.array([0, -12.3, STONE + RADIUS])
-WHEEL = 6.9
+# Map units in a metre. The crew stand 1.70 m, the horses 1.33 m at the withers, as the small horses of the time did.
+M = 12.0
+CAR = {k: v * M for k, v in SIZES["metres"].items() if k != "spokes"}
+SPOKES = SIZES["metres"]["spokes"]
+HORSE = 0.72
+RADIUS = CAR["wheel diameter"] / 2
+AXLE = np.array([0, -14.9, STONE + RADIUS])
+FLOOR = AXLE[2] + 0.75
+HORSES = {"left": (5.55, 6.7), "right": (-5.55, 6.7)}
+
+# The clips. The page sends the arrow off 0.35 of the way through a shot (CONTACT in app/src/map/unitPoses.ts): a whole row.
+SHOT, LOOSES, STEPS, FALLS, STANDS = 41, 14, 20, 14, 16
+TAKES, NOCKS = 23, 29  # The hand is at the quiver; the next arrow is on the string.
 
 
 def srgb(*c):
@@ -79,7 +67,7 @@ def srgb(*c):
 COLOURS = {
     "gold": srgb(204, 146, 58), "tan": srgb(186, 130, 66), "oak": srgb(168, 112, 58), "wood": srgb(120, 72, 38), "red": srgb(146, 48, 34),
     "leather": srgb(98, 46, 30), "rein": srgb(112, 44, 30), "linen": srgb(230, 216, 186), "blue": srgb(50, 82, 128),
-    "bronze": srgb(176, 122, 56), "flights": srgb(226, 216, 196), "dark": srgb(52, 32, 22),
+    "flights": srgb(226, 216, 196), "bow": srgb(82, 44, 26), "string": srgb(92, 62, 42), "bronze": srgb(176, 122, 56), "skin": srgb(168, 98, 60),
 }
 
 
@@ -206,7 +194,7 @@ def outward(p, t):
     return t[:, ::-1] if size > 0 else t
 
 
-def tube(model, sheet, path, radius, colour, sides, holds="team", closed=False, flat=1.0, crease=60, gloss=0, up=(0, 0, 1),
+def tube(model, sheet, path, radius, colour, sides, holds, closed=False, flat=1.0, crease=60, gloss=0, up=(0, 0, 1),
          cap=True):
     """A round bar along a path. `radius` is one number or one a point; `flat` squeezes it along `up`."""
     path = np.asarray(path, float)
@@ -242,7 +230,7 @@ def tube(model, sheet, path, radius, colour, sides, holds="team", closed=False, 
     return np.array(p)
 
 
-def lathe(model, sheet, middle, along, profile, colour, sides, holds="team", crease=40, gloss=0):
+def lathe(model, sheet, middle, along, profile, colour, sides, holds, crease=40, gloss=0):
     """Turns `profile`, pairs of (distance along, radius), about an axis."""
     along = np.asarray(along, float) / np.linalg.norm(along)
     side = np.cross(along, (0, 0, 1.0) if abs(along[2]) < 0.9 else (0, 1.0, 0))
@@ -482,9 +470,18 @@ def finish(model):
             w = np.array([wedge[a, b] for a, b in around])
             n[f, k] = (unit[fs] * (w * soft)[:, None]).sum(0)
     n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
+    # Corners at one point that look almost the same way share one direction, and so one row.
+    for around in round_p:
+        left = list(around)
+        while left:
+            alike = [c for c in left if n[left[0]] @ n[c] > 0.94]
+            mean = sum(n[c] for c in alike)
+            left = [c for c in left if c not in alike]
+            for c in alike:
+                n[c] = mean / np.linalg.norm(mean)
 
     tree = BVHTree.FromPolygons([Vector(v) for v in p.tolist()], t.tolist())
-    rays, golden = 28, math.pi * (3 - math.sqrt(5))
+    rays, golden = 40, math.pi * (3 - math.sqrt(5))
     z = np.sqrt((np.arange(rays) + 0.5) / rays)
     r = np.sqrt(1 - z * z)
     sky = np.stack([r * np.cos(golden * np.arange(rays)), r * np.sin(golden * np.arange(rays)), z], 1)
@@ -524,28 +521,10 @@ def finish(model):
     return rows[np.sort(first)], rank[index.ravel()]
 
 
-# ---- colours for the borrowed pieces ----
+# ---- borrowed pieces, painted blocks ----
 
 def light(c):
     return (c @ np.array([0.3, 0.59, 0.11]))[:, None]
-
-
-def coat(c, p):
-    """The Horseman's bay as the painting's dun: the same modelling on a lighter ground, with the dark mane and tail kept."""
-    v = light(c)
-    warm = (c[:, :1] - c[:, 2:]) / np.maximum(c[:, :1], 1)
-    dun = np.array([166, 112, 68]) * (0.42 + 0.0115 * v).clip(0, 1.25)
-    dark = c * 1.15 + 6
-    # Hair is grey-black in the source; skin, however deep in shade, is brown.
-    hair = ((0.56 - warm) / 0.10).clip(0, 1) * ((74 - v) / 22).clip(0, 1)
-    return dun * (1 - hair) + dark * hair
-
-
-def pastern(c, p):
-    """White socks go; the hoof stays dark."""
-    v = light(c)
-    hoof = ((4.6 - p[:, 2:]) / 0.5).clip(0, 1)
-    return np.array([160, 108, 66]) * (0.52 + 0.0028 * v) * (1 - hoof) + (c * 0.35 + np.array([52, 40, 32])) * hoof
 
 
 def tack(c, p):
@@ -554,37 +533,6 @@ def tack(c, p):
     brass = ((v - 88) / 30).clip(0, 1)
     return np.array([152, 46, 34]) * (0.45 + v / 95).clip(0, 1.35) * (1 - brass) + np.array([206, 152, 66]) * (v / 135).clip(0.5, 1.15) * brass
 
-
-def skin(c, p):
-    return (c * np.array([1.14, 1.0, 0.88])).clip(0, 235)
-
-
-def scales(c, p):
-    """The leather vest as a corselet of bronze scales in rows, each row lapping the one below."""
-    v = light(c)
-    row = p[:, 2] / 0.82
-    up = row - np.floor(row)
-    turn = np.arctan2(p[:, 1] + 1, p[:, 0] - 2.2) * 5.2 + 0.5 * (np.floor(row) % 2)
-    lap = np.abs(turn - np.floor(turn) - 0.5) * 2
-    edge = np.clip((up - 0.16 - 0.30 * lap ** 2) / 0.12, 0, 1)
-    body = np.array([196, 146, 74]) * (0.66 + v / 150).clip(0, 1.25)
-    return (body * (0.62 + 0.44 * edge)[:, None]).clip(0, 240)
-
-
-def linen(c, p):
-    return (c * np.array([1.18, 1.15, 1.08])).clip(0, 246)
-
-
-def dark_bow(c, p):
-    """Dark wood: from the map's own side the bow is seen against the driver's linen and the grass."""
-    return np.array([74, 40, 24]) * (0.75 + light(c) / 300).clip(0.75, 1.3)
-
-
-def dark_string(c, p):
-    return np.array([88, 56, 38]) * np.ones_like(light(c))
-
-
-# ---- painted blocks ----
 
 def blanket_picture(w=300, h=132):
     """One side of the cloth, from the spine down: stripes round the body, a gold border and a fringe. Mirrored on the other."""
@@ -606,30 +554,6 @@ def blanket_picture(w=300, h=132):
     return out.clip(0, 255)
 
 
-def side_picture(w=330, h=84):
-    """The outside of the car's side from one end round the front to the other: red hide between gilt slats, a blue band."""
-    x = np.arange(w)[None].repeat(h, 0) / w
-    y = np.arange(h)[:, None].repeat(w, 1) / h
-    out = np.empty((h, w, 3))
-    out[:] = COLOURS["red"]
-    out[(y > 0.20) & (y < 0.36)] = COLOURS["blue"]
-    out[(np.abs(y - 0.20) < 0.026) | (np.abs(y - 0.36) < 0.026)] = COLOURS["gold"]
-    out[(y < 0.07) | (y > 0.90)] = COLOURS["gold"]
-    slat = np.abs((x * 15) % 1 - 0.5)
-    out[(slat < 0.13) & (y > 0.40) & (y < 0.88)] = COLOURS["gold"] * 0.95
-    out[(slat > 0.13) & (slat < 0.19) & (y > 0.40) & (y < 0.88)] *= 0.62
-    out *= (1 + 0.24 * (noise(h, w, (7, 7), 8) - 0.5) - 0.16 * y)[..., None]
-    return out.clip(0, 255)
-
-
-def feather_picture(colour, w=40, h=48):
-    """Barbs combed up and out from the quill."""
-    x = np.abs((np.arange(w)[None].repeat(h, 0) + 0.5) / w * 4 % 2 - 1)
-    y = np.arange(h)[:, None].repeat(w, 1) / h
-    comb = np.sin(x * 8 + y * 34) * 0.6 + np.sin(x * 19 + y * 13) * 0.4
-    return (np.array(colour) * (0.94 + 0.13 * comb + 0.14 * y)[..., None]).clip(0, 255)
-
-
 def cloth_picture(striped, w=110, h=64):
     """A head cloth, round the head from one ear by the back to the other, and down."""
     x = np.arange(w)[None].repeat(h, 0) / w
@@ -640,23 +564,6 @@ def cloth_picture(striped, w=110, h=64):
         out[((y * 4 + 0.1) % 1) < 0.40] = np.array([58, 90, 148])
     out *= (1 + 0.20 * (noise(h, w, (30, 7), 12) - 0.5))[..., None]
     return out.clip(0, 255)
-
-
-# ---- the figures ----
-
-BODY, FEET, BREAST, BRIDLE = [347], [304, 451, 2081, 2095], [415], [1167]
-REINS = {"in": 948, "out": 1610}
-HEAD, VEST, SHIRT, KILT = [1021], [167, 367, 538], [662], [96]
-ARMS, BRACERS, LEGS = [151, 1116, 362, 727], [1036, 1833, 220], [121, 127, 1067, 1199]
-# The arrow's shaft, and then its feathers and head.
-QUIVER, BOW, STRINGS, SHAFT, ARROW = [2987], [796], [869], [992], [780, 1241]
-
-
-def turned(p, angle, middle=(0, 0)):
-    """Turned about the upright."""
-    c, s = math.cos(angle), math.sin(angle)
-    x, y = p[..., 0] - middle[0], p[..., 1] - middle[1]
-    return np.stack([c * x - s * y + middle[0], s * x + c * y + middle[1], p[..., 2]], -1)
 
 
 def about(axis, angle, pivot):
@@ -670,53 +577,15 @@ def about(axis, angle, pivot):
     return np.c_[m, np.asarray(pivot) - m @ np.asarray(pivot)]
 
 
-def after(a, b):
-    """First `b`, then `a`."""
-    return np.c_[a[:, :3] @ b[:, :3], a[:, :3] @ b[:, 3] + a[:, 3]]
-
-
-def reach(shoulder, elbow, hand, target):
-    """The turns of an upper arm and a forearm that bring the hand to a place, by the least movement."""
-    s, e, h, to = (np.asarray(v, float) for v in (shoulder, elbow, hand, target))
-    a, b = np.linalg.norm(e - s), np.linalg.norm(h - e)
-    far = min(np.linalg.norm(to - s), (a + b) * 0.985)
-    now = math.acos(np.clip((s - e) @ (h - e) / (a * b), -1, 1))
-    want = math.acos(np.clip((a * a + b * b - far * far) / (2 * a * b), -1, 1))
-    bend = about(np.cross(s - e, h - e), want - now, e)
-    h = bend[:, :3] @ h + bend[:, 3]
-    u, v = (h - s) / np.linalg.norm(h - s), (to - s) / np.linalg.norm(to - s)
-    swing = about(np.cross(u, v), math.acos(np.clip(u @ v, -1, 1)), s)
-    return swing, after(swing, bend)
-
-
 def spread(part, names):
     """A source part's holds as shares of this pack's bones."""
     out = np.zeros((len(part.p), len(BONES)))
     for k in range(4):
         for bone in np.unique(part.bones[:, k]):
-            own = names.get(int(bone), "team")
-            own = (own, 1.0) if isinstance(own, str) else own
-            at = part.bones[:, k] == bone
-            for name, share in zip(own[::2], own[1::2]):
-                out[at, B[name]] += part.shares[at, k] * share
+            held = (part.bones[:, k] == bone) & (part.shares[:, k] > 0)
+            if held.any():
+                out[held, B[names[int(bone)]]] += part.shares[held, k]
     return out
-
-
-def seen(part, others):
-    """The part without the layers that lie wholly inside the figure."""
-    tree = Part(np.concatenate([o.p for o in others]),
-                np.concatenate([o.t + n for o, n in zip(others, np.cumsum([0] + [len(o.p) for o in others]))]), [], None).tree()
-    e = part.p[part.t]
-    n = -np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0])
-    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
-    k = np.arange(28)
-    z = 1 - (k + 0.5) / 28
-    way = np.stack([np.sqrt(1 - z * z) * np.cos(2.399963 * k), np.sqrt(1 - z * z) * np.sin(2.399963 * k), z], 1)
-    keep = np.zeros(len(part.t), bool)
-    for f, (middle, up) in enumerate(zip(e.mean(1), n)):
-        at, turn = Vector(middle + up * 0.03), Vector(up).to_track_quat("Z", "Y")
-        keep[f] = any(tree.ray_cast(at, turn @ Vector(d), 25)[0] is None for d in way.tolist())
-    return only(part, keep)
 
 
 def only(part, keep):
@@ -724,25 +593,6 @@ def only(part, keep):
     got = Part(part.p[used], t.reshape(-1, 3), part.uv[keep], part.image, part.colour, part.bones[used], part.shares[used])
     got.sheet = part.sheet[keep]
     return got
-
-
-class Horse:
-    """One horse in its place. The right one is the left in a mirror, so the two step apart."""
-
-    def __init__(self, side, source):
-        self.side, (self.x, self.y) = side, HORSES[side]
-        self.flip = 1 if side == "left" else -1
-        self.source, self.head = source, f"head_{side}"
-        self.names = {2: ("team", 0.5, self.head, 0.5), 3: self.head, 31: self.head}
-
-    def place(self, p):
-        p = np.asarray(p, float)
-        return np.stack([self.x + self.flip * HORSE * p[..., 0], self.y + HORSE * p[..., 1],
-                         STONE + (p[..., 2] - STONE) * HORSE], -1)
-
-    def bit(self, rein):
-        q = self.source.take([REINS[rein]]).p
-        return self.place(q[q[:, 1] > q[:, 1].max() - 0.8].mean(0))
 
 
 def add_part(model, part, p, holds, ratio, crease=70, flip=False, weld=0.0):
@@ -758,13 +608,463 @@ def hit(tree, start, way, far=30):
     return None if got is None else np.array(got)
 
 
+CROWN = np.array([2.35, -0.25, 36.3])
+
+
+def brow(back):
+    """How far down from the crown the head cloth reaches: 0 in front, 1 at the nape."""
+    return math.radians(54) + math.radians(82) * back ** 0.7
+
+
+def uncovered(part):
+    """The head without the hair that the cloth hides."""
+    way = part.p - CROWN
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    flat = np.maximum(np.hypot(way[:, 0], way[:, 1]), 1e-6)
+    under = np.arccos(way[:, 2].clip(-1, 1)) < brow((1 - way[:, 1] / flat) / 2) - math.radians(9)
+    return only(part, ~under[part.t].all(1))
+
+
+def coat(c, p):
+    """The Horseman's bay as the painting's dun: the same modelling on a lighter ground. Mane, tail and lower legs are dark, each
+    where it grows and nowhere else, so that a shaded muscle never turns to hair."""
+    v = light(c)
+    dun = np.array([172, 118, 72]) * (0.50 + 0.0105 * v).clip(0, 1.22)
+    dark = np.array([50, 38, 33]) * (0.66 + 0.012 * v).clip(0, 1.5)
+    x, y, z = p[:, :1], p[:, 1:2], p[:, 2:]
+    warm = (c[:, :1] - c[:, 2:]) / np.maximum(c[:, :1], 1)
+    hair = ((0.66 - warm) / 0.12).clip(0, 1) * ((110 - v) / 30).clip(0, 1)
+    # The mane lies on the crest from the withers to the poll and down to both sides of it; the tail behind the rump.
+    crest = np.interp(y, [2.5, 5, 8, 11, 14, 17], [25.0, 27.4, 31.2, 32.0, 33.2, 33.6])
+    mane = ((z - crest + 4.2) / 1.6).clip(0, 1) * ((y - 2.8) / 1.5).clip(0, 1) * ((17.2 - y) / 1.2).clip(0, 1)
+    ridge = ((z - crest + 2.7) / 0.8).clip(0, 1) * ((y - 3.5) / 1.5).clip(0, 1) * ((15.4 - y) / 0.8).clip(0, 1)
+    tail = ((-12.4 - y) / 0.5).clip(0, 1) * ((z - 9) / 1.0).clip(0, 1)
+    hair = np.maximum(np.maximum(hair * mane, ridge), tail)
+    out = dark * hair + stocking(dun, p, v) * (1 - hair)
+    # The girth, below the cloth that covers the rest of it.
+    out = np.where((np.abs(y - 0.8) < 0.55) & (z < 17.5) & (np.abs(x) < 6.5) & (z > 12.5), np.array([128, 44, 32]) * (0.5 + v / 120).clip(0, 1.2), out)
+    # A dark muzzle, nostrils, and large eyes with a light in them.
+    ahead = np.hypot(y - 17.7, (z - 30.5) * 1.35)
+    soft = lambda far, wide: ((1 - far / wide) * 3).clip(0, 1)
+    out = out * (1 - 0.45 * ((y - z * 0.45 - 7.6) / 2.2).clip(0, 1) * (z < 28.5))
+    for spot, wide, colour in ((ahead, 1.35, np.array([92, 58, 36])), (ahead, 0.82, np.array([20, 14, 12])), (np.hypot(y - 17.95, z - 30.75), 0.26, np.array([215, 205, 190])),
+                               (np.hypot(y - 20.9, z - 25.9), 0.55, np.array([34, 22, 18]))):
+        k = soft(spot, wide) * (np.abs(x - 0.75) > 0.55)
+        out = out * (1 - k) + colour * k
+    return out
+
+
+def stocking(c, p, v):
+    """The dark points of a dun horse: from the knees and hocks down, without an edge."""
+    low = ((13.2 - p[:, 2:]) / 4.2).clip(0, 1)
+    return c * (1 - 0.62 * low) + np.array([44, 33, 28]) * (0.8 + v / 260) * 0.62 * low
+
+
+def pastern(c, p):
+    """White socks go; the hoof is horn."""
+    v = light(c)
+    return stocking(np.array([160, 108, 66]) * (0.60 + 0.0024 * v), p, v * 0.5)
+
+
+def face(c, p):
+    """The Archer's beard cut to clean cheeks, as Egyptian soldiers wore them, with the brows and eyes drawn in kohl."""
+    v = light(c)
+    jaw = ((36.25 - p[:, 2:]) / 0.2).clip(0, 1) * ((p[:, 1:2] + 0.6) / 0.8).clip(0, 1)
+    dark = ((104 - v) / 24).clip(0, 1) * jaw * 0.95
+    c = (c * (1 - dark) + np.array([152, 100, 70]) * dark) * np.array([1.16, 1.0, 0.86])
+    eye = np.exp(-(((np.abs(p[:, :1] - 2.35) - 0.66) / 0.46) ** 2 + ((p[:, 2:] - 36.55) / 0.15) ** 2)) * (p[:, 1:2] > 0.9)
+    return (c * (1 - 0.7 * eye) + 24 * 0.7 * eye).clip(0, 235)
+
+
+def plane(w, h):
+    return np.arange(w)[None].repeat(h, 0) / w, np.arange(h)[:, None].repeat(w, 1) / h
+
+
+def side_picture(w=300, h=72):
+    """The hide of the car's side from one end round the front to the other: red, a blue band and a gilt border with rosettes."""
+    x, y = plane(w, h)
+    out = np.empty((h, w, 3))
+    out[:] = COLOURS["red"]
+    out[(y > 0.16) & (y < 0.36)] = COLOURS["blue"]
+    dot = np.hypot(((x * 24) % 1 - 0.5) * w / 24, (y - 0.26) * h) < 3.0
+    out[dot] = COLOURS["gold"] * 1.05
+    out[(np.abs(y - 0.16) < 0.03) | (np.abs(y - 0.36) < 0.03) | (y > 0.90)] = COLOURS["gold"]
+    slat = np.abs((x * 12) % 1 - 0.5)
+    out[(slat < 0.06) & (y > 0.40) & (y < 0.88)] = COLOURS["gold"] * 0.92
+    out *= (1 + 0.24 * (noise(h, w, (7, 7), 8) - 0.5) - 0.14 * y)[..., None]
+    return out.clip(0, 255)
+
+
+def feather_picture(colour, w=56, h=64):
+    """One ostrich feather, laid flat: a pale quill up the middle and soft barbs combed up and out from it."""
+    x, y = plane(w, h)
+    off = np.abs(x - 0.5) * 2
+    comb = np.sin(off * 9 - y * 46) * 0.6 + np.sin(off * 21 - y * 21) * 0.4
+    shade = 0.80 + 0.12 * comb + 0.22 * y + 0.10 * off
+    out = np.array(colour) * shade[..., None]
+    quill = ((0.07 - off) / 0.05).clip(0, 1)[..., None]
+    return (out * (1 - quill) + np.array([236, 224, 196]) * quill).clip(0, 255)
+
+
+def scale_picture(w=128, h=112):
+    """A corselet of bronze scales in rows, each lapping the one below, with a gilt hem."""
+    x, y = plane(w, h)
+    row = y * 16
+    up = 1 - (row - np.floor(row))
+    turn = x * 18 + 0.5 * (np.floor(row) % 2)
+    lap = np.abs(turn - np.floor(turn) - 0.5) * 2
+    edge = np.clip((up - 0.12 - 0.40 * lap ** 2) / 0.14, 0, 1)
+    out = np.array([200, 148, 74]) * (0.70 + 0.34 * edge + 0.10 * (up - 0.5))[..., None]
+    out[y > 0.95] = COLOURS["red"]
+    return (out * (1 + 0.18 * (noise(h, w, (9, 9), 21) - 0.5))[..., None]).clip(0, 245)
+
+
+def pleat_picture(sash, w=150, h=64):
+    """Pleated linen with a coloured hem, and a sash over the top."""
+    x, y = plane(w, h)
+    fold = np.abs((x * 17 + 0.10 * np.sin(y * 5)) % 1 - 0.5) * 2
+    out = COLOURS["linen"] * (0.74 + 0.36 * fold ** 0.7)[..., None]
+    out[(y > 0.86) & (y < 0.93)] = np.array(sash) * 1.1
+    out[y < 0.13] = np.array(sash)
+    out[(y > 0.115) & (y < 0.15)] = COLOURS["gold"]
+    return (out * (1.03 - 0.10 * (1 - y) + 0.08 * (noise(h, w, (12, 12), 31) - 0.5))[..., None]).clip(0, 250)
+
+
+def tunic_picture(w=110, h=64):
+    """A bag tunic of fine linen: slanting folds to the sash, and a bright band about the neck."""
+    x, y = plane(w, h)
+    fold = 0.5 + 0.5 * np.sin(math.tau * (x * 6 + 0.8 * y * np.sin(x * math.tau)))
+    out = COLOURS["linen"] * (0.90 + 0.14 * fold * (0.3 + 0.7 * y))[..., None]
+    out[y < 0.10] = COLOURS["blue"]
+    out[(y >= 0.10) & (y < 0.14)] = COLOURS["gold"]
+    return (out * (1 + 0.10 * (noise(h, w, (16, 9), 41) - 0.5))[..., None]).clip(0, 250)
+
+
+def limb_picture(w=64, h=96):
+    """Sunburnt skin, lighter where a muscle stands out. The top is a shoulder, the bottom a wrist."""
+    x, y = plane(w, h)
+    round_ = 0.5 + 0.5 * np.cos(math.tau * (x - 0.25))
+    muscle = np.exp(-((y - 0.20) / 0.13) ** 2) + 0.8 * np.exp(-((y - 0.64) / 0.12) ** 2) - 0.6 * np.exp(-((y - 0.45) / 0.05) ** 2)
+    out = COLOURS["skin"] * (0.93 + 0.10 * round_ + 0.10 * muscle)[..., None]
+    return (out * (1 + 0.12 * (noise(h, w, (12, 12), 51) - 0.5))[..., None]).clip(0, 235)
+
+
+def hand_picture(w=40, h=40):
+    """A closed hand: four fingers side by side across the knuckles."""
+    x, y = plane(w, h)
+    gap = np.abs((x * 8) % 1 - 0.5) * 2
+    out = COLOURS["skin"] * (1.04 - 0.34 * (gap > 0.80) * (y > 0.42))[..., None]
+    return (out * (1 + 0.10 * (noise(h, w, (9, 9), 61) - 0.5))[..., None]).clip(0, 235)
+
+
+# ---- places and turns ----
+
+def unit(v):
+    return np.asarray(v, float) / np.linalg.norm(v)
+
+
+def whole(m):
+    return np.r_[m, [[0, 0, 0, 1.0]]]
+
+
+def frame(at, x, y, z):
+    """The 4 by 4 matrix of a place and its three directions."""
+    m = np.eye(4)
+    m[:3, :3], m[:3, 3] = np.stack([x, y, z], 1), at
+    return m
+
+
+def turn(axis, degrees, pivot=(0, 0, 0)):
+    return whole(about(axis, math.radians(degrees), pivot))
+
+
+def shift(*v):
+    m = np.eye(4)
+    m[:3, 3] = v
+    return m
+
+
+def at(m, p):
+    p = np.asarray(p, float)
+    return p @ m[:3, :3].T + m[:3, 3]
+
+
+def onto(a, b):
+    """The least turn from one direction to another."""
+    a, b = unit(a), unit(b)
+    axis = np.cross(a, b)
+    size = np.linalg.norm(axis)
+    return about(axis / size, math.atan2(size, a @ b), (0, 0, 0))[:, :3] if size > 1e-9 else np.eye(3)
+
+
+def middle_joint(start, goal, upper, lower, pole):
+    """Where the knee or elbow of a limb goes that reaches from `start` to `goal`, on the side of `pole`. Then the place reached."""
+    to = np.asarray(goal, float) - start
+    far = min(np.linalg.norm(to), (upper + lower) * 0.997)
+    along = unit(to)
+    x = (upper ** 2 - lower ** 2 + far ** 2) / (2 * far)
+    out = np.asarray(pole, float) - along * (along @ pole)
+    return start + along * x + unit(out) * math.sqrt(max(upper ** 2 - x ** 2, 0)), start + along * far
+
+
+def smooth(k):
+    k = min(max(k, 0), 1)
+    return k * k * (3 - 2 * k)
+
+
+def through(t, *keys):
+    """A smooth way through (time, place) keys, at rest at both ends."""
+    times, places = [k[0] for k in keys], [np.asarray(k[1], float) for k in keys]
+    if t <= times[0]:
+        return places[0]
+    for i in range(len(keys) - 1):
+        if t <= times[i + 1]:
+            wide = times[i + 1] - times[i]
+            k = (t - times[i]) / wide
+            slope = lambda j: 0 * places[j] if j in (0, len(keys) - 1) else (places[j + 1] - places[j - 1]) / (times[j + 1] - times[j - 1])
+            return ((2 * k ** 3 - 3 * k ** 2 + 1) * places[i] + (k ** 3 - 2 * k ** 2 + k) * wide * slope(i)
+                    + (3 * k ** 2 - 2 * k ** 3) * places[i + 1] + (k ** 3 - k ** 2) * wide * slope(i + 1))
+    return places[-1]
+
+
+# ---- a man ----
+
+UPPER, LOWER, PALM = 0.295 * M, 0.265 * M, 0.085 * M
+SHOULDER = np.array([0.178, 0.0, 0.285]) * M  # From the waist, on his left.
+NAPE = np.array([0, 0.012, 0.375]) * M
+WAIST = 1.10 * M
+
+
+def arm_frames(shoulder, hand, grip, along, pole):
+    """Upper arm, forearm and hand of an arm whose closed hand is about `grip`, along a rod in the direction `grip` points."""
+    hold = np.asarray(hand, float)
+    wrist = hold - unit(along) * PALM
+    elbow, wrist = middle_joint(shoulder, wrist, UPPER, LOWER, pole)
+    hinge = unit(np.cross(pole, wrist - shoulder))
+    one, two = unit(elbow - shoulder), unit(wrist - elbow)
+    along = unit(along)
+    rod = unit(grip - along * (along @ grip))
+    return (frame(shoulder, hinge, one, np.cross(hinge, one)), frame(elbow, hinge, two, np.cross(hinge, two)),
+            frame(wrist, np.cross(along, rod), along, rod))
+
+
+def trunk_frames(feet, hips, chest, head, lean=0.0, nod=0.0, sway=(0, 0, 0), tilt=0.0):
+    """Hips, chest and head of a man standing at `feet`. Turns are in degrees from ahead toward his right."""
+    low = shift(*(np.array([*feet, FLOOR + 0.92 * M]) + sway)) @ turn((0, 0, 1), hips)
+    waist = shift(*(np.array([*feet, FLOOR + WAIST]) + np.asarray(sway) * 1.1))
+    up = waist @ turn((0, 0, 1), chest) @ turn((1, 0, 0), -lean) @ turn((0, 1, 0), tilt)
+    nape = at(up, NAPE)
+    return low, up, shift(*nape) @ turn((0, 0, 1), head) @ turn((1, 0, 0), -nod)
+
+
+# ---- the archer ----
+
+ARCHER_AT, DRIVER_AT = (-3.0, -12.5), (3.35, -11.7)
+# Where he aims, in degrees from ahead toward his right: between orders out over the open side, so that the bow stands against the
+# ground and not against the crew, and to the front for the shot. He is built between the two, so his waist twists half as far.
+WATCHES, BUILT = 90, 45
+LEAN = -14  # How far the bow leans, in degrees.
+REACH, PULLED, BRACED = 7.55, 8.2, 2.1
+LIMB = 1.5  # Where a limb begins to bend, from the grip.
+# Half the bow at full draw: along it, and toward the target.
+STAVE = np.array([(0, 0.0), (1.3, 0.10), (3.2, -0.15), (5.4, -0.95), (7.2, -1.95), (8.6, -2.55), (9.5, -2.45)])
+SPRINGS = 15  # Degrees that each limb opens as the string goes home.
+
+
+def archer(aim, chest=None, hips=None, drawn=1.0, hand=None, low=0.0, flip=0.0, sway=(0, 0, 0), arrow=None, head=None, pull=0.0, elbow=None):
+    """The frames of the archer's bones. `aim` is where the bow points. `hand` is the drawing hand's place, if it is off the string, and
+    `elbow` which way that elbow then points, in the measures of his chest."""
+    chest = aim + 68 if chest is None else chest
+    hips = BUILT + 60 + (aim - BUILT) * 0.45 if hips is None else hips
+    f = dict(zip(("hips", "chest", "head"), trunk_frames(ARCHER_AT, hips, chest, aim + 8 if head is None else head, 0, 2, sway, -3)))
+    way = np.array([-math.sin(math.radians(aim)) * math.cos(low), math.cos(math.radians(aim)) * math.cos(low), -math.sin(low)])
+    side = unit(np.cross(way, (0, 0, 1)))
+    up = np.cross(side, way)
+    c, s = math.cos(math.radians(LEAN)), math.sin(math.radians(LEAN))
+    side, up = side * c - up * s, up * c + side * s
+    left = at(f["chest"], SHOULDER)
+    grip = left + way * REACH + np.array([0, 0, 0.9])
+    # The bow turns forward in the hand as the string goes home.
+    bow = frame(grip, side, way, up) @ turn((1, 0, 0), -flip)
+    f["bow"] = bow
+    opens = SPRINGS * (1 - drawn)
+    f["bow_top"] = bow @ turn((1, 0, 0), -opens, (0, 0, LIMB))
+    f["bow_foot"] = bow @ turn((1, 0, 0), opens, (0, 0, -LIMB))
+    ends = [at(f["bow_top"], (0, STAVE[-1, 1], STAVE[-1, 0])), at(f["bow_foot"], (0, STAVE[-1, 1], -STAVE[-1, 0]))]
+    home = (ends[0] + ends[1]) / 2
+    nock = home * (1 - drawn) + (grip - way * (PULLED + pull)) * drawn
+    for name, end in zip(("string_top", "string_foot"), ends):
+        f[name] = frame(end, bow[:3, 0], nock - end, np.cross(bow[:3, 0], unit(nock - end)))
+    f["arm"], f["forearm"], f["hand"] = arm_frames(left, grip, up, way * 0.96 - up * 0.10, np.array([0, 0, -1.0]) + side * 0.55)
+    right = at(f["chest"], SHOULDER * (-1, 1, 1))
+    held = nock - way * 0.25 if hand is None else np.asarray(hand, float)
+    behind = -way * 1.0 + (0, 0, 0.32)
+    if hand is not None:
+        behind = -way * 0.8 - f["chest"][:3, 0] * 0.7 + (0, 0, -0.25)
+    along = unit(way * 0.9 + unit(held - right) * 0.8) if hand is None else unit(held - right - behind * 1.5)
+    # The arm lies along the arrow, so the elbow turns about it: back and up at full draw, and out before him as he reaches for the string.
+    round_ = math.radians(-50 + 155 * (1 - drawn))
+    bent = (np.array([0, 0, 1.0]) * math.cos(round_) + np.cross((0, 0, 1), way) * math.sin(round_)) if elbow is None else f["chest"][:3, :3] @ elbow
+    f["draw_arm"], f["draw_forearm"], f["draw_hand"] = arm_frames(right, held, up, along, bent)
+    if arrow is None:
+        tail, ahead = nock, unit(grip + side * 0.35 - nock)
+    else:
+        tail, ahead = arrow
+    across = unit(np.cross(ahead, (0.1, 0.2, 1.0)))
+    f["arrow"] = frame(tail, across, ahead, np.cross(across, ahead))
+    return f
+
+
+QUIVER, QUIVER_WAY = np.array([-CAR["body width"] / 2 - 0.85, -13.5, FLOOR + 0.2]), unit((-0.04, -0.10, 1.0))
+MOUTH = QUIVER + QUIVER_WAY * 0.62 * M
+
+
+def shot(i):
+    """The archer in row `i` of the shot: he turns to the front, looses, follows through, takes an arrow from the quiver on the car,
+    nocks it, and turns back as he draws."""
+    aim = WATCHES * (1 - smooth(i / 10)) if i < LOOSES else WATCHES * smooth((i - 27) / (SHOT - 1 - 27))
+    open_ = smooth((i - LOOSES) / 7) * (1 - smooth((i - 26) / 9))
+    chest = aim + 68 - 2.5 * smooth((i - 9) / 5) * (i <= LOOSES) - 20 * open_
+    low = math.radians(20) * smooth((i - 16) / 6) * (1 - smooth((i - 28) / 9))
+    flip = 16 * smooth((i - LOOSES) / 3) * (1 - smooth((i - 18) / 7))
+    sway = np.array([-0.25, 0, -0.55]) * open_
+    pull = 0.35 * smooth((i - 8) / 6)
+    if i <= LOOSES:
+        return archer(aim, chest, drawn=1, low=low, sway=sway, pull=pull)
+    if i >= NOCKS:
+        return archer(aim, chest, drawn=smooth((i - NOCKS) / (SHOT - 1 - NOCKS)), low=low, flip=flip, sway=sway)
+    drawn = [0.35, 0][min(i - LOOSES - 1, 1)] if i <= LOOSES + 2 else 0
+    # In the measures of his chest: from his cheek out before his shoulder, down to the quiver, and up to the string.
+    free = archer(aim, chest, drawn=0, low=low, flip=flip, sway=sway)
+    inside = lambda f, p: at(np.linalg.inv(f["chest"]), p)
+    first, last = shot(LOOSES), shot(NOCKS)
+    dip = inside(archer(0, 48, drawn=0, low=math.radians(20), sway=(-0.25, 0, -0.55)), MOUTH + QUIVER_WAY * 1.5)
+    start, end = inside(first, at(first["draw_hand"], (0, PALM, 0))), inside(last, at(last["draw_hand"], (0, PALM, 0)))
+    shoulder = SHOULDER * (-1, 1, 1)
+    place = through(i, (LOOSES, start), (LOOSES + 2, start + (0.3, 2.4, 0.6)), (LOOSES + 5, shoulder + (-1.4, 4.4, -0.8)), (TAKES - 1, dip),
+                    (TAKES + 3, dip * 0.45 + end * 0.55 + (-0.6, 1.2, 0)), (NOCKS, end))
+    hand = at(free["chest"], place)
+
+    def bend(f):
+        """Which way his elbow is from the line between shoulder and wrist."""
+        middle, wrist = (inside(f, f[name][:3, 3]) - shoulder for name in ("draw_forearm", "draw_hand"))
+        return unit(middle - unit(wrist) * (middle @ unit(wrist)))
+
+    elbow = through(i, (LOOSES, bend(first)), (LOOSES + 4, unit((-0.6, -0.6, 0.8))), (TAKES - 1, unit((-0.45, -1, 0.1))), (NOCKS, bend(last)))
+    if i < TAKES - 1:
+        ahead = -QUIVER_WAY
+    else:
+        k = smooth((i - TAKES + 1) / (NOCKS - TAKES + 1))
+        ahead = unit(-QUIVER_WAY * (1 - k) + last["arrow"][:3, 1] * k + np.array([-0.5, 0.2, 0]) * k * (1 - k))
+    f = archer(aim, chest, drawn=drawn, hand=hand, low=low, flip=flip, sway=sway, arrow=(hand + ahead * 0.3, ahead), elbow=elbow)
+    if i < TAKES - 1:
+        # The page draws the arrow that flies. His own is gone at the bow in the next row, and comes back in his hand at the quiver.
+        spot = at(f["bow"], (0.35, 0.3, 0)) if i < LOOSES + 5 else MOUTH
+        f["arrow"] = frame(spot, *(np.eye(3) * 1e-4))
+    return f
+
+
+# ---- the driver ----
+
+def driver(rein=0.0, look=0.0, sway=(0, 0, 0), lean=9.0, tug=0.0, nod=6.0):
+    """The driver's frames. He stands to the front with bent elbows, a pair of reins in each hand."""
+    f = dict(zip(("driver_hips", "driver_chest", "driver_head"), trunk_frames(DRIVER_AT, 0, look * 0.25, look, lean, nod, sway)))
+    for name, s, more in (("left", 1, 0), ("right", -1, tug)):
+        hold = np.array([DRIVER_AT[0] + s * 0.135 * M, DRIVER_AT[1] + 0.40 * M - rein - more, FLOOR + 1.13 * M + 0.35 * (rein + more)]) + np.asarray(sway) * 0.6
+        joint = at(f["driver_chest"], SHOULDER * (s, 1, 1))
+        f[f"{name}_arm"], f[f"{name}_forearm"], f[f"{name}_hand"] = arm_frames(
+            joint, hold, np.array([0.15 * s, 0.25, 1.0]), np.array([-0.18 * s, 1.0, 0.02]), np.array([0.55 * s, -0.35, -1.0]))
+    return f
+
+
+# ---- the horses ----
+
+LEGS = {"fore_l": (6, 7, 8), "fore_r": (9, 10, 11), "hind_l": (12, 13, 14), "hind_r": (15, 16, 17)}
+JOINT = {2: (0, 8.87, 21.63), 3: (0.73, 15.82, 31.25), 4: (0, -12.27, 24.46), 5: (0, -14.91, 19.36),
+         6: (3.77, 7.93, 18.23), 7: (3.73, 7.74, 10.47), 8: (3.70, 6.99, 5.61), 9: (-3.47, 7.93, 18.23), 10: (-3.47, 12.25, 11.80), 11: (-3.47, 7.85, 9.55),
+         12: (3.77, -6.61, 18.61), 13: (3.86, -10.47, 11.17), 14: (3.93, -12.36, 6.02), 15: (-3.77, -6.61, 18.61), 16: (-4.18, -10.62, 11.26), 17: (-4.45, -9.06, 5.96)}
+JOINT = {k: np.array(v, float) for k, v in JOINT.items()}
+# Where each fetlock is over a planted hoof, and how far that hoof is turned from the way it was built: the Horseman lifts one.
+PLANTED = {"fore_l": (JOINT[8], 0), "fore_r": (np.array([-3.55, 8.35, 5.61]), 64), "hind_l": (JOINT[14], 0), "hind_r": (JOINT[17], 0)}
+
+
+class Horse:
+    """One horse in its place. The right one is the left in a mirror, so the two step apart."""
+
+    def __init__(self, side, source):
+        self.side, (self.x, self.y) = side, HORSES[side]
+        self.flip = 1 if side == "left" else -1
+        self.source, self.head, self.body, self.plume = source, f"head.{side}", f"body.{side}", f"plume.{side}"
+        self.names = {i + 1: f"{b}.{side}" for i, b in enumerate(HORSE_BONES)} | {31: self.head}
+        self.put = np.eye(4)
+        self.put[0, 0], self.put[1, 1], self.put[2, 2] = self.flip * HORSE, HORSE, HORSE
+        self.put[:3, 3] = self.x, self.y, STONE * (1 - HORSE)
+
+    def place(self, p):
+        return at(self.put, p)
+
+    def bit(self, rein):
+        q = self.source.take([REINS[rein]]).p
+        return self.place(q[q[:, 1] > q[:, 1].max() - 0.8].mean(0))
+
+    def pose(self, body=None, neck=(0, 0), head=(0, 0), tail=(0, 0), lifts=None, plume=(0, 0)):
+        """The matrices of its bones. Turns are pairs of degrees: up and down, then to the side. `lifts` is, for each leg, how far
+        its fetlock is from where it stands, and how far its hoof is tipped."""
+        m = {1: np.eye(4) if body is None else body}
+
+        def hung(bone, on, up, side_, roll=0.0):
+            j = JOINT[bone]
+            m[bone] = shift(*at(m[on], j)) @ np.block([[m[on][:3, :3], np.zeros((3, 1))], [np.zeros((1, 3)), 1]]) @ turn((1, 0, 0), up) @ turn((0, 0, 1), side_) @ turn((0, 1, 0), roll) @ shift(*-j)
+
+        hung(2, 1, *neck)
+        hung(3, 2, *head)
+        hung(4, 1, tail[0] * 0.5, 0, tail[1] * 0.5)
+        hung(5, 4, tail[0], 0, tail[1])
+        for leg, (a, b, c) in LEGS.items():
+            (stands, flat), (off, tip) = PLANTED[leg], (lifts or {}).get(leg, ((0, 0, 0), 0))
+            start = at(m[1], JOINT[a])
+            upper, lower = np.linalg.norm(JOINT[b] - JOINT[a]), np.linalg.norm(JOINT[c] - JOINT[b])
+            knee, end = middle_joint(start, stands + np.asarray(off, float), upper, lower, (0, 1.0 if leg.startswith("fore") else -1.0, 0))
+            for bone, p, q, joint in ((a, start, knee, b), (b, knee, end, c)):
+                r = onto(JOINT[joint] - JOINT[bone], q - p)
+                m[bone] = shift(*p) @ np.block([[r, np.zeros((3, 1))], [np.zeros((1, 3)), 1]]) @ shift(*-JOINT[bone])
+            m[c] = shift(*end) @ turn((1, 0, 0), flat + tip) @ shift(*-JOINT[c])
+        back = np.linalg.inv(self.put)
+        out = {self.names[k]: self.put @ v @ back for k, v in m.items()}
+        foot = self.crown
+        out[self.plume] = shift(*at(out[self.head], foot)) @ np.block([[out[self.head][:3, :3], np.zeros((3, 1))], [np.zeros((1, 3)), 1]]) @ turn((1, 0, 0), plume[0]) @ turn((0, 1, 0), plume[1]) @ shift(*-foot)
+        return out
+
+
+# When each foot leaves the stone in a round of the trot, and for how much of it. The right horse is this much ahead.
+LIFTS, SWING, APART = {"fore_l": 0.0, "hind_r": 0.02, "fore_r": 0.5, "hind_l": 0.52}, 0.44, 0.10
+
+
+def trot(horse, phase):
+    """A collected trot: the fore of one side and the hind of the other swing together. A foot that is down does not move at all, for
+    the stone carries the team; the renderer holds it there by the `gait` in the manifest."""
+    lifts = {}
+    for leg, start in LIFTS.items():
+        s = ((phase - start) % 1) / SWING
+        if s >= 1:
+            continue
+        up, fore = math.sin(math.pi * s) ** 1.4, leg.startswith("fore")
+        lifts[leg] = ((0, -(1.5 if fore else 1.2) * math.sin(math.tau * s) * math.sin(math.pi * s), (3.5 if fore else 2.3) * up),
+                      -(78 if fore else 46) * math.sin(math.pi * s ** 0.8) ** 1.5)
+    beat = math.tau * 2 * phase
+    rise = -0.38 + 0.34 * math.cos(beat - 1.4)
+    body = shift(0, 0, rise) @ turn((1, 0, 0), 0.7 * math.sin(beat - 0.6), (0, 0, 20)) @ turn((0, 1, 0), 0.8 * math.sin(math.tau * phase), (0, 0, 20))
+    return horse.pose(body, (2.6 * math.sin(beat - 2.2) - 1.0, 0), (-2.4 * math.sin(beat - 2.8), 0), (-9 + 3 * math.sin(beat), 7 * math.sin(math.tau * phase)), lifts,
+                      (7 * math.sin(beat - 3.6) + 5, 3 * math.sin(math.tau * phase)))
+
+
 def blanket(model, sheet, horse, tree):
-    rows, across = model.sides(5, 5, 4), model.sides(8, 7, 7)
-    out, reachdown, axis = model.sides(0.95, 0.95, 1.05), 1.98, 19.6
+    rows, across = model.sides(5, 3, 3), model.sides(8, 6, 6)
+    out, reachdown, axis = model.sides(0.66, 0.42, 0.36), 1.98, 19.6
     p, uv = [], []
     for i in range(-1, rows + 1):
         k = min(max(i, 0), rows - 1) / (rows - 1)
-        y = -9.6 + 14.2 * k
+        y = -9.8 + 13.6 * k
         for j in range(-1, across + 1):
             a = min(max(j, 0), across - 1) / (across - 1) * 2 - 1
             way = np.array([math.sin(a * reachdown), 0, math.cos(a * reachdown)])
@@ -777,377 +1077,424 @@ def blanket(model, sheet, horse, tree):
     t = grid(rows + 2, across + 2)
     p = horse.place(np.array(p))
     t = outward(p, t)
-    model.add(p, t, sheet.place("blanket", np.array(uv)[t]), "team", 60)
+    model.add(p, t, sheet.place("blanket", np.array(uv)[t]), horse.body, 60)
 
 
 def plume(model, sheet, horse, tree):
-    top = horse.source.take(BODY).p
-    ears = top[(top[:, 2] > 32.4) & (top[:, 1] > 9)]
-    middle = ears.mean(0)
-    crown = hit(tree, (middle[0], middle[1] - 0.2, 40), (0, 0, -1))
-    foot = horse.place(crown)
-    lathe(model, sheet, foot + (0, 0, -0.35), (0, -0.12, 1), [(0, 0.85), (0.35, 0.95), (0.7, 0.55), (1.25, 0.5)], "gold",
-          model.sides(5, 4, 4), horse.head, gloss=70)
-    # Three ostrich feathers, blue before and behind a white one, each opening upward and curling over at the tip.
-    rows, sides = model.sides(5, 4, 4), model.sides(4, 4, 3)
-    for lean_, high, colour in ((0.62, 4.6, "blue feather"), (-0.12, 5.6, "white feather"), (-0.86, 4.9, "blue feather")):
-        p, w = [], []
+    lathe(model, sheet, horse.crown + (0, 0, -0.35), (0, -0.12, 1), [(0, 0.72), (0.5, 0.80), (1.2, 0.42)][:model.sides(3, 3, 2)], "gold",
+          model.sides(6, 4, 3), horse.head, gloss=70)
+    # Three ostrich feathers in the gilt socket, blue before and behind a white one. Each is a sheet folded along its quill, broadest
+    # above its middle, that rises, opens away from the others and curls over at the tip. They are turned apart, so that they show
+    # from the front as well as from the side.
+    rows = model.sides(6, 4, 3)
+    for lean_, high, twist, colour in ((0.95, 4.8, 28, "blue feather"), (0.0, 5.8, -38, "white feather"), (-0.95, 5.0, 28, "blue feather")):
+        p, w, share = [], [], []
+        c, s = math.cos(math.radians(twist)), math.sin(math.radians(twist))
         for i in range(rows):
             k = i / (rows - 1)
-            wide = (0.30 + 0.92 * math.sin(math.pi * min(k * 0.62 + 0.06, 1))) * (1 if k < 0.9 else 0.62)
-            middle = np.array([0, lean_ * (0.35 + 2.0 * k) - 1.1 * k ** 3, 0.8 + high * (k - 0.16 * k ** 3)])
-            for j in range(sides):
-                a = math.tau * (j + 0.5) / sides
-                p.append(foot + middle + (0.62 * wide * math.sin(a), wide * math.cos(a), -0.45 * k * abs(math.cos(a))))
-                w.append((j / sides, k))
-        t = grid(rows, sides, True).tolist() + [((rows - 1) * sides, (rows - 1) * sides + j, (rows - 1) * sides + j + 1) for j in range(1, sides - 1)]
-        t = outward(p, np.array(t))
-        model.add(p, t, sheet.place(colour, np.array(w)[t]), horse.head, 75)
+            wide = 1.28 * (0.16 + math.sin(math.pi * (0.10 + 0.80 * k)) ** 0.8) * (0.62 if k == 1 else 1) * (0.45 + 0.75 * k)
+            curl = max(k - 0.5, 0) / 0.5
+            middle = np.array([0, lean_ * (0.25 + 1.9 * k ** 1.3) + (0.8 * lean_ - 0.3) * curl ** 2, 0.7 + high * (k - 0.14 * curl ** 2)])
+            for q, fold, u in ((-1, -0.30, 0), (0, 0.30, 0.5), (1, -0.30, 1)):
+                p.append(horse.crown + middle + (wide * (fold * c - q * s), wide * (fold * s + q * c), -0.45 * curl * abs(q)))
+                w.append((u, 0.04 + 0.92 * k))
+                share.append(smooth(k * 1.6))
+        t = grid(rows, 3)
+        holds = np.zeros((len(p), len(BONES)))
+        holds[:, B[horse.plume]], holds[:, B[horse.head]] = share, 1 - np.array(share)
+        model.add(p, t, sheet.place(colour, np.array(w)[t]), holds, 88)
 
 
-CROWN = np.array([2.35, -0.25, 36.3])
+# ---- lofts ----
+
+def shares(*rows):
+    """A row of holds from names and shares: ("a", 0.5, "b", 0.5), or one name."""
+    out = np.zeros((len(rows), len(BONES)))
+    for i, row in enumerate(rows):
+        row = (row, 1.0) if isinstance(row, str) else row
+        for name, share in zip(row[::2], row[1::2]):
+            out[i, B[name]] += share
+    return out
 
 
-def brow(back):
-    """How far down from the crown the head cloth reaches: 0 in front, 1 at the nape."""
-    return math.radians(54) + math.radians(82) * back ** 0.7
+def loft(model, sheet, rings, block, holds, spans=(0, 1), crease=80, ends=(True, True), gloss=0, turns=1.0):
+    """A skin over closed rings of as many points each. `holds` has a row for each ring. The picture goes once round, and from the
+    first ring to the last between `spans`."""
+    rings = np.asarray(rings, float)
+    n, sides = rings.shape[:2]
+    p = rings.reshape(-1, 3)
+    far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(rings.mean(1), axis=0), axis=1) + 1e-6)]
+    v = spans[0] + (spans[1] - spans[0]) * far / far[-1]
+    t, uv = [], []
+    for i in range(n - 1):
+        for k in range(sides):
+            a, b, u, w = i * sides + k, i * sides + (k + 1) % sides, k / sides * turns, (k + 1) / sides * turns
+            t += [(a, b, b + sides), (a, b + sides, a + sides)]
+            uv += [((u, v[i]), (w, v[i]), (w, v[i + 1])), ((u, v[i]), (w, v[i + 1]), (u, v[i + 1]))]
+    for on, i in zip(ends, (0, n - 1)):
+        for k in range(1, sides - 1) if on else ():
+            q = (i * sides, i * sides + k + 1, i * sides + k)
+            t.append(q if i == 0 else q[::-1])
+            uv.append([(0.5, v[i])] * 3)
+    t, uv = np.array(t), np.array(uv)
+    if (outward(p, t) != t).any():
+        t, uv = t[:, ::-1], uv[:, ::-1]
+    model.add(p, t, sheet.place(block, uv), np.repeat(holds, sides, 0), crease, gloss)
 
 
-def lowest_sheet(part):
-    """The triangles joined edge to edge with the lowest one: the quiver's tube, without the feathers standing in it."""
-    edges = {}
-    for f, t in enumerate(part.t):
-        for k in range(3):
-            edges.setdefault(frozenset((t[k], t[k - 1])), []).append(f)
-    own = np.zeros(len(part.t), bool)
-    own[part.p[part.t][:, :, 2].min(1).argmin()] = True
-    count = 0
-    while own.sum() > count:
-        count = own.sum()
-        for fs in edges.values():
-            if own[fs].any():
-                own[fs] = True
-    return own
+def oval(m, middle, wide, deep, sides, square=1.0, first=0.5):
+    """A ring about a place in a frame, in its x and y."""
+    a = math.tau * (np.arange(sides) + first) / sides
+    c, s = np.cos(a), np.sin(a)
+    q = np.stack([np.sign(c) * np.abs(c) ** square * wide, np.sign(s) * np.abs(s) ** square * deep, 0 * a], 1)
+    return at(m, q + middle)
 
 
-def without_lining(part):
-    """The kilt without the faces turned to its own middle: a dark lining just inside the cloth."""
-    e = part.p[part.t]
-    n = -np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0])
-    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
-    out = (e.mean(1) - (part.p.min(0) + part.p.max(0)) / 2)[:, :2]
-    out /= np.linalg.norm(out, axis=1, keepdims=True)
-    return only(part, (n[:, :2] * out).sum(1) > -0.3)
+def round_limb(m, y, wide, deep, sides, off=(0, 0)):
+    """A ring across a limb, whose frame points along it with y."""
+    a = math.tau * (np.arange(sides) + 0.5) / sides
+    return at(m, np.stack([np.cos(a) * wide + off[0], 0 * a + y, np.sin(a) * deep + off[1]], 1))
 
 
-def uncovered(part):
-    """The head without the hair that the cloth hides."""
-    way = part.p - CROWN
-    way /= np.linalg.norm(way, axis=1, keepdims=True)
-    flat = np.maximum(np.hypot(way[:, 0], way[:, 1]), 1e-6)
-    under = np.arccos(way[:, 2].clip(-1, 1)) < brow((1 - way[:, 1] / flat) / 2) - math.radians(9)
-    return only(part, ~under[part.t].all(1))
+def between(m, n, k):
+    """A frame part way from one to another, for a ring at a joint."""
+    axes = m[:3, :3] * (1 - k) + n[:3, :3] * k
+    u, _, v = np.linalg.svd(axes)
+    return frame(m[:3, 3] * (1 - k) + n[:3, 3] * k, *(u @ v).T)
 
 
-def head_cloth(model, sheet, name, part, posed, holds, tail):
+def arm(model, sheet, f, names, chest, sleeve=None, guard=False):
+    """Shoulder to closed hand. The rings stand close at the elbow and the wrist, so both keep their girth as they bend."""
+    upper, fore, hand = (f[n] for n in names)
+    sides = model.sides(6, 5, 4)
+    a, b, c = names
+    elbow, wrist = between(upper, fore, 0.5), between(fore, hand, 0.5)
+    elbow[:3, 3], wrist[:3, 3] = fore[:3, 3], hand[:3, 3]
+    k = M * 0.01
+    full = [  # Which of the three copies has each ring. A sleeve hides the rest.
+        (round_limb(upper, 11 * k, 5.2 * k, 5.9 * k, sides, (0, 0.3 * k)), a, (1, 1, 1)),
+        (round_limb(upper, 19 * k, 4.7 * k, 5.2 * k, sides), a, (1, 0, 0)),
+        (round_limb(upper, 26 * k, 4.0 * k, 4.1 * k, sides), (a, 0.86, b, 0.14), (1, 0, 0)),
+        (round_limb(elbow, 0, 4.0 * k, 4.3 * k, sides), (a, 0.5, b, 0.5), (1, 1, 1)),
+        (round_limb(fore, 3.8 * k, 4.3 * k, 4.4 * k, sides), (a, 0.14, b, 0.86), (1, 0, 0)),
+        (round_limb(fore, 9 * k, 4.4 * k, 4.5 * k, sides), b, (1, 1, 0)),
+        (round_limb(fore, 23.5 * k, 2.6 * k, 2.9 * k, sides), (b, 0.8, c, 0.2), (1, 0, 0)),
+        (round_limb(wrist, 0.4 * k, 2.5 * k, 2.9 * k, sides), (b, 0.4, c, 0.6), (1, 1, 1))]
+    rows = [r for r in full if r[2][model.level]]
+    loft(model, sheet, [r[0] for r in rows], "limb", shares(*(r[1] for r in rows)), (0.25, 1), ends=(False, False))
+    # The closed hand: a blunt mitten that wraps the rod it holds, and a thumb across it.
+    q = model.sides(((0, 2.4, 2.9), (4.0, 3.0, 4.3), (9.5, 3.3, 4.6), (12.4, 2.0, 3.6)), ((0, 2.6, 3.0), (10.5, 3.6, 4.8)), ((0, 2.6, 3.0), (10.5, 3.6, 4.8)))
+    loft(model, sheet, [round_limb(hand, y * k, w * k, d * k, sides) for y, w, d in q], "hand", shares(*[c] * len(q)), ends=(False, True))
+    if model.level == 0:
+        tube(model, sheet, at(hand, np.array([(2.6, 3.5, 2.6), (3.9, 7.0, 3.3), (2.6, 10.6, 2.2)]) * k), [1.2 * k, 1.35 * k, 1.0 * k], "skin", 3, c, cap=False)
+    if sleeve:
+        s = [(round_limb(upper, -4.5 * k, 5.4 * k, 6.2 * k, sides), (chest, 0.8, a, 0.2)), (round_limb(upper, 3 * k, 7.2 * k, 7.9 * k, sides), (chest, 0.3, a, 0.7)),
+             (round_limb(upper, 13.5 * k, 7.0 * k, 7.7 * k, sides), a), (round_limb(upper, 13.0 * k, 5.2 * k, 5.6 * k, sides), a)]
+        s = s if model.level == 0 else s[1:3]
+        loft(model, sheet, [r[0] for r in s], sleeve, shares(*(r[1] for r in s)), (0.20, 0.52), ends=(False, False), turns=0.5)
+    if guard:
+        s = [round_limb(fore, y * k, r * k, (r + 0.2) * k, sides) for y, r in ((8.0, 4.2), (8.8, 5.2), (21.0, 3.7))[model.sides(0, 1, 1):]]
+        loft(model, sheet, s, "leather", shares(*[b] * len(s)), ends=(False, False))
+
+
+def person(model, sheet, f, names, feet, dress, ankles):
+    """Trunk, neck, skirt and legs. `names` are his hips, chest and head."""
+    hips, chest, head = (f[n] for n in names)
+    low, up, top = names
+    k = M * 0.01
+    n = model.sides(9, 7, 6)
+    ring = lambda m, z, w, d, y=0.0: oval(m, np.array([0, y, z]) * k, w * k, d * k, n, 0.86)
+    middle = between(hips, chest, 0.5)
+    middle[:3, 3] = chest[:3, 3] - (0, 0, 7 * k)
+    trunk = [(ring(chest, 36.5, 5.6, 5.4, 0.6), up, 0), (ring(chest, 33.0, 10.5, 7.6), up, 0), (ring(chest, 29.0, 17.0, 10.2, 0.2), up, 1), (ring(chest, 22.0, 18.0, 12.2, 1.0), up, 0),
+             (ring(chest, 14.0, 17.0, 12.2, 1.0), up, 1), (ring(chest, 5.0, 14.8, 10.6, 0.4), (up, 0.9, low, 0.1), 0), (ring(middle, 0, 14.0, 10.2), (up, 0.5, low, 0.5), 1), (ring(hips, 7.0, 15.4, 11.2), (up, 0.1, low, 0.9), 1)]
+    trunk = [r for i, r in enumerate(trunk) if (i != 3 if model.level == 0 else r[2])]
+    trunk[0] = (ring(chest, 35.0, 7.5, 6.5, 0.6) if model.level else trunk[0][0], up, 0)
+    loft(model, sheet, [r[0] for r in trunk], dress["trunk"], shares(*(r[1] for r in trunk)), (0.02, dress["to"]), ends=(True, False))
+    if dress["trunk"] == "scales":
+        # The corselet's skirt, to the top of the thigh, over the linen.
+        s = [ring(hips, 8.0, 15.6, 11.4), ring(hips, -2.0, 19.0, 15.0), ring(hips, -12.0, 21.0, 17.0)][model.sides(0, 1, 1):]
+        loft(model, sheet, s, "scales", shares(*[low] * len(s)), (0.62, 1.0), ends=(False, False))
+    s = [ring(hips, 10.5, 14.9, 10.9), ring(hips, 4.0, 17.4, 13.0), ring(hips, -14.0, 20.5, 16.4), ring(hips, dress["hem"], 23.5, 19.5)]
+    keep = model.sides([0, 1, 2, 3], [0, 1, 3], [0, 3])
+    loft(model, sheet, [s[i] for i in keep], dress["skirt"], shares(*[(low, 1.0), (low, 1.0), (low, 0.85, "car", 0.15), (low, 0.6, "car", 0.4)][-len(keep):]), ends=(False, False))
+    # A neck, down into the dress.
+    joint = between(chest, head, 0.5)
+    joint[:3, 3] = head[:3, 3]
+    m = model.sides(6, 4, 4)
+    neck = [(oval(chest, np.array([0, 0.5, 31]) * k, 5.6 * k, 5.4 * k, m), up), (oval(joint, np.array([0, 0.3, 1.0]) * k, 4.9 * k, 5.2 * k, m), (up, 0.5, top, 0.5)), (oval(head, np.array([0, 1.0, 8]) * k, 4.8 * k, 5.4 * k, m), top)][::model.sides(1, 2, 2)]
+    loft(model, sheet, [r[0] for r in neck],
+         "limb", shares(*(r[1] for r in neck)), (0.05, 0.3), ends=(False, False))
+    # Legs, from under the skirt to bare feet on the floor. The car hides all but their backs.
+    m = model.sides(4, 3, 3)
+    for ax, ay, yaw in ankles:
+        heel = shift(feet[0] + ax * M, feet[1] + ay * M, FLOOR) @ turn((0, 0, 1), yaw)
+        hip = np.array([feet[0] + ax * M * 0.55, feet[1] + ay * M * 0.55, FLOOR + 62 * k])
+        knee = (hip + heel[:3, 3] + (0, 0, 8 * k)) / 2 + at(turn((0, 0, 1), yaw), (0, 3.0 * k, 9 * k))
+        rows = [(hip, 7.0, 7.4), (knee, 5.0, 5.4), (knee * 0.62 + heel[:3, 3] * 0.38 + at(turn((0, 0, 1), yaw), (0, -1.6 * k, 0)), 4.9, 5.6), (heel[:3, 3] + (0, 0, 8 * k), 3.0, 3.4), (heel[:3, 3] + (0, 0, 0.6 * k), 3.4, 4.2)]
+        rows = [rows[i] for i in model.sides((1, 2, 3, 4), (1, 4), (1, 4))]
+        about_ = turn((0, 0, 1), yaw)
+        loft(model, sheet, [oval(shift(*p) @ about_, np.zeros(3), w * k, d * k, m) for p, w, d in rows], "limb", shares(*["car"] * len(rows)), (0.35, 0.95), ends=(False, False))
+        if model.level == 0:
+            loft(model, sheet, [at(heel, np.array(q) * k) for q in ([(-3.4, -4.5, 0), (3.4, -4.5, 0), (3.0, -4.0, 7), (-3.0, -4.0, 7)], [(-4.2, 9, 0), (4.2, 9, 0), (3.2, 8, 5), (-3.2, 8, 5)], [(-3.8, 19, 0), (3.8, 19, 0), (3.2, 18.5, 2), (-3.2, 18.5, 2)])],
+                 "limb", shares("car", "car", "car"), (0.5, 0.9), crease=50)
+
+
+FACE = 0.545  # The Archer's head at a man's size here.
+
+
+def head_place(m):
+    return lambda p: at(m, (np.asarray(p, float) - (2.35, -0.05, 32.9)) * FACE)
+
+
+def head_cloth(model, sheet, name, part, posed, head, fall, tail):
     """Linen wound over the hair to the brow, behind the ears and down to the nape. `posed` places the head's own points."""
     tree = part.tree()
-    middle = CROWN
-    rows, around = model.sides(4, 3, 3), model.sides(9, 7, 7)
+    rows, around = model.sides(4, 3, 2), model.sides(10, 7, 6)
     p, uv = [], []
     for i in range(rows + 1):
         k = min(i / (rows - 1), 1)
         for j in range(around):
             a = math.tau * j / around
-            back = (1 - math.cos(a)) / 2
-            low = brow(back)
+            low = brow((1 - math.cos(a)) / 2)
             f = max(k, 0.04) * low
             way = np.array([math.sin(a) * math.sin(f), math.cos(a) * math.sin(f), math.cos(f)])
-            got = hit(tree, middle + way * 9, -way, 9)
-            far = np.linalg.norm(got - middle) if got is not None else 2.7
-            far = max(far, 2.2) + model.sides(0.34, 0.44, 0.5) + 0.10 * math.sin(k * 9)
+            got = hit(tree, CROWN + way * 9, -way, 9)
+            far = np.linalg.norm(got - CROWN) if got is not None else 2.7
+            far = max(far, 2.2) + model.sides(0.30, 0.44, 0.5) + 0.10 * math.sin(k * 9)
             if i == rows:
                 far -= 0.95
-            p.append(middle + way * far)
+            p.append(CROWN + way * far)
             if i == rows:
                 uv.append(uv[-around])
                 continue
             # Bands from ear to ear, one behind the other from the brow to the nape.
-            turn = math.atan2(way[2] + 0.45, way[1] + 1e-9)
-            uv.append((0.5 + 0.5 * way[0], min(max((turn - 0.35) / 3.6, 0), 1)))
-    t = grid(rows + 1, around, True).tolist() + [(0, j, j + 1) for j in range(1, around - 1)]
+            back = math.atan2(way[2] + 0.45, way[1] + 1e-9)
+            uv.append((0.5 + 0.5 * way[0], min(max((back - 0.35) / 3.6, 0), 1)))
+    t = np.array(grid(rows + 1, around, True).tolist() + [(0, j, j + 1) for j in range(1, around - 1)])
     p = np.array(p)
-    t = outward(p, np.array(t))
-    model.add(posed(p), t, sheet.place(name, np.array(uv)[t]), holds["head"], 65)
+    t = outward(p, t)
+    model.add(posed(p), t, sheet.place(name, np.array(uv)[t]), np.repeat(shares(head), len(p), 0), 65)
     # The loose end behind.
     q, w = [], []
-    for i in range(4):
-        k = i / 3
+    ends = model.sides(4, 2, 2)
+    for i in range(ends):
+        k = i / (ends - 1)
         for x, y in ((-1, 0), (1, 0), (0.7, -0.6), (-0.7, -0.6)):
-            q.append((2.35 + x * (1.35 - 0.55 * k), -2.55 + y - tail * k ** 1.4, 35.1 - 4.4 * k))
+            q.append((2.35 + x * (1.45 - 0.50 * k), -2.45 + y - tail * k ** 1.4, 35.1 - 4.0 * k))
             w.append((0.2 + 0.6 * (x > 0), 0.1 + 0.85 * k))
     q = np.array(q)
-    t = grid(4, 4, True).tolist() + [(0, 1, 2), (0, 2, 3), (12, 14, 13), (12, 15, 14)]
-    t = outward(q, np.array(t))
-    model.add(posed(q), t, sheet.place(name, np.array(w)[t]), np.repeat(holds["fall"], 4, 0), 50)
+    t = outward(q, np.array(grid(ends, 4, True).tolist() + [(4 * ends - 4, 4 * ends - 2, 4 * ends - 3), (4 * ends - 4, 4 * ends - 1, 4 * ends - 2)]))
+    model.add(posed(q), t, sheet.place(name, np.array(w)[t]), np.repeat(shares(*((head, 1 - 0.75 * i / (ends - 1), fall, 0.75 * i / (ends - 1)) for i in range(ends))), 4, 0), 50)
 
 
-def crew_place(x, y, stride=True):
-    def place(p):
-        p = np.asarray(p, float)
-        if not stride:
-            return np.array([x, y, FLOOR]) + (p - (2.4, 0, STONE)) * CREW
-        # The Archer's long stride is drawn in to stand on the floor of the car.
-        k = ((17 - p[..., 2]) / 12).clip(0, 1)
-        q = np.stack([2.4 + (p[..., 0] - 2.4) * (1 - 0.42 * k), p[..., 1] * (1 - 0.55 * k), p[..., 2]], -1)
-        return np.array([x, y, FLOOR]) + (q - (2.4, 0, STONE)) * CREW
-    return place
-
-
-ARCHER_AT, DRIVER_AT = (-2.77, -11.91), (2.59, -9.14)
-
-
-def outward_turn(degrees):
-    return about((0, 0, 1), math.radians(degrees), (*ARCHER_AT, 0))
-
-
-def archer_place(stride=True):
-    """He is built turned as far as his feet are. His waist then twists half as far either way, to watch and to shoot."""
-    put, m = crew_place(*ARCHER_AT, stride), outward_turn(FEET_AT)
-    return lambda p: put(p) @ m[:, :3].T + m[:, 3]
-
-
-def long_bow(archer):
-    """Stretches space along the bow and turns it about the arrow, from the arrow's place on the string: a 3x4 matrix in the
-    Archer's measures. Also that place, the arrow's way, and the string's ends, the top one first."""
-    p, tips = archer.take(STRINGS).p, archer.take(BOW).p
-    ends = np.linalg.eigh(np.cov((tips - tips.mean(0)).T))[1][:, 2]
-    along = p @ ends
-    a, b = p[along.argmin()], p[along.argmax()]
-    axis = (b - a) / np.linalg.norm(b - a)
-    off = np.linalg.norm((p - a) - np.outer((p - a) @ axis, axis), axis=1)
-    middle = p[off.argmax()]
-    stretch = np.eye(3) + (LONGER - 1) * np.outer(axis, axis)
-    shaft = archer.take(ARROW).p
-    way = np.linalg.eigh(np.cov((shaft - shaft.mean(0)).T))[1][:, 2]
-    way = way * np.sign(way[1])
-    stretch = about(way, math.radians(SHOOTS[1]), (0, 0, 0))[:, :3] @ stretch
-    return np.c_[stretch, middle - stretch @ middle], middle, way, sorted((a, b), key=lambda q: -q[2])
-
-
-def thicker(part, by):
-    """The points of a closed piece moved outward."""
-    a, b, c = (part.p[part.t[:, k]] for k in range(3))
-    way, n = np.cross(b - a, c - a), np.zeros_like(part.p)
-    for k in range(3):
-        np.add.at(n, part.t[:, k], way)
-    n /= np.linalg.norm(n, axis=1, keepdims=True).clip(1e-9)
-    size = np.einsum("ij,ij->i", a - part.p.mean(0), way).sum()
-    return part.p + n * by * (1 if size > 0 else -1)
-
-
-def hands():
-    """Where the driver holds the reins, in the Archer's own measures and then on the board."""
-    return {"left": np.array([3.9, 8.6, 23.6]), "right": np.array([0.7, 8.2, 23.4])}
-
-
-TURN, STAND = math.radians(-52), (2.4, -0.3)
-
-
-def driver_pose():
-    """The Archer's skeleton with both arms brought forward to the reins and the face to the road."""
-    back = {k: turned(v, -TURN, STAND) for k, v in hands().items()}
-    pose = np.tile(np.eye(3, 4), (25, 1, 1))
-    pose[7], pose[8] = reach((3.4, 3.2, 31), (3.0, 9.3, 30.3), (1.0, 14.8, 32.6), back["left"])
-    pose[9] = pose[8]
-    pose[13], pose[14] = reach((2.6, -5.0, 31), (-1.9, -6.3, 33.5), (-0.2, -0.3, 32.6), back["right"])
-    pose[15] = pose[14]
-    pose[6] = about((0, 0, 1), -TURN * 0.92, (2.35, -0.3, 0))
-    pose[5] = about((0, 0, 1), -TURN * 0.45, (2.35, -0.3, 0))
-    return pose
-
-
-def lean(p):
-    q = turned(np.asarray(p, float), TURN, STAND)
-    q[..., 1] += (q[..., 2] - 17).clip(0) * 0.10
-    return q
-
-
-def tunic(model, sheet, vest, put):
-    """The driver's plain linen, drawn close over the Archer's vest from the hips to the neck."""
-    tree, low, high = vest.tree(), vest.p[:, 2].min(), vest.p[:, 2].max()
-    rows, around = model.sides(6, 5, 5), model.sides(10, 9, 9)
-    mid = (vest.p.min(0) + vest.p.max(0)) / 2
-    far = np.empty((rows, around))
-    angles = math.tau * np.arange(around) / around
-    levels = np.linspace(low + 0.3, high - 1.6, rows)
-    for i, z in enumerate(levels):
-        for j, a in enumerate(angles):
-            way = np.array([math.cos(a), math.sin(a), 0])
-            got = hit(tree, (mid[0], mid[1], z) + way * 14, -way, 13)
-            far[i, j] = np.nan if got is None else (got - mid) @ way
-    # Flaps and gaps smoothed away: each point takes the middle value of those about it.
-    whole = np.where(np.isnan(far), np.nanmedian(far), far)
-    ring = np.stack([np.roll(whole, k, 1) for k in (-1, 0, 1)])
-    near = np.concatenate([ring[:, [0, *range(rows - 1)]], ring, ring[:, [*range(1, rows), rows - 1]]])
-    whole = np.median(near, 0) + model.sides(0.45, 0.5, 0.55)
-    p = [(mid[0] + d * math.cos(a), mid[1] + d * math.sin(a), z) for z, row in zip(levels, whole) for d, a in zip(row, angles)]
-    # Over the shoulders to the neck.
-    for up, share in ((high - 0.4, 0.80), (high + 0.3, 0.36)):
-        p += [(2.35 + (mid[0] - 2.35 + d * math.cos(a)) * share, (mid[1] + d * math.sin(a)) * share, up) for d, a in zip(whole[-1], angles)]
-    p = np.array(p)
-    t = grid(rows + 2, around, True)
-    t = outward(p, t)
-    holds = np.zeros((len(p), len(BONES)))
-    sway = ((p[:, 2] - low) / 6).clip(0.3, 1)
-    holds[:, B["driver"]], holds[:, B["team"]] = sway, 1 - sway
-    p = put(p)
-    model.add(p, t, sheet.swatch("linen", p, t), holds, 70)
+def weapon(model, sheet, f):
+    """The bow at full draw as he is built, its string in two halves, and the arrow."""
+    sides = model.sides(4, 3, 3)
+    thick = model.sides(0.26, 0.36, 0.52)
+    stave = STAVE if model.level == 0 else STAVE[model.sides(None, [0, 2, 4, 5, 6], [0, 2, 4, 6])]
+    half = [(a, v, "bow_top") for a, v in stave[1:]]
+    points = [(-a, v, "bow_foot") for a, v, _ in half[::-1]] + [(0, 0, "bow")] + half
+    held = []
+    for a, _, limb in points:
+        k = smooth((abs(a) - 0.7) / 1.8)
+        held.append(("bow", 1 - k, limb if limb != "bow" else "bow_top", k))
+    girth = [thick * (1.30 if abs(a) < 0.5 else 1.12 if abs(a) < 5 else 0.85 if abs(a) < 8 else 0.62) for a, _, _ in points]
+    tube(model, sheet, at(f["bow"], [(0, v, a) for a, v, _ in points]), girth, "bow", sides, shares(*held), crease=80, up=f["bow"][:3, 0])
+    if model.level == 0:
+        tube(model, sheet, at(f["bow"], [(0, 0.06, -0.75), (0, 0.0, 0), (0, 0.06, 0.75)]), thick * 1.6, "gold", 4, "bow", up=f["bow"][:3, 0], cap=False)
+    for name in ("string_top", "string_foot"):
+        tube(model, sheet, at(f[name], [(0, 0, 0), (0, 1, 0)]), model.sides(0.07, 0.11, 0.17), "string", 3, name, cap=False)
+    shaft = model.sides(0.085, 0.14, 0.22)
+    # The feathers and the head overlap the shaft, and hang on the same bone.
+    long = 9.6
+    tube(model, sheet, at(f["arrow"], [(0, 0.0, 0), (0, long, 0)]), shaft, "string", 3, "arrow")
+    tube(model, sheet, at(f["arrow"], [(0, long - 0.1, 0), (0, long + 0.25, 0), (0, long + 1.2, 0)]), [shaft, shaft * 2.6, 0.02], "bronze", 3, "arrow", cap=False)
+    for q in range(model.sides(3, 2, 0)):
+        a = math.tau * q / 3 + 0.4
+        out = np.array([math.cos(a), 0, math.sin(a)])
+        p = at(f["arrow"], [(0, 0.35, 0), out * 0.42 + (0, 0.35, 0), out * 0.36 + (0, 1.5, 0), (0, 2.0, 0)])
+        t = np.array([(0, 1, 2), (0, 2, 3)])
+        model.add(p, t, sheet.swatch("flights", p, t), "arrow", 40)
 
 
 # ---- the car ----
 
 def outline(n, inset=0.0):
-    """The car's floor from its left rear corner round the front to the right one: straight sides, a round front."""
-    wide, rear, bend, front = 4.75 - inset, -14.2, -9.4, -5.75 - inset
-    a = np.linspace(0, math.pi, 200)
-    p = np.concatenate([[(-wide, rear)], np.stack([-wide * np.cos(a), bend + (front - bend) * np.sin(a) ** 0.85], 1), [(wide, rear)]])
+    """The D of the floor, from its left rear corner round the front to the right one."""
+    wide, rear = CAR["body width"] / 2 - inset, AXLE[1] - 0.35
+    deep = CAR["body depth"] - inset
+    a = np.linspace(0, math.pi, 400)
+    p = np.stack([wide * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.62, rear + deep * np.sin(a) ** 0.72], 1)
     far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
-    at = np.linspace(0, far[-1], n)
-    return np.stack([np.interp(at, far, p[:, 0]), np.interp(at, far, p[:, 1])], 1)
+    along = np.linspace(0, far[-1], n)
+    return np.stack([np.interp(along, far, p[:, 0]), np.interp(along, far, p[:, 1])], 1)
 
 
 def rail_height(y):
-    k = ((-10.2 - y) / 4.0).clip(0, 1)
-    return 14.5 - 2.1 * k * k * (3 - 2 * k)
+    """The top rail, highest in front, comes down in a curve to the rear corners."""
+    k = ((AXLE[1] + 4.2 - y) / 4.5).clip(0, 1)
+    return FLOOR + CAR["body height"] * (1 - 0.24 * k * k * (3 - 2 * k))
 
 
-def car(model, sheet):
-    n = model.sides(9, 8, 7)
-    out, within = outline(n), outline(n, 0.28)
-    top = rail_height(out[:, 1])
-    low = np.full(n, FLOOR - 0.35)
-    # The side: outside, top edge, inside and foot, closed at both ends.
+def car(model, sheet, trees):
+    n = model.sides(11, 9, 7)
+    sides = model.sides(4, 3, 3)
+    out, within = outline(n), outline(n, 0.22)
+    rail = rail_height(out[:, 1])
+    top = FLOOR + (rail - FLOOR) * 0.70
+    low = np.full(n, FLOOR - 0.3)
+    # The hide covers the lower part of the light bent-wood frame. Above it the side is open under the rail.
     p = np.concatenate([np.c_[out, low], np.c_[out, top], np.c_[within, top], np.c_[within, low]])
-    t = np.concatenate([grid(4, n), [(k, k + 1, 3 * n + k + 1) for k in range(n - 1)], [(k, 3 * n + k + 1, 3 * n + k) for k in range(n - 1)],
-                        [(0, n, 2 * n), (0, 2 * n, 3 * n), (n - 1, 3 * n - 1, 2 * n - 1), (n - 1, 4 * n - 1, 3 * n - 1)]])
+    t = np.concatenate([grid(4, n), [(0, n, 2 * n), (0, 2 * n, 3 * n), (n - 1, 3 * n - 1, 2 * n - 1), (n - 1, 4 * n - 1, 3 * n - 1)]])
     faces = outward(p, t)
     uv = sheet.swatch("leather", p, faces)
-    face = np.zeros((len(p), 2))
-    face[:2 * n, 0] = np.tile(np.linspace(0, 1, n), 2)
-    face[:n, 1] = 1
+    spot = np.zeros((len(p), 2))
+    spot[:2 * n, 0] = np.tile(np.linspace(0, 1, n), 2)
+    spot[:n, 1] = 1
     painted = (faces < 2 * n).all(1)
-    uv[painted] = sheet.place("side", face[faces[painted]])
-    model.add(p, faces, uv, "team", 45)
-    # The floor.
-    p = np.concatenate([np.c_[out, np.full(n, FLOOR)], np.c_[out, np.full(n, FLOOR - 0.55)]])
-    t = [(0, k, k + 1) for k in range(1, n - 1)] + [(n, n + k + 1, n + k) for k in range(1, n - 1)]
-    t += [q for k in range(n) for q in ((k, n + k, n + (k + 1) % n), (k, n + (k + 1) % n, (k + 1) % n))]
-    t = outward(p, np.array(t))
-    model.add(p, t, sheet.swatch("oak", p, t), "team", 40)
-    sides = 3
-    tube(model, sheet, np.c_[out, top + 0.05], 0.36, "tan", sides, gloss=30)
-    tube(model, sheet, np.c_[out, low], 0.34, "tan", sides, gloss=45)
-    for k in (0, -1):
-        tube(model, sheet, [(*out[k], low[k] - 0.1), (*out[k], top[k] + 0.35)], 0.40, "gold", sides, gloss=45)
-    # The pole under the floor, up between the horses to the yoke.
-    pole = [(0, -13.6, 7.45), (0, -6.6, 7.35), (0, -3.6, 8.2), (0, 0.6, 11.4), (0, 5.2, 14.6), (0, 9.9, 16.75)]
-    tube(model, sheet, pole, [0.42, 0.5, 0.5, 0.45, 0.4, 0.34], "wood", sides)
-    lathe(model, sheet, np.array((0, 9.5, 16.6)), (0, 1, 0.42), [(0, 0.3), (0.2, 0.55), (1.0, 0.5), (1.3, 0.2)], "gold", sides, gloss=70)
+    uv[painted] = sheet.place("side", spot[faces[painted]])
+    model.add(p, faces, uv, "car", 60)
+    # The floor, woven of rawhide in its bent frame.
+    p = np.concatenate([np.c_[out, np.full(n, FLOOR)], [(*out[0], FLOOR - 0.5), (*out[-1], FLOOR - 0.5)]])
+    t = np.array([(0, k + 1, k) for k in range(1, n - 1)] + [(0, n, n + 1), (0, n + 1, n - 1)])
+    model.add(p, t, sheet.swatch("oak", p, t), "car", 40)
+    tube(model, sheet, np.c_[out, rail], 0.30, "tan", sides, "car", gloss=30)
+    if model.level < 2:
+        tube(model, sheet, np.c_[out, low], 0.30, "tan", sides, "car", gloss=30)
+    posts = model.sides((0, 3, 5, 7, 10), (0, 2, 4, 6, 8), (0, 3, 6))
+    for k in posts:
+        tube(model, sheet, [(*out[k], low[k] - 0.1), (*out[k], rail[k] + 0.1)], model.sides(0.24, 0.28, 0.34), "gold", sides, "car", gloss=45, cap=False)
+    # The pole: from its socket under the rear bar, along under the floor, up in a double curve, and on to the yoke.
+    peg = yoke_peg(trees)
+    rear = AXLE[1] - 0.3
+    front = rear + CAR["body depth"]
+    pole = [(0, rear, FLOOR - 0.85), (0, front - 0.6, FLOOR - 0.85), (0, front + 1.8, FLOOR - 0.35), (0, front + 4.8, FLOOR + 1.9), (0, front + 9.0, FLOOR + 5.0), (0, peg[1] - 4.0, peg[2] - 1.5), (0, peg[1] + 0.9, peg[2] - 0.35)]
+    thick = [0.36, 0.44, 0.46, 0.42, 0.38, 0.33, 0.28]
+    keep = model.sides(range(7), (0, 2, 3, 4, 6), (0, 2, 4, 6))
+    tube(model, sheet, [pole[i] for i in keep], [thick[i] for i in keep], "wood", sides, "car", cap=False)
+    tube(model, sheet, [(0, peg[1] + 0.7, peg[2] - 0.4), (0, peg[1] + 1.5, peg[2] - 0.05)], [0.42, 0.30], "gold", sides, "car", gloss=70)
+    if model.level == 0:
+        # Straps from the rail down to the pole, which share the load, and thongs from the pole to the arms of the yoke.
+        for k in (n // 2 - model.sides(3, 2, 2), n // 2 + model.sides(3, 2, 2)):
+            tube(model, sheet, [(*out[k], rail[k]), (0, front + 3.6, FLOOR + 1.1)], 0.13, "leather", 3, "car", cap=False)
+        for s in (-1, 1):
+            tube(model, sheet, [(0, peg[1] - 4.2, peg[2] - 1.5), (s * 3.4, peg[1] - 0.1, peg[2] + 0.25)], 0.11, "leather", 3, "car", cap=False)
 
 
 def wheel(model, sheet, side):
-    middle = AXLE + (side * WHEEL, 0, 0)
-    seg = model.sides(16, 12, 10)
-    half, inner = 0.42, RADIUS - 0.85
-    profile = [(-half, inner), (-half, RADIUS), (half, RADIUS), (half, inner)]
-    n = len(profile)
-    p = [middle + (d, r * math.sin(a), r * math.cos(a)) for d, r in profile for a in (math.tau * k / seg for k in range(seg))]
-    t = np.concatenate([grid(n, seg, True), [q for k in range(seg) for q in (
-        ((n - 1) * seg + k, (n - 1) * seg + (k + 1) % seg, (k + 1) % seg), ((n - 1) * seg + k, (k + 1) % seg, k))]])
-    t = outward(p, t)
-    model.add(p, t, sheet.swatch("tan", p, t), "team", 50, 30)
-    # Six spokes.
+    middle, own = AXLE + (side * CAR["track"] / 2, 0, 0), "wheel.left" if side > 0 else "wheel.right"
+    seg = model.sides(18, 12, 10)
+    half, inner = 0.30, RADIUS - model.sides(0.66, 0.85, 1.15)
+    # A dark hide tyre round the felloe.
+    a = math.tau * np.arange(seg) / seg
+    ring = lambda d, r: np.stack([0 * a + middle[0] + d, middle[1] + r * np.sin(a), middle[2] + r * np.cos(a)], 1)
+    for rows, colour in (((ring(-half, RADIUS), ring(-half, inner), ring(half, inner), ring(half, RADIUS)), "tan"),
+                         ((ring(half, RADIUS), ring(-half, RADIUS)), "leather")):
+        p = np.concatenate(rows)
+        t = grid(len(rows), seg, True)
+        # Face away from the middle of the rim.
+        e = p[t]
+        core = middle + (e.mean(1) - middle) * (0, 1, 1) * ((RADIUS + inner) / 2 / np.linalg.norm((e.mean(1) - middle)[:, 1:], axis=1))[:, None]
+        wrong = np.einsum("ij,ij->i", np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0]), e.mean(1) - core) > 0
+        t[wrong] = t[wrong][:, ::-1]
+        model.add(p, t, sheet.swatch(colour, p, t), own, 45, 20 if colour == "tan" else 0)
     sides = model.sides(4, 3, 3)
-    for k in range(6):
-        a = math.tau * (k + 0.5) / 6
-        d = np.array([0, math.sin(a), math.cos(a)])
-        tube(model, sheet, [middle + d * 0.5, middle + d * 2.4, middle + d * (inner + 0.15)], [0.42, 0.31, 0.38], "red", sides, cap=False)
-    hub = [(-0.35, 1.05), (0.35, 1.05), (0.95, 0.68), (1.4, 0.4)]
-    lathe(model, sheet, middle, (side, 0, 0), model.sides(hub, hub, hub[1:]), "gold", model.sides(6, 5, 5), gloss=70)
+    for k in range(SPOKES):
+        w = math.tau * (k + 0.5) / SPOKES
+        d = np.array([0, math.sin(w), math.cos(w)])
+        tube(model, sheet, [middle + d * 0.4, middle + d * (inner + 0.1)], [[0.37, 0.25], [0.42, 0.32], [0.55, 0.45]][model.level], "red", sides, own, cap=False)
+    # The nave is long, so that the wheel can't wobble.
+    long = CAR["nave length"] / 2
+    hub = [(-long, 0.42), (-0.5, 0.74), (0.5, 0.74), (long, 0.44)]
+    lathe(model, sheet, middle, (side, 0, 0), model.sides(hub, [hub[0], hub[2], hub[3]], [hub[2], hub[3]]), "tan", model.sides(7, 4, 3), own, gloss=60)
+
+
+YOKE_AT = 6.0  # Where the yoke lies on a horse, in the Horseman's measures: just behind the withers.
+
+
+def yoke_peg(trees):
+    team = {s: at(Horse(s, None).put, hit(trees, (0, YOKE_AT, 40), (0, 0, -1))) for s in SIDES}
+    return np.array([0, team["left"][1], team["left"][2] + 0.15])
 
 
 def harness(model, sheet, team, trees):
-    """The yoke over both horses, its pads, and the four reins from the bits to the driver's hands."""
-    sides = model.sides(5, 4, 4)
-    y = 6.1
-    tops = {s: horse.place(hit(trees, (0, y, 40), (0, 0, -1))) for s, horse in team.items()}
-    peak = tops["left"][2] + 0.75
-    at = tops["left"][1]
-    bar = [(-8.0, at - 0.5, peak - 1.0), (-7.0, at - 0.2, peak - 0.35), (-4.9, at, peak), (-2.6, at + 0.1, peak - 0.35),
-           (0, at + 0.2, peak - 0.95), (2.6, at + 0.1, peak - 0.35), (4.9, at, peak), (7.0, at - 0.2, peak - 0.35), (8.0, at - 0.5, peak - 1.0)]
-    tube(model, sheet, bar, [0.30, 0.38, 0.45, 0.42, 0.5, 0.42, 0.45, 0.38, 0.30], "tan", sides, gloss=30)
-    for s in (-1, 1):
-        lathe(model, sheet, np.array((s * 8.0, at - 0.5, peak - 1.0)), (s, -0.2, -0.3), [(-0.2, 0.3), (0, 0.6), (0.5, 0.6), (0.8, 0.25)], "gold", sides, gloss=70)
+    """The yoke, a saddle of wood under each arm of it, the neck strap and girth, and the four reins."""
+    sides = model.sides(4, 3, 3)
+    peg = yoke_peg(trees)
+    x, y, z = HORSES["left"][0], peg[1], peg[2] + 0.95
+    bar = [(-x - 3.1, y - 0.9, z - 0.1), (-x - 2.3, y - 0.5, z - 0.75), (-x - 1.0, y - 0.1, z - 0.35), (-x, y, z), (-x + 1.8, y, z - 0.35), (0, y, z - 0.85)]
+    bar += [(-a, b, c) for a, b, c in bar[-2::-1]]
+    width = [0.20, 0.27, 0.32, 0.36, 0.34, 0.40]
+    if model.level == 2:
+        bar, width = [bar[i] for i in (0, 3, 5, 7, 10)], [width[i] for i in (0, 3, 5)]
+    elif model.level:
+        bar, width = [bar[i] for i in (0, 1, 3, 5, 7, 9, 10)], [width[i] for i in (0, 1, 3, 5)]
+    tube(model, sheet, bar, [*width, *width[-2::-1]], "tan", sides, "car", gloss=30)
     for side, horse in team.items():
-        # The yoke's pad: a red band over the withers and down both shoulders.
-        half = model.sides(7, 5, 5)
-        p, n = [], 0
-        for i, (dy, out) in enumerate(((-0.95, -0.3), (-0.95, 0.55), (0.95, 0.55), (0.95, -0.3))):
-            for j in range(half):
-                a = (j / (half - 1) * 2 - 1) * 1.45
-                way = np.array([math.sin(a), 0, math.cos(a)])
-                got = hit(trees, np.array([0, y + dy, 20.5]) + way * 14, -way, 14)
-                p.append((got if got is not None else np.array([0, y + dy, 20.5]) + way * 5) + way * (out + model.sides(0.12, 0.18, 0.24)))
-        p = horse.place(p)
-        t = grid(4, half)
-        t = outward(p, t)
-        model.add(p, t, sheet.swatch("red", p, t), "team", 45)
-        for rein, dx in (("in", -1), ("out", 1)):
+        # The saddle's handle stands up through the yoke, and its two legs lie along the shoulders, padded with red hide.
+        lathe(model, sheet, (horse.x, y, z + 0.1), (0, 0, 1), [(-0.5, 0.40), (0.55, 0.62), (1.1, 0.28)][model.sides(0, 1, 1):], "gold", model.sides(5, 3, 3), "car", gloss=70)
+        half = model.sides(9, 7, 4)
+        for wide, back, far, lift, colour in ((0.85, YOKE_AT, 1.35, 0.42, "red"),):
+            p, soft = [], []
+            count = half if colour == "red" else half + 3
+            for dy, out in ((-wide, lift), (wide, lift)):
+                for j in range(count):
+                    a = (j / (count - 1) * 2 - 1) * far
+                    way = np.array([math.sin(a), 0, math.cos(a)])
+                    spot = back + dy * (1 - 0.35 * abs(a) / far) + (2.4 * (abs(a) / far) ** 1.6 if colour == "red" else 0)
+                    got = hit(trees, np.array([0, spot, 20.0]) + way * 14, -way, 14)
+                    p.append((got if got is not None else np.array([0, spot, 20.0]) + way * 5) + way * (out + model.sides(0.06, 0.02, 0.04)))
+                    soft.append(abs(a) / far)
+            p = horse.place(p)
+            t = outward(p, grid(2, count))
+            model.add(p, t, sheet.swatch(colour, p, t), horse.body, 45)
+        for rein, s in (("in", -1), ("out", 1)):
             bit = horse.bit(rein)
-            sideways = np.sign(bit[0] - horse.place((0.9, 0, 0))[0])
-            ring = np.array([horse.x + sideways * 1.75, at + 0.1, peak + 0.42])
-            hand = "left" if side == "right" else "right"
-            grip = crew_place(*DRIVER_AT)(lean_hand(hand)) + (sideways * 0.10, 0, 0)
-            way = np.array([bit, bit * 0.72 + ring * 0.28 + (sideways * 0.55, 0, -0.1), bit * 0.3 + ring * 0.7 + (sideways * 0.35, 0, 0), ring,
-                            ring * 0.66 + grip * 0.34 + (0, 0, -0.45), ring * 0.33 + grip * 0.67 + (0, 0, -0.4), grip, grip + (0, -0.35, -1.3)])
-            holds = np.zeros((len(way), len(BONES)))
-            for k, (h, tm, dr) in enumerate(((1, 0, 0), (0.7, 0.3, 0), (0.25, 0.75, 0), (0, 1, 0), (0, 0.66, 0.34), (0, 0.33, 0.67), (0, 0, 1), (0, 0, 1))):
-                holds[k, [B[horse.head], B["team"], B["driver"]]] = h, tm, dr
-            few = model.sides([0, 1, 3, 4, 6, 7], [0, 2, 3, 6], [0, 2, 3, 6])
-            way, holds = way[few], holds[few]
-            tube(model, sheet, way, model.sides(0.19, 0.21, 0.24), "rein", 3, holds)
-
-
-def lean_hand(hand):
-    p = hands()[hand].copy()
-    p[1] += (p[2] - 17) * 0.10
-    return p
+            outer = np.sign(bit[0] - horse.x)
+            ring = np.array([horse.x + outer * 1.5, y - 0.2, z + 0.12])
+            hand = "left_hand" if side == "left" else "right_hand"
+            grip = at(driver()[hand], (0, PALM, outer * 0.12))
+            way = np.array([bit, bit * 0.5 + ring * 0.5 + (outer * 0.55, 0, -0.35), ring, ring * 0.66 + grip * 0.34 + (0, 0, -0.55), ring * 0.33 + grip * 0.67 + (0, 0, -0.55), grip, grip + (0, -0.5, -1.5)])
+            rows = [horse.head, (horse.head, 0.45, "car", 0.55), "car", ("car", 0.66, hand, 0.34), ("car", 0.33, hand, 0.67), hand, hand]
+            few = model.sides([0, 2, 3, 4, 5, 6], [0, 2, 5], [0, 2, 5])
+            tube(model, sheet, way[few], model.sides(0.12, 0.17, 0.22), "rein", 3, shares(*(rows[i] for i in few)), crease=80, cap=False)
 
 
 def cases(model, sheet):
-    """On each side of the car a red bow case laid aslant, and a quiver of arrows at the rear corner."""
-    sides = 4
+    """The quiver stands at the archer's hand; a bow case is laid aslant across each side of the car, as the reliefs show them."""
+    sides = model.sides(6, 4, 3)
+    far = 0.62 * M
+
+    def band(a, d, k, r):
+        tube(model, sheet, [a + d * (k - 0.25), a + d * (k + 0.25)], r, "gold", sides, "car", gloss=70, cap=False)
+
+    lathe(model, sheet, QUIVER, QUIVER_WAY, model.sides([(0, 0.62), (far, 0.98), (far - 0.6, 0.7)], [(0, 0.6), (far, 0.98)], [(0, 0.6), (far, 0.98)]), "red", sides, "car")
+    for k in model.sides((0.07, 0.94), (0.93,), ()):
+        band(QUIVER, QUIVER_WAY, far * k, np.interp(k, (0, 1), (0.72, 1.06)))
+    count = model.sides(4, 3, 2)
+    for k in range(count):
+        w = math.tau * k / count
+        foot = MOUTH - QUIVER_WAY * 0.6 + (0.42 * math.cos(w), 0.42 * math.sin(w), 0)
+        tip = foot + QUIVER_WAY * (2.3 + 0.35 * (k % 3)) + (0.22 * math.cos(w), 0.22 * math.sin(w), 0)
+        tube(model, sheet, [foot, foot * 0.35 + tip * 0.65], 0.08, "wood", 3, "car", cap=False) if model.level == 0 else None
+        tube(model, sheet, [foot * model.sides(0.45, 0.8, 0.8) + tip * model.sides(0.55, 0.2, 0.2), foot * 0.2 + tip * 0.8, tip][model.sides(0, 0, 1):], [0.10, 0.30, 0.22][model.sides(0, 0, 1):], "flights", 3, "car", cap=False)
     for s in (-1, 1):
-        a, b = np.array([s * 5.35, -8.3, 8.4]), np.array([s * 5.35, -11.6, 15.9])
-        d = (b - a) / np.linalg.norm(b - a)
+        x = s * (CAR["body width"] / 2 + 0.55)
+        a, b = np.array([x, AXLE[1] + 4.6, FLOOR + 0.6]), np.array([x, AXLE[1] - (0.2 if s > 0 else -2.4), FLOOR + 0.62 * M])
+        d = unit(b - a)
         far = np.linalg.norm(b - a)
-        lathe(model, sheet, a, d, model.sides([(0, 0.4), (far * 0.5, 0.68), (far, 0.55)], [(0, 0.5), (far, 0.62)], [(0, 0.5), (far, 0.62)]), "red", sides)
-        for k in model.sides((0.12, 0.92), (0.12, 0.92), (0.92,)):
-            r = np.interp(k, (0, 0.07, 0.5, 0.9, 1), (0.3, 0.5, 0.68, 0.62, 0.5)) + 0.09
-            lathe(model, sheet, a + d * far * k, d, [(-0.28, r), (0.28, r)], "gold", sides, gloss=70)
-    a, d = np.array([4.1, -13.6, FLOOR]), np.array([0.05, -0.10, 1.0])
-    lathe(model, sheet, a, d, [(0, 0.62), (5.6, 0.85), (6.0, 0.85), (6.0, 0.7), (5.7, 0.6)], "leather", sides)
-    lathe(model, sheet, a + d * 5.5, d, [(-0.3, 0.95), (0.3, 0.95)], "gold", sides, gloss=70)
-    for k in range(model.sides(4, 3, 3)):
-        w = math.tau * k / model.sides(4, 3, 3)
-        foot = a + d * 5.4 + (0.42 * math.cos(w), 0.42 * math.sin(w), 0)
-        tip = foot + d * (2.5 + 0.35 * (k % 3)) + (0.18 * math.cos(w), 0.18 * math.sin(w), 0)
-        tube(model, sheet, [foot, foot * 0.4 + tip * 0.6], 0.10, "wood", 3, cap=False)
-        tube(model, sheet, [foot * 0.42 + tip * 0.58, tip], [0.16, 0.30], "flights", 4)
+        lathe(model, sheet, a, d, model.sides([(0, 0.35), (far * 0.5, 0.78), (far, 0.62)], [(0, 0.5), (far, 0.7)], [(0, 0.5), (far, 0.7)]), "red", sides, "car")
+        for k in model.sides((0.1, 0.94), (0.94,), ()):
+            band(a, d, far * k, np.interp(k, (0, 0.1, 0.5, 1), (0.42, 0.52, 0.78, 0.62)) + 0.09)
 
 
 # ---- all of it ----
+
+BODY, FEET, BREAST, BRIDLE = [347], [304, 451, 2081, 2095], [415], [1167]
+REINS = {"in": 948, "out": 1610}
+HEAD = [1021]
+
 
 def stone(model, sheet, source):
     c, h, t = source.levels[min(model.level, len(source.levels) - 1)]
@@ -1157,8 +1504,8 @@ def stone(model, sheet, source):
     c = c[used]
     lo, hi = stone_window(source)
     uv = (c["uv"] / 65535.0 - lo) / (hi - lo)
-    at = sheet.at["stone"]
-    spot = at[0] + uv[:, :1] * (at[1] - at[0]) + uv[:, 1:] * (at[3] - at[0])
+    q = sheet.at["stone"]
+    spot = q[0] + uv[:, :1] * (q[1] - q[0]) + uv[:, 1:] * (q[3] - q[0])
     model.add(c["p"], t, spot[t], "stone", 40, 0, c["extra"][t, 0])
 
 
@@ -1169,113 +1516,67 @@ def stone_window(source):
     return uv.min(0) - edge, uv.max(0) + edge
 
 
-def paint_sheet(horseman, archer, elephant):
+def paint_sheet(horseman, man, elephant):
     sheet = Sheet()
     lo, hi = stone_window(elephant)
     h, w = elephant.paint.shape[:2]
     sheet.block("stone", elephant.paint[int(lo[1] * h):int(hi[1] * h), int(lo[0] * w):int(hi[0] * w)])
-    sheet.block("blanket", blanket_picture())
-    sheet.block("side", side_picture())
-    sheet.block("blue feather", feather_picture((54, 88, 150)))
-    sheet.block("white feather", feather_picture((236, 228, 206)))
-    sheet.block("striped", cloth_picture(True))
-    sheet.block("plain", cloth_picture(False))
+    for name, picture in {"blanket": blanket_picture(), "side": side_picture(), "blue feather": feather_picture((58, 92, 156)), "white feather": feather_picture((240, 232, 212)),
+                          "striped": cloth_picture(True), "plain": cloth_picture(False), "scales": scale_picture(), "kilt": pleat_picture((58, 90, 148)),
+                          "skirt": pleat_picture((150, 50, 36)), "tunic": tunic_picture(), "limb": limb_picture(), "hand": hand_picture()}.items():
+        sheet.block(name, picture)
     for name in COLOURS:
-        sheet.block(name, swatch(name))
+        sheet.block(name, swatch(name, 36))
     parts = {}
-    for name, source, pieces, colour, density in (
-            ("body", horseman, BODY, coat, 0.60), ("feet", horseman, FEET, pastern, 0.50), ("breast", horseman, BREAST, tack, 0.55),
-            ("bridle", horseman, BRIDLE, tack, 0.60),
-            ("face", archer, HEAD, face, 0.70), ("vest", archer, VEST, scales, 0.50), ("shirt", archer, SHIRT, linen, 0.45),
-            ("kilt", archer, KILT, linen, 0.50), ("arms", archer, ARMS, skin, 0.50), ("bracers", archer, BRACERS, skin, 0.45),
-            ("legs", archer, LEGS, skin, 0.35), ("quiver", archer, QUIVER, tack, 0.45), ("bow", archer, BOW, dark_bow, 0.50),
-            ("strings", archer, STRINGS, dark_string, 0.35),
-            ("shaft", archer, SHAFT, dark_string, 0.35), ("arrow", archer, ARROW, None, 0.45)):
+    for name, source, pieces, colour, density in (("body", horseman, BODY, coat, 0.80), ("feet", horseman, FEET, pastern, 0.55), ("breast", horseman, BREAST, tack, 0.50),
+                                                  ("bridle", horseman, BRIDLE, tack, 0.60), ("face", man, HEAD, face, 0.95)):
         parts[name] = source.take(pieces, colour)
         sheet.part(name, parts[name], density)
     sheet.pack()
-    trunk = [parts[k] for k in ("vest", "shirt", "kilt", "face", "legs")]
-    for name in ("vest", "shirt", "kilt", "face", "legs"):
-        whole = parts[name]
-        parts["whole " + name] = whole
-        parts[name] = seen(whole, trunk)
-    parts["face"] = uncovered(parts["face"])
-    # The map draws both sides of a face. Thinned, bits of the lining came out through the cloth.
-    parts["kilt"] = without_lining(parts["kilt"])
-    # Thinned as one, the small feathers stop at 68 triangles and the tube is thinned away to pay for them.
-    tube_only = lowest_sheet(parts["quiver"])
-    parts["quiver"], parts["quiver feathers"] = only(parts["quiver"], tube_only), only(parts["quiver"], ~tube_only)
+    parts["whole face"], parts["face"] = parts["face"], uncovered(parts["face"])
     return sheet, parts
 
 
-def face(c, p):
-    """The Archer's beard cut to a shadow. Brows, eyes and what little hair shows under the cloth stay dark."""
-    v = light(c)
-    jaw = ((36.0 - p[:, 2:]) / 0.7).clip(0, 1) * ((p[:, 1:2] + 0.6) / 0.8).clip(0, 1)
-    dark = ((82 - v) / 30).clip(0, 1) * jaw * 0.72
-    return skin(c * (1 - dark) + np.array([150, 102, 74]) * dark, p)
-
-
-def build(level, sheet, parts, horseman, archer, elephant):
+def build(level, sheet, parts, horseman, elephant):
     model = Model(level)
     stone(model, sheet, elephant)
-    team = {s: Horse(s, horseman) for s in HORSES}
+    trees = horseman.take(BODY + BREAST).tree()
     # What the cloth covers is never seen, and thinned it would come out through the cloth.
     body = parts["body"]
     corner = body.p[body.t]
-    hidden = ((corner[:, :, 1] > -9.0) & (corner[:, :, 1] < 3.6) & (corner[:, :, 2] > 18.5)).all(1)
-    parts["bare"] = only(body, ~hidden)
-    skinned = horseman.take(BODY + BREAST).tree()
-    for side, horse in team.items():
-        for name, ratio in (("bare", (0.23, 0.19, 0.18)), ("feet", (0.16, 0.16, 0.16)), ("breast", (0.16, 0.16, 0)),
-                            ("bridle", (0.32, 0.27, 0.22))):
+    parts["bare"] = only(body, ~((corner[:, :, 1] > -9.2) & (corner[:, :, 1] < 3.0) & (corner[:, :, 2] > 18.5)).all(1))
+    top = body.p[(body.p[:, 2] > 32.4) & (body.p[:, 1] > 9)].mean(0)
+    team = {s: Horse(s, horseman) for s in SIDES}
+    for horse in team.values():
+        horse.crown = horse.place(hit(trees, (top[0], top[1] - 0.2, 40), (0, 0, -1)))
+        for name, ratio in (("bare", (0.47, 0.205, 0.145)), ("feet", (0.22, 0.12, 0.10)), ("breast", (0.20, 0.10, 0)), ("bridle", (0.48, 0.24, 0))):
             if ratio[level]:
-                add_part(model, parts[name], horse.place(parts[name].p), spread(parts[name], horse.names), ratio[level], 75, horse.flip < 0)
-        blanket(model, sheet, horse, skinned)
-        plume(model, sheet, horse, skinned)
-    harness(model, sheet, team, skinned)
-    car(model, sheet)
+                add_part(model, parts[name], horse.place(parts[name].p), spread(parts[name], horse.names), ratio[level], 80, horse.flip < 0)
+        blanket(model, sheet, horse, trees)
+        plume(model, sheet, horse, trees)
+    harness(model, sheet, team, trees)
+    car(model, sheet, trees)
     for side in (-1, 1):
         wheel(model, sheet, side)
-    tube(model, sheet, [AXLE - (WHEEL + 0.6, 0, 0), AXLE + (WHEEL + 0.6, 0, 0)], 0.42, "wood", model.sides(5, 4, 4))
+    reach = CAR["track"] / 2 + CAR["nave length"] / 2 + 0.25
+    tube(model, sheet, [AXLE - (reach, 0, 0), AXLE + (reach, 0, 0)], 0.30, "wood", model.sides(6, 4, 3), "car")
     cases(model, sheet)
 
-    ratios = {"face": (0.24, 0.17, 0.12), "vest": (0.065, 0.045, 0.035), "shirt": (0.16, 0.13, 0.10), "kilt": (0.20, 0.17, 0.14),
-              "arms": (0.18, 0.18, 0.18), "bracers": (0.13, 0.115, 0.10), "legs": (0.035, 0.02, 0.01), "quiver": (0.30, 0.25, 0.20),
-              "quiver feathers": (0.50, 0.40, 0.30),
-              "bow": (0.45, 0.37, 0.3), "strings": (1, 1, 0.6), "shaft": (1, 1, 0.6), "arrow": (0.7, 0.65, 0.6)}
-    welds = {"vest": (0.42, 0.52, 0.62), "face": (0.16, 0.26, 0.36), "quiver feathers": (0.80, 0.80, 0.80)}
-    place, drawn = archer_place(), long_bow(archer)[0]
-    for name, ratio in ratios.items():
-        if name in ("bow", "strings", "shaft"):
-            p = thicker(parts[name], THICKER[level] if name == "bow" else THICKER[level] * 0.45)
-            p = archer_place(stride=False)(p if name == "shaft" else p @ drawn[:, :3].T + drawn[:, 3])
-        else:
-            p = place(parts[name].p)
-        add_part(model, parts[name], p, spread(parts[name], ARCHER), ratio[level], 65, weld=welds.get(name, (0, 0, 0))[level])
-    one = np.eye(len(BONES))
-    head_cloth(model, sheet, "striped", parts["whole face"], place,
-               {"head": np.tile(one[B["head"]], (model.sides(5, 4, 4) * model.sides(9, 7, 7), 1)),
-                "fall": np.array([one[B["head"]] * (1 - k / 3) + one[B["chest"]] * k / 3 for k in range(4)])}, 0.9)
-    place, pose = crew_place(*DRIVER_AT), driver_pose()
-    whole = {**{k: "driver" for k in ARCHER if k > 4}, 1: "team", 2: ("team", 0.6, "driver", 0.4), 3: ("team", 0.25, "driver", 0.75), 4: "driver"}
-    tunic(model, sheet, parts["whole vest"], lambda p: place(lean(p)))
-    for name in ("face", "shirt", "kilt", "arms", "bracers", "legs"):
-        part = parts[name]
-        add_part(model, part, place(lean(archer.posed(part, pose))), spread(part, whole), ratios[name][level], 65,
-                 weld=welds.get(name, (0, 0, 0))[level])
-    top = pose[6]
-    head_cloth(model, sheet, "plain", parts["whole face"], lambda p: place(lean(p @ top[:, :3].T + top[:, 3])),
-               {"head": np.tile(one[B["driver"]], (model.sides(5, 4, 4) * model.sides(9, 7, 7), 1)),
-                "fall": np.tile(one[B["driver"]], (4, 1))}, 0.7)
-    return model
-
-
-def pulse(t, start, top, end):
-    """Up from nothing and back, smoothly."""
-    k = (t - start) / (top - start) if t < top else (end - t) / (end - top)
-    k = min(max(k, 0), 1)
-    return k * k * (3 - 2 * k)
+    f = archer(BUILT) | driver()
+    person(model, sheet, f, ("hips", "chest", "head"), ARCHER_AT, {"trunk": "scales", "to": 0.62, "skirt": "kilt", "hem": -36}, ((-0.02, 0.14, 35), (-0.02, -0.14, 100)))
+    person(model, sheet, f, ("driver_hips", "driver_chest", "driver_head"), DRIVER_AT, {"trunk": "tunic", "to": 0.98, "skirt": "skirt", "hem": -46}, ((0.10, 0.08, -6), (-0.10, -0.10, 14)))
+    arm(model, sheet, f, ("arm", "forearm", "hand"), "chest", "scales", guard=True)
+    arm(model, sheet, f, ("draw_arm", "draw_forearm", "draw_hand"), "chest", "scales")
+    for s in SIDES:
+        arm(model, sheet, f, (f"{s}_arm", f"{s}_forearm", f"{s}_hand"), "driver_chest", "tunic")
+    weapon(model, sheet, f)
+    for name, cloth, fall, tail in (("head", "striped", "chest", 0.9), ("driver_head", "plain", "driver_chest", 0.7)):
+        put = head_place(f[name])
+        part = parts["face"]
+        q, t, uv, _ = reduce(part, part.p, (0.55, 0.26, 0.14)[level], (0, 0.16, 0.30)[level])
+        model.add(put(q), t, uv, name, 80)
+        head_cloth(model, sheet, cloth, parts["whole face"], put, name, fall, tail)
+    return model, team
 
 
 def posed(p, holds, pose):
@@ -1283,95 +1584,99 @@ def posed(p, holds, pose):
     return np.einsum("nij,nj->ni", m[:, :, :3], p) + m[:, :, 3]
 
 
-def smooth(k):
-    k = min(max(k, 0), 1)
-    return k * k * (3 - 2 * k)
+def pulse(t, start, top, end):
+    """Up from nothing and back, smoothly."""
+    return smooth((t - start) / (top - start) if t < top else (end - t) / (end - top))
 
 
-def movements(archer, elephant, points, holds):
-    """Standing, then the shot, then the fall."""
-    still = np.tile(np.eye(3, 4), (len(BONES), 1, 1))
-    shot = archer.listed["clips"]["strike"]
-    # The Archer's own shot, carried over to where this one stands. Points move by M; here space is scaled and shifted by S.
-    shift = np.array([*ARCHER_AT, FLOOR]) - np.array([2.4, 0, STONE]) * CREW
-    source = {"chest": 4, "head": 6, "arm": 7, "forearm": 8, "hand": 9, "draw_arm": 13, "draw_forearm": 14, "draw_hand": 15, "bow": 19,
-              "bow_top": 20, "bow_foot": 21, "string_top": 22, "string_foot": 23, "arrow": 24}
-    necks = {s: np.array([HORSES[s][0], HORSES[s][1] + HORSE * 8.0, STONE + (26.0 - STONE) * HORSE]) for s in HORSES}
-    # The longer bow bends and turns in the hand as the Archer's does, so its pull is taken relative to the hand.
-    space = lambda m: np.r_[m, [[0, 0, 0, 1.0]]]
-    put = space(np.c_[np.eye(3) * CREW, shift])
-    drawn, nock, way, ends = long_bow(archer)
-    ends = [(q @ drawn[:, :3].T + drawn[:, 3]) * CREW + shift for q in ends]
-    drawn, nock = put @ space(drawn) @ np.linalg.inv(put), nock * CREW + shift
-    built = np.linalg.inv(space(outward_turn(FEET_AT)))
+def wave(t, times=1, late=0.0):
+    return math.sin(math.tau * (times * t - late))
 
-    def pose(own, share):
-        """The Archer in pose `own` of his shot, turned from the front (0) to the open side (1)."""
-        m = still.copy()
-        for name, bone in source.items():
-            k = archer.poses[shot["first"] + own, bone]
-            if own in LAGS and (name.startswith("draw_") or name == "arrow" and own >= 2 * taken):
-                # Carried over on his chest, so that the shoulder stays whole.
-                chest, was = (space(archer.poses[shot["first"] + row, source["chest"]]) for row in (own, LAGS[own]))
-                k = (chest @ np.linalg.inv(was) @ space(archer.poses[shot["first"] + LAGS[own], bone]))[:3]
-            m[B[name]] = np.c_[k[:, :3], k[:, 3] * CREW + shift - k[:, :3] @ shift]
-        hand = space(m[B["hand"]])
-        leans = space(about(way, math.radians((WATCHES[1] - SHOOTS[1]) * share), nock))
-        for name in ("bow", "bow_top", "bow_foot", "string_top", "string_foot"):
-            m[B[name]] = (hand @ leans @ drawn @ np.linalg.inv(hand) @ space(m[B[name]]) @ np.linalg.inv(drawn))[:3]
-        if own >= NOCKED:
-            # The longer bow carries its string a little past the next arrow. Each half is slid along itself back onto the nock.
-            held = m[B["arrow"]] @ (*nock, 1)
-            for name, end in zip(("string_top", "string_foot"), ends):
-                k, off = (nock - end) / ((nock - end) @ (nock - end)), held - m[B[name]] @ (*nock, 1)
-                m[B[name]] = m[B[name]] + np.outer(off, (*k, -k @ end))
-        turn = space(outward_turn(SHOOTS[0] + (WATCHES[0] - SHOOTS[0]) * share))
-        for name in source:
-            m[B[name]] = (turn @ space(m[B[name]]) @ built)[:3]
-        return m
 
-    # The game draws the arrows that fly. His own goes with them for two rows, shrinks away, and grows again in the hand that takes
-    # the next one: the source sends it back under the stone, and between two rows it would sweep back through the horses.
-    gone, taken = 5, 16
-    shaft = archer_place(stride=False)(archer.take(ARROW).p).mean(0)
+def movements(elephant, team, points, holds):
+    """Standing, then the shot, the trot, the fall and the standing clip, which has to be the last."""
+    built = archer(BUILT) | driver()
+    inverse = {k: np.linalg.inv(v) for k, v in built.items()}
 
-    rest = pose(0, 1)
+    def row(crew, horses, car_=np.eye(4)):
+        m = np.tile(np.eye(4), (len(BONES), 1, 1))
+        m[B["car"]] = car_
+        for name, v in crew.items():
+            m[B[name]] = car_ @ v @ inverse[name]
+        for some in horses:
+            for name, v in some.items():
+                m[B[name]] = v
+        return m[:, :3]
+
+    left, right = team["left"], team["right"]
+    rest = row(archer(WATCHES) | driver(), [h.pose() for h in team.values()])
     rows = [rest]
-    for i in range(ROWS):
-        # He turns to the front, looses, takes the next arrow a pose of his shot to a row (every second one of the source: the
-        # renderer moves smoothly between two), and turns back as he draws.
-        own = min(max(i - LOOSES + 2, 0), shot["count"] // 2 - 1)
-        share = 1 - smooth(i / (LOOSES - 4)) if i < LOOSES else smooth((i - BACK) / (ROWS - 1 - BACK))
-        m = pose(2 * own, share)
-        if gone <= own < taken:
-            there = pose(2 * (gone if own < (gone + taken) // 2 else taken), share)[B["arrow"]]
-            m[B["arrow"]] = np.c_[np.zeros((3, 3)), there[:, :3] @ shaft + there[:, 3]]
-        t = own / (shot["count"] // 2 - 1)
-        # The string's crack makes the team toss their heads, one after the other, and the driver takes up the reins.
-        for side, late in (("left", 0.0), ("right", 0.07)):
-            m[B[f"head_{side}"]] = about((1, 0, 0), math.radians(6.5) * (pulse(t, 0.12 + late, 0.24 + late, 0.46 + late)
-                                         - 0.45 * pulse(t, 0.40 + late, 0.55 + late, 0.8 + late)), necks[side])
-        # He also leans aside while the Archer's quiver swings past his shoulder.
-        hips = (*DRIVER_AT, FLOOR + 14 * CREW)
-        m[B["driver"]] = after(about((0, 1, 0), math.radians(7) * smooth(min(share / 0.35, (1 - share) / 0.12)), hips),
-                               about((1, 0, 0), math.radians(2.6) * pulse(t, 0.14, 0.30, 0.62), hips))
-        rows.append(m)
-    # Everything goes over together, as the other mounted pieces do, and comes to rest on the stone.
+    for i in range(SHOT):
+        t = i / (SHOT - 1)
+        # The string's crack makes the horses toss their heads, one after the other, and the driver takes up the reins.
+        tosses = [(10 * pulse(t, 0.36 + late, 0.46 + late, 0.66 + late) - 4 * pulse(t, 0.58 + late, 0.72 + late, 0.95)) for late in (0.0, 0.05)]
+        horses = [h.pose(neck=(0.5 * a, 0), head=(0.55 * a, 0), tail=(0, 10 * wave(t) * pulse(t, 0.3, 0.55, 0.95)), plume=(-1.1 * a, 0)) for h, a in zip((left, right), tosses)]
+        # He leans aside as the bow comes round, and looks where the arrow goes.
+        aside = smooth(min(t / 0.18, (0.92 - t) / 0.16))
+        crew = shot(i) | driver(rein=0.5 * pulse(t, 0.38, 0.5, 0.8), look=0, sway=(0.55 * aside, 0.25 * aside, -0.25 * aside), lean=9 + 3 * aside, tug=0.35 * pulse(t, 0.42, 0.54, 0.8))
+        rows.append(row(crew, horses))
+    for i in range(STEPS):
+        t = i / STEPS
+        # The car tips about its axle as the withers under the yoke rise and fall, and the crew ride it with loose knees.
+        ride = (-0.30 + 0.26 * math.cos(math.tau * 2 * t - 1.6)) * HORSE
+        tilt = turn((1, 0, 0), math.degrees(ride / 26), AXLE)
+        bounce = np.array([0.18 * wave(t, 1, 0.1), 0.10 * wave(t, 2, 0.3), 0.22 * wave(t, 2, 0.35) - 0.25])
+        crew = archer(WATCHES + 2 * wave(t, 1, 0.2), sway=bounce) | driver(rein=0.28 * wave(t, 2, 0.1), sway=bounce * (-1, 1, 1), lean=11 + 1.5 * wave(t, 2, 0.4), nod=6 - 1.5 * wave(t, 2, 0.45))
+        rows.append(row(crew, [trot(left, t), trot(right, t + APART)], tilt))
+    # Everything goes over together, as the other mounted pieces do, and comes to rest on the stone. On the way down the horses kick,
+    # the reins go slack and the bow drops.
     fall = elephant.listed["clips"]["fall"]
-    body = posed(points, holds, rest)
-    body = body[body[:, 2] > STONE + 1e-3]
-    for i in range(fall["count"]):
-        own = elephant.poses[fall["first"] + i, 1][:, :3]
-        q = body @ own.T
-        k = math.degrees(math.acos(np.clip((np.trace(own) - 1) / 2, -1, 1))) / 87
-        middle = -(q[:, 0].min() + q[:, 0].max()) / 2 * min(k, 1)
-        m = rest.copy()
+    solid = holds["bones"][:, 0] > 0
+    for i in range(FALLS):
+        t = i / (FALLS - 1)
+        k = t * (fall["count"] - 1)
+        a, b = (elephant.poses[fall["first"] + min(int(k) + d, fall["count"] - 1), 1][:, :3] for d in (0, 1))
+        u, _, v = np.linalg.svd(a * (1 - k % 1) + b * (k % 1))
+        own = u @ v
+        limp, kick = smooth(t / 0.7), pulse(t, 0.05, 0.35, 0.95)
+        lifts = {"fore_l": ((0, 1.2 * kick, 2.6 * kick + 0.8 * limp), -40 * kick - 22 * limp), "fore_r": ((0, 0.6 * kick, 1.6 * kick + 1.6 * limp), -30 * kick - 30 * limp),
+                 "hind_l": ((0, -1.0 * kick, 1.0 * kick + 0.5 * limp), -20 * kick), "hind_r": ((0, 0.8 * limp, 1.3 * kick + 0.9 * limp), -26 * limp)}
+        horses = [h.pose(neck=(9 * kick - 7 * limp, 0), head=(-8 * limp, 0), tail=(-14 * kick, 0), lifts=lifts, plume=(-8 * kick, 0)) for h in (left, right)]
+        crew = archer(WATCHES - 12 * limp, WATCHES + 68 - 26 * limp, drawn=1 - 0.75 * limp, low=math.radians(26) * limp, sway=(0, 0, -0.8 * limp)) | driver(rein=-0.5 * limp, sway=(0.3 * limp, 0, -1.0 * limp), lean=9 + 16 * limp, nod=6 + 18 * limp)
+        m = row(crew, horses)
+        q = posed(points, holds, m)[solid] @ own.T
+        turned = math.degrees(math.acos(np.clip((np.trace(own) - 1) / 2, -1, 1))) / 87
         if i:
-            m[1:] = [after(np.c_[own, (middle, 0, STONE - q[:, 2].min())], k) for k in rest[1:]]
+            over = whole(np.c_[own, (-(q[:, 0].min() + q[:, 0].max()) / 2 * min(turned, 1), 0, STONE - q[:, 2].min())])
+            m[1:] = [(over @ whole(k))[:3] for k in m[1:]]
+        else:
+            m = rest
         rows.append(m)
-    clips = {"strike": {"count": ROWS, "first": 1, "hit": LOOSES / (ROWS - 1), "seconds": 1.0},
-             "fall": {"count": fall["count"], "first": 1 + ROWS, "seconds": fall["seconds"]}}
+    # At rest: one horse lets its head sink and looks aside, the other lifts its own; both flick their tails, their plumes stir, and the
+    # crew breathe and look about. Legs, car and stone stay as they are.
+    for i in range(STANDS):
+        t = i / STANDS
+        flick = lambda late: math.sin(math.tau * 2 * ((t - late) % 1)) * math.exp(-((((t - late) % 1) - 0.25) / 0.17) ** 2)
+        horses = [left.pose(neck=(-3 + 3 * wave(t, 1, 0.4), 2.5 * wave(t, 1, 0.1)), head=(2.5 * wave(t, 2, 0.3), 4 * wave(t, 1, 0.15)), tail=(0, 13 * flick(0.1)), plume=(4 * wave(t, 2, 0.2), 4 * wave(t, 2, 0.45))),
+                  right.pose(neck=(-2 + 3 * wave(t, 1, 0.85), 2 * wave(t, 1, 0.6)), head=(2.5 * wave(t, 2, 0.75), 3 * wave(t, 1, 0.65)), tail=(0, 13 * flick(0.55)), plume=(4 * wave(t, 2, 0.7), 4 * wave(t, 2, 0.95)))]
+        breath = np.array([0.18 * wave(t, 1, 0.1), 0.10 * wave(t, 1, 0.3), 0.11 * wave(t, 2) - 0.11])
+        crew = archer(WATCHES + 3.0 * wave(t, 1, 0.1), sway=breath, low=math.radians(1.6) * wave(t, 2, 0.2), pull=0.12 * wave(t, 2)) | driver(rein=0.12 * wave(t, 2, 0.3), look=20 * wave(t, 1, 0.55), sway=breath * (-1, 1, 1), lean=9 + 1.2 * wave(t, 2, 0.1))
+        rows.append(row(crew, horses))
+    clips, first = {}, 1
+    for name, count, more in (("strike", SHOT, {"hit": LOOSES / (SHOT - 1), "seconds": 1.0}), ("march", STEPS, {"loop": True, "seconds": 0.8, "stride": 62.354}),
+                              ("fall", FALLS, {"seconds": fall["seconds"]}), ("idle", STANDS, {"loop": True, "seconds": 7.0})):
+        clips[name] = {"count": count, "first": first} | more
+        first += count
     return np.array(rows), clips
+
+
+def gait():
+    """What the renderer has to know of the feet and the wheels (crates/render/src/board/march.rs)."""
+    feet = [{"bones": [B[f"{HORSE_BONES[k - 1]}.{side}"] for k in LEGS[leg]], "lift": round((start - ahead) % 1, 3), "swing": SWING}
+            for side, ahead in (("left", 0), ("right", APART)) for leg, start in LIFTS.items()]
+    wheels = [{"bone": B[f"wheel.{side}"], "axle": [round(float(v), 3) for v in AXLE + (s * CAR["track"] / 2, 0, 0)], "radius": round(RADIUS, 3)}
+              for side, s in (("left", 1), ("right", -1))]
+    return {"cycles": 1, "feet": feet, "wheels": wheels}
 
 
 def whole_arrow(holds, order, levels):
@@ -1388,33 +1693,23 @@ def main():
     out = Path(args[0]) if args else PACKS / "unit-chariot"
     for thing in list(bpy.data.objects):
         bpy.data.objects.remove(thing)
-    horseman, archer, elephant = (Source(n) for n in ("horseman", "archer", "elephant"))
-    sheet, parts = paint_sheet(horseman, archer, elephant)
-    rows, order, levels, at, start = [], [], [], 0, 0
+    horseman, man, elephant = (Source(n) for n in ("horseman", "archer", "elephant"))
+    sheet, parts = paint_sheet(horseman, man, elephant)
+    rows, order, levels, start, begin, counts = [], [], [], 0, 0, []
     for level in range(3):
-        model = build(level, sheet, parts, horseman, archer, elephant)
+        model, team = build(level, sheet, parts, horseman, elephant)
         c, i = finish(model)
         assert len(c) < 65536
-        print(f"level {level}: {len(c)} corners, {len(i) // 3} triangles")
-        levels.append({"corners": [at, len(c)], "indices": [start, len(i)]})
+        counts.append(len(i) // 3)
+        print(f"level {level}: {len(c)} corners, {counts[-1]} triangles")
+        levels.append({"corners": [start, len(c)], "indices": [begin, len(i)]})
         rows.append(c)
         order.append(i)
-        at, start = at + len(c), start + len(i)
-    # Close up the map draws the finest copy, and the middle one again for its shadow. The pack before this one had 8,250 in the two.
-    drawn = sum(level["indices"][1] for level in levels[:2]) // 3
-    assert drawn <= 8250, f"{drawn} triangles in the two finer copies: the limit is 8,250 (#3476)"
+        start, begin = start + len(c), begin + len(i)
     rows, order = np.concatenate(rows), np.concatenate(order)
     p = rows["c"]["p"].astype(float)
-    first = p[:levels[0]["corners"][1]]
-    fine = rows["h"][:len(first)]
-    poses, clips = movements(archer, elephant, first[fine["bones"][:, 0] > 0], fine[fine["bones"][:, 0] > 0])
-    # The team and its movements made bigger together, about the middle of the stone's top.
-    middle = np.array([0, 0, STONE])
-    team = rows["h"]["bones"][:, 0] > 0
-    p[team] = middle + (p[team] - middle) * BIGGER
-    rows["c"]["p"] = p
-    turns = poses[:, 1:, :, :3] @ middle
-    poses[:, 1:, :, 3] = middle - turns + BIGGER * (turns + poses[:, 1:, :, 3] - middle)
+    n = levels[0]["corners"][1]
+    poses, clips = movements(elephant, team, p[:n], rows["h"][:n])
     stands = posed(p, rows["h"], poses[0])
     whole_arrow(rows["h"], order, levels)
     out.mkdir(parents=True, exist_ok=True)
@@ -1425,7 +1720,7 @@ def main():
     Image.fromarray(np.round(sheet.canvas.clip(0, 255)).astype(np.uint8)).save(out / "paint.webp", quality=QUALITY, method=6)
     files = ("mesh.i", "mesh.v", "paint.webp", "poses.f32", "skin.v")
     listed = {
-        "base": {"high": STONE, "radius": 20.0, "rest": -0.8}, "bones": len(BONES), "clips": clips, "format": 1,
+        "base": {"high": STONE, "radius": 20.0, "rest": -0.8}, "bones": len(BONES), "clips": clips, "format": 1, "gait": gait(),
         "models": {"chariot": {"high": round(float(stands[:, 2].max()), 3), "levels": levels,
                                "radius": round(float(np.hypot(stands[:, 0], stands[:, 1]).max()), 3)}},
         "paint": {"quality": QUALITY, "size": [SHEET, SHEET]}, "poses": len(poses),
@@ -1433,9 +1728,13 @@ def main():
     }
     (out / "manifest.json").write_text(json.dumps(listed, sort_keys=True) + "\n")
     size = sum((out / f).stat().st_size for f in (*files, "manifest.json"))
-    assert size <= 1_000_000, f"{size} bytes: the limit is 1.0 MB (#3476)"
-    print("total", size, "bytes, high", stands[:, 2].max(), "low", stands[:, 2].min(),
-          "reach", stands.min(0).round(1), stands.max(0).round(1))
+    print("total", size, "bytes, high", stands[:, 2].max(), "low", stands[:, 2].min(), "reach", stands.min(0).round(1), stands.max(0).round(1), "bones", len(BONES))
+    # Close up the map draws the finest copy, and the middle one again for its shadow: their sum is what a frame pays for (#3476).
+    over = [f"copy {i}: {a} triangles, limit {b}" for i, (a, b) in enumerate(zip(counts, SIZES["limits"]["triangles"])) if a > b]
+    over += [f"{counts[0] + counts[1]} triangles in the two finer copies"] * (counts[0] + counts[1] > SIZES["limits"]["triangles in the two finer copies together"])
+    over += [f"{size} bytes"] * (size > SIZES["limits"]["bytes"])
+    if over:
+        raise SystemExit("over the limits in chariot-parts.json: " + "; ".join(over))
 
 
 main()

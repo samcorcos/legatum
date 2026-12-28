@@ -50,7 +50,7 @@ const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
   Crossbowman: from(24, 5, 32.5), Arquebusier: from(32, 1, 32), FieldCannon: from(23, 0, 17), Howitzer: from(20, 0, 27.5), Artillery: from(19, 0, 21),
 };
 /** The point of the arrow on the Chariot: its archer stands behind the horses, on the right. */
-const CHARIOT_SHOT = from(-3, 4, 25);
+const CHARIOT_SHOT = from(-1, 2, 27);
 /** The Keshig (the Mongols' Cataphract) shoots over his horse's head: it is the `tail` of his arrow that leaves his bow hand, or the feathers would hang in the mane. */
 const KESHIG_SHOT = from(15, 0, 38.5, true);
 /** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
