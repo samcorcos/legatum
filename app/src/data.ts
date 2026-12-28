@@ -816,12 +816,13 @@ export const IMPROVEMENT_SUMMARY: Record<ImprovementKind, string> = {
 };
 /** A project's card text. Egypt's projects convert the build progress its surplus Food makes. */
 function projectCopy(project: 'Gold' | 'Science' | 'Food' | 'Grow', faction?: Faction, missions = false): { summary: string; blurb: string } {
-  if (project === 'Grow') return { summary: 'Grows the city with its surplus Food instead of building', blurb: 'Surplus Food grows the city. Alone, it keeps growing; with a queued item after it, it grows once, then starts the next item.' };
+  const ours = missions ? ' A project your city runs for a mission stops by itself.' : '';
+  if (project === 'Grow') return { summary: 'Grows the city with its surplus Food instead of building', blurb: `Surplus Food grows the city. Alone, it keeps growing; with a queued item after it, it grows once, then starts the next item.${ours}` };
   const pct = projectPercent(faction, project);
   const from = faction === 'Egypt' ? 'the city’s Food-made build progress' : 'city Production';
   return {
     summary: `Turns ${pct}% of ${from} into ${project}`,
-    blurb: `While it runs, this city builds nothing else, and ${pct}% of ${faction === 'Egypt' ? 'the city’s Food-made build progress' : 'its Production'} comes out as ${project} every turn. It never finishes: pick another item to stop it.${missions ? ' A project your city runs for a mission stops by itself.' : ''}`,
+    blurb: `While it runs, this city builds nothing else, and ${pct}% of ${faction === 'Egypt' ? 'the city’s Food-made build progress' : 'its Production'} comes out as ${project} every turn. It never finishes: pick another item to stop it.${ours}`,
   };
 }
 export const improvementName = (kind: ImprovementKind, upgraded = false): string =>

@@ -6,6 +6,8 @@ Bern" and a city search, which select a city too, so asking a question while cho
 conflict or test showed it: the two changes touch different files. The design reviewer raised it by asking what
 happens when both are open.
 
-**Do this:** a tool that takes its answer from the map gets it from the map's own click (`clickHex` in
-`app/src/map/MapCanvas.tsx`), never from `selection`. A selection made elsewhere closes the tool and opens what was
-asked for. When merging a feature that can select, open or order things from anywhere, try it with each picker open.
+**Do this:** a tool that takes its answer from the map gets it from the map's own click (`pickerClick`
+in `app/src/map/tilePickers.ts`), never from `selection`. A selection made elsewhere closes the tool and opens what was
+asked for. The map listens only while the tool is on screen (`live` in `app/src/missions/state.ts`): the first fix
+checked a flag that outlived the game, and would have swallowed every map click in the next one. A small store of its
+own must clear on `sessionResets`, which grows each time a game starts, loads or ends, and when the seat changes. When merging a feature that can select, open or order things from anywhere, try it with each picker open.

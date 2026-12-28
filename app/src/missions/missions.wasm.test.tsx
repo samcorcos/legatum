@@ -17,7 +17,8 @@ import { describeOrder, isReplacedOrder, productionQueue, setProductionQueue, sh
 import { pendingDecisions } from '../turnFlow';
 import { pointsAvailable } from '../pointsAvailable';
 import { rivalPointNotices } from '../rivalNotices';
-import { useGame } from '../store';
+import { resetSessionUi, useGame } from '../store';
+import { pickerClick } from '../map/tilePickers';
 import { hideUnmetLandmarks, unmetTeam, withDeclaredWars } from '../empires';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { DeedProgress, Event, Faction, ProductionItem, MissionStatus, MissionView, Order, PlayerView } from '../types';
@@ -536,8 +537,10 @@ describe('the advisor', () => {
     expect(said(making)).toEqual(['Food project runs until you switch.', 'Project · runs until you change it']);
   });
   it('says on a project’s card, only in a missions game, that a mission’s stops by itself', () => {
-    const text = (missions: boolean) => itemCardText({ kind: 'Project', project: 'Science' }, 'Rome', false, missions);
-    expect(text(true)).toBe(`${text(false)} A project your city runs for a mission stops by itself.`);
+    for (const [f, project] of [['Rome', 'Science'], ['Egypt', 'Grow']] as const) {
+      const text = (missions: boolean) => itemCardText({ kind: 'Project', project }, f, false, missions);
+      expect(text(true)).toBe(`${text(false)} A project your city runs for a mission stops by itself.`);
+    }
   });
   it('answers how to win with what scores now', () => {
     const win = (era: number) => QUESTIONS.find((q) => q.id === 'win')!.answer({ view: { ...view, eras: [{ ...view.eras![0]!, era }] }, orders: [], errors: [] }).text.join(' ');
@@ -680,9 +683,33 @@ describe('the screens', () => {
     useGame.setState({ selection: null });
     useMissionsUi.setState({ picking: one });
     await show(<MissionPicker view={v} />);
-    await act(async () => useMissionsUi.setState({ tapped: home }));
+    const empty = { q: 0, r: 0 };
+    expect(v.cities.some((c) => c.pos.q === 0 && c.pos.r === 0)).toBe(false);
+    await act(async () => { expect(pickerClick(empty)).toBe(true); });
+    expect(useMissionsUi.getState().picking).toEqual(one);
+    await act(async () => { expect(pickerClick(v.cities.find((c) => c.id === home)!.pos)).toBe(true); });
     expect(useGame.getState().orders[0]![0]).toEqual({ type: 'PursueMission', chapter: 1, route: 1, city: home });
     expect(useMissionsUi.getState()).toMatchObject({ picking: null, tapped: null });
+  });
+  it('lets go of the map and forgets the choice when the game is left or another begins', async () => {
+    const v = stand({ '1.1': ['available', { cities: [{ city: home, deeds: text(1, 1).deeds.map(() => deed(0, 4)), next: granary }] }] });
+    load(v);
+    useMissionsUi.setState({ picking: one });
+    await show(<MissionPicker view={v} />);
+    expect(useMissionsUi.getState().live).toBe(true);
+    await show(<></>);
+    expect(useMissionsUi.getState().live).toBe(false);
+    expect(pickerClick(v.cities.find((c) => c.id === home)!.pos)).toBe(false);
+    // Another missions game, with the same mission open in it, does not come up already choosing.
+    await act(async () => useGame.setState(resetSessionUi()));
+    expect(useMissionsUi.getState()).toMatchObject({ picking: null, slot: null, tapped: null });
+    await show(<MissionPicker view={v} />);
+    expect(by('mission-picker')).toBeNull();
+    // Nor does the next player on a shared screen find it open.
+    useMissionsUi.setState({ picking: one });
+    await act(async () => useGame.setState({ seat: 1 }));
+    expect(useMissionsUi.getState().picking).toBeNull();
+    useGame.setState({ seat: 0 });
   });
   it('a mission with everything done begins, and says when it scores', async () => {
     const deeds = text(1, 1).deeds.map(() => deed(1, 1)), v = stand({ '1.1': ['available', { cities: [{ city: home, deeds }] }] });

@@ -15,6 +15,7 @@ import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { heldProgress, siteOption } from '../ui/productionChoices';
 import { tilePurchasePreview } from '../ui/productionPurchases';
 import { savingWarning } from '../missions/model';
+import { useMissionsUi } from '../missions/state';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
 import { warForecast } from './targetTags';
@@ -198,6 +199,12 @@ export function pickerClick(h: Hex, shell = false): boolean {
   const s = useGame.getState();
   const v = s.views?.[s.seat];
   if (!v) return false;
+  // Choosing a mission's city: a tap on a city is the choice, whatever stands in it, and any other tile does nothing.
+  if (useMissionsUi.getState().live) {
+    const city = v.cities.find((c) => hexEq(c.pos, h));
+    if (city) useMissionsUi.setState({ tapped: city.id });
+    return true;
+  }
   // Placing a tile-chosen build: a lit tile is the pick (the city panel turns it into the order);
   // any other click cancels the placement and acts as usual. Buying a tile queues its order here.
   // The phone shell opens placement with a `preview` (null): there the first tap on a lit tile only marks it, and its

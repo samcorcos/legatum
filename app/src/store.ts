@@ -278,6 +278,8 @@ export interface State {
   /** The title opens on its Multiplayer menu the next time it shows; `host`: with Host Game as the main button. */
   titleMenu: 'multi' | 'host' | null;
   client: GameClient | null;
+  /** Grows each time a game is started, loaded or left, so a store of its own (`missions/state.ts`) clears with it. */
+  sessionResets: number;
   /** Player ids known to the engine. This browser controls one seat. */
   humans: number[];
   /** Per seat (index into `humans`). */
@@ -699,9 +701,11 @@ export function resetTransientOverlays(): Partial<State> {
   };
 }
 
+let sessionResets = 0;
 /** Resets all game-scoped UI, overlays, map tools, reports, animations, and per-game tracking flags. */
 export function resetSessionUi(): Partial<State> {
   return {
+    sessionResets: ++sessionResets,
     ...resetTransientOverlays(),
     report: null,
     reportHistory: [],
@@ -2337,6 +2341,7 @@ export const useGame = create<State>((set, get) => {
     setupMode: 'solo',
     titleMenu: null,
     client: null,
+    sessionResets: 0,
     humans: [],
     observer: INACTIVE_OBSERVER,
     views: null,

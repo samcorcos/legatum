@@ -7,7 +7,8 @@ import type { MissionTreeText } from '../src/missions/catalog';
 import type { Event, Order } from '../src/types';
 import { initSync, mission_trees } from '../src/wasm-pkg/legatum.js';
 import { expect, test } from './fixtures';
-import { openMissionGame } from './missionSave';
+import { readSaveFile } from './autosave';
+import { missionSave, openMissionGame } from './missionSave';
 import { hexPoint, posOf } from './tour/helpers';
 
 const orders = (page: Page) => page.evaluate(() => {
@@ -20,6 +21,41 @@ const cut = (page: Page) => page.locator('.ms-node').evaluateAll((nodes) => node
   const r = n.getBoundingClientRect(), b = n.querySelector('b')!;
   return r.left < 0 || r.right > innerWidth || b.scrollWidth > b.clientWidth + 1;
 }).map((n) => n.textContent));
+
+test('choosing a city in one game never holds the map in the next', async ({ page }) => {
+  const swap = (save: string) => page.evaluate(async (save) => {
+    await (window as unknown as { legatum: { getState(): { loadSave(s: unknown): Promise<void> } } }).legatum.getState().loadSave(JSON.parse(save));
+  }, save);
+  await openMissionGame(page);
+  const choose = async () => {
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId('mission-3-2').click();
+    await page.getByTestId('mission-choose').click();
+    await expect(page.getByTestId('mission-picker')).toBeVisible();
+  };
+  await choose();
+  const id = Number(await page.locator('.ms-cities button').first().getAttribute('data-city'));
+  // Another missions game does not open already choosing.
+  await swap(missionSave());
+  await expect(page.getByTestId('open-missions')).toBeVisible();
+  await expect(page.getByTestId('mission-picker')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await choose();
+  // A game without missions: a city on the map opens as it always has.
+  await swap(readSaveFile('p892-race-panel-t203.current.legatum.gz'));
+  await expect(page.getByTestId('open-missions')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.evaluate((id) => {
+    const s = (window as unknown as { legatum: { getState(): { views: { cities: { id: number; pos: object }[] }[]; seat: number; select(x: null): void; jumpTo(p: object): void } } }).legatum.getState();
+    s.select(null);
+    s.jumpTo(s.views[s.seat]!.cities.find((c) => c.id === id)!.pos);
+  }, id);
+  const at = await hexPoint(page, await posOf(page, 'city', id));
+  const selected = () => page.evaluate(() => (window as unknown as { legatum: { getState(): { selection: object | null } } }).legatum.getState().selection);
+  expect(await selected()).toBeNull();
+  await page.mouse.click(at.x, at.y);
+  expect(await selected()).not.toBeNull();
+});
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`desktop ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });

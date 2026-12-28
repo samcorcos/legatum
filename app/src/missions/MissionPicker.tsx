@@ -39,6 +39,7 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
   useEffect(() => { if (open && cities[0]) look(cities[0].city, true); }, [open, picking?.chapter, picking?.route]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opened from the keyboard, it starts on the first city that can take it.
   useEffect(() => { if (open && !phone && keys) list.current?.querySelector<HTMLElement>('button[aria-disabled="false"]')?.focus({ preventScroll: true }); }, [open, phone, keys, picking?.chapter, picking?.route]);
+  useEffect(() => { if (!open) return; set({ live: true }); return () => set({ live: false }); }, [open, set]);
   // A city tapped on the map is the choice, not a panel to open.
   useEffect(() => {
     if (!open || tapped === null) return;
