@@ -13,7 +13,7 @@ import { airOrderPlane, clearAirOrder, pendingRenameOrder, setAirOrder } from '.
 import { perkName, perkSummary } from '../../promotion';
 import { cleanUnitName, longestWord, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { UNSUPPLIED_STRENGTH_PERCENT, unitNeed, unsuppliedPenalty } from '../../resources';
-import { isIndustryMode, unitMachinesNeed } from '../../industry';
+import { isIndustryMode, unitMachinesNeed, unsuppliedManufacturedGood, unsuppliedShortageName } from '../../industry';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { AircraftView, CityView, Order, PlayerView } from '../../types';
 import { unitCardUrl, unitThumbUrl } from '../../unitArt';
@@ -98,9 +98,8 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
   const rebases = over || c.state.kind === 'ordered' ? [] : c.rebases;
   const orbs: Orb[] = [...(over ? [] : pageOverflow(overflow, rebases.length > 0)), ...upgradeOrbs];
   const industryMachines = isIndustryMode(view) && unitMachinesNeed(plane.kind);
-  const short = plane.unsupplied && plane.unsupplied_steel
-    ? `${plane.unsupplied} and Steel`
-    : plane.unsupplied ?? (plane.unsupplied_steel ? 'Steel' : null);
+  const mfg = unsuppliedManufacturedGood(plane);
+  const short = unsuppliedShortageName(plane);
   const strikeLoss = short ? unsuppliedPenalty(stats.ranged) : 0;
   const strikeStrength = stats.ranged - strikeLoss;
   const tiles = [
@@ -150,7 +149,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
             <small>{t.word}</small>
           </Tip>)}
         </div>
-        {mine && <p className={`m-air-status${c.refused ? ' bad' : ''}`} data-testid="air-page-status">{quiet ? withoutAsk(c.status) : c.status}{plane.unsupplied && plane.unsupplied_steel ? ` · No ${plane.unsupplied} or Steel: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : plane.unsupplied ? ` · No ${plane.unsupplied}: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : plane.unsupplied_steel ? ` · −${UNSUPPLIED_STRENGTH_PERCENT}%: no Steel supply` : ''}</p>}
+        {mine && <p className={`m-air-status${c.refused ? ' bad' : ''}`} data-testid="air-page-status">{quiet ? withoutAsk(c.status) : c.status}{plane.unsupplied && mfg ? ` · No ${plane.unsupplied} or ${mfg}: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : plane.unsupplied ? ` · No ${plane.unsupplied}: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : mfg ? ` · −${UNSUPPLIED_STRENGTH_PERCENT}%: no ${mfg} supply` : ''}</p>}
         {((plane.promotions?.length ?? 0) > 0 || (plane.record?.battles ?? 0) > 0) && <div className="m-unit-record" data-testid="air-record">
           {(plane.promotions?.length ?? 0) > 0 && <ul className="m-chips">
             {plane.promotions!.map((perk) => <li key={perk}><Tip as="span" className="m-chip" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>{perkName(perk)}</Tip></li>)}

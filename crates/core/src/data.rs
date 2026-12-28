@@ -892,6 +892,7 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         // Mill
         FertilizerWorks => (220, Yields::ZERO, 0, Some(TechId::Industrialization)),
         HaberBoschPlant => (360, Yields::ZERO, 0, Some(TechId::MassMobilisation)),
+        MunitionsWorks => (200, Yields::ZERO, 0, Some(TechId::Industrialization)),
         Mill => (200, Yields::new(3, 0, 0, 0), 0, Some(TechId::Feudalism)),
         // Forge
         Forge => (
@@ -1233,6 +1234,37 @@ pub fn production_items() -> impl Iterator<Item = ProductionItem> {
         )
 }
 
+/// Rule-aware immediate effects this faction can use, including Industry (Beta) changes
+/// (`SteamPower` Iron Mine +2 Iron supply, `FusionPower` dropping the obsolete Coal/Oil waiver,
+/// and `StealthTechnology` citing Machines + Silicon).
+pub fn tech_card_effects_in(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    tech: TechId,
+) -> Vec<&'static str> {
+    let mut effects = tech_card_effects_for_rules(rules.faction_rules_off, faction, tech);
+    if !rules.industry {
+        return effects;
+    }
+    match tech {
+        TechId::SteamPower => {
+            effects.push("Iron Mines +2 Iron supply");
+        }
+        TechId::FusionPower => {
+            effects.retain(|line| !line.contains("Coal or Oil"));
+        }
+        TechId::StealthTechnology => {
+            for line in &mut effects {
+                if *line == "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil" {
+                    *line = "Stealth aircraft use 1 Machines and 1 Silicon each";
+                }
+            }
+        }
+        _ => {}
+    }
+    effects
+}
+
 /// Whether researching `tech` directly gives this faction anything: an item it can build that
 /// does something for it, an immediate effect, or a strategic resource reveal. A faction skips a
 /// tech without a benefit (`skipped_techs`): it never researches a card that does nothing.
@@ -1241,7 +1273,7 @@ pub fn tech_has_benefit(
     faction: Faction,
     tech: TechId,
 ) -> bool {
-    !tech_card_effects_for_rules(rules.faction_rules_off, faction, tech).is_empty()
+    !tech_card_effects_in(rules, faction, tech).is_empty()
         || tech_reveals_resource(tech)
         || production_items().any(|item| {
             item_requires_for_rules(rules, item) == Some(tech)
@@ -1309,7 +1341,7 @@ pub fn tech_has_player_benefit(
     era: u8,
     tech: TechId,
 ) -> bool {
-    !tech_card_effects_for_rules(rules.faction_rules_off, faction, tech).is_empty()
+    !tech_card_effects_in(rules, faction, tech).is_empty()
         || tech_reveals_resource(tech)
         || production_items().any(|item| {
             item_requires_for_rules(rules, item) == Some(tech)
@@ -1716,7 +1748,9 @@ pub fn available_to_faction_for(
     if matches!(
         item,
         ProductionItem::Building {
-            building: BuildingKind::FertilizerWorks | BuildingKind::HaberBoschPlant
+            building: BuildingKind::FertilizerWorks
+                | BuildingKind::HaberBoschPlant
+                | BuildingKind::MunitionsWorks
         }
     ) {
         return rules.industry;
@@ -1843,6 +1877,16 @@ pub fn tech_name(id: TechId) -> &'static str {
     crate::eras::tech_def(id).name
 }
 
+/// Rule-aware technology display name: in Industry (Beta), Machine Age `Steel` is displayed as
+/// `"Indirect Fire"` because Steel is already a Classical manufactured material.
+pub fn tech_name_in(rules: crate::experiments::RuleExperiments, id: TechId) -> &'static str {
+    if rules.industry && id == TechId::Steel {
+        "Indirect Fire"
+    } else {
+        tech_name(id)
+    }
+}
+
 pub fn unit_name(kind: UnitKind) -> &'static str {
     match kind {
         UnitKind::Scout => "Scout",
@@ -1921,6 +1965,7 @@ pub fn building_name(kind: BuildingKind) -> &'static str {
         BuildingKind::StockExchange => "Stock Exchange",
         BuildingKind::FertilizerWorks => "Fertilizer Works",
         BuildingKind::HaberBoschPlant => "Haber–Bosch Plant",
+        BuildingKind::MunitionsWorks => "Munitions Works",
         BuildingKind::Supermarket => "Supermarket",
         BuildingKind::AirDefence => "Air Defence",
         BuildingKind::WallsOfConstantinople => "Walls of Constantinople",
@@ -2325,7 +2370,10 @@ pub fn faction_unavailable_reason(item: ProductionItem, faction: Faction) -> Opt
             building: BuildingKind::RiceStorehouse,
         } => "No people can build the Rice Storehouse yet".into(),
         ProductionItem::Building {
-            building: BuildingKind::FertilizerWorks | BuildingKind::HaberBoschPlant,
+            building:
+                BuildingKind::FertilizerWorks
+                | BuildingKind::HaberBoschPlant
+                | BuildingKind::MunitionsWorks,
         } => "Requires Strategic Industry (Beta)".into(),
         ProductionItem::Building {
             building: BuildingKind::ImperialDiwan,
@@ -2418,12 +2466,26 @@ pub fn building_predecessor(kind: BuildingKind) -> Option<BuildingKind> {
 pub fn building_min_population(kind: BuildingKind) -> i32 {
     match kind {
         BuildingKind::Forge => 4,
+        BuildingKind::MunitionsWorks => 4,
         BuildingKind::University => 5,
         BuildingKind::ResearchLab => 8,
         BuildingKind::StockExchange => 8,
         BuildingKind::Bank => 5,
         BuildingKind::Factory => 6,
         _ => 0,
+    }
+}
+
+/// Rule-aware building population gate: in Industry (Beta), `Forge` unlocks at population 3 so
+/// Classical Steel manufacturing arrives in time for Siege, Crossbowmen and Knights.
+pub fn building_min_population_in(
+    rules: crate::experiments::RuleExperiments,
+    kind: BuildingKind,
+) -> i32 {
+    if rules.industry && kind == BuildingKind::Forge {
+        3
+    } else {
+        building_min_population(kind)
     }
 }
 

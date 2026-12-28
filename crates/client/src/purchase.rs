@@ -478,7 +478,7 @@ pub fn goal_techs(view: &PlayerView, orders: &[Order]) -> Vec<GoalTech> {
         .filter(|t| t.era > r.era && !r.known.contains(&t.tech) && !r.skipped.contains(&t.tech))
         .map(|t| GoalTech {
             tech: t.tech,
-            name: legatum_core::data::tech_name(t.tech).into(),
+            name: legatum_core::data::tech_name_in(view.rule_experiments, t.tech).into(),
             era: t.era,
             era_name: legatum_core::data::tech_era(t.tech),
             chosen: goal == Some(t.tech),

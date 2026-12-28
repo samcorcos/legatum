@@ -2,7 +2,8 @@ import type { UnitIntroCard } from './unitIntroModel';
 import { upperFirst, verbFor } from '../plural';
 import type { NamingCard } from './naming';
 import type { BuildingKind, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, RuinReward, TeamId, TileContestRule, TreatyKind, UnitKind, Wonder } from '../types';
-import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, FACTION_GOAL, RULES, TECH_NAME, isGreatWork, itemName, theName, wallLevelLabel, isNoGoldPlayer } from '../data';
+import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, FACTION_GOAL, RULES, techName, isGreatWork, itemName, theName, wallLevelLabel, isNoGoldPlayer } from '../data';
+import { isIndustryMode } from '../industry';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
@@ -263,7 +264,7 @@ export function tileBuyLostReason(winner: string, rule: TileContestRule): string
 /** What a failed tile purchase leaves you to do. */
 export const TILE_BUY_LOST_NEXT = 'You keep your Gold and can buy another tile next turn.';
 
-export function ruinText(reward: RuinReward, cityName: (id: number) => string, faction?: Faction): { title: string; effect: string; lore: string; details: string[]; tier: Tier; deltas: Moment['deltas']; gains: Gain[]; emblem: Emblem } {
+export function ruinText(reward: RuinReward, cityName: (id: number) => string, faction?: Faction, industry = false): { title: string; effect: string; lore: string; details: string[]; tier: Tier; deltas: Moment['deltas']; gains: Gain[]; emblem: Emblem } {
   const text: ReturnType<typeof ruinText> = (() => { switch (reward.kind) {
     case 'Gold': return {
       title: 'The buried hoard', effect: `+${reward.amount} Gold`,
@@ -279,12 +280,12 @@ export function ruinText(reward: RuinReward, cityName: (id: number) => string, f
       lore: 'Beneath the dust, a voice had kept its vigil.',
       details: reward.research ? reward.research.progress_before >= reward.research.cost ? [
         // The bank already paid for this turn's tech (one completes per turn), so the find carries over.
-        `${TECH_NAME[reward.research.tech]} completed this turn with Science you had stored.`,
+        `${techName(reward.research.tech, industry)} completed this turn with Science you had stored.`,
         `The +${reward.amount} is kept: ${reward.research.progress_before + reward.amount - reward.research.cost} Science stored toward your next research.`,
       ] : [
-        reward.research.completes ? `${TECH_NAME[reward.research.tech]} completed this turn.`
-          : reward.research.turns_saved === null ? `Stored toward ${TECH_NAME[reward.research.tech]}; no ongoing Science income.`
-          : `${TECH_NAME[reward.research.tech]}: ${reward.research.turns_saved} future turn${reward.research.turns_saved === 1 ? '' : 's'} saved at this turn’s income.`,
+        reward.research.completes ? `${techName(reward.research.tech, industry)} completed this turn.`
+          : reward.research.turns_saved === null ? `Stored toward ${techName(reward.research.tech, industry)}; no ongoing Science income.`
+          : `${techName(reward.research.tech, industry)}: ${reward.research.turns_saved} future turn${reward.research.turns_saved === 1 ? '' : 's'} saved at this turn’s income.`,
         `${reward.research.progress_before} → ${reward.research.progress_before + reward.amount} / ${reward.research.cost} Science before this turn’s research is counted; includes ${reward.research.income} income this turn.`,
       ] : ['Stored for your next research.'],
       tier: reward.research?.completes ? 'major' : 'notable', deltas: [{ counter: 'science', amount: reward.amount }],
@@ -419,7 +420,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         }); break;
       }
       case 'RuinExplored': {
-        const text = ruinText(e.reward, cityName, faction(e.owner));
+        const text = ruinText(e.reward, cityName, faction(e.owner), isIndustryMode(after));
         if (e.owner === viewer && e.reward.kind === 'Gold') {
           const buys = after.cities.filter((c) => c.owner === viewer && c.detail?.producing && c.detail.buy_cost !== null)
             .sort((a, b) => a.detail!.buy_cost! - b.detail!.buy_cost! || a.id - b.id);
@@ -481,13 +482,14 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       case 'TechResearched': {
         // Every technology you finish earns the unlock card. A partner's tech stays a small notable
         // card: its unlocks are theirs, and their private tech list is not in this view.
+        const label = techName(e.tech, isIndustryMode(after));
         if (e.player === viewer) {
-          push(i, e.player, { tier: 'major', at: capital(e.player), title: TECH_NAME[e.tech], effect: 'Research complete', kicker: 'Technology discovered',
+          push(i, e.player, { tier: 'major', at: capital(e.player), title: label, effect: 'Research complete', kicker: 'Technology discovered',
             lore: TECH_QUOTE[e.tech], details: [], deltas: [], unlock: unlockCardFor(after, e.tech) });
           break;
         }
         const work = after.research.unlocks.some((u) => u.tech === e.tech && u.item.kind === 'Building' && isGreatWork(u.item.building));
-        push(i, e.player, { tier: work ? 'major' : 'notable', at: capital(e.player), title: TECH_NAME[e.tech], effect: 'Research complete',
+        push(i, e.player, { tier: work ? 'major' : 'notable', at: capital(e.player), title: label, effect: 'Research complete',
           lore: 'What the old kingdoms knew, its heirs may yet surpass.', details: [], deltas: [], emblem: 'tech' }); break;
       }
       case 'ResourcesRevealed': {

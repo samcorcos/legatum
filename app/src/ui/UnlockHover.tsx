@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import type { Faction, ProductionItem } from '../types';
 import { costInFactionYield, costYield } from '../data';
 import { missionsOn } from '../missions/model';
+import { isIndustryMode } from '../industry';
 import { useGame } from '../store';
 import { unitPanelUrl, unitThumbUrl } from '../unitArt';
 import { Amount, Amounts, YieldAmounts } from './Amounts';
@@ -158,7 +159,8 @@ function UnlockCard({ id, anchor, mode, layoutTick, entry, faction, onClose }: {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; side: string } | null>(null);
   const missions = useGame((s) => missionsOn(s.views?.[s.seat]));
-  const hover = unlockHover(entry, faction, missions);
+  const industry = useGame((s) => isIndustryMode(s.views?.[s.seat]));
+  const hover = unlockHover(entry, faction, missions, industry);
   useLayoutEffect(() => {
     const el = ref.current, row = anchor.current;
     if (!el || !row) return;

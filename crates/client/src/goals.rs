@@ -1057,7 +1057,7 @@ pub fn free_techs(view: &PlayerView, chosen: &[TechId], orders: &[Order]) -> Opt
         })
         .map(|o| FreeTechRow {
             tech: o.tech,
-            name: legatum_core::data::tech_name(o.tech).into(),
+            name: legatum_core::data::tech_name_in(view.rule_experiments, o.tech).into(),
             era: o.era,
             era_name: legatum_core::data::tech_era(o.tech),
             state: pick_state(view, chosen, o.tech),

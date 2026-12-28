@@ -375,7 +375,7 @@ pub fn strips(
                 }
                 Event::TechResearched { player, tech } if team(*player) && !mine(*player) => Some((
                     *player,
-                    legatum_core::data::tech_name(*tech).into(),
+                    legatum_core::data::tech_name_in(after.rule_experiments, *tech).into(),
                     "Research complete".into(),
                     vignette("tech"),
                     capital(*player),

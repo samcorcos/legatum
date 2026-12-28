@@ -9,7 +9,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { leaderPortraitUrl } from '../../../brand/ornaments';
 import { isIndustryMode } from '../../../industry';
-import { TECH_NAME } from '../../../data';
+import { techName } from '../../../data';
 import { empireTitle, unmetPlayer } from '../../../empires';
 import { feel } from '../../../feel';
 import { chooseFreeTechs, freeTechAllowed, freeTechGrant, freeTechTarget, pickState, techCount, togglePick } from '../../../goalActions';
@@ -42,6 +42,7 @@ function FreeTechPage({ view }: { view: PlayerView }) {
   const r = view.research;
   const free = view.actions!.free_techs!;
   const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'India';
+  const industry = isIndustryMode(view);
   const target = freeTechTarget(view);
   const allowed = freeTechAllowed(view);
   const from = free.from !== null ? view.players.find((p) => p.id === free.from) : undefined;
@@ -56,7 +57,7 @@ function FreeTechPage({ view }: { view: PlayerView }) {
     const techs = chosen;
     feel.commit();
     set({ freeTechsOpen: false });
-    answerDecision(`${techCount(techs.length)} free: ${techs.map((t) => TECH_NAME[t]).join(', ')}`, (o) => chooseFreeTechs(o, techs), undefined, 'queue');
+    answerDecision(`${techCount(techs.length)} free: ${techs.map((t) => techName(t, industry)).join(', ')}`, (o) => chooseFreeTechs(o, techs), undefined, 'queue');
   };
   const pick = (tech: TechId) => {
     setChosen((c) => togglePick(r, c, tech, target, allowed));
@@ -94,10 +95,10 @@ function FreeTechPage({ view }: { view: PlayerView }) {
           const head = entries[0] ? (entries[0].kind === 'Effect' ? techCardLine(entries[0]) : `unlocks ${entries[0].label}`) : '';
           const full = !isChosen && complete;
           return <div key={tech} className={`m-tc m-ft-card${isChosen ? ' chosen' : full ? ' spare' : ' takeable'}${isOpen ? ' open' : ''}`} data-tech={tech} data-state={state}>
-            <button type="button" className="m-tc-hd" aria-expanded={isOpen} aria-label={`${TECH_NAME[tech]}. ${isChosen ? `Chosen, ${chosen.indexOf(tech) + 1} of ${target}` : 'Free to take'}.`} onClick={() => toggle(tech)}>
+            <button type="button" className="m-tc-hd" aria-expanded={isOpen} aria-label={`${techName(tech, industry)}. ${isChosen ? `Chosen, ${chosen.indexOf(tech) + 1} of ${target}` : 'Free to take'}.`} onClick={() => toggle(tech)}>
               <Art entry={lead(entries, faction)} faction={faction} size={44} />
               <span className="m-tc-text">
-                <b>{TECH_NAME[tech]}</b>
+                <b>{techName(tech, industry)}</b>
                 {!isOpen && <small><YieldIcon k="science" size={12} /> <s className="m-num">{thousands(cost.total)}</s> free{head ? ' · ' : ''}<Amounts text={head} /></small>}
               </span>
               {isChosen ? <i className="m-tc-qn m-ft-n" aria-hidden="true">{chosen.indexOf(tech) + 1}</i> : !full && !isOpen && <span className="m-tc-mark">{PLUS}</span>}
@@ -115,7 +116,7 @@ function FreeTechPage({ view }: { view: PlayerView }) {
       {eras.length === 0 && <p className="m-rp-note">No technology can be taken now.</p>}
     </div>
     <footer className="m-rp-dock">
-      <span className="m-rp-q" role="status" aria-live="polite"><b>{chosen.length} of {target} chosen</b><small>{chosen.length ? chosen.map((t) => TECH_NAME[t]).join(', ') : 'They arrive when the turn ends'}</small></span>
+      <span className="m-rp-q" role="status" aria-live="polite"><b>{chosen.length} of {target} chosen</b><small>{chosen.length ? chosen.map((t) => techName(t, industry)).join(', ') : 'They arrive when the turn ends'}</small></span>
       {complete ? <button type="button" className="m-btn pri" data-testid="free-tech-done" onClick={take}>Done</button>
         : <button type="button" className="m-btn" data-testid="free-tech-later" onClick={close}>Later</button>}
     </footer>

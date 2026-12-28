@@ -933,9 +933,26 @@ pub enum Event {
         supplied: i32,
         used: u32,
     },
-    /// Industry (Beta) (#3333): the number of this empire's armoured and air units idle for lack
-    /// of `Steel` (working `Factory` capacity) changed, separate from raw `Oil` supply. Team-private.
+    /// Industry (Beta) (#3333, #3691): the number of this empire's Steel-using units (including
+    /// pre-Industrial Siege) idle for lack of `Steel` changed. Team-private.
     SteelShortage {
+        player: PlayerId,
+        idle: u32,
+        supplied: i32,
+        used: u32,
+    },
+    /// Industry (Beta) (#3691): the number of this empire's Munitions-using units idle for lack of
+    /// `Munitions` (`1 Niter + 1 Coal` at a working Munitions Works) changed. Team-private.
+    MunitionsShortage {
+        player: PlayerId,
+        idle: u32,
+        supplied: i32,
+        used: u32,
+    },
+    /// Industry (Beta) (#3691): the number of this empire's Machines-using units and hangared
+    /// aircraft idle for lack of `Machines` (`1 Steel + 1 Oil` at a working Factory) changed.
+    /// Team-private.
+    MachinesShortage {
         player: PlayerId,
         idle: u32,
         supplied: i32,

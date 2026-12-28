@@ -227,20 +227,43 @@ pub(crate) fn determinize_with(
         player.observed_threats = view.observed_threats.clone();
         player.supply = own_supply(view);
         if view.rule_experiments.industry {
-            let mut steel_idle: Vec<UnitId> = view
-                .units
-                .iter()
-                .filter(|u| u.owner == view.me && u.unsupplied_steel)
-                .map(|u| u.id)
-                .chain(
-                    view.aircraft
-                        .iter()
-                        .filter(|a| a.owner == view.me && a.unsupplied_steel)
-                        .map(|a| a.id),
-                )
-                .collect();
-            steel_idle.sort();
-            player.steel_idle = steel_idle;
+            let mut ind_supply: Vec<legatum_core::industry::IndustrySupplyRecord> = Vec::new();
+            for u in view.units.iter().filter(|u| u.owner == view.me) {
+                if let Some(mat) = legatum_core::industry::unit_manufactured_need(u.kind) {
+                    let idle = u.unsupplied_manufactured == Some(mat);
+                    ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
+                        user: legatum_core::resources::SupplyUser::Unit { unit: u.id },
+                        material: mat,
+                        since: if idle { view.turn } else { 0 },
+                        idle,
+                        bottleneck: None,
+                    });
+                }
+                if u.siege && legatum_core::data::SIEGE_USES_IRON {
+                    let idle = u.unsupplied_siege_steel;
+                    ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
+                        user: legatum_core::resources::SupplyUser::Siege { unit: u.id },
+                        material: legatum_core::industry::ManufacturedGood::Steel,
+                        since: if idle { view.turn } else { 0 },
+                        idle,
+                        bottleneck: None,
+                    });
+                }
+            }
+            for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
+                if let Some(mat) = legatum_core::industry::unit_manufactured_need(a.kind) {
+                    let idle = a.unsupplied_manufactured == Some(mat) || a.unsupplied_steel;
+                    ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
+                        user: legatum_core::resources::SupplyUser::Unit { unit: a.id },
+                        material: mat,
+                        since: if idle { view.turn } else { 0 },
+                        idle,
+                        bottleneck: None,
+                    });
+                }
+            }
+            ind_supply.sort_by_key(|r| (r.user, r.material));
+            player.industry_supply = ind_supply;
         }
         // Raise the Warbands' wait is our own: a rollout must not re-raise before it ends.
         player.wild_called_turn = view.actions.wild.as_ref().and_then(|w| w.called_turn);
@@ -1269,7 +1292,7 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 /// idle. `since` is unknown to the view, so idle users keep their place by staying idle.
 fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
     use legatum_core::resources::{
-        Resource, SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need_with_techs, unit_need_in,
+        SUPPLY_TIERS, SupplyRecord, SupplyUser, building_need_with_techs, unit_need_in,
     };
     let rules = view.rule_experiments;
     let has_fusion = view
@@ -1314,18 +1337,6 @@ fn own_supply(view: &PlayerView) -> Vec<legatum_core::resources::SupplyRecord> {
                 since: if unit_idle { view.turn } else { 0 },
                 idle: unit_idle,
             });
-            if rules.industry
-                && resource != Resource::Oil
-                && legatum_core::industry::unit_machines_need(u.kind)
-            {
-                let machines_idle = u.unsupplied == Some(Resource::Oil);
-                out.push(SupplyRecord {
-                    user: SupplyUser::Machines { unit: u.id },
-                    resource: Resource::Oil,
-                    since: if machines_idle { view.turn } else { 0 },
-                    idle: machines_idle,
-                });
-            }
         }
     }
     out.sort_by_key(|r| r.user);

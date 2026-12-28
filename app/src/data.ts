@@ -14,6 +14,7 @@ import type {
   UnitKind,
   Yields,
 } from './types';
+import { industryBuildingRecipe } from './industry';
 // The attribute lets Node's ESM loader (Playwright specs import data.ts) load it, as Vite does.
 import coreRules from './rules.generated.json' with { type: 'json' };
 
@@ -99,6 +100,7 @@ export const BUILDING_KINDS: BuildingKind[] = [
   'KennedySpaceCenter',
   'FertilizerWorks',
   'HaberBoschPlant',
+  'MunitionsWorks',
 ];
 /** Every technology in research order: five or six per era, nine eras (core `eras::TECHS`, exported with the rules). */
 export const TECHS: TechId[] = RULES.techOrder as TechId[];
@@ -169,13 +171,17 @@ export const CLASS_NOTE: Record<UnitClass, string> = {
 };
 
 /** Siege's rule, in one wording for the unit card, tech card and Guide. */
-/** Indirect fire on a card or tip: the headline (the Guide prints ARTILLERY_RULE in full). */
+/** Indirect fire on a card or tip: the headline (the Guide prints `artilleryRule(industry)` in full). */
 export const ARTILLERY_HEADLINE = 'Fires over terrain at targets your team can see, with built-in Siege.';
-export const ARTILLERY_RULE = 'From Steel, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend.';
-/** Siege on a card or tip, at this unit's reach: the short rule (the Guide prints SIEGE_RULE in full). */
+export const artilleryRule = (industry = false): string =>
+  `From ${industry ? 'Indirect Fire' : 'Steel'}, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend.`;
+/** Siege on a card or tip, at this unit's reach: the short rule (the Guide prints `siegeRule(industry)` in full). */
 export const siegeExplained = (reach: number): string =>
   `Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level ${wallLevelLabel(reach)}.`;
-export const SIEGE_RULE = "A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 Iron supply. The unit keeps it until you remove it in your own territory, which frees the Iron. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.";
+export const siegeRule = (industry = false): string => {
+  const mat = industry ? 'Steel' : 'Iron';
+  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 ${mat} supply. The unit keeps it until you remove it in your own territory, which frees the ${mat}. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
+};
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
 /** Core `data::SIEGE_USES_IRON`: each Siege unit uses 1 Iron supply while it exists. */
@@ -273,6 +279,7 @@ export const BUILDING_STATS: Record<
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Uses 1 Niter. Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit. Losing Niter stops the bonus.' },
   HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'Permanently converts 1 Steel to 2 Niter at a working Factory.', blurb: 'Construction reserves the Steel and ends road support. The Factory supplies Niter for domestic use only.' },
+  MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Industrialization', minPopulation: 4, summary: '1 Niter + 1 Coal → 1 Munitions', blurb: 'Independent industrial building. Converts 1 Niter and 1 Coal into 1 Munitions supply on demand for modern infantry and rocket artillery.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
   WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: `First capital only: Walls that grow and mend; ${RULES.factionGoals.Byzantium.vp} VP while they stand`, blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. ${RULES.factionGoals.Byzantium.vp} VP while they stand; lost with the city.` },
   AirDefence: { cost: 320, yields: {}, cityStrength: 0, requires: 'GuidedMissiles', summary: 'Meets enemy air strikes on this city', blurb: 'Stops one enemy air strike on this city each turn. Stealth Bombers pass it.' },
@@ -878,8 +885,16 @@ function isMarketLine(building: BuildingKind): boolean {
   return false;
 }
 
+/** Rule-aware technology display name: in Industry (Beta), Machine Age `Steel` displays as `Indirect Fire`. */
+export const techName = (tech: TechId, industry = false): string =>
+  industry && tech === 'Steel' ? 'Indirect Fire' : TECH_NAME[tech];
+
+/** Rule-aware building population requirement (Industry Forge is pop 3). */
+export const buildingMinPopulation = (building: BuildingKind, industry = false): number =>
+  industry && building === 'Forge' ? 3 : (BUILDING_STATS[building].minPopulation ?? 0);
+
 export function availableToFaction(faction: Faction, item: ProductionItem, industry = false): boolean {
-  if (item.kind === 'Building' && (item.building === 'FertilizerWorks' || item.building === 'HaberBoschPlant')) return industry;
+  if (item.kind === 'Building' && (item.building === 'FertilizerWorks' || item.building === 'HaberBoschPlant' || item.building === 'MunitionsWorks')) return industry;
   // Nile Egypt grows with Grow, so it has no Food project (core `available_to_faction_rules`).
   if (item.kind === 'Project') {
     if (item.project === 'Grow') return faction === 'Egypt';
@@ -1001,6 +1016,19 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
 export function itemSummary(item: ProductionItem, faction?: Faction, industry = false, missions = false): string {
   const deed = missionBuilding(item, missions, faction);
   if (deed) return deed.summary;
+  if (industry && item.kind === 'Building') {
+    const recipe = industryBuildingRecipe(item.building, faction);
+    if (recipe) {
+      if (faction === 'Egypt' && isWorkshopLine(item.building)) {
+        return `0 Production · ${recipe}`;
+      }
+      if (item.building === 'Forge' || item.building === 'Factory') {
+        const prod = buildingStatsFor(faction ?? 'India', item.building).yields.production ?? 0;
+        return prod > 0 ? `+${prod} Production · ${recipe}` : recipe;
+      }
+      return recipe;
+    }
+  }
   if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
     return '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
   }

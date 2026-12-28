@@ -42,6 +42,17 @@ export function check(reply: Reply, facts: Ask["facts"]): { answer: string | nul
   return { answer, show: reply.show, next };
 }
 
+/** Why Claude gave no answer. The page has words for each (`TROUBLE` in askClaude.ts), and the daily check reports it. */
+export type Trouble = "credit" | "key" | "busy" | "failed";
+/** Only the kind leaves here: the SDK's error can hold the request. */
+export function troubleOf(e: unknown): Trouble {
+  if (!(e instanceof Anthropic.APIError)) return "failed";
+  // A billing problem, the month's limit, or a limit set in the Console (a 400 with only its words to go by).
+  if (e.status === 402 || /enforced_spend_limit_reached|credit balance|usage limits/i.test(e.message)) return "credit";
+  if (e.status === 401 || e.status === 403) return "key";
+  return e.status === undefined || e.status === 429 || e.status >= 500 ? "busy" : "failed";
+}
+
 export async function askModel(apiKey: string, { question, facts }: Ask): Promise<Reply> {
   const client = new Anthropic({ apiKey, timeout: 12_000, maxRetries: 0 });
   const message = await client.messages.parse({

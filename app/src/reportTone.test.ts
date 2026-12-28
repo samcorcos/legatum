@@ -347,6 +347,16 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['restored, yours', ev({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
     ['a rival’s', ev({ type: 'SteelShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
   ],
+  MunitionsShortage: [
+    ['short, yours', ev({ type: 'MunitionsShortage', player: 0, idle: 1, supplied: 0, used: 1 }), 'bad'],
+    ['restored, yours', ev({ type: 'MunitionsShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
+    ['a rival’s', ev({ type: 'MunitionsShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
+  ],
+  MachinesShortage: [
+    ['short, yours', ev({ type: 'MachinesShortage', player: 0, idle: 1, supplied: 0, used: 1 }), 'bad'],
+    ['restored, yours', ev({ type: 'MachinesShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
+    ['a rival’s', ev({ type: 'MachinesShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
+  ],
   UnitPromoted: [['yours', ev({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Archer', level: 2, healed: 0, at }), 'good']],
   UnitSpecialized: [['yours', ev({ type: 'UnitSpecialized', unit: 7, owner: 0, unit_kind: 'Spearman', perk: 'Shock', at }), 'good']],
   UnitNamed: [['yours', ev({ type: 'UnitNamed', unit: 7, owner: 0, unit_kind: 'Spearman', name: 'Ironsides of Amyclae', deed: 'HeldGround', place: 'Amyclae', at }), 'good']],

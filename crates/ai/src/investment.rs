@@ -180,7 +180,7 @@ pub(crate) fn commissioned_plan(
             }
             let gate = steps
                 .iter()
-                .map(|b| data::building_min_population(*b))
+                .map(|b| view.rule_experiments.building_min_population(*b))
                 .max()
                 .unwrap_or(0);
             let growth = if city.population >= gate {
@@ -234,7 +234,7 @@ pub(crate) fn commissioned_plan(
                     .rule_experiments
                     .base_production_cost(faction, ProductionItem::Building { building: *b });
                 delay = delay.max(tech_ready(*b));
-                if city.population < data::building_min_population(*b) {
+                if city.population < view.rule_experiments.building_min_population(*b) {
                     delay = delay.max(growth);
                 }
                 delay += ((cost - stored).max(1) + rate - 1) / rate;

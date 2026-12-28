@@ -1695,34 +1695,42 @@ mod tests {
         add_iron_sale(&mut s);
         s.diplomacy.as_mut().unwrap().resource_deals[0].resource = Resource::Coal;
         s.map.get_mut(at(3, 6)).unwrap().resource = Some(Resource::Coal);
+        // P1 has a Munitions Works and domestic Niter, so Athens's Coal deal is what enables
+        // upgrading Musketman -> Rifleman (1 Munitions = 1 Niter + 1 Coal).
+        s.map.get_mut(at(15, 6)).unwrap().resource = Some(Resource::Niter);
+        let p1_city = s.city_at(at(15, 6)).unwrap().id;
+        s.cities
+            .get_mut(&p1_city)
+            .unwrap()
+            .buildings
+            .insert(crate::BuildingKind::MunitionsWorks);
         for p in [P0, P1] {
             s.player_mut(p).techs.extend(TechId::ALL);
         }
         s.player_mut(P1).gold = 10_000;
-        let unit = crate::game::spawn_unit(&mut s, P1, UnitKind::Cuirassier, at(15, 6));
+        let unit = crate::game::spawn_unit(&mut s, P1, UnitKind::Musketman, at(15, 6));
         let order = crate::Order::UpgradeUnit { unit };
         let own = |s: &GameState| {
             let v = crate::player_view(s, P1);
             v.units.iter().find(|u| u.id == unit).unwrap().clone()
         };
-        assert_eq!(own(&s).upgrade_to, Some(UnitKind::Cavalry));
+        assert_eq!(own(&s).upgrade_to, Some(UnitKind::Infantry));
         assert_eq!(own(&s).upgrade_supply_blocker, None);
         crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, at(9, 6));
         let u = own(&s);
-        assert_eq!(
-            (u.upgrade_to, u.upgrade_need),
-            (Some(UnitKind::Cavalry), Some(Resource::Coal))
-        );
+        assert_eq!(u.upgrade_to, Some(UnitKind::Rifleman));
         assert_eq!(
             u.upgrade_supply_blocker.as_deref(),
-            Some("Needs 1 Coal: 1 Coal from Athens isn't arriving because the road is blocked.")
+            Some(
+                "Needs 1 Munitions: 1 Coal from Athens isn't arriving because the road is blocked."
+            )
         );
         assert_eq!(u.upgrade_held_back, None);
         let errors = crate::rules::validate_orders(&s, P1, &[order]);
         assert!(
             errors[0]
                 .message
-                .contains("upgrading to Cavalry: needs 1 Coal"),
+                .contains("upgrading to Rifleman: needs 1 Munitions"),
             "{errors:?}"
         );
     }
