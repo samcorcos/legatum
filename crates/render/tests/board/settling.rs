@@ -296,7 +296,7 @@ fn a_work_that_something_else_hides_does_not_rise_once_it_is_bare() {
         look(&gpu, board, 1.25, seconds);
         board.rising()
     };
-    for over in ["tomb", "wonder"] {
+    for over in ["wonder", "tomb"] {
         // Every pack is here, and both come at once.
         let mut board = country(&gpu, 0, true);
         assert!(!show(&mut board, false, None, 5.));
