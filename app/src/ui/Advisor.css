@@ -98,3 +98,11 @@
 .advisor-ring.map-target.advisor-ring--place { color: #fff8e6; filter: drop-shadow(0 0 8px rgba(24, 18, 8, 0.85)) drop-shadow(0 0 14px var(--gilt)); }
 dialog.tech-modal:has(.advisor-card.in-dialog) .modal-foot { min-height: 48px; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .advisor-ring { animation: none; } }
+
+/* Only the selection dock shrinks. Keep the top and the controls under the pointer still. */
+.game:has(.advisor-card.dock-foot) .left-dock { margin-bottom: 72px; }
+.advisor-card.dock-foot { padding: 6px 10px; }
+.advisor-card.dock-foot .advisor-step { white-space: normal; overflow: visible; }
+.advisor-card.dock-foot .advisor-step kbd { display: inline-block; flex: none; }
+.advisor-card.dock-foot .advisor-actions { gap: 8px; }
+.advisor-card.dock-foot .btn { padding: 4px 8px; }

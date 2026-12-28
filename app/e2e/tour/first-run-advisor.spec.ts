@@ -1,6 +1,6 @@
 // A new player's advisor at both desktop sizes. Each shot keeps the live recommendation and its ring together.
 import { openSaveFile } from '../autosave';
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
 import { setMapSeed } from '../mapSeed';
@@ -262,7 +262,7 @@ test.describe('locked garrison lesson 1000x600', () => {
 // Under 960 px wide the side panels stand over much of the map (#2481).
 for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { width: 860, height: 600 }]) test.describe(`first run in a narrow window ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });
-  test('a tile the advisor names is never left under a side panel', async ({ page }) => {
+  const openBuild = async (page: Page) => {
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await setMapSeed(page, '424242');
@@ -271,14 +271,33 @@ for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { 
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /^Start game/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
-    const card = page.getByTestId('advisor'), tileRing = page.locator('[data-testid="advisor-ring"].map-target');
+    const card = page.getByTestId('advisor');
     await card.getByRole('button', { name: /^Continue/ }).click();
     await expect(card).toHaveAttribute('data-advisor-id', /^city:/);
     const city = Number((await card.getAttribute('data-advisor-id'))!.split(':')[1]);
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
     await expect(page.locator('.city-panel')).toBeVisible();
-    // Passing on the build names a unit on the map, with the city panel still open.
-    await card.getByRole('button', { name: 'Not now' }).click();
+    // The list scrolls its build into view once, after any space for the strip has been reserved.
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    return card;
+  };
+  if (size.width === 720) test('a click reaches the highlighted build inside the shortened dock', async ({ page }) => {
+    const card = await openBuild(page);
+    const build = page.locator('.city-panel').getByRole('button', { name: 'Build Granary', exact: true });
+    await expect(build).toBeInViewport();
+    await build.click();
+    await expect(card).not.toHaveAttribute('data-advisor-id', /^city:/);
+  });
+  test('a tile the advisor names is never left under a side panel', async ({ page }) => {
+    const card = await openBuild(page), tileRing = page.locator('[data-testid="advisor-ring"].map-target');
+    const skip = card.getByRole('button', { name: 'Not now' });
+    if (await card.getByRole('button', { name: 'Why?' }).isVisible()) {
+      await card.getByRole('button', { name: 'Why?' }).focus();
+      await page.keyboard.press('Tab');
+      await expect(skip).toBeFocused();
+      await page.keyboard.press('Enter');
+    } else await skip.click();
+    await expect(page.getByTestId('turn-number')).toHaveText('1');
     await expect(card).toHaveAttribute('data-advisor-id', /^unit:/);
     await expect(card).toContainText('Step 1 of 2');
     await expect(tileRing, 'the unit to click is marked').toBeVisible();
@@ -316,7 +335,7 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
   });
   await expect.poll(() => page.evaluate(() => {
     const c = document.querySelector('.advisor-card')!.getBoundingClientRect(), dock = document.querySelector('.game .turn-action-dock')!.getBoundingClientRect();
-    return c.bottom < dock.top && Math.round(c.left + c.width / 2) === innerWidth / 2;
+    return document.querySelector('.advisor-card.dock-foot') !== null || c.bottom < dock.top && Math.round(c.left + c.width / 2) === innerWidth / 2;
   }), { message: 'the card stays centred above the turn button' }).toBe(true);
   // A tall card about a unit in the middle of the smallest window, with another unit's panel open, never covers that unit.
   const card = page.getByTestId('advisor');
@@ -336,4 +355,69 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
   await expect(page.locator('[data-testid="advisor-ring"].map-target'), 'the unit to click is marked').toBeVisible();
   await page.waitForTimeout(1000);
   await expect(page.locator('[data-testid="advisor-ring"].map-target'), 'and stays marked').toBeVisible();
+});
+
+test('the turn-117 advisor leaves the selection and race clear when its step fits the dock', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: true, seenHints: ['welcome'] });
+  const card = page.getByTestId('advisor'), why = card.getByRole('button', { name: 'Why?' });
+  for (const [width, height] of [[720, 600], [800, 600], [860, 600], [900, 600], [960, 600], [720, 900]]) {
+    await page.setViewportSize({ width, height });
+    for (const kind of ['unit', 'city', null] as const) {
+      await page.evaluate((kind) => {
+        const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+        const units = kind === 'unit' ? v.units : v.cities;
+        s.select(kind ? { kind, id: units.find((u) => u.owner === v.me)!.id } : null, true);
+      }, kind);
+      await expect(card).toHaveAttribute('data-advisor-id', 'report');
+      if (!kind) {
+        await expect(why).toHaveCount(0);
+        continue;
+      }
+      await expect(page.locator('.' + kind + '-panel')).toBeVisible();
+      if (height === 600 && width < 960) await expect(why).toBeVisible();
+      await page.waitForTimeout(400);
+      const sample = () => card.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const covered = [...document.querySelectorAll('.unit-panel, .city-panel, .leader-ribbon, .age-cards, .sidebar-goal, .minimap, .turn-action-dock')]
+          .filter((e) => {
+            const b = e.getBoundingClientRect();
+            return b.width && b.height && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+          }).map((e) => e.className);
+        return { x: r.x, y: r.y, h: r.height, strip: el.classList.contains('dock-foot'), covered, id: el.getAttribute('data-advisor-id') };
+      });
+      const first = await sample();
+      expect(first.covered).toEqual([]);
+      if (first.strip) expect(first.h).toBeLessThanOrEqual(64);
+      if (kind === 'unit' && width <= 800 && height === 600) {
+        for (let i = 0; i < 4; i++) {
+          await page.waitForTimeout(250);
+          expect(await sample()).toEqual(first);
+        }
+        await card.getByRole('button', { name: 'Got it' }).focus();
+        await page.keyboard.press('Shift+Tab');
+        await expect(why).toBeFocused();
+        for (const expanded of ['true', 'false']) {
+          await page.keyboard.press('Enter');
+          await expect(why).toHaveAttribute('aria-expanded', expanded);
+          await expect(why).toBeFocused();
+        }
+        await page.keyboard.press('Tab');
+        await expect(card.getByRole('button', { name: 'Got it' })).toBeFocused();
+        await expect(page.getByTestId('turn-number')).toHaveText('117');
+      }
+    }
+  }
+  // The next lesson is too long to dock. Keep its full text and its race target.
+  await page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+    s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me)!.id }, true);
+  });
+  await expect(why).toBeVisible();
+  await card.getByRole('button', { name: 'Got it' }).press('Enter');
+  await expect(card).toHaveAttribute('data-advisor-id', 'howToWin');
+  await expect(card.locator('h3')).toBeVisible();
+  await expect(why).toHaveCount(0);
+  await expect(page.getByTestId('advisor-ring')).toBeVisible();
+  await expect(page.getByTestId('turn-number')).toHaveText('117');
 });

@@ -233,3 +233,14 @@ for (const size of BANNER_SIZES) test(`a long name stays inside the paused and a
     expect.soft(Math.min(out.left, out.right), 'and the banner inside the window').toBeGreaterThanOrEqual(0);
   }
 });
+
+test('the narrow advisor leaves the paused game banner clear', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 600 });
+  await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12, true);
+  await stage(page, 'open', { pausedBy: 'Ben' });
+  await select(page, 'city');
+  const card = page.getByTestId('advisor'), banner = page.getByTestId('paused-banner');
+  await expect(card).toBeVisible();
+  await expect(banner).toBeVisible();
+  await expect.poll(async () => apart((await card.boundingBox())!, (await banner.boundingBox())!)).toBe(true);
+});

@@ -850,6 +850,11 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const inPlacement = placing && !shell;
   const placementMode = derivePlacementMode({ hidden, hasSuggestion: !!suggestion, hasModal: !!modal, inPlacement, shell });
   const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
+  // Measure the full card once per layout. Measuring the strip as a new candidate would
+  // immediately make the collision disappear and alternate between the two layouts.
+  const [foot, setFoot] = useState<{ key: string; rect: PlacementBox; expanded: boolean } | null>(null);
+  const decided = useRef('');
+  const compact = foot && !foot.expanded && placementMode === 'desktop';
   const committedPlacement = useRef<AdvisorPlacement>(placement);
   const lastPlacementKey = useRef<{ key: string; modal: HTMLDialogElement | null }>({ key: '', modal: null });
   // The card that last nudged the map to show the units it names: once per card and screen edge, so the player keeps the camera.
@@ -866,6 +871,10 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
       }
     };
     const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}`;
+    if (placementMode !== 'desktop') {
+      decided.current = '';
+      if (foot) setFoot(null);
+    }
     const resetBaseline = lastPlacementKey.current.key !== stepKey || lastPlacementKey.current.modal !== modal;
     lastPlacementKey.current = { key: stepKey, modal };
     if (placementMode === 'hidden' || placementMode === 'phone-slot') {
@@ -903,6 +912,31 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         else if (step?.target?.kind === 'tile') {
           const p = tileOnScreen(step.target.hex);
           if (p) target = tileCardBlocker(p.x, p.y, p.radius);
+        }
+        const panel = selection && step && suggestion.id !== 'welcome' && !touch && innerWidth >= 700 && innerWidth <= 960
+          ? document.querySelector<HTMLElement>('.game:not(.desk-game) .left-dock > :is(.unit-panel, .city-panel)') : null;
+        const column = panel?.getBoundingClientRect().width ? panel.parentElement?.getBoundingClientRect() : null;
+        // The strip reserves 64px plus an 8px gap. Compare the original dock bounds even while shortened.
+        const bottom = column ? column.bottom + (compact ? 72 : 0) : 0;
+        const layout = column ? [stepKey, stepTargetKey, selection?.kind, selection?.id, innerWidth, innerHeight,
+          column.left, column.top, column.width, bottom].join(':') : '';
+        if (foot && foot.key !== layout) {
+          decided.current = '';
+          setFoot(null);
+          return;
+        }
+        if (compact) {
+          const line = el.querySelector<HTMLElement>('.advisor-step')!;
+          const text = line.querySelector('strong')!;
+          // A list control scrolls into the shortened panel once, as usual. A map target cannot.
+          const inside = step?.target?.kind === 'control' && panel?.contains(targetElement(step.target));
+          if (box.height > 64 || line.scrollWidth > line.clientWidth || text.offsetHeight > 2 * parseFloat(getComputedStyle(text).lineHeight) + 1
+              || (target && !inside && cardCovers([target], box))) {
+            setFoot(null);
+            return;
+          }
+          frame = requestAnimationFrame(measure);
+          return;
         }
         let selectedTile: DOMRect | null = null;
         if (selection) {
@@ -980,7 +1014,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           return !atSlot.length || !!topsFor(atSlot).find(clearOf(atSlot));
         };
         // The edges belong to the free map: never slide over the Victory race sidebar, Age cards, This Turn, minimap, an open unit or city panel, or the connection banner.
-        const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')];
+        const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
         const others = every.filter((r) => !named.includes(r));
         // The card keeps its place while it covers nothing. While the map moves it also stays over a banner or the map
@@ -1057,6 +1092,18 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         }
         if (nextLeft === null && slot < centre) nextLeft = slot + box.width / 2;
         nextPlacement = { kind: 'desktop', top: next, left: nextLeft };
+        if (layout !== decided.current) {
+          decided.current = layout;
+          // Keep at least 110px of usable panel, as for a connection banner over the dock.
+          if (column && column.height > 110 + 72) {
+            const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
+            const strip = new DOMRect(column.left, bottom - 64, column.width, 64);
+            const outside = panelElements.filter((e) => e !== panel).map((e) => e.getBoundingClientRect());
+            if (cardCovers(panels, full) && !cardCovers(outside, strip)) {
+              setFoot({ key: layout, rect: strip, expanded: false });
+            }
+          }
+        }
       }
       activeBaseline = nextPlacement;
       commit(nextPlacement);
@@ -1064,7 +1111,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
     };
     measure();
     return () => cancelAnimationFrame(frame);
-  }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view]);
+  }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view, foot, stepTargetKey, touch]);
   if (hidden || !suggestion) return null;
   const asked = suggestion.steps[suggestion.current];
   const step = asked && shell ? shellMoveStep(asked, mode === 'move') : asked;
@@ -1074,13 +1121,13 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const seal = view && <span className="advisor-seal" aria-hidden="true"><FactionMark faction={view.players.find((p) => p.id === view.me)?.faction ?? 'Switzerland'} size={20} /></span>;
   // Never apply stale geometry from another mode even for a single render before useLayoutEffect commits.
   const activePlacement = placement.kind === placementMode ? placement : initialPlacement(placementMode);
-  const cardStyle = placementStyle(activePlacement, innerHeight);
+  const cardStyle = placementStyle(compact ? { kind: 'in-placement', rect: foot.rect } : activePlacement, innerHeight);
   const resolvedStepTarget = step?.target?.kind === 'control' ? targetElement(step.target) : null;
   const effectiveAnchorKind = liveAnchorKind ?? targetAnchorKind(resolvedStepTarget);
   const content = <>
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
     <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={placing && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
-    <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
+    <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {(modal || inPlacement) && seal}
@@ -1096,6 +1143,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         <strong>{stepInstruction(step, effectiveAnchorKind, anchorLabel(step.target, resolvedStepTarget))}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{keepTurns(suggestion.why)}</span>}
       </div>}
       <div className="advisor-actions">
+        {foot && <button className="advisor-link" aria-expanded={foot.expanded}
+          onClick={() => setFoot({ ...foot, expanded: !foot.expanded })}>Why?</button>}
         {welcome ? <button className="btn primary" onClick={() => markSeen('welcome')}>Continue {!touch && <Kbd>Return</Kbd>}</button>
           : suggestion.tip ? (suggestion.steps.some((st) => st.target)
               // A ring is the call to action; dismissing it stays a quiet link.
@@ -1104,7 +1153,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
             // In the phone shell a ring is the call: Got it stays a quiet link beside it.
             : lesson && !inPlacement ? <button className={shell && step?.target ? 'advisor-link' : 'btn primary'} onClick={() => markSeen(suggestion.id, view!.turn)}>Got it</button>
             : <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>}
-        <button className="advisor-link" onClick={() => setEnabled(false)}>Turn off</button>
+        {!compact && <button className="advisor-link" onClick={() => setEnabled(false)}>Turn off</button>}
       </div>
     </aside>
   </>;
