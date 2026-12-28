@@ -156,11 +156,17 @@ export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, c
 
 /** As far apart as two badges with a mark on each side need to be at their smallest, which they are beside a seal. */
 const BADGES_APART = 32;
-/** Zoomed out a city's own seal fills its hex, so the badges of units in it stand at the lower right of the seal, whose middle is `p`, and that of the aircraft shown over it at the lower left. */
-export const bySeal = (p: Point, hexPx: number, air = false): Point => ({ x: p.x + sealRadius(hexPx) * 0.8 + 3 - (air ? BADGES_APART : 0), y: p.y + sealRadius(hexPx) * 0.7 + 3 });
+/** How far the alarm of a seal reaches from its middle, its rim and the outline of a selected badge with it. */
+const ALARM = 15;
+/** Zoomed out a city's own seal fills its hex, so the badges of units in it stand at the lower right of the seal, whose middle is `p`, and that of the aircraft shown over it at the lower left.
+ *  Under siege (`alarm`) the aircraft's stands farther out, because the seal's alarm may hang there (`alarmBy`). */
+export const bySeal = (p: Point, hexPx: number, air = false, alarm = false): Point => {
+  const r = sealRadius(hexPx);
+  return { x: p.x + (air && alarm ? -r * 0.85 - ALARM - BADGES_APART / 2 : r * 0.8 + 3 - (air ? BADGES_APART : 0)), y: p.y + r * 0.7 + 3 };
+};
 
-/** Where each unit's badge stands with everyone at rest, and that of the `plane` shown over its city: what a town's plate or name keeps clear of. */
-export function restingBadges(view: PlayerView, cam: Camera, w: number, h: number, factions: ReadonlyMap<number, Faction>, stacks: ReadonlyMap<string, { sorted: readonly UnitView[] }>, held: number | null = null, plane: UnitView | null = null): PieceBox[] {
+/** Where each unit's badge stands with everyone at rest, and that of the `plane` shown over its city: what a town's plate or name keeps clear of. `alarm` as in `bySeal`, for the `plane`. */
+export function restingBadges(view: PlayerView, cam: Camera, w: number, h: number, factions: ReadonlyMap<number, Faction>, stacks: ReadonlyMap<string, { sorted: readonly UnitView[] }>, held: number | null = null, plane: UnitView | null = null, alarm = false): PieceBox[] {
   const hexPx = HEX_SIZE * cam.zoom, r = badgeRadius(hexPx);
   const towns = new Set(view.cities.map((c) => `${c.pos.q},${c.pos.r}`));
   const out: PieceBox[] = [];
@@ -170,7 +176,7 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
     if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
     if (slot === null && u.kind === 'Knight' && elephantWithGear(view, unitPiece(view, u), tileIndex(u.pos, view.width, view.height))) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
     const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
-    if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx, u === plane); }
+    if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx, u === plane, alarm); }
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;
     // Your own units always keep the room for an order, so that no plate moves when you give one.
     const badge = badgeRect(spot.badge, r, u, factions.get(u.owner), u.owner === view.me, !!leftMark(view, u)), half = PIECE_BASE * cam.zoom, x = Math.min(badge.x, spot.foot.x - half);
