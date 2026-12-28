@@ -7,4 +7,4 @@ means damage on both maps, and a land work smokes only because it was raided. Is
 (`docs/learnings/2026-12/04-smoke-means-damage.md`). On the 3D board a lightly hurt town shows smoke with no flames, right beside where
 the peaceful smoke would be. A thread of smoke thin enough not to be confused with it could not be seen at normal zoom.
 
-**Instead.** Wind in the woods, hedges and grass, and now and then a few birds, make the still land live.
+**Instead.** Wind in the woods, hedges and grass makes the still land live. Birds were tried and dropped too (`28-3d-no-birds.md`).
