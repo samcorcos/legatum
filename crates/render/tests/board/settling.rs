@@ -219,7 +219,7 @@ fn what_comes_with_a_pack_that_is_still_loading_rises_once_it_is_here() {
 
 /// Two boards that differ in their owner's colour alone tell where the pennant is.
 #[test]
-fn a_pennant_rises_with_its_roof() {
+fn a_pennant_goes_up_after_its_roof() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -254,8 +254,8 @@ fn a_pennant_rises_with_its_roof() {
         .for_each(|(board, town)| board.update_cities(&town.to_string()).unwrap());
     let [first, then, rest] = [6., 6.3, 7.].map(|seconds| row(look(&mut boards, seconds)));
     println!("{first:?} {then:?} {rest:?}");
-    // It starts in the ground with its house, and comes up with it.
-    assert!(first.0 * 4 < rest.0 && then.0 > 20);
+    // None of it lies on the ground before its house is there.
+    assert!(first.0 == 0 && then.0 > 20);
     assert!(then.1 > rest.1 + 3.);
 }
 

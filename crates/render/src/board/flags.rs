@@ -325,7 +325,12 @@ impl Flags {
             let foot = land.at(x, y);
             let down = down(city.tile).unwrap_or(0.);
             for ([a, b, up], rises) in self.poles.get(&city.tile).into_iter().flatten() {
-                let at = [x + a, y + b, foot + up - if *rises { down } else { 0. }];
+                // From twice as deep as its house, so that it goes up after the roof is there.
+                let at = [
+                    x + a,
+                    y + b,
+                    foot + up - if *rises { 2. * down } else { 0. },
+                ];
                 let near = near(at);
                 let shown = smooth(NEAR[0], NEAR[1], near);
                 if shown > 0.02 && sees(at, MOST * (POLE + LONG)) {
