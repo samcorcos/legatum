@@ -4,10 +4,10 @@ import { citiesFixture } from '../../test/citiesFixture';
 import { FixtureClient, viewFromFixture } from '../../test/fixtureEngine';
 import { goalCitiesFixture } from '../../test/goalCitiesFixture';
 import { improvementCity } from '../../test/improvementsFixture';
-import { UNIT_STATS } from '../../data';
+import { builtInSiege, itemKey, UNIT_STATS } from '../../data';
 import { useGame } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
-import type { PlayerView } from '../../types';
+import type { PlayerView, ProductionItem, UnitKind } from '../../types';
 import { siegeFixture } from '../../test/siegeFixture';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type AskContext } from './questions';
 
@@ -272,4 +272,68 @@ it('closes an open city before showing sites on the map', () => {
   answer('settle').show!.go({ ...useGame.getState(), select });
   expect(select).toHaveBeenCalledWith(null);
   expect(lens).toHaveBeenCalledOnce();
+});
+
+it('tells Egypt to settle for Food, and everyone else for Production too', () => {
+  const egypt = context(viewFromFixture(goalCitiesFixture('egyptWork').fixture, 0));
+  expect(answer('settle', egypt).text[0]).toContain('Egypt builds with surplus Food');
+  expect(answer('settle', egypt).text[0]).not.toContain('Production');
+  expect(answer('settle').text[0]).toContain('Food and Production');
+});
+
+/** One city with only these builds to choose from. */
+const oneCity = (...items: ProductionItem[]) => {
+  const c = cities(), city = c.city!;
+  const like = city.detail!.options[0];
+  city.detail!.options = items.map((item) => ({ ...like, item, resource_blocker: null, supply_need: null, no_room: false }) as never);
+  Object.assign(city, { walls: false, walls_building: false });
+  Object.assign(city.detail!, { producing: null, production_queue: [], walls_blocked: false });
+  c.view.cities = c.view.cities.filter((x) => x.owner !== c.view.me || x.id === city.id);
+  c.view.research.known.push('Currency', 'Masonry', 'Mathematics');
+  return { c, city };
+};
+
+it.each([['gold', 'Market'], ['defend', 'Walls']] as const)('%s points at %s only while the city can start it', (id, building) => {
+  const item: ProductionItem = { kind: 'Building', building };
+  const { c, city } = oneCity(item);
+  expect(answer(id, c).show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(item) });
+  for (const order of [{ type: 'SetProduction', city: city.id, item }, { type: 'BuyItem', city: city.id, item }] as AskContext['orders']) {
+    const planned = answer(id, { ...c, orders: [order] });
+    expect(planned.show).toBeUndefined();
+    expect(planned.text.join(' ')).toContain('on the way');
+  }
+  // Under way since last turn, then stopped this turn.
+  city.detail!.producing = item;
+  if (building === 'Walls') city.walls_building = true;
+  expect(answer(id, c).show).toBeUndefined();
+  const stopped = answer(id, { ...c, orders: [{ type: 'SetProductionQueue', city: city.id, queue: [] }] });
+  expect(stopped.show?.ring).toMatchObject({ name: 'build' });
+  expect(stopped.text.join(' ')).not.toContain('on the way');
+});
+
+it('with no soldier to equip, says to train one, where, and what Siege then takes', () => {
+  const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
+  const { c, city } = oneCity(spearman);
+  c.view.units = [soldier(c, { id: 901, kind: 'Scout', siege_offer: null })];
+  const iron = (spare: number) => { c.view.supply = c.view.supply?.map((s) => s.resource === 'Iron' ? { ...s, revealed: true, spare } : s); };
+  iron(1);
+  expect(answer('siege', c).text.join(' ')).toContain(`Train a Spearman in ${city.name}. Then select it in your territory and choose Siege. That uses 1 Iron, and you have 1 to spare.`);
+  expect(answer('siege', c).show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
+  iron(0);
+  expect(answer('siege', c).text.join(' ')).toContain('you have none to spare');
+  expect(answer('siege', c).next[0]).toBe('iron');
+  // Already in training: no card to ring.
+  const busy = answer('siege', { ...c, orders: [{ type: 'SetProduction', city: city.id, item: spearman }] });
+  expect(busy.text.join(' ')).toContain(`${city.name} is training a Spearman.`);
+  expect(busy.show?.ring).toBeUndefined();
+  city.detail!.options = [];
+  expect(answer('siege', c).text.join(' ')).toContain('None of your cities can train a soldier now.');
+  // A later unit needs no Iron, and one being equipped is not asked for again.
+  const gun: ProductionItem = { kind: 'Unit', unit: (Object.keys(UNIT_STATS) as UnitKind[]).find((k) => builtInSiege(k))! };
+  const later = oneCity(gun).c;
+  later.view.units = [];
+  expect(answer('siege', later).text.join(' ')).toContain('It has Siege built in.');
+  const one = withIron();
+  one.view.units = [soldier(one, { id: 901 })];
+  expect(answer('siege', { ...one, orders: [{ type: 'UpgradeSiege', unit: 901 }] }).text.at(-1)).toContain('equips Siege when the turn ends');
 });
