@@ -1433,7 +1433,8 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
     };
     let mut grown = fresh(0);
     see(&gpu, &mut grown, VIEWS[1]);
-    for step in 1..STEPS {
+    let last = std::env::var("LEGATUM_DIAG_STEPS").map_or(STEPS, |s| s.parse().unwrap());
+    for step in 1..last {
         send(&mut grown, step, false);
         let mut fresh = fresh(step);
         // Paint left from another view may be a little finer than this view asks for, so both boards see them all first.
@@ -1454,6 +1455,13 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
                 .filter(|((_, _, a), b)| !near(a, b))
                 .map(|((x, y, a), b)| (fresh.pick([x as f32 / 2., y as f32 / 2.]), a.0, b.0))
                 .collect();
+            if std::env::var_os("LEGATUM_DIAG").is_some() {
+                println!(
+                    "DIAG step {step} {view:?}: {round} differ, {} by more than one",
+                    differ.len()
+                );
+                continue;
+            }
             let some = &differ[..differ.len().min(4)];
             assert!(
                 differ.is_empty() && round < 5000,
