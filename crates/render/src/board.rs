@@ -6,6 +6,7 @@
 
 mod afloat;
 mod bridges;
+mod campfire;
 pub mod cast;
 mod deposits;
 mod finish;
@@ -95,6 +96,9 @@ pub struct Board {
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
     falls: Vec<spray::Falls>,
+    campfires: campfire::Campfires,
+    /// The fires of the Barbarian Camps in view and in sight.
+    fires: Vec<campfire::Fire>,
     light: Light,
     view: Option<View>,
     /// Left, top, width and height of the page's marks.
@@ -306,6 +310,8 @@ impl Board {
             finish: finish::Finish::new(d, &lit, format),
             spray: spray::Spray::new(d, &lit),
             falls: vec![],
+            campfires: campfire::Campfires::new(d, &lit),
+            fires: vec![],
             light: Light {
                 lit: gpu::bind(d, &lit, &resources),
                 blind: gpu::bind(d, &blind, &[whole]),
@@ -915,7 +921,9 @@ impl Board {
         };
         let sea = |t: &packets::Known| matches!(t.0, Terrain::Ocean | Terrain::Coast);
         if known().any(|t| !sea(t)) {
-            names.extend(["trees", "tufts"].map(String::from));
+            // The works come with the first land, before the seat knows any: it may find a ruin or a camp on any march, and
+            // the page would show its 2D painting until the pack is here.
+            names.extend(["trees", "tufts", "works"].map(String::from));
         }
         // Whoever knows some sea may see a unit cross it.
         if known().any(sea) {
@@ -1499,6 +1507,7 @@ impl Board {
         }
         self.afloat.send(d, q);
         self.spray.rise(d, q, &self.falls, seconds);
+        self.campfires.light(d, q, &self.fires);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
@@ -1556,6 +1565,7 @@ impl Board {
                 self.fish.draw(&mut pass, groups);
                 self.afloat.draw(&mut pass, groups);
                 self.spray.draw(&mut pass);
+                self.campfires.draw(&mut pass);
             }
             drop(pass);
             if sun {
@@ -1674,6 +1684,7 @@ impl Board {
         self.ambient = 0;
         self.falls.clear();
         self.afloat.laps.clear();
+        self.fires.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
         let pieces: Vec<_> = (self.poses.iter())
             .map(|p| (self.piece(p), self.stand(p.at)))
@@ -1731,17 +1742,19 @@ impl Board {
                 up * (1. - relief::smooth(4., 12., (a + e - x).hypot(b + s - y)))
             });
             let at = [x, y, land.under(x, y, base).max(over) + on];
-            // pose_units already rejects tiles that are only remembered.
-            let idle = loaded.idle.filter(|_| self.drawn > 0. && p.clip.is_none());
-            let mut blend = [0; 4];
             let march = loaded.clips.get("march");
+            // pose_units already rejects tiles that are only remembered.
+            // The War Elephant has no march, so it stands as it glides along.
+            let clip = p.clip.filter(|&c| c != "march" || march.is_some());
+            let idle = loaded.idle.filter(|_| self.drawn > 0. && clip.is_none());
+            let mut blend = [0; 4];
             let gun = name == "unit-gun";
             // Keep the wheel angle through a strike or fall as well as at rest.
             if let Some(clip) = march.filter(|_| gun) {
                 let ([a, b], part) = clip.at(p.rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
-            let (rows, part) = match (p.clip, march) {
+            let (rows, part) = match (clip, march) {
                 (Some("march") | None, Some(clip)) if loaded.idle.is_none() && !gun => {
                     clip.at(p.rolled / clip.stride)
                 }
@@ -1926,6 +1939,10 @@ impl Board {
                 under.sort_by(f32::total_cmp);
                 let z = under.get(under.len() / 2).copied().unwrap_or(0.);
                 let seen = live(tile);
+                let fire = (seen && work.model == "camp")
+                    .then(|| campfire::Fire::new([x, y, z], work.turn, near([x, y, z]) / density))
+                    .flatten();
+                let marks = [works::fires(work.model, work.pillaged), 0];
                 // Nobody works in a pillaged one, and nobody knows of one that is only remembered.
                 let busy = seen && !work.pillaged && near([x, y, z]) > works::SHOWS;
                 let parts = loaded
@@ -1933,7 +1950,7 @@ impl Board {
                     .round
                     .filter(|_| busy && works::busy(work.model));
                 let body = Stand {
-                    rows: [works::fires(work.model, work.pillaged), 0],
+                    rows: fire.map_or(marks, |f| f.rows()),
                     blend: parts.map_or([0; 4], |r| works::moved(r, tile, self.drawn)),
                     ..Stand::new([x, y, z], work.turn, seen)
                 };
@@ -1943,6 +1960,12 @@ impl Board {
                 }
                 if visible && seen && work.model == "ruin" && self.drawn > 0. {
                     self.ambient = 8;
+                }
+                if let Some(fire) = fire.filter(|_| visible) {
+                    self.fires.push(fire);
+                    if self.drawn > 0. {
+                        self.ambient = campfire::RATE;
+                    }
                 }
             }
         }
@@ -2200,6 +2223,7 @@ mod tests {
     fn no_two_marks_share_a_number() {
         let shader = include_str!("board/models.wgsl");
         let marks = [
+            ("CAMP", campfire::CAMP),
             ("GIFTS", works::fires("ruin", false)),
             ("TREE", scatter::TREE),
             ("PILLAGED", works::PILLAGED),
@@ -2347,7 +2371,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_ruin_in_sight_and_on_camera_requests_eight_frames_per_second() {
+    fn only_a_ruin_or_camp_in_sight_and_on_camera_requests_eight_frames_per_second() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
             return eprintln!("skipped: no graphics here");
@@ -2375,7 +2399,11 @@ mod tests {
         assert_eq!(rate("Ruin", true, true, true, 1.), 8);
         assert_eq!(rate("Ruin", false, true, true, 1.), 0);
         assert_eq!(rate("Ruin", true, true, true, 0.), 0);
-        assert_eq!(rate("Camp", true, true, true, 1.), 0);
+        assert_eq!(rate("Camp", true, true, false, 1.), 8);
+        assert_eq!(rate("Camp", true, false, true, 1.), 0);
+        assert_eq!(rate("Camp", false, true, true, 1.), 0);
+        assert_eq!(rate("Camp", true, true, true, 0.), 0);
+        assert_eq!(rate("Tomb", true, true, true, 1.), 0);
     }
 
     #[test]

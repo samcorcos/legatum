@@ -123,7 +123,7 @@ it('the top bar chip shows painted art from 24 px up, so Iron and Coal read apar
 });
 
 it('uses painted medallions in small chips too, including the new late resources', () => {
-  for (const resource of ['Iron', 'Niter', 'Oil', 'Silicon']) {
+  for (const resource of ['Iron', 'Niter', 'Oil', 'Silicon', 'Steel', 'Machines']) {
     const chip = renderToStaticMarkup(<SupplyIcon resource={resource} size={16} />);
     expect(chip).toContain('supply-art');
     expect(chip).toContain(`alt="${resource}"`);

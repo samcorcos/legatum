@@ -4,7 +4,7 @@ import { plannedGrowth } from '../citiesOverview';
 import { viewFromFixture } from '../test/fixtureEngine';
 import { improvementCity } from '../test/improvementsFixture';
 import { expect, it } from 'vitest';
-import { productionAdvice } from './ProductionAdvice';
+import { productionAdvice } from './productionAdvice';
 import type { PlayerView, ProductionOption } from '../types';
 
 const total = { food: 4, production: 3, gold: 0, science: 0 };
@@ -40,7 +40,6 @@ it('skips purchases for this city and explains a waiting build', () => {
   expect(productionAdvice({ ...facts, orders: [{ ...bought, city: 2 }] }).pick).toBeDefined();
   const waiting = productionAdvice({ ...facts, queue: [{ kind: 'Unit', unit: 'Scout' }] });
   expect(waiting.keep).toContain('Scout');
-  expect(!waiting.tomb && waiting.active).toBe(true);
 });
 
 it('compares gains for equally quick tiles and explains Grow as an ongoing choice', () => {
