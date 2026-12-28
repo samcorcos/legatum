@@ -3,7 +3,7 @@ import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys'
 import { isReadOnlyObserver, useGame } from '../store';
 import { useAdvisor } from './advisorModel';
 import { actions, type MenuAction } from './commandActions';
-import { asksWhatIs, destinations, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
+import { asksWhatIs, destinations, mustPick, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
 import { Amounts } from './Amounts';
 import { AskRing } from './ask/AskRing';
 import { useSettingRows } from './commandSettings';
@@ -112,8 +112,8 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     : !context ? found
     : !query.trim() || unanswered ? [...questions(suggested(context)), ...(unanswered ? [] : found)]
     : isQuestion(query) && !asksWhatIs(query, named[0]) ? [...typed, ...named, ...mentions] : [...named, ...typed, ...mentions];
-  // Questions offered in place of an answer are not one, and "how do I disband?" is not an order: Enter takes one only once it is picked.
-  const unpicked = unanswered || (isQuestion(query) && matches[0]?.order) ? 1 : 0;
+  // Questions offered in place of an answer are not one: Enter takes one only once it is picked.
+  const unpicked = unanswered || mustPick(query, matches[0]) ? 1 : 0;
   const active = Math.min(index - unpicked, matches.length - 1);
   const text = matches[active]?.text;
   useLayoutEffect(() => {

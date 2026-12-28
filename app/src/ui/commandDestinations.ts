@@ -8,6 +8,7 @@ import { hiddenEmpire } from '../offerStatus';
 import { accountsEnabled } from '../platform/accounts';
 import type { State } from '../store';
 import { pendingDecisions } from '../turnFlow';
+import { isQuestion } from './ask/questions';
 import { topics } from './commandTopics';
 import { GUIDE_SECTIONS, useGuide } from './guideState';
 import { missionsOn } from '../missions/model';
@@ -18,7 +19,7 @@ export type MenuPage = 'menu' | 'settings' | 'account' | 'earlier';
  * ranks: the row must keep its place under the highlight.
  */
 export interface Destination { label: string; detail: string; aliases: string; name?: string; stays?: boolean; go(): void;
-  /** It gives an order. */
+  /** It does something at once, so Enter on words that only resemble it must not choose it: `mustPick`. */
   order?: boolean;
   /** Something to look up, listed once the player types. */
   topic?: boolean;
@@ -43,6 +44,11 @@ const hasWords = (text: string, words: string[]) => {
 /** "What is Siege?" asks for the thing of that name, not for a question that shares the word. */
 export const asksWhatIs = (query: string, entry?: Destination) =>
   !!entry && normalize(query).replace(/^(what|who)('s| is| are) (an? |the )?|\?+$/g, '').trim() === normalize(entry.label);
+
+const UNDOES = /\b(cancel|stop|undo|remove)/i;
+/** "How do I quit?" doesn't ask to leave, nor "buy spearman" to cancel buying one: the player picks that row first. */
+export const mustPick = (query: string, entry?: Destination) =>
+  !!entry?.order && (isQuestion(query) || (UNDOES.test(entry.label) && !/\b(canc|stop|undo|remov)/i.test(query)));
 
 export function searchDestinations(rows: Destination[], query: string): Destination[] {
   const q = normalize(query);

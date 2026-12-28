@@ -53,7 +53,7 @@ function cardActions(current: () => boolean): Destination[] {
 export function actions(s: State, menu: readonly MenuAction[]): Destination[] {
   const view = s.views?.[s.seat];
   if (!view) return [];
-  const rows: Destination[] = menu.map(({ label, aliases, run }) => ({ label, detail: 'Menu', aliases, go: run }));
+  const rows: Destination[] = menu.map(({ label, aliases, run }) => ({ label, detail: 'Menu', aliases, order: true, go: run }));
   const ready = !!s.ready[s.seat];
   const chosen = (now: State) => now.selection && 'id' in now.selection ? now.selection.kind + now.selection.id : '';
   const current = () => {
@@ -63,8 +63,9 @@ export function actions(s: State, menu: readonly MenuAction[]): Destination[] {
   const online = s.client?.kind === 'remote';
   rows.unshift({ label: ready ? 'Keep planning' : !online && s.humans.length === 1 ? 'End turn' : 'Ready', detail: 'This Turn',
     aliases: 'end turn next finish done submit', order: true, go: () => { if (current()) requestReady(s.seat); } });
-  if (s.canPing()) rows.push({ label: 'Ping a tile', detail: 'For your teammate', aliases: 'mark point show', go: () => s.setPingMode(true) });
-  const card = cardActions(current);
+  if (s.canPing()) rows.push({ label: 'Ping a tile', detail: 'For your teammate', aliases: 'mark point show', order: true, go: () => s.setPingMode(true) });
+  // Two buttons of one name do one thing: a queued purchase can be cancelled in two places.
+  const card = cardActions(current).filter((a, i, all) => all.findIndex((b) => b.label === a.label) === i);
   rows.push(...card);
   const later = (label: string, detail: string, aliases: string, needs: string) =>
     rows.push({ label, detail, aliases, topic: true, text: [needs], stays: true, go: () => {} });

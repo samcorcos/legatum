@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => {
@@ -13,6 +14,7 @@ import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
 import { CommandBar, useCommandBar } from './CommandBar';
+import { RazeConfirm } from './RazeConfirm';
 
 const close = vi.fn(), menu = vi.fn();
 beforeEach(() => {
@@ -147,6 +149,51 @@ it('never presses a button that moved on, a confirmation, or one that would undo
   await search('raze bern');
   expect(screen.queryByRole('option', { name: /Raze Bern/ })).toBeNull();
   card.remove();
+});
+
+it('takes a deliberate pick to leave by a question, or to cancel by asking to buy', async () => {
+  cleanup();
+  const leave = vi.fn(), cancel = vi.fn(), card = document.createElement('div');
+  card.className = 'city-panel';
+  card.innerHTML = '<button aria-label="Cancel buying Spearman">Cancel</button><button aria-label="Cancel buying Spearman">120</button>';
+  card.addEventListener('click', cancel);
+  document.body.append(card);
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn(), actions: [{ id: 'exit', label: 'Leave the game (free this seat)', aliases: 'exit quit leave', run: leave }] }} />);
+  await search('how do I quit?');
+  await userEvent.keyboard('{Enter}');
+  expect(leave).not.toHaveBeenCalled();
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(leave).toHaveBeenCalledOnce();
+  await search('buy spearman');
+  expect(first().textContent).toContain('Cancel buying Spearman');
+  await userEvent.keyboard('{Enter}');
+  expect(cancel).not.toHaveBeenCalled();
+  await search('cancel buying spearman');
+  expect(screen.getAllByRole('option', { name: /Cancel buying/ })).toHaveLength(1);
+  await userEvent.keyboard('{Enter}');
+  expect(cancel).toHaveBeenCalledOnce();
+  card.remove();
+});
+
+it('lets only the raze prompt itself confirm', async () => {
+  cleanup();
+  const Panel = () => {
+    const [asked, ask] = useState(false);
+    const s = useGame(), view = s.views![0]!;
+    return <div className="city-panel">{asked ? <RazeConfirm view={view} city={view.cities[0]!} orders={[]} noGold={false} onCancel={vi.fn()} onConfirm={raze} />
+      : <button onClick={() => ask(true)}>Raze city</button>}</div>;
+  };
+  const raze = vi.fn();
+  render(<><Panel /><CommandBar close={close} places={{ menu, sidebar: vi.fn() }} /></>);
+  await search('raze');
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByTestId('raze-confirm')).toBeTruthy();
+  await userEvent.click(screen.getByRole('combobox'));
+  await search('raze');
+  await userEvent.keyboard('{Enter}');
+  expect(raze).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByTestId('raze-confirm-go'));
+  expect(raze).toHaveBeenCalledOnce();
 });
 
 it('closes when the turn or Ready changes under it, so its Enter never answers the next turn', () => {
