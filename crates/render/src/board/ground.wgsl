@@ -677,8 +677,8 @@ fn stony(p: vec2f, risen: f32, scale: f32) -> f32 {
     return smoothstep(.10,.46,risen*2.+(.24*grain(p,.35,scale)+.1*grain(p,.9,scale))*smoothstep(0.,.06,risen));
 }
 
-// Dry land, in the screen's own colours.
-fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
+// Dry land, in the screen's own colours. The last value is how much of a gust its crops show.
+fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     let here = grounds_at(p,scale);
     let steep = length(lie.xy)/max(lie.z,.05);
     let rock = stony(p,lie.w,scale);
@@ -812,7 +812,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     c *= 1.-hollow*(1.-vec3(200.,215.,235.)/255.*.35);
     c = mix(c,c*1.25+vec3(26.,24.,16.)/255.,.26*smoothstep(0.,.030,stand)*(1.-rock*.5));
     // The board's light leaves open ground a little darker than the light these colours were mixed in.
-    return c*mix(1.1,1.,rock);
+    return vec4(c*mix(1.1,1.,rock),farm.sways);
 }
 
 // The ground of a natural wonder has a paint of its own. It gives way to the land round it on a ragged line, before its
@@ -830,8 +830,10 @@ fn wondered(ground: vec3f, at: vec2f, wonder: u32, scale: f32) -> vec3f {
     return mix(ground,own.rgb,own.a);
 }
 
-// The board's paint at one place, as the square root of its colour, then how much of it is water.
-fn painted(p: vec2f, scale: f32) -> vec4f {
+// The board's paint at one place, as the square root of its colour, then how much of it is water. `sways` is how much of a gust it
+// shows (crops.wgsl).
+struct Painted { paint: vec4f, sways: f32 }
+fn painted(p: vec2f, scale: f32) -> Painted {
     let pixel = 1./scale;
     let n = near(p);
     let hex = max(n.at,vec2(0));
@@ -843,7 +845,8 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     // open ground under it.
     if wonder != 0u { lie.w = 0.; }
     let bare = smoothstep(.06,.2,lie.w);
-    var base = pow(land(p,hex,n.hex,lie,scale),vec3(2.2));
+    let dry = land(p,hex,n.hex,lie,scale);
+    var base = pow(dry.rgb,vec3(2.2));
     var held = 0.;
     if wonder != 0u && wonder != BAY && wonder != REEF && wonder != BUILT {
         let own = wonder_paint(p-middle(hex),wonder,scale);
@@ -851,7 +854,9 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
         held = own.a;
     }
     // Burnt soil hides what was trodden.
-    if (n.hex.x&BURNT) == 0u { base = worn(base,p,p-middle(hex),n.hex.w,scale).rgb; }
+    var trodden = vec4(base,1.);
+    if (n.hex.x&BURNT) == 0u { trodden = worn(base,p,p-middle(hex),n.hex.w,scale); }
+    base = trodden.rgb;
     let road = roaded(base,p,p-middle(hex),n.hex,wonder,scale);
     base = road.rgb;
     var river = River(base,vec3(0.),1e3,0.);
@@ -884,7 +889,8 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     let live = mix(f32((n.second.x&3u) == 2u),f32((n.hex.x&3u) == 2u),side);
     // The sand the waves reach is marked as barely wet, so that a frame knows to look for them there. None reach a wonder's
     // own ground.
-    return vec4(sqrt(mix(past,known,live)),max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5)));
+    let paint = vec4(sqrt(mix(past,known,live)),max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5)));
+    return Painted(paint,dry.a*clear_of(p,n,trodden.a,here,scale));
 }
 
 // ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit
@@ -893,17 +899,14 @@ struct Sheet { @builtin(position) clip: vec4f, @location(0) @interpolate(flat) p
     let c = vec2(f32(i&1u),f32(i>>1u));
     return Sheet(vec4(to.xy+c*to.zw,0.,1.),part);
 }
-// Counted in whole texels from the page's own corner. Blended from corner to corner it would be rounded otherwise in every
-// place on the sheet, and one page would have as many paints as places.
-fn on_page(v: Sheet) -> vec2f {
-    let across = round(v.part.z*v.part.w);
-    return v.part.xy+v.clip.xy%across*(v.part.z/across);
-}
 // Past the known land a page repeats the paint of its edge, so whatever lies under the unknown never reaches it.
-@fragment fn paint_page(v: Sheet) -> @location(0) vec4f {
-    let p = on_page(v);
+fn page_paint(v: Sheet) -> Painted {
+    // Counted in whole texels from the page's own corner. Blended from corner to corner it would be rounded otherwise in every
+    // place on the sheet, and one page would have as many paints as places.
+    let across = round(v.part.z*v.part.w);
+    let p = v.part.xy+v.clip.xy%across*(v.part.z/across);
     let n = near(p);
-    if n.hex.x == 0u { return vec4(.45,.47,.35,0.); }
+    if n.hex.x == 0u { return Painted(vec4(.45,.47,.35,0.),0.); }
     let at = p-middle(n.at);
     var out = vec2(0.);
     for (var i = 0; i < 6; i++) {
@@ -912,6 +915,7 @@ fn on_page(v: Sheet) -> vec2f {
     }
     return painted(p-out,v.part.w);
 }
+@fragment fn paint_page(v: Sheet) -> @location(0) vec4f { return page_paint(v).paint; }
 
 // ---- fog of war
 // It lies over all the player does not know. Its colour comes from the line of sight alone, as if painted on two flat

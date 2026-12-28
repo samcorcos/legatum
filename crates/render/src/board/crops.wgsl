@@ -7,25 +7,22 @@ const STRAW = .1;
 // what is still green.
 fn sways(crop: vec4f) -> f32 { return select(select(.45,1.,crop.r > crop.g),0.,crop.w > 2.); }
 // ---- painted once
-@fragment fn paint_crops(v: Sheet) -> @location(0) vec4f {
-    let p = on_page(v);
-    let scale = v.part.w;
-    let n = near(p);
-    if !tilled(n.hex) || (n.hex.x&BURNT) != 0u { return vec4(0.); }
-    let at = p-middle(n.at);
-    // Clear of the yard and its track.
-    var crop = 1.-smoothstep(.05,.3,worn(vec3(0.),p,at,n.hex.w,scale).a);
-    // Clear of a road, its banks and the dust beside it.
-    if (n.hex.w&63u) != 0u {
-        let road = course(at,n.hex,wonder_of(n.hex),0.,1./scale);
-        crop *= smoothstep(road.half_+2.5,road.half_+4.5,road.way-1.8*road.meets);
+// How clear a place is of all that lies over a farm's plots: the yard and its track, which cover `trodden` of it, a road with its banks
+// and the dust beside it, a beach, and a river's banks. The shore's numbers tell a river up to 8 units off.
+fn clear_of(p: vec2f, n: Near, trodden: f32, here: Shore, scale: f32) -> f32 {
+    var clear = (1.-smoothstep(.05,.3,trodden))*smoothstep(13.,15.5,here.inland);
+    if clear > 0. && (n.hex.w&63u) != 0u {
+        let road = course(p-middle(n.at),n.hex,wonder_of(n.hex),0.,1./scale);
+        clear *= smoothstep(road.half_+2.5,road.half_+4.5,road.way-1.8*road.meets);
     }
-    // Clear of a beach, and of a river's banks. The shore's numbers tell a river up to 8 units off.
-    let here = shore_at(p);
-    crop *= smoothstep(13.,15.5,here.inland);
-    if here.half_width > 0. && here.inside > -7.9 { crop *= smoothstep(4.5,6.5,from_river(here,half_river(here))); }
-    if crop > 0. { crop *= farmed(p,n.at,((n.hex.z>>2u)&3u) == 2u,scale).sways; }
-    return vec4(crop,0.,0.,1.);
+    if here.half_width > 0. && here.inside > -7.9 { clear *= smoothstep(4.5,6.5,from_river(here,half_river(here))); }
+    return clear;
+}
+// A page with its mask.
+struct Two { @location(0) paint: vec4f, @location(1) sways: vec4f }
+@fragment fn paint_page_and_crops(v: Sheet) -> Two {
+    let page = page_paint(v);
+    return Two(page.paint,vec4(page.sways,0.,0.,1.));
 }
 // ---- in every frame
 // The light a gust adds to a place of a farm. It goes on to each colour alike, so that no field turns brighter in hue. `CROPS` in wind.rs

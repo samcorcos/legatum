@@ -1373,7 +1373,7 @@ fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
         serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []})
             .to_string()
     };
-    let (size, _) = shores(&vec![true; count as usize], 4., [0; 4]);
+    let (size, _) = shores(&(0..count).map(|i| i > 0).collect::<Vec<_>>(), 4., [0; 4]);
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
     let film = |known: bool, road: bool| {
         let mut board = bare_board(&gpu, &land(known), (size, inland.clone()));
@@ -1388,8 +1388,11 @@ fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
         let mut roads = vec![0; count as usize];
         roads[farm as usize] = if road { 0b1001 } else { 0 };
         board.update_roads(&roads).unwrap();
-        let mut look = |seconds| gpu.picture_at(&mut board, [720, 480], seconds);
-        look(5.);
+        // One frame alone, which paints its pages as it draws. `picture_at` would paint them before the find begins to show.
+        let size = [720, 480];
+        let first = gpu.target(size).create_view(&Default::default());
+        board.draw(&gpu.device, &gpu.queue, &first, size, 5.);
+        let mut look = |seconds| gpu.picture_at(&mut board, size, seconds);
         let still = look(0.);
         (still, (6..=18).map(|k| look(k as f32)).collect::<Vec<_>>())
     };

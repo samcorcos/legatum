@@ -60,7 +60,7 @@ pub struct Ground {
     page: RenderPipeline,
     list: Rows,
     crops: Crops,
-    paint_crops: RenderPipeline,
+    page_and_crops: RenderPipeline,
     meshes: [Mesh; 3],
     pipes: Pipes,
 }
@@ -226,8 +226,9 @@ impl Ground {
             floor: draw("floor_of_fog", Some("veil_color"), &[], true),
         };
         let page = unlit("page", Some("paint_page"), &spots, true, Into::Flat(plain));
-        let paint_crops = Some("paint_crops");
-        let paint_crops = unlit("page", paint_crops, &spots, true, Into::Flat(crops::FORMAT));
+        let page_and_crops = Some("paint_page_and_crops");
+        let both = Into::Two([plain, crops::FORMAT]);
+        let page_and_crops = unlit("page", page_and_crops, &spots, true, both);
         let halver = Halver::new(d);
         let small = |label, format| data(d, label, [1, 1], format);
         let layers = GROUNDS.len() as u32;
@@ -266,7 +267,7 @@ impl Ground {
             groups: None,
             page,
             crops,
-            paint_crops,
+            page_and_crops,
             list: Rows::default(),
             meshes: CUTS.map(|n| Mesh::hex(d, n)),
             pipes,
@@ -582,19 +583,19 @@ impl Ground {
         self.list.set(d, q, &spots);
         if let Some(rows) = self.list.get() {
             let count = list.len() as u32;
-            let paint = (0..PAGE_LEVELS).map(|mip| (mip, &self.page, &self.sheet, mip));
-            let crops = (crops::FIRST..PAGE_LEVELS).map(|mip| {
-                (
-                    mip,
-                    &self.paint_crops,
-                    &self.crops.sheet,
-                    mip - crops::FIRST,
-                )
-            });
-            for (mip, pipe, sheet, level) in paint.chain(crops) {
-                let sheet = gpu::level(sheet, 0, level);
-                let mut pass = gpu::pass_over(encoder, &sheet, LoadOp::Clear(Color::BLACK));
-                pass.set_pipeline(pipe);
+            for mip in 0..PAGE_LEVELS {
+                let sheet = gpu::level(&self.sheet, 0, mip);
+                let black = LoadOp::Clear(Color::BLACK);
+                let mut pass;
+                // The mask has no level as fine as the page's first.
+                if let Some(level) = mip.checked_sub(crops::FIRST) {
+                    let crops = gpu::level(&self.crops.sheet, 0, level);
+                    pass = gpu::pass_over_all(encoder, &[&sheet, &crops], black);
+                    pass.set_pipeline(&self.page_and_crops);
+                } else {
+                    pass = gpu::pass_over(encoder, &sheet, black);
+                    pass.set_pipeline(&self.page);
+                }
                 pass.set_bind_group(0, blind, &[]);
                 pass.set_bind_group(1, land, &[]);
                 pass.set_vertex_buffer(0, rows.slice(..));
