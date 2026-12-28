@@ -127,7 +127,7 @@ mod tests {
         assert!(two[0].wet() && !begun[0].wet());
     }
 
-    /// The shader stirs what is marked, so what must hold still must have no mark.
+    /// The shader moves what is marked, water by the first byte and boats by the last, so what must hold still must have no mark.
     #[test]
     fn only_the_wonders_with_water_are_marked_and_never_their_plots() {
         for kind in [
@@ -151,6 +151,10 @@ mod tests {
                     let marks: std::collections::BTreeSet<_> =
                         corners.iter().map(|c| c.extra[0]).collect();
                     let wet = marks.iter().any(|&m| m > 0);
+                    let rides = corners.iter().any(|c| c.extra[3] > 0) && pack.round.is_some();
+                    use BuildingKind::*;
+                    let boats = matches!(kind, GrandCanal | VenetianArsenal) && name == "land";
+                    assert_eq!(rides, boats, "{kind:?} {name}");
                     assert_eq!(wet, mark.wet() && name == "land", "{kind:?} {name}");
                     // A mark that changed inside a triangle would turn the water round.
                     let own =

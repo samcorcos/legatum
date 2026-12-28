@@ -113,8 +113,8 @@ fn fog_on_growth(p: vec3f, foot: vec3f) -> f32 {
 }
 // The herd of a pillaged pasture, which `extra.w` marks in the works' own pack: nothing there is painted clear.
 fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED && c.extra.w > .5; }
-// A place on a land work, or with `w` 0 a direction, gone with the part it belongs to. Everything else stays: of what is
-// drawn here only a work at work has a second row.
+// A place on a land work or a built wonder, or with `w` 0 a direction, gone with the part it belongs to. Everything else
+// stays: of what is drawn here only a work at work and a wonder with boats have a second row.
 fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     let part = u32(c.extra.w*255.+.5);
     if s.blend.x != 0u || s.blend.w == 0u || part == 0u || part == 255u { return v.xyz; }

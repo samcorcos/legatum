@@ -1859,9 +1859,13 @@ impl Board {
                 } else if mark.wet() {
                     here.rows[0] = landmarks::WATER;
                 }
+                let seen = live(*tile) && landmarks::stirs(near([x, y, z]));
+                let stirs = mark.wet() && seen && self.drawn > 0.;
+                if let Some(boats) = loaded.pack.round.filter(|_| stirs) {
+                    here.blend = works::moved(boats, *tile, self.drawn);
+                }
                 let visible = stand(pack, model, here, [1.8 * model.high, 0.], 1.);
-                let stirs = mark.wet() && live(*tile) && landmarks::stirs(near([x, y, z]));
-                if visible && stirs && self.drawn > 0. {
+                if visible && stirs {
                     self.ambient = self.ambient.max(landmarks::RATE);
                 }
             }
