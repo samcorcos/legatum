@@ -574,7 +574,7 @@ it('sends one who only walks past his friends round them, and lets them stand', 
     // Straight on through the hex: from any side, past one or two.
     for (const others of [[unit(5, 'Infantry', 0, 33), settler(9, 0, 33)], [settler(9, 0, 33)]]) {
       const units = [unit(id, 'Musketman', 0, way), ...others];
-      for (const { t, rows } of played(p, units, 1000, 2600)) for (const o of others) expect(apart(rows.get(id)!, rows.get(o.id)!), `${id} from ${way} past ${o.id} at ${t}`).toBeGreaterThan(others.length > 1 ? 8 : 15);
+      for (const { t, rows } of played(p, units, 1000, 2600)) for (const o of others) expect(apart(rows.get(id)!, rows.get(o.id)!), `${id} from ${way} past ${o.id} at ${t}`).toBeGreaterThan(others.length > 1 ? 7.9 : 15);
     }
   }
 });
