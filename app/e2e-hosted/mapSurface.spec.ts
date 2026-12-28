@@ -703,7 +703,7 @@ test.describe('optional Rust map surface', () => {
         if (!equal(blank, await draw())) throw Error('Expected legal maximum map to be unexplored');
         // Exact tile counts distinguish the axis limit from a length mismatch.
         const long = [[129, 1], [1, 129]].map(size => JSON.stringify({ format: 6, seat: 0, size, tiles: Array(129).fill(null) }));
-        const bad = ['{', '{"format":5,"seat":0,"size":[1,1],"tiles":[["Grassland",true,64]]}', '{"format":5,"seat":0,"size":[1,1],"tiles":[null],"units":[]}', ...long];
+        const bad = ['{', '{"format":6,"seat":0,"size":[1,1],"tiles":[["Grassland",true,64]]}', '{"format":6,"seat":0,"size":[1,1],"tiles":[null],"units":[]}', ...long];
         for (const json of bad) {
           let refused: unknown;
           try { renderer.update(json); }
