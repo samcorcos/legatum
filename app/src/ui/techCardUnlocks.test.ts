@@ -24,6 +24,12 @@ describe('tech card effect icons', () => {
     expect(icons('IronWorking')).toContain('resource-iron');
   });
 
+  it('Fusion Power frees only Factories in an Industry game, where the other two use no supply', () => {
+    const labels = techCardUnlocks(research, 'FusionPower', 'India', true).map((e) => e.label);
+    expect(labels).toContain('Factories no longer need Coal');
+    expect(labels.join()).not.toMatch(/Stock Exchanges|Research Labs/);
+  });
+
   it('Fusion Power card shows and explains the Coal and Oil waiver for Stock Exchanges', () => {
     const entries = techCardUnlocks(research, 'FusionPower', 'India');
     const waiver = entries.find((e) => e.label.includes('Stock Exchanges'));

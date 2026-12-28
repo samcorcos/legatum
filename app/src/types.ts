@@ -402,10 +402,6 @@ export interface UnitView {
   goto: Hex | null;
   path?: Hex[];
   automation?: Automation | null;
-  /** Owner-only: the enemy city this unit's campaign targets (core `campaigns`). */
-  campaign?: CityId | null;
-  /** Owner-only: this turn's attacks gain the Prepared assault bonus. */
-  prepared?: boolean;
   standing_order?: StandingOrder | null;
   /** Owner-only request for a new decision, even while fortified. */
   needs_orders?: boolean;
@@ -570,8 +566,6 @@ export interface CityDetail {
   build_automation?: CityBuildFocus | null;
   last_auto_pick?: ProductionItem | null;
   auto_queued?: ProductionItem | null;
-  /** Campaign target city this city's current build is automatically reinforcing (`campaigns`, #3333). */
-  campaign_reinforcement?: CityId | null;
   production_stored: number;
   production_cost: number | null;
   turns_to_complete: number | null;
@@ -1283,33 +1277,6 @@ export interface ArmyContribution {
   value: number;
 }
 
-/** Core `campaigns::CampaignView`: one of this player's open campaigns. */
-export interface CampaignView {
-  city: CityId;
-  started: number;
-  /** Members that joined and have died. */
-  lost: number;
-  gathered: boolean;
-  /** Turns of Prepared assault still to come. */
-  prepared_left: number;
-  /** Whether automatic replacement feeding is enabled (`Order::SetCampaignMaintain`, #3333). */
-  maintain?: boolean;
-  /** Whether Maintain can currently be enabled on this campaign. */
-  can_maintain?: boolean;
-  /** Why Maintain cannot be enabled now. */
-  maintain_blocker?: string | null;
-  /** Target force composition snapshotted when Maintain is enabled. */
-  target_composition?: [UnitKind, number][];
-  /** Units still missing from `target_composition`. */
-  missing_units?: [UnitKind, number][];
-  /** Explicit owned supplier cities configured for replacements. */
-  reinforcing_cities?: CityId[];
-  /** True when the player explicitly restricted replacement supply to named cities. */
-  explicit_suppliers?: boolean;
-  /** True when all configured supplier cities were lost and replacement queuing is paused. */
-  suppliers_paused?: boolean;
-}
-export type CampaignEnd = 'Taken' | 'Lost' | 'Peace' | 'Defeated' | 'CalledOff';
 
 /** One active or interdicted Factory-to-Factory road corridor (`core::industry::CorridorView`). */
 export interface CorridorView {
@@ -1331,6 +1298,9 @@ export interface IndustryView {
   active_corridors?: CorridorView[];
 }
 
+/** What a mission hands over (core `missions::Prize`). */
+/** `Food`: what the Inca, who use no Gold, get in its place. */
+export type MissionPrize = { kind: 'Gold' | 'Food'; amount: number } | { kind: 'Units'; unit: UnitKind; count: number } | { kind: 'Building'; building: BuildingKind };
 /** Where a mission stands for its empire (core `missions::Status`). `lost`: done once, but its city is held no longer. */
 export type MissionStatus = 'locked' | 'available' | 'active' | 'scored' | 'lost';
 
@@ -1341,28 +1311,31 @@ export interface DeedProgress {
   done: boolean;
   /** A Garrison: the units standing there this turn, and how many it asks for. */
   now?: [number, number];
-  /** The real figure now and the one that finishes the deed: the treasury, the city's population, or what a great deed
-   * counts (`work` is lost when the mission stops or moves: tomb turns, veterans retired). `have` and `need` are then a gain from a start the player can't see, or only done or not. */
-  total?: { of: 'gold' | 'population' | 'goal' | 'work'; have: number; need: number };
+  /** A saving of Gold, once some was spent: the Gold saved now, below 0 with less than at the start. `have` keeps the best. */
+  saved?: number;
+  /** What you can count yourself, now and to finish, where `have` and `need` are not it: a growing city's population, or the great deed's own count. */
+  total?: [number, number];
 }
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
 export interface MissionCity {
   city: CityId;
   blocker?: string;
-  /** Where each deed would stand on the first turn; only for a city that can host it. */
+  /** Where each deed would stand on the first turn. With a blocker too, only another mission of yours stands in the way. */
   deeds?: DeedProgress[];
+  /** What the city would make first for it, by itself. */
+  next?: ProductionItem;
 }
 
 /**
- * A mission as the view shows it: all 12 of your own; for another empire only what is begun or done. Its words (name,
+ * A mission as the view shows it: all 16 of your own; for another empire only what is begun or done. Its words (name,
  * history, rules) are the engine's static catalog, `missions/catalog.ts`.
  */
 export interface MissionView {
   player: PlayerId;
-  /** 1 to 4. */
+  /** 1 to 8: one for each World Age from the Classical. */
   chapter: number;
-  /** The branch, 1 to 3. */
+  /** Which of that Age's two missions, 1 or 2. */
   route: number;
   status: MissionStatus;
   /** Why it is locked. */
@@ -1372,8 +1345,14 @@ export interface MissionView {
   city_name?: string;
   /** The turn it began, or for a finished one the turn it was first done. */
   since?: number;
+  /** Done once already: its prize comes only the first time, so doing it again gives only VP. */
+  prize_given?: boolean;
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
+  /** What its city makes next for it, by itself; your own missions under way only. */
+  next?: ProductionItem;
+  /** The city that counts as your capital while you have none, on your own missions whose rules speak of the capital. */
+  stand_in?: CityId;
   /** Your own cities, for a mission you can begin or move. */
   cities?: MissionCity[];
 }
@@ -1381,8 +1360,6 @@ export interface MissionView {
 export interface PlayerView {
   /** Mission trees (Beta, #3430): absent or empty with the beta off. */
   missions?: MissionView[];
-  /** Only this player's open campaigns. */
-  campaigns?: CampaignView[];
   /** Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and catch-up forecasts. */
   provinces?: ProvinceView[];
   /** Extra Gold per turn if this empire gains one city. */
@@ -1561,10 +1538,6 @@ export type Order =
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
   | { type: 'SetAutoFire'; unit: UnitId; enabled: boolean; target?: Hex | null }
-  /** Free action: join a campaign against an enemy city (`city`) or leave it (`null`); the unit keeps its one order. */
-  | { type: 'SetCampaign'; unit: UnitId; city: CityId | null }
-  /** Free action: toggle automatic replacement feeding for an active campaign (`campaigns`, #3333). */
-  | { type: 'SetCampaignMaintain'; city: CityId; maintain: boolean; suppliers?: CityId[] }
   | { type: 'MoveUnit'; unit: UnitId; to: Hex }
   | { type: 'MoveUnitPath'; unit: UnitId; to: Hex; path: Hex[]; stop_on_block?: boolean }
   /** `until_healed`: rest like Sleep, then wake and ask for orders the turn HP is full. */
@@ -1598,8 +1571,10 @@ export type Order =
   | { type: 'UpgradeAircraft'; plane: UnitId; to?: UnitKind }
   | { type: 'UpgradeUnit'; unit: UnitId }
   | { type: 'BuyTile'; city: CityId; tile: Hex }
-  /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, for good (core `rules::siege`). */
+  /** Buy Siege for a land military unit in own territory: its attacks do full damage to enemy Walls up to its owner's Siege level, until it is removed (core `rules::siege`). */
   | { type: 'UpgradeSiege'; unit: UnitId }
+  /** Take equipped Siege off a unit in own territory, which frees its Iron (core `rules::siege`). */
+  | { type: 'RemoveSiege'; unit: UnitId }
   /** Choose one of the two A/B veteran specializations for a ground combat unit (core `Order::PromoteUnit`). */
   | { type: 'PromoteUnit'; unit: UnitId; perk: VeteranPerk }
   /** Rename a level 3+ ground combat veteran (core `Order::RenameUnit`). */
@@ -1696,8 +1671,6 @@ export type Event =
   | { type: 'UnitHealed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
   | { type: 'HealStopped'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
   | { type: 'AutomationStopped'; unit: UnitId; owner: PlayerId; at: Hex; reason: ExploreStopReason }
-  | { type: 'CampaignEnded'; owner: PlayerId; city: CityId; city_name: string; reason: CampaignEnd; turns: number; lost: number; army?: UnitId[] }
-  | { type: 'CampaignStalled'; owner: PlayerId; city: CityId; city_name: string }
   | { type: 'UnitMoved'; unit: UnitId; owner: PlayerId; from: Hex | null; to: Hex | null }
   | { type: 'MoveBlocked'; unit: UnitId; owner: PlayerId; at: Hex | null; toward: Hex | null; reason: string }
   | { type: 'CityReinforced'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; at: Hex }
@@ -1785,7 +1758,7 @@ export type Event =
   /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
   | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string }
   /** A mission scored. `again`: it was done before and its city is held again. Public. */
-  | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean }
+  | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean; prize?: MissionPrize }
   /** `name` is the city. `vp` 0: unfinished work ended with its city (your own team only); otherwise a held mission's VP went (public). */
   | { type: 'MissionLost'; player: PlayerId; chapter: number; route: number; name: string; vp: number }
   | { type: 'FlowerWars'; city: CityId; owner: PlayerId; population: number }
@@ -1809,6 +1782,8 @@ export type Event =
   | { type: 'UnitUpgraded'; unit: UnitId; owner: PlayerId; to: UnitKind; gold: number }
   /** A unit was given Siege (core `Event::SiegeBought`). */
   | { type: 'SiegeBought'; unit: UnitId; owner: PlayerId; gold: number }
+  /** A unit's Siege was removed (core `Event::SiegeRemoved`). */
+  | { type: 'SiegeRemoved'; unit: UnitId; owner: PlayerId }
   | { type: 'BarbarianCampSpawned'; camp: number; at: Hex }
   | { type: 'BarbarianCampDiscovered'; camp: number; team: TeamId; at: Hex }
   | { type: 'BarbarianScoutSpotted'; unit: UnitId; city: CityId; owner: PlayerId; at: Hex }
@@ -1832,7 +1807,6 @@ export type Event =
   /** A team that was holding its VP target dropped below it (or was eliminated): its count is back to zero. Public. */
   | { type: 'VictoryHoldBroken'; team: TeamId; turns_held: number; vp: number; target: number }
   | { type: 'GameWon'; team: TeamId; reason: string }
-  | { type: 'CampaignReinforcement'; player: PlayerId; target: CityId; unit: UnitId; kind: UnitKind; from_city: CityId }
   | { type: 'ProvinceFormed'; owner: PlayerId; seat: CityId; name: string; at: Hex }
   | { type: 'CityDispositionSet'; owner: PlayerId; city: CityId; disposition: CityDispositionChoice }
   | { type: 'GameDrawn'; reason: string };
@@ -1985,8 +1959,6 @@ export interface RuleSwitches {
   industry?: boolean;
   /** Beta: Provinces & Outposts (#3333). */
   provinces?: boolean;
-  /** Beta: Campaign Mobilization (#3333). */
-  mobilization?: boolean;
   /** Beta: Mission trees (#3430). */
   missions?: boolean;
 }

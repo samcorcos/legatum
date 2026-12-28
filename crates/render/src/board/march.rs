@@ -115,6 +115,7 @@ mod tests {
             let feet: &[usize] = match piece {
                 "gun" => &[14, 20],
                 "rider" => &[7, 10, 13, 16],
+                "walker" => &[6, 9, 12, 15],
                 _ if b.bones == 32 => &[8, 11, 14, 17],
                 _ if b.bones >= 20 => &[12, 18],
                 _ => {

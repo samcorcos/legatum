@@ -52,12 +52,16 @@
 .game .refined-unit-panel .improve-row .act { display: flex; gap: 7px; flex: 1; min-width: 0; padding: 7px; justify-content: start; }
 .game .refined-unit-panel .improve-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
 .game .refined-unit-panel .improve-copy small { font: 400 12px/1.3 var(--sans); color: var(--ink-2); }
+.game .refined-unit-panel .improve-copy small.improve-locked { color: var(--bad); font-weight: 600; }
+/* Already on the button; it shows only where the blocked row folds away (a promotion waiting, below). */
+.game .refined-unit-panel .improve-reason.on-button { display: none; }
 .game .refined-unit-panel .improve-row .primary small { color: var(--primary-sub); }
 .game .refined-unit-panel .improve-row .primary .rm { color: var(--ink); border-color: var(--primary-rule); }
 .game .refined-unit-panel .improve-row .tip-info { align-self: stretch; width: 24px; min-width: 24px; margin: 0; border: 1px solid var(--rule-2); border-left: 0; background: var(--field); border-radius: 0; }
 .game .refined-unit-panel .improve-cost { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; color: var(--spend); font: 600 12px/1.3 var(--sans); }
 .game .refined-unit-panel .improve-cost.improve-closed { max-width: 118px; align-items: flex-start; color: var(--ink-2); font-weight: 500; font-size: 11px; text-align: left; }
 .game .refined-unit-panel .improve-supply { font-size: 11px; }
+.game .refined-unit-panel .improve-supply.improve-frees { color: var(--good); }
 .game .refined-unit-panel .improve-reason { margin: 6px 0 2px; text-align: left; white-space: normal; overflow: visible; overflow-wrap: break-word; text-overflow: clip; color: var(--ink-2); line-height: 1.4; }
 .game .refined-unit-panel .unit-dismiss { display: flex; justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 5px; }
 .game .refined-unit-panel .unit-dismiss .act { font-size: 11px; min-height: 24px; padding: 3px 6px; border: 1px solid var(--rule); }
@@ -206,6 +210,7 @@
   .game .refined-unit-panel .actions:has(> .unit-promote) .unit-improve h3 { display: none; }
   /* What can't be done now folds to its reason, which names it: a blocked Upgrade, Siege or Retire comes back once the promotion is chosen. */
   .game .refined-unit-panel:not([data-testid='air-wing']) .actions:has(> .unit-promote) :is(.improve-row.blocked, .unit-retire > .blocked > .tip-trigger) { display: none; }
+  .game .refined-unit-panel .actions:has(> .unit-promote) .improve-reason.on-button { display: block; }
   .game .refined-unit-panel .actions:has(> .unit-promote) > .unit-retire .act-reason { margin: 2px 0 0; line-height: 1.3; }
   .game .refined-unit-panel .unit-panel-body:has(.unit-promote) > .up-hints { margin-top: 2px; }
   /* As small as a promotion's effect: "Full damage to Walls up to level III" stays on one line. */

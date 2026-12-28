@@ -6,6 +6,7 @@
 
 use legatum_core::data::FOOD_PER_POP;
 use legatum_core::economy::CityYields;
+use legatum_core::provinces::CityDisposition;
 use legatum_core::view::{CityView, PlayerView};
 use legatum_core::{Faction, Hex, IndustryProject, ProductionItem, Yields};
 use serde::Serialize;
@@ -124,19 +125,35 @@ pub fn yield_lines(
 ) -> Vec<YieldLine> {
     let faction = view.faction_of(city.owner);
     let y = yields.total;
-    let eaten = FOOD_PER_POP * city.population;
+    // An outpost not yet annexed and a city in resistance neither eat nor grow (core `rules::cities`).
+    let resists = city.detail.as_ref().is_some_and(|d| d.resistance > 0);
+    let outpost = city
+        .detail
+        .as_ref()
+        .is_some_and(|d| d.disposition != CityDisposition::Annexed);
+    let eaten = if resists || outpost {
+        0
+    } else {
+        FOOD_PER_POP * city.population
+    };
     let surplus = y.food - eaten;
     let mut food = parts(yields, "food");
-    food.push(YieldPart {
-        label: format!("Eaten by {} population", city.population),
-        amount: -eaten,
-    });
+    if eaten > 0 {
+        food.push(YieldPart {
+            label: format!("Eaten by {} population", city.population),
+            amount: -eaten,
+        });
+    }
     let mut lines = vec![YieldLine {
         key: "food",
         name: "Food",
         value: surplus,
         bad: surplus < 0,
-        tip: if surplus < 0 {
+        tip: if resists {
+            format!("{} makes no Food while it resists.", city.name)
+        } else if outpost {
+            format!("{} yields nothing until Annexed.", city.name)
+        } else if surplus < 0 {
             format!(
                 "Makes {} Food; its people eat {eaten}: {} short.",
                 y.food, -surplus
@@ -341,6 +358,32 @@ mod tests {
             next.cities.get_mut(&id).unwrap().producing = Some(granary);
             legatum_core::rules::cities::process_cities(&mut next, &mut Vec::new());
             assert_eq!(next.cities[&id].population, 1 + i32::from(grows));
+        }
+    }
+
+    /// A city in resistance neither eats nor makes Food, so its page shows no meal and no shortage.
+    #[test]
+    fn a_resisting_city_shows_no_meal() {
+        use legatum_core::state::Map;
+        use legatum_core::{GameSetup, PlayerId, Terrain, UnitKind, game};
+        let me = PlayerId(0);
+        let setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
+        let mut state = game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
+        let settler = game::spawn_unit(&mut state, me, UnitKind::Settler, Hex::from_offset(4, 4));
+        let id = legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new())
+            .expect("a city");
+        for resistance in [2, 0] {
+            let city = state.cities.get_mut(&id).unwrap();
+            (city.population, city.resistance) = (3, resistance);
+            let view = legatum_core::view::player_view(&state, me);
+            let city = view.cities.iter().find(|c| c.id == id).unwrap();
+            let yields = &city.detail.as_ref().unwrap().yields;
+            let food = &yield_lines(&view, city, yields, None)[0];
+            let sum: i32 = food.parts.iter().map(|p| p.amount).sum();
+            assert_eq!(food.value, sum);
+            let eats = food.parts.iter().any(|p| p.label.starts_with("Eaten"));
+            assert_eq!(eats, resistance == 0);
+            assert!(resistance == 0 || (food.value == 0 && !food.bad));
         }
     }
 

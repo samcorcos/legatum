@@ -1,8 +1,7 @@
 // Industry (Beta) Slice 4B UI live Playwright playtest (#3333):
-// 1. Advanced Setup Beta toggles (Provinces & Outposts + Campaign Mobilization)
+// 1. Advanced Setup Beta toggles (Provinces & Outposts)
 // 2. Midgame Province Seat + Option B2 abstracted member city + explicit opt-in manual override
 // 3. Conquest Disposition (Pending -> Annex / Occupy / Raze) + Occupied outpost on map (no red Build banner)
-// 4. Mass Mobilisation Campaign "Maintain this force" + target/missing composition + city reinforcing badge
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
@@ -35,7 +34,7 @@ function buildIndustryBetaSave() {
   const setup = wallsFixture();
   const f = setup.fixture;
   f.turn = 110;
-  f.setup.rule_experiments = { provinces: true, mobilization: true };
+  f.setup.rule_experiments = { provinces: true };
   // Give player 0 every tech through era 6 (includes Feudalism, MassMobilisation, ArmouredWarfare).
   const p0 = f.players[0]!;
   p0.techs = TECHS.filter((id) => TECH_ERA[id] <= 6);
@@ -93,21 +92,10 @@ function buildIndustryBetaSave() {
     resistance: 3,
   });
 
-  // Enemy target city for the maintained campaign: setup.open at (13, 7).
-  // Give it Walls so the campaign stays active across turn 110 -> 111 and we can assert supplier persistence!
-  const target = f.cities.find((c) => c.id === setup.open)!;
-  target.name = 'Byzantium';
-  target.buildings = ['Walls'];
-  target.wallsLevel = 1;
-
-  // Spawn 2 Infantry and 1 Tank in the campaign against target (2 tiles away so assault spans multiple turns).
-  const u1 = spawnUnit(f, 0, 'Infantry', fromOffset(11, 6), false);
-  const u2 = spawnUnit(f, 0, 'Infantry', fromOffset(11, 7), false);
-  const u3 = spawnUnit(f, 0, 'Tank', fromOffset(11, 8), false);
   // Garrison the Occupied outpost at (10, 7) with one own military unit.
   spawnUnit(f, 0, 'Spearman', fromOffset(10, 7), false);
 
-  // Give Delhi an active replacement build reinforcing the campaign.
+  // Delhi is busy with a build of its own.
   own.producing = { kind: 'Unit', unit: 'Tank' };
 
   refreshVision(f);
@@ -121,18 +109,15 @@ function buildIndustryBetaSave() {
     return `"words":"__U64_${idx}__"`;
   });
   const doc = JSON.parse(safeRaw) as {
-    setup: { rule_experiments?: { provinces?: boolean; mobilization?: boolean } };
-    players: { id: number; campaigns?: Record<string, unknown> }[];
+    setup: { rule_experiments?: { provinces?: boolean } };
     cities: Record<string, Record<string, unknown>>;
-    units: Record<string, Record<string, unknown>>;
   };
-  doc.setup.rule_experiments = { provinces: true, mobilization: true };
+  doc.setup.rule_experiments = { provinces: true };
 
   // Seat city (Delhi)
   doc.cities[String(own.id)]!.province_seat = true;
   doc.cities[String(own.id)]!.province_programme = 'Develop';
   doc.cities[String(own.id)]!.province_pattern = ['Granary', 'Workshop', 'Library'];
-  doc.cities[String(own.id)]!.campaign_reinforcement = target.id;
 
   // Member city (Agra)
   doc.cities[String(member.id)]!.disposition = 'Annexed';
@@ -144,23 +129,6 @@ function buildIndustryBetaSave() {
   // Pending conquest city (Smyrna)
   doc.cities[String(pendingId)]!.disposition = 'Pending';
 
-  // Maintained campaign on target (Byzantium) with 1 missing Infantry (target: 3 Infantry, 1 Tank; live: 2 Infantry, 1 Tank).
-  doc.players[0]!.campaigns = {
-    [String(target.id)]: {
-      started: 105,
-      joined: [u1.id, u2.id, u3.id, 9999],
-      gathered: true,
-      prepared_left: 2,
-      maintain: true,
-      target_composition: { Infantry: 3, Tank: 1 },
-      reinforcing_cities: [],
-      explicit_suppliers: false,
-    },
-  };
-  for (const uid of [u1.id, u2.id, u3.id]) {
-    doc.units[String(uid)]!.campaign = target.id;
-  }
-
   const finalJson = JSON.stringify(doc).replace(/"__U64_(\d+)__"/g, (_m, idx: string) => `[${u64Tokens[Number(idx)]}]`);
   return {
     game: finalJson,
@@ -168,15 +136,13 @@ function buildIndustryBetaSave() {
     memberId: member.id,
     outpostId,
     pendingId,
-    targetId: target.id,
-    campaignUnitId: u1.id,
   };
 }
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   const tag = `${size.width}x${size.height}`;
 
-  test(`Slice 4B UI: Setup Beta toggles, Provinces Option B2, Conquest Disposition, Outpost banner, Campaign Maintain (${tag})`, async ({ page }, info) => {
+  test(`Slice 4B UI: Setup Beta toggles, Provinces Option B2, Conquest Disposition, Outpost banner (${tag})`, async ({ page }, info) => {
     await page.addLocatorHandler(
       page.getByTestId('peace-talks'),
       (talks) => talks.getByRole('button', { name: 'Decide later' }).click({ timeout: 2_000 }).catch(() => undefined),
@@ -196,15 +162,10 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(adv).toBeVisible();
     await adv.locator('summary').click();
     const provToggle = page.getByTestId('beta-toggle-provinces');
-    const mobToggle = page.getByTestId('beta-toggle-mobilization');
     await expect(provToggle).toBeVisible();
-    await expect(mobToggle).toBeVisible();
     await expect(page.getByTestId('beta-tag-provinces')).toHaveText('Beta');
-    await expect(page.getByTestId('beta-tag-mobilization')).toHaveText('Beta');
     await provToggle.locator('input').check();
-    await mobToggle.locator('input').check();
     await expect(provToggle.locator('input')).toBeChecked();
-    await expect(mobToggle.locator('input')).toBeChecked();
     await adv.scrollIntoViewIfNeeded();
     await capture(page, info, `1-setup-beta-${tag}`);
 
@@ -213,11 +174,10 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await openGame(page, fix.game, { turn: 110 });
     await page.evaluate(() => S().set({ techOpen: false }));
 
-    // 2a. Provincial Seat (Delhi) showing Standing Programme, Pattern, ETA, members, AND campaign reinforcement badge.
+    // 2a. Provincial Seat (Delhi) showing Standing Programme, Pattern, ETA, and members.
     await page.evaluate((id) => S().select({ kind: 'city', id }, true), fix.seatId);
     await expect(page.getByTestId('province-seat-card')).toBeVisible();
     await expect(page.getByTestId('province-pattern')).toContainText('Granary');
-    await expect(page.getByTestId('city-campaign-reinforcement')).toContainText('Reinforcing Byzantium');
     await page.getByTestId('province-programme-industrialize').click();
     await expect(page.getByTestId('province-programme-summary')).toContainText('strategic deposits');
     await capture(page, info, `2a-province-seat-${tag}`);
@@ -295,46 +255,27 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const agraAutoOrders = await page.evaluate((id) => (S().orders[0] ?? []).filter((o) => o.type === 'SetCityAutomation' && o.city === id), fix.memberId);
     expect(agraAutoOrders).toEqual([]);
 
-    // 4. Mass Mobilisation Campaign with "Maintain this force": open Suppliers, pick Delhi, verify order.
-    await page.evaluate((id) => S().select({ kind: 'unit', id }, true), fix.campaignUnitId);
-    await expect(page.getByTestId('campaign-card')).toBeVisible();
-    const maintain = page.getByTestId('campaign-maintain');
-    await expect(maintain).toBeVisible();
-    await expect(page.getByTestId('campaign-maintain-toggle')).toBeChecked();
-    await expect(page.getByTestId('campaign-maintain-target')).toContainText('Infantry');
-    await expect(page.getByTestId('campaign-maintain-missing')).toContainText('Infantry');
-    await page.getByTestId('campaign-suppliers').locator('summary').click();
-    await page.getByTestId(`campaign-supplier-${fix.seatId}`).check();
-    await maintain.scrollIntoViewIfNeeded();
-    await capture(page, info, `4-campaign-maintain-${tag}`);
-
-    // Assert exact queued orders before Ready (SetCityDisposition + SetCampaignMaintain with explicit supplier).
+    // 4. The queued disposition, before Ready.
     const queuedOrders = await page.evaluate(() => S().orders[0] ?? []);
     expect(queuedOrders).toContainEqual({ type: 'SetCityDisposition', city: fix.pendingId, disposition: 'Occupy' });
-    expect(queuedOrders).toContainEqual({ type: 'SetCampaignMaintain', city: fix.targetId, maintain: true, suppliers: [fix.seatId] });
 
     // 5. Press Ready (actual Ready / automation path) and assert turn advances cleanly 110 -> 111 with NO outpost Ready loop!
     await page.evaluate(() => S().toggleReady());
     await expect.poll(async () => page.evaluate(() => S().views?.[0]?.turn ?? 0), { timeout: 20_000 }).toBe(111);
-    const turn111 = await page.evaluate(({ memberId, outpostId, pendingId, targetId }) => {
+    const turn111 = await page.evaluate(({ memberId, outpostId, pendingId }) => {
       const v = S().views?.[0];
       const agra = v?.cities.find((c) => c.id === memberId);
       const nicaea = v?.cities.find((c) => c.id === outpostId);
       const smyrna = v?.cities.find((c) => c.id === pendingId);
-      const camp = v?.campaigns?.find((c) => c.city === targetId);
       return {
         agraProducing: agra?.detail?.producing ?? null,
         nicaeaAutomation: nicaea?.detail?.build_automation ?? null,
         disposition: smyrna?.detail?.disposition,
-        suppliers: camp?.reinforcing_cities ?? [],
-        explicit: camp?.explicit_suppliers ?? false,
       };
-    }, { memberId: fix.memberId, outpostId: fix.outpostId, pendingId: fix.pendingId, targetId: fix.targetId });
+    }, { memberId: fix.memberId, outpostId: fix.outpostId, pendingId: fix.pendingId });
     expect(turn111.agraProducing).toEqual({ kind: 'Building', building: 'Workshop' });
     expect(turn111.nicaeaAutomation).toBeNull();
     expect(turn111.disposition).toBe('Occupied');
-    expect(turn111.suppliers).toEqual([fix.seatId]);
-    expect(turn111.explicit).toBe(true);
   });
 }
 
@@ -445,30 +386,4 @@ test('Slice 4B UI: Phone saved-game Cities & Pending conquest path (390x844)', a
   });
   await capture(page, info, '5e-phone-delhi-seat-390x844');
   await page.getByTestId('city-page-close').click();
-
-  // Select a campaign Infantry member -> open UnitPage (More) -> verify Maintain, Suppliers, and turning Maintain off without leaving the campaign!
-  await page.evaluate((uid) => S().select({ kind: 'unit', id: uid }, true), fix.campaignUnitId);
-  await expect(page.getByTestId('mobile-unit-tray')).toBeVisible();
-  await page.locator('[data-testid="mobile-unit-tray"] button', { hasText: 'More' }).click();
-  await expect(page.getByTestId('campaign-section')).toBeVisible();
-  await expect(page.getByTestId('campaign-maintain')).toBeVisible();
-  await expect(page.getByTestId('campaign-maintain-missing')).toContainText('Still to queue');
-  await page.getByTestId('campaign-suppliers-toggle').click();
-  await page.getByTestId(`campaign-supplier-${fix.seatId}`).click();
-  expect(await page.evaluate(() => S().orders[0] ?? [])).toContainEqual({
-    type: 'SetCampaignMaintain',
-    city: fix.targetId,
-    maintain: true,
-    suppliers: [fix.seatId],
-  });
-  await capture(page, info, '5f-phone-campaign-maintain-390x844');
-  // Turn Maintain off without leaving or calling off the campaign.
-  await page.getByTestId('campaign-maintain-toggle').click();
-  const afterMaintainOff = await page.evaluate(() => S().orders[0] ?? []);
-  expect(afterMaintainOff).toContainEqual({
-    type: 'SetCampaignMaintain',
-    city: fix.targetId,
-    maintain: false,
-  });
-  expect(afterMaintainOff.some((o: { type: string }) => o.type === 'SetCampaign')).toBe(false);
 });

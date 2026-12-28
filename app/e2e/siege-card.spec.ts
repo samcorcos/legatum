@@ -85,6 +85,26 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await shot(page, size, '03-siege-ordered');
     });
 
+    test('a unit with Siege in your own land offers Remove Siege, which frees its Iron', async ({ page }) => {
+      test.setTimeout(90_000);
+      await boot(page, size);
+      await page.evaluate(() => {
+        const g = (window as unknown as { legatum: { getState(): { client: { debugState(): { units: { id: number; pos: { q: number; r: number } }[]; cities: { pos: { q: number; r: number } }[] }; view(p: number): unknown }; select(s: unknown, jump?: boolean): void; set(s: unknown): void } } }).legatum.getState();
+        const fx = (window as unknown as { siegeFx: { spear: number } }).siegeFx;
+        const f = g.client.debugState(), city = f.cities[0].pos;
+        f.units.find((u) => u.id === fx.spear)!.pos = { q: city.q + 1, r: city.r };
+        g.set({ views: [g.client.view(0)] });
+        g.select({ kind: 'unit', id: fx.spear }, true);
+      });
+      const remove = page.getByRole('button', { name: /^Remove Siege/ });
+      await expect(remove).toBeEnabled();
+      await expect(page.locator('.improve-row').filter({ has: remove }).locator('.improve-cost')).toHaveText('Frees 1 Iron');
+      await shot(page, size, '04-remove-siege');
+      await remove.click();
+      await expect(page.locator('.up-status')).toContainText('Remove Siege');
+      await shot(page, size, '05-remove-ordered');
+    });
+
     test('unit panel: an Industrial Rifleman has Siege built in and no Siege row', async ({ page }) => {
       test.setTimeout(90_000);
       await boot(page, size, 'Metallurgy');

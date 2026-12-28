@@ -36,6 +36,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
         city: Some(CityId(1)),
         city_name: None,
         since: Some(12),
+        prize_given: false,
         deeds: s
             .mission(f)
             .deeds
@@ -45,9 +46,12 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
                 need: 1,
                 done: !test(d),
                 now: None,
+                saved: None,
                 total: None,
             })
             .collect(),
+        stand_in: None,
+        next: None,
         cities: vec![],
     });
     v
@@ -78,6 +82,7 @@ fn choose_one_city_only_and_ignore_the_disabled_tree() {
     m.status = Status::Available;
     m.city = None;
     m.cities.push(MissionCity {
+        next: None,
         city: CityId(1),
         blocker: None,
         deeds: m.deeds.clone(),
@@ -103,7 +108,7 @@ fn completed_route_releases_its_city_for_the_cheapest_remaining_work() {
     other.pos = off(8, 3);
     v.cities.push(other);
     let mut scored = v.missions[0].clone();
-    scored.route = scored.route % missions::BRANCHES + 1;
+    scored.route = scored.route % missions::ROUTES + 1;
     scored.status = Status::Scored;
     scored.city = Some(CityId(3));
     v.missions.push(scored);
@@ -117,6 +122,7 @@ fn completed_route_releases_its_city_for_the_cheapest_remaining_work() {
             p.have = if city == CityId(3) { 9 } else { 0 };
         }
         m.cities.push(MissionCity {
+            next: None,
             city,
             blocker: None,
             deeds,
@@ -184,7 +190,15 @@ fn projects_buildings_growth_roads_and_walls_follow_the_city_quote() {
             }
         )
     ));
-    let v = fixture(|d| matches!(d, Deed::Road));
+    let mut v = fixture(|d| matches!(d, Deed::Road));
+    // No capital in range: Roadworks would join nothing.
+    v.cities[0].is_capital = false;
+    assert_eq!(build(&v), None);
+    let mut capital = v.cities[0].clone();
+    capital.id = CityId(3);
+    capital.is_capital = true;
+    capital.pos = off(8, 3);
+    v.cities.push(capital);
     assert_eq!(build(&v), Some(building(B::Roadworks)));
     let mut v = fixture(|d| matches!(d, Deed::Fortify(1)));
     assert_eq!(build(&v), Some(building(B::Walls)));
@@ -215,7 +229,7 @@ fn improvement_must_be_the_right_kind() {
 }
 
 #[test]
-fn muster_counts_only_fresh_troops_and_keeps_them_home() {
+fn muster_trains_what_is_missing_and_lets_the_units_leave() {
     let mut v = fixture(|d| {
         matches!(
             d,
@@ -225,15 +239,17 @@ fn muster_counts_only_fresh_troops_and_keeps_them_home() {
             }
         )
     });
-    v.units[0].created_turn = Some(10);
     assert!(
         matches!(build(&v),Some(Item::Unit{unit}) if data::unit_class(unit)==Some(UnitClass::Ranged))
     );
-    v.units[0].created_turn = Some(13);
-    assert_eq!(build(&v), None);
+    // The units need not stay: nobody is called back to the city.
     let mut p = hard(&v);
-    p.mission_troops(&[&v.units[0]]);
-    assert!(p.has_acted(UnitId(1)));
+    p.mission_troops(&[&v.units[0], &v.units[1]]);
+    assert!(p.orders.is_empty());
+    for d in &mut v.missions[0].deeds {
+        (d.have, d.done) = (d.need, true);
+    }
+    assert_eq!(build(&v), None);
 }
 
 #[test]
@@ -312,7 +328,8 @@ fn conquest_and_denial_price_only_visible_targets() {
     m.city = None;
     assert_eq!(hard(&v).held_points(&v.cities[1]), 0);
     v.missions[0].city = Some(CityId(2));
-    assert_eq!(hard(&v).held_points(&v.cities[1]), 3);
+    assert_eq!(hard(&v).held_points(&v.cities[1]), 1);
+    assert_eq!(hard(&v).capture_goal_swing(&v.cities[1]).1, 1);
     v.missions[0].chapter = 2;
     assert_eq!(hard(&v).held_points(&v.cities[1]), 0);
 }
@@ -326,6 +343,25 @@ fn distant_and_frontier_settlements_follow_explored_land() {
     let i = v.index(off(13, 3)).unwrap();
     v.tiles[i].owner = Some(ENEMY);
     assert!(fits(&v, site, Site::Frontier(3)));
+}
+
+/// An empire that lost its capital measures from the city that counts as one, as the rules do.
+#[test]
+fn an_empire_without_a_capital_still_plans_its_missions() {
+    let mut v = fixture(|d| matches!(d, Deed::Road));
+    v.cities[0].is_capital = false;
+    let site = off(10, 3);
+    for first in [Some(ME), None] {
+        v.cities[0].original_capital_of = first;
+        assert!(fits(&v, site, Site::Distant(6)));
+        assert!(!fits(&v, site, Site::Distant(8)));
+    }
+    let mut host = v.cities[0].clone();
+    (host.id, host.pos, host.population) = (CityId(3), off(8, 3), 2);
+    v.cities.push(host);
+    let p = hard(&v);
+    let host = p.ctx.own_cities.iter().find(|c| c.id == CityId(3)).unwrap();
+    assert!(p.road_hubs(host, Deed::Road).is_some());
 }
 
 #[test]
@@ -359,7 +395,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
     v.cities.push(second);
     let mut other = v.missions[0].clone();
     other.chapter = 1;
-    other.route = other.route % 3 + 1;
+    other.route = other.route % missions::ROUTES + 1;
     other.deeds = slot(&other)
         .mission(v.faction_of(ME))
         .deeds
@@ -369,6 +405,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
             need: 1,
             done: true,
             now: None,
+            saved: None,
             total: None,
         })
         .collect();
@@ -378,6 +415,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
         m.city = None;
         for id in [1, 3] {
             m.cities.push(MissionCity {
+                next: None,
                 city: CityId(id),
                 blocker: (id == 3 && i == 1).then(|| "wrong site".into()),
                 deeds: m.deeds.clone(),
@@ -410,6 +448,7 @@ fn moves_a_doomed_project_to_a_safe_host() {
     v.units[0].pos = off(4, 3);
     let m = &mut v.missions[0];
     m.cities.push(MissionCity {
+        next: None,
         city: CityId(3),
         blocker: None,
         deeds: m.deeds.clone(),
@@ -464,30 +503,42 @@ fn raid_ignores_bare_deposits_and_water_and_prices_only_a_weaker_enemy() {
 }
 
 #[test]
-fn muster_counts_inbound_recruits_but_not_unrelated_marches() {
-    let mut v = fixture(|d| {
-        matches!(
-            d,
-            Deed::Muster {
-                class: UnitClass::Ranged,
-                ..
-            }
-        )
-    });
-    v.units[0].created_turn = Some(13);
-    v.units[0].pos = off(6, 4);
-    v.units[0].goto = Some(off(10, 4));
-    assert!(matches!(build(&v), Some(Item::Unit { .. })));
-    v.units[0].goto = Some(off(4, 3));
-    v.units[0].moves_left = 0;
-    assert_eq!(build(&v), None);
-    let mut p = hard(&v);
-    p.mission_troops(&[&v.units[0]]);
-    assert!(
-        p.orders
-            .iter()
-            .any(|o| matches!(o,Order::MoveUnit{to,..} if to.distance(v.cities[0].pos)<=1))
-    );
+fn egypt_grows_on_its_own_project() {
+    let mut v = fixture(|d| matches!(d, Deed::Grow(_)));
+    v.players[0].faction = Faction::Egypt;
+    let s = Slot::all()
+        .find(|s| {
+            let deeds = s.mission(Faction::Egypt).deeds;
+            deeds.iter().any(|d| matches!(d, Deed::Grow(_)))
+        })
+        .unwrap();
+    (v.missions[0].chapter, v.missions[0].route) = (s.chapter, s.route);
+    v.missions[0].deeds = s
+        .mission(Faction::Egypt)
+        .deeds
+        .iter()
+        .map(|d| DeedProgress {
+            have: 0,
+            need: 1,
+            done: !matches!(d, Deed::Grow(_)),
+            now: None,
+            saved: None,
+            total: None,
+        })
+        .collect();
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    detail.buildings.push(B::Granary);
+    let mut grow = detail
+        .options
+        .iter()
+        .find(|o| matches!(o.item, Item::Project { .. }))
+        .unwrap()
+        .clone();
+    grow.item = Item::Project {
+        project: IndustryProject::Grow,
+    };
+    detail.options.push(grow.clone());
+    assert_eq!(build(&v), Some(grow.item));
 }
 
 #[test]
@@ -508,34 +559,202 @@ fn abroad_keeps_arrivals_until_the_counter_finishes() {
     assert!(!p.has_acted(UnitId(2)));
 }
 
+// Every city can begin a mission of the first Age that has none of these deeds.
+fn offer(v: &mut PlayerView, chapter: u8, route: u8, have: i32) {
+    let deeds: Vec<DeedProgress> = Slot::new(chapter, route)
+        .unwrap()
+        .mission(v.faction_of(ME))
+        .deeds
+        .iter()
+        .map(|_| DeedProgress {
+            have,
+            need: 10,
+            done: have >= 10,
+            now: None,
+            saved: None,
+            total: None,
+        })
+        .collect();
+    let mut m = v.missions[0].clone();
+    m.chapter = chapter;
+    m.route = route;
+    m.status = Status::Available;
+    m.city = None;
+    m.since = None;
+    m.deeds = vec![];
+    m.cities = v
+        .cities
+        .iter()
+        .filter(|c| c.owner == ME)
+        .map(|c| MissionCity {
+            next: None,
+            city: c.id,
+            blocker: None,
+            deeds: deeds.clone(),
+        })
+        .collect();
+    v.missions.push(m);
+}
+
 #[test]
-fn stalled_branch_yields_only_when_another_route_can_use_the_city() {
-    let mut v = fixture(|d| matches!(d, Deed::Raid(_)));
-    let mut capital = v.cities[0].clone();
-    capital.is_capital = true;
-    capital.pos = off(12, 5);
-    capital.id = CityId(4);
-    v.cities[0].is_capital = false;
-    v.cities.push(capital);
-    v.turn = 60;
-    assert!(!hard(&v).release_stalled(&v.missions[0]));
-    let mut other = v.missions[0].clone();
-    other.status = Status::Available;
-    other.city = None;
-    v.missions.push(other);
-    let choice = Slot::all().find(|s| {
-        v.missions[1].chapter = s.chapter;
-        v.missions[1].route = s.route;
-        hard(&v).release_stalled(&v.missions[0])
-    });
-    assert!(choice.is_some());
-    v.turn = 20;
-    assert!(!hard(&v).release_stalled(&v.missions[0]));
-    v.turn = 60;
-    for d in &mut v.missions[0].deeds {
-        d.have = 1;
+fn at_most_two_under_way_and_one_in_each_city() {
+    let mut v = fixture(|d| matches!(d, Deed::Work(..)));
+    for id in [3, 4] {
+        let mut c = v.cities[0].clone();
+        c.id = CityId(id);
+        c.pos = off(4 + id as i32, 6);
+        v.cities.push(c);
     }
-    assert!(!hard(&v).release_stalled(&v.missions[0]));
+    // One is under way: only one more may begin, and not in its city.
+    v.missions[0].status = Status::Active;
+    let taken = v.missions[0].city;
+    let mine = slot(&v.missions[0]);
+    for s in Slot::all().filter(|s| *s != mine).take(4) {
+        offer(&mut v, s.chapter, s.route, 9);
+    }
+    for m in v.missions.iter_mut().skip(1) {
+        m.cities[0].blocker = Some("Already has a mission".into());
+        m.cities[0].deeds.clear();
+    }
+    let mut p = hard(&v);
+    p.choose_missions();
+    let begun: Vec<_> = p
+        .orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::PursueMission { city: Some(c), .. } => Some(*c),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(begun.len(), 1, "{:?}", p.orders);
+    assert!(Some(begun[0]) != taken);
+}
+
+#[test]
+fn the_first_of_a_pair_is_worth_more_than_a_leftover() {
+    let mut v = fixture(|d| matches!(d, Deed::Work(..)));
+    v.missions.clear();
+    let first = Slot::new(3, 1).unwrap();
+    let leftover = Slot::new(2, 2).unwrap();
+    let mut done = MissionView {
+        player: ME,
+        chapter: 2,
+        route: 1,
+        status: Status::Scored,
+        blocker: None,
+        city: None,
+        city_name: None,
+        since: None,
+        prize_given: true,
+        deeds: vec![],
+        stand_in: None,
+        next: None,
+        cities: vec![],
+    };
+    v.missions.push(done.clone());
+    let p = hard(&v);
+    assert!(p.mission_value(first, 20, &[]) > p.mission_value(leftover, 20, &[]));
+    // Its other half under way takes that extra away, and the last Age opens nothing.
+    let other = Slot::new(3, 2).unwrap();
+    assert_eq!(
+        p.mission_value(first, 20, &[other]),
+        p.mission_value(leftover, 20, &[])
+    );
+    let last = Slot::new(missions::CHAPTERS, 1).unwrap();
+    assert_eq!(
+        p.mission_value(last, 20, &[]),
+        p.mission_value(leftover, 20, &[])
+    );
+    assert_eq!(
+        p.mission_value(first, 0, &[]),
+        p.mission_value(first, 1, &[])
+    );
+    done.status = Status::Lost;
+    v.missions = vec![done];
+    v.turn_limit = Some(v.turn + 5);
+    assert_eq!(hard(&v).mission_value(first, 20, &[]), 0);
+}
+
+#[test]
+fn a_stalled_mission_yields_only_when_something_else_can_be_done() {
+    let mut v = fixture(|d| matches!(d, Deed::Raid(_)));
+    let stops = |v: &PlayerView| {
+        let mut p = hard(v);
+        p.choose_missions();
+        p.orders
+            .iter()
+            .any(|o| matches!(o, Order::PursueMission { city: None, .. }))
+    };
+    v.turn = 60;
+    assert!(!stops(&v));
+    let grows = Slot::all()
+        .find(|s| {
+            let m = s.mission(v.faction_of(ME));
+            m.deeds.iter().all(|d| matches!(d, Deed::Grow(_)))
+        })
+        .unwrap_or(Slot::new(1, 1).unwrap());
+    offer(&mut v, grows.chapter, grows.route, 0);
+    assert!(stops(&v));
+    v.turn = 20;
+    assert!(!stops(&v));
+}
+
+#[test]
+fn a_wonder_is_only_ever_the_work_of_a_mission() {
+    let mut v = fixture(|d| matches!(d, Deed::Wonder(_)));
+    v.turn = 90;
+    let city = &mut v.cities[0];
+    city.population = 12;
+    let detail = city.detail.as_mut().unwrap();
+    for b in [
+        B::Library,
+        B::Market,
+        B::Bank,
+        B::Workshop,
+        B::Forge,
+        B::Factory,
+    ] {
+        if !detail.buildings.contains(&b) {
+            detail.buildings.push(b);
+        }
+    }
+    let mut option = detail.options[0].clone();
+    let tile = off(3, 4);
+    let f = v.players[0].faction;
+    let which = slot(&v.missions[0])
+        .mission(f)
+        .deeds
+        .iter()
+        .find_map(|d| match d {
+            Deed::Wonder(w) => Some(w.unwrap_or(B::MaribDam)),
+            _ => None,
+        })
+        .unwrap();
+    for building in data::GREAT_WORKS {
+        option.item = Item::Wonder { building, tile };
+        option.turns = 12;
+        detail.options.push(option.clone());
+    }
+    let p = hard(&v);
+    let plan = p.work_plan().expect("its mission is under way");
+    assert_eq!(plan.host, CityId(1));
+    if slot(&v.missions[0])
+        .mission(f)
+        .deeds
+        .contains(&Deed::Wonder(Some(which)))
+    {
+        assert_eq!(plan.building, which);
+    }
+    assert!(matches!(
+        build(&v),
+        Some(Item::Wonder { .. } | Item::Building { .. })
+    ));
+    assert_eq!(p.missing_great_work(), 1);
+    // The mission's own VP is all it pays: standing, it is worth nothing to take.
+    v.missions[0].status = Status::Available;
+    let p = hard(&v);
+    assert!(p.work_plan().is_none());
+    assert_eq!(p.missing_great_work(), 0);
 }
 
 #[test]
@@ -559,6 +778,7 @@ fn great_deed_builds_goal_prerequisites_even_away_from_its_host() {
             have: 0,
             need: 1,
             now: None,
+            saved: None,
             total: None,
         })
         .collect();
@@ -581,10 +801,9 @@ fn the_same_assignment_costs_more_without_permission_to_enter() {
 }
 
 #[test]
-fn zero_cost_and_already_met_counters_do_not_divide_by_zero() {
+fn already_met_counters_do_not_divide_by_zero() {
     let mut v = fixture(|d| matches!(d, Deed::Conquer(_)));
     let m = &mut v.missions[0];
-    assert_eq!(bid(slot(m), 0), bid(slot(m), 1));
     for d in &mut m.deeds {
         d.have = d.need;
     }
@@ -613,6 +832,104 @@ fn colonia_saves_one_student_before_the_mission_starts_and_rests_him() {
             .iter()
             .any(|o| matches!(o,Order::MoveUnit{unit,..} if *unit==v.units[1].id))
     );
-    v.units[1].level = legatum_core::goals::COLONIA_LEVEL;
+    v.units[1].level = legatum_core::goals::MISSION_COLONIA_LEVEL;
     assert_eq!(hard(&v).colonia_student(), None);
+}
+
+#[test]
+fn roads_are_planned_through_cities_in_range() {
+    let mut v = fixture(|d| matches!(d, Deed::Road));
+    let capital = v.cities[0].clone();
+    // The map is 18 wide: the host is 12 tiles from the capital, too far for one Roadworks.
+    v.cities[0].is_capital = true;
+    let mut host = capital.clone();
+    host.id = CityId(3);
+    host.is_capital = false;
+    host.pos = off(15, 7);
+    v.cities.push(host);
+    assert!(capital.pos.distance(v.cities[2].pos) > data::ROADWORKS_RANGE);
+    v.research.known.retain(|t| *t != TechId::Railways);
+    let hubs = |v: &PlayerView, d| {
+        let p = hard(v);
+        let host = p.ctx.own_cities.iter().find(|c| c.id == CityId(3)).unwrap();
+        p.road_hubs(host, d)
+    };
+    assert_eq!(hubs(&v, Deed::Road), None);
+    // One Roadworks between them reaches both.
+    let mut half = capital.clone();
+    half.id = CityId(4);
+    half.is_capital = false;
+    half.pos = off(9, 5);
+    v.cities.push(half);
+    assert_eq!(hubs(&v, Deed::Road), Some(vec![CityId(4)]));
+    assert_eq!(hubs(&v, Deed::Link(2)), Some(vec![CityId(4)]));
+    assert_eq!(hubs(&v, Deed::Link(3)), None);
+}
+
+#[test]
+fn a_treasury_begun_when_rich_and_spent_since_begins_again() {
+    let mut v = fixture(|d| matches!(d, Deed::Treasury(_)));
+    let stops = |v: &PlayerView| {
+        let mut p = hard(v);
+        p.choose_missions();
+        p.orders
+            .iter()
+            .any(|o| matches!(o, Order::PursueMission { city: None, .. }))
+    };
+    let mission = slot(&v.missions[0]).mission(v.faction_of(ME));
+    for (d, p) in mission.deeds.iter().zip(&mut v.missions[0].deeds) {
+        if matches!(d, Deed::Treasury(_)) {
+            (p.need, p.saved) = (600, Some(-100));
+        } else {
+            p.have = 0;
+        }
+    }
+    assert!(!stops(&v));
+    for (d, p) in mission.deeds.iter().zip(&mut v.missions[0].deeds) {
+        if matches!(d, Deed::Treasury(_)) {
+            p.saved = Some(-400);
+        }
+    }
+    assert!(stops(&v));
+}
+
+/// A mission can begin where everything is done already, and then only has to wait a turn: the AI
+/// takes it, and neither stops nor moves it.
+#[test]
+fn a_mission_with_everything_done_is_begun_and_kept() {
+    let mut v = fixture(|d| matches!(d, Deed::Work(..)));
+    let s = slot(&v.missions[0]);
+    v.missions.clear();
+    let mut base = fixture(|d| matches!(d, Deed::Work(..))).missions.remove(0);
+    base.deeds
+        .iter_mut()
+        .for_each(|d| (d.have, d.done) = (1, true));
+    let mut offered = base.clone();
+    (offered.status, offered.city, offered.since) = (Status::Available, None, None);
+    offered.cities = vec![MissionCity {
+        next: None,
+        city: CityId(1),
+        blocker: None,
+        deeds: std::mem::take(&mut offered.deeds),
+    }];
+    v.missions.push(offered);
+    let mut p = hard(&v);
+    p.choose_missions();
+    let begun = Order::PursueMission {
+        chapter: s.chapter,
+        route: s.route,
+        city: Some(CityId(1)),
+    };
+    assert!(p.orders.contains(&begun), "{:?}", p.orders);
+    v.missions = vec![base];
+    let mut p = hard(&v);
+    p.choose_missions();
+    p.mission_production();
+    assert!(
+        !p.orders
+            .iter()
+            .any(|o| matches!(o, Order::PursueMission { .. })),
+        "{:?}",
+        p.orders
+    );
 }

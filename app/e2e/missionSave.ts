@@ -4,25 +4,19 @@
 import type { Page } from '@playwright/test';
 import { readSaveFile, seedSave } from './autosave';
 
-interface MissionRecord { city: number; city_name: string; started: number; base_population: number; base_gold?: number; active?: true; done?: number; scoring?: true; counts: number[] }
-/** `Slot::key`: chapter 1 to 4, route 1 to 3. */
-const key = (chapter: number, route: number) => (chapter - 1) * 3 + route;
-const active = (city: number, city_name: string, base_population: number, counts: number[]): MissionRecord => ({ city, city_name, started: 195, base_population, active: true, counts });
+interface MissionRecord { city: number; city_name: string; started: number; base_population: number; base_gold?: number; active?: true; auto?: true; done?: number; scoring?: true; counts: number[] }
+/** `Slot::key`: chapter 1 to 8, route 1 or 2. */
+export const key = (chapter: number, route: number) => (chapter - 1) * 2 + route;
+export const active = (city: number, city_name: string, base_population: number, counts: number[]): MissionRecord => ({ city, city_name, started: 195, base_population, active: true, auto: true, counts });
 const done = (city: number, city_name: string, scoring = true): MissionRecord => ({ city, city_name, started: 60, base_population: 2, done: 90, ...(scoring ? { scoring: true as const } : {}), counts: [0, 0, 0] });
 
 /** A late game with missions scored, lost, under way, open and locked at once. */
 export const LATE: Record<number, MissionRecord> = {
-  [key(1, 1)]: done(14, 'Biel'), [key(2, 1)]: done(28, 'Bern'),
-  [key(1, 2)]: done(31, 'Zürich'), [key(2, 2)]: active(35, 'Basel', 2, [0, 0, 1]),
-  [key(1, 3)]: done(14, 'Biel'), [key(2, 3)]: done(28, 'Bern'), [key(3, 3)]: done(99, 'Tver', false),
-};
-/** Germany with a mission that saves Gold, and one with its great deed and a city to grow. */
-export const TOTALS: Record<number, MissionRecord> = {
-  [key(1, 1)]: done(14, 'Biel'), [key(2, 1)]: done(28, 'Bern'),
-  [key(1, 2)]: { ...active(35, 'Basel', 2, [0, 0, 0]), base_gold: 100_000 }, [key(3, 1)]: active(31, 'Zürich', 90, [0, 0, 0]),
+  [key(1, 1)]: done(14, 'Biel'), [key(1, 2)]: done(31, 'Zürich'), [key(2, 1)]: done(28, 'Bern'),
+  [key(2, 2)]: active(35, 'Basel', 2, [0, 0, 1]), [key(3, 1)]: done(28, 'Bern'), [key(4, 1)]: done(99, 'Tver', false),
 };
 /** India (an empire the human has met in this save) with two missions of its own. */
-export const RIVAL: Record<number, MissionRecord> = { [key(1, 1)]: done(2, 'Delhi'), [key(1, 2)]: active(2, 'Delhi', 3, [0, 0, 0]) };
+export const RIVAL: Record<number, MissionRecord> = { [key(1, 1)]: done(2, 'Delhi'), [key(2, 1)]: active(2, 'Delhi', 3, [0, 0, 0]) };
 
 /** The text of one `{...}` that opens at `from`, by its braces (strings hold none in a save). */
 const objectAt = (text: string, from: number) => { let depth = 0, i = from; do { if (text[i] === '{') depth++; else if (text[i] === '}') depth--; i++; } while (depth); return text.slice(from, i); };
@@ -31,7 +25,8 @@ export function missionSave({ faction = 'Russia', missions = LATE, rival = RIVAL
   const file = JSON.parse(readSaveFile('p892-race-panel-t203.current.legatum.gz')) as { game: string };
   let game = file.game;
   const setup = game.indexOf('"setup":{');
-  game = `${game.slice(0, setup)}"setup":{"rule_experiments":{"missions":true},${game.slice(setup + 9).replace('"faction":"Switzerland"', `"faction":"${faction}"`)}`;
+  // The edition of the trees (`missions::EDITION`): a missions game without it is refused.
+  game = `${game.slice(0, setup)}"mission_edition":1,"setup":{"rule_experiments":{"missions":true},${game.slice(setup + 9).replace('"faction":"Switzerland"', `"faction":"${faction}"`)}`;
   // The empires, in seat order: yours is the first, India the third.
   let at = game.indexOf('"players":[{') + '"players":['.length;
   for (let seat = 0; seat < 3; seat++) {

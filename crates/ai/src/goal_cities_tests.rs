@@ -108,6 +108,9 @@ fn we_garrison_and_defend_a_goal_city_we_hold_first() {
     rome.colonias = vec![goal_city(ME, ME, 1, off(4, 4))];
     assert!(hard(&rome).holds_goal_city(city(&rome, 1)));
     assert!(!planner(&rome, 7).holds_goal_city(city(&rome, 1)));
+    // With missions the Colonia scores for good, so it needs no guard of its own.
+    rome.rule_experiments.missions = true;
+    assert!(!hard(&rome).holds_goal_city(city(&rome, 1)));
 }
 
 #[test]

@@ -28,6 +28,8 @@ import { isNormal, useStance } from '../map/stance';
 import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
 import { researchChosen } from '../orders';
+import { WONDER_LIST } from '../missions/model';
+import { useAsk } from './ask/askState';
 import { advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorStep, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useFightsPlaying } from '../celebrate/FightStrip';
@@ -167,6 +169,12 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'goalAction': return first('[data-goal-action] .goal-action-btn', '[data-testid="goal-row"] button.m-row', '[data-goal-decision] button.m-row', '.m-turn', '[data-testid="point-ready"]');
     // The sidebar's line for a mission that can begin; on the phone shell its row in This turn, else the turn plaque.
     case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]', '[data-testid="turn-missions"]', '.m-turn');
+    // The first lesson names See all, so it rings that, not the line for a mission that can begin.
+    case 'missionTree': return first('[data-testid="open-missions"]', '[data-testid="sidebar-missions"]');
+    // One mission under way: its line beside the map; on the phone shell its row in This turn, else the turn plaque.
+    case 'mission': return first(`[data-testid="side-mission-${target.value}"]`, `[data-testid="turn-mission-${target.value}"]`, '[data-testid="sidebar-missions"]', '.m-turn');
+    // The world wonders a city can build, for the player to choose among (MissionCard.tsx::chooseWonder shows the same place).
+    case 'wonders': return first(...WONDER_LIST);
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod', '[data-advisor-target="egyptGrow"]');
     case 'ranged': return unitAction(/^Ranged attack/i, 'ranged');
     // The phone shell's forecast strip: its one button gives the attack it shows.
@@ -289,6 +297,7 @@ function reachableInstruction(
   if (kind === 'production-card') return 'Tap the highlighted card to see the build options.';
   // The phone shell's city: the build's card or row opens its detail, whose button does it. A sentence after the
   // first ("It appears beside Bern.") still holds.
+  if (kind === 'city-card' && step.target?.kind === 'control' && step.target.name === 'wonders') return 'Tap a world wonder to see it.';
   if (kind === 'city-card') return label ? `Tap ${label} to see it.` : 'Tap the highlighted card to see it.';
   if (kind === 'city-fold') return label ? `Open the highlighted list, then tap ${label}.` : 'Open the highlighted list.';
   if (kind === 'build-back') return 'Tap the back arrow, then the highlighted card.';
@@ -739,13 +748,15 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const reportHistory = useGame((s) => s.reportHistory);
   const client = useGame((s) => s.client);
   const animationsOn = useCombatFx((s) => s.enabled);
+  // An answer the player asked for is pointing at something: one ring at a time.
+  const pointing = useAsk((s) => !!s.ring);
   const gamePaused = useGame((s) => isPaused(s.net));
   // The phone shell's empire page keeps the card up: a diplomacy tip's second step rings its Make a deal or Give Gold.
   const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || (s.diplomacyOpen && !shell) || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   useEffect(() => {
-    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible]), .campaign-launch, .campaign-dispatch'));
+    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible])'));
     check();
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-game-overlay', 'data-dismissible'] });
@@ -1062,7 +1073,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const effectiveAnchorKind = liveAnchorKind ?? targetAnchorKind(resolvedStepTarget);
   const content = <>
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
-    <AdvisorRing target={modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={placing && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
+    <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={placing && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
     <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>

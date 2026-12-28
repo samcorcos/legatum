@@ -1,9 +1,15 @@
 // Mission trees (#3430) at the four window sizes: the whole tree is there, a mission is begun in a city chosen on the
 // map, a rival's tree is read only, and the turn can still end. No mission's name is written here: the engine owns them.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import type { Order } from '../src/types';
+import type { MissionTreeText } from '../src/missions/catalog';
+import type { Event, Order } from '../src/types';
+import { initSync, mission_trees } from '../src/wasm-pkg/legatum.js';
 import { expect, test } from './fixtures';
-import { openMissionGame, TOTALS } from './missionSave';
+import { readSaveFile } from './autosave';
+import { active, key, missionSave, openMissionGame } from './missionSave';
+import { hexPoint, posOf } from './tour/helpers';
 
 const orders = (page: Page) => page.evaluate(() => {
   const s = (window as unknown as { legatum: { getState(): { orders: Order[][]; seat: number } } }).legatum.getState();
@@ -16,39 +22,183 @@ const cut = (page: Page) => page.locator('.ms-node').evaluateAll((nodes) => node
   return r.left < 0 || r.right > innerWidth || b.scrollWidth > b.clientWidth + 1;
 }).map((n) => n.textContent));
 
+test('choosing a city in one game never holds the map in the next', async ({ page }) => {
+  const swap = (save: string) => page.evaluate(async (save) => {
+    await (window as unknown as { legatum: { getState(): { loadSave(s: unknown): Promise<void> } } }).legatum.getState().loadSave(JSON.parse(save));
+  }, save);
+  await openMissionGame(page);
+  const choose = async () => {
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId('mission-3-2').click();
+    await page.getByTestId('mission-choose').click();
+    await expect(page.getByTestId('mission-picker')).toBeVisible();
+  };
+  await choose();
+  const id = Number(await page.locator('.ms-cities button').first().getAttribute('data-city'));
+  // Another missions game does not open already choosing.
+  await swap(missionSave());
+  await expect(page.getByTestId('open-missions')).toBeVisible();
+  await expect(page.getByTestId('mission-picker')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await choose();
+  // A game without missions: a city on the map opens as it always has.
+  await swap(readSaveFile('p892-race-panel-t203.current.legatum.gz'));
+  await expect(page.getByTestId('open-missions')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.evaluate((id) => {
+    const s = (window as unknown as { legatum: { getState(): { views: { cities: { id: number; pos: object }[] }[]; seat: number; select(x: null): void; jumpTo(p: object): void } } }).legatum.getState();
+    s.select(null);
+    s.jumpTo(s.views[s.seat]!.cities.find((c) => c.id === id)!.pos);
+  }, id);
+  const at = await hexPoint(page, await posOf(page, 'city', id));
+  const selected = () => page.evaluate(() => (window as unknown as { legatum: { getState(): { selection: object | null } } }).legatum.getState().selection);
+  expect(await selected()).toBeNull();
+  await page.mouse.click(at.x, at.y);
+  expect(await selected()).not.toBeNull();
+});
+
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`desktop ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });
   test('plan on the tree, begin in a city, read a rival’s tree', async ({ page }) => {
     await openMissionGame(page);
     await page.getByTestId('open-missions').click();
-    await expect(page.locator('.ms-node')).toHaveCount(12);
+    await expect(page.locator('.ms-node')).toHaveCount(16);
     expect(await cut(page)).toEqual([]);
-    // The whole tree fits without scrolling.
-    expect(await page.locator('.ms-scroll').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
-    // Under way: stopping asks first and gives no order by itself.
+    // The bar is one row: the mission under way by name, one button for those that can begin, and the finish.
+    expect((await page.getByTestId('mission-todo').boundingBox())!.height).toBeLessThan(60);
+    await expect(page.getByTestId('mission-todo').getByRole('button')).toHaveCount(3);
+    await expect(page.getByTestId('mission-todo-ready')).toHaveText(/^\d missions can begin$/);
+    // It opens on a mission you can begin, whole.
+    await expect(page.getByTestId('mission-3-2')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('mission-3-2')).toBeInViewport({ ratio: 1 });
+    // Under way: stopping is one labelled button, and can be taken back.
     await page.getByTestId('mission-2-2').click();
     await page.getByTestId('mission-stop').click();
-    await expect(page.getByTestId('mission-stop-sure')).toBeVisible();
+    expect(await orders(page)).toMatchObject([{ chapter: 2, route: 2, city: null }]);
+    await page.getByTestId('mission-cancel').click();
     expect(await orders(page)).toEqual([]);
-    // Open: choose its city over the map.
-    await page.getByTestId('mission-3-1').click();
+    // What to do shows without scrolling the card, in a short window too.
+    await expect(page.getByTestId('mission-card').locator('.ms-deeds li').first()).toBeInViewport({ ratio: 1 });
+    // Open: one click on a city over the map gives it the mission, and the sidebar shows it under way.
+    await page.getByTestId('mission-3-2').click();
     await page.getByTestId('mission-choose').click();
     await expect(page.getByTestId('mission-picker')).toBeVisible();
-    await page.getByTestId('mission-begin').click();
-    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 1 }]);
-    await expect(page.getByTestId('side-mission-3-1')).toBeVisible();
-    // The order can be taken back from the page.
-    await page.getByTestId('side-mission-3-1').click();
-    await page.getByTestId('mission-queued').getByRole('button').click();
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
+    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 2 }]);
+    await expect(page.getByTestId('mission-picker')).toHaveCount(0);
+    await page.getByTestId('side-mission-3-2').click();
+    await expect(page.getByTestId('mission-3-2')).toHaveAttribute('data-state', 'active');
+    await page.getByTestId('mission-cancel').click();
     expect(await orders(page)).toEqual([]);
+    // The city itself, clicked on the map, takes the mission just as its row does.
+    await page.getByTestId('mission-choose').click();
+    const id = Number(await page.locator('.ms-cities button[aria-disabled="false"]').first().getAttribute('data-city'));
+    const at = await hexPoint(page, await posOf(page, 'city', id));
+    await page.mouse.click(at.x, at.y);
+    await expect(page.getByTestId('mission-picker')).toHaveCount(0);
+    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 2, city: id }]);
+    await page.getByTestId('side-mission-3-2').click();
+    await page.getByTestId('mission-cancel').click();
+    // Going to a city from the search or an answer is not a choice: it opens, and nothing begins.
+    await page.getByTestId('mission-choose').click();
+    await expect(page.getByTestId('mission-picker')).toBeVisible();
+    await page.evaluate((id) => (window as unknown as { legatum: { getState(): { select(s: object, jump: boolean): void } } }).legatum.getState().select({ kind: 'city', id }, true), id);
+    await expect(page.locator('.city-panel')).toBeVisible();
+    await expect(page.getByTestId('mission-picker')).toHaveCount(0);
+    expect(await orders(page)).toEqual([]);
+    await page.getByTestId('open-missions').click();
     // A rival's tree has no button to act with.
     await page.getByTestId('mission-owner-2').click();
-    await expect(page.getByTestId('mission-1-2')).toBeVisible();
+    await expect(page.getByTestId('mission-2-1')).toBeVisible();
     await expect(page.getByTestId('mission-choose')).toHaveCount(0);
     await page.getByTestId('missions-tab-ledger').click();
     await expect(page.getByRole('heading', { name: 'Score ledger' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('.seatbar .cta')).toBeEnabled();
+  });
+});
+
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`Switzerland’s tree ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size });
+  test('leads to its finish, shows its prizes, and the arrow keys walk it', async ({ page }) => {
+    await openMissionGame(page, { faction: 'Switzerland' });
+    await page.getByTestId('open-missions').click();
+    await expect(page.locator('.ms-node')).toHaveCount(16);
+    // A prize shows only while it can still be won: this save has done five missions.
+    await expect(page.locator('.ms-chip .ms-prize-art')).toHaveCount(11);
+    expect(await cut(page)).toEqual([]);
+    // The bar goes to the last mission of all, however far down it is.
+    await page.getByTestId('mission-todo').locator('.ms-goal').click();
+    const finish = page.getByTestId('mission-8-2'), partner = page.getByTestId('mission-8-1');
+    await expect(finish).toBeInViewport({ ratio: 0.9 });
+    await expect(finish).toHaveAttribute('aria-pressed', 'true');
+    // It stands alone, centred and largest, under its partner.
+    const [f, p, tree] = await Promise.all([finish, partner, page.locator('.ms-row.last')].map(async (l) => (await l.boundingBox())!));
+    expect(f!.y).toBeGreaterThan(p!.y + p!.height);
+    expect(f!.width).toBeGreaterThan(p!.width);
+    expect(Math.abs(f!.x + f!.width / 2 - (tree!.x + tree!.width / 2))).toBeLessThan(3);
+    await page.getByTestId('mission-7-1').click();
+    await expect(page.getByTestId('mission-prize')).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByTestId('mission-8-1')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(finish).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(partner).toBeFocused();
+  });
+});
+
+/** The mission with the longest history of all, and its people. */
+function longest() {
+  initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+  const trees = JSON.parse(mission_trees()) as MissionTreeText[];
+  return trees.flatMap((t) => t.missions.map((text) => ({ faction: t.faction, text }))).reduce((a, b) => (b.text.history.length > a.text.history.length ? b : a));
+}
+/** Hand the game a turn in which you completed this mission. */
+const complete = (page: Page, text: MissionTreeText['missions'][number]) => page.evaluate((text) => {
+  const s = (window as unknown as { legatum: { getState(): { seat: number; views: { me: number; turn: number; cities: { id: number; owner: number; name: string }[] }[]; select(x: null): void; set(x: object): void } } }).legatum.getState();
+  const v = s.views[s.seat]!, city = v.cities.find((c) => c.owner === v.me)!, { name: _, rule: __, ...prize } = text.prize;
+  const done = { type: 'MissionCompleted', player: v.me, chapter: text.chapter, route: text.route, city: city.id, name: city.name, vp: text.vp, prize } as unknown as Event;
+  s.select(null);
+  s.set({ report: { turn: v.turn - 1, hash: '', events: s.views.map((_v, i) => (i === s.seat ? [done] : [])), lines: s.views.map(() => []) }, alarmSeen: [], alarmStep: {}, reportOpen: false });
+}, text);
+// The prize row once pushed Continue out of a short window, with nothing to say that the screen scrolls.
+for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, { width: 1440, height: 900 }, { width: 390, height: 664 }, { width: 320, height: 568 }]) test.describe(`mission completed ${size.width}x${size.height}`, () => {
+  const phone = size.width < 500;
+  test.use({ viewport: size, hasTouch: phone, isMobile: phone, reducedMotion: 'reduce' });
+  test('Continue is inside the window with the longest history', async ({ page }) => {
+    test.setTimeout(90_000);
+    const { faction, text } = longest();
+    await openMissionGame(page, { faction, phone });
+    await complete(page, text);
+    await expect(page.getByTestId('mission-prize')).toContainText(text.prize.name);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const go = page.getByTestId(phone ? 'vp-plate' : 'vp-takeover').getByRole('button', { name: /^Continue/ });
+    await expect(go).toBeInViewport({ ratio: 1 });
+  });
+});
+
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`notice ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size });
+  test('the Undo notice covers no leader’s portrait, whatever it says', async ({ page }) => {
+    test.setTimeout(90_000);
+    await openMissionGame(page);
+    const clear = async () => {
+      const [notice, ribbon] = await Promise.all([page.locator('.decision-notice'), page.locator('.leader-ribbon')].map(async (l) => (await l.boundingBox())!));
+      expect(notice!.y >= ribbon!.y + ribbon!.height || notice!.x >= ribbon!.x + ribbon!.width || notice!.x + notice!.width <= ribbon!.x).toBe(true);
+    };
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId('mission-3-2').click();
+    await page.getByTestId('mission-choose').click();
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
+    await expect(page.locator('.decision-notice')).toContainText(/ (takes|works) on “/);
+    await clear();
+    await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { orders: Order[][]; seat: number; set(x: object): void } } }).legatum.getState();
+      s.set({ notice: { id: 9001, text: 'Peace from Switzerland declined', seat: s.seat, before: s.orders[s.seat], after: s.orders[s.seat] } });
+    });
+    await expect(page.locator('.decision-notice')).toContainText('declined');
+    await clear();
   });
 });
 
@@ -58,44 +208,45 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) t
     await openMissionGame(page, { phone: true });
     await page.locator('.m-turn').tap();
     await page.getByTestId('turn-missions').tap();
-    await expect(page.locator('.ms-node')).toHaveCount(12);
+    await expect(page.locator('.ms-node')).toHaveCount(16);
     expect(await cut(page)).toEqual([]);
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     // Every rival's tree can be reached, whatever the number of empires met.
     const owners = await page.locator('[data-testid^="mission-owner-"]').evaluateAll((all) => all.map((o) => o.getBoundingClientRect().right));
     expect(owners.length).toBeGreaterThan(5);
     expect(Math.max(...owners)).toBeLessThanOrEqual(size.width);
-    await page.getByTestId('mission-3-1').tap();
+    await page.getByTestId('mission-3-2').tap();
     const go = page.getByTestId('mission-choose');
     expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await go.tap();
     // The tray leaves the map in view above it, and its button is reached without scrolling.
     const tray = (await page.getByTestId('mission-picker').boundingBox())!;
     expect(tray.y).toBeGreaterThan(size.height * 0.35);
-    await page.getByTestId('mission-begin').tap();
-    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 1 }]);
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().tap();
+    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 2 }]);
     await expect(page.locator('.m-turn')).toBeVisible();
   });
 });
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) test.describe(`totals ${size.width}x${size.height}`, () => {
-  const phone = size.width < 700;
+  const phone = size.width < 500;
   test.use({ viewport: size, hasTouch: phone, isMobile: phone });
-  test('a mission under way names the Gold and the population to reach', async ({ page }) => {
-    await openMissionGame(page, { phone, faction: 'Germany', missions: TOTALS });
+  test('growth counts the city’s population, and the Royal Tomb its turns', async ({ page }) => {
+    initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+    const egypt = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Egypt')!;
+    const tomb = egypt.missions.find((m) => m.great_deed !== undefined)!, grow = egypt.missions.find((m) => m.grow !== undefined && m !== tomb)!;
+    await openMissionGame(page, { phone, faction: 'Egypt', missions: { [key(grow.chapter, grow.route)]: active(35, 'Basel', 90, [0, 0, 0]), [key(tomb.chapter, tomb.route)]: active(28, 'Bern', 90, [0, 0, 0]) } });
     if (phone) { await page.locator('.m-turn').tap(); await page.getByTestId('turn-missions').tap(); } else await page.getByTestId('open-missions').click();
-    const deeds = page.locator('.ms-deeds');
-    await page.getByTestId('mission-1-2').click();
-    await expect(deeds).toContainText('Have 100,150 Gold in your treasury');
-    await expect(deeds).toContainText('/100,150');
-    expect(await sideways(page)).toBeLessThanOrEqual(0);
-    await deeds.scrollIntoViewIfNeeded();
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/gold-${size.width}.png` });
-    if (phone) await page.keyboard.press('Escape');
-    await page.getByTestId('mission-3-1').click();
-    await expect(deeds).toContainText('Grow the city to 94 population');
-    await expect(deeds.locator('li').first()).toContainText(/\d+\/\d+$/);
-    await deeds.scrollIntoViewIfNeeded();
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/grow-${size.width}.png` });
+    for (const [m, deed, count] of [[grow, grow.grow!, /^\d+ of 9\d population$/], [tomb, tomb.great_deed!, /^0\/20$/]] as const) {
+      await page.getByTestId(`mission-${m.chapter}-${m.route}`).click();
+      const row = page.locator('.ms-deeds li').nth(deed), number = row.locator('.ms-count');
+      await expect(number).toHaveText(count);
+      await number.scrollIntoViewIfNeeded();
+      await expect(number).toBeInViewport({ ratio: 1 });
+      expect(await row.evaluate((li) => li.scrollWidth - li.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await sideways(page)).toBeLessThanOrEqual(0);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${m === grow ? 'grow' : 'tomb'}-${size.width}.png` });
+      if (phone && m === grow) await page.keyboard.press('Escape');
+    }
   });
 });

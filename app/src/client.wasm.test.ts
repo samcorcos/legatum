@@ -13,7 +13,6 @@ import { pointerIntent } from './map/intent';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from './orders';
 import { pendingDecisions } from './turnFlow';
 import { spotsIn } from './airWing';
-import { campaignsOf, phaseLabel } from './campaigns';
 import { incomingOffers } from './diplomacy';
 import { unmetTeam } from './empires';
 import { buildTracks } from './vp';
@@ -399,7 +398,7 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           expect(call<{ kind: string }[]>(view, { m: 'pending_decisions', orders: plan }).some((d) => d.kind === 'research'), `research goal ${tech}`)
             .toBe(pendingDecisions(view, plan).some((d) => d.kind === 'research'));
         }
-        // Air targets around each own city (the air wing's target list), and the campaigns.
+        // Air targets around each own city (the air wing's target list).
         type RustSpot = { at: Hex; name: string; owner: number; city: boolean; camp: boolean; surprise: boolean };
         const ranges = [3, 8];
         const spots = call<{ city: number; range: number; hostile: RustSpot[]; peaceful: RustSpot[] }[]>(view, { m: 'air_spots', orders: [], ranges });
@@ -412,8 +411,6 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           expect(r.peaceful.map(strip), label).toEqual(ts.peaceful.map(strip));
         });
         expect(spots.length).toBe(view.cities.filter((c) => c.owner === view.me).length * ranges.length);
-        expect(call<{ city: number; members: number[]; label: string }[]>(view, { m: 'campaigns', orders: [] }))
-          .toEqual(campaignsOf(view, []).map((c) => ({ city: c.city, members: c.members.map((u) => u.id), label: phaseLabel(c) })));
         // Offers and calls to answer, by id: with nothing queued, and with a War on each offer's sender queued
         // (it settles the offer: playtest 8.9.2).
         const diplomacyIds = (ds: { kind: string; id?: number }[]) => ds.filter((d) => d.kind === 'diplomacy').map((d) => d.id);

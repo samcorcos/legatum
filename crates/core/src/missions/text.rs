@@ -44,6 +44,60 @@ pub fn improvements(kind: ImprovementKind, n: i32) -> String {
     count(n, name, &many)
 }
 
+/// "2 Reisläufer", "1 Field Cannon", "2 Riflemen", "3 Legionaries".
+fn units(faction: Faction, unit: UnitKind, n: i32) -> String {
+    let name = data::unit_name_for(faction, unit);
+    count(n, name, &data::plural_unit(name))
+}
+
+/// Digits with commas: "1,000".
+fn grouped(n: i32) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, d) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(d);
+    }
+    out
+}
+
+/// A prize by name: "Roadworks", "2 Reisläufer", "1,000 Gold".
+pub fn prize(faction: Faction, prize: Prize) -> String {
+    match prize {
+        Prize::Gold { amount } => format!("{} Gold", grouped(amount)),
+        Prize::Food { amount } => format!("{} Food", grouped(amount)),
+        Prize::Units { unit, count } => units(faction, unit, i32::from(count)),
+        Prize::Building { building } => building_name_for(faction, building).into(),
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PrizeText {
+    #[serde(flatten)]
+    pub prize: Prize,
+    pub name: String,
+    /// The rule in a few words: where it goes, and what happens if it can't.
+    pub rule: String,
+}
+
+fn prize_text(faction: Faction, p: Prize) -> PrizeText {
+    let price = prize_price(faction, p);
+    PrizeText {
+        prize: p,
+        name: prize(faction, p),
+        rule: match p {
+            Prize::Gold { .. } | Prize::Food { .. } => "Paid when you finish.".into(),
+            Prize::Units { count: 1, .. } => "Appears in or near the mission’s city.".into(),
+            Prize::Units { .. } => "They appear in or near the mission’s city.".into(),
+            Prize::Building { .. } => {
+                format!("Built in the mission’s city, or {price} Gold if the city already has one.")
+            }
+        },
+    }
+}
+
 /// Whose tree the words describe: the reader's own, or a rival's.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Whose {
@@ -76,7 +130,7 @@ pub fn site(whose: Whose, site: Site) -> String {
         Site::Small(n) => format!("population {n} or less when {} begin", whose.subject()),
         Site::Coastal => "on the coast".into(),
         Site::River => "on a river".into(),
-        Site::Highland => "next to Hills or Mountains".into(),
+        Site::Highland => "on or next to Hills or Mountains".into(),
         Site::Conquered => "founded by a rival".into(),
     }
 }
@@ -106,7 +160,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                 UnitClass::Air => "air",
             };
             format!(
-                "{} {} and have {} in or next to the city",
+                "{} {} in the city{}",
                 // The Inca use no Gold, so they buy nothing.
                 if faction == Faction::Inca {
                     "Train"
@@ -118,12 +172,17 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                     &format!("new {class} unit"),
                     &format!("new {class} units")
                 ),
-                if units == 1 { "it" } else { "them" }
+                // Mass Conscription (`data::is_conscript_unit`).
+                if faction == Faction::Russia {
+                    " (1 population each)"
+                } else {
+                    ""
+                }
             )
         }
         Deed::Veterans { level, units } => format!(
             "Station {} of level {level} or higher in or next to the city",
-            count(units, "unit", "units")
+            count(units, "military unit", "military units")
         ),
         Deed::Peace(n) => format!("Stay out of War for {n} turns in a row"),
         Deed::Friends(n) => format!(
@@ -132,10 +191,10 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
         ),
         Deed::Conquer(n) => format!(
             "{} {}",
-            if faction == Faction::Celts {
-                "Sack or capture"
-            } else {
-                "Capture"
+            match faction {
+                Faction::Celts => "Sack or capture",
+                Faction::Byzantium => "Capture or buy",
+                _ => "Capture",
             },
             count(n as i32, "rival city", "rival cities")
         ),
@@ -160,16 +219,16 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             "Pillage {}",
             count(n as i32, "rival improvement", "rival improvements")
         ),
-        Deed::Gift(n) => format!("Give other empires {n} Gold in gifts"),
+        Deed::Gift(n) => format!("Give rival teams {n} Gold in gifts"),
         Deed::Abroad { units, turns } => format!(
-            "Keep {} on Open Borders or allied land for {turns} turns in a row",
+            "Keep {} on Open Borders or Alliance partners’ land for {turns} turns in a row",
             count(units, "military unit", "military units")
         ),
         Deed::Treasury(n) => {
             format!(
-                "Save up {} more Gold, not counting gifts to {}",
-                goals::thousands(n),
-                whose.pick("you", "them")
+                "Raise {} treasury by {} Gold",
+                whose.pick("your", "their"),
+                goals::thousands(n)
             )
         }
         Deed::Improve(kind, n) => {
@@ -186,6 +245,8 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             }
         ),
         Deed::GreatDeed => great_deed(own, whose.subject(), faction),
+        Deed::Wonder(Some(b)) => format!("Build the {} here", building_name_for(faction, b)),
+        Deed::Wonder(None) => "Build any world wonder here".into(),
     }
 }
 
@@ -203,7 +264,7 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
             format!("Raise the Walls of Constantinople in {own} first capital")
         }
         goals::GoalRule::Factories => format!(
-            "Have a Ruhr Foundry in every city, in at least {} cities",
+            "Own at least {} cities and have a Ruhr Foundry in every city {subject} own",
             data::GERMANY_GOAL_CITIES
         ),
         goals::GoalRule::Wild => {
@@ -224,7 +285,7 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
         goals::GoalRule::Colonia => {
             format!(
                 "Found a Colonia Victrix with a level {} melee veteran within {} tiles of rival land",
-                goals::COLONIA_LEVEL,
+                goals::MISSION_COLONIA_LEVEL,
                 goals::COLONIA_BORDER_REACH
             )
         }
@@ -233,7 +294,7 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
             goals::TOMB_TURNS
         ),
         goals::GoalRule::ImperialGranaries => format!(
-            "Make {} more Food a turn than {own} cities eat",
+            "Make {} more Food a turn than {own} cities and army eat",
             goals::INCA_GRANARIES_NET_FOOD
         ),
         goals::GoalRule::Swarm
@@ -249,6 +310,9 @@ pub struct MissionText {
     pub route: u8,
     pub name: &'static str,
     pub history: &'static str,
+    /// Why you want it, in one sentence.
+    pub why: &'static str,
+    pub prize: PrizeText,
     /// Each rule about its city, in lower case: "at least 5 tiles from your capital".
     pub site: Vec<String>,
     /// Each deed as a full instruction, in the order of `MissionView::deeds`.
@@ -259,6 +323,15 @@ pub struct MissionText {
     /// Which of `deeds` is the people's great deed (its old faction goal), if one is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub great_deed: Option<usize>,
+    /// Which of `deeds` is a saving of Gold, if one is: the screens warn where Gold is spent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub treasury: Option<usize>,
+    /// Which of `deeds` is the city's growth, if one is: its count is the city's population.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grow: Option<usize>,
+    /// Which deed is the world wonder, which the player chooses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wonder: Option<usize>,
     pub vp: u32,
     /// The World Age (1-based) that opens it.
     pub age: u8,
@@ -268,18 +341,12 @@ pub struct MissionText {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub struct BranchText {
-    pub name: &'static str,
-    /// Chapter 1 to 4.
-    pub missions: Vec<MissionText>,
-}
-
-#[derive(Clone, Debug, Serialize)]
 pub struct TreeText {
     pub faction: Faction,
     pub title: &'static str,
     pub ambition: &'static str,
-    pub branches: Vec<BranchText>,
+    /// In order: the two of the Classical Age, then the next Age's.
+    pub missions: Vec<MissionText>,
 }
 
 pub fn tree(faction: Faction) -> TreeText {
@@ -290,30 +357,29 @@ pub fn tree(faction: Faction) -> TreeText {
         faction,
         title: t.title,
         ambition: t.ambition,
-        branches: (1..=BRANCHES)
-            .map(|route| BranchText {
-                name: t.branches[usize::from(route - 1)].name,
-                missions: (1..=CHAPTERS)
-                    .map(|chapter| {
-                        let slot = Slot { chapter, route };
-                        let m = slot.mission(faction);
-                        MissionText {
-                            chapter,
-                            route,
-                            name: m.name,
-                            history: m.history,
-                            site: sites(Whose::Yours, m),
-                            deeds: deeds(Whose::Yours, m),
-                            rival_site: sites(Whose::Theirs, m),
-                            rival_deeds: deeds(Whose::Theirs, m),
-                            great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
-                            vp: slot.vp(),
-                            age: slot.age(),
-                            age_name: age_name(slot.age()),
-                            held: slot.held(),
-                        }
-                    })
-                    .collect(),
+        missions: Slot::all()
+            .map(|slot| {
+                let m = slot.mission(faction);
+                MissionText {
+                    chapter: slot.chapter,
+                    route: slot.route,
+                    name: m.name,
+                    history: m.history,
+                    why: m.why,
+                    prize: prize_text(faction, m.prize),
+                    site: sites(Whose::Yours, m),
+                    deeds: deeds(Whose::Yours, m),
+                    rival_site: sites(Whose::Theirs, m),
+                    rival_deeds: deeds(Whose::Theirs, m),
+                    great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
+                    treasury: m.deeds.iter().position(|d| matches!(d, Deed::Treasury(_))),
+                    grow: m.deeds.iter().position(|d| matches!(d, Deed::Grow(_))),
+                    wonder: m.deeds.iter().position(|d| matches!(d, Deed::Wonder(_))),
+                    vp: slot.vp(),
+                    age: slot.age(),
+                    age_name: age_name(slot.age()),
+                    held: slot.held(),
+                }
             })
             .collect(),
     }

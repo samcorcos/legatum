@@ -57,7 +57,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Machine Age | Assembly Line (`AssemblyLine`, needs Replaceable Parts) | 510 | Highland Park Ford Plant (world wonder); Factories +2 Production. Egypt skips it |
 | Machine Age | Flight | 520 | Biplane (aircraft, based in cities); **cities see 1 tile farther** (rules 120, `visibility::city_sight`) |
 | Machine Age | Electricity | 530 | Stock Exchange; **+1 Science per University family** (rules 120, `economy.rs` line "Electricity: University") |
-| World War | Mass Mobilisation (`MassMobilisation`) | 680 | Infantry (Trench Infantry upgrades to it); **a resting unit in its own territory heals 10 more** (rules 120, `data::MASS_MOBILISATION_HOME_HEAL`); when opt-in `RuleExperiments::mobilization` is enabled, unlocks **Campaign "Maintain this force"** replacement feeding (`Order::SetCampaignMaintain`, `campaigns::check_maintain`, `campaigns::apply_maintain`, `campaigns::enroll_reinforcement`, rules 170, #3333) |
+| World War | Mass Mobilisation (`MassMobilisation`) | 680 | Infantry (Trench Infantry upgrades to it); **a resting unit in its own territory heals 10 more** (rules 120, `data::MASS_MOBILISATION_HOME_HEAL`) |
 | World War | Heavy Ordnance (`Rocketry`) | 700 | Artillery (Howitzers upgrade to it) |
 | World War | Armoured Warfare (`ArmouredWarfare`) | 720 | Tank (Early Tanks upgrade to it) |
 | World War | Air Power (`AirPower`) | 740 | Fighter and Bomber; each Biplane upgrades to either, the player's choice |

@@ -241,7 +241,14 @@ fn check_order(
         }
         Order::SetProductionQueue { city, ref queue } => {
             let c = owned_city(state, player, city)?;
-            if queue.len() > 50 {
+            // A mission's work runs ahead of the player's own 50, so a full queue can be longer.
+            let standing = c.production_queue.len() + usize::from(c.producing.is_some());
+            let most = if crate::missions::enabled(state) {
+                standing.max(50)
+            } else {
+                50
+            };
+            if queue.len() > most {
                 return Err("A production queue can contain at most 50 items".into());
             }
             let mut projected = c.clone();
@@ -392,7 +399,15 @@ fn apply_order(
         city,
     } = *order
     {
-        crate::missions::apply_order(state, player, chapter, route, city, events);
+        crate::missions::apply_order(
+            state,
+            player,
+            chapter,
+            route,
+            city,
+            planning_visible,
+            events,
+        );
         return;
     }
     match *order {
@@ -410,7 +425,6 @@ fn apply_order(
             let egypt = egypt_building(state, &state.cities[&city], item);
             let c = state.cities.get_mut(&city).expect("checked");
             c.wonder_lost = None;
-            c.campaign_reinforcement = None;
             c.auto_queued = None;
             c.last_auto_pick = None;
             c.production_queue.clear();
@@ -461,7 +475,6 @@ fn apply_order(
                 .is_some_and(|item| egypt_building(state, &state.cities[&city], *item));
             let c = state.cities.get_mut(&city).expect("checked");
             c.wonder_lost = None;
-            c.campaign_reinforcement = None;
             c.auto_queued = None;
             c.last_auto_pick = None;
             let next = queue.first().copied();
@@ -492,7 +505,7 @@ fn apply_order(
                 item,
                 gold,
             });
-            let completed = complete_item_for(state, city, item, false, events);
+            let completed = complete_item(state, city, item, events);
             debug_assert!(
                 completed,
                 "purchase was checked immediately before completion"
@@ -630,14 +643,16 @@ fn validate_city_orders_with_manual(
     player: PlayerId,
     orders: &[Order],
 ) -> (Vec<OrderError>, GameState, BTreeSet<CityId>) {
-    let owned_visible = state
-        .diplomacy
-        .as_ref()
-        .is_some_and(|d| {
-            d.resource_deals
-                .iter()
-                .any(|deal| deal.from == player || deal.to == player)
-        })
+    let deals = state.diplomacy.as_ref().is_some_and(|d| {
+        d.resource_deals
+            .iter()
+            .any(|deal| deal.from == player || deal.to == player)
+    });
+    // A city that begins a mission picks its first item from what the empire sees.
+    let begins = orders
+        .iter()
+        .any(|o| matches!(o, Order::PursueMission { .. }));
+    let owned_visible = (deals || (begins && crate::missions::enabled(state)))
         .then(|| crate::visibility::visible_tiles(state, state.team_of(player)));
     validate_city_orders_with_manual_visible(state, player, orders, owned_visible.as_ref())
 }
@@ -1372,7 +1387,6 @@ pub(crate) fn found_city_at(
             founded_turn: state.turn,
             resistance: 0,
             razing: false,
-            campaign_reinforcement: None,
             province_seat: false,
             province_programme: None,
             province_pattern: Vec::new(),
@@ -1451,7 +1465,7 @@ pub fn spawn_neighbour_tile(
         .find(|h| can_spawn_at(state, owner, *h, kind))
 }
 
-fn can_spawn_at(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> bool {
+pub(crate) fn can_spawn_at(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> bool {
     let military = data::unit_stats(kind).military;
     state.map.move_cost(at).is_some()
         && state.passage_allowed(owner, kind, state.map.get(at).and_then(|t| t.owner))
@@ -1574,7 +1588,7 @@ pub(crate) struct CitySnapshot {
     pub yields: BTreeMap<CityId, Yields>,
     pub corridor_in: BTreeMap<CityId, i32>,
     pub corridor_out: BTreeMap<CityId, i32>,
-    pub food: BTreeMap<CityId, i32>,
+    pub food: BTreeMap<CityId, crate::food::Flow>,
 }
 
 pub(crate) fn city_snapshot(state: &GameState) -> CitySnapshot {
@@ -1615,7 +1629,7 @@ pub(crate) fn city_snapshot(state: &GameState) -> CitySnapshot {
             );
         }
     }
-    let food = crate::food::adjustments(state, &yields, None);
+    let food = crate::food::flows(state, &yields, None);
     CitySnapshot {
         yields,
         corridor_in,
@@ -1648,6 +1662,7 @@ pub(crate) fn process_cities_recorded_with_manual(
         corridor_out,
         food,
     } = city_snapshot(state);
+    crate::missions::note_projects(state);
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
@@ -1676,7 +1691,7 @@ pub(crate) fn process_cities_recorded_with_manual(
             y,
             corridor_in.get(id).copied().unwrap_or(0),
             corridor_out.get(id).copied().unwrap_or(0),
-            food.get(id).copied().unwrap_or(0),
+            food.get(id).map_or(0, |f| f.net()),
             None,
             events,
         );
@@ -1723,11 +1738,13 @@ pub(crate) fn process_cities_recorded_with_manual(
         i64::from(state.player(payer).gold) + pre_gpt_nets.get(&payer).copied().unwrap_or(0)
     });
     let mut gpt_net: BTreeMap<PlayerId, i64> = BTreeMap::new();
+    let mut gpt_received: BTreeMap<PlayerId, i64> = BTreeMap::new();
     if let Some(d) = state.diplomacy.as_mut() {
         for (deal, paid) in d.gpt_deals.iter_mut().zip(transfers) {
             if paid > 0 {
                 *gpt_net.entry(deal.from).or_default() -= i64::from(paid);
                 *gpt_net.entry(deal.to).or_default() += i64::from(paid);
+                *gpt_received.entry(deal.to).or_default() += i64::from(paid);
             }
             deal.turns_left = deal.turns_left.saturating_sub(1);
         }
@@ -1736,7 +1753,15 @@ pub(crate) fn process_cities_recorded_with_manual(
     for (p, income) in incomes {
         let base_net = pre_gpt_nets.get(&p).copied().unwrap_or(0);
         let deal_net = gpt_net.get(&p).copied().unwrap_or(0);
-        pay_gold(state, p, base_net + deal_net, events);
+        // What the deals add to the treasury is not saved up by the empire (`missions`). Any part
+        // that only covers a debt adds nothing.
+        let net = base_net + deal_net;
+        let received = gpt_received.get(&p).copied().unwrap_or(0);
+        let gold = i64::from(state.player(p).gold);
+        let left = |net: i64| (gold + net).clamp(0, i64::from(crate::validation::MAX_GOLD));
+        let unearned = (left(net) - left(net - received)) as i32;
+        pay_gold(state, p, net, events);
+        crate::missions::unearned(state, p, unearned);
         let history_turns = crate::data::SCIENCE_HISTORY_TURNS;
         let history = &mut state.player_mut(p).science_history;
         history.push(income.science.total.clamp(0, crate::validation::MAX_STORED));
@@ -1998,7 +2023,7 @@ pub(crate) fn grow_city(c: &mut City, food: i32, threshold: i32) -> Option<Event
     None
 }
 
-fn announce_start(
+pub(crate) fn announce_start(
     city: CityId,
     owner: PlayerId,
     item: Option<ProductionItem>,
@@ -2016,13 +2041,17 @@ fn announce_start(
     }
 }
 
-/// Visit each queued item once. Temporary placement failures retain their relative order.
-fn advance_queue_with_planning(
+/// Give a city with nothing under construction its next item: what its mission wants
+/// (`missions::fill`), then its queue. Each queued item is visited once, and temporary placement
+/// failures retain their relative order.
+pub(crate) fn advance_queue_with_planning(
     state: &mut GameState,
     id: CityId,
     planning: Option<(PlayerId, &BitSet)>,
     events: &mut Vec<Event>,
 ) {
+    // A city on a mission makes what the mission needs before its own queue.
+    crate::missions::fill(state, id, planning, events);
     let mut skipped = Vec::new();
     let count = state.cities[&id].production_queue.len();
     for _ in 0..count {
@@ -2122,23 +2151,9 @@ fn complete_item(
     item: ProductionItem,
     events: &mut Vec<Event>,
 ) -> bool {
-    complete_item_for(state, id, item, true, events)
-}
-
-/// Complete `item` in city `id`. When `is_production` is true (natural production completion, not
-/// a separate Gold purchase), a completed land unit built as a campaign replacement auto-enrolls
-/// in that campaign and emits `Event::CampaignReinforcement`.
-fn complete_item_for(
-    state: &mut GameState,
-    id: CityId,
-    item: ProductionItem,
-    is_production: bool,
-    events: &mut Vec<Event>,
-) -> bool {
     let c = &state.cities[&id];
     let owner = c.owner;
     let agoge = c.buildings.contains(&BuildingKind::Agoge);
-    let mut spawned_unit: Option<(UnitId, UnitKind)> = None;
     match item {
         ProductionItem::Unit { unit } => {
             if economy::consumes_population(state, owner, item) && c.population < SETTLER_MIN_POP {
@@ -2176,7 +2191,6 @@ fn complete_item_for(
                 state.cities.get_mut(&id).expect("city exists").population -= 1;
                 shrink_territory(state, id, events);
             }
-            spawned_unit = Some((uid, unit));
         }
         ProductionItem::Project { .. } => return false,
         ProductionItem::Improvement { improvement, tile } => {
@@ -2252,9 +2266,6 @@ fn complete_item_for(
         owner,
         item,
     });
-    if is_production && let Some((uid, kind)) = spawned_unit {
-        crate::campaigns::enroll_reinforcement(state, id, uid, kind, events);
-    }
     true
 }
 
@@ -2265,6 +2276,10 @@ fn resolve_wonder_race(
     building: BuildingKind,
     events: &mut Vec<Event>,
 ) {
+    // In a missions game every empire may raise its own.
+    if crate::missions::enabled(state) {
+        return;
+    }
     let mut refunds = Vec::new();
     let turn = state.turn;
     let no_gold_players: BTreeSet<PlayerId> = state
@@ -2431,7 +2446,6 @@ fn prepare_city_production_with_planning(
             ),
         });
         let c = state.cities.get_mut(&id).expect("city exists");
-        c.campaign_reinforcement = None;
         c.switch_production(None);
         prune_stale_banks(state, id);
         advance_queue_with_planning(state, id, planning, events);
@@ -2478,7 +2492,6 @@ fn produce_with_planning(
     }
     c.producing = None;
     c.bought = None;
-    c.campaign_reinforcement = None;
     // Existing overflow rule: at most one natural completion per city per turn.
     advance_queue_with_planning(state, id, planning, events);
 }

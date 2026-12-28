@@ -7,8 +7,10 @@ import { queueDiplomacy, sameDiplomaticAction, treatyLabel } from '../diplomacy'
 import { empireMembers, empireTitle } from '../empires';
 import { withThe } from '../resources';
 import {
+  ASKING_FOR_PRICE,
   buildResourceTradeRows,
   buyableResources,
+  NO_HOST_REPLY,
   sellableResources,
   TRADE_TREATIES,
   upkeepNote,
@@ -22,7 +24,7 @@ import { playerColor } from '../theme';
 import type { Order, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from '../types';
 import { useAdvisor } from './advisorModel';
 import { Amount, Amounts } from './Amounts';
-import { priceSummary, useTradeRows } from './dealQuotes';
+import { priceSummary, useHostResourceQuotes, useTradeRows } from './dealQuotes';
 
 export { priceSummary, useTradeRows };
 import { EmpireMark } from './EmpireIdentity';
@@ -70,6 +72,8 @@ function resourcePriceSummary(row: ResourceTradeRow): { tone: 'gain' | 'cost' | 
   if (row.status === 'human') return { tone: 'muted', headline: 'Human player', detail: 'Customize to propose' };
   if (row.status === 'no_answer') return { tone: 'muted', headline: 'No answer', detail: row.reason ?? undefined };
   if (row.status === 'refused') return { tone: 'muted', headline: 'Not interested', detail: row.reason ?? undefined };
+  if (row.reason === ASKING_FOR_PRICE) return { tone: 'muted', headline: ASKING_FOR_PRICE };
+  if (row.reason === NO_HOST_REPLY) return { tone: 'muted', headline: 'No price yet', detail: NO_HOST_REPLY };
   if (row.status === 'no_quotes') return { tone: 'muted', headline: 'No quote', detail: row.reason ?? undefined };
   return { tone: 'muted', headline: 'Not now', detail: row.reason ?? undefined };
 }
@@ -133,10 +137,14 @@ function ResourceTradeSection({
   const [picked, setPicked] = useState<Resource | null>(null);
   const activeResource: Resource | null = picked && items.includes(picked) ? picked : (items[0] ?? null);
 
+  const hostQuote = useHostResourceQuotes(view, paymentMode === 'gpt');
   const rows = useMemo(
-    () => (activeResource ? buildResourceTradeRows(view, orders, client, side, activeResource, paymentMode, errors) : []),
-    [view, orders, errors, client, side, activeResource, paymentMode],
+    () => (activeResource ? buildResourceTradeRows(view, orders, client, side, activeResource, paymentMode, errors, hostQuote) : []),
+    [view, orders, errors, client, side, activeResource, paymentMode, hostQuote],
   );
+
+  /** Prices are still arriving, so the rows aren't in price order yet. */
+  const asking = rows.some((row) => row.reason === ASKING_FOR_PRICE);
 
   if (!activeResource) {
     return (
@@ -231,8 +239,8 @@ function ResourceTradeSection({
 
       <p className="trade-res-hint muted">
         {side === 'sell'
-          ? `Lease 1 ${activeResource} for ${RESOURCE_DEAL_TURNS} turns — sorted by highest offer first.`
-          : `Lease 1 ${activeResource} for ${RESOURCE_DEAL_TURNS} turns — sorted by lowest price first.`}
+          ? `Lease 1 ${activeResource} for ${RESOURCE_DEAL_TURNS} turns${asking ? '.' : ' — sorted by highest offer first.'}`
+          : `Lease 1 ${activeResource} for ${RESOURCE_DEAL_TURNS} turns${asking ? '.' : ' — sorted by lowest price first.'}`}
       </p>
 
       {rows.length === 0 ? (

@@ -1,4 +1,4 @@
-//! How a piece stands. A pack's own `idle` clip plays if it has one. Any other person or rider
+//! How a piece stands. A pack's own `idle` clip plays if it has one. Any other person
 //! breathes between two small departures from pose zero, made once when the pack arrives. The
 //! ordinary skinning pass interpolates either for both the model and its shadow.
 use super::{models::Clip, pack::Bend, relief};
@@ -6,17 +6,15 @@ use crate::noise::hash3;
 use std::f32::consts::TAU;
 
 /// The upper body tips about the waist. Keep the pelvis, legs and stone exactly as authored.
-/// Mounted packs have the rider after the horse. Guns (including the crew), vehicles,
-/// aircraft and the rigid chariot and elephant have no such rig.
+/// Guns (including the crew), vehicles, aircraft and the rigid chariot have no such rig, and every rider has a clip of his own.
 pub fn prepare(name: &str, bend: &mut Bend) -> Option<[u16; 2]> {
     if !name.starts_with("unit-") || name == "unit-gun" {
         return None;
     }
-    let (waist, mounted) = match bend.bones {
-        20..=25 => (22., false),
-        32 => (28., true),
-        _ => return None,
-    };
+    if !(20..=25).contains(&bend.bones) {
+        return None;
+    }
+    let waist = 22.;
     let width = bend.bones as usize * 12;
     let first = u16::try_from(bend.poses.len() / width).ok()?;
     let rows = [first, first.checked_add(1)?];
@@ -29,14 +27,7 @@ pub fn prepare(name: &str, bend: &mut Bend) -> Option<[u16; 2]> {
             .iter_mut()
             .enumerate()
         {
-            let moving = if name == "unit-rider" {
-                matches!(bone, 18..=21 | 23..=24 | 26 | 31)
-            } else if mounted {
-                matches!(bone, 19..=22 | 25..=27 | 30)
-            } else {
-                matches!(bone, 2..=9 | 13..=15 | 19..)
-            };
-            if !moving {
+            if !matches!(bone, 2..=9 | 13..=15 | 19..) {
                 continue;
             }
             // Compose the same small forward lean and breath with each upper bone,
@@ -148,7 +139,7 @@ mod tests {
             let size = b.bones as usize * 12;
             let original = b.poses.len();
             let Some(rows) = prepare(&name, &mut b) else {
-                assert!(b.bones < 20 || piece == "gun");
+                assert!(b.bones < 20 || b.bones == 32 || piece == "gun");
                 assert_eq!(original, b.poses.len());
                 continue;
             };
@@ -159,12 +150,7 @@ mod tests {
                 let rest = &b.poses[..size];
                 assert_ne!(pose, rest);
                 for k in 0..b.bones as usize {
-                    let planted = match piece {
-                        "rider" => k <= 17 || matches!(k, 22 | 25 | 27..=30),
-                        _ if b.bones == 32 => k <= 18 || matches!(k, 23 | 24 | 28 | 29),
-                        _ => matches!(k, 0 | 10..=12 | 16..=18),
-                    };
-                    if planted {
+                    if matches!(k, 0 | 10..=12 | 16..=18) {
                         let bone = 12 * k..12 * (k + 1);
                         assert_eq!(pose[bone.clone()], rest[bone], "{piece} bone {k}");
                     }
@@ -176,10 +162,41 @@ mod tests {
     }
 
     /// The pieces with a clip of their own, with each hand that holds something and a bone of what it holds.
-    const OWN: [(&str, &[[usize; 2]]); 3] = [
+    const OWN: [(&str, &[[usize; 2]]); 22] = [
         ("foot", &[[15, 19], [9, 20]]),
         ("archer", &[[9, 19], [15, 19], [15, 24]]),
         ("rifleman", &[[9, 19], [15, 19]]),
+        ("legionary", &[[15, 19], [9, 20]]),
+        ("spartan-hoplite", &[[15, 19], [9, 20]]),
+        ("phalangite", &[[9, 19], [15, 19], [9, 20]]),
+        ("pikeman", &[[9, 19], [15, 19]]),
+        ("reislaufer", &[[15, 19]]),
+        ("tagmatic-soldier", &[[15, 19], [9, 20]]),
+        ("peltast", &[[15, 19], [9, 20]]),
+        ("gaesatae", &[[15, 19], [9, 20]]),
+        ("eagle-warrior", &[[15, 19], [9, 20]]),
+        ("warakaq", &[[15, 19], [15, 21], [9, 20]]),
+        ("composite-archer", &[[9, 19], [15, 19], [15, 24]]),
+        ("barbarian-archer", &[[9, 19], [15, 19], [15, 24]]),
+        ("crossbowman", &[[15, 19], [9, 22]]),
+        ("arquebusier", &[[15, 19]]),
+        ("musketman", &[[9, 19], [15, 19]]),
+        ("infantry", &[[9, 19], [15, 20]]),
+        ("trench-infantry", &[[15, 19]]),
+        ("scout", &[[15, 20], [9, 6]]),
+        ("settler", &[[15, 20]]),
+    ];
+
+    /// The animals with a clip of their own, and the walking machine, with the bones that carry their weight.
+    const BEASTS: [(&str, std::ops::RangeInclusive<usize>); 8] = [
+        ("elephant", 1..=2),
+        ("horseman", 6..=18),
+        ("cataphract", 6..=18),
+        ("cavalry", 6..=18),
+        ("cuirassier", 6..=18),
+        ("keshig", 6..=18),
+        ("rider", 5..=17),
+        ("walker", 4..=15),
     ];
 
     fn own(piece: &str) -> Option<(pack::Pack, Clip, Idle)> {
@@ -191,29 +208,62 @@ mod tests {
         Some((pack, clip, Idle::own(clip, rows).expect(piece)))
     }
 
+    fn pose(b: &Bend, row: u16, bone: usize) -> &[f32] {
+        let at = (usize::from(row) * b.bones as usize + bone) * 12;
+        &b.poses[at..at + 12]
+    }
+
+    /// Where a corner is in a row.
+    fn place(pack: &pack::Pack, row: u16, at: usize) -> glam::Vec3 {
+        let b = pack.bend.as_ref().unwrap();
+        let (hold, p) = (&b.holds[at], glam::Vec3::from(pack.corners[at].position));
+        (hold.bones.into_iter().zip(hold.shares))
+            .map(|(bone, share)| {
+                let m = pose(b, row, bone.into());
+                let axis = |i| glam::Vec4::from_slice(&m[i..]).dot(p.extend(1.));
+                glam::vec3(axis(0), axis(4), axis(8)) * (f32::from(share) / 255.)
+            })
+            .sum()
+    }
+
+    #[test]
+    fn beasts_keep_their_legs_still_and_never_leap() {
+        for (piece, still) in BEASTS {
+            let (pack, clip, _) = own(piece).expect(piece);
+            let b = pack.bend.as_ref().unwrap();
+            let rows = clip.first..clip.first + clip.count;
+            for row in rows.clone() {
+                for bone in still.clone().chain([0]) {
+                    assert_eq!(pose(b, row, bone), pose(b, 0, bone), "{piece} row {row}");
+                }
+            }
+            let [mut farthest, mut step] = [0_f32; 2];
+            for (at, corner) in pack.corners.iter().enumerate() {
+                let path: Vec<_> = rows.clone().map(|row| place(&pack, row, at)).collect();
+                for (now, next) in path.iter().zip(path.iter().cycle().skip(1)) {
+                    let off = now.distance(corner.position.into());
+                    // Hooves and feet stand on the stone, whose top is at 2.77. The Knight's horse trails its tail to 4.8.
+                    assert!(corner.position[2] > 4.5 || off < 1e-3, "{piece}: {off}");
+                    farthest = farthest.max(off);
+                    step = step.max(now.distance(*next));
+                }
+            }
+            // An ear or a tail goes a little farther than any part of a person, and the loop closes.
+            assert!((1.9..3.6).contains(&farthest), "{piece}: {farthest}");
+            assert!(step < 2.6, "{piece}: {step}");
+        }
+    }
+
     #[test]
     fn feet_stay_planted_and_hands_keep_their_hold_through_a_clip() {
         let found: Vec<_> = (cast::PIECES.into_iter())
             .filter(|p| own(p).is_some())
             .collect();
-        assert_eq!(found.len(), OWN.len());
+        assert_eq!(found.len(), OWN.len() + BEASTS.len());
         for (piece, held) in OWN {
             let (pack, clip, _) = own(piece).expect(piece);
             let b = pack.bend.as_ref().unwrap();
-            let pose = |row: u16, bone: usize| {
-                let at = (usize::from(row) * b.bones as usize + bone) * 12;
-                &b.poses[at..at + 12]
-            };
-            let place = |row: u16, at: usize| {
-                let (hold, p) = (&b.holds[at], glam::Vec3::from(pack.corners[at].position));
-                (hold.bones.into_iter().zip(hold.shares))
-                    .map(|(bone, share)| {
-                        let m = pose(row, bone.into());
-                        let axis = |i| glam::Vec4::from_slice(&m[i..]).dot(p.extend(1.));
-                        glam::vec3(axis(0), axis(4), axis(8)) * (f32::from(share) / 255.)
-                    })
-                    .sum::<glam::Vec3>()
-            };
+            let pose = |row, bone| pose(b, row, bone);
             let mut farthest = 0_f32;
             for row in clip.first..clip.first + clip.count {
                 for foot in [0, 12, 18] {
@@ -223,18 +273,19 @@ mod tests {
                     assert_eq!(pose(row, hand), pose(row, thing), "{piece} row {row}");
                 }
                 for (at, corner) in pack.corners.iter().enumerate() {
-                    let off = place(row, at).distance(corner.position.into());
+                    let off = place(&pack, row, at).distance(corner.position.into());
                     farthest = farthest.max(off);
-                    // The stone's top is at 2.77. The foot's bone never moves, but the Spearman's soles hang partly
-                    // on his shins, and give 0.275 at the strength chosen for the clips: under 0.7 pixels at the
-                    // closest zoom, 2.4. The other two give nothing.
+                    // The stone's top is at 2.77. The foot's bone never moves, and every sole now hangs on it alone, so
+                    // they give next to nothing. The bound leaves room for a sole that hangs partly on the shin: 0.28
+                    // is under 0.7 pixels at the closest zoom, 2.4.
                     let sole = matches!(b.holds[at].bones[0], 12 | 18) && corner.position[2] < 3.6;
                     assert!(!sole || off < 0.28, "{piece} row {row}: {off}");
                     assert!(b.holds[at].bones[0] != 0 || off < 1e-3);
                 }
             }
-            // Enough to see at the usual zoom, and never a bounce: the three go 2.0 to 2.65 at the chosen strength.
-            assert!((1.9..2.7).contains(&farthest), "{piece}: {farthest}");
+            // Enough to see at the usual zoom, and never a bounce: most go 1.8 to 2.8 at the chosen strength. The hems of the
+            // Scout's cloak and the Settler's load go farthest.
+            assert!((1.8..3.4).contains(&farthest), "{piece}: {farthest}");
         }
     }
 
@@ -246,7 +297,7 @@ mod tests {
             let step = at * count;
             f32::from(end - count + (step >> 8)) + f32::from(step & 255) / 256.
         };
-        for (piece, _) in OWN {
+        for piece in (OWN.iter().map(|o| o.0)).chain(BEASTS.iter().map(|b| b.0)) {
             let (_, clip, idle) = own(piece).unwrap();
             for tick in 1..500 {
                 let seconds = tick as f32 / 9.;

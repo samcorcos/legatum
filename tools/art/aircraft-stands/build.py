@@ -1,4 +1,4 @@
-"""Give three aircraft packs the Jet Bomber's swept stand. Run from the repository root
+"""Give the Biplane and the Bomber their swept stand. Run from the repository root
 with Python and NumPy.
 
 The original generator is unavailable, so this reads the shipped packs from a pinned
@@ -19,7 +19,7 @@ from build import CORNER, lathe, stand  # noqa: E402
 
 SOURCE = "c48ef4dd781d994966224625a1587a833bff102e"
 PACKS = Path("assets/tabletop")
-# The straight pin: the last corners of each level in all three packs.
+# The straight pin: the last corners of each level in both packs.
 PIN = 16
 
 
@@ -42,9 +42,9 @@ def support(near, turned):
 
 
 def main():
-    # The painted Biplane's stand leans toward the tail, the other two toward the nose, so
+    # The painted Biplane's stand leans toward the tail, the Bomber's toward the nose, so
     # the Biplane takes the same stand turned half round.
-    for name in ("biplane", "bomber", "jet-fighter"):
+    for name in ("biplane", "bomber"):
         pack = PACKS / f"unit-{name}"
 
         def source(file):
