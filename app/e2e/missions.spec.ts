@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test';
 import type { Order } from '../src/types';
 import { expect, test } from './fixtures';
-import { openMissionGame } from './missionSave';
+import { openMissionGame, TOTALS } from './missionSave';
 
 const orders = (page: Page) => page.evaluate(() => {
   const s = (window as unknown as { legatum: { getState(): { orders: Order[][]; seat: number } } }).legatum.getState();
@@ -75,5 +75,27 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) t
     await page.getByTestId('mission-begin').tap();
     expect(await orders(page)).toMatchObject([{ chapter: 3, route: 1 }]);
     await expect(page.locator('.m-turn')).toBeVisible();
+  });
+});
+
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) test.describe(`totals ${size.width}x${size.height}`, () => {
+  const phone = size.width < 700;
+  test.use({ viewport: size, hasTouch: phone, isMobile: phone });
+  test('a mission under way names the Gold and the population to reach', async ({ page }) => {
+    await openMissionGame(page, { phone, faction: 'Germany', missions: TOTALS });
+    if (phone) { await page.locator('.m-turn').tap(); await page.getByTestId('turn-missions').tap(); } else await page.getByTestId('open-missions').click();
+    const deeds = page.locator('.ms-deeds');
+    await page.getByTestId('mission-1-2').click();
+    await expect(deeds).toContainText('Have 100,150 Gold in your treasury');
+    await expect(deeds).toContainText('/100,150');
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
+    await deeds.scrollIntoViewIfNeeded();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/gold-${size.width}.png` });
+    if (phone) await page.keyboard.press('Escape');
+    await page.getByTestId('mission-3-1').click();
+    await expect(deeds).toContainText('Grow the city to 94 population');
+    await expect(deeds.locator('li').first()).toContainText(/\d+\/\d+$/);
+    await deeds.scrollIntoViewIfNeeded();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/grow-${size.width}.png` });
   });
 });

@@ -730,7 +730,7 @@ fn progress(
 /// How far the great deed is, for one that counts something. A Colonia's meter is a veteran's level,
 /// which is not the deed, and the rest are only built or not.
 fn great_deed_total(state: &GameState, p: PlayerId) -> Option<DeedTotal> {
-    use goals::GoalRule::*;
+    use goals::GoalRule::{Factories, Hoard, ImperialGranaries, Retire, Tomb, Wild};
     if !matches!(
         goals::rule(state, p),
         Hoard | ImperialGranaries | Factories | Wild | Retire | Tomb

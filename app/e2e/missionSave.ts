@@ -4,7 +4,7 @@
 import type { Page } from '@playwright/test';
 import { readSaveFile, seedSave } from './autosave';
 
-interface MissionRecord { city: number; city_name: string; started: number; base_population: number; active?: true; done?: number; scoring?: true; counts: number[] }
+interface MissionRecord { city: number; city_name: string; started: number; base_population: number; base_gold?: number; active?: true; done?: number; scoring?: true; counts: number[] }
 /** `Slot::key`: chapter 1 to 4, route 1 to 3. */
 const key = (chapter: number, route: number) => (chapter - 1) * 3 + route;
 const active = (city: number, city_name: string, base_population: number, counts: number[]): MissionRecord => ({ city, city_name, started: 195, base_population, active: true, counts });
@@ -15,6 +15,11 @@ export const LATE: Record<number, MissionRecord> = {
   [key(1, 1)]: done(14, 'Biel'), [key(2, 1)]: done(28, 'Bern'),
   [key(1, 2)]: done(31, 'Zürich'), [key(2, 2)]: active(35, 'Basel', 2, [0, 0, 1]),
   [key(1, 3)]: done(14, 'Biel'), [key(2, 3)]: done(28, 'Bern'), [key(3, 3)]: done(99, 'Tver', false),
+};
+/** Germany with a mission that saves Gold, and one with its great deed and a city to grow. */
+export const TOTALS: Record<number, MissionRecord> = {
+  [key(1, 1)]: done(14, 'Biel'), [key(2, 1)]: done(28, 'Bern'),
+  [key(1, 2)]: { ...active(35, 'Basel', 2, [0, 0, 0]), base_gold: 100_000 }, [key(3, 1)]: active(31, 'Zürich', 90, [0, 0, 0]),
 };
 /** India (an empire the human has met in this save) with two missions of its own. */
 export const RIVAL: Record<number, MissionRecord> = { [key(1, 1)]: done(2, 'Delhi'), [key(1, 2)]: active(2, 'Delhi', 3, [0, 0, 0]) };

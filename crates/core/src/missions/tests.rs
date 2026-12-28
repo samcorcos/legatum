@@ -775,7 +775,11 @@ fn a_deed_counted_from_a_start_or_a_goal_shows_its_real_figures() {
     let mut s = test_game(&[(Faction::Egypt, 0), (Faction::Russia, 1)]);
     s.setup.rule_experiments.missions = true;
     let capital = found(&mut s, P0, at(4, 4));
-    let r = fresh_record(&s, P0, &s.cities[&capital], &m);
+    let x = Slot::all()
+        .find(|x| x.mission(Faction::Egypt).deeds.contains(&Deed::GreatDeed))
+        .unwrap();
+    begin(&mut s, x, capital);
+    let r = record(&s, P0, x).unwrap().clone();
     s.player_mut(P0).tomb_turns = 5;
     let tomb = progress(&s, P0, &r, 0, Deed::GreatDeed, None);
     let total = tomb.total.unwrap();
