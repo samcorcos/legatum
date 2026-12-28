@@ -12,6 +12,7 @@ pub mod cast;
 mod deposits;
 mod finish;
 mod fish;
+mod flags;
 mod flight;
 mod gpu;
 mod ground;
@@ -31,6 +32,7 @@ mod relief;
 pub mod scatter;
 mod spray;
 pub mod towns;
+mod unveil;
 mod walls;
 mod wind;
 mod wonders;
@@ -94,6 +96,7 @@ pub struct Board {
     models: Models,
     finish: finish::Finish,
     fish: fish::Fish,
+    flags: flags::Flags,
     afloat: afloat::Afloat,
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
@@ -150,6 +153,9 @@ pub struct Board {
     /// Whether what stands on the land has changed since [`Self::settle`].
     unsettled: bool,
     hexes_changed: bool,
+    /// What the shader is told of each hex, and which of them still come out of the fog.
+    hexes: Vec<[u16; 4]>,
+    unveil: unveil::Unveil,
     deposits_tried: bool,
     shown: [ground::Shown; 2],
     crowds: [Crowd; 2],
@@ -310,6 +316,7 @@ impl Board {
         Self {
             models: Models::new(d, &lit, &blind, &ground.layouts),
             fish: fish::Fish::new(d, &lit, &ground.layouts),
+            flags: flags::Flags::new(d, &lit),
             afloat: afloat::Afloat::new(d, &lit, &ground.layouts),
             ground,
             finish: finish::Finish::new(d, &lit, format),
@@ -357,6 +364,8 @@ impl Board {
             bridges_changed: false,
             unsettled: false,
             hexes_changed: false,
+            hexes: vec![],
+            unveil: Default::default(),
             deposits_tried: false,
             shown: Default::default(),
             crowds: Default::default(),
@@ -377,8 +386,14 @@ impl Board {
     pub fn update(&mut self, d: &Device, json: &str) -> Result<(), String> {
         let sight = Sight::read(json)?;
         let size = sight.size;
+        let known = |s: &Sight| s.tiles.iter().map(Option::is_some).collect::<Vec<_>>();
+        let before = self.land.sight.as_ref().map(known);
         let (changed, another) = self.land.see(sight);
+        if let (false, Some(before), Some(sight)) = (another, before, &self.land.sight) {
+            self.unveil.see(&before, &sight.tiles);
+        }
         if another {
+            self.unveil.clear();
             self.pages.clear();
             self.ground.resize(d, &self.land, size);
             // The last seat's borders are not this one's to see, and the page lays its own anew.
@@ -399,6 +414,7 @@ impl Board {
             self.burnt.clear();
             self.landmarks.clear();
             self.fish.clear();
+            self.flags.clear();
             self.caravans = Default::default();
             self.bare.clear();
             // Without known land no ground is laid, and nothing would set the bridges out again.
@@ -656,7 +672,10 @@ impl Board {
             let houses: Vec<_> = places.map(|p| (&lots[p.lot].model[..], *p)).collect();
             let walls = |pieces| own.plan.walls.as_ref().map(|w| (w, pieces));
             let ring = walls(towns::ring(city.walls, roads).collect());
-            (self.models).build(d, &name, &from, &houses, ring, size(city), &ground);
+            let mesh = (self.models).build(d, &name, &from, &houses, ring, size(city), &ground);
+            let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(city.walls));
+            let spots = flags::spots(tile, &from, &houses, ringed, size(city), &mesh);
+            self.flags.set(tile, spots);
             let more: Vec<_> = towns::works(age(city), city.walls, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
@@ -672,6 +691,7 @@ impl Board {
                 );
             }
         } else {
+            self.flags.set(tile, vec![]);
             self.models.raze(d, &name);
             self.models.raze(d, &rings);
         }
@@ -1124,9 +1144,9 @@ impl Board {
         self.ambient
     }
 
-    /// Whether the last frame left ground to paint, so that another should follow though nothing moves.
+    /// Whether the last frame left ground to paint, or land that still comes out of the fog, so that another should follow though nothing moves.
     pub fn painting(&self) -> bool {
-        self.pages.waiting()
+        self.pages.waiting() || self.unveil.busy()
     }
 
     /// Do a small part of what the next frame would have to do first, and say whether it is all done. A whole new map is too
@@ -1261,8 +1281,8 @@ impl Board {
                 }
                 None => [0, 255, 0, 0],
             };
-            let hexes: Vec<_> = (0..sight.tiles.len()).map(hex).collect();
-            self.ground.write_hexes(q, &hexes);
+            self.hexes = (0..sight.tiles.len()).map(hex).collect();
+            self.ground.write_hexes(q, &self.hexes);
         }
         if std::mem::take(&mut self.bridges_changed) {
             self.bridges = {
@@ -1523,7 +1543,7 @@ impl Board {
                 .paint(d, q, &mut encoder, &self.light.blind, &list, all);
             q.submit([encoder.finish()]);
         }
-        self.painting()
+        self.pages.waiting()
     }
 
     /// Draw one frame, `size` device pixels across and down, seen as [`Self::set_view`] last said.
@@ -1548,6 +1568,12 @@ impl Board {
         ];
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
         self.drawn = seconds;
+        let units = self.poses.iter().map(|p| p.at);
+        let seen = |[x, y]: [f32; 2]| sees([x, y, 12.], 60.);
+        let unveiled = (self.unveil).frame(&self.hexes, [w, h], seconds, units, seen);
+        if let Some(hexes) = unveiled {
+            self.ground.write_hexes(q, &hexes);
+        }
         self.drive(seconds);
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
@@ -1556,6 +1582,10 @@ impl Board {
         }
         self.afloat.send(d, q);
         self.spray.rise(d, q, &self.falls, seconds);
+        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, scale(&view, 1.)) && seconds > 0.
+        {
+            self.ambient = self.ambient.max(8);
+        }
         self.discs.send(d, q);
         self.campfires.light(d, q, &self.fires);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
@@ -1612,6 +1642,7 @@ impl Board {
             self.ground
                 .draw(&mut pass, &self.shown[usize::from(sun)], sun);
             if !sun {
+                self.flags.draw(&mut pass);
                 self.fish.draw(&mut pass, groups);
                 self.afloat.draw(&mut pass, groups);
                 self.discs.draw(&mut pass);
@@ -1974,7 +2005,7 @@ impl Board {
                         rows: [if flows { wonders::WATER } else { 0 }, 0],
                         ..Stand::new([x, y, foot], 0., live(tile))
                     };
-                    stand(pack, model, body, [1.8 * model.high, 0.], 1.);
+                    stand(pack, model, body, ONE_COPY, 1.);
                     let (middle, radius) = spray::bound([x, y, foot]);
                     if flows && live(tile) && sees(middle, radius) {
                         let pixels = near([x, y, foot]);
@@ -2008,7 +2039,7 @@ impl Board {
                 if let Some(boats) = loaded.pack.round.filter(|_| stirs) {
                     here.blend = works::moved(boats, *tile, self.drawn);
                 }
-                let visible = stand(pack, model, here, [1.8 * model.high, 0.], 1.);
+                let visible = stand(pack, model, here, ONE_COPY, 1.);
                 if visible && stirs {
                     self.ambient = self.ambient.max(landmarks::RATE);
                 }
@@ -2285,6 +2316,10 @@ fn scale(view: &View, density: f32) -> impl Fn([f32; 3]) -> f32 + use<> {
 /// that a tall piece and a short one turn finer together: on a sharp screen at 0.8x and 1.7x. The page stops at 2.4x.
 const PIECES_FINE: [f32; 2] = [3.4, 1.6];
 
+/// For what there are only a handful of on a map, as wonders: the near copy at every zoom, so that nothing on it changes as the
+/// view comes nearer.
+const ONE_COPY: [f32; 2] = [0.; 2];
+
 /// Which copy of a model to draw, 0 the finest, for a thing `pixels` high.
 fn copy(pixels: f32, fine: [f32; 2]) -> usize {
     fine.iter().position(|&f| pixels > f).unwrap_or(2)
@@ -2387,6 +2422,11 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_wonder_keeps_its_near_copy_from_as_far_off_as_the_page_goes() {
+        assert!((1..100).all(|pixels| copy(pixels as f32 / 10., ONE_COPY) == 0));
     }
 
     /// A river may wander as near as this to a hex's middle. A tank that rests there stands on the ground and rises as it

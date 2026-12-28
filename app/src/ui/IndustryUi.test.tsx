@@ -934,6 +934,48 @@ describe('Industry (Beta) Web UI', () => {
     expect(afterIdleTank.machines.spare).toBe(0);
     expect(afterIdleTank.machines.summary).toContain('0 of 1 spare');
 
+    // Round 5 regression: Silicon-starved Autonomous Armour or Stealth Fighter still holds its Machines
+    // allocation, so MachinesTip does not list it as Machines-idle and disbanding it leaves 0 spare when
+    // idle Knights absorb the freed Steel.
+    const siliconArmourView = makeView({
+      units: [
+        { ...mkUnit(101, 'AutonomousArmour'), unsupplied: 'Silicon' },
+        mkUnit(102, 'Knight'),
+        mkUnit(103, 'Knight'),
+      ],
+      supply: [supply('Iron', 2, 1), supply('Oil', 2, 1), supply('Silicon', 0, 1)],
+      industry: {
+        steel_supply: 1,
+        steel_used: 3,
+        steel_direct_used: 2,
+        steel_idle: 2,
+        machines_supply: 1,
+        machines_used: 1,
+        machines_idle: 0,
+        steel_for_machines: 1,
+        oil_available: 2,
+        forge_cities: [1],
+        factory_cities: [1],
+        munitions_cities: [],
+        active_corridors: [],
+      },
+    });
+    expect(renderToStaticMarkup(<MachinesTip view={siliconArmourView} />)).not.toContain(', 1 idle');
+    const afterSiliconArmour = industryChips(siliconArmourView, [{ type: 'DisbandUnit', unit: 101 }]);
+    expect(afterSiliconArmour.machines.supply).toBe(0);
+    expect(afterSiliconArmour.machines.spare).toBe(0);
+
+    const siliconStealthView = makeView({
+      units: [mkUnit(105, 'Knight'), mkUnit(106, 'Knight')],
+      aircraft: [{ id: 104, owner: 0, kind: 'StealthFighter', city: 1, hp: 100, unsupplied: 'Silicon', unsupplied_steel: false }],
+      supply: [supply('Iron', 2, 1), supply('Oil', 2, 1), supply('Silicon', 0, 1)],
+      industry: { ...siliconArmourView.industry! },
+    });
+    expect(renderToStaticMarkup(<MachinesTip view={siliconStealthView} />)).not.toContain(', 1 idle');
+    const afterSiliconStealth = industryChips(siliconStealthView, [{ type: 'DisbandUnit', unit: 104 }]);
+    expect(afterSiliconStealth.machines.supply).toBe(0);
+    expect(afterSiliconStealth.machines.spare).toBe(0);
+
     // 8. Industry rules text & Mathematics Siege hover use Steel and Indirect Fire.
     expect(artilleryRule(true)).toContain('From Indirect Fire');
     expect(siegeRule(true)).toContain('using 1 Steel supply');

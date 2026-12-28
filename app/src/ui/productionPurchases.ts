@@ -1302,8 +1302,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       if (unitMachinesNeed(u.kind)) {
         machinesDelta -= 1;
         machinesFreed += 1;
-        const machineIdle = Boolean(u.unsupplied)
-          || u.unsupplied_manufactured === 'Machines'
+        const machineIdle = u.unsupplied_manufactured === 'Machines'
           || (!u.unsupplied_manufactured && !u.unsupplied_siege_steel && Boolean(u.unsupplied_steel));
         if (!machineIdle) machinesCoveredFreed += 1;
         machinesEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
@@ -1353,7 +1352,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     if (usesMachines) {
       machinesDelta -= 1;
       machinesFreed += 1;
-      if (!a.unsupplied && !a.unsupplied_steel && a.unsupplied_manufactured !== 'Machines') {
+      if (!a.unsupplied_steel && a.unsupplied_manufactured !== 'Machines') {
         machinesCoveredFreed += 1;
       }
       machinesEntries.push({ label, count: -1, targets: target });

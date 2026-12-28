@@ -102,6 +102,12 @@ the body still snaps.
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
 
+Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
+`update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
+each kind of town: picked by eye, because the highest thing on a lot is often a tree or the cross of a church. **A new town pack, or
+new houses in an old one, needs its row there**; a test fails for an open town without a clear roof. Their true size is a
+speck at normal zoom, so farther off the renderer aims for a cloth 10 page pixels long, at most twice its size in the world.
+
 A boat rides the swell, stone and all (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
 rolls a little in its own time. Where its stone meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
 shows too. It lies level under way and as it goes down, and rides on through a shot. The page isn't told, so its badge stays put.
@@ -122,6 +128,10 @@ same clock. A page without a visible effect can rest.
 One wind blows over the board, the way the sea's swell runs. Trees, hedges and tufts of grass bend with it, and their shadows
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
+
+Land just found comes out of the fog of war in under a second (`unveil.rs`). Each new hex counts as partly unknown for a
+moment, so the fog's own soft edge draws back over it. The board asks for full frames meanwhile (`Board::painting`), and for
+none afterwards.
 
 Every improvement but the plain Farm has parts that move while it is in sight and not pillaged: a hoist, an ore cart, a nodding pump, cattle that look up. The works'
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for

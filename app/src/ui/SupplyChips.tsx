@@ -486,14 +486,14 @@ function machinesUsedEntries(view: PlayerView, maxIdle?: number): { users: UsedE
   };
   for (const u of view.units) {
     if (u.owner !== view.me || !unitMachinesNeed(u.kind)) continue;
-    const idle = Boolean(u.unsupplied) || u.unsupplied_manufactured === 'Machines' || (!u.unsupplied_manufactured && !u.unsupplied_siege_steel && Boolean(u.unsupplied_steel));
+    const idle = u.unsupplied_manufactured === 'Machines' || (!u.unsupplied_manufactured && !u.unsupplied_siege_steel && Boolean(u.unsupplied_steel));
     add({ kind: 'Unit', unit: u.kind }, u.id, 'unit', u.pos, idle);
   }
   for (const a of view.aircraft ?? []) {
     if (a.owner !== view.me || !unitMachinesNeed(a.kind)) continue;
     const hangar = view.cities.find((c) => c.id === a.city);
     if (!hangar) continue;
-    add({ kind: 'Unit', unit: a.kind }, a.id, 'air', hangar.pos, Boolean(a.unsupplied || a.unsupplied_steel));
+    add({ kind: 'Unit', unit: a.kind }, a.id, 'air', hangar.pos, a.unsupplied_manufactured === 'Machines' || Boolean(a.unsupplied_steel));
   }
   let remainingIdle = maxIdle;
   const users: UsedEntry[] = [...byKind.values()].map((g) => {
