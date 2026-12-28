@@ -25,7 +25,7 @@ fn send(gpu: &Gpu, board: &mut Board, turn: usize, live: bool) {
 }
 
 fn country(gpu: &Gpu, turn: usize, live: bool) -> Board {
-    let known = vec![true; (SIZE[0] * SIZE[1]) as usize];
+    let known: Vec<bool> = (0..SIZE[0] * SIZE[1]).map(|i| i > 0).collect();
     let (size, _) = shores(&known, 4., [0; 4]);
     let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
     let tiles = vec![("Grassland", live, 0); known.len()];
