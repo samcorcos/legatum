@@ -1,5 +1,5 @@
 import { cityMissionLines, MISSION_ICON } from '../missions/model';
-import { ProductionAdvice } from './ProductionAdvice';
+import { AskCity } from './ask/AskCity';
 import { bearing, empireIfMet, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { rivalBuilders as rivalsOnWonder, rivalBuilderText } from '../wonderRace';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -69,7 +69,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, corridorCityName, isIndustryMode, itemMachinesNeed } from '../industry';
 import { CityDispositionSection, CityProvinceSection } from './CityProvinces';
-import { isProvinceManagedMember } from '../provinces';
+import { foodEaten, isProvinceManagedMember } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -347,7 +347,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {exposed && <Tip as="div" className="cp-status cp-exposed" content={BOMBARD_RULE}><span data-testid="city-exposed">{exposed}</span></Tip>}
       {(fire || heal || bounty !== null || city.greece_captive_at_risk) && <div className="cp-status">
         {heal && <Tip as="div" className="cp-healing-wrap" content={CITY_HEAL_RULE}>
-          <ProgressBar className="cp-healing" testId="city-heal" name="City healing"
+          <ProgressBar className="cp-healing" testId="city-heal" subject={city.id} name="City healing"
             label={heal.blocked ? 'Healing' : `Healing · ${heal.text.replace(/^Heals /, '')}`} color={healthColor(city.max_hp > 0 ? city.hp / city.max_hp : 1)} tone={heal.blocked ? 'paused' : 'good'}
             value={city.hp} max={city.max_hp} turns={heal.blocked ? heal.text : undefined} />
         </Tip>}
@@ -441,6 +441,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : null;
   // The build, a Raze and the Royal Tomb as ordered this turn: the forecast every surface shows.
   const { planned: yields, surplus, growth, turns: buildTurns } = plannedGrowth(view, city, orders);
+  const eaten = foodEaten(city);
   // The Nile (core `economy::nile`): while an Egyptian city builds anything but Grow, its surplus Food is already
   // converted in the yields, so the Production total is the progress from Food and the converted Food is on its own line.
   // Food stored earlier can still cover the next growth (a trained Settler lowers the threshold), so it can grow then.
@@ -516,7 +517,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     <div className="bd">
       <div className="bd-title">Growth</div>
       <div className="bd-row"><span>Food per turn</span><span>{yields.total.food + nileSurplus}</span></div>
-      <div className="bd-row"><span>Eaten (2 per population)</span><span className="neg">−{2 * city.population}</span></div>
+      {eaten > 0 && <div className="bd-row"><span>Eaten (2 per population)</span><span className="neg">−{eaten}</span></div>}
       <div className="bd-row bd-total"><span>Surplus</span><span>{surplus + nileSurplus}</span></div>
       {nileSurplus > 0 && <div className="bd-row"><span>Goes into the {tombStopped ? 'Royal Tomb' : itemName(producing!, owner?.faction)}</span><span>−{nileSurplus} Food{tombStopped ? '' : `, +${egyptProgress} progress`}</span></div>}
       {nileSurplus > 0 && <div className="bd-row bd-total"><span>Left to grow</span><span>{surplus}</span></div>}
@@ -1156,15 +1157,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   </div>;
   const unannexedOutpost = Boolean(view.rule_experiments?.provinces && city.owner === view.me && d.disposition && d.disposition !== 'Annexed');
   const provinceManaged = isProvinceManagedMember(view, city, orders);
-  const reinforcingTarget = !buildChanged && d.campaign_reinforcement != null
-    ? view.cities.find((c) => c.id === d.campaign_reinforcement)?.name ?? `City ${d.campaign_reinforcement}`
-    : null;
   const provinceProps = { view, city, orders, faction: owner?.faction, noGold, producing, razeTurns, observerActive };
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   const nowBlock = <>
       <div className="cp-block">
         {/* The active item shares this row, keeping at least five choices visible at 1280x800. */}
-        <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production} tone={wallsBlocked && !tombStopped ? 'paused' : undefined}
+        <ProgressBar className="cp-production" testId="city-production" subject={`${city.id} ${JSON.stringify(producing)}`} name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production} tone={wallsBlocked && !tombStopped ? 'paused' : undefined}
           label={<span className="cp-now-line"><span className="lbl">{tombStopped && !tombFinishes ? 'Waiting for the Royal Tomb' : 'Now producing'}</span>{producing ? <>
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : raceLost ? <>
@@ -1191,10 +1189,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />
 
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
-        {reinforcingTarget && <div className="cp-reinforcement-badge" data-testid="city-campaign-reinforcement" role="status">
-          <Icon name="mark-campaign" size={14} />
-          <span>Reinforcing <b>{reinforcingTarget}</b> · picking any build overrides this</span>
-        </div>}
 
         {industryMode && !godView && city.owner === view.me && d.buildings.includes('Factory') && (cityHasWorkingFactory(view, city.id)
           ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span>{ammoniaPlant(city) === 'working' ? 'Synthetic ammonia · supplies 2 Niter' : ammoniaPlant(city) === 'building' ? 'Factory · Steel reserved for Haber–Bosch Plant' : 'Working Factory · supplies 1 Steel'}</span></div>
@@ -1234,9 +1228,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             <span className="cp-yield-l">Builds</span>
           </Tip>
         ) : (
-          <Tip key={k} content={<YieldSourceTable yields={yields} k={k} />} summary={<CityYieldHover yields={yields} k={k} eaten={k === 'food' && !unannexedOutpost ? 2 * city.population : undefined} />} className="cp-yield" placement="top">
-            {/* Food is what is left after the population eats, so a starving city reads negative (8.9.23 review: a gross "+2 Food" beside "losing population"). Unannexed outposts neither eat nor grow. */}
-            <span><YieldIcon k={k} size={15} /> <b className={k === 'food' && !unannexedOutpost && surplus < 0 ? 'neg' : undefined} data-testid={k === 'food' ? 'city-food-net' : undefined}>{k === 'food' ? (unannexedOutpost ? '0' : signed(surplus)) : yields.total[k]}</b></span>
+          <Tip key={k} content={<YieldSourceTable yields={yields} k={k} population={eaten ? city.population : undefined} />} summary={<CityYieldHover yields={yields} k={k} eaten={k === 'food' && eaten ? eaten : undefined} />} className="cp-yield" placement="top">
+            {/* Food is what is left after the population eats, so a starving city reads negative (8.9.23 review: a gross "+2 Food" beside "losing population"). Unannexed outposts and cities in resistance neither eat nor grow. */}
+            <span><YieldIcon k={k} size={15} /> <b className={k === 'food' && surplus < 0 ? 'neg' : undefined} data-testid={k === 'food' ? 'city-food-net' : undefined}>{k === 'food' ? signed(surplus) : yields.total[k]}</b></span>
             <span className="cp-yield-l">{YIELD_LABEL[k]}</span>
           </Tip>
         ))}
@@ -1248,7 +1242,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>}
       </>)}
       {status}
-      {!observerActive && city.owner === view.me && !unannexedOutpost && !provinceManaged && !occupiedLine && !effectiveRazing && !view.finished && <ProductionAdvice key={city.id}
+      {!observerActive && city.owner === view.me && !unannexedOutpost && !provinceManaged && !occupiedLine && !effectiveRazing && !view.finished && <AskCity key={city.id}
         view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={yields} idle={d.idle_yields ?? d.yields} queue={queue} producing={producing}
         turns={buildTurns} warning={productionWarning} options={d.resistance > 0 ? [] : [...listOptions.filter(o => o.item.kind === 'Building'), ...directImprovementOptions, ...terrainPlaceCards]} />}
       <CityDispositionSection {...provinceProps} />
@@ -1277,7 +1271,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>}
       {d.resistance > 0 && (
         <Tip as="div" className="cp-block cp-resist" content="A captured city resists: no Food, Production, growth or border growth until resistance ends.">
-          <ProgressBar testId="city-resistance" label="Resistance after capture" tone="paused" color={YIELD_COLORS.production}
+          <ProgressBar testId="city-resistance" subject={city.id} label="Resistance after capture" tone="paused" color={YIELD_COLORS.production}
             value={Math.max(0, CAPTURE_RESISTANCE_TURNS - d.resistance)} max={CAPTURE_RESISTANCE_TURNS}
             turns={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left`} />
         </Tip>
@@ -1286,7 +1280,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         <div className="cp-progress-cell cp-territory-bar" onPointerEnter={() => setClaimHover(true)} onPointerLeave={() => setClaimHover(false)}
           onFocus={() => setClaimHover(true)} onBlur={() => setClaimHover(false)}>
           <Tip as="div" content={growthTip} summary={growthHeld ?? `Grows at ${d.growth_threshold} Food. Each growth claims one more tile.`}>
-            <ProgressBar testId="city-growth" label={growthLabel} name={growthLabelText} color={YIELD_COLORS.food}
+            <ProgressBar testId="city-growth" subject={city.id} label={growthLabel} name={growthLabelText} color={YIELD_COLORS.food}
               value={d.food_stored} max={d.growth_threshold} amount={`${d.food_stored}/${d.growth_threshold}`} foot={claimFoot ?? <span />}
               turns={growthTurns} tone={growth?.state === 'starving' ? 'bad' : growth?.state === 'growing' ? 'neutral' : 'paused'} />
           </Tip>

@@ -9,7 +9,9 @@ A level is a dict of numpy arrays, finest level first:
                            land shows through the picture as its fourth channel says, else 0
   bones, weights (n,4)     only in a pack that bends: bone numbers, and shares that add up to 1
 `pos` is the standing pose. A pack that bends brings `poses`, (rows, bones, 3, 4): each takes a standing corner
-straight to its place, and row 0 leaves it where it is."""
+straight to its place, and row 0 leaves it where it is.
+A pack with parts that move brings `poses` and `round`, the seconds they take together. It has no bones: the last byte of a
+corner's `extra` is its part, 0 for none. The last row is the first again."""
 from pathlib import Path
 import hashlib, json
 import numpy as np
@@ -60,7 +62,7 @@ def skin(name, level, bones):
     return out.tobytes()
 
 
-def pack(out_dir, models, paint, lossy=None, poses=None, beside=None, **more):
+def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=None, **more):
     """Write one pack. `lossy` is a WebP quality, for a sheet too large to keep exact. `beside` is more files, bytes by
     name, and `more` joins the manifest."""
     out = Path(out_dir)
@@ -71,7 +73,10 @@ def pack(out_dir, models, paint, lossy=None, poses=None, beside=None, **more):
         poses = np.asarray(poses, '<f4')
         check(poses.ndim == 4 and poses.shape[2:] == (3, 4) and np.isfinite(poses).all(), 'poses are not rows of 3 by 4')
         check(abs(poses[0] - np.eye(3, 4)).max() < 1e-4, 'pose 0 is not the standing one')
-        files |= {'skin.v': bytearray(), 'poses.f32': poses.tobytes()}
+        files |= {'poses.f32': poses.tobytes()} | ({} if round_ else {'skin.v': bytearray()})
+        if round_:
+            check(abs(poses[-1] - poses[0]).max() < 1e-4 and 2 < len(poses) <= 256, 'the parts do not come round')
+            more['round'] = round_
         more |= {'bones': poses.shape[1], 'poses': poses.shape[0]}
     for name, levels in models.items():
         rows = []
@@ -81,7 +86,7 @@ def pack(out_dir, models, paint, lossy=None, poses=None, beside=None, **more):
                          'indices': [len(files['mesh.i']) // 2, index_count]})
             files['mesh.v'] += v
             files['mesh.i'] += i
-            if poses is not None:
+            if 'skin.v' in files:
                 files['skin.v'] += skin(name, level, poses.shape[1])
         check(all(a['indices'][1] > b['indices'][1] for a, b in zip(rows, rows[1:])), f'{name}: finest level first')
         every = np.concatenate([np.asarray(level['pos'], float) for level in levels])

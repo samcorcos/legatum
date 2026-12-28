@@ -280,7 +280,7 @@
     },
     {
      "k": "p",
-     "t": "**Sharing Food.** Your cities linked by road automatically share half the Food left after feeding their people. Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%. The hungriest cities get Food first. All connected cities split what remains equally for growth. Each city keeps its own reserves. A city that grows on imports may starve if its supply is cut."
+     "t": "**Sharing Food.** Your cities linked by road automatically share half the Food left after feeding their people. Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%. The hungriest cities get Food first. All connected cities split what remains equally for growth. A city’s Food breakdown lists what it sent by road and what it received. Each city keeps its own reserves. A city that grows on imports may starve if its supply is cut."
     },
     {
      "k": "p",
@@ -1102,7 +1102,7 @@
     },
     {
      "k": "p",
-     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It uses 1 Iron supply while the unit lives, like a Pikeman. Short of supply, the newest units go idle and fight 25% weaker. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped once in your own territory using 1 Iron supply, and the unit keeps it for good. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
+     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It uses 1 Iron supply until you remove it. Short of supply, the newest units go idle and fight 25% weaker. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory using 1 Iron supply. The unit keeps it until you remove it in your own territory, which frees the Iron. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
     },
     {
      "k": "p",
@@ -1159,22 +1159,6 @@
     {
      "k": "p",
      "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as its garrison: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
-    },
-    {
-     "k": "h",
-     "t": "Campaigns"
-    },
-    {
-     "k": "p",
-     "t": "A campaign hands a group of your land military units one enemy city to take, one you are at War with. Send a unit at an enemy city and its tray offers **Start campaign**, or **Join campaign** if one already attacks that city. From turn 100 or the Medieval era, when 3 of your units are headed for the same enemy city, the game offers a campaign at the bottom of the screen. It also offers to join one when a unit is sent at a city a campaign already attacks. × is Not now, which asks again only when another unit is sent there. Each turn, when you end it, the game gives every member its order: it marches on the city and attacks it until it falls. A member in one of your cities marches too. Rings mark the campaign’s city on the map; tap it to select the campaign’s first unit. A member’s card replaces its tray: it shows the stage (March, Gather, Assault, Taken), the army and the city’s health."
-    },
-    {
-     "k": "p",
-     "t": "When every member ends a turn within 3 tiles of the city, the army has gathered. It gains a **Prepared assault**: +25% strength on its attacks for its first 2 turns of fighting. Members do not wait for each other, so a scattered army fights without it. A campaign never spends Gold, upgrades or disbands a unit. Leave campaign on a member’s card takes it out. Call off, tapped twice, ends it for all. The campaign ends when the city falls or is destroyed, when its owner makes Peace with you, or when its army is gone."
-    },
-    {
-     "k": "p",
-     "t": "**Campaign Mobilization (Beta).** After researching Mass Mobilisation, you can turn on **Maintain this force** on an active campaign. It locks the army’s composition and queues replacement units from your chosen supplier cities, or the nearest idle cities automatically. Replacements under construction already count toward the campaign target. Picking any manual build in a supplying city overrides its replacement."
     },
     {
      "k": "h",
@@ -2414,7 +2398,7 @@
     },
     {
      "k": "p",
-     "t": "Legatum’s original artwork, cinematics, writing and branding are All Rights Reserved (to the extent rights exist; see LICENSE-ART). The Niter, Oil and Silicon resource medallions were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README."
+     "t": "Legatum’s original artwork, cinematics, writing and branding are All Rights Reserved (to the extent rights exist; see LICENSE-ART). The Niter, Oil, Silicon, Steel and Machines resource medallions were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README."
     },
     {
      "k": "h",

@@ -4,7 +4,7 @@
 // request for the game server's /api or /ws fails the test. A build with LEGATUM_GAMES_URL also sends each
 // game to that upload Worker (src/platform/gameUpload.ts): the test answers those itself, so a test game never
 // lands in the real bucket, and checks that the game was sent.
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { setMapSeed } from '../e2e/mapSeed';
 import filmManifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
@@ -18,6 +18,9 @@ type GameWindow = Window & {
   legatum: typeof useGame;
   legatumMap: { toScreen(hex: Hex): { x: number; y: number }; redraw(): void };
 };
+
+// Every test stands alone and only reads dist, so they may run side by side (LEGATUM_HOSTED_WORKERS).
+test.describe.configure({ mode: 'parallel' });
 
 /** The game-upload Worker the build under test was built with, if any (scripts/build-web.sh). */
 const gamesOrigin = process.env.LEGATUM_GAMES_URL ? new URL(process.env.LEGATUM_GAMES_URL).origin : null;
@@ -189,45 +192,38 @@ test('an autosave from older rules continues in the build that made it', async (
     finally { navigating = false; }
   };
   const problems = watch(page, new URL(baseURL!).origin, () => navigating);
-  const dist = new URL('../dist/', import.meta.url);
-  const list = JSON.parse(readFileSync(new URL('versions.json', dist), 'utf8')) as { builds: { id: string; rules: number }[] };
+  const list = JSON.parse(readFileSync(new URL('../dist/versions.json', import.meta.url), 'utf8')) as { builds: { id: string; rules: number }[] };
   const mine = list.builds[0];
-  // A kept older build: its page stands in at v/old0049/, and the site lists it with the older rules.
-  // It is removed again at the end: the deploy publishes this folder after the test.
-  const stand = new URL('v/old0049/', dist);
-  mkdirSync(stand, { recursive: true });
-  writeFileSync(new URL('index.html', stand), readFileSync(new URL(`v/${mine.id}/index.html`, dist)));
-  try {
-    await page.route('**/versions.json', (route) => route.fulfill({ json: { builds: [mine, { ...mine, id: 'old0049', rules: mine.rules - 1, label: 'Older' }] } }));
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
-    const save = { format: 'legatum-save', version: 1, client: 'wasm', savedAt: new Date().toISOString(), turn: 40, names: ['Rome'], game: `{"save_version":${mine.rules - 1}}`, build: 'old0049' };
-    await page.evaluate((text) => new Promise<void>((resolve, reject) => {
-      const open = indexedDB.open('legatum-autosave-v1', 1);
-      open.onupgradeneeded = () => { open.result.createObjectStore('saves', { keyPath: 'id' }); open.result.createObjectStore('orders', { keyPath: 'key' }); };
-      open.onerror = () => reject(open.error);
-      open.onsuccess = () => {
-        const tx = open.result.transaction('saves', 'readwrite');
-        tx.objectStore('saves').put({ id: 'rome:40', campaign: 'rome', turn: 40, savedAt: new Date().toISOString(), label: 'Rome', text });
-        tx.oncomplete = () => { open.result.close(); resolve(); };
-        tx.onerror = () => reject(tx.error);
-      };
-    }), JSON.stringify(save));
-    await whileNavigating(() => page.reload());
-    const resume = page.getByRole('button', { name: /^Continue/ });
-    await expect(resume).toContainText('opens in the version it started on');
-    await expect(page.locator('.title-notice')).toHaveCount(0);
-    await whileNavigating(async () => {
-      await resume.click();
-      await page.waitForURL(/\/v\/old0049\//);
-    });
-    // The stand-in is this build, so it cannot open the older rules: it says so and sends the game nowhere else.
-    await expect(page.locator('.title-notice')).toContainText('older rules', { timeout: 60_000 });
-    expect(new URL(page.url()).pathname).toBe('/v/old0049/');
-    expect(problems).toEqual([]);
-  } finally {
-    rmSync(stand, { recursive: true, force: true });
-  }
+  // A kept older build: this build's own page, with its real headers, stands in at v/old0049/, and the site lists it
+  // with the older rules. It is answered here, never written to dist, which the deploy publishes after the tests.
+  await page.route(/\/v\/old0049\/(\?|$)/, async (route) => route.fulfill({ response: await route.fetch({ url: `${baseURL}/v/${mine.id}/` }) }));
+  await page.route('**/versions.json', (route) => route.fulfill({ json: { builds: [mine, { ...mine, id: 'old0049', rules: mine.rules - 1, label: 'Older' }] } }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
+  const save = { format: 'legatum-save', version: 1, client: 'wasm', savedAt: new Date().toISOString(), turn: 40, names: ['Rome'], game: `{"save_version":${mine.rules - 1}}`, build: 'old0049' };
+  await page.evaluate((text) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open('legatum-autosave-v1', 1);
+    open.onupgradeneeded = () => { open.result.createObjectStore('saves', { keyPath: 'id' }); open.result.createObjectStore('orders', { keyPath: 'key' }); };
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('saves', 'readwrite');
+      tx.objectStore('saves').put({ id: 'rome:40', campaign: 'rome', turn: 40, savedAt: new Date().toISOString(), label: 'Rome', text });
+      tx.oncomplete = () => { open.result.close(); resolve(); };
+      tx.onerror = () => reject(tx.error);
+    };
+  }), JSON.stringify(save));
+  await whileNavigating(() => page.reload());
+  const resume = page.getByRole('button', { name: /^Continue/ });
+  await expect(resume).toContainText('opens in the version it started on');
+  await expect(page.locator('.title-notice')).toHaveCount(0);
+  await whileNavigating(async () => {
+    await resume.click();
+    await page.waitForURL(/\/v\/old0049\//);
+  });
+  // The stand-in is this build, so it cannot open the older rules: it says so and sends the game nowhere else.
+  await expect(page.locator('.title-notice')).toContainText('older rules', { timeout: 60_000 });
+  expect(new URL(page.url()).pathname).toBe('/v/old0049/');
+  expect(problems).toEqual([]);
 });
 
 test('a visitor plays: title, a people, turns, a second city, save and load, with no server', async ({ page, baseURL, request }) => {

@@ -75,3 +75,11 @@ it('the top-bar Science hover lists decadence as its own row, not as a faction b
   expect(rows.some((r) => /^Decadence: complacency\s*−1/.test(r))).toBe(true);
   expect(rows.some((r) => r.startsWith('Faction bonus'))).toBe(false);
 });
+
+it('a city\'s Food table ends in the figure the panel shows, after its people eat', () => {
+  act(() => root.render(<YieldSourceTable yields={yields()} k="food" population={5} />));
+  const rows = [...host.querySelectorAll('.bd-row')].map((r) => r.textContent);
+  expect(rows).toEqual(['Citizens+8', 'Eaten by 5 population−10', 'Left over−2']);
+  act(() => root.render(<YieldSourceTable yields={yields()} k="gold" population={5} />));
+  expect(host.querySelector('.bd-total')!.textContent).toBe('Total per turn5');
+});

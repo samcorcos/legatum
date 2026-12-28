@@ -15,7 +15,7 @@ import { feel } from '../../feel';
 import { undoNotice } from '../../notice';
 import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
 import { withThe } from '../../resources';
-import { isUnannexedOutpost, outpostGarrisoned, pendingDispositionOrder, withoutCityDisposition } from '../../provinces';
+import { foodEaten, isUnannexedOutpost, outpostGarrisoned, pendingDispositionOrder, withoutCityDisposition } from '../../provinces';
 import { razeOffered, razeStep } from '../../razeOrders';
 import { useGame } from '../../store';
 import type { CityView, Faction, Order, OrderError, PlayerView, ProductionItem } from '../../types';
@@ -71,7 +71,7 @@ export function CityStats({ city, view, big = false }: { city: CityView; view: P
   const growing = growth?.state === 'growing';
   return <>{cityStats(view, city, orders).map((st) => (
     <Tip key={st.key} className={`m-st m-cstat${big ? ' big' : ''}`} placement="top" summary={st.tip}
-      content={st.key === 'grow' ? <><p>{st.tip}</p>{growing && <TileFocusNote yields={planned} />}</> : <><p>{st.tip}</p>{!(st.key === 'production' && view.players.find((p) => p.id === city.owner)?.faction === 'Egypt') && <YieldSourceTable yields={planned} k={st.key} title={false} focusNote={false} />}</>}>
+      content={st.key === 'grow' ? <><p>{st.tip}</p>{growing && <TileFocusNote yields={planned} />}</> : <><p>{st.tip}</p>{!(st.key === 'production' && view.players.find((p) => p.id === city.owner)?.faction === 'Egypt') && <YieldSourceTable yields={planned} k={st.key} title={false} focusNote={false} population={foodEaten(city) ? city.population : undefined} />}</>}>
       {st.key === 'grow' ? <LineIcon name="grow" size={big ? 18 : 15} /> : <YieldIcon k={st.key} size={big ? 17 : 14} />}
       <b className={st.bad ? 'm-neg' : undefined} data-testid={`city-stat-${st.key}`}>{st.value}</b>
     </Tip>
