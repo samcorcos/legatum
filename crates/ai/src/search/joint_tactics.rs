@@ -701,6 +701,26 @@ impl Arena {
                 city.occupied_from = Some(from);
             }
         }
+        // Import visible ungarrisoned liberation lock (`I12-5`): for a genuine current
+        // `PlayerView` of an at-war hostile city, core `occupation::entering_lock` sets
+        // `CityView.occupation_lock = None` iff `city.occupied_from` already belongs to our
+        // team (`crates/core/src/view.rs:3875`, `rules::occupation::entering_lock`).
+        // Runs AFTER the A3 garrison-lock pass so any explicit garrison record keeps precedence.
+        // `Some(me)` is team-equivalent for recapture (`rules::battle::capture_one` compares
+        // teams). Never infer from fogged (`!c.visible`) cities or non-hostile owners; requires
+        // a real current at-war view (never a synthetic war-projection view).
+        for c in &view.cities {
+            if c.visible
+                && is_hostile(c.owner)
+                && c.occupation_lock.is_none()
+                && window.holds(c.pos)
+                && let Some(city) = s.cities.get_mut(&c.id)
+                && city.owner == c.owner
+                && city.occupied_from.is_none()
+            {
+                city.occupied_from = Some(me);
+            }
+        }
         for (owner, (records, steel_idle)) in shortages_by_owner {
             merge_shortages(s.player_mut(owner), records, steel_idle);
         }
@@ -13308,5 +13328,156 @@ mod tests {
             ),
             "river edge into playable land neighbor must stay preserved"
         );
+    }
+
+    #[test]
+    fn arena_i12_5_imports_ungarrisoned_visible_liberation_lock_with_a3_precedence_and_fog_controls()
+     {
+        use legatum_core::{GameSetup, TeamId, player_view};
+
+        let mut setup = GameSetup::all_ai(98);
+        setup.players.truncate(4);
+        // P0 & P1 share Team 0 (teammates); P2 is Team 2 (at War with Team 0); P3 is Team 3 (Peace).
+        setup.players[0].team = TeamId(0);
+        setup.players[1].team = TeamId(0);
+        setup.players[2].team = TeamId(2);
+        setup.players[3].team = TeamId(3);
+        setup.width = 24;
+        setup.height = 14;
+        setup.legacy_all_war = false;
+        setup.barbarians = false;
+        let map = Map::new(24, 14, Terrain::Plains);
+        let mut st = blank_game(&setup, map);
+        st.turn = 45;
+        set_test_war(&mut st, TeamId(0), TeamId(2));
+        if let Some(dip) = st.diplomacy.as_mut() {
+            dip.meet(TeamId(0), TeamId(3));
+        }
+
+        let _p0_home = place_test_city(&mut st, PlayerId(0), off(3, 6));
+        let _p1_home = place_test_city(&mut st, PlayerId(1), off(3, 2));
+        let _p3_home = place_test_city(&mut st, PlayerId(3), off(11, 2));
+
+        // 1. Visible ungarrisoned P2 city formerly P0's -> should import `Some(PlayerId(0))`.
+        let lib_own = place_test_city(&mut st, PlayerId(2), off(8, 6));
+        st.cities.get_mut(&lib_own).unwrap().occupied_from = Some(PlayerId(0));
+        st.cities.get_mut(&lib_own).unwrap().hp = 0;
+
+        // 2. Visible ungarrisoned P2 city formerly teammate P1's -> should import `Some(PlayerId(0))`
+        //    (team-equivalent: recapture by P0 leaves zero lock in both core and Arena).
+        let lib_ally = place_test_city(&mut st, PlayerId(2), off(8, 9));
+        st.cities.get_mut(&lib_ally).unwrap().occupied_from = Some(PlayerId(1));
+
+        // 3. Ordinary visible P2 city (never ours) -> `CityView.occupation_lock == Some(P2)` -> stays `None`.
+        let ordinary_enemy = place_test_city(&mut st, PlayerId(2), off(11, 6));
+
+        // 4. Visible P2 city formerly teammate P1's WITH a visible garrison carrying lock `Some(P1)`:
+        //    P1 is not an arena combatant (`!is_combatant(P1)`), so A3 skips `Some(P1)` and I12-5
+        //    imports the team-equivalent active arena combatant `Some(PlayerId(0))`, preserving BOTH
+        //    enemy garrison lock and team-recapture parity.
+        let a3_city = place_test_city(&mut st, PlayerId(2), off(11, 9));
+        st.cities.get_mut(&a3_city).unwrap().occupied_from = Some(PlayerId(1));
+        let _a3_gar = place_test_unit(&mut st, PlayerId(2), UnitKind::Spearman, off(11, 9));
+
+        // 5. Visible P2 city formerly neutral P3's WITH a visible garrison carrying lock `Some(P3)`:
+        //    P3 is on another team -> `CityView.occupation_lock == Some(P2)` -> MUST stay `None`!
+        let third_party_city = place_test_city(&mut st, PlayerId(2), off(14, 9));
+        st.cities.get_mut(&third_party_city).unwrap().occupied_from = Some(PlayerId(3));
+        let _tp_gar = place_test_unit(&mut st, PlayerId(2), UnitKind::Spearman, off(14, 9));
+
+        // 6. Fogged P2 city formerly P0's -> `!c.visible`, `occupation_lock == None` (redaction) -> MUST stay `None`!
+        let fogged_lib = place_test_city(&mut st, PlayerId(2), off(20, 6));
+        st.cities.get_mut(&fogged_lib).unwrap().occupied_from = Some(PlayerId(0));
+
+        // Spotters give visibility on cities 1..5 (NOT city 6 at (20,6)).
+        let my_capturer = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(7, 6));
+        let _spotter_a = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(7, 9));
+        let _spotter_b = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(10, 7));
+        let _spotter_c = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(12, 9));
+
+        legatum_core::visibility::update_explored(&mut st);
+        // Reveal fogged_lib tile in explored history so it appears in `view.cities` as `!visible`.
+        {
+            let idx = (6 * st.map.width + 20) as usize;
+            st.player_mut(PlayerId(0)).explored.set(idx);
+        }
+
+        let view = player_view(&st, PlayerId(0));
+        let vc = |cid: CityId| view.cities.iter().find(|c| c.id == cid).unwrap();
+        assert!(vc(lib_own).visible && vc(lib_own).occupation_lock.is_none());
+        assert!(vc(lib_ally).visible && vc(lib_ally).occupation_lock.is_none());
+        assert!(
+            vc(ordinary_enemy).visible && vc(ordinary_enemy).occupation_lock == Some(PlayerId(2))
+        );
+        assert!(vc(a3_city).visible && vc(a3_city).occupation_lock.is_none());
+        assert!(
+            vc(third_party_city).visible
+                && vc(third_party_city).occupation_lock == Some(PlayerId(2))
+        );
+        assert!(!vc(fogged_lib).visible && vc(fogged_lib).occupation_lock.is_none());
+
+        let theater = Theater {
+            kind: TheaterKind::Attack,
+            center: off(10, 7),
+            city: Some(lib_own),
+            enemy: PlayerId(2),
+            units: vec![my_capturer],
+        };
+        let arena = Arena::from_view(&view, &theater, 1, 12);
+        assert_eq!(
+            arena.state.cities[&lib_own].occupied_from,
+            Some(PlayerId(0))
+        );
+        assert_eq!(
+            arena.state.cities[&lib_ally].occupied_from,
+            Some(PlayerId(0))
+        );
+        assert_eq!(arena.state.cities[&ordinary_enemy].occupied_from, None);
+        assert_eq!(
+            arena.state.cities[&a3_city].occupied_from,
+            Some(PlayerId(0)),
+            "former teammate city imports team-equivalent active arena combatant Some(me)"
+        );
+        assert_eq!(
+            arena.state.cities[&third_party_city].occupied_from, None,
+            "third-party occupation (`occupation_lock == Some(enemy)`) must stay None"
+        );
+        assert_eq!(
+            arena.state.cities[&fogged_lib].occupied_from, None,
+            "fogged city with redacted occupation_lock == None must never infer liberation"
+        );
+
+        // Verify Arena reset preserves I12-5 `occupied_from`.
+        let mut scratch = arena.state.clone();
+        scratch.cities.get_mut(&lib_own).unwrap().occupied_from = None;
+        reset_arena_state(&mut scratch, &arena.state, 1);
+        assert_eq!(scratch.cities[&lib_own].occupied_from, Some(PlayerId(0)));
+
+        // End-to-end recapture parity: P0 recaptures ungarrisoned `lib_own` (0 HP) -> neither
+        // core nor Arena locks `my_capturer`, so it remains free to move on the following turn.
+        let mut real_orders = BTreeMap::new();
+        real_orders.insert(
+            PlayerId(0),
+            vec![Order::MoveUnit {
+                unit: my_capturer,
+                to: off(8, 6),
+            }],
+        );
+        let mut arena_orders = BTreeMap::new();
+        arena_orders.insert(
+            PlayerId(0),
+            vec![Order::MoveUnit {
+                unit: my_capturer,
+                to: arena.to_arena(off(8, 6)).unwrap(),
+            }],
+        );
+        let mut real_after = st.clone();
+        legatum_core::rules::play_tactical_turn(&mut real_after, &real_orders);
+        let mut arena_after = arena.state.clone();
+        legatum_core::rules::play_tactical_turn(&mut arena_after, &arena_orders);
+        assert_eq!(real_after.cities[&lib_own].owner, PlayerId(0));
+        assert_eq!(arena_after.cities[&lib_own].owner, PlayerId(0));
+        assert_eq!(real_after.cities[&lib_own].occupied_from, None);
+        assert_eq!(arena_after.cities[&lib_own].occupied_from, None);
     }
 }

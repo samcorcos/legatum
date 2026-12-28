@@ -638,8 +638,27 @@ fn a_rival_city_not_seen_for_a_long_time_is_stale_and_priced_aged() {
     assert!(!p.stale_city(city(3)), "seen 8 turns ago");
     assert!(!p.stale_city(city(4)), "in sight");
     let aged = p.aged_city(city(2)).expect("stale");
-    assert!(aged.walls && aged.population > 3 && aged.strength > city(2).strength);
+    assert!(
+        !aged.walls && aged.population > 3 && aged.strength > city(2).strength,
+        "completed Walls are public through fog; do not invent Walls when !walls && !walls_building"
+    );
     assert!(p.aged_city(city(3)).is_none());
+
+    // When a stale unwalled city IS publicly building Walls, anticipate their completion.
+    let mut building_walls = city(2).clone();
+    building_walls.walls_building = true;
+    let aged_building = p.aged_city(&building_walls).expect("stale");
+    assert!(
+        aged_building.walls && aged_building.strength > aged.strength,
+        "stale city actively building Walls anticipates completion"
+    );
+
+    // Public completed Walls remain preserved through fog.
+    let mut walled = city(2).clone();
+    walled.walls = true;
+    let aged_walled = p.aged_city(&walled).expect("stale");
+    assert!(aged_walled.walls);
+
     p.decisions.stale_intel = 0;
     assert!(!p.stale_city(city(2)), "the gene is off");
 }

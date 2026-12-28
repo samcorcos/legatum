@@ -583,6 +583,13 @@ impl ViewBuilder {
             }
         }
         let is_capital = !self.view.cities.iter().any(|c| c.owner == owner);
+        let foreign_team = !owner.is_barbarian()
+            && self
+                .view
+                .players
+                .iter()
+                .find(|p| p.id == owner)
+                .is_some_and(|p| p.team != self.view.team);
         self.view.cities.push(CityView {
             walls_level: 0,
             walls_upgrades: 0,
@@ -593,7 +600,7 @@ impl ViewBuilder {
             has_workshop: false,
             has_air_defence: false,
             revenue_office_upkeep_savings: None,
-            occupation_lock: None,
+            occupation_lock: foreign_team.then_some(owner),
             construction: None,
             walls_building: false,
             constantinople_walls: false,

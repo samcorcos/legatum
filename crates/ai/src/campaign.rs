@@ -278,10 +278,11 @@ impl Planner<'_> {
     }
 
     /// Gene `stale_intel`: what a stale rival city has probably become since it was seen.
-    /// Public signals only: its owner past the first era has researched Masonry (every era's
-    /// technologies come first under the strict gate) and walls its cities once they are
-    /// threatened; a city grows about a person every 16 turns (Lugano 3 to 7 in 72 turns);
-    /// and it has healed. `None` when the picture is not stale.
+    /// Public signals only: completed Walls and `walls_building` are public live through fog
+    /// (`crates/core/src/view.rs:3817-3833, 4251-4256`), so never invent Walls on an unwalled
+    /// stale city that is not building them — anticipate Walls completion only when
+    /// `!city.walls && city.walls_building`; a city grows about a person every 16 turns (Lugano
+    /// 3 to 7 in 72 turns); and it has healed. `None` when the picture is not stale.
     pub(crate) fn aged_city(
         &self,
         city: &legatum_core::view::CityView,
@@ -291,12 +292,7 @@ impl Planner<'_> {
         }
         let v = self.view();
         let mut aged = city.clone();
-        let owner_era = v
-            .players
-            .iter()
-            .find(|p| p.id == city.owner)
-            .map_or(1, |p| p.era);
-        if owner_era >= 2 && v.faction_of(city.owner) != Faction::Mongols {
+        if !city.walls && city.walls_building {
             aged.walls = true;
         }
         aged.population = city.population + (self.city_age(city) / 16).min(5);
