@@ -4,7 +4,6 @@
 //! game opens, when land comes back into sight, or when the view moves. A pack that comes late shows its model at rest.
 use super::landmarks::Landmark;
 use super::packets::{City, Sight};
-use super::relief::smooth;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How long one thing takes, in seconds.
@@ -13,7 +12,7 @@ const RISE: f32 = 0.7;
 const APART: [f32; 2] = [0.09, 0.27];
 /// How far below its place something starts that takes the place of something else: a share of its height, and at most
 /// so many map units. More would show the old one gone.
-const LOW: [f32; 2] = [0.35, 3.];
+const LOW: [f32; 2] = [0.35, 2.];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
@@ -94,7 +93,8 @@ impl Settling {
     /// How far something so high is still below its place, or none once it is at rest.
     pub fn below(&self, kind: Kind, tile: u32, now: f32, high: f32) -> Option<f32> {
         let (from, since) = self.under_way.get(&(kind, tile))?;
-        let left = 1. - smooth(0., RISE, now - since);
+        // It sets off at once, or bare earth would show first, and slows down until it rests.
+        let left = (1. - (now - since) / RISE).clamp(0., 1.).powi(2);
         let deep = match from {
             Came::Other => (LOW[0] * high).min(LOW[1]),
             Came::Nothing | Came::Lots(_) => high,
@@ -157,7 +157,7 @@ mod tests {
         own.start(6., then.as_ref(), |_, _| true);
         assert_eq!(below(&own, 6.), [Some(8.), None, None]);
         let half = below(&own, 6.35)[0].unwrap();
-        assert!((half - 4.).abs() < 0.01, "{half}");
+        assert!((half - 2.).abs() < 0.01, "{half}");
         own.start(6.71, then.as_ref(), |_, _| true);
         assert_eq!(below(&own, 6.71), [None; 3]);
         // Another seat, a stopped clock, a pack still to come.
@@ -181,7 +181,7 @@ mod tests {
         }
         own.start(2., s.as_ref(), |_, _| true);
         let at = |now| [0, 1, 2].map(|t| own.below(Kind::Wonder, t, now, 40.).unwrap());
-        assert_eq!(at(2.), [3.; 3]);
+        assert_eq!(at(2.), [2.; 3]);
         let [a, b, c] = at(2.3);
         assert!(a < b && b < c, "{a} {b} {c}");
         const { assert!(RISE + APART[1] < 1.) };
