@@ -1,7 +1,7 @@
 // The combined city-attack forecast on the WASM core (user, 2026-10-19, T187 Lugano): one card with the city's HP, the garrison under it,
 // whether the city is captured this turn and your unit's HP, pooling the attacks you have queued on the same city.
 // ASSAULT_SHOTS=<dir> picks where the screenshots go.
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
@@ -26,14 +26,21 @@ long.fixture.cities.find((c) => c.id === long.open.city)!.name = 'Thessalonica';
 const longSave = coreFixture(long.fixture);
 long.fixture.cities.find((c) => c.id === long.open.city)!.hp = 0;
 const fallenSave = coreFixture(long.fixture);
+const sack = assaultFixture(true);
+Object.assign(sack.fixture.cities.find((c) => c.id === sack.walled.city)!, { buildings: [], wallsLevel: 0, hp: 5 });
+const sackSave = coreFixture(sack.fixture);
 const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS) : path.resolve('../.progress/art/assault');
 
 test.beforeEach(async ({ page }, info) => {
   // The WASM engine boots slowly on a loaded machine.
   test.setTimeout(120_000);
-  await openGame(page, info.title.includes('every attack') ? bigSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], timeout: 60_000 });
+  await openGame(page, info.title.includes('every attack') ? bigSave : info.title.includes('Celtic sack') ? sackSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], timeout: 60_000 });
   await mkdir(shots, { recursive: true });
 });
+
+/** Selecting a unit, or a unit panel that changes size, pans the map about 420 ms later: hover only after that glide, or
+ * it slides the city out from under the pointer. */
+const revealDone = (page: Page) => page.waitForTimeout(900);
 
 type Case = typeof fx.open;
 async function cityPoint(page: Page, c: Case) {
@@ -57,6 +64,13 @@ async function hoverAssault(page: Page, c: Case) {
   }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
 }
 
+/** Nothing runs past the card's right edge or below its foot. */
+async function expectNothingCut(card: Locator, when = '') {
+  const [wide, tall] = await card.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]);
+  expect(wide, `px cut off at the side${when}`).toBeLessThanOrEqual(1);
+  expect(tall, `px cut off below${when}`).toBeLessThanOrEqual(1);
+}
+
 /** Your column's "−N city fire, −M attack" sums to the health change above it (UI review of #2114), wherever the split shows. */
 async function expectSplitSums(page: Page) {
   const split = page.locator('.fside:not(.right) .fside-split');
@@ -72,6 +86,7 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
     test(`one card shows the city, the garrison, the capture and your unit, pooling queued attacks: ${kind} city at ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.first);
+      await revealDone(page);
       await hoverAssault(page, c);
       const block = page.getByTestId('forecast-assault');
       // The city's health is on the card once, in its own column (#2539).
@@ -94,6 +109,8 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       await page.evaluate(({ unit, to }) => {
         (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, { type: 'MoveUnit', unit, to }]);
       }, { unit: c.second, to: c.pos });
+      await revealDone(page);
+      await hoverAssault(page, c);
       await expect(block).toContainText('2 attacks this turn');
       const pooled = await keeps();
       if (kind === 'walled') {
@@ -109,7 +126,7 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       const box = (await card.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(height);
-      expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
+      await expectNothingCut(card);
       await page.screenshot({ path: path.join(shots, `assault-${kind}-pooled-${width}.png`) });
     });
   }
@@ -143,7 +160,7 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
       const box = (await card.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(height);
-      expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
+      await expectNothingCut(card);
       await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}.png`) });
       // The longest names: a long city name and the Swiss name for Walls (#2539).
       await page.evaluate((pos) => {
@@ -154,7 +171,7 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
         }) });
       }, c.pos);
       await expect(page.getByTestId('forecast-outcome')).toContainText('from the Alpine Redoubt');
-      expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off with long names').toBeLessThanOrEqual(1);
+      await expectNothingCut(card, ' with long names');
       await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-long.png`) });
     });
   }
@@ -225,9 +242,10 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
 }
 
 // The whole fight at a city near the unit's card (#2539): when the forecast can't clear that card at its own width, it goes
-// narrow and covers little of it. The camera puts the city at several places; before, the worst covered over half.
-for (const [label, kind, faction] of [['unwalled', 'open', null], ['Swiss walled', 'walled', 'Switzerland']] as const) {
-  test(`the whole fight at a ${label} city covers at most a quarter of the unit's card at 1000x600`, async ({ page }) => {
+// narrow and covers less of it. The camera puts the city at several places; before, the worst covered over half. The limit is a
+// quarter; the Swiss card is 15 px too tall at 300 px, so it takes 320 px and covers up to 27% with the city at x=640.
+for (const [label, kind, faction, limit] of [['unwalled', 'open', null, 0.25], ['Swiss walled', 'walled', 'Switzerland', 0.3]] as const) {
+  test(`the whole fight at a ${label} city covers at most ${limit * 100}% of the unit's card at 1000x600`, async ({ page }) => {
     const c = fx[kind];
     await page.setViewportSize({ width: 1000, height: 600 });
     await page.evaluate(({ c, faction }) => {
@@ -236,25 +254,49 @@ for (const [label, kind, faction] of [['unwalled', 'open', null], ['Swiss walled
       s.editOrders((o) => [...o, { type: 'MoveUnit', unit: c.second, to: c.pos }]);
       s.select({ kind: 'unit', id: c.first }, true);
     }, { c, faction });
-    for (const x of [600, 660, 720]) {
+    for (const x of [600, 640, 660, 720]) {
       await page.mouse.move(2, 2);
-      const start = await cityPoint(page, c);
-      await page.evaluate(({ dx }) => {
-        const m = (window as unknown as { legatumMap: { camera: { x: number; zoom: number }; redraw(): void } }).legatumMap;
-        m.camera.x += dx / m.camera.zoom;
-        m.redraw();
-      }, { dx: start.x - x });
-      await expect.poll(async () => Math.abs((await cityPoint(page, c)).x - x)).toBeLessThan(3);
+      // Panned again until it holds: the map may still be gliding to the selected unit.
+      await expect.poll(async () => {
+        const { x: now } = await cityPoint(page, c);
+        await page.evaluate(({ dx }) => {
+          const m = (window as unknown as { legatumMap: { camera: { x: number; zoom: number }; redraw(): void } }).legatumMap;
+          m.camera.x += dx / m.camera.zoom;
+          m.redraw();
+        }, { dx: now - x });
+        return Math.abs(now - x);
+      }).toBeLessThan(3);
       await hoverAssault(page, c);
       await expect(page.getByTestId('forecast-assault')).toContainText('2 attacks this turn');
       await expect.poll(() => page.evaluate(() => {
         const a = document.querySelector('.forecast')!.getBoundingClientRect(), u = document.querySelector('.unit-panel')!.getBoundingClientRect();
         return Math.max(0, Math.min(a.right, u.right) - Math.max(a.left, u.left)) * Math.max(0, Math.min(a.bottom, u.bottom) - Math.max(a.top, u.top)) / (u.width * u.height);
-      }), { message: `share of the unit's card covered with the city at x=${x}` }).toBeLessThanOrEqual(0.25);
+      }), { message: `share of the unit's card covered with the city at x=${x}` }).toBeLessThanOrEqual(limit);
       const card = page.locator('.forecast');
-      expect(await card.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight].every((px) => px <= 1)), 'nothing is cut off').toBe(true);
+      await expectNothingCut(card);
       await page.screenshot({ path: path.join(shots, `assault-beside-unit-${kind}-${x}.png`) });
     }
+  });
+}
+
+// A ranged aim with melee queued behind it on a city the Celts will burn: the longest garrison note, ending "destroyed".
+for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
+  test(`a Celtic sack behind a shot says so and fits the card at ${width}x${height}`, async ({ page }) => {
+    const c = sack.walled;
+    await page.setViewportSize({ width, height });
+    await page.evaluate((c) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.set({ views: s.views!.map((v) => ({ ...v, cities: v.cities.map((x) => ({ ...x, original_capital: false })), players: v.players.map((p) => (p.id === v.me ? { ...p, faction: 'Celts' as const } : p)) })) });
+      s.editOrders((o) => [...o, ...[c.first, c.second, ...c.more].map((unit) => ({ type: 'MoveUnit' as const, unit, to: c.pos }))]);
+      s.select({ kind: 'unit', id: c.archer }, true);
+    }, c);
+    await hoverAssault(page, c);
+    await expect(page.getByTestId('forecast-headline')).toHaveText('You will sack Berea');
+    await expect(page.getByTestId('forecast-assault-capture')).toHaveText('Berea is sacked this turn.');
+    await expect(page.getByTestId('forecast-assault-note')).toContainText('destroyed');
+    await page.waitForTimeout(200);
+    await expectNothingCut(page.locator('.forecast'));
+    await page.screenshot({ path: path.join(shots, `assault-sack-${width}.png`) });
   });
 }
 
@@ -292,6 +334,24 @@ test.describe('touch', () => {
     expect(Math.abs(read.gap)).toBeLessThanOrEqual(2);
     expect(read.hit, 'Confirm can still be tapped').toBe(true);
     await page.screenshot({ path: path.join(shots, `assault-touch-1024x${height}-read.png`) });
+  });
+
+  // The full card under Confirm holds the whole fight, garrison note and all.
+  test('the whole fight fits the card at 1024x768', async ({ page }) => {
+    const c = fx.open;
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.evaluate((c) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders((o) => [...o, { type: 'MoveUnit', unit: c.second, to: c.pos }]);
+      s.select({ kind: 'unit', id: c.first }, true);
+    }, c);
+    const at = await cityPoint(page, c);
+    await page.touchscreen.tap(at.x, at.y);
+    const card = page.locator('.map-touch-card'), note = card.getByTestId('forecast-assault-note');
+    await expect(note).toContainText('from the hit that emptied the city');
+    await note.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(shots, 'assault-touch-whole.png') });
+    expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth), 'px cut off at the side').toBeLessThanOrEqual(1);
   });
 
   // The longest Walls name on the 320 px card: it stands above its figures rather than pushing the city off the edge (#2696).

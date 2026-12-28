@@ -60,7 +60,8 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
       {t.rows.map((r) => (
         <div key={r.key} className={`forecast-assault-row ${r.key}`} data-testid={`forecast-assault-${r.key}`}>
           <span className="forecast-assault-name">{r.label}</span>
-          <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {r.hp} → <b>{r.after}</b>{r.note ? <em className={r.after > 0 ? 'carry' : undefined} data-testid="forecast-assault-note"> {r.note}</em> : null}</span>
+          <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {r.hp} → <b>{r.after}</b></span>
+          {r.note && <em className={r.after > 0 ? 'forecast-assault-note carry' : 'forecast-assault-note'} data-testid="forecast-assault-note">{r.note}</em>}
         </div>
       ))}
       {shares.length > 0 && <div className="forecast-assault-shares" data-testid="forecast-assault-shares">
@@ -101,7 +102,8 @@ function CombinedBlock({ combined, hideTitle }: { combined: CombinedUnitForecast
       {s.rows.map((r) => (
         <div key={r.key} className={`forecast-assault-row ${r.key}`} data-testid={`forecast-combined-${r.key}`}>
           <span className="forecast-assault-name">{r.label}</span>
-          <span className="forecast-assault-hp"><b>{r.detail}</b>{r.note ? <em className="carry"> {r.note}</em> : null}</span>
+          <span className="forecast-assault-hp"><b>{r.detail}</b></span>
+          {r.note && <em className="forecast-assault-note carry">{r.note}</em>}
         </div>
       ))}
       <div className={`forecast-assault-capture ${s.tone}`} data-testid="forecast-combined-outcome">{s.outcome}</div>
