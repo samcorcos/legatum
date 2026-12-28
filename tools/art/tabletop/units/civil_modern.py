@@ -269,7 +269,7 @@ def settler(pack):
         new[sack] = ramp(np.where(red_, 0, (g - .42) / .16) + .5 * bunch + .15 * n[:, 2], [rgb(70, 50, 28), rgb(146, 112, 66), rgb(200, 166, 110)])[sack]
         new[roll_ & red_] = rgb(196, 184, 160)
         # Her veil: linen with soft folds. Blots of shade on it were dirt.
-        veil = near(17) & (np.ptp(old, axis=1) < .16) & (g > .24) & ((p[:, 1] < -1.2) | (np.abs(p[:, 0] - .3) > 2.1) | (p[:, 2] < 36) | (p[:, 2] > 41.6))
+        veil = near(17) & (np.ptp(old, axis=1) < np.where((p[:, 1] < -1.2) | (p[:, 2] > 41.2), .5, np.where(p[:, 2] < 37.5, .16, .27))) & (g > np.where((p[:, 1] < -1.2) | (p[:, 2] > 41.2), .1, .3)) & ((p[:, 1] < -1.2) | (np.abs(p[:, 0] - .3) > 2.1) | (p[:, 2] < 36) | (p[:, 2] > 41.6))
         hang = crease(np.sin(1.5 * p[:, 2] + 2.4 * np.abs(p[:, 0] - .2) + 2.2 * noise(p, 2.6, 14)), .3)
         new[veil] = ramp(.45 * hang + .22 * n[:, 2] + .5 * np.clip((g - .62) / .2, -.5, .5) + .1, [rgb(128, 114, 96), rgb(208, 196, 174), rgb(244, 238, 222)])[veil]
         flesh = (np.isin(bone, [5, 6, 9, 15, 11, 12, 17, 18])) & (old[:, 0] - old[:, 2] > .22) & (old[:, 0] > .5) & (lo[:, 2] > 2.8)
