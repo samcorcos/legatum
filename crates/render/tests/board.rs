@@ -661,6 +661,23 @@ fn packs_fetched_ahead_follow_from_what_the_seat_knows() {
     );
 }
 
+/// The page paints a ruin in 2D as long as its solid piece is not here, so the pack comes before the first ruin does.
+#[test]
+fn the_first_ruin_found_stands_solid_at_once() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    let (packet, known) = land(|_| true);
+    board.update(&gpu.device, &packet).unwrap();
+    assert!(board.packs_wanted().contains(&"works".into()));
+    gpu.packs(&mut board);
+    let tile = known.iter().position(|&k| k).unwrap() as u32;
+    let sites = serde_json::json!([0, [{"tile": tile, "kind": "Ruin"}]]);
+    board.update_sites(&sites.to_string()).unwrap();
+    assert_eq!(board.works(), [tile]);
+}
+
 /// When another player takes the board, no frame shows the last one's ground or borders: each is what a board that
 /// never knew the last player draws.
 #[test]
@@ -1053,6 +1070,62 @@ fn a_work_is_worked_only_in_sight() {
             assert_eq!(look([x, y, 0.3], 6.).1, 0, "too far off");
             assert_eq!(look([x + 9000., y, 2.4], 6.).1, 0, "out of view");
         }
+    }
+}
+
+/// A Barbarian Camp in sight has a fire that flickers and asks for the slow clock. A remembered one has a cold hearth, and the
+/// fire stands still while the clock stands at 0. Its light never leaves the camp's own hex.
+#[test]
+fn a_camp_fire_burns_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    for live in [true, false] {
+        let tiles = vec![("Grassland", live, 0); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let camp = serde_json::json!([0, [{"tile": tile, "kind": "Camp"}]]);
+        board.update_sites(&camp.to_string()).unwrap();
+        // Without the grass, which sways.
+        gpu.install(&mut board, &["works".into()]);
+        assert_eq!(board.works(), [tile as u32]);
+        let mut look = |zoom, seconds| {
+            // From straight above: 480 device pixels are 240 of the page's, with the hex in the middle.
+            board.set_view([x, y], zoom, 90., 0., [240., 240.]).unwrap();
+            (
+                gpu.picture_at(&mut board, [480, 480], seconds),
+                board.ambient(),
+            )
+        };
+        let (still, asked) = look(2.4, 0.);
+        assert_eq!(asked, 0, "a stopped clock");
+        // Flames are the only thing here that is bright, and far more red than blue.
+        let flame = |p: &&image::Rgba<u8>| p[0] > 215 && p[0] > p[2].saturating_add(90);
+        assert_eq!(still.pixels().filter(flame).count() > 20, live);
+        for seconds in [2., 5.] {
+            let (then, asked) = look(2.4, seconds);
+            assert_eq!(asked, if live { 8 } else { 0 });
+            let changed = still.enumerate_pixels().zip(then.pixels());
+            let changed: Vec<_> = changed.filter(|((.., a), b)| a != b).collect();
+            assert!(if live {
+                changed.len() > 200
+            } else {
+                changed.is_empty()
+            });
+            // Nothing outside the hex changes, 31.2 map units from its middle to each side, with one for the edge.
+            for ((px, py, _), _) in changed {
+                let [a, b] = [px, py].map(|v| (v as f32 + 0.5 - 240.).abs() / 4.8);
+                assert!(a.max(0.5 * a + 0.866 * b) < 32.2, "{px} {py}");
+            }
+        }
+        assert_eq!(look(2.4, 0.), (still, 0), "as it was");
+        assert_eq!(look(0.2, 5.).1, 0, "too far off");
     }
 }
 
