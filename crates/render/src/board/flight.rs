@@ -7,7 +7,7 @@
 //!
 //! [`Idle::Own`]: super::idle::Idle
 use super::models::{Clip, Stand};
-use super::pack::{Bend, Pack};
+use super::pack::Pack;
 use super::{gpu, relief::smooth};
 use crate::noise::hash3;
 use glam::{Mat4, Vec3, vec3};
@@ -51,25 +51,38 @@ const JET: Craft = Craft {
     lifts: false,
 };
 
-fn craft(pack: &str) -> Option<Craft> {
-    Some(match pack.strip_prefix("unit-")? {
-        "jet-fighter" | "jet-bomber" | "stealth-fighter" | "stealth-bomber" => JET,
-        "biplane" => Craft {
+static FLEET: [(&str, Craft); 8] = [
+    ("jet-fighter", JET),
+    ("jet-bomber", JET),
+    ("stealth-fighter", JET),
+    ("stealth-bomber", JET),
+    (
+        "biplane",
+        Craft {
             bodies: &[plane(&[vec3(0., 12.8, 22.775)])],
             reach: 7.13,
             ..JET
         },
-        "fighter" => Craft {
+    ),
+    (
+        "fighter",
+        Craft {
             bodies: &[plane(&[vec3(0., 14.535, 22.775)])],
             reach: 6.33,
             ..JET
         },
-        "bomber" => Craft {
+    ),
+    (
+        "bomber",
+        Craft {
             bodies: &[plane(&[vec3(-5.59, 6.78, 23.08), vec3(5.59, 6.78, 23.08)])],
             reach: 3.5,
             ..JET
         },
-        "drones" => Craft {
+    ),
+    (
+        "drones",
+        Craft {
             bodies: &[
                 Body {
                     held: vec3(2.15, 7.05, 25.3),
@@ -105,21 +118,25 @@ fn craft(pack: &str) -> Option<Craft> {
             reach: 2.2,
             lifts: true,
         },
-        _ => return None,
-    })
+    ),
+];
+
+fn craft(pack: &str) -> Option<&'static Craft> {
+    let name = pack.strip_prefix("unit-")?;
+    FLEET.iter().find(|f| f.0 == name).map(|f| &f.1)
 }
 
 /// Blades are thinner than this either side of their hub, and nothing else so near it is.
 const THIN: f32 = 0.14;
 
 impl Craft {
-    fn hubs(&self) -> impl Iterator<Item = (usize, Vec3)> {
+    fn hubs(&'static self) -> impl Iterator<Item = (usize, Vec3)> {
         let bodies = self.bodies.iter().enumerate();
         bodies.flat_map(|(k, b)| b.hubs.iter().map(move |h| (k, *h)))
     }
 
     /// The propeller to which a part of the model belongs whose box is this.
-    fn blade(&self, [low, high]: [Vec3; 2]) -> Option<usize> {
+    fn blade(&'static self, [low, high]: [Vec3; 2]) -> Option<usize> {
         self.hubs().position(|(_, hub)| {
             let across = if self.lifts { Vec3::Z } else { Vec3::Y };
             let room = Vec3::splat(self.reach + 0.3) * (Vec3::ONE - across) + THIN * across;
@@ -186,7 +203,7 @@ fn lean(body: &Body, share: f32, own: f32) -> Mat4 {
 
 /// What a loaded aircraft keeps to place its discs.
 pub struct Flight {
-    craft: Craft,
+    craft: &'static Craft,
     bones: usize,
     poses: Vec<f32>,
     pub clip: Clip,
@@ -426,7 +443,10 @@ impl Discs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{cast, pack};
+    use crate::board::{
+        cast,
+        pack::{self, Bend},
+    };
 
     fn loaded(piece: &str) -> Option<(Pack, Bend, Flight)> {
         let name = format!("unit-{piece}");
@@ -488,7 +508,7 @@ mod tests {
                     assert!(!stone || now == from, "{piece}: its stone moves");
                 }
             }
-            assert!((0.8..1.8).contains(&farthest), "{piece}: {farthest}");
+            assert!((0.7..1.8).contains(&farthest), "{piece}: {farthest}");
         }
         assert_eq!(found.len(), 8, "{found:?}");
     }

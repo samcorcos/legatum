@@ -85,7 +85,7 @@ the renderer finds the blades by their place when a pack arrives, gives each pro
 adds a standing clip after the pack's own poses. Turning blades would jump about on the slow clock. So while they turn they are
 drawn into the hub, and a soft disc (`flight.wgsl`) shows instead, just as much of it as is missing of the blades. The blades
 come back as the aircraft falls, and on a stopped clock. A pack rebuilt with its blades elsewhere needs its hubs moved in
-`flight::craft`, and the tests there say so. Zoomed out below 0.6 device pixels to a map unit an aircraft asks for no frames.
+`flight::FLEET`, and the tests there say so. Zoomed out below 0.6 device pixels to a map unit an aircraft asks for no frames.
 
 The Spearman, Archer and Rifleman have a standing clip of their own (#3404), which replaces the breath and never adds to
 it. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
