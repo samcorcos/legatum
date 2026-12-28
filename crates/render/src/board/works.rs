@@ -251,6 +251,7 @@ impl Feet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::pack::Corner;
     use crate::geom::HEX_SIZE;
 
     /// A yard in the north, from north-west to north-east.
@@ -394,6 +395,39 @@ mod tests {
             })
         };
         assert!(still(&bend.poses[..wide]) && still(&bend.poses[bend.poses.len() - wide..]));
+    }
+
+    #[test]
+    fn a_herd_looks_up_and_never_into_the_ground() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let bend = pack.bend.as_ref().unwrap();
+        // How high a corner is in each pose.
+        let highs = |c: &Corner| -> Vec<f32> {
+            let ([x, y, z], part) = (c.position, c.extra[3] as usize % 128);
+            (bend.poses.chunks(bend.bones as usize * 12))
+                .map(|row| &row[part * 12 + 8..][..4])
+                .map(|m| m[0] * x + m[1] * y + m[2] * z + m[3])
+                .collect()
+        };
+        for name in ["pasture", "ranch"] {
+            for level in &pack.models[name].levels {
+                let corners =
+                    &pack.corners[level.corners.start as usize..level.corners.end as usize];
+                let mut most = BTreeMap::new();
+                for c in corners.iter().filter(|c| c.extra[3] > 128) {
+                    let highs = highs(c);
+                    let low = highs.iter().copied().fold(f32::MAX, f32::min);
+                    // It nods a little as it crops the grass.
+                    assert!(low > 0.2 && low > highs[0] - 0.15, "{name} {low}");
+                    let up = most.entry(c.extra[3]).or_insert(0f32);
+                    *up = highs.iter().fold(*up, |up, z| up.max(z - highs[0]));
+                }
+                // Three parts to a neck. The last is the head.
+                let heads: Vec<_> = most.values().skip(2).step_by(3).collect();
+                assert_eq!(heads.len(), if name == "pasture" { 2 } else { 4 });
+                assert!(heads.iter().all(|&&up| up > 1.), "{name} {heads:?}");
+            }
+        }
     }
 
     #[test]

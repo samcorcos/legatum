@@ -60,8 +60,10 @@ def necks():
 
 def grazing(wait):
     """The moves of the parts that `necks` numbers: it looks up for a while once a round, and nods a little as it crops the
-    grass. `wait` is how many seconds it is behind another."""
-    up = keyed(*sorted(((t + wait) % 24, a) for t, a in ((2, 0), (5, 1), (10, 1), (13.5, 0))))
+    grass. `wait` is how many seconds it is behind another, 10.5 at most: it is built with its head down, so that is how
+    the round must find it."""
+    assert 0 <= wait <= 10.5
+    up = keyed(*((t + wait, a) for t, a in ((2, 0), (5, 1), (10, 1), (13.5, 0))))
     look = lambda t: UP * (up(t) + .06 * (1 - up(t)) * np.sin(14 * np.pi * t))
     return [lambda t, k=k: spin(NECK, [0, -1, 0], k / THIRDS * (look(t) - look(0))) for k in range(1, THIRDS + 1)]
 
@@ -79,4 +81,4 @@ def pasture(w, ranch):
     w.box((24, -14.2, 0), (4.6, 1.6, 1.4), 'timber', .62)
     for k, (at, turn, grazes) in enumerate(HERD[:8 if ranch else 5]):
         w.beast(POSES[('graze-aside' if k % 3 == 1 else 'graze') if grazes else 'stand'], PAINTS[COATS[k % len(COATS)]], at, turn,
-                *((grazing(7 * k), necks()) if grazes and k % 3 != 1 else ()))
+                *((grazing(1.7 * k), necks()) if grazes and k % 3 != 1 else ()))
