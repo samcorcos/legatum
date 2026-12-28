@@ -82,8 +82,14 @@ impl DealStart {
         let (arriving, sent) = food(crate::food::effective_food_transfers(state));
         let (known_arriving, known_sent) =
             food(crate::food::effective_food_transfers_visible(state, viewer));
-        let n = |sums: &BTreeMap<PlayerId, i32>, p| sums.get(p).copied().unwrap_or(0);
-        let differs = |p| n(&sent, p) != n(&known_sent, p);
+        let n = |sums: &BTreeMap<PlayerId, i32>, p: &PlayerId| sums.get(p).copied().unwrap_or(0);
+        // A route the viewer can't explain is recorded even when both say 0: without the record
+        // the whole contract would seem to leave by it.
+        let differs = |p: &PlayerId| {
+            let sells = |f: &crate::diplomacy::ActiveFoodDeal| f.from == viewer && f.to == *p;
+            n(&sent, p) != n(&known_sent, p)
+                || routes[p].open && !routes[p].known && d.food_deals.iter().any(sells)
+        };
         let any = routes.keys().any(differs);
         let food_sent = routes
             .iter()

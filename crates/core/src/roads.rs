@@ -1331,6 +1331,59 @@ mod tests {
         assert!(told.is_empty(), "{told:?}");
     }
 
+    /// The seller's near city has a road to the buyer, partly unseen, and nothing to sell. Its rich
+    /// city is cut off out of sight. Nothing leaves, and the seller is told so (review of #3705).
+    #[test]
+    fn a_sale_that_sends_nothing_by_an_unseen_road_shows_nothing() {
+        let mut s = trade_world();
+        let rich = at(3, 16);
+        found(&mut s, P0, rich);
+        connect(&mut s.map, at(3, 6), &[at(15, 6), rich]);
+        transit_war(&mut s);
+        s.player_mut(P0).techs.extend(TechId::ALL);
+        let near = s.city_at(at(3, 6)).unwrap().id;
+        s.cities.get_mut(&near).unwrap().population = 9;
+        let id = s.city_at(rich).unwrap().id;
+        let c = s.cities.get_mut(&id).unwrap();
+        c.population = 3;
+        c.buildings.insert(crate::BuildingKind::Granary);
+        for h in rich.neighbors() {
+            let t = s.map.get_mut(h).unwrap();
+            (t.owner, t.city) = (Some(P0), Some(id));
+            t.terrain_improvement = Some(crate::types::ImprovementKind::Farm);
+        }
+        let unseen = s.map.index(at(9, 6)).unwrap();
+        for i in 0..s.map.len() {
+            s.player_mut(P1).explored.set(i);
+            if i != unseen {
+                s.player_mut(P0).explored.set(i);
+            }
+        }
+        s.diplomacy
+            .as_mut()
+            .unwrap()
+            .food_deals
+            .push(crate::diplomacy::ActiveFoodDeal {
+                from: P0,
+                to: P1,
+                food_per_turn: 3,
+                turns_left: 10,
+            });
+        let sent = |s: &GameState| crate::food::effective_food_transfers(s);
+        assert_eq!(sent(&s), vec![(P0, P1, 3)]);
+        let cut = at(2, 11);
+        assert!(s.map.is_road(cut));
+        crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, cut);
+        assert!(sent(&s).is_empty());
+        let told = |s: &GameState| crate::player_view(s, P0).diplomacy;
+        let d = told(&s);
+        assert!(d.effective_food_transfers.is_empty());
+        assert!(d.blocked_partners.is_empty());
+        assert_eq!(d.food_sent_fixed, vec![P1]);
+        s.player_mut(P0).explored.set(unseen);
+        assert!(told(&s).effective_food_transfers.is_empty());
+    }
+
     /// Planning tells the payer that promised Gold isn't arriving; what a proposal is checked
     /// against, at the turn boundary too, stays the roads they know.
     #[test]

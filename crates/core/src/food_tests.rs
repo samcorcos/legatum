@@ -686,7 +686,7 @@ fn every_partys_view_agrees_with_settlement() {
         (seed >> 12) % n
     };
     let (mut odd, mut cut) = (0, 0);
-    for case in 0..150 {
+    for case in 0..1500 {
         let owners: Vec<_> = (0..7)
             .map(|k| {
                 if k < 3 {
@@ -697,6 +697,21 @@ fn every_partys_view_agrees_with_settlement() {
             })
             .collect();
         let (mut s, _) = fixture(&owners, &[0; 7]);
+        // Two road nets, which can meet, over three rows of cities.
+        let places: Vec<_> = (0..7)
+            .map(|k| Hex::from_offset(3 + k * 5, [2, 6, 9][roll(3) as usize]))
+            .collect();
+        s.map = Map::new(40, 12, Terrain::Grassland);
+        for (city, &pos) in s.cities.values_mut().zip(&places) {
+            city.pos = pos;
+        }
+        for _ in 0..2 {
+            let hub = places[roll(7) as usize];
+            let ends: Vec<_> = (places.iter().copied())
+                .filter(|&p| p != hub && roll(2) == 0)
+                .collect();
+            roads::connect(&mut s.map, hub, &ends);
+        }
         let techs = crate::eras::TECHS
             .iter()
             .filter(|t| t.era <= 6)
@@ -713,7 +728,7 @@ fn every_partys_view_agrees_with_settlement() {
         for id in s.cities.keys().copied().collect::<Vec<_>>() {
             let owner = s.cities[&id].owner;
             let c = s.cities.get_mut(&id).unwrap();
-            c.population = 1 + roll(9) as i32;
+            c.population = 1 + roll(12) as i32;
             c.buildings.insert(crate::types::BuildingKind::Granary);
             c.resistance = u32::from(roll(12) == 0) as _;
             for h in s.cities[&id].pos.neighbors() {
@@ -737,8 +752,12 @@ fn every_partys_view_agrees_with_settlement() {
         if roll(2) == 0 {
             transit_war(&mut s, [A, B][roll(2) as usize], C);
         }
-        for _ in 0..roll(3) {
-            let at = Hex::from_offset(3 + roll(30) as i32, 5);
+        let paved: Vec<_> = (0..s.map.len())
+            .map(|i| s.map.hex_at(i))
+            .filter(|&h| s.map.is_road(h))
+            .collect();
+        for _ in 0..roll(4).min(paved.len() as u32) {
+            let at = paved[roll(paved.len() as u32) as usize];
             if s.city_at(at).is_none() && s.units.values().all(|u| u.pos != at) {
                 crate::game::spawn_unit(&mut s, C, crate::types::UnitKind::Spearman, at);
             }
@@ -757,38 +776,48 @@ fn every_partys_view_agrees_with_settlement() {
                 turns_left: 10,
             });
         }
-        let known: Vec<_> = [A, B, C]
-            .map(|p| effective_food_transfers_visible(&s, p))
-            .into();
-        let food = effective_food_transfers(&s);
-        let goods = effective_resource_transfers(&s);
+        let sums = |food: Vec<Transfer>, goods: Vec<(PlayerId, PlayerId, Resource, i32, u32)>| {
+            let mut sums: BTreeMap<_, i32> = BTreeMap::new();
+            for (from, to, n) in food {
+                *sums.entry((from, to, "Food")).or_default() += n;
+            }
+            for (from, to, _, n, _) in goods {
+                *sums.entry((from, to, "Iron")).or_default() += n;
+            }
+            sums.retain(|_, n| *n != 0);
+            sums
+        };
+        let forecast = |s: &GameState, p| {
+            let goods = crate::resources::effective_resource_transfers_visible(s, p);
+            sums(effective_food_transfers_visible(s, p), goods)
+        };
+        let truth = sums(
+            effective_food_transfers(&s),
+            effective_resource_transfers(&s),
+        );
         for p in [A, B, C] {
-            let v = crate::player_view(&s, p).diplomacy;
-            for q in [A, B, C].into_iter().filter(|&q| q != p) {
-                let label = format!("case {case}, {p:?} with {q:?}");
-                let told: Vec<_> = (v.effective_food_transfers.iter())
-                    .filter(|t| t.0 == q)
-                    .map(|t| t.1)
-                    .collect();
-                let sum = |up: bool| told.iter().filter(|n| (**n > 0) == up).sum::<i32>();
-                let moved = |a, b, rows: &[Transfer]| -> i32 {
-                    let rows = rows.iter().filter(|t| (t.0, t.1) == (a, b));
-                    rows.map(|t| t.2).sum()
-                };
-                let (bought, sold) = (moved(q, p, &food), moved(p, q, &food));
-                assert_eq!(sum(true) + sum(false), bought - sold, "Food, {label}");
-                let rows = &known[p.0 as usize];
-                odd += u32::from((moved(q, p, rows), moved(p, q, rows)) != (bought, sold));
-                let told: i32 = (v.effective_resource_transfers.iter())
-                    .filter(|t| t.0 == q)
-                    .map(|t| t.2)
-                    .sum();
-                let row = |a, b| -> i32 {
-                    let rows = goods.iter().filter(|t| (t.0, t.1) == (a, b));
-                    rows.map(|t| t.3).sum()
-                };
-                assert_eq!(told, row(q, p) - row(p, q), "Iron, {label}");
-                cut += u32::from(v.blocked_partners.contains(&q));
+            let mut real = truth.clone();
+            real.retain(|k, _| k.0 == p || k.1 == p);
+            let mut told = forecast(&crate::deal_start::DealStart::carried(&s, p), p);
+            told.retain(|k, _| k.0 == p || k.1 == p);
+            assert_eq!(told, real, "case {case}, {p:?}");
+            let mut known = forecast(&s, p);
+            known.retain(|k, _| k.0 == p || k.1 == p);
+            odd += u32::from(known != real);
+            // The whole view is slow to build, so only some cases check that it says the same.
+            if case % 20 == 0 {
+                let v = crate::player_view(&s, p).diplomacy;
+                for q in [A, B, C].into_iter().filter(|&q| q != p) {
+                    let food = v.effective_food_transfers.iter().filter(|t| t.0 == q);
+                    let iron = v.effective_resource_transfers.iter().filter(|t| t.0 == q);
+                    let net = |what| {
+                        let n = |a, b| real.get(&(a, b, what)).copied().unwrap_or(0);
+                        n(q, p) - n(p, q)
+                    };
+                    assert_eq!(food.map(|t| t.1).sum::<i32>(), net("Food"));
+                    assert_eq!(iron.map(|t| t.2).sum::<i32>(), net("Iron"));
+                    cut += u32::from(v.blocked_partners.contains(&q));
+                }
             }
         }
     }
