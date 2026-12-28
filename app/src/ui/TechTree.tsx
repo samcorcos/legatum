@@ -1,5 +1,6 @@
 // Inspect a technology, trace its core-exported prerequisites, then commit its research path.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { isIndustryMode } from '../industry';
 import { TECH_NAME, effectiveTurnLimit, itemKey } from '../data';
 import { thousands } from '../score';
 import type { Faction, PlayerView, TechId } from '../types';
@@ -173,7 +174,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
   });
   const option = r.catalog.find((t) => t.tech === choice);
   const unlocks = r.unlocks.filter((u) => u.tech === choice);
-  const entries = choice ? techCardUnlocks(r, choice, faction) : [];
+  const entries = choice ? techCardUnlocks(r, choice, faction, isIndustryMode(view)) : [];
   const index = choice ? queue.indexOf(choice) : -1;
   const known = !!choice && r.known.includes(choice);
   const slot = schedule[index];
@@ -222,7 +223,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     const opt = r.catalog.find((c) => c.tech === t)!;
     const done = r.known.includes(t), n = done ? -1 : queue.indexOf(t);
     const state = done ? 'known' : n === 0 ? 'researching' : n > 0 ? 'queued' : opt.researchable ? 'available' : 'locked';
-    const benefits = techCardUnlocks(r, t, faction);
+    const benefits = techCardUnlocks(r, t, faction, isIndustryMode(view));
     const progress = Math.min(banked, opt.cost.total);
     // Every queued card, the first included, says when it arrives, as the top bar and research order do.
     const meta = done ? 'Researched' : n === 0 ? (schedule[0]?.arrivalTurn ? arrivalText(schedule[0].arrivalTurn, lastTurn, { capital: true }) : duration(schedule[0] ? schedule[0].turns : solo(t))) : n > 0 ? (schedule[n]?.arrivalTurn ? arrivalText(schedule[n].arrivalTurn, lastTurn, { capital: true }) : 'Needs Science') : opt.researchable ? duration(solo(t)) : `${thousands(opt.cost.total)} Science`;
