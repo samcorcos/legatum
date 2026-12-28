@@ -15,11 +15,11 @@
 8. **Recursive AI can be researched again and again.** Each time adds 10% Production to the whole empire and uses one more Microchip, so every step competes with a weapon. One chip per city was rejected: there will not be that many chips.
 9. **Converting Science is the endless option without chips.** Today's rule is good enough: once every technology is known, half of Science becomes Gold, Food or Production.
 10. **A new tech needs the same historical weight as the rest of the tree.** Caterpillar Tracks was rejected on those grounds. **Automobile** unlocks the Early Tank instead.
+11. **No Computers tech.** Semiconductors covers it. The proposed +25% Science in cities with a Research Lab would come too late to pay back in most games.
 
 ## Still open
 
 - The Science cost of each Recursive AI step, and what a step gives Egypt, which has no Production.
-- Whether Computers is needed at all now that Semiconductors exists. Sam first agreed to it (+25% Science in cities with a Research Lab), then asked whether it is fluff.
 - Semiconductors' cost and place in Modern.
 
 The wider rethink of the tree, including the Gunpowder and Combustion fixes, is [#3784](https://github.com/samcorcos/legatum/issues/3784).
