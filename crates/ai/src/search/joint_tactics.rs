@@ -13354,9 +13354,9 @@ mod tests {
             dip.meet(TeamId(0), TeamId(3));
         }
 
-        let _p0_home = place_test_city(&mut st, PlayerId(0), off(3, 6));
+        let p0_home = place_test_city(&mut st, PlayerId(0), off(3, 6));
         let _p1_home = place_test_city(&mut st, PlayerId(1), off(3, 2));
-        let _p3_home = place_test_city(&mut st, PlayerId(3), off(11, 2));
+        let p3_home = place_test_city(&mut st, PlayerId(3), off(11, 2));
 
         // 1. Visible ungarrisoned P2 city formerly P0's -> should import `Some(PlayerId(0))`.
         let lib_own = place_test_city(&mut st, PlayerId(2), off(8, 6));
@@ -13389,11 +13389,15 @@ mod tests {
         let fogged_lib = place_test_city(&mut st, PlayerId(2), off(20, 6));
         st.cities.get_mut(&fogged_lib).unwrap().occupied_from = Some(PlayerId(0));
 
-        // Spotters give visibility on cities 1..5 (NOT city 6 at (20,6)).
+        // 7. Visible peaceful P3 city formerly P0's -> non-combatant, never enters the arena.
+        st.cities.get_mut(&p3_home).unwrap().occupied_from = Some(PlayerId(0));
+
+        // Spotters give visibility on cities 1..5 and 7 (NOT city 6 at (20,6)).
         let my_capturer = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(7, 6));
         let _spotter_a = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(7, 9));
         let _spotter_b = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(10, 7));
         let _spotter_c = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(12, 9));
+        let _spotter_d = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(11, 4));
 
         legatum_core::visibility::update_explored(&mut st);
         // Reveal fogged_lib tile in explored history so it appears in `view.cities` as `!visible`.
@@ -13445,6 +13449,26 @@ mod tests {
         assert_eq!(
             arena.state.cities[&fogged_lib].occupied_from, None,
             "fogged city with redacted occupation_lock == None must never infer liberation"
+        );
+
+        assert!(vc(p3_home).visible && vc(p3_home).occupation_lock.is_none());
+        assert!(!arena.state.cities.contains_key(&p3_home));
+        assert!(vc(p0_home).visible && vc(p0_home).occupation_lock.is_none());
+        assert_eq!(
+            arena.state.cities[&p0_home].occupied_from, None,
+            "is_hostile guard must prevent marking own cities"
+        );
+
+        // Dead former owner: the turn boundary drops the record, so nothing is imported.
+        let mut dead = st.clone();
+        dead.player_mut(PlayerId(1)).alive = false;
+        legatum_core::rules::occupation::clear_released(&mut dead);
+        let dead_view = player_view(&dead, PlayerId(0));
+        let dead_arena = Arena::from_view(&dead_view, &theater, 1, 12);
+        assert_eq!(dead_arena.state.cities[&lib_ally].occupied_from, None);
+        assert_eq!(
+            dead_arena.state.cities[&lib_own].occupied_from,
+            Some(PlayerId(0))
         );
 
         // Verify Arena reset preserves I12-5 `occupied_from`.
