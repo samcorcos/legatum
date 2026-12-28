@@ -334,6 +334,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   CityLooted: (p) => ({ city: p.city(), owner: p.player(false), at: p.tile(), gold: p.of([0, 80]), population_lost: p.int(1) }),
   BarbarianCampCleared: (p) => ({ camp: 1, at: p.tile(), by: p.player(false), unit: p.chance(0.8) ? p.unit() : null, gold: p.of([0, 50]), ...(p.chance(0.2) ? { bombed: true } : {}), ...(p.chance(0.2) ? { food: p.food() } : {}) }),
   ResourcesRevealed: (p) => ({ player: p.player(false), resource: p.of(RESOURCES), city: p.chance() ? p.city() : null, sources: 1, supply: 2 }),
+  ResourceLeaseExpiring: (p) => ({ player: p.player(false), from: p.player(false), resource: p.of(['Iron', 'Oil'] as Resource[]), amount: 1 + p.int(3), turns_left: 1 + p.int(5) }),
   SupplyShortage: (p) => ({ player: p.player(false), resource: p.of(['Iron', 'Coal'] as Resource[]), idle: p.int(4), supplied: p.int(2), used: p.int(3) }),
   SteelShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
   MunitionsShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),

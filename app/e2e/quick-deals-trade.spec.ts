@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import type { BuildingKind, TechId } from '../src/types';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { openRivals } from './rivalsDrawer';
@@ -176,7 +177,7 @@ function industryOilCrisisSave() {
   s.nextUnitId = 0;
   s.resource = Array(s.width * s.height).fill(null);
 
-  const mkCity = (id: number, owner: number, name: string, pos: ReturnType<typeof fromOffset>, isCapital: boolean, buildings: string[]) => ({
+  const mkCity = (id: number, owner: number, name: string, pos: ReturnType<typeof fromOffset>, isCapital: boolean, buildings: BuildingKind[]) => ({
     id,
     owner,
     founder: owner,
@@ -215,9 +216,10 @@ function industryOilCrisisSave() {
     }
   }
 
+  const oilTechs: TechId[] = ['BronzeWorking', 'IronWorking', 'Industrialization', 'Combustion'];
   for (const p of s.players) {
     p.gold = 600;
-    p.techs = [...new Set([...p.techs, 'BronzeWorking', 'IronWorking', 'Industrialization', 'Combustion'])];
+    p.techs = [...new Set([...p.techs, ...oilTechs])];
   }
 
   // Player 0: 4 Iron, 4 Factories, 0 domestic Oil (imports 3 expiring Oil from Switzerland -> 3 < 4 Factories).

@@ -448,7 +448,7 @@ export function knownResourceDeposits(view: PlayerView, resource: Resource, limi
   const out: KnownResourceDeposit[] = [];
   for (let i = 0; i < view.tiles.length; i++) {
     const t = view.tiles[i];
-    if (!t || t.visibility === 'Unexplored' || t.resource !== resource) continue;
+    if (!t || !t.explored || t.resource !== resource) continue;
     if (t.owner === view.me) continue;
     const at = hexAt(i, view.width);
     const dist = ownCities.length

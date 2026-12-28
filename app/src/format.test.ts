@@ -986,7 +986,7 @@ it('reads the supply events: found, short and restored', () => {
     findResource: 'Oil',
   });
   expect(formatEvent({ type: 'ResourceLeaseExpiring', player: 0, from: 1, resource: 'Oil', amount: 2, turns_left: 5 }, ctx)).toMatchObject({
-    text: 'Your 2 Oil lease from Bo ends in 5 turns. Renew it to keep your supply.',
+    text: 'Your 2 Oil lease from Ben ends in 5 turns. Renew it to keep your supply.',
     tone: 'bad',
     icon: 'resource-oil',
     renewLease: { from: 1, resource: 'Oil', amount: 2 },
