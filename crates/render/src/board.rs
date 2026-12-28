@@ -9,6 +9,7 @@ pub mod cast;
 mod deposits;
 mod finish;
 mod fish;
+mod flags;
 mod gpu;
 mod ground;
 mod growth;
@@ -90,6 +91,7 @@ pub struct Board {
     models: Models,
     finish: finish::Finish,
     fish: fish::Fish,
+    flags: flags::Flags,
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
     falls: Vec<spray::Falls>,
@@ -299,6 +301,7 @@ impl Board {
         Self {
             models: Models::new(d, &lit, &blind, &ground.layouts),
             fish: fish::Fish::new(d, &lit, &ground.layouts),
+            flags: flags::Flags::new(d, &lit),
             ground,
             finish: finish::Finish::new(d, &lit, format),
             spray: spray::Spray::new(d, &lit),
@@ -383,6 +386,7 @@ impl Board {
             self.burnt.clear();
             self.landmarks.clear();
             self.fish.clear();
+            self.flags.clear();
             self.bare.clear();
             // Without known land no ground is laid, and nothing would set the bridges out again.
             (self.bridges, self.bridges_changed) = Default::default();
@@ -633,7 +637,10 @@ impl Board {
             let houses: Vec<_> = places.map(|p| (&lots[p.lot].model[..], *p)).collect();
             let walls = |pieces| own.plan.walls.as_ref().map(|w| (w, pieces));
             let ring = walls(towns::ring(city.walls, roads).collect());
-            (self.models).build(d, &name, &from, &houses, ring, size(city), &ground);
+            let mesh = (self.models).build(d, &name, &from, &houses, ring, size(city), &ground);
+            let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(city.walls));
+            let spots = flags::spots(tile, &from, &houses, ringed, size(city), &mesh);
+            self.flags.set(tile, spots);
             let more: Vec<_> = towns::works(age(city), city.walls, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
@@ -649,6 +656,7 @@ impl Board {
                 );
             }
         } else {
+            self.flags.set(tile, vec![]);
             self.models.raze(d, &name);
             self.models.raze(d, &rings);
         }
@@ -1478,6 +1486,10 @@ impl Board {
             self.ambient = 8;
         }
         self.spray.rise(d, q, &self.falls, seconds);
+        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, scale(&view, 1.)) && seconds > 0.
+        {
+            self.ambient = 8;
+        }
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
@@ -1532,6 +1544,7 @@ impl Board {
             self.ground
                 .draw(&mut pass, &self.shown[usize::from(sun)], sun);
             if !sun {
+                self.flags.draw(&mut pass);
                 self.fish.draw(&mut pass, groups);
                 self.spray.draw(&mut pass);
             }

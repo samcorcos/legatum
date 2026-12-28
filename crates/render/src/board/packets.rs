@@ -149,7 +149,7 @@ impl Sight {
     }
 }
 
-/// One city, as `[tile, id, tier, era, faction, walls, approaches, burnt]`.
+/// One city, as `[tile, id, tier, era, faction, walls, approaches, burnt, color]`.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct City {
     pub tile: u32,
@@ -166,6 +166,13 @@ pub struct City {
     /// How far it had burnt when last seen: 0 unhurt, 1 smoke alone, 2 to 4 one to three fires, as the page draws them.
     #[serde(default)]
     pub burnt: u8,
+    /// Its owner's colour on the map: grey for an empire the seat has not met.
+    #[serde(default = "unmet")]
+    pub color: [u8; 3],
+}
+
+fn unmet() -> [u8; 3] {
+    [0x88; 3]
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]

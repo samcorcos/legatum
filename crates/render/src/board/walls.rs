@@ -219,6 +219,11 @@ impl Walls {
         [share * whole, (1. - share) * whole, dot(at, own)]
     }
 
+    /// The middle of the tower at each corner.
+    pub fn towers(&self) -> [[f32; 2]; 6] {
+        self.corners
+    }
+
     /// How far a place lies outside the line, less than 0 inside it.
     pub fn outside(&self, at: [f32; 2]) -> f32 {
         let far = (0..6).map(|e| {

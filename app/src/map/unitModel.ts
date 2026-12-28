@@ -36,11 +36,19 @@ export function isRigid(kind: UnitKind, faction: Faction | undefined): kind is G
 }
 
 const known = new WeakMap<PlayerView, ReturnType<typeof owners>>();
-export function unitPiece(view: PlayerView, unit: UnitView): UnitPiece {
-  const { id, kind, owner } = unit;
+function ownersOf(view: PlayerView): ReturnType<typeof owners> {
   let of = known.get(view);
   if (!of) known.set(view, of = owners(view));
-  const met = of.get(owner), gear = siegePropFor(view, unit);
+  return of;
+}
+/** An empire's colour on the map, grey for one not met yet. */
+export function ownerColor(view: PlayerView, owner: number): [number, number, number] {
+  const [r, g, b] = ownersOf(view).get(owner)?.color ?? UNMET_COLOR;
+  return [r, g, b];
+}
+
+export function unitPiece(view: PlayerView, unit: UnitView): UnitPiece {
+  const { id, kind, owner } = unit, met = ownersOf(view).get(owner), gear = siegePropFor(view, unit);
   return { id, kind, faction: met?.faction ?? null, color: met?.color ?? (isBarbarian(owner) ? RAIDER_COLOR : UNMET_COLOR), ...(gear && { gear }), ...(isBarbarian(owner) && { raider: true as const }) };
 }
 

@@ -64,7 +64,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     return !view.finished && team !== view.team && !!met && !met.includes(team!) && !relations!.some((r) =>
       (r.state === 'War' || r.state === 'Alliance' || r.guarantee_until > 0) && [r.a, r.b].includes(team!) && [r.a, r.b].includes(view.team));
   };
-  const city = ([tile, id, tier, era, faction, walls, , burnt]: [number, number, number, number, string | null, number, number, number]) => {
+  const city = ([tile, id, tier, era, faction, walls, , burnt, color]: [number, number, number, number, string | null, number, number, number, number[]]) => {
     const known = tiles[tile]?.explored ? views.flatMap((v) => v.cities.filter((c) => c.id === id && at(c.pos) === tile)) : [];
     if (!known.length) { found.push(`city ${id} is not on tile ${tile}`); return; }
     if (!known.some((c) => tier === [4, 8, 13].filter((from) => c.population >= from).length)) found.push(`city ${id} of size ${tier}`);
@@ -73,6 +73,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     const stands = (walls >= 1 && walls <= 4) || walls >= 9;
     if (!known.some((c) => c.walls === stands) || (walls > 5 && known.every((c) => unmet(c.owner)))) found.push(`city ${id} with Walls ${walls}`);
     if (!known.some((c) => (burnt > 0) === (c.hp < c.max_hp * 0.98))) found.push(`city ${id} burnt ${burnt}`);
+    if (known.every((c) => unmet(c.owner)) && color.some((c) => c !== 136)) found.push(`the colour of the unmet empire of city ${id}`);
   };
   // At the middle of every hex the water is the view's own, and an unexplored hex only follows its explored neighbours.
   // A river lies within reach of an explored hex that has one. The scale is shoreField.ts's: two units a texel.

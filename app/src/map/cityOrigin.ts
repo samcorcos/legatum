@@ -1,9 +1,10 @@
 import { ERA_COUNT, FACTIONS } from '../data';
 import { unmetSeats } from '../empires';
 import type { CityView, Faction, PlayerView } from '../types';
+import { ownerColor } from './unitModel';
 import { CITY_TIERS, cityTier, ringEraOf } from './cityArt';
 
-export type CityRow = [tile: number, id: number, tier: number, era: number, faction: Faction | null, walls: number, approaches: number, burnt: number];
+export type CityRow = [tile: number, id: number, tier: number, era: number, faction: Faction | null, walls: number, approaches: number, burnt: number, color: [number, number, number]];
 
 /**
  * One town as the renderer reads it (legatum_render::board::packets), in sight or remembered. The view holds the size last seen; the rules
@@ -14,6 +15,8 @@ export type CityRow = [tile: number, id: number, tier: number, era: number, fact
  *
  * Burnt: 0 unhurt, 1 smoke alone, 2 to 4 one to three fires, as `drawTownFires` draws them. The view holds the health last seen, so a
  * remembered town stays as black as it was left.
+ *
+ * Color: what the flags over the town wear, its owner's colour on the map.
  */
 export function cityRow(view: PlayerView, c: CityView, i: number): CityRow | undefined {
   const tile = view.tiles[i];
@@ -29,7 +32,7 @@ export function cityRow(view: PlayerView, c: CityView, i: number): CityRow | und
     : met && owner.faction === 'Switzerland' ? 4 : Math.min(4, ringEraOf(c.walls_level ?? 1) + 1);
   // Bit six marks a road node, not an entrance through the walls.
   const approaches = walls ? (tile.road ?? 0) & 63 : 0;
-  return [i, c.id, CITY_TIERS.indexOf(cityTier(c.population)), owner.era, met ? owner.faction : null, walls, approaches, burntBy(c.hp, c.max_hp)];
+  return [i, c.id, CITY_TIERS.indexOf(cityTier(c.population)), owner.era, met ? owner.faction : null, walls, approaches, burntBy(c.hp, c.max_hp), ownerColor(view, c.owner)];
 }
 
 /** How far a town with this health left has burnt, as `CityRow` counts it. */

@@ -1,0 +1,74 @@
+// The pennants over the towns, after light.wgsl and wind.wgsl: a pole and a long cloth that narrows to its end.
+const POLE = 3.2;
+const LONG = 3.8;
+// Half the height of the cloth at the pole and at its end.
+const HOIST = .72;
+const END = .16;
+// Half as thick as the pole is.
+const THICK = .085;
+
+struct Flag {
+    @builtin(position) clip: vec4f,
+    @location(0) p: vec3f,
+    @location(1) n: vec3f,
+    // The owner's colour, then 1 in sight.
+    @location(2) @interpolate(flat) color: vec4f,
+    // How much of it shows, whether it is cloth, and how far along the cloth.
+    @location(3) own: vec3f,
+}
+// The middle of the cloth, `u` of the way along, from the top of its pole. `wind` is the push where the pole stands. Cloth that
+// hangs still has none.
+fn cloth(u: f32, foot: vec2f, wind: vec2f, live: bool) -> vec3f {
+    let strong = clamp(dot(wind,WIND),0.,1.);
+    // It never turns about its pole: the wind comes from one side.
+    let way = normalize(WIND*(strong+.45)+(wind-WIND*dot(wind,WIND)));
+    // A gust lifts it. Between two it sinks.
+    let down = mix(.95,.16,smoothstep(.05,.8,strong));
+    let own = fract(sin(dot(floor(foot*4.),vec2(12.9898,78.233)))*43758.547);
+    // Waves run out along it, larger toward its end.
+    let wave = sin(6.8*u-2.7*board.seconds+6.28*own);
+    let flap = select(.1,.16+.26*strong,live)*u;
+    let out = LONG*u*cos(down);
+    return vec3(way*out+vec2(-way.y,way.x)*flap*wave,-LONG*u*sin(down)*(.55+.45*u)+.3*flap*wave);
+}
+@vertex fn flag(@builtin(vertex_index) i: u32, @location(0) at: vec4f, @location(1) color: vec4f) -> Flag {
+    let foot = at.xyz;
+    let live = color.w > .5;
+    var p: vec3f;
+    var n: vec3f;
+    var own = vec3(at.w,0.,0.);
+    if i < 5u {
+        // The pole faces the eye, and is never thinner than a pixel: it pales instead.
+        let k = min(i,3u);
+        let to = normalize(vec2(board.eye.xy-foot.xy)+vec2(.001,0.));
+        let far = (board.view*vec4(foot,1.)).w;
+        let pixel = .5*far/board.reach.w;
+        let wide = max(THICK,pixel);
+        own.x *= THICK/wide;
+        n = vec3(to,0.);
+        p = foot+vec3(vec2(-to.y,to.x)*wide*(f32(k&1u)*2.-1.),mix(-.3,POLE,f32(k>>1u)));
+    } else {
+        let k = max(i,6u)-6u;
+        let u = f32(k>>1u)/7.;
+        let half_high = mix(HOIST,END,u);
+        let wind = select(vec2(0.),push(foot.xy),live);
+        let middle = cloth(u,foot.xy,wind,live);
+        let along = cloth(u+.02,foot.xy,wind,live)-middle;
+        p = foot+vec3(0.,0.,POLE-HOIST-.08)+middle+vec3(0.,0.,half_high*(1.-f32(k&1u)*2.));
+        n = normalize(cross(along,vec3(0.,0.,1.)));
+        n *= select(-1.,1.,dot(n,board.eye-p) > 0.);
+        own.y = 1.;
+        own.z = u;
+    }
+    return Flag(board.view*vec4(p,1.),p,n,color,own);
+}
+@fragment fn flag_color(v: Flag) -> @location(0) vec4f {
+    // Dyed wool, not paint: a little darker and greyer than the colour on the page.
+    let dye = pow(v.color.rgb,vec3(2.2));
+    let wool = mix(vec3(dot(dye,vec3(.3,.6,.1))),dye,.86)*.82;
+    var c = mix(vec3(.13,.095,.065),wool,v.own.y);
+    if v.color.w < .5 { c = washed(c); }
+    // Thin cloth takes some of the sky from above, whichever way it faces.
+    let n = normalize(normalize(v.n)+vec3(0.,0.,.45*v.own.y));
+    return vec4(lit(c,n,v.p,v.clip.xy,.9,.03,1.),v.own.x);
+}

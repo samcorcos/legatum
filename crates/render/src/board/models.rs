@@ -379,7 +379,8 @@ impl Models {
 
     /// Put a town together as one model named `town` in a pack `name` of its own, so that it draws at one stroke however many
     /// houses it has. It keeps the sheet of `from`, the pack its lots and the pieces of its Walls come from. Its measures are
-    /// the map's. `ground` is how high the land lies at a place from the middle, against the middle itself.
+    /// the map's. It gives back the corners and indices of the nearest level. `ground` is how high the land lies at a place from
+    /// the middle, against the middle itself.
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         &mut self,
@@ -390,9 +391,9 @@ impl Models {
         walls: Option<(&Walls, Vec<(&str, usize)>)>,
         scale: f32,
         ground: &dyn Fn([f32; 2]) -> f32,
-    ) {
+    ) -> (Vec<Corner>, Vec<u16>) {
         let Some((_, source)) = self.find(from) else {
-            return;
+            return Default::default();
         };
         let pack = &source.pack;
         let (mut corners, mut indices): (Vec<Corner>, Vec<u16>) = Default::default();
@@ -424,6 +425,7 @@ impl Models {
                 indices: first[1] as u32..indices.len() as u32,
             });
         }
+        let nearest: [u32; 2] = [levels[0].corners.end, levels[0].indices.end];
         let most = |far: &dyn Fn([f32; 3]) -> f32| {
             corners.iter().map(|c| far(c.position)).fold(1., f32::max)
         };
@@ -455,6 +457,9 @@ impl Models {
             group: source.group.clone(),
         };
         self.put(name, loaded);
+        corners.truncate(nearest[0] as usize);
+        indices.truncate(nearest[1] as usize);
+        (corners, indices)
     }
 
     /// Let go of what [`Self::build`] made. Its place among the packs stays, for a town built there again.

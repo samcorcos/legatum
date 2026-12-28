@@ -2245,6 +2245,65 @@ fn fish_swim_only_where_the_seat_sees_them() {
     assert!(board.ambient() == 0, "the last seat's fish");
 }
 
+/// Pennants fly over a town in its owner's colour. They stream only over a town in sight, and only while the clock runs.
+#[test]
+fn a_pennant_streams_only_over_a_town_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known = vec![true; count as usize];
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count()
+    };
+    let [red, blue] = [[200, 40, 40], [40, 80, 200]];
+    for live in [true, false] {
+        let tiles = vec![("Desert", live, 0); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let own = |board: &mut Board, color: [u8; 3]| {
+            let town = serde_json::json!([0, [[tile, 7, 2, 1, "Rome", 1, 0, 0, color]]]);
+            board.update_cities(&town.to_string()).unwrap();
+        };
+        own(&mut board, red);
+        gpu.packs(&mut board);
+        assert_eq!(board.towns(), [tile as u32]);
+        let look = |board: &mut Board, [x, y, zoom]: [f32; 3], seconds| {
+            board.set_view([x, y], zoom, 50., 0., [180., 120.]).unwrap();
+            let picture = gpu.picture_at(board, [360, 240], seconds);
+            (picture, board.ambient())
+        };
+        let near = [x, y, 2.4];
+        let (still, asked) = look(&mut board, near, 0.);
+        assert_eq!(asked, 0, "a stopped clock");
+        for seconds in [3., 6.] {
+            let (then, asked) = look(&mut board, near, seconds);
+            let changed = differ(&still, &then);
+            assert_eq!(asked, if live { 8 } else { 0 });
+            assert!(if live { changed > 40 } else { changed == 0 }, "{changed}");
+        }
+        assert!(look(&mut board, near, 0.).0 == still, "as it was");
+        for far in [[x, y, 0.3], [x + 9000., y, 2.4]] {
+            assert_eq!(look(&mut board, far, 6.).1, 0, "nothing to see at {far:?}");
+        }
+        // Another empire's town differs in its pennants alone, and the board has to be told of nothing else.
+        own(&mut board, blue);
+        let taken = look(&mut board, near, 0.).0;
+        let changed = differ(&still, &taken);
+        assert!(
+            (40..2500).contains(&changed),
+            "{changed} pixels changed hands"
+        );
+        // The town falls to ruins.
+        board.update_cities("[0,[]]").unwrap();
+        assert_eq!(look(&mut board, near, 6.).1, 0, "a pennant over no town");
+    }
+}
+
 #[test]
 fn fish_beside_a_coast_keep_to_the_water_of_their_hex_on_a_plain_screen() {
     let Some(gpu) = gpu() else {

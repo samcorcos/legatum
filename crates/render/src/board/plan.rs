@@ -138,6 +138,12 @@ impl Place {
         near(self, other) && near(other, self)
     }
 
+    /// Where a place on its model lies, counted from the middle of the hex.
+    pub fn over(&self, at: [f32; 2], scale: f32) -> [f32; 2] {
+        let [x, y] = turned(at.map(|v| v * scale), self.turn);
+        [self.at[0] + x, self.at[1] + y]
+    }
+
     /// The corners of its model as they stand here.
     pub fn stand(&self, model: &[Corner], scale: f32) -> Vec<Corner> {
         let [cos, sin] = self.way;
@@ -587,7 +593,7 @@ mod tests {
     use super::*;
     use crate::board::land::{Land, Yard};
     use crate::board::models::reach_down;
-    use crate::board::{pack, towns};
+    use crate::board::{flags, pack, towns};
     use crate::geom;
     use std::collections::BTreeMap;
 
@@ -803,6 +809,63 @@ mod tests {
                 assert!(stands, "{look:?} {tile}");
             }
         }
+    }
+
+    /// Every kind of town, open and walled, has a clear roof for its pennant, and its Walls a tower for the second.
+    #[test]
+    fn a_pennant_stands_on_a_roof_of_every_town_and_on_a_tower_of_its_walls() {
+        let dry = |_: [f32; 2]| f32::MAX;
+        std::thread::scope(|all| {
+            for look in LOOKS {
+                all.spawn(move || {
+                    let from = towns::pack(look.0);
+                    let pack = Pack::read(&pack::files(&from)).unwrap();
+                    let lots = lots(&pack).unwrap();
+                    let set = (0..24).flat_map(|t| [0u8, 0b1001, 63].map(move |r| (t, r)));
+                    for (tile, roads, walled) in
+                        set.flat_map(|(t, r)| [(t, r, false), (t, r, true)])
+                    {
+                        let site = Site {
+                            walled,
+                            ..site(tile, look.2, roads, &dry)
+                        };
+                        let plan = of(&lots, look, &site);
+                        let mut mesh: (Vec<Corner>, Vec<u16>) = Default::default();
+                        let mut put = |model: &str, stand: &dyn Fn(&[Corner]) -> Vec<Corner>| {
+                            let own = &pack.models[model].levels[0];
+                            let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
+                            let base = mesh.0.len() as u16;
+                            mesh.0.extend(stand(&pack.corners[part(&own.corners)]));
+                            mesh.1
+                                .extend(pack.indices[part(&own.indices)].iter().map(|i| i + base));
+                        };
+                        let places = plan.places.iter();
+                        let houses: Vec<_> = places.map(|p| (&lots[p.lot].model[..], *p)).collect();
+                        for (model, place) in &houses {
+                            put(model, &|own| place.stand(own, site.scale));
+                        }
+                        let walls = plan.walls.as_ref();
+                        for (model, side) in towns::ring(u8::from(walled), roads) {
+                            put(model, &|own| walls.unwrap().bend(side, own));
+                        }
+                        let spots =
+                            flags::spots(tile as u32, &from, &houses, walls, site.scale, &mesh);
+                        let named = format!("{look:?} {tile} {roads:b} {walled}: {spots:?}");
+                        assert_eq!(
+                            spots.len(),
+                            if walled || look.2 > 7 { 2 } else { 1 },
+                            "{named}"
+                        );
+                        for (n, [x, y, z]) in spots.into_iter().enumerate() {
+                            assert!(z > 1.8 * site.scale && z < 14., "{named}");
+                            assert!(inside([x, y]) > 0., "{named}");
+                            let tower = walls.is_some_and(|w| w.towers().contains(&[x, y]));
+                            assert_eq!(tower, walled && n == 1, "{named}");
+                        }
+                    }
+                });
+            }
+        });
     }
 
     /// Every ring there is, bent round real towns: in its own hex, and out of the water.

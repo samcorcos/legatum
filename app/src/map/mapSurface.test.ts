@@ -6,6 +6,7 @@ import { createMapSurface } from './mapSurface';
 import type { RenderInput } from './render';
 import { NORMAL } from './stance';
 import { tableStandIn } from './tableStandIn';
+import { ownerColor } from './unitModel';
 
 function pending() {
   let finish!: () => void;
@@ -202,7 +203,8 @@ it('sends the towns in sight and the remembered ones, names the solid ones, and 
   boot.map.towns.mockReturnValue(Uint32Array.of(3));
   const input = frame(surface, view);
   surface.draw(input);
-  expect(sent(boot.map.update_cities)).toEqual([0, [[0, 10, 0, 1, 'Rome', 0, 0, 0], [1, 11, 1, 1, 'Rome', 2, 0, 0], [3, 13, 2, 1, 'Rome', 0, 0, 0]]]);
+  const color = ownerColor(view, 0);
+  expect(sent(boot.map.update_cities)).toEqual([0, [[0, 10, 0, 1, 'Rome', 0, 0, 0, color], [1, 11, 1, 1, 'Rome', 2, 0, 0, color], [3, 13, 2, 1, 'Rome', 0, 0, 0, color]]]);
   expect([...input.modeledCities!]).toEqual([3]);
   surface.dispose();
 });

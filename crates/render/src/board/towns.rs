@@ -83,7 +83,7 @@ fn gates(roads: u8) -> u8 {
 /// Whether the town's own Walls stand. `walls` is what the host sends:
 /// 0 no ring; 1 to 4 Walls; 5 Walls being built; 6 to 8 the Walls of Constantinople at stage 1 to 3 of their building, with
 /// no Walls behind them; 9 the Walls of Constantinople; 10 to 12 their three stages again, in front of standing Walls.
-fn walled(walls: u8) -> bool {
+pub fn walled(walls: u8) -> bool {
     matches!(walls, 1..=4 | 10..)
 }
 
