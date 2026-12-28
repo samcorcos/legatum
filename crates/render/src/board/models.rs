@@ -29,7 +29,7 @@ pub struct Stand {
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
     /// instead carry the wheel interpolation and its two rows, independent of the crew.
-    /// What grows has the wind here instead (`wind::give`).
+    /// What grows has the wind here instead (`wind::give`), and a land work how far its parts are (`works::moved`).
     pub blend: [u8; 4],
 }
 
@@ -347,6 +347,7 @@ impl Models {
             holds: pack
                 .bend
                 .as_ref()
+                .filter(|_| pack.round.is_none())
                 .map(|b| make(bytemuck::cast_slice(&b.holds), BufferUsages::VERTEX)),
             group: gpu::bind(
                 d,
@@ -438,6 +439,7 @@ impl Models {
                 corners: vec![],
                 indices: vec![],
                 bend: None,
+                round: None,
                 size: pack.size,
                 manifest: Default::default(),
             },

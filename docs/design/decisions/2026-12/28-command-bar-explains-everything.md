@@ -11,4 +11,6 @@
 - **Order:** a place with that exact name or alias stays first ("scout" is your Scout, "war" opens Diplomacy), then the thing
   itself.
 - **Actions** came next, in [their own decision](28-command-bar-does-things.md). Things to look up stay out of the list until the player types.
+- **With questions** ([ask in the command bar](28-ask-in-the-command-bar.md)): "what is Siege?" shows the thing first, any other question its
+  answers first. A Guide rule that only mentions the words comes last. A phone's bar still only answers questions.
 - **Another people's own units and buildings** are explained too, marked "Your empire can't build it." and naming the player's own version.

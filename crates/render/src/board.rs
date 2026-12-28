@@ -964,7 +964,7 @@ impl Board {
         files: &BTreeMap<String, Vec<u8>>,
         pictures: pack::Pictures,
     ) -> Result<(), String> {
-        let pack = pack::Pack::read(files).map_err(|e| format!("{name}: {e}"))?;
+        let pack = pack::Pack::named(name, files).map_err(|e| format!("{name}: {e}"))?;
         if name == "trees" {
             scatter::check(&pack)?;
         }
@@ -1725,17 +1725,19 @@ impl Board {
                 up * (1. - relief::smooth(4., 12., (a + e - x).hypot(b + s - y)))
             });
             let at = [x, y, land.under(x, y, base).max(over) + on];
-            // pose_units already rejects tiles that are only remembered.
-            let idle = loaded.idle.filter(|_| self.drawn > 0. && p.clip.is_none());
-            let mut blend = [0; 4];
             let march = loaded.clips.get("march");
+            // pose_units already rejects tiles that are only remembered.
+            // The War Elephant has no march, so it stands as it glides along.
+            let clip = p.clip.filter(|&c| c != "march" || march.is_some());
+            let idle = loaded.idle.filter(|_| self.drawn > 0. && clip.is_none());
+            let mut blend = [0; 4];
             let gun = name == "unit-gun";
             // Keep the wheel angle through a strike or fall as well as at rest.
             if let Some(clip) = march.filter(|_| gun) {
                 let ([a, b], part) = clip.at(p.rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
-            let (rows, part) = match (p.clip, march) {
+            let (rows, part) = match (clip, march) {
                 (Some("march") | None, Some(clip)) if loaded.idle.is_none() && !gun => {
                     clip.at(p.rolled / clip.stride)
                 }
@@ -1894,11 +1896,21 @@ impl Board {
                 under.sort_by(f32::total_cmp);
                 let z = under.get(under.len() / 2).copied().unwrap_or(0.);
                 let seen = live(tile);
+                // Nobody works in a pillaged one, and nobody knows of one that is only remembered.
+                let busy = seen && !work.pillaged && near([x, y, z]) > works::SHOWS;
+                let parts = loaded
+                    .pack
+                    .round
+                    .filter(|_| busy && works::busy(work.model));
                 let body = Stand {
                     rows: [works::fires(work.model, work.pillaged), 0],
+                    blend: parts.map_or([0; 4], |r| works::moved(r, tile, self.drawn)),
                     ..Stand::new([x, y, z], work.turn, seen)
                 };
                 let visible = stand(pack, model, body, [60., 0.], 1.);
+                if visible && body.blend != [0; 4] {
+                    self.ambient = self.ambient.max(works::RATE);
+                }
                 if visible && seen && work.model == "ruin" && self.drawn > 0. {
                     self.ambient = 8;
                 }

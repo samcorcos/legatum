@@ -2,7 +2,7 @@
 // the desktop menu (ui/GameMenu.tsx) so nothing it offers is lost on a phone.
 
 export type MenuRowId =
-  | 'pause' | 'settings' | 'liveFeedback' | 'account' | 'guide' | 'research' | 'cities' | 'earlier' | 'save' | 'saveHosted' | 'listed' | 'more'
+  | 'pause' | 'settings' | 'liveFeedback' | 'account' | 'ask' | 'guide' | 'research' | 'cities' | 'earlier' | 'save' | 'saveHosted' | 'listed' | 'more'
   | 'exit' | 'leave' | 'end';
 /** Rows that sit under the quiet More row: rarely used, still one tap away. */
 export type MoreRowId = 'load' | 'history';
@@ -20,6 +20,8 @@ export interface MenuContext {
   godView: boolean;
   /** Watching an AI vs AI game: it is not saved, so it has no earlier turns. */
   watching?: boolean;
+  /** You play this game, so its questions can be asked. */
+  ask?: boolean;
   /** Accounts exist in this build (sign in to sync saves). */
   accounts: boolean;
   /** A hosted game listed under a public name. */
@@ -40,6 +42,7 @@ export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[]
   const rows: MenuRowId[] = c.pause ? ['pause', 'settings'] : ['settings'];
   if (c.liveFeedback) rows.push('liveFeedback');
   if (c.accounts) rows.push('account');
+  if (c.ask) rows.push('ask');
   rows.push('guide');
   rows.push(c.godView ? 'research' : 'cities');
   // Going back is for games on this screen only: an online game's host would rewind everyone.

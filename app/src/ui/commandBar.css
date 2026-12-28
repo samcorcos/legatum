@@ -16,7 +16,7 @@
   max-height: calc(12px + round(down, min(372px, 60dvh) - 12px, 40px));
 }
 .command-bar [role=option] { justify-content: space-between; padding: 10px 14px; line-height: 20px; cursor: pointer; border-radius: 3px; overflow-wrap: anywhere; }
-.command-bar [role=option] span { font-size: 13px; color: var(--ink-2); text-align: right; }
+.command-bar [role=option] span { overflow-wrap: normal; font-size: 13px; color: var(--ink-2); text-align: right; }
 .command-bar [role=option]:hover, .command-search button:hover { background: var(--panel-3); }
 .command-bar [role=option][aria-selected=true] { background: var(--ink); color: var(--tip-bg); }
 .command-bar [aria-selected=true] span { color: var(--panel-2); }
@@ -27,3 +27,16 @@
 .command-text { max-height: min(240px, 31dvh); overflow-y: auto; padding: 12px 20px; border-top: 1px solid var(--rule); line-height: 1.45; }
 .command-bar .command-text p { padding: 0; color: var(--ink); }
 .command-bar .command-text p + p { margin-top: 4px; }
+.command-answer:not(:empty) { padding: 14px 20px; border-bottom: 1px solid var(--rule); max-height: 40dvh; overflow-y: auto; }
+.command-bar .command-answer :is(h3, p) { padding: 0; margin: 0; color: var(--ink); line-height: 1.5; }
+.command-bar .command-answer :is(h3, p) + p { margin-top: 8px; }
+.command-answer:not(:empty) + [role=listbox] { max-height: calc(12px + round(down, 26dvh, 40px)); }
+.ask-city { margin: 8px 14px; align-self: flex-start; }
+.m-city-page .ask-city { margin-inline: 0; }
+.m-shell .command-bar { margin-top: 24px; }
+.m-shell .command-search { padding-block: 10px; }
+.m-shell .command-bar [role=option] { min-height: 44px; }
+/* A phone's answer is read whole; the follow-ups take what is left. */
+.m-shell .command-answer:not(:empty) { max-height: 61dvh; }
+.m-shell .command-answer:not(:empty) + [role=listbox] { max-height: calc(12px + round(down, 18dvh, 44px)); }
+.m-shell .command-search button, .m-city-page .ask-city { min-height: 44px; }

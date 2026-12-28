@@ -1,0 +1,5 @@
+# Upright spearmen share an outline (2026-12-28, #3636)
+
+- **A plain man with an upright spear is the hardest unit to tell apart.** Without a crest or cape the levy Spearman's outline came within 0.80 of the Swiss Reisläufer's at 45 px (the limit is 0.77), though by eye the two look nothing alike. A larger shield alone only moved the clash to other units. Holding it about a quarter larger *and* clear of the hip brought every pair to 0.74 or less.
+- **Test the outline before repainting.** Drawing the changed part as a flat ellipse on the old picture and calling `distinctness.py`'s `gist` and `gist_similarity` on it takes a second for a handful of ideas, against about 85 s for a full render and check.
+- **A 3D figure on the shared bare body comes out heroic.** Under a loose tunic it was 17 to 22% wider at the shoulders and up to 45% thicker in the forearm than the painted man, which made an ordinary levy look like a champion. Measure shoulders, arms, neck and chest depth against a flat front and side view, not only the clothes and gear.

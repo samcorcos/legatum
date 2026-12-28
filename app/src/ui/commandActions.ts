@@ -32,7 +32,7 @@ function nameOf(button: HTMLButtonElement): string {
 function cardActions(): Destination[] {
   return [...document.querySelectorAll<HTMLButtonElement>('.unit-panel button, .city-panel button, .goal-action button')].flatMap((button) => {
     const label = nameOf(button);
-    if (!/\p{L}{2}/u.test(label) || button.checkVisibility?.() === false) return [];
+    if (button.matches('.ask-city') || !/\p{L}{2}/u.test(label) || button.checkVisibility?.() === false) return [];
     const off = button.disabled || button.getAttribute('aria-disabled') === 'true';
     const why = off ? button.getAttribute('aria-description') || text(document.getElementById(button.getAttribute('aria-describedby') ?? '')) || "You can't do this now." : '';
     return [{

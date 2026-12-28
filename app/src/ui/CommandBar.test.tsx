@@ -21,7 +21,7 @@ beforeEach(() => {
   useMapDisplay.setState({ enabled: false });
   useSound.getState().update({ muted: false });
   useGame.setState({ ...useGame.getInitialState(), views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
-  render(<CommandBar close={close} menu={menu} sidebar={vi.fn()} />);
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
 });
 afterEach(cleanup);
 const search = async (text: string) => {
@@ -81,8 +81,8 @@ it('selects a clicked setting', async () => {
 it('does what the menu does, and never by an Enter in a bar just opened', async () => {
   const run = vi.fn();
   cleanup();
-  render(<CommandBar close={close} menu={menu} sidebar={vi.fn()} actions={[{ id: 'pause', label: 'Pause the game', aliases: 'pause break', run }]} />);
-  expect(first().textContent).toContain('Cities');
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn(), actions: [{ id: 'pause', label: 'Pause the game', aliases: 'pause break', run }] }} />);
+  expect(first().textContent).toContain('Ask');
   await search('pause');
   expect(first().textContent).toContain('Pause the game');
   await userEvent.keyboard('{Enter}');
@@ -103,10 +103,12 @@ it('presses the selected card’s own buttons, and gives a blocked one’s reaso
   cleanup();
   const pressed = vi.fn(), card = document.createElement('div');
   card.className = 'unit-panel';
-  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button disabled aria-describedby="why">Found city</button><p id="why">Too close to Bern</p>';
+  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button class="ask-city">Ask a question</button><button disabled aria-describedby="why">Found city</button><p id="why">Too close to Bern</p>';
   card.querySelector('button')!.addEventListener('click', pressed);
   document.body.append(card);
-  render(<CommandBar close={close} menu={menu} sidebar={vi.fn()} />);
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
+  await search('ask a question');
+  expect(screen.queryAllByRole('option').map((o) => o.querySelector('strong')?.textContent)).not.toContain('Ask a question');
   await search('settle a city');
   expect(document.querySelector('.command-text')?.textContent).toContain('Too close to Bern');
   await userEvent.keyboard('{Enter}');
@@ -122,10 +124,47 @@ it('finds what to use by the words for what a player wants to do', async () => {
   const game = citiesFixture();
   game.setup.deals = true;
   useGame.setState({ views: [viewFromFixture(game, 0)] });
-  render(<CommandBar close={close} menu={menu} sidebar={vi.fn()} />);
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
   for (const [query, label] of [['mute', 'Turn off sound'], ['declare war', 'Diplomacy'], ['give gold', 'Diplomacy'], ['change production', 'Cities'],
-    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy'], ['buy', 'Buy resources'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn']] as const) {
+    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy'], ['buy', 'Buy resources'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
     await search(query);
     expect(first().textContent, query).toContain(label);
   }
+});
+
+it('answers a typed question, then its follow-ups, without giving an order', async () => {
+  await search('what units are good for attacking cities?');
+  expect(first().textContent).toContain('attacking cities');
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('status').textContent).toContain('half damage');
+  expect((screen.getByRole('combobox') as HTMLInputElement).value).toBe('');
+  await userEvent.click(screen.getByRole('option', { name: /capture a city/ }));
+  expect(screen.getByRole('status').textContent).toContain('health is 0');
+  expect(close).not.toHaveBeenCalled();
+  await userEvent.keyboard('{Backspace}');
+  expect(screen.getByRole('status').textContent).toBe('');
+  expect(useGame.getState().orders).toEqual([[]]);
+});
+
+it('says when it has no answer and offers questions it can answer', async () => {
+  await search('who was napoleon?');
+  expect(screen.getByRole('status').textContent).toContain('don’t know');
+  expect(screen.getAllByRole('option').length).toBeGreaterThan(1);
+  // Enter does not pick one of them for you; the arrows do.
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('status').textContent).toContain('don’t know');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(screen.getByRole('status').textContent).not.toContain('don’t know');
+});
+
+it('explains a named thing first when asked what it is, and answers other questions first', async () => {
+  for (const query of ['what is siege?', 'what are the Archers']) {
+    await search(query);
+    expect(first().textContent, query).not.toContain('Ask');
+  }
+  await search('what is siege?');
+  expect(first().textContent).toContain('SiegeCombat');
+  expect(screen.getByText('What units are good for attacking cities?')).toBeTruthy();
+  await search('how do I heal my units');
+  expect(first().textContent).toContain('How do I heal my units?');
 });
