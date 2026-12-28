@@ -9,7 +9,7 @@
     64,
     114
   ],
-  "figureHeightFrac": 0.5417,
+  "figureHeightFrac": 0.6003,
   "facings": [
     "se",
     "sw"
@@ -18,16 +18,16 @@
   "cycles": {
     "idle": {
       "fps": {
-        "se": 5.0,
-        "sw": 5.0
+        "se": 6.0,
+        "sw": 6.0
       },
       "loop": true,
       "sheet": "archer-idle-sheet.webp"
     },
     "move": {
       "fps": {
-        "se": 5.6,
-        "sw": 5.6
+        "se": 5.3,
+        "sw": 5.3
       },
       "loop": true,
       "sheet": "archer-move-sheet.webp"
@@ -43,7 +43,7 @@
       "attackKind": "ranged"
     }
   },
-  "figureWidthFrac": 0.375,
-  "bodyHeightFrac": 0.4922,
-  "bodyWidthFrac": 0.3282
+  "figureWidthFrac": 0.4688,
+  "bodyHeightFrac": 0.5703,
+  "bodyWidthFrac": 0.4375
 }
