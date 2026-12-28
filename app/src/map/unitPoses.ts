@@ -189,8 +189,8 @@ function stacks(input: RenderInput): Map<string, { id: number; military: boolean
 export const POSE_WIDTH = 13;
 export interface Poses {
   rows: Float32Array;
-  /** Where each body stands, in map pixels. Its marks go there too. */
-  places: Map<number, Pt>;
+  /** Where each body stands, in map pixels, and the tile it is drawn on. Its marks go there too. */
+  places: Map<number, Pt & { home: number }>;
   /** Someone is still turning or easing into place, so another frame is due. */
   settling: boolean;
 }
@@ -214,7 +214,7 @@ export function unitPoser() {
     },
     pose(input: RenderInput, now: number): Poses {
       const { view, fx, cam } = input;
-      const rows: number[] = [], places = new Map<number, Pt>();
+      const rows: number[] = [], places: Poses['places'] = new Map();
       const hexPx = cam.zoom * HEX_SIZE;
       const next = new Map<number, Memory>();
       const dt = Math.max(0, now - last);
@@ -338,7 +338,7 @@ export function unitPoser() {
         const place = { x: at.x + m.slip.x + back.x, y: at.y + m.slip.y + back.y };
         rows.push(index, home, place.x, place.y, m.facing, smooth(m.turn),
           clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y);
-        places.set(u.id, place);
+        places.set(u.id, { ...place, home });
       });
       memory = next;
       return { rows: new Float32Array(rows), places, settling };

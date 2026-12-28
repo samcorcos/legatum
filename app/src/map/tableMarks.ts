@@ -25,10 +25,11 @@ const BRIDGE = 7.3;
 /** How far the tallest landmarks lift a piece off the ground (`place` in their packs). Every other landmark and natural wonder lifts it less than 2. */
 const LIFT: Partial<Record<BuildingKind, number>> = { MaribDam: 14.5, HighlandParkFordPlant: 12.2, SuezCanal: 4.4, GrandCanal: 3.3 };
 
-/** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship. */
-export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined): number {
+/** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship.
+ * `home` is the tile it is drawn on while it moves, which is not yet the one it is going to. */
+export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): number {
   const kind = u.kind as UnitKind;
-  const tile = view.tiles[tileIndex(u.pos, view.width, view.height)];
+  const tile = view.tiles[home >= 0 ? home : tileIndex(u.pos, view.width, view.height)];
   if (tile?.terrain === 'Coast') return 17;
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
@@ -99,13 +100,13 @@ export function badgeRect(at: Point, r: number, u: UnitView, faction: Faction | 
 }
 
 /** Takes the flat pictures (built wonders, remembered towns) off every solid piece, which stands on the board under them. */
-export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, posed: ReadonlyMap<number, Point>, factions: ReadonlyMap<number, Faction>): void {
+export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, posed: ReadonlyMap<number, Point & { home?: number }>, factions: ReadonlyMap<number, Faction>): void {
   ctx.save();
   ctx.globalCompositeOperation = 'destination-out';
   for (const u of view.units) {
     const at = posed.get(u.id);
     if (!at) continue;
-    const { foot, front, badge } = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
+    const { foot, front, badge } = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner), at.home));
     // Out to a gun's trail or a spear's point.
     const rx = 1.7 * PIECE_BASE * cam.zoom, ry = 0.62 * (front.y - badge.y), y = (front.y + badge.y) / 2;
     if (foot.x < -rx || foot.x > w + rx || y < -ry || y > h + ry) continue;
