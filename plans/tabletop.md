@@ -95,6 +95,10 @@ the body still snaps.
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
 
+A small fire burns in the hearth of a Barbarian Camp (`crates/render/src/board/campfire.rs`, `campfire.wgsl`), only where the seat sees
+the camp now. The renderer draws the flames and their light on the ground, and `models.wgsl` puts the same wavering light on the camp. It asks
+for 8 Hz, fades out where a map unit is under 0.7 to 0.4 of the page's pixels, and then asks for nothing. It never smokes.
+
 Visible water keeps the shared 8 Hz cadence. On a dry board, a breathing figure requests only 4 Hz on that
 same clock. A page without a visible effect can rest.
 

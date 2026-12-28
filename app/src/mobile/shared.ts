@@ -7,7 +7,10 @@ import { heldMoment } from '../celebrate/moments';
 /** The menu sheet's file actions and the play clock are the desktop menu's own (ui/GameMenu.tsx), shared, not copied. */
 export { saveGameToFile, saveHostedGameToFile, useActivePlayClock, useLoadFromFile } from '../ui/GameMenu';
 export { openGuide } from '../ui/guideState';
-export { ProductionAdvice } from '../ui/ProductionAdvice';
+/** Questions about your game: the city page's button, and the bar that answers. */
+export { AskCity } from '../ui/ask/AskCity';
+export { AskBar } from '../ui/CommandBar';
+export { openAsk } from '../ui/ask/askState';
 /** A turn that will not finish: the desktop dialog's save path (the game file and its history), shared, not copied. */
 export { saveAndReport } from '../ui/TurnFailureDialog';
 // VP on offer opens the desktop's own route to it (the Age card's Pay plate, or the faction act's decision).
