@@ -607,8 +607,10 @@ class Figure:
             rows.append(o + np.multiply.outer(x, side) + np.multiply.outer(y, ahead) + np.multiply.outer(h, up))
         return self.grid(patch, np.array(rows), hang, paint, size, None if vs is None else None, gloss, vs=vs)
 
-    def keep(self, level, wanted, change=None, move=None, hang=None):
-        """Keep some of the old pack's joined pieces with their own paint: those for whose box and bone `wanted` says yes."""
+    def keep(self, level, wanted, change=None, move=None, hang=None, anew=None):
+        """Keep some of the old pack's joined pieces with their own paint: those for whose box and bone `wanted` says yes.
+        `anew` is (patch, unwrap, paint, size): one smooth skin with new paint, where `unwrap` gives the place on it for each old place.
+        What lies wholly on the paint's own edge is left out."""
         v, h, f = self.levels[level]
         p = v["p"].astype(float)
         g = np.unique(p.round(4), axis=0, return_inverse=True)[1].ravel()
@@ -630,8 +632,23 @@ class Figure:
             shares[:] = 0
             shares[:, hang] = 1
         q, n = p[who], unit(v["n"][who] / 127)
+        if anew is not None:
+            patch, unwrap, paint, size = anew
+            q, first, g = np.unique(q.round(4), axis=0, return_index=True, return_inverse=True)
+            smooth = np.zeros((len(q), 3))
+            np.add.at(smooth, g.ravel(), n)
+            n, shares, t, uv = unit(smooth), shares[first], g.ravel()[t], unwrap(q)
+            t = t[~((uv[t, 0] <= 0) | (uv[t, 0] >= 1)).all(1)]
+            t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
+            self.patches.setdefault(patch, dict(size=size, paint=paint, shade=None))
         if move is not None:
             q, n = q @ move[:, :3].T + move[:, 3], n @ move[:, :3].T
+        if anew is not None:
+            shares[:] = 0
+            shares[:, hang] = 1
+            who, t = np.unique(t, return_inverse=True)
+            self.parts.append(Part(patch, q[who], n[who], uv[who], shares[who], t.reshape(-1, 3), 0))
+            return
         part = Part(None, q, n, v["uv"][who] / 65535, shares, t, v["extra"][who, 1], owner=v["extra"][who, 0])
         part.open = v["open"][who] / 127
         part.stone = hang is None and shares[:, 0].min() > 0.99

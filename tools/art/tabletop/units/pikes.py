@@ -121,7 +121,7 @@ def upright(q, d, d0, q0):
 
 
 CAPE = [(37.2, 2.45, 2.5, 47), (35.8, 2.6, 2.65, 46), (34.4, 2.6, 2.65, 42), (33.5, 2.55, 2.75, 30), (33.0, 2.6, 2.95, 9), (32.4, 2.85, 2.95, 2), (31.6, 3.6, 3.1, 0.5), (30.8, 4.7, 3.55, 0), (29.9, 5.35, 3.95, 0), (29.2, 5.5, 4.1, 0)]  # fmt: skip
-COIF = [(37.2, 2.45, 2.5, 47), (35.8, 2.6, 2.65, 46), (34.4, 2.6, 2.65, 42), (33.5, 2.55, 2.75, 30), (33.0, 2.6, 2.95, 9), (32.4, 2.75, 2.85, 2), (31.8, 3.0, 2.8, 0.5), (31.2, 3.35, 2.85, 0), (30.2, 3.7, 3.0, 0), (29.0, 3.8, 3.1, 0)]  # fmt: skip
+COIF = [(37.4, 2.1, 2.2, 46), (35.8, 2.25, 2.3, 47), (34.4, 2.3, 2.35, 44), (33.5, 2.4, 2.6, 31), (33.0, 2.55, 2.95, 9), (32.4, 2.75, 2.85, 2), (31.8, 3.0, 2.8, 0.5), (31.2, 3.35, 2.85, 0), (30.2, 3.7, 3.0, 0), (29.0, 3.8, 3.1, 0)]  # fmt: skip
 
 
 # --- Pikeman ------------------------------------------------------------------------------
@@ -162,25 +162,68 @@ def glove(u, v):
     return lit(out, 1 - 0.45 * (line(u, 0.0, 0.05, 0.05) + line(u, 1.0, 0.05, 0.05)))
 
 
+def unwrap(p):
+    """Where a place on the old head lies on the face's paint: round it from ear to ear, and down it."""
+    turn = np.degrees(np.arctan2(p[:, 0] - 1.23, p[:, 1] + 0.6)) + 10
+    turn = (turn + 180) % 360 - 180
+    return np.clip(np.stack([(turn + 90) / 180, (37.3 - p[:, 2]) / 6.5], 1), 0, 1)
+
+
+def face(u, v):
+    """A weathered face with a short brown beard. `x` is degrees from the nose, `z` the height on the head."""
+    x, z = u * 180 - 90, 37.3 - v * 6.5
+    a = np.abs(x)
+    blot = lambda at_x, at_z, wide, high: np.exp(-(((a - at_x) / wide) ** 2) - ((z - at_z) / high) ** 2)
+    hair, dark = rgb("3b281c"), rgb("6e3f2a")
+    out = lit(rgb("cd9471"), 1 + 0.05 * noise(201, u, v, 14, 14) + 0.10 * blot(0, 34.9, 5, 0.55) + 0.10 * blot(27, 34.85, 12, 0.3) + 0.07 * blot(0, 36.0, 26, 0.3))
+    out = mix(out, rgb("b8674c"), 0.35 * blot(27, 34.65, 13, 0.35) + 0.3 * blot(0, 34.55, 6, 0.2))
+    out = mix(out, dark, 0.5 * blot(20, 35.5, 11, 0.22) + 0.45 * blot(8.5, 35.0, 3, 0.5) + 0.55 * blot(7, 34.45, 3.5, 0.10) + 0.35 * blot(58, 34.8, 16, 0.9) + 0.3 * blot(17, 34.5, 3, 0.3))
+    # Eyes: the white, the iris, the upper lid and the brow over them.
+    lid = 35.44 - 0.0011 * (a - 20) ** 2
+    out = mix(out, rgb("d9cbb9"), (1 - step(((a - 20) / 7.5) ** 2 + ((z - 35.38) / 0.10) ** 2, 0.6, 1.2)) * 0.9)
+    out = mix(out, rgb("33231a"), 1 - step(((a - 20) / 3.2) ** 2 + ((z - 35.39) / 0.115) ** 2, 0.6, 1.2))
+    out = mix(out, rgb("3a2319"), 0.9 * line(z, lid + 0.06, 0.02, 0.05) * (1 - step(np.abs(a - 20), 7, 10)))
+    out = mix(out, dark, 0.45 * line(z, 35.24, 0.01, 0.06) * (1 - step(np.abs(a - 20), 5, 9)))
+    brow = 35.66 + 0.10 * step(a, 7, 24) - 0.10 * step(a, 26, 36)
+    out = mix(out, hair, 0.9 * line(z, brow, 0.05, 0.06) * step(a, 5, 9) * (1 - step(a, 30, 37)))
+    # The beard: soft at its edge, along the jaw and round the mouth, and open over the lips.
+    strands = noise(202, u, v, 70, 16)
+    edge = 34.05 + 0.95 * step(a, 26, 62) + 0.07 * strands
+    beard = 1 - step(z, edge - 0.22, edge + 0.28)
+    beard = np.maximum(beard, line(z, 34.22 - 0.0008 * a**2, 0.09, 0.13) * (1 - step(a, 15, 22)))
+    beard = beard * step(z, 32.2, 32.7)
+    lips = line(z, 33.93, 0.08, 0.08) * (1 - step(a, 8, 14))
+    out = mix(out, lit(hair, 1.12 + 0.28 * strands + 0.12 * noise(203, u, v, 24, 9)), 0.88 * beard * (1 - lips))
+    out = mix(out, rgb("a5604c"), 0.8 * lips)
+    out = mix(out, rgb("4a261c"), 0.85 * line(z, 33.95 - 0.0003 * a**2, 0.012, 0.035) * (1 - step(a, 9, 15)))
+    return mix(out, hair, step(z + 0.05 * strands, 36.25, 36.5))
+
+
 def skullcap(fig, level, frame, tone):
-    """A round iron cap without a brim: a riveted band, and one rib from brow to nape."""
-    rows = [(2.5, -0.5), (2.86, -0.45), (2.92, -0.4), (2.92, 0.42), (2.8, 0.48), (2.7, 1.1), (2.4, 1.85), (1.85, 2.5), (1.0, 3.0), (0, 3.2)]
+    """A round iron cap without a brim: hammered iron over a riveted band, with one rib up the front."""
+    rows = [(2.1, -0.48), (2.38, -0.45), (2.43, -0.40), (2.43, 0.26), (2.33, 0.31), (2.24, 0.95), (1.95, 1.7), (1.45, 2.3), (0.75, 2.75), (0, 2.95)]
     pick = [range(10), (0, 1, 3, 5, 6, 7, 9), (1, 4, 6, 9)][level]
-    far = np.r_[0, np.cumsum(np.hypot(*np.diff(np.array(rows), axis=0).T))]
+    rows = np.array(rows)
+    far = np.r_[0, np.cumsum(np.hypot(*np.diff(rows, axis=0).T))]
     far = far / far[-1]
 
     def paint(u, v):
-        out = steel(tone, 95, wear=0.16)(u, v)
-        out = lit(out, 1 + 0.22 * line(np.cos(2 * np.pi * (u - 0.4)), 1, 0.02, 0.5) * (v > far[4]) - 0.10 * noise(97, u, v, 13, 9))
-        rib = np.abs((u * 2 + 0.0) % 1 - 0.5)
-        out = mix(out, lit(rgb(tone), 1.3), 0.7 * line(rib, 0.5, 0.022, 0.006) * (v > far[4]))
-        out = mix(out, lit(rgb(tone), 0.4), 0.7 * line(rib, 0.462, 0.004, 0.01) * (v > far[4]))
-        out = mix(out, lit(rgb(tone), 0.35), 0.8 * line(v, far[4] + 0.008, 0.004, 0.014))
-        rivet = np.hypot((u * 16 % 1 - 0.5) * 1.15, (v - (far[2] + far[3]) / 2) * 6.5)
-        out = mix(out, lit(rgb(tone), 0.45), 0.7 * line(rivet, 0.22, 0.02, 0.07))
-        return mix(out, lit(rgb(tone), 1.5), 1 - step(rivet, 0.12, 0.2))
-    part = fig.lathe("cap", frame, [rows[k] for k in pick], (24, 14, 8)[level], B["Head"], paint, 120, lambda t, a, x, y, h: (x, y * 1.05, h), (18, 7), far[list(pick)])
+        beaten = noise(97, u, v, 26, 15) * step(1 - v, 0, 0.35)
+        out = lit(rgb(tone), 1 + 0.07 * beaten + 0.06 * noise(98, u, v, 7, 5) * step(1 - v, 0, 0.35))
+        out = lit(out, 1 + 0.30 * line(np.cos(2 * np.pi * (u - 0.38)), 1, 0.02, 0.4) * line(v, 0.6, 0.05, 0.25) - 0.22 * line(v, far[4], 0.0, 0.16))
+        for e, k in ((far[4] + 0.004, 0.4), (far[2] + 0.004, 0.5)):
+            out = mix(out, lit(rgb(tone), k), 0.7 * line(v, e, 0.004, 0.014))
+        rivet = np.hypot((u * 14 % 1 - 0.5) * 1.1, (v - (far[2] + far[3]) / 2) * 5.4)
+        out = mix(out, lit(rgb(tone), 0.5), 0.6 * line(rivet, 0.17, 0.02, 0.06))
+        return mix(out, lit(rgb(tone), 1.45), 1 - step(rivet, 0.09, 0.15))
+    part = fig.lathe("cap", frame, [rows[k] for k in pick], (24, 14, 8)[level], B["Head"], paint, 120, lambda t, a, x, y, h: (x, y * 1.06, h), (15, 6.5), far[list(pick)])
     outward(part, frame[0])
+    if level < 2:  # The rib, from the brow over the crown to the nape.
+        o, _, ahead, up = frame
+        over = rows[4:] if level == 0 else rows[[4, 6, 8, 9]]
+        over = np.r_[over, over[-2::-1] * [-1, 1]]
+        line_ = o + over[:, :1] * 1.06 * ahead + over[:, 1:] * up
+        fig.rod("rib", line_, np.tile([[0.17, 0.11]], (len(over), 1)), 4, B["Head"], steel(tone, 99, wear=0.12), 130, up, (0.8, 9))
 
 
 def sleeve(fig, level, arm, s, reach, paint, gloss=0):
@@ -224,9 +267,9 @@ def pikeman():
     BLUE, BROWN, TONE = "5d7387", "6d4c30", "72777e"
     for level in range(3):
         base(fig, level)
-        fig.keep(level, lambda lo, hi, b: b == 6 and hi[2] < 38, move=fig.lean["Head"], hang=B["Head"])
-        hood(fig, level, (1.23, -0.6, 0), (-0.42, 0.9, 0), COIF, mail_of(30, 74, 5))
-        skullcap(fig, level, hat_frame(fig, (1.23, -0.6, 36.6), (-0.42, 0.9), 6), TONE)
+        fig.keep(level, lambda lo, hi, b: b == 6 and hi[2] < 38, move=fig.lean["Head"], hang=B["Head"], anew=("face", unwrap, face, (13, 13)))
+        hood(fig, level, (1.23, -0.6, 0), (-0.17, 0.985, 0), COIF, mail_of(30, 74, 5))
+        skullcap(fig, level, hat_frame(fig, (1.26, -0.78, 36.95), (-0.17, 0.985), 9), TONE)
         many = (26, 16, 10)[level]
         legs = {s: Limb(fig, ("pelvis", f"thigh_{s}", f"calf_{s}", f"foot_{s}"), fig.toe[s]) for s in "lr"}
         hose = table([(0.0, 1.7), (0.15, 2.15), (0.5, 2.05), (0.85, 1.62), (1.0, 1.6), (1.15, 1.45), (1.35, 1.52), (1.6, 1.2), (1.9, 0.95)])
