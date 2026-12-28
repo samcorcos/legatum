@@ -197,7 +197,6 @@ export function neutralBarbarianCue(view: Pick<PlayerView, 'me' | 'players'>, ow
   return isBarbarian(owner) && view.players.find((p) => p.id === view.me)?.faction === 'Celts';
 }
 
-
 /** `invalid`: the queued order will fail (shown on the unit instead of its order line). */
 export type PendingMark = 'explore' | 'move' | 'sleep' | 'heal' | 'skip' | 'found' | 'disband' | 'ranged' | 'upgrade' | 'invalid';
 

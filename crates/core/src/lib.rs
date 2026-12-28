@@ -217,7 +217,6 @@ mod bicycle_tests;
 #[cfg(test)]
 mod bomber_veteran_tests;
 #[cfg(test)]
-#[cfg(test)]
 mod chariot_tests;
 #[cfg(test)]
 mod constantinople_walls_tests;
