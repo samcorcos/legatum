@@ -47,10 +47,12 @@ function useAskContext(): AskContext | null {
   const orders = useGame((s) => s.orders[s.seat]), errors = useGame((s) => s.errors[s.seat]);
   const selected = useGame((s) => s.selection?.kind === 'city' ? s.selection.id : null);
   const production = useAsk((s) => s.production);
+  const local = useGame();
   if (!view) return null;
   const own = view.cities.filter((c) => c.owner === view.me && c.detail);
   const city = own.find((c) => c.id === selected) ?? own.find((c) => c.is_capital) ?? own[0];
-  return { view, orders: orders ?? [], errors: errors ?? [], city, production: production?.cityId === city?.id ? production : null };
+  return { view, orders: orders ?? [], errors: errors ?? [], city, production: production?.cityId === city?.id ? production : null,
+    local, ready: local.ready[local.seat] };
 }
 
 /** `places`: the desktop's screens, settings and names. Without it (a phone) the bar only answers questions. */
@@ -93,6 +95,14 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     ? { text: [reply.answer], show: QUESTIONS.find((q) => q.id === reply.show)?.answer(context!).show, next: reply.next } : question?.answer(context!);
   const found = searchDestinations(places ? [...rows, ...settings] : [], query);
   const typed = context && query.trim() ? questions(matchQuestions(query)) : [];
+  // A phone's forecast lives on the city page, over the tray: open it, as an advisor step that needs it does.
+  const waiting = asked === 'production' && !places && !context?.production;
+  useEffect(() => {
+    if (!waiting) return;
+    const open = () => document.querySelector('.m-city-host')?.dispatchEvent(new Event('advisor-expand'));
+    const again = window.setInterval(open, 50), stop = window.setTimeout(() => clearInterval(again), 2000);
+    return () => { clearInterval(again); clearTimeout(stop); };
+  }, [waiting]);
   const toClaude = context && query.trim() && claude.allowed !== false && canAskClaude(state) && (isQuestion(query) || !found.length)
     ? [row(`Ask “${query.trim()}”`, 'Claude', () => {
       if (claude.allowed) return void send(query);

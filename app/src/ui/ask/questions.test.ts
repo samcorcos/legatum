@@ -5,6 +5,7 @@ import { viewFromFixture } from '../../test/fixtureEngine';
 import { goalCitiesFixture } from '../../test/goalCitiesFixture';
 import { improvementCity } from '../../test/improvementsFixture';
 import { useGame } from '../../store';
+import { pendingDecisions } from '../../turnFlow';
 import type { PlayerView } from '../../types';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type AskContext } from './questions';
 
@@ -60,4 +61,63 @@ it('sends you to Mathematics first, then to a unit that can equip Siege', () => 
   expect(answer('siege', { ...c, orders: [{ type: 'UpgradeSiege', unit: unit.id }] }).show).toBeUndefined();
   unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege: Needs 1 Iron.' };
   expect(answer('siege', c).text.at(-1)).toContain('can’t equip Siege yet. Needs 1 Iron.');
+});
+
+const soldier = (c: AskContext, extra = {}) => ({ ...c.view.units.find((u) => u.owner === c.view.me && u.military)!, kind: 'Spearman' as const, siege: false, hp: 100,
+  siege_offer: { price: { total: 0, parts: [] }, blocker: null as string | null }, ...extra });
+const withIron = () => {
+  const c = cities();
+  c.view.research.known.push('Mathematics');
+  c.view.supply = c.view.supply?.map((s) => s.resource === 'Iron' ? { ...s, revealed: true, spare: 1 } : s);
+  return c;
+};
+
+it('never points at a garrison that takes no orders', () => {
+  const c = withIron();
+  const locked = soldier(c, { id: 901, occupation_lock: 1, hp: 20 }), open = soldier(c, { id: 902, hp: 60 });
+  c.view.units = [locked, open];
+  const select = vi.fn();
+  for (const id of ['siege', 'heal']) answer(id, c).show!.go({ ...useGame.getState(), select });
+  expect(select.mock.calls.map(([s]) => s.id)).toEqual([902, 902]);
+  c.view.units = [locked];
+  expect(answer('siege', c).show).toBeUndefined();
+  expect(answer('heal', c).show).toBeUndefined();
+  expect(answer('heal', c).text.join(' ')).toContain('cannot leave until Peace');
+});
+
+it('does not count Iron, or a unit, for an order that was refused', () => {
+  const c = withIron();
+  c.view.units = [soldier(c, { id: 901 }), soldier(c, { id: 902 })];
+  const order = { type: 'UpgradeSiege' as const, unit: 901 };
+  expect(answer('siege', { ...c, orders: [order] }).show).toBeUndefined();
+  expect(answer('siege', { ...c, orders: [order], errors: [{ index: 0, message: 'no' } as never] }).show).toBeDefined();
+});
+
+it('says a target must be held, and how far a hold has come', () => {
+  const c = cities(), mine = c.view.standings.find((s) => s.team === c.view.team)!;
+  expect(answer('win', c).text.join(' ')).toContain(`Reach ${mine.target} VP and hold it for 10 turns to win.`);
+  expect(answer('win', c).text.join(' ')).not.toContain('You have held');
+  mine.victory_hold = { turns_held: 1, turns_needed: 10 } as never;
+  expect(answer('win', c).text.join(' ')).toContain('You have held your target for 1 turn of 10.');
+});
+
+it('tells the Celts and everyone else what capturing a city does', () => {
+  const c = cities(), me = c.view.players.find((p) => p.id === c.view.me)!;
+  me.faction = 'Rome';
+  expect(answer('capture', c).text.join(' ')).toContain('One you founded keeps them all.');
+  me.faction = 'Celts';
+  expect(answer('capture', c).text.join(' ')).toContain('except original capitals and cities you founded');
+});
+
+it('counts what the turn button counts', () => {
+  const c = cities(), local = { ...useGame.getState(), humans: [c.view.me], orders: [[]], errors: [[]], seat: 0 };
+  const n = pendingDecisions(c.view, [], [], local).length;
+  expect(answer('next', { ...c, local }).text[0]).toContain(n ? String(n) : 'Nothing');
+  expect(answer('next', { ...c, local, ready: true }).show).toBeUndefined();
+});
+
+it('says why an occupied city or one being razed has no builds to suggest', () => {
+  const c = cities();
+  expect(answer('production', { ...c, orders: [{ type: 'Raze', city: c.city!.id }] }).text[0]).toContain('razing');
+  expect(answer('production', { ...c, city: { ...c.city!, occupation_lock: 1 } }).text[0]).toContain('until Peace');
 });
