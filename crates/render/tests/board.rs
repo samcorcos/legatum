@@ -978,12 +978,11 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
     *files.get_mut("manifest.json").unwrap() = serde_json::to_vec(&pack.manifest).unwrap();
     *files.get_mut("poses.f32").unwrap() = bytemuck::cast_slice(&bend.poses).to_vec();
     let expected = shot(&files, 0.);
+    // The two reckon the wheel's place in another order, so a colour may round to the next level.
     let changed = |image: &image::RgbaImage| {
-        actual
-            .pixels()
-            .zip(image.pixels())
-            .filter(|(a, b)| a != b)
-            .count()
+        let far =
+            |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..4).any(|k| a[k].abs_diff(b[k]) > 1);
+        actual.pixels().zip(image.pixels()).filter(far).count()
     };
     assert!(changed(&unturned) > 100, "the wheel turn must be visible");
     assert!(
@@ -1917,6 +1916,60 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
             );
         }
     }
+}
+
+/// A town's only road frays out on its square, and a road that goes on through the town does not.
+#[test]
+fn a_towns_only_road_frays_out_on_its_square() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = (SIZE[0] * SIZE[1]) as usize;
+    let here = 4 * SIZE[0] + 5;
+    let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
+    let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let tiles = vec![("Grassland", true, 0); count];
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let town = serde_json::json!([0, [{"tile": here, "id": 1, "tier": 1, "era": 1, "faction": null, "walls": 0, "approaches": 0, "burnt": 0}]]);
+    let [x, y] = middle(here);
+    // The ground alone, with no models on it. Roads leave the town by these sides, from the east clockwise. Straight down, 8
+    // pixels to a unit.
+    let look = |sides: &[usize]| {
+        let mut board = bare_board(&gpu, &land.to_string(), (size, inland.clone()));
+        board.update_cities(&town.to_string()).unwrap();
+        let mut roads = vec![0; count];
+        roads[here as usize] = sides.iter().fold(0, |all, e| all | 1 << e);
+        board.update_roads(&roads).unwrap();
+        see(&gpu, &mut board, [x, y, 4., 90., 0.])
+    };
+    let bare = look(&[]);
+    let road = |picture: &image::RgbaImage, [x, y]: [u32; 2]| {
+        let [a, b] = [picture, &bare].map(|p| p.get_pixel(x, y).0);
+        (0..3).any(|i| a[i].abs_diff(b[i]) > 24)
+    };
+    // What two ways through the town share is the way in from the east, as far as the square.
+    let through = [look(&[0, 2]), look(&[0, 4])];
+    let way: Vec<_> = (400..1000)
+        .flat_map(|x| (200..700).map(move |y| [x, y]))
+        .filter(|&p| through.iter().all(|t| road(t, p)))
+        .collect();
+    let end = *way.iter().min_by_key(|p| p[0]).unwrap();
+    let far = |p: &[u32; 2]| (p[0] as f32 - end[0] as f32).hypot(p[1] as f32 - end[1] as f32) / 8.;
+    let only = look(&[0]);
+    let left = |near: f32, to: f32| {
+        let part: Vec<_> = way
+            .iter()
+            .filter(|p| (near..to).contains(&far(p)))
+            .collect();
+        assert!(part.len() > 200, "{} pixels of road at {near}", part.len());
+        part.iter().filter(|p| road(&only, ***p)).count() as f32 / part.len() as f32
+    };
+    let [last, first] = [left(0., 5.), left(16., 99.)];
+    println!(
+        "the way in ends at {end:?}; {last} of its last stretch is road, {first} of its first"
+    );
+    assert!(first > 0.95, "only {first} of the way in is left");
+    assert!(last < 0.6, "{last} of the road is left where it ends");
 }
 
 /// Two farms side by side are one stretch of fields, and a farm ends before any other land. Whatever comes beside a farm, it
