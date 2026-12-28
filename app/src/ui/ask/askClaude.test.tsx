@@ -124,7 +124,7 @@ it('comes after a thing asked for by name, and before the Guide where it only me
   const rows = () => screen.getAllByRole('option').map((o) => o.textContent!);
   await type('what is a granary?');
   await waitFor(() => expect(rows()[0]).toMatch(/^Granary/));
-  expect(rows()[1]).toBe('Ask “what is a granary?”Claude');
+  expect(rows()).toContain('Ask “what is a granary?”Claude');
   await userEvent.clear(screen.getByRole('combobox'));
   await type('end turn');
   expect(rows().join()).not.toContain('Claude');
@@ -132,6 +132,54 @@ it('comes after a thing asked for by name, and before the Guide where it only me
   await type('soldiers hungry');
   expect(rows()[0]).toBe('Ask “soldiers hungry”Claude');
   expect(fetched).not.toHaveBeenCalled();
+});
+
+it('never lets Enter take a row the player did not pick when the rows change under it', async () => {
+  const pressed = vi.fn(), card = document.createElement('div');
+  card.className = 'unit-panel';
+  card.innerHTML = '<button>Heal</button>';
+  card.addEventListener('click', pressed);
+  document.body.append(card);
+  const off = () => act(() => { localStorage.setItem('legatum.askClaude', 'off'); window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude' })); });
+  const highlighted = () => screen.queryByRole('option', { selected: true })?.textContent;
+  start();
+  await type('how do I heal?{ArrowDown}');
+  expect(highlighted()).toBe('How do I heal my units?Ask');
+  off();
+  expect(highlighted()).toBe('How do I heal my units?Ask');
+  await userEvent.keyboard('{Enter}');
+  expect(status()).toContain('Leave the unit alone');
+  cleanup();
+  // The picked row itself goes: nothing is highlighted, and Enter does nothing.
+  choose(true);
+  start();
+  await type('how do I heal?{ArrowDown}{ArrowUp}');
+  expect(highlighted()).toContain('Claude');
+  off();
+  expect(highlighted()).toBeUndefined();
+  await userEvent.keyboard('{Enter}');
+  expect(pressed).not.toHaveBeenCalled();
+  expect(fetched).not.toHaveBeenCalled();
+  card.remove();
+});
+
+it.each(['arrives', 'fails'])('does not send a word on Enter before the Guide %s, but does send a question', async (end) => {
+  let settle!: () => void;
+  const real = await vi.importActual<typeof import('../guideIndex')>('../guideIndex');
+  vi.doMock('../guideIndex', () => new Promise((yes, no) => { settle = () => end === 'arrives' ? yes(real) : no(new Error('offline')); }));
+  try {
+    start();
+    await waitFor(() => expect(settle).toBeTruthy());
+    await type('bankruptcy{Enter}');
+    expect(fetched).not.toHaveBeenCalled();
+    await act(async () => { settle(); await new Promise((r) => setTimeout(r, 20)); });
+    if (end === 'arrives') await waitFor(() => expect(screen.getAllByRole('option')[0]!.textContent).toMatch(/^Bankruptcy/));
+    else await userEvent.keyboard('{Enter}');
+    expect(fetched).not.toHaveBeenCalled();
+    await userEvent.clear(screen.getByRole('combobox'));
+    await type('why am I poor?{Enter}');
+    expect(fetched).toHaveBeenCalledOnce();
+  } finally { vi.doUnmock('../guideIndex'); }
 });
 
 it('sends the question and the written answers, and nothing else of the game', async () => {

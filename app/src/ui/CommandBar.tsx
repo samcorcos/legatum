@@ -58,12 +58,16 @@ function useAskContext(): AskContext | null {
     local, ready: local.ready[local.seat] };
 }
 
+/** What a row is, wherever it moves to in the list. A switch keeps its name when it is turned. */
+const idOf = (row?: Destination) => row && (row.stays && row.name ? row.name : row.label + '\n' + row.detail);
+
 /** `places`: the desktop's screens, settings and names. Without it (a phone) the bar only answers questions. */
 export function CommandBar({ close, places }: { close(): void; places?: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void; actions?: readonly MenuAction[] } }) {
   const input = useRef<HTMLInputElement>(null);
   const { dialogProps } = useModalDialog({ onClose: close, initialFocus: places ? input : undefined, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
   const [query, setQuery] = useState('');
-  const [index, setIndex] = useState(0);
+  // The row the player moved to. Rows come and go under it (the Guide arrives, another tab turns Claude off), and Enter must not take another.
+  const [picked, setPicked] = useState<{ at: number; id?: string } | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
   // A question typed for Claude: waiting for the player's yes (`consent`: the view it was asked in), for the reply, or answered (null: it couldn't be).
   const [typedAsk, setTypedAsk] = useState<{ text: string; reply?: Reply | null; consent?: PlayerView } | null>(null);
@@ -79,7 +83,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   useLayoutEffect(() => { if (places) setDoing(actions(useGame.getState(), places.actions ?? [])); },
     [state.views?.[state.seat], state.selection, state.orders[state.seat], places?.actions?.map((a) => a.label).join()]);
   // The Guide's text is a large file of its own: it arrives while the player types.
-  const [guide, setGuide] = useState<Destination[]>([]);
+  const [guide, setGuide] = useState<Destination[] | null>(null);
   useEffect(() => {
     if (!places) return;
     let shown = true;
@@ -89,8 +93,8 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   // The switches' rows are new on each draw, but change only when a label does: moving the highlight searches nothing again.
   const switches = settings.map((r) => r.label).join();
   const all = useMemo(() => [
-    ...rows.map((r) => r.detail === 'Guide' ? { ...guide.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
-    ...doing, ...guide.filter((g) => g.detail !== 'Guide'), ...settings], [rows, doing, guide, switches]);
+    ...rows.map((r) => r.detail === 'Guide' ? { ...guide?.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
+    ...doing, ...(guide ?? []).filter((g) => g.detail !== 'Guide'), ...settings], [rows, doing, guide, switches]);
   const questions = (ids: string[]): Destination[] => ids.flatMap((id) => QUESTIONS.filter((q) => q.id === id)).map((q) => ({
     label: q.ask(context!), detail: 'Ask', aliases: '', stays: true, go: () => {
       // The city's own panel holds the forecast this answer reads.
@@ -99,7 +103,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     },
   }));
   /** Leaves what is on show; a reply still on its way is then dropped. */
-  const restart = (id: string | null = null) => { latest.current++; setAsked(id); setTypedAsk(null); setIndex(0); };
+  const restart = (id: string | null = null) => { latest.current++; setAsked(id); setTypedAsk(null); setPicked(null); };
   /** The game may have changed since the row was drawn: still one played alone, and still this view. */
   const current = (view: PlayerView) => { const s = useGame.getState(); return canAskClaude(s) && s.views?.[s.seat] === view; };
   const send = async (text: string) => {
@@ -141,7 +145,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
       if (!current(typedAsk.consent!)) return restart();
       claude.allow(true); void send(typedAsk.text);
     }),
-    row('No, keep questions here', '', () => { claude.allow(false); setTypedAsk({ text: typedAsk.text, reply: null }); setIndex(0); })]
+    row('No, keep questions here', '', () => { claude.allow(false); setTypedAsk({ text: typedAsk.text, reply: null }); setPicked(null); })]
     : typedAsk && reply === undefined ? []
     : answer ? [
     ...(answer.show ? [{ label: answer.show.label, detail: '', aliases: '', go: () => show(answer.show!) }] : []), ...questions(answer.next)]
@@ -149,9 +153,13 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     : !query.trim() || unanswered ? [...questions(suggested(context)), ...(unanswered ? [] : found)]
     // A named thing asked for by name comes first; Claude comes before a Guide paragraph that only mentions the words.
     : isQuestion(query) && !asksWhatIs(query, named[0]) ? [...toClaude, ...typed, ...named, ...mentions] : [...named, ...toClaude, ...typed, ...mentions];
+  // Without the Guide, a word it explains looks unknown: that is no reason to send it.
+  const unsure = !!places && !guide && !isQuestion(query) && matches[0] === toClaude[0];
   // Questions offered in place of an answer are not one, and a yes must be meant: Enter takes one only once it is picked.
-  const unpicked = unanswered || typedAsk?.consent || mustPick(query, matches) ? 1 : 0;
-  const active = Math.min(index - unpicked, matches.length - 1);
+  const mustChoose = unanswered || !!typedAsk?.consent || unsure || mustPick(query, matches);
+  const same = picked ? matches.flatMap((m, i) => idOf(m) === picked.id ? [i] : []) : [];
+  const active = !picked ? (mustChoose ? -1 : Math.min(0, matches.length - 1)) : same.includes(picked.at) ? picked.at : same.length === 1 ? same[0]! : -1;
+  const pick = (at: number) => setPicked({ at, id: idOf(matches[at]) });
   const text = matches[active]?.text;
   useLayoutEffect(() => {
     document.getElementById('destination-' + active)?.scrollIntoView?.({ block: 'nearest' });
@@ -179,7 +187,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
           if (e.key === 'Backspace' && !query && (asked || typedAsk)) restart();
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
-            if (matches.length) setIndex((Math.max(active, e.key === 'ArrowDown' ? -1 : 0) + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length + unpicked);
+            if (matches.length) pick((Math.max(active, e.key === 'ArrowDown' ? -1 : 0) + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
           }
         }} />
       <button onClick={close} aria-label="Close command bar">{places ? 'Esc' : 'Close'}</button>
@@ -196,7 +204,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     </div>
     <div role="listbox" id="destinations" aria-label="Results" data-text={text ? '' : undefined}>
       {matches.map((entry, i) => <div key={i} id={'destination-' + i} role="option" aria-selected={i === active} aria-describedby={i === active && text ? 'destination-text' : undefined}
-        onMouseMove={() => setIndex(i + unpicked)} onMouseDown={(e) => e.preventDefault()} onClick={() => { setIndex(i + unpicked); choose(entry); }}>
+        onMouseMove={() => pick(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => { pick(i); choose(entry); }}>
         <strong>{entry.label}</strong><span>{entry.detail}</span>
       </div>)}
     </div>
