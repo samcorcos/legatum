@@ -62,6 +62,8 @@
 - **A builder that reads shipped packs breaks when one of them is rebuilt.** The War Elephant's rebuild (#3499) kept the stone's shape but moved its
   paint and its fall by a hair, so new checksums would have changed a reviewed pack without a word. The first elephant is read from Git at a
   fixed commit instead (`PINNED`), which needs a clone with that much history. Rebuild the reviewed pack byte for byte first, then change it.
+  The Horseman was next: #3659 only added standing rows at the end of its `poses.f32`, which this pack doesn't use, and the check stopped the
+  build all the same. It is pinned now too.
 - **A contact check that follows only the nearest few places can lose them.** In the new middle copy the twelve places nearest the quiver at rest were
   mostly on the kilt, which stays with the car as he turns, so the test saw a gap of 1.4 where the true one is under 0.2. It follows sixty now.
 - **A copy that is right at one zoom has to be looked at again at the zoom it moves to.** As the middle copy, the horses' cloth had hide standing up to
