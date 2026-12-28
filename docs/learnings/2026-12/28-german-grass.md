@@ -1,27 +1,24 @@
-# A clearer German border still leaves two grey interiors (2026-12-28, #3616)
+## 2026-12-28: Compare one German grey at a time on the same grass (#3616)
 
-On the 3D map, changing Germany’s grey from `#727272` to `#656565` moved the average colour
-inside two grass tiles by about two steps per RGB channel out of 255. The other two steels
-changed only one or two channels by that much or less. All three made the solid line easier
-to distinguish from the grey of an empire the player has yet to meet.
+- **What went wrong.** We put four German greys beside one unmet empire in each row and
+  asked a blinded reviewer to pick the unmet empire. The reviewer guessed that the darkest
+  grey meant unmet. That made the darkest German candidate look especially hard to recognise.
+- **What we tried again.** In the [second 3D trial](https://github.com/samcorcos/legatum/issues/3616#issuecomment-8164062956)
+  we swapped ownership on the same tiles in the running web game. Each row showed a labelled
+  open reference and five shuffled interiors, one each for open land, an unmet empire,
+  Germany, Switzerland and the Mongols. A fresh AI reviewer knew that unmet grey was lighter
+  than German steel. It did not know which German shade it saw. We counted a row as correct
+  when it identified open, unmet and German land together. Each site had 16 rows per shade
+  across two window sizes, two zooms and four vision conditions. These repeated comparisons
+  cannot tell us how well players recognise ownership without a key.
 
-We swapped ownership on the same tiles in the running web game, keeping the light, camera
-and terrain fixed. A blinded AI reviewer saw a labelled open tile beside eight shuffled
-interiors. It picked out open land in 159 of 160 3D rows across terrain, fog, zoom, window
-size and simulated colour vision. It guessed which grey meant an unmet empire and missed
-every time. The reviewer tended to pick the darkest grey. These are repeated judgements
-on the same ground, not a measure of how often players make mistakes.
+  | German border | First visible grass site | Second visible grass site |
+  | --- | ---: | ---: |
+  | Current `#727272` | 15 | 16 |
+  | `#656565` | 15 | 16 |
+  | `#6c727f` | 15 | 16 |
+  | `#647077` | 16 | 14 |
 
-With the border hidden, the reviewer called each visible grass tile German this many times
-out of 16 (two sizes, two zooms, ordinary vision and three simulations).
-
-| German border | First site | Second site |
-| --- | ---: | ---: |
-| Current `#727272` | 14 | 13 |
-| `#656565` | 7 | 6 |
-| `#6c727f` | 12 | 14 |
-| `#647077` | 14 | 15 |
-
-No steel improved both sites. Keep the current grey. If we revisit this, test how the map
-shows land held by an unmet empire. Show the interiors before the full map, where the dashed
-line gives the answer away.
+- **What we kept.** No shade improved both sites, so Germany keeps its current grey.
+  With the darkest option, the reviewer also missed Switzerland in three of 40 simulated
+  protan rows across all terrain and fog conditions. It missed none with the current grey.
