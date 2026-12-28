@@ -14,6 +14,8 @@ pub struct Gait {
     pub feet: Vec<Foot>,
     #[serde(default)]
     pub wheels: Vec<Wheel>,
+    #[serde(default)]
+    pub tracks: Vec<Track>,
 }
 
 /// One leg. It stands as in pose zero, except for the part of the round in which the clip lifts it.
@@ -38,11 +40,25 @@ pub struct Wheel {
     pub radius: f32,
 }
 
+/// A belt whose paint runs along it by the ground covered, as a wheel turns. It keeps its shape.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Track {
+    pub bone: u32,
+    /// How far right of the middle it runs.
+    pub x: f32,
+    /// The length of one link, in map units.
+    pub link: f32,
+    /// How far it is in the sheet, in shares of its width and height, from one link to the next one ahead of it on the top run. The
+    /// belt is painted as one strip round the loop, all its links alike, with one more before its first.
+    pub ahead: [f32; 2],
+}
+
 fn once() -> f32 {
     1.
 }
 
-/// A corner held by a bone from this number on hangs on a wheel (models.wgsl).
+/// A corner held by a bone from this number on hangs on a wheel or a track (models.wgsl).
 const WHEEL: usize = 128;
 const WHEELS: usize = 64;
 /// The ground after which the count of it starts again, in map units. Every wheel turns a whole number of times on it, so none jumps.
@@ -71,6 +87,7 @@ impl Gait {
     pub fn check(&self, bones: u32, march: Option<&Clip>) -> Result<(), String> {
         let mut own: Vec<usize> = (self.feet.iter().flat_map(|f| f.bones.iter().copied()))
             .chain(self.wheels.iter().map(|w| w.bone as usize))
+            .chain(self.tracks.iter().map(|t| t.bone as usize))
             .collect();
         let count = own.len();
         own.sort_unstable();
@@ -110,8 +127,16 @@ impl Gait {
         }
         let round =
             |w: &Wheel| (0.5..=BROAD).contains(&w.radius) && w.axle.iter().all(|v| v.is_finite());
-        if self.wheels.len() > WHEELS || !self.wheels.iter().all(round) {
+        if self.wheels.len() + self.tracks.len() > WHEELS || !self.wheels.iter().all(round) {
             return Err("a wheel that cannot turn".into());
+        }
+        // Links longer than the piece's own stone, or so far apart in the sheet, are a slip of the pen.
+        let runs = |t: &Track| {
+            let far = t.ahead[0].hypot(t.ahead[1]);
+            t.x.is_finite() && (0.2..=20.).contains(&t.link) && far > 0. && far < 0.25
+        };
+        if !self.tracks.iter().all(runs) {
+            return Err("a track that cannot run".into());
         }
         Ok(())
     }
@@ -134,28 +159,36 @@ impl Gait {
         }
     }
 
-    /// Tell the shader of the wheels: their corners by the number of the bone that holds them, and where each turns in columns
-    /// after the last bone, the last wheel first. This has to come after everything else that touches the poses. It gives back
+    /// Tell the shader of the wheels and tracks: their corners by the number of the bone that holds them, and what moves each in columns
+    /// after the last bone, the last first. This has to come after everything else that touches the poses. It gives back
     /// how many bones wide they are now.
     pub fn mount(&self, bend: &mut Bend) -> u32 {
-        let (old, more) = (bend.bones as usize * 12, self.wheels.len());
+        let wheels = self.wheels.iter().map(|w| {
+            let [x, y, z] = w.axle;
+            let turns = (LAP / (TAU * w.radius)).round();
+            (w.bone, [x, y, z, turns, w.bone as f32, 0., 0., 0.])
+        });
+        let tracks = self.tracks.iter().map(|t| {
+            let ([u, v], links) = (t.ahead, (LAP / t.link).round());
+            (t.bone, [t.x, 0., 0., links, t.bone as f32, 1., u, v])
+        });
+        let parts: Vec<(u32, [f32; 8])> = wheels.chain(tracks).collect();
+        let (old, more) = (bend.bones as usize * 12, parts.len());
         if more == 0 {
             return bend.bones;
         }
         for bone in bend.holds.iter_mut().flat_map(|h| &mut h.bones) {
-            if let Some(k) = (self.wheels.iter()).position(|w| w.bone == u32::from(*bone)) {
+            if let Some(k) = parts.iter().position(|p| p.0 == u32::from(*bone)) {
                 *bone = (WHEEL + k) as u8;
             }
         }
         let mut poses = Vec::with_capacity(bend.poses.len() / old * (old + 12 * more));
         for (row, pose) in bend.poses.chunks_exact(old).enumerate() {
             poses.extend_from_slice(pose);
-            for w in self.wheels.iter().rev() {
+            for (_, part) in parts.iter().rev() {
                 let mut told = [0.; 12];
                 if row == 0 {
-                    told[..3].copy_from_slice(&w.axle);
-                    told[3] = (LAP / (TAU * w.radius)).round();
-                    told[4] = w.bone as f32;
+                    told[..8].copy_from_slice(part);
                 }
                 poses.extend(told);
             }
@@ -346,7 +379,7 @@ mod tests {
     #[test]
     fn a_gait_nothing_could_walk_with_is_refused() {
         type Harm = fn(&mut serde_json::Value);
-        let harms: [(&str, Harm); 14] = [
+        let harms: [(&str, Harm); 16] = [
             ("nothing", |g| g["feet"] = serde_json::json!([])),
             ("the stone as a leg", |g| {
                 g["feet"][0]["bones"][0] = 0.into()
@@ -383,6 +416,16 @@ mod tests {
                 "a wheel too large to keep its rate",
                 |g| {
                     g["wheels"] = serde_json::json!([{"bone": 1, "axle": [0, 0, 24], "radius": 24}])
+                },
+            ),
+            ("a track whose links lie on one spot of the sheet", |g| {
+                g["tracks"] = serde_json::json!([{"bone": 1, "x": 9, "link": 2, "ahead": [0, 0]}])
+            }),
+            (
+                "a track that is a foot",
+                |g| {
+                    g["tracks"] =
+                        serde_json::json!([{"bone": 4, "x": 9, "link": 2, "ahead": [0, 0.01]}])
                 },
             ),
             ("a misspelt word", |g| g["feets"] = 4.into()),
@@ -423,6 +466,7 @@ mod tests {
                 cycles: 1.,
                 feet: vec![pair(first, 1), pair(first + 0.5, 2)],
                 wheels: vec![],
+                tracks: vec![],
             };
             assert_eq!(gait.check(3, Some(&short)).is_ok(), stands, "{first}");
         }

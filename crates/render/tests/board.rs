@@ -1137,6 +1137,97 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
     }
 }
 
+/// The Panzer's hull declared as a track, so that much of its paint runs, against the same pack with the paint of those corners
+/// moved: one side runs on by the ground, and back as the piece turns that way.
+#[test]
+fn a_declared_track_runs_by_the_ground_under_it() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let folder = app().join("../../assets/tabletop/unit-panzer");
+    let mut files: BTreeMap<_, _> = ["manifest.json", "mesh.i", "mesh.v", "skin.v", "poses.f32"]
+        .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
+        .into();
+    let pack = legatum_render::board::pack::Pack::read(&files).unwrap();
+    let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
+        "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    board.update(&gpu.device, &land.to_string()).unwrap();
+    let unit = r#"[0,[{"id":1,"kind":"Tank","faction":"Germany","color":[20,80,100,255]}]]"#;
+    board.update_units(unit).unwrap();
+    board.set_view([x, y], 2.4, 35., 0., [128., 128.]).unwrap();
+    let (side, link, ahead) = (8., 2., [1. / 64., 1. / 32.]);
+    let mut shot = |gait: bool, back: f32, rolled: f32, heading: f32| {
+        let mut list = pack.manifest.clone();
+        if gait {
+            list["gait"] = serde_json::json!({"tracks": [{"bone": 1, "x": side, "link": link, "ahead": ahead}]});
+        }
+        let mut corners = pack.corners.clone();
+        let holds = &pack.bend.as_ref().unwrap().holds;
+        for (c, _) in corners
+            .iter_mut()
+            .zip(holds)
+            .filter(|(_, h)| h.bones[0] == 1)
+        {
+            for (uv, far) in c.uv.iter_mut().zip(ahead) {
+                // Past the edge the sheet's last texels go on, there as here.
+                *uv = (f32::from(*uv) - back * far * 65535.)
+                    .round()
+                    .clamp(0., 65535.) as u16;
+            }
+        }
+        files.insert("manifest.json".into(), list.to_string().into_bytes());
+        files.insert("mesh.v".into(), bytemuck::cast_slice(&corners).to_vec());
+        board
+            .install_pack(
+                &gpu.device,
+                &gpu.queue,
+                "unit-panzer",
+                &files,
+                &|_, _, to| {
+                    gpu.send(to, &paint);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        let row = [
+            0.,
+            tile as f32,
+            x,
+            y,
+            heading,
+            1.,
+            0.,
+            0.,
+            1.,
+            rolled,
+            0.,
+            x,
+            y,
+        ];
+        assert_eq!(board.pose_units(&row), [1]);
+        gpu.picture(&mut board, [256, 256])
+    };
+    let changed = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far =
+            |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..4).any(|k| a[k].abs_diff(b[k]) > 6);
+        a.pixels().zip(b.pixels()).filter(far).count()
+    };
+    for (rolled, heading) in [(1., 0.), (2048. + 0.5, 0.), (0., 0.125), (3., -0.0625)] {
+        let back = ((rolled + heading * side) / link).rem_euclid(1.);
+        let actual = shot(true, 0., rolled, heading);
+        let [off, seen] = [back, 0.].map(|b| changed(&actual, &shot(false, b, rolled, heading)));
+        assert!(seen > 500, "{rolled} {heading}: only {seen} pixels run");
+        assert!(
+            off * 10 < seen,
+            "{rolled} {heading}: {off} of {seen} pixels differ"
+        );
+    }
+}
+
 /// The Barbarian Spearman has no clip for standing and breathes. Once his list says how he walks, nothing may move the feet it
 /// names, whichever bones they are: he stands still, and sets off and stops from there.
 #[test]
