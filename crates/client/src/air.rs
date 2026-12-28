@@ -9285,6 +9285,7 @@ mod tests {
                         scoring: true,
                         counts: vec![0; slot.mission(Faction::Egypt).deeds.len()],
                         taken: BTreeSet::new(),
+                        gifts: Default::default(),
                         done_in: None,
                     }
                 };
@@ -9679,6 +9680,7 @@ mod tests {
                     scoring: true,
                     counts: vec![0; prev.mission(Faction::India).deeds.len()],
                     taken: BTreeSet::new(),
+                    gifts: Default::default(),
                     done_in: None,
                 }
             };

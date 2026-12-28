@@ -108,7 +108,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "After Constantinople fell, Cardinal Bessarion gathered Greek books so they would not be lost. In 1468 he gave them to Venice, which he called another Byzantium. Years later many were still stacked in crates.",
                 site: &[Distant(5)],
                 deeds: &[Link(2), Treasury(490), Grow(2)],
-                prize: Prize::Gold { amount: 900 },
+                prize: Prize::Building { building: Factory },
             },
         ],
         [

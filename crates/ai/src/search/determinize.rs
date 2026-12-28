@@ -228,6 +228,7 @@ pub(crate) fn determinize_with(
                 counts: Vec::new(),
                 auto: false,
                 taken: Default::default(),
+                gifts: Default::default(),
                 done_in: None,
             },
         );

@@ -157,7 +157,14 @@ pub(super) const TREE: Tree = Tree {
                 why: "The capital wants your cliff for its power station. Stand there until it gives up.",
                 history: "In 1980 the French state sought approval for a nuclear power station at Plogoff in Brittany. The plans were burned at the town hall. For weeks villagers with stones faced armed police, women at the front, and the project was dropped in 1981.",
                 site: &[Provincial, Small(10)],
-                deeds: &[Fortify(1), Garrison { units: 4, turns: 8 }],
+                deeds: &[
+                    Fortify(1),
+                    Muster {
+                        class: Melee,
+                        units: 3,
+                    },
+                    Garrison { units: 4, turns: 8 },
+                ],
                 prize: Prize::Building {
                     building: Supermarket,
                 },

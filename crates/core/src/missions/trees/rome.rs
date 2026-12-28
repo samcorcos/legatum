@@ -24,7 +24,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "Rich men had taken over the farms, and the poor lost their will to serve in war. Wild beasts have dens, said Tiberius Gracchus, but Italy’s soldiers have only air and light. His law gave them land. Senators and their followers clubbed him to death.",
                 site: &[Provincial],
                 deeds: &[
-                    Grow(2),
+                    Found(1),
                     Muster {
                         class: Melee,
                         units: 2,
@@ -48,11 +48,11 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Sail in winter",
-                why: "Carry the merchants’ risk yourself, and grain ships will come when no others sail.",
-                history: "When grain ran short, a crowd in the Forum pelted the emperor Claudius with crusts, and he barely escaped by a back door. After that, says Suetonius, he offered to pay for whatever merchants lost to storms, if they would bring grain in winter.",
-                site: &[Coastal],
-                deeds: &[Build(Market), Gift(130), Friends(1)],
+                name: "Settle among enemies",
+                why: "Plant your veterans beside a rival, with a walled city near enough to come to their aid.",
+                history: "At Camulodunum, now Colchester, Roman veterans threw Britons out of their homes and called them slaves. They had a grand temple but no walls. When Boudica’s revolt reached them, the last soldiers held out in the temple for two days.",
+                site: &[Frontier(4)],
+                deeds: &[GreatDeed, Fortify(1)],
                 prize: Prize::Gold { amount: 300 },
             },
         ],
@@ -114,11 +114,11 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Settle among enemies",
-                why: "Plant your veterans beside a rival, with a walled city near enough to come to their aid.",
-                history: "At Camulodunum, now Colchester, Roman veterans threw Britons out of their homes and called them slaves. They had a grand temple but no walls. When Boudica’s revolt reached them, the last soldiers held out in the temple for two days.",
-                site: &[Frontier(4)],
-                deeds: &[GreatDeed, Fortify(1)],
+                name: "Sail in winter",
+                why: "Carry the merchants’ risk yourself, and grain ships will come when no others sail.",
+                history: "When grain ran short, a crowd in the Forum pelted the emperor Claudius with crusts, and he barely escaped by a back door. After that, says Suetonius, he offered to pay for whatever merchants lost to storms, if they would bring grain in winter.",
+                site: &[Coastal],
+                deeds: &[Build(StockExchange), Gift(350), Friends(1)],
                 prize: Prize::Units {
                     unit: UnitKind::EarlyTank,
                     count: 1,

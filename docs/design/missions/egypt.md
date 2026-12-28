@@ -10,7 +10,7 @@ Ankhtifi’s tomb text says all of Upper Egypt was dying of hunger and people we
 
 **Disputed** This is a governor praising himself. Scholars have disputed how bad the famine really was.
 
-**Trade-off** Food that would raise buildings goes into a small town, and Gold goes to another people.
+**Trade-off** A small town must stop building to grow by two, and 100 Gold goes to another people.
 
 ### Pay the tomb builders
 

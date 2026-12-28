@@ -10,7 +10,7 @@ The order fills a storehouse with rice, oil and small coins against water, fire 
 
 **Disputed** The parrots themselves. Search extracts of Bhandarkar’s translation show “insects [parrots?]”. The scan’s text is too garbled there to confirm the wording. The card says scholars argue.
 
-**Trade-off** The Gold this town needs must sit unspent while the capital could use it.
+**Trade-off** A tiny town must build and grow while 180 Gold sits unspent that the capital could use.
 
 ### Make peace for elephants
 
@@ -66,7 +66,7 @@ She helped open the school in January 1848, and a biographer says she carried an
 
 **Disputed** Often called India’s first girls’ school, or the first run by Indians. The card says only that she helped open one.
 
-**Trade-off** A small town gets the University and the study that the capital would use better.
+**Trade-off** A small town grows by two and gets the University and the study that the capital would use better.
 
 ### Fire the iron rockets
 
@@ -88,11 +88,11 @@ Farmers sold no milk to the dealers for fifteen days, then the milk commissioner
 
 ### March to the sea
 
-Britain’s Salt Act forbade Indians to collect or sell salt. The police had crushed the salt into the mud, and Gandhi picked a small lump out of it. More than 60,000 people were arrested. [History.com, Salt March](https://www.history.com/articles/salt-march). The 78 companions are named by [UCLA, MANAS](https://southasia.ucla.edu/history-politics/gandhi/dandi-march). The distance is 385 kilometres. [Wikipedia, Salt March](https://en.wikipedia.org/wiki/Salt_March).
+Britain’s Salt Act forbade Indians to collect or sell salt. The police had crushed the salt into the mud, and Gandhi picked a small lump out of it. More than 60,000 people were arrested. [History.com, Salt March](https://www.history.com/articles/salt-march). The 78 companions are named by [UCLA, MANAS](https://southasia.ucla.edu/history-politics/gandhi/dandi-march). The distance is 385 kilometres. [Wikipedia, Salt March](https://en.wikipedia.org/wiki/Salt_March). Webb Miller of United Press saw the police beat unarmed marchers at the Dharasana salt works that May, and his story appeared in 1,350 newspapers. [Wikipedia, Dharasana Satyagraha](https://en.wikipedia.org/wiki/Dharasana_Satyagraha).
 
-**Disputed** Whether he reached the salt on 5 or 6 April differs between sources, so the card gives only the year.
+**Disputed** Whether he reached the salt on 5 or 6 April differs between sources, so the card gives only the year. The police said they used force only when nothing else worked.
 
-**Trade-off** Twenty turns without a war is a long time to leave a rival alone.
+**Trade-off** Fourteen turns without a war is a long time to leave your rivals alone, and one of them must be won as a friend.
 
 ## World War Age
 

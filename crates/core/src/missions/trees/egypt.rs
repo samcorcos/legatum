@@ -12,7 +12,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Open your grain stores to strangers, and your name will outlive the famine.",
                 history: "Ankhtifi governed a province in the south. In his tomb he wrote that Upper Egypt was so hungry people ate their children, while his own towns had grain to give away. Historians argue over how far to believe him.",
                 site: &[Provincial, Small(4)],
-                deeds: &[Build(Granary), Improve(Farm, 2), Gift(70)],
+                deeds: &[Build(Granary), Grow(2), Gift(100)],
                 prize: Prize::Units {
                     unit: UnitKind::Archer,
                     count: 2,
@@ -139,7 +139,10 @@ pub(super) const TREE: Tree = Tree {
                     Link(2),
                     Treasury(490),
                 ],
-                prize: Prize::Gold { amount: 1000 },
+                prize: Prize::Units {
+                    unit: UnitKind::Tank,
+                    count: 1,
+                },
             },
             Mission {
                 name: "Lift the temples",

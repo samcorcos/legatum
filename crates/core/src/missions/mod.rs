@@ -298,6 +298,9 @@ pub struct MissionRecord {
     /// Rival cities already counted, so trading one city back and forth counts once.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub taken: BTreeSet<CityId>,
+    /// `Gift` only: the Gold given to each rival team, less what that team gave this empire's team.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub gifts: BTreeMap<TeamId, i32>,
     /// While it is done again elsewhere: the city it was completed in, and its name. Giving up
     /// goes back to that city, so a new city never scores without its deeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -512,6 +515,7 @@ fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> 
         counts: vec![0; mission.deeds.len()],
         auto: state.player(p).is_human,
         taken: BTreeSet::new(),
+        gifts: BTreeMap::new(),
         done_in: None,
     }
 }
@@ -948,6 +952,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     r.scoring = true;
                     r.counts.clear();
                     r.taken.clear();
+                    r.gifts.clear();
                     r.done_in = None;
                     let prize = (!again).then(|| award(state, p, r.city, mission.prize));
                     news.push(Event::MissionCompleted {
@@ -1101,18 +1106,27 @@ fn count(
             Deed::Raid(_) => {
                 n + seen(&|e| matches!(e, Event::TilePillaged { raider, .. } if *raider == p))
             }
+            // Two rivals who swap the same Gold have given nothing.
             Deed::Gift(_) => {
-                n + events
-                    .iter()
-                    .map(|e| match e {
-                        Event::GoldGiven { from, to, amount }
-                            if *from == p && !state.same_team(p, *to) =>
-                        {
-                            (*amount).max(0) as u32
-                        }
-                        _ => 0,
-                    })
-                    .sum::<u32>()
+                let team = state.team_of(p);
+                for e in events {
+                    let Event::GoldGiven { from, to, amount } = e else {
+                        continue;
+                    };
+                    let (giver, taker) = (state.team_of(*from), state.team_of(*to));
+                    let (rival, change) = if *from == p && taker != team {
+                        (taker, *amount)
+                    } else if taker == team && giver != team {
+                        (giver, -*amount)
+                    } else {
+                        continue;
+                    };
+                    let net = r.gifts.entry(rival).or_insert(0);
+                    *net = net.saturating_add(change);
+                }
+                r.gifts
+                    .values()
+                    .fold(0, |sum: u32, net| sum.saturating_add((*net).max(0) as u32))
             }
             Deed::Camps(_) => {
                 n + seen(&|e| matches!(e, Event::BarbarianCampCleared { by, .. } if *by == p))
