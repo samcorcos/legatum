@@ -1157,7 +1157,8 @@ fn figure(
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
-    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people, "color": [20, 80, 100, 255]}]]);
+    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
+        "raider": people == Some("Barbarians"), "color": [20, 80, 100, 255]}]]);
     board.update_units(&units.to_string()).unwrap();
     gpu.packs(&mut board);
     let home = SIZE[0] * 4 + 5;
@@ -1184,9 +1185,10 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
             .map(|(a, b)| u64::from(a.abs_diff(*b)));
         off.sum::<u64>()
     };
-    // The Musketman has no clip of his own, and breathes.
-    for kind in ["Spearman", "Archer", "Rifleman", "Horseman", "Musketman"] {
-        let mut draw = figure(&gpu, kind, None);
+    // The Barbarian Spearman has no clip of his own, and breathes.
+    let kinds = ["Spearman", "Archer", "Rifleman", "Horseman", "Pikeman"].map(|k| (k, None));
+    for (kind, people) in kinds.into_iter().chain([("Spearman", Some("Barbarians"))]) {
+        let mut draw = figure(&gpu, kind, people);
         let still = draw(0., 0., 0.);
         // A movement that starts or ends on a stopped clock does so from the same pose.
         for (clip, share) in [(1., 0.), (1., 1.), (2., 0.), (2., 1.), (4., 0.)] {

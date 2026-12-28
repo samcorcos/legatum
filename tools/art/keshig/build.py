@@ -1,9 +1,14 @@
 """Join the Keshig from the shipped Cavalry's horse and the Composite Archer's upper body.
 
 Run from the repository root with Python, NumPy and Pillow. Both source packs are read
-from Git, so a second run gives the same files: byte for byte those committed with NumPy 1.26.4
-on x86-64 Linux, while others differ in the last bits. It takes a few minutes. Units are map units: x east, y south,
-z up. The horse faces +y, so the rider's left is +x.
+from Git, so a second run gives the same files: byte for byte those shipped before the standing clip
+with NumPy 1.26.4 on x86-64 Linux, while others differ in the last bits. It takes a few minutes.
+
+The pack it writes has no standing clip, the one difference from the committed pack. Then run
+`python3 tools/art/tabletop/idle.py keshig`, which adds it, and `python3 tools/art/tabletop/idle.py --verify`,
+which checks it.
+
+Units are map units: x east, y south, z up. The horse faces +y, so the rider's left is +x.
 """
 
 import hashlib
