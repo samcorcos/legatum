@@ -3,7 +3,7 @@
 - **Look at it by itself.** On a plain screen the coarsest copy shows up to about 1.6x zoom, and it casts the shadow of the middle copy too. The
   Barbarian Spearman's had lost most of his pelt and both boots, and his hood was a third darker (#3569).
 - **The triangles were not too few, they were in the wrong places.** Pulling corners of the middle copy together
-  (`tools/art/tabletop/barbarian_spearman_far.py`) gave 634 triangles against 635. The most of the outline missing at rest fell from 21% to 2%.
+  (`tools/art/tabletop/barbarian_spearman_far.py`) gave 535 triangles against 635. The most of the outline missing at rest fell from 21% to 4.4%.
 - **Judge every pull in several poses at once**, not only at rest, or the hem and knees come apart in the march.
 - **Thin cloth falls flat.** Its two sides come to lie on each other and flicker. Keep only the side that shows more, since the renderer draws both
   faces. Forbidding such pulls instead ruined the hem.
@@ -15,3 +15,10 @@
 - **The same script need not make the same pack on another processor.** `barbarian_spearman_far.py --verify` passes on Linux x86-64 with NumPy
   1.26.4. On an ARM Mac it makes a slightly different mesh, with NumPy 1.26.4 and 2.5.5 alike, and refuses the pack. Run it on Linux x86-64, and
   do not write the pack from a Mac.
+- **Ask how few triangles will do, not only whether the old number will.** The first try kept the old count (634, 2.2% missing) and still cost the
+  graphics chip a little more than the old copy, on a T4 and on an M3 Max. So we tried fewer. With 300 triangles in the body instead of 400, every
+  limit still holds. The price is a more ragged hem from behind. Fewer do not go in step with worse: 360 failed a limit that 330 and 300 passed, so
+  try each number. A stiffer hem (`EDGE`) did not keep the hem whole at 300, and failed.
+- **Look at every frame of a motion, in finer detail, before you settle.** `--verify` takes every fifth, at 4 pixels to a map unit. 270 passed it. With
+  every frame drawn at 8, the strike put 1.03% outside the middle copy, over the 1% limit, against 0.99% with 300. At 4, a frame that `--verify`
+  skips reads 1.06% with 300 too, so that limit has nothing left to give.

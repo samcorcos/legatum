@@ -25,7 +25,7 @@ FILES = ('mesh.v', 'mesh.i', 'skin.v')
 STAND, HEAD, SPEAR, SHIELD = 0, 6, 19, 20
 
 ROOM = 20_000  # The most bytes that mesh.v, mesh.i and skin.v may grow by together.
-BODY = 400  # Triangles of the body. The base, shield and spear add 235.
+BODY = 300  # Triangles of the body. The base, shield and spear add 235.
 ROWS = (0, 7, 19, 31, 43, 58, 70, 85, 100, 125, 140, 156)  # Standing, then through the march, the strike and the fall.
 EDGE = 3.  # How much more an open edge, such as the hem, resists than a surface does.
 SUN = np.array([-.7305, .3903, .5604])  # light.rs
