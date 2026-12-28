@@ -55,7 +55,7 @@ it("the page names Siege once in the reason it can't be added", () => {
   const used = { ...none, supplied: { total: 2, parts: [['Iron near Bern', 2]] }, used: { total: 2, parts: [['Pikeman ×2', 2]] } };
   const lines = [
     ['Siege: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.', 'Siege needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.', none],
-    ['Siege: no Iron to spare: all 2 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Siege needs 1 Iron. Your 2 Iron are all in use: bring another Iron deposit inside your borders', used],
+    ['Siege: no Iron to spare: all 2 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Siege needs 1 Iron. 2 Iron in use: claim another Iron deposit or build a Mine on one (+1 Iron).', used],
     ['Siege is equipped only in your own territory', 'Siege is equipped only in your own territory.', none],
   ] as const;
   for (const [blocker, line, supply] of lines) {
