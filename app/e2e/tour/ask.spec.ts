@@ -127,10 +127,9 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     };
     await defend();
     await bar.getByRole('option', { name: 'Show me ' + home.name }).click();
-    await expect(page.locator('[data-advisor-build][data-item*="Walls"]')).toBeFocused();
+    await expect(page.locator('[data-advisor-build][data-item="b:Walls"]')).toBeFocused();
     await page.evaluate((city) => (window as unknown as GameWindow).legatum.getState()
       .editOrders((list) => [...list, { type: 'SetProduction', city, item: { kind: 'Building', building: 'Walls' } }]), home.id);
-    await page.getByTestId('city-tray-close').click();
     await defend();
     await expect(bar.getByRole('status')).toContainText('on the way');
     await expect(bar.getByRole('option', { name: /^Show me/ })).toHaveCount(0);
