@@ -103,12 +103,12 @@ if [ "${LEGATUM_SKIP_VERSION_ARCHIVE:-0}" != 1 ]; then
     --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \
     ${legacy_keep[@]+"${legacy_keep[@]}"}
   # Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
-  # a kept v/<id>/ build page above. The first fallback is the last deployment before builds were kept for less
-  # than 30 days (#2255); it should hold the lazy styles of builds at rules 161 or below. The second is the last one
-  # before 2026-12-25, when those of rules 163 to 165 could start to go. Only 4c3af2b's have been checked (issue 2764).
-  # Remove both after 2027-01-18, when the last of the older builds should have left versions.json.
+  # a kept v/<id>/ build page above. The fallback is the last deployment before builds were kept for less
+  # than 30 days (#2255). On 2026-12-27 it held all 109 lost styles of the builds at rules 161 or below (issue 2764).
+  # One deploy puts them back on the live site, which then carries them itself: remove --fallback after that, or
+  # after 2027-01-18, when the last of those builds leaves versions.json.
   if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" \
-    --fallback https://0ce54fc8.legatum-game.pages.dev --fallback https://5fd11fcb.legatum-game.pages.dev \
+    --fallback https://0ce54fc8.legatum-game.pages.dev \
     ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
   # The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
   # "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.

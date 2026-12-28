@@ -6,7 +6,7 @@
 // chunks lazily by their old names; without this step those addresses answer 404 and the player sees broken images
 // (2026-11-22: the WebP switch renamed every picture, and an open game lost its late-era art and city sprites).
 //
-// Usage: node tools/release/carry-assets.mjs <dist> [--from <site>] [--fallback <site>]... [--crawl <site>]...
+// Usage: node tools/release/carry-assets.mjs <dist> [--from <site>] [--fallback <site>] [--crawl <site>]...
 //          [--from-dir <dir>]... [--keep-days N]
 //   --from <site>    the live site. Its asset-history.json lists every file it serves and the day each was last
 //                    used by a deployed build; each file used within --keep-days (default 3, covering open tabs)
@@ -30,14 +30,14 @@ const args = process.argv.slice(2);
 const dist = resolve(args.shift() ?? '');
 let from = null;
 const crawls = [];
-const fallbacks = [];
+let fallback = null;
 const dirs = [];
 let keepDays = 3;
 while (args.length) {
   const a = args.shift();
   if (a === '--from') from = args.shift();
   else if (a === '--crawl') crawls.push(args.shift());
-  else if (a === '--fallback') fallbacks.push(args.shift());
+  else if (a === '--fallback') fallback = args.shift();
   else if (a === '--from-dir') dirs.push(resolve(args.shift()));
   else if (a === '--keep-days') keepDays = Number(args.shift());
   else { console.error(`carry-assets: unknown argument ${a}`); process.exit(2); }
@@ -111,30 +111,26 @@ const TYPES = {
 };
 const restored = { files: 0, bytes: 0 };
 
-/** A file the live site has lost, from the first --fallback deployment that has it, or null. */
+/** A file the live site has lost, from the --fallback deployment, or null. */
 async function fetchLost(name) {
-  for (const source of [...fallbacks]) {
-    let got;
-    try {
-      got = await get(site(source) + name);
-    } catch (e) {
-      // Restoring old files is a bonus: a source that fails is dropped for this run and the deploy goes on.
-      if (fallbacks.includes(source)) {
-        fallbacks.splice(fallbacks.indexOf(source), 1);
-        console.warn(`carry-assets: stopped asking ${source} for lost files: ${e.message}`);
-      }
-      continue;
-    }
-    if (!got || got.type.startsWith('text/html')) continue;
-    if (!(TYPES[extname(name).slice(1).toLowerCase()] ?? /./).test(got.type)) {
-      console.warn(`carry-assets: ${source} sent ${name} as "${got.type}"; not used`);
-      continue;
-    }
-    restored.files++;
-    restored.bytes += got.buffer.length;
-    return got.buffer;
+  if (!fallback) return null;
+  let got;
+  try {
+    got = await get(site(fallback) + name);
+  } catch (e) {
+    // Restoring old files is a bonus: a source that fails is not asked again and the deploy goes on.
+    if (fallback) console.warn(`carry-assets: stopped asking ${fallback} for lost files: ${e.message}`);
+    fallback = null;
+    return null;
   }
-  return null;
+  if (!got || got.type.startsWith('text/html')) return null;
+  if (!(TYPES[extname(name).slice(1).toLowerCase()] ?? /./).test(got.type)) {
+    console.warn(`carry-assets: the fallback sent ${name} as "${got.type}"; not used`);
+    return null;
+  }
+  restored.files++;
+  restored.bytes += got.buffer.length;
+  return got.buffer;
 }
 
 async function download(base, names, lost = async () => null) {

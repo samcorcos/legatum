@@ -116,9 +116,9 @@ A file that only a kept older build's scripts or styles name, and that the live 
 fallback supplied, is listed as a warning (`unavailable` in `asset-history.json`) and does not stop the build.
 
 To bring such files back, `carry-assets.mjs --fallback https://<deployment>.legatum-game.pages.dev` asks an older
-deployment for what a kept build needs and the live site has lost (only with `--from`; repeatable, asked in order). It
-never replaces a file, and a fallback that fails only warns. `scripts/build-web.sh` pins two until 2027-01-18 (issue
-2764).
+deployment for what a kept build needs and the live site has lost (only with `--from`). It never replaces a
+file, and a fallback that fails only warns. `scripts/build-web.sh` pins one (issue 2764); remove it once a deploy has
+logged the files as restored, because the live site then carries them itself, or after 2027-01-18.
 
 ## The iPhone test build (TestFlight)
 
