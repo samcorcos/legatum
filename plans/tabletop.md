@@ -65,9 +65,9 @@ was made, and which script made it where that script is here. `tools/art/tableto
 inside the finished pack, and `works.py` beside it builds the whole pack of land works. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
-(`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack
-(as the Cavalry), and the barbarian Scout, Pikeman, Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry,
-Mechanised Infantry, Field Cannon, Howitzer, Artillery and Rocket Artillery.
+(`crates/render/src/board/cast.rs::piece`): the Russian Cossack (as the Cavalry), and the barbarian Scout, Pikeman,
+Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Field Cannon, Howitzer, Artillery and
+Rocket Artillery.
 
 ## Standing movement on the 3D map
 

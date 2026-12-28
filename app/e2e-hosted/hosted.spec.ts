@@ -52,8 +52,9 @@ async function findWasmAsset(request: APIRequestContext, html: string): Promise<
   return null;
 }
 
-/** What goes wrong on a static host: collected for the whole test, asserted at the end. */
-function watch(page: Page, origin: string, isReloading?: () => boolean) {
+/** What goes wrong on a static host: collected for the whole test, asserted at the end.
+ * `dropped` collects the site's own pictures the page cancelled by replacing them; the test must then check they load. */
+function watch(page: Page, origin: string, isReloading?: () => boolean, dropped?: Set<string>) {
   const problems: string[] = [];
   page.on('console', (message) => {
     if (message.type() === 'error') problems.push(`console: ${message.text()} (${message.location().url})`);
@@ -67,6 +68,9 @@ function watch(page: Page, origin: string, isReloading?: () => boolean) {
       if (gamesOrigin && url.origin === gamesOrigin) return;
       if (request.resourceType() === 'media' && filmUrls.has(request.url())) return;
       if (isReloading?.() && url.origin === origin) return;
+      // A redraw that replaces a picture still loading cancels its request (Chromium 161 fetches it again on each redraw
+      // while a test intercepts requests, #3632). A picture the host fails to send is another error or an HTTP status.
+      if (dropped && url.origin === origin && request.resourceType() === 'image') { dropped.add(request.url()); return; }
     }
     problems.push(`failed: ${request.url()} ${error}`);
   });
@@ -234,7 +238,8 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
     try { await page.reload(); }
     finally { reloading = false; }
   };
-  const problems = watch(page, new URL(baseURL!).origin, () => reloading);
+  const dropped = new Set<string>();
+  const problems = watch(page, new URL(baseURL!).origin, () => reloading, dropped);
   const uploads: string[] = [];
   if (gamesOrigin) {
     await page.route(`${gamesOrigin}/**`, (route) => {
@@ -300,6 +305,12 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
   const picker = page.locator('dialog[data-testid="faction-stage"][open]');
   await picker.getByRole('option', { name: /Athens/ }).click();
+  // The open sheet shows Athens' portrait and crest, whatever became of the pictures they replaced.
+  for (const name of ['people-athens-360', 'crest-athens-128']) {
+    const picture = picker.locator(`.fs-portrait img[src*="${name}"], .fs-portrait img[srcset*="${name}"]`);
+    await expect(picture).toBeVisible();
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), { message: `${name} is loaded` }).toBe(true);
+  }
   await picker.getByTestId('faction-confirm').click();
   await expect(page.getByRole('button', { name: /^Seat 1 faction:/ })).toContainText('Athens');
   await page.getByRole('button', { name: /^Start game/ }).click();
@@ -441,6 +452,10 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn), { timeout: 60_000 });
   expect((await empire(page)).cities).toBe(2);
 
+  for (const url of dropped) {
+    const picture = await request.get(url);
+    if (!picture.ok() || !picture.headers()['content-type']?.startsWith('image/') || !(await picture.body()).length) problems.push(`cancelled, and does not load: ${url}`);
+  }
   expect(problems, 'no console errors, failed requests, or requests beyond the static files').toEqual([]);
   if (gamesOrigin) expect(uploads.length, 'the game was sent to the upload Worker').toBeGreaterThan(0);
 });
