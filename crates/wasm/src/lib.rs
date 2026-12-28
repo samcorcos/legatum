@@ -2920,6 +2920,8 @@ mod tests {
         relation.unwrap().state = legatum_core::diplomacy::RelationState::War;
         legatum_core::visibility::update_explored(s);
         game.invalidate_view();
+        // The answers are made when a turn resolves.
+        game.end_turn_json(r#"{"0": [], "1": []}"#).unwrap();
         let sent: Value =
             serde_json::from_str(&game.player_city_fire_snapshot_json(0).unwrap()).unwrap();
         let asked = |unit: UnitId| -> Vec<Value> {
