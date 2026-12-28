@@ -1379,8 +1379,6 @@ pub fn raise_rebels(state: &mut GameState, p: PlayerId) -> Vec<UnitId> {
         u.fortify = 0;
         u.attack_revealed_to.clear();
         u.attack_revealed_turn = None;
-        u.campaign = None;
-        u.prepared = false;
         let pos = u.pos;
         if let Some((city, _)) = targets.iter().min_by_key(|(c, h)| (h.distance(pos), *c)) {
             uprisings.push((*id, *city));

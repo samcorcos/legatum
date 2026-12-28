@@ -248,6 +248,14 @@ it('names an improvement by its order, with what it does and costs, or why not',
   }
   await search('siege');
   expect(first().querySelector('strong')?.textContent).toBe('Siege');
+  cleanup();
+  const remove = vi.fn();
+  render(<><div className="unit-panel"><ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={null} resource="Iron" frees primary={false} active={false} blocked={false} onClick={remove} tip="" /></div>
+    <CommandBar close={close} places={{ menu, sidebar: vi.fn() }} /></>);
+  await search('remove siege');
+  expect(document.querySelector('.command-text')?.textContent).toContain('Half damage to Walls again · Frees 1 Iron');
+  await userEvent.keyboard('{Enter}');
+  expect(remove).toHaveBeenCalledOnce();
 });
 
 it('keeps planning and pings when told to by name', async () => {

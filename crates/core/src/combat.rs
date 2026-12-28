@@ -1526,7 +1526,6 @@ pub struct Attack<'a> {
     /// The terrain it attacks from.
     pub from: Terrain,
     pub across_river: bool,
-    pub prepared: bool,
     /// The target is a city, not a unit.
     pub city: bool,
     /// The unit it attacks, when there is one.
@@ -1581,9 +1580,6 @@ impl Fighter<'_> {
         self.add_attack_perks(&mut b, a.ranged, a.city, a.foe);
         add_warakaq_hills_bonus_rules(&mut b, off, made_by, kind, a.ranged, a.from);
         self.add_homeland(&mut b);
-        crate::campaigns::add_prepared_bonus(
-            &mut b, off, faction, made_by, kind, a.ranged, a.prepared,
-        );
         if let Some(foe) = a.foe {
             self.add_foe(&mut b, foe, true, a.ranged);
         }

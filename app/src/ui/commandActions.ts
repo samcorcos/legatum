@@ -12,7 +12,7 @@ export interface MenuAction { id: 'save' | 'load' | 'pause' | 'feedback' | 'exit
 const WORDS: [start: string, words: string][] = [
   ['Fortify', 'defend guard hold stay'], ['Sleep', 'wait stay'], ['Heal', 'rest recover'], ['Skip this turn', 'wait pass nothing'],
   ['Auto-explore', 'explore scout automatic'], ['Found city', 'settle colony'], ['Ranged Attack', 'shoot fire bombard'], ['Upgrade', 'improve modernise'],
-  ['Auto-fire', 'shoot automatic'], ['Pillage', 'raid burn'], ['Disband', 'delete remove dismiss'], ['Move', 'go walk attack charge'], ['Equip Siege', 'walls'],
+  ['Auto-fire', 'shoot automatic'], ['Pillage', 'raid burn'], ['Disband', 'delete remove dismiss'], ['Move', 'go walk attack charge'], ['Equip Siege', 'walls'], ['Remove Siege', 'free iron unequip'],
   ['Cancel order', 'undo'], ['Strike', 'attack bomb'], ['Rebase', 'move base'], ['Build', 'produce train make'], ['Buy a tile', 'purchase land border'], ['Buy', 'purchase'], ['Cancel buying', 'undo refund'],
   ['Automate', 'automatic governor'], ['Raze city', 'destroy burn'],
 ];

@@ -10,10 +10,8 @@
     "ramp width to opening width": 0.98
   },
   "model_units": {
-    "vehicle scale": 0.88,
-    "vehicle moved forward": 2.2,
     "wheel diameter": 6.53,
-    "opening": {"wide": 8.18, "high": 8.3, "deep": 7.9},
+    "opening": {"wide": 8.18, "high": 8.16, "deep": 8.0},
     "hinge height": 6.21,
     "ramp": {"long": 7.0, "wide": 8.0, "degrees": 28},
     "soldier height": [10.5, 12.5],
@@ -26,11 +24,11 @@
     "2.4": {"base wide": 94, "ramp": [24, 20], "soldier high": 23}
   },
   "parts": [
-    {"part": "hull", "colour": "sand and olive bands", "on": "wheels"},
+    {"part": "hull", "colour": "sand with soft olive patches over about a third of it", "on": "wheels"},
     {"part": "small turret and gun", "colour": "sand", "on": "hull roof, forward"},
     {"part": "opening", "colour": "dark olive, darkest at the back", "on": "hull rear"},
     {"part": "ramp with cross treads", "colour": "dark olive, darker than the stone and the soldier", "on": "hinge along the hull floor; toe just above the stone"},
     {"part": "struts", "colour": "gunmetal", "on": "door frame to ramp sides"},
-    {"part": "soldier stepping down, rifle across the chest", "colour": "pale sand uniform and helmet cover, dark armour, gloves and boots, so he shows in the hull's shade", "on": "ramp, both boots"}
+    {"part": "soldier stepping down, rifle across the chest", "colour": "sand and olive uniform and helmet cover, pale enough to show in the hull's shade; dark olive armour, dark boots, bare face and hands", "on": "ramp, both boots"}
   ]
 }

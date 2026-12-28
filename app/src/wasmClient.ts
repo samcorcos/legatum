@@ -96,7 +96,6 @@ interface WasmGameClass {
 
 interface WasmModule {
   explore_step(view: string, unit: number): string;
-  campaign_orders(view: string, city: number, members: string): string;
   advisor_orders(view: string): string;
   city_automation_orders(view: string, orders: string): string;
   /** Every people's mission tree in words (missions/catalog.ts); absent on an engine without missions. */

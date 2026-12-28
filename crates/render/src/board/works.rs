@@ -33,7 +33,7 @@ pub fn busy(model: &str) -> bool {
     matches!(model, "quarry" | "deep-quarry" | "mine" | "deep-mine")
 }
 
-/// `Stand::blend` of a work whose parts move: 0, how far it is from one pose to the next, and the two. Every tile is at a
+/// `Stand::blend` of a work, or of a built wonder with boats, whose parts move: 0, how far it is from one pose to the next, and the two. Every tile is at a
 /// moment of its own. On a stopped clock they stand as they were built.
 pub fn moved((round, steps): (f32, u8), tile: u32, seconds: f32) -> [u8; 4] {
     if seconds <= 0. {
