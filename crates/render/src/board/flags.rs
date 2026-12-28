@@ -123,13 +123,17 @@ const CITY: f32 = 1.1;
 /// How far apart two pennants stand at the least.
 const APART: f32 = 9.;
 /// The pole, from its roof to its top, and how long its cloth is: `POLE` and `LONG` in flags.wgsl.
-const POLE: f32 = 3.2;
-const LONG: f32 = 3.8;
+const POLE: f32 = 3.6;
+const LONG: f32 = 4.6;
 /// How far below its top nothing of the town may come within reach of the cloth.
-const HEM: f32 = 2.4;
+const HEM: f32 = 2.8;
 /// From nothing to all of it between these page pixels to a map unit. Farther off no one could see it move, and it asks for no
 /// frames either.
 const NEAR: [f32; 2] = [0.65, 0.95];
+/// How many page pixels long the cloth is at the least, for whoever looks from farther off: at normal zoom its true size is a
+/// speck. It grows no larger than `MOST` times its size for that.
+const REACH: f32 = 10.;
+const MOST: f32 = 2.;
 /// The way the wind blows, as in wind.wgsl.
 const WIND: [f32; 2] = [0.966, -0.259];
 
@@ -203,6 +207,8 @@ struct Row {
     shown: f32,
     /// Its colour, then 255 in sight and 0 over a town that is only remembered.
     color: [u8; 4],
+    /// How many times its true size it stands.
+    size: f32,
 }
 
 pub struct Flags {
@@ -228,7 +234,7 @@ impl Flags {
         let rows = VertexBufferLayout {
             array_stride: size_of::<Row>() as u64,
             step_mode: VertexStepMode::Instance,
-            attributes: &vertex_attr_array![0 => Float32x4, 1 => Unorm8x4],
+            attributes: &vertex_attr_array![0 => Float32x4, 1 => Unorm8x4, 2 => Float32],
         };
         let color = wgpu::ColorTargetState {
             format: gpu::PICTURE,
@@ -304,13 +310,15 @@ impl Flags {
             let foot = land.at(x, y);
             for [a, b, up] in self.poles.get(&city.tile).into_iter().flatten() {
                 let at = [x + a, y + b, foot + up];
-                let shown = smooth(NEAR[0], NEAR[1], near(at));
-                if shown > 0.02 && sees(at, POLE + LONG) {
+                let near = near(at);
+                let shown = smooth(NEAR[0], NEAR[1], near);
+                if shown > 0.02 && sees(at, MOST * (POLE + LONG)) {
                     let [r, g, b] = city.color;
                     rows.push(Row {
                         at,
                         shown,
                         color: [r, g, b, if live { 255 } else { 0 }],
+                        size: (REACH / (LONG * near)).clamp(1., MOST),
                     });
                 }
             }
