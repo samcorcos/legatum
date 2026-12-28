@@ -28,7 +28,10 @@ use crate::ScriptedBrain;
 use crate::arena::{Arena, Window};
 use legatum_core::data;
 use legatum_core::flat_map::FlatMap;
-use legatum_core::forecast::{AttackMode, forecast_attack_mode_quiet, ranged_shot_clear};
+use legatum_core::forecast::{
+    AttackMode, PendingPromotion, forecast_attack_mode_quiet, project_promotions_on_view,
+    ranged_shot_clear,
+};
 use legatum_core::game::blank_game;
 use legatum_core::kind_set::KindSet;
 use legatum_core::rng::Rng;
@@ -40,6 +43,7 @@ use legatum_core::{
     AiDifficulty, CityId, GameState, Hex, Order, PlayerId, PlayerView, TechId, Terrain, UnitId,
     UnitKind,
 };
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// RNG stream for Layer 2 joint-army tactical search.
@@ -376,11 +380,11 @@ fn find_theaters(
     }
 
     // Assign each friendly combat unit within engagement range to its closest theater.
-    // In deep mode, fast units (moves >= 2) at distance 4 join active theaters so cavalry/siege
-    // reinforcements participate in coordinated multi-turn assaults without triggering idle theaters.
-    let my_faction = view.faction_of(me);
+    // In deep mode, fast units (moves >= 2, including +1 move promotions) at distance 4 join
+    // active theaters so cavalry/siege/vanguard reinforcements participate in coordinated
+    // multi-turn assaults without triggering idle theaters.
     for u in &mine {
-        let max_d = if profile.deep && data::unit_moves_for(my_faction, u.kind) >= 2 {
+        let max_d = if profile.deep && u.max_moves >= 2 {
             ENGAGE_DIST + 1
         } else {
             ENGAGE_DIST
@@ -432,13 +436,15 @@ fn arena_land_passable(state: &GameState, owner: PlayerId, pos: Hex) -> bool {
         && state.tile_move_cost_for(owner, pos).is_some()
 }
 
-/// Record a visible own unit or aircraft's strategic-supply and/or Steel shortage from
+/// Record a visible combatant unit or own aircraft's strategic-supply and/or Steel shortage from
 /// `PlayerView` into arena `SupplyRecord` / `steel_idle` buffers so `crates/core` combat
 /// resolution applies the exact `-25%` unsupplied penalty inside tactical rollouts.
 ///
-/// Must ONLY ever be called for `me`'s own units/aircraft; rival supply stays strictly empty.
+/// Called for visible combatant land units (`me` and at-war rivals, whose `UnitView.unsupplied`
+/// and `UnitView.unsupplied_steel` are public) and strictly own aircraft (rival aircraft
+/// shortages are private in `PlayerView`).
 #[allow(clippy::too_many_arguments)]
-fn record_own_unit_shortage(
+fn record_unit_shortage(
     rules: legatum_core::experiments::RuleExperiments,
     supply: &mut Vec<legatum_core::resources::SupplyRecord>,
     steel_idle: &mut Vec<UnitId>,
@@ -476,9 +482,9 @@ fn record_own_unit_shortage(
     }
 }
 
-/// Merge newly recorded own supply shortages into `player`, keeping `supply` and `steel_idle`
+/// Merge newly recorded supply shortages into `player`, keeping `supply` and `steel_idle`
 /// deterministically sorted and deduplicated (required for `binary_search` in `crates/core`).
-fn merge_own_shortages(
+fn merge_shortages(
     player: &mut legatum_core::state::Player,
     records: Vec<legatum_core::resources::SupplyRecord>,
     steel_idle: Vec<UnitId>,
@@ -528,6 +534,26 @@ impl Arena {
             .map(|c| c.pos)
             .collect();
 
+        // Visible non-aircraft units belonging to non-combatants inside the window.
+        // Checked strictly on opened non-combatant tiles so combatant/unowned tiles (including
+        // tiles holding Barbarians) stay unchanged.
+        let blocked_non_combatant_units: BTreeSet<Hex> = view
+            .units
+            .iter()
+            .filter(|u| !is_combatant(u.owner) && !data::is_aircraft(u.kind) && window.holds(u.pos))
+            .map(|u| u.pos)
+            .collect();
+
+        // A non-combatant's land is opened in the arena only when BOTH combatants may legally
+        // enter it (Alliance, Open Borders, Yam Relay Station / CourierHall, or co-belligerent war
+        // passage, respecting Sakoku). Opened tiles have `tile.owner = None` (unpillageable per
+        // `pillage_blocker`, exact `HEAL_FIELD` parity per `resting_heal`).
+        let mutually_passable = |o: PlayerId| {
+            !o.is_barbarian()
+                && view.passage_allowed(me, UnitKind::Spearman, Some(o))
+                && view.passage_allowed(theater.enemy, UnitKind::Spearman, Some(o))
+        };
+
         // Tiles: strictly from view.tiles. Unexplored tiles or closed neutral land -> Ocean.
         debug_assert_eq!(
             r0 & 1,
@@ -544,8 +570,12 @@ impl Arena {
                 let tv = &view.tiles[idx];
                 let tile = &mut map.tiles[(r * w + c) as usize];
                 if let Some(terrain) = tv.terrain {
-                    let closed_neutral = tv.owner.is_some_and(|o| !is_combatant(o))
-                        || blocked_cities.contains(&real_hex);
+                    let closed_neutral = blocked_cities.contains(&real_hex)
+                        || tv.owner.is_some_and(|o| {
+                            !is_combatant(o)
+                                && !(mutually_passable(o)
+                                    && !blocked_non_combatant_units.contains(&real_hex))
+                        });
                     if closed_neutral {
                         tile.terrain = Terrain::Ocean;
                     } else {
@@ -627,8 +657,10 @@ impl Arena {
         let mut occupied: BTreeSet<Hex> = BTreeSet::new();
         let mut next_unit = 1u32;
         let rules = s.setup.rule_experiments;
-        let mut own_supply_records = Vec::new();
-        let mut own_steel_idle = Vec::new();
+        let mut shortages_by_owner: BTreeMap<
+            PlayerId,
+            (Vec<legatum_core::resources::SupplyRecord>, Vec<UnitId>),
+        > = BTreeMap::new();
         for u in &view.units {
             next_unit = next_unit.max(u.id.0 + 1);
             if !is_combatant(u.owner) || !window.holds(u.pos) || data::is_aircraft(u.kind) {
@@ -636,13 +668,16 @@ impl Arena {
             }
             let mut unit = determinize::unit_from_view(u, view);
             window.shift_unit(&mut unit);
-            occupied.insert(unit.pos);
+            let unit_pos = unit.pos;
+            occupied.insert(unit_pos);
             s.units.insert(unit.id, unit);
-            if u.owner == me {
-                record_own_unit_shortage(
+            // Import public supply/steel shortages for both `me` and visible combatant rivals.
+            if u.unsupplied.is_some() || u.unsupplied_steel {
+                let (records, steel_idle) = shortages_by_owner.entry(u.owner).or_default();
+                record_unit_shortage(
                     rules,
-                    &mut own_supply_records,
-                    &mut own_steel_idle,
+                    records,
+                    steel_idle,
                     u.id,
                     u.kind,
                     u.siege,
@@ -650,8 +685,25 @@ impl Arena {
                     u.unsupplied_steel,
                 );
             }
+            // Import visible enemy garrison occupation lock when the occupying war is between
+            // active arena combatants (`from` alive in arena, different team from `u.owner`).
+            // Never flips non-combatant `player.alive` and does not touch `CityView.occupation_lock`.
+            if is_hostile(u.owner)
+                && let Some(from) = u.occupation_lock
+                && is_combatant(from)
+                && view.team_of(from) != view.team_of(u.owner)
+                && s.player(from).alive
+                && let Some(cid) = s.map.get(unit_pos).and_then(|t| t.city)
+                && let Some(city) = s.cities.get_mut(&cid)
+                && city.owner == u.owner
+                && city.occupied_from.is_none()
+            {
+                city.occupied_from = Some(from);
+            }
         }
-        merge_own_shortages(s.player_mut(me), own_supply_records, own_steel_idle);
+        for (owner, (records, steel_idle)) in shortages_by_owner {
+            merge_shortages(s.player_mut(owner), records, steel_idle);
+        }
 
         // Recent remembered fog threats inside the window (on non-visible tiles).
         for o in &view.observed_threats {
@@ -848,7 +900,7 @@ impl Arena {
                 name: None,
                 record: Default::default(),
             });
-            record_own_unit_shortage(
+            record_unit_shortage(
                 rules,
                 &mut own_air_supply_records,
                 &mut own_air_steel_idle,
@@ -864,7 +916,7 @@ impl Arena {
             }
         }
         own_planes.sort_unstable();
-        merge_own_shortages(
+        merge_shortages(
             self.state.player_mut(me),
             own_air_supply_records,
             own_air_steel_idle,
@@ -1306,7 +1358,7 @@ fn fast_tactical_orders_inner(
             if own_cities.contains(&u.pos) {
                 continue;
             }
-            let moves = data::unit_moves_for(faction, u.kind).max(1);
+            let moves = state.unit_moves_of(u).max(1);
             if u.pos.distance(cpos) <= moves {
                 let (hit, retal) = melee_city_trade(
                     state,
@@ -1370,7 +1422,7 @@ fn fast_tactical_orders_inner(
         if stats.ranged > 0 && out.iter().any(|o| order_unit(o) == Some(u.id)) {
             continue;
         }
-        let moves = data::unit_moves_for(faction, u.kind).max(1);
+        let moves = state.unit_moves_of(u).max(1);
         let my_str = stats.strength.max(1);
 
         // Garrison in own threatened city holds the city.
@@ -1845,7 +1897,7 @@ fn fast_tactical_orders_state_v2(
                 if is_own_city(u.pos) {
                     continue;
                 }
-                let moves = data::unit_moves_for(faction, u.kind).max(1);
+                let moves = state.unit_moves_of(u).max(1);
                 if u.pos.distance(cpos) <= moves {
                     let (hit, retal) = melee_city_trade(
                         state,
@@ -1921,7 +1973,7 @@ fn fast_tactical_orders_state_v2(
         if stats.ranged > 0 && out.iter().any(|o| order_unit(o) == Some(u.id)) {
             continue;
         }
-        let moves = data::unit_moves_for(faction, u.kind).max(1);
+        let moves = state.unit_moves_of(u).max(1);
         let my_str = stats.strength.max(1);
 
         // Garrison in own threatened city holds the city.
@@ -3448,7 +3500,6 @@ fn unit_portfolio(
     let Some(u) = arena_view.units.iter().find(|u| u.id == unit) else {
         return vec![hard_order.clone()];
     };
-    let faction = arena.state.player(u.owner).faction;
     let mut out: Vec<Order> = Vec::with_capacity(8);
     fn push_unique(out: &mut Vec<Order>, o: Order) {
         if !out.contains(&o) {
@@ -3577,7 +3628,7 @@ fn unit_portfolio(
 
     // 2. Melee attacks & movement (only if not occupation-locked or garrison-pinned).
     if !pinned {
-        let moves = data::unit_moves_for(faction, u.kind).max(1);
+        let moves = u.max_moves.max(1);
         let charges = u.ranged == 0 || crate::composition::charges(u.kind);
         if charges {
             if let Some(c) = enemy_city
@@ -3818,7 +3869,7 @@ fn squad_restarts(
             .collect()
     };
 
-    let unit_moves = |u: &UnitView| data::unit_moves_for(faction, u.kind).max(1);
+    let unit_moves = |u: &UnitView| u.max_moves.max(1);
     let can_charge = |u: &UnitView| {
         !pinned_units.contains(&u.id) && (u.ranged == 0 || crate::composition::charges(u.kind))
     };
@@ -5018,6 +5069,26 @@ pub(crate) fn choose_with_air(
     scripted_air: &[Order],
     held_planes: &mut BTreeSet<UnitId>,
 ) -> (Vec<Order>, Option<SearchEvent>) {
+    // Lazily project any queued Turn-1 `Order::PromoteUnit` free actions onto a projected
+    // `PlayerView` before theater detection and Arena construction (matching core turn resolution,
+    // where promotions resolve before combat and movement). Zero clone overhead on non-promo turns.
+    let pending_promos: Vec<PendingPromotion> = scripted
+        .iter()
+        .chain(scripted_air.iter())
+        .filter_map(|o| match *o {
+            Order::PromoteUnit { unit, perk } => Some(PendingPromotion { unit, perk }),
+            _ => None,
+        })
+        .collect();
+    let projected_view: Cow<'_, PlayerView> = if pending_promos.is_empty() {
+        Cow::Borrowed(view)
+    } else {
+        let mut v = view.clone();
+        project_promotions_on_view(&mut v, &pending_promos);
+        Cow::Owned(v)
+    };
+    let view: &PlayerView = &projected_view;
+
     let profile = TacticsProfile::from_config(config);
     // Compute peace_teams BEFORE find_theaters so Attack theaters against a Peace-turn rival are
     // skipped before Field-clash deduplication, theater capping, and unit assignment.
@@ -5842,8 +5913,8 @@ mod tests {
         );
     }
 
-    /// The arena turns a neutral empire's land into open Ocean, so a Forest there blocks nothing
-    /// in the arena's forecast. The real game refuses that shot, and `shot_ok` must too.
+    /// The arena turns a closed neutral empire's land into open Ocean, so a Forest there blocks
+    /// nothing in the arena's forecast. The real game refuses that shot, and `shot_ok` must too.
     #[test]
     fn arena_shot_across_neutral_forest_is_refused_on_the_real_view() {
         let city = Hex::new(10, 8);
@@ -5855,7 +5926,23 @@ mod tests {
             .terrain(forest, Terrain::Forest)
             .owner(forest, PlayerId(3))
             .build();
-        v.diplomacy.legacy = true;
+        // ME and ENEMY are at War; PlayerId(3) is a genuinely closed neutral (at Peace, no OB),
+        // so Arena::from_view still turns PlayerId(3)'s Forest into Ocean.
+        v.diplomacy.legacy = false;
+        let (t_me, t_enemy) = (v.team_of(ME), v.team_of(ENEMY));
+        v.diplomacy
+            .relations
+            .push(legatum_core::diplomacy::Relation {
+                a: t_me,
+                b: t_enemy,
+                state: legatum_core::diplomacy::RelationState::War,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 0,
+                security: None,
+                war_id: None,
+                declarers: vec![],
+            });
         let archer = UnitId(1);
         assert!(forecast_attack_mode_quiet(&v, archer, city, AttackMode::Ranged).is_none());
 
@@ -11109,8 +11196,8 @@ mod tests {
                 setup.legacy_all_war = true;
                 setup.barbarians = false;
                 let mut map = Map::new(16, 12, Terrain::Plains);
-                // Give PlayerId(1) an Oil deposit so the enemy Infantry defender is supplied in core
-                // (matching the Arena's own-supply-only scope, which leaves rival supply empty).
+                // Give PlayerId(1) an Oil deposit so the enemy Infantry defender stays supplied in both
+                // core and the Arena, isolating the viewer's own air-supply penalty in this test.
                 {
                     let foe_oil = map.get_mut(off(12, 6)).unwrap();
                     foe_oil.owner = Some(PlayerId(1));
@@ -11241,8 +11328,8 @@ mod tests {
             tile.owner = Some(PlayerId(0));
             tile.resource = Some(Resource::Oil);
         }
-        // Supply PlayerId(1)'s Iron so the rival Infantry defender is supplied in core
-        // (matching the Arena's own-supply-only scope, which leaves rival supply empty).
+        // Supply PlayerId(1)'s Iron so the rival Infantry defender stays supplied in both core and
+        // the Arena, isolating the viewer's own Steel shortage in this test.
         {
             let foe_iron = map.get_mut(off(12, 6)).unwrap();
             foe_iron.owner = Some(PlayerId(1));
@@ -11324,36 +11411,44 @@ mod tests {
     }
 
     #[test]
-    fn arena_never_imports_rival_supply_shortages() {
-        use legatum_core::resources::{self, Resource};
+    fn arena_imports_visible_combatant_rival_land_shortages_only() {
+        use legatum_core::resources::{self, Resource, SupplyRecord, SupplyUser};
+        use legatum_core::rules::battle;
         use legatum_core::{GameSetup, player_view};
 
         let mut setup = GameSetup::all_ai(91);
-        setup.players.truncate(2);
+        setup.players.truncate(3);
         setup.width = 16;
         setup.height = 12;
-        setup.legacy_all_war = true;
+        setup.legacy_all_war = false;
         setup.barbarians = false;
         setup.rule_experiments.industry = true;
         let map = Map::new(16, 12, Terrain::Plains);
         let mut st = blank_game(&setup, map);
         st.turn = 80;
+        // Player 0 at war with Player 1 only; Player 2 is a peaceful non-combatant.
+        let (t0, t1) = (st.team_of(PlayerId(0)), st.team_of(PlayerId(1)));
+        set_test_war(&mut st, t0, t1);
         let _my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
         let foe_city = place_test_city(&mut st, PlayerId(1), off(9, 6));
+        let neutral_city = place_test_city(&mut st, PlayerId(2), off(11, 2));
+        let _ = neutral_city;
         let my_knight = place_test_unit(&mut st, PlayerId(0), UnitKind::Knight, off(6, 6));
+        let _scout = place_test_unit(&mut st, PlayerId(0), UnitKind::Scout, off(8, 6));
         let foe_knight = place_test_unit(&mut st, PlayerId(1), UnitKind::Knight, off(7, 6));
         let foe_tank = place_test_unit(&mut st, PlayerId(1), UnitKind::Tank, off(7, 5));
+        // Adjacent to my_knight so neutral_knight is strictly visible in `view.units`.
+        let neutral_knight = place_test_unit(&mut st, PlayerId(2), UnitKind::Knight, off(6, 5));
         legatum_core::rules::air::base_new(&mut st, foe_city, UnitKind::Bomber);
 
         resources::update_supply(&mut st, &mut Vec::new());
         legatum_core::visibility::update_explored(&mut st);
         let mut view = player_view(&st, PlayerId(0));
 
-        // Explicitly craft rival UnitView shortages (both raw resource and steel_idle) to verify
-        // Arena::from_view strictly filters to `u.owner == me` (intentional own-supply-only scope;
-        // visible rival land shortages are public in `PlayerView`, whereas hidden units and rival
-        // aircraft shortages are private).
+        // Explicitly verify public rival land shortages & steel_idle import ONLY for visible
+        // combatant land units, while excluding non-combatants and rival aircraft.
         let mut marked_rivals = 0;
+        let mut marked_neutral = 0;
         for u in &mut view.units {
             if u.owner == PlayerId(1) {
                 u.unsupplied = Some(if u.kind == UnitKind::Tank {
@@ -11361,16 +11456,34 @@ mod tests {
                 } else {
                     Resource::Iron
                 });
-                u.unsupplied_steel = true;
+                u.unsupplied_steel = u.kind == UnitKind::Tank;
                 marked_rivals += 1;
+            } else if u.id == neutral_knight {
+                u.unsupplied = Some(Resource::Iron);
+                u.unsupplied_steel = true;
+                marked_neutral += 1;
             }
         }
-        assert_eq!(marked_rivals, 2);
+        assert_eq!(marked_rivals, 2, "both rival land units must be marked");
+        assert_eq!(
+            marked_neutral, 1,
+            "visible non-combatant unit must be marked so exclusion is non-vacuous"
+        );
+        if !view
+            .air_sightings
+            .iter()
+            .any(|s| s.owner == PlayerId(1) && s.city == foe_city)
+        {
+            view.air_sightings.push(legatum_core::view::AirSighting {
+                owner: PlayerId(1),
+                kind: UnitKind::Bomber,
+                city: foe_city,
+            });
+        }
         assert!(
             view.units
                 .iter()
-                .any(|u| u.id == my_knight && u.unsupplied == Some(Resource::Iron)),
-            "own Knight must be unsupplied so the import path is exercised non-vacuously"
+                .any(|u| u.id == my_knight && u.unsupplied == Some(Resource::Iron))
         );
 
         let theater = Theater {
@@ -11390,46 +11503,134 @@ mod tests {
             (&BTreeSet::new(), &BTreeSet::new()),
         );
 
-        // Own shortage imported cleanly — and NO leaked rival IDs landed in player(0)'s vectors!
+        // Own shortage stays strictly in player(0) — zero leaked rival IDs.
         assert_eq!(
             arena.state.player(PlayerId(0)).supply,
-            vec![resources::SupplyRecord {
-                user: resources::SupplyUser::Unit { unit: my_knight },
+            vec![SupplyRecord {
+                user: SupplyUser::Unit { unit: my_knight },
                 resource: Resource::Iron,
                 since: 0,
                 idle: true,
-            }],
-            "player(0).supply must contain ONLY own Knight's idle Iron record (no leaked rival IDs)"
+            }]
         );
-        assert!(
-            arena.state.player(PlayerId(0)).steel_idle.is_empty(),
-            "player(0).steel_idle must remain empty (no leaked rival steel_idle IDs)"
-        );
-        assert_eq!(
-            resources::unit_unsupplied(&arena.state, &arena.state.units[&my_knight]),
-            Some(Resource::Iron)
-        );
-        // Rival supply and steel_idle must remain strictly empty under own-supply-only scope.
-        assert!(
-            arena.state.player(PlayerId(1)).supply.is_empty(),
-            "rival supply must remain empty under own-supply-only scope"
-        );
-        assert!(
-            arena.state.player(PlayerId(1)).steel_idle.is_empty(),
-            "rival steel_idle must remain empty under own-supply-only scope"
-        );
+        assert!(arena.state.player(PlayerId(0)).steel_idle.is_empty());
+
+        // Visible combatant rival land shortages imported deterministically into player(1).
         assert_eq!(
             resources::unit_unsupplied(&arena.state, &arena.state.units[&foe_knight]),
-            None
+            Some(Resource::Iron)
         );
         assert_eq!(
             resources::unit_unsupplied(&arena.state, &arena.state.units[&foe_tank]),
-            None
+            Some(Resource::Oil)
         );
-        assert!(!resources::unit_unsupplied_steel(
+        assert!(resources::unit_unsupplied_steel(
             &arena.state,
             &arena.state.units[&foe_tank]
         ));
+        assert!(!resources::unit_unsupplied_steel(
+            &arena.state,
+            &arena.state.units[&foe_knight]
+        ));
+        // Rival aircraft is non-vacuously present in arena, and its shortages remain private.
+        let rival_planes: Vec<_> = arena
+            .state
+            .aircraft
+            .iter()
+            .filter(|a| a.city == foe_city && a.kind == UnitKind::Bomber)
+            .collect();
+        assert!(
+            !rival_planes.is_empty(),
+            "sighted rival Bomber must be inserted by enrich_for_air so the check is non-vacuous"
+        );
+        for a in rival_planes {
+            assert_eq!(resources::aircraft_unsupplied(&arena.state, a), None);
+            assert!(!resources::aircraft_unsupplied_steel(&arena.state, a));
+        }
+        // Non-combatant player(2) supply and steel_idle stay strictly empty.
+        assert!(arena.state.player(PlayerId(2)).supply.is_empty());
+        assert!(arena.state.player(PlayerId(2)).steel_idle.is_empty());
+
+        // Rival shortages survive `reset_arena_state` across rollouts.
+        let mut scratch = arena.state.clone();
+        scratch.player_mut(PlayerId(1)).supply.clear();
+        scratch.player_mut(PlayerId(1)).steel_idle.clear();
+        reset_arena_state(&mut scratch, &arena.state, 7);
+        assert_eq!(
+            resources::unit_unsupplied(&scratch, &scratch.units[&foe_tank]),
+            Some(Resource::Oil)
+        );
+        assert!(resources::unit_unsupplied_steel(
+            &scratch,
+            &scratch.units[&foe_tank]
+        ));
+
+        // Combat parity: own supplied Knight attacking unsupplied rival Knight matches core to 0 HP.
+        let mut st_core = st.clone();
+        st_core.player_mut(PlayerId(0)).supply.clear();
+        st_core.player_mut(PlayerId(0)).steel_idle.clear();
+        let mut view_core = player_view(&st_core, PlayerId(0));
+        // Ensure rival Knight is genuinely unsupplied in core and view.
+        assert_eq!(
+            resources::unit_unsupplied(&st_core, &st_core.units[&foe_knight]),
+            Some(Resource::Iron)
+        );
+        for u in &mut view_core.units {
+            if u.id == my_knight {
+                u.unsupplied = None;
+            }
+        }
+        let arena_core = Arena::from_view(&view_core, &theater, 1, 6);
+        let core_fight = battle::plan_fight(
+            &st_core,
+            my_knight,
+            battle::Target::Unit(foe_knight),
+            battle::FightKind::Melee,
+        );
+        let arena_fight = battle::plan_fight(
+            &arena_core.state,
+            my_knight,
+            battle::Target::Unit(foe_knight),
+            battle::FightKind::Melee,
+        );
+        assert_eq!(
+            arena_fight.defender_strength.total, core_fight.defender_strength.total,
+            "Arena rival unsupplied defender strength must match core exactly"
+        );
+        let mut real_sim = st_core.clone();
+        real_sim.dice_seed = Some(42);
+        let mut real_orders = BTreeMap::new();
+        real_orders.insert(
+            PlayerId(0),
+            vec![Order::MoveUnit {
+                unit: my_knight,
+                to: off(7, 6),
+            }],
+        );
+        play_tactical_turn(&mut real_sim, &real_orders);
+        let mut arena_sim = arena_core.state.clone();
+        arena_sim.dice_seed = Some(42);
+        let mut arena_orders = BTreeMap::new();
+        arena_orders.insert(
+            PlayerId(0),
+            vec![Order::MoveUnit {
+                unit: my_knight,
+                to: arena_core.to_arena(off(7, 6)).unwrap(),
+            }],
+        );
+        play_tactical_turn(&mut arena_sim, &arena_orders);
+        assert!(
+            arena_sim.units.get(&foe_knight).is_none_or(|u| u.hp < 100),
+            "combat must actually resolve damage non-vacuously"
+        );
+        assert_eq!(
+            arena_sim.units.get(&my_knight).map(|u| u.hp),
+            real_sim.units.get(&my_knight).map(|u| u.hp)
+        );
+        assert_eq!(
+            arena_sim.units.get(&foe_knight).map(|u| u.hp),
+            real_sim.units.get(&foe_knight).map(|u| u.hp)
+        );
     }
 
     #[test]
@@ -12563,5 +12764,553 @@ mod tests {
                 assert_eq!(arena_sim.units[&foe].hp, real_sim.units[&foe].hp);
             }
         }
+    }
+
+    #[test]
+    fn arena_a2_projects_pending_promotions_and_honors_vanguard_moves() {
+        use legatum_core::rules::promotion;
+        use legatum_core::{GameSetup, VeteranPerk, player_view};
+
+        // Part 1 (A2b — non-vacuous end-to-end projection through `choose`):
+        // Low-HP ungarrisoned enemy city at (8,6); friendly Archer at (7,6) triggers a real
+        // Attack theater, while our tier-3-eligible Spearman at (5,6) is 3 hexes away (base
+        // moves = 2, so it can ONLY storm (8,6) this turn if `choose_with_air` projects its
+        // pending `Order::PromoteUnit { perk: Vanguard }` [+1 move -> 3] onto `view`!).
+        let mut setup = GameSetup::all_ai(112);
+        setup.players.truncate(2);
+        setup.players[0].faction = legatum_core::Faction::India;
+        setup.players[1].faction = legatum_core::Faction::Germany;
+        setup.width = 16;
+        setup.height = 12;
+        setup.legacy_all_war = true;
+        setup.barbarians = false;
+        let map = Map::new(16, 12, Terrain::Plains);
+        let mut st = blank_game(&setup, map);
+        st.turn = 40;
+        let _my_city = place_test_city(&mut st, PlayerId(0), off(2, 6));
+        let foe_city = place_test_city(&mut st, PlayerId(1), off(8, 6));
+        st.cities.get_mut(&foe_city).unwrap().hp = 15;
+        let my_spear = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(5, 6));
+        let my_helper = place_test_unit(&mut st, PlayerId(0), UnitKind::Archer, off(7, 6));
+        assert_eq!(st.unit_moves_of(&st.units[&my_spear]), 2);
+        // Grant tier-3 XP with 2 prior perks so Spearman has Melee tier-3 `[Stalwart, Vanguard]`.
+        let thresh = promotion::threshold_for(st.player(PlayerId(0)).faction, 3).unwrap();
+        {
+            let u = st.units.get_mut(&my_spear).unwrap();
+            u.xp = thresh;
+            u.promotions = vec![VeteranPerk::Bulwark, VeteranPerk::HoldTheLine];
+        }
+        let n_tiles = st.map.len();
+        for i in 0..n_tiles {
+            st.player_mut(PlayerId(0)).explored.set(i);
+        }
+        legatum_core::visibility::update_explored(&mut st);
+        let view = player_view(&st, PlayerId(0));
+        let sv = view.units.iter().find(|u| u.id == my_spear).unwrap();
+        let choices = sv
+            .promotion_choices
+            .expect("tier-3 Spearman has promotion choices");
+        assert!(
+            choices.contains(&VeteranPerk::Vanguard),
+            "Melee tier-3 choices must include Vanguard (+1 move)"
+        );
+
+        let brain = ScriptedBrain::new(st.player(PlayerId(0)).faction, 112, PlayerId(0));
+        let cfg = SearchConfig::parse("k=0,jt,jtd=1").unwrap();
+        // Control (no PromoteUnit): Spearman has only 2 moves and CANNOT capture (8,6) 3 hexes away.
+        let scripted_no_promo = vec![
+            Order::SkipUnit { unit: my_spear },
+            Order::SkipUnit { unit: my_helper },
+        ];
+        let (out_no_promo, ev_no_promo) = choose(
+            &brain,
+            &cfg,
+            &view,
+            scripted_no_promo,
+            &crate::OperationAllocation::default(),
+        );
+        assert!(
+            ev_no_promo.is_some(),
+            "Attack theater must actually run joint_tactics search"
+        );
+        assert!(
+            !out_no_promo.contains(&Order::MoveUnit {
+                unit: my_spear,
+                to: off(8, 6),
+            }),
+            "without Vanguard projection, 2-move Spearman cannot storm enemy city 3 hexes away"
+        );
+
+        // Treatment (pending `PromoteUnit(Vanguard)`): `choose_with_air` projects Vanguard
+        // (+1 move -> 3), preserves `Order::PromoteUnit` untouched, and storms (8,6) 3 hexes away!
+        let scripted_with_promo = vec![
+            Order::PromoteUnit {
+                unit: my_spear,
+                perk: VeteranPerk::Vanguard,
+            },
+            Order::SkipUnit { unit: my_spear },
+            Order::SkipUnit { unit: my_helper },
+        ];
+        let (out_with_promo, ev_with_promo) = choose(
+            &brain,
+            &cfg,
+            &view,
+            scripted_with_promo,
+            &crate::OperationAllocation::default(),
+        );
+        assert!(
+            ev_with_promo.is_some(),
+            "Attack theater must actually run joint_tactics search with pending promotion"
+        );
+        assert!(
+            out_with_promo.contains(&Order::PromoteUnit {
+                unit: my_spear,
+                perk: VeteranPerk::Vanguard,
+            }),
+            "Order::PromoteUnit must survive joint_tactics::choose untouched"
+        );
+        assert!(
+            out_with_promo.contains(&Order::MoveUnit {
+                unit: my_spear,
+                to: off(8, 6),
+            }),
+            "pending Vanguard (+1 move) projection must let Spearman storm enemy city 3 hexes away"
+        );
+
+        // Part 2 (A2a — `unit_portfolio`, `squad_restarts`, `fast_tactical_orders_inner`,
+        // `fast_tactical_orders_state_v2`): verify Vanguard (+1 move, 2 -> 3) expands reachability
+        // across all tactical selectors.
+        let mut st2 = blank_game(&setup, Map::new(16, 12, Terrain::Plains));
+        st2.turn = 40;
+        let _my_city2 = place_test_city(&mut st2, PlayerId(0), off(2, 6));
+        let _foe_city2 = place_test_city(&mut st2, PlayerId(1), off(12, 6));
+        let my_u = place_test_unit(&mut st2, PlayerId(0), UnitKind::Spearman, off(5, 6));
+        let _scout = place_test_unit(&mut st2, PlayerId(0), UnitKind::Scout, off(7, 5));
+        let foe_u = place_test_unit(&mut st2, PlayerId(1), UnitKind::Spearman, off(8, 6));
+        st2.units.get_mut(&foe_u).unwrap().hp = 20;
+        st2.units
+            .get_mut(&my_u)
+            .unwrap()
+            .promotions
+            .push(VeteranPerk::Vanguard);
+        let max_moves = st2.unit_moves_of(&st2.units[&my_u]);
+        assert_eq!(max_moves, 3, "Vanguard must grant +1 move (2 -> 3)");
+        st2.units.get_mut(&my_u).unwrap().moves_left = max_moves;
+        legatum_core::visibility::update_explored(&mut st2);
+        let view_v = player_view(&st2, PlayerId(0));
+        let theater = Theater {
+            kind: TheaterKind::Field,
+            center: off(8, 6),
+            city: None,
+            enemy: PlayerId(1),
+            units: vec![my_u],
+        };
+        let arena = Arena::from_view(&view_v, &theater, 1, 6);
+        let arena_view = player_view(&arena.state, PlayerId(0));
+        let target_a = arena.to_arena(off(8, 6)).unwrap();
+        let charge_order = Order::MoveUnit {
+            unit: my_u,
+            to: target_a,
+        };
+        let port = unit_portfolio(
+            &arena,
+            &arena_view,
+            &view_v,
+            my_u,
+            &theater,
+            &Order::SkipUnit { unit: my_u },
+            false,
+            PreservationWeights::from_decisions(&brain.planner_decisions()),
+            TacticsProfile::from_config(&cfg),
+            &BTreeSet::new(),
+        );
+        assert!(
+            port.contains(&charge_order),
+            "Vanguard Spearman 3 hexes away must get a melee attack option in unit_portfolio"
+        );
+        let restarts = squad_restarts(
+            &arena,
+            &arena_view,
+            &view_v,
+            &theater,
+            &[Order::SkipUnit { unit: my_u }],
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            TacticsProfile::from_config(&cfg),
+            &BTreeSet::new(),
+        );
+        assert!(
+            restarts
+                .iter()
+                .any(|(_, orders)| orders.contains(&charge_order)),
+            "squad_restarts must honor u.max_moves for Vanguard +1 move"
+        );
+        let cont_v1 = fast_tactical_orders_inner(&arena.state, PlayerId(0), None, false, false);
+        assert!(
+            cont_v1.contains(&charge_order),
+            "fast_tactical_orders_inner must honor state.unit_moves_of(u) for Vanguard +1 move"
+        );
+        let cont_v2 = fast_tactical_orders_state_v2(
+            &arena.state,
+            PlayerId(0),
+            None,
+            ContinuationMode::Standard,
+        );
+        assert!(
+            cont_v2.contains(&charge_order),
+            "fast_tactical_orders_state_v2 must honor state.unit_moves_of(u) for Vanguard +1 move"
+        );
+    }
+
+    #[test]
+    fn arena_a3_imports_visible_enemy_garrison_occupation_lock_for_active_combatants() {
+        use legatum_core::rules::occupation;
+        use legatum_core::{GameSetup, player_view};
+
+        let mut setup = GameSetup::all_ai(113);
+        setup.players.truncate(3);
+        setup.width = 16;
+        setup.height = 12;
+        setup.legacy_all_war = false;
+        setup.barbarians = false;
+        let map = Map::new(16, 12, Terrain::Plains);
+        let mut st = blank_game(&setup, map);
+        st.turn = 50;
+        // Player 0 at war with Player 1; Player 1 also at war with Player 2 (non-combatant in P0 vs P1 theater).
+        let (t0, t1, t2) = (
+            st.team_of(PlayerId(0)),
+            st.team_of(PlayerId(1)),
+            st.team_of(PlayerId(2)),
+        );
+        set_test_war(&mut st, t0, t1);
+        set_test_war(&mut st, t1, t2);
+        let _my_city = place_test_city(&mut st, PlayerId(0), off(2, 6));
+        let foe_city_vs_me = place_test_city(&mut st, PlayerId(1), off(7, 6));
+        let foe_city_vs_p2 = place_test_city(&mut st, PlayerId(1), off(11, 4));
+        let _p2_city = place_test_city(&mut st, PlayerId(2), off(14, 1));
+        st.cities.get_mut(&foe_city_vs_me).unwrap().occupied_from = Some(PlayerId(0));
+        st.cities.get_mut(&foe_city_vs_p2).unwrap().occupied_from = Some(PlayerId(2));
+
+        let my_u = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(6, 6));
+        let foe_gar_me = place_test_unit(&mut st, PlayerId(1), UnitKind::Archer, off(7, 6));
+        let foe_gar_p2 = place_test_unit(&mut st, PlayerId(1), UnitKind::Archer, off(11, 4));
+        // Add an extra friendly scout near (11,4) so foe_gar_p2 is visible to Player 0.
+        let _scout = place_test_unit(&mut st, PlayerId(0), UnitKind::Scout, off(10, 4));
+
+        legatum_core::visibility::update_explored(&mut st);
+        let view = player_view(&st, PlayerId(0));
+        assert_eq!(
+            view.units
+                .iter()
+                .find(|u| u.id == foe_gar_me)
+                .unwrap()
+                .occupation_lock,
+            Some(PlayerId(0))
+        );
+        assert_eq!(
+            view.units
+                .iter()
+                .find(|u| u.id == foe_gar_p2)
+                .unwrap()
+                .occupation_lock,
+            Some(PlayerId(2))
+        );
+
+        let theater = Theater {
+            kind: TheaterKind::Attack,
+            center: off(7, 6),
+            city: Some(foe_city_vs_me),
+            enemy: PlayerId(1),
+            units: vec![my_u],
+        };
+        let arena = Arena::from_view(&view, &theater, 1, 6);
+
+        // Active-combatant lock (from Player 0) is imported and enforced by `occupation::lock`.
+        assert_eq!(
+            arena.state.cities[&foe_city_vs_me].occupied_from,
+            Some(PlayerId(0))
+        );
+        assert!(
+            occupation::lock(&arena.state, &arena.state.units[&foe_gar_me]).is_some(),
+            "enemy garrison locked against me must be locked in Arena"
+        );
+        assert!(
+            occupation::ranged_refusal(&arena.state, &arena.state.units[&foe_gar_me]).is_some(),
+            "locked enemy archer garrison cannot shoot out in Arena"
+        );
+
+        // Non-combatant lock (from Player 2) is NOT imported and Player 2 stays !alive.
+        assert_eq!(arena.state.cities[&foe_city_vs_p2].occupied_from, None);
+        assert!(!arena.state.player(PlayerId(2)).alive);
+        assert!(occupation::lock(&arena.state, &arena.state.units[&foe_gar_p2]).is_none());
+    }
+
+    #[test]
+    fn arena_a5c_opens_mutually_passable_non_combatant_tiles_and_respects_all_guards() {
+        use legatum_core::rules::units::{pillage_blocker, resting_heal};
+        use legatum_core::{GameSetup, player_view};
+
+        let mut setup = GameSetup::all_ai(115);
+        setup.players.truncate(5);
+        setup.width = 18;
+        setup.height = 14;
+        setup.legacy_all_war = false;
+        setup.barbarians = true;
+        let map = Map::new(18, 14, Terrain::Plains);
+        let mut st = blank_game(&setup, map);
+        st.turn = 60;
+        let t = |p: u8| st.team_of(PlayerId(p));
+        // P0 at war with P1.
+        let (t0, t1, t2, t3, t4) = (t(0), t(1), t(2), t(3), t(4));
+        set_test_war(&mut st, t0, t1);
+        let dip = st.diplomacy.as_mut().unwrap();
+        // P2: mutual Open Borders with BOTH P0 and P1.
+        dip.open_borders
+            .insert(legatum_core::diplomacy::pair(t0, t2));
+        dip.open_borders
+            .insert(legatum_core::diplomacy::pair(t1, t2));
+        // P3: one-sided Open Borders (P0 only, NOT P1).
+        dip.open_borders
+            .insert(legatum_core::diplomacy::pair(t0, t3));
+        // P4: mutual Open Borders with P0 & P1, BUT under Sakoku (closed!).
+        dip.open_borders
+            .insert(legatum_core::diplomacy::pair(t0, t4));
+        dip.open_borders
+            .insert(legatum_core::diplomacy::pair(t1, t4));
+        st.player_mut(PlayerId(4)).sakoku_turns = Some(5);
+
+        let _my_city = place_test_city(&mut st, PlayerId(0), off(4, 6));
+        let _foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
+        let p2_city = place_test_city(&mut st, PlayerId(2), off(8, 3));
+        let _ = p2_city;
+
+        let my_u = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(6, 6));
+        let _foe_u = place_test_unit(&mut st, PlayerId(1), UnitKind::Spearman, off(9, 6));
+
+        // Paint test tiles inside window around center (8,6):
+        // (7,5): P2 mutual-OB empty improved tile -> OPEN (Plains, owner=None, road preserved).
+        let open_hex = off(7, 5);
+        st.map.get_mut(open_hex).unwrap().owner = Some(PlayerId(2));
+        st.map.get_mut(open_hex).unwrap().road = 1;
+        st.map.get_mut(open_hex).unwrap().improved = true;
+        // (7,7): P2 mutual-OB tile holding a P2 ground unit -> CLOSED (Ocean).
+        let p2_unit_hex = off(7, 7);
+        st.map.get_mut(p2_unit_hex).unwrap().owner = Some(PlayerId(2));
+        let _p2_u = place_test_unit(&mut st, PlayerId(2), UnitKind::Spearman, p2_unit_hex);
+        // (8,5): P3 one-sided OB -> CLOSED (Ocean).
+        let onesided_hex = off(8, 5);
+        st.map.get_mut(onesided_hex).unwrap().owner = Some(PlayerId(3));
+        // (8,7): P4 Sakoku-closed -> CLOSED (Ocean).
+        let sakoku_hex = off(8, 7);
+        st.map.get_mut(sakoku_hex).unwrap().owner = Some(PlayerId(4));
+        // (6,5): Unowned Plains tile holding a Barbarian -> UNTOUCHED (remains Plains!).
+        let barb_unowned_hex = off(6, 5);
+        st.map.get_mut(barb_unowned_hex).unwrap().owner = None;
+        let _barb = place_test_unit(
+            &mut st,
+            PlayerId::BARBARIAN,
+            UnitKind::Spearman,
+            barb_unowned_hex,
+        );
+
+        // Ensure all tiles are visible to P0.
+        let n = st.map.len();
+        for i in 0..n {
+            st.player_mut(PlayerId(0)).explored.set(i);
+        }
+        legatum_core::visibility::update_explored(&mut st);
+        let view = player_view(&st, PlayerId(0));
+
+        let theater = Theater {
+            kind: TheaterKind::Field,
+            center: off(8, 6),
+            city: None,
+            enemy: PlayerId(1),
+            units: vec![my_u],
+        };
+        let arena = Arena::from_view(&view, &theater, 1, 6);
+
+        let tile_at = |h: Hex| arena.state.map.get(arena.to_arena(h).unwrap()).unwrap();
+        assert_eq!(tile_at(open_hex).terrain, Terrain::Plains);
+        assert_eq!(tile_at(open_hex).owner, None);
+        assert_eq!(tile_at(open_hex).road, 1);
+        assert_eq!(tile_at(p2_unit_hex).terrain, Terrain::Ocean);
+        assert_eq!(tile_at(off(8, 3)).terrain, Terrain::Ocean); // P2 non-combatant city
+        assert_eq!(tile_at(onesided_hex).terrain, Terrain::Ocean);
+        assert_eq!(tile_at(sakoku_hex).terrain, Terrain::Ocean);
+        assert_eq!(
+            tile_at(barb_unowned_hex).terrain,
+            Terrain::Plains,
+            "unowned tile holding a Barbarian must NEVER be turned into Ocean"
+        );
+
+        // Verify core pillage_blocker refusal and exact resting_heal parity on opened improved tile.
+        let mut st_heal = st.clone();
+        st_heal.units.get_mut(&my_u).unwrap().pos = open_hex;
+        st_heal.units.get_mut(&my_u).unwrap().hp = 50;
+        let mut arena_heal = arena.state.clone();
+        let open_a = arena.to_arena(open_hex).unwrap();
+        arena_heal.units.get_mut(&my_u).unwrap().pos = open_a;
+        arena_heal.units.get_mut(&my_u).unwrap().hp = 50;
+        assert!(
+            pillage_blocker(&arena_heal, PlayerId(0), &arena_heal.units[&my_u]).is_some(),
+            "opened non-combatant tile with owner=None must never be pillageable"
+        );
+        assert_eq!(
+            resting_heal(&arena_heal, &arena_heal.units[&my_u]),
+            resting_heal(&st_heal, &st_heal.units[&my_u]),
+            "resting_heal on opened non-combatant tile must match core exactly"
+        );
+    }
+
+    #[test]
+    fn arena_a5c_covers_alliance_cobelligerent_courier_hall_and_rivers() {
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::{BuildingKind, GameSetup, player_view};
+
+        let mut setup = GameSetup::all_ai(116);
+        setup.players.truncate(5);
+        setup.players[4].faction = legatum_core::Faction::Mongols;
+        setup.width = 18;
+        setup.height = 14;
+        setup.legacy_all_war = false;
+        setup.barbarians = false;
+        let map = Map::new(18, 14, Terrain::Plains);
+        let mut st = blank_game(&setup, map);
+        st.turn = 60;
+        let t = |p: u8| st.team_of(PlayerId(p));
+        let (t0, t1, t2, t3) = (t(0), t(1), t(2), t(3));
+
+        // P0 at War with P1.
+        set_test_war(&mut st, t0, t1);
+        // P2: co-belligerent ally (allied with P0, at War with P1 -> mutually passable!).
+        set_test_war(&mut st, t2, t1);
+        {
+            let dip = st.diplomacy.as_mut().unwrap();
+            dip.meet(t0, t2);
+            if let Some(r) = dip.relations.iter_mut().find(|r| r.between(t0, t2)) {
+                r.state = RelationState::Alliance;
+            } else {
+                dip.relations.push(legatum_core::diplomacy::Relation {
+                    a: t0,
+                    b: t2,
+                    state: RelationState::Alliance,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 0,
+                    security: None,
+                    war_id: None,
+                    declarers: vec![],
+                });
+            }
+            // P3: mutual Alliance with BOTH P0 and P1.
+            for other in [t0, t1] {
+                dip.meet(other, t3);
+                if let Some(r) = dip.relations.iter_mut().find(|r| r.between(other, t3)) {
+                    r.state = RelationState::Alliance;
+                } else {
+                    dip.relations.push(legatum_core::diplomacy::Relation {
+                        a: other,
+                        b: t3,
+                        state: RelationState::Alliance,
+                        effective_turn: 1,
+                        guarantee_until: 0,
+                        version: 0,
+                        security: None,
+                        war_id: None,
+                        declarers: vec![],
+                    });
+                }
+            }
+        }
+        let _my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
+        let _foe_city = place_test_city(&mut st, PlayerId(1), off(12, 6));
+        // P4 holds a Yam Relay Station (CourierHall) -> open to every empire unless Sakoku!
+        let p4_city = place_test_city(&mut st, PlayerId(4), off(14, 2));
+        st.cities
+            .get_mut(&p4_city)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::YamRelayStation);
+        st.player_mut(PlayerId(4)).hall_city = Some(p4_city);
+
+        let my_u = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(6, 6));
+        let _foe_u = place_test_unit(&mut st, PlayerId(1), UnitKind::Spearman, off(9, 6));
+
+        let cobell_hex = off(7, 5);
+        let cobell_nb = cobell_hex.neighbor(0); // East neighbor (8,5), unowned Plains
+        let alliance_hex = off(7, 7);
+        let courier_hex = off(8, 7);
+        let closed_nb = cobell_hex.neighbor(5); // NW neighbor, closed neutral P4 once Sakoku hits
+        st.map.get_mut(cobell_hex).unwrap().owner = Some(PlayerId(2));
+        st.map.get_mut(alliance_hex).unwrap().owner = Some(PlayerId(3));
+        st.map.get_mut(courier_hex).unwrap().owner = Some(PlayerId(4));
+        // Paint river between opened `cobell_hex` and playable `cobell_nb`, plus between
+        // `cobell_hex` and `closed_nb` (owned by P4).
+        st.map.get_mut(closed_nb).unwrap().owner = Some(PlayerId(4));
+        st.map.set_river_edge(cobell_hex, 0);
+        st.map.set_river_edge(cobell_hex, 5);
+
+        let n = st.map.len();
+        for i in 0..n {
+            st.player_mut(PlayerId(0)).explored.set(i);
+        }
+        legatum_core::visibility::update_explored(&mut st);
+        let view_open = player_view(&st, PlayerId(0));
+        let theater = Theater {
+            kind: TheaterKind::Field,
+            center: off(8, 6),
+            city: None,
+            enemy: PlayerId(1),
+            units: vec![my_u],
+        };
+        let arena_open = Arena::from_view(&view_open, &theater, 1, 6);
+        let tile_open = |h: Hex| {
+            arena_open
+                .state
+                .map
+                .get(arena_open.to_arena(h).unwrap())
+                .unwrap()
+        };
+        assert_eq!(tile_open(cobell_hex).terrain, Terrain::Plains);
+        assert_eq!(tile_open(cobell_hex).owner, None);
+        assert_eq!(tile_open(alliance_hex).terrain, Terrain::Plains);
+        assert_eq!(tile_open(courier_hex).terrain, Terrain::Plains);
+        assert!(
+            arena_open.state.map.has_river_between(
+                arena_open.to_arena(cobell_hex).unwrap(),
+                arena_open.to_arena(cobell_nb).unwrap()
+            ),
+            "river edge between opened co-belligerent tile and playable land neighbor must be preserved"
+        );
+
+        // Now P4 enters Sakoku -> Yam Relay Station tiles close to Ocean, and river edge into
+        // `closed_nb` is stripped while river edge into playable `cobell_nb` stays intact!
+        st.player_mut(PlayerId(4)).sakoku_turns = Some(5);
+        let view_sakoku = player_view(&st, PlayerId(0));
+        let arena_sakoku = Arena::from_view(&view_sakoku, &theater, 1, 6);
+        assert_eq!(
+            arena_sakoku
+                .state
+                .map
+                .get(arena_sakoku.to_arena(courier_hex).unwrap())
+                .unwrap()
+                .terrain,
+            Terrain::Ocean
+        );
+        assert!(
+            !arena_sakoku.state.map.has_river_between(
+                arena_sakoku.to_arena(cobell_hex).unwrap(),
+                arena_sakoku.to_arena(closed_nb).unwrap()
+            ),
+            "river edge pointing into Sakoku-closed Ocean tile must be stripped"
+        );
+        assert!(
+            arena_sakoku.state.map.has_river_between(
+                arena_sakoku.to_arena(cobell_hex).unwrap(),
+                arena_sakoku.to_arena(cobell_nb).unwrap()
+            ),
+            "river edge into playable land neighbor must stay preserved"
+        );
     }
 }
