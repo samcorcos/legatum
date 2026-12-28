@@ -1873,6 +1873,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       faction: 'Athens' | 'Inca' = 'Athens',
       lastUnitInCity = false,
       coalMined = true,
+      withNiter = false,
     ) => {
       const setup = makeStandardSetup(seed, faction, 'India', 'P0', 'P1');
       setup.width = setup.height = 20;
@@ -1910,8 +1911,12 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       st.improved![idxOf(st, ring[0]!)] = 1;
       st.resource![idxOf(st, ring[1]!)] = 'Oil'; // 2 Oil
       st.resource![idxOf(st, ring[2]!)] = 'Silicon'; // 2 Silicon
-      st.resource![idxOf(st, ring[5]!)] = 'Coal'; // 2 Coal for Cavalry + Factories
+      st.resource![idxOf(st, ring[5]!)] = 'Coal'; // 2 Coal
       st.improved![idxOf(st, ring[5]!)] = coalMined ? 1 : 0;
+      if (withNiter) {
+        const ring2 = neighbors(st.cities[1]!.pos);
+        st.resource![idxOf(st, ring2[0]!)] = 'Niter'; // 2 Niter
+      }
       for (let i = 0; i < siliconUsers; i++) {
         spawnUnit(st, 0, 'CombatDrone', fromOffset(8 + i, 8), false);
       }
@@ -1924,18 +1929,26 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       return { wasm, view: wasm.view(0), ids };
     };
 
-    // 0. One Coal to spare and no Machines: the first Cuirassier takes the Coal, and the second is refused for Coal at
-    // Cavalry, in the engine and here, never for the Machines a newer form needs (#3695).
-    const cuiFix = buildUpgradeFixture('700018', 1, 0, ['Cuirassier', 'Cuirassier', 'Cavalry', 'Tank'], 20000, 'Athens', true, false);
-    const [cui1, cui2] = cuiFix.ids as [number, number];
-    const cuiUp: Order[] = [{ type: 'UpgradeUnit', unit: cui1 }, { type: 'UpgradeUnit', unit: cui2 }];
-    expect(cuiFix.view.supply!.find((x) => x.resource === 'Coal')!.spare).toBe(1);
-    const cuiErrors = cuiFix.wasm.validate(0, cuiUp);
-    expect(cuiErrors.map((e) => e.index)).toEqual([1]);
-    expect(cuiErrors[0]!.message).toMatch(/upgrading to Cavalry: .*Coal/);
-    const cuiQueued = pendingSpend(cuiFix.view, cuiUp.slice(0, 1), []).available({ type: 'UpgradeUnit', unit: cui2 });
-    const cuiCheck = upgradeCheck(cuiFix.view.units.find((u) => u.id === cui2)!, cuiFix.view, cuiQueued.gold, cuiQueued.supply, cuiQueued.machines)!;
-    expect(cuiCheck).toMatchObject({ to: 'Cavalry', steps: ['Cavalry'], cost: 100, need: 'Coal', blocker: 'No Coal to spare after your queued orders.' });
+    // 0. One Niter to spare and no Munitions or Machines: the first Pikeman takes the Niter, and the second is refused
+    // for Niter at Musketman, in the engine and here, never for the Munitions or Machines a newer form needs (#3695).
+    const pikeFix = buildUpgradeFixture('700018', 1, 0, ['Pikeman', 'Pikeman', 'Musketman', 'Tank'], 20000, 'Athens', true, false, true);
+    const [pike1, pike2] = pikeFix.ids as [number, number];
+    const pikeUp: Order[] = [{ type: 'UpgradeUnit', unit: pike1 }, { type: 'UpgradeUnit', unit: pike2 }];
+    expect(pikeFix.view.supply!.find((x) => x.resource === 'Niter')!.spare).toBe(1);
+    const pikeErrors = pikeFix.wasm.validate(0, pikeUp);
+    expect(pikeErrors.map((e) => e.index)).toEqual([1]);
+    expect(pikeErrors[0]!.message).toMatch(/upgrading to Musketman: .*Niter/);
+    const pikeQueued = pendingSpend(pikeFix.view, pikeUp.slice(0, 1), []).available({ type: 'UpgradeUnit', unit: pike2 });
+    const pikeCheck = upgradeCheck(
+      pikeFix.view.units.find((u) => u.id === pike2)!,
+      pikeFix.view,
+      pikeQueued.gold,
+      pikeQueued.supply,
+      pikeQueued.machines,
+      pikeQueued.steel,
+      pikeQueued.munitions,
+    )!;
+    expect(pikeCheck).toMatchObject({ to: 'Musketman', steps: ['Musketman'], cost: 58, need: 'Niter', blocker: 'No Niter to spare after your queued orders.' });
 
     // 1. 1 Factory, 2 Oil, 2 Silicon, 2 Cavalry: upgrading Cav 1 uses 1 Oil, 1 Silicon, 1 Machine, frees 1 Coal,
     // and blocks Cav 2 for Machines (matching WASM rejecting index 1).
