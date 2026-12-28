@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { unmetSeats, withDeclaredWars } from '../empires';
+import { hideUnmetLandmarks, unmetSeats, withDeclaredWars } from '../empires';
 import { fromOffset } from '../hex';
 import { playerColor, playerInk, setSeatFactions } from '../theme';
 import type { PlayerView, UnitView } from '../types';
 import { cityRing } from './cityArt';
 import { cityRow } from './cityOrigin';
-import { factionsOnMap, ownerGlyph } from './render';
+import { bannerSpec, factionsOnMap, ownerGlyph } from './render';
 import { mapBorderColor, mapPlayerColor, MAP_STYLES } from './style';
 import { TerrainCache } from './terrain';
 import { unitPiece } from './unitModel';
+import { stationSites } from './yamRelayStation';
 
 const GREY = '#888888';
 const W = 8, H = 8;
@@ -69,6 +70,42 @@ describe('an empire not met yet on the map', () => {
     };
     expect(ring([])).toMatch(/^ancient-walls/);
     expect(ring([1])).toMatch(/^renaissance-walls/);
+  });
+
+  it('hides the marks only its people can have until met (#2805)', () => {
+    const mark = [{ of: 1, holder: 1, city: 7, at: fromOffset(3, 3), name: 'Bern' }];
+    const landmarks = (met: number[], extra: Partial<PlayerView> = {}) => {
+      const v = view(met, { colonias: mark, courier_halls: mark, ...extra } as Partial<PlayerView>);
+      Object.assign(v.cities[0], { constantinople_walls: true });
+      v.tiles[28].landmark = { building: 'YamRelayStation', city: 7, of: 1 };
+      v.tiles[29].landmark = { building: 'GreatLibrary', city: 7, of: 1 };
+      return v;
+    };
+    const drawn = (v: PlayerView) => {
+      const spec = bannerSpec(v, v.cities[0], null, false);
+      return { walls: cityRing(v, { ...v.cities[0], visible: true })?.split('-walls')[0], banner: !!spec.constantinople, goal: spec.goal?.icon ?? null,
+        stations: stationSites(v).length, tiles: [28, 29].map((i) => v.tiles[i].landmark?.building ?? null) };
+    };
+    const hidden = { walls: 'ancient', banner: false, goal: null, stations: 0, tiles: [null, 'GreatLibrary'] };
+    const shown = { walls: 'constantinople', banner: true, goal: 'goal-colonia', stations: 1, tiles: ['YamRelayStation', 'GreatLibrary'] };
+    const before = landmarks([]);
+    expect(drawn(before)).toEqual(shown);
+    expect(drawn(hideUnmetLandmarks(before))).toEqual(hidden);
+    expect(drawn(hideUnmetLandmarks(landmarks([1])))).toEqual(shown);
+    expect(drawn(hideUnmetLandmarks(before, withDeclaredWars(before, [{ type: 'DeclareWar', against: 1 }])))).toEqual(shown);
+    expect(drawn(hideUnmetLandmarks(landmarks([], { finished: true })))).toEqual(shown);
+    // A Colonia you took from someone else scores for you, so it stays marked though you never met Rome.
+    expect(hideUnmetLandmarks(landmarks([], { colonias: [{ ...mark[0], holder: 0 }] })).colonias).toHaveLength(1);
+    // The turn's playback compares views, so the same view gives the same answer.
+    const plain = view([]);
+    expect(hideUnmetLandmarks(plain)).toBe(plain);
+    expect(hideUnmetLandmarks(before)).toBe(hideUnmetLandmarks(before));
+  });
+
+  it('builds them as ordinary Walls until met', () => {
+    const v = view([]);
+    Object.assign(v.cities[0], { walls: false, constantinople_walls_stage: 2 });
+    expect(hideUnmetLandmarks(v).cities[0]).toMatchObject({ walls_building: true, constantinople_walls_stage: 0 });
   });
 
   it('has a dashed border and ordinary Walls on the 3D map too', () => {

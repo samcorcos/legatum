@@ -111,6 +111,18 @@ it('the city card, desktop and phone, names the owner only once you have met it'
   }
 });
 
+it('the cards say nothing of the Walls of Constantinople, the Colonia or the tomb until you meet their empire (#2805)', async () => {
+  const breached = { ...city, visible: true, hp: 200, max_hp: 200, strength: 10, walls: false, walls_level: 0, walls_hp: 0, walls_max_hp: 0, constantinople_walls: true } as unknown as CityView;
+  const goal = [{ of: 1, holder: 1, city: 5, at: hex, name: 'Thun' }];
+  const cards = async (met: number[]) => {
+    const v = view(met, { cities: [breached], colonias: goal, tomb_sites: goal });
+    return `${await shown(<TileCard view={v} hex={hex} />)} ${await shown(<CityLookTray city={breached} view={v} />)} ${await shown(<CityPanel city={breached} view={v} />)}`;
+  };
+  expect(await cards([])).not.toMatch(/Constantinople|Breached|Colonia|Royal Tomb/);
+  const met = await cards([1]);
+  for (const words of ['Walls of Constantinople', 'Breached', 'Colonia Victrix', 'Royal Tomb']) expect(met).toContain(words);
+});
+
 it('a city an ally shows you hides the rules only its people have', async () => {
   const seen = { ...city, visible: true, hp: 200, max_hp: 200, strength: 10, walls_hp: 100, walls_max_hp: 100, capture_bounty: 60 } as CityView;
   const texts = async (met: number[], faction: string, c: CityView) => {
