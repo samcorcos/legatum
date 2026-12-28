@@ -300,8 +300,8 @@ test.describe('optional Rust map surface', () => {
     test.skip(browserName !== 'chromium', 'Requires Chromium');
   });
 
-  // Tagged @long-match so CI gives this ~90 s full-match parity test its own single-worker
-  // shard without GPU contention from a sibling browser; local runs include it as usual.
+  // Tagged @long-match so CI runs this ~90 s full-match parity test alone with a single
+  // worker, without GPU contention from a sibling browser; local runs include it as usual.
   test('a match won in 3D plays out the same in 2D from the same orders', { tag: '@long-match' }, async ({ browser, baseURL }) => {
     test.setTimeout(900_000);
     type Turn = { turn: number; hash: string; fog: number[]; orders: Order[] };

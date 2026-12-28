@@ -1,4 +1,4 @@
-"""Give the 3D map's people their standing clip: a real idle, carried over in small to each unit's own stance.
+"""Give the 3D map's people and animals their standing clip. People take a real idle, carried over in small to each unit's own stance.
 
     python3 tools/art/tabletop/idle.py [UNIT ...]           write the clip into assets/tabletop/unit-<unit>/
     python3 tools/art/tabletop/idle.py --verify             make every clip again and compare with the packs
@@ -6,7 +6,8 @@
 It needs numpy and nothing outside this repository. The movement is the idle of the Universal Animation Library (Quaternius, CC0),
 in ual.npz. The joints are not in a pack, but its march and its strike turn every bone about them, which says where they are.
 The clip goes in the last rows of poses.f32: the renderer looks for it there. Nothing else in a pack changes but a spear that
-its other clips hold half a turn about its shaft from the standing one (`unspun`). Run this again after building a pack."""
+its other clips hold half a turn about its shaft from the standing one (`unspun`). Run this again after building a pack.
+The War Elephant's movement (`elephant`) and the horses' (`mounted`) are our own."""
 from pathlib import Path
 import hashlib, json, sys
 import numpy as np
@@ -21,6 +22,7 @@ TRUNK = BONES[1:7]
 PARENT = dict(zip(TRUNK[1:], TRUNK)) | {f'{b}_{s}': a if a in BONES else f'{a}_{s}' for s in 'lr' for a, b in (
     ('spine_03', 'upperarm'), ('upperarm', 'lowerarm'), ('lowerarm', 'hand'), ('pelvis', 'thigh'), ('thigh', 'calf'), ('calf', 'foot'))}
 TURN, SHIFT = 3., np.array([9., 3., 1.5])  # How much of the library's own turns and of its hips' shift to take.
+SEATED = 1.5  # The same turns for a rider, who takes all of the spine's at the waist.
 
 # What each unit holds: the hands on it, its bones after the body's, and how much of the chest's movement it follows. The rest
 # is taken up by the elbows. One that stands on the ground only leans about its foot. Then the bones that hang on the chest.
@@ -29,6 +31,11 @@ UNITS = {
     'archer': ([('lr', [19, 20, 21, 22, 23, 24], .8, False)], []),
     'rifleman': ([('lr', [19, 20], .6, False)], []),
 }
+
+# The bones of a horse's tail. Then its rider's hips, chest and head, what goes with the chest, and the hand on a weapon.
+MOUNTED = dict.fromkeys(('horseman', 'cataphract', 'cavalry', 'cuirassier'), ([4, 5], 18, 19, 20, [21, 22, 25, 26], 27, 30))
+MOUNTED['rider'] = [4], 17, 18, 19, [20, 21, 23, 31], 24, 26
+ALL = [*UNITS, 'elephant', *MOUNTED]
 
 
 def turned(v):
@@ -157,6 +164,69 @@ def standing(poses, held, worn):
     return out
 
 
+def wave(t, times=1, late=0.):
+    return np.sin(2 * np.pi * (times * t - late))
+
+
+def beats(t):
+    """Two beats in the first two thirds of the clip, then rest."""
+    t = t % 1 * 1.5
+    return np.sin(2 * np.pi * t) ** 2 if t < 1 else 0.
+
+
+def hung(m, turn, joint):
+    """What hangs at a joint of a bone that has moved, and turns about it by so many degrees."""
+    return about(m[:, :3] @ turned(np.radians(turn)), joint, at(m, joint))
+
+
+def elephant():
+    """The War Elephant at rest: it fans its ears twice and lets them hang, feels about with its trunk, nods a little and swings its
+    tail. The two men look about. Body, legs, howdah and stone stay as they are. A turn about x tips, about y rolls, about z looks aside."""
+    parts = json.loads((HERE / '../war-elephant/parts.json').read_text())
+    names, joint, x, y, z = parts['bones'], parts['joints'], *np.eye(3)
+    out = np.tile(np.eye(3, 4), (ROWS, len(names), 1, 1))
+    for i, t in enumerate(np.arange(ROWS) / ROWS):
+        turns = {  # In degrees.
+            'head': 1.6 * wave(t) * x + 2.2 * wave(t, 1, .2) * z,
+            'ear.left': -13 * beats(t) * z, 'ear.right': 13 * beats(t - .02) * z,
+            'trunk.base': 3 * wave(t, 2, .1) * x + 5 * wave(t, 1, .3) * z,
+            'trunk.middle': 4 * wave(t, 2, .2) * x + 6 * wave(t, 1, .37) * z,
+            'trunk.tip': 7 * wave(t, 2, .3) * x + 6 * wave(t, 1, .44) * z,
+            'tail': (7 * wave(t, 2) + 4 * wave(t, 3, .1)) * y,
+            'mahout': 3 * wave(t, 1, .6) * z, 'warrior': 5 * wave(t, 1, .1) * z,
+        }
+        for name, parent in parts['parents'].items():
+            out[i, names.index(name)] = hung(out[i, names.index(parent)], turns.get(name, 0 * x), np.array(joint[name]))
+    return out
+
+
+def mounted(poses, grip, tail, hips, chest, head, upper, hand, weapon):
+    """A horse and its rider at rest. The horse lets its head sink and looks aside, then lifts it, and flicks its tail twice. The rider's
+    upper body takes the library's idle about his waist in one piece, so his far hand keeps the reins and his shield. A long weapon
+    leans half as far, about his grip on it. Legs, barrel and stone stay as they are."""
+    x, y, z = np.eye(3)
+    turns, _ = library()
+    out = np.tile(np.eye(3, 4), (ROWS, poses.shape[1], 1, 1))
+
+    def joint(bone, on):
+        d = poses[:, bone] - poses[:, on]
+        return np.linalg.lstsq(d[..., :3].reshape(-1, 3), -d[..., 3].ravel(), rcond=1e-3)[0]
+
+    neck, poll, waist, nape = joint(2, 1), joint(3, 2), joint(chest, hips), joint(head, chest)
+    dock = [joint(b, a) for a, b in zip((1, *tail), tail)]
+    for i, t in enumerate(np.arange(ROWS) / ROWS):
+        m = out[i]
+        m[2] = hung(m[1], (-3 + 3 * wave(t, 1, .4)) * x + 2.5 * wave(t, 1, .1) * z, neck)
+        m[3] = hung(m[2], 2.5 * wave(t, 2, .3) * x + 4 * wave(t, 1, .15) * z, poll)
+        for k, b in enumerate(tail):
+            m[b] = hung(m[(1, *tail)[k]], (8 + 4 * k) * (beats(t - .05 * k) - beats(t - .12 - .05 * k)) * y, dock[k])
+        lean = sum(turns[b][i] for b in ('spine_01', 'spine_02', 'spine_03')) * SEATED
+        m[upper] = m[chest] = hung(m[hips], np.degrees(lean), waist)
+        m[head] = hung(m[chest], np.degrees((turns['neck_01'][i] + turns['Head'][i]) * SEATED), nape)
+        m[[hand, weapon]] = hung(m[chest], np.degrees(lean) * -.6, grip)
+    return out
+
+
 def unspun(folder, listed, poses, bone):
     """A shaft that march and strike hold half a turn about itself from how it stands. Halfway between two such poses it has no
     width, and the renderer goes through there whenever one gives way to the other. Both its sides look the same, so turn it
@@ -164,9 +234,7 @@ def unspun(folder, listed, poses, bone):
     clips = listed['clips']
     if np.trace(poses[clips['strike']['first'], bone, :, :3]) > 0:
         return poses
-    corner = np.dtype([('pos', '<f4', 3), ('rest', 'u1', 12)])
-    held = np.frombuffer((folder / 'skin.v').read_bytes(), 'u1').reshape(-1, 8)
-    points = np.frombuffer((folder / 'mesh.v').read_bytes(), corner)['pos'][(held[:, 0] == bone) & (held[:, 4] == 255)].astype(float)
+    points = corners(folder, bone)
     # Across the shaft its middle is halfway between its sides, however its corners lie.
     axis = np.linalg.svd(points - points.mean(0), full_matrices=False)[2]
     middle = (points @ axis.T).min(0) / 2 + (points @ axis.T).max(0) / 2
@@ -179,6 +247,19 @@ def unspun(folder, listed, poses, bone):
     return poses
 
 
+def corners(folder, bone):
+    """The corners that hang on one bone alone."""
+    corner = np.dtype([('pos', '<f4', 3), ('rest', 'u1', 12)])
+    held = np.frombuffer((folder / 'skin.v').read_bytes(), 'u1').reshape(-1, 8)
+    return np.frombuffer((folder / 'mesh.v').read_bytes(), corner)['pos'][(held[:, 0] == bone) & (held[:, 4] == 255)].astype(float)
+
+
+def palm(folder, hand):
+    """The middle of a closed hand."""
+    points = corners(folder, hand)
+    return (points.min(0) + points.max(0)) / 2
+
+
 def made(folder, unit):
     """A pack's list and poses with the clip in them, whether or not they had it."""
     listed = json.loads((folder / 'manifest.json').read_text())
@@ -188,12 +269,18 @@ def made(folder, unit):
         poses = poses[:old['first']]
     if len(poses) != max(c['first'] + c['count'] for c in clips.values()):
         raise ValueError(f'{unit}: rows of no clip')
-    for _, bones, _, stands in UNITS[unit][0]:
+    for _, bones, _, stands in UNITS.get(unit, [[]])[0]:
         if stands:
             poses = unspun(folder, listed, poses, bones[0])
     moving = np.concatenate([poses[c['first']:][:c['count']] for n, c in clips.items() if n != 'fall']).astype(float)
+    if unit == 'elephant':
+        rows = elephant()
+    elif unit in MOUNTED:
+        rows = mounted(moving, palm(folder, MOUNTED[unit][-2]), *MOUNTED[unit])
+    else:
+        rows = standing(moving, *UNITS[unit])
     clips['idle'] = {'first': len(poses), 'count': ROWS, 'loop': True, 'seconds': SECONDS}
-    data = np.concatenate([poses, standing(moving, *UNITS[unit]).astype('<f4')])
+    data = np.concatenate([poses, rows.astype('<f4')])
     listed['poses'] = len(data)
     listed['sha256']['poses.f32'] = hashlib.sha256(data.tobytes()).hexdigest()
     return data, listed
@@ -201,7 +288,7 @@ def made(folder, unit):
 
 if __name__ == '__main__':
     verify = sys.argv[1:] == ['--verify']
-    for unit in UNITS if verify else sys.argv[1:] or UNITS:
+    for unit in ALL if verify else sys.argv[1:] or ALL:
         folder = PACKS / f'unit-{unit}'
         data, listed = made(folder, unit)
         if verify:

@@ -8,5 +8,5 @@
 - **Checked against the source:** `Idle_Loop` agrees with the author's file to within 0.04 degrees (five bones, 16 frames each).
 - **What we make from it:** `idle.py` puts the clip's small turns of the trunk and shift of the hips on the stances of our own
   Spearman, Archer and Rifleman, and works out their arms and legs itself. Their figures, weapons, strikes and falls are
-  Legatum's own. The clips it writes are listed in `app/src/assets/PROVENANCE.md`.
+  Legatum's own. The five riders' upper bodies take the same turns; their horses' and the War Elephant's movements are not from the library. The clips it writes are listed in `app/src/assets/PROVENANCE.md`.
 - SHA-256 of `ual.npz`: `c7ef330b21b794330684a2978de89514be70379b8b5b0e52dce3110c4833c74d`.
