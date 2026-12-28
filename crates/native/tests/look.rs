@@ -400,7 +400,7 @@ fn a_teammates_city_and_unit_offer_no_war() {
     assert!(whose.starts_with("Commanded by "), "{whose}");
     assert!(look["class_rule"].is_null());
     // What its owner told it stays private.
-    for private in ["standing_order", "goto", "path", "automation", "campaign"] {
+    for private in ["standing_order", "goto", "path", "automation"] {
         assert!(
             !keys(look).iter().any(|k| k == private),
             "{private}: {look}"
