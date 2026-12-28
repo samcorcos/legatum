@@ -352,7 +352,7 @@ it.each(['Iron', 'room'])('a soldier waiting in the queue for %s is not one in t
   expect(free.show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
   // Core starts the next in the queue past the one that waits.
   city.detail!.production_queue = [pikeman, spearman];
-  expect(answer('siege', c).text.join(' ')).toContain(`${city.name} is training a Spearman.`);
+  expect(answer('siege', c).text.join(' ')).toContain(`${city.name} starts training a Spearman when the turn ends.`);
   // Nothing can start: say what the soldier waits for.
   city.detail!.production_queue = [pikeman];
   city.detail!.options = [waits];
@@ -366,4 +366,39 @@ it.each(['Iron', 'room'])('a soldier waiting in the queue for %s is not one in t
   Object.assign(city.detail!, { producing: spearman, production_queue: [] });
   const refused = answer('siege', { ...c, orders: [{ type: 'SetProduction', city: city.id, item: pikeman }], errors: [{ index: 0, message: 'No' }] as never });
   expect(refused.text.join(' ')).toContain(`${city.name} is training a Spearman.`);
+});
+
+it('counts the Iron a soldier takes once, whether it is being trained or starts from the queue', () => {
+  const pikeman: ProductionItem = { kind: 'Unit', unit: 'Pikeman' };
+  const { c, city } = oneCity(pikeman);
+  c.view.units = [];
+  Object.assign(city.detail!.options[0], { supply_need: 'Iron' });
+  const spare = (n: number) => { c.view.supply = c.view.supply?.map((s) => s.resource === 'Iron' ? { ...s, revealed: true, spare: n } : s); };
+  const says = (extra: Partial<AskContext> = {}) => answer('siege', { ...c, ...extra }).text.join(' ');
+  // Idle, with the soldier waiting in the queue: the supply does not hold its Iron yet.
+  city.detail!.production_queue = [pikeman];
+  spare(1);
+  expect(says()).toContain('starts training a Reisläufer when the turn ends.');
+  expect(says()).toContain('you have none to spare');
+  spare(2);
+  expect(says()).toContain('you have 1 to spare');
+  // Chosen this turn: the pending supply already takes it off.
+  city.detail!.production_queue = [];
+  expect(says({ orders: [{ type: 'SetProduction', city: city.id, item: pikeman }] })).toContain('you have 1 to spare');
+  // Not chosen yet, but named as the one to train.
+  expect(says()).toContain('Train a Reisläufer');
+  expect(says()).toContain('you have 1 to spare');
+  // Already under way: the supply has taken it off.
+  city.detail!.producing = pikeman;
+  spare(1);
+  expect(says()).toContain('you have 1 to spare');
+  // Another city stops its own, which lets this one's waiting soldier start and take that Iron.
+  const other = { ...city, id: 7777, name: 'Thun', detail: { ...city.detail!, producing: pikeman, production_queue: [] } };
+  c.view.cities = [...c.view.cities, other];
+  Object.assign(city.detail!, { producing: null, production_queue: [pikeman] });
+  city.detail!.options[0] = { ...city.detail!.options[0], resource_blocker: 'No Iron to spare: 2 of 2 used.' };
+  spare(0);
+  const stopped = says({ orders: [{ type: 'SetProductionQueue', city: other.id, queue: [] }] });
+  expect(stopped).toContain(`${city.name} starts training a Reisläufer when the turn ends.`);
+  expect(stopped).toContain('you have none to spare');
 });

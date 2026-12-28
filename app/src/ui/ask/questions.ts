@@ -150,12 +150,17 @@ function siege(c: AskContext): Answer {
       return { text: [...text, 'None of your cities can train a soldier now.', ...(held ? [`The ${itemName(held.o.item, factionOf(v))} in ${held.x.name} is ${held.why}.`] : [])], next: [held?.why?.endsWith('Iron') ? 'iron' : 'production', ...next.slice(0, 2)] };
     }
     const unit = itemName(start.o.item, factionOf(v)), under = start === training[0];
-    text.push(under ? `${start.city.name} is training ${a(unit)}.` : `Train ${a(unit)} in ${start.city.name}.`);
+    // The supply already counts what a city builds. A build that starts from a waiting queue, or the one named here, still takes its Iron.
+    const held = (x: CityView, o: ProductionOption) => sameItem(o.item, pending.effectiveProducing.get(x.id) ?? null);
+    text.push(under ? held(start.city, start.o) ? `${start.city.name} is training ${a(unit)}.` : `${start.city.name} starts training ${a(unit)} when the turn ends.` : `Train ${a(unit)} in ${start.city.name}.`);
     if (start.o.item.kind === 'Unit' && builtInSiege(start.o.item.unit)) text.push('It has Siege built in.');
     else {
       const iron = v.supply?.find((x) => x.resource === 'Iron');
-      // One already in training is in the supply; one not yet started still takes what it needs.
-      const spare = iron?.revealed ? Math.max(0, pending.effectiveSupply(iron).spare - (!under && start.o.supply_need === 'Iron' ? 1 : 0)) : 0;
+      const starting = ownCities(v).filter((x) => {
+        const o = workingOn(c, x, pending);
+        return o?.supply_need === 'Iron' && !held(x, o);
+      }).length;
+      const spare = iron?.revealed ? Math.max(0, pending.effectiveSupply(iron).spare - starting - (!under && start.o.supply_need === 'Iron' ? 1 : 0)) : 0;
       text.push(`Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That uses 1 Iron, and you ${spare ? `have ${spare}` : 'have none'} to spare.` : ''}`);
     }
     return { text, show: openCity(start.city, under ? undefined : { kind: 'control', name: 'build', value: itemKey(start.o.item) }), next: ['iron', 'capture', 'war'] };
