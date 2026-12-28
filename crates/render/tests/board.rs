@@ -1172,6 +1172,10 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
         pack.manifest["gait"] = serde_json::json!({"wheels": [
             {"bone": 2, "axle": [9., half[7] / 2., half[11] / 2.], "radius": radius}]});
     }
+    const STEER: f32 = 0.8;
+    for wheel in pack.manifest["gait"]["wheels"].as_array_mut().unwrap() {
+        wheel["steer"] = STEER.into();
+    }
     let wheels: Vec<(usize, [f32; 3], f32)> = (pack.manifest["gait"]["wheels"].as_array().unwrap())
         .iter()
         .map(|w| {
@@ -1196,7 +1200,7 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
         .unwrap();
     board.set_view([x, y], 2.4, 35., 0., [128., 128.]).unwrap();
     let rest = pack.manifest["base"]["rest"].as_f64().unwrap() as f32;
-    let mut shot = |list: &serde_json::Value, poses: &[f32], rolled, more: f32| {
+    let mut shot = |list: &serde_json::Value, poses: &[f32], rolled, more: f32, lean: f32| {
         files.insert("manifest.json".into(), serde_json::to_vec(list).unwrap());
         files.insert("poses.f32".into(), bytemuck::cast_slice(poses).to_vec());
         board
@@ -1225,7 +1229,7 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
             0.,
             x,
             y,
-            0.,
+            lean,
             0.,
         ];
         assert_eq!(board.pose_units(&row), [1]);
@@ -1238,31 +1242,46 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
     };
     let mut plain = pack.manifest.clone();
     plain.as_object_mut().unwrap().remove("gait");
-    for (rolled, more) in [(2.8125, 0.), (-7., 0.), (0., 0.5), (700., -1.)] {
+    for (rolled, more, lean) in [
+        (2.8125, 0., 0.),
+        (-7., 0., 0.),
+        (0., 0.5, 0.),
+        (700., -1., 0.),
+        // It leans east out of a corner, a little and a lot.
+        (2.8125, 0., 0.03),
+        (0., 0.5, -0.09),
+    ] {
         let mut baked = bend.poses.clone();
         for &(bone, [far, y, z], radius) in &wheels {
             // A wheel turns a whole number of times in 2048 units.
             let turns = (2048. / (std::f32::consts::TAU * radius)).round();
             let angle = (rolled + (rest + more) * far) * turns * std::f32::consts::TAU / 2048.;
             let (s, c) = angle.sin_cos();
-            baked[bone * 12..][..12].copy_from_slice(&[
-                1.,
-                0.,
-                0.,
-                0.,
-                0.,
-                c,
-                s,
-                y - c * y - s * z,
-                0.,
-                -s,
-                c,
-                z + s * y - c * z,
+            // The front of the wheel goes the other way.
+            let into = (-18. * lean * (rest + more).cos()).clamp(-1., 1.) * 0.5 * STEER;
+            let (f, e) = into.sin_cos();
+            let spin = glam::Mat4::from_cols_array_2d(&[
+                [1., 0., 0., 0.],
+                [0., c, -s, 0.],
+                [0., s, c, 0.],
+                [0., 0., 0., 1.],
             ]);
+            let steer = glam::Mat4::from_cols_array_2d(&[
+                [e, -f, 0., 0.],
+                [f, e, 0., 0.],
+                [0., 0., 1., 0.],
+                [0., 0., 0., 1.],
+            ]);
+            let middle = glam::vec3(far, y, z);
+            let moved = glam::Mat4::from_translation(middle)
+                * steer
+                * spin
+                * glam::Mat4::from_translation(-middle);
+            baked[bone * 12..][..12].copy_from_slice(&moved.transpose().to_cols_array()[..12]);
         }
-        let actual = shot(&pack.manifest, &bend.poses, rolled, more);
-        let expected = shot(&plain, &baked, rolled, more);
-        let unturned = shot(&plain, &bend.poses, rolled, more);
+        let actual = shot(&pack.manifest, &bend.poses, rolled, more, lean);
+        let expected = shot(&plain, &baked, rolled, more, lean);
+        let unturned = shot(&plain, &bend.poses, rolled, more, lean);
         let [off, seen] = [&expected, &unturned].map(|other| changed(&actual, other));
         assert!(seen > 60, "{rolled} {more}: only {seen} pixels turn");
         assert!(off < 20, "{rolled} {more}: {off} pixels differ");
