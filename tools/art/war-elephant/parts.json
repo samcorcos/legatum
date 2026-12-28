@@ -19,7 +19,8 @@
   "stone": 20.0,
   "feet_off_stone": 0.2,
   "flat_share": 0.15,
-  "bytes": 773529
+  "bytes": 773529,
+  "shares": [7517, 4515, 3016]
  },
  "source": {
   "title": "Elephant",

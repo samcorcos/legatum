@@ -803,8 +803,13 @@ def poses():
     return np.concatenate([still, moves.march(clips["march"]["count"]), moves.strike(clips["strike"]["count"], clips["strike"]["hit"]), moves.fall(clips["fall"]["path"], clips["fall"]["count"])])
 
 
+FAINT = 0.12
+
+
 def shares(hold):
-    """Four bones a corner and their shares of 255."""
+    """Four bones a corner and their shares of 255. Each share costs the drawing another look at the poses, so the faintest
+    go: every share gives up as much, which leaves a bend as smooth as it was, only a little shorter."""
+    hold = np.maximum(hold / hold.sum(1, keepdims=True) - FAINT, 0)
     order = np.argsort(-hold, 1, kind="stable")[:, :4]
     part = np.take_along_axis(hold, order, 1)
     part = part / part.sum(1, keepdims=True) * 255

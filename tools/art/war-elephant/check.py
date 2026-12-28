@@ -88,6 +88,9 @@ def main(folder):
         bone = hold[:, 0][np.arange(len(p)), hold[:, 1].argmax(1)]
         own = lambda *names: np.isin(bone, [k for n, k in B.items() if n in names or n.split(".")[0] in names])  # noqa: E731
         x, y, z = p.T
+        # What the bending costs: one look at the poses for each bone that holds a corner, no more than the pack before it.
+        held = int((hold[np.unique(faces), 1] > 0).sum())
+        say("bones held, over all corners", f"{held} (at most {goal['shares'][k]})", held <= goal["shares"][k])
         print(f"level {k}: {len(faces)} triangles, {len(p)} corners")
         animal = own("body", "hind", "fore", "head", "ear", "trunk", "tail")
         solid = ~own("stone")
