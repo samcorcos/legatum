@@ -16,7 +16,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
       return { orders: s.orders, selection: s.selection, focus: s.focus, turn: s.views![s.seat]!.turn };
     });
     const before = await state();
-    const search = page.getByRole('combobox', { name: 'Find a screen, place or setting' });
+    const search = page.getByRole('combobox', { name: 'Find anything in the game' });
     const go = async (q: string) => {
       await page.keyboard.press('Control+k');
       await expect(search).toBeFocused();

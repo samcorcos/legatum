@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { FACTIONS, FACTION_INFO } from '../data';
+import { useGame } from '../store';
 import type { Destination } from './commandDestinations';
 import { GuideContent } from './GuideContent';
 import { guideBlocks } from './guideExport';
@@ -17,8 +18,14 @@ export const GUIDE_ALIASES: Record<string, string> = {
 
 const PEOPLES = new Set(FACTIONS.map((f) => FACTION_INFO[f].name));
 
+let kept: { key: string; rows: Destination[] } | null = null;
+
 /** The current game's Guide, one row for each chapter, heading, defined term and bold rule, so the command bar finds every rule in it. */
 export function guideTopics(): Destination[] {
+  // Its text changes only with the people, the rules switched on, and touch.
+  const s = useGame.getState(), view = s.views?.[s.seat];
+  const key = JSON.stringify([view?.players.find((p) => p.id === view.me)?.faction, view?.rule_experiments, !!view?.industry, matchMedia('(pointer: coarse)').matches]);
+  if (kept?.key === key) return kept.rows;
   const rows: Destination[] = [];
   // A document of its own: its pictures never load.
   const page = document.implementation.createHTMLDocument('').createElement('div');
@@ -29,51 +36,55 @@ export function guideTopics(): Destination[] {
     rows.push(...chapterTopics(page.cloneNode(true) as Element, id, label));
   }
   root.unmount();
+  kept = { key, rows };
   return rows;
 }
 
 const plain = (text: string) => text.replace(/\*\*/g, '').replace(/\\(.)/g, '$1');
+/** A heading's own paragraphs, and the names listed under it. */
+interface Part { name: string; detail: string; body: string[]; under: string[]; termsFirst?: boolean }
 
 function chapterTopics(page: Element, section: GuideSection, label: string): Destination[] {
   // `guideBlocks` leaves keys out and splits a definition made of several lines.
   for (const key of page.querySelectorAll('kbd')) key.replaceWith(key.textContent ?? '');
   for (const line of page.querySelectorAll('dd > div')) line.replaceWith((line.textContent ?? '').trim() + '. ');
-  const rows: Destination[] = [];
-  const add = (heading: string, detail: string): string[] => {
-    const name = guideName(heading), body: string[] = [];
-    rows.push({ label: name, detail, aliases: GUIDE_ALIASES[name] ?? '', topic: detail !== 'Guide', body, go: () => useGuide.getState().show(section, name) });
-    return body;
+  const parts: Part[] = [];
+  const add = (heading: string, detail: string, above?: Part): Part => {
+    const part: Part = { name: guideName(heading), detail, body: [], under: [] };
+    above?.under.push(part.name);
+    parts.push(part);
+    return part;
   };
-  let parent = label, chapter = add(label, 'Guide'), under = chapter, term: string[] | null = null;
-  const keys = new Map<string[], string[]>();
+  const chapter = add(label, 'Guide');
+  let head = chapter, current: Part | null = chapter, term: Part | null = null;
+  const parent = () => head.name.split(' · ')[0]!;
   for (const { k, t } of guideBlocks(page)) {
-    const text = plain(t), bold = k === 'p' || k === 'li' ? /^\*\*(.+?)\*\*[.:]?\s*/.exec(t) : null;
-    if (k === 'h') { under = chapter = add(text, PEOPLES.has(text) ? 'People' : 'How to Play'); parent = guideName(text).split(' · ')[0]!; term = null; }
+    const text = plain(t), bold = k === 'p' || k === 'li' ? /^\*\*(.+?)\*\*[.:]?\s*/.exec(t) : null, lead = bold && plain(bold[1]!);
+    if (k === 'h') { head = current = add(text, PEOPLES.has(text) ? 'People' : 'How to Play', chapter); term = null; }
     // The sources under a wonder's history are links, not rules.
-    else if (k === 'h4') { under = text === 'Historical sources' ? [] : add(text, parent); term = null; }
+    else if (k === 'h4') { current = text === 'Historical sources' ? null : add(text, parent(), head); term = null; }
     else if (k === 'dt') {
-      // A heading straight over a list of terms is explained by their names.
-      if (!under.length) { keys.set(under, []); under.push(''); }
-      keys.get(under)?.push(guideName(text));
-      term = add(text, parent);
-    }
-    else if (k === 'dd' && term) term.push(text);
+      if (current && !current.body.length) current.termsFirst = true;
+      term = add(text, parent(), current ?? head);
+    } else if (k === 'dd' && term) term.body.push(text);
     else {
       // A paragraph after a list of terms goes back to the heading above the list.
-      if (term) { term = null; under = chapter; }
+      if (term) { term = null; current = head; }
       // A people's "Strength:" and "Price:" lines belong to that people.
-      if (bold && bold[1]!.length <= 42 && /[a-z]/i.test(bold[1]!) && section !== 'factions' && !PEOPLES.has(guideName(plain(bold[1]!)))) {
+      if (lead && lead.length <= 42 && /[a-z]/i.test(lead) && section !== 'factions' && !PEOPLES.has(guideName(lead))) {
         // "Bombardment. Once a city…" is explained as "Once a city…"; "Open Borders let…" needs its first words.
-        const rest = plain(t.slice(bold[0].length));
-        add(plain(bold[1]!), parent).push(/[.:]\s*$/.test(plain(bold[0])) ? rest.charAt(0).toUpperCase() + rest.slice(1) : text);
-        if (!under.length) under.push(text);
-      } else under.push(text);
+        const rest = plain(t.slice(bold![0].length));
+        add(lead, parent(), current ?? head).body.push(/[.:]\s*$/.test(plain(bold![0])) ? rest.charAt(0).toUpperCase() + rest.slice(1) : text);
+        if (current && !current.body.length) current.body.push(text);
+      } else current?.body.push(text);
     }
   }
-  for (const row of rows) {
-    const body = row.body!;
-    if (keys.has(body)) body[0] = keys.get(body)!.join(', ') + '.';
-    row.text = row.detail === 'People' ? body : [keys.has(body) ? body[0]! : body.find((p) => p.length > 60) ?? body[0]!];
-  }
-  return rows.filter((r) => r.body![0]);
+  return parts.map(({ name, detail, body, under, termsFirst }) => {
+    const names = under.join(', ') + '.';
+    return {
+      label: name, detail, aliases: GUIDE_ALIASES[name] ?? '', topic: detail !== 'Guide', body,
+      text: termsFirst || !body.length ? [names] : detail === 'People' ? body : [body.find((p) => p.length > 60) ?? body[0]!],
+      go: () => useGuide.getState().show(section, name),
+    };
+  });
 }

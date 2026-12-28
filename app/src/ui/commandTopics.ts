@@ -1,9 +1,9 @@
 import {
-  BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, SIEGE_RULE, TECHS, TECH_ERA, TECH_NAME, TERRAIN_NAME, TERRAIN_YIELDS,
-  RULES, UNIT_KINDS, UNIT_NAME, UNIT_STATS, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, unitTileMoveCost,
+  BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, SIEGE_RULE, TECHS, TECH_ERA, TECH_NAME, TERRAIN_NAME,
+  RULES, UNIT_KINDS, UNIT_NAME, UNIT_STATS, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, terrainYieldsFor, viewerMoveCost,
 } from '../data';
 import { perkName, perkSummary } from '../promotion';
-import { MACHINES_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, isStrategic, resourceBenefitLines, revealHint } from '../resources';
+import { MACHINES_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
 import type { State } from '../store';
 import type { ProductionItem, TechId, Terrain, VeteranPerk } from '../types';
 import type { Destination } from './commandDestinations';
@@ -51,29 +51,37 @@ export function topics(s: State): Destination[] {
     ], researched(id) ? tech(id) : () => s.set({ techOpen: true })));
   }
 
-  const item = (it: ProductionItem, detail: string, aliases: string, requires: TechId | null, elsewhere: () => void, replaces?: string) => {
-    // Another people's own building is explained too.
-    const own = availableToPlayer(faction, it, industry), people = own ? faction : FACTIONS.find((f) => availableToPlayer(f, it, industry));
-    if (!people) return;
-    const summary = itemSummary(it, people, industry, missions), full = itemDescription(it, people, industry, missions);
-    rows.push(topic(itemName(it, people), detail, aliases,
-      [...(full.includes(sentence(summary).slice(0, -1)) ? [] : [summary]), full, ...(replaces && replaces !== itemName(it, people) ? ['Replaces the ' + replaces] : []),
-        ...(!own ? ["Your empire can't build it"] : researched(requires) ? ['Unlocked by ' + TECH_NAME[requires!]] : [])],
-      own && researched(requires) ? tech(requires!) : elsewhere));
+  // Each people's own version is a thing of its own to look up: the Granary, and Egypt's Royal Granary.
+  const item = (it: ProductionItem, detail: string, aliases: string, requires: TechId | null, elsewhere: () => void) => {
+    const mine = availableToPlayer(faction, it, industry) ? itemName(it, faction) : null, named = new Set<string>();
+    for (const people of [...(mine ? [faction] : []), ...FACTIONS]) {
+      const name = itemName(it, people);
+      if (named.has(name) || !availableToPlayer(people, it, industry)) continue;
+      named.add(name);
+      const own = name === mine, standard = it.kind === 'Unit' ? UNIT_NAME[it.unit] : it.kind === 'Building' ? BUILDING_NAME[it.building] : name;
+      const summary = itemSummary(it, people, industry, missions), full = itemDescription(it, people, industry, missions);
+      rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
+        // An improvement's description leaves out what it gives.
+        ...(it.kind === 'Improvement' ? [summary] : []), full,
+        ...(name !== standard && !standard.startsWith('Upgrade') && !full.includes('eplaces') ? ['Replaces the ' + standard] : []),
+        ...(!own ? ["Your empire can't build it" + (mine ? `. It has the ${mine} instead` : '')] : researched(requires) && !full.includes('Needs ' + TECH_NAME[requires!]) ? ['Unlocked by ' + TECH_NAME[requires!]] : []),
+      ], own && researched(requires) ? tech(requires!) : elsewhere));
+    }
   };
   for (const unit of UNIT_KINDS) {
     const it = { kind: 'Unit', unit } as const;
-    item(it, 'Unit type', `${UNIT_NAME[unit]} ${pluralUnit(itemName(it, faction))}`, UNIT_STATS[unit].requires, guide('combat', 'Three classes, one triangle'), UNIT_NAME[unit]);
+    item(it, 'Unit type', pluralUnit(itemName(it, faction)), UNIT_STATS[unit].requires, guide('combat', 'Three classes, one triangle'));
   }
   for (const building of BUILDING_KINDS) item({ kind: 'Building', building }, isGreatWork(building) ? 'World wonder' : 'Building',
-    BUILDING_NAME[building], BUILDING_STATS[building].requires, guide('cities', 'Growth and production'));
+    '', BUILDING_STATS[building].requires, guide('cities', 'Growth and production'));
   for (const improvement of IMPROVEMENT_KINDS) item({ kind: 'Improvement', improvement, tile: { q: 0, r: 0 } }, 'Improvement', IMPROVEMENT_INFO[improvement].upgradedName, null,
     guide('cities', 'Improvements: resources and terrain'));
   for (const project of ['Gold', 'Science', 'Food', 'Grow'] as const) item({ kind: 'Project', project }, 'City project', '', null, guide('cities', 'Growth and production'));
 
   for (const terrain of Object.keys(TERRAIN_NAME) as Terrain[]) {
-    const yields = YIELD_KEYS.filter((k) => TERRAIN_YIELDS[terrain][k]).map((k) => `+${TERRAIN_YIELDS[terrain][k]} ${YIELD_LABEL[k]}`);
-    const moves = unitTileMoveCost(view, terrain), defence = defenseBonus(terrain);
+    const worked = nileYields(faction, terrainYieldsFor(faction, terrain));
+    const yields = YIELD_KEYS.filter((k) => worked[k]).map((k) => `+${worked[k]} ${YIELD_LABEL[k]}`);
+    const moves = viewerMoveCost(view, terrain), defence = defenseBonus(terrain);
     rows.push(topic(TERRAIN_NAME[terrain], 'Terrain', 'tile', [
       yields.length ? 'A worked tile gives ' + yields.join(', ') : 'A worked tile gives nothing by itself',
       ...(moves === null ? [] : [`Costs ${moves} ${moves === 1 ? 'move' : 'moves'} to enter`]),

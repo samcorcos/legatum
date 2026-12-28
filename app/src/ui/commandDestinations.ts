@@ -27,31 +27,41 @@ export interface Destination { label: string; detail: string; aliases: string; n
 const row = (label: string, detail: string, aliases: string, go: () => void): Destination => ({ label, detail, aliases, go });
 const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").replace(/[‐-―]/g, '-').trim();
 
-const FILLER = new Set('a an the of what whats what\'s is are does do how i my to can'.split(' '));
+const FILLER = new Set("a an the of what whats what's is are does do how i my to can".split(' '));
+const tokens = (text: string) => text.split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
+/** Each word starts a word of the text: "orders" is not "Borders". */
 const hasWords = (text: string, words: string[]) => {
-  const starts = text.split(/[^\p{L}\p{N}'-]+/u);
-  return words.every((word) => starts.some((start) => start.startsWith(word)));
+  const starts = tokens(text);
+  return !!words.length && words.every((word) => starts.some((start) => start.startsWith(word)));
 };
 
-export function searchDestinations(rows: Destination[], query: string) {
+export function searchDestinations(rows: Destination[], query: string): Destination[] {
   const q = normalize(query);
   if (!q) return rows.filter((entry) => !entry.topic);
-  // "What is steel?" looks up steel.
-  const typed = q.replace(/\?/g, '').split(/\s+/).filter(Boolean), asked = typed.filter((word) => !FILLER.has(word));
-  const words = asked.length ? asked : typed;
-  if (words.length < typed.length) return searchDestinations(rows, words.join(' '));
+  let found = ranked(rows, q);
+  // "What is steel?" looks up steel, unless something is named that way.
+  if (!found.some(({ rank }) => rank < 4)) {
+    const words = tokens(q), asked = words.filter((word) => !FILLER.has(word));
+    if (asked.length && asked.length < words.length) found = ranked(rows, asked.join(' '));
+  }
+  return found.sort((a, b) => a.rank - b.rank).map(({ entry }) => entry);
+}
+
+/** 0 the exact name, then an alias, the start of the name, part of it, any words, and 5 for words in a Guide paragraph. */
+function ranked(rows: Destination[], q: string) {
+  const words = q.split(/\s+/), looked = tokens(q);
   return rows.flatMap((entry) => {
     const name = normalize(entry.name ?? entry.label);
     const aliases = normalize(entry.aliases);
     const text = name + ' ' + aliases + ' ' + normalize(entry.detail);
-    // Something to look up matches from the start of a word: "orders" is not "Borders".
-    if (!(entry.topic ? hasWords(text, words) : words.every((word) => text.includes(word)))) {
-      const found = q.length < 3 ? undefined : entry.body?.find((paragraph) => hasWords(normalize(paragraph), words));
+    if (!(entry.topic ? hasWords(text, looked) : words.every((word) => text.includes(word)))) {
+      const found = q.length < 3 ? undefined : entry.body?.find((paragraph) => hasWords(normalize(paragraph), looked));
       return found ? [{ entry: { ...entry, text: [found] }, rank: 5 }] : [];
     }
     const rank = name === q ? 0 : aliases.split(' ').includes(q) ? 1 : name.startsWith(q) ? 2 : name.includes(q) || aliases.includes(q) ? 3 : 4;
-    return [{ entry, rank }];
-  }).sort((a, b) => a.rank - b.rank).map(({ entry }) => entry);
+    // A place of that name or alias comes before a thing to look up: "scout" is your Scout, "war" is Diplomacy.
+    return [{ entry, rank: entry.topic && rank < 2 ? 1.5 + rank / 10 : rank }];
+  });
 }
 
 /** Only the current seat's view supplies names. No entry may issue an order. */

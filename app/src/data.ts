@@ -382,6 +382,12 @@ export function unitTileMoveCost(
   return tileMoveCost(t, road);
 }
 
+/** What a tile costs the viewer's units: `unitTileMoveCost`, with the Inca's 1 move through Hills and Forest. */
+export function viewerMoveCost(view: Parameters<typeof unitTileMoveCost>[0], t: Terrain, road?: number | null): number | null {
+  return (t === 'Hills' || t === 'Forest') && view.players.find((p) => p.id === view.me)?.faction === 'Inca'
+    && !view.rule_experiments?.faction_rules_off?.includes('inca_terrain_mobility') ? 1 : unitTileMoveCost(view, t, road);
+}
+
 /** Whether `owner` (defaults to the viewer `view.me`) plays under Inca's moneyless Mit'a rule. */
 export function isNoGoldPlayer(
   view: { me: number; players: { id: number; faction: Faction }[]; rule_experiments?: { faction_rules_off?: string[] } },

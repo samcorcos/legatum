@@ -51,8 +51,10 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
     import('./guideIndex').then((m) => { if (shown) setGuide(m.guideTopics()); }, () => {});
     return () => { shown = false; };
   }, []);
-  const matches = searchDestinations([...rows.map((r) => r.detail === 'Guide' ? { ...guide.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
-    ...guide.filter((g) => g.detail !== 'Guide'), ...settings], query);
+  const all = useMemo(() => [
+    ...rows.map((r) => r.detail === 'Guide' ? { ...guide.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
+    ...guide.filter((g) => g.detail !== 'Guide'), ...settings], [rows, guide, settings]);
+  const matches = useMemo(() => searchDestinations(all, query), [all, query]);
   const active = Math.min(index, matches.length - 1);
   const text = matches[active]?.text;
   useLayoutEffect(() => {
@@ -70,9 +72,9 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
       </svg>
-      <input ref={input} role="combobox" aria-label="Find a screen, place or setting" aria-controls="destinations" aria-expanded="true"
+      <input ref={input} role="combobox" aria-label="Find anything in the game" aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
-        placeholder="Find anything: a city, a unit, Steel, Siege…" value={query} autoComplete="off" spellCheck={false} aria-describedby="destination-text"
+        placeholder="Find anything: a city, a unit, Steel, Siege…" value={query} autoComplete="off" spellCheck={false}
         onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
@@ -85,7 +87,7 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
       <button onClick={close} aria-label="Close command bar">Esc</button>
     </div>
     <div role="listbox" id="destinations" aria-label="Results" data-text={text ? '' : undefined}>
-      {matches.map((entry, i) => <div key={i} id={'destination-' + i} role="option" aria-selected={i === active}
+      {matches.map((entry, i) => <div key={i} id={'destination-' + i} role="option" aria-selected={i === active} aria-describedby={i === active && text ? 'destination-text' : undefined}
         onMouseMove={() => setIndex(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => { setIndex(i); choose(entry); }}>
         <strong>{entry.label}</strong><span>{entry.detail}</span>
       </div>)}

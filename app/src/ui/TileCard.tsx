@@ -1,6 +1,6 @@
 import { goalVpIn } from '../missions/model';
 import type { Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
-import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
+import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { shelterNotice } from '../path';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -93,16 +93,13 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
   const adjusted = YIELD_KEYS.some((k) => terrainOnly[k] !== base[k]);
   const nile = faction === 'Egypt';
   const resource = t.resource ?? null;
-  const incaRough = faction === 'Inca'
-    && !view.rule_experiments?.faction_rules_off?.includes('inca_terrain_mobility')
-    && (t.terrain === 'Hills' || t.terrain === 'Forest');
-  const mc = incaRough ? 1 : unitTileMoveCost(view, t.terrain, t.road);
+  const mc = viewerMoveCost(view, t.terrain, t.road);
   const movesLine = mc === null
     ? t.terrain === 'Mountains' && alpinePassesEnabled(view)
       ? shelterNotice(view, hex) ?? 'Only Swiss units can enter'
       : "Land units can't enter"
     : t.road
-      ? `Road · costs 1 move (${incaRough ? 1 : unitTileMoveCost(view, t.terrain)} off road)`
+      ? `Road · costs 1 move (${viewerMoveCost(view, t.terrain)} off road)`
       : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`;
   const def = defenseBonus(t.terrain);
   const owner = t.owner !== null ? view.players.find((p) => p.id === t.owner) : null;
