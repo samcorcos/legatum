@@ -159,7 +159,7 @@ pub fn age_card(
             text: String::new(),
             target,
             vp: card_vp(era),
-            price: Some(objective.price(era, era, 100)),
+            price: Some(objective.price(era, era, Default::default())),
             next_price: None,
             objective,
         }],

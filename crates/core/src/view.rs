@@ -3102,16 +3102,16 @@ fn era_views(state: &GameState, now: u8) -> Vec<EraView> {
             objectives: objectives::era_objectives(&state.setup, era)
                 .into_iter()
                 .map(|o| {
-                    let scale = state.setup.rule_experiments.objective_scale_percent();
+                    let rules = state.setup.rule_experiments;
                     let open = now >= era;
                     let pay_era = now.max(era);
-                    let price = o.price(era, pay_era, scale);
-                    let next = o.price(era, pay_era + 1, scale);
+                    let price = o.price(era, pay_era, rules);
+                    let next = o.price(era, pay_era + 1, rules);
                     ObjectiveView {
                         slot: objectives::slot_in(&state.setup, era, o),
                         family: o.family(),
                         name: o.name().to_string(),
-                        text: o.text(era, pay_era, scale),
+                        text: o.text(era, pay_era, rules),
                         target: objectives::price_target(&price, era),
                         vp: objectives::card_vp(era),
                         next_price: (open && next != price).then_some(next),

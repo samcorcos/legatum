@@ -2034,6 +2034,17 @@ impl EraPacing {
                 .get(&format!("{tech:?}"))
                 .cloned()
                 .unwrap_or_default();
+            // A technology only one mode plays is listed only where someone learned it.
+            let both_modes = [false, true].into_iter().all(|industry| {
+                let rules = legatum_core::experiments::RuleExperiments {
+                    industry,
+                    ..Default::default()
+                };
+                legatum_core::eras::in_tree(rules, tech)
+            });
+            if turns.is_empty() && !both_modes {
+                continue;
+            }
             turns.sort_unstable();
             let (turn, year) = match crate::stats::percentile(&turns, 50) {
                 Some(t) => (t.to_string(), calendar_label(t)),

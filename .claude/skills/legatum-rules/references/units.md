@@ -13,6 +13,8 @@ Orders and the wire format name a unit or building by its Rust identifier, which
 
 **Outrider (corrected 2026-10-31).** Any melee unit may order an attack on a visible horse (Horseman to Cavalry, `data::is_horse_mounted`; 2026-11-14, it was "pre-Modern mounted unit") from a reachable distance. If the attacker began beyond adjacency, it walks toward the horse's turn-start tile without following it. A horse that stays is attacked; one that rides away escapes, and the order ends with a MoveBlocked event. An attacker that began adjacent still pins the horse and strikes it if it steps away (G21). Ranged attacks, city strikes and mounted attacks are unchanged. There is no Spearman or Pikeman exception. Armour (the Machine Age EarlyTank, the Tank, the Main Battle Tank, the Autonomous Armour) has no Outrider (`combat.rs::outrider_blocks`, `rules/movement.rs::start_pursuits`, `aim_pursuits`, `finish_pursuits`, `forecast.rs::forecast_attack_mode`).
 
+The **Requires** column is Standard's. In Industry (Beta) five units differ (rules 184, `data::unit_requires`): Musketman and Arquebusier need Pike and Shot, Early Tank needs Automobile, Artillery needs Mass Mobilisation, Main Battle Tank needs Mechanised Warfare.
+
 | Unit (id) | Class | Era | Cost | Moves | Str | Ranged/Rng | Requires | Upgrades to |
 |---|---|---|---:|---:|---:|---|---|---|
 | Scout | — | — | 60 | 3 | 5 | — | — | — |
