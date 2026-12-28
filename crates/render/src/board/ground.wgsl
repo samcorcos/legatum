@@ -885,7 +885,7 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     // The sand the waves reach is marked as barely wet, so that a frame knows to look for them there. None reach a wonder's
     // own ground.
     let wash = max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5));
-    return vec4(sqrt(mix(past,known,live)),max(wash,select(0.,sow(crop),tilled(n.hex) && here.inland > 3.6)));
+    return vec4(sqrt(mix(past,known,live)),max(wash,sow(crop)));
 }
 
 // ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit
@@ -1070,7 +1070,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let dy = dpdy(p);
     var c = stored(p,dx,dy);
     var crop = 0.;
-    if tilled(own.hex) { crop = sown(c.a); c.a = wet_of(c.a); }
+    if tilled(own.hex) { crop = sown(c.a); c.a = wet_of(c.a,p); }
     let a = length(dx);
     let b = length(dy);
     let zoom = 1./max(max(a,b),.001);

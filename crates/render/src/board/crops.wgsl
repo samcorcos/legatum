@@ -8,13 +8,16 @@ const CROP = vec2f(.025,.1);
 // How much of a gust a plot shows. Ploughed plots have the widest rows. Ripe corn is redder than it is green, and bends more than
 // what is still green.
 fn sways(crop: vec4f) -> f32 { return select(select(.45,1.,crop.r > crop.g),0.,crop.w > 2.); }
-// All of a farm's inland has at least the least of the two. With none between the plots, the paint would pass through a beach's mark
-// round every one, and a frame would look for water there.
-fn sow(share: f32) -> f32 { return mix(CROP.x,CROP.y,share); }
+fn sow(share: f32) -> f32 { return select(0.,mix(CROP.x,CROP.y,share),share > 0.); }
 // ---- in every frame
 // What that number tells of a farm: how much of a gust it shows, and how much of it is water.
 fn sown(a: f32) -> f32 { return clamp((a-CROP.x)/(CROP.y-CROP.x),0.,1.)*(1.-smoothstep(CROP.y,.16,a)); }
-fn wet_of(a: f32) -> f32 { return select(a*smoothstep(CROP.y,.2,a),a,a < .022); }
+// Round each plot the paint passes from the one to nothing, through a beach's mark. Only by the shore is it one.
+fn wet_of(a: f32, p: vec2f) -> f32 {
+    if a > CROP.x { return a*smoothstep(CROP.y,.2,a); }
+    if a <= .004 || shore_at(p).inland > 4. { return 0.; }
+    return a;
+}
 // The light a gust adds to a place of a farm. It goes on to each colour alike, so that no field turns brighter in hue. `CROPS` in wind.rs
 // says how far off to ask for frames.
 fn in_the_wind(p: vec2f, hex: vec4u, crop: f32, zoom: f32) -> f32 {
