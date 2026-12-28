@@ -1043,8 +1043,9 @@ fn rivals_who_swap_gifts_have_given_nothing() {
         gift(p3, p2, 100),
     ] {
         assert_eq!(given(&[&[out.clone(), back.clone()]]), 0, "{back:?}");
-        assert_eq!(given(&[&[out.clone()], &[back.clone()]]), 0, "{back:?}");
-        assert_eq!(given(&[&[back.clone()], &[out.clone()]]), 0, "{back:?}");
+        let (ours, theirs) = (std::slice::from_ref(&out), std::slice::from_ref(&back));
+        assert_eq!(given(&[ours, theirs]), 0, "{back:?}");
+        assert_eq!(given(&[theirs, ours]), 0, "{back:?}");
     }
     // Part of it back, Gold from a third team, and Gold inside either team.
     assert_eq!(given(&[&[out.clone(), gift(P1, P0, 30)]]), 70);
