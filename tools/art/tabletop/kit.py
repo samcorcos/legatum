@@ -36,9 +36,9 @@ SWATCHES = {
     'ivy': ('src/assets/map-features/b-ruin-512', (272, 92), (290, 92), (272, 160)),
 }
 # Drawn from numbers alone: a middle colour (linear), and how far its marks go from it.
-DRAWN = {'cut': ((.62, .52, .37), .10), 'bench': ((.66, .55, .39), .09), 'gold': ((.80, .47, .085), .16), 'bronze': ((.30, .155, .05), .22), 'clay': ((.50, .17, .07), .12), 'plaster': ((.60, .50, .36), .10), 'glow': ((.95, .50, .13), .08), 'bark': ((.20, .135, .08), .2)}
+DRAWN = {'cut': ((.62, .52, .37), .10), 'bench': ((.66, .55, .39), .09), 'gold': ((.80, .47, .085), .16), 'bronze': ((.30, .155, .05), .22), 'clay': ((.50, .17, .07), .12), 'plaster': ((.60, .50, .36), .10), 'glow': ((.95, .50, .13), .08), 'bark': ((.20, .135, .08), .2), 'quartz': ((.80, .73, .59), .08), 'salt': ((.80, .77, .68), .09), 'oil': ((.014, .012, .012), .3)}
 # How much a paint shines, of 255. The rest is dull.
-GLOSS = {'gold': 235, 'bronze': 150, 'glow': 255}
+GLOSS = {'gold': 235, 'bronze': 150, 'glow': 255, 'oil': 170}
 # How much of their own marking the busier ones keep, seen this small.
 CALM = {'marble': .4, 'lime': .55, 'hide': .55, 'rock': .8, 'spoil': .8}
 # Weathered wood: the painting's boards, paler and greyer, so that they show against earth from far off.
@@ -517,5 +517,6 @@ def bake(works, width, height):
             levels.append(dict(pos=pos, normal=normal, open=np.concatenate(opens), uv=np.concatenate(uvs).clip(0, 1), tris=np.array(tris)))
             if np.any(extra):
                 levels[-1]['extra'] = np.array(extra)
-        out[name] = levels if len(levels[1]['tris']) < len(levels[0]['tris']) else levels[:1]
+        # A light level is worth its room only where it leaves out a tenth of the triangles.
+        out[name] = levels if len(levels[1]['tris']) < .9 * len(levels[0]['tris']) else levels[:1]
     return out, Image.fromarray((sheet.clip(0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8))
