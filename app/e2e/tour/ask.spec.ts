@@ -41,6 +41,22 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await expect(page.getByTestId('advisor-ring')).toHaveCount(0);
   });
 
+  test('the menu’s question about production needs no city open', async ({ page }) => {
+    test.skip(!phone, 'a desktop panel opens with its city');
+    test.setTimeout(150_000);
+    await loadFixture(page, coreFixture(improvementCity()), 12);
+    await dismissCelebrations(page);
+    await page.getByTestId('menu-medallion').click();
+    await page.getByTestId('menu-ask').click();
+    const bar = page.locator('dialog.command-bar');
+    await bar.getByRole('combobox').fill('how do I improve production?');
+    await bar.getByRole('option', { name: /build faster/ }).click();
+    await expect(bar.getByRole('status')).toContainText('Consider the');
+    await bar.getByRole('option', { name: 'Show me' }).click();
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    await page.screenshot({ path: 'test-results/menu-production-' + width + '.png' });
+  });
+
   test('a typed question names the unit that can equip Siege and points at the button', async ({ page }) => {
     test.setTimeout(150_000);
     // A Spearman beside a city that owns an Iron deposit, with the technologies for both.
