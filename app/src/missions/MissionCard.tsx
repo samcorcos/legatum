@@ -86,7 +86,7 @@ export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primar
   if (node.state === 'active') return <div className="ms-acts">
     {node.order ? <button type="button" className={btn} onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
       : <button type="button" className={btn} onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}
-    <button type="button" className={btn} onClick={() => pickCity(slot)} data-testid="mission-move">Move</button>
+    <button type="button" className={btn} onClick={(e) => pickCity(slot, e.detail === 0)} data-testid="mission-move">Move</button>
     {wonderToChoose(view, node, orders) === 'now' ? <button type="button" className={primary} onClick={() => chooseWonder(view, node)} data-testid="mission-wonder">Start the wonder</button>
     : <button type="button" className={primary} onClick={() => showMissionCity(view, node)} aria-label={`Show ${city ?? 'its city'} on the map`} data-testid="mission-show">Show city</button>}
   </div>;
@@ -97,7 +97,7 @@ export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primar
     if (busy.length) return <div className="ms-busy"><p className="ms-why">{why}.</p>
       {busy.map((n) => <button key={`${n.chapter}-${n.route}`} type="button" className={btn} data-testid={`mission-busy-${n.chapter}-${n.route}`} onClick={() => onOpen({ chapter: n.chapter, route: n.route })}>Open “{n.text.name}”</button>)}</div>;
     return <>{why && <p className="ms-why">{why}.</p>}
-      <button type="button" className={why ? btn : primary} onClick={() => { feel.select(); pickCity(slot); }} data-testid="mission-choose">{why ? 'See your cities' : 'Choose a city'}</button></>;
+      <button type="button" className={why ? btn : primary} onClick={(e) => { feel.select(); pickCity(slot, e.detail === 0); }} data-testid="mission-choose">{why ? 'See your cities' : 'Choose a city'}</button></>;
   }
   // Locked by the Age, or by the pair above it: then the way in is a click away.
   const before = worldAge(view) >= node.text.age ? node.chapter - 1 : 0;

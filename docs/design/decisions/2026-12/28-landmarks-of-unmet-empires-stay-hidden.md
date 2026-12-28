@@ -5,6 +5,7 @@
   for scouts.
 - **What is hidden:** the Walls of Constantinople look like ordinary Walls. The Yam Relay Station, the Colonia Victrix and
   the Royal Tomb are left off the map, the minimap and the city's cards. So are a station and a tomb still being built.
+  So are the missions a city hosts (#3522): their names and the colour of their seal give the people away.
 - **Why:** the prompt, banners and borders already keep an unmet empire unnamed, and one such mark undid all of it.
 - **What stays:** world wonders, since anyone can build them; the public VP track; and a mark your own team holds, because
   you score for it.

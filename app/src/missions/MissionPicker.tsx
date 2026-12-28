@@ -13,7 +13,7 @@ import { allDone, cityChoices, missionNode, type CityChoice } from './model';
 import { openMissions, stopPicking, useMissionsUi } from './state';
 
 export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boolean }) {
-  const { picking, city: pointed, set } = useMissionsUi();
+  const { picking, city: pointed, keys, set } = useMissionsUi();
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const selection = useGame((s) => s.selection);
   const covered = useGame((s) => s.vpExpanded || s.diplomacyOpen || s.techOpen);
@@ -37,8 +37,8 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
   // A turn that ends, a page over the map or a mission that can no longer be begun puts the picker away.
   useEffect(() => { if (picking && (!open || covered)) stopPicking(); }, [picking, open, covered]);
   useEffect(() => { if (open && cities[0]) look(cities[0].city, true); }, [open, picking?.chapter, picking?.route]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The keyboard starts on the first city that can take it.
-  useEffect(() => { if (open && !phone) list.current?.querySelector<HTMLElement>('button[aria-disabled="false"]')?.focus({ preventScroll: true }); }, [open, phone, picking?.chapter, picking?.route]);
+  // Opened from the keyboard, it starts on the first city that can take it.
+  useEffect(() => { if (open && !phone && keys) list.current?.querySelector<HTMLElement>('button[aria-disabled="false"]')?.focus({ preventScroll: true }); }, [open, phone, keys, picking?.chapter, picking?.route]);
   // A city tapped on the map is the choice, not a panel to open.
   useEffect(() => {
     if (!open || !selection) return;

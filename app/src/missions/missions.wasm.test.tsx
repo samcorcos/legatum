@@ -836,6 +836,18 @@ describe('the screens', () => {
     expect(useGame.getState().orders[0]).toBe(before);
     expect(useMissionsUi.getState().picking).not.toBeNull();
   });
+  it('the city list takes the focus only when a key opened it, so after a click Return still ends the turn', async () => {
+    const v = stand({ '1.1': ['available', open()] });
+    for (const detail of [0, 1]) {
+      load(v);
+      useMissionsUi.setState({ picking: null });
+      await show(<MissionActions view={v} node={missionNode(v, 0, text(1, 1))} orders={[]} onOpen={() => {}} />);
+      // A key press on a button clicks with no pointer count.
+      await act(async () => { by('mission-choose')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })); });
+      await show(<MissionPicker view={v} />);
+      expect(document.activeElement === by(`mission-city-${home}`)).toBe(detail === 0);
+    }
+  });
   it('a city that cannot host it gives its reason and cannot be chosen', async () => {
     const v = stand({ '1.1': ['available', { cities: [{ city: home, blocker: 'Not on the coast' }] }] });
     load(v);
