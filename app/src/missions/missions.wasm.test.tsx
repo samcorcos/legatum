@@ -222,6 +222,8 @@ describe('what missions replace', () => {
   it('no word about a people’s own act, building or city promises VP', () => {
     const said: string[] = [coloniaRingKey(view), hallCardText(true)];
     for (const f of FACTIONS) said.push(goalRuleIn(view, f));
+    expect(goalRuleIn(view, 'Rome')).toContain('level 2 melee veteran');
+    expect(goalRuleIn(null, 'Rome')).toContain('level 3 melee veteran');
     for (const building of ['ImperialDiwan', 'WallsOfConstantinople', 'YamRelayStation'] as const) {
       const item = { kind: 'Building', building } as const;
       for (const f of ['India', 'Byzantium', 'Mongols'] as const) said.push(itemSummary(item, f, false, true), itemDescription(item, f, false, true), itemCardText(item, f, false, true));

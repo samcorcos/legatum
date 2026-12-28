@@ -70,7 +70,7 @@ The unanswered messages, the fresh troops and the camp are in [History of War, B
 
 **Disputed or uncertain** Historians still argue over who set fire to Moscow. The card leaves the fire out.
 
-**Trade-off** Pull three veterans off the front and hold four units still for ten turns at a river town.
+**Trade-off** Pull three veterans off the front and hold four units still for seven turns at a river town.
 
 ## Machine Age
 
@@ -80,7 +80,7 @@ The councils and their schools and hospitals are in [Encyclopedia of Russian His
 
 **Disputed or uncertain** The reform covered only parts of European Russia, and the vote was weighted towards landowners.
 
-**Trade-off** Give a small town a Zemstvo and a University while it grows by four.
+**Trade-off** Give a small town a Zemstvo and a University while it grows by three.
 
 ### Cross Siberia by rail
 
@@ -116,7 +116,7 @@ The cabin, the bunkhouses and the new name are in [Pritvits, Science First Hand]
 
 **Disputed or uncertain** The writer worked for Lavrentyev for years and remembers him warmly.
 
-**Trade-off** A small far town gets the Research Lab a bigger city could use, and must still grow by five.
+**Trade-off** A small far town gets the Research Lab a bigger city could use, and must still grow by four.
 
 ### Put a man in orbit
 
@@ -134,7 +134,7 @@ The prisoners, the revival of March 1974, the fear of a Chinese attack, the spik
 
 **Disputed or uncertain** The line was declared complete in 1991. Its longest tunnel opened only in 2003.
 
-**Trade-off** The far town must grow by five while four of its people leave to guard the line.
+**Trade-off** The far town must grow by four while four of its people leave to guard the line.
 
 ### Shake hands in orbit
 
@@ -142,7 +142,7 @@ The docking, the handshake and the changed labels are in [NASA, Historic Handsha
 
 **Disputed or uncertain** Nothing in the card is disputed.
 
-**Trade-off** Open your borders to two rivals and hand 700 Gold to people you are racing.
+**Trade-off** Open your borders to two rivals and hand 490 Gold to people you are racing.
 
 ## Three weakest missions
 

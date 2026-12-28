@@ -11752,6 +11752,7 @@
   "maxWallTier": 9,
   "mechanisedInfantryMoves": 3,
   "meleeVsMountedLabel": "Melee line against mounted (+40%)",
+  "missionColoniaLevel": 2,
   "mongolWallsReason": "The Mongols never build Walls",
   "mongolsHorseCostPercent": 67,
   "mountedCityLabel": "Mounted against a city (−33%)",

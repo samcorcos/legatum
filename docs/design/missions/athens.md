@@ -70,7 +70,7 @@ The university’s own history gives the 52 students, their origins and the free
 
 The six carriages and the trip of about 19 minutes are in [Proto Thema, Athens railway turns 150](https://en.protothema.gr/2018/09/16/athens-railway-turns-150-flashback-to-when-history-was-made-photos/). The opening of 27 February 1869 and the queen are in [Athens–Piraeus Electric Railways](https://en.wikipedia.org/wiki/Athens%E2%80%93Piraeus_Electric_Railways). That it was the first in Greece is in [Rail transport in Greece](https://en.wikipedia.org/wiki/Rail_transport_in_Greece).
 
-**Trade-off** Save 600 Gold with the weakest Markets in the game while two roads wait.
+**Trade-off** Save 420 Gold with the weakest Markets in the game while two roads wait.
 
 ## Machine
 
@@ -88,7 +88,7 @@ The population of Greater Athens doubled between the wars. [Foundation of the He
 
 **Disputed or uncertain** A New Zealand newspaper of July 1923 also reports a family in every box. We saw it quoted in search results but could not open the page, so the card follows the photograph caption.
 
-**Trade-off** A small town builds a Factory and a road while it feeds six more people.
+**Trade-off** A small town builds a Factory and a road while it feeds five more people.
 
 ## World War
 
@@ -104,7 +104,7 @@ The groups EDES and ELAS, the British team, the railway, the repair in 19 days a
 
 The pits in the floors, the crates, the gold in the Bank of Greece and the digging after the war are in [Greek News Agenda, The rescue of the statues](https://www.greeknewsagenda.gr/national-archaeological-museum-memories-1940-41-the-rescue-of-the-statues/) and [National Archaeological Museum, Memories 1940–1944](https://namuseum.gr/en/?p=11648).
 
-**Trade-off** Strengthen Walls far from the capital while 900 Gold sits unspent.
+**Trade-off** Strengthen Walls far from the capital while 630 Gold sits unspent.
 
 ## Modern
 
@@ -114,7 +114,7 @@ The magazine reprints the list from Leonidas Kallivretakis’s study for the Nat
 
 **Disputed or uncertain** The toll is a live political argument in Greece. None of the 24 is listed as hurt inside the campus. One man shot nearby died in its first aid room, and one may have been beaten in Patras. The study counts 16 more dead without names.
 
-**Trade-off** A town in enemy reach gets the Research Lab, grows by four and wins three fights.
+**Trade-off** A town in enemy reach gets the Research Lab, grows by three and wins three fights.
 
 ### Give the dead a face
 
@@ -142,7 +142,7 @@ Greece has long asked for their return. [The Art Newspaper, 2021](https://www.th
 
 **Disputed or uncertain** Britain and Greece still disagree over who should have the sculptures. The card says that Greece has asked, and takes no side.
 
-**Trade-off** Four units stand guard and 1,500 Gold sits unspent in the last Age.
+**Trade-off** Four units stand guard and 1,050 Gold sits unspent in the last Age.
 
 ## Three weakest missions
 

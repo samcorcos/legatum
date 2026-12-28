@@ -1263,7 +1263,7 @@ pub struct Player {
     /// India's Imperial Diwan stays with its city when captured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diwan_city: Option<CityId>,
-    /// Rome's Colonia Victrix: the city a level-3 veteran founded beside a rival's border. It
+    /// Rome's Colonia Victrix: the city a veteran of `goals::colonia_level` founded beside a rival's border. It
     /// stays the Colonia when captured (`goals::colonia_city`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colonia_city: Option<CityId>,

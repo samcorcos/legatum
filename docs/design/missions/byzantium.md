@@ -28,7 +28,7 @@ Vasiliev covers the hermits, their complaint and the emperor’s ruling. [A. A. 
 
 **Disputed or uncertain** The charter is usually dated to 972.
 
-**Trade-off** Wall a far town and build a road to it, with 250 Gold unspent that could buy a neighbour’s city.
+**Trade-off** Wall a far town and build a road to it, with 180 Gold unspent that could buy a neighbour’s city.
 
 ### Give back the fields
 
@@ -72,7 +72,7 @@ The article covers the aim, the phrase and the crates stacked in 1485. [Bibliote
 
 **Disputed or uncertain** Bessarion had begun collecting before 1453. Counts of the manuscripts vary, so the card gives none.
 
-**Trade-off** Join a far city to two others and leave 700 Gold unspent.
+**Trade-off** Join a far city to two others and leave 490 Gold unspent.
 
 ## Machine Age
 
@@ -92,7 +92,7 @@ The founding in 1454, the princes, the banker Georgios Zariphis, the building of
 
 **Disputed or uncertain** The school claims descent from an older patriarchal school. The card gives only its own date of 1454.
 
-**Trade-off** A small town studies for ten turns before it has the buildings that would make study pay.
+**Trade-off** A small town studies for seven turns before it has the buildings that would make study pay.
 
 ## World War Age
 
@@ -110,7 +110,7 @@ More than 70,000 homeless, of whom 52,000 were Jews, the emigration of about hal
 
 **Disputed or uncertain** Counts of the homeless run from 64,000 to about 73,000. Much of the plan was never built, and most of the main square dates from the 1950s, so the card says planned. The plan also took the choice of rebuilding away from the people who had lived there.
 
-**Trade-off** Grow one city by six and join it to two more, with 900 Gold unspent.
+**Trade-off** Grow one city by five and join it to two more, with 630 Gold unspent.
 
 ## Modern Age
 
@@ -140,7 +140,7 @@ The magazine covers the station dig from 2004, the harbour and four rowed warshi
 
 **Disputed or uncertain** Early reports count 29 or 34 ships. The later total is 37.
 
-**Trade-off** The capital spends twelve turns on science with 1,000 Gold unspent and two roads to guard.
+**Trade-off** The capital spends eight turns on science with 700 Gold unspent and two roads to guard.
 
 ### Bring the saints home
 
@@ -148,7 +148,7 @@ The handover of 27 November 2004: [The Holy See, letter of John Paul II](https:/
 
 **Disputed or uncertain** The two churches disagree about how Gregory’s relics reached Rome, and the card gives both sides. The Vatican kept a small part of the relics.
 
-**Trade-off** Give away 800 Gold and open your borders to two teams near the end of the race.
+**Trade-off** Give away 560 Gold and open your borders to two teams near the end of the race.
 
 ## Three weakest missions
 

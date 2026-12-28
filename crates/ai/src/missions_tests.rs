@@ -804,7 +804,7 @@ fn colonia_saves_one_student_before_the_mission_starts_and_rests_him() {
             .iter()
             .any(|o| matches!(o,Order::MoveUnit{unit,..} if *unit==v.units[1].id))
     );
-    v.units[1].level = legatum_core::goals::COLONIA_LEVEL;
+    v.units[1].level = legatum_core::goals::MISSION_COLONIA_LEVEL;
     assert_eq!(hard(&v).colonia_student(), None);
 }
 

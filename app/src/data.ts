@@ -646,6 +646,8 @@ export const SWARM_GOAL: FactionGoal = {
   detail: () => `Offer ${RULES.swarmPopulation} population in one rite, biggest cities first; every city keeps 1. Cities and borders shrink`,
 };
 
+/** Rome's deed; a missions game asks for a lower level. */
+const coloniaAsk = (level: number): string => `Found a city with a level ${level} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land`;
 export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Egypt: {
     name: 'The Royal Tomb', live: goalLive('Egypt'), held: goalHeld('Egypt'), heldItem: 'its city', icon: 'goal-royal-tomb', action: 'Build the Royal Tomb',
@@ -711,7 +713,7 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Rome: {
     name: 'Colonia Victrix', live: goalLive('Rome'), held: goalHeld('Rome'), heldItem: 'its city', icon: 'goal-colonia',
     rule: () => `Found a city with a level ${RULES.coloniaLevel} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land. Whoever holds it scores ${goalVp('Rome')} VP`,
-    ask: () => `Found a city with a level ${RULES.coloniaLevel} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land`,
+    ask: () => coloniaAsk(RULES.coloniaLevel),
     detail: () => `Found a city with a level ${RULES.coloniaLevel} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land. Whoever holds that city scores ${goalVp('Rome')} VP`,
   },
   Russia: {
@@ -732,7 +734,7 @@ const fmtInt = (n: number) => n.toLocaleString('en-US');
 /** The goal's short rule (the cards); the full condition is `FACTION_GOAL[f].detail`. */
 export const factionGoalRule = (faction: Faction): string => FACTION_GOAL[faction].rule();
 /** The goal's act without what it scores: in a missions game it is only a deed. */
-export const factionGoalDeed = (faction: Faction): string => (FACTION_GOAL[faction].ask ?? FACTION_GOAL[faction].rule)();
+export const factionGoalDeed = (faction: Faction): string => (faction === 'Rome' ? coloniaAsk(RULES.missionColoniaLevel) : (FACTION_GOAL[faction].ask ?? FACTION_GOAL[faction].rule)());
 /** What a goal scores, in words: "+2 VP once, kept for good" or "+2 VP while held". */
 export const factionGoalTerms = (faction: Faction): string => {
   const g = FACTION_GOAL[faction];

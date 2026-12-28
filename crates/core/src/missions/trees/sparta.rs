@@ -32,7 +32,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Garrison {
                         units: 4,
-                        turns: 15,
+                        turns: 10,
                     },
                     Grow(2),
                 ],
@@ -90,7 +90,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "Sparta needed a fleet to beat Athens, and Persia paid for it. When Prince Cyrus asked Lysander what would please him most, he asked for one more obol, a small silver coin, a day for each sailor.",
                 site: &[Distant(4)],
                 deeds: &[
-                    Treasury(500),
+                    Treasury(350),
                     Muster {
                         class: Ranged,
                         units: 3,
@@ -122,10 +122,7 @@ pub(super) const TREE: Tree = Tree {
                         class: Melee,
                         units: 4,
                     },
-                    Garrison {
-                        units: 4,
-                        turns: 10,
-                    },
+                    Garrison { units: 4, turns: 7 },
                 ],
                 prize: Prize::Building { building: Factory },
             },
@@ -136,7 +133,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your old soldiers know more than other people’s generals. Lend them out.",
                 history: "In 255 BC Rome was beating Carthage. Xanthippus, a hired soldier trained at Sparta, said its generals were to blame, drilled the army and won. Polybius says he then sailed away before envy could ruin him.",
                 site: &[Provincial],
-                deeds: &[GreatDeed, Abroad { units: 2, turns: 8 }],
+                deeds: &[GreatDeed, Abroad { units: 2, turns: 6 }],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -144,7 +141,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The open valley is no longer safe. Build high, and people will climb to join you.",
                 history: "In 1249 a Frankish lord built a castle at Mystras, on a steep hill near Sparta. Years of war followed, and the people of Sparta left their open city to settle under its walls.",
                 site: &[Distant(4)],
-                deeds: &[Fortify(2), Road, Grow(5)],
+                deeds: &[Fortify(2), Road, Grow(4)],
                 prize: Prize::Units {
                     unit: UnitKind::Howitzer,
                     count: 1,
@@ -168,14 +165,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your people have a country again. Bring them down from the hill to a new city.",
                 history: "After independence the new Greek state built Sparta again on its ancient site, with wide streets and squares. Most people left Mystras, ruined in the war, and came back down to the valley.",
                 site: &[Provincial, Small(10)],
-                deeds: &[
-                    Link(2),
-                    Grow(6),
-                    Garrison {
-                        units: 4,
-                        turns: 12,
-                    },
-                ],
+                deeds: &[Link(2), Grow(5), Garrison { units: 4, turns: 8 }],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -187,14 +177,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Sparta once came too late. Build the road and keep the friends to be there in time.",
                 history: "In 490 BC an Athenian runner begged Sparta for help against Persia. The Spartans said their law made them wait for the full moon. In 1982 British airmen retraced the run in under two days.",
                 site: &[Distant(6)],
-                deeds: &[
-                    Road,
-                    Friends(2),
-                    Garrison {
-                        units: 4,
-                        turns: 12,
-                    },
-                ],
+                deeds: &[Road, Friends(2), Garrison { units: 4, turns: 8 }],
                 prize: Prize::Units {
                     unit: UnitKind::MechanisedInfantry,
                     count: 1,
@@ -205,7 +188,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "War made Sparta famous. The trees on its hills can make it rich.",
                 history: "Modern Sparta lies in one of the main olive regions of Greece. Its old power company building is now a museum of olive oil. The oldest things on show are fossil olive leaves from Santorini, 50,000 to 60,000 years old.",
                 site: &[Provincial, Small(10)],
-                deeds: &[Build(Supermarket), Road, Grow(5)],
+                deeds: &[Build(Supermarket), Road, Grow(4)],
                 prize: Prize::Gold { amount: 1000 },
             },
         ],
@@ -215,7 +198,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "People you once held down built walls to keep you out. Now help their city stand.",
                 history: "Thebes broke Sparta’s army, then built the walled city of Messene in 369 BC for Messenians who had been helots. It ended Spartan rule over them. Since 1986 archaeologists have uncovered its theatre, stadium and mighty walls.",
                 site: &[Conquered],
-                deeds: &[Fortify(2), Repel(3), Grow(4)],
+                deeds: &[Fortify(2), Repel(3), Grow(3)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -225,7 +208,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Raise a city so grand that nobody in times to come can doubt what Sparta was.",
                 history: "Thucydides warned that if Sparta were ever deserted, its temples and scattered villages would make people doubt that it had been so strong. The ruins of Athens, he thought, would make that city look twice as powerful as it was.",
                 site: &[Provincial],
-                deeds: &[Build(StockExchange), Fortify(3), Grow(6)],
+                deeds: &[Build(StockExchange), Fortify(3), Grow(5)],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
                     count: 3,

@@ -36,7 +36,7 @@ Local people lived there part time and were given beer, meat and maize at festiv
 
 **Disputed** None on these points.
 
-**Trade-off** Four units stand idle for twelve turns in a far town that must also be fed.
+**Trade-off** Four units stand idle for eight turns in a far town that must also be fed.
 
 ## Renaissance Age
 
@@ -100,7 +100,7 @@ Four Quechua communities renew the bridge over the Apurímac gorge every year. [
 
 **Disputed** National Geographic says spring; the others say June. In 2021 the bridge fell after a year missed in the pandemic, and was rewoven.
 
-**Trade-off** A far town spends twelve turns on food and grows by five.
+**Trade-off** A far town spends eight turns on food and grows by four.
 
 ### Take back the valley
 
@@ -108,7 +108,7 @@ Landlords forbade tenants to speak Quechua, wear shoes or build in adobe. About 
 
 **Disputed** How much credit belongs to Hugo Blanco and how much to the tenants themselves is argued over. The card names the unions.
 
-**Trade-off** Taking a city risks a war, and the border town must then feed five more people.
+**Trade-off** Taking a city risks a war, and the border town must then feed four more people.
 
 ## Modern Age
 
@@ -126,7 +126,7 @@ Quechua became official on 27 May 1975, under Juan Velasco. [Peru Reports](https
 
 **Disputed** Quechua kept some legal standing afterwards. The card says many of the changes were undone, not all.
 
-**Trade-off** A small town gets the University and six growths that a big city would use better.
+**Trade-off** A small town gets the University and five growths that a big city would use better.
 
 ## Future Age
 

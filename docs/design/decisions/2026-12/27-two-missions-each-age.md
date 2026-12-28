@@ -31,4 +31,10 @@ He also floated one to three missions an Age, and 2 VP for Future ones. Not buil
 - AI empires plan their own builds as before.
 - The goal names, reasons and prizes tried on Switzerland now go to every people.
 
+**Changed after simulations, 2026-12-27 (an agent's call, open to the maintainer's playtest).** Numbers: `docs/sim-results/2026-12-27-two-missions-each-age.md`.
+
+- **Missions ask for about 30% less** Gold, work, waiting and growth. Games ran 21 turns longer than on the old trees, and 30% of them passed turn 300. This takes both back to the old level. Three missions at once did less and gave up a choice, and changing how the AI picks missions did nothing.
+- **Rome's Colonia moves to the Machine Age** ("Settle among enemies") and a level 2 veteran is enough. Level 3 stays in games without missions. In the Classical Age 4 of 300 AI Romes finished it. The Classical mission is now "Give land to the poor": two growths and two melee units. AI Rome still rarely founds the Colonia (7 of 300), because it raises few veterans.
+- **A mission never finishes on the turn it begins**, so a rival always sees it under way.
+
 **What would change our mind.** Games much longer than the old tree's median of 253 turns, or a leader decided earlier than before. Then change how many missions there are, not what each is worth.

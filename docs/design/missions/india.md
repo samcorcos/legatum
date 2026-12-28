@@ -84,7 +84,7 @@ Farmers sold no milk to the dealers for fifteen days, then the milk commissioner
 
 **Disputed** The fifteen days are the cooperative’s own account, and the card says so.
 
-**Trade-off** A small outlying town gets a Factory and grows by five while 900 Gold sits unspent.
+**Trade-off** A small outlying town gets a Factory and grows by four while 630 Gold sits unspent.
 
 ### March to the sea
 
@@ -140,7 +140,7 @@ A software glitch made the 2019 lander veer off course within five kilometres of
 
 **Disputed** How near the pole counts as “near” is argued over. The card says near, as the sources do.
 
-**Trade-off** A small city studies for twelve turns while a fortune sits unspent.
+**Trade-off** A small city studies for eight turns while a fortune sits unspent.
 
 ### Share the sun
 

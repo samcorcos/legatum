@@ -54,7 +54,7 @@ Xenophon tells the story of the obol. [Xenophon, Hellenica 1.5](https://www.gute
 
 **Disputed or uncertain** An earlier treaty let the Persian king claim the lands his ancestors had held, Greek cities included. [Thucydides 8.18](https://www.gutenberg.org/cache/epub/7142/pg7142.txt).
 
-**Trade-off** Leave 500 Gold unspent and raise archers instead of Hoplites.
+**Trade-off** Leave 350 Gold unspent and raise archers instead of Hoplites.
 
 ## Industrial Age
 
@@ -72,7 +72,7 @@ Xenophon tells of the smoke, the city without fortifications and more than six t
 
 **Disputed or uncertain** The army was led by Thebes and included many allies. Xenophon admired Sparta, and he adds that the number of helots frightened it.
 
-**Trade-off** A small town must raise four soldiers and keep them there for ten turns.
+**Trade-off** A small town must raise four soldiers and keep them there for seven turns.
 
 ## Machine Age
 
@@ -90,7 +90,7 @@ The Greek Ministry of Culture covers William of Villehardouin’s castle and the
 
 **Disputed or uncertain** The move took decades after 1262, when the Byzantines held the castle.
 
-**Trade-off** Pay for heavy walls far from the capital, in a town that must still feed five more people.
+**Trade-off** Pay for heavy walls far from the capital, in a town that must still feed four more people.
 
 ## World War Age
 
@@ -108,7 +108,7 @@ The Greek Ministry of Culture covers the ruin of Mistras in 1825, the new Sparta
 
 **Disputed or uncertain** Britannica credits the plan to Baron Jochmus, and [Efimerida ton Syntakton](https://www.efsyn.gr/arheio/mnimeia-tis-polis/172574_moyseio-tis-paradosis/) to Friedrich Stauffert. A few people stayed at Mystras until the 1950s.
 
-**Trade-off** A small town grows by six and is joined to two cities while four units stand guard for twelve turns.
+**Trade-off** A small town grows by five and is joined to two cities while four units stand guard for eight turns.
 
 ## Modern Age
 
@@ -118,7 +118,7 @@ Herodotus tells of the runner and the full moon. [Herodotus 6.105 to 6.106](http
 
 **Disputed or uncertain** Nobody knows his exact route.
 
-**Trade-off** Build a long road, keep four units waiting there for twelve turns, as Sparta waited for the moon, and trust two rival teams with your land.
+**Trade-off** Build a long road, keep four units waiting there for eight turns, as Sparta waited for the moon, and trust two rival teams with your land.
 
 ### Press the olives
 

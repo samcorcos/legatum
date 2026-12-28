@@ -14,7 +14,7 @@ A cavalryman in Chinggis Khan’s army usually had three or four horses. On long
 
 William of Rubruck described a different market at each gate of Karakorum. Grain came to the east gate, sheep and goats to the west, oxen and carts to the south and horses to the north. [William of Rubruck, account of Karakorum’s four gates](https://depts.washington.edu/silkroad/texts/rubruck.html). The same translation calls him a Franciscan and a friar in its introduction.
 
-**Trade-off** Open your borders and give away 120 Gold that could buy riders.
+**Trade-off** Open your borders and give away 80 Gold that could buy riders.
 
 ## Medieval Age
 
@@ -28,7 +28,7 @@ Mongol post stations stood roughly twenty miles (about 30 kilometres) apart alon
 
 Mongol forces massacred inhabitants of Bukhara and Samarkand during their conquest of Central Asia. In conquered towns they often singled out craftsmen for forced removal to the capital. [Encyclopaedia Iranica, Iran in the Islamic period, Mongol conquest](https://www.iranicaonline.org/articles/iran-ii2-islamic-period-page-3/). Chroniclers’ casualty figures exceed plausible populations. No numerical estimate is used.
 
-**Trade-off** Take a rival city, then keep the capital on Science for ten turns in the middle of a war.
+**Trade-off** Take a rival city, then keep the capital on Science for seven turns in the middle of a war.
 
 ## Renaissance Age
 
@@ -58,7 +58,7 @@ In 1586 Avtai Sain Khan founded the Buddhist monastery of Erdene Zuu near the ru
 
 On a surviving Mongol travel pass the metalworker cut the letters right through an iron disc and filled them with silver. Turn the pass over and the khan’s command appears backwards. [Metropolitan Museum of Art, Safe Conduct Pass](https://www.metmuseum.org/art/collection/search/39624). Holders of a paiza, or pass, could requisition horses, lodging and supplies from the relay stations. [Paiza, after Atwood](https://en.wikipedia.org/wiki/Paiza).
 
-**Trade-off** Complete the great deed, and hold four units still for twelve turns far from home.
+**Trade-off** Complete the great deed, and hold four units still for eight turns far from home.
 
 ## Machine Age
 
@@ -68,7 +68,7 @@ What people paid with before is in [Asia News Network, History of Mongolian curr
 
 **Disputed or uncertain** The bank was a joint venture with the Soviet Union, which is why most of its staff were Russian.
 
-**Trade-off** Hold back 900 Gold that could buy riders, in a far town with no Walls to guard it.
+**Trade-off** Hold back 630 Gold that could buy riders, in a far town with no Walls to guard it.
 
 ### Drive out the warlord
 

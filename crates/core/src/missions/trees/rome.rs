@@ -12,19 +12,19 @@ pub(super) const TREE: Tree = Tree {
                 why: "Fill the granaries, or some ambitious man will win the hungry crowd before you do.",
                 history: "Augustus paid for tickets that brought grain to 100,000 Romans or more. Yet he wrote that free grain made people too lazy to farm, and that he longed to end it. He kept it, he said, because some ambitious man would only bring it back.",
                 site: &[Capital],
-                deeds: &[Work(Food, 10), Grow(2), Treasury(150)],
+                deeds: &[Work(Food, 7), Grow(2), Treasury(100)],
                 prize: Prize::Units {
                     unit: UnitKind::Phalangite,
                     count: 2,
                 },
             },
             Mission {
-                name: "Settle your veterans",
-                why: "Soldiers who won you land will want some of it. Give them a town of their own.",
-                history: "To settle his soldiers the young Augustus turned Italians off their land, and pleased nobody. The owners had been robbed, and the soldiers thought they deserved more. Later he paid towns for the land, and boasted that no one before him ever had.",
+                name: "Give land to the poor",
+                why: "Men with no farm have nothing to fight for. Settle them, and your army fills again.",
+                history: "Rich men had taken over the farms, and the poor lost their will to serve in war. Wild beasts have dens, said Tiberius Gracchus, but Italy’s soldiers have only air and light. His law gave them land. Senators and their followers clubbed him to death.",
                 site: &[Provincial],
                 deeds: &[
-                    GreatDeed,
+                    Grow(2),
                     Muster {
                         class: Melee,
                         units: 2,
@@ -41,14 +41,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Dig in far from home, so that no raider dares to come near your road.",
                 history: "Josephus fought against Rome, then changed sides. He told readers that a Roman army on the march would not fight until it had levelled the ground and walled a square camp.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Fortify(0),
-                    Road,
-                    Garrison {
-                        units: 2,
-                        turns: 12,
-                    },
-                ],
+                deeds: &[Fortify(0), Road, Garrison { units: 2, turns: 8 }],
                 prize: Prize::Units {
                     unit: UnitKind::Pikeman,
                     count: 2,
@@ -59,7 +52,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Carry the merchants’ risk yourself, and grain ships will come when no others sail.",
                 history: "When grain ran short, a crowd in the Forum pelted the emperor Claudius with crusts, and he barely escaped by a back door. After that, says Suetonius, he offered to pay for whatever merchants lost to storms, if they would bring grain in winter.",
                 site: &[Coastal],
-                deeds: &[Build(Market), Gift(180), Friends(1)],
+                deeds: &[Build(Market), Gift(130), Friends(1)],
                 prize: Prize::Gold { amount: 300 },
             },
         ],
@@ -71,7 +64,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Small(7), Provincial],
                 deeds: &[
                     Road,
-                    Grow(3),
+                    Grow(2),
                     Muster {
                         class: Melee,
                         units: 2,
@@ -97,7 +90,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The architects say it costs too much. Build it anyway, and grain can always land.",
                 history: "Claudius asked what a harbour near Ostia would cost. “You don’t want to do this,” his architects told him. He did it anyway, sank the ship that had brought an obelisk from Egypt, and set a lighthouse on top.",
                 site: &[Coastal, Distant(4)],
-                deeds: &[Link(3), Gift(400), Grow(3)],
+                deeds: &[Link(3), Gift(280), Grow(2)],
                 prize: Prize::Building { building: Factory },
             },
             Mission {
@@ -106,8 +99,8 @@ pub(super) const TREE: Tree = Tree {
                 history: "In AD 6 Augustus began a fund to pay off soldiers after twenty years. Eight years later, old soldiers still serving on the Rhine took their general’s hand as if to kiss it. They pushed his fingers into their mouths to feel their toothless gums.",
                 site: &[Distant(5)],
                 deeds: &[
-                    Treasury(700),
-                    Grow(4),
+                    Treasury(490),
+                    Grow(3),
                     Muster {
                         class: Melee,
                         units: 3,
@@ -121,18 +114,11 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Guard the veterans’ town",
-                why: "Your veterans live under a rival’s nose. Send them soldiers, and the walls they need.",
+                name: "Settle among enemies",
+                why: "Plant your veterans beside a rival, with a walled city near enough to come to their aid.",
                 history: "At Camulodunum, now Colchester, Roman veterans threw Britons out of their homes and called them slaves. They had a grand temple but no walls. When Boudica’s revolt reached them, the last soldiers held out in the temple for two days.",
                 site: &[Frontier(4)],
-                deeds: &[
-                    Fortify(1),
-                    Muster {
-                        class: Melee,
-                        units: 2,
-                    },
-                    Repel(2),
-                ],
+                deeds: &[GreatDeed, Fortify(1)],
                 prize: Prize::Units {
                     unit: UnitKind::EarlyTank,
                     count: 1,
@@ -143,7 +129,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A great city is thirsty. Bring it water from the hills, and keep thieves off the pipes.",
                 history: "Claudius brought water into Rome on stone arches. Some forty years later Frontinus took charge of the supply and found it was being stolen. Landowners tapped the channels for their fields, and his own workmen sold public water to shops and attic rooms.",
                 site: &[Small(9), Provincial],
-                deeds: &[Link(2), Road, Grow(6)],
+                deeds: &[Link(2), Road, Grow(5)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -170,14 +156,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Decide where your empire stops, and hold that line whatever the ground is like.",
                 history: "Hadrian’s plan gave his wall a small fort with a gate through it every mile. At Sewingshields the mile ended on top of a 30-metre crag. The builders put up the little fort there all the same, and seem to have left out the gate.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Fortify(3),
-                    Link(2),
-                    Garrison {
-                        units: 4,
-                        turns: 12,
-                    },
-                ],
+                deeds: &[Fortify(3), Link(2), Garrison { units: 4, turns: 8 }],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
@@ -197,7 +176,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Join the far ends of the country, and a two-day haul becomes a single day’s work.",
                 history: "Modern Italy laid the first stone of its Sun Motorway in 1956. Eight years later it ran from Milan to Naples by way of Rome, over 113 viaducts. Lorries that had needed two days for the journey now took eight hours.",
                 site: &[Distant(5)],
-                deeds: &[Link(2), Build(Supermarket), Grow(5)],
+                deeds: &[Link(2), Build(Supermarket), Grow(4)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -209,7 +188,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You cannot dig a hole in Rome without finding Rome. Build the new, and keep the old.",
                 history: "Builders of a metro line in Rome struck an army barracks from Hadrian’s time, nine metres down. It had 39 rooms, some with mosaic floors. A new plan for the station put the barracks behind glass, where passengers could see them.",
                 site: &[Capital],
-                deeds: &[Work(Science, 12), Grow(5), Treasury(1000)],
+                deeds: &[Work(Science, 8), Grow(4), Treasury(700)],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
                     count: 1,
@@ -220,14 +199,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Rome once made nations kneel. Now ask them here to sign as equals.",
                 history: "In 1957 six countries signed the Treaty of Rome on the Capitoline Hill, the start of what is now the European Union. The printing was late. Between the first and last pages, the volumes they signed were blank.",
                 site: &[Provincial],
-                deeds: &[
-                    Friends(2),
-                    Gift(800),
-                    Abroad {
-                        units: 2,
-                        turns: 10,
-                    },
-                ],
+                deeds: &[Friends(2), Gift(560), Abroad { units: 2, turns: 7 }],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
                     count: 3,

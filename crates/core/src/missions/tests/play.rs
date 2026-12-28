@@ -233,3 +233,46 @@ fn a_city_byzantium_buys_is_taken() {
     count(&s, P0, &mut r, &m, &[bought]);
     assert_eq!(r.counts, [1]);
 }
+
+/// A level 2 veteran is enough here (level 3 without missions), only while the mission is under
+/// way, and even one waiting on the spot cannot finish it on the turn it begins.
+#[test]
+fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
+    let (mut s, capital, _) = game();
+    s.player_mut(P0).faction = Faction::Rome;
+    open_age(&mut s, 6);
+    let x = mission_with(Faction::Rome, |d| *d == Deed::GreatDeed);
+    for chapter in 1..x.chapter {
+        finish(&mut s, slot(chapter, 1), capital);
+    }
+    for h in at(4, 14).within(2) {
+        s.map.get_mut(h).unwrap().owner = Some(P1);
+    }
+    let host = found(&mut s, P0, at(4, 9));
+    let c = s.cities.get_mut(&host).unwrap();
+    (c.walls_level, c.walls_upgrades) = (1, 1);
+    let id = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(8, 14));
+    s.units.get_mut(&id).unwrap().xp =
+        rules::promotion::threshold(goals::MISSION_COLONIA_LEVEL).unwrap();
+    assert!(goals::colonia_site(&s, P0, at(8, 14)));
+    assert!(!goals::founds_colonia(&s, &s.units[&id]), "no mission yet");
+    crate::visibility::update_explored(&mut s);
+    let pursue = Order::PursueMission {
+        chapter: x.chapter,
+        route: x.route,
+        city: Some(host),
+    };
+    let orders = vec![pursue, Order::FoundCity { unit: id }];
+    assert_eq!(validate_orders(&s, P0, &orders), vec![]);
+    let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+    let colonia = next.player(P0).colonia_city.expect("founded");
+    assert_eq!(status(&next, P0, x), Status::Active);
+    let (last, _) = resolve_turn(&next, &BTreeMap::new());
+    assert_eq!(status(&last, P0, x), Status::Scored);
+    assert_eq!(record(&last, P0, x).unwrap().city, colonia);
+
+    begin(&mut s, x, host);
+    assert!(goals::founds_colonia(&s, &s.units[&id]));
+    s.setup.rule_experiments.missions = false;
+    assert!(!goals::founds_colonia(&s, &s.units[&id]));
+}

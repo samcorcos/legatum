@@ -12,7 +12,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Turn mountain streams into power, and your mines can outwork any rival’s.",
                 history: "Around 1225 the monks of Walkenried dug ponds and ditches to power their mines and smelters. Theirs became one of Germany’s richest monasteries.",
                 site: &[Highland],
-                deeds: &[Improve(Mine, 1), Work(Science, 10), Build(Workshop)],
+                deeds: &[Improve(Mine, 1), Work(Science, 7), Build(Workshop)],
                 prize: Prize::Building { building: Forge },
             },
             Mission {
@@ -26,7 +26,7 @@ pub(super) const TREE: Tree = Tree {
                         units: 2,
                     },
                     Build(Market),
-                    Treasury(150),
+                    Treasury(100),
                 ],
                 prize: Prize::Units {
                     unit: Cataphract,
@@ -64,7 +64,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Back an inventor with borrowed money, and put books in every town.",
                 history: "Gutenberg tried printing his Bible’s headings in red, gave up, and left gaps for each buyer to have coloured by hand. In 1455 his backer Johann Fust sued him for the money he had lent. Gutenberg probably lost the Bibles and much of his workshop.",
                 site: &[Small(6)],
-                deeds: &[Build(Library), Work(Science, 10), Treasury(300)],
+                deeds: &[Build(Library), Work(Science, 7), Treasury(210)],
                 prize: Prize::Building {
                     building: University,
                 },
@@ -74,7 +74,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A border town needs clean water of its own, in case a rival ever shuts its gates.",
                 history: "Augsburg used its river to drive pumps, which raised clean spring water into towers for the city. By 1545 it kept the river water and the spring water apart.",
                 site: &[Frontier(5)],
-                deeds: &[Build(Forge), Improve(Farm, 2), Grow(3)],
+                deeds: &[Build(Forge), Improve(Farm, 2), Grow(2)],
                 prize: Prize::Building { building: Bank },
             },
         ],
@@ -84,7 +84,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Set a furnace roaring in every city, and the age of iron belongs to you.",
                 history: "In 1758 Franz von der Wenge, a cathedral canon, lit the Ruhr’s first blast furnace. Nuns downstream had sued to stop him, fearing for their fish, and lost. After his death an abbess’s men and an ironmaster fought over the works with weapons.",
                 site: &[Frontier(5)],
-                deeds: &[GreatDeed, Improve(Mine, 2), Grow(3)],
+                deeds: &[GreatDeed, Improve(Mine, 2), Grow(2)],
                 prize: Prize::Building { building: Factory },
             },
             Mission {
@@ -92,7 +92,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Miners stay where their families can live. Give them homes, gardens and a railway.",
                 history: "Franz Haniel wanted coke, a fuel made from coal, to make steel, and in 1847 he founded a coal mine at Essen. The company built miners’ homes, each with a shed and a big garden. The pit closed in 1986, but homes still stand.",
                 site: &[Distant(5)],
-                deeds: &[Build(Mill), Link(2), Grow(5)],
+                deeds: &[Build(Mill), Link(2), Grow(4)],
                 prize: Prize::Gold { amount: 800 },
             },
         ],
@@ -102,7 +102,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Let goods come and go without duty, and the world will store them with you.",
                 history: "Hamburg joined the German customs union but kept a free port, where goods paid no duty. To build its warehouses the city cleared 20,000 people, many of them dockers, from the harbour islands, and gave them no help to find new homes.",
                 site: &[River, Provincial],
-                deeds: &[Link(3), Build(StockExchange), Gift(500)],
+                deeds: &[Link(3), Build(StockExchange), Gift(350)],
                 prize: Prize::Gold { amount: 900 },
             },
             Mission {
@@ -110,7 +110,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Measure better than anyone alive, and you may find what nobody can explain.",
                 history: "Berlin wanted to know whether gas or electric street lamps were cheaper. An institute on land given by the industrialist Werner Siemens measured light so exactly that it overturned a law of physics. Max Planck’s “act of desperation” to explain it began quantum physics.",
                 site: &[Distant(5)],
-                deeds: &[Build(Factory), Road, Treasury(850)],
+                deeds: &[Build(Factory), Road, Treasury(600)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -141,7 +141,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Distant(5)],
                 deeds: &[
                     Build(Factory),
-                    Work(Food, 10),
+                    Work(Food, 7),
                     Muster {
                         class: Ranged,
                         units: 3,
@@ -158,7 +158,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They have closed every road. Prove that a city can live on what friends fly in.",
                 history: "In 1948 the Soviets blocked the way into West Berlin, and the Western Allies flew in food and coal. To land more planes, 19,000 people built an airport at Tegel in three months. The French blew up two Soviet-run radio towers that stood too close.",
                 site: &[Frontier(5)],
-                deeds: &[Friends(1), Work(Food, 12), Grow(5)],
+                deeds: &[Friends(1), Work(Food, 8), Grow(4)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -166,7 +166,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The old name is disgraced. Start again in a small town, and earn back trust.",
                 history: "After the war the Americans wanted to dissolve Germany’s main research society, which had stood close to the Nazis. The British saved it by naming it after the physicist Max Planck. In 1948 it was refounded in the clubhouse of an aerodynamics testing ground.",
                 site: &[Provincial, Small(12)],
-                deeds: &[Build(ResearchLab), Link(2), Grow(5)],
+                deeds: &[Build(ResearchLab), Link(2), Grow(4)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -186,7 +186,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Pull down the wall, then fill the shops and mend the roads on the other side.",
                 history: "On 9 October 1989 some 70,000 people marched through Leipzig, chanting “We are the people” and “No violence”. A month later the Berlin Wall opened. On 3 October 1990 East Germany joined West Germany, and there was one country again.",
                 site: &[Distant(5)],
-                deeds: &[Build(Supermarket), Link(2), Treasury(1200)],
+                deeds: &[Build(Supermarket), Link(2), Treasury(840)],
                 prize: Prize::Units {
                     unit: AutonomousArmour,
                     count: 2,

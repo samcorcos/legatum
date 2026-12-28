@@ -256,7 +256,7 @@ impl Planner<'_> {
             .iter()
             .filter(|u| data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee))
             .max_by_key(|u| (u.level, u.xp, std::cmp::Reverse(u.id)))
-            .filter(|u| u.level < legatum_core::goals::COLONIA_LEVEL)
+            .filter(|u| u.level < legatum_core::goals::colonia_level(v.rule_experiments))
             .map(|u| u.id)
     }
 

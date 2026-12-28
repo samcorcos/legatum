@@ -100,7 +100,7 @@ Electricity workers hit the stone on 21 February 1978, and thirteen buildings we
 
 **Disputed** None on these points.
 
-**Trade-off** The capital builds nothing for ten turns, and the Gold may not be spent.
+**Trade-off** The capital builds nothing for seven turns, and the Gold may not be spent.
 
 ### Cover a library in stone
 
@@ -126,7 +126,7 @@ A group of youths with no training, experience or equipment searched collapsed b
 
 **Disputed** Several brigades now use the name Topos. The card means the one from Tlatelolco.
 
-**Trade-off** Three units and 600 Gold help other peoples at a time when you may need both.
+**Trade-off** Three units and 420 Gold help other peoples at a time when you may need both.
 
 ## Future Age
 
@@ -144,7 +144,7 @@ The Large Millimeter Telescope in Sierra Negra, Puebla took part in the 2017 obs
 
 **Disputed** None on these points.
 
-**Trade-off** A far city studies for twelve turns when it could build an army.
+**Trade-off** A far city studies for eight turns when it could build an army.
 
 ## Three weakest missions
 

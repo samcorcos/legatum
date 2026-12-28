@@ -928,11 +928,13 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                 }
                 let mission = slot.mission(faction);
                 count(state, p, &mut r, mission, events);
-                let complete = mission
-                    .deeds
-                    .iter()
-                    .enumerate()
-                    .all(|(i, d)| progress(state, p, &r, i, *d, None).done);
+                // Never on the turn it begins: a rival gets to see it under way.
+                let complete = r.started < state.turn
+                    && mission
+                        .deeds
+                        .iter()
+                        .enumerate()
+                        .all(|(i, d)| progress(state, p, &r, i, *d, None).done);
                 if complete {
                     let again = r.done.is_some();
                     // A great deed that stands in a city of its own is what rivals march on.

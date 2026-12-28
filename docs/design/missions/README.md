@@ -58,4 +58,4 @@ A mission may ask for anything unlocked by its own Age (chapter 1 is Age 2, chap
 | 7 | Research Lab |
 | 8 | Supermarket, Air Defence |
 
-Roads come from Roadworks (reach 6 tiles, 10 with Railways; the Inca Tambos reach farther), so `Road` before a chapter 2 mission is hard. Walls upgrades: one is possible from Age 2, more from Age 4.
+Roads come from Roadworks (reach 8 tiles, 12 with Railways; the Inca Tambos 10 and 14), so `Road` before a chapter 2 mission is hard. Walls upgrades: one is possible from Age 2, more from Age 4.

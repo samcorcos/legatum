@@ -713,7 +713,7 @@ pub struct TombView {
 /// have it. Own view only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ColoniaFoundersView {
-    /// The promotion level the founder needs (`goals::COLONIA_LEVEL`).
+    /// The promotion level the founder needs (`goals::colonia_level`).
     pub level: u8,
     /// The highest level among the empire's melee units.
     pub best: u8,
@@ -860,14 +860,11 @@ pub fn view(state: &GameState, me: PlayerId) -> ActionsView {
                 )
             })
             .collect();
+        let level = goals::colonia_level(state.setup.rule_experiments);
         out.colonia = Some(ColoniaFoundersView {
-            level: goals::COLONIA_LEVEL,
+            level,
             best: melee.iter().map(|m| m.1).max().unwrap_or(0),
-            founders: melee
-                .iter()
-                .filter(|m| m.1 >= goals::COLONIA_LEVEL)
-                .map(|m| m.0)
-                .collect(),
+            founders: melee.iter().filter(|m| m.1 >= level).map(|m| m.0).collect(),
         });
     }
     if goals::rule(state, me) == GoalRule::Swarm && !player.faction_goal_done {

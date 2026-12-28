@@ -28,7 +28,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Give a small town a great teacher, and students will come from everywhere.",
                 history: "Aristotle came to Athens as a foreigner. In 335 BC he rented buildings at the Lyceum, a public gymnasium, and started a school. He taught there for most of his remaining years and gathered a library.",
                 site: &[Distant(4), Small(4)],
-                deeds: &[Build(Library), Grow(3), Work(Science, 8)],
+                deeds: &[Build(Library), Grow(2), Work(Science, 6)],
                 prize: Prize::Building {
                     building: Roadworks,
                 },
@@ -40,7 +40,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Wall the road to your port, and no army on land can starve you out.",
                 history: "Walls about six kilometres long joined Athens to its port. When Athens surrendered to Sparta, they were pulled down to the music of flutes. Later they were rebuilt with Persian help.",
                 site: &[Distant(4)],
-                deeds: &[Fortify(1), Road, Grow(3)],
+                deeds: &[Fortify(1), Road, Grow(2)],
                 prize: Prize::Building { building: Mill },
             },
             Mission {
@@ -67,7 +67,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your teachers are in danger at home. Find them a friend and a place to teach.",
                 history: "A chronicler says the emperor Justinian ended the teaching of philosophy in Athens in 529. The historian Agathias says seven philosophers left for Persia and disliked it. A peace treaty in 532 let them go home and keep their beliefs.",
                 site: &[Distant(4)],
-                deeds: &[Build(University), Friends(1), Gift(250)],
+                deeds: &[Build(University), Friends(1), Gift(180)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -81,10 +81,7 @@ pub(super) const TREE: Tree = Tree {
                         class: Ranged,
                         units: 2,
                     },
-                    Garrison {
-                        units: 3,
-                        turns: 12,
-                    },
+                    Garrison { units: 3, turns: 8 },
                 ],
                 prize: Prize::Units {
                     unit: Arquebusier,
@@ -98,7 +95,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Teach anyone who comes, rivals too, and trust that you will still lead.",
                 history: "When the University of Athens opened in 1837 it had 52 students. Most came from the Ottoman Empire, outside the new Greek kingdom. They paid nothing to attend.",
                 site: &[Capital],
-                deeds: &[GreatDeed, Peace(15)],
+                deeds: &[GreatDeed, Peace(10)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -106,7 +103,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Lay the first railway in the country, and bring the sea to your city’s door.",
                 history: "In February 1869 a steam engine pulled six carriages from Athens to the port of Piraeus in about 19 minutes. Queen Olga was on board for the first trip. It was the first railway in Greece.",
                 site: &[Distant(5)],
-                deeds: &[Link(2), Treasury(600), Grow(3)],
+                deeds: &[Link(2), Treasury(420), Grow(2)],
                 prize: Prize::Building { building: Factory },
             },
         ],
@@ -124,7 +121,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Thousands arrive with nothing. Give them homes and work, and they build a city.",
                 history: "After the war of 1919 to 1922, refugees from Asia Minor crowded into Athens. In the Municipal Theatre a family lived on every balcony. Those who settled at Nea Ionia built up a carpet trade.",
                 site: &[Small(8), Distant(4)],
-                deeds: &[Build(Factory), Road, Grow(6)],
+                deeds: &[Build(Factory), Road, Grow(5)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -153,7 +150,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The enemy is coming. Put your treasures where no looter will find them.",
                 history: "Before the Germans reached Athens in 1941, staff at the National Archaeological Museum dug pits in its floors and lowered the marble statues into them. The gold went to the Bank of Greece. After the war they had to excavate their own museum.",
                 site: &[Distant(5)],
-                deeds: &[Fortify(3), Link(2), Treasury(900)],
+                deeds: &[Fortify(3), Link(2), Treasury(630)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
@@ -165,7 +162,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Build a radio the soldiers cannot silence, and hold the gates while it speaks.",
                 history: "In November 1973 students at the Athens Polytechnic built a radio transmitter and called for help against the military junta. A tank broke down their gate. A later study named 24 dead, struck down in streets and homes across the city.",
                 site: &[Provincial],
-                deeds: &[Build(ResearchLab), Repel(3), Grow(4)],
+                deeds: &[Build(ResearchLab), Repel(3), Grow(3)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -175,7 +172,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Dig carefully as you build, and let your city meet the people beneath it.",
                 history: "In 1994 and 1995, digging for a metro station at Kerameikos uncovered a mass grave, probably from the great plague of Athens. The station there was cancelled. From one skull, scientists rebuilt the face of a girl of about eleven and named her Myrtis.",
                 site: &[Distant(5)],
-                deeds: &[Link(2), Work(Science, 12), Grow(4)],
+                deeds: &[Link(2), Work(Science, 8), Grow(3)],
                 prize: Prize::Units {
                     unit: MechanisedInfantry,
                     count: 1,
@@ -188,7 +185,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A machine two thousand years old came up from a wreck. Find out what it did.",
                 history: "Sponge divers found a wreck off Antikythera in 1900. In it was a bronze machine of gears that followed the sun and moon. In 2005 an X-ray scanner was shipped from Britain to Athens to read its hidden parts.",
                 site: &[Distant(6), Coastal],
-                deeds: &[Road, Friends(2), Work(Science, 10)],
+                deeds: &[Road, Friends(2), Work(Science, 7)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
@@ -196,14 +193,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You gave the world so much. Build a museum for what is left, with room for what is away.",
                 history: "The museum below the Acropolis opened in 2009. Its top floor is turned to line up with the Parthenon, in full view through the glass. White plaster casts stand in for the sculptures in the British Museum, which Greece has asked to have back.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Link(2),
-                    Treasury(1500),
-                    Garrison {
-                        units: 4,
-                        turns: 12,
-                    },
-                ],
+                deeds: &[Link(2), Treasury(1050), Garrison { units: 4, turns: 8 }],
                 prize: Prize::Units {
                     unit: CombatDrone,
                     count: 3,

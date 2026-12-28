@@ -38,7 +38,7 @@ Columba’s arrival in 563 and the Book of Kells “probably made on Iona” are
 
 **Disputed or uncertain** Some scholars think the book was finished, or wholly made, at Kells. [History Ireland](https://web.archive.org/web/2023/https://historyireland.com/iona-the-vikings-and-the-making-of-the-book-of-kells/) says most now accept Iona (archived copy).
 
-**Trade-off** Set a small town to study for ten turns when it could be raising warriors.
+**Trade-off** Set a small town to study for seven turns when it could be raising warriors.
 
 ## Renaissance Age
 
@@ -84,7 +84,7 @@ The university covers the quarrymen and farmers, the inn and the 58 students. [B
 
 **Disputed or uncertain** Local gentry and business people gave money too.
 
-**Trade-off** A small town gets the University, and earns the wages for it instead of building for ten turns.
+**Trade-off** A small town gets the University, and earns the wages for it instead of building for seven turns.
 
 ### Win back the hill
 
@@ -146,7 +146,7 @@ The deaths, 52% of them civilians, are in [The Troubles](https://en.wikipedia.or
 
 **Disputed or uncertain** Many people in Northern Ireland do not think of themselves as Celts, and people still disagree about the causes of the conflict. The card takes no side. Some 29 percent in the north voted against.
 
-**Trade-off** The people who live by raiding must stay out of War for fifteen turns and pay for it.
+**Trade-off** The people who live by raiding must stay out of War for ten turns and pay for it.
 
 ## Three weakest missions
 

@@ -39,7 +39,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Give the monks a far headland, and they will keep your books when cities burn.",
                 history: "Hermits lived on Mount Athos before Athanasius built a great monastery there in the 960s. The hermits complained to the emperor, who ruled that both ways of life could stay. His charter was written on goatskin and is still called the Goat.",
                 site: &[Distant(5)],
-                deeds: &[Road, Fortify(0), Treasury(250)],
+                deeds: &[Road, Fortify(0), Treasury(180)],
                 prize: Prize::Building {
                     building: University,
                 },
@@ -69,14 +69,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Win the strong city on the border. Then pay for its guard, as the emperor did not.",
                 history: "In 1045 the emperor invited King Gagik to Constantinople and made him give up Ani, his Armenian capital. Later the emperor made the frontier militia pay taxes instead of serving. In 1064 the Seljuks took the city.",
                 site: &[Frontier(5)],
-                deeds: &[
-                    Conquer(1),
-                    Fortify(1),
-                    Garrison {
-                        units: 3,
-                        turns: 12,
-                    },
-                ],
+                deeds: &[Conquer(1), Fortify(1), Garrison { units: 3, turns: 8 }],
                 prize: Prize::Units {
                     unit: UnitKind::Cuirassier,
                     count: 1,
@@ -87,7 +80,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The empire is shrinking. Its best ideas can still win over the world.",
                 history: "In the last years of the empire, the philosopher Plethon taught a circle of students in the hill town of Mystras. One of them, the monk Bessarion, later became a cardinal in Rome.",
                 site: &[Distant(4)],
-                deeds: &[Build(University), Fortify(1), Grow(3)],
+                deeds: &[Build(University), Fortify(1), Grow(2)],
                 prize: Prize::Building { building: Bank },
             },
         ],
@@ -114,7 +107,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your city may fall, but its books need not. Buy them up and get them away safely.",
                 history: "After Constantinople fell, Cardinal Bessarion gathered Greek books so they would not be lost. In 1468 he gave them to Venice, which he called another Byzantium. Years later many were still stacked in crates.",
                 site: &[Distant(5)],
-                deeds: &[Link(2), Treasury(700), Grow(3)],
+                deeds: &[Link(2), Treasury(490), Grow(2)],
                 prize: Prize::Gold { amount: 900 },
             },
         ],
@@ -124,7 +117,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The sultan needs people who know every tongue. Make yourselves hard to replace.",
                 history: "After the empire fell, some Greek families of Constantinople rose through trade and learning. From the 1660s they supplied the Ottoman court’s chief interpreters. In the next century many were sent to rule Wallachia and Moldavia, north of the Danube.",
                 site: &[Frontier(5)],
-                deeds: &[Build(StockExchange), Gift(600), Friends(2)],
+                deeds: &[Build(StockExchange), Gift(420), Friends(2)],
                 prize: Prize::Units {
                     unit: UnitKind::TrenchInfantry,
                     count: 1,
@@ -135,7 +128,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your empire is gone. Teach its children well, and they may run the next one.",
                 history: "The Great School of the Nation in Istanbul dates itself to 1454, the year after the city fell. Princes of Wallachia and Moldavia studied there. A Greek banker paid for its red building, which looks like a castle and was finished in 1883.",
                 site: &[Small(9), Provincial],
-                deeds: &[Work(Science, 10), Road, Grow(5)],
+                deeds: &[Work(Science, 7), Road, Grow(4)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -147,14 +140,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The border has cut a town from its fields. Get its people across the river again.",
                 history: "Silk made the Thracian town of Soufli prosperous. When Greece and Turkey divided Thrace after the First World War, the border followed the river. Much of the town’s land was left on the other side.",
                 site: &[Frontier(4)],
-                deeds: &[
-                    Road,
-                    Abroad {
-                        units: 2,
-                        turns: 10,
-                    },
-                    Grow(5),
-                ],
+                deeds: &[Road, Abroad { units: 2, turns: 7 }, Grow(4)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -162,7 +148,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Half the city has burned. Do not copy the old one. Draw a better one.",
                 history: "In 1917 fire left more than 70,000 people homeless in Thessaloniki, once a great Byzantine city. Most were Jews, and many left for good. The architect Ernest Hébrard planned a new centre, with squares and façades that recalled Byzantium.",
                 site: &[Provincial],
-                deeds: &[Grow(6), Link(2), Treasury(900)],
+                deeds: &[Grow(5), Link(2), Treasury(630)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -174,7 +160,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Its dome once fell and its mosaics were hidden. Make it a wonder again.",
                 history: "The dome of Hagia Sophia, Justinian’s church, fell in 558 and was rebuilt steeper. The Ottomans made the church a mosque, and its mosaics were covered. From 1931 an American team uncovered them, and it was a museum until becoming a mosque again in 2020.",
                 site: &[Capital],
-                deeds: &[Wonder(None), Grow(3)],
+                deeds: &[Wonder(None), Grow(2)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
@@ -182,7 +168,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The oldest pages were scraped clean and written over. Find a way to read them.",
                 history: "Justinian founded Saint Catherine’s Monastery in Sinai. Its monks kept parchments that had been scraped clean and written over. Modern cameras have read the erased words, some in Caucasian Albanian, a language that had vanished.",
                 site: &[Distant(5)],
-                deeds: &[Build(ResearchLab), Road, Work(Science, 10)],
+                deeds: &[Build(ResearchLab), Road, Work(Science, 7)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
@@ -194,7 +180,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The new railway runs through an old port. Dig slowly, and win back a whole fleet.",
                 history: "In 2004 Istanbul began digging a railway station and found the lost harbour of the emperor Theodosius. In the mud lay 37 Byzantine ships, rowed warships among them. The station had to wait for the archaeologists.",
                 site: &[Capital],
-                deeds: &[Link(2), Work(Science, 12), Treasury(1000)],
+                deeds: &[Link(2), Work(Science, 8), Treasury(700)],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
                     count: 1,
@@ -205,7 +191,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "What was taken from your city may come back, if you ask a rival as a friend.",
                 history: "In 2004 the pope gave the patriarch in Istanbul relics of two saints of Constantinople. The Orthodox Church says crusaders took them in 1204. The Vatican says one saint’s bones had reached Rome centuries earlier, with Byzantine monks.",
                 site: &[Provincial],
-                deeds: &[Friends(2), Gift(800), Grow(5)],
+                deeds: &[Friends(2), Gift(560), Grow(4)],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
                     count: 3,

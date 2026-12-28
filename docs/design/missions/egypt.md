@@ -36,7 +36,7 @@ The farmers from the Heliopolite nome wrote to Apollonios in 257 BC about his 10
 
 **Disputed** It is the farmers’ side. Their quarrel was also about land taken back from them.
 
-**Trade-off** A road, a Mill and three growths go to far land while the river towns wait.
+**Trade-off** A road, a Mill and two growths go to far land while the river towns wait.
 
 ## Renaissance Age
 
@@ -64,7 +64,7 @@ Possibly 300,000 peasants were conscripted in 1819, with 12,000 to 100,000 casua
 
 **Disputed** The death toll is very uncertain. The source says casualties, so the card does too.
 
-**Trade-off** A far port must grow by five, and an Egyptian city that is growing builds nothing.
+**Trade-off** A far port must grow by four, and an Egyptian city that is growing builds nothing.
 
 ### Drill the farmers
 
@@ -108,7 +108,7 @@ The temples were cut up between 1964 and 1968 and rebuilt 65 metres higher, in a
 
 **Disputed** Other counts of the Egyptian Nubians are nearer 50,000.
 
-**Trade-off** Every city stops for the Royal Tomb, while a rival is kept friendly and paid 400 Gold.
+**Trade-off** Every city stops for the Royal Tomb, while a rival is kept friendly and paid 280 Gold.
 
 ## Modern Age
 
@@ -136,7 +136,7 @@ As many as 7.2 million panels; summer temperatures that frequently top 38 degree
 
 **Disputed** Its capacity is given as anything from 1.5 to 1.8 gigawatts, so the card gives none.
 
-**Trade-off** The laboratory and six growths go to a far town that has little else to offer.
+**Trade-off** The laboratory and five growths go to a far town that has little else to offer.
 
 ### Reunite the treasure
 

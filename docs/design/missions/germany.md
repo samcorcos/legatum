@@ -8,7 +8,7 @@ Some episodes are earlier or later than their Age. The monks’ waterworks and L
 
 The ponds of about 1225 and the monastery’s wealth are in [World Heritage in the Harz, Walkenried Monastery](https://www.welterbeimharz.de/en/world-heritage-harz/upper-harz-water-management-system/walkenried-monastery). The miners’ later work is in [Walkenried Monastery, UNESCO World Heritage](https://kloster-walkenried.de/en/museum/unesco-world-heritage).
 
-**Trade-off** A hill town spends ten turns on science and builds a Workshop when it could train units.
+**Trade-off** A hill town spends seven turns on science and builds a Workshop when it could train units.
 
 ### Guard the merchants
 
@@ -16,7 +16,7 @@ Lübeck’s leading place in the Hanse is in [Hanseatic League](https://en.wikip
 
 **Disputed or uncertain** The council’s sentence also named “other reasons” that are not known.
 
-**Trade-off** A town away from the capital raises two units and a Market, yet you keep 150 Gold unspent.
+**Trade-off** A town away from the capital raises two units and a Market, yet you keep 100 Gold unspent.
 
 ## Medieval
 
@@ -44,7 +44,7 @@ The trials in red and the buyers’ own craftsmen are in [Gutenberg Museum, The 
 
 **Disputed or uncertain** The outcome of the lawsuit is not clearly documented, so the card says probably.
 
-**Trade-off** A small town builds a Library and stops building for ten turns while 300 Gold sits unspent.
+**Trade-off** A small town builds a Library and stops building for seven turns while 210 Gold sits unspent.
 
 ### Bring clean water
 
@@ -60,7 +60,7 @@ The canon, the nuns’ lawsuit, the first firing on 18 October 1758 and the arme
 
 **Disputed or uncertain** The abbess was Maria Kunigunde of Essen and the ironmaster Eberhard Pfandhöfer. The works later joined two neighbours, in 1808 or 1810 depending on the source.
 
-**Trade-off** Complete the great deed, which costs every city Food, and still grow by three within a rival’s reach.
+**Trade-off** Complete the great deed, which costs every city Food, and still grow by two within a rival’s reach.
 
 ### House the miners
 
@@ -68,7 +68,7 @@ Haniel’s need for coke and the closing date are in [Zollverein](https://en.wik
 
 **Disputed or uncertain** Some of the early company houses were later pulled down.
 
-**Trade-off** Feed five more people in a far town that gives you little back for years.
+**Trade-off** Feed four more people in a far town that gives you little back for years.
 
 ## Machine
 
@@ -78,7 +78,7 @@ The customs deal and the 20,000 are in [Speicherstadt](https://en.wikipedia.org/
 
 **Disputed or uncertain** Counts of the people moved run from 20,000 to 25,000.
 
-**Trade-off** Join a river town to three cities, build the Stock Exchange and give away 500 Gold.
+**Trade-off** Join a river town to three cities, build the Stock Exchange and give away 350 Gold.
 
 ### Measure the light
 
@@ -86,7 +86,7 @@ The street lamps, the measurements and Planck’s “act of desperation” are i
 
 **Disputed or uncertain** The street lamps were one reason for the work among several.
 
-**Trade-off** A far town builds a Factory and a road while 850 Gold sits unspent.
+**Trade-off** A far town builds a Factory and a road while 600 Gold sits unspent.
 
 ## World War
 
@@ -104,7 +104,7 @@ The first plant at Oppau in 1913 and the wartime nitric acid for explosives are 
 
 **Disputed or uncertain** Death tolls run from just over 500 to about 600. Germany still went hungry in the war.
 
-**Trade-off** A far town builds a Factory and guns, then stops building for ten turns to make Food.
+**Trade-off** A far town builds a Factory and guns, then stops building for seven turns to make Food.
 
 ## Modern
 
@@ -114,7 +114,7 @@ The coal and food, the 19,000 workers and the three months are in [Allied Museum
 
 **Disputed or uncertain** Tegel was already open when the towers came down.
 
-**Trade-off** Keep an open border, spend twelve turns on food and grow by five beside a rival.
+**Trade-off** Keep an open border, spend eight turns on food and grow by four beside a rival.
 
 ### Rebuild German science
 
@@ -122,7 +122,7 @@ All of this is in [Max Planck Society, history](https://www.mpg.de/195481/histor
 
 **Disputed or uncertain** Several German scientists also fought to keep the society.
 
-**Trade-off** A small town gets the Research Lab, two roads and five more people to feed.
+**Trade-off** A small town gets the Research Lab, two roads and four more people to feed.
 
 ## Future
 
@@ -140,7 +140,7 @@ The 70,000 marchers and both chants are in [City of Leipzig, Autumn ’89](https
 
 **Disputed or uncertain** Counts of the crowd in Leipzig run from 70,000 to 100,000.
 
-**Trade-off** Put shops and roads in a far town while 1,200 Gold sits unspent.
+**Trade-off** Put shops and roads in a far town while 840 Gold sits unspent.
 
 ## Three weakest missions
 

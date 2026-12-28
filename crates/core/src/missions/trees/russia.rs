@@ -32,7 +32,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your forests are full of furs. Find someone rich and cold to sell them to.",
                 history: "German merchants in Novgorod lived behind a fence, under strict rules of their own. They came for furs, and for wax to light the churches of the west.",
                 site: &[Provincial],
-                deeds: &[Build(Market), Friends(1), Treasury(200)],
+                deeds: &[Build(Market), Friends(1), Treasury(140)],
                 prize: Prize::Building {
                     building: Roadworks,
                 },
@@ -44,14 +44,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Past the mountains lies a vast land where others already live. Hold it with one fort.",
                 history: "The Cossack leader Yermak broke the Tatar khanate of Sibir, then drowned, some said, in armour the tsar had given him. In 1587 Russians built an ostrog, a wooden fort, at Tobolsk. The next year they invited a Tatar prince in, and took him prisoner.",
                 site: &[Distant(5), Small(5)],
-                deeds: &[
-                    Fortify(0),
-                    Grow(3),
-                    Garrison {
-                        units: 2,
-                        turns: 10,
-                    },
-                ],
+                deeds: &[Fortify(0), Grow(2), Garrison { units: 2, turns: 7 }],
                 prize: Prize::Gold { amount: 400 },
             },
             Mission {
@@ -81,7 +74,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Distant(4), Small(7)],
                 deeds: &[
                     Fortify(1),
-                    Grow(4),
+                    Grow(3),
                     Muster {
                         class: Melee,
                         units: 2,
@@ -114,7 +107,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A town weeks from anywhere is only yours if a cart can reach it.",
                 history: "Post stations on the road sold hot food and fresh horses. Princess Maria Volkonskaya came this way in the winter of 1827 to join the rebel prince she had married, in chains at the mines. To go on from Irkutsk, she signed away her title.",
                 site: &[Distant(5), Small(8)],
-                deeds: &[Road, Build(Market), Grow(3)],
+                deeds: &[Road, Build(Market), Grow(2)],
                 prize: Prize::Building { building: Factory },
             },
             Mission {
@@ -125,10 +118,7 @@ pub(super) const TREE: Tree = Tree {
                 deeds: &[
                     Fortify(2),
                     Veterans { level: 1, units: 3 },
-                    Garrison {
-                        units: 4,
-                        turns: 10,
-                    },
+                    Garrison { units: 4, turns: 7 },
                 ],
                 prize: Prize::Units {
                     unit: Rifleman,
@@ -142,7 +132,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Half your villages cannot read. Start with one that has never had a school.",
                 history: "From 1864 elected local councils, the zemstvos, opened schools and hospitals. The writer and doctor Anton Chekhov was elected to one. He drew the plans for village schools and bought the materials himself, and at one opening the peasants brought him bread and salt.",
                 site: &[Provincial, Small(9)],
-                deeds: &[Build(Mill), Build(University), Grow(4)],
+                deeds: &[Build(Mill), Build(University), Grow(3)],
                 prize: Prize::Gold { amount: 800 },
             },
             Mission {
@@ -150,7 +140,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "One line of track turns a dozen lonely towns into a country.",
                 history: "In 1891, at Vladivostok, Nicholas, heir to the Russian throne, filled the first wheelbarrow for this railway. Some 2.5 million peasants short of land moved east in the years that followed.",
                 site: &[Frontier(5)],
-                deeds: &[Link(3), Improve(Farm, 3), Grow(4)],
+                deeds: &[Link(3), Improve(Farm, 3), Grow(3)],
                 prize: Prize::Units {
                     unit: Howitzer,
                     count: 1,
@@ -191,7 +181,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your best minds are crowded into one capital. Give them a forest and a laboratory.",
                 history: "In 1958 the mathematician Mikhail Lavrentyev went to live in a woodman’s cabin in Wolf Ravine, to found a town for scientists in the Siberian forest. His young researchers slept in bunkhouses that froze through by morning. The next summer they renamed it Golden Valley.",
                 site: &[Distant(5), Small(12)],
-                deeds: &[Build(ResearchLab), Link(2), Grow(5)],
+                deeds: &[Build(ResearchLab), Link(2), Grow(4)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -213,7 +203,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Distant(5)],
                 deeds: &[
                     Link(2),
-                    Grow(5),
+                    Grow(4),
                     Muster {
                         class: Melee,
                         units: 4,
@@ -226,7 +216,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You have filled the land. Now meet your oldest rival half way, above the sky.",
                 history: "In July 1975 a Soviet Soyuz and an American Apollo docked in orbit, and their crews shook hands. Alexei Leonov handed his guests tubes with vodka labels. Inside were borsch and blackcurrant juice.",
                 site: &[Provincial],
-                deeds: &[Friends(2), Gift(700), Build(ResearchLab)],
+                deeds: &[Friends(2), Gift(490), Build(ResearchLab)],
                 prize: Prize::Units {
                     unit: HunterKiller,
                     count: 3,

@@ -66,19 +66,22 @@ fn problems(f: Faction) -> Vec<String> {
         if m.deeds.is_empty() || m.deeds.len() > 3 || m.site.is_empty() {
             say("needs one to three deeds and a site".into());
         }
-        // Something must happen after it begins.
+        // Something must happen after it begins. Rome founds its Colonia only while this mission is
+        // under way; other great deeds may be done already.
+        let colonia = goals::default_rule(f) == goals::GoalRule::Colonia;
         if m.deeds.iter().all(|d| {
-            matches!(
-                d,
-                Deed::Fortify(_)
-                    | Deed::Road
-                    | Deed::Link(_)
-                    | Deed::Veterans { .. }
-                    | Deed::Friends(_)
-                    | Deed::GreatDeed
-                    | Deed::Build(_)
-                    | Deed::Improve(..)
-            )
+            !(colonia && *d == Deed::GreatDeed)
+                && matches!(
+                    d,
+                    Deed::Fortify(_)
+                        | Deed::Road
+                        | Deed::Link(_)
+                        | Deed::Veterans { .. }
+                        | Deed::Friends(_)
+                        | Deed::GreatDeed
+                        | Deed::Build(_)
+                        | Deed::Improve(..)
+                )
         }) {
             say("could be finished the turn it begins".into());
         }
@@ -494,10 +497,11 @@ fn open_age(s: &mut GameState, age: u8) {
     }
 }
 
-/// Put a hand-made mission record in place, as if begun this turn.
+/// Put a hand-made mission record in place, as if begun last turn.
 fn begin(s: &mut GameState, slot: Slot, city: CityId) {
     let m = slot.mission(s.player(P0).faction);
-    let r = fresh_record(s, P0, &s.cities[&city], m);
+    let mut r = fresh_record(s, P0, &s.cities[&city], m);
+    r.started = r.started.saturating_sub(1);
     s.player_mut(P0).missions.insert(slot.key(), r);
 }
 
@@ -952,17 +956,14 @@ fn a_colonia_is_the_city_that_keeps_the_points() {
     let c = s.cities.get_mut(&host).unwrap();
     c.walls_level = 1;
     c.walls_upgrades = 5;
-    // Its soldiers.
-    let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
-    r.counts.fill(100);
     update(&mut s, &mut Vec::new());
     assert_eq!(status(&s, P0, x), Status::Scored);
     assert_eq!(record(&s, P0, x).unwrap().city, colonia);
     s.cities.get_mut(&colonia).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
-    // Rome's comes before the Industrial Age, so its VP stays when the city falls.
-    assert!(!x.held());
-    assert_eq!(status(&s, P0, x), Status::Scored);
+    // It is an Industrial or later mission: whoever takes the Colonia takes Rome's VP away.
+    assert!(x.held());
+    assert_eq!(status(&s, P0, x), Status::Lost);
 }
 
 #[test]

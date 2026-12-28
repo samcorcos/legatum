@@ -29,7 +29,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Everyone needs tin to make bronze. Bring the buyers to the edge of the map.",
                 history: "Diodorus says Britons took tin by wagon to an island called Ictis when the tide went out. Merchants shipped it to Gaul and carried it on overland. Nobody is sure which island he meant.",
                 site: &[Distant(4)],
-                deeds: &[Build(Market), Treasury(200), Grow(2)],
+                deeds: &[Build(Market), Treasury(140), Grow(2)],
                 prize: Prize::Building {
                     building: Roadworks,
                 },
@@ -41,13 +41,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "There is good land across the water. Take your language with you and stay.",
                 history: "Breton, the language of Brittany, came by sea. Settlers from Britain brought it in the early Middle Ages. Its closest relative is Cornish.",
                 site: &[Distant(4)],
-                deeds: &[
-                    Found(1),
-                    Garrison {
-                        units: 2,
-                        turns: 10,
-                    },
-                ],
+                deeds: &[Found(1), Garrison { units: 2, turns: 7 }],
                 prize: Prize::Units {
                     unit: Crossbowman,
                     count: 1,
@@ -58,7 +52,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Raiders carry off gold and burn the rest. Make something worth saving from them.",
                 history: "Saint Columba founded a monastery on the Scottish island of Iona in 563. The Book of Kells was probably made there. After Viking attacks in the early ninth century, monks fled to a new monastery at Kells, in Ireland.",
                 site: &[Provincial, Small(5)],
-                deeds: &[Build(Library), Work(Science, 10), Grow(2)],
+                deeds: &[Build(Library), Work(Science, 7), Grow(2)],
                 prize: Prize::Building {
                     building: University,
                 },
@@ -78,7 +72,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your teachers were driven abroad. Print the books there and send them home.",
                 history: "Irish friars driven abroad opened a college at Louvain. In 1611 their Irish book of Catholic teaching was printed at Antwerp in type made for it. The letters may copy the handwriting of the friar who wrote the book.",
                 site: &[Distant(5)],
-                deeds: &[Build(University), Road, Grow(3)],
+                deeds: &[Build(University), Road, Grow(2)],
                 prize: Prize::Building { building: Bank },
             },
         ],
@@ -96,7 +90,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The grass is on your island and the buyers are 640 kilometres away. Start walking.",
                 history: "Drovers swam cattle from the Isle of Skye to the Scottish mainland, with each cow’s jaw tied to the tail of the one ahead. A rowing boat led the first. Some then walked 640 kilometres south to be fattened and sold.",
                 site: &[Distant(5)],
-                deeds: &[Road, Treasury(600)],
+                deeds: &[Road, Treasury(420)],
                 prize: Prize::Building { building: Factory },
             },
         ],
@@ -106,7 +100,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your quarrymen are giving up wages so others can study. Match them.",
                 history: "Slate quarrymen in north Wales gave more than £1,200 to found a college at Bangor. It opened in 1884 in an old coaching inn with 58 students. Some 3,000 quarrymen marched at the opening.",
                 site: &[Provincial, Small(8)],
-                deeds: &[Build(University), Grow(4), Work(Gold, 10)],
+                deeds: &[Build(University), Grow(3), Work(Gold, 7)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -129,7 +123,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The island is emptying. Get its stories on paper before the last boat leaves.",
                 history: "Visiting scholars urged the small community of Great Blasket, off the west coast of Ireland, to write down their lives in Irish. They produced a shelf of admired books. In 1953 the government moved the last of them to the mainland.",
                 site: &[Distant(5), Small(9)],
-                deeds: &[Build(Library), Road, Grow(5)],
+                deeds: &[Build(Library), Road, Grow(4)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -144,10 +138,7 @@ pub(super) const TREE: Tree = Tree {
                         class: Melee,
                         units: 3,
                     },
-                    Abroad {
-                        units: 3,
-                        turns: 12,
-                    },
+                    Abroad { units: 3, turns: 8 },
                 ],
                 prize: Prize::Gold { amount: 900 },
             },
@@ -166,13 +157,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The capital wants your cliff for its power station. Stand there until it gives up.",
                 history: "In 1980 the French state sought approval for a nuclear power station at Plogoff in Brittany. The plans were burned at the town hall. For weeks villagers with stones faced armed police, women at the front, and the project was dropped in 1981.",
                 site: &[Provincial, Small(10)],
-                deeds: &[
-                    Fortify(1),
-                    Garrison {
-                        units: 4,
-                        turns: 12,
-                    },
-                ],
+                deeds: &[Fortify(1), Garrison { units: 4, turns: 8 }],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
@@ -184,7 +169,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They say your language is dead. Fill a school with children who speak it.",
                 history: "In 2009 UNESCO listed Manx, the language of the Isle of Man, as extinct. Pupils at a Manx school wrote to complain, in Manx, asking what language they were writing in. The island’s government complained too, and the listing was changed.",
                 site: &[Provincial, Small(10)],
-                deeds: &[Build(University), Grow(6), Work(Science, 10)],
+                deeds: &[Build(University), Grow(5), Work(Science, 7)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -192,7 +177,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Neither side can win. Stop fighting, open your borders and share the power.",
                 history: "In some thirty years the Troubles in Northern Ireland killed more than 3,500 people, about half of them civilians. In the Good Friday Agreement of 1998, unionists and nationalists agreed to share power. Voters on both sides of the Irish border approved it.",
                 site: &[Provincial],
-                deeds: &[Peace(15), Friends(2), Gift(600)],
+                deeds: &[Peace(10), Friends(2), Gift(420)],
                 prize: Prize::Units {
                     unit: HunterKiller,
                     count: 3,

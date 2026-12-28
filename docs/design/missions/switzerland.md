@@ -38,7 +38,7 @@ The surrender and execution of the 412 defenders, the relief army, the captured 
 
 In March 1608 a horse carrying Hugh O’Neill’s money slipped into the Schöllenen Gorge by the Devil’s Bridge. The travellers recovered the horse. A search the next day failed to recover the money. [Swiss National Museum, Flight of the Earls](https://blog.nationalmuseum.ch/en/2025/08/flight-of-the-earls-through-switzerland/), quoting the travellers’ account.
 
-**Trade-off** A town away from the capital raises two riders and a road and must still grow by three.
+**Trade-off** A town away from the capital raises two riders and a road and must still grow by two.
 
 ### Hire out the pikes
 
@@ -74,7 +74,7 @@ The strike of 1875, the workers killed by police from Altdorf, and the fumes, du
 
 After fires in the Jura, La Chaux-de-Fonds and Le Locle laid out parallel strips of houses and workshops. Watchmaking sustained both towns on land poorly suited to farming. [UNESCO, Watchmaking Town Planning](https://whc.unesco.org/en/list/1302/).
 
-**Trade-off** Add three residents while the factory earns money instead of building amenities.
+**Trade-off** Add two residents while the factory earns money instead of building amenities.
 
 ## World War
 
@@ -100,7 +100,7 @@ In the Second World War the Swiss National Bank took in gold from Germany, the U
 
 **Disputed or uncertain** How much the bank knew about the victims’ gold, and when, is argued over, and so are the totals. The card gives neither.
 
-**Trade-off** Complete the great deed, and keep four units still for twelve turns at a far city.
+**Trade-off** Complete the great deed, and keep four units still for eight turns at a far city.
 
 ### Dam the high valley
 
@@ -116,7 +116,7 @@ The 3,000 workers, the 285 metres, the seven-day week, the shared beds, where th
 
 The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino. [Federal Office of Transport, Gotthard Base Tunnel](https://www.bav.admin.ch/en/nrla-new-rail-link-through-the-alps).
 
-**Trade-off** Four roads and two mines go to a far hill town that must still feed five more people.
+**Trade-off** Four roads and two mines go to a far hill town that must still feed four more people.
 
 ### Give the world the Web
 
@@ -124,7 +124,7 @@ All of this is in [CERN, The birth of the Web](https://home.cern/science/computi
 
 **Disputed or uncertain** CERN belongs to many countries and its site crosses the French border, so the card says near Geneva.
 
-**Trade-off** Stop building for twelve turns, and leave 1,200 Gold unspent.
+**Trade-off** Stop building for eight turns, and leave 840 Gold unspent.
 
 ## Three weakest missions
 

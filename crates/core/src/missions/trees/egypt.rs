@@ -12,7 +12,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Open your grain stores to strangers, and your name will outlive the famine.",
                 history: "Ankhtifi governed a province in the south. In his tomb he wrote that Upper Egypt was so hungry people ate their children, while his own towns had grain to give away. Historians argue over how far to believe him.",
                 site: &[Provincial, Small(4)],
-                deeds: &[Build(Granary), Improve(Farm, 2), Gift(100)],
+                deeds: &[Build(Granary), Improve(Farm, 2), Gift(70)],
                 prize: Prize::Units {
                     unit: UnitKind::Archer,
                     count: 2,
@@ -23,7 +23,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The men who cut your tombs are hungry. Feed their village before they walk out.",
                 history: "The men who cut the pharaohs’ tombs lived together in one village. When Ramesses III’s officials left them without grain, they walked past the guards shouting that they were hungry. A papyrus records it: the first strike we know of.",
                 site: &[Provincial, Small(3)],
-                deeds: &[Build(Library), Grow(2), Treasury(150)],
+                deeds: &[Build(Library), Grow(2), Treasury(100)],
                 prize: Prize::Building {
                     building: Roadworks,
                 },
@@ -46,7 +46,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Send people who know farming to new land, and it will feed the river towns.",
                 history: "King Ptolemy II gave his finance minister a huge estate in the Fayum, a low green basin west of the Nile. In 257 BC farmers brought in from Heliopolis wrote to him that many mistakes had been made, because nobody there had experience of farming.",
                 site: &[Distant(5)],
-                deeds: &[Road, Build(Mill), Grow(3)],
+                deeds: &[Road, Build(Mill), Grow(2)],
                 prize: Prize::Gold { amount: 450 },
             },
         ],
@@ -56,7 +56,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Let anyone read, and give them the ink. Scholars will come to you.",
                 history: "In 1005 the caliph al-Hakim opened a House of Knowledge in Cairo. People from all walks of life could read and copy the books, with ink and pens supplied free. Its biggest cost was paper.",
                 site: &[Provincial, Small(6)],
-                deeds: &[Build(University), Treasury(500)],
+                deeds: &[Build(University), Treasury(350)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -84,7 +84,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A great port cannot live on salt water. Bring it the river and the grain boats.",
                 history: "To bring Alexandria food and fresh water from the Nile, Muhammad Ali conscripted perhaps 300,000 peasants. Estimates of the casualties run from 12,000 to 100,000. Within twenty years sand had almost choked the canal.",
                 site: &[Distant(5), Coastal],
-                deeds: &[Link(2), Build(Bank), Grow(5)],
+                deeds: &[Link(2), Build(Bank), Grow(4)],
                 prize: Prize::Gold { amount: 900 },
             },
             Mission {
@@ -108,14 +108,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Robbers are emptying the royal tombs. Bring the kings somewhere safe.",
                 history: "Robbers looted many royal tombs near Luxor. Some three thousand years ago priests moved the mummies to one hidden shaft to keep them safe. In 1881 a steamer took more than fifty of them to Cairo.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Road,
-                    Build(University),
-                    Garrison {
-                        units: 3,
-                        turns: 12,
-                    },
-                ],
+                deeds: &[Road, Build(University), Garrison { units: 3, turns: 8 }],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -125,7 +118,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Join two seas, and the ships of the world will pay to pass through your land.",
                 history: "At first the government forced tens of thousands of peasants to dig with picks and shovels. A new ruler, Ismail, banned that in 1863, and steam shovels and dredgers took over. The canal opened in 1869.",
                 site: &[Provincial],
-                deeds: &[Wonder(Some(SuezCanal)), Grow(3)],
+                deeds: &[Wonder(Some(SuezCanal)), Grow(2)],
                 prize: Prize::Units {
                     unit: UnitKind::Rifleman,
                     count: 2,
@@ -144,7 +137,7 @@ pub(super) const TREE: Tree = Tree {
                         units: 3,
                     },
                     Link(2),
-                    Treasury(700),
+                    Treasury(490),
                 ],
                 prize: Prize::Gold { amount: 1000 },
             },
@@ -153,7 +146,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A new lake will drown them. Stop all other work until they are safe.",
                 history: "A new dam was about to drown the temples of Abu Simbel. With help from some fifty countries they were cut into blocks and rebuilt 65 metres higher. The same lake took the homes of tens of thousands of Nubians.",
                 site: &[Distant(6)],
-                deeds: &[GreatDeed, Friends(1), Gift(400)],
+                deeds: &[GreatDeed, Friends(1), Gift(280)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -165,7 +158,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The treasury needs Gold and the street needs bread. Find a way to have both.",
                 history: "In January 1977 the government halved subsidies on 25 goods, as the International Monetary Fund advised. Crowds filled the streets for two days, and it backed down. Egyptians call bread aish, which also means life.",
                 site: &[Provincial, Small(10)],
-                deeds: &[Build(Mill), Grow(6), Treasury(800)],
+                deeds: &[Build(Mill), Grow(5), Treasury(560)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
@@ -194,7 +187,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Nothing grows out there but heat. Turn it into light for every city you own.",
                 history: "On 37 square kilometres of empty desert near Aswan, Egypt planned a solar park of up to 7.2 million panels. Summer heat there often passes 38 degrees, which is hard on the equipment, and sand settles on the panels.",
                 site: &[Distant(5)],
-                deeds: &[Build(ResearchLab), Link(2), Grow(6)],
+                deeds: &[Build(ResearchLab), Link(2), Grow(5)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
@@ -202,7 +195,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Bring a young king’s things together again, and the world will come to see them.",
                 history: "Tutankhamun’s tomb was found in 1922, but its treasures were never all shown together. The Grand Egyptian Museum opened near the pyramids in November 2025 and put almost the whole collection on display.",
                 site: &[Capital],
-                deeds: &[Treasury(1500), Friends(2), Grow(5)],
+                deeds: &[Treasury(1050), Friends(2), Grow(4)],
                 prize: Prize::Units {
                     unit: UnitKind::CombatDrone,
                     count: 3,

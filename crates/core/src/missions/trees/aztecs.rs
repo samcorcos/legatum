@@ -23,7 +23,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Decide what your people will remember about where they came from.",
                 history: "The ruler Itzcoatl had the old painted histories burned, saying common people had no need to know them. A surviving book paints the Mexica’s journey from Aztlan as a trail of footprints. Nobody knows where Aztlan was.",
                 site: &[Provincial, Small(3)],
-                deeds: &[Build(Library), Work(Science, 6), Grow(2)],
+                deeds: &[Build(Library), Work(Science, 4), Grow(2)],
                 prize: Prize::Building {
                     building: Roadworks,
                 },
@@ -53,7 +53,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The water that guards your city also floods it. Build a wall across it.",
                 history: "Lake Texcoco kept flooding Tenochtitlan. Moctezuma I asked for help from Nezahualcoyotl, the king of allied Texcoco, and a dike some sixteen kilometres long was built across the lake.",
                 site: &[Capital],
-                deeds: &[Fortify(1), Link(2), Grow(3)],
+                deeds: &[Fortify(1), Link(2), Grow(2)],
                 prize: Prize::Gold { amount: 450 },
             },
         ],
@@ -63,7 +63,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Open a college, and your students will know Latin better than the priests do.",
                 history: "In a story told of a college for Nahua (Aztec) nobles, a Spanish priest says a student’s Latin is wrong. The student answers with a question about Latin grammar. The priest cannot follow it, and the student was right.",
                 site: &[Provincial, Small(6)],
-                deeds: &[Road, Build(University), Grow(3)],
+                deeds: &[Road, Build(University), Grow(2)],
                 prize: Prize::Building { building: Bank },
             },
             Mission {
@@ -71,14 +71,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They have cut the water and they outnumber you. Make them pay for every bridge.",
                 history: "In 1521 the Spaniards and many thousands of Indigenous allies cut the aqueduct to Tenochtitlan, a city already struck by smallpox. People drank from the salt lake and ate lizards and leather. The city held for about three months.",
                 site: &[Frontier(5)],
-                deeds: &[
-                    Fortify(2),
-                    Garrison {
-                        units: 4,
-                        turns: 12,
-                    },
-                    Repel(4),
-                ],
+                deeds: &[Fortify(2), Garrison { units: 4, turns: 8 }, Repel(4)],
                 prize: Prize::Units {
                     unit: UnitKind::Arquebusier,
                     count: 1,
@@ -91,7 +84,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Build a second city on dry land, in case the lake takes the first.",
                 history: "In 1629 the lake came back and stood in Mexico City for five years. Perhaps 30,000 people died. The viceroy considered moving the capital to drier ground, then stayed.",
                 site: &[Distant(5), Small(7)],
-                deeds: &[Road, Build(Bank), Grow(5)],
+                deeds: &[Road, Build(Bank), Grow(4)],
                 prize: Prize::Building { building: Factory },
             },
             Mission {
@@ -119,7 +112,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Take the wells from the foreign companies, then find the Gold to pay for them.",
                 history: "In 1938 President Lázaro Cárdenas seized the foreign oil companies, which had defied Mexico’s Supreme Court over workers’ pay. Mexico had to compensate them. Crowds came to Mexico City’s arts palace to help, bringing anything from jewellery to chickens.",
                 site: &[Provincial, Small(8)],
-                deeds: &[Build(Factory), Treasury(900), Grow(4)],
+                deeds: &[Build(Factory), Treasury(630), Grow(3)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -149,7 +142,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "It lies under your busiest streets. Pull down the houses and find it.",
                 history: "In 1978 electricity workers digging in Mexico City hit a carved stone of the goddess Coyolxauhqui. Thirteen buildings were pulled down to uncover the great temple the Spaniards had destroyed.",
                 site: &[Capital],
-                deeds: &[Work(Science, 10), Treasury(900), Grow(4)],
+                deeds: &[Work(Science, 7), Treasury(630), Grow(3)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -169,7 +162,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your people’s oldest farms still feed the city. Keep them from being paved over.",
                 history: "Mexico City drained its lake and pumped water from Xochimilco’s springs. In 2019 a UN study counted some 20,900 chinampas, farm beds built up in the lake, with about 3,600 still farmed. Wild axolotls live in the canals.",
                 site: &[Distant(5), Small(10)],
-                deeds: &[Build(Supermarket), Link(2), Grow(6)],
+                deeds: &[Build(Supermarket), Link(2), Grow(5)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -177,13 +170,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You learned to pull people from the rubble. Go wherever the ground shakes next.",
                 history: "After the 1985 earthquake in Mexico City, young people with no training searched fallen buildings to find survivors. They became the Topos, the Moles of Tlatelolco. The next year they went to help in San Salvador, and later to many other countries.",
                 site: &[Provincial],
-                deeds: &[
-                    Abroad {
-                        units: 3,
-                        turns: 10,
-                    },
-                    Gift(600),
-                ],
+                deeds: &[Abroad { units: 3, turns: 7 }, Gift(420)],
                 prize: Prize::Units {
                     unit: UnitKind::MechanisedInfantry,
                     count: 1,
@@ -196,7 +183,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "It took centuries to drain. Feed the city from farms that leave room for the water.",
                 history: "The Spaniards began draining the lakes around Mexico City in 1607. In 2018 voters rejected an airport already being built on the dry bed of Lake Texcoco. A park with restored wetlands opened there in 2024.",
                 site: &[Provincial, Small(10)],
-                deeds: &[Improve(Farm, 5), Peace(20), Grow(6)],
+                deeds: &[Improve(Farm, 5), Peace(14), Grow(5)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -206,7 +193,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You kept the mountains. Put a great dish on a volcano, and see what nobody has ever seen.",
                 history: "A telescope on the Sierra Negra, a volcano in Puebla, joined others around the world in 2017 to act as one. Together they produced the first images of black holes. Their sharpness could pick out a doughnut on the Moon.",
                 site: &[Distant(5)],
-                deeds: &[Build(ResearchLab), Work(Science, 12), Link(2)],
+                deeds: &[Build(ResearchLab), Work(Science, 8), Link(2)],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
                     count: 3,

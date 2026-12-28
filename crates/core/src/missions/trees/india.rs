@@ -12,7 +12,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Fill a town’s store before the bad year comes, and keep the birds out.",
                 history: "The oldest inscription in Bengal orders a storehouse stocked with rice, oil and coins for people in distress. One line names the dangers it guards against. Scholars argue over whether the last of them is parrots.",
                 site: &[Provincial],
-                deeds: &[Build(Granary), Treasury(250)],
+                deeds: &[Build(Granary), Treasury(180)],
                 prize: Prize::Building {
                     building: Roadworks,
                 },
@@ -41,7 +41,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You could take their land. Win them over with gifts and medicine instead.",
                 history: "After his war on Kalinga, Ashoka had his remorse carved in stone. He told peoples beyond the border to live without fear of him, and had healing herbs, for humans and for animals, planted in neighbouring kingdoms.",
                 site: &[Frontier(5)],
-                deeds: &[Build(Library), Gift(150), Peace(20)],
+                deeds: &[Build(Library), Gift(100), Peace(14)],
                 prize: Prize::Gold { amount: 500 },
             },
             Mission {
@@ -59,7 +59,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Build a court where every faith can argue, far from the old one.",
                 history: "The Mughal emperor Akbar built a new capital beside a holy man’s home. In its house of worship Muslims, Hindus, Jains, Zoroastrians and Jesuits argued before him. After about fourteen years the court moved away.",
                 site: &[Distant(4), Small(6)],
-                deeds: &[Road, Fortify(1), Grow(4)],
+                deeds: &[Road, Fortify(1), Grow(3)],
                 prize: Prize::Building {
                     building: University,
                 },
@@ -82,7 +82,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "They will throw stones at the teacher. Send her anyway, and guard the road.",
                 history: "In 1848 Savitribai Phule helped open a school for girls in Pune. Opponents threw stones and dung at her as she walked to teach. Her biographer says she carried a second sari to change into.",
                 site: &[Provincial, Small(8)],
-                deeds: &[Road, Build(University), Work(Science, 10)],
+                deeds: &[Road, Build(University), Work(Science, 7)],
                 prize: Prize::Gold { amount: 800 },
             },
             Mission {
@@ -110,7 +110,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The dealers set the price. Build your own dairy and set it yourself.",
                 history: "In 1946 dairy farmers around Anand stopped selling their milk until the government let them run their own dairy. By their account it gave in after fifteen days. Their cooperative became Amul.",
                 site: &[Distant(4), Small(9)],
-                deeds: &[Build(Factory), Treasury(900), Grow(5)],
+                deeds: &[Build(Factory), Treasury(630), Grow(4)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -120,7 +120,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Break an unjust law in plain sight, without raising a hand to anyone.",
                 history: "In 1930 Gandhi and 78 companions walked about 385 kilometres to the sea to break the British monopoly on salt. He picked up a lump of it from the mud. More than 60,000 people were arrested as others did the same.",
                 site: &[Coastal, Distant(6)],
-                deeds: &[Link(3), Peace(20), Grow(4)],
+                deeds: &[Link(3), Peace(14), Grow(3)],
                 prize: Prize::Gold { amount: 900 },
             },
         ],
@@ -130,7 +130,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Every voice counts, even in the last village before the snow.",
                 history: "In India’s first general election the voters of Chini, high in the Himalaya, went first, in October 1951, ahead of the snow. Most Indians could not read, so every candidate had a picture for a symbol and a separate ballot box.",
                 site: &[Provincial, Small(9)],
-                deeds: &[Road, Link(2), Grow(6)],
+                deeds: &[Road, Link(2), Grow(5)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -140,7 +140,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Stop a mountain river, and the dry plains below will drink for good.",
                 history: "Jawaharlal Nehru called the Bhakra Dam a temple of the new India, and said it was built by the unrelenting toil of man. Its lake drowned the old town of Bilaspur. When the water falls, the tops of its temples appear.",
                 site: &[Highland, Provincial],
-                deeds: &[Wonder(None), Grow(3)],
+                deeds: &[Wonder(None), Grow(2)],
                 prize: Prize::Gold { amount: 1000 },
             },
         ],
@@ -150,7 +150,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Start small, with a borrowed rocket and a bicycle. Space is not only for the rich.",
                 history: "India’s space programme began in 1963, when an American rocket went up from a fishing village on the magnetic equator. The church became an office and rockets came by bicycle. To make room, 183 families had to move.",
                 site: &[Provincial, Small(10)],
-                deeds: &[Build(ResearchLab), Work(Science, 10), Grow(4)],
+                deeds: &[Build(ResearchLab), Work(Science, 7), Grow(3)],
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
@@ -158,7 +158,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Put one tax office in charge of it all, and sweep the barriers off your roads.",
                 history: "India’s states once taxed goods at their own borders, where lorries queued to be checked. One national tax began at midnight on 1 July 2017. Within three days 22 states had closed their border posts.",
                 site: &[Provincial],
-                deeds: &[GreatDeed, Link(3), Treasury(900)],
+                deeds: &[GreatDeed, Link(3), Treasury(630)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
@@ -170,7 +170,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your last lander crashed. Find out why, build another and go back.",
                 history: "In 2019 a software fault sent India’s lander off course, and it was lost close to the Moon. The next one had almost the same design. On 23 August 2023 it became the first to land near the lunar south pole.",
                 site: &[Provincial, Small(10)],
-                deeds: &[Treasury(1500), Work(Science, 12), Grow(5)],
+                deeds: &[Treasury(1050), Work(Science, 8), Grow(4)],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
                     count: 1,
@@ -181,7 +181,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Bring the sunny countries together, and let them build on what you know.",
                 history: "India and France founded the International Solar Alliance in 2015, to help countries put up solar power. Its headquarters are at Gurugram, near Delhi. More than 120 countries have since joined.",
                 site: &[Distant(6)],
-                deeds: &[Friends(2), Gift(800), Link(4)],
+                deeds: &[Friends(2), Gift(560), Link(4)],
                 prize: Prize::Units {
                     unit: UnitKind::AutonomousArmour,
                     count: 2,

@@ -12,7 +12,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Build a refuge on the pass, and the road south runs through your country.",
                 history: "A hospice, a shelter for travellers, on the Gotthard Pass appears in records from 1237. Monks ran it at first, but by 1433 the community of Airolo had taken charge.",
                 site: &[Small(5), Provincial],
-                deeds: &[Build(Granary), Work(Food, 10), Grow(2)],
+                deeds: &[Build(Granary), Work(Food, 7), Grow(2)],
                 prize: Prize::Building {
                     building: Roadworks,
                 },
@@ -22,7 +22,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Get your coins into your neighbours’ purses, and their Gold into yours.",
                 history: "Some old Swiss coins were named after their pictures. The cavallotto showed a horse and rider, and the testone showed a head.",
                 site: &[Provincial, Small(5)],
-                deeds: &[Build(Market), Gift(150), Friends(1)],
+                deeds: &[Build(Market), Gift(100), Friends(1)],
                 prize: Prize::Gold { amount: 300 },
             },
         ],
@@ -32,13 +32,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Bind the valleys together. Nobody takes one without fighting them all.",
                 history: "In 1291 the communities of Uri, Schwyz and Nidwalden pledged mutual aid against violence. Their charter also forbade anyone to buy the office of judge.",
                 site: &[Provincial],
-                deeds: &[
-                    Fortify(0),
-                    Garrison {
-                        units: 2,
-                        turns: 12,
-                    },
-                ],
+                deeds: &[Fortify(0), Garrison { units: 2, turns: 8 }],
                 prize: Prize::Units {
                     unit: Pikeman,
                     count: 2,
@@ -67,7 +61,7 @@ pub(super) const TREE: Tree = Tree {
                 site: &[Distant(4)],
                 deeds: &[
                     Road,
-                    Grow(3),
+                    Grow(2),
                     Muster {
                         class: Mounted,
                         units: 2,
@@ -85,10 +79,7 @@ pub(super) const TREE: Tree = Tree {
                         class: Melee,
                         units: 2,
                     },
-                    Abroad {
-                        units: 3,
-                        turns: 10,
-                    },
+                    Abroad { units: 3, turns: 7 },
                 ],
                 prize: Prize::Building { building: Bank },
             },
@@ -99,7 +90,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Replace a muddle of local coins with one the whole country trusts.",
                 history: "Before Switzerland adopted a common currency in 1850, even bishops and abbeys had held the right to mint coins. Foreign money also circulated in many places.",
                 site: &[Provincial],
-                deeds: &[Build(Bank), Link(2), Treasury(700)],
+                deeds: &[Build(Bank), Link(2), Treasury(490)],
                 prize: Prize::Building {
                     building: University,
                 },
@@ -130,7 +121,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Turn a poor mountain town into the workshop that keeps the world’s time.",
                 history: "After fires in the Jura, La Chaux-de-Fonds and Le Locle laid out parallel strips of houses and workshops. Watchmaking sustained both towns on land poorly suited to farming.",
                 site: &[Small(10), Provincial],
-                deeds: &[Build(Factory), Grow(3), Work(Gold, 10)],
+                deeds: &[Build(Factory), Grow(2), Work(Gold, 7)],
                 prize: Prize::Gold { amount: 800 },
             },
         ],
@@ -158,7 +149,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Ask every army to care for the wounded, whichever side they fought on.",
                 history: "In 1864 a committee in Geneva, now the Red Cross, persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem.",
                 site: &[Provincial, Small(12)],
-                deeds: &[Gift(650), Build(University), Work(Food, 12)],
+                deeds: &[Gift(450), Build(University), Work(Food, 8)],
                 prize: Prize::Gold { amount: 1000 },
             },
         ],
@@ -168,14 +159,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Be so rich and so well defended that your rivals bank with you.",
                 history: "In the Second World War the Swiss National Bank took in gold from both sides and kept accounts for other countries. It bought Germany’s gold until 1945. A Swiss inquiry found that much of it was looted, some from victims of the concentration camps.",
                 site: &[Distant(5)],
-                deeds: &[
-                    GreatDeed,
-                    Road,
-                    Garrison {
-                        units: 4,
-                        turns: 12,
-                    },
-                ],
+                deeds: &[GreatDeed, Road, Garrison { units: 4, turns: 8 }],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -185,7 +169,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Wall in a valley of snowmelt, and light the cities far below it.",
                 history: "Some 3,000 workers from the Valais, Italy and beyond built the Grande Dixence dam, 285 metres high. They worked seven days a week and shared beds in huts. One of them, Jean-Luc Godard, spent his wages on a film about it.",
                 site: &[Distant(5)],
-                deeds: &[Build(Factory), Link(2), Grow(4)],
+                deeds: &[Build(Factory), Link(2), Grow(3)],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -197,7 +181,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Run the deepest line under the Alps, and Europe’s traffic goes your way.",
                 history: "The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino.",
                 site: &[Highland, Distant(6)],
-                deeds: &[Link(4), Improve(Mine, 2), Grow(5)],
+                deeds: &[Link(4), Improve(Mine, 2), Grow(4)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
@@ -205,7 +189,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "The whole world trusts you. Pay for its best science, then give the answers away.",
                 history: "Tim Berners-Lee, a British scientist, invented the World Wide Web in 1989 at CERN, the physics laboratory near Geneva, so that researchers could share their work. In April 1993 CERN put the software in the public domain, free for anyone to use.",
                 site: &[Provincial],
-                deeds: &[Build(ResearchLab), Work(Science, 12), Treasury(1200)],
+                deeds: &[Build(ResearchLab), Work(Science, 8), Treasury(840)],
                 prize: Prize::Units {
                     unit: HunterKiller,
                     count: 3,

@@ -10,15 +10,15 @@ The tickets and the number are in [Augustus, Res gestae 18](http://classics.mit.
 
 **Disputed or uncertain** The figures are the emperor’s own.
 
-**Trade-off** The capital spends ten turns on food and keeps 150 Gold unspent instead of training units.
+**Trade-off** The capital spends seven turns on food and keeps 100 Gold unspent instead of training units.
 
-### Settle your veterans
+### Give land to the poor
 
-The seizures are in [Suetonius, Augustus 13](https://www.gutenberg.org/cache/epub/6400/pg6400.txt). The payments and the boast are in [Augustus, Res gestae 16](http://classics.mit.edu/Augustus/deeds.html).
+The poor losing their farms and no longer being ready to serve in war, the speech and the killing are in [Plutarch, Tiberius Gracchus](https://classics.mit.edu/Plutarch/tiberius.html).
 
-**Disputed or uncertain** The boast is the emperor’s own.
+**Disputed or uncertain** Plutarch wrote more than two centuries later. Historians doubt that the countryside was as empty as he says.
 
-**Trade-off** A veteran of level 3 leaves the army for good to found the Colonia beside a rival, and two recruits must be raised to replace him.
+**Trade-off** A town away from the capital feeds two more people and raises two units when it could be building.
 
 ## Medieval Age
 
@@ -36,7 +36,7 @@ His own war is in [Josephus](https://en.wikipedia.org/wiki/Josephus). The camp i
 
 **Disputed or uncertain** It is a biographer’s anecdote, so the card names him.
 
-**Trade-off** Build a Market, open your borders and give away 180 Gold that could buy units.
+**Trade-off** Build a Market, open your borders and give away 130 Gold that could buy units.
 
 ## Renaissance Age
 
@@ -64,7 +64,7 @@ The architects’ answer is in [Cassius Dio 60.11, tr. Foster](https://www.guten
 
 **Disputed or uncertain** Dio wrote more than a century and a half later. Suetonius says the ship was secured with piles.
 
-**Trade-off** Join a far port to three cities and give away 400 Gold while it grows.
+**Trade-off** Join a far port to three cities and give away 280 Gold while it grows.
 
 ### Pay off the army
 
@@ -72,17 +72,17 @@ The fund is in [Augustus, Res gestae 17](http://classics.mit.edu/Augustus/deeds.
 
 **Disputed or uncertain** Tacitus wrote about a century after the mutiny.
 
-**Trade-off** Leave 700 Gold unspent while a far town feeds itself and trains three recruits.
+**Trade-off** Leave 490 Gold unspent while a far town feeds itself and trains three recruits.
 
 ## Machine Age
 
-### Guard the veterans’ town
+### Settle among enemies
 
 [Tacitus, Annals 14.31 to 32](https://classics.mit.edu/Tacitus/annals.10.xiv.html). That Colchester stands on the site: [Colchester](https://en.wikipedia.org/wiki/Colchester).
 
 **Disputed or uncertain** Tacitus wrote decades later and from the Roman side. The revolt is dated AD 60 or 61.
 
-**Trade-off** Pay for stronger Walls and two fresh units where a rival can reach them, and win two fights there.
+**Trade-off** A veteran of level 2 or higher leaves the army for good to found the Colonia, while a city near the same rival pays for stronger Walls.
 
 ### Carry water to the city
 
@@ -90,7 +90,7 @@ The arches are in [Suetonius, Claudius 20](https://droitromain.univ-grenoble-alp
 
 **Disputed or uncertain** Frontinus is describing abuses he says he stopped.
 
-**Trade-off** A small town grows by six while three roads are built and guarded.
+**Trade-off** A small town grows by five while three roads are built and guarded.
 
 ## World War Age
 
@@ -108,7 +108,7 @@ The plan is in [English Heritage, Description of Hadrian’s Wall](https://www.e
 
 **Disputed or uncertain** A gate there may have been removed later. No trace of one was found, so the card says seem.
 
-**Trade-off** Pay for three Walls upgrades and two roads, then keep four units there for twelve turns.
+**Trade-off** Pay for three Walls upgrades and two roads, then keep four units there for eight turns.
 
 ## Modern Age
 
@@ -126,7 +126,7 @@ The first stone in 1956, about 760 kilometres, 113 viaducts and the opening in 1
 
 **Disputed or uncertain** Both pages belong to a company whose parts built sections of the road. [Autostrada A1](https://en.wikipedia.org/wiki/Autostrada_A1_(Italy)) agrees on the dates and the journey times.
 
-**Trade-off** A far city needs two roads, a costly new building and five more people to feed.
+**Trade-off** A far city needs two roads, a costly new building and four more people to feed.
 
 ## Future Age
 
@@ -136,7 +136,7 @@ The barracks of Hadrian’s time, nine metres down, with 39 rooms and black-and-
 
 **Disputed or uncertain** The sources describe the plan, and we did not check the finished station, so the card speaks of a plan.
 
-**Trade-off** The capital spends twelve turns on science with 1,000 Gold unspent.
+**Trade-off** The capital spends eight turns on science with 700 Gold unspent.
 
 ### Unite old enemies
 
@@ -144,10 +144,10 @@ The place, the date and the treaty: [Treaty of Rome](https://en.wikipedia.org/wi
 
 **Disputed or uncertain** The blank pages rest mainly on Breuer’s memory, fifty years later. The text itself had been agreed.
 
-**Trade-off** Give 800 Gold to rivals and send two units to guard a friend’s land instead of your own.
+**Trade-off** Give 560 Gold to rivals and send two units to guard a friend’s land instead of your own.
 
 ## Three weakest missions
 
 - **Carry water to the city** uses roads for the channels that fed the city.
 - **Finish the sun motorway** is a growing, building mission that suits a player who is already ahead.
-- **Guard the edge of empire** ends in twelve quiet turns if nobody attacks the wall.
+- **Guard the edge of empire** ends in eight quiet turns if nobody attacks the wall.
