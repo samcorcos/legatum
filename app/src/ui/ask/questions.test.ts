@@ -185,6 +185,14 @@ it('says why no unit can upgrade yet, the selected unit first', () => {
   expect(says()).toMatch(/^Your Archer .* can’t become .* yet\. Research .* first\.$/);
   c.local = { ...useGame.getState(), selection: { kind: 'unit', id: 902 } } as never;
   expect(says()).toMatch(/^Your Spearman .* can’t become .* yet\. Research .* first\.$/);
+  // Another that can upgrade is offered after it.
+  c.view.economy.gold = 500;
+  c.view.supply = c.view.supply?.map((s) => ({ ...s, revealed: true, spare: 5 }));
+  c.view.research.known = [UNIT_STATS[UNIT_STATS.Archer.upgradesTo!].requires!];
+  const both = answer('upgrade', c);
+  expect(both.text[1]).toMatch(/^Your Spearman .* can’t become .* yet\./);
+  expect(both.text[2]).toMatch(/^Your Archer .* can become .* now/);
+  expect(both.show).toBeDefined();
 });
 
 it('says who chooses the builds of an outpost or a province’s city, and never sends you back to it', () => {
