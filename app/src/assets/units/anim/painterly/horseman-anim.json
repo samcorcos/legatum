@@ -9,7 +9,7 @@
     64,
     114
   ],
-  "figureHeightFrac": 0.6573,
+  "figureHeightFrac": 0.7785,
   "facings": [
     "se",
     "sw"
@@ -26,8 +26,8 @@
     },
     "move": {
       "fps": {
-        "se": 5.3,
-        "sw": 5.3
+        "se": 7.7,
+        "sw": 7.7
       },
       "loop": true,
       "sheet": "horseman-move-sheet.webp"
@@ -43,7 +43,7 @@
       "attackKind": "melee"
     }
   },
-  "figureWidthFrac": 0.5782,
-  "bodyHeightFrac": 0.6016,
-  "bodyWidthFrac": 0.5469
+  "figureWidthFrac": 0.7969,
+  "bodyHeightFrac": 0.7188,
+  "bodyWidthFrac": 0.7188
 }

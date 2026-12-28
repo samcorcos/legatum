@@ -376,7 +376,6 @@ function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied
   };
 }
 
-export const POSE_WIDTH = 15;
 export interface Poses {
   rows: Float32Array;
   /** Where each body stands, in map pixels, and the tile it is drawn on. Its marks go there too. */

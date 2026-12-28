@@ -22,6 +22,7 @@ Replace Industry (Beta)'s late-bolted `Factory → Steel` / `min(Steel, Oil) →
    - **Machine Age & World War:** `Trench Infantry` & `Infantry` **`Munitions`**; `Howitzer` & `Artillery` **`Steel`**; Armour & Aircraft **`Machines`**.
    - **Modern:** `Mechanised Infantry`, `Main Battle Tank`, Jets **`Machines`**; `Rocket Artillery` **`Munitions`**.
    - **Future:** `Hunter-Killer` **`Machines`**; `Combat Drone` **`Silicon`**; `Autonomous Armour` & Stealth Air **`Machines + Silicon`**.
+   - *After the playtest, [Microchips](28-microchips-direction.md) replaces the materials above for jets, Rocket Artillery, Combat Drone, Autonomous Armour and Stealth aircraft.*
    - Rename Machine Age `TechId::Steel` display name to **`Indirect Fire`** in Industry mode (or globally if consistent).
 4. **Clean UI & Game Log grammar:**
    - Building cards display plain arrow recipes (`1 [Iron] → 1 [Steel]`, `1 [Niter] + 1 [Coal] → 1 [Munitions]`, `1 [Steel] + 1 [Oil] → 1 [Machines]`).

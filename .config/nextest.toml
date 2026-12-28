@@ -2,7 +2,7 @@
 nextest-version = "0.9.100"
 
 # The long tests start first, so the test step's wall time is the longest test, not "the rest, then the longest":
-# the runner used to wait for the 280 s opening-league test to start after the other binaries had been scheduled.
+# the runner used to wait for the 280 s Standard games test to start after the other binaries had been scheduled.
 [[profile.default.overrides]]
-filter = 'test(opening_league_twenty_standard_games_finish_without_panics_or_stalls) | test(same_orders_have_identical_rules_and_views_at_every_difficulty) | test(heartbeat_traffic_cannot_extend_a_watchers_pre_join_deadline) | test(standard_hard_duel_holds_are_consistent_and_never_stall)'
+filter = 'test(twenty_standard_games_have_no_panics_and_at_most_two_stalls) | test(same_orders_have_identical_rules_and_views_at_every_difficulty) | test(heartbeat_traffic_cannot_extend_a_watchers_pre_join_deadline) | test(standard_hard_duel_holds_are_consistent_and_never_stall)'
 priority = 100

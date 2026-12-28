@@ -4,7 +4,8 @@ import type { UnitView } from '../types';
 import { DEATH_MS, fxUnits, world, type CombatPlan } from './combatFx';
 import { HEX_SIZE, tokenHalf } from './grid';
 import type { RenderInput } from './render';
-import { POSE_WIDTH, unitPoser, type Walk } from './unitPoses';
+import { POSE_WIDTH } from './poseWidth';
+import { unitPoser, type Walk } from './unitPoses';
 
 const hex = (i: number) => hexAt(i, 16);
 const pt = (i: number) => world(hex(i));

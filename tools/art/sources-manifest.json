@@ -67,11 +67,6 @@
    "sha256": "8e7b107a645e9ea6d7181df35ea16081f7a505d0d14bddcd6438dc7891e345e9"
   },
   {
-   "path": "app/src/assets/units/archer-source.png",
-   "bytes": 798635,
-   "sha256": "f459f80268880a53ae5a0e787d1efa3e8fd054ab25761a21fb9b0eaedcbd9563"
-  },
-  {
    "path": "app/src/assets/units/arquebusier-source.png",
    "bytes": 935099,
    "sha256": "2924c9ff99ca4b3d87c6b1087aeb9dcbb77dd3e92518650e7df47956c9dbd935"
@@ -180,11 +175,6 @@
    "path": "app/src/assets/units/gaesatae-source.png",
    "bytes": 1148556,
    "sha256": "13f2e4a220929d1dd2650c85a88b92e44fd688efaa4f2fbdcbce3d873bc9b3c2"
-  },
-  {
-   "path": "app/src/assets/units/horseman-source.png",
-   "bytes": 1039831,
-   "sha256": "2ac821809abe4459ebca61431afe0b42cf8b692f695dd0ecb4a3d4228c2e6117"
   },
   {
    "path": "app/src/assets/units/howitzer-source.png",
