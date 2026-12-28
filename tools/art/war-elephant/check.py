@@ -111,6 +111,13 @@ def main(folder):
                 gap = z[foot].min() - top
                 edge = np.hypot(x[foot], y[foot])[z[foot] < top + 0.4].max()
                 say(f"foot {'east' if east > 0 else 'west'} {'fore' if south > 0 else 'hind'}", f"{gap:+.3f} off the stone, {edge:.1f} out", abs(gap) <= goal["feet_off_stone"] and edge < 18.7)
+        # An Asian elephant's ears: against its height at the shoulder, as measured on photographs from the side.
+        for side in ("left", "right"):
+            q, tall = p[own(f"ear.{side}")], z[own("body")].max() - top
+            root = np.array(PARTS["joints"][f"ear.{side}"])
+            within(f"{side} ear's height", np.ptp(q[:, 2]) / tall, goal["ear"]["height"])
+            within(f"{side} ear's breadth", np.linalg.norm((q - root)[:, :2], axis=1).max() / tall, goal["ear"]["breadth"])
+            say(f"{side} ear under the top of the head", f"{q[:, 2].max():.1f}", q[:, 2].max() < z[own("head")].max() - 1.5)
         # The painting's own view.
         a, e = np.radians(PARTS["reference"]["turn"]), np.radians(PARTS["reference"]["above"])
         across = y[solid] * np.cos(a) + x[solid] * np.sin(a)
@@ -151,6 +158,19 @@ def main(folder):
             for rider, a, b in pairs if k == 0 else ():
                 part = max(np.abs(np.linalg.norm(q[a] - q[b], axis=1) - np.linalg.norm(p[a] - p[b], axis=1)).max() for q in (pack.posed(k, r) for r in rows))
                 say(f"{rider} leaves its seat in the {name}", f"{part:.2f}", part < 0.7)
+            if k == 0:
+                # The driver's knees are behind the ears: an ear may lie against a leg, but not go into it.
+                # He sits on the body, so his legs move with it: from knee to ankle to toe, each as thick as crew.py makes it.
+                ears = faces[own("ear")[faces].all(1)]
+                bones = np.array([list(PARTS["crew"]["mahout"]["legs"].values())])[0]
+                line = np.concatenate([a + (b - a) * np.linspace(0, 1, 12)[:, None] for a, b in zip(bones, bones[1:])])
+                line = np.vstack([line, line * [-1, 1, 1]])
+                thick = np.tile(np.r_[np.interp(np.linspace(0, 1, 12), [0, 0.16, 0.3, 0.66, 1], [0.95, 0.9, 0.7, 0.5, 0.4]), np.full(12, 0.5)], 2)
+                clear = 9.0
+                for r in rows:
+                    m = pack.poses[r][B["body"]]
+                    clear = min(clear, (np.linalg.norm(dots(pack.posed(k, r), ears, 0.6)[:, None] - (line @ m[:, :3].T + m[:, 3])[None], axis=2) - thick).min())
+                say(f"ears from the driver's legs in the {name}", f"{clear:.2f}", clear > goal["ear"]["clear_of_leg"])
             last = pack.posed(k, clip["first"] + (clip["count"] - 1 if name == "fall" else round(clip["count"] * clip.get("hit", 0.5))))
             stray = loose(last, faces)
             say(f"loose parts in the {name}", stray or "none", not stray)

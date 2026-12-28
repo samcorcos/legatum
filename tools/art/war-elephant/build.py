@@ -116,13 +116,15 @@ def shape(q, ear):
     """From the source's own places (x aside, y up, z ahead) to the pack's, one side of a standing elephant.
     `ear` is 1 on the ear."""
     x, y, z = q.T.copy()
-    # The ear: longer, and laid back towards the shoulder.
+    # The source's ear is as broad and deep as an African elephant's. An Asian one is about half that, ends level with the jaw, and
+    # its hind edge hangs in towards the neck.
+    own = PARTS["body"]["ear"]
     r = np.hypot(x - 4.3, z - 14.3)
     e = ear * smooth(r, 0, 2.5)
-    turn = np.arctan2(x - 4.3, 14.3 - z) - np.radians(PARTS["body"]["ear_back"]) * e
-    long = r * (1 + 0.24 * e)
+    turn = np.arctan2(x - 4.3, 14.3 - z) - np.radians(own["back"] + own["curl"] * smooth(r, 4, 9)) * e
+    long = r * (1 + (own["wide"] - 1) * e)
     x, z = np.where(ear > 0, 4.3 + long * np.sin(turn), x), np.where(ear > 0, 14.3 - long * np.cos(turn), z)
-    y = y + e * np.where(y < 25, (y - 25) * 0.16, 0)
+    y = y + e * (y - 26) * (own["deep"] - 1)
     # An Asian elephant's back is highest in the middle, and its brow has two domes.
     y = y + (1 - ear) * smooth(y, 20, 27) * (0.9 * np.exp(-(((z + 1) / 5) ** 2)) - 0.8 * np.exp(-(((z - 8.5) / 2.6) ** 2)))
     y = y + (1 - ear) * 1.5 * smooth(y, 24, 28.5) * np.exp(-(((z - 16.8) / 2.4) ** 2)) * (0.72 + 0.4 * np.exp(-(((np.abs(x) - 1.5) / 0.9) ** 2)))
@@ -230,7 +232,7 @@ def hide(q, p, n, ear, trunk, detail, deep):
     spots = smooth(noise(p * 2.1, 5) * 0.6 + noise(p * 5, 6) * 0.4, 0.42, 0.62)
     edge = ear * smooth(np.hypot(x - 4.3, z - 14.3), 4.6, 7.4) + ear * 0.6 * smooth(y, 21, 18)
     face = 0.55 * smooth(z, 20, 23) * (trunk < 0.6) * smooth(y, 20, 22) * (1 - ear)
-    pink = np.clip(edge + face + 0.7 * smooth(trunk, 0.8, 1), 0, 1) * np.maximum(0.25 + 0.75 * spots, 0.8 * edge)
+    pink = np.clip(0.75 * edge + face + 0.7 * smooth(trunk, 0.8, 1), 0, 1) * np.where(ear > 0, 0.1 + 1.1 * spots, 0.25 + 0.75 * spots)
     c = c + (PINK * np.clip(detail, 0.6, 1.3)[:, None] - c) * (0.85 * pink)[:, None]
     # Rings across the trunk.
     c = c * (1 - 0.16 * (trunk > 0.02) * smooth(np.sin(trunk * 120), 0.2, 0.9))[:, None]
@@ -441,7 +443,7 @@ def make_body(b):
     deep = hollows(hp, hf, hn)
     x, y, z = hq.T
     # Hold on to the face, the ears' edges, the trunk and the feet.
-    care = 0.18 + 0.5 * smooth(z, 14.5, 17) + 0.28 * (trunk > 0) + 0.25 * hear + 0.3 * smooth(y, 3, 1)
+    care = 0.18 + 0.5 * smooth(z, 14.5, 17) + 0.28 * (trunk > 0) + 0.15 * hear + 0.3 * smooth(y, 3, 1)
     care = np.clip(care + 0.5 * ((z < -13) & (y < 18)), 0, 1)
     fine = Near(hp, hf)
     # The eyeball fills its socket for the paint only.
@@ -449,7 +451,7 @@ def make_body(b):
     low = reduce(hp, hf, PARTS["triangles"]["body"][0] / 2, keep=care)
     lows = [(low[0], low[1], unwrap(low[0], low[1], 62))]
     for target in PARTS["triangles"]["body"][1:]:
-        hold = fine.read(lows[-1][0], care)[0]
+        hold = fine.read(lows[-1][0], np.clip(care + 0.3 * hear + 0.4 * smooth(y, 3, 1), 0, 1))[0]
         lows.append(reduce(*lows[-1][:2], target / 2, uv=lows[-1][2], keep=hold))
     raw_uv = raw[2]
     spots = place(b.sheet, *lows[0], PARTS["texels"]["body"])
@@ -524,7 +526,7 @@ def body_hold(q, ear, trunk, p):
     tail = (np.abs(x) < 1.1) * (z < -12.9) * smooth(y, 19.5, 16.5) * (y > 6)
     head = smooth(z, 9.5, 14.5) * smooth(y, 14, 18)
     head = np.maximum(head, ear)
-    flap = ear * smooth(np.hypot(x - 4.3, z - 14.3), 0.2, 2.2)
+    flap = ear * smooth(np.hypot(x - 4.3, z - 14.3), 0.5, 2.0)
     a, c, d = smooth(trunk, 0.04, 0.22), smooth(trunk, 0.32, 0.52), smooth(trunk, 0.62, 0.82)
     hold[:, B["tail"]] = tail
     # Legs. The knee and the ankle each take a short way to bend, so that a column of a leg stays one.
@@ -803,7 +805,7 @@ def poses():
     return np.concatenate([still, moves.march(clips["march"]["count"]), moves.strike(clips["strike"]["count"], clips["strike"]["hit"]), moves.fall(clips["fall"]["path"], clips["fall"]["count"])])
 
 
-FAINT = 0.12
+FAINT = 0.13
 
 
 def shares(hold):
@@ -917,7 +919,7 @@ def write(b, folder):
     bend = poses()
     out["poses.f32"] = bend.astype("<f4").tobytes()
     picture = io.BytesIO()
-    Image.fromarray(np.rint(np.clip(b.sheet.rgb, 0, 255)).astype("u1")).save(picture, "WEBP", quality=82, method=6)
+    Image.fromarray(np.rint(np.clip(b.sheet.rgb, 0, 255)).astype("u1")).save(picture, "WEBP", quality=81, method=6)
     out["paint.webp"] = picture.getvalue()
     march, strike, fall = (PARTS["clips"][k] for k in ("march", "strike", "fall"))
     first = 1 + march["count"]
@@ -933,7 +935,7 @@ def write(b, folder):
         # A hind foot, then the fore foot of the same side: how the renderer knows which foot bears weight.
         "gait": {"cycles": 1, "feet": [{"bones": [B[f"{name}.{k}"] for k in ("upper", "lower", "foot")], "lift": lift, "swing": moves.SWING[name[:4]]} for name, lift in moves.ORDER.items()]},
         "models": {"elephant": {"high": round(high, 3), "levels": levels, "radius": round(reach, 3)}},
-        "paint": {"quality": 82, "size": [b.sheet.wide, b.sheet.high]},
+        "paint": {"quality": 81, "size": [b.sheet.wide, b.sheet.high]},
         "poses": len(bend),
         "sha256": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(out.items())},
     }

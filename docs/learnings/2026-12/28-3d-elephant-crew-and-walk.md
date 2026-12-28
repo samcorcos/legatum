@@ -21,7 +21,10 @@
 - **Round the poses, and the file packs to half.** As plain floats their last digits are noise. In steps of 1/4096 for the turns and 1/256
   for the places no corner moves by more than 0.02.
 - **Every bone that holds a corner is another look at the poses.** The drawing skips only shares of nothing, so a soft bend with a faint
-  second or third bone costs as much as a strong one. Taking 0.12 from every share and scaling the rest back up (`build.py`, `FAINT`) took
+  second or third bone costs as much as a strong one. Taking 0.13 from every share and scaling the rest back up (`build.py`, `FAINT`) took
   8% off with no visible change. A plain cut-off would leave a step in the bend. `check.py` holds the count to the old pack's.
 - **Judge a blow from the game's camera, not by the distance in space.** The spear passed 2.5 units from the driver and looked as if it stabbed
   him. The soldier now turns and thrusts down over the rail on his right; `check.py` keeps the spear 5 units from the driver.
+- **An African ear gives an Indian elephant away.** The source's ear was 0.43 of the height at the shoulder, and 0.39 broad. On photographs from the
+  side an Indian bull's is about 0.24 to 0.32 tall and 0.2 broad, its tip level with the jaw; the game's painting has 0.36 by 0.30. `check.py` holds
+  ours to that range, and keeps both ears out of the driver's legs in every clip: the old ones ran through his shins, unseen.

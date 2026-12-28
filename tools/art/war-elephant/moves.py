@@ -254,7 +254,7 @@ def strike(count, hit):
         body = hung(np.eye(4), np.array([0, -7.0, 13.0]), [("x", k(0, 1.0, 2.6, -2.6, -2.0, 0.2, 0.3, 0)), ("z", k(0, -0.6, -1.4, 1.4, 1.0, 0, 0, 0))],
                     (0, k(0, -0.6, -1.25, 1.7, 1.75, 0.8, 0.15, 0), k(0, -0.2, -0.55, -0.1, -0.3, -0.2, -0.05, 0)))
         curl = lambda late: k(0, 5, 15, -15, -21, -5, 3, 0, late=late)  # noqa: E731, B023
-        flare = k(0, 2, -8, 26, 30, 16, 5, 0, late=0.02)
+        flare = k(0, 3, 6, 14, 17, 9, 3, 0, late=0.02)
         animal = {
             "body": body,
             "head": [("x", k(0, 6, 15, -17, -14, -4, 1.5, 0)), ("z", k(0, 2, 5, -6, -3, 1.5, 0.5, 0)), ("y", k(0, 0, -3, 4, 2, 0, 0, 0))],
@@ -345,8 +345,8 @@ def march(count):
         animal = {
             "body": body,
             "head": [("x", 2.6 * np.cos(4 * np.pi * (t - 0.36))), ("z", -1.6 * lag(0.12)), ("y", 0.9 * side)],
-            "ear.left": [("z", -5 - 4 * np.cos(4 * np.pi * (t - 0.42)))],
-            "ear.right": [("z", 5 + 4 * np.cos(4 * np.pi * (t - 0.42)))],
+            "ear.left": [("z", -3 - 3 * np.cos(4 * np.pi * (t - 0.42)))],
+            "ear.right": [("z", 3 + 3 * np.cos(4 * np.pi * (t - 0.42)))],
             "trunk.base": [("x", 2.5 * np.cos(4 * np.pi * (t - 0.41))), ("z", 4 * lag(0.2))],
             "trunk.middle": [("x", 3.5 * np.cos(4 * np.pi * (t - 0.46))), ("z", 5 * lag(0.27))],
             "trunk.tip": [("x", 5 * np.cos(4 * np.pi * (t - 0.51))), ("z", 6 * lag(0.34))],
@@ -368,8 +368,8 @@ def idle(count):
     for t in np.arange(count) / count:
         animal = {
             "head": [("x", 1.4 * wave(t)), ("z", 1.7 * wave(t, 1, 0.2))],
-            "ear.left": [("z", -13 * beats(t))],
-            "ear.right": [("z", 13 * beats(t - 0.02))],
+            "ear.left": [("z", -9 * beats(t))],
+            "ear.right": [("z", 9 * beats(t - 0.02))],
             "trunk.base": [("x", 3 * wave(t, 2, 0.1)), ("z", 5 * wave(t, 1, 0.3))],
             "trunk.middle": [("x", 4 * wave(t, 2, 0.2)), ("z", 6 * wave(t, 1, 0.37))],
             "trunk.tip": [("x", 7 * wave(t, 2, 0.3)), ("z", 6 * wave(t, 1, 0.44))],
