@@ -575,7 +575,7 @@ mod tests {
                 "rider" => &[7, 10, 13, 16],
                 "walker" => &[6, 9, 12, 15],
                 _ if b.bones == 32 => &[8, 11, 14, 17],
-                _ if b.bones >= 20 => &[12, 18],
+                _ if (20..=25).contains(&b.bones) => &[12, 18],
                 _ => {
                     assert_eq!(old, b.poses);
                     continue;

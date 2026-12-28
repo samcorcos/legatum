@@ -139,7 +139,7 @@ mod tests {
             let size = b.bones as usize * 12;
             let original = b.poses.len();
             let Some(rows) = prepare(&name, &mut b) else {
-                assert!(b.bones < 20 || b.bones == 32 || piece == "gun");
+                assert!(!(20..=25).contains(&b.bones) || piece == "gun");
                 assert_eq!(original, b.poses.len());
                 continue;
             };
