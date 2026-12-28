@@ -112,9 +112,11 @@ One wind blows over the board, the way the sea's swell runs. Trees, hedges and t
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
 The same gusts pass over ripe crops as light alone (`crops.wgsl`), in streaks. The page's painter knows each plot, so it stores how much
-of a gust the plot shows with the paint, in the low part of the number that tells water. A frame adds the light. It is neutral and brings
-no colour. Green crops show it less, and ploughed plots, hedges, ditches, roads, yards, burnt farms and remembered land not at all. A farm in
-sight and in view asks for the same 8 Hz where a map unit is more than half a device pixel. Farther out the gust has faded and asks for none.
+of a gust the plot shows with the paint. It uses the number that tells water, but only 13 units or more from the sea and 6.8 from a river,
+where that number is otherwise nothing. A frame reads it as crops from 8 and 4.4 on, so the two never mix. The light is neutral and brings no
+colour. Green crops show it less. Ploughed plots, banks and ditches, roads, yards, water and the land beside it, burnt farms and remembered
+land do not show it at all. A farm in
+sight and in view asks for the same 8 Hz where a map unit is more than 0.65 of a device pixel. Farther out the gust has faded and asks for none.
 
 A Quarry and a Mine have parts that move while they are in sight and not pillaged: a hoist, an ore cart, a winding wheel. The works'
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for

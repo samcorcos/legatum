@@ -1250,7 +1250,8 @@ fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
     let [x, y] = middle(plain);
     // From the middle of the shared edge, in map units: where `CROPS` in ground.wgsl and `toss` put these plots.
     let (ripe, ploughed) = ([[-4., -12.], [4., -12.]], [[-4., 2.], [4., 2.]]);
-    let ditch = [27., 7.];
+    // Where the painter bends the lines between plots, too.
+    let ditch = [15.375, -3.875];
     for watered in [[false, true], [true, false], [true, true], [false, false]] {
         let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
         let farms: Vec<_> = (0..2)
@@ -1292,18 +1293,94 @@ fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
             "ripe, {watered:?}: {a} {b}"
         );
         assert_eq!(ploughed.map(most), [0; 2], "ploughed, {watered:?}");
-        // The painter bends its lines by up to half a unit.
-        let near = (0..9).map(|k| {
-            [
-                ditch[0] + (k % 3 - 1) as f32 * 0.5,
-                ditch[1] + (k / 3 - 1) as f32 * 0.5,
-            ]
-        });
-        assert_eq!(
-            near.map(most).min(),
-            Some(0),
-            "a bank or its ditch, {watered:?}"
-        );
+        assert_eq!(most(ditch), 0, "all of a ditch, {watered:?}");
+    }
+}
+
+/// A river and the sea lie in the farms' own hexes. The same land without farms, at the same moments, tells what the water does alone.
+#[test]
+fn a_gust_leaves_a_farms_river_and_beach_alone() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let tiles = vec![("Grassland", true, 0); count as usize];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let first = 6 * SIZE[0] + 4;
+    let [x, y] = middle(first);
+    // The middle of the edge the two farms share. The water lies to its right, straight up and down the map.
+    let x = x + 31.176_915;
+    let farms = |k: i32| serde_json::json!({"tile": first + k, "kind": "Farm", "upgraded": false, "pillaged": false});
+    let (river, coast) = (14., 22.);
+    for sea in [false, true] {
+        let texel = |i: u32| {
+            let dx = 2. * (i % size[0]) as f32 + 1. - 31.176_915 - x;
+            if sea {
+                let inland = (128. + 8. * (coast - dx)).clamp(0., 255.) as u8;
+                return [inland, 0, 90, 0];
+            }
+            let inside = 1.25 - (dx - river).abs();
+            let near = (128. + 16. * inside).clamp(0., 255.) as u8;
+            [255, near, 90, if near > 0 { 40 } else { 0 }]
+        };
+        let texels: Vec<u8> = (0..size[0] * size[1]).flat_map(texel).collect();
+        for (zoom, least) in [(4., 8), (1.25, 8), (0.45, 2)] {
+            let film = |tilled: bool| {
+                let mut board = bare_board(&gpu, &packet.to_string(), (size, texels.clone()));
+                if tilled {
+                    let both = serde_json::json!([0, [farms(0), farms(1)]]);
+                    board.update_improvements(&both.to_string()).unwrap();
+                }
+                board
+                    .set_view([x, y], zoom, 90., 0., [360., 240.])
+                    .unwrap();
+                let mut look = |k: i32| gpu.picture_at(&mut board, [720, 480], k as f32);
+                (0..=12).map(&mut look).collect::<Vec<_>>()
+            };
+            let (tilled, bare) = (film(true), film(false));
+            let (mut water, mut open, mut other, mut ripe, mut flows) = (0, 0, 0, 0, 0);
+            for (px, py, _) in tilled[0].enumerate_pixels() {
+                let [dx, dy] =
+                    [(px, 360.), (py, 240.)].map(|(at, half)| (at as f32 + 0.5 - half) / (2. * zoom));
+                let of = |film: &[image::RgbaImage], k: usize, c: usize| {
+                    i32::from(film[k].get_pixel(px, py).0[c])
+                };
+                // How far apart the two boards' changes are, at the same moment.
+                let apart = |k: usize, c: usize| {
+                    let change = |film: &[image::RgbaImage]| of(film, k, c) - of(film, 0, c);
+                    (change(&tilled) - change(&bare)).abs()
+                };
+                let most = |of: &dyn Fn(usize, usize) -> i32| {
+                    (0..=12)
+                        .flat_map(|k| (0..3).map(move |c| (k, c)))
+                        .map(|(k, c)| of(k, c))
+                        .max()
+                        .unwrap()
+                };
+                if dx.abs() > 64. || dy.abs() > 38. {
+                    other = other.max(most(&apart));
+                    continue;
+                }
+                let off = if sea { coast - dx } else { (dx - river).abs() };
+                if off < if sea { 9. } else { 4. } {
+                    water = water.max(most(&apart));
+                }
+                // Well in the water, the paint under it does not show.
+                if off < if sea { -6. } else { 1. } {
+                    open = open.max(most(&|k, c| (of(&tilled, k, c) - of(&bare, k, c)).abs()));
+                    flows = flows.max(most(&|k, c| (of(&bare, k, c) - of(&bare, 0, c)).abs()));
+                }
+                if (dx + 4.).hypot(dy + 12.) < 1.5 {
+                    ripe = ripe.max(most(&apart));
+                }
+            }
+            let what = format!("sea {sea}, zoom {zoom}: water and its edge {water}, open water {open}, moves {flows}, other land {other}, ripe {ripe}");
+            println!("{what}");
+            assert!(water <= 3 && open <= 3 && other == 0, "{what}");
+            assert!(ripe >= least && flows > 0, "{what}");
+        }
     }
 }
 
