@@ -140,7 +140,7 @@ def hoist(w, at, turn, high=9., wait=0):
         w.beam(put(3.35 * k, -1.2, high * .36), put(3.35 * k, 1.2, high * .36), .45, fine=True)
     w.beam(put(-4.3, 0, high), put(4.3, 0, high), .85)
     hub, along = np.array(put(-3.4, 0, 2.4)), np.array([-s, c, 0])
-    with w.moving(lambda t: spin(hub, along, (lift(t) - lift(0)) / .6)):
+    with w.moving(lambda t: spin(hub, along, (lift(t) - lift(0)) / .6), over=True):
         w.round(hub - 1.3 * along, [(0, .6), (2.6, .6)], 'board', 7, .8, axis=along, fine=True)
         for k in (-1, 1):
             for a in (0, np.pi / 2):
@@ -331,7 +331,7 @@ def winding(w, at, high=13.5):
     rim = [np.array([x + 2. * np.cos(t), y + .3, high + 2. + 2. * np.sin(t)]) for t in np.arange(10) * np.pi / 5]
     # It winds a load up the shaft, then lets the rope down.
     wound = keyed((1, 0), (10, 9), (13, 9), (22, 0))
-    with w.moving(lambda t: spin([x, y + .3, high + 2.], [0, 1, 0], wound(t) - wound(0))):
+    with w.moving(lambda t: spin([x, y + .3, high + 2.], [0, 1, 0], wound(t) - wound(0)), over=True):
         for k, on in enumerate(rim):
             w.beam(on, rim[(k + 1) % 10], (.5, .42), 'iron', .9)
             if k < 5:

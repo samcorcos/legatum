@@ -1033,7 +1033,7 @@ fn a_ruin_gleams_only_in_sight() {
     assert!(remembered.iter().all(|&n| n == 0), "{remembered:?}");
 }
 
-/// The hoist of a Quarry and the cart of a Mine move while the seat sees them. A pillaged work keeps still, so does a
+/// Every improvement but a plain Farm has parts that move while the seat sees it. A pillaged work keeps still, so does a
 /// remembered one, and so does every one while the clock stands at 0, too far off to be seen moving, or out of view.
 #[test]
 fn a_work_is_worked_only_in_sight() {
@@ -1046,12 +1046,26 @@ fn a_work_is_worked_only_in_sight() {
     let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);
-    for kind in ["Quarry", "Mine"] {
+    let kinds = [
+        ("Farm", true),
+        ("Pasture", false),
+        ("Pasture", true),
+        ("Quarry", true),
+        ("Mine", true),
+        ("LumberMill", false),
+        ("OilWell", false),
+        ("OilWell", true),
+        ("SaltpetreWorks", false),
+        ("QuartzMine", false),
+        ("FishingBoats", false),
+        ("Aquaculture", false),
+    ];
+    for (kind, upgraded) in kinds {
         for (live, pillaged) in [(true, false), (true, true), (false, false)] {
             let tiles = vec![("Grassland", live, 0); count as usize];
             let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
             let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
-            let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": true, "pillaged": pillaged}]]);
+            let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": upgraded, "pillaged": pillaged}]]);
             board.update_improvements(&work.to_string()).unwrap();
             // Without the grass, which sways.
             gpu.install(&mut board, &["works".into()]);
@@ -1060,18 +1074,26 @@ fn a_work_is_worked_only_in_sight() {
                 let picture = gpu.picture_at(&mut board, [360, 240], seconds);
                 (picture, board.ambient())
             };
-            let near = [x, y - 20., 2.4];
+            let near = [x, y, 2.];
             let (still, asked) = look(near, 0.);
             assert_eq!(asked, 0, "a stopped clock");
             let busy = live && !pillaged;
-            for seconds in [4., 9., 15.] {
+            let changed = [4., 9., 15.].map(|seconds| {
                 let (then, asked) = look(near, seconds);
                 assert_eq!(asked, if busy { 8 } else { 0 }, "{kind}");
-                let changed = still.pixels().zip(then.pixels()).filter(|(a, b)| a != b);
-                let changed = changed.count();
-                println!("{kind} {live} {pillaged} {seconds}: {changed}");
-                assert!(if busy { changed > 100 } else { changed == 0 }, "{changed}");
-            }
+                still
+                    .pixels()
+                    .zip(then.pixels())
+                    .filter(|(a, b)| a != b)
+                    .count()
+            });
+            println!("{kind} {upgraded} {live} {pillaged}: {changed:?}");
+            // Some of them rest for a while.
+            let most = changed.into_iter().max().unwrap();
+            assert!(
+                if busy { most > 300 } else { most == 0 },
+                "{kind} {changed:?}"
+            );
             assert_eq!(look(near, 0.), (still, 0), "as it was");
             assert_eq!(look([x, y, 0.3], 6.).1, 0, "too far off");
             assert_eq!(look([x + 9000., y, 2.4], 6.).1, 0, "out of view");
@@ -1289,6 +1311,70 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
             }
         }
     }
+}
+
+/// A boat in sight rides the swell and asks for the water's own frames. It holds still while the clock does, too far off to be seen
+/// moving, and on water that the seat only remembers; and it goes into a voyage, a shot and a sinking from where it lies.
+#[test]
+fn a_boat_rides_the_swell_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let home = SIZE[0] * 4 + 5;
+    let [x, y] = middle(home);
+    let units = r#"[0, [{"id": 1, "kind": "Spearman", "color": [20, 80, 100, 255]}]]"#;
+    let changed = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far = |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| {
+            (0..3).any(|k| a[k].abs_diff(b[k]) > 24)
+        };
+        a.pixels().zip(b.pixels()).filter(far).count()
+    };
+    let mut board = sea(&gpu, [-1, -1], -400.);
+    board.update_units(units).unwrap();
+    gpu.packs(&mut board);
+    let mut draw = |zoom, seconds, clip, share| {
+        board
+            .set_view([x, y - 6.], zoom, 50., 0., [160., 120.])
+            .unwrap();
+        let row = [0., home as f32, x, y, 0., 0., clip, share, 1., 0., 0., x, y];
+        assert_eq!(board.pose_units(&row).len(), 1);
+        (
+            gpu.picture_at(&mut board, [320, 240], seconds),
+            board.ambient(),
+        )
+    };
+    let (still, asked) = draw(2.4, 0., 0., 0.);
+    assert_eq!(asked, 0, "a stopped clock");
+    // A quarter of a swell apart, the masts and the rim have moved against the sky and the sea.
+    let moments = [2., 4.4, 6.8, 9.2].map(|t| (t, draw(2.4, t, 0., 0.)));
+    let moved = moments.windows(2).map(|w| changed(&w[0].1.0, &w[1].1.0));
+    let moved = moved.max().unwrap();
+    assert!(moved > 600, "{moved}");
+    for (t, (alone, asked)) in &moments {
+        assert_eq!(*asked, 8);
+        for (clip, share) in [(1., 0.), (1., 1.), (2., 0.), (2., 1.), (4., 0.)] {
+            let jump = changed(alone, &draw(2.4, *t, clip, share).0);
+            assert!(
+                jump * 20 < moved,
+                "{clip} {share} at {t}: {jump} of {moved}"
+            );
+        }
+    }
+    assert_eq!(draw(2.4, 0., 0., 0.), (still, 0), "as it was");
+    assert_eq!(draw(0.1, 6., 0., 0.).1, 0, "too far off");
+    // The picture's edge is 33 units from its middle. Past it by more than the hull and the foam reach, it asks for nothing.
+    for (aside, asked) in [(68., 0), (-68., 0), (0., 8)] {
+        board
+            .set_view([x + aside, y - 6.], 2.4, 50., 0., [160., 120.])
+            .unwrap();
+        gpu.picture_at(&mut board, [320, 240], 6.);
+        assert_eq!(board.ambient(), asked, "{aside} aside");
+    }
+
+    let mut board = sea(&gpu, [home, -1], -400.);
+    board.update_units(units).unwrap();
+    let row = [0., home as f32, x, y, 0., 0., 0., 0., 1., 0., 0., x, y];
+    assert!(board.pose_units(&row).is_empty(), "only remembered");
 }
 
 /// The War Elephant has no march of its own. It goes on standing as it glides along, and doesn't freeze.
