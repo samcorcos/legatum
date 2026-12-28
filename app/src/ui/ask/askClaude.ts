@@ -3,21 +3,34 @@
 import { create } from 'zustand';
 import { TECH_NAME, factionName } from '../../data';
 import { inDesktopApp } from '../../platform/app';
-import { localGet, localSet } from '../../platform/storage';
+import { inNativeApp } from '../../platform/phone';
+import { localGet, localSet, safeRemoveItem } from '../../platform/storage';
 import type { State } from '../../store';
 import { QUESTIONS, type AskContext } from './questions';
 
 /** scripts/build-web.sh bakes the address in; other builds leave it empty, and typed questions stay on this device.
- *  The desktop app ships the same build, but the Worker does not accept its address (legatum://app), so it has none. */
-export const ASK_URL: string = inDesktopApp() ? '' : String(import.meta.env.VITE_LEGATUM_ASK_URL ?? '').replace(/\/+$/, '');
+ *  The installed apps never have it: only the website can be switched off with one deploy. */
+export const ASK_URL: string = inDesktopApp() || inNativeApp() ? '' : String(import.meta.env.VITE_LEGATUM_ASK_URL ?? '').replace(/\/+$/, '');
 const KEY = 'legatum.askClaude';
 export const MAX_QUESTION = 200;
 
-/** `allowed`: null until the player has chosen. */
+/** What a switch that turns this on says about it, on a computer and a phone. */
+export const ASK_NOTE = 'In solo games, Anthropic gets your typed questions and game facts, including city names, units and Gold. Leave out private details.';
+
+const saved = (): boolean | null => ({ on: true, off: false })[localGet(KEY) ?? ''] ?? null;
+/** `allowed`: null until the player has chosen. It says what is saved, so a choice that could not be saved is never shown as made. */
 export const useAskClaude = create<{ allowed: boolean | null; allow(on: boolean): void }>((set) => ({
-  allowed: { on: true, off: false }[localGet(KEY) ?? ''] ?? null,
-  allow: (on) => { localSet(KEY, on ? 'on' : 'off'); set({ allowed: on }); },
+  allowed: saved(),
+  allow: (on) => {
+    localSet(KEY, on ? 'on' : 'off');
+    // Full storage may refuse the no but still let the old yes go.
+    if (!on && saved()) safeRemoveItem('local', KEY);
+    set({ allowed: saved() });
+  },
 }));
+/** The saved choice, read again: another tab, or cleared site data, may have taken the yes back. */
+const reread = () => { useAskClaude.setState({ allowed: saved() }); return useAskClaude.getState().allowed === true; };
+globalThis.addEventListener?.('storage', (e) => { if (e.key === KEY || e.key === null) reread(); });
 
 /** Online and shared games keep to the written answers. */
 export const canAskClaude = (s: Pick<State, 'net' | 'humans'>) => ASK_URL !== '' && !s.net && s.humans.length === 1;
@@ -36,8 +49,9 @@ export function factsFor(c: AskContext): Fact[] {
 
 export interface Reply { answer: string | null; show: string | null; next: string[] }
 
-/** Claude's answer, or null when it can't be had: the caller then shows a written one. */
+/** Claude's answer, or null when it can't be had or the player no longer allows it: the caller then shows a written one. */
 export async function askClaude(question: string, c: AskContext): Promise<Reply | null> {
+  if (!reread()) return null;
   try {
     const response = await fetch(`${ASK_URL}/v1/ask`, {
       method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(15_000),

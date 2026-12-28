@@ -9,6 +9,8 @@ import { citiesFixture } from '../../test/citiesFixture';
 import { viewFromFixture } from '../../test/fixtureEngine';
 import { CommandBar } from '../CommandBar';
 import { useAskClaude } from './askClaude';
+import { AskSettings } from './AskSettings';
+import { SettingsPage } from '../../mobile/pages/SettingsPage';
 
 const openMenu = vi.fn();
 
@@ -20,6 +22,11 @@ const start = (change = {}) => {
   render(<CommandBar close={vi.fn()} places={{ menu: openMenu, sidebar: vi.fn() }} />);
   return view;
 };
+/** The choice as saved by an earlier visit. */
+const choose = (allowed: boolean | null) => {
+  if (allowed === null) localStorage.removeItem('legatum.askClaude'); else localStorage.setItem('legatum.askClaude', allowed ? 'on' : 'off');
+  useAskClaude.setState({ allowed });
+};
 const type = (text: string) => userEvent.type(screen.getByRole('combobox'), text);
 const status = () => screen.getByRole('status').textContent;
 
@@ -27,13 +34,13 @@ beforeEach(() => {
   localStorage.clear();
   fetched.mockReset();
   vi.stubGlobal('fetch', fetched);
-  useAskClaude.setState({ allowed: true });
+  choose(true);
   reply({ answer: 'Units with Siege.', show: 'win', next: ['gold', 'nope'] });
 });
 afterEach(cleanup);
 
 it('asks before anything is sent, and Enter alone is not a yes', async () => {
-  useAskClaude.setState({ allowed: null });
+  choose(null);
   start();
   await type('why do my spearmen lose?{Enter}{Enter}');
   expect(status()).toContain('Anthropic');
@@ -46,7 +53,7 @@ it('asks before anything is sent, and Enter alone is not a yes', async () => {
 });
 
 it('takes no for an answer, then gives the written one and does not ask again', async () => {
-  useAskClaude.setState({ allowed: null });
+  choose(null);
   start();
   await type('how do my units heal?{Enter}');
   await userEvent.click(screen.getByRole('option', { name: /^No/ }));
@@ -57,7 +64,7 @@ it('takes no for an answer, then gives the written one and does not ask again', 
 });
 
 it('says before the yes that it covers later questions, then does not ask again', async () => {
-  useAskClaude.setState({ allowed: null });
+  choose(null);
   start();
   await type('why am I poor?{Enter}');
   expect(status()).toContain('this and future typed questions');
@@ -74,14 +81,14 @@ it('says before the yes that it covers later questions, then does not ask again'
 it('turns on only through Settings, and off from the bar', async () => {
   for (const allowed of [null, false]) {
     openMenu.mockReset();
-    useAskClaude.setState({ allowed });
+    choose(allowed);
     start();
     await type('claude{Enter}');
     expect(openMenu).toHaveBeenCalledWith('settings');
     expect(useAskClaude.getState().allowed).toBe(allowed);
     cleanup();
   }
-  useAskClaude.setState({ allowed: true });
+  choose(true);
   start();
   await type('claude');
   await userEvent.click(screen.getByRole('option', { name: /Turn off Claude/ }));
@@ -91,7 +98,7 @@ it('turns on only through Settings, and off from the bar', async () => {
 
 it.each([['goes online', { net: {} as never }], ['gets a second player', { humans: [0, 1] }], ['moves to another turn', null]])(
   'drops the prompt when the game %s, and sends nothing', async (_, change) => {
-    useAskClaude.setState({ allowed: null });
+    choose(null);
     const view = start();
     await type('why am I poor?{Enter}');
     const yes = screen.getByRole('option', { name: /^Yes/ });
@@ -180,4 +187,38 @@ it('keeps to the written answers in a shared or online game', async () => {
   start({ net: {} as never });
   await type('how do my units heal?');
   expect(screen.queryByRole('option', { name: /Claude/ })).toBeNull();
+});
+
+it.each([['turns it off', 'off'], ['clears the site data', null]])('sends nothing once another tab %s', async (_, value) => {
+  start();
+  await type('how do my units heal?');
+  if (value) localStorage.setItem('legatum.askClaude', value); else localStorage.removeItem('legatum.askClaude');
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(status()).toContain('Leave the unit alone'));
+  expect(status()).not.toContain('Claude');
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it('follows a choice made in another tab', () => {
+  localStorage.setItem('legatum.askClaude', 'off');
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude' })); });
+  expect(useAskClaude.getState().allowed).toBe(false);
+});
+
+it('a no that full storage refuses still ends the saved yes', () => {
+  let kept: string | null = 'on';
+  vi.stubGlobal('localStorage', { getItem: () => kept, setItem: () => { throw new DOMException('', 'QuotaExceededError'); }, removeItem: () => { kept = null; } });
+  useAskClaude.getState().allow(false);
+  vi.unstubAllGlobals();
+  expect(kept).toBeNull();
+  expect(useAskClaude.getState().allowed).toBeNull();
+});
+
+it('says what is sent beside the switch, on a computer and a phone', () => {
+  for (const screenOf of [<AskSettings />, <SettingsPage onClose={vi.fn()} onAccount={vi.fn()} />]) {
+    const { container } = render(screenOf);
+    expect(container.textContent).toContain('Let Claude answer typed questions');
+    expect(container.textContent).toContain('Anthropic gets your typed questions and game facts, including city names');
+    cleanup();
+  }
 });

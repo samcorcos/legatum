@@ -8,11 +8,12 @@ import { viewFromFixture } from '../../test/fixtureEngine';
 beforeEach(() => { vi.resetModules(); localStorage.clear(); localStorage.setItem('legatum.askClaude', 'on'); });
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-// The desktop app ships the website's build, address included, but the Worker refuses its origin (legatum://app).
-it.each([['a build with no address', '', undefined], ['the desktop app', 'https://ask.example', { platform: 'linux' }]])(
-  '%s offers no Claude and sends nothing', async (_, url, bridge) => {
+// An installed app would keep the address until its next update, so it never has one.
+it.each([['a build with no address', '', {}], ['the desktop app', 'https://ask.example', { legatumDesktop: { platform: 'linux' } }],
+  ['the iPhone app', 'https://ask.example', { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios' } }]])(
+  '%s offers no Claude and sends nothing', async (_, url, bridge: Record<string, unknown>) => {
     vi.stubEnv('VITE_LEGATUM_ASK_URL', url);
-    vi.stubGlobal('legatumDesktop', bridge);
+    for (const [name, value] of Object.entries(bridge)) vi.stubGlobal(name, value);
     const fetched = vi.fn();
     vi.stubGlobal('fetch', fetched);
     const { useGame } = await import('../../store');

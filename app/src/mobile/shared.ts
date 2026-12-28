@@ -40,4 +40,4 @@ export function openNameField(i: HTMLInputElement): void {
   i.setSelectionRange(0, i.value.length, 'backward');
   i.scrollLeft = 0;
 }
-export { ASK_URL, useAskClaude } from '../ui/ask/askClaude';
+export { ASK_NOTE, ASK_URL, useAskClaude } from '../ui/ask/askClaude';

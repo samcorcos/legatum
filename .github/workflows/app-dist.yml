@@ -19,7 +19,6 @@ jobs:
     env:
       # Optional, as in deploy-web.yml: the game-upload Worker and the accounts Worker the build talks to.
       LEGATUM_GAMES_URL: ${{ vars.LEGATUM_GAMES_URL }}
-      LEGATUM_ASK_URL: ${{ vars.LEGATUM_ASK_URL }}
       LEGATUM_ACCOUNTS_URL: ${{ vars.LEGATUM_ACCOUNTS_URL }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

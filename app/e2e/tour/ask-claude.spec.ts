@@ -47,4 +47,32 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await bar.getByRole('option', { name: 'Show me in Research' }).click();
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
   });
+
+  test('Settings says what is sent, and a no in another tab stops this one', async ({ page, context }) => {
+    test.setTimeout(150_000);
+    let asked = 0;
+    await context.route(url + '/**', (route) => { asked++; return route.abort(); });
+    await loadFixture(page, coreFixture(improvementCity()), 12);
+    await dismissCelebrations(page);
+    if (phone) {
+      await page.getByTestId('menu-medallion').click();
+      await page.getByTestId('menu-settings').click();
+    } else {
+      await page.keyboard.press('Control+k');
+      await page.locator('dialog.command-bar').getByRole('combobox').fill('claude');
+      await page.keyboard.press('Enter');
+    }
+    const control = phone ? page.getByRole('switch', { name: /Let Claude/ }) : page.getByRole('checkbox', { name: /Let Claude/ });
+    await control.scrollIntoViewIfNeeded();
+    await expect(page.getByText('including city names, units and Gold')).toBeVisible();
+    await control.click();
+    await page.screenshot({ path: `test-results/claude-settings-${width}.png` });
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('legatum.askClaude'))).toBe('on');
+    const other = await context.newPage();
+    await other.goto('/');
+    await other.evaluate(() => localStorage.setItem('legatum.askClaude', 'off'));
+    await other.close();
+    await expect(control).not.toBeChecked();
+    expect(asked).toBe(0);
+  });
 });

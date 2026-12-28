@@ -17,7 +17,8 @@ Privacy section is the promise to players.
   Guide, about 35,000 tokens.
 - No question or answer is stored or logged. The day's counts are kept against salted hashes of addresses, never the
   addresses; the first question of a later day deletes them.
-- The desktop app never offers this: its origin (`legatum://app`) is not in `ALLOWED_ORIGINS`.
+- Only the website offers this. The desktop and iPhone apps never do (`ASK_URL` in `askClaude.ts`), and the Worker does not
+  accept them (`ALLOWED_ORIGINS`), so turning it off never waits for an app update.
 
 ## Turn it on
 
@@ -33,7 +34,8 @@ Privacy section is the promise to players.
 
 To turn it off at once: `npx wrangler secret delete ANTHROPIC_API_KEY`. That stops every call to Anthropic, and the bar
 gives its written answers. Pages of players who agreed still send their questions to the Worker, which refuses them. To
-stop that too, clear `LEGATUM_ASK_URL` and run **Deploy web**; pages already open stop when they reload.
+stop that too, clear `LEGATUM_ASK_URL` and run **Deploy web**. A page already open stops when it reloads. An earlier build
+kept for a saved game (`v/<id>/`, 30 days) still has the address, and the Worker keeps refusing it.
 
 ## Check it
 
