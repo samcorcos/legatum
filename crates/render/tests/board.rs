@@ -978,12 +978,11 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
     *files.get_mut("manifest.json").unwrap() = serde_json::to_vec(&pack.manifest).unwrap();
     *files.get_mut("poses.f32").unwrap() = bytemuck::cast_slice(&bend.poses).to_vec();
     let expected = shot(&files, 0.);
+    // The two reckon the wheel's place in another order, so a colour may round to the next level.
     let changed = |image: &image::RgbaImage| {
-        actual
-            .pixels()
-            .zip(image.pixels())
-            .filter(|(a, b)| a != b)
-            .count()
+        let far =
+            |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..4).any(|k| a[k].abs_diff(b[k]) > 1);
+        actual.pixels().zip(image.pixels()).filter(far).count()
     };
     assert!(changed(&unturned) > 100, "the wheel turn must be visible");
     assert!(
@@ -1702,6 +1701,60 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
             );
         }
     }
+}
+
+/// A town's only road frays out on its square, and a road that goes on through the town does not.
+#[test]
+fn a_towns_only_road_frays_out_on_its_square() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = (SIZE[0] * SIZE[1]) as usize;
+    let here = 4 * SIZE[0] + 5;
+    let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
+    let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let tiles = vec![("Grassland", true, 0); count];
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let town = serde_json::json!([0, [{"tile": here, "id": 1, "tier": 1, "era": 1, "faction": null, "walls": 0, "approaches": 0, "burnt": 0}]]);
+    let [x, y] = middle(here);
+    // The ground alone, with no models on it. Roads leave the town by these sides, from the east clockwise. Straight down, 8
+    // pixels to a unit.
+    let look = |sides: &[usize]| {
+        let mut board = bare_board(&gpu, &land.to_string(), (size, inland.clone()));
+        board.update_cities(&town.to_string()).unwrap();
+        let mut roads = vec![0; count];
+        roads[here as usize] = sides.iter().fold(0, |all, e| all | 1 << e);
+        board.update_roads(&roads).unwrap();
+        see(&gpu, &mut board, [x, y, 4., 90., 0.])
+    };
+    let bare = look(&[]);
+    let road = |picture: &image::RgbaImage, [x, y]: [u32; 2]| {
+        let [a, b] = [picture, &bare].map(|p| p.get_pixel(x, y).0);
+        (0..3).any(|i| a[i].abs_diff(b[i]) > 24)
+    };
+    // What two ways through the town share is the way in from the east, as far as the square.
+    let through = [look(&[0, 2]), look(&[0, 4])];
+    let way: Vec<_> = (400..1000)
+        .flat_map(|x| (200..700).map(move |y| [x, y]))
+        .filter(|&p| through.iter().all(|t| road(t, p)))
+        .collect();
+    let end = *way.iter().min_by_key(|p| p[0]).unwrap();
+    let far = |p: &[u32; 2]| (p[0] as f32 - end[0] as f32).hypot(p[1] as f32 - end[1] as f32) / 8.;
+    let only = look(&[0]);
+    let left = |near: f32, to: f32| {
+        let part: Vec<_> = way
+            .iter()
+            .filter(|p| (near..to).contains(&far(p)))
+            .collect();
+        assert!(part.len() > 200, "{} pixels of road at {near}", part.len());
+        part.iter().filter(|p| road(&only, ***p)).count() as f32 / part.len() as f32
+    };
+    let [last, first] = [left(0., 5.), left(16., 99.)];
+    println!(
+        "the way in ends at {end:?}; {last} of its last stretch is road, {first} of its first"
+    );
+    assert!(first > 0.95, "only {first} of the way in is left");
+    assert!(last < 0.6, "{last} of the road is left where it ends");
 }
 
 /// Two farms side by side are one stretch of fields, and a farm ends before any other land. Whatever comes beside a farm, it
@@ -2529,6 +2582,19 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         assert!(looks.iter().all(|l| differ(l, &still) > 200), "era {era}");
         looks.push(still);
     }
+    // A town's pennants beside the road ask for fewer frames, and take none from the caravans.
+    let mut board = open(true);
+    let town = serde_json::json!([
+        0,
+        [[from + SIZE[0] + 2, 7, 1, 1, "Rome", 0, 0, 0, [200, 40, 40]]]
+    ]);
+    board.update_cities(&town.to_string()).unwrap();
+    gpu.packs(&mut board);
+    shot(&mut board, 0.4);
+    assert_eq!(board.ambient(), 8, "the pennants alone");
+    send(&mut board, 40, 4);
+    shot(&mut board, 0.4);
+    assert_eq!(board.ambient(), 12, "the pennants slow the caravans");
     // With nothing else on the map that moves, the board itself asks for the frames that bring the next one, also when
     // goods come back to a road that had none.
     let mut board = open(true);
@@ -2631,6 +2697,70 @@ fn fish_swim_only_where_the_seat_sees_them() {
     look(&mut board, [x, y], 1.25);
     shot(&mut board, 6.);
     assert!(board.ambient() == 0, "the last seat's fish");
+}
+
+/// Pennants fly over a town in its owner's colour. They stream only over a town in sight, and only while the clock runs.
+#[test]
+fn a_pennant_streams_only_over_a_town_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count()
+    };
+    let [red, blue] = [[200, 40, 40], [40, 80, 200]];
+    for live in [true, false] {
+        let tiles = vec![("Desert", live, 0); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let own = |board: &mut Board, color: [u8; 3]| {
+            let town = serde_json::json!([0, [[tile, 7, 2, 1, "Rome", 1, 0, 0, color]]]);
+            board.update_cities(&town.to_string()).unwrap();
+        };
+        own(&mut board, red);
+        // Its houses alone: no scrub, which sways too.
+        let own_houses = board
+            .packs_wanted()
+            .into_iter()
+            .filter(|p| p.starts_with("town-"));
+        gpu.install(&mut board, &own_houses.collect::<Vec<_>>());
+        assert_eq!(board.towns(), [tile as u32]);
+        let look = |board: &mut Board, [x, y, zoom]: [f32; 3], seconds| {
+            board.set_view([x, y], zoom, 50., 0., [180., 120.]).unwrap();
+            let picture = gpu.picture_at(board, [360, 240], seconds);
+            (picture, board.ambient())
+        };
+        let near = [x, y, 2.4];
+        let (still, asked) = look(&mut board, near, 0.);
+        assert_eq!(asked, 0, "a stopped clock");
+        for seconds in [3., 6.] {
+            let (then, asked) = look(&mut board, near, seconds);
+            let changed = differ(&still, &then);
+            assert_eq!(asked, if live { 8 } else { 0 });
+            assert!(if live { changed > 40 } else { changed == 0 }, "{changed}");
+        }
+        assert!(look(&mut board, near, 0.).0 == still, "as it was");
+        for far in [[x, y, 0.3], [x + 9000., y, 2.4]] {
+            assert_eq!(look(&mut board, far, 6.).1, 0, "nothing to see at {far:?}");
+        }
+        // Another empire's town differs in its pennants alone, and the board has to be told of nothing else.
+        own(&mut board, blue);
+        let taken = look(&mut board, near, 0.).0;
+        let changed = differ(&still, &taken);
+        assert!(
+            (40..2500).contains(&changed),
+            "{changed} pixels changed hands"
+        );
+        // The town falls to ruins.
+        board.update_cities("[0,[]]").unwrap();
+        assert_eq!(look(&mut board, near, 6.).1, 0, "a pennant over no town");
+    }
 }
 
 #[test]
