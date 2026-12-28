@@ -1,0 +1,48 @@
+// A typed question answered by Claude, with the server stubbed. Needs a build made with the same address:
+//   LEGATUM_ASK_URL=https://ask.example LEGATUM_RELAY_URL=http://127.0.0.1:8787 scripts/build-web.sh
+//   LEGATUM_ASK_URL=https://ask.example npx playwright test e2e/tour/ask-claude.spec.ts
+import { test, expect } from '../fixtures';
+import { coreFixture } from '../../src/test/coreFixture';
+import { improvementCity } from '../../src/test/improvementsFixture';
+import { dismissCelebrations, loadFixture } from './helpers';
+
+const url = process.env.LEGATUM_ASK_URL;
+for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]) test.describe('Claude at ' + width, () => {
+  test.skip(!url, 'the build has no questions server');
+  const phone = width < 700;
+  test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
+  test('asks first, then answers and points at the place', async ({ page }) => {
+    test.setTimeout(150_000);
+    let asked = 0;
+    await page.route(url + '/**', async (route) => {
+      asked++;
+      await new Promise((r) => setTimeout(r, 800));
+      await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, json: {
+        answer: 'Walls take the hits before a city’s health does, and attacks without Siege do half damage to them. Research Mathematics first, then your land units can equip Siege.',
+        show: 'siege', next: ['capture', 'iron'] } });
+    });
+    await loadFixture(page, coreFixture(improvementCity()), 12);
+    await dismissCelebrations(page);
+    if (phone) {
+      await page.getByTestId('menu-medallion').click();
+      await page.getByTestId('menu-ask').click();
+    } else await page.keyboard.press('Control+k');
+    const bar = page.locator('dialog.command-bar'), input = bar.getByRole('combobox');
+    const shot = (name: string) => page.screenshot({ path: `test-results/claude-${name}-${width}.png` });
+    await input.fill('why do my attacks on walls do so little?');
+    await shot('typed');
+    await input.press('Enter');
+    await expect(bar.getByRole('status')).toContainText('Anthropic');
+    expect(await bar.getByRole('status').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+    await shot('consent');
+    await input.press('Enter');
+    expect(asked).toBe(0);
+    await bar.getByRole('option', { name: 'Yes, ask Claude' }).click();
+    await expect(bar.getByRole('status')).toContainText('Thinking');
+    await shot('thinking');
+    await expect(bar.getByRole('status')).toContainText('Answered by Claude');
+    await shot('answer');
+    await bar.getByRole('option', { name: 'Show me in Research' }).click();
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+  });
+});
