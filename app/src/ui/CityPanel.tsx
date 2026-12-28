@@ -747,7 +747,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const purchase = purchases.options.get(itemKey(o.item))!;
     const { cost: price, selected: selectedBuy } = purchase;
     // Keep higher-priority refusals (such as an earlier purchase) in the tooltip.
-    const refusedWalls = purchase.reason === wallsRefusal('Walls') && o.item.kind === 'Building' && buildingFamily(o.item.building) === 'Walls';
+    const refusedWalls = purchase.reason === "Walls can't be bought." && o.item.kind === 'Building' && buildingFamily(o.item.building) === 'Walls';
     const reason = refusedWalls ? wallsRefusal(name) : purchase.reason;
     // Upgrade Walls stacks: it can be queued once per upgrade left, each copy starting when the last one completes.
     const duplicate = !terrainAuto && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && positions.length >= (isUpgradeWalls(o.item) ? wallsUpgradesLeft : 1);
