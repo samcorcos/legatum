@@ -274,29 +274,53 @@ fn a_rise_that_waits_for_its_pack_ends_with_what_it_was_for() {
         .map(|(board, _)| look(&gpu, board, 1.25, 6.8));
     assert!(boards.iter().all(|(board, _)| !board.rising()));
     assert_eq!(differ(&a, &b), 0);
+}
 
-    // A tomb hides a mine that still waits, whether or not the mine's own row stays.
-    for stays in [false, true] {
-        let mut board = land(&gpu, true);
-        let mut show = |mine: bool, tomb: bool, load: bool, seconds| {
-            let work = serde_json::json!({"tile": MINE, "kind": "Mine", "upgraded": false, "pillaged": false});
-            let works = serde_json::json!([0, vec![work; mine.into()]]);
-            board.update_improvements(&works.to_string()).unwrap();
-            let site = serde_json::json!({"tile": MINE, "kind": "Tomb"});
-            let sites = serde_json::json!([0, vec![site; tomb.into()]]);
-            board.update_sites(&sites.to_string()).unwrap();
-            if load {
-                let wanted = board.packs_wanted();
-                assert!(!wanted.is_empty());
-                gpu.install(&mut board, &wanted);
-            }
-            look(&gpu, &mut board, 1.25, seconds);
-            board.rising()
-        };
-        assert!(!show(false, false, false, 5.));
-        assert!(!show(true, false, false, 6.), "its pack is not here");
-        assert!(!show(stays, true, true, 6.3));
-        assert!(!show(true, false, false, 6.6), "stays: {stays}");
+/// A tomb or a wonder's building site has the hex to itself. The work under it was built before the player saw it bare.
+#[test]
+fn a_work_that_something_else_hides_does_not_rise_once_it_is_bare() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let show = |board: &mut Board, mine: bool, over: Option<&str>, seconds| {
+        let work =
+            serde_json::json!({"tile": MINE, "kind": "Mine", "upgraded": false, "pillaged": false});
+        let works = serde_json::json!([0, vec![work; mine.into()]]);
+        board.update_improvements(&works.to_string()).unwrap();
+        let site = serde_json::json!({"tile": MINE, "kind": "Tomb"});
+        let sites = serde_json::json!([0, vec![site; (over == Some("tomb")).into()]]);
+        board.update_sites(&sites.to_string()).unwrap();
+        let mark = serde_json::json!([MINE, "GrandCanal", 1]);
+        let marks = serde_json::json!([0, vec![mark; (over == Some("wonder")).into()]]);
+        board.update_landmarks(&marks.to_string()).unwrap();
+        look(&gpu, board, 1.25, seconds);
+        board.rising()
+    };
+    for over in ["tomb", "wonder"] {
+        // Every pack is here, and both come at once.
+        let mut board = country(&gpu, 0, true);
+        assert!(!show(&mut board, false, None, 5.));
+        show(&mut board, true, Some(over), 6.);
+        assert_eq!(board.landmarks().contains(&(MINE as u32)), over == "wonder");
+        assert!(!show(&mut board, true, Some(over), 7.));
+        assert!(!show(&mut board, true, None, 7.1), "{over}: every pack");
+        assert!(board.works().contains(&(MINE as u32)));
+
+        // The mine waits for its pack, and what hides it comes and goes meanwhile. A tomb may take the mine's own row too.
+        for stays in [true, over == "wonder"] {
+            let mut board = land(&gpu, true);
+            show(&mut board, false, None, 5.);
+            assert!(!show(&mut board, true, None, 6.), "its pack is not here");
+            show(&mut board, stays, Some(over), 6.1);
+            let mut wanted = board.packs_wanted();
+            // The work's own pack is the last to come.
+            wanted.retain(|name| name != "works");
+            gpu.install(&mut board, &wanted);
+            show(&mut board, stays, Some(over), 6.2);
+            show(&mut board, true, None, 6.9);
+            gpu.install(&mut board, &["works".into()]);
+            assert!(!show(&mut board, true, None, 7.), "{over}: {stays}");
+        }
     }
 }
 

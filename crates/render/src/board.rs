@@ -521,6 +521,14 @@ impl Board {
         Ok(())
     }
 
+    /// The hexes where something solid that is not a land improvement stands.
+    fn taken(&self) -> BTreeSet<u32> {
+        let sites = self.sites.iter().filter(|s| works::site(s.kind).is_some());
+        let cities = self.cities.iter().map(|c| c.tile);
+        let sites = sites.map(|s| s.tile);
+        cities.chain(self.landmarks()).chain(sites).collect()
+    }
+
     /// The model of the land work, camp or ruin on each hex.
     fn standing(&self) -> BTreeMap<u32, (&'static str, bool)> {
         let (Some(sight), Some(_)) = (&self.land.sight, &self.feet) else {
@@ -540,6 +548,8 @@ impl Board {
     /// Set out the land works, and level the ground under them and the towns. The first step of the next frame does it once
     /// for all the packets that came before it.
     fn settle(&mut self) {
+        // A work with something else on its hex is hidden, and does not wait for a pack.
+        self.settling.end(Kind::Work, self.taken());
         let Some(sight) = &self.land.sight else {
             return;
         };
@@ -844,8 +854,6 @@ impl Board {
             for tile in changed(&self.sites, &sites, |s| s.tile) {
                 self.replant(tile, 1);
             }
-            // A tomb hides the work that was there.
-            self.settling.end(Kind::Work, sites.iter().map(|s| s.tile));
             self.sites = sites;
             self.unsettled = true;
         }
@@ -1626,16 +1634,9 @@ impl Board {
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
         self.drawn = seconds;
         let sight = self.land.sight.as_ref();
-        // The improvement itself, and not a tomb that has taken its hex since.
-        let improved = |tile| {
-            let k = self.improvements.binary_search_by_key(&tile, |i| i.tile);
-            let model =
-                k.map(|k| works::model(self.improvements[k].kind, self.improvements[k].upgraded));
-            model.is_ok() && self.works.get(&tile).map(|w| w.model) == model.ok()
-        };
         self.settling
             .start(seconds, sight, |kind, tile| match kind {
-                Kind::Work => improved(tile),
+                Kind::Work => self.works.contains_key(&tile),
                 Kind::Town => self.towns.contains_key(&tile),
                 Kind::Wonder => self
                     .landmarks
