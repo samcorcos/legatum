@@ -22,3 +22,11 @@
 .command-bar [aria-selected=true] span { color: var(--panel-2); }
 .command-bar footer, .command-bar p { margin: 0; padding: 12px 20px; color: var(--ink-2); }
 .command-bar footer { border-top: 1px solid var(--rule); font-size: 13px; }
+.command-answer:not(:empty) { padding: 14px 20px; border-bottom: 1px solid var(--rule); max-height: 40dvh; overflow-y: auto; }
+.command-bar .command-answer :is(h3, p) { padding: 0; margin: 0; color: var(--ink); line-height: 1.5; }
+.command-bar .command-answer :is(h3, p) + p { margin-top: 8px; }
+.command-answer:not(:empty) + [role=listbox] { max-height: calc(12px + round(down, 26dvh, 40px)); }
+.ask-city { margin: 8px 0; align-self: flex-start; }
+.m-shell .command-bar { margin-top: 24px; }
+.m-shell .command-bar [role=option] { min-height: 44px; }
+.m-shell .command-search button, .m-city-page .ask-city { min-height: 44px; }

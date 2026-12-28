@@ -10,7 +10,7 @@ import { cityAutomationFocus, setCityAutomation, storedCityAutomationFocus } fro
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
 import { capitalFallLine, publicCityBuy } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
-import { ProductionAdvice } from '../shared';
+import { AskCity } from '../shared';
 import { plannedGrowth } from '../../citiesOverview';
 import { claimSummary, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
@@ -239,7 +239,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
       </header>
       <div className="m-sheet-body">
         <div className="m-cstats big" data-testid="city-page-yields"><CityStats city={city} view={view} big /></div>
-        {!done && !occupied && !unannexed && !provinceMember && !razing && city.owner === view.me && <ProductionAdvice key={city.id}
+        {!done && !occupied && !unannexed && !provinceMember && !razing && city.owner === view.me && <AskCity key={city.id}
           view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={planned} idle={d.idle_yields ?? d.yields} queue={act.queue}
           producing={act.producing} turns={buildTurns} warning={cityProductionWarning(city, orders, faction, view)}
           options={d.resistance > 0 ? [] : cards.flatMap(c => c.state === 'ready' && c.option ? [c.option] : [])} />}

@@ -3,8 +3,12 @@ import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys'
 import { isReadOnlyObserver, useGame } from '../store';
 import { useAdvisor } from './advisorModel';
 import { destinations, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
+import { Amounts } from './Amounts';
+import { AskRing } from './ask/AskRing';
 import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
+import { ASK_EVENT, show, useAsk } from './ask/askState';
+import { isQuestion, matchQuestions, QUESTIONS, suggested, type AskContext } from './ask/questions';
 import './commandBar.css';
 
 const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover, .campaign-launch, .campaign-dispatch';
@@ -30,28 +34,64 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
       if (!e.repeat) { if (seat === null) open(); else close(); }
     };
     window.addEventListener('keydown', key, true);
-    return () => window.removeEventListener('keydown', key, true);
+    window.addEventListener(ASK_EVENT, open);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener(ASK_EVENT, open); };
   }, [available, seat]);
   return { open: available !== null ? open : null, visible: seat !== null && seat === available, close };
 }
 
-export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void }) {
+/** The seat's own view, as the questions read it. */
+function useAskContext(): AskContext | null {
+  const view = useGame((s) => s.views?.[s.seat]);
+  const orders = useGame((s) => s.orders[s.seat]), errors = useGame((s) => s.errors[s.seat]);
+  const selected = useGame((s) => s.selection?.kind === 'city' ? s.selection.id : null);
+  const production = useAsk((s) => s.production);
+  if (!view) return null;
+  const own = view.cities.filter((c) => c.owner === view.me && c.detail);
+  const city = own.find((c) => c.id === selected) ?? own.find((c) => c.is_capital) ?? own[0];
+  return { view, orders: orders ?? [], errors: errors ?? [], city, production: production?.cityId === city?.id ? production : null };
+}
+
+/** `places`: the desktop's screens, settings and names. Without it (a phone) the bar only answers questions. */
+export function CommandBar({ close, places }: { close(): void; places?: { menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void } }) {
   const input = useRef<HTMLInputElement>(null);
-  const { dialogProps } = useModalDialog({ onClose: close, initialFocus: input, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
+  const { dialogProps } = useModalDialog({ onClose: close, initialFocus: places ? input : undefined, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
+  const [asked, setAsked] = useState<string | null>(null);
   const state = useGame();
-  const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar]);
-  const settings = useSettingRows(() => menu('settings'));
-  const matches = searchDestinations([...rows, ...settings], query);
-  const active = Math.min(index, matches.length - 1);
+  const context = useAskContext();
+  const menu = places?.menu, sidebar = places?.sidebar;
+  const rows = useMemo(() => menu && sidebar ? destinations(state, menu, sidebar) : [], [state, menu, sidebar]);
+  const settings = useSettingRows(() => menu?.('settings'));
+  const questions = (ids: string[]): Destination[] => ids.flatMap((id) => QUESTIONS.filter((q) => q.id === id)).map((q) => ({
+    label: q.ask(context!), detail: 'Ask', aliases: '', stays: true, go: () => {
+      // The city's own panel holds the forecast this answer reads.
+      if (q.id === 'production' && context!.city && !context!.production) state.select({ kind: 'city', id: context!.city.id }, true);
+      setAsked(q.id); setQuery(''); setIndex(0);
+    },
+  }));
+  const question = context && QUESTIONS.find((q) => q.id === asked);
+  const answer = question?.answer(context!);
+  const found = searchDestinations(places ? [...rows, ...settings] : [], query);
+  const typed = context && query.trim() ? questions(matchQuestions(query)) : [];
+  const unanswered = !!query.trim() && !found.length && !typed.length;
+  const matches: Destination[] = answer ? [
+    ...(answer.show ? [{ label: answer.show.label, detail: '', aliases: '', go: () => show(answer.show!) }] : []), ...questions(answer.next)]
+    : !context ? found
+    : !query.trim() || unanswered ? [...questions(suggested(context)), ...(unanswered ? [] : found)]
+    : isQuestion(query) ? [...typed, ...found] : [...found, ...typed];
+  // Questions offered in place of an answer are not one: Enter takes one only once it is picked.
+  const unpicked = unanswered ? 1 : 0;
+  const active = Math.min(index - unpicked, matches.length - 1);
   useLayoutEffect(() => {
     document.getElementById('destination-' + active)?.scrollIntoView?.({ block: 'nearest' });
-  }, [active, query]);
+  }, [active, query, asked]);
   const choose = (entry?: Destination) => {
     if (!entry || document.querySelector(blockers)) return;
     if (entry.stays) return entry.go();
     close();
+    // An answer about the open city points into its panel, so nothing over the map is in its way either.
     for (const overlay of OVERLAY_DISMISS_ORDER) closeDismissibleOverlay(overlay);
     entry.go();
   };
@@ -60,27 +100,38 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
       </svg>
-      <input ref={input} role="combobox" aria-label="Find a screen, place or setting" aria-controls="destinations" aria-expanded="true"
+      <input ref={input} role="combobox" aria-label={places ? 'Ask a question, or find a screen, place or setting' : 'Ask a question'} aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
-        placeholder="Find a screen, city, empire, unit or setting" value={query} autoComplete="off" spellCheck={false}
-        onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
+        placeholder={places ? 'Ask a question, or find a city, unit or screen' : 'Ask a question'} value={query} autoComplete="off" spellCheck={false}
+        onChange={(e) => { setQuery(e.target.value); setAsked(null); setIndex(0); }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) choose(matches[active]); }
+          if (e.key === 'Backspace' && !query && asked) { setAsked(null); setIndex(0); }
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
-            if (matches.length) setIndex((active + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length);
+            if (matches.length) setIndex((Math.max(active, e.key === 'ArrowDown' ? -1 : 0) + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length + unpicked);
           }
         }} />
-      <button onClick={close} aria-label="Close command bar">Esc</button>
+      <button onClick={close} aria-label="Close command bar">{places ? 'Esc' : 'Close'}</button>
+    </div>
+    <div className="command-answer" role="status">
+      {answer && question && <><h3>{question.ask(context!)}</h3>{answer.text.map((t) => <p key={t}><Amounts text={t} /></p>)}</>}
+      {unanswered && <p>I don’t know that one yet. You can ask me these.</p>}
     </div>
     <div role="listbox" id="destinations" aria-label="Results">
       {matches.map((entry, i) => <div key={i} id={'destination-' + i} role="option" aria-selected={i === active}
-        onMouseDown={(e) => e.preventDefault()} onClick={() => { setIndex(i); choose(entry); }}>
+        onMouseDown={(e) => e.preventDefault()} onClick={() => { setIndex(i + unpicked); choose(entry); }}>
         <strong>{entry.label}</strong><span>{entry.detail}</span>
       </div>)}
     </div>
-    {!matches.length && <p role="status">No matches. Try “cities” or “trade”.</p>}
-    <footer>↑ ↓ Move　 Enter Choose　 Esc Close</footer>
+    {places && <footer>↑ ↓ Move　 Enter Choose　 {answer ? 'Backspace Back　 ' : ''}Esc Close</footer>}
   </dialog>;
 }
+
+/** The phone's way in: no screens or settings, only questions. */
+export function AskBar() {
+  const bar = useCommandBar(noMenu);
+  return <>{bar.visible && <CommandBar close={bar.close} />}<AskRing /></>;
+}
+const noMenu = () => {};
