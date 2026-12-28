@@ -51,6 +51,38 @@ def brim(x, y, big, mid):
     return np.maximum(edge(x, y), np.hypot(x, y) / 34.) + .035 * big + .015 * mid
 
 
+def foot(x, y, big, mid):
+    """The same again, for a high back that must not show the hex: a round and uneven foot, clear of its corners."""
+    out = edge(x, y)
+    return np.maximum(out, .25 * out + .75 * np.hypot(x, y) / 31.2) + .035 * (big + mid)
+
+
+# The widest base of a piece (`base.radius` in assets/tabletop/unit-*/manifest.json) is 20 wide. A road round the back lies as
+# high as the ground does up to 3.6 along it, so its ground must stay as well.
+BASE = 24.
+
+
+def held(x, y, stand):
+    """How much of the ground here a piece needs, which stands at `stand` in crates/render/src/board/wonders.rs: all of it
+    under the widest base, none a little way past that. Land::under seats a base on the highest ground below it."""
+    return smooth(BASE + 4, BASE, np.hypot(x - stand[0], y - stand[1]))
+
+
+def coves(x, y, *cuts):
+    """How far the foot of a high back draws in from the hex's side: for each cove its bearing from the east by the north and
+    its half width, in degrees, then its depth, 1 being the whole way in."""
+    a = np.degrees(np.arctan2(-y, x))
+    return sum(deep * np.exp(-((((a - at + 180) % 360 - 180) / wide) ** 2)) for at, wide, deep in cuts)
+
+
+def scree(c, out, small, mid):
+    """The paint of a high back, whose foot lies at 1: a skirt of rubble there, and past it the map's own land."""
+    out = out + .03 * mid + .02 * small
+    rubble = rgb(142, 122, 94) * (1 + .20 * small + .08 * mid)[..., None]
+    c = mixed(c, rubble, .8 * smooth(.84, .93, out) * smooth(-1.4, .2, small + .5 * mid))
+    return c, smooth(1.03, .95, out)
+
+
 def ring(x, y):
     """How far a place lies from the road round the back (`ring` in crates/render/src/board/wonders.rs)."""
     a = np.radians(np.linspace(-30, 210, 361))
@@ -169,8 +201,12 @@ def texture(name):
     return (a / broad.clip(.05))[128:640, 128:640]
 
 
+def between(a, b, t):
+    return a + (b - a) * t
+
+
 def mixed(a, b, t):
-    return a + (b - a) * np.asarray(t)[..., None]
+    return between(a, b, np.asarray(t)[..., None])
 
 
 def shrunk(z, r):
@@ -223,6 +259,13 @@ def sampled(high, path, out, far):
     i, j = (((p[:, k] + 36) / 72 * PAINT).astype(int).clip(0, PAINT - 1) for k in (1, 0))
     v = high[i, j]
     return np.convolve(np.pad(v, 3, 'edge'), np.ones(7) / 7, 'valid')
+
+
+def tucked(ground, path, out, far):
+    """How high the far side of a cliff's brow ends so far out: just under the ground, so that no gap shows from behind."""
+    p = [path + out * (far + d) for d in (-.3, 0, .3)]
+    i = [((q[:, ::-1] + 36) / 72 * PAINT).astype(int).clip(0, PAINT - 1) for q in p]
+    return np.min([ground[tuple(k.T)] for k in i], axis=0) - .12
 
 
 class Pack:

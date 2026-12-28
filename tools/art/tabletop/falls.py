@@ -1,8 +1,8 @@
 """Victoria Falls on the tabletop."""
 import numpy as np
 from PIL import Image, ImageDraw
-from wonder_kit import (FALLS, FLOWS, HIGH, PAINT, ROCK, SHEET, STRIP, brim, distance, edge, field, joined, line, mixed, noise,
-                        off, on_rock, ribbon, rgb, sampled, shrunk, side_of, smooth, texture)
+from wonder_kit import (FALLS, FLOWS, HIGH, PAINT, ROCK, SHEET, STRIP, between, brim, coves, distance, edge, field, foot as footing, held, joined, line, mixed, noise,
+                        off, on_rock, ribbon, rgb, sampled, scree, shrunk, side_of, smooth, texture, tucked)
 
 # Where each picture of rock lies on the sheet: left, top, width, height. `wonders.py` had filled it down to 1544.
 BASALT = 0, 1552, 1024, 150
@@ -34,9 +34,9 @@ def basalt():
     return c
 
 
-def wall(place, path, at, side, top, foot, lean, seed, brow=2.6, bulge=.5):
+def wall(place, path, at, side, top, foot, lean, seed, brow=2.6, bulge=.5, behind=None):
     """A cliff along a line, facing `side`: a strip of the land's own paint behind its edge, then rock down to the foot in
-    blocky buttresses. `top` and `foot` are heights along it."""
+    blocky buttresses. `top` and `foot` are heights along it, `behind` those of the strip's far side."""
     out, n = off(path, side), len(path)
     luck = np.random.default_rng(seed)
     top, foot = (np.broadcast_to(np.asarray(v, float), n) for v in (top, foot))
@@ -47,8 +47,10 @@ def wall(place, path, at, side, top, foot, lean, seed, brow=2.6, bulge=.5):
         block[k:k + long] = luck.uniform(-bulge, bulge)
         k += long
     steps = np.array([0, .16, .48, .8, 1])
-    reach = np.c_[np.full(n, -brow), block * .15, *(block * (1 - .3 * s) + lean * s + luck.uniform(-.22, .22, n) for s in steps[1:])]
+    reach = np.c_[np.broadcast_to(-np.asarray(brow, float), n), block * .15, *(block * (1 - .3 * s) + lean * s + luck.uniform(-.22, .22, n) for s in steps[1:])]
     high = np.c_[top + .10, top + .14, *(top + (foot - top) * s + luck.uniform(-.35, .35, n) * (0 < s < 1) for s in steps[1:])]
+    if behind is not None:
+        high[:, 0] = behind
     tall = float((top - foot).max())
     down = (top[:, None] - high[:, 1:]) / tall
     # The picture goes on round the sheet's side: cut the wall there.
@@ -115,8 +117,17 @@ def victoria(pack):
     north = y < lip
     out = edge(x, y)
     # Heights: the shelf falls away toward the hex's sides, steep where the painting has its cliffs.
+    # Behind, its foot is round and uneven, clear of the hex's corners.
     back = smooth(3, 11, lip - y)
-    shelf = smooth(1.0, .80 - .16 * back, out + (brim(x, y, big, mid) - out) * back + .018 * mid) * (north | (y < lip + 2))
+    # Coves draw the foot in from the hex's sides, but not the top, and none comes near the brow.
+    cove = coves(x, y, (128, 12, .24), (152, 6, .15), (66, 7, .20), (43, 8, .22), (100, 5, .12)) * smooth(8, 15, lip - y)
+    reach = out + (np.maximum(brim(x, y, big, mid), footing(x, y, big, mid)) - out) * back + .018 * mid
+    ends = 1.0 - .04 * back - cove
+    shelf = smooth(ends, .80 - .16 * back - .35 * cove, reach)
+    # Under a piece the slope stays full: only the paint draws the foot in there, and between the coves spurs of rock stand out.
+    spur = coves(x, y, (140, 5, .17), (112, 4, .15), (83, 6, .18), (54, 5, .15), (30, 5, .12)) * smooth(8, 15, lip - y)
+    own, full = held(x, y, (0, -16.9)), out + (brim(x, y, big, mid) - out) * back + .018 * mid
+    shelf = between(shelf, np.maximum(shelf, smooth(1.0, .80 - .16 * back + spur, full)), own) * (north | (y < lip + 2))
     bank = BANK * smooth(.98, .52, out + .05 * mid) + (.45 * mid + .7 * smooth(12, 20, np.hypot(x - 6, y - 14)) * big.clip(-1, 1)) * smooth(.98, .74, out)
     flank = smooth(20.5, 26.5, abs(x))
     high = np.where(north, TOP * shelf, np.maximum(bank, 0))
@@ -124,7 +135,8 @@ def victoria(pack):
     slope = smooth(15, -3, y - lip) * smooth(22.5, 25, abs(x)) * shelf_side(out, mid) * TOP
     high = np.where(north, high, np.maximum(high, slope))
     # Islands stand a little over the river.
-    river = smooth(-.12, .22, water_shape(x, y, lip, mid, small)) * north * smooth(.90 - .09 * back, .84 - .10 * back, out + .02 * mid)
+    river = smooth(-.12, .22, water_shape(x, y, lip, mid, small)) * north * between(
+        smooth(.90 - .12 * back, .84 - .14 * back, reach + .6 * cove), smooth(.90 - .09 * back, .84 - .10 * back, out + .02 * mid), own)
     high = high - .55 * river * north
     gone = smooth(.99, .90, out)
     floor = FLOOR + 5.2 * smooth(23, 32, y)
@@ -154,10 +166,12 @@ def victoria(pack):
     c = mixed(c, rgb(92, 82, 62), .55 * shore)
     # Under the falls all is foam, and the gorge's floor is dark rock.
     c = np.where((slot > .5)[..., None], rgb(120, 146, 150), c)
-    pack.ground('VictoriaFalls', c, small_high)
+    c, own = scree(c, np.where(north, reach / ends, 0) * smooth(.2, .8, back), small, mid)
+    pack.ground('VictoriaFalls', np.dstack([c, own]), small_high)
 
     # ---- the model
-    parts = [wall(BASALT, brow, along, side_of(brow, (0, 30)), TOP - .55, FLOOR - .8, 1.0, 3, brow=3.2)]
+    parts = [wall(BASALT, brow, along, side_of(brow, (0, 30)), TOP - .55, FLOOR - .8, 1.0, 3, brow=3.2,
+                  behind=tucked(ground, brow, off(brow, side_of(brow, (0, -30))), 3.2))]
     breaks = [(.2, 4.2), (5.0, 12.4), (12.9, 23.6), (24.3, 27.6), (28.6, 39.0), (39.7, 46.4)]
     for k, (a, b) in enumerate(breaks):
         i = np.flatnonzero((along >= a) & (along <= b))
@@ -165,12 +179,18 @@ def victoria(pack):
             parts.append(curtain(brow[i], along[i], side_of(brow, (0, 30)), TOP - .5, FLOOR + .5, 2.2 + .5 * (k % 2), k + 1))
     deep = lambda p: FLOOR + 5.2 * smooth(23, 32, p[:, 1]) - .8
     for path, at, seed, mid_ in ((west, west_at, 11, (0, 12)), (east, east_at, 12, (0, 12))):
-        parts.append(wall(BASALT, path, at, side_of(path, gorge[8]), sampled(high, path, off(path, -side_of(path, gorge[8])), 1.6), deep(path), .9, seed, brow=2.4))
+        # The strip behind the edge reaches past the ground that was cut away under it, and ends in what is left.
+        side = side_of(path, gorge[8])
+        back_ = off(path, -side)
+        top, low_ = sampled(high, path, back_, 1.6), smooth(7.5, 10.5, path[:, 1])
+        parts.append(wall(BASALT, path, at, side, top, deep(path), .9, seed, brow=2.4 + 1.4 * low_,
+                          behind=(top + .1) * (1 - low_) + (sampled(high, path, back_, 3.8) - .15) * low_))
     foot, foot_at = line([(-22, 2.6), (-14, 4.6), (-6, 4.4), (3, 5.2), (12, 4.8), (22, 4.2)], .6)
     parts.append(stream(foot, foot_at, np.interp(foot[:, 0], [-23, -16, 18, 23], [2.2, 5, 5, 2.6]), FLOOR + .35, 4, lumps=.32))
     parts.append(stream(gorge, down, np.interp(down, [0, 6, 20, 30], [5.5, 4.6, 3.9, 3.3]), FLOOR + .25 + 5.2 * smooth(23, 32, gorge[:, 1]), 5))
     luck = np.random.default_rng(9)
-    trees = []
+    # The river goes out of sight under trees.
+    trees = [(-1.6, 32.3, .25, 'oakB'), (.5, 33., .22, 'oakA'), (2.4, 32.2, .27, 'oakD')]
     rim = np.r_[west, east]
     clump = smooth(-.1, .7, noise(x.shape, 17, 27) + .25 * mid)
     free = lambda px, py: distance(np.array([px]), np.array([py]), rim)[0]
