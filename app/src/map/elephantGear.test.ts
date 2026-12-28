@@ -87,14 +87,14 @@ const ME = 18, hex = (i: number) => hexAt(i, 8), middle = world(hex(ME));
 const SIDES = ['E', 'SE', 'SW', 'W', 'NW', 'NE'].map((name, i) => ({ name, x: Math.cos(i * Math.PI / 3) * HEX_SIZE * Math.sqrt(3), y: Math.sin(i * Math.PI / 3) * HEX_SIZE * Math.sqrt(3) }));
 const CONTACT = 400;
 
-interface Scene { town: boolean; stack?: 0 | 1; turn: number; zoom?: number; faction?: string; size?: number }
+interface Scene { town?: boolean; stack?: 0 | 1; turn?: number; zoom?: number; faction?: string; size?: number; tile?: object }
 /** What the poser sends the board, frame by frame, from before a blow until all is at rest. */
 function* played(scene: Scene, side: { x: number; y: number }, struck: boolean, every = 50) {
-  const { town, stack, turn, zoom = 1.25, faction = 'India', size = 1.05 } = scene;
+  const { town = false, stack, turn = 0, zoom = 1.25, faction = 'India', size = 1.05, tile = {} } = scene;
   const unit = (id: number, kind: string, owner: number, tile: number) => ({ id, kind, owner, pos: hex(tile), hp: 100, military: true, siege: id === 5 }) as unknown as UnitView;
   const view = {
     width: 8, height: 5, me: 1, turn: 4,
-    tiles: Array.from({ length: 40 }, () => ({ visible: true, explored: true, terrain: 'Grassland' })),
+    tiles: Array.from({ length: 40 }, (_, i) => ({ visible: true, explored: true, terrain: 'Grassland', ...(i === ME && tile) })),
     players: [{ id: 0, faction, era: 3 }, { id: 1, faction: 'Rome', era: 3 }],
     cities: town ? [{ pos: hex(ME) }] : [], barbarian_camps: [], research: { known: [] },
     units: [unit(5, 'Knight', 0, ME), ...(stack === undefined ? [] : [unit(stack === 0 ? 9 : 2, 'Spearman', 0, ME)])],
@@ -104,12 +104,13 @@ function* played(scene: Scene, side: { x: number; y: number }, struck: boolean, 
   const plan: CombatPlan = { seat: 1, turn: 4, volley: 0, stepMs: 280, total: 2000, shots: [], deaths: [], ghosts: new Map(), captures: [], loots: [], intercepts: [],
     clashes: [{ ...clash, t: CONTACT, lunge: true, mounted: true, guns: false, atCity: false, hit: struck, seed: 1 }],
     wallBars: new Map(), breaches: [], moves: new Map(), cueDelay: new Map(), hp: new Map() };
-  // `Board::stand` in crates/render/src/board.rs, for a town of this size (`scale` in board/towns.rs).
+  // The poser never asks the board: it would look through every town and wonder, for each piece on each frame.
+  // `Board::stand` in crates/render/src/board.rs, for a town of this size without Walls (`scale` in board/towns.rs).
   const stand = ({ x, y }: Pt): Pt => {
     const k = Math.min(1, Math.hypot(x - middle.x, y - middle.y) / 31), out = town ? (3 + 21 * size) * (1 - k * k * (3 - 2 * k)) : 0, a = turn * Math.PI / 180;
     return { x: x - Math.sin(a) * out, y: y + Math.cos(a) * out };
   };
-  const cam = { x: 0, y: 0, zoom, table: { lean: 50, turn, board: { stand: (_: unknown, _w: number, _h: number, at: Pt) => stand(at) } } };
+  const cam = { x: 0, y: 0, zoom, table: { lean: 50, turn, board: {} } };
   const poser = unitPoser();
   for (let t = 0; t <= 1500; t += every) {
     const fx = fxUnits(plan, t), input = { view, cam, width: 1000, height: 600, fx: { plan, t }, unitPos: fx.pos, unitShift: fx.shift, ghosts: fx.ghosts } as unknown as RenderInput;
@@ -119,7 +120,7 @@ function* played(scene: Scene, side: { x: number; y: number }, struck: boolean, 
     for (let i = 0; i < rows.length; i += POSE_WIDTH) if (view.units[rows[i]!]!.id === 5) {
       const [, , x, y, facing, turned, clip, progress, , , , gx, gy] = rows.slice(i, i + POSE_WIDTH) as unknown as number[];
       const rest: number = elephant.list.base.rest, { first, count } = elephant.list.clips.strike, off = facing! - rest;
-      yield { t: t - CONTACT, posed: { x: x!, y: y! }, at: stand({ x: x!, y: y! }), gear: { x: gx!, y: gy! },
+      yield { t: t - CONTACT, sent: [...rows.slice(i, i + POSE_WIDTH)], posed: { x: x!, y: y! }, at: stand({ x: x!, y: y! }), gear: { x: gx!, y: gy! },
         turn: rest + Math.atan2(Math.sin(off), Math.cos(off)) * turned!, row: clip === 2 ? first + progress! * (count - 1) : 0 };
     }
   }
@@ -138,60 +139,63 @@ function met(scene: Scene, level: number, slack = 0.5, gears = ['siege-tower', '
   return out;
 }
 
-const TURNS = [0, 45, 90, 135, 180, 225, 270, 315];
-it.each(TURNS)('keeps out of its own siege gear in a town, through a blow and back to rest, with the table turned %i', turn => {
-  expect(met({ town: true, turn }, 2)).toEqual([]);
-}, 60_000);
-it.each([0, 1])('and close up, at level %i of detail', level => {
-  for (const turn of [0, 270]) expect(met({ town: true, turn }, level)).toEqual([]);
-  expect(met({ town: false, turn: 0 }, level)).toEqual([]);
-}, 60_000);
-it('and on open ground', () => expect(met({ town: false, turn: 0 }, 2)).toEqual([]), 60_000);
-it.each([0, 1] as const)('and in a shared hex, in place %i', stack => {
-  for (const zoom of [0.62, 1.25, 2.4]) expect(met({ town: false, stack, turn: 0, zoom }, 2)).toEqual([]);
-  for (const turn of [0, 90, 180, 270]) for (const zoom of [0.62, 1.25, 2.4]) expect(met({ town: true, stack, turn, zoom }, 2)).toEqual([]);
+it.each([0, 1, 2])('keeps out of its own siege gear on open ground, through a blow and back to rest, at level %i of detail', level => {
+  expect(met({}, level)).toEqual([]);
 }, 60_000);
 
-it.each([0.9, 1.32])('and in towns of size %f', size => {
-  for (const turn of [30, 105, 240, 315]) expect(met({ town: true, turn, size }, 2, 0.5, ['siege-tower'])).toEqual([]);
+it('would go through it from any other rider\'s places', () => {
+  // The poses of a Roman Knight, with the elephant's model.
+  for (const side of ['W', 'NW', 'NE']) expect(met({ faction: 'Rome' }, 2, 10, ['siege-tower'], SIDES.filter(s => s.name === side)), side).not.toEqual([]);
 }, 60_000);
 
-it('keeps the gear off whoever stands in the next hexes and beside it, however the table is turned', () => {
-  const foot = load('unit-foot'), horse = load('unit-horseman');
-  const others = [[foot, 'foot'], [horse, 'horseman'], [elephant, 'elephant']] as const;
-  const spots = [[0, 0], [16.7, -4.3], [-16.7, 4.3]] as const;
-  for (const stack of [undefined, 0, 1] as const) for (const turn of TURNS) {
-    const { gear } = played({ town: true, stack, turn }, SIDES[3]!, true).next().value!;
-    const tower = triangles(gearPack, 'siege-tower', 1, 0, 0, gear);
-    for (const side of SIDES) for (const [x, y] of spots) for (const [pack, model] of others) {
+const elsewhere: [string, Scene][] = [
+  ['in a town', { town: true }], ['first of two in a town', { town: true, stack: 0 }], ['second of two in a town', { town: true, stack: 1 }],
+  ['first of two on open ground', { stack: 0 }], ['second of two on open ground', { stack: 1 }],
+  ['on a natural wonder', { tile: { wonder: 'Uluru' } }], ['on a landmark', { tile: { landmark: { building: 'MaribDam', city: 1, of: 0 } } }],
+];
+it.each(elsewhere)('stands, charges and keeps its gear as any other rider does %s', (_, scene) => {
+  for (const side of SIDES) for (const struck of [false, true]) {
+    const own = [...played(scene, side, struck)], other = [...played({ ...scene, faction: 'Rome' }, side, struck)];
+    expect(own.length).toBeGreaterThan(20);
+    expect(own.map(f => f.sent), `${side.name}, ${struck}`).toEqual(other.map(f => f.sent));
+  }
+});
+
+/** How far it goes toward a side from where it stood, and from the middle of its hex. */
+function charge(scene: Scene, side: typeof SIDES[number]) {
+  const d = Math.hypot(side.x, side.y), all = [...played(scene, side, false)].map(f => ((f.posed.x - middle.x) * side.x + (f.posed.y - middle.y) * side.y) / d);
+  return { gone: Math.max(...all) - all[0]!, deep: Math.max(...all) };
+}
+it('charges all the way to the edge of its hex from a town, its gear in the way or not', () => {
+  for (const side of SIDES) expect(charge({ town: true }, side).gone, side.name).toBeCloseTo(HEX_SIZE * Math.sqrt(3) / 2, 0);
+});
+it('charges as deep on open ground as any other rider, though it stands aside, and its gear stays put', () => {
+  for (const side of SIDES) {
+    const own = charge({}, side), other = charge({ faction: 'Rome' }, side);
+    expect(own.deep, side.name).toBeLessThan(other.deep + 0.1);
+    expect(own.deep, side.name).toBeGreaterThan(other.deep - 7);
+    expect(own.gone, side.name).toBeGreaterThan(24);
+  }
+  const [first, ...rest] = [...played({}, SIDES[3]!, false)], [other] = played({ faction: 'Rome' }, SIDES[3]!, false);
+  expect([first!.posed.x - other!.posed.x, first!.posed.y - other!.posed.y]).toEqual([ELEPHANT_ASIDE.x, ELEPHANT_ASIDE.y].map(v => expect.closeTo(v, 3)));
+  for (const f of rest) expect(Math.hypot(f.gear.x - first!.gear.x, f.gear.y - first!.gear.y)).toBeLessThan(0.01);
+});
+
+it.each([234, 240, 245])('in the largest town turned %i, leaves its tower clear of an elephant in the hex to the north-east', turn => {
+  // The second place of two there, seen at 1.25x.
+  const at = { x: middle.x + 18 * Math.sqrt(3) - 16.704, y: middle.y - 54 + 4.32 };
+  const tower = triangles(gearPack, 'siege-tower', 1, 0, 0, played({ town: true, turn, size: 1.32 }, SIDES[3]!, true).next().value!.gear);
+  expect(crossing(tower, triangles(elephant, 'elephant', 1, 0, elephant.list.base.rest, at))).toBe(0);
+});
+
+it('leaves its gear on open ground clear of every piece at rest on open ground round it', () => {
+  const others = [[load('unit-foot'), 'foot'], [load('unit-horseman'), 'horseman'], [elephant, 'elephant']] as const;
+  const { gear } = played({}, SIDES[3]!, true).next().value!;
+  for (const name of ['siege-tower', 'ladders']) {
+    const own = triangles(gearPack, name, 1, 0, 0, gear);
+    for (const side of SIDES) for (const [x, y] of [[0, 0], [16.7, -4.3], [-16.7, 4.3]] as const) for (const [pack, model] of others) {
       const at = { x: middle.x + side.x + x, y: middle.y + side.y + y };
-      if (Math.hypot(at.x - gear.x, at.y - gear.y) > 34) continue;
-      // The old place let a horseman's nose touch it as much.
-      expect(crossing(tower, triangles(pack, model, 1, 0, pack.list.base.rest, at)), `${model} ${side.name} ${x}, turned ${turn}, stack ${stack}`).toBeLessThan(15);
+      expect(crossing(own, triangles(pack, model, 1, 0, pack.list.base.rest, at)), `${name}, ${model} ${side.name} ${x}`).toBeLessThan(0.5);
     }
   }
 }, 60_000);
-
-it('sees the two cross where the gear of any other rider would stand', () => {
-  // As it turns back from a blow to the west, 300 ms after it, from where any other rider stands.
-  const p = triangles(elephant, 'elephant', 2, elephant.list.clips.strike.first + 0.65 * 35, Math.PI / 2, { x: 0, y: 10.8 });
-  expect(crossing(triangles(gearPack, 'siege-tower', 1, 0, 0, { x: 22, y: 11 }), p)).toBeGreaterThan(40);
-});
-
-it('stands an elephant aside only for its gear, and still lunges where there is room', () => {
-  const frames = (faction: string, side: number, town = false) => [...played({ town, turn: 0, faction }, SIDES[side]!, false)];
-  const [own] = frames('India', 3), [other] = frames('Rome', 3);
-  expect([own!.posed.x - middle.x, own!.posed.y - middle.y]).toEqual([ELEPHANT_ASIDE.x, ELEPHANT_ASIDE.y].map(v => expect.closeTo(v, 3)));
-  expect([other!.posed.x, other!.posed.y]).toEqual([expect.closeTo(middle.x, 3), expect.closeTo(middle.y, 3)]);
-  expect([other!.gear.x - middle.x, other!.gear.y - middle.y]).toEqual([expect.closeTo(23, 3), expect.closeTo(6, 3)]);
-  const reach = (side: number, faction = 'India', town = false) => {
-    const all = frames(faction, side, town), s = SIDES[side]!, d = Math.hypot(s.x, s.y);
-    return Math.max(...all.map(f => ((f.posed.x - middle.x) * s.x + (f.posed.y - middle.y) * s.y) / d));
-  };
-  // West: as deep as ever. East in a town: the tower is in the way, so it strikes from where it stands.
-  expect(reach(3)).toBeCloseTo(reach(3, 'Rome'), 1);
-  expect(reach(0, 'India', true)).toBeLessThan(5);
-  // The gear keeps its place on the ground.
-  const gears = frames('India', 3, true).map(f => f.gear);
-  for (const g of gears) expect(Math.hypot(g.x - gears[0]!.x, g.y - gears[0]!.y)).toBeLessThan(0.01);
-});

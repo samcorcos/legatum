@@ -179,14 +179,18 @@ describe('a unit\'s badge', () => {
   });
 
   it('stands with a War Elephant that made room for its siege gear', () => {
-    const pos = { q: 5, r: 5 }, at = (siege: boolean, faction: Faction, alone = true) => {
-      const v = { ...view([{ pos, kind: 'Knight', owner: 1, siege }, ...(alone ? [] : [{ pos }])]), players: [{ id: 1, faction, era: 3 }] } as unknown as PlayerView;
+    const pos = { q: 5, r: 5 }, at = (siege: boolean, faction: Faction, alone = true, town = false, tile = {}) => {
+      const v = { ...view([{ pos, kind: 'Knight', owner: 1, siege }, ...(alone ? [] : [{ pos }])]), players: [{ id: 1, faction, era: 3 }], ...(town && { cities: [{ pos }] }) } as unknown as PlayerView;
+      Object.assign(v.tiles[tileIndex(pos, 20, 20)]!, tile);
       return restingBadges(v, cam(), W, H, new Map([[1, faction]]), new Map([['5,5', { sorted: v.units }]]))[0]!.badge;
     };
     const usual = at(false, 'India'), aside = at(true, 'India');
     expect(aside.x - usual.x).toBeCloseTo(-6 * 1.25, 0);
     expect(aside.y).toBeLessThan(usual.y);
     expect(at(true, 'India', false)).toEqual(at(false, 'India', false));
+    // In a town, on a wonder or on a landmark it keeps any other rider's place.
+    expect(at(true, 'India', true, true)).toEqual(at(false, 'India', true, true));
+    for (const tile of [{ wonder: 'Uluru' }, { landmark: { building: 'MaribDam', city: 1, of: 1 } }]) expect(at(true, 'India', true, false, tile)).toEqual(at(false, 'India', true, false, tile));
     expect(at(true, 'Rome')).toEqual(at(false, 'Rome'));
   });
 

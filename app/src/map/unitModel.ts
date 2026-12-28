@@ -1,6 +1,7 @@
 import { isBarbarian } from '../barbarians';
 import { FACTIONS } from '../data';
 import { unmetSeats } from '../empires';
+import { hexEq, tileIndex } from '../hex';
 import { siegePropFor, type SiegeProp } from '../siegeProps';
 import { colorFactions } from '../theme';
 import type { Faction, PlayerView, UnitKind, UnitView } from '../types';
@@ -43,8 +44,11 @@ export function unitPiece(view: PlayerView, unit: UnitView): UnitPiece {
   return { id, kind, faction: met?.faction ?? null, color: met?.color ?? (isBarbarian(owner) ? RAIDER_COLOR : UNMET_COLOR), ...(gear && { gear }), ...(isBarbarian(owner) && { raider: true as const }) };
 }
 
-/** A War Elephant with siege gear beside it: the only piece so long that its gear needs a place of its own (`unitPoses.ts`). */
-export const elephantWithGear = (view: PlayerView, u: UnitView) => u.kind === 'Knight' && !isBarbarian(u.owner)
-  && view.players.find(p => p.id === u.owner)?.faction === 'India' && siegePropFor(view, u) !== null;
+/** A War Elephant with siege gear beside it on open ground: so long that both make a little room (`unitPoses.ts`). In a town or on a wonder both keep any other rider's places. */
+export function elephantWithGear(view: PlayerView, u: UnitView): boolean {
+  if (u.kind !== 'Knight' || isBarbarian(u.owner) || view.players.find(p => p.id === u.owner)?.faction !== 'India' || !siegePropFor(view, u)) return false;
+  const tile = view.tiles[tileIndex(u.pos, view.width, view.height)];
+  return !tile?.wonder && !tile?.landmark && !view.cities.some(c => hexEq(c.pos, u.pos));
+}
 /** How far it stands from the place of any other piece when it has its hex to itself, in world units: that leaves room for the gear. */
 export const ELEPHANT_ASIDE = { x: -6, y: -4 };

@@ -53,36 +53,8 @@ function gearSpot(kind: UnitKind, stacked: boolean, town: boolean): Pt {
   return town ? { x: wide ? 22 : 19, y: wide ? 11 : 12 } : { x: wide ? 23 : 20, y: wide ? 6 : 5 };
 }
 
-/** The same for a War Elephant, from its own place: `stack` is its number in a shared hex. */
-function elephantGearSpot(stack: number | undefined, town: boolean): Pt {
-  if (stack === undefined) return town ? { x: 28.5, y: 4.2 } : { x: 29, y: 17.2 };
-  if (stack === 0) return town ? { x: -14.5, y: -25 } : { x: -12, y: 25.5 };
-  return town ? { x: 5, y: -28.5 } : { x: 24, y: 17 };
-}
-/** Between the middle of an elephant and of its gear, it can turn on the spot. */
-const ELEPHANT_TURNS = 31.5;
-/**
- * The board stands a garrison `out` before its town, on the side of whoever looks (`stand`), but not its gear. If the elephant has its hex to itself,
- * the gear goes back along its side of the town as the table turns, and any gear makes the room its elephant needs.
- */
-function makeRoom(gear: Pt, elephant: Pt, out: Pt, alone: boolean): Pt {
-  const back = alone ? Math.min(1, (out.x * out.x + Math.min(0, out.y) ** 2) / 300) * 29 : 0;
-  const x = gear.x - elephant.x, y = gear.y - back - elephant.y, far = Math.hypot(x, y) || 1, k = Math.max(1, ELEPHANT_TURNS / far);
-  return { x: elephant.x + x * k, y: elephant.y + y * k };
-}
-/** Half the length of a War Elephant and half its width, each with its gear's half. */
-const ELEPHANT_LONG = 29.5, ELEPHANT_WIDE = 17;
-/** How far an elephant may lunge along `way`, one unit long, from `still` before it runs into its gear. `stood` is where the board stands a piece. */
-function lungeRoom(still: Pt, way: Pt, gear: Pt, aside: Pt, stood: (at: Pt) => Pt): number {
-  const reach = HEX_SIZE * Math.sqrt(3) / 2;
-  // It stops a step short, so that its trunk and the turn of its body have room too.
-  for (let far = 2; far <= reach; far += 2) {
-    const at = stood({ x: still.x + way.x * far, y: still.y + way.y * far }), x = gear.x - at.x, y = gear.y - at.y;
-    if (Math.abs(x * way.y - y * way.x) < ELEPHANT_WIDE && Math.abs(x * way.x + y * way.y) < ELEPHANT_LONG) return Math.max(0, far - 4);
-  }
-  // No deeper into the enemy than from the usual place.
-  return reach - Math.max(0, aside.x * way.x + aside.y * way.y);
-}
+/** The same for a War Elephant alone on open ground: far enough for so long an animal to turn. */
+const ELEPHANT_GEAR: Pt = { x: 23, y: 13.2 };
 
 /** The tile a piece may stand on: one this seat sees. */
 function footing(view: PlayerView, h: Hex): number {
@@ -254,7 +226,6 @@ export function unitPoser() {
       }
       const tiles = stacks(input);
       const towns = new Set(view.cities.map(c => `${c.pos.q},${c.pos.r}`));
-      const stood = (at: Pt) => cam.table ? cam.table.board.stand(cam, input.width, input.height, at) : at;
       const beats = fx && beatsOf(fx.plan), waits = fx && waitsOf(fx.plan);
       shown.members.forEach(({ unit: u, death }, index) => {
         const ghost = death === undefined ? undefined : input.ghosts?.find(g => g.unit.id === u.id);
@@ -281,11 +252,16 @@ export function unitPoser() {
           at.y += o.y / cam.zoom;
         }
         if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
-        const elephant = shown!.elephants.has(u.id), aside = elephant && !stacked ? ELEPHANT_ASIDE : { x: 0, y: 0 };
-        at.x += aside.x; at.y += aside.y;
+        const elephant = !stacked && shown!.elephants.has(u.id);
+        if (elephant) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
         const still = { ...at };
         const shift = ghost ? undefined : input.unitShift?.get(u.id);
-        if (shift) { at.x += shift.x; at.y += shift.y; }
+        if (shift) {
+          // Every rider's charge ends as deep in the next hex, so one that starts nearer goes less far.
+          const far = Math.hypot(shift.x, shift.y), nearer = elephant && far ? Math.max(0, (ELEPHANT_ASIDE.x * shift.x + ELEPHANT_ASIDE.y * shift.y) / far) : 0;
+          const share = 1 - nearer / (HEX_SIZE * Math.sqrt(3) / 2);
+          at.x += shift.x * share; at.y += shift.y * share;
+        }
 
         const was = memory.get(u.id);
         const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0 };
@@ -300,21 +276,9 @@ export function unitPoser() {
         m.state = state;
         m.at = { x: still.x + m.slip.x, y: still.y + m.slip.y };
         // Its gear keeps its place on the ground through a lunge, and slides across when the unit changes places.
-        const spot = gearSpot(u.kind as UnitKind, stacked, towns.has(key));
-        const rest = elephant ? elephantGearSpot(stacked ? group.findIndex(o => o.id === u.id) : undefined, towns.has(key)) : { x: middle.x + spot.x - still.x, y: middle.y + spot.y - still.y };
+        const spot = elephant ? ELEPHANT_GEAR : gearSpot(u.kind as UnitKind, stacked, towns.has(key)), rest = { x: middle.x + spot.x - still.x, y: middle.y + spot.y - still.y };
         const lag = !m.gear || input.reducedMotion || Math.hypot(m.gear.x - rest.x, m.gear.y - rest.y) * keep < 0.05 ? 0 : keep;
         m.gear = { x: rest.x + ((m.gear?.x ?? 0) - rest.x) * lag, y: rest.y + ((m.gear?.y ?? 0) - rest.y) * lag };
-
-        let gear = { x: m.at.x + m.gear.x, y: m.at.y + m.gear.y };
-        if (elephant) {
-          const own = stood(m.at), out = { x: own.x - m.at.x, y: own.y - m.at.y };
-          if (out.x || out.y) gear = makeRoom(gear, own, out, !stacked);
-          const far = shift ? Math.hypot(shift.x, shift.y) : 0;
-          if (shift && far > 0) {
-            const k = Math.min(1, lungeRoom(still, { x: shift.x / far, y: shift.y / far }, gear, aside, stood) / far);
-            at.x = still.x + shift.x * k; at.y = still.y + shift.y * k;
-          }
-        }
 
         // A blow on its way interrupts nothing until it lands.
         const running = [...beats?.get(u.id) ?? []].reverse().filter(b => t >= starts(b, steps) && (t < b.to || fallen));
@@ -372,7 +336,7 @@ export function unitPoser() {
         const home = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
           : moved ? pixelToHex(still.x, still.y, HEX_SIZE) : u.pos);
         rows.push(index, home >= 0 ? home : footing(view, u.pos), place.x, place.y, m.facing, smooth(m.turn),
-          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, gear.x, gear.y);
+          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y);
         places.set(u.id, place);
       });
       memory = next;
