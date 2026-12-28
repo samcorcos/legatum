@@ -3238,6 +3238,9 @@ dialog.settings-modal {
    name and figures: beside them it ran off the card at every width (#2539). */
 .forecast-assault-note { flex-basis: 100%; text-align: right; font: italic 400 12px/1.25 var(--display); color: var(--bad); }
 .forecast-assault-note.carry { color: var(--ink-2); }
+/* Several attacks on a unit have short notes ("(75 left)"): they stay beside their figures, and only a long one drops to its own line. */
+.forecast-combined .forecast-assault-row { justify-content: flex-end; }
+.forecast-combined .forecast-assault-note { flex-basis: auto; line-height: 1.4; }
 /* Each attack (#2106): every pooled attack that does something, its share of the Walls, health and defenders; the rest share one
    "Not needed" line. Always shown (a hover card cannot be clicked), so it runs as one paragraph to stay short (#2114 review). */
 .forecast-assault-shares { margin-top: 4px; font-size: 12px; line-height: 1.3; }
