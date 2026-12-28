@@ -8,7 +8,7 @@ import { effectiveProduction } from '../orders';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { cannotBegin, cityOf, stateWords, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, cityOf, stateWords, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { pickCity } from './state';
 
@@ -40,10 +40,11 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   const city = view.cities.find((c) => c.id === node.view?.city), next = node.view?.next;
   if (node.state !== 'active' || !city?.detail || city.owner !== view.me) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction, now = effectiveProduction(orders, city.id, city.detail.producing);
+  // A mission never scores on the turn it begins.
+  if (allDone(node.view?.deeds)) return `Everything is done. It scores when ${node.order ? 'next' : 'this'} turn ends.`;
   const wonder = wonderToChoose(view, node, orders);
   if (wonder === 'none') return `${city.name} can’t build its world wonder yet.`;
   if (wonder) return wonder === 'soon' ? `Choose its world wonder in ${city.name} from next turn.` : `${city.name} waits for you to choose its world wonder.`;
-  if (node.view?.deeds?.length && node.done === node.view.deeds.length) return null;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
   return `${city.name} finishes ${itemName(now, faction)} first, then ${itemName(next, faction)} for this mission.`;

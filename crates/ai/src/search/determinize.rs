@@ -35,6 +35,9 @@ use std::collections::BTreeSet;
 /// RNG stream for determinization draws.
 const STREAM: u64 = 0x5EA4_C401;
 
+/// Stands for the city of a lost mission when the view does not say which it was. No city has it.
+const UNKNOWN_CITY: CityId = CityId(u32::MAX);
+
 /// A map-generation sample: terrain for unexplored tiles and plausible start positions.
 pub struct Prior {
     pub map: Map,
@@ -199,40 +202,6 @@ pub(crate) fn determinize_with(
             state.player_mut(g.player).great_work_completed = Some(b);
         }
     }
-    // Finished missions score in a rollout too. Work under way is left out: it restarts there.
-    for m in &view.missions {
-        use legatum_core::missions::{MissionRecord, Slot, Status};
-        let Some(slot) = Slot::new(m.chapter, m.route) else {
-            continue;
-        };
-        if !matches!(m.status, Status::Scored | Status::Lost) {
-            continue;
-        }
-        let Some(city) = m.city.or_else(|| {
-            let mut own = view.cities.iter().filter(|c| c.owner == m.player);
-            own.next().map(|c| c.id)
-        }) else {
-            continue;
-        };
-        state.player_mut(m.player).missions.insert(
-            slot.key(),
-            MissionRecord {
-                city,
-                city_name: m.city_name.clone().unwrap_or_default(),
-                started: m.since.unwrap_or(view.turn),
-                base_population: 0,
-                base_gold: 0,
-                active: false,
-                done: m.since,
-                scoring: m.status == Status::Scored,
-                counts: Vec::new(),
-                auto: false,
-                taken: Default::default(),
-                gifts: Default::default(),
-                done_in: None,
-            },
-        );
-    }
     let history = legatum_core::data::SCIENCE_HISTORY_TURNS;
     for p in &view.players {
         let sum = view.advancement_of(p.id);
@@ -291,7 +260,16 @@ pub(crate) fn determinize_with(
     for c in &view.cities {
         cities.insert(c.id, city_from_view(c, view.turn, view.me));
     }
-    let mut next_city = view.cities.iter().map(|c| c.id.0 + 1).max().unwrap_or(0);
+    // An invented city never takes the id of one a mission names, which may be razed.
+    let named = view.missions.iter().filter_map(|m| m.city);
+    let mut next_city = view
+        .cities
+        .iter()
+        .map(|c| c.id)
+        .chain(named)
+        .map(|id| id.0 + 1)
+        .max()
+        .unwrap_or(0);
     // Unseen rival cities, by public count.
     let seen: Vec<bool> = view.tiles.iter().map(|t| t.visible).collect();
     let (width, height) = (view.width, view.height);
@@ -389,6 +367,48 @@ pub(crate) fn determinize_with(
         }
     }
     state.next_city_id = next_city;
+
+    // Finished missions score in a rollout too. Work under way is left out: it restarts there.
+    for m in &view.missions {
+        use legatum_core::missions::{MissionRecord, Slot, Status};
+        let Some(slot) = Slot::new(m.chapter, m.route) else {
+            continue;
+        };
+        if !matches!(m.status, Status::Scored | Status::Lost) {
+            continue;
+        }
+        // A scoring mission's city stands and is held. When we don't know which it is, we haven't
+        // seen it, so an invented city stands for it. A lost one's may be razed or anywhere: tied
+        // to a city its empire holds, the next turn would give the VP back.
+        let scoring = m.status == Status::Scored;
+        let city = m.city.or_else(|| {
+            let seen = |id| view.cities.iter().any(|c| c.id == id);
+            cities
+                .values()
+                .filter(|c| scoring && c.owner == m.player)
+                .map(|c| c.id)
+                .min_by_key(|&id| (seen(id), id))
+        });
+        state.player_mut(m.player).missions.insert(
+            slot.key(),
+            MissionRecord {
+                city: city.unwrap_or(UNKNOWN_CITY),
+                city_name: m.city_name.clone().unwrap_or_default(),
+                started: m.since.unwrap_or(view.turn),
+                base_population: 0,
+                base_gold: 0,
+                active: false,
+                done: m.since,
+                scoring,
+                counts: Vec::new(),
+                ran: None,
+                auto: false,
+                taken: Default::default(),
+                gifts: Default::default(),
+                done_in: None,
+            },
+        );
+    }
 
     // Territory: our own cities' lists; every other known owned tile goes to its owner's
     // nearest city, and an unseen city claims its unowned surroundings by population.
@@ -1449,5 +1469,50 @@ mod tests {
             real.map.step_cost(a, b),
             "sampled crossing cost across an observed bridge must match the real map"
         );
+    }
+
+    /// A rival's finished missions whose city the view does not name: the lost one stays lost
+    /// through a rollout's turns, and the scoring one is tied to a city we have not seen.
+    #[test]
+    fn a_rivals_mission_in_an_unknown_city_is_not_moved_to_one_we_see() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        use legatum_core::missions::{MissionView, Slot, Status};
+        let mut v = ViewBuilder::new(18, 10)
+            .city(1, ME, off(3, 3), 5)
+            .city(2, ENEMY, off(15, 3), 4)
+            .build();
+        v.rule_experiments.missions = true;
+        v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().cities = 2;
+        for (chapter, status) in [(4, Status::Lost), (5, Status::Scored)] {
+            v.missions.push(MissionView {
+                player: ENEMY,
+                chapter,
+                route: 1,
+                status,
+                blocker: None,
+                city: None,
+                city_name: None,
+                since: Some(3),
+                deeds: vec![],
+                next: None,
+                cities: vec![],
+            });
+        }
+        let prior = Prior {
+            map: Map::new(18, 10, Terrain::Grassland),
+            starts: Vec::new(),
+        };
+        let record = |s: &GameState, chapter| {
+            let key = Slot::new(chapter, 1).unwrap().key();
+            s.player(ENEMY).missions[&key].clone()
+        };
+        let mut s = determinize(&v, &prior, 7);
+        assert_ne!(record(&s, 5).city, CityId(2));
+        assert_eq!(s.cities[&record(&s, 5).city].owner, ENEMY);
+        for _ in 0..2 {
+            s = legatum_core::resolve_turn(&s, &Default::default()).0;
+            assert!(!record(&s, 4).scoring, "the lost VP came back");
+            assert!(record(&s, 5).scoring);
+        }
     }
 }

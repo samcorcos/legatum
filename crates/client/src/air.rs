@@ -9287,6 +9287,7 @@ mod tests {
                         taken: BTreeSet::new(),
                         gifts: Default::default(),
                         done_in: None,
+                        ran: None,
                     }
                 };
                 s.player_mut(p0).missions.insert(slot.key(), record);
@@ -9682,6 +9683,7 @@ mod tests {
                     taken: BTreeSet::new(),
                     gifts: Default::default(),
                     done_in: None,
+                    ran: None,
                 }
             };
             s.player_mut(p0).missions.insert(prev.key(), record);
