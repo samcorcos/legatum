@@ -47,13 +47,13 @@ export function TreeTodo({ view, tree, rows, orders, onPick }: { view: PlayerVie
     {[...under.filter(waits), ...under.filter((n) => !waits(n))].map((n) => {
       const left = (n.view?.deeds?.length ?? 0) - n.done, wonder = waits(n), done = allDone(n.view?.deeds);
       return <button key={`${n.chapter}-${n.route}`} type="button" className={wonder ? 'wonder' : ''} title={n.text.name} onClick={() => onPick({ chapter: n.chapter, route: n.route })}>
-        {!done && <span>{wonder ? 'Choose the wonder for' : 'Finish'}</span>} <b>{n.text.name}</b>{done ? <small>All done</small> : !wonder && left > 0 && <small>{left} to do</small>}
+        {!done && <span>{wonder ? 'Start the wonder for' : 'Finish'}</span>} <b>{n.text.name}</b>{done ? <small>All done</small> : !wonder && left > 0 && <small>{left} to do</small>}
       </button>;
     })}
     {first && <button type="button" data-testid="mission-todo-ready" title={ready.length === 1 ? first.text.name : undefined} onClick={() => onPick({ chapter: first.chapter, route: first.route })}>
       {ready.length === 1 ? <><span>{first.state === 'lost' ? 'Begin again' : 'Begin'}</span> <b>{first.text.name}</b></> : <b>{readyLine(ready.length)}</b>}
     </button>}
-    {!now.length && <p>{rows.flat().some((n) => n.order) ? 'Nothing more this turn.' : 'No mission can begin yet. Open a locked one to see what it needs.'}</p>}
+    {!now.length && <p>{rows.flat().some((n) => n.order) ? 'Nothing more this turn.' : 'No mission can begin yet. Open one to see what it needs.'}</p>}
     {/* Under way, the finish is named among the first. */}
     {goal.state !== 'scored' && !under.includes(goal) && <button type="button" className="ms-goal" data-testid="mission-goal" onClick={() => onPick({ chapter: goal.chapter, route: goal.route })}>
       <MissionArt faction={tree.faction} text={goal.text} /><span><small>Building to</small> <b>{goal.text.name}</b></span>

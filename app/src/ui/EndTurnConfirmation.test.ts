@@ -15,7 +15,7 @@ describe('endTurnPrimaryLabel', () => {
     expect(endTurnPrimaryLabel({ kind: 'unit', id: 7, label: 'Scout #7: needs orders' }, [])).toBe('Give the Scout orders');
     expect(endTurnPrimaryLabel({ kind: 'air', id: 9, city: 1, label: 'Fighter in Bern: needs orders' }, [])).toBe('Review the aircraft');
     expect(endTurnPrimaryLabel({ kind: 'city', id: 1, label: 'Choose what Bern builds' }, [])).toBe('Choose production');
-    expect(endTurnPrimaryLabel({ kind: 'city', id: 1, label: 'Choose the wonder in Bern' }, [])).toBe('Choose the wonder');
+    expect(endTurnPrimaryLabel({ kind: 'city', id: 1, label: 'Start the wonder in Bern' }, [])).toBe('Start the wonder');
     expect(endTurnPrimaryLabel({ kind: 'research', label: 'Choose research: the queue is empty' }, [])).toBe('Choose research');
   });
 

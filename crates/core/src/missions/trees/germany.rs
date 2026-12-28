@@ -72,7 +72,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Bring clean water",
                 why: "Clean water keeps a border town alive in a siege. Build the pumps, then guard them.",
-                history: "Augsburg used its river to drive pumps, which raised clean spring water into towers for the city. Two of those towers stood on older towers of the city’s defences. By 1545 it kept the river water and the spring water apart.",
+                history: "Augsburg used its river to drive pumps, which raised clean spring water into towers for the city. Two of them were built on top of old defence towers. By 1545 it kept the river water and the spring water apart.",
                 site: &[Frontier(5)],
                 deeds: &[Build(Forge), Improve(Farm, 2), Repel(2)],
                 prize: Prize::Building { building: Bank },

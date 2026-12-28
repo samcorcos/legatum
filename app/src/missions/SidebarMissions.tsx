@@ -11,9 +11,9 @@ import { DeedPips } from './parts';
 import { openMissions } from './state';
 
 export function MissionRow({ view, node, orders }: { view: PlayerView; node: MissionNode; orders: readonly Order[] }) {
-  // Until the player chooses its world wonder the city goes on with its own builds, so the row asks, and takes you there.
+  // Until the player starts its world wonder the city goes on with its own builds, so the row asks, and takes you there.
   const wonder = wonderToChoose(view, node, orders) === 'now', city = cityOf(view, node.view) ?? '';
-  const place = wonder ? `Choose the wonder · ${city}` : `${node.done} of ${node.view?.deeds?.length ?? node.text.deeds.length} · ${city}`;
+  const place = wonder ? `Start the wonder · ${city}` : `${node.done} of ${node.view?.deeds?.length ?? node.text.deeds.length} · ${city}`;
   return <button type="button" className={`ms-side-row${wonder ? ' wonder' : ''}`} data-testid={`side-mission-${node.chapter}-${node.route}`} onClick={() => { if (wonder) chooseWonder(view, node); else { openMissions({ slot: { chapter: node.chapter, route: node.route } }); feel.select(); } }}>
     <span className="ms-side-name"><b>{node.text.name}</b><i>{node.text.vp} VP</i></span>
     <small>{place}</small>

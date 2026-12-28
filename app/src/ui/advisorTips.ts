@@ -782,7 +782,7 @@ function missionTip(v: PlayerView, touch: boolean, orders: readonly Order[], she
   const { ready, active } = missionSummary(v, orders);
   if (!ready.length || active.length) return null;
   return { key: 'mission:begin', kind: 'mission', title: 'Begin a mission',
-    why: `Missions score VP. ${ready.length === 1 ? `“${ready[0]!.text.name}” is open to you` : `${ready.length} are open to you`}: choose one and the city to do it in.`,
+    why: `Missions score VP. ${ready.length === 1 ? `“${ready[0]!.text.name}” is open to you: choose a city` : `${ready.length} are open to you: choose one and the city`} to do it in.`,
     detail: 'The city starts on it at once. You can work on two missions at a time. You can move or stop one from its card.',
     steps: [{ instruction: shell ? `${click(touch)} ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} to begin a mission.` : `${click(touch)} the mission line beside the map.`, target: { kind: 'control', name: 'missions' } }] };
 }
@@ -793,8 +793,8 @@ function missionWonderTip(v: PlayerView, touch: boolean, selection: { kind: stri
   const node = missionSummary(v, orders).active.find((n) => wonderToChoose(v, n, orders) === 'now');
   const city = node && v.cities.find((c) => c.id === node.view?.city);
   if (!city) return null;
-  return { key: `missionWonder:${node.chapter}-${node.route}`, kind: 'missionWonder', title: `Choose the wonder for “${node.text.name}”`,
-    why: `${city.name} waits for you to choose the wonder.`,
+  return { key: `missionWonder:${node.chapter}-${node.route}`, kind: 'missionWonder', title: `Start the wonder for “${node.text.name}”`,
+    why: `Only you can start the wonder in ${city.name}.`,
     ...cityBuildSteps(v, touch, selection, orders, phone, shell, city, openCityStep(v, touch, selection, city),
       { instruction: 'Choose a world wonder to build.', target: { kind: 'control', name: 'wonders' } }) };
 }

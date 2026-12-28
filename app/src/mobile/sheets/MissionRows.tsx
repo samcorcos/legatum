@@ -25,7 +25,7 @@ export function MissionRows({ view, onLeave }: { view: PlayerView; onLeave(): vo
     <ul className="m-rows">
       {active.map((n) => {
         const wonder = wonderToChoose(view, n, orders) === 'now';
-        return row(`turn-mission-${n.chapter}-${n.route}`, n.text.name, `${wonder ? 'Choose the wonder' : `${n.done} of ${n.text.deeds.length} done`} · ${cityOf(view, n.view) ?? ''}`, { chapter: n.chapter, route: n.route }, wonder ? () => chooseWonder(view, n) : undefined);
+        return row(`turn-mission-${n.chapter}-${n.route}`, n.text.name, `${wonder ? 'Start the wonder' : `${n.done} of ${n.text.deeds.length} done`} · ${cityOf(view, n.view) ?? ''}`, { chapter: n.chapter, route: n.route }, wonder ? () => chooseWonder(view, n) : undefined);
       })}
       {row('turn-missions', ready.length ? readyLine(ready.length) : 'Your missions', ready.length ? 'Choose one and its city' : 'See the whole tree', null)}
     </ul>

@@ -44,7 +44,7 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   if (allDone(node.view?.deeds)) return `Everything is done. It scores when ${node.order ? 'next' : 'this'} turn ends.`;
   const wonder = wonderToChoose(view, node, orders);
   if (wonder === 'none') return `${city.name} can’t build its world wonder yet.`;
-  if (wonder) return wonder === 'soon' ? `Choose the wonder in ${city.name} next turn.` : `${city.name} waits for you to choose the wonder.`;
+  if (wonder) return wonder === 'soon' ? `Start the wonder in ${city.name} next turn.` : `Only you can start the wonder in ${city.name}.`;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
   if (projectHolds(view, city.id, orders, now)) return `${city.name} runs ${itemName(now, faction)} until you change it. This mission waits.`;
@@ -85,7 +85,7 @@ export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primar
     {node.order ? <button type="button" className={btn} onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
       : <button type="button" className={btn} onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}
     <button type="button" className={btn} onClick={() => pickCity(slot)} data-testid="mission-move">Move</button>
-    {wonderToChoose(view, node, orders) === 'now' ? <button type="button" className={primary} onClick={() => chooseWonder(view, node)} data-testid="mission-wonder">Choose the wonder</button>
+    {wonderToChoose(view, node, orders) === 'now' ? <button type="button" className={primary} onClick={() => chooseWonder(view, node)} data-testid="mission-wonder">Start the wonder</button>
     : <button type="button" className={primary} onClick={() => showMissionCity(view, node)} aria-label={`Show ${city ?? 'its city'} on the map`} data-testid="mission-show">Show city</button>}
   </div>;
   if (node.state === 'scored') return <button type="button" className={btn} onClick={() => showMissionCity(view, node)}>Show {city ?? 'city'} on the map</button>;

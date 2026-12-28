@@ -118,7 +118,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "March to the sea",
                 why: "Break an unjust law without raising a hand, and let the whole world see it.",
-                history: "In 1930 Gandhi and 78 companions walked about 385 kilometres to the sea to break the British monopoly on salt. More than 60,000 people were arrested as others did the same. An American reporter told the world how police beat unarmed marchers.",
+                history: "In 1930 Gandhi and 78 companions walked about 385 kilometres to the sea and gathered salt, breaking Britain’s monopoly on it. More than 60,000 people were arrested as others broke it too. An American reporter told the world how police beat unarmed marchers.",
                 site: &[Coastal, Distant(6)],
                 deeds: &[Link(3), Peace(14), Friends(1)],
                 prize: Prize::Gold { amount: 900 },

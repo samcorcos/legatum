@@ -127,7 +127,7 @@ describe('the model', () => {
     // A project never finishes, so nothing promises to go back after one; Automate's own gives way when the turn ends.
     const gold: ProductionItem = { kind: 'Project', project: 'Gold' }, name = text(1, 1).name;
     expect(handPickNote(v, home, orders, warrior)).toBe(` Then it goes back to “${name}”.`);
-    expect(handPickNote(v, home, orders, gold)).toBe(` “${name}” waits until you change it.`);
+    expect(handPickNote(v, home, orders, gold)).toBe(` “${name}” waits until you change the project.`);
     const on = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: granary }] }, base);
     const auto: PlayerView = { ...on, cities: on.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, build_automation: 'Economy' as const, last_auto_pick: gold } } : c)) };
     expect(missionTag(on, home, [], gold)).toBe(`Holds up “${name}” until you change it`);
@@ -405,7 +405,7 @@ describe('the advisor', () => {
     const base: PlayerView = { ...view, turn: 30, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)),
       cities: view.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: warrior, options: [...c.detail!.options, { ...c.detail!.options[0]!, item: wonder }] } } : c)) };
     const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }, base), key = `tip:missionWonder:${m.chapter}-${m.route}`;
-    expect(strategyTip(v, {})).toMatchObject({ id: key, title: `Choose the wonder for “${m.name}”`, steps: [{}, { target: { kind: 'control', name: 'wonders' } }] });
+    expect(strategyTip(v, {})).toMatchObject({ id: key, title: `Start the wonder for “${m.name}”`, steps: [{}, { target: { kind: 'control', name: 'wonders' } }] });
     expect(strategyTip(v, {}, false, null, [{ type: 'SetProduction', city: home, item: wonder }])?.id).not.toBe(key);
   });
   it('never says to spend the Gold a mission saves, and adds the cost to advice that spends some', () => {
@@ -607,21 +607,21 @@ describe('the screens', () => {
     const node = missionNode(v, 0, m);
     expect(wonderToChoose(cannot, node, [])).toBe('none');
     expect(wonderToChoose(v, node, [])).toBe('now');
-    expect(standWords(v, node, true)).toBe('Choose the wonder');
+    expect(standWords(v, node, true)).toBe('Start the wonder');
     expect(standWords(cannot, node, true)).toMatch(/^0 of/);
     await show(<MissionsPage view={v} close={() => {}} closeRef={{ current: null }} ledger={null} />);
-    expect(by('mission-todo')!.textContent).toContain(`Choose the wonder for ${m.name}`);
+    expect(by('mission-todo')!.textContent).toContain(`Start the wonder for ${m.name}`);
     await show(<MissionActions view={v} node={node} orders={[]} onOpen={() => {}} />);
     await act(async () => by('mission-wonder')!.click());
     expect(useGame.getState().selection).toEqual({ kind: 'city', id: home });
-    expect(pendingDecisions(v, []).find((d) => d.kind === 'city')!.label).toMatch(/^Choose the wonder in /);
+    expect(pendingDecisions(v, []).find((d) => d.kind === 'city')!.label).toMatch(/^Start the wonder in /);
     expect(pendingDecisions(cannot, []).find((d) => d.kind === 'city')!.label).toMatch(/^Choose what /);
     // The sidebar and the phone's turn list ask in the same words, and go to the same place.
     for (const [node, id] of [[<SidebarMissions view={v} />, 'side-mission'], [<MissionRows view={v} onLeave={() => {}} />, 'turn-mission']] as const) {
       useGame.setState({ selection: null });
       await show(node);
       const row = by(`${id}-${m.chapter}-${m.route}`)!;
-      expect(row.textContent).toContain('Choose the wonder · ');
+      expect(row.textContent).toContain('Start the wonder · ');
       await act(async () => row.click());
       expect(useGame.getState().selection, id).toEqual({ kind: 'city', id: home });
       expect(useMissionsUi.getState().slot, id).toBeNull();
@@ -642,7 +642,7 @@ describe('the screens', () => {
     useMissionsUi.setState({ picking: { chapter: m.chapter, route: m.route } });
     await show(<MissionPicker view={fresh} />);
     await act(async () => by(`mission-city-${home}`)!.click());
-    expect(useGame.getState().notice?.text).toMatch(/ takes on “.+”.*\. Choose the wonder next turn\.$/);
+    expect(useGame.getState().notice?.text).toMatch(/ takes on “.+”.*\. Start the wonder next turn\.$/);
   });
   it('the bar names what is under way, this turn’s too, and folds the ones that can begin into one button', async () => {
     const v = stand({ '1.1': ['available', open()], '1.2': ['available', open()], '2.1': ['available', open()] }, { ...view, cities: [...view.cities, { ...view.cities.find((c) => c.id === home)!, id: 901, name: 'City 901' }] });

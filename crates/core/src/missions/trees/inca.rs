@@ -214,7 +214,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Ride over the city",
-                why: "The city has no room left for roads. Hang one from a cable above it.",
+                why: "Hang a cable car over the jammed streets, and join the high towns to the low ones.",
                 history: "Since 2014 cable cars have joined La Paz in Bolivia to El Alto on the high plain above it. The network is the longest of its kind in the world. Every station has a Spanish name and an Aymara one.",
                 site: &[Distant(5), Small(10)],
                 deeds: &[Build(Supermarket), Link(2), Grow(5)],
