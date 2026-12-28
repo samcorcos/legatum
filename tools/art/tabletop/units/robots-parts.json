@@ -1,0 +1,169 @@
+{
+ "units": "map units: x to the vehicle's left, y ahead, z up; the stone's top is at 2.772",
+ "hunter-killer": {
+  "reference": "app/src/assets/units/hunter-killer-panel.png",
+  "measured_2026-12-27": {
+   "about": "The painting and the model of that day, before robots.py. The brightness, painting sizes and contrast method still hold; the model sizes and ratios are of the replaced model and were not measured again.",
+   "painted_brightness_of_255": {
+    "hull front": 89,
+    "hull top": 116,
+    "turret": 101,
+    "thigh": 110,
+    "foot": 89,
+    "hip pivot": 68
+   },
+   "css_px, at 1440x900 and within half a pixel at 1000x600": {
+    "painting, metal": {
+     "1.25": [
+      48.5,
+      30
+     ],
+     "2.4": [
+      48.5,
+      30
+     ]
+    },
+    "model, metal": {
+     "1.25": [
+      45,
+      41
+     ],
+     "2.4": [
+      87.5,
+      79
+     ]
+    },
+    "painting, with base": {
+     "1.25": [
+      52,
+      36
+     ],
+     "2.4": [
+      52,
+      36
+     ]
+    },
+    "model, with base": {
+     "1.25": [
+      50,
+      45
+     ],
+     "2.4": [
+      97,
+      87.5
+     ]
+    }
+   },
+   "scale": "Outside 10% of the painting on purpose. The painted token stops growing with the zoom; the 3D piece keeps its size on the land and is seen from above (docs/design/decisions/2026-12/24-3d-map-is-a-tabletop.md). Size unchanged from the first pack.",
+   "contrast_of_painting": {
+    "measure": "at both window sizes: standard deviation of brightness (0.2126 R + 0.7152 G + 0.0722 B, sRGB values) inside the outline, model over painting",
+    "metal, base left out of both": {
+     "1.25": 0.9,
+     "2.4": 0.99
+    },
+    "with base (below 0.8, accepted for this model only in issue 3498; the stone is the shared base and is unchanged)": {
+     "1.25": 0.66,
+     "2.4": 0.71
+    }
+   }
+  },
+  "counts": {
+   "legs": 4,
+   "hip pivots": 4,
+   "knee pivots": 4,
+   "feet": 4,
+   "sensor lenses": 2,
+   "thigh cases": 4,
+   "shin cases": 4,
+   "toes on each foot": 3,
+   "exhausts": 2,
+   "tow shackles": 2
+  },
+  "model_2026-12-28, near copy": {
+   "metal, x y z": [
+    [
+     -15.82,
+     15.82
+    ],
+    [
+     -14.0,
+     14.0
+    ],
+    [
+     2.772,
+     25.122
+    ]
+   ],
+   "height above the stone, before": 18.98,
+   "height above the stone, now": 22.35,
+   "hull, z": [
+    11.57,
+    18.97
+   ],
+   "turret, z": [
+    19.73,
+    25.12
+   ],
+   "thigh, z": [
+    10.11,
+    18.8
+   ],
+   "shin, z": [
+    6.56,
+    12.97
+   ],
+   "foot, z": [
+    2.772,
+    6.7
+   ]
+  },
+  "parts": {
+   "hull": "four rings of eight corners; plates with worn edges, rivets and vents",
+   "turret on hull": "ring, sloped shell, two hung cheek plates, roof, hatch",
+   "gun on turret": "mantlet, tube, two-part muzzle brake",
+   "eyes on turret, under the gun": "box with a black face and two ringed lenses, blue and violet",
+   "leg on hull": "axle, thigh case on the hip drum, shin case on the knee drum with two rams, ankle, boot, sole and three toes"
+  },
+  "movement": "A bone each for hull, turret, gun, and for each thigh, shin and foot. Soles stay on the stone at rest and through strike, fall and standing clip. In the walk two feet across from each other step and at least two always stand."
+ },
+ "combat-drone": {
+  "reference": "app/src/assets/units/drone-swarm-panel.png",
+  "counts": {
+   "drones": 3,
+   "arms on each": "4 (the painting shows 2, the rest hidden)",
+   "propellers on each": 4,
+   "cameras on each": 1,
+   "eyes in each nose": 2,
+   "landing legs on each": 2,
+   "rods": 3
+  },
+  "model_2026-12-28, near copy": {
+   "from a drone's middle, x y z, z from its propellers": {
+    "propeller hubs": [
+     3.255,
+     2.5,
+     0
+    ],
+    "body, half width, ahead, behind": [
+     1.65,
+     3.0,
+     2.75
+    ],
+    "body, z": [
+     -2.75,
+     0.5
+    ],
+    "lowest point": -4.9
+   },
+   "lowest point before": -3.54
+  },
+  "parts": {
+   "body": "four rings of eight corners, a black nose with two eyes, vents behind",
+   "arm on body": "tapered, to under its motor",
+   "motor on arm": "brass bell, steel collar, shaft up through the propeller",
+   "camera under the nose": "ball in a two-sided yoke, 14 degrees down",
+   "rod in body": "its tip ends inside the body, on the drone's own bone"
+  },
+  "movement": "The first pack's. Hubs and blades are where they were."
+ }
+}

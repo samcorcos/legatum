@@ -542,7 +542,7 @@ def drone(sheet, near):
             motor = [(0.3, -1.95, "dark"), (0.72, -1.55, "brass"), (0.72, -0.95, "dark"), (0.55, -0.85, "steel"), (0.58, -0.3, "edge"),
                      (0.2, -0.2, "dark"), (0.2, 0.34, "steel"), (0, 0.4, "steel")]
             if not near:
-                motor = [motor[0], motor[1], motor[2], motor[4], (0, -0.2, "dark")]
+                motor = [motor[0], motor[1], motor[2], motor[4], (0.3, 0.1, "dark"), (0, 0.12, "dark")]
             s.take(lathe(sheet, motor, 6), at=(sx * HUB[0], sy * HUB[1], 0))
     # The camera hangs in a yoke under the nose, looking a little down.
     look = turned(0, -14) @ AHEAD
@@ -745,6 +745,13 @@ def sound(unit, poses, clips, corners, holds):
             near = v["p"][rods] - d
             near = near[np.hypot(near[:, 0], near[:, 1]) < 1]
             assert len(near) == 8 and (abs(near[:, :2]) < 0.6).all() and (near[:, 2] < 0).all() and (near[:, 2] > -2.7).all(), "a rod misses its drone"
+            for x, y in ((a, b) for a in (-1, 1) for b in (-1, 1)):
+                p = v["p"] - (d + [x * HUB[0], y * HUB[1], 0])
+                blade = v["uv"] / 65535 * SHEET - tile("blade")
+                blade = ((blade > 0) & (blade < TILE)).all(1)
+                root = np.hypot(p[:, 0], p[:, 1]) < 0.75
+                shaft = p[root & ~blade & (p[:, 2] < 1)]
+                assert shaft[:, 2].max() > p[root & blade][:, 2].max() - 0.02, "a propeller floats over its motor"
 
 
 def build(unit):
