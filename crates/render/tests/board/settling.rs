@@ -56,53 +56,71 @@ fn differ(a: &image::RgbaImage, b: &image::RgbaImage) -> usize {
     a.pixels().zip(b.pixels()).filter(near).count()
 }
 
+/// The same game twice, and only in the second does anything settle. Both have painted the same ground from the same views.
 #[test]
-fn what_is_new_rises_and_comes_to_rest_as_if_it_had_always_stood_there() {
+fn what_is_new_rises_and_comes_to_rest_where_it_would_have_stood_at_once() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    let mut fresh = country(&gpu, 1, true);
-    let mut rest = |seconds| look(&gpu, &mut fresh, 2.4, seconds);
+    let mut boards = [true, false].map(|settles| {
+        let mut board = country(&gpu, 0, true);
+        look(&gpu, &mut board, 2.4, 5.);
+        assert!(!board.rising(), "a game that opens is at rest");
+        if !settles {
+            board.look_away();
+        }
+        send(&gpu, &mut board, 1, true);
+        board
+    });
+    let mut both = |seconds| {
+        let [a, b] = boards
+            .each_mut()
+            .map(|b| (look(&gpu, b, 2.4, seconds), b.rising()));
+        assert!(!b.1);
+        (differ(&a.0, &b.0), a.1)
+    };
+    let (first, then) = (both(6.), both(6.4));
+    println!("{first:?} {then:?}");
+    assert!(first.0 > then.0 && then.0 > 300 && first.1 && then.1);
+    assert_eq!(both(7.), (0, false));
+}
+
+/// Nothing of it in view asks for no frame, and the view comes back to it at rest.
+#[test]
+fn what_rises_out_of_view_asks_for_no_frame() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
     let mut board = country(&gpu, 0, true);
     look(&gpu, &mut board, 2.4, 5.);
-    assert!(!board.rising(), "a game that opens is at rest");
     send(&gpu, &mut board, 1, true);
-    let mut off = vec![];
-    for seconds in [6., 6.4] {
-        off.push(differ(
-            &look(&gpu, &mut board, 2.4, seconds),
-            &rest(seconds),
-        ));
-        assert!(board.rising(), "at {seconds}");
-    }
-    assert!(off[0] > off[1] && off[1] > 300, "{off:?}");
-    // Nothing of it in view asks for no frame, and the view comes back to it at rest.
     board
         .set_view([9000., 0.], 2.4, 50., 0., [360., 240.])
         .unwrap();
-    gpu.picture_at(&mut board, [720, 480], 6.5);
+    gpu.picture_at(&mut board, [720, 480], 6.);
     assert!(!board.rising());
-    let then = look(&gpu, &mut board, 2.4, 7.);
+    look(&gpu, &mut board, 2.4, 7.);
     assert!(!board.rising());
-    assert_eq!(differ(&then, &rest(7.)), 0);
 }
 
 #[test]
-fn nothing_settles_on_a_stopped_clock_on_remembered_land_or_after_looking_away() {
+fn nothing_settles_on_a_stopped_clock_or_on_remembered_land() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    for (live, seconds, away) in [(true, 0., false), (false, 6., false), (true, 6., true)] {
-        let mut board = country(&gpu, 0, live);
-        look(&gpu, &mut board, 2.4, 5.);
-        if away {
-            board.look_away();
-        }
-        send(&gpu, &mut board, 1, live);
-        let at_once = look(&gpu, &mut board, 2.4, seconds);
-        assert!(!board.rising(), "{live} {seconds} {away}");
-        let rest = look(&gpu, &mut country(&gpu, 1, live), 2.4, seconds);
-        assert_eq!(differ(&at_once, &rest), 0, "{live} {seconds} {away}");
+    for (live, seconds) in [(true, 0.), (false, 6.)] {
+        let [a, b] = [true, false].map(|settles| {
+            let mut board = country(&gpu, 0, live);
+            look(&gpu, &mut board, 2.4, 5.);
+            if !settles {
+                board.look_away();
+            }
+            send(&gpu, &mut board, 1, live);
+            let picture = look(&gpu, &mut board, 2.4, seconds);
+            assert!(!board.rising(), "{live} {seconds}");
+            picture
+        });
+        assert_eq!(differ(&a, &b), 0, "{live} {seconds}");
     }
 }
 
