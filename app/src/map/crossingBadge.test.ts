@@ -47,7 +47,7 @@ function crossing(from: string, to: string, faction: string, met: boolean, share
   const a = hexToPixel(A, HEX_SIZE), b = hexToPixel(B, HEX_SIZE), board = new Board(tableStandIn(6, 6, 0, undefined, true));
   const cam: Camera = { x: (a.x + b.x) / 2, y: a.y, zoom: 1.25, table: { board, lean: 50, turn: 0 } };
   board.look(cam, W, H);
-  const poser = unitPoser(), shot = { kind: 'arrows', shooter: 7, to: { x: b.x + 200, y: b.y + 90 } } as FxShot;
+  const poser = unitPoser(), shot = { kind: 'arrows', shooter: 7, from: b, to: { x: b.x + 200, y: b.y + 90 } } as FxShot;
   return shares.map((share, k) => {
     const at = { x: a.x + (b.x - a.x) * share, y: a.y };
     const input: RenderInput = {
@@ -66,8 +66,8 @@ function crossing(from: string, to: string, faction: string, met: boolean, share
     return { home, badge, hit: unitHits.find((u) => u.id === 7)!.rect, unit: view.units[0]!, hole: transforms.find((m) => Math.abs(m[0]! - 1.7 * 12 * cam.zoom) < 1e-6)!, spot: (high: number) => pieceSpot(cam, W, H, place, high),
       muzzle: vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot)!,
       start: (reach: number, high: number) => {
-        const at = board.stand(cam, W, H, place), far = Math.hypot(shot.to.x - at.x, shot.to.y - at.y);
-        return worldToScreen(cam, W, H, at.x + (shot.to.x - at.x) / far * reach, at.y + (shot.to.y - at.y) / far * reach, high);
+        const at = board.stand(cam, W, H, place), dx = shot.to.x - shot.from.x, dy = shot.to.y - shot.from.y, far = Math.hypot(dx, dy);
+        return worldToScreen(cam, W, H, at.x + dx / far * reach, at.y + dy / far * reach, high);
       } };
   });
 }

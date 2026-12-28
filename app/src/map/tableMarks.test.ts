@@ -5,7 +5,8 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { BuildingKind, Faction, Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
-import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces, weaponSpot } from './tableMarks';
+import { CONTACT } from './unitPoses';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { FACTION_PALETTE } from '../theme';
 import { mapFactionColor, mapPlayerColor } from './style';
@@ -97,6 +98,43 @@ describe('a unit\'s badge', () => {
     expect(shotStart(v, { ...at, kind: 'CompositeArcher' }, 'Mongols')).toEqual(usual);
     v.tiles[21].terrain = 'Coast';
     expect(shotStart(v, at, 'Mongols')).toEqual(shotStart(v, at, 'Rome'));
+  });
+
+  it.each([
+    ['crossbowman', 'Crossbowman', 'Rome', true], ['arquebusier', 'Arquebusier', 'Rome', true], ['gun', 'FieldCannon', 'Rome', true], ['howitzer', 'Howitzer', 'Rome', true], ['artillery', 'Artillery', 'Rome', true],
+    ['chariot', 'Archer', 'Egypt', false], ['keshig', 'Cataphract', 'Mongols', false],
+  ] as const)('lets a shot go from where the weapon is on the model: %s', (pack, kind, faction, barrel) => {
+    const at = `../assets/tabletop/unit-${pack}/`, { bones, clips: { strike }, models } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
+    const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), poses = readFileSync(`${at}poses.f32`);
+    const row = strike.first + CONTACT * (strike.count - 1), whole = Math.floor(row), part = row - whole;
+    // Every corner of the finest model as the shot goes: how far ahead, to the right, and up. A model faces along its y, with its right at -x.
+    const [first, count] = models[pack].levels[0].corners as [number, number];
+    const corners = Array.from({ length: count }, (_, i) => {
+      const k = first + i, from = [0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)), to = [0, 0, 0];
+      for (let j = 0; j < 4; j++) for (let axis = 0; axis < 3; axis++) for (const [frame, share] of [[whole, 1 - part], [whole + 1, part]] as const) {
+        const m = ((frame * bones + skin[k * 8 + j]!) * 12 + axis * 4) * 4, by = skin[k * 8 + 4 + j]! / 255 * share;
+        if (by) to[axis]! += by * (from[0]! * poses.readFloatLE(m) + from[1]! * poses.readFloatLE(m + 4) + from[2]! * poses.readFloatLE(m + 8) + poses.readFloatLE(m + 12));
+      }
+      return { ahead: to[1]!, right: -to[0]!, up: to[2]! };
+    });
+    const v = view([{ pos: { q: 1, r: 1 }, kind }]), { reach, side, high } = shotStart(v, v.units[0], faction);
+    const off = (c: typeof corners[number]) => Math.hypot(c.ahead - reach, c.right - side, c.up - high);
+    const tip = barrel ? corners.reduce((a, b) => b.ahead > a.ahead ? b : a) : corners.reduce((a, b) => off(b) < off(a) ? b : a), now = [tip.ahead, tip.right, tip.up].map((n) => n.toFixed(1)).join(', ');
+    // The two bows have no such end: there something of the model must be where the arrow starts.
+    expect(off(tip), `unit-${pack} has changed: ${barrel ? 'its weapon ends' : 'the nearest part of it is'} at from(${now}), and its row in tableMarks.ts says ${reach}, ${side}, ${high}`).toBeLessThan(barrel ? 3 : 2.5);
+  });
+
+  it('turns a weapon the way its piece faces, also where the piece stands beside the middle of its hex', () => {
+    const from = { x: 0, y: 0 }, crossbow = { reach: 24, side: 5 };
+    for (const to of [{ x: 31.2, y: 54 }, { x: -62.4, y: 0 }, { x: 0, y: 108 }]) {
+      const middle = weaponSpot(from, { from, to }, crossbow), far = Math.hypot(to.x, to.y);
+      expect((middle.x * to.x + middle.y * to.y) / far).toBeCloseTo(24, 9);
+      // To its right: west for one who faces south.
+      expect((middle.y * to.x - middle.x * to.y) / far).toBeCloseTo(5, 9);
+      const stand = { x: 16.7, y: -4.32 }, beside = weaponSpot(stand, { from, to }, crossbow);
+      expect(beside.x - stand.x).toBeCloseTo(middle.x, 9);
+      expect(beside.y - stand.y).toBeCloseTo(middle.y, 9);
+    }
   });
 
   it('stands clear of an aircraft, which reaches as far back as up', () => {
