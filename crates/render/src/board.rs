@@ -1400,6 +1400,53 @@ impl Board {
         out
     }
 
+    fn view_uniform(&self, view: &View, sun: &light::Sun, density: f32, seconds: f32) -> Uniform {
+        Uniform {
+            view: view.matrix().to_cols_array(),
+            sun_view: sun.view.to_cols_array(),
+            back: view.matrix().inverse().to_cols_array(),
+            eye: view.eye_at(),
+            seconds,
+            sun: light::SUN.into(),
+            shadow_texel: sun.texel(),
+            reach: [
+                1. / sun.reach.x,
+                1. / sun.reach.y,
+                sun.reach.z,
+                view.depth() * density,
+            ],
+            marks: self.marks,
+        }
+    }
+
+    /// Paint one batch of pending ground pages for the current view without running the
+    /// shadow, model, or final color passes. Returns `true` while more pages remain to paint.
+    pub fn paint_ground(&mut self, d: &Device, q: &Queue, size: [u32; 2], seconds: f32) -> bool {
+        let Some(view) = self.view else { return false };
+        self.prepare(d, q);
+        self.ground.bind(d);
+        let density = size[0] as f32 / view.size[0];
+        let [w, h] = self.size();
+        let bounds = [
+            -40.,
+            -44.,
+            geom::HEX_W * w as f32 + 8.,
+            geom::ROW_H * h as f32 - 10.,
+        ];
+        let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
+        let list = self.wanted_pages(&view, density, bounds, &sees);
+        let all = self.pages.moved().then(|| self.pages.places());
+        if !list.is_empty() || all.is_some() {
+            let uniform = self.view_uniform(&view, &sun, density, seconds);
+            q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
+            let mut encoder = d.create_command_encoder(&Default::default());
+            self.ground
+                .paint(d, q, &mut encoder, &self.light.blind, &list, all);
+            q.submit([encoder.finish()]);
+        }
+        self.painting()
+    }
+
     /// Draw one frame, `size` device pixels across and down, seen as [`Self::set_view`] last said.
     pub fn draw(
         &mut self,
@@ -1429,22 +1476,7 @@ impl Board {
         }
         self.spray.rise(d, q, &self.falls, seconds);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
-        let uniform = Uniform {
-            view: view.matrix().to_cols_array(),
-            sun_view: sun.view.to_cols_array(),
-            back: view.matrix().inverse().to_cols_array(),
-            eye: view.eye_at(),
-            seconds,
-            sun: light::SUN.into(),
-            shadow_texel: sun.texel(),
-            reach: [
-                1. / sun.reach.x,
-                1. / sun.reach.y,
-                sun.reach.z,
-                view.depth() * density,
-            ],
-            marks: self.marks,
-        };
+        let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
         let mut encoder = d.create_command_encoder(&Default::default());
         let list = self.wanted_pages(&view, density, bounds, &sees);

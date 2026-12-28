@@ -52,7 +52,7 @@ impl Gpu {
         );
     }
 
-    /// The 2D map's own paintings, installed by name.
+    /// The 2D map's own paintings, installed by name (decoded once per process via `sheet`).
     fn grounds(&self, board: &mut Board) {
         for (name, file) in [
             ("Plains", "plains/texture-1024.webp"),
@@ -60,11 +60,11 @@ impl Gpu {
             ("Desert", "desert/texture-variety-1024.webp"),
             ("Tundra", "tundra/texture-1024.webp"),
         ] {
-            let tile = image::open(app().join("terrain/ground").join(file))
-                .unwrap()
-                .to_rgba8();
+            let path = app().join("terrain/ground").join(file);
+            let cached = sheet(path.clone());
+            let tile = cached.get_or_init(|| image::open(&path).unwrap().to_rgba8());
             board
-                .install_ground(&self.device, &self.queue, name, |to| self.send(to, &tile))
+                .install_ground(&self.device, &self.queue, name, |to| self.send(to, tile))
                 .unwrap();
         }
     }
@@ -138,15 +138,12 @@ impl Gpu {
     fn picture_at(&self, board: &mut Board, size: [u32; 2], seconds: f32) -> image::RgbaImage {
         let target = self.target(size);
         let view = target.create_view(&Default::default());
-        let mut frames = 0;
-        loop {
-            board.draw(&self.device, &self.queue, &view, size, seconds);
-            frames += 1;
-            if !board.painting() {
-                break;
-            }
-            assert!(frames < 200, "never painted");
+        let mut batches = 0;
+        while board.paint_ground(&self.device, &self.queue, size, seconds) {
+            batches += 1;
+            assert!(batches < 200, "never painted");
         }
+        board.draw(&self.device, &self.queue, &view, size, seconds);
         self.read(&target)
     }
 
@@ -2910,4 +2907,65 @@ fn mineral_deposit_stills() {
     let east = see(&gpu, &mut board, [aim_east[0], aim_east[1], 2.4, 50., 0.]);
     east.save(out_dir.join("close24-tank-coal-niter-silicon.png"))
         .unwrap();
+}
+
+#[test]
+fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let size = [720, 450];
+    let tile_grid = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let dry = [255, 0, 90, 0].repeat((tile_grid[0] * tile_grid[1]) as usize);
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|i| {
+            let terrain = match i % 4 {
+                0 => "Plains",
+                1 => "Grassland",
+                2 => "Hills",
+                _ => "Desert",
+            };
+            Some((terrain, true, 0u8))
+        })
+        .collect();
+    let packet = serde_json::json!({
+        "format": FORMAT,
+        "seat": 0,
+        "size": SIZE,
+        "tiles": tiles,
+        "wonders": [],
+    })
+    .to_string();
+    let aim = middle(4 * SIZE[0] + 4);
+
+    let mut via_paint_ground = small_board(&gpu, &packet, (tile_grid, dry.clone()));
+    via_paint_ground
+        .set_view(aim, 1.4, 50., 0., [360., 225.])
+        .unwrap();
+    let fast_img = gpu.picture(&mut via_paint_ground, size);
+
+    let mut via_full_draw = small_board(&gpu, &packet, (tile_grid, dry));
+    via_full_draw
+        .set_view(aim, 1.4, 50., 0., [360., 225.])
+        .unwrap();
+    let target = gpu.target(size);
+    let view = target.create_view(&Default::default());
+    let mut frames = 0;
+    loop {
+        via_full_draw.draw(&gpu.device, &gpu.queue, &view, size, 0.);
+        frames += 1;
+        if !via_full_draw.painting() {
+            break;
+        }
+        assert!(frames < 200, "never painted");
+    }
+    let full_img = gpu.read(&target);
+    assert_eq!(
+        fast_img.as_raw(),
+        full_img.as_raw(),
+        "paint_ground + single draw must match multi-frame draw pixel for pixel (frames={frames})"
+    );
 }
