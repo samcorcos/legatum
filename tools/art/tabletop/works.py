@@ -85,9 +85,9 @@ def lumber_mill(w, _):
     w.house((-9.4, -21.7, 0), (5, 6, 3.8, 3), 'board', 'shingle', np.pi / 2)
     w.box((0, -22.5, -1), (7.4, 1.4, 2.3), 'board', tint=.8)
     # The log goes slowly through the saw, then back for the next cut, twice a round.
-    fed = keyed((0, 0), (8, 3.6), (9, 3.6), (12, 0))
+    fed = keyed((0, 0), (8, 4.6), (9, 4.6), (12, 0))
     with w.moving(moved(lambda t: [fed(t % .5), 0, 0])):
-        w.logs((1.5, -22.3, 1.3), 9, 1, thick=1.3)
+        w.logs((1.7, -22.3, 1.25), 9, 1, thick=1.9, paint='bark')
     # The trunks as they come from the wood, the largest thing here, and the sawn planks, stacked to dry.
     w.logs((16, -17.5, 0), 11, 5, .55, 1.75, 'bark')
     w.logs((23.5, -5.5, 0), 9, 3, 1.25, 1.75, 'bark')
@@ -106,8 +106,9 @@ def oil(w, deep):
     w.box((0, -21, 15.8), (3.2, 3.2, .6), paint)
     w.box((0, -21, 16.4), (1.9, 1.9, 1.3), paint, tint=.8)
     w.box((0, -21, -1), (8., 8., 1.4), 'board', tint=.75)
-    # The drill goes up on its rope and drops, down through the floor.
-    with w.moving(moved(lambda t: [0, 0, .9 - .9 * np.cos(12 * np.pi * t)])):
+    # The drill goes up and drops, down through the floor.
+    beat = lambda t: np.cos(12 * np.pi * t)
+    with w.moving(moved(lambda t: [0, 0, .9 - .9 * beat(t)])):
         w.box((0, -21, -1.6), (.6, .6, 15), 'iron', tint=.6)
     w.house((-11, -18.8, 0), (6.2, 4.8, 3.4, 2.3), 'board', 'tin' if deep else 'shingle', -.75)
     if deep:
@@ -120,10 +121,23 @@ def oil(w, deep):
         for x in (-23, -21):
             w.beam((x, -5.6, .4), (-22, -4, 5.6), .5, 'iron')
             w.beam((x, -2.4, .4), (-22, -4, 5.6), .5, 'iron')
-        with w.moving(turned((-22, -4, 5.8), [1, 0, 0], lambda t: -.21 * np.cos(12 * np.pi * t))):
+        with w.moving(turned((-22, -4, 5.8), [1, 0, 0], lambda t: -.21 * beat(t))):
             w.beam((-22, -7.8, 6.6), (-22, -.6, 5), (.7, .9), 'iron')
             w.box((-22, -.4, 3), (.9, 1.2, 2.8), 'iron')
     else:
+        # The beam that lifts it, on a post beside the derrick, and the rod that drives the beam.
+        out, high = unit([7, 6.2, 0]), np.array([0, 0, 7.2])
+        post = np.array([0, -21, 0]) + 5.2 * out
+        tip = lambda t: 5.4 * np.sin(.19 * beat(t))
+        w.beam(post - [0, 0, 1], post + high, .95, 'timber')
+        for k in (-1, 1):
+            w.beam(post + 2 * k * out - [0, 0, 1], post + .75 * high, .5, 'timber')
+        with w.moving(turned(post + high, [-out[1], out[0], 0], lambda t: -.19 * beat(t))):
+            w.beam(post + high - 5.3 * out - [0, 0, 1], post + high + 5.4 * out + [0, 0, 1], (.9, 1.2), 'timber', 1.1)
+        end = post + 5 * out
+        with w.moving(moved(lambda t: [0, 0, tip(t)])):
+            w.beam(end + [0, 0, .8], end + [0, 0, 8], .4, 'iron')
+        w.box((*end[:2], -1), (3, 2.2, 2.4), 'board', np.arctan2(out[1], out[0]), .75)
         for at, r in (((8.6, -20.4, 0), 2.), ((12.8, -18.4, 0), 2.), ((12.2, -22.6, 0), 1.8)):
             barrel(w, at, r, 3.8)
 
