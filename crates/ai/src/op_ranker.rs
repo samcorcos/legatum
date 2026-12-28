@@ -791,7 +791,7 @@ fn city_strategic_vp_value(view: &PlayerView, city: &CityView) -> i32 {
     if city.original_capital {
         val += 300;
     }
-    val += (city.great_works.len() as i32) * 250;
+    val += crate::missions::prized(view, city) * 250;
     if view.colonias.iter().any(|g| g.city == city.id)
         || view.royal_tombs.iter().any(|g| g.city == city.id)
     {

@@ -1,34 +1,17 @@
-"""Seat the Phalangite's shield on his forearm, clear of his pike.
+"""Measure that the Phalangite's shield sits on his forearm, clear of his pike, in every pose.
 
-    python3 tools/art/tabletop/phalangite_shield.py             write the pack's mesh.v and its hash
-    python3 tools/art/tabletop/phalangite_shield.py --verify    make it again, compare, and measure it in every pose
+    python3 tools/art/tabletop/phalangite_shield.py
 
-It needs NumPy and the repository's history: it starts from the pack as first shipped, so a second run changes nothing more.
-Only the places of the shield's own corners change. Every other byte of the pack stays."""
-import hashlib, json, subprocess, sys
+It needs NumPy. units/spears.py makes the pack. Its source already has the shield where #3557 seated it: nine tenths of its first
+size, and moved up his forearm. Run this after any change to his clips, his pike or his shield."""
+import json
 from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-PACK = 'assets/tabletop/unit-phalangite'
-SOURCE = 'db42803e11116f4ed74a2ba2ae29102f2fbd2680'
+PACK = ROOT / 'assets/tabletop/unit-phalangite'
 CORNER = np.dtype([('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<u2', 2), ('extra', 'u1', 4)])
 FOREARM, PIKE, SHIELD = 8, 19, 20
-
-MIDDLE = np.array([-.37, 6.37, 26.43])  # Of the shield as shipped. All three levels turn about the same point.
-SIZE, SHIFT = .9, np.array([2.66, -0.57, -0.68])  # Up his forearm, away from the pike and short of the thigh he strikes over.
-
-
-def source(name):
-    return subprocess.check_output(['git', 'show', f'{SOURCE}:{PACK}/{name}'], cwd=ROOT)
-
-
-def seated(mesh, bone):
-    mesh = mesh.copy()
-    on = bone == SHIELD
-    mesh['p'][on] = (mesh['p'][on] - MIDDLE) * SIZE + MIDDLE + SHIFT
-    return mesh
-
 
 def stances(manifest, poses):
     """Every row of every clip, with three steps between each row and the next, as the renderer blends them. Standing and the
@@ -72,36 +55,21 @@ def measure(mesh, faces, bone, moves):
 
 
 def main():
-    manifest = json.loads(source('manifest.json'))
-    shipped = np.frombuffer(source('mesh.v'), CORNER)
-    skin = np.frombuffer(source('skin.v'), 'u1').reshape(-1, 8)
+    manifest = json.loads((PACK / 'manifest.json').read_text())
+    mesh = np.frombuffer((PACK / 'mesh.v').read_bytes(), CORNER)
+    indices = np.frombuffer((PACK / 'mesh.i').read_bytes(), '<u2')
+    skin = np.frombuffer((PACK / 'skin.v').read_bytes(), 'u1').reshape(-1, 8)
     bone = skin[np.arange(len(skin)), skin[:, 4:].argmax(1)]
     if not (skin[bone == SHIELD, 4:].max(1) == 255).all():
         raise SystemExit('the shield is not one stiff piece')
-    mesh = seated(shipped, bone)
-    folder = ROOT / PACK
-    if '--verify' not in sys.argv:
-        (folder / 'mesh.v').write_bytes(mesh.tobytes())
-        now = json.loads((folder / 'manifest.json').read_text())
-        now['sha256']['mesh.v'] = hashlib.sha256(mesh.tobytes()).hexdigest()
-        (folder / 'manifest.json').write_text(json.dumps(now, sort_keys=True) + '\n')
-        return
-    now = json.loads((folder / 'manifest.json').read_text())
-    if (folder / 'mesh.v').read_bytes() != mesh.tobytes() or any(
-            hashlib.sha256((folder / f).read_bytes()).hexdigest() != h for f, h in now['sha256'].items()):
-        raise SystemExit('the pack is not what this script makes')
-    # The pack's own poses, so that a later clip is measured too.
-    poses = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4').reshape(-1, now['bones'], 3, 4).astype(float)
-    moves = list(stances(now, poses))
-    indices = np.frombuffer(source('mesh.i'), '<u2')
+    poses = np.frombuffer((PACK / 'poses.f32').read_bytes(), '<f4').reshape(-1, manifest['bones'], 3, 4).astype(float)
+    moves = list(stances(manifest, poses))
     for i, level in enumerate(manifest['models']['phalangite']['levels']):
         (a, n), (b, m) = level['corners'], level['indices']
-        part, faces = slice(a, a + n), indices[b:b + m].reshape(-1, 3)
-        old, new = (measure(v[part], faces, bone[part], moves) for v in (shipped, mesh))
-        print(f'level {i}, {len(moves)} stances: pike through the shield in {(old[0] < 0).sum()} before, {(new[0] < 0).sum()} now; '
-              f'least room {old[0].min():.2f} before, {new[0].min():.2f} now; '
-              f'forearm to shield at most {old[1].max():.2f} before, {new[1].max():.2f} now')
-        if new[0].min() < 1 or new[1].max() > .76:  # No level farther from the arm than the finest was as shipped.
+        part = slice(a, a + n)
+        room, gap = measure(mesh[part], indices[b:b + m].reshape(-1, 3), bone[part], moves)
+        print(f'level {i}, {len(moves)} stances: least room for the pike {room.min():.2f}; forearm to shield at most {gap.max():.2f}')
+        if room.min() < 1 or gap.max() > .76:  # No level farther from the arm than the finest was as first shipped.
             raise SystemExit('the shield touches the pike or has left the arm')
 
 

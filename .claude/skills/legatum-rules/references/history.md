@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 182 (2026-12-28).** Mission trees (beta, #3520) change shape: 16 missions for each people, two for each Age from the Classical on, 1 VP each, either of a pair opening the next; at most two under way; each hands over a prize once (`Event::MissionCompleted.prize`). A human's city works on its mission by itself (`missions::auto`, `MissionRecord::auto`). World wonders are built only for a mission, without a race, and score nothing by themselves in a missions game. From the Industrial Age on a mission scores while its city is held. A mission never finishes on the turn it begins. In a missions game Rome's Colonia needs a level 2 veteran, not level 3. Games without the switch are unchanged. See `missions.md`.
+
 **Rules 181 (2026-12-28).** Player campaigns are removed (#3694), with *Prepared assault* and the opt-in campaign mobilization experiment: `Order::SetCampaign`, `Order::SetCampaignMaintain`, `Unit.campaign`, `Unit.prepared`, `Player.campaigns`, `City::campaign_reinforcement`, `RuleExperiments::mobilization` and the three campaign events are gone. Rules 131, 137 and 170 below describe what they did. The AI empires' own war planning (`crates/ai/src/campaign.rs`) is a different thing and is unchanged.
 
 **Rules 180 (2026-12-28).** `RemoveSiege` takes equipped Siege off a unit in its owner's territory and frees its Iron (#3692). Save shape unchanged. See `combat.md`.

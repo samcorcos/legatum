@@ -160,7 +160,7 @@ it('explains map resources, reveals, supply and idle buildings and units (G11)',
   expect(rows[1][3]).toBe('Iron Working');
   expect(rows[5][2]).toContain('Biplanes');
   expect(rows[6][2]).toContain('Fighters, Bombers and Research Labs');
-  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Each uses 1 Oil supply while it exists');
+  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Each uses 1 Oil supply (in an Industry game, 1 Machines) while it exists');
   expect(cities).toContain('Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks');
   expect(cities).toContain('A unit that upgrades switches to the final unit’s resource');
   expect(cities).toContain('supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine)');

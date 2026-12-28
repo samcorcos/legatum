@@ -1,0 +1,34 @@
+{
+  "for": "propellers.py: the Biplane, Fighter and Bomber of the 3D map",
+  "reference": "app/src/assets/units/{biplane,fighter,bomber}-panel.png for the parts and colours, app/src/assets/units/air/*-plan.png for the proportions",
+  "length_to_span": {
+    "plan": {"biplane": 0.81, "fighter": 0.93, "bomber": 0.91},
+    "model": {"biplane": 0.86, "fighter": 0.93, "bomber": 0.92},
+    "pass": "within 10%; the Bomber's nose gun is not counted"
+  },
+  "reach": "No farther from the middle than the first packs, 18.85 map units. The badge hangs at a fixed height and covers more, so the painting's size is not the target here.",
+  "badge_room_px": {
+    "note": "How far the aircraft reaches past the lower edge of an unranked badge's cloth, at worst over all turns in steps of 10 degrees. Below zero is clear. The screen is 1000 by 600, the ground flat, lean 50. Each pair is the first pack, then this one. A piece low on the screen is seen from higher up, so it reaches farther under its badge: the badge's fixed height (`pieceHeight` in app/src/map/tableMarks.ts) decides that, not the model.",
+    "zoom 1.25, middle of the screen": {"biplane": [-4.2, -4.9], "fighter": [-6.4, -5.9], "bomber": [-5.5, -5.9]},
+    "zoom 1.25, 200 px lower": {"biplane": [1.3, 0.3], "fighter": [-0.8, -1.1], "bomber": [-0.4, -0.5]},
+    "zoom 2.4, middle of the screen": {"biplane": [-0.5, -1.4], "fighter": [-4.6, -3.3], "bomber": [-2.6, -3.6]},
+    "zoom 2.4, 100 px lower": {"biplane": [4.5, 3.3], "fighter": [0.5, 1.2], "bomber": [2.0, 1.4]},
+    "zoom 2.4, 200 px lower": {"biplane": [10.2, 8.5], "fighter": [6.1, 6.1], "bomber": [7.2, 6.9]},
+    "zoom 4.8, 100 px lower": {"biplane": [13.3, 11.4], "fighter": [4.7, 7.0], "bomber": [9.0, 7.3]},
+    "pass": "clear by at least 1 in the middle of the screen up to 2.4x, and within 1 of the first pack elsewhere up to 2.4x"
+  },
+  "contrast": {
+    "note": "95th less 5th percentile of brightness (0 to 255) inside the aircraft's outline, in the normal view. Estimated with the game's sun, sky and tone curve, not read from the game.",
+    "painting": {"biplane": 144, "fighter": 100, "bomber": 98},
+    "zoom 1.25": {"biplane": 149, "fighter": 113, "bomber": 119},
+    "zoom 2.4": {"biplane": 153, "fighter": 122, "bomber": 129},
+    "pass": "at least 0.8 of the painting's"
+  },
+  "parts": {
+    "biplane": {"wings": 2, "struts between the wings": 4, "struts to the body": 4, "wheels": 2, "cylinders": 9, "blades": 2, "open cockpit": 1, "tailplane": 1, "fin": 1},
+    "fighter": {"wings": 1, "blades": 4, "canopy": 1, "exhaust stubs a side": 6, "guns a wing": 3, "belly scoop": 1, "tailplane": 1, "fin": 1},
+    "bomber": {"wings": 1, "engines": 2, "blades an engine": 3, "glass nose": 1, "cockpit": 1, "turret": 1, "waist windows": 2, "fins": 2}
+  },
+  "blade_tips": {"note": "from the hub; the hubs are those of crates/render/src/board/flight.rs in #3669", "biplane": 7.4, "fighter": 6.6, "bomber": 3.7},
+  "stand": "The swept stand of the other aircraft, foot on the stone and tip inside the hull in all 67 poses. The Fighter had a straight pin."
+}

@@ -2,6 +2,8 @@
 
 Sam, 2026-12-27 · [Issue #3430](https://github.com/samcorcos/legatum/issues/3430) · why victory needed changing: `27-investment-and-victory.md` (pull request #3436)
 
+Replaced in part by [`27-two-missions-each-age.md`](27-two-missions-each-age.md): the tree's shape, how many missions there are and what each is worth.
+
 **Decided by Sam.** Faction-specific mission trees become the way to earn VP in Standard games that switch the beta on. Age cards and the standalone faction goals stop scoring there. World wonders and captured capitals still score ("let's keep wonders and captured capitals worth VP for now"). He asked for flavourful trees for all 13 peoples, real historical research, paintings and their own screen, with EU4's mission trees as the model, "which are almost always at least somewhat inconvenient". On strategically inconvenient ambitions: "that's what we should do."
 
 This reverses the earlier advice against faction mission trees. The objections were that a fixed list plays itself and that players repeat one best route. The design answers them this way.

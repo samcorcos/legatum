@@ -1727,9 +1727,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             line(
                 Victory,
                 format!(
-                    "{} {verb} {} (+{vp} VP)",
+                    "{} {verb} {}{}",
                     who(*player),
-                    the_name(building_name(*building))
+                    the_name(building_name(*building)),
+                    worth('+', *vp)
                 ),
             )
             .players([*player])
@@ -1744,9 +1745,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         } => line(
             Victory,
             format!(
-                "{} lost {} (−{vp} VP)",
+                "{} lost {}{}",
                 who(*player),
-                the_name(building_name(*building))
+                the_name(building_name(*building)),
+                worth('−', *vp)
             ),
         )
         .players([*player])
@@ -3059,6 +3061,15 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
 }
 
 /// What an empire's goal gained or lost says; `again` is none when it was lost.
+/// What a world wonder is worth, after its name. Nothing in a missions game, where it scores nothing.
+fn worth(sign: char, vp: u32) -> String {
+    if vp == 0 {
+        String::new()
+    } else {
+        format!(" ({sign}{vp} VP)")
+    }
+}
+
 /// Mission trees: one line for a mission begun, done or lost.
 fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let (Event::MissionBegun {
@@ -3114,8 +3125,19 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         .at(at(city))
         .players([*player]),
         Event::MissionCompleted {
-            city, vp, again, ..
+            city,
+            vp,
+            again,
+            prize,
+            ..
         } => {
+            let gave = owner
+                .zip(*prize)
+                .map(|(p, prize)| {
+                    let name = legatum_core::missions::text::prize(p.faction, prize);
+                    format!(" and {name}")
+                })
+                .unwrap_or_default();
             let did = if *again {
                 "scored a mission again"
             } else {
@@ -3123,7 +3145,7 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             };
             line(
                 Category::Victory,
-                format!("{who} {did}{place}{title} (+{vp} VP)"),
+                format!("{who} {did}{place}{title} (+{vp} VP{gave})"),
             )
             .at(at(city))
             .players([*player])

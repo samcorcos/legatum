@@ -182,7 +182,8 @@ pub mod rules;
 /// 179: A unit on a Mountain sees 4 tiles, over Forest and Hills (#3565); only Swiss units stand there. Lines of fire and the save shape are unchanged.
 /// 180: `Order::RemoveSiege` takes Siege off a unit in its own territory and frees its Iron (#3692). Save shape unchanged.
 /// 181: Player campaigns removed (#3694): `Order::SetCampaign` and `SetCampaignMaintain`, *Prepared assault*, `RuleExperiments::mobilization`, the campaign events and the unit, player and city fields that rules 131 and 170 added. The AI empires' own campaign planning is unchanged.
-pub const RULES_VERSION: u32 = 181;
+/// 182: Mission trees (beta, #3520) have two missions for each Age from the Classical on, 1 VP each: either of a pair opens the next Age's, at most two are under way, and each hands over a prize once (`Mission::prize`, `Event::MissionCompleted.prize`). A human's city works on its mission by itself (`MissionRecord::auto`, omitted when off). World wonders there are built only for a mission, without a race, and score nothing by themselves. From the Industrial Age on a mission scores while its city is held. Games without the switch are unchanged. Rome's Colonia takes a level 2 veteran there (`goals::colonia_level`).
+pub const RULES_VERSION: u32 = 182;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
