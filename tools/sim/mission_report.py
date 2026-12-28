@@ -14,9 +14,23 @@ import json
 import statistics
 import sys
 from collections import Counter, defaultdict
+from pathlib import Path
 
 # Turns after the next Age began that an empire may still be busy with this one.
 STUCK_AFTER = 25
+TREES = Path(__file__).resolve().parents[2] / "crates/core/src/missions/trees"
+
+
+def great_deeds() -> set[tuple[str, int, int]]:
+    """(people, chapter, route) of each mission that asks for the people's great deed. A tree file
+    lists its missions in order, two for each chapter."""
+    found = set()
+    for path in TREES.glob("*.rs"):
+        missions = path.read_text(encoding="utf-8").split("deeds: &[")[1:]
+        for i, mission in enumerate(missions):
+            if "GreatDeed" in mission.split("]")[0]:
+                found.add((path.stem.capitalize(), i // 2 + 1, i % 2 + 1))
+    return found
 
 
 def percentile(values: list[int], p: int) -> int:
@@ -45,6 +59,12 @@ class Arm:
         self.took: dict[int, list[int]] = defaultdict(list)
         self.done_turn: dict[int, list[int]] = defaultdict(list)
         self.stuck: Counter = Counter()
+        # (people, chapter, route) -> turns it was done.
+        self.done_at: dict[tuple[str, int, int], list[int]] = defaultdict(list)
+        # Games in which anybody did each mission of the last chapter, and turns left after it.
+        self.mission_games = 0
+        self.finish_games: dict[int, set[int]] = defaultdict(set)
+        self.finish_left: dict[int, list[int]] = defaultdict(list)
         self.wins_at: list[int] = []
         # Missions finished by each empire, and of each pair it saw: neither, one or both done.
         self.finished: dict[str, list[int]] = {"winner": [], "others": []}
@@ -94,6 +114,15 @@ class Arm:
         for s in missions["slots"]:
             seats[s["seat"]][s["chapter"]].append(s)
         winners = set(game.get("winner_players") or [])
+        last = max(s["chapter"] for s in missions["slots"])
+        self.mission_games += 1
+        for s in missions["slots"]:
+            if s.get("completed") is None:
+                continue
+            self.done_at[(s["faction"], s["chapter"], s["route"])].append(s["completed"])
+            if s["chapter"] == last:
+                self.finish_games[s["route"]].add(self.mission_games)
+                self.finish_left[s["route"]].append(end - s["completed"])
         for seat, chapters in seats.items():
             alive = out.get(seat, end)
             side = "winner" if seat in winners else "others"
@@ -185,6 +214,22 @@ def report(name: str, arm: Arm) -> None:
               f"| {share(row['two'], seats)} | {row['count'] / seats:.2f} | {median(arm.done_turn[c])} "
               f"| {median(arm.took[c])} | {arm.stuck[c]} |")
     print(f"\nStuck: neither mission done {STUCK_AFTER} turns after the next Age began.\n")
+    great = great_deeds()
+    last = max(arm.chapter)
+    for route in (1, 2):
+        left = arm.finish_left[route]
+        print(f"{last}-{route} done in {len(arm.finish_games[route])} of {arm.mission_games} games, "
+              f"by {len(left)} empires"
+              + (f", a median {statistics.median(left):.0f} turns before the end." if left else "."))
+    print("\n| People | Chapter.route | Seen | Began | Done | Turn done, 10% / median / 90% |")
+    print("| --- | --- | --- | --- | --- | --- |")
+    for (f, c, r), cell in sorted(arm.slot.items()):
+        if (f, c, r) in great:
+            at = arm.done_at[(f, c, r)]
+            when = " / ".join(str(percentile(at, p)) for p in (10, 50, 90)) if at else "-"
+            print(f"| {f} | {c}.{r} | {cell['seats']} | {share(cell['begun'], cell['seats'])} "
+                  f"| {share(cell['done'], cell['seats'])} | {when} |")
+    print("\nThe missions with a people's great deed.\n")
     print("| People | Chapter.route | Seen | Began | Done |\n| --- | --- | --- | --- | --- |")
     for (f, c, r), cell in sorted(arm.slot.items()):
         if cell["done"] * 20 < cell["seats"]:
