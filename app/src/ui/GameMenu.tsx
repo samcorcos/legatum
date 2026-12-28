@@ -1,5 +1,6 @@
 import { AskRing } from './ask/AskRing';
 import { CommandBar, useCommandBar } from './CommandBar';
+import type { MenuAction } from './commandActions';
 import type { MenuPage } from './commandDestinations';
 
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
@@ -185,6 +186,24 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
     setOpenDialog('none');
     show();
   };
+  const toggleFeedback = () => setLiveFeedbackEnabled(!liveFeedbackEnabled);
+  const actions: MenuAction[] = [];
+  if (kind !== 'remote') actions.push(
+    { id: 'save', label: 'Save to file…', aliases: 'save game download export', run: saveGameToFile },
+    { id: 'load', label: 'Load from file…', aliases: 'load game open import', run: loadFile.pick });
+  else if (hostHere) actions.push({ id: 'save', label: 'Save to file…', aliases: 'save game download export', run: saveHostedGameToFile });
+  if (pausable) actions.push({ id: 'pause', label: paused ? 'Resume the game' : 'Pause the game', aliases: paused ? 'unpause continue timer' : 'stop break timer', run: () => setPaused(!paused) });
+  if (!readOnly && !inOnlineGame && speechRecognitionSupported()) actions.push({ id: 'feedback', label: `Turn ${liveFeedbackEnabled ? 'off' : 'on'} live game feedback`,
+    aliases: 'voice microphone speak', run: toggleFeedback });
+  const leaving = 'exit quit leave main menu title new game restart surrender resign concede';
+  actions.push(kind !== 'remote' ? { id: 'exit', label: 'Exit to title', aliases: leaving, run: () => goto('title') }
+    : hostHere ? { id: 'exit', label: 'End the game for everyone', aliases: leaving, run: () => {
+      if (window.confirm('End this game for everyone? Other players go back to the title, and the game cannot be resumed.')) leaveOnline();
+    } } : { id: 'exit', label: 'Leave the game (free this seat)', aliases: leaving, run: leaveOnline });
+  const item = (id: MenuAction['id']) => {
+    const action = actions.find((a) => a.id === id);
+    return action && <button onClick={openWindow(action.run)}>{action.label}</button>;
+  };
   return (
     <div className="menu" ref={ref} data-game-overlay={open ? '' : undefined}
       onKeyDown={(e) => {
@@ -212,7 +231,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </button>
-      {commands.visible && <CommandBar close={commands.close} places={{ menu: setOpenDialog, sidebar: (page) => showSidebar(page, openRail) }} />}
+      {commands.visible && <CommandBar close={commands.close} places={{ menu: setOpenDialog, sidebar: (page) => showSidebar(page, openRail), actions }} />}
       <AskRing />
       {loadFile.question}
       {openDialog === 'earlier' && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setOpenDialog('none')} />}
@@ -220,8 +239,8 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
         <div className="menu-pop" id="game-menu">
           {kind !== 'remote' && (
             <>
-              <button onClick={() => (saveGameToFile(), setOpenDialog('none'))}>Save to file…</button>
-              <button onClick={openWindow(loadFile.pick)}>Load from file…</button>
+              {item('save')}
+              {item('load')}
               {/* Going back is for games on this screen only: an online game's host would rewind everyone.
                   A watched game keeps no earlier turns. */}
               {kind === 'wasm' && !watching && turn !== undefined && turn > 1 &&
@@ -229,10 +248,10 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
               <hr />
             </>
           )}
-          {pausable && <button onClick={openWindow(() => setPaused(!paused))}>{paused ? 'Resume the game' : 'Pause the game'}</button>}
+          {item('pause')}
           {kind === 'remote' && hostHere && (
             <>
-              <button onClick={() => (saveHostedGameToFile(), setOpenDialog('none'))}>Save to file…</button>
+              {item('save')}
               <hr />
             </>
           )}
@@ -248,7 +267,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
               role="menuitemcheckbox"
               aria-checked={liveFeedbackEnabled}
               data-testid="menu-live-feedback"
-              onClick={() => { setLiveFeedbackEnabled(!liveFeedbackEnabled); setOpenDialog('none'); }}
+              onClick={() => { toggleFeedback(); setOpenDialog('none'); }}
             >
               Live game feedback · {liveFeedbackEnabled ? 'On' : 'Off'}
             </button>
@@ -256,18 +275,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
           <button onClick={openWindow(() => openGuide())}>How to Play <span className="menu-key">(?)</span></button>
           {godView && <button onClick={openWindow(() => set({ techOpen: true }))}>Research</button>}
           <hr />
-          {kind === 'remote' ? (
-            hostHere ? (
-              <button onClick={() => {
-                setOpenDialog('none');
-                if (window.confirm('End this game for everyone? Other players go back to the title, and the game cannot be resumed.')) leaveOnline();
-              }}>End the game for everyone</button>
-            ) : (
-              <button onClick={() => (leaveOnline(), setOpenDialog('none'))}>Leave the game (free this seat)</button>
-            )
-          ) : (
-            <button onClick={() => (goto('title'), setOpenDialog('none'))}>Exit to title</button>
-          )}
+          {item('exit')}
           <div className="menu-foot">
             {kind !== 'remote'
               ? watching ? WATCHED_LINE : keptLine(signedIn, owned, syncState)
