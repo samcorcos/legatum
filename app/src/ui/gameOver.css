@@ -83,7 +83,7 @@ dialog.gameover.go-reveal {
 .gameover.go-end .gr-breakdown li { display: flex; flex-wrap: wrap; column-gap: 1em; }
 .gameover.go-end .gr-breakdown b { color: var(--gr-gold); font-weight: 700; }
 
-.gameover.go-end .gr-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 10px; margin-top: 14px; animation: gr-fade 400ms 350ms ease-out backwards; }
+.gameover.go-end .gr-actions { --focus-ring: var(--gr-paper); display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 10px; margin-top: 14px; animation: gr-fade 400ms 350ms ease-out backwards; }
 .gr-actions .btn:not(.primary) { color: var(--gr-paper); border-color: rgb(243 234 214 / .55); background: rgb(21 15 8 / .55); }
 .gr-actions .btn:not(.primary):hover:not(:disabled) { background: rgb(21 15 8 / .8); }
 /* The one primary: filled gilt with ink text, as on the era takeover. */
@@ -164,7 +164,7 @@ dialog.gameover.go-report {
   background: transparent; color: var(--ink-2); font: 600 12.5px/1 var(--sans); letter-spacing: .04em; cursor: pointer; }
 .pg-tab-btn:hover { color: var(--ink); background: var(--panel-2); }
 .pg-tab-btn.on { color: var(--ink); background: var(--panel); border-color: var(--frame); box-shadow: inset 0 3px 0 var(--accent); }
-.pg-tab-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.pg-tab-btn:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -3px; }
 .pg-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 8px; }
 .pg-play-time { margin: 0 0 8px; color: var(--gr-paper); font: 500 13px/1.35 var(--body); }
 .pg-tab { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -196,7 +196,7 @@ dialog.gameover.go-report {
 /* The chart. */
 .hc { position: relative; width: 100%; -webkit-user-select: none; user-select: none; }
 .hc svg { display: block; overflow: visible; }
-.hc svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hc svg:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
 .hc-band rect { fill: var(--panel); }
 .hc-band.odd rect { fill: color-mix(in srgb, var(--panel-3) 45%, var(--panel)); }
 .hc-era { font: 700 9.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; fill: var(--ink-2); }
@@ -237,7 +237,7 @@ dialog.gameover.go-report {
 
 /* Timeline. */
 .pg-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--rule); scrollbar-gutter: stable; }
-.pg-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pg-scroll:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -2px; }
 .pg-era h3 { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 6px 4px 4px; background: var(--panel);
   border-bottom: 1px solid var(--frame); font: 700 15px/1.1 var(--display); color: var(--ink); }
 .pg-era h3 small { font: 600 10px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
@@ -310,7 +310,7 @@ dialog.gameover.go-report {
 .mr-feed-head { display: flex; align-items: baseline; gap: 8px; }
 .mr-feed-head h3 { margin: 0; font: 700 14px/1.1 var(--display); color: var(--ink); }
 .mr-feed { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); scrollbar-gutter: stable; }
-.mr-feed:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mr-feed:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -2px; }
 .mr-feed ol { margin: 0; padding: 0; list-style: none; }
 .mr-ev { border-bottom: 1px solid var(--rule); }
 .mr-ev:last-child { border-bottom: 0; }
@@ -318,7 +318,7 @@ dialog.gameover.go-report {
 .mr-ev-btn { width: 100%; display: grid; grid-template-columns: 30px 20px minmax(0, 1fr); align-items: center; gap: 6px; padding: 5px 4px;
   border: 0; background: transparent; color: var(--ink); text-align: left; font: 400 12px/1.25 var(--sans); cursor: pointer; }
 .mr-ev-btn:hover { background: var(--panel-2); }
-.mr-ev-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.mr-ev-btn:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -2px; }
 .mr-ev-text { min-width: 0; overflow-wrap: break-word; }
 
 .mr-empires { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 4px; max-height: 112px; overflow: auto; }

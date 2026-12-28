@@ -7,6 +7,10 @@
   --m-foot: calc(env(safe-area-inset-bottom, 0px) + 10px);
 }
 .m-fl { position: absolute; z-index: 20; background: var(--m-paper); border: 1px solid var(--ink); box-shadow: var(--m-float); color: var(--ink); font: 500 13px/1.3 var(--sans); }
+/* Ink can disappear against terrain or city labels. Keep the existing status shadows inside a paper edge. */
+@media (pointer: fine) {
+  .m-fl:focus-visible, .m-fl[data-esc-focus] { --m-float: 0 0 0 7px var(--m-paper); }
+}
 .m-fl b, .m-num { font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
 button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 

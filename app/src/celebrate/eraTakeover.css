@@ -60,7 +60,7 @@
 .et-arrow { align-self: center; font: 400 20px/1 var(--display); color: var(--accent); margin-top: -10px; }
 
 /* The controls are there from the first moments: only the panels above them take their time. */
-.et-foot { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 10px clamp(14px, 3vw, 44px) 14px; color: var(--et-paper); animation: et-rise 400ms 350ms ease-out backwards; }
+.et-foot { --focus-ring: var(--et-paper); position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 10px clamp(14px, 3vw, 44px) 14px; color: var(--et-paper); animation: et-rise 400ms 350ms ease-out backwards; }
 .et-rule-line { margin: 0; font: 400 12.5px/1.4 var(--sans); max-width: 78ch; text-shadow: 0 1px 8px rgb(0 0 0 / .7); }
 .et-rule-line b { color: var(--et-gold); font-weight: 700; }
 .et-buttons { flex: none; display: flex; align-items: center; gap: 10px; }
@@ -123,10 +123,14 @@
 .moment-lane.reduced .era-takeover *::after, .era-takeover.reduced *, .era-takeover.reduced *::before, .era-takeover.reduced *::after { animation: none !important; }
 
 /* The era's film plays over everything first; the card's own entrance waits under it (paused) and runs once it ends. */
-.et-cine { position: absolute; inset: 0; z-index: 5; background: #000; cursor: pointer; animation: et-in 400ms ease-out backwards; }
+.et-cine { --focus-ring: var(--et-paper); position: absolute; inset: 0; z-index: 5; background: #000; cursor: pointer; animation: et-in 400ms ease-out backwards; }
 .et-cine video { display: block; width: 100%; height: 100%; object-fit: cover; }
 .et-cine .btn.et-skip { position: absolute; right: clamp(14px, 3vw, 32px); bottom: clamp(14px, 3vh, 28px); display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px; font: 600 13px var(--sans); letter-spacing: .06em; color: var(--et-paper); background: rgb(14 10 5 / .78); border: 1px solid rgb(243 234 214 / .7); opacity: 1; }
 .et-cine .btn.et-skip:hover, .et-cine .btn.et-skip:focus-visible { background: rgb(14 10 5 / .92); border-color: var(--et-paper); }
+/* The skip button floats over both bright and dark film frames. */
+@media (orientation: landscape) {
+  .et-cine .btn.et-skip:focus-visible { box-shadow: 0 0 0 7px var(--ink); }
+}
 .et-cine .btn.et-skip .kbd { color: var(--et-paper); border-color: rgb(243 234 214 / .55); background: transparent; }
 .era-takeover.filming > :not(.et-cine), .era-takeover.filming > :not(.et-cine) * { animation-play-state: paused; }
 

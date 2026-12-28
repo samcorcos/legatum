@@ -348,7 +348,7 @@
 }
 .vp-takeover [data-primary-action]:focus,
 .vp-takeover [data-primary-action]:focus-visible {
-  outline: none;
+  outline: 2px solid transparent; /* Visible in forced colors, where the glow can disappear. */
   filter: drop-shadow(0 0 10px rgb(236 196 108 / .8)) drop-shadow(0 4px 12px rgb(0 0 0 / .55));
 }
 .vp-takeover.reduced :is(.vp-glow, .vp-kicker, .vp-title, .vp-rule, .vp-count, .vp-seal, .vp-rays, .vp-track-panel, .vp-side, .vp-foot) {

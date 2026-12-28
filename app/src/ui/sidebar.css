@@ -140,8 +140,7 @@
   font: 500 12px/1.35 var(--sans);
   overflow-wrap: break-word;
 }
-.right-sidebar summary:hover,
-.right-sidebar summary:focus-visible {
+.right-sidebar summary:hover {
   color: color-mix(in srgb, var(--accent) 90%, black);
 }
 

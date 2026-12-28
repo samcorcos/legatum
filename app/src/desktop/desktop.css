@@ -3,7 +3,7 @@
 .d-shell { display: contents; --d-strip: 32px; --d-console: 104px; --d-mini: 172px; --d-turn: 196px; --d-rail: 284px; }
 .d-shell button { font-family: inherit; color: inherit; cursor: pointer; }
 .d-shell button:disabled { cursor: default; }
-.d-shell button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.d-shell button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
 .d-link { padding: 0; border: 0; background: none; font: 600 11px/1.2 var(--sans); color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .d-link:hover:not(:disabled) { color: var(--accent); }
 .d-link .kbd { margin-left: 3px; }
