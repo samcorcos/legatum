@@ -66,8 +66,6 @@ fn order_tag(order: &Order) -> &'static str {
         Order::UpgradeSiege { .. } => "UpgradeSiege",
         Order::PromoteUnit { .. } => "PromoteUnit",
         Order::RenameUnit { .. } => "RenameUnit",
-        Order::SetCampaign { .. } => "SetCampaign",
-        Order::SetCampaignMaintain { .. } => "SetCampaignMaintain",
         Order::Pillage { .. } => "Pillage",
         Order::AirStrike { .. } => "AirStrike",
         Order::Rebase { .. } => "Rebase",
@@ -125,7 +123,6 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "UpgradeSiege",
     "PromoteUnit",
     "RenameUnit",
-    "SetCampaign",
     "Pillage",
     "AirStrike",
     "Rebase",
@@ -1250,10 +1247,6 @@ fn generate_exhaustive_fuzz_orders(
                     unit: u_id,
                     name: weird_names[rng.range(0, weird_names.len() as i64 - 1) as usize].into(),
                 }),
-                13 => list.push(Order::SetCampaign {
-                    unit: u_id,
-                    city: rng.chance(70).then(|| pick_city(&mut rng, &own_cities)),
-                }),
                 _ => {
                     // Only occasionally disband an own unit so the army survives across turns.
                     if rng.chance(20) {
@@ -1313,10 +1306,6 @@ fn generate_exhaustive_fuzz_orders(
         list.push(Order::RenameUnit {
             unit: sample_unit,
             name: weird_names[rng.range(0, weird_names.len() as i64 - 1) as usize].into(),
-        });
-        list.push(Order::SetCampaign {
-            unit: sample_unit,
-            city: Some(pick_city(&mut rng, &own_cities)),
         });
         list.push(Order::Pillage { unit: sample_unit });
 
@@ -2466,12 +2455,6 @@ fn assert_player_view_privacy_and_consistency(
         state.player(p).failed_city_sites,
         "{context}: failed_city_sites mismatch"
     );
-    let own_campaign_targets: BTreeSet<_> = state.player(p).campaigns.keys().copied().collect();
-    let view_campaign_targets: BTreeSet<_> = view.campaigns.iter().map(|c| c.city).collect();
-    assert_eq!(
-        view_campaign_targets, own_campaign_targets,
-        "{context}: campaigns leaked or missing"
-    );
 
     // 6. Post-game history & full map terrain must never leak while the game is still active.
     if !state.finished {
@@ -2583,7 +2566,7 @@ fn determinism_across_repeated_runs_and_view_consistency_and_privacy() {
         }
     }
 
-    // Part B: Privacy & view safety on a fogged mid-game state with rival aircraft, campaigns,
+    // Part B: Privacy & view safety on a fogged mid-game state with rival aircraft,
     // failed city sites, unmet teams, AND an eliminated player!
     let mut mid = make_rich_midgame(8003, 1);
     // Keep seat 7 unmet from seat 0 and give seat 7 an aircraft in a fogged city so we actively
@@ -2652,7 +2635,7 @@ fn determinism_across_repeated_runs_and_view_consistency_and_privacy() {
 }
 
 /// 6. Active valid execution of advanced mid/late-game mechanics (diplomatic deals with GPT +
-///    resource leases, air strikes/recon/rebase/upgrade/promotions/renaming, siege, campaigns,
+///    resource leases, air strikes/recon/rebase/upgrade/promotions/renaming, siege,
 ///    pillage, gradual razing, gifts, faction rites: Swarm, Tomb, Broadcast + ChooseFreeTechs,
 ///    RetireVeteran, CallTheWild, ScorchedEarth, Sakoku, ScienceConversion) followed by save/load
 ///    JSON round-trip and multi-turn continuation equivalence.
@@ -2668,7 +2651,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         Faction::Celts,   // P4 (Team 3): CallTheWild
         Faction::Russia,  // P5 (Team 4): ScorchedEarth
         Faction::India,   // P6 (Team 5): Sakoku (via goal_rule)
-        Faction::Germany, // P7 (Team 6): Pillage/Air/Campaign target
+        Faction::Germany, // P7 (Team 6): Pillage/Air target
     ];
     let players = factions
         .iter()
@@ -2800,7 +2783,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
     }
 
     // Spawn units for active mechanics:
-    // - P0 Spearman in own territory for UpgradeSiege + SetCampaign + PromoteUnit (lvl 3) + RenameUnit
+    // - P0 Spearman in own territory for UpgradeSiege + PromoteUnit (lvl 3) + RenameUnit
     let p0_vet = spawn_unit(
         &mut state,
         PlayerId(0),
@@ -2859,7 +2842,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
             state.players[2].explored.set(i);
         }
     }
-    // Meet all teams; set Team 0 at War with Team 6 (P7) so Pillage, AirStrike, SetCampaign work;
+    // Meet all teams; set Team 0 at War with Team 6 (P7) so Pillage and AirStrike work;
     // keep Team 0 at Peace with Team 1 (P2) for Trade deal (gold + GPT + Iron lease).
     let teams = state.teams();
     if let Some(d) = &mut state.diplomacy {
@@ -2878,7 +2861,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
     assert_deep_invariants(&state, "active_execution init");
 
     // Turn 1: Execute faction rites, air strike + 3rd air promotion + upgrade + rebase, pillage,
-    // siege, campaign, raze on, gift, science conversion, and Trade proposal (gold + GPT + Iron).
+    // siege, raze on, gift, science conversion, and Trade proposal (gold + GPT + Iron).
     let p7_cap = caps[7];
     let p7_pos = state.cities[&p7_cap].pos;
     let turn1_orders = Orders::from([
@@ -2895,10 +2878,6 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
                 Order::RenameUnit {
                     unit: p0_vet,
                     name: "Eagle Guard".into(),
-                },
-                Order::SetCampaign {
-                    unit: p0_vet,
-                    city: Some(p7_cap),
                 },
                 Order::UpgradeSiege { unit: p0_vet },
                 Order::Pillage { unit: p0_raider },

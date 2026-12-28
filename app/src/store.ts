@@ -32,7 +32,6 @@ import type {
   UnitKind,
 } from './types';
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
-import { addCampaignOrders, hasCampaigns, pruneOrphanedCampaignMaintain, restoreCampaignOrders } from './campaigns';
 import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
@@ -326,8 +325,6 @@ export interface State {
   /** The next map click pings that tile (the Ping control, or P). */
   pingMode: boolean;
   reportOpen: boolean;
-  /** Campaign offers the player answered Not now in this game: the city and the units offered (ui/Campaigns.tsx). */
-  campaignDeclined: { city: number; units: number[] }[];
   reportFocus?: EventCategory;
   /** Seats that have dismissed the latest report's alarm screen (each local seat sees its own). */
   alarmSeen: Seat[];
@@ -715,7 +712,6 @@ export function resetSessionUi(): Partial<State> {
     alarmStep: {},
     siegeSeen: {},
     airHeld: {},
-    campaignDeclined: [],
     goalDecisionSeen: {},
     pointsFlagged: {},
     freeTechsPrompted: {},
@@ -1862,31 +1858,6 @@ export const useGame = create<State>((set, get) => {
     set({ net: null, staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingClaiming: false, stagingLeaving: false, joinCodeText: '', joinCodeRejected: null, joinCodeLockout: null });
   };
 
-  /**
-   * The restore under way after joining or reconnecting: until the campaigns' orders in the list the host handed back
-   * are told from the player's, Ready would send their units out of the campaign. It lasts through other views of the
-   * same turn; a new turn, game or connection replaces it.
-   */
-  let campaignRestore: { rc: RemoteClient; turn: string } | null = null;
-  const turnKey = (rc: RemoteClient, view: PlayerView) => `${rc.gameId}:${view.turn}`;
-  const restoreCampaigns = async (rc: RemoteClient, view: PlayerView, held: Order[]) => {
-    if (get().client !== rc || !hasCampaigns(view, held)) return;
-    const mine = campaignRestore = { rc, turn: turnKey(rc, view) };
-    set({ busy: 'Planning automation…' });
-    try {
-      const restored = await restoreCampaignOrders(view, held);
-      // A new list, so the map and the campaign cards read the orders again.
-      if (restored && campaignRestore === mine && get().client === rc) set({ orders: [...get().orders] });
-    } catch (error) {
-      console.error('legatum: planning the campaigns again after joining failed', error);
-    } finally {
-      if (campaignRestore === mine) {
-        campaignRestore = null;
-        if (get().client === rc && get().busy === 'Planning automation…') set({ busy: null });
-      }
-    }
-  };
-
   const connectRemote = (seat: Seat, name: string, token?: string) => {
     stopResolving();
     pauseTraining();
@@ -2008,8 +1979,7 @@ export const useGame = create<State>((set, get) => {
         lastValidatedErrors = [];
         // Joining or reconnecting (not open yet): the host's copy of the orders has lost whose they are.
         const rejoined = rc.state !== 'open';
-        if (rejoined || campaignRestore?.rc !== rc || campaignRestore.turn !== turnKey(rc, view)) campaignRestore = null;
-        set({ busy: campaignRestore ? 'Planning automation…' : null, error: null });
+        set({ busy: null, error: null });
         const next = [view];
         // Keep generated AirHeal orders out of the editable list, including on reconnect.
         const submitted = rc.pendingOrders();
@@ -2029,7 +1999,6 @@ export const useGame = create<State>((set, get) => {
         };
         // Run after RemoteClient has installed the view and completed its reconnect handshake.
         queueMicrotask(readyObserver);
-        if (rejoined) queueMicrotask(() => void restoreCampaigns(rc, view, orders[0]!));
         if (!prev || get().client !== rc) {
           // First view after joining.
           const importedIntros = hostedIntroHistory ?? [];
@@ -2354,7 +2323,6 @@ export const useGame = create<State>((set, get) => {
     pings: [],
     pingMode: false,
     reportOpen: false,
-    campaignDeclined: [],
     alarmSeen: [],
     alarmStep: {},
     siegeSeen: {},
@@ -2989,7 +2957,7 @@ export const useGame = create<State>((set, get) => {
       const view = views?.[seat];
       if (isReadOnlyObserver(s) || !view || view.finished) return;
       const curOrders = orders[seat] ?? [];
-      const next = pruneOrphanedCampaignMaintain(view, fn(curOrders, view));
+      const next = fn(curOrders, view);
       // Match the remote client's deduplication: no changed payload means the server stays Ready.
       if (JSON.stringify(next) === JSON.stringify(curOrders)) return;
       pendingPurchase = null;
@@ -3169,7 +3137,6 @@ export const useGame = create<State>((set, get) => {
     toggleReady: async (which) => {
       const { seat, ready, errors, orders, busy, views, observer: obs } = get();
       if (obs.active || busy || !views || views[0]?.finished) return;
-      if (campaignRestore && campaignRestore.rc === get().client) return;
       const s = which ?? seat;
       const seatView = views[s];
       if (!seatView) return;
@@ -3179,10 +3146,10 @@ export const useGame = create<State>((set, get) => {
       const client = get().client;
       let submitted = orders;
       const seatOrders = orders[s] ?? [];
-      if (!ready[s] && !observer && (automatedUnits(seatView, seatOrders).length || hasAutomatedCities(seatView, seatOrders) || hasCampaigns(seatView, seatOrders))) {
+      if (!ready[s] && !observer && (automatedUnits(seatView, seatOrders).length || hasAutomatedCities(seatView, seatOrders))) {
         set({ busy: 'Planning automation…' });
         try {
-          const plan = await addCityAutomatedOrders(seatView, await addCampaignOrders(seatView, await addAutomatedOrders(seatView, seatOrders)));
+          const plan = await addCityAutomatedOrders(seatView, await addAutomatedOrders(seatView, seatOrders));
           // A load, disconnect, or order edit while WASM initializes invalidates this plan.
           if (get().client !== client || get().views !== views || get().orders !== orders || get().screen !== 'game') return;
           workloadFor(get())?.planned(seatOrders, plan.orders);

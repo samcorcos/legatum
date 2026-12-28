@@ -551,16 +551,6 @@ impl PlannedTurn {
     }
 }
 
-/// `player`'s view for forecasts of their own orders. An order of the player's takes a unit out of
-/// its campaign before it fights, so its Prepared assault never applies.
-pub(crate) fn own_orders_view(state: &legatum_core::GameState, player: PlayerId) -> PlayerView {
-    let mut view = player_view(state, player);
-    for u in view.units.iter_mut().filter(|u| u.owner == player) {
-        u.prepared = false;
-    }
-    view
-}
-
 impl Game {
     /// Use the AI orders `planned` holds for this turn, with the brains that planned them. False
     /// (and End Turn plans as usual) if it was planned from another state.
@@ -596,7 +586,7 @@ impl Game {
         {
             return Rc::clone(view);
         }
-        let view = Rc::new(own_orders_view(&self.session.state, p));
+        let view = Rc::new(player_view(&self.session.state, p));
         self.forecast_view
             .replace(Some((p, self.state_change, Rc::clone(&view))));
         view
@@ -1040,7 +1030,7 @@ impl Game {
         let events_by_player: std::collections::BTreeMap<_, _> = before
             .iter()
             .map(|view| -> Result<_, String> {
-                let mut after = player_view(s, view.me);
+                let after = player_view(s, view.me);
                 let visible = legatum_core::event_visibility::visible_events(&events, view, &after);
                 let cache_empty = self.view_cache.borrow().is_none();
                 if cache_empty {
@@ -1048,7 +1038,7 @@ impl Game {
                         player: view.me,
                         state_change: self.state_change,
                         json: to_json(&after)?,
-                        city_fire: Some(city_fire_snapshot(&mut after)?),
+                        city_fire: Some(city_fire_snapshot(&after)?),
                     }));
                 }
                 Ok((view.me, visible))
@@ -1441,11 +1431,7 @@ fn city_shots(
     })
 }
 
-/// Match forecast_view after serializing the unmodified view. This value never enters a save.
-fn city_fire_snapshot(view: &mut PlayerView) -> Result<String, String> {
-    for u in view.units.iter_mut().filter(|u| u.owner == view.me) {
-        u.prepared = false;
-    }
+fn city_fire_snapshot(view: &PlayerView) -> Result<String, String> {
     let shots: Vec<_> = city_shots(view, None)
         .map(|(unit, city, damage)| {
             serde_json::json!({"unit":unit.0, "city":city.0, "damage":damage})
@@ -2515,97 +2501,6 @@ mod tests {
             serde_json::from_str(&city_automation_orders_json(&finishing, "[]").unwrap()).unwrap();
         assert!(finishing_plan.orders.iter().any(|o| matches!(o, Order::SetProductionQueue { city: id, queue } if *id == city && queue.first() == Some(&current) && queue.len() == 2)));
 
-        // A city whose finishing build is a campaign reinforcement must not have its tag stripped
-        // by city automation, while a manual SetProductionQueue still overrides it.
-        game.session.state.setup.rule_experiments.mobilization = true;
-        let p0_team = game.session.state.team_of(first.me);
-        let enemy_city = game
-            .session
-            .state
-            .cities
-            .values()
-            .find(|c| game.session.state.team_of(c.owner) != p0_team)
-            .unwrap()
-            .id;
-        let enemy_owner = game.session.state.cities[&enemy_city].owner;
-        let enemy_team = game.session.state.team_of(enemy_owner);
-        if let Some(d) = game.session.state.diplomacy.as_mut() {
-            for rel in &mut d.relations {
-                if (rel.a == p0_team && rel.b == enemy_team)
-                    || (rel.a == enemy_team && rel.b == p0_team)
-                {
-                    rel.state = legatum_core::diplomacy::RelationState::War;
-                }
-            }
-        }
-        let n = game.session.state.map.tiles.len();
-        for i in 0..n {
-            game.session.state.players[0].explored.set(i);
-        }
-        let p0_pos = game.session.state.cities[&city].pos;
-        let member = legatum_core::game::spawn_unit(
-            &mut game.session.state,
-            first.me,
-            UnitKind::Spearman,
-            p0_pos,
-        );
-        legatum_core::campaigns::apply(&mut game.session.state, first.me, member, Some(enemy_city));
-        game.session
-            .state
-            .cities
-            .get_mut(&city)
-            .unwrap()
-            .campaign_reinforcement = Some(enemy_city);
-        game.invalidate_view();
-        let reinf_view = game.view_json(0).unwrap();
-        let reinf_plan: CityAutomationPlan =
-            serde_json::from_str(&city_automation_orders_json(&reinf_view, "[]").unwrap()).unwrap();
-        assert!(
-            !reinf_plan.orders.iter().any(|o| matches!(
-                o,
-                Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
-                    if *id == city
-            )),
-            "city automation must not overwrite a campaign_reinforcement build: {:?}",
-            reinf_plan.orders
-        );
-        // Resolving with the automation orders completes the unit and auto-enrolls it.
-        let (after_auto, auto_events) = legatum_core::resolve_turn(
-            &game.session.state,
-            &std::collections::BTreeMap::from([(first.me, reinf_plan.orders.clone())]),
-        );
-        assert!(
-            auto_events.iter().any(|e| matches!(
-                e,
-                legatum_core::Event::CampaignReinforcement {
-                    player,
-                    target,
-                    from_city,
-                    ..
-                } if *player == first.me && *target == enemy_city && *from_city == city
-            )),
-            "automated city must still enroll completed campaign reinforcement: {auto_events:?}"
-        );
-        assert_eq!(after_auto.cities[&city].campaign_reinforcement, None);
-        // Manual SetProductionQueue still overrides and clears campaign_reinforcement.
-        let (after_manual, manual_events) = legatum_core::resolve_turn(
-            &game.session.state,
-            &std::collections::BTreeMap::from([(
-                first.me,
-                vec![Order::SetProductionQueue {
-                    city,
-                    queue: vec![current],
-                }],
-            )]),
-        );
-        assert!(
-            !manual_events
-                .iter()
-                .any(|e| matches!(e, legatum_core::Event::CampaignReinforcement { .. })),
-            "manual queue override must clear campaign_reinforcement: {manual_events:?}"
-        );
-        assert_eq!(after_manual.cities[&city].campaign_reinforcement, None);
-
         // Save through a real turn: direct test mutations above intentionally leave the
         // replay archive unchanged, and archived games correctly reject that mismatch.
         let mut saved_game = Game::from_setup_json(&setup).unwrap();
@@ -3012,10 +2907,10 @@ mod tests {
             found_city(s, settler, &mut Vec::new()).unwrap()
         });
         s.cities.get_mut(&city).unwrap().walls_level = 1;
-        // Hurt, so the city picks it, and Prepared by its campaign; whole and in range; out of range.
-        let [prepared, near, far] = [8, 12, 15]
+        // Hurt, so the city picks it; whole and in range; out of range.
+        let [hurt, near, far] = [8, 12, 15]
             .map(|c| spawn_unit(s, PlayerId(0), UnitKind::Spearman, Hex::from_offset(c, 5)));
-        s.units.get_mut(&prepared).unwrap().hp = 80;
+        s.units.get_mut(&hurt).unwrap().hp = 80;
         let d = s.diplomacy.as_mut().unwrap();
         d.meet(TeamId(0), TeamId(1));
         let relation = d
@@ -3025,17 +2920,12 @@ mod tests {
         relation.unwrap().state = legatum_core::diplomacy::RelationState::War;
         legatum_core::visibility::update_explored(s);
         game.invalidate_view();
-        let join = serde_json::json!([{"type": "SetCampaign", "unit": prepared.0, "city": city.0}]);
-        assert_eq!(game.validate_json(0, &join.to_string()).unwrap(), "[]");
-        let orders = serde_json::json!({"0": join, "1": []});
-        let turn = game.end_turn_json(&orders.to_string()).unwrap();
-        assert!(game.session.state.units[&prepared].prepared, "{turn}");
         let sent: Value =
             serde_json::from_str(&game.player_city_fire_snapshot_json(0).unwrap()).unwrap();
         let asked = |unit: UnitId| -> Vec<Value> {
             serde_json::from_str(&game.player_city_fire_on_unit_json(0, unit.0).unwrap()).unwrap()
         };
-        for unit in [prepared, near, far] {
+        for unit in [hurt, near, far] {
             let shots = sent["shots"].as_array().unwrap().iter();
             let of_unit: Vec<_> = shots
                 .filter(|s| s["unit"] == unit.0)
@@ -3043,7 +2933,7 @@ mod tests {
                 .collect();
             assert_eq!(of_unit, asked(unit), "{unit:?}");
         }
-        let hit = asked(prepared);
+        let hit = asked(hurt);
         assert_eq!(hit.len(), 1);
         assert_eq!(hit[0]["city"], city.0);
         assert!(hit[0]["damage"].as_i64().unwrap() > 0);
@@ -3064,26 +2954,6 @@ mod tests {
             to_json(&player_view(&game.session.state, PlayerId(0))).unwrap()
         );
         assert_ne!(to_json(&*first).unwrap(), to_json(&*after).unwrap());
-    }
-
-    #[test]
-    fn forecasts_drop_the_prepared_assault_a_manual_order_gives_up() {
-        let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
-        let mut game = Game::from_setup_json(&setup).unwrap();
-        let id = game
-            .session
-            .state
-            .units
-            .values()
-            .find(|u| u.owner == PlayerId(0))
-            .unwrap()
-            .id;
-        game.session.state.units.get_mut(&id).unwrap().prepared = true;
-        game.invalidate_view();
-        let view = game.forecast_view(PlayerId(0));
-        assert!(!view.units.iter().find(|u| u.id == id).unwrap().prepared);
-        let plain = player_view(&game.session.state, PlayerId(0));
-        assert!(plain.units.iter().find(|u| u.id == id).unwrap().prepared);
     }
 
     /// #2099: a War declared this turn opens the battle preview. The forecast projects the
@@ -3802,55 +3672,6 @@ pub fn explore_step(view_json: &str, unit: u32) -> Result<String, BindErr> {
     js(guard(|| explore_step_json(view_json, unit)))
 }
 
-/// A player campaign's orders for this turn and its phase (#1431): Hard's tactical planner
-/// pinned on `city`, for exactly the `members` (a JSON array of unit ids), with the battle at the
-/// city searched a few turns ahead (`ScriptedBrain::campaign_search_plan`), planned only from
-/// the seat's own fogged view. Stateless: a fresh Hard brain each call.
-#[wasm_bindgen]
-pub fn campaign_orders(view_json: &str, city: u32, members_json: &str) -> Result<String, BindErr> {
-    js(guard(|| {
-        campaign_orders_json(view_json, city, members_json)
-    }))
-}
-
-/// Wall-clock milliseconds, for a campaign look-ahead's time cap (`Date.now()` in the browser).
-fn now_ms() -> u64 {
-    #[cfg(target_arch = "wasm32")]
-    {
-        js_sys::Date::now() as u64
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as u64)
-    }
-}
-
-pub fn campaign_orders_json(
-    view_json: &str,
-    city: u32,
-    members_json: &str,
-) -> Result<String, String> {
-    let view = parse_view(view_json)?;
-    let members: Vec<legatum_core::UnitId> =
-        serde_json::from_str(members_json).map_err(|e| format!("invalid members: {e}"))?;
-    let city = legatum_core::CityId(city);
-    let faction = view
-        .players
-        .iter()
-        .find(|p| p.id == view.me)
-        .map(|p| p.faction)
-        .ok_or("the view has no player for its seat")?;
-    let brain = legatum_ai::ScriptedBrain::with_difficulty(
-        faction,
-        0,
-        view.me,
-        legatum_core::AiDifficulty::Hard,
-    );
-    to_json(&brain.campaign_search_plan(&view, city, &members, &now_ms))
-}
-
 /// Every people's mission tree in words (`missions::text::tree`): names, history, rules.
 #[wasm_bindgen]
 pub fn mission_trees() -> String {
@@ -4039,13 +3860,10 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
                     _ => None,
                 })
                 .unwrap_or(detail.province_manual_override);
-        // Skip cities currently building a campaign reinforcement so automated queueing never
-        // strips `City::campaign_reinforcement` before the replacement completes and enrolls.
         if detail.disposition != legatum_core::CityDisposition::Annexed
             || province_managed_member
             || detail.resistance > 0
             || city.occupation_lock.is_some()
-            || detail.campaign_reinforcement.is_some()
             || (!detail.production_queue.is_empty() && !replacing_automatic_tail)
             || orders.iter().any(|o| matches!(o, Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. } if *id == city.id))
         { continue }

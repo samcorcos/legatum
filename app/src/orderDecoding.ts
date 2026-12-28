@@ -3,7 +3,7 @@ import type { Order } from './types';
 // Keep this list in step with core::orders::Order. JSON and WebSocket payloads are untyped.
 const ORDER_KINDS = new Set<Order['type']>([
   'DeclareWar', 'BreakTreaty', 'ProposeTreaty', 'RespondToProposal', 'WithdrawProposal',
-  'SetAutomation', 'SetAutoFire', 'SetCampaign', 'SetCampaignMaintain', 'MoveUnit', 'MoveUnitPath', 'SleepUnit', 'SkipUnit', 'FoundCity',
+  'SetAutomation', 'SetAutoFire', 'MoveUnit', 'MoveUnitPath', 'SleepUnit', 'SkipUnit', 'FoundCity',
   'DisbandUnit', 'SetProduction', 'SetProductionQueue', 'SetCityAutomation', 'BuyItem', 'BuyTile',
   'PursueMission', 'SetProvinceSeat', 'SetProvinceProgramme', 'SetCityProvinceOverride', 'SetCityDisposition',
   'SetResearch', 'SetResearchQueue', 'SetResearchGoal', 'SetScienceConversion', 'RangedAttack', 'AirStrike', 'AirHeal', 'AirRecon', 'Rebase', 'UpgradeAircraft',

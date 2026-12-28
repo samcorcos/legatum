@@ -910,30 +910,6 @@ fn a_base_shows_its_rings_and_the_open_pickers_tiles() {
     );
 }
 
-#[test]
-fn a_running_campaign_rings_its_target() {
-    use crate::campaigns::campaign_targets;
-    let mut s = game_with(&[0, 1], &[], RelationState::War);
-    let target = city(&mut s, 1, hex(9, 5));
-    let soldier = unit(&mut s, 0, UnitKind::Spearman, hex(3, 5));
-    let v = view_of(s, 0);
-    assert!(campaign_targets(&v, &[]).is_empty());
-    let join = [Order::SetCampaign {
-        unit: soldier,
-        city: Some(target),
-    }];
-    assert_eq!(campaign_targets(&v, &join), vec![hex(9, 5)]);
-    // The web's arrow: from the army to the city, named, with its stage.
-    let arrows = crate::campaigns::campaign_arrows(&v, &join);
-    assert_eq!(arrows.len(), 1);
-    assert_eq!(
-        (arrows[0].from.clone(), arrows[0].to),
-        (vec![hex(3, 5)], hex(9, 5))
-    );
-    assert!(arrows[0].label.starts_with("Campaign against "));
-    assert_eq!(arrows[0].tag, "Marching");
-}
-
 /// The selected aircraft stands on its base as a unit, for the map to paint it there.
 #[test]
 fn a_selected_aircraft_stands_on_its_base() {

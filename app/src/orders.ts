@@ -248,9 +248,6 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
       if (u.owner !== view.me) return false;
       const pending = pendingUnitOrder(orders, u.id);
       if (pending) return pending.type === 'SetAutomation' && !pending.automation && !pending.path?.length;
-      // A campaign's members take their orders from it (campaigns.ts).
-      const joined = orders.findLast((o) => o.type === 'SetCampaign' && o.unit === u.id);
-      if (joined?.type === 'SetCampaign' ? joined.city !== null : (u.campaign ?? null) !== null) return false;
       // Walled-city fire destroys it before anyone moves: no order can save it, so it never asks (#1632).
       // A ranged unit with a target still asks: its shot lands together with the city's (core `resolve_ranged`).
       // So does one an upgrade saves (the upgrade lands before the shot, `cityFire.ts::upgradeSaves`).
@@ -458,10 +455,6 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return `${unit(o.unit)}: promote (${perkName(o.perk)})`;
     case 'RenameUnit':
       return `${unit(o.unit)}: rename to ${o.name}`;
-    case 'SetCampaign':
-      return `${unit(o.unit)}: ${o.city === null ? 'leave its campaign' : `join the campaign of ${city(o.city)}`}`;
-    case 'SetCampaignMaintain':
-      return `Campaign of ${city(o.city)}: ${o.maintain ? (o.suppliers?.length ? `maintain force from ${o.suppliers.map(city).join(', ')}` : 'maintain force') : 'stop maintaining force'}`;
     case 'Raze':
       return o.razing === false ? `Stop razing ${city(o.city)}` : `Raze ${city(o.city)}`;
     case 'Pillage': {

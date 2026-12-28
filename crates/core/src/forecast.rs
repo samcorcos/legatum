@@ -553,8 +553,6 @@ pub(crate) fn aircraft_strike_unit(
         goto: None,
         path: Vec::new(),
         automation: None,
-        campaign: None,
-        prepared: false,
         standing_order: None,
         needs_orders: false,
         attack_target: None,
@@ -644,7 +642,6 @@ fn air_defence_forecast(
         ranged: false,
         from: known_terrain(view, plane.pos),
         across_river: false,
-        prepared: false,
         city: false,
         foe: Some(&interceptor),
     });
@@ -923,7 +920,6 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         ranged,
         from: known_terrain(view, att.pos),
         across_river: !ranged && view.has_river_between(att.pos, target),
-        prepared: att.prepared,
         city: foe.is_none(),
         foe: foe.as_ref(),
     });

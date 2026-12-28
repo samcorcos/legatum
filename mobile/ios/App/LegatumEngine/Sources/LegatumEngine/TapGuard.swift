@@ -12,7 +12,7 @@ enum TapGuard {
     private static let guarded: Set<String> = [
         "end_turn", "next_decision", "next_unit", "confirm", "found", "skip", "sleep", "cancel_order", "unit_order",
         "open_production", "build", "research", "queue_tech", "research_first", "remove_tech",
-        "queue_build", "raise_build", "remove_build", "buy_item", "buy_tile", "buy_city", "set_campaign", "launch_campaign",
+        "queue_build", "raise_build", "remove_build", "buy_item", "buy_tile", "buy_city",
         "air_strike", "air_recon", "air_heal", "rebase", "upgrade_aircraft", "hold_air", "cancel_air_order", "promote_aircraft",
         "disband_aircraft", "confirm_goal", "confirm_free_techs", "declare_war", "end_treaty", "offer", "answer",
         "offer_deal", "pledge_coalition", "join_coalition", "give_gold", "give_gold_to", "pay_age_card",

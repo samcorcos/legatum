@@ -258,7 +258,6 @@ fn ffi_engine_null_utf8_malformed_and_boundary_inputs_never_panic() {
         "production_cost",
         "replay_tape",
         "explore_step",
-        "campaign_orders",
         "advisor_orders",
         "city_automation_orders",
         "mission_trees",
@@ -1126,7 +1125,7 @@ fn sweep_all_screens(session: &mut ClientSession, view: &PlayerView, label: &str
         // Economy goal & misc.
         json!({"m": "open_goal"}),
         json!({"m": "close_page"}),
-        // Air & campaigns (invalid IDs + real plane if any).
+        // Air (invalid IDs + real plane if any).
         json!({"m": "open_air", "plane": 999_999}),
         json!({"m": "stop_aim"}),
         json!({"m": "air_strike", "plane": 999_999, "target": {"q": 0, "r": 0}}),
@@ -1136,9 +1135,6 @@ fn sweep_all_screens(session: &mut ClientSession, view: &PlayerView, label: &str
         json!({"m": "hold_air", "plane": 999_999, "on": true}),
         json!({"m": "cancel_air_order", "plane": 999_999}),
         json!({"m": "disband_aircraft", "plane": 999_999, "on": true}),
-        json!({"m": "set_campaign", "units": [999_999], "city": 999_999}),
-        json!({"m": "launch_campaign"}),
-        json!({"m": "decline_campaign"}),
         // Moments & end screen.
         json!({"m": "show_end"}),
         json!({"m": "dismiss_moment", "rest": true}),

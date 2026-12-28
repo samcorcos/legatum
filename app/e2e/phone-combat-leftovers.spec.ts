@@ -1,7 +1,6 @@
-// The phone shell's combat leftovers (docs/design/phone-native/02-spec.md, "Attack and the forecast", "Air wing" and
-// section 7 "Campaign"; issue 2142): Why? on the forecast strip is a phone sheet of icon + number rows, a tap on an
-// empire at Peace opens the war plate, the air tray's More is the air wing page, and campaigns have their own rows,
-// unit page section and plates. No desktop card, tile card or campaign dialog shows in the shell.
+// The phone shell's combat leftovers (docs/design/phone-native/02-spec.md, "Attack and the forecast" and "Air wing";
+// issue 2142): Why? on the forecast strip is a phone sheet of icon + number rows, a tap on an empire at Peace opens
+// the war plate, and the air tray's More is the air wing page. No desktop card or tile card shows in the shell.
 import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -300,89 +299,5 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await disband.tap();
     await expect.poll(async () => (await S(page)).orders.some((o) => o.type === 'DisbandUnit' && o.unit === 900)).toBe(true);
     await expect(wing).toHaveCount(0);
-  });
-
-  test('Campaigns: the offer is a phone plate; This turn lists the campaign; its unit page carries the army and Call off; dispatches are plates', async ({ page }) => {
-    test.setTimeout(180_000);
-    const setup = wallsFixture();
-    const horses = [[5, 6], [6, 6], [5, 7]].map(([c, r]) => spawnUnit(setup.fixture, 0, 'Horseman', fromOffset(c!, r!), false).id);
-    refreshVision(setup.fixture);
-    setup.fixture.turn = 100;
-    await boot(page, fixtureSave(coreFixture(setup.fixture), 100), 100);
-    await expect(page.getByTestId('campaign-launch')).toHaveCount(0);
-    await page.evaluate(({ horses, city }) => {
-      const s = (window as unknown as GameWindow).legatum.getState();
-      const to = s.views![s.seat]!.cities.find((c) => c.id === city)!.pos;
-      s.editOrders((orders) => [...orders, ...horses.map((unit) => ({ type: 'MoveUnit' as const, unit, to }))]);
-    }, { horses, city: setup.open });
-    const launch = page.getByTestId('campaign-launch');
-    await expect(launch).toBeVisible();
-    await expect(page.locator('.campaign-launch')).toHaveCount(0);
-    await expect(launch.locator('h2')).toHaveText(/^Take .+\?$/);
-    await expect(launch.getByTestId('campaign-offer-unit').first()).toContainText('Horse');
-    expect(await filled(page)).toBe(1);
-    await phoneRules(page, '[data-testid="campaign-launch"]');
-    await snap(page, size.width, '6-campaign-offer');
-    await launch.getByTestId('campaign-go').tap();
-    await expect(launch).toHaveCount(0);
-    expect((await S(page)).orders).toEqual(horses.map((unit) => ({ type: 'SetCampaign', unit, city: setup.open })));
-
-    // This turn: the campaign's own row, which goes to its first unit.
-    await page.locator('.m-turn').tap();
-    const rows = page.getByTestId('campaign-rows');
-    await expect(rows).toContainText('Marching · 3 units');
-    await expect(page.locator('.campaign-rows')).toHaveCount(0);
-    await snap(page, size.width, '7-campaign-row');
-    await rows.getByTestId('campaign-row').tap();
-    await expect(page.getByTestId('mobile-unit-tray')).toBeVisible();
-    await page.getByTestId('mobile-unit-tray').locator('.m-orb', { hasText: 'More' }).tap();
-    const section = page.getByTestId('campaign-section');
-    await expect(section).toBeVisible();
-    await expect(section.getByTestId('campaign-army').locator('li')).toHaveCount(4);
-    await expect(page.locator('[data-testid="campaign-card"]')).toHaveCount(0);
-    await section.scrollIntoViewIfNeeded();
-    // The title takes the header's free width, the seal keeps its size; in March the track alone names the stage.
-    await expect(section.locator('.m-camp-title')).toHaveText(/^Campaign against .+$/);
-    const head = await section.locator('.m-camp-head').evaluate((h) => {
-      const icon = h.querySelector('.mask-icon')!.getBoundingClientRect(), title = h.querySelector('.m-camp-title')!.getBoundingClientRect();
-      return { icon: icon.width, gap: title.left - icon.right, title: title.width };
-    });
-    expect(head.icon).toBe(16);
-    expect(head.gap).toBeLessThanOrEqual(8);
-    expect(head.title).toBeGreaterThan(100);
-    await expect(section.getByTestId('campaign-stage')).toHaveCount(0);
-    await snap(page, size.width, '8-campaign-section');
-    const callOff = section.getByTestId('campaign-call-off');
-    await callOff.tap();
-    await expect(callOff).toHaveText('Tap again to call off');
-    // Armed, the link stays on one line; the hint beside it wraps instead.
-    expect((await callOff.boundingBox())!.height).toBeLessThanOrEqual(44.5);
-    await snap(page, size.width, '8b-campaign-call-off-armed');
-    await callOff.tap();
-    await expect.poll(async () => (await S(page)).orders.filter((o) => o.type === 'SetCampaign')).toEqual([]);
-
-    // The dispatches, as the report would bring them, once the report is closed: a plate each, one at a time.
-    await page.evaluate(({ city, horses }) => {
-      const s = (window as unknown as GameWindow).legatum.getState();
-      const v = s.views![s.seat]!;
-      const name = v.cities.find((c) => c.id === city)!.name;
-      s.select(null);
-      s.set({ reportOpen: false, report: { ...(s.report ?? { turn: v.turn, lines: [[]], events: [[]] }), events: [[
-        { type: 'CampaignStalled', owner: v.me, city, city_name: name },
-        { type: 'CampaignEnded', owner: v.me, city, city_name: name, reason: 'Taken', turns: 6, lost: 1, army: horses.slice(1) },
-      ]] } as never });
-    }, { city: setup.open, horses });
-    const stalled = page.getByTestId('campaign-stalled');
-    await expect(stalled).toBeVisible();
-    expect(await filled(page)).toBe(1);
-    await snap(page, size.width, '9-campaign-stalled');
-    await stalled.getByTestId('campaign-keep').tap();
-    const fallen = page.getByTestId('campaign-fallen');
-    await expect(fallen).toContainText('has fallen');
-    expect(await filled(page)).toBe(1);
-    await phoneRules(page, '[data-testid="campaign-fallen"]');
-    await snap(page, size.width, '10-campaign-fallen');
-    await fallen.getByTestId('campaign-orders-myself').tap();
-    await expect(fallen).toHaveCount(0);
   });
 });

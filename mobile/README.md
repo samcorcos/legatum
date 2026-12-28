@@ -76,11 +76,6 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     city, Upgrade (the Biplane's Fighter or Bomber choice) and Stay on guard / Wait; the best target is pre-chosen
     ("Strike Surat" beside a quiet Wait). Aim on the map rings the aiming aircraft's strike range; every queued strike,
     recon or rebase draws a line from its base. Its page also offers a waiting promotion, the name of a level 3 veteran and Disband. Not yet: Sleep and Heal;
-  - campaigns (`NativeCampaign.swift`, `crates/client/src/campaigns.rs`): a unit sent at an enemy city gets
-    Start campaign (or Join) in its tray; each running campaign rings its target city, and a tap there selects its
-    first unit; a member's card has the stage track, Call off and Leave campaign; three units sent at one city
-    from turn 100 or the Medieval era are offered a campaign as the one bottom surface (Start campaign, or × for Not now). At End turn the session adds the AI's orders for each
-    campaign's members;
   - the economy and empire orders (`NativeEconomy.swift`, `crates/native/src/economy.rs`): Buy beside the city's
     build (its price, or why not) and an Automate switch on the city page (automated cities choose at End turn);
     the faction goal's action as a row over the turn button, opening a plate that orders it; a broadcast's free

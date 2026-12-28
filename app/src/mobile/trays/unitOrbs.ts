@@ -2,7 +2,6 @@
 // 320 px tray are the ones that matter now. The unit page (pages/UnitPage.tsx) asks the same list for what did not fit.
 import { cancelSelected, disbandSelected, foundCitySelected, healSelected, pillageSelected, siegeSelected, skipSelected, sleepSelected,
   toggleAutoExploreSelected, toggleAutoFireSelected, toggleMoveSelected, toggleRangedMode, upgradeSelected } from '../../commands';
-import { setCampaign } from '../../campaigns';
 import { attacksInMelee, canAutoExplore } from '../../data';
 import { clearRetire } from '../../goalActions';
 import { hexEq } from '../../hex';
@@ -40,7 +39,7 @@ export function shortBlocker(why: string): string {
 const KEEP = (o: Orb) => (o.key === 'cancel' ? 0 : o.danger ? 1 : o.key === 'rest' ? 2 : o.key === 'skip' ? 3 : -1);
 
 /** The orbs the tray shows (the last is More's place) and the ones that did not fit. The kept orbs stay; the rest
- * fill the room in the list's order, so the situational orders at its end (Pillage, Explore, Auto-fire, Campaign,
+ * fill the room in the list's order, so the situational orders at its end (Pillage, Explore, Auto-fire,
  * Retire, a dashed Upgrade or Siege) are the first to go to the unit page. */
 export function splitOrbs(orbs: Orb[], max = MAX_ORBS): { shown: Orb[]; rest: Orb[] } {
   const room = max - 1;
@@ -62,11 +61,6 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
       primary: !m.upgrade.blocker && !pending, disabled: !!m.upgrade.blocker && pending?.type !== 'UpgradeUnit', why: m.upgrade.blocker ? shortBlocker(m.upgrade.blocker) : null });
     if (m.lastShot) orbs.push({ key: 'ranged', label: 'Ranged Attack', icon: 'unit-archer', onClick: toggleRangedMode, on: pending?.type === 'RangedAttack',
       primary: !pending && !(m.upgradeSavesIt && m.upgrade && !m.upgrade.blocker) });
-  } else if (m.campaignCity !== null) {
-    // A campaign member takes its orders from the campaign; a waiting promotion is a free choice and stays.
-    if (m.lead === 'promote') orbs.push({ key: 'promote', label: 'Promote', icon: 'effect-insight', onClick: openPromotion, primary: true });
-    // The status line already names the city ("On campaign: Sardis"), so the orb carries no sub-line.
-    orbs.push({ key: 'campaign', label: 'Leave campaign', icon: 'mark-campaign', onClick: () => leaveCampaign(unit.id) });
   } else {
     const upgrade = m.upgrade, upgradeQueued = pending?.type === 'UpgradeUnit';
     const siegeQueued = pending?.type === 'UpgradeSiege';
@@ -88,7 +82,6 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
       const firing = m.standing === 'AutoFire' || (pending?.type === 'SetAutoFire' && pending.enabled);
       orbs.push({ key: 'autoFire', label: firing ? 'Stop auto-fire' : 'Auto-fire', icon: 'mark-autofire', onClick: toggleAutoFireSelected, on: firing });
     }
-    if (m.joinCampaign) { const join = m.joinCampaign; orbs.push({ key: 'campaign', label: 'Join', sub: join.city, icon: 'mark-campaign', onClick: join.run }); }
     // A Settler founds and never rests; a Roman melee unit can found a city and is still a soldier.
     if (!m.canFound || unit.military) orbs.push({ key: 'rest', label: m.canFortify ? 'Fortify' : 'Sleep', icon: m.canFortify ? 'fortify' : 'mark-sleep', onClick: sleepSelected, on: m.standing === 'Sleep' && !m.released, target: 'fortify' });
     orbs.push({ key: 'skip', label: 'Skip turn', icon: 'mark-skip', onClick: skipSelected, on: pending?.type === 'SkipUnit' });
@@ -119,7 +112,7 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
  * unit, where a tap would select that unit). It sets the map aiming, and aiming closes the page (MobileShell).
  */
 export function moveOrb(m: Card, unit: UnitView): Orb | null {
-  if (!m.mine || m.over || m.locked || m.doomed || m.campaignCity !== null) return null;
+  if (!m.mine || m.over || m.locked || m.doomed) return null;
   return { key: 'move', label: unit.military && attacksInMelee(unit.kind as UnitKind) ? 'Move or attack' : 'Move', icon: 'mark-move', onClick: toggleMoveSelected };
 }
 
@@ -134,10 +127,6 @@ export function bankruptcyTarget(m: Card, unit: UnitView, view: PlayerView): boo
 /** The tray's Promote orb: the tray becomes the choice (trays/PromotionTray.tsx). */
 export function openPromotion() {
   useGame.getState().set({ promotionModalOpen: true, mode: 'normal' });
-}
-
-function leaveCampaign(unit: number) {
-  useGame.getState().editOrders((orders, v) => setCampaign(orders, v, [unit], null));
 }
 
 /** What pillaging pays, in the fewest words: `+30 Gold`, `+8 Food`, `+20 health`. */

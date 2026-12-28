@@ -292,9 +292,8 @@ impl Plan {
 }
 
 /// TS `unitsNeedingOrders`: the viewer's units waiting for an order, by id. Resting defence
-/// never suspends the cycle, only explicit standing orders; a campaign's members take orders
-/// from it; a unit city fire is sure to destroy this turn is never asked, unless it can still
-/// shoot or an upgrade saves it.
+/// never suspends the cycle, only explicit standing orders; a unit city fire is sure to destroy
+/// this turn is never asked, unless it can still shoot or an upgrade saves it.
 pub fn units_needing_orders<'v>(view: &'v PlayerView, orders: &[Order]) -> Vec<&'v UnitView> {
     let mut out: Vec<&UnitView> = view
         .units
@@ -305,13 +304,6 @@ pub fn units_needing_orders<'v>(view: &'v PlayerView, orders: &[Order]) -> Vec<&
             }
             if let Some(pending) = pending_unit_order(orders, u.id) {
                 return matches!(pending, Order::SetAutomation { automation: None, path, .. } if path.is_empty());
-            }
-            let joined = orders.iter().rev().find_map(|o| match o {
-                Order::SetCampaign { unit, city } if *unit == u.id => Some(*city),
-                _ => None,
-            });
-            if joined.map_or(u.campaign.is_some(), |city| city.is_some()) {
-                return false;
             }
             if city_fire_is_lethal(view, u) && !has_ranged_shot(view, u) && !upgrade_saves(view, u)
             {

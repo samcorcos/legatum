@@ -21,7 +21,6 @@ import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandS
 import { healthColor } from '../theme';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
-import { CampaignCard } from './Campaigns';
 import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
 import { MAX_LEVEL, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
@@ -55,9 +54,9 @@ import { useUnitCard } from './unitCardModel';
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { quiet, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { quiet, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
-  const foundOffered = canFound && mine && !over && campaignCity === null && !doomed;
+  const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
 
@@ -113,7 +112,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           )}
           {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''}{goalVpIn(view, 'Rome') > 0 && ` (+${goalVpIn(view, 'Rome')} VP)`}{coloniaHere ? '' : unit.hp < 100 ? (foundOffered ? '' : ' once at full health') : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
         </div>
-        {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || campaignName || unit.goto || standing || quiet ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
+        {status && <div className={`up-status ${broken ? 'bad' : pending ? 'pending' : exploring || unit.goto || standing || quiet ? 'standing' : ''}`}><Amounts text={status} />{broken && ' · won’t resolve'}</div>}
         {locked && <p className="up-status-why up-lock" data-testid="occupation-lock"><Icon name="mark-lock" size={14} className="ui-mark" /> {occupationLead(view, unit)}</p>}
         {locked && <p className="up-status-why up-lock-note" data-testid="occupation-lock-note">{occupationNote(view, unit)}</p>}
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
@@ -162,13 +161,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           <span data-testid="strength-key">Map: <b className={onlyBarbarianStrength ? undefined : 'bad'}>▲</b> stronger · <b className={onlyBarbarianStrength ? undefined : 'good'}>▼</b> weaker{barbarianStrengthKey && ' · barbarians don\'t attack you'}</span>
         </Tip>}
       </div>
-      {/* A campaign member takes its orders from the campaign: its card leads with the army, not with orders to give.
-          Leave campaign hands it back; a veteran's promotion is a free choice and stays. */}
-      {mine && !over && campaignCity !== null && <>
-        {unit.promotion_choices && <div className="actions"><VeteranPromotionPicker unit={unit} pending={pendingPromote} /></div>}
-        <CampaignCard view={view} unit={unit} />
-      </>}
-      {mine && !over && campaignCity === null && (
+      {mine && !over && (
         <div className="actions">
           {primaryImprovement && improvements}
           {unit.promotion_choices && <VeteranPromotionPicker unit={unit} pending={pendingPromote} />}
@@ -203,7 +196,6 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           {lead === 'ranged' && rangedAction(true)}
           {/* A shot that isn't the lead sits with Move: one row in short windows. Blocked, it keeps a row for its reason. */}
           <div className="unit-movement-actions">{moveAction}{unit.kind !== 'Scout' && exploreAction}{rangedBeside && !rangedBlocked && rangedAction(false)}</div>
-          {joinCampaign && <Action label={joinCampaign.label} icon="mark-campaign" onClick={joinCampaign.run} tip={joinCampaign.tip} />}
           {rangedBeside && rangedBlocked && rangedAction(false)}
           {!locked && unit.ranged > 0 && view.cities.some((c) => c.owner === view.me && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) && (
             <Action label={standing === 'AutoFire' ? 'Stop auto-fire' : 'Auto-fire from city'} icon="mark-autofire" hotkey="V"

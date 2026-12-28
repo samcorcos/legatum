@@ -1,4 +1,3 @@
-import { useCampaignOffers } from '../campaigns';
 import { feel, useCombatFx, useHaptics, useSound } from '../feel';
 import { hapticsAvailable } from '../feel/haptics';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../platform/display';
@@ -10,7 +9,6 @@ import { useReducedMotion } from './useReducedMotion';
 /** The Settings dialog's switches, each shown only where the dialog shows it. Volumes stay in the dialog. */
 export function useSettingRows(openSettings: () => void): Destination[] {
   const advisor = useAdvisor();
-  const campaigns = useCampaignOffers();
   const haptics = useHaptics();
   const sound = useSound();
   const animations = useCombatFx();
@@ -34,7 +32,6 @@ export function useSettingRows(openSettings: () => void): Destination[] {
   }
   rows.push(
     toggle('the advisor', 'advisor hints tips tutorial', advisor.enabled, advisor.setEnabled),
-    toggle('campaign offers', 'campaigns', campaigns.enabled, campaigns.setEnabled),
     toggle('sound', 'audio mute unmute', !sound.muted, (on) => sound.update({ muted: !on })),
     reduced ? blocked('Map animations', 'motion combat')
       : toggle('map animations', 'motion combat', animations.enabled, (enabled) => animations.update({ enabled })));

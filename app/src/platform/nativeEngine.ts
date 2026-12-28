@@ -73,7 +73,7 @@ export const STATIC_METHODS = [
   'replay_tape', 'settlement_site', 'settlement_sites', 'settlement_sites_full', 'site_blocker', 'site_blockers',
   'standard_setup', 'units_can_reach',
 ] as const;
-export const FREE_FUNCTIONS = ['advisor_orders', 'campaign_orders', 'city_automation_orders', 'explore_step', 'mission_trees', 'visible_events_json'] as const;
+export const FREE_FUNCTIONS = ['advisor_orders', 'city_automation_orders', 'explore_step', 'mission_trees', 'visible_events_json'] as const;
 
 type Fn = (...a: unknown[]) => unknown;
 

@@ -1236,7 +1236,7 @@ fn combined_assault_split_counterattack_and_city_garrison_capture() {
 }
 
 #[test]
-fn lost_goal_return_rules_and_stalled_campaigns() {
+fn lost_goal_return_rules() {
     let (v, city, _, _) = base_view(
         [
             Faction::Germany,
@@ -1269,32 +1269,6 @@ fn lost_goal_return_rules_and_stalled_campaigns() {
         )
         .text
         .ends_with(" until they make at least 100 surplus Food a turn again")
-    );
-
-    // Stalled campaign: owner gets advice, rival does not.
-    assert_eq!(
-        format_one(
-            &v,
-            Event::CampaignStalled {
-                owner: PlayerId(0),
-                city,
-                city_name: "Gergovia".into(),
-            }
-        )
-        .text,
-        "Your campaign on Gergovia has stalled: no damage to the city for 2 turns. Send more units, bring Siege, or give orders yourself."
-    );
-    assert_eq!(
-        format_one(
-            &v,
-            Event::CampaignStalled {
-                owner: PlayerId(2),
-                city,
-                city_name: "Gergovia".into(),
-            }
-        )
-        .text,
-        "The Inca's campaign on Gergovia has stalled: no damage to the city for 2 turns."
     );
 }
 
@@ -4107,22 +4081,21 @@ fn interception_report_lines_and_helper_formatters() {
         Some("The 1,200 Food Thebes had put into it is lost.")
     );
 
-    // ReportLine::short drops trailing "Needs orders." when splitting long non-whole lines.
-    let long_stalled = format_one(
+    // `ReportLine::short` keeps a long line's first sentence and opens the rest under it.
+    let long = format_one(
         &v,
-        Event::CampaignStalled {
-            owner: PlayerId(0),
-            city: bern,
-            city_name: "Bern".into(),
+        Event::OrderFailed {
+            player: PlayerId(0),
+            reason: "Bern can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked".into(),
         },
     );
-    let (head, tail) = long_stalled.short();
+    let (head, tail) = long.short();
     assert_eq!(
         head,
-        "Your campaign on Bern has stalled: no damage to the city for 2 turns."
+        "Bern can no longer build Settler: it needs 2 population and the city has 1."
     );
     assert_eq!(
         tail,
-        Some("Send more units, bring Siege, or give orders yourself.")
+        Some("Its 38 Production is kept for the Settler. Choose a new build.")
     );
 }

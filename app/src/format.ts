@@ -9,7 +9,6 @@ import { COUNTERED } from './offerStatus';
 import { ALLIANCE_SHARES, allianceTerms } from './treaties';
 import { ruinText, TILE_BUY_LOST_NEXT, tileBuyLostReason } from './celebrate/moments';
 import { STOP_REASON } from './automation';
-import { CAMPAIGN_STALL_TURNS } from './campaigns';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
 import { improvementName, improvementTitle } from './improvements';
@@ -1045,11 +1044,10 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
   if (typeof owner !== 'number') return { ...l, details: l.details.map((d) => plainFor(d)) };
   const name = who(ctx, owner), whose = possessive(ctx, owner);
   const plain = (text: string) => plainFor(text)
-    .replace(/\.? (?:Needs orders|The army awaits orders)\.?$/, '').replace(/ and needs orders(?=:|$)/, '')
+    .replace(/\.? Needs orders\.?$/, '').replace(/ and needs orders(?=:|$)/, '')
     .replace('your own rite', 'its own rite').replace('another of your units', 'another of its units').replace('enemy unit you can see', 'enemy unit in sight')
     .replace(/\bYou got\b/, `${cap(name)} got`).replace(/\byour\b/g, whose);
   let text = plain(l.text);
-  if (e.type === 'CampaignEnded') text = text.replace(/^Campaign of/, `${whose} campaign on`).replace('you are at Peace with its owner', `${name} ${isOrAre(name)} at Peace with the city's owner`).replace(' called off', ' was called off');
   if (e.type === 'ResourcesRevealed' && e.city === null) text = `${text.slice(0, text.indexOf(':'))}: no deposit inside ${whose} borders yet`;
   if (e.type === 'ResearchQueueAdvanced' && !e.next) text = `${whose} research queue is finished`;
   if (e.type === 'SupplyShortage') {
@@ -1594,36 +1592,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped auto-explore: ${STOP_REASON[e.reason]}. Needs orders.`, {
         at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
       });
-    case 'CampaignEnded': {
-      const units = (n: number) => `${n} unit${n === 1 ? '' : 's'}`;
-      const end = {
-        Taken: `Campaign of ${e.city_name}: the city has fallen after ${e.turns} turn${e.turns === 1 ? '' : 's'}, ${e.lost ? `${units(e.lost)} lost` : 'no units lost'}. The army awaits orders.`,
-        Lost: `Campaign of ${e.city_name} ended: the city no longer stands. The army awaits orders.`,
-        Peace: `Campaign of ${e.city_name} ended: you are at Peace with its owner. The army awaits orders.`,
-        Defeated: `Campaign of ${e.city_name} failed: all ${units(e.lost)} fell.`,
-        CalledOff: `Campaign of ${e.city_name} called off. The army awaits orders.`,
-      }[e.reason];
-      return line('orders', end, {
-        players: [e.owner], weight: 2,
-        tone: e.reason === 'Taken' ? toneFor(e.owner) : e.reason === 'Defeated' ? toneFor(e.owner, false) : 'neutral', icon: 'mark-campaign',
-      });
-    }
-    case 'CampaignStalled':
-      // An ally reads this line too: the campaign is its owner's.
-      return line('orders', `${e.owner === ctx.me ? 'Your' : possessiveOf(who(ctx, e.owner))} campaign on ${e.city_name} has stalled: no damage to the city for ${turnsWord(CAMPAIGN_STALL_TURNS)}.${e.owner === ctx.me ? ' Send more units, bring Siege, or give orders yourself.' : ''}`, {
-        players: [e.owner], weight: 2, tone: toneFor(e.owner, false), icon: 'mark-campaign',
-      });
-    case 'CampaignReinforcement': {
-      const unit = unitName(ctx, e.unit, e.player, e.kind);
-      const from = ctx.cityName(e.from_city);
-      const dest = ctx.cityName(e.target);
-      const text = e.player === ctx.me
-        ? `${from} reinforced your campaign on ${dest} with ${unit}.`
-        : `${from} reinforced ${possessiveOf(who(ctx, e.player))} campaign on ${dest} with ${unit}.`;
-      return line('orders', text, {
-        players: [e.player], weight: 1, tone: toneFor(e.player), icon: 'mark-campaign',
-      });
-    }
     case 'ProvinceFormed':
       return line('cities', `${who(ctx, e.owner)} formed a province seated at ${e.name}`, {
         at: e.at, players: [e.owner], weight: 2, tone: toneFor(e.owner),

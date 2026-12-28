@@ -13,7 +13,7 @@ struct Foot: View {
         if snapshot.preview != nil { return true }
         // A card covers the tray of the unit in hand: only the card's own button counts.
         if let look = snapshot.look, look.open { return look.leads }
-        if snapshot.airAim?.target != nil || snapshot.campaignOffer != nil { return true }
+        if snapshot.airAim?.target != nil { return true }
         // The unit tray's filled orb (Found city, Ranged Attack) leads.
         if let selected = snapshot.selected, selected.isUnit, selected.actions?.contains(where: { $0.primary }) == true {
             return true
@@ -23,11 +23,11 @@ struct Foot: View {
         return false
     }
 
-    /// Whether the foot shows a bottom surface: a previewed move or attack, an aim, a campaign offer, a
+    /// Whether the foot shows a bottom surface: a previewed move or attack, an aim, a
     /// selected unit's tray or a look at what is not yours (`surface`'s chain). The goal strip is left out on purpose:
     /// the map tools stay above it. Anything that shows or hides by "nothing at the foot" (NativeMapTools.swift) asks this.
     static func hasSurface(_ s: Snapshot) -> Bool {
-        if s.preview != nil || s.airAim != nil || s.campaignOffer != nil { return true }
+        if s.preview != nil || s.airAim != nil { return true }
         if s.look?.open == true { return true }
         if let selected = s.selected, selected.isUnit { return true }
         return false
@@ -42,17 +42,12 @@ struct Foot: View {
             ForecastStrip(preview: preview, game: game)
         } else if let aim = snapshot.airAim {
             AirAimBar(aim: aim, game: game)
-        } else if let offer = snapshot.campaignOffer {
-            CampaignOfferPlate(offer: offer, game: game)
         } else if let selected = snapshot.selected, selected.isUnit {
-            // Your city opens its page (NativeCity.swift), not a tray. A waiting promotion is the tray; a campaign's
-            // member shows its campaign.
+            // Your city opens its page (NativeCity.swift), not a tray. A waiting promotion is the tray.
             if let promotion = selected.promotion, promotion.open {
                 UnitOrderPromotionTray(unit: selected, promotion: promotion, game: game)
-            } else if let card = snapshot.campaign, card.member {
-                CampaignCardView(card: card, unit: selected, game: game)
             } else {
-                UnitTray(unit: selected, game: game, campaign: snapshot.campaign)
+                UnitTray(unit: selected, game: game)
             }
         }
     }

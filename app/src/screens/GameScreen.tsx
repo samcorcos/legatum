@@ -85,7 +85,6 @@ import { AgePayDialog } from '../ui/ageCard/AgePayDialog';
 import { FreeTechPicker, FreeTechsPrompt } from '../ui/FreeTechs';
 import { PromotionModal } from '../ui/PromotionModal';
 import { DecisionNotice } from '../ui/DecisionNotice';
-import { CampaignDispatch, CampaignLaunch } from '../ui/Campaigns';
 import { SaveNotice } from '../ui/SaveNotice';
 import { TurnFailureDialog } from '../ui/TurnFailureDialog';
 import { EraNotice } from '../ui/EraNotice';
@@ -325,9 +324,6 @@ export function GameScreen({ phone }: { phone: boolean }) {
       {/* The phone shell draws these notices as its own (mobile/shell/Notices.tsx): G17's undo, the autosave failure,
           a refused order and the engine at work. Live feedback and the observer bar never show in the shell. */}
       {!observerActive && !mobile && <MemoDecisionNotice />}
-      {/* The phone shell offers and reports campaigns on its own plates (mobile/campaigns/Campaigns.tsx). */}
-      {!observerActive && !mobile && <CampaignLaunch />}
-      {!observerActive && !mobile && <CampaignDispatch />}
       {!mobile && <MemoSaveNotice />}
       {/* The phone shell's own plate (mobile/sheets/TurnFailurePlate.tsx). */}
       {!mobile && <MemoTurnFailureDialog />}

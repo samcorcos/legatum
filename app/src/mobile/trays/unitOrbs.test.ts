@@ -46,20 +46,19 @@ describe('pillageGain', () => {
 
 describe('unitOrbs', () => {
   // Only what the orbs read of the unit card's model.
-  const card = (extra: Record<string, unknown> = {}) => ({ mine: true, over: false, locked: false, doomed: false, campaignCity: null, campaignName: null, pending: undefined,
+  const card = (extra: Record<string, unknown> = {}) => ({ mine: true, over: false, locked: false, doomed: false, pending: undefined,
     orders: [], lead: null, peekSlot: null, canShoot: false, upgrade: null, siegeBlocked: null, canFound: false, healOffered: true, healBlocked: null, exploring: false,
-    standing: null, joinCampaign: null, canFortify: true, released: false, veteran: undefined, retiring: false, ...extra }) as never;
+    standing: null, canFortify: true, released: false, veteran: undefined, retiring: false, ...extra }) as never;
   const unit = { id: 1, kind: 'Spearman', pos: { q: 0, r: 0 }, ranged: 0, military: true, hp: 55, pillage: { improvement: 'Farm', heal: 0, gold: 30 },
     siege_offer: { price: { total: 40, lines: [] }, blocker: null } } as unknown as UnitView;
   const view = { me: 0, cities: [], economy: {} } as unknown as PlayerView;
 
   it('ranks the idle orders above the situational ones, so a busy tray keeps Fortify and Skip turn', () => {
-    const all = unitOrbs(card({ joinCampaign: { label: 'Campaign on Sardis', city: 'Sardis', tip: '', run: () => {} } }), unit, view);
+    const all = unitOrbs(card(), unit, view);
     expect(all.find((o) => o.key === 'siege')?.sub).toBe('40 Gold');
-    expect(all.find((o) => o.key === 'campaign')).toMatchObject({ label: 'Join', sub: 'Sardis' });
     const { shown, rest } = splitOrbs(all);
     expect(shown.map((o) => o.key)).toEqual(['siege', 'heal', 'rest', 'skip']);
-    expect(rest.map((o) => o.key)).toEqual(['pillage', 'explore', 'campaign']);
+    expect(rest.map((o) => o.key)).toEqual(['pillage', 'explore']);
   });
 
   it('keeps Fortify beside Found city for a Roman melee unit, and gives a Settler no idle orb but Skip turn (#2431)', () => {
@@ -73,17 +72,10 @@ describe('unitOrbs', () => {
     expect(unitOrbs(founder, settler, view).map((o) => o.key)).not.toContain('rest');
   });
 
-  it("offers a campaign member Leave campaign, without repeating the city the status line names", () => {
-    const o = unitOrbs(card({ campaignCity: 7, campaignName: 'Sardis' }), unit, view).find((o) => o.key === 'campaign');
-    expect(o).toMatchObject({ label: 'Leave campaign' });
-    expect(o?.sub).toBeUndefined();
-  });
-
   it('fills no orb once an online connection is over, and keeps each in its place: a waiting promotion, a Colonia, a last shot', () => {
     const veteran = { ...unit, pillage: null, siege_offer: null } as unknown as UnitView;
     for (const [key, extra] of [
       ['promote', { lead: 'promote' }],
-      ['promote', { lead: 'promote', campaignCity: 7, campaignName: 'Sardis' }],
       ['found', { lead: 'found', canFound: true, foundLabel: 'Found Colonia', foundBlocked: null }],
       ['ranged', { doomed: true, lastShot: true }],
       ['upgrade', { doomed: true, upgradeSavesIt: true, upgrade: { blocker: null } }],

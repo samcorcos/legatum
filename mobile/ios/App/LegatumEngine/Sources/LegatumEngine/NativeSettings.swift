@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 // Settings on the native screens (plans/native-client.md, Phase 2b): the web's phone Settings page
-// (app/src/mobile/pages/SettingsPage.tsx) less what means nothing here (Full screen, Install, campaigns and map
+// (app/src/mobile/pages/SettingsPage.tsx) less what means nothing here (Full screen, Install and map
 // animations, which the native screens do not have yet). Account (NativeAccountPage.swift), Sound, Play, then the
 // version line.
 

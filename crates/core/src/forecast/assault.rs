@@ -158,8 +158,6 @@ fn hit_for(
             ranged,
             from: known_terrain(view, u.pos),
             across_river: !ranged && view.has_river_between(u.pos, city.pos),
-            // An attack ordered by hand takes the unit out of its campaign, and the bonus with it.
-            prepared: false,
             city: city_itself,
             foe,
         })

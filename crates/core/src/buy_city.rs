@@ -660,7 +660,6 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
     let c = state.cities.get_mut(&city).expect("checked");
     c.owner = to;
     c.razing = false;
-    c.campaign_reinforcement = None;
     c.province_seat = false;
     c.province_programme = None;
     c.province_pattern.clear();

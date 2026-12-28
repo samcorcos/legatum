@@ -3,8 +3,6 @@ import { GoalActionRow } from './GoalActions';
 import { FactionGoalProgressLine } from './FactionGoalProgress';
 import { keepTurns } from '../format';
 import { AUTOMATION_NO_CHOICE, automatedUnits } from '../automation';
-import { campaignOffer, hasCampaigns, useCampaignOffers } from '../campaigns';
-import { CampaignRows, useCampaignDispatchUp } from './Campaigns';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { nextStep, pendingDecisions } from '../turnFlow';
@@ -97,8 +95,6 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   const toggleReady = requestReady;
   const nextDecision = useGame((s) => s.nextDecision);
   const selection = useGame((s) => s.selection);
-  const campaignDeclined = useGame((s) => s.campaignDeclined);
-  const campaignOffersOn = useCampaignOffers((s) => s.enabled);
   const attacker = useGame((s) => s.attacker);
   const editOrders = useGame((s) => s.editOrders);
   const busy = useGame((s) => s.busy);
@@ -123,8 +119,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   // The hook runs on every render; the layout flags only gate its result (a flag gating the call crashed at 700 -> 699 px, #1926).
   const welcomeUnseen = useAdvisor((s) => s.enabled && !s.seen.includes('welcome'));
   const advisorWelcome = !touch && welcomeUnseen && views?.[seat]?.turn === 1;
-  const campaignDispatchUp = useCampaignDispatchUp();
-  const returnOwned = alarmUp || advisorWelcome || campaignDispatchUp || (!!moment && moment.tier !== 'minor' && !momentDeferred);
+  const returnOwned = alarmUp || advisorWelcome || (!!moment && moment.tier !== 'minor' && !momentDeferred);
   const report = useGame((s) => s.report);
   const remote = useGame((s) => s.client?.kind === 'remote');
   const disconnected = remote && net?.conn !== 'open';
@@ -256,7 +251,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   // "0 orders": it hides (sidebar.css also waits for no siege or air card) until it has something to show.
   const quiet = eliminated
     ? !remote && !report && !phoneDetails
-    : !showOrders && !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && seatOrders.length + automated.length === 0 && !hasCampaigns(view, seatOrders);
+    : !showOrders && !!race && !phoneDetails && !report && !remote && humans.length <= 1 && !bankruptcy && !wounded.length && seatOrders.length + automated.length === 0;
   const details = eliminated ? (
     <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       <PanelHead title={remote ? 'Room Progress' : 'Observing'} sub={report ? <LastTurnButton /> : undefined} />
@@ -283,7 +278,6 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       {phoneDetails && report && <LastTurnButton className="phone-turn-row" />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
-      <CampaignRows view={view} />
       {!race && !missionsOn(view) && <><GoalActionRow /><FactionGoalProgressLine view={view} /></>}
       <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(seatOrders.length + automated.length, 'order')}</summary>
       <AirWatch view={view} />
@@ -341,9 +335,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
     || (selection?.kind === 'air' && !!view.aircraft?.some((a) => a.id === selection.id && a.owner === view.me));
   const stepped = returnOwned || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders, errors[seat] ?? [])?.canAttack || buyIsPrimary(view, selectedCity, seatOrders)) && !next?.issue)
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
-    || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection, view))
-    // The campaign offer's Launch is the one primary while it is open.
-    || (!eliminated && !!campaignOffer(view, seatOrders, campaignDeclined, campaignOffersOn));
+    || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection, view));
   return (
     <div className="panel seatbar">
       <div className="hud-top-right">{race}</div>

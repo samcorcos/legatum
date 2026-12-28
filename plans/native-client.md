@@ -177,7 +177,7 @@ As built:
   the decisions with pictures, cities in danger, hurt units beside enemies, an Age card to pay, every order with its ×
   (a cancelled one keeps its row, with Put back, until the list closes), and Undo for 6 seconds after an order the map draws
   no mark for. Not yet: last turn's report as a tab beside it (a row opens it),
-  campaign and seat rows, refused builds as decisions, and Undo for moves and shots (their × is in the list).
+  seat rows, refused builds as decisions, and Undo for moves and shots (their × is in the list).
 - Your team and Age cards paid later (#2556; `crates/native/src/team.rs`, `NativeTeam.swift`; the rules in
   `crates/client/src/age_cards.rs` and `diplomacy::{gift_teammates, gift_forecast}`, parity in
   `app/src/client.wasm.test.ts`, headless in `crates/native/tests/client_team.rs` and `online.rs`): the Rivals page
@@ -293,7 +293,7 @@ people, Ready, and for the host the map size, AI level, seat kinds and teams, Re
 guests are in. A game whose host is away shows a waiting line with a spinner in its room (not a refusal).
 A refused Host a game (the relay's "too fast" wait, or a minute when it names none) stays tappable but quiet and works again by itself once the wait has passed (`Hosting::Failed` in `online.rs`, cleared in `tick`); a running game the relay stops listing shows "Your game is not on the game list right now. Trying again in {n} minutes." (`Refusal::relisting_line`) while the app retries.
 In the game the native session runs in online mode: its view comes from the host, its orders go to the host as they
-change, End turn is Ready (Keep planning takes it back; the app sends the state it wants, `end_turn` with `ready`, so a second tap changes nothing; Ready sends the plan with the automated cities' builds, exploring units' steps and campaigns' orders added, as the web's `toggleReady` does, `ClientSession::online_ready`), one hairline line on the map says who is away, and who is still planning once you are Ready (a tap opens the Players page), a Ready that would end the
+change, End turn is Ready (Keep planning takes it back; the app sends the state it wants, `end_turn` with `ready`, so a second tap changes nothing; Ready sends the plan with the automated cities' builds and exploring units' steps added, as the web's `toggleReady` does, `ClientSession::online_ready`), one hairline line on the map says who is away, and who is still planning once you are Ready (a tap opens the Players page), a Ready that would end the
 turn without away players asks first, and forecasts are asked of the host. A guest reconnects by itself with its
 seat's credential (kept between launches); another device taking the seat stops it; the host can remove a player
 or open a seat, which ends the game on that player's phone and forgets the seat, and a late guest takes an open seat
@@ -485,7 +485,7 @@ the filled orb, since a tap on an enemy charges); once it aims, a tap on another
 second tap fires.
 
 Not yet (unit page): its one-line description, the tally marks beside
-the record, "No battles yet", a campaign member's section (#2362), Sparta's Retire reason, the occupation-lock line, the
+the record, "No battles yet", Sparta's Retire reason, the occupation-lock line, the
 open-road (Yam Relay Station) and Colonia Victrix lines, the resting-heal forecast, the sentence that a unit short of
 supply fights weaker (the strength figure's tip and parts say what it loses), the Iron that a bought Siege frees on an
 upgrade to a unit with Siege built in, and the page for another empire's unit.
@@ -556,8 +556,8 @@ unit are its strength, its class, the unit it upgrades from and its own notes; u
 (`Benefit::notes` in `art.rs`, held to the web's words by `native-art.json`). The advisor rings the technology, then
 Research. Not yet, against the web phone: a free technology chosen on this page.
 
-As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
-`NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: its
+As built (2026-12-21): aircraft (`crates/client/src/air.rs`; `crates/native/src/air.rs`;
+`NativeAir.swift`). The city page lists its aircraft; one opens its air wing page: its
 painting (also on the list rows and the aim bar), what it is doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
 another city (hangar room shown), Upgrade (the Biplane's Fighter or Bomber choice, Gold and supply checked), and the
 filled button bottom right gives the chosen order (the best target is pre-chosen, `AirPage::best`: "Strike Surat"
@@ -568,21 +568,17 @@ aircraft's strike range (`Marks::air`, drawn in `crates/render/src/overlay.rs` a
 candidates; a first tap on a target shows the strike's forecast and a second (or Strike) orders it, back on the map.
 Every base's banner wears the web's wing badge (`crates/render/src/pieces/`, held to the web by
 `crates/render/tests/pieces.rs`), and every queued strike, recon or rebase draws a line from its base. An aircraft with a
-target in reach is a decision ("Aircraft ready"). Campaigns: a unit sent at an enemy city gets Start campaign (or
-Join campaign) in its tray; each running campaign rings its target city with two round rings, or zoomed out one ring hugging its seal (a native-only mark:
-the web draws a campaign arrow and label instead), and a tap there selects its first unit; a member's card replaces the tray (stage track, army, the
-city's health, Call off, Leave campaign); three units sent at one city from turn 100 or the Medieval era are offered
-a campaign, as the one bottom surface (Start campaign, or × for Not now); at End turn (online, at Ready) the session adds the AI's orders for each campaign's members.
-Not yet: aircraft Sleep and Heal (so an aircraft is a decision only while a target is in reach or a promotion waits), the ring labels and off-screen rebase pointer on the map, the campaign dispatches after a turn (city taken, stalled) and This Turn's campaign rows; the
-wing's turn-answer badge on the wing badge's other shoulder (web `render.ts`, `wingMarks`); the campaign arrow and
-label (web `drawCampaignArrow`); a golden case for the air rings and aim tiles (`tools/render-golden/web-marks.cjs`
+target in reach is a decision ("Aircraft ready").
+Not yet: aircraft Sleep and Heal (so an aircraft is a decision only while a target is in reach or a promotion waits), the ring labels and off-screen rebase pointer on the map; the
+wing's turn-answer badge on the wing badge's other shoulder (web `render.ts`, `wingMarks`);
+a golden case for the air rings and aim tiles (`tools/render-golden/web-marks.cjs`
 into `crates/render/tests/fixtures/marks-web.txt`); `tools/render-golden/web-map.cjs` waiting for the web land to finish
 painting before its dump, then every banner crop in `pieces-web-blocks.txt` regenerated (art re-check of #2362).
 
 As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
 `NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,
-`earlier_turns`, `load_earlier`). Settings (title and game menu) is the web phone page less Full screen, Install,
-campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show the advisor and Show every step
+`earlier_turns`, `load_earlier`). Settings (title and game menu) is the web phone page less Full screen, Install
+and map animations: Sound, Effects and Music volumes, Vibration, Show the advisor and Show every step
 again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
 `legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
 foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
@@ -683,7 +679,7 @@ it, as `resolveLens`. Under Settle the map shows each scored site's wash in its 
 ringed in ink and named by badges ("Best spot", "#2", "#3"; gilt "Best Colonia site"), Rome's Colonia sites in gilt
 (`overlay.rs` `SettleMark`, the web's `drawLens` tint and labels passes, golden in `crates/render/tests/marks.rs`), and
 the key (the five bands) stays on a slip above the medallions; every foot surface that leaves the sites on screen
-(unit tray, campaign card, campaign offer, promotion chooser, forecast strip and look cards) carries a one-line key
+(unit tray, promotion chooser, forecast strip and look cards) carries a one-line key
 instead. Aiming an aircraft hides the sites until the aim is put away; the lens stays on.
 Choosing Settle keeps the sheet open; it grows to the top three as rows that move the map there, scored for the selected founder or, with none, for a stand-in Settler at
 the capital, in the web's words. The world map is the web's minimap (`minimapView.ts`) painted by the renderer on the
@@ -826,16 +822,14 @@ As built:
   opens the touch card. The cards are MapCanvas's own (`app/src/map/MapCards.tsx`, shared by both maps), and the
   waiting tap and open card live in one store (`app/src/map/mapTouch.ts`). The wrapper takes keyboard focus
   (`tabIndex={0}`, `role="application"`), so the game's keys work on it.
-- Tile pickers, aircraft and campaigns (#2616). A tap or click takes a picker's pick first (`tilePickers.ts`
+- Tile pickers and aircraft (#2616). A tap or click takes a picker's pick first (`tilePickers.ts`
   `pickerClick`, as the ordinary map's `clickHex`): a wonder's site, a terrain improvement's tile, a tile to buy, a
   selected city's improvable tile, an aircraft's strike, recon or rebase target. The page works the pickers' tiles out
   with the ordinary map's own functions (`improveOverlayFor`, `placeSitesFor` and `placeOverlayFor`, `queuedBuysFor`)
   and the worker draws them (`legatum_render::overlay::Pickers`): the lit tiles, the hovered one, the dimmed map and
   Gold prices while buying, purchases queued, and the phone's confirm mark. A selected city or aircraft draws its
   hangar's rings with their labels and the open picker's targets, the aircraft's selection mark on its base, and
-  queued strikes, recons and rebases a line from the base, strikes and recons also a reticle or ring on the target;
-  each running campaign shows as an arrow (below). The iPhone shares the order lines (`legatum_client::air::air_order_line`)
-  and rings each campaign's target (`campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
+  queued strikes, recons and rebases a line from the base, strikes and recons also a reticle or ring on the target. The iPhone shares the order lines (`legatum_client::air::air_order_line`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
   iPhone keeps its own `air_marks`.
 - It draws the turn's marks on the units and banners (#2618), worked out in `legatum_client::marks` for the iPhone
   too: each own unit's order badge (`pendingMarksFor`, a failing order's included), the ▲/▼ strength cue on the
@@ -851,9 +845,7 @@ As built:
   picker's targets (`AirMarks::raised`; the iPhone draws its own under). The rings' labels are placed on screen each
   frame (`Overlay::ring_labels`, after `airLabelLayout`): the first bearing on screen clear of the base and the banners
   just drawn (`Pieces::banner_covers`) and the page's panels (the worker's `avoid` message, sampled as `MapCanvas`
-  samples them, but with the seat bar by its drawn children), else the nearest clear spot. A campaign is the ordinary map's hatched arrow from
-  its army to its city, named, with its stage on a tag (`campaigns::campaign_arrows`, `drawCampaignArrow`); the iPhone
-  keeps its ring. The hangar's badge wears the wing's answer this turn, as the ordinary map's does (`wingMarksFor`
+  samples them, but with the seat bar by its drawn children), else the nearest clear spot. The hangar's badge wears the wing's answer this turn, as the ordinary map's does (`wingMarksFor`
   works it out on the page, the worker paints its icon); the selected aircraft stands on its base among the tile's
   units (`air::aircraft_as_unit`, `Pieces::set_air`). The hover and forecast cards keep clear of the city banners as
   the worker last drew them (its `banners` message), and a lit picker tile or air target, where a click picks, gets no

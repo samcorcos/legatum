@@ -1282,15 +1282,11 @@ pub fn apply_unit_orders(
     let declared = declared_wars(state, orders);
     let mut has_promote = false;
     let mut has_rename = false;
-    let mut has_campaign = false;
     for os in orders.values() {
         for order in os.iter() {
             match order {
                 Order::PromoteUnit { .. } => has_promote = true,
                 Order::RenameUnit { .. } => has_rename = true,
-                Order::SetCampaign { .. } | Order::SetCampaignMaintain { .. } => {
-                    has_campaign = true
-                }
                 _ => {}
             }
         }
@@ -1416,68 +1412,6 @@ pub fn apply_unit_orders(
                 }
             }
         }
-    }
-    // Campaign membership and Maintain toggles are free actions (`campaigns`): they resolve
-    // before the unit orders and never use any unit's one order this turn.
-    if has_campaign {
-        for (&player, os) in orders {
-            if !os.iter().any(|o| {
-                matches!(
-                    o,
-                    Order::SetCampaign { .. } | Order::SetCampaignMaintain { .. }
-                )
-            }) {
-                continue;
-            }
-            let team = state.team_of(player);
-            let at_war_now: BTreeSet<TeamId> = declared
-                .iter()
-                .filter_map(|(a, b)| (*a == team).then_some(*b))
-                .collect();
-            let mut joined = BTreeSet::new();
-            for order in os.iter() {
-                let Order::SetCampaign { unit, city } = order else {
-                    continue;
-                };
-                let fail = |reason: String| Event::OrderFailed { player, reason };
-                if !joined.insert(*unit) {
-                    events.push(fail(format!(
-                        "Unit {} already had a campaign order this turn; extra order ignored",
-                        unit.0
-                    )));
-                    continue;
-                }
-                match crate::campaigns::check(state, player, *unit, *city, &at_war_now) {
-                    Ok(()) => crate::campaigns::apply(state, player, *unit, *city),
-                    Err(reason) => events.push(fail(reason)),
-                }
-            }
-            let mut maintained = BTreeSet::new();
-            for order in os.iter() {
-                let Order::SetCampaignMaintain {
-                    city,
-                    maintain,
-                    suppliers,
-                } = order
-                else {
-                    continue;
-                };
-                let fail = |reason: String| Event::OrderFailed { player, reason };
-                match crate::campaigns::check_maintain(state, player, *city, *maintain, suppliers) {
-                    Err(reason) => events.push(fail(reason)),
-                    Ok(()) if !maintained.insert(*city) => {
-                        events.push(fail(format!(
-                            "Campaign for city {} already had a maintain order this turn; extra order ignored",
-                            city.0
-                        )));
-                    }
-                    Ok(()) => {
-                        crate::campaigns::apply_maintain(state, player, *city, *maintain, suppliers)
-                    }
-                }
-            }
-        }
-        crate::campaigns::cancel_empty_campaign_reinforcements(state);
     }
     let mut terrain_regions = [None, None];
     for (&player, os) in orders {
@@ -1997,8 +1931,6 @@ pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
         }
         if state.cities_of(p).next().is_none() {
             state.player_mut(p).alive = false;
-            // A defeated empire's campaigns end with it; its units are gone or rebel.
-            state.player_mut(p).campaigns.clear();
             // An unpaid Food Tribute dies with the empire: no VP, nothing returned.
             state.player_mut(p).food_tribute = None;
             let rebels = super::barbarians::raise_rebels(state, p).len() as u32;
@@ -3711,8 +3643,6 @@ mod tests {
             u.xp = 40;
             u.goto = Some(hex(2, 3));
             u.standing_order = Some(StandingOrder::Sleep);
-            u.campaign = Some(taken);
-            u.prepared = true;
         }
         let archer = unit(&mut s, 1, UnitKind::Archer, hex(8, 8));
         let scout = unit(&mut s, 1, UnitKind::Scout, hex(9, 9));
@@ -3731,7 +3661,6 @@ mod tests {
         assert!(v.owner.is_barbarian());
         assert_eq!((v.hp, v.xp, v.pos), (70, 40, hex(5, 5)));
         assert_eq!((v.goto, v.standing_order), (None, None));
-        assert_eq!((v.campaign, v.prepared), (None, false));
         assert!(s.units[&archer].owner.is_barbarian());
         assert!(!s.units.contains_key(&scout) && !s.units.contains_key(&settler));
         let b = s.barbarians.as_ref().unwrap();

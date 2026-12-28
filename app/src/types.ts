@@ -402,10 +402,6 @@ export interface UnitView {
   goto: Hex | null;
   path?: Hex[];
   automation?: Automation | null;
-  /** Owner-only: the enemy city this unit's campaign targets (core `campaigns`). */
-  campaign?: CityId | null;
-  /** Owner-only: this turn's attacks gain the Prepared assault bonus. */
-  prepared?: boolean;
   standing_order?: StandingOrder | null;
   /** Owner-only request for a new decision, even while fortified. */
   needs_orders?: boolean;
@@ -570,8 +566,6 @@ export interface CityDetail {
   build_automation?: CityBuildFocus | null;
   last_auto_pick?: ProductionItem | null;
   auto_queued?: ProductionItem | null;
-  /** Campaign target city this city's current build is automatically reinforcing (`campaigns`, #3333). */
-  campaign_reinforcement?: CityId | null;
   production_stored: number;
   production_cost: number | null;
   turns_to_complete: number | null;
@@ -1283,33 +1277,6 @@ export interface ArmyContribution {
   value: number;
 }
 
-/** Core `campaigns::CampaignView`: one of this player's open campaigns. */
-export interface CampaignView {
-  city: CityId;
-  started: number;
-  /** Members that joined and have died. */
-  lost: number;
-  gathered: boolean;
-  /** Turns of Prepared assault still to come. */
-  prepared_left: number;
-  /** Whether automatic replacement feeding is enabled (`Order::SetCampaignMaintain`, #3333). */
-  maintain?: boolean;
-  /** Whether Maintain can currently be enabled on this campaign. */
-  can_maintain?: boolean;
-  /** Why Maintain cannot be enabled now. */
-  maintain_blocker?: string | null;
-  /** Target force composition snapshotted when Maintain is enabled. */
-  target_composition?: [UnitKind, number][];
-  /** Units still missing from `target_composition`. */
-  missing_units?: [UnitKind, number][];
-  /** Explicit owned supplier cities configured for replacements. */
-  reinforcing_cities?: CityId[];
-  /** True when the player explicitly restricted replacement supply to named cities. */
-  explicit_suppliers?: boolean;
-  /** True when all configured supplier cities were lost and replacement queuing is paused. */
-  suppliers_paused?: boolean;
-}
-export type CampaignEnd = 'Taken' | 'Lost' | 'Peace' | 'Defeated' | 'CalledOff';
 
 /** One active or interdicted Factory-to-Factory road corridor (`core::industry::CorridorView`). */
 export interface CorridorView {
@@ -1378,8 +1345,6 @@ export interface MissionView {
 export interface PlayerView {
   /** Mission trees (Beta, #3430): absent or empty with the beta off. */
   missions?: MissionView[];
-  /** Only this player's open campaigns. */
-  campaigns?: CampaignView[];
   /** Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and catch-up forecasts. */
   provinces?: ProvinceView[];
   /** Extra Gold per turn if this empire gains one city. */
@@ -1558,10 +1523,6 @@ export type Order =
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
   | { type: 'SetAutoFire'; unit: UnitId; enabled: boolean; target?: Hex | null }
-  /** Free action: join a campaign against an enemy city (`city`) or leave it (`null`); the unit keeps its one order. */
-  | { type: 'SetCampaign'; unit: UnitId; city: CityId | null }
-  /** Free action: toggle automatic replacement feeding for an active campaign (`campaigns`, #3333). */
-  | { type: 'SetCampaignMaintain'; city: CityId; maintain: boolean; suppliers?: CityId[] }
   | { type: 'MoveUnit'; unit: UnitId; to: Hex }
   | { type: 'MoveUnitPath'; unit: UnitId; to: Hex; path: Hex[]; stop_on_block?: boolean }
   /** `until_healed`: rest like Sleep, then wake and ask for orders the turn HP is full. */
@@ -1693,8 +1654,6 @@ export type Event =
   | { type: 'UnitHealed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
   | { type: 'HealStopped'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; at: Hex }
   | { type: 'AutomationStopped'; unit: UnitId; owner: PlayerId; at: Hex; reason: ExploreStopReason }
-  | { type: 'CampaignEnded'; owner: PlayerId; city: CityId; city_name: string; reason: CampaignEnd; turns: number; lost: number; army?: UnitId[] }
-  | { type: 'CampaignStalled'; owner: PlayerId; city: CityId; city_name: string }
   | { type: 'UnitMoved'; unit: UnitId; owner: PlayerId; from: Hex | null; to: Hex | null }
   | { type: 'MoveBlocked'; unit: UnitId; owner: PlayerId; at: Hex | null; toward: Hex | null; reason: string }
   | { type: 'CityReinforced'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; at: Hex }
@@ -1829,7 +1788,6 @@ export type Event =
   /** A team that was holding its VP target dropped below it (or was eliminated): its count is back to zero. Public. */
   | { type: 'VictoryHoldBroken'; team: TeamId; turns_held: number; vp: number; target: number }
   | { type: 'GameWon'; team: TeamId; reason: string }
-  | { type: 'CampaignReinforcement'; player: PlayerId; target: CityId; unit: UnitId; kind: UnitKind; from_city: CityId }
   | { type: 'ProvinceFormed'; owner: PlayerId; seat: CityId; name: string; at: Hex }
   | { type: 'CityDispositionSet'; owner: PlayerId; city: CityId; disposition: CityDispositionChoice }
   | { type: 'GameDrawn'; reason: string };
@@ -1982,8 +1940,6 @@ export interface RuleSwitches {
   industry?: boolean;
   /** Beta: Provinces & Outposts (#3333). */
   provinces?: boolean;
-  /** Beta: Campaign Mobilization (#3333). */
-  mobilization?: boolean;
   /** Beta: Mission trees (#3430). */
   missions?: boolean;
 }

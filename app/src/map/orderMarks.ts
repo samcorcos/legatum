@@ -3,11 +3,10 @@ import { plannedGrowth } from '../citiesOverview';
 import type { GrowthProgress } from '../cityProgress';
 import type { CityBuildFocus, CityDispositionChoice, CityView, Hex, Order, OrderError, PlayerView, ProductionItem } from '../types';
 import { isExploring, cityAutomationFocus, cityAutomationPreview } from '../automation';
-import { campaignOf, campaignsOf, phaseLabel } from '../campaigns';
 import { UNIT_ACTIONS, airOrderPlane, orderUnit, pendingProduction } from '../orders';
 import { effectiveProvinceOverride, pendingDispositionOrder, provinceWillScheduleBuild } from '../provinces';
 import { airState, isFighter, type Hold } from '../airWing';
-import type { CampaignArrow, PendingMark } from './render';
+import type { PendingMark } from './render';
 
 /** The badge each own unit wears for the order it was given this turn ('invalid' when the order will fail). */
 export function pendingMarksFor(view: PlayerView | null, orders: readonly Order[], errors: readonly OrderError[] | undefined): Map<number, PendingMark> {
@@ -22,20 +21,7 @@ export function pendingMarksFor(view: PlayerView | null, orders: readonly Order[
     )[o.type];
     if (mark) m.set(u, o.type === 'SleepUnit' && o.until_healed ? 'heal' : mark);
   }
-  // A campaign's members carry its standard, whatever the planner ordered (a failing order still shows).
-  for (const u of view?.units ?? []) {
-    if (u.owner === view?.me && m.get(u.id) !== 'invalid' && campaignOf(u, orders) !== null) m.set(u.id, 'campaign');
-  }
   return m;
-}
-
-/** One broad arrow per campaign, from its army to its city, named and with its stage. */
-export function campaignArrowsFor(view: PlayerView | null, orders: readonly Order[]): CampaignArrow[] {
-  if (!view) return [];
-  return campaignsOf(view, orders).flatMap((c) => c.target ? [{
-    from: c.members.map((u) => u.pos), to: c.target.pos,
-    label: `Campaign against ${c.target.name}`, tag: phaseLabel(c),
-  }] : []);
 }
 
 /** A delegated city whose focus excludes every build waits for the player: its banner shows the red Build prompt, not "Auto". */

@@ -54,7 +54,7 @@ reject a save containing the new field.
 | `city_opens`, `end_turn_prompts` | Transitions to a different owned city selection or into End Turn confirmation. The game can select a city automatically. |
 | `order_edits` | Changes to the pending list through the order editor, including changes later undone. One edit can affect multiple orders. |
 | `production_edits`, `purchase_edits`, `unit_edits`, `skips`, `invalid_edits`, `cancellations` | Overlapping edit counts. Purchases include items, tiles and cities. A skip is also a unit edit. Invalid means a new order failed validation. A cancellation removes orders without adding replacements. |
-| `automated_orders` | Submitted orders added by the unit, campaign or city planners at Ready. The tape holds all submitted orders. |
+| `automated_orders` | Submitted orders added by the unit or city planners at Ready. The tape holds all submitted orders. |
 
 The report groups measured turns by empire size and repeats the split within each era. It gives the median and
 90th percentile of inputs per turn (nearest rank). Other counts are totals. Divide by `turns` for per-turn rates,

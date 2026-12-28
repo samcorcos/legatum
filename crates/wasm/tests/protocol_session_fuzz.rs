@@ -12,7 +12,7 @@ use legatum_core::{
     state::Map,
 };
 use legatum_wasm::{
-    Game, PlannedTurn, advisor_orders, campaign_orders, city_automation_orders, explore_step,
+    Game, PlannedTurn, advisor_orders, city_automation_orders, explore_step,
     history::{Recording, StandInTurn, TurnFrameTime, TurnPlayTime, snapshot},
     host::net::{MAX_GUEST_MESSAGE, NetHost, PRE_JOIN_TIMEOUT_MS, SILENCE_TIMEOUT_MS},
     json as game_json, replay_tape_json, rusher,
@@ -452,11 +452,6 @@ fn hostile_player_view_json_rejected_cleanly_by_all_stateless_entrypoints() {
                 "city_fire_on_unit",
             );
             assert_clean_err(explore_step(&view_json, 1), label, "explore_step");
-            assert_clean_err(
-                campaign_orders(&view_json, 1, "[1]"),
-                label,
-                "campaign_orders",
-            );
             assert_clean_err(advisor_orders(&view_json), label, "advisor_orders");
             assert_clean_err(
                 visible_events_json("[]", &view_json, &valid_view_str),

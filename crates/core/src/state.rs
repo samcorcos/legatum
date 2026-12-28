@@ -543,12 +543,6 @@ pub struct Unit {
     pub path_stop_on_block: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<Automation>,
-    /// The enemy city this unit's campaign targets (`campaigns`). Kept by every other order.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub campaign: Option<CityId>,
-    /// This turn's attacks gain the Prepared assault bonus (`campaigns::PREPARED_PERCENT`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub prepared: bool,
     /// Only an explicit order suspends the order cycle across turns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing_order: Option<StandingOrder>,
@@ -732,11 +726,6 @@ pub struct City {
     /// Cleared on any ownership transfer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub razing: bool,
-    /// Campaign target city (`campaigns::Campaign`) this city's current build is automatically
-    /// reinforcing (#3333). Cleared by manual `SetProduction`/`SetProductionQueue`, city
-    /// ownership transfer, or when the campaign ends. Omitted when `None`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub campaign_reinforcement: Option<CityId>,
     /// Provinces (#3333): this city is a provincial Seat coordinating nearby Annexed cities.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub province_seat: bool,
@@ -1206,9 +1195,6 @@ pub struct Player {
     /// Retained across turns and saves so a stateless AI cannot retry the same failed site.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub failed_city_sites: BTreeSet<Hex>,
-    /// Open campaigns by target city (`campaigns`).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub campaigns: BTreeMap<CityId, crate::campaigns::Campaign>,
     pub ruins_explored: u32,
     /// Settlers this empire has trained (raises the next settler's cost).
     pub settlers_trained: i32,
@@ -1528,7 +1514,6 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     tile_memory: Vec::new(),
     observed_threats: Vec::new(),
     failed_city_sites: BTreeSet::new(),
-    campaigns: BTreeMap::new(),
     ruins_explored: 0,
     settlers_trained: 0,
     military_purchases: 0,

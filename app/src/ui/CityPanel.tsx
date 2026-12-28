@@ -1157,9 +1157,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   </div>;
   const unannexedOutpost = Boolean(view.rule_experiments?.provinces && city.owner === view.me && d.disposition && d.disposition !== 'Annexed');
   const provinceManaged = isProvinceManagedMember(view, city, orders);
-  const reinforcingTarget = !buildChanged && d.campaign_reinforcement != null
-    ? view.cities.find((c) => c.id === d.campaign_reinforcement)?.name ?? `City ${d.campaign_reinforcement}`
-    : null;
   const provinceProps = { view, city, orders, faction: owner?.faction, noGold, producing, razeTurns, observerActive };
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   const nowBlock = <>
@@ -1192,10 +1189,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />
 
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
-        {reinforcingTarget && <div className="cp-reinforcement-badge" data-testid="city-campaign-reinforcement" role="status">
-          <Icon name="mark-campaign" size={14} />
-          <span>Reinforcing <b>{reinforcingTarget}</b> · picking any build overrides this</span>
-        </div>}
 
         {industryMode && !godView && city.owner === view.me && d.buildings.includes('Factory') && (cityHasWorkingFactory(view, city.id)
           ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span>{ammoniaPlant(city) === 'working' ? 'Synthetic ammonia · supplies 2 Niter' : ammoniaPlant(city) === 'building' ? 'Factory · Steel reserved for Haber–Bosch Plant' : 'Working Factory · supplies 1 Steel'}</span></div>

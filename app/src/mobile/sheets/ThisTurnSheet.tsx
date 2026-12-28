@@ -33,7 +33,6 @@ import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../../decisionWords';
 import { decisionRows, reportSections, where, type Row } from './turnRows';
 import { GoalTurnRow, SeatRows } from './TurnExtras';
-import { CampaignRows } from '../campaigns/Campaigns';
 
 function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
   const url = row.unit ? unitCardUrl(row.unit.kind, row.unit.faction as never) : null;
@@ -291,7 +290,6 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
         <MissionRows view={view} onLeave={close} />
         <ul className="m-rows" aria-label={missionsOn(view) ? 'For your mission' : 'Your faction goal'}><GoalTurnRow view={view} decisions={decisions} onLeave={close} /></ul>
         {extras}
-        <CampaignRows view={view} onGo={close} />
         {seatOrders.length + automated.length > 0 && <div className="m-orders">
           <button type="button" className="m-row quiet" aria-expanded={ordersOpen} onClick={() => setOrdersOpen(!ordersOpen)}>
             <span className="m-row-art m-emblem"><Icon name={lapsed ? 'ui-alert' : 'ui-check'} size={18} /></span>

@@ -38,7 +38,6 @@ import { CityLookTray } from './trays/CityLookTray';
 import { ForecastStrip } from './trays/ForecastStrip';
 import { PromotionTray, usePromotionOffer } from './trays/PromotionTray';
 import { UnitTray } from './trays/UnitTray';
-import { CampaignPlates } from './campaigns/Campaigns';
 import './kit/mobile.css';
 import './shell/shared.css';
 
@@ -315,8 +314,6 @@ export default function MobileShell() {
           line in the notices column (Notices' children). */}
       <AlarmLayer />
       <NamePlate view={view} />
-      {/* A campaign offer or dispatch, over the map only (never over a page, a sheet or the turn's story). */}
-      {!readOnly && !waiting && !research && !menuDialog && (bottom === 'command' || bottom === 'tray' || bottom === 'air' || bottom === 'city') && <CampaignPlates view={view} />}
       {!watching && !readOnly && <LiveFeedbackChip />}
       <MapTools view={view} />
       <Notices><RivalNotice view={view} /></Notices>

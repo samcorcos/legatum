@@ -1,7 +1,7 @@
 // The unit page: what the unit tray's More opens (docs/design/phone-native/02-spec.md, section 7). The unit's record,
 // its name with Rename, and its rules text; its orders live on the tray. Only what did not fit the tray's five orbs
 // sits here, with Move (never a tray orb: there the tiles are the control), and Disband, armed by a second tap,
-// which is never an orb beside the others. A campaign member's page carries its campaign: army, city and Call off.
+// which is never an orb beside the others.
 import { goalVpIn } from '../../missions/model';
 import { useEffect, useRef, useState } from 'react';
 import { possessiveName } from '../../plural';
@@ -22,7 +22,6 @@ import { Icon, Tip } from '../../ui/index';
 import { occupationNote } from '../../ui/forecastWarnings';
 import { RecordTally } from '../../ui/TallyMarks';
 import { useUnitCard } from '../../ui/unitCardModel';
-import { CampaignSection } from '../campaigns/Campaigns';
 import { OrbButton } from '../trays/UnitTray';
 import { moveOrb, splitOrbs, unitOrbs } from '../trays/unitOrbs';
 import { improvementReason, openNameField } from '../shared';
@@ -47,7 +46,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
   // A blocked order is not offered on the page: its sentence in the rules text says why (the tray dashes it when it has room).
   const rest = [...(move ? [move] : []), ...splitOrbs(unitOrbs(m, unit, view)).rest.filter((o) => !o.disabled)];
   const disbanding = m.pending?.type === 'DisbandUnit';
-  const canDisband = m.mine && !m.over && !m.locked && m.campaignCity === null;
+  const canDisband = m.mine && !m.over && !m.locked;
   const cls = unit.military ? classRule(unit.kind as UnitKind) : null;
 
   const save = () => {
@@ -151,8 +150,6 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
             <Icon name="ui-chevron-down" size={14} className="m-chev" />
           </button></li>}
         </ul>}
-        {/* A campaign member: its army, the city it besieges and Call off (mobile/campaigns/Campaigns.tsx). */}
-        {m.campaignCity !== null && <CampaignSection view={view} unit={unit} onClose={onClose} />}
         <p className="m-unit-rules" data-testid="unit-rules">{notes.join(' ')}</p>
         {rest.length > 0 && <div className="m-orbs m-unit-orbs" data-advisor-actions data-testid="unit-more-orders">
           {rest.map((o) => <OrbButton key={`${o.key}-${o.label}`} o={o} finished={view.finished} />)}

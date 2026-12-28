@@ -16,7 +16,6 @@ pub use staging::{
     FactionChoice, Occupant, SeatKind, StagingConfig, StagingSeat, StagingSettings, StagingState,
 };
 
-use crate::own_orders_view;
 use crate::session::{BrainKind, Session};
 use events::visible_events;
 use legatum_core::{
@@ -1425,7 +1424,7 @@ impl Host {
                 pending_promotions,
                 pending_wars,
             } => {
-                let mut view = own_orders_view(&game.session.state, game.seats[seat_index].player);
+                let mut view = player_view(&game.session.state, game.seats[seat_index].player);
                 legatum_core::project_wars_on_view(&mut view, &pending_wars);
                 legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                 let forecast = forecast_attack_mode(&view, unit, target, mode);
@@ -1440,7 +1439,7 @@ impl Host {
                 pending_promotions,
                 pending_wars,
             } => {
-                let mut view = own_orders_view(&game.session.state, game.seats[seat_index].player);
+                let mut view = player_view(&game.session.state, game.seats[seat_index].player);
                 legatum_core::project_wars_on_view(&mut view, &pending_wars);
                 legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                 let assault = forecast_city_assault(&view, unit, target, mode, &alongside);
@@ -1457,8 +1456,7 @@ impl Host {
                 pending_wars,
             } => {
                 let forecast = if turn == game.session.state.turn {
-                    let mut view =
-                        own_orders_view(&game.session.state, game.seats[seat_index].player);
+                    let mut view = player_view(&game.session.state, game.seats[seat_index].player);
                     legatum_core::project_wars_on_view(&mut view, &pending_wars);
                     legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                     forecast_combined_attack_with_departing(&view, target, &attacks, &departing)
@@ -2155,29 +2153,24 @@ mod tests {
         let legacy = room_config();
         assert!(!legacy.industry);
         assert!(!legacy.provinces);
-        assert!(!legacy.mobilization);
         assert!(!legacy.missions);
         assert!(!Room::new("ind-off".into(), legacy.clone()).setup().industry);
         let serialized = serde_json::to_value(&legacy).unwrap();
         assert!(serialized.get("industry").is_none());
         assert!(serialized.get("provinces").is_none());
-        assert!(serialized.get("mobilization").is_none());
         assert!(serialized.get("missions").is_none());
         let mut on = legacy;
         on.industry = true;
         on.provinces = true;
-        on.mobilization = true;
         on.missions = true;
         let room = Room::new("ind-on".into(), on);
         let setup = room.setup();
         assert!(setup.industry);
         assert!(setup.rule_experiments.provinces);
-        assert!(setup.rule_experiments.mobilization);
         assert!(setup.rule_experiments.missions);
         let state = room.state(false);
         assert!(state.config.industry);
         assert!(state.config.provinces);
-        assert!(state.config.mobilization);
         assert!(state.config.missions);
     }
 

@@ -10,7 +10,6 @@ pub mod advisor;
 pub mod age_cards;
 pub mod air;
 pub mod alarms;
-pub mod campaigns;
 pub mod city;
 pub mod coalition;
 pub mod combat_fx;

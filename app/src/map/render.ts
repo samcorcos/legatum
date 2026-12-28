@@ -197,11 +197,9 @@ export function neutralBarbarianCue(view: Pick<PlayerView, 'me' | 'players'>, ow
   return isBarbarian(owner) && view.players.find((p) => p.id === view.me)?.faction === 'Celts';
 }
 
-/** A campaign on the map: the army's tiles, its city, its name and its stage. */
-export interface CampaignArrow { from: Hex[]; to: Hex; label: string; tag: string }
 
 /** `invalid`: the queued order will fail (shown on the unit instead of its order line). */
-export type PendingMark = 'campaign' | 'explore' | 'move' | 'sleep' | 'heal' | 'skip' | 'found' | 'disband' | 'ranged' | 'upgrade' | 'invalid';
+export type PendingMark = 'explore' | 'move' | 'sleep' | 'heal' | 'skip' | 'found' | 'disband' | 'ranged' | 'upgrade' | 'invalid';
 
 export interface RenderInput {
   /** While the host is occupied, leave room for its next view. */
@@ -287,8 +285,6 @@ export interface RenderInput {
   pendingLines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[];
   /** Each own city's air-wing badge for the answers its aircraft have this turn (orderMarks.ts `wingMarksFor`). */
   wingMarks?: Map<number, PendingMark | 'guard'>;
-  /** This seat's campaigns: a broad arrow from the army to its city (drawn under units). */
-  campaigns?: CampaignArrow[];
   pendingMarks: Map<number, PendingMark>;
   /** Own units that walled-city fire destroys before anyone moves (and no queued upgrade saves): shown with a red cue on the map (#1632 item 15). */
   doomedUnits?: ReadonlySet<number>;
@@ -969,7 +965,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
   }
 
-  for (const c of inp.campaigns ?? []) drawCampaignArrow(ctx, S, look, c, hxCenter, (x, y) => worldToScreen(cam, w, h, x, y), hexPx);
   // Industry (Beta) (#3333): contestable Factory-to-Factory road corridors beneath units and banners.
   drawCorridorLines(ctx, view, inp.selectedCity, S2, hexPx, w, h, look);
 
@@ -2678,7 +2673,7 @@ function drawBadgePulse(ctx: CanvasRenderingContext2D, at: { x: number; y: numbe
 interface StrengthCue { sel: UnitView; selFaction?: Faction; targets: Set<number>; neutralBarbarians: boolean }
 
 /** Pending-order badges are icons (the same ones the panels use), each with a plain-text label for accessibility tooling. */
-export const MARK_ICON: Record<PendingMark, string> = { campaign: 'mark-campaign', explore: 'unit-scout', move: 'mark-move', sleep: 'mark-sleep', heal: 'mark-heal', skip: 'mark-skip', found: 'mark-found', disband: 'ui-cross', ranged: 'unit-archer', upgrade: 'ui-trend-up', invalid: 'mark-invalid' };
+export const MARK_ICON: Record<PendingMark, string> = { explore: 'unit-scout', move: 'mark-move', sleep: 'mark-sleep', heal: 'mark-heal', skip: 'mark-skip', found: 'mark-found', disband: 'ui-cross', ranged: 'unit-archer', upgrade: 'ui-trend-up', invalid: 'mark-invalid' };
 
 /** Occupation lock experiment: a padlock on the token's top-left shoulder (the right is the order badge, the left foot the rank), so a unit a rule holds in place looks held before it is asked to move. */
 function drawLockMark(ctx: CanvasRenderingContext2D, look: LookId, x: number, y: number, w: number) {
@@ -2951,118 +2946,4 @@ export function cityArtCovers(view: PlayerView, toScreen: (p: { x: number; y: nu
     const footprintScale = hasWall ? p.ringScale : p.townScale;
     return [{ ...townCover(toScreen({ x: base.x + p.dx, y: base.y + p.dy }), HEX_SIZE * zoom, footprintScale), tile }];
   });
-}
-
-let campaignHatch: { size: number; pattern: CanvasPattern } | null = null;
-/** The atlas hatching of a campaign arrow: the accent, crossed with darker diagonal strokes. */
-function hatchPattern(ctx: CanvasRenderingContext2D, size: number): CanvasPattern | string {
-  if (campaignHatch?.size === size) return campaignHatch.pattern;
-  if (typeof document === 'undefined') return CAMPAIGN_INK;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  if (!g) return CAMPAIGN_INK;
-  g.fillStyle = CAMPAIGN_INK;
-  g.fillRect(0, 0, size, size);
-  g.strokeStyle = CAMPAIGN_HATCH;
-  g.lineWidth = size * 0.3;
-  for (const o of [-size, 0, size]) { g.beginPath(); g.moveTo(o, size); g.lineTo(o + size, 0); g.stroke(); }
-  const pattern = ctx.createPattern(c, 'repeat');
-  if (!pattern) return CAMPAIGN_INK;
-  campaignHatch = { size, pattern };
-  return pattern;
-}
-const CAMPAIGN_INK = '#9a3322';
-const CAMPAIGN_HATCH = '#7a2719';
-const CAMPAIGN_PAPER = '#f2ead8';
-
-/** A campaign on the map, in the atlas manner of a war map: a broad hatched arrow from the army's centre to its
- * city, stopping short of the city, with the campaign's name along it and its stage on a paper tag by the head. */
-function drawCampaignArrow(ctx: CanvasRenderingContext2D, S: MapStyle, look: LookId, c: CampaignArrow,
-  world: (hx: Hex) => { x: number; y: number }, screen: (x: number, y: number) => { x: number; y: number }, hexPx: number) {
-  if (!c.from.length) return;
-  const pts = c.from.map(world);
-  const a0 = screen(pts.reduce((t, p) => t + p.x, 0) / pts.length, pts.reduce((t, p) => t + p.y, 0) / pts.length);
-  const bw = world(c.to);
-  const b0 = screen(bw.x, bw.y);
-  const dx = b0.x - a0.x, dy = b0.y - a0.y;
-  const len = Math.hypot(dx, dy);
-  // At the walls the standards and the card say it all: no arrow.
-  if (len < hexPx * 1.6) return;
-  const ux = dx / len, uy = dy / len;
-  const a = { x: a0.x + ux * hexPx * 0.45, y: a0.y + uy * hexPx * 0.45 };
-  const b = { x: b0.x - ux * hexPx * 0.7, y: b0.y - uy * hexPx * 0.7 };
-  // A gentle bend, so the straight name stays on the band.
-  const bend = Math.min(len * 0.06, hexPx * 0.6);
-  const ctl = { x: (a.x + b.x) / 2 - uy * bend, y: (a.y + b.y) / 2 + ux * bend };
-  const far = isFar(hexPx);
-  const band = Math.max(far ? 5 : 10, Math.min(28, hexPx * 0.34));
-  const head = band * 1.7;
-  // The body ends where the head begins, along the curve's last tangent.
-  const tx = b.x - ctl.x, ty = b.y - ctl.y, tl = Math.hypot(tx, ty) || 1;
-  const hx = tx / tl, hy = ty / tl;
-  const neck = { x: b.x - hx * head * 0.8, y: b.y - hy * head * 0.8 };
-  ctx.save();
-  ctx.lineCap = 'butt';
-  const body = () => { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(ctl.x, ctl.y, neck.x, neck.y); };
-  const tip = (grow: number) => {
-    const w = head * 0.62 + grow;
-    ctx.beginPath();
-    ctx.moveTo(b.x + hx * grow, b.y + hy * grow);
-    ctx.lineTo(neck.x - hx * grow - hy * w, neck.y - hy * grow + hx * w);
-    ctx.lineTo(neck.x - hx * grow + hy * w, neck.y - hy * grow - hx * w);
-    ctx.closePath();
-  };
-  ctx.globalAlpha = 0.88;
-  ctx.strokeStyle = CAMPAIGN_PAPER;
-  ctx.lineWidth = band + 6;
-  body(); ctx.stroke();
-  ctx.fillStyle = CAMPAIGN_PAPER;
-  tip(3); ctx.fill();
-  ctx.globalAlpha = 0.92;
-  ctx.strokeStyle = hatchPattern(ctx, Math.max(5, Math.round(band * 0.42)));
-  ctx.lineWidth = band;
-  body(); ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = CAMPAIGN_INK;
-  tip(0); ctx.fill();
-  if (!far) {
-    // The name rides the middle of the band, kept upright.
-    const m = { x: 0.25 * a.x + 0.5 * ctl.x + 0.25 * neck.x, y: 0.25 * a.y + 0.5 * ctl.y + 0.25 * neck.y };
-    let angle = Math.atan2(neck.y - a.y, neck.x - a.x);
-    if (angle > Math.PI / 2 || angle < -Math.PI / 2) angle += Math.PI;
-    const size = Math.max(9, Math.min(13, band * 0.55));
-    ctx.font = `700 ${size}px ${FONTS[look].sans}`;
-    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${(size * 0.2).toFixed(1)}px`;
-    const text = c.label.toUpperCase();
-    if (ctx.measureText(text).width + band * 2 < Math.hypot(neck.x - a.x, neck.y - a.y)) {
-      ctx.save();
-      ctx.translate(m.x, m.y);
-      ctx.rotate(angle);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#f7f1e3';
-      ctx.fillText(text, 0, 1);
-      ctx.restore();
-    }
-    // The stage, on a paper tag beside the middle of the band, on the outside of its bend.
-    ctx.font = `600 11px ${FONTS[look].sans}`;
-    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px';
-    const tag = c.tag;
-    const tw = ctx.measureText(tag).width + 16, th = 22;
-    const nx = -uy, ny = ux;
-    const off = band / 2 + th / 2 + 6;
-    const cx = m.x - nx * off, cy = m.y - ny * off;
-    const tx0 = cx - tw / 2, ty0 = cy - th / 2;
-    ctx.fillStyle = '#f7f1e3';
-    ctx.strokeStyle = S.ink.marker;
-    ctx.lineWidth = 1;
-    ctx.fillRect(tx0, ty0, tw, th);
-    ctx.strokeRect(tx0 + 0.5, ty0 + 0.5, tw - 1, th - 1);
-    ctx.fillStyle = S.ink.marker;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(tag, tx0 + tw / 2, ty0 + th / 2 + 0.5);
-  }
-  ctx.restore();
 }

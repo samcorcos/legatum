@@ -113,7 +113,7 @@ extension NativeGame {
         if sidePage != nil || onlinePageOpen { return nil }
         guard let snapshot else { return nil }
         if snapshot.moment != nil { return nil }
-        if snapshot.airAim != nil || snapshot.campaignOffer != nil { return nil }
+        if snapshot.airAim != nil { return nil }
         if snapshot.look?.open == true { return nil }
         if let selected = snapshot.selected, selected.isUnit, selected.promotion?.open == true { return nil }
         if Self.hasSilentPage(snapshot) { return nil }

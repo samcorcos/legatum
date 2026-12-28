@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use legatum_core::campaigns;
 use legatum_core::diplomacy::RelationState;
 use legatum_core::game::{blank_game, new_game, spawn_unit};
 use legatum_core::hex::Hex;
@@ -14,15 +13,12 @@ use legatum_core::state::{GameSetup, Map};
 use legatum_core::types::{Faction, PlayerId, TeamId, TechId, Terrain, UnitKind};
 use legatum_core::view::{PlayerView, observer_view_for, player_view};
 use legatum_painted_map_web::state::{
-    MAX_AVOID_RECTS, MAX_DPR, MAX_FRAME_CAMPAIGN_ARROW_PIXELS, MAX_HEX_COORD, MAX_MAP_DIM,
-    MAX_MAP_TILES, MAX_OVERLAY_DASH_HEXES, MAX_PENDING_LINES, MAX_PLAYERS, MAX_SMALL_JSON_BYTES,
-    MAX_SURFACE_DIM, MAX_SURFACE_PIXELS, MAX_TAG_CHARS, MAX_VIEW_JSON_BYTES, MAX_WORLD_COORD,
-    MAX_ZOOM, MIN_DPR, MIN_ZOOM, MapSession, bound_banner_label, campaign_arrow_fits,
-    campaign_arrow_pixmap_size, filter_campaign_arrows, filter_upload_sprites, format_banners,
-    parse_avoid, parse_lens, parse_turn, parse_view, sprite_fits_gpu, validate_camera,
-    validate_dpr, validate_surface_size,
+    MAX_AVOID_RECTS, MAX_DPR, MAX_HEX_COORD, MAX_MAP_DIM, MAX_MAP_TILES, MAX_OVERLAY_DASH_HEXES,
+    MAX_PENDING_LINES, MAX_PLAYERS, MAX_SMALL_JSON_BYTES, MAX_SURFACE_DIM, MAX_SURFACE_PIXELS,
+    MAX_TAG_CHARS, MAX_VIEW_JSON_BYTES, MAX_WORLD_COORD, MAX_ZOOM, MIN_DPR, MIN_ZOOM, MapSession,
+    bound_banner_label, filter_upload_sprites, format_banners, parse_avoid, parse_lens, parse_turn,
+    parse_view, sprite_fits_gpu, validate_camera, validate_dpr, validate_surface_size,
 };
-use legatum_render::overlay::CampaignArrow;
 use legatum_render::terrain::TerrainArt;
 use legatum_render::{Pieces, build_with};
 
@@ -849,145 +845,6 @@ fn deterministic_rapid_churn_and_dense_map_stress() {
 }
 
 #[test]
-fn campaign_arrows_respect_gpu_texture_limit_and_restore_on_zoom_out() {
-    // Regression (R2 Blocker 1): 80x32 grassland map with Spearman at (4, 12) campaigning against
-    // a known enemy city at (75, 12) during war. At DPR 2 and CSS zoom 1 (device zoom 2),
-    // Overlay::frame would allocate an ~8780x74 pixmap (and ~17552x133 at CSS zoom 2), exceeding
-    // an 8192 px GPU texture limit. Pre-checking projected dimensions before rasterization must
-    // substitute a safe target-ring fallback at over-budget zooms and restore the arrow on zoom-out.
-    let mut setup = GameSetup::standard(3313, [Faction::Athens, Faction::Sparta]);
-    setup.players.truncate(2);
-    setup.players[1].team = TeamId(1);
-    setup.width = 80;
-    setup.height = 32;
-    setup.barbarians = false;
-    let mut state = blank_game(&setup, Map::new(80, 32, Terrain::Grassland));
-
-    let spearman = spawn_unit(
-        &mut state,
-        PlayerId(0),
-        UnitKind::Spearman,
-        Hex::from_offset(4, 12),
-    );
-    let enemy_city_hex = Hex::from_offset(75, 12);
-    let settler = spawn_unit(&mut state, PlayerId(1), UnitKind::Settler, enemy_city_hex);
-    let city_id = found_city(&mut state, settler, &mut Vec::new()).expect("found enemy city");
-
-    // Put the two sides at war and mark the enemy city explored for seat 0.
-    let (t0, t1) = (state.team_of(PlayerId(0)), state.team_of(PlayerId(1)));
-    if let Some(d) = &mut state.diplomacy {
-        d.meet(t0, t1);
-        if let Some(r) = d.relations.iter_mut().find(|r| r.between(t0, t1)) {
-            r.state = RelationState::War;
-        }
-    }
-    let idx = state.map.index(enemy_city_hex).expect("city tile index");
-    state.player_mut(PlayerId(0)).explored.set(idx);
-
-    campaigns::check(
-        &state,
-        PlayerId(0),
-        spearman,
-        Some(city_id),
-        &BTreeSet::new(),
-    )
-    .expect("campaign order must be valid under game rules");
-    campaigns::apply(&mut state, PlayerId(0), spearman, Some(city_id));
-
-    let view = player_view(&state, PlayerId(0));
-    let view_json = serde_json::to_string(&view).unwrap();
-    let art = shipped_art();
-    let sans = art.pieces.faces.as_ref().map(|f| &f.sans);
-
-    let dpr = 2.0;
-    let max_tex_dim = 8192u32;
-    let mut session = MapSession::with_max_tex_dim(Some(art.clone()), dpr, max_tex_dim).unwrap();
-    session.show_view(&view_json).unwrap();
-
-    assert_eq!(
-        session.overlay.marks().campaign_arrows.len(),
-        1,
-        "expected one campaign arrow in base marks"
-    );
-    let arrow = session.overlay.marks().campaign_arrows[0].clone();
-
-    // Confirm the pre-check catches CSS zoom 1 (device zoom 2) and CSS zoom 2 (device zoom 4)
-    // BEFORE Overlay::frame ever allocates a giant pixmap.
-    let (w_z1, _) = campaign_arrow_pixmap_size(&arrow, sans, 2.0, dpr).expect("arrow size at z1");
-    let (w_z2, _) = campaign_arrow_pixmap_size(&arrow, sans, 4.0, dpr).expect("arrow size at z2");
-    assert!(w_z1 > u64::from(max_tex_dim), "expected w_z1={w_z1} > 8192");
-    assert!(w_z2 > u64::from(max_tex_dim), "expected w_z2={w_z2} > 8192");
-    assert!(!campaign_arrow_fits(&arrow, sans, 2.0, dpr, max_tex_dim));
-    assert!(!campaign_arrow_fits(&arrow, sans, 4.0, dpr, max_tex_dim));
-
-    let center = legatum_render::geom::hex_center(Hex::from_offset(40, 12));
-
-    // CSS zoom 1 (device zoom 2): over-budget arrow is replaced by lightweight target ring;
-    // zero emitted sprites exceed 8192 px.
-    let cam_z1 = validate_camera(center[0], center[1], 2.0).unwrap();
-    let (mesh_z1, quads_z1) = session
-        .overlay_frame(&cam_z1, max_tex_dim)
-        .expect("overlay built at CSS zoom 1");
-    assert!(
-        quads_z1.iter().all(|q| sprite_fits_gpu(q, max_tex_dim)),
-        "no emitted overlay sprite may exceed 8192 px at CSS zoom 1"
-    );
-    assert!(
-        session.overlay.marks().campaign_arrows.is_empty(),
-        "over-budget arrow must not be rasterized at CSS zoom 1"
-    );
-    assert_eq!(
-        session.overlay.marks().campaigns,
-        vec![enemy_city_hex],
-        "over-budget arrow must fall back to target city ring"
-    );
-    assert!(
-        !mesh_z1.vertices.is_empty(),
-        "target ring fallback must produce vector mesh geometry"
-    );
-
-    // CSS zoom 2 (device zoom 4): still over-budget, still zero oversized sprites.
-    let cam_z2 = validate_camera(center[0], center[1], 4.0).unwrap();
-    let (mesh_z2, quads_z2) = session
-        .overlay_frame(&cam_z2, max_tex_dim)
-        .expect("overlay built at CSS zoom 2");
-    assert!(
-        quads_z2.iter().all(|q| sprite_fits_gpu(q, max_tex_dim)),
-        "no emitted overlay sprite may exceed 8192 px at CSS zoom 2"
-    );
-    assert!(session.overlay.marks().campaign_arrows.is_empty());
-    assert_eq!(session.overlay.marks().campaigns, vec![enemy_city_hex]);
-    assert!(!mesh_z2.vertices.is_empty());
-
-    // Zoom back out to CSS zoom 0.5 (device zoom 1): full campaign arrow is restored!
-    assert!(campaign_arrow_fits(&arrow, sans, 1.0, dpr, max_tex_dim));
-    let cam_z05 = validate_camera(center[0], center[1], 1.0).unwrap();
-    let (_mesh_z05, quads_z05) = session
-        .overlay_frame(&cam_z05, max_tex_dim)
-        .expect("overlay rebuilt at CSS zoom 0.5");
-    assert_eq!(
-        session.overlay.marks().campaign_arrows.len(),
-        1,
-        "zooming back out must restore the campaign arrow"
-    );
-    assert!(
-        session.overlay.marks().campaigns.is_empty(),
-        "target ring fallback must clear once the campaign arrow fits again"
-    );
-    assert!(
-        !quads_z05.is_empty(),
-        "restored campaign arrow must emit a rendered sprite quad"
-    );
-    for q in &quads_z05 {
-        let (w, h) = (q.pixels.width(), q.pixels.height());
-        assert!(
-            w > 0 && h > 0 && w <= max_tex_dim && h <= max_tex_dim,
-            "restored campaign arrow quad {w}x{h} must fit within {max_tex_dim}"
-        );
-    }
-}
-
-#[test]
 fn oversized_city_banners_and_tags_are_bounded_at_high_dpr_and_guarded_before_upload() {
     // Regression (R2 Blocker 2): an accepted 128-'W' city name with the shipped display font at
     // DPR 4 and CSS zoom 2.4 previously produced an 8278x168 banner (> 8192 px wgpu limit).
@@ -1135,92 +992,4 @@ fn oversized_city_banners_and_tags_are_bounded_at_high_dpr_and_guarded_before_up
             assert!(q.pixels.width() <= tight_cap && q.pixels.height() <= tight_cap);
         }
     }
-}
-
-#[test]
-fn campaign_arrows_respect_aggregate_per_frame_pixel_budget() {
-    // Regression (R3 Finding): 40 individually-fitting diagonal campaign arrows on an 80x72 map
-    // (~14.5M px each at device zoom 1.70 -> 1.71) would previously consume ~4.66 GB across a
-    // zoom transition, exceeding wasm32's 4 GiB address space. The aggregate per-frame pixel
-    // budget caps total rasterized arrow area to MAX_FRAME_CAMPAIGN_ARROW_PIXELS (24M px, ~96 MiB
-    // RGBA; <= 192 MiB across a 2x transition), falls overflow arrows back to vector target rings,
-    // and restores all 40 arrows automatically when zooming back out.
-    let art = shipped_art();
-    let sans = art.pieces.faces.as_ref().map(|f| &f.sans);
-    let dpr = 2.0;
-    let max_tex_dim = 8192u32;
-
-    // 40 distinct diagonal campaign arrows across an 80x72 map, each individually fitting within
-    // MAX_CAMPAIGN_ARROW_PIXELS (16M px) at device zoom 1.70 and 1.71 while exceeding the
-    // aggregate per-frame budget (24M px) in combination.
-    let arrows: Vec<CampaignArrow> = (0..40i32)
-        .map(|i| {
-            let from = Hex::from_offset(2 + (i % 5), 2 + (i / 5));
-            let to = Hex::from_offset(42 + (i % 5), 38 + (i / 5));
-            CampaignArrow {
-                from: vec![from],
-                to,
-                label: format!("Campaign {i}"),
-                tag: format!("C{i}"),
-            }
-        })
-        .collect();
-
-    // Every arrow individually fits at both device zoom 1.70 and 1.71.
-    for zoom in [1.70f32, 1.71f32] {
-        for arrow in &arrows {
-            assert!(
-                campaign_arrow_fits(arrow, sans, zoom, dpr, max_tex_dim),
-                "each test arrow must individually fit at zoom={zoom}"
-            );
-        }
-        let mut fallback = Vec::new();
-        let kept =
-            filter_campaign_arrows(arrows.clone(), &mut fallback, sans, zoom, dpr, max_tex_dim);
-        let kept_pixels: u64 = kept
-            .iter()
-            .filter_map(|a| campaign_arrow_pixmap_size(a, sans, zoom, dpr))
-            .map(|(w, h)| w.saturating_mul(h))
-            .sum();
-        assert!(
-            kept_pixels <= MAX_FRAME_CAMPAIGN_ARROW_PIXELS,
-            "aggregate pixels {kept_pixels} at zoom={zoom} exceeded {MAX_FRAME_CAMPAIGN_ARROW_PIXELS}"
-        );
-        assert!(
-            !kept.is_empty() && kept.len() < arrows.len(),
-            "expected some arrows kept and overflow arrows routed to fallback at zoom={zoom}, kept={}",
-            kept.len()
-        );
-        assert_eq!(
-            kept.len() + fallback.len(),
-            arrows.len(),
-            "every overflow arrow must fall back to a target ring (none dropped silently)"
-        );
-    }
-
-    // Zooming back out to device zoom 0.2 restores all 40 arrows automatically.
-    let mut fallback_out = Vec::new();
-    let kept_out = filter_campaign_arrows(
-        arrows.clone(),
-        &mut fallback_out,
-        sans,
-        0.2,
-        dpr,
-        max_tex_dim,
-    );
-    let kept_out_pixels: u64 = kept_out
-        .iter()
-        .filter_map(|a| campaign_arrow_pixmap_size(a, sans, 0.2, dpr))
-        .map(|(w, h)| w.saturating_mul(h))
-        .sum();
-    assert_eq!(
-        kept_out.len(),
-        arrows.len(),
-        "zooming out to 0.2 must restore all 40 campaign arrows"
-    );
-    assert!(
-        fallback_out.is_empty(),
-        "no fallback rings should remain once all 40 arrows fit at zoom 0.2"
-    );
-    assert!(kept_out_pixels <= MAX_FRAME_CAMPAIGN_ARROW_PIXELS);
 }

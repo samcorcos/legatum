@@ -435,8 +435,7 @@ pub fn svg_path(d: &str) -> Option<Path> {
 /// Maximum single side (device px) of an offscreen [`Pen`] canvas.
 pub(crate) const MAX_PEN_DIM: u32 = 16_384;
 /// Maximum pixel area (`w * h`) of an offscreen [`Pen`] canvas (256 MiB RGBA), matching
-/// `8192 * 8192` for square canvases while letting wide/thin sprites (such as campaign arrows at
-/// max zoom) paint completely without clipping.
+/// `8192 * 8192` for square canvases while letting wide/thin sprites paint completely without clipping.
 pub(crate) const MAX_PEN_PIXELS: u64 = 64 * 1024 * 1024;
 
 impl Pen {

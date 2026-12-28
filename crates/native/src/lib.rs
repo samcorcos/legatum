@@ -217,9 +217,6 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         }
         "replay_tape" => return Game::replay_tape(a.s(0)?).and_then(s),
         "explore_step" => return legatum_wasm::explore_step(a.s(0)?, a.u32(1)?).and_then(s),
-        "campaign_orders" => {
-            return legatum_wasm::campaign_orders(a.s(0)?, a.u32(1)?, a.s(2)?).and_then(s);
-        }
         "advisor_orders" => return legatum_wasm::advisor_orders(a.s(0)?).and_then(s),
         "city_automation_orders" => {
             return legatum_wasm::city_automation_orders(a.s(0)?, a.s(1)?).and_then(s);

@@ -7,7 +7,7 @@ import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
 import './commandBar.css';
 
-const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover, .campaign-launch, .campaign-dispatch';
+const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover';
 
 export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
   const [seat, setSeat] = useState<number | null>(null);

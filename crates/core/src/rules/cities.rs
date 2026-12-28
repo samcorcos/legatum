@@ -410,7 +410,6 @@ fn apply_order(
             let egypt = egypt_building(state, &state.cities[&city], item);
             let c = state.cities.get_mut(&city).expect("checked");
             c.wonder_lost = None;
-            c.campaign_reinforcement = None;
             c.auto_queued = None;
             c.last_auto_pick = None;
             c.production_queue.clear();
@@ -461,7 +460,6 @@ fn apply_order(
                 .is_some_and(|item| egypt_building(state, &state.cities[&city], *item));
             let c = state.cities.get_mut(&city).expect("checked");
             c.wonder_lost = None;
-            c.campaign_reinforcement = None;
             c.auto_queued = None;
             c.last_auto_pick = None;
             let next = queue.first().copied();
@@ -1372,7 +1370,6 @@ pub(crate) fn found_city_at(
             founded_turn: state.turn,
             resistance: 0,
             razing: false,
-            campaign_reinforcement: None,
             province_seat: false,
             province_programme: None,
             province_pattern: Vec::new(),
@@ -2122,23 +2119,9 @@ fn complete_item(
     item: ProductionItem,
     events: &mut Vec<Event>,
 ) -> bool {
-    complete_item_for(state, id, item, true, events)
-}
-
-/// Complete `item` in city `id`. When `is_production` is true (natural production completion, not
-/// a separate Gold purchase), a completed land unit built as a campaign replacement auto-enrolls
-/// in that campaign and emits `Event::CampaignReinforcement`.
-fn complete_item_for(
-    state: &mut GameState,
-    id: CityId,
-    item: ProductionItem,
-    is_production: bool,
-    events: &mut Vec<Event>,
-) -> bool {
     let c = &state.cities[&id];
     let owner = c.owner;
     let agoge = c.buildings.contains(&BuildingKind::Agoge);
-    let mut spawned_unit: Option<(UnitId, UnitKind)> = None;
     match item {
         ProductionItem::Unit { unit } => {
             if economy::consumes_population(state, owner, item) && c.population < SETTLER_MIN_POP {
@@ -2176,7 +2159,6 @@ fn complete_item_for(
                 state.cities.get_mut(&id).expect("city exists").population -= 1;
                 shrink_territory(state, id, events);
             }
-            spawned_unit = Some((uid, unit));
         }
         ProductionItem::Project { .. } => return false,
         ProductionItem::Improvement { improvement, tile } => {
@@ -2252,9 +2234,6 @@ fn complete_item_for(
         owner,
         item,
     });
-    if is_production && let Some((uid, kind)) = spawned_unit {
-        crate::campaigns::enroll_reinforcement(state, id, uid, kind, events);
-    }
     true
 }
 
@@ -2431,7 +2410,6 @@ fn prepare_city_production_with_planning(
             ),
         });
         let c = state.cities.get_mut(&id).expect("city exists");
-        c.campaign_reinforcement = None;
         c.switch_production(None);
         prune_stale_banks(state, id);
         advance_queue_with_planning(state, id, planning, events);
@@ -2478,7 +2456,6 @@ fn produce_with_planning(
     }
     c.producing = None;
     c.bought = None;
-    c.campaign_reinforcement = None;
     // Existing overflow rule: at most one natural completion per city per turn.
     advance_queue_with_planning(state, id, planning, events);
 }
