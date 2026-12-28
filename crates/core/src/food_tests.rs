@@ -361,11 +361,64 @@ fn unannexed_outposts_do_not_draw_from_the_shared_harvest() {
     assert!(adjustments(&s, &y, None)[&CityId(2)] >= 10);
 }
 
+/// The ends and loads of the viewer's caravans, by the forecast's own plan.
+fn drawn(
+    s: &GameState,
+    y: &Harvest,
+    leases: &[(PlayerId, crate::resources::Resource, i32)],
+) -> Vec<(u32, u32, i32)> {
+    use crate::caravans::{Caravan, caravans, trades};
+    let (flows, legs) = flows_and_legs(s, y, Some(A));
+    let own = (flows.into_iter())
+        .filter(|f| s.cities[&f.0].owner == A)
+        .collect();
+    let sight = roads::CommercialSight::new(s, Some(A));
+    let known = s.cities.keys().copied().collect();
+    let city = |i: u32| {
+        let at = s.map.hex_at(i as usize);
+        s.cities.values().find(|c| c.pos == at).unwrap().id.0
+    };
+    let ends = |r: &Caravan| (city(r.path[0]), city(*r.path.last().unwrap()), r.load);
+    let trades = trades(A, legs, leases);
+    let mut rows: Vec<_> = (caravans(s, A, &sight, &own, &trades, &known).iter())
+        .map(ends)
+        .collect();
+    rows.sort_unstable();
+    rows
+}
+
+/// A city that spends its surplus on an Egyptian build shares in no network, so the Food bought there goes no farther.
+#[test]
+fn food_bought_for_a_city_that_shares_none_ends_there() {
+    use crate::types::{BuildingKind, ProductionItem};
+    let (mut s, y) = fixture(&[B, A, A, A], &[10, 0, 20, -11]);
+    for i in 0..s.map.len() {
+        s.player_mut(A).explored.set(i);
+    }
+    // The partner's enemy holds the road past city 2, which stays open to A.
+    transit_war(&mut s, B, C);
+    s.map.get_mut(Hex::from_offset(10, 5)).unwrap().owner = Some(C);
+    contract(&mut s, B, A, 10);
+    // While city 2 shares, what comes in there goes on.
+    let pooled = drawn(&s, &y, &[]);
+    assert!(pooled.contains(&(1, 2, 10)), "{pooled:?}");
+    assert!(pooled.iter().any(|r| r.0 == 2), "{pooled:?}");
+    s.player_mut(A).faction = Faction::Egypt;
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::EgyptNile);
+    s.cities.get_mut(&CityId(2)).unwrap().producing = Some(ProductionItem::Building {
+        building: BuildingKind::Granary,
+    });
+    assert_eq!(drawn(&s, &y, &[]), [(1, 2, 10), (3, 4, 11)]);
+}
+
 /// Two road networks that never meet, each to a city of the partner. The caravans take the one that the Food takes, and a
 /// lease the shorter one.
 #[test]
 fn caravans_take_the_network_that_supplies_or_gets_the_food() {
-    use crate::caravans::{RESOURCE_LOAD, caravans, trades};
+    use crate::caravans::RESOURCE_LOAD;
     let (mut s, _) = fixture(&[A, B, A, B], &[0; 4]);
     s.map = Map::new(40, 12, Terrain::Grassland);
     // The north road is the longer one.
@@ -385,36 +438,17 @@ fn caravans_take_the_network_that_supplies_or_gets_the_food() {
             .zip(food.map(|f| Yields::new(f, 0, 0, 0)))
             .collect()
     };
-    let seen = |s: &GameState, y: &Harvest, leases: &[_]| {
-        let (flows, legs) = flows_and_legs(s, y, Some(A));
-        let own = flows
-            .into_iter()
-            .filter(|f| s.cities[&f.0].owner == A)
-            .collect();
-        let sight = roads::CommercialSight::new(s, Some(A));
-        let known = s.cities.keys().copied().collect();
-        let rows = caravans(s, A, &sight, &own, &trades(A, legs, leases), &known);
-        let city = |i: u32| {
-            let at = s.map.hex_at(i as usize);
-            s.cities.values().find(|c| c.pos == at).unwrap().id.0
-        };
-        let ends =
-            |r: &crate::caravans::Caravan| (city(r.path[0]), city(*r.path.last().unwrap()), r.load);
-        let mut rows: Vec<_> = rows.iter().map(ends).collect();
-        rows.sort_unstable();
-        rows
-    };
     let iron = crate::resources::Resource::Iron;
     contract(&mut s, A, B, 10);
-    assert_eq!(seen(&s, &yields(10), &[]), [(1, 2, 10)]);
+    assert_eq!(drawn(&s, &yields(10), &[]), [(1, 2, 10)]);
     assert_eq!(
-        seen(&s, &yields(10), &[(B, iron, -1)]),
+        drawn(&s, &yields(10), &[(B, iron, -1)]),
         [(1, 2, 10), (3, 4, RESOURCE_LOAD)]
     );
-    assert!(seen(&s, &yields(0), &[]).is_empty(), "nothing to sell");
+    assert!(drawn(&s, &yields(0), &[]).is_empty(), "nothing to sell");
     s.diplomacy.as_mut().unwrap().food_deals.clear();
     contract(&mut s, B, A, 10);
     let d = adjustments(&s, &yields(0), Some(A));
     assert_eq!(d.get(&CityId(1)), Some(&10), "the forecast's own choice");
-    assert_eq!(seen(&s, &yields(0), &[]), [(2, 1, 10)]);
+    assert_eq!(drawn(&s, &yields(0), &[]), [(2, 1, 10)]);
 }

@@ -4,7 +4,8 @@
 //! gives up beyond what comes back to it goes to the nearest cities that gain. Every city that gains is sent
 //! exactly what it gains (the road bonus included), and no other city is sent anything. A deal names two empires and
 //! no city. Its goods take the shortest open road between a city of each, Food only from or to the road network that the
-//! forecast says supplies or gets it. From there the viewer's own caravans carry on.
+//! forecast says supplies or gets it. From there the viewer's own caravans carry on,
+//! unless that city shares in no network and the Food ends there.
 //! Nothing in the rules reads this.
 use crate::food::{Flow, Leg};
 use crate::resources::Resource;
@@ -35,6 +36,8 @@ pub(crate) struct Trade {
     pub resources: i32,
     /// The viewer's cities that they can leave from or come in at. All of them if `None`.
     pub cities: Option<Vec<CityId>>,
+    /// Whether the Food counts in the sharing between the viewer's cities.
+    pub pooled: bool,
 }
 
 /// The viewer's Food, and one trade for each partner and direction from its signed leases.
@@ -58,6 +61,7 @@ pub(crate) fn trades(
             food,
             resources: 0,
             cities: Some(leg.cities),
+            pooled: leg.pooled,
         }
     });
     food.chain(sums.into_iter().map(|((with, _), resources)| Trade {
@@ -65,6 +69,7 @@ pub(crate) fn trades(
         food: 0,
         resources,
         cities: None,
+        pooled: false,
     }))
     .collect()
 }
@@ -147,7 +152,9 @@ pub(crate) fn caravans(
         };
         let load = trade.food + trade.resources * RESOURCE_LOAD;
         // What the nearest city hands on, or has to gather first. One that breaks even has no flow of its own.
-        *gains.entry(own).or_default() -= trade.food;
+        if trade.pooled {
+            *gains.entry(own).or_default() -= trade.food;
+        }
         if load > 0 {
             road.reverse();
         }
@@ -348,6 +355,7 @@ mod tests {
             food,
             resources,
             cities: None,
+            pooled: true,
         };
         let sold = see(&s, &sight, [0; 4], &[trade(0, -2)]);
         assert_eq!(
@@ -378,6 +386,7 @@ mod tests {
             food,
             resources: 0,
             cities: None,
+            pooled: true,
         };
         let gate = see(&s, &sight, [0; 4], &[trade(1)])[0].1;
         let inland = if gate == 3 { 4 } else { 3 };
@@ -405,6 +414,7 @@ mod tests {
             food: 0,
             resources: 1,
             cities: None,
+            pooled: true,
         }];
         assert!(caravans(&s, A, &sight, &BTreeMap::new(), &trades, &known).is_empty());
     }

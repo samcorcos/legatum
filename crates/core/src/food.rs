@@ -146,6 +146,8 @@ pub(crate) struct Leg {
     pub food: i32,
     /// The viewer's cities there that the goods can leave from or come in at.
     pub cities: Vec<CityId>,
+    /// Whether it counts in that network's sharing. Food bought for a city that shares in none ends there.
+    pub pooled: bool,
 }
 
 #[derive(Clone, Default)]
@@ -300,6 +302,7 @@ impl Plan {
                     from,
                     to,
                     food: amount,
+                    pooled: destination.is_some(),
                     cities: (cities.into_iter())
                         .filter(|c| label(c).as_ref() == into)
                         .collect(),
@@ -342,6 +345,7 @@ impl Plan {
                         from,
                         to,
                         food,
+                        pooled: true,
                         cities: ids.filter(|c| label(c) == Some(road)).collect(),
                     });
                 }
