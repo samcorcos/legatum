@@ -217,6 +217,25 @@ fn what_comes_with_a_pack_that_is_still_loading_rises_once_it_is_here() {
     }
 }
 
+/// A Royal Tomb may move to the next hex, or come before its moment in the turn, and its row does not say which.
+#[test]
+fn a_tomb_stands_at_once() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = country(&gpu, 0, true);
+    for (n, (tile, kind)) in [(MINE, "TombStage3"), (MINE, "Tomb"), (MINE + 1, "Tomb")]
+        .into_iter()
+        .enumerate()
+    {
+        look(&gpu, &mut board, 1.25, 5. + n as f32);
+        let rows = serde_json::json!([0, [{"tile": tile, "kind": kind}]]);
+        board.update_sites(&rows.to_string()).unwrap();
+        look(&gpu, &mut board, 1.25, 5.5 + n as f32);
+        assert!(!board.rising(), "{kind} {tile}");
+    }
+}
+
 /// Strips to look at, in the folder `LEGATUM_BOARD`: a turn's works as they settle, at three zooms.
 #[test]
 #[ignore = "draws pictures to look at"]

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// How long one thing takes, in seconds.
 const RISE: f32 = 0.7;
-/// Things that come in one frame set off this far apart, and none later than the last number.
+/// Things that come in one frame set off this far apart, or closer, so that none is later than the last number.
 const APART: [f32; 2] = [0.09, 0.27];
 /// How long something new waits for its pack. Later than this it would rise long after what built it.
 const WAIT: f32 = 2.;
@@ -82,18 +82,21 @@ impl Settling {
         self.under_way.retain(|&(kind, tile), (_, since)| {
             now > 0. && live(tile) && stands(kind, tile) && now - *since < RISE
         });
-        let mut wait = 0_f32;
+        let mut ready = vec![];
         for (key, from, since) in std::mem::take(&mut self.due) {
             let since = since.unwrap_or(now);
             if now <= 0. || !live(key.1) || now - since > WAIT {
                 continue;
             }
             if stands(key.0, key.1) {
-                self.under_way.insert(key, (from, now + wait));
-                wait = (wait + APART[0]).min(APART[1]);
+                ready.push((key, from));
             } else {
                 self.due.push((key, from, Some(since)));
             }
+        }
+        let apart = APART[0].min(APART[1] / ready.len() as f32);
+        for (n, (key, from)) in ready.into_iter().enumerate() {
+            self.under_way.insert(key, (from, now + n as f32 * apart));
         }
         let tiles = sight.iter().flat_map(|s| &s.tiles);
         self.seen.clear();
@@ -249,6 +252,18 @@ mod tests {
         assert!(a < b && b < c, "{a} {b} {c}");
         const { assert!(RISE + APART[1] < 1.) };
         assert!(at(2. + RISE + APART[1]).iter().all(|&v| v < 0.01));
+        // Of many, no two go together either.
+        let kinds = [Kind::Work, Kind::Town, Kind::Wonder];
+        let many = || kinds.iter().flat_map(|&k| (0..3).map(move |t| (k, t)));
+        many().for_each(|(k, t)| own.add(&s, k, t, Came::Other));
+        own.start(4., s.as_ref(), |_, _| true);
+        let at = |now| many().map(move |(k, t)| (k, t, now));
+        let low: Vec<_> = at(4.3)
+            .map(|(k, t, now)| own.below(k, t, now, 40.).unwrap())
+            .collect();
+        assert!(low.is_sorted_by(|a, b| a < b), "{low:?}");
+        let mut late = at(4. + RISE + APART[1]);
+        assert!(late.all(|(k, t, now)| own.below(k, t, now, 40.).unwrap() < 0.01));
     }
 
     #[test]

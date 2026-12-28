@@ -802,13 +802,6 @@ impl Board {
     pub fn update_sites(&mut self, json: &str) -> Result<(), String> {
         let sites = packets::rows(json, self.sight()?, |s: &Site| s.tile)?;
         if sites != self.sites {
-            for new in sites.iter().filter(|s| !self.sites.contains(s)) {
-                let came = match self.sites.binary_search_by_key(&new.tile, |s| s.tile) {
-                    Ok(_) => Came::Other,
-                    Err(_) => Came::Nothing,
-                };
-                (self.settling).add(&self.land.sight, Kind::Work, new.tile, came);
-            }
             for tile in changed(&self.sites, &sites, |s| s.tile) {
                 self.replant(tile, 1);
             }

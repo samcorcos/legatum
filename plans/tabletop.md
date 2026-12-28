@@ -118,18 +118,20 @@ pack lists their poses over one round of 24 seconds, and a corner names its part
 
 ## What is new settles into place
 
-A finished land work, a founded or grown town, a wonder and each stage of its building rise out of the ground and come to rest
-in 0.7 seconds (`crates/render/src/board/settling.rs`). What stood nowhere before comes from under the ground. What takes the
-place of something else starts at most 2 units low. In a town that grows only the new houses move, and its Walls never do: the
-page runs its light along new ones. An upgraded improvement changes at once: the seat is told of its own upgrades alone, so one
-shows or goes as well when a city changes hands. Several things in one frame set off up to 0.27 seconds apart.
+A new land improvement, a founded or grown town, a wonder and each stage of its building rise out of the ground and come to
+rest in 0.7 seconds (`crates/render/src/board/settling.rs`). What stood nowhere before comes from under the ground. What takes
+the place of something else starts at most 2 units low. In a town that grows only the new houses move, and its Walls never do:
+the page runs its light along new ones. An upgraded improvement changes at once: the seat is told of its own upgrades alone,
+so one shows or goes as well when a city changes hands. A camp, a ruin and a Royal Tomb also stand there at once: their rows
+don't tell a tomb that moves from a new one, and the page does not hold a tomb back until the turn's production. Several
+things in one frame set off up to 0.27 seconds apart.
 
 The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So nothing
 settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
-sight while it rises is at rest when it comes back. A new wonder or town may need a pack that is still loading: it rises if the
-pack comes within 2 seconds, and otherwise simply stands there when it comes. The page keeps the
-turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an earlier
-turn. While something rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at rest.
+sight while it rises is at rest when it comes back. A new wonder or town may need a pack that is still loading: it rises if
+the pack comes within 2 seconds, and otherwise simply stands there when it comes. The page keeps the turn's order by sending
+each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an earlier turn. While something
+rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at rest.
 
 ## Walking on the 3D map
 
