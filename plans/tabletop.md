@@ -127,10 +127,12 @@ giver for each city that gains, and a deal between empires runs between their ne
 the routes after the roads they follow (`caravanPacket`), and `leaks` checks them.
 
 `crates/render/src/board/caravans.rs` keeps everyone on the road from frame to frame. Ten Food send one every 12 seconds and
-thirty send three times as many; 1 to 3 Food, which is what most cities send, all send one every 30 seconds, or nobody would notice them. The most on the whole map is about 60, and no stretch
-of road or town gate is taken more than four fifths of the time. With more goods than that every road sends fewer by the same share,
-so the ratio holds and these times are the shortest. They keep to the right, make way for one coming towards them, wait behind a slower one and bear out round a
-piece. They follow the course the ground paints (`bridges::course`). They are drawn only on hexes in sight, and not on a
+thirty send three times as many; 1 to 3 Food, which is what most cities send, all send one every 30 seconds, or nobody would notice them. The most on the whole map is about 60, and the
+sending aims to take no stretch of road or town gate more than four fifths of the time. With more goods than that every road
+sends fewer by the same share, so these times are the shortest. Nobody waits on the road, so nobody can jam: all go at a
+steady pace, and one sets off only at a moment when its whole way will be clear of everyone already on the road or booked to
+leave who goes the same way (`compare`, `clear`). A road between busy ones may so send fewer than its share. They keep to the
+right, make way for one coming towards them and bear out round a piece. They follow the course the ground paints (`bridges::course`). They are drawn only on hexes in sight, and not on a
 natural wonder, whose road has a course of its own. While one is in view it asks for 12 frames a second, and while a
 road with goods is in view with nobody on it, for 3, so that the next one sets off.
 
