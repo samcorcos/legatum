@@ -16,16 +16,22 @@ export const GUIDE_SECTIONS: { id: GuideSection; label: string }[] = [
 interface GuideState {
   open: boolean;
   section: GuideSection;
-  show(section?: GuideSection): void;
+  /** The heading, term or bold rule in the chapter to open at (`guideName`); null opens at its top. */
+  heading: string | null;
+  show(section?: GuideSection, heading?: string): void;
   close(): void;
 }
 
 export const useGuide = create<GuideState>((set) => ({
   open: false,
   section: 'start',
-  show: (section = 'start') => set({ open: true, section }),
+  heading: null,
+  show: (section = 'start', heading) => set({ open: true, section, heading: heading ?? null }),
   close: () => set({ open: false }),
 }));
+
+/** A heading or bold term as a name: "Bombardment." is "Bombardment". */
+export const guideName = (text: string): string => text.replace(/\s+/g, ' ').trim().replace(/[.:,]$/, '');
 
 export const openGuide = () => useGuide.getState().show();
 

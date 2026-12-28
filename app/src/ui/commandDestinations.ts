@@ -8,6 +8,7 @@ import { hiddenEmpire } from '../offerStatus';
 import { accountsEnabled } from '../platform/accounts';
 import type { State } from '../store';
 import { pendingDecisions } from '../turnFlow';
+import { topics } from './commandTopics';
 import { GUIDE_SECTIONS, useGuide } from './guideState';
 import { missionsOn } from '../missions/model';
 
@@ -16,22 +17,60 @@ export type MenuPage = 'menu' | 'settings' | 'account' | 'earlier';
  * `stays`: the bar and any open screen stay up when it is chosen. Its label then changes, so `name` is what a search
  * ranks: the row must keep its place under the highlight.
  */
-export interface Destination { label: string; detail: string; aliases: string; name?: string; stays?: boolean; go(): void }
+export interface Destination { label: string; detail: string; aliases: string; name?: string; stays?: boolean; go(): void;
+  /** Something to look up, listed once the player types. */
+  topic?: boolean;
+  /** What it is, shown while it is highlighted. */
+  text?: string[];
+  /** A part of the Guide: its paragraphs. One that holds the searched words is found by them, and shown. */
+  body?: string[];
+  /** Found only by words in one of those paragraphs. */
+  mention?: boolean }
 const row = (label: string, detail: string, aliases: string, go: () => void): Destination => ({ label, detail, aliases, go });
-const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[‘’]/g, "'").replace(/[‐-―]/g, '-').trim();
 
-export function searchDestinations(rows: Destination[], query: string) {
+const FILLER = new Set("a an the of what whats what's is are does do how i my to can".split(' '));
+const tokens = (text: string) => text.split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
+/** Each word starts a word of the text: "orders" is not "Borders". */
+const hasWords = (text: string, words: string[]) => {
+  // "Bosch" is in Haber-Bosch.
+  const starts = tokens(text).flatMap((token) => [token, ...token.split('-')]);
+  return !!words.length && words.every((word) => starts.some((start) => start.startsWith(word)));
+};
+
+/** "What is Siege?" asks for the thing of that name, not for a question that shares the word. */
+export const asksWhatIs = (query: string, entry?: Destination) =>
+  !!entry && normalize(query).replace(/^(what|who)('s| is| are) (an? |the )?|\?+$/g, '').trim() === normalize(entry.label);
+
+export function searchDestinations(rows: Destination[], query: string): Destination[] {
   const q = normalize(query);
-  if (!q) return rows;
-  const words = q.split(/\s+/);
+  if (!q) return rows.filter((entry) => !entry.topic);
+  let found = ranked(rows, q);
+  // "What is steel?" looks up steel, unless something is named that way.
+  if (!found.some(({ rank }) => rank < 4)) {
+    const words = tokens(q), asked = words.filter((word) => !FILLER.has(word));
+    if (asked.length && asked.length < words.length) found = ranked(rows, asked.join(' '));
+  }
+  // Of equal matches, a place comes before a thing to look up.
+  return found.sort((a, b) => a.rank - b.rank || Number(!!a.entry.topic) - Number(!!b.entry.topic)).map(({ entry }) => entry);
+}
+
+/** 0 the exact name, then an alias, the start of the name, part of it, any words, and 5 for words in a Guide paragraph. */
+function ranked(rows: Destination[], q: string) {
+  const words = q.split(/\s+/), looked = tokens(q);
   return rows.flatMap((entry) => {
     const name = normalize(entry.name ?? entry.label);
     const aliases = normalize(entry.aliases);
     const text = name + ' ' + aliases + ' ' + normalize(entry.detail);
-    if (!words.every((word) => text.includes(word))) return [];
+    // The name as shown always matches, even "?".
+    if (name !== q && !(entry.topic ? hasWords(text, looked) : words.every((word) => text.includes(word)))) {
+      const found = q.length < 3 ? undefined : entry.body?.find((paragraph) => hasWords(normalize(paragraph), looked));
+      return found ? [{ entry: { ...entry, text: [found], mention: true }, rank: 5 }] : [];
+    }
     const rank = name === q ? 0 : aliases.split(' ').includes(q) ? 1 : name.startsWith(q) ? 2 : name.includes(q) || aliases.includes(q) ? 3 : 4;
-    return [{ entry, rank }];
-  }).sort((a, b) => a.rank - b.rank).map(({ entry }) => entry);
+    // A place of that name or alias comes before a thing to look up: "scout" is your Scout, "war" is Diplomacy.
+    return [{ entry, rank: entry.topic && rank < 2 ? 1.5 + rank / 10 : rank }];
+  });
 }
 
 /** Only the current seat's view supplies names. No entry may issue an order. */
@@ -88,6 +127,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     if (view.diplomacy.legacy || team === view.team || !isTeamAlive(view, team) || hiddenEmpire(view, team, orders, errors)) continue;
     rows.push(row(empireTitle(view, team), 'Empire · Diplomacy', 'civilization faction', diplomacy('inbox', team)));
   }
+  rows.push(...topics(s));
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   for (const u of [...view.units, ...(view.aircraft ?? [])]) {
     if (u.owner !== view.me) continue;

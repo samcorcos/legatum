@@ -2,7 +2,7 @@ import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys';
 import { isReadOnlyObserver, useGame } from '../store';
 import { useAdvisor } from './advisorModel';
-import { destinations, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
+import { asksWhatIs, destinations, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
 import { Amounts } from './Amounts';
 import { AskRing } from './ask/AskRing';
 import { useSettingRows } from './commandSettings';
@@ -66,6 +66,19 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   const menu = places?.menu, sidebar = places?.sidebar;
   const rows = useMemo(() => menu && sidebar ? destinations(state, menu, sidebar) : [], [state, menu, sidebar]);
   const settings = useSettingRows(() => menu?.('settings'));
+  // The Guide's text is a large file of its own: it arrives while the player types.
+  const [guide, setGuide] = useState<Destination[]>([]);
+  useEffect(() => {
+    if (!places) return;
+    let shown = true;
+    import('./guideIndex').then((m) => { if (shown) setGuide(m.guideTopics()); }, () => {});
+    return () => { shown = false; };
+  }, [!places]);
+  // The switches' rows are new on each draw, but change only when a label does: moving the highlight searches nothing again.
+  const switches = settings.map((r) => r.label).join();
+  const all = useMemo(() => [
+    ...rows.map((r) => r.detail === 'Guide' ? { ...guide.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
+    ...guide.filter((g) => g.detail !== 'Guide'), ...settings], [rows, guide, switches]);
   const questions = (ids: string[]): Destination[] => ids.flatMap((id) => QUESTIONS.filter((q) => q.id === id)).map((q) => ({
     label: q.ask(context!), detail: 'Ask', aliases: '', stays: true, go: () => {
       // The city's own panel holds the forecast this answer reads.
@@ -75,7 +88,9 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   }));
   const question = context && QUESTIONS.find((q) => q.id === asked);
   const answer = question?.answer(context!);
-  const found = searchDestinations(places ? [...rows, ...settings] : [], query);
+  const found = useMemo(() => searchDestinations(places ? all : [], query), [all, query, !places]);
+  // A Guide paragraph that only mentions the words comes after everything named by them.
+  const named = found.filter((r) => !r.mention), mentions = found.filter((r) => r.mention);
   const typed = context && query.trim() ? questions(matchQuestions(query)) : [];
   const unanswered = !!query.trim() && !found.length && !typed.length;
   // A phone's forecast lives on the city page, over the tray: open it, as an advisor step that needs it does.
@@ -90,10 +105,11 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     ...(answer.show ? [{ label: answer.show.label, detail: '', aliases: '', go: () => show(answer.show!) }] : []), ...questions(answer.next)]
     : !context ? found
     : !query.trim() || unanswered ? [...questions(suggested(context)), ...(unanswered ? [] : found)]
-    : isQuestion(query) ? [...typed, ...found] : [...found, ...typed];
+    : isQuestion(query) && !asksWhatIs(query, named[0]) ? [...typed, ...named, ...mentions] : [...named, ...typed, ...mentions];
   // Questions offered in place of an answer are not one: Enter takes one only once it is picked.
   const unpicked = unanswered ? 1 : 0;
   const active = Math.min(index - unpicked, matches.length - 1);
+  const text = matches[active]?.text;
   useLayoutEffect(() => {
     document.getElementById('destination-' + active)?.scrollIntoView?.({ block: 'nearest' });
   }, [active, query, asked]);
@@ -110,9 +126,9 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
       </svg>
-      <input ref={input} role="combobox" aria-label={places ? 'Ask a question, or find a screen, place or setting' : 'Ask a question'} aria-controls="destinations" aria-expanded="true"
+      <input ref={input} role="combobox" aria-label={places ? 'Ask a question, or find anything in the game' : 'Ask a question'} aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
-        placeholder={places ? 'Ask a question, or find a city, unit or screen' : 'Ask a question'} value={query} autoComplete="off" spellCheck={false}
+        placeholder={places ? 'Ask a question, or find anything: Steel, a city…' : 'Ask a question'} value={query} autoComplete="off" spellCheck={false}
         onChange={(e) => { setQuery(e.target.value); setAsked(null); setIndex(0); }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
@@ -129,12 +145,13 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
       {answer && question && <><h3>{question.ask(context!)}</h3>{answer.text.map((t) => <p key={t}><Amounts text={t} /></p>)}</>}
       {unanswered && <p>I don’t know that one yet. You can ask me these.</p>}
     </div>
-    <div role="listbox" id="destinations" aria-label="Results">
-      {matches.map((entry, i) => <div key={i} id={'destination-' + i} role="option" aria-selected={i === active}
-        onMouseDown={(e) => e.preventDefault()} onClick={() => { setIndex(i + unpicked); choose(entry); }}>
+    <div role="listbox" id="destinations" aria-label="Results" data-text={text ? '' : undefined}>
+      {matches.map((entry, i) => <div key={i} id={'destination-' + i} role="option" aria-selected={i === active} aria-describedby={i === active && text ? 'destination-text' : undefined}
+        onMouseMove={() => setIndex(i + unpicked)} onMouseDown={(e) => e.preventDefault()} onClick={() => { setIndex(i + unpicked); choose(entry); }}>
         <strong>{entry.label}</strong><span>{entry.detail}</span>
       </div>)}
     </div>
+    {text && <div className="command-text" id="destination-text">{text.map((line, i) => <p key={i}><Amounts text={line} /></p>)}</div>}
     {places && <footer>↑ ↓ Move　 Enter Choose　 {answer ? 'Backspace Back　 ' : ''}Esc Close</footer>}
   </dialog>;
 }

@@ -1,5 +1,6 @@
 import { missionsOn } from '../missions/model';
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
+import { isIndustryMode } from '../industry';
 import { BUILDING_STATS, FACTION_PIECES, RULES, buildingCardStats, nileWonder, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
 import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
@@ -146,7 +147,7 @@ function bestCity(view: PlayerView, item: ProductionItem): { city: CityView; tur
 export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
   const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'India';
   const era = view.research.catalog.find((t) => t.tech === tech)?.era ?? view.research.era;
-  const unlocks = techCardUnlocks(view.research, tech, faction);
+  const unlocks = techCardUnlocks(view.research, tech, faction, isIndustryMode(view));
   const items = view.research.unlocks.filter((u) => u.tech === tech);
   const tiles = unlocks.map((entry): UnlockTile => {
     const unlock = entry.unlock;
@@ -160,7 +161,7 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
   const current = view.research.current;
   const show = target?.best ? { item: target.u.item, itemName: target.u.name, city: target.best.city.id, cityName: target.best.city.name } : null;
   const chooseNext = !current && view.research.available.length > 0;
-  const nextUnlocks = current ? techCardUnlocks(view.research, current, faction).map(techUnlockSummary) : [];
+  const nextUnlocks = current ? techCardUnlocks(view.research, current, faction, isIndustryMode(view)).map(techUnlockSummary) : [];
   return {
     tech, quote: TECH_QUOTE[tech], icon: 'yield-science',
     kicker: `Technology discovered · Era ${eraNumeral(era)} · ${eraName(era)}`,

@@ -1,0 +1,93 @@
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { FACTIONS, FACTION_INFO } from '../data';
+import { useGame } from '../store';
+import type { Destination } from './commandDestinations';
+import { GuideContent } from './GuideContent';
+import { guideBlocks } from './guideExport';
+import { GUIDE_SECTIONS, guideName, useGuide, type GuideSection } from './guideState';
+
+/** Words a player may type for a part of the Guide whose heading uses others. */
+export const GUIDE_ALIASES: Record<string, string> = {
+  'Begin your campaign': 'ruins', 'Growth and production': 'food population yields project', 'City upkeep': 'gold', 'Map key': 'colours symbols',
+  Borders: 'territory tiles', 'Improvements: resources and terrain': 'builder builders worker workers', 'Research with a purpose': 'science technology',
+  'Eras and prerequisites': 'age diffusion', 'Three classes, one triangle': 'counter counters', 'Sight and terrain': 'vision fog view',
+  Veterans: 'experience xp promotion promotions level', 'Rest and make space': 'heal healing stacking', 'Walls levels': 'defence defense',
+  'Winning · hold the target': 'win', 'The victory race': 'vp points score', 'Diplomacy: Peace, Alliance or War': 'treaty truce',
+  'AI level': 'difficulty easy normal hard', Bankruptcy: 'bankrupt debt deficit treasury negative disband', 'Aircraft (Machine Age on)': 'plane planes airplane airplanes',
+  'Coming from other 4X games': 'civ religion faith culture tourism loyalty happiness amenity amenities housing spy spies espionage navy ship ships boat boats district districts',
+};
+
+const PEOPLES = new Set(FACTIONS.map((f) => FACTION_INFO[f].name));
+
+let kept: { key: string; rows: Destination[] } | null = null;
+
+/** The current game's Guide, one row for each chapter, heading, defined term and bold rule, so the command bar finds every rule in it. */
+export function guideTopics(): Destination[] {
+  // Its text changes only with the people, the rules switched on, and touch.
+  const s = useGame.getState(), view = s.views?.[s.seat];
+  const key = JSON.stringify([view?.players.find((p) => p.id === view.me)?.faction, view?.rule_experiments, !!view?.industry, matchMedia('(pointer: coarse)').matches]);
+  if (kept?.key === key) return kept.rows;
+  const rows: Destination[] = [];
+  // A document of its own: its pictures never load.
+  const page = document.implementation.createHTMLDocument('').createElement('div');
+  const root = createRoot(page);
+  for (const { id, label } of GUIDE_SECTIONS) {
+    if (id === 'credits') continue;
+    flushSync(() => root.render(<GuideContent section={id} />));
+    rows.push(...chapterTopics(page.cloneNode(true) as Element, id, label));
+  }
+  root.unmount();
+  kept = { key, rows };
+  return rows;
+}
+
+const plain = (text: string) => text.replace(/\*\*/g, '').replace(/\\(.)/g, '$1');
+/** A heading's own paragraphs, and the names listed under it. */
+interface Part { name: string; detail: string; body: string[]; under: string[]; termsFirst?: boolean }
+
+function chapterTopics(page: Element, section: GuideSection, label: string): Destination[] {
+  // `guideBlocks` leaves keys out and splits a definition made of several lines.
+  for (const key of page.querySelectorAll('kbd')) key.replaceWith(key.textContent ?? '');
+  for (const line of page.querySelectorAll('dd > div')) line.replaceWith((line.textContent ?? '').trim() + '. ');
+  const parts: Part[] = [];
+  const add = (heading: string, detail: string, above?: Part): Part => {
+    const part: Part = { name: guideName(heading), detail, body: [], under: [] };
+    above?.under.push(part.name);
+    parts.push(part);
+    return part;
+  };
+  const chapter = add(label, 'Guide');
+  let head = chapter, current: Part | null = chapter, term: Part | null = null;
+  const parent = () => head.name.split(' · ')[0]!;
+  for (const { k, t } of guideBlocks(page)) {
+    const text = plain(t), bold = k === 'p' || k === 'li' ? /^\*\*(.+?)\*\*[.:]?\s*/.exec(t) : null, lead = bold && plain(bold[1]!);
+    if (k === 'h') { head = current = add(text, PEOPLES.has(text) ? 'People' : 'How to Play', chapter); term = null; }
+    // The sources under a wonder's history are links, not rules.
+    else if (k === 'h4') { current = text === 'Historical sources' ? null : add(text, parent(), head); term = null; }
+    else if (k === 'dt') {
+      if (current && !current.body.length) current.termsFirst = true;
+      term = add(text, parent(), current ?? head);
+    } else if (k === 'dd' && term) term.body.push(text);
+    else {
+      // A paragraph after a list of terms goes back to the heading above the list.
+      if (term) { term = null; current = head; }
+      // A people's "Strength:" and "Price:" lines belong to that people.
+      if (lead && lead.length <= 42 && /[a-z]/i.test(lead) && section !== 'factions' && !PEOPLES.has(guideName(lead))) {
+        // "Bombardment. Once a city…" is explained as "Once a city…"; "Open Borders let…" needs its first words.
+        const rest = plain(t.slice(bold![0].length));
+        add(lead, parent(), current ?? head).body.push(/[.:]\s*$/.test(plain(bold![0])) ? rest.charAt(0).toUpperCase() + rest.slice(1) : text);
+        if (current && !current.body.length) current.body.push(text);
+      } else current?.body.push(text);
+    }
+  }
+  // A heading over pictures alone explains nothing.
+  return parts.filter(({ body, under }) => body.length || under.length).map(({ name, detail, body, under, termsFirst }) => {
+    const names = under.join(', ') + '.';
+    return {
+      label: name, detail, aliases: GUIDE_ALIASES[name] ?? '', topic: detail !== 'Guide', body,
+      text: termsFirst || !body.length ? [names] : detail === 'People' ? body : [body.find((p) => p.length > 60) ?? body[0]!],
+      go: () => useGuide.getState().show(section, name),
+    };
+  });
+}
