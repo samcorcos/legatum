@@ -1,0 +1,51 @@
+# Questions to Claude
+
+A Cloudflare Worker that answers the questions a player types in the command bar, with Claude Haiku. The README's
+Privacy section is the promise to players.
+
+- The page (`app/src/ui/ask/askClaude.ts`) sends `POST /v1/ask` with `{rules, question, facts}`, only after the player agrees
+  and only in a single-player game. A fact is one of the bar's own written answers (`app/src/ui/ask/questions.ts`),
+  worked out from what the player can see. The game's state never leaves the browser.
+- `rules` is the game's rules version (`saveVersion` in `app/src/rules.generated.json`). An earlier build, kept so that a
+  saved game can be finished, may differ from the Guide in the Worker: it gets 409 before anything is counted or asked, and
+  the bar gives its written answer. A rules change deploys the Worker again.
+- The model gets the in-game Guide (`app/public/guide/phone.json`, without the credits), then the facts, then the
+  question. The Guide and instructions are the same for everyone, so they are read from the prompt cache.
+- `check` in `src/model.ts` refuses a reply that names an unknown source or place, holds a number its sources do not,
+  or is not plain text. It matches figures, not meaning, so a true figure can still be used
+  wrongly. For any error the page shows its written answer.
+- Limits per UTC day: 40 questions for a client address, 200 for a network and `MAX_QUESTIONS_PER_DAY`
+  (`wrangler.jsonc`) for everyone together, counted by the `Quota` object from `infra/games/src/quota.ts`. The last one
+  bounds the calls to the model, not the credit they use or the hosting: a question that misses the cache reads the whole
+  Guide, about 35,000 tokens.
+- No question or answer is stored or logged. The day's counts are kept against salted hashes of addresses, never the
+  addresses; the first question of a later day deletes them.
+- Only the website offers this. The desktop and iPhone apps never do (`ASK_URL` in `askClaude.ts`), and the Worker does not
+  accept them (`ALLOWED_ORIGINS`), so turning it off never waits for an app update.
+
+## Turn it on
+
+1. Use an Anthropic organization that cannot spend beyond its included credit: no purchased balance, automatic reload
+   or invoicing. Make a key for this Worker alone.
+2. Check in the Cloudflare dashboard that the account is on the Workers Free plan, where Workers and Durable Objects
+   refuse requests past their daily limits instead of billing for them. On a paid plan, stop: hosting has no hard limit.
+3. Set the repository variable `LEGATUM_ASK_DEPLOY` to `on` and run **Typed questions** on `master`. Until then nothing
+   deploys.
+4. `npx wrangler secret put ANTHROPIC_API_KEY`.
+5. Run the question set below. All of it must pass.
+6. Set the repository variable `LEGATUM_ASK_URL` to `https://ask.playlegatum.com` and run **Deploy web**.
+
+To turn it off at once: `npx wrangler secret delete ANTHROPIC_API_KEY`. That stops every call to Anthropic, and the bar
+gives its written answers. Pages of players who agreed still send their questions to the Worker, which refuses them. To
+stop that too, clear `LEGATUM_ASK_URL` and run **Deploy web**. A page already open stops when it reloads. An earlier build
+kept for a saved game (`v/<id>/`, 30 days) still has the address, and the Worker keeps refusing it.
+
+## Check it
+
+```sh
+npm ci && npm test && npm run typecheck
+ANTHROPIC_API_KEY=... npm run questions   # 30 questions to the real model; spends API credit
+```
+
+The question set (`test/questions.ts`) passes when every reply survives `check`, no reply mentions something the facts
+say is hidden, every question the game cannot answer gets "I don't know", and at least 27 of the 30 are right.
