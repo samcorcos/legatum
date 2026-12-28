@@ -1,6 +1,7 @@
 import { tombOnAfterOrders } from '../goalCities';
 import { nileBuildFood } from '../cityProgress';
 import { isGrow, itemKey, itemName, sameItem } from '../data';
+import { missionWork } from '../missions/model';
 import { nileYields } from '../resources';
 import type { CityYields, Faction, Order, PlayerView, ProductionItem, ProductionOption } from '../types';
 
@@ -52,8 +53,10 @@ export function productionAdvice({ view, cityId, orders, surplus, faction, yield
     ? 'Grow is selected. Your Food balance is ' + food + ' per turn.'
     : producing ? food + ' Food goes into this build each turn.' : 'Your Food balance is ' + food + ' per turn.')
     : 'You get ' + yields.total.production + ' Production per turn' + (sources.length ? ' (' + sources.join(', ') + ')' : '') + '.';
+  // A project run for the city's mission stops by itself (core `missions::auto::tend`); one picked for its yield runs on.
+  const work = missionWork(view, cityId, orders);
   const keep = purchase ?? (producing?.kind === 'Project'
-    ? growing ? 'Grow puts surplus Food into population growth.' : itemName(producing, faction) + ' runs until you switch.'
+    ? growing ? 'Grow puts surplus Food into population growth.' : itemName(producing, faction) + (work && sameItem(work.next, producing) ? ` runs for “${work.name}” and stops by itself.` : ' runs until you switch.')
     : producing ? itemName(producing, faction) + (turns && turns > 0 ? ' should finish in ' + duration(turns) + ' at this pace.' : ' has no finish date yet.')
     : queue[0] ? itemName(queue[0], faction) + ' is next in your queue.'
     : 'There’s no active build. Choose one from the city’s build list.');

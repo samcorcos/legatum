@@ -9,7 +9,7 @@ import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
 import { cityOccupiedLine, isUnannexedOutpost, occupationRefusal } from '../forecastWarnings';
 import { distance } from '../../hex';
 import { tombOnAfterOrders } from '../../goalCities';
-import { missionsOn } from '../../missions/model';
+import { missionsOn, missionsOpen, savingWarning } from '../../missions/model';
 import { counted } from '../../plural';
 import { isProvinceManagedMember } from '../../provinces';
 import { fixClause, suppliesAny } from '../../resources';
@@ -254,6 +254,8 @@ function upgrade(c: AskContext): Answer {
     const why = noOrders(c, u, upgradeSaves(v, u, check.to));
     if (why) { held ??= why; continue; }
     text.push(`Your ${where(v, u)} can become ${a(itemName({ kind: 'Unit', unit: check.to }, factionOf(v)))} now${inca ? '' : ` for ${thousands(check.cost)} Gold`}.`);
+    const saving = !inca && check.cost > 0 ? savingWarning(v, orders) : null;
+    if (saving) text.push(saving);
     return { text, show: pick(u, 'upgrade'), next: ['gold', 'iron', 'siege'] };
   }
   return { text: [...text, held ?? 'None of your units can upgrade right now.'], next: ['gold', 'iron', 'siege'] };
@@ -264,7 +266,7 @@ function win({ view: v }: AskContext): Answer {
   if (isScoreGame(v)) return { text: [`If nobody wins earlier, the team with the highest score after turn ${scoreTurnLimit()} wins. Cities, buildings, technologies, people and VP all add to your score.`], show: race, next: ['settle', 'production', 'capture'] };
   const mine = v.standings.find((s) => s.team === v.team), lead = [...v.standings].filter((s) => s.team !== v.team).sort((x, y) => y.vp - x.vp || x.team - y.team)[0];
   const rule = holdRule(mine?.target ?? 0, mine?.victory_hold?.turns_needed ?? HOLD_TURNS), hold = holdOf(v, v.team);
-  const text = [...(mine ? [rule] : []), missionsOn(v) ? 'Missions score VP in this game.'
+  const text = [...(mine ? [rule] : []), missionsOn(v) ? missionsOpen(v) ? 'Missions and rival capitals score VP.' : 'Rival capitals score VP now. Missions open in the Classical Age.'
     : 'Your faction goal, Age cards, world wonders and rivals’ original capitals give VP.'];
   if (mine) text.push(`You have ${mine.vp} of ${mine.target} VP.${lead ? ` The best rival has ${lead.vp} of ${lead.target}.` : ''}`);
   if (hold) text.push(`You have held your target for ${counted(hold.held, 'turn')} of ${hold.needed}.`);
@@ -335,7 +337,7 @@ export const QUESTIONS: Question[] = [
   { id: 'gold', ask: () => 'How do I get more Gold?', words: 'gold money income market treasury rich broke upkeep coin cash', weak: 'get more', answer: gold },
   { id: 'heal', ask: () => 'How do I heal my units?', words: 'heal hurt health wound damage rest repair', weak: 'unit', answer: heal },
   { id: 'upgrade', ask: () => 'How do I upgrade my units?', words: 'upgrade stronger old obsolete modernise modernize', weak: 'unit', answer: upgrade },
-  { id: 'win', ask: () => 'How do I win?', words: 'win victory vp point score goal winning', answer: win },
+  { id: 'win', ask: () => 'How do I win?', words: 'win victory vp point score goal winning mission', answer: win },
   { id: 'settle', ask: () => 'Where should I settle?', words: 'settle settler found expand new site', weak: 'city where', answer: settle },
   { id: 'war', ask: () => 'How do I declare War?', words: 'war declare peace fight enemy hostile', answer: war },
   { id: 'defend', ask: () => 'How do I defend my cities?', words: 'defend defense defence protect wall garrison safe guard', weak: 'city', answer: defend },

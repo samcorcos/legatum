@@ -1302,6 +1302,9 @@ export interface IndustryView {
   active_corridors?: CorridorView[];
 }
 
+/** What a mission hands over (core `missions::Prize`). */
+/** `Food`: what the Inca, who use no Gold, get in its place. */
+export type MissionPrize = { kind: 'Gold' | 'Food'; amount: number } | { kind: 'Units'; unit: UnitKind; count: number } | { kind: 'Building'; building: BuildingKind };
 /** Where a mission stands for its empire (core `missions::Status`). `lost`: done once, but its city is held no longer. */
 export type MissionStatus = 'locked' | 'available' | 'active' | 'scored' | 'lost';
 
@@ -1312,25 +1315,29 @@ export interface DeedProgress {
   done: boolean;
   /** A Garrison: the units standing there this turn, and how many it asks for. */
   now?: [number, number];
+  /** A saving of Gold, once some was spent: the Gold saved now, below 0 with less than at the start. `have` keeps the best. */
+  saved?: number;
 }
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
 export interface MissionCity {
   city: CityId;
   blocker?: string;
-  /** Where each deed would stand on the first turn; only for a city that can host it. */
+  /** Where each deed would stand on the first turn. With a blocker too, only another mission of yours stands in the way. */
   deeds?: DeedProgress[];
+  /** What the city would make first for it, by itself. */
+  next?: ProductionItem;
 }
 
 /**
- * A mission as the view shows it: all 12 of your own; for another empire only what is begun or done. Its words (name,
+ * A mission as the view shows it: all 16 of your own; for another empire only what is begun or done. Its words (name,
  * history, rules) are the engine's static catalog, `missions/catalog.ts`.
  */
 export interface MissionView {
   player: PlayerId;
-  /** 1 to 4. */
+  /** 1 to 8: one for each World Age from the Classical. */
   chapter: number;
-  /** The branch, 1 to 3. */
+  /** Which of that Age's two missions, 1 or 2. */
   route: number;
   status: MissionStatus;
   /** Why it is locked. */
@@ -1340,8 +1347,14 @@ export interface MissionView {
   city_name?: string;
   /** The turn it began, or for a finished one the turn it was first done. */
   since?: number;
+  /** Done once already: its prize comes only the first time, so doing it again gives only VP. */
+  prize_given?: boolean;
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
+  /** What its city makes next for it, by itself; your own missions under way only. */
+  next?: ProductionItem;
+  /** The city that counts as your capital while you have none, on your own missions whose rules speak of the capital. */
+  stand_in?: CityId;
   /** Your own cities, for a mission you can begin or move. */
   cities?: MissionCity[];
 }
@@ -1747,7 +1760,7 @@ export type Event =
   /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
   | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string }
   /** A mission scored. `again`: it was done before and its city is held again. Public. */
-  | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean }
+  | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean; prize?: MissionPrize }
   /** `name` is the city. `vp` 0: unfinished work ended with its city (your own team only); otherwise a held mission's VP went (public). */
   | { type: 'MissionLost'; player: PlayerId; chapter: number; route: number; name: string; vp: number }
   | { type: 'FlowerWars'; city: CityId; owner: PlayerId; population: number }

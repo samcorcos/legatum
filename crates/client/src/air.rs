@@ -9315,8 +9315,10 @@ mod tests {
         let settler = ProductionItem::Unit {
             unit: UnitKind::Settler,
         };
-        let great_deed_slot = Slot::new(3, 2).unwrap();
-        assert!(great_deed_slot.has_great_deed(Faction::Egypt));
+        let great_deed_slot = Slot::all()
+            .find(|s| s.has_great_deed(Faction::Egypt))
+            .expect("Egypt GreatDeed slot");
+        let (chapter, route) = (great_deed_slot.chapter, great_deed_slot.route);
 
         let build_base = |start_mission_and_tomb: bool| {
             let mut s = game_with(
@@ -9325,20 +9327,24 @@ mod tests {
                 RelationState::Peace,
             );
             s.setup.rule_experiments.missions = true;
-            for era in 2..=6 {
+            s.mission_edition = legatum_core::missions::EDITION;
+            for era in 2..=great_deed_slot.age() {
                 s.player_mut(p0).eras.insert(era, Default::default());
             }
             let _enemy_cap = city(&mut s, 1, hex(10, 8));
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
+            // The mission asks for a town far from the capital.
+            let host = city(&mut s, 0, hex(2, 9));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
 
-            // Mark chapters 1 and 2 of route 2 complete so chapter 3 route 2 is unlocked.
-            for ch in 1..=2 {
-                let slot = Slot::new(ch, 2).unwrap();
+            // Complete one mission of every Age before it, so the great deed's is unlocked.
+            for ch in 1..chapter {
+                let slot = Slot::new(ch, route).unwrap();
                 let record = {
                     let c = &s.cities[&home];
                     MissionRecord {
+                        auto: false,
                         city: home,
                         city_name: c.name.clone(),
                         started: s.turn,
@@ -9349,7 +9355,9 @@ mod tests {
                         scoring: true,
                         counts: vec![0; slot.mission(Faction::Egypt).deeds.len()],
                         taken: BTreeSet::new(),
+                        gifts: Default::default(),
                         done_in: None,
+                        ran: None,
                     }
                 };
                 s.player_mut(p0).missions.insert(slot.key(), record);
@@ -9378,13 +9386,13 @@ mod tests {
             legatum_core::visibility::update_explored(&mut s);
 
             if start_mission_and_tomb {
-                // Start chapter 3 route 2 in the capital via validate_city_orders_projected, then
+                // Start the mission via validate_city_orders_projected, then
                 // resolve a turn with Action::Tomb { build: true } so Settler stays at cost - 1
                 // and Tomb progress reaches 1.
                 let start_order = vec![Order::PursueMission {
-                    chapter: 3,
-                    route: 2,
-                    city: Some(home),
+                    chapter,
+                    route,
+                    city: Some(host),
                 }];
                 let (errs, started) = legatum_core::rules::cities::validate_city_orders_projected(
                     &s,
@@ -9410,21 +9418,21 @@ mod tests {
             }
 
             check_state(&s).expect("Egypt mission fixture must satisfy check_state");
-            (s, home, dest, plane)
+            (s, home, host, dest, plane)
         };
 
         // 1. Exact R20 reproducer: stopping "The hidden kings" drops Tomb work, resuming
         // production -> Settler completes -> dest & Fighter are destroyed.
         {
-            let (s, home, dest, plane) = build_base(true);
+            let (s, home, _, dest, plane) = build_base(true);
             let plan_orders = vec![
                 Order::Raze {
                     city: dest,
                     razing: true,
                 },
                 Order::PursueMission {
-                    chapter: 3,
-                    route: 2,
+                    chapter,
+                    route,
                     city: None,
                 },
             ];
@@ -9460,7 +9468,7 @@ mod tests {
         // 2. Keep-working control (omitting the stop order): Tomb keeps production paused ->
         // Settler waits -> dest & Fighter survive.
         {
-            let (s, home, dest, plane) = build_base(true);
+            let (s, home, _, dest, plane) = build_base(true);
             let plan_orders = vec![Order::Raze {
                 city: dest,
                 razing: true,
@@ -9497,21 +9505,21 @@ mod tests {
         // 3. Stop-then-restart control: stopping then restarting in the capital leaves
         // great_deed_open true, yet drops Tomb work -> Settler completes -> dest & Fighter razed.
         {
-            let (s, home, dest, plane) = build_base(true);
+            let (s, home, host, dest, plane) = build_base(true);
             let plan_orders = vec![
                 Order::Raze {
                     city: dest,
                     razing: true,
                 },
                 Order::PursueMission {
-                    chapter: 3,
-                    route: 2,
+                    chapter,
+                    route,
                     city: None,
                 },
                 Order::PursueMission {
-                    chapter: 3,
-                    route: 2,
-                    city: Some(home),
+                    chapter,
+                    route,
+                    city: Some(host),
                 },
             ];
             let mut turn_orders = plan_orders.clone();
@@ -9543,15 +9551,15 @@ mod tests {
         // 4. Stop + Action::Tomb { build: true }: stopping closes the Great Deed before Phase 1
         // actions, so Action::Tomb is refused in apply_actions -> Settler completes -> razed.
         {
-            let (s, home, dest, plane) = build_base(true);
+            let (s, home, _, dest, plane) = build_base(true);
             let plan_orders = vec![
                 Order::Raze {
                     city: dest,
                     razing: true,
                 },
                 Order::PursueMission {
-                    chapter: 3,
-                    route: 2,
+                    chapter,
+                    route,
                     city: None,
                 },
                 Order::Action {
@@ -9582,9 +9590,13 @@ mod tests {
 
         // 5. Same-turn start + Action::Tomb { build: true }: mission not yet active at turn start
         // (view.actions.tomb == None); starting it opens the Great Deed before Phase 1 actions so
-        // Action::Tomb pauses production -> Settler waits -> dest & Fighter survive.
-        {
-            let (s, home, dest, plane) = build_base(false);
+        // Action::Tomb pauses production -> Settler waits -> dest & Fighter survive. The same for
+        // an empire whose capital was taken and won back: it has no capital, and its first one
+        // counts (`missions::home`).
+        for has_capital in [true, false] {
+            let (mut s, home, host, dest, plane) = build_base(false);
+            let first = s.cities.get_mut(&home).unwrap();
+            (first.original_capital, first.is_capital) = (true, has_capital);
             let view = player_view(&s, p0);
             assert!(
                 view.actions.tomb.is_none(),
@@ -9596,9 +9608,9 @@ mod tests {
                     razing: true,
                 },
                 Order::PursueMission {
-                    chapter: 3,
-                    route: 2,
-                    city: Some(home),
+                    chapter,
+                    route,
+                    city: Some(host),
                 },
                 Order::Action {
                     action: Action::Tomb { build: true },
@@ -9628,19 +9640,19 @@ mod tests {
             assert!(next.aircraft.iter().any(|a| a.id == plane));
         }
 
-        // 6. Invalid PursueMission (wrong site: non-capital) while Tomb is working must be
+        // 6. Invalid PursueMission (wrong site: the capital) while Tomb is working must be
         // ignored so Tomb keeps working and dest & Fighter survive.
         {
-            let (s, home, dest, plane) = build_base(true);
+            let (s, home, _, dest, plane) = build_base(true);
             let plan_orders = vec![
                 Order::Raze {
                     city: dest,
                     razing: true,
                 },
                 Order::PursueMission {
-                    chapter: 3,
-                    route: 2,
-                    city: Some(dest),
+                    chapter,
+                    route,
+                    city: Some(home),
                 },
             ];
             let mut turn_orders = plan_orders.clone();
@@ -9704,8 +9716,9 @@ mod tests {
             RelationState::Peace,
         );
         s.setup.rule_experiments.missions = true;
+        s.mission_edition = legatum_core::missions::EDITION;
         s.player_mut(p0).techs.insert(TechId::Currency);
-        for era in 2..=6 {
+        for era in 2..=great_deed_slot.age() {
             s.player_mut(p0).eras.insert(era, Default::default());
         }
         let _enemy_cap = city(&mut s, 1, hex(10, 8));
@@ -9732,6 +9745,7 @@ mod tests {
             let record = {
                 let c = &s.cities[&home];
                 MissionRecord {
+                    auto: false,
                     city: home,
                     city_name: c.name.clone(),
                     started: s.turn,
@@ -9742,7 +9756,9 @@ mod tests {
                     scoring: true,
                     counts: vec![0; prev.mission(Faction::India).deeds.len()],
                     taken: BTreeSet::new(),
+                    gifts: Default::default(),
                     done_in: None,
+                    ran: None,
                 }
             };
             s.player_mut(p0).missions.insert(prev.key(), record);

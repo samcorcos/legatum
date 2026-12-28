@@ -1366,6 +1366,9 @@ impl Planner<'_> {
         self.tag_buys("air_offense_buy");
         self.pass("air_offense_prod");
         self.plan_air_offense_production();
+        if self.plays_missions() {
+            self.mission_buys();
+        }
         self.plan_buy(&mut tally);
         self.tag_buys("routine");
 
@@ -2722,7 +2725,7 @@ impl Planner<'_> {
                 && self.forge_open()
                 && self.goal_pending()
                 && !city.original_capital
-                && crate::raze::held_vp_at_city(city) == 0
+                && crate::raze::held_vp_at_city(self.view(), city) == 0
                 && !data::has_building(&detail.buildings, BuildingKind::Forge)
                 && self.ctx.own_cities.len() as i32 > data::GERMANY_GOAL_CITIES
                 && self.factories_missing() == 1
@@ -6097,7 +6100,7 @@ impl Planner<'_> {
             || v.players.iter().any(|p| p.alive && rival_has_air(p.id));
         let key_city = c.is_capital
             || self.own_original_capital(c)
-            || !c.great_works.is_empty()
+            || crate::missions::prized(self.view(), c) > 0
             || self.goal_city_guard(c)
             || self.wonder_guard_city(c);
         let unwalled_air_bonus = if self.mongol_horde() && (war_in_range || rival_in_range) {
@@ -7401,7 +7404,7 @@ impl Planner<'_> {
         // until several supporting buildings have been completed.
         if self.faction == Faction::Switzerland
             && !self.goal_pending()
-            && self.view().turn >= self.decisions.work_plan_turn as u32
+            && self.work_plan_open()
             && let Some(plan) = self.work_plan()
             && plan.turns <= self.turns_remaining()
         {
