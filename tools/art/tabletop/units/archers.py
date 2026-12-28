@@ -640,7 +640,7 @@ def paint_barbarian(paint):
     seam = hide & (np.abs(patch - .62) < .07) & (np.sin((paint.p @ [3., 2., 5.]) * 2) > -.3)
     paint.c[seam] = [44, 32, 24]
     boot = legs & (z < 11.4) & (z > 4.3) & (r > b * 1.35)
-    band = np.sin(z * 4.2 + 1.2 * np.arctan2(paint.p[..., 0], paint.p[..., 1])) 
+    band = np.sin(z * 4.2 + 1.2 * np.arctan2(paint.p[..., 0], paint.p[..., 1]))
     paint.c[boot] = toward(paint.c[boot] * 1.08, [66, 40, 26], np.clip(band[boot] * 3 - 1.4, 0, 1) * .75)
     skin(paint, [204, 148, 108], .5)
     lit_from_above(paint, .10)
