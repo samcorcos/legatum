@@ -25,7 +25,7 @@ import hinge  # noqa: E402
 import sizes  # noqa: E402
 import wheels  # noqa: E402
 from bake import AHEAD, CORNER, FAR, NEAR, OUT, STONE, WHOLE, Body, Flat, Patch, Tread, mix, noise3, turned  # noqa: E402
-from wheels import Metres, blaze, ease, flicker, licks, spin, sway  # noqa: E402
+from wheels import Metres, ease, opens, spin, sway  # noqa: E402
 
 SOURCE = "37189485a2d9cd6f55ad677c672ef6ca5e960454"
 PACK = bake.ROOT / "assets/tabletop/unit-carrier"
@@ -43,8 +43,9 @@ LONG, THICK, SLOPE = 1.3, 0.09, 34.5  # the ramp, and how far down it hangs as i
 TURRET = np.array([0.18, -0.28, 2.17])
 GUN = np.array([0.0, 0.5, 0.25])  # what the gun turns about, from the turret
 
-# Bones: the stone, then these, then two soldiers, then the eight wheels.
-HULL, TOWER, BARREL, RAMP, FLASH, MEN = 1, 2, 3, 4, 5, 6
+# Bones: the stone, then these, then two soldiers, then the eight wheels, then the driver's hatch.
+HULL, TOWER, BARREL, RAMP, FLASH, MEN, HATCH = 1, 2, 3, 4, 5, 6, 44
+DRIVER = np.array([0.52, 1.36, 2.11])  # the middle of the hatch, at the foot of its lid
 
 
 # ---------------------------------------------------------------- the vehicle
@@ -81,7 +82,7 @@ def on(s, y, z):
     return np.array([s * (1.33 - (z - 1.24) * 0.2 / 0.79), y, z])
 
 
-def hull(b, fine):
+def hull(b, lid, fine):
     whole = fine == WHOLE
     skin = np.array([[[x, y, z] for x, z in outline(h)] for y, h in SHELL])
     b.loft(skin[::-1], crease=20, wrap=True)
@@ -113,7 +114,7 @@ def hull(b, fine):
     # The raised roof over the men.
     rows = [(REAR + 0.12, 0.97, 2.07), (REAR + 0.16, 0.94, 2.17), (0.72, 0.94, 2.17), (0.95, 0.94, 2.06)]
     b.loft([[[w, y, 2.05], [w - 0.02, y, z], [-w + 0.02, y, z], [-w, y, 2.05]] for y, w, z in rows][::-1], crease=20)
-    top(b, fine)
+    top(b, lid, fine)
     ahead = Metres()
     front(ahead, fine)
     b.take(ahead, (0, 0.1, 0))
@@ -138,7 +139,7 @@ def hull(b, fine):
             b.box((0.05, 0.24, 0.17), on(s, -2.1, 1.62), fine, "steel", 0.02, tilt)
 
 
-def top(b, fine):
+def top(b, lid, fine):
     whole = fine == WHOLE
     # The men's two long roof hatches, the driver's round one on the left, the engine's grille on the right.
     for x in (-0.46, 0.46):
@@ -147,7 +148,16 @@ def top(b, fine):
             for y in (-0.42, 0.42):
                 b.box((0.1, 0.16, 0.06), (x * 1.8, REAR + 0.95 + y, 2.2), fine, "steel", 0.015)
             b.box((0.2, 0.05, 0.06), (x * 0.5, REAR + 0.95, 2.22), fine, "steel", 0.015)
-    b.round([(0.33, 2.05), (0.33, 2.11), (0.27, 2.15), (0, 2.16)] if fine else [(0.32, 2.05), (0.29, 2.14), (0, 2.15)], 24 if whole else 9 if fine else 6, (0.52, 1.36, 0))
+    skin, sides = Metres(), 24 if whole else 9 if fine else 6
+    skin.round([(0.33, 2.05), (0.33, 2.11), (0.27, 2.15), (0, 2.16)] if fine else [(0.32, 2.05), (0.29, 2.14), (0, 2.15)], sides, (*DRIVER[:2], 0))
+    if whole:
+        b.take(skin)
+    else:
+        # The lid lifts off its rim, with a dark hole under it.
+        opens(b, lid, skin, 2.1, "green")
+        hole = Metres()
+        hole.round([(0.32, 2.105), (0, 2.105)] if fine else [(0.285, 2.135), (0, 2.135)], sides, (*DRIVER[:2], 0), mat="dark", chart="gun")
+        b.take(hole, ring=bake.LID)
     for a in (-38, 0, 38) if fine else ():
         t = turned(2, a)
         at = np.array([0.52, 1.36, 2.12]) + t @ [0, 0.42, 0]
@@ -624,9 +634,6 @@ def dress(picture):
 ROWS = {"march": (1, 8), "strike": (9, 46), "fall": (55, 26), "idle": (81, 16)}
 SHOTS = {"gun": [0.35 + 0.075 * k for k in range(7)], "ramp": [0.4, 0.49, 0.58, 0.7, 0.79], "wheel": [0.37, 0.45, 0.54, 0.66, 0.75]}
 SHUT = -88
-# Where the wreck burns, and how wide and tall, in metres.
-FIRES = [(-0.5, 1.2, 1.9, 2.2, 1.9), (-0.72, 1.45, 1.85, 1.9, 1.3), (-0.3, 1.5, 1.85, 1.8, 1.5)]
-
 
 def fired(t, shots, long=0.03):
     """Whether a shot is going off, and how far its recoil still has the gun back."""
@@ -637,14 +644,16 @@ def fired(t, shots, long=0.03):
 def poses(J):
     """Every bone in every row, in map units from the ground up, and the stances of rest that the mesh is built in."""
     rolls = MEN + 2 * len(PARTS)
-    out = np.tile(np.eye(4), (ROWS["idle"][0] + ROWS["idle"][1], rolls + 8, 1, 1))
+    out = np.tile(np.eye(4), (ROWS["idle"][0] + ROWS["idle"][1], rolls + 9, 1, 1))
     ring, trunnion, hinge_ = TURRET * SCALE + LOW, (TURRET + GUN) * SCALE + LOW, HINGE * SCALE + LOW
     muzzle, seat = (TURRET + GUN + [0, 0.45, 0]) * SCALE + LOW, np.array([0, 0.5, 0.9]) * SCALE + LOW
+    hatch = (DRIVER - [0, 0.33, 0]) * SCALE + LOW  # its hinge, at the rear
+    assert HATCH == rolls + 8
     rest = {"ramp": placed("ramp", stance(J, STEP)), "wheel": placed("wheel", stance(J, READY))}
     back = {k: np.linalg.inv(m) for k, m in rest.items()}
 
     def vehicle(row, truck=np.eye(4), look=0.0, high=0.0, kick=0.0, shot=False, hang=None, tower=np.eye(4)):
-        out[row, HULL] = truck
+        out[row, HULL] = out[row, HATCH] = truck
         out[row, TOWER] = truck @ tower @ spin(2, look, ring)
         out[row, BARREL] = out[row, TOWER] @ spin(0, high, trunnion, [0, -kick, 0])
         fire = np.eye(4)
@@ -707,30 +716,29 @@ def poses(J):
     low = np.array([0, 0, SOLE])
     for i in range(count):
         t = i / (count - 1)
-        # The blast lifts one side, the turret jumps off its ring and lies askew, and the springs give way.
-        jump = 1.3 * math.sin(math.pi * min(t / 0.35, 1))
-        truck = spin(0, 3 * float(ease(t, 0, 0.2)) - 6 * float(ease(t, 0.2, 0.55)), seat, [0, 0, jump - 0.75 * float(ease(t, 0.25, 0.55))]) @ spin(
-            1, -6 * float(ease(t, 0, 0.16)) + 10 * float(ease(t, 0.16, 0.5)) - 1.4 * float(sway(np.array(t - 0.5), 3, 7)), seat)
-        fly = 4 * 4.6 * min(t / 0.6, 1) * (1 - min(t / 0.6, 1))
-        tower = spin(1, 16 * float(ease(t, 0, 0.6)), ring, [1.3 * float(ease(t, 0, 0.6)), 0, fly + 0.3 * float(ease(t, 0.3, 0.6))])
-        vehicle(first + i, truck, 38 * float(ease(t, 0, 0.6)), -9 * float(ease(t, 0.3, 0.7)), tower=tower)
+        # The blast lifts it, throws the driver's hatch open and knocks the turret askew on its ring, its gun drooping. The tyres
+        # on the right are gone, so it settles to that side. The map fades a lost machine from a third of the way on, so most
+        # of this is over by the middle.
+        jump = 1.1 * math.sin(math.pi * min(t / 0.24, 1))
+        truck = spin(0, 2 * float(ease(t, 0, 0.1)) - 3.5 * float(ease(t, 0.1, 0.38)), seat, [0, 0, jump - 0.15 * float(ease(t, 0.2, 0.4))]) @ spin(
+            1, 3 * float(ease(t, 0, 0.1)) - 10 * float(ease(t, 0.1, 0.38)) + 1.3 * float(sway(np.array(t - 0.38), 3, 7)), seat)
+        hop = 0.9 * math.sin(math.pi * min(t / 0.3, 1))
+        tower = spin(1, -8 * float(ease(t, 0.05, 0.4)), ring, [-0.4 * float(ease(t, 0.05, 0.4)), 0, hop + 0.25 * float(ease(t, 0.1, 0.35))])
+        vehicle(first + i, truck, 34 * float(ease(t, 0, 0.4)), 5 * float(ease(t, 0, 0.12)) - 15 * float(ease(t, 0.14, 0.42)) + 2 * float(sway(np.array(t - 0.42), 3, 8)), tower=tower)
+        out[first + i, HATCH] = truck @ spin(0, 122 * float(ease(t, 0, 0.18)) - 14 * float(ease(t, 0.18, 0.38)) + 4 * float(sway(np.array(t - 0.38), 3, 7)), hatch)
         down = float(ease(t, 0.04, 0.62)) ** 1.3
         limp = dict(bow=-8, look=25, nod=-10, aim=(65, 10))
         a = between([(0, STEP), (0.6, STEP | limp | dict(hips=(0.2, 0.6, 14.4), left=slope(4.0, -2.0), right=slope(-3.0, 5.6)))], t)
         man(first + i, "ramp", placed("ramp", stance(J, a), whole=spin(0, 50 * down, low, [0, 0, 2.6 * down + 3 * math.sin(math.pi * min(t / 0.6, 1))])))
         b = between([(0, READY), (0.6, READY | limp | dict(hips=(0, -1.0, 10.5), left=(3.6, 9, 3.6), right=(-3.4, 4.6, 4.4), right_turn=(-20, -10)))], t)
         man(first + i, "wheel", placed("wheel", stance(J, b), whole=spin(0, 74 * down, low, [0, 3 * down, -3.4 * down + 3 * math.sin(math.pi * min(t / 0.6, 1))])))
-        # The flashes, turned upright, are its fire: three tongues out of the engine.
-        waits = [(FLASH, muzzle, np.eye(3), 0.8 * SCALE * TINY)]
-        for k, m in enumerate(rest.values()):
-            star = m[PARTS.index("flash")]
-            waits.append((MEN + k * len(PARTS) + PARTS.index("flash"), at(star, np.array([0, 6, 1.0]))[:3], star[:3, :3] / SIZE_MAN, 9 * TINY * SIZE_MAN))
-        for k, ((bone, foot, way, size), (x, y, z, wide, tall)) in enumerate(zip(waits, FIRES)):
-            high = max(flicker(t, k), 0.01)
-            out[first + i, bone] = truck @ blaze(foot, way, np.array([x, y, z]) * SCALE + LOW, wide * SCALE / size * min(high, 1), tall * SCALE / size * high, licks(t, k))
         for k in range(8):
             y, x = AXLES[k // 2], TRACK * (1, -1)[k % 2]
-            out[first + i, rolls + k] = spin(1, (12, -5, 0, -9, 4, 0, 10, -4)[k] * float(ease(t, 0.15, 0.5)), np.array([x, y, 0.14]) * SCALE + LOW, [0, 0, -0.45 * float(ease(t, 0.25, 0.55))])
+            foot, flat = np.array([x, y, 0]) * SCALE + LOW, float(ease(t, 0.04, 0.32))
+            burst = np.eye(4)
+            if x < 0:
+                burst[0, 0], burst[0, 3] = 1 + 0.15 * flat, -0.15 * flat * foot[0]
+            out[first + i, rolls + k] = spin(1, (2, -4, 0, -6, 2, -3, 1, -5)[k] * flat, foot, [0, 0, -(0.1, 0.85)[k % 2] * flat]) @ burst
 
     first, count = ROWS["idle"]
     for i in range(count):
@@ -801,9 +809,9 @@ def dressed(fine, men, plain, body):
 
 def vehicle(fine, sets, body, rest):
     car, tower, board, men, wheel, plain = sets
-    frame, turn_, barrel, tail = Metres(), Metres(), Metres(), Metres()
+    frame, lid, turn_, barrel, tail = Metres(), Metres(), Metres(), Metres(), Metres()
     one = bake.tyre(fine, R * SCALE, HALF * SCALE, [(a * SCALE, c * SCALE) for a, c in (HUB if fine else HUB[:2] + HUB[-1:] * 5)], 16, 12)
-    hull(frame, fine)
+    hull(frame, lid, fine)
     frame.take(rod(fine))
     turret(turn_, fine)
     gun(barrel, fine)
@@ -814,6 +822,7 @@ def vehicle(fine, sets, body, rest):
         part.grown(SCALE)
     if fine != WHOLE:
         frame.lay(car + plain)
+        lid.grown(SCALE).lay(car + plain)
         turn_.lay(tower + plain)
         barrel.lay(tower + plain)
         tail.lay(board + plain)
@@ -821,6 +830,8 @@ def vehicle(fine, sets, body, rest):
         star.lay(plain)
     b = Body()
     b.take(frame, bone=HULL)
+    if fine != WHOLE:
+        b.take(lid, bone=HATCH)
     b.take(turn_, TURRET * SCALE, bone=TOWER)
     b.take(barrel, (TURRET + GUN) * SCALE, bone=BARREL)
     b.take(tail, HINGE * SCALE, slant(SLOPE), bone=RAMP)
