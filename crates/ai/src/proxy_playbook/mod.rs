@@ -1422,7 +1422,7 @@ impl Plan<'_> {
                     University => 530,
                     Forge => 450,
                     Mill | Supermarket | FertilizerWorks => 420,
-                    MunitionsWorks => 460,
+                    MunitionsWorks | ChipFab => 460,
                     HaberBoschPlant => crate::supply_value::plant_value(self.ctx.view, &[]),
                     Bank | StockExchange => 430,
                     RiceStorehouse => {

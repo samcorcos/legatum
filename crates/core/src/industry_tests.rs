@@ -241,7 +241,6 @@ fn building_supply_simplification_and_steel_machines_factory_gate() {
         UnitKind::Infantry,
         UnitKind::Howitzer,
         UnitKind::Artillery,
-        UnitKind::RocketArtillery,
     ] {
         assert!(!industry::unit_machines_need(non_factory));
         let item = ProductionItem::Unit { unit: non_factory };
@@ -306,7 +305,8 @@ fn building_supply_simplification_and_steel_machines_factory_gate() {
         Some(industry::NEEDS_WORKING_FACTORY)
     );
 
-    // Future AutonomousArmour needs BOTH Machines and Silicon.
+    // A Fab turns the empire's Machines and Silicon into Microchips.
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::ChipFab);
     let auto_armour = ProductionItem::Unit {
         unit: UnitKind::AutonomousArmour,
     };
@@ -800,7 +800,7 @@ fn corridor_view_never_leaks_hidden_blockers_or_switches_route_in_fog() {
 }
 
 #[test]
-fn buy_item_preserves_active_machines_and_silicon_training_reservations() {
+fn buy_item_preserves_active_machines_and_shares_held_fab_batch() {
     let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
     let p0 = PlayerId(0);
     let p1 = PlayerId(1);
@@ -850,32 +850,60 @@ fn buy_item_preserves_active_machines_and_silicon_training_reservations() {
         None
     );
 
-    // 2 working Factories + Oil (2 Machines), but only 1 spare Silicon: training 1
-    // AutonomousArmour must refuse buying a second AutonomousArmour for Silicon!
-    economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Factory);
-    resources::update_supply(&mut s, &mut Vec::new());
-    for n in 1..resources::supplied(&s, p0, Resource::Silicon) {
-        spawn_unit(
-            &mut s,
-            p0,
-            UnitKind::CombatDrone,
-            Hex::from_offset(12 + n, 6),
-        );
-    }
-    assert_eq!(resources::spare(&s, p0, Resource::Silicon, None), 1);
+    // A Fab runs only for committed units. The second chip can be used in another city.
+    s.player_mut(p0).techs.remove(&TechId::NuclearFission);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::ChipFab);
     let auto = ProductionItem::Unit {
         unit: UnitKind::AutonomousArmour,
     };
+    let drone = ProductionItem::Unit {
+        unit: UnitKind::CombatDrone,
+    };
     s.cities.get_mut(&c1).unwrap().producing = Some(auto);
+    s.cities.get_mut(&c1).unwrap().production_stored = 0;
+    let held = industry::supply_summary(&s, p0);
+    assert_eq!(
+        (
+            held.microchips_reserved,
+            held.microchips_spare(),
+            held.machines_reserved
+        ),
+        (1, 1, 1)
+    );
+    assert_eq!(resources::spare(&s, p0, Resource::Silicon, None), 2);
+    assert_eq!(resources::spare(&s, p0, Resource::Oil, None), 1);
+    assert_eq!(resources::spare(&s, p0, Resource::Oil, Some(c1)), 3);
+    assert_eq!(economy::buy_blocker(&s, &s.cities[&c2], drone), None);
+    let orders = vec![crate::Order::BuyItem {
+        city: c2,
+        item: drone,
+    }];
+    assert!(crate::rules::validate_orders(&s, p0, &orders).is_empty());
+    let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
+    let used = industry::supply_summary(&after, p0);
+    assert_eq!(
+        (
+            used.microchips_used,
+            used.microchips_reserved,
+            used.machines_used,
+            used.machines_reserved
+        ),
+        (1, 1, 1, 0)
+    );
+    assert_eq!(resources::spare(&after, p0, Resource::Oil, Some(c1)), 1);
+    assert_eq!(
+        resources::start_blocker(&after, &after.cities[&c1], auto),
+        None
+    );
     assert!(
-        economy::buy_blocker(&s, &s.cities[&c1], auto)
+        resources::buy_blocker(&after, &after.cities[&c1], auto)
             .unwrap()
-            .contains("Silicon")
+            .contains("Chip Fab")
     );
 }
 
 #[test]
-fn multi_upgrade_projects_spending_order_and_independent_machines_silicon() {
+fn multi_upgrade_shares_chip_pair_then_falls_back_to_machines() {
     let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
     let p0 = PlayerId(0);
     let p1 = PlayerId(1);
@@ -907,15 +935,10 @@ fn multi_upgrade_projects_spending_order_and_independent_machines_silicon() {
     }
     resources::update_supply(&mut s, &mut Vec::new());
 
-    // Leave exactly 1 spare Silicon, 2 spare Machines (c1 & c2 Factories), and 350 Gold.
-    for n in 1..resources::supplied(&s, p0, Resource::Silicon) {
-        spawn_unit(
-            &mut s,
-            p0,
-            UnitKind::CombatDrone,
-            Hex::from_offset(7 + n, 8),
-        );
-    }
+    // Upgrading rockets retains one chip. A Cavalry can use the second.
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::ChipFab);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::MunitionsWorks);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(4, 5), Resource::Niter);
     let drone_or_mech = spawn_unit(
         &mut s,
         p0,
@@ -924,9 +947,9 @@ fn multi_upgrade_projects_spending_order_and_independent_machines_silicon() {
     );
     let cav = spawn_unit(&mut s, p0, UnitKind::Cavalry, Hex::from_offset(10, 6));
     resources::update_supply(&mut s, &mut Vec::new());
-    assert_eq!(resources::spare(&s, p0, Resource::Silicon, None), 1);
+    assert_eq!(industry::microchips_spare(&s, p0, None), 1);
 
-    s.player_mut(p0).gold = 350;
+    s.player_mut(p0).gold = 2000;
     let orders = vec![
         crate::Order::UpgradeUnit {
             unit: drone_or_mech,
@@ -940,11 +963,10 @@ fn multi_upgrade_projects_spending_order_and_independent_machines_silicon() {
     );
     let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
     assert_eq!(after.units[&drone_or_mech].kind, UnitKind::CombatDrone);
-    assert_eq!(after.units[&cav].kind, UnitKind::MainBattleTank);
+    assert_eq!(after.units[&cav].kind, UnitKind::AutonomousArmour);
+    assert_eq!(industry::supply_summary(&after, p0).machines_used, 1);
 
-    // Reverse order with 2 spare Machines and 1 spare Silicon: first Cavalry upgrades to
-    // AutonomousArmour (1 Machine + 1 Silicon), second Cavalry sees 1 spare Machine and 0 spare
-    // Silicon and falls back cleanly to MainBattleTank (matching validation and resolution)!
+    // With only one chip free, the second Cavalry falls back to a Main Battle Tank.
     let mut s2 = s.clone();
     s2.player_mut(p0).gold = 2000;
     let cav2 = spawn_unit(&mut s2, p0, UnitKind::Cavalry, Hex::from_offset(9, 6));
@@ -961,14 +983,14 @@ fn multi_upgrade_projects_spending_order_and_independent_machines_silicon() {
 
 #[test]
 fn bomber_build_and_purchase_require_and_reserve_both_materials() {
-    use industry::SupplyKind::{Machines, Munitions, Silicon};
+    use industry::SupplyKind::{Microchips, Munitions};
     let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
     let owner = PlayerId(0);
     let city = CityId(1);
     let rules = s.setup.rule_experiments;
     assert_eq!(
         industry::unit_supply_kinds(rules, UnitKind::StealthBomber),
-        [Machines, Munitions, Silicon]
+        [Microchips, Munitions]
     );
     assert_eq!(
         industry::upgrade_supply_needs(rules, UnitKind::Biplane, UnitKind::Bomber),
@@ -1119,13 +1141,42 @@ fn air_upgrade_keeps_empire_machines_without_a_local_factory() {
         .techs
         .remove(&data::unit_stats(UnitKind::StealthBomber).requires.unwrap());
     let upgrade = vec![crate::Order::UpgradeAircraft { plane, to: None }];
+    assert!(
+        crate::rules::validate_orders(&bomber, p0, &upgrade)[0]
+            .message
+            .contains("Chip Fab")
+    );
+    economy::install_building(bomber.cities.get_mut(&c1).unwrap(), BuildingKind::ChipFab);
+    put_deposit(
+        &mut bomber,
+        p0,
+        c1,
+        Hex::from_offset(8, 6),
+        Resource::Silicon,
+    );
+    resources::update_supply(&mut bomber, &mut Vec::new());
     assert!(crate::rules::validate_orders(&bomber, p0, &upgrade).is_empty());
     let (after_jet, _) = resolve_turn(&bomber, &BTreeMap::from([(p0, upgrade)]));
     assert_eq!(after_jet.aircraft[0].kind, UnitKind::JetBomber);
+    let after = industry::supply_summary(&after_jet, p0);
     assert_eq!(
-        after_jet.player(p0).industry_supply,
-        bomber.player(p0).industry_supply
+        (
+            after.machines_used,
+            after.microchips_used,
+            after.munitions_used
+        ),
+        (1, 1, 1)
     );
+    let ammo = |state: &GameState| {
+        state
+            .player(p0)
+            .industry_supply
+            .iter()
+            .find(|r| r.material == industry::ManufacturedGood::Munitions)
+            .unwrap()
+            .since
+    };
+    assert_eq!(ammo(&after_jet), ammo(&bomber));
 
     let mut crowded = s.clone();
     crate::rules::air::base_new(&mut crowded, base, UnitKind::Biplane);
@@ -1260,7 +1311,7 @@ fn corridor_project_conserves_output_and_forecasts_transfer() {
 }
 
 #[test]
-fn future_machines_shortage_never_blames_silicon() {
+fn chip_oil_shortage_never_blames_silicon() {
     let mut s = industry_sandbox([Faction::Egypt, Faction::Rome]);
     let p0 = PlayerId(0);
     let p1 = PlayerId(1);
@@ -1284,6 +1335,7 @@ fn future_machines_shortage_never_blames_silicon() {
         put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
     }
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::ChipFab);
     let tank = spawn_unit(
         &mut s,
         p0,
@@ -1298,11 +1350,11 @@ fn future_machines_shortage_never_blames_silicon() {
     let mut events = Vec::new();
     resources::update_supply(&mut s, &mut events);
 
-    // Exact shortage cause: Machines (no Oil), NEVER Silicon!
+    // Exact shortage cause: Microchips (no Oil), NEVER Silicon!
     assert_eq!(resources::unit_unsupplied(&s, &s.units[&tank]), None);
     assert_eq!(
         resources::unit_unsupplied_manufactured(&s, &s.units[&tank]).map(|(g, _)| g),
-        Some(industry::ManufacturedGood::Machines)
+        Some(industry::ManufacturedGood::Microchips)
     );
     assert!(
         !events.iter().any(|e| matches!(
@@ -1316,7 +1368,7 @@ fn future_machines_shortage_never_blames_silicon() {
     );
     assert!(events.iter().any(|e| matches!(
         e,
-        crate::Event::MachinesShortage {
+        crate::Event::MicrochipsShortage {
             idle: 1,
             supplied: 0,
             used: 1,
@@ -1329,7 +1381,7 @@ fn future_machines_shortage_never_blames_silicon() {
     assert_eq!(uv.unsupplied, None);
     assert_eq!(
         uv.unsupplied_manufactured,
-        Some(industry::ManufacturedGood::Machines)
+        Some(industry::ManufacturedGood::Microchips)
     );
     let silicon_view = v
         .supply
@@ -1341,7 +1393,7 @@ fn future_machines_shortage_never_blames_silicon() {
         "Silicon SupplyView must not mark AutonomousArmour idle: {silicon_view:?}"
     );
 
-    // Combat breakdown preserves the -25% penalty and blames Machines, never Silicon.
+    // Combat breakdown preserves the -25% penalty and blames Microchips, never Silicon.
     let mut b = Breakdown::default();
     resources::add_unsupplied_with_industry(
         &mut b,
@@ -1353,7 +1405,11 @@ fn future_machines_shortage_never_blames_silicon() {
     );
     assert!(b.total < 0);
     assert!(b.parts.iter().all(|(label, _)| !label.contains("Silicon")));
-    assert!(b.parts.iter().any(|(label, _)| label.contains("Machines")));
+    assert!(
+        b.parts
+            .iter()
+            .any(|(label, _)| label.contains("Microchips"))
+    );
     assert!(uv.unsupplied_steel);
 }
 
@@ -1382,12 +1438,7 @@ fn steel_only_shortage_reports_steel_and_never_blames_oil() {
         put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
     }
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
-    let tank = spawn_unit(
-        &mut s,
-        p0,
-        UnitKind::AutonomousArmour,
-        Hex::from_offset(5, 6),
-    );
+    let tank = spawn_unit(&mut s, p0, UnitKind::MainBattleTank, Hex::from_offset(5, 6));
     resources::update_supply(&mut s, &mut Vec::new());
     assert!(!resources::unit_is_unsupplied(&s, &s.units[&tank]));
 
@@ -1461,7 +1512,7 @@ fn steel_only_shortage_reports_steel_and_never_blames_oil() {
     resources::add_unsupplied_with_industry(
         &mut b,
         Faction::Egypt,
-        UnitKind::AutonomousArmour,
+        UnitKind::MainBattleTank,
         false,
         uv.unsupplied,
         uv.unsupplied_manufactured.map(|g| (g, None)),
@@ -1469,7 +1520,7 @@ fn steel_only_shortage_reports_steel_and_never_blames_oil() {
     assert_eq!(
         b.total,
         -resources::unsupplied_penalty(
-            data::unit_stats_for(Faction::Egypt, UnitKind::AutonomousArmour).strength
+            data::unit_stats_for(Faction::Egypt, UnitKind::MainBattleTank).strength
         )
     );
     assert!(b.parts.iter().any(|(label, _)| label.contains("Machines")));
@@ -1518,24 +1569,22 @@ fn upgrade_validation_credits_resources_released_by_earlier_upgrades() {
         put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
     }
 
-    // 1 Forge supplies 1 Steel (held by a Crossbowman); upgrading Crossbowman -> CombatDrone
-    // (Silicon, 1 spare) frees that 1 Steel so the second upgrade (Horseman -> Cavalry, Steel)
-    // is accepted at sufficient Gold and refused when Gold falls short!
-    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Forge);
+    // A running Fab and Crossbowman each hold one Steel. Joining that batch
+    // releases the Crossbowman's Steel for a Cavalry in the same order list.
+    let c2 = CityId(3);
+    s.cities
+        .insert(c2, bare_city(3, p0, Hex::from_offset(10, 6), false, 6));
+    claim_ring(&mut s, c2);
+    economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Forge);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::ChipFab);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(4, 5), Resource::Oil);
     let xbow = spawn_unit(&mut s, p0, UnitKind::Crossbowman, Hex::from_offset(5, 6));
     let horse = spawn_unit(&mut s, p0, UnitKind::Horseman, Hex::from_offset(5, 5));
-    let silicon_supply = resources::supplied(&s, p0, Resource::Silicon);
-    for n in 1..silicon_supply {
-        spawn_unit(
-            &mut s,
-            p0,
-            UnitKind::CombatDrone,
-            Hex::from_offset(10 + n, 8),
-        );
-    }
+    spawn_unit(&mut s, p0, UnitKind::CombatDrone, Hex::from_offset(10, 6));
     resources::update_supply(&mut s, &mut Vec::new());
     assert_eq!(industry::supply_summary(&s, p0).steel_spare(), 0);
-    assert_eq!(resources::spare(&s, p0, Resource::Silicon, None), 1);
+    assert_eq!(industry::microchips_spare(&s, p0, None), 1);
 
     let orders = vec![
         crate::Order::UpgradeUnit { unit: xbow },
@@ -1632,6 +1681,7 @@ fn ground_armour_upgrade_checks_existing_machine_allocation() {
         put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
     }
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::ChipFab);
     let early = spawn_unit(&mut s, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
     resources::update_supply(&mut s, &mut Vec::new());
 
@@ -1714,333 +1764,226 @@ fn partial_restoration_preserves_remaining_shortage_and_emits_only_restored_even
         put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
     }
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
-    let tank = spawn_unit(
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::ChipFab);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::MunitionsWorks);
+    put_deposit(&mut s, p0, c1, Hex::from_offset(4, 5), Resource::Niter);
+    let rocket = spawn_unit(
         &mut s,
         p0,
-        UnitKind::AutonomousArmour,
+        UnitKind::RocketArtillery,
         Hex::from_offset(5, 6),
     );
     resources::update_supply(&mut s, &mut Vec::new());
-
-    // Drop BOTH Machines (Iron/Forge) and Silicon.
-    s.map.get_mut(Hex::from_offset(4, 6)).unwrap().resource = None;
+    assert!(!resources::unit_is_unsupplied(&s, &s.units[&rocket]));
     drop_deposits(&mut s, p0, Resource::Silicon);
+    drop_deposits(&mut s, p0, Resource::Niter);
+    let mut events = Vec::new();
+    resources::update_supply(&mut s, &mut events);
+    use industry::ManufacturedGood::{Microchips, Munitions};
+    let v = player_view(&s, p0);
+    let u = v.units.iter().find(|u| u.id == rocket).unwrap();
+    assert_eq!(
+        (u.unsupplied_manufactured, u.also_unsupplied),
+        (Some(Microchips), Some(Munitions))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, crate::Event::MunitionsShortage { idle: 1, .. }))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, crate::Event::MicrochipsShortage { idle: 1, .. }))
+    );
+    for (resource, remaining) in [
+        (Resource::Niter, Microchips),
+        (Resource::Silicon, Munitions),
+    ] {
+        let mut partial = s.clone();
+        put_deposit(&mut partial, p0, c1, Hex::from_offset(4, 5), resource);
+        events.clear();
+        resources::update_supply(&mut partial, &mut events);
+        assert_eq!(
+            events
+                .iter()
+                .any(|e| matches!(e, crate::Event::MunitionsShortage { idle: 0, .. })),
+            resource == Resource::Niter
+        );
+        assert_eq!(
+            events
+                .iter()
+                .any(|e| matches!(e, crate::Event::MicrochipsShortage { idle: 0, .. })),
+            resource == Resource::Silicon
+        );
+        let v2 = player_view(&partial, p0);
+        let u2 = v2.units.iter().find(|u| u.id == rocket).unwrap();
+        assert_eq!(
+            (u2.unsupplied_manufactured, u2.also_unsupplied),
+            (Some(remaining), None)
+        );
+        assert_eq!(u2.unsupplied_loss, u.unsupplied_loss);
+        assert!(u2.unsupplied_loss.is_some());
+    }
+}
+
+fn fab_empire() -> (GameState, PlayerId, CityId) {
+    let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
+    let p = PlayerId(0);
+    s.player_mut(p).techs.extend(TechId::ALL);
+    s.player_mut(p).techs.remove(&TechId::NuclearFission);
+    s.player_mut(p).techs.remove(&TechId::FusionPower);
+    let c = CityId(1);
+    s.cities
+        .insert(c, bare_city(1, p, Hex::from_offset(5, 6), true, 8));
+    claim_ring(&mut s, c);
+    for b in [BuildingKind::Factory, BuildingKind::ChipFab] {
+        economy::install_building(s.cities.get_mut(&c).unwrap(), b);
+    }
+    for (x, r) in [
+        (4, Resource::Iron),
+        (6, Resource::Oil),
+        (7, Resource::Silicon),
+    ] {
+        put_deposit(&mut s, p, c, Hex::from_offset(x, 6), r);
+    }
     resources::update_supply(&mut s, &mut Vec::new());
-    assert_eq!(
-        resources::unit_unsupplied(&s, &s.units[&tank]),
-        Some(Resource::Silicon)
-    );
-    assert_eq!(
-        resources::unit_unsupplied_manufactured(&s, &s.units[&tank]).map(|(g, _)| g),
-        Some(industry::ManufacturedGood::Machines)
-    );
-
-    // Direction A: restore ONLY Iron -> MachinesShortage { idle: 0 } fires, yet unit still suffers
-    // Silicon unsupplied penalty!
-    let mut iron_back = s.clone();
-    put_deposit(
-        &mut iron_back,
-        p0,
-        c1,
-        Hex::from_offset(4, 6),
-        Resource::Iron,
-    );
-    let mut ev_iron = Vec::new();
-    resources::update_supply(&mut iron_back, &mut ev_iron);
-    assert!(ev_iron.iter().any(|e| matches!(
-        e,
-        crate::Event::MachinesShortage {
-            player,
-            idle: 0,
-            supplied: 1,
-            used: 1,
-        } if *player == p0
-    )));
-    let uv_a = player_view(&iron_back, p0)
-        .units
-        .into_iter()
-        .find(|u| u.id == tank)
-        .unwrap();
-    assert_eq!(uv_a.unsupplied, Some(Resource::Silicon));
-    assert_eq!(uv_a.unsupplied_manufactured, None);
-    assert!(uv_a.unsupplied_loss.is_some_and(|l| l > 0));
-
-    // Direction B: restore ONLY Silicon while Iron is still missing -> Silicon SupplyShortage
-    // { idle: 0 } fires, yet unit still suffers Machines unsupplied penalty!
-    let mut silicon_back = s.clone();
-    put_deposit(
-        &mut silicon_back,
-        p0,
-        c1,
-        Hex::from_offset(5, 7),
-        Resource::Silicon,
-    );
-    let mut ev_silicon = Vec::new();
-    resources::update_supply(&mut silicon_back, &mut ev_silicon);
-    assert!(ev_silicon.iter().any(|e| matches!(
-        e,
-        crate::Event::SupplyShortage {
-            player,
-            resource: Resource::Silicon,
-            idle: 0,
-            supplied: 3,
-            used: 1,
-            reason: None,
-        } if *player == p0
-    )));
-    let uv_b = player_view(&silicon_back, p0)
-        .units
-        .into_iter()
-        .find(|u| u.id == tank)
-        .unwrap();
-    assert_eq!(uv_b.unsupplied, None);
-    assert_eq!(
-        uv_b.unsupplied_manufactured,
-        Some(industry::ManufacturedGood::Machines)
-    );
-    assert!(uv_b.unsupplied_loss.is_some_and(|l| l > 0));
+    (s, p, c)
 }
 
 #[test]
-fn future_upgrade_preserves_machine_priority_across_turns_ties_and_air_ground_mix() {
-    // Regression for PR #3349 R4: upgrading a supplied Machines-using unit into a Future form
-    // moves its Oil record from `SupplyUser::Unit` to `SupplyUser::Machines` (while `Unit` takes
-    // Silicon). That must NOT reset its Oil/Steel `since` turn or lose same-turn tie-break order
-    // to another Machines-using unit, and the unsupplied second unit must remain refused next turn.
-    let make_two_factory_world = || {
-        let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
-        let p0 = PlayerId(0);
-        let p1 = PlayerId(1);
-        s.player_mut(p0).techs.extend(TechId::ALL);
-        s.player_mut(p0).techs.remove(&TechId::FusionPower);
-
-        let c1 = CityId(1);
-        let c2 = CityId(2);
-        let enemy = CityId(3);
-        s.cities
-            .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 8));
-        s.cities
-            .insert(c2, bare_city(2, p0, Hex::from_offset(10, 6), false, 8));
-        s.cities
-            .insert(enemy, bare_city(3, p1, Hex::from_offset(18, 6), true, 8));
-        claim_ring(&mut s, c1);
-        claim_ring(&mut s, c2);
-        claim_ring(&mut s, enemy);
-        for (c, x, y, r) in [
-            (c1, 4, 6, Resource::Iron),
-            (c1, 6, 6, Resource::Coal),
-            (c1, 5, 5, Resource::Oil),
-            (c1, 5, 7, Resource::Silicon),
-            (c2, 9, 6, Resource::Iron),
-            (c2, 11, 6, Resource::Coal),
-        ] {
-            put_deposit(&mut s, p0, c, Hex::from_offset(x, y), r);
-        }
-        economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
-        economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Factory);
-        (s, p0, p1, c1, c2)
+fn fab_batches_share_inputs_and_fission_only_waives_the_extra_oil() {
+    let (mut s, p, c) = fab_empire();
+    let c2 = CityId(2);
+    s.cities
+        .insert(c2, bare_city(2, p, Hex::from_offset(10, 6), false, 8));
+    claim_ring(&mut s, c2);
+    for b in [BuildingKind::Factory, BuildingKind::ChipFab] {
+        economy::install_building(s.cities.get_mut(&c2).unwrap(), b);
+    }
+    resources::update_supply(&mut s, &mut Vec::new());
+    let item = ProductionItem::Unit {
+        unit: UnitKind::CombatDrone,
     };
-
-    // Case 1: Turn-ordered ground EarlyTanks (A on turn 1, B on turn 2; c2 lost on turn 3).
-    // Submitting just A's upgrade, or [A, B], or [B, A], must keep A supplied after resolution and
-    // keep B unsupplied & refused on the following turn.
-    let (mut s, p0, p1, _c1, c2) = make_two_factory_world();
-    s.turn = 1;
-    let a = spawn_unit(&mut s, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
-    resources::update_supply(&mut s, &mut Vec::new());
-    s.turn = 2;
-    let b = spawn_unit(&mut s, p0, UnitKind::EarlyTank, Hex::from_offset(4, 5));
-    resources::update_supply(&mut s, &mut Vec::new());
-    s.turn = 3;
-    s.cities.get_mut(&c2).unwrap().owner = p1;
-    resources::update_supply(&mut s, &mut Vec::new());
-    assert!(!resources::unit_unsupplied_steel(&s, &s.units[&a]));
-    assert!(resources::unit_unsupplied_steel(&s, &s.units[&b]));
-
-    for orders in [
-        vec![crate::Order::UpgradeUnit { unit: a }],
-        vec![
-            crate::Order::UpgradeUnit { unit: a },
-            crate::Order::UpgradeUnit { unit: b },
-        ],
-        vec![
-            crate::Order::UpgradeUnit { unit: b },
-            crate::Order::UpgradeUnit { unit: a },
-        ],
-    ] {
-        let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
-        assert_eq!(after.units[&a].kind, UnitKind::AutonomousArmour);
-        assert_eq!(after.units[&b].kind, UnitKind::EarlyTank);
-        let v_after = player_view(&after, p0);
-        let ua = v_after.units.iter().find(|u| u.id == a).unwrap();
-        let ub = v_after.units.iter().find(|u| u.id == b).unwrap();
-        assert_eq!(ua.unsupplied, None);
-        assert!(!ua.unsupplied_steel);
-        assert_eq!(ua.unsupplied_loss, None);
-        assert!(ub.unsupplied_steel);
-        assert!(ub.upgrade_supply_blocker.is_some());
-        assert_eq!(ub.upgrade_cost, None);
-        // Following turn: B must still be refused!
-        let next_b = vec![crate::Order::UpgradeUnit { unit: b }];
-        assert!(!crate::rules::validate_orders(&after, p0, &next_b).is_empty());
-        let (turn4, _) = resolve_turn(&after, &BTreeMap::from([(p0, next_b)]));
-        assert_eq!(turn4.units[&b].kind, UnitKind::EarlyTank);
-    }
-
-    // Case 2a: Same-turn Steel tie (A and B both enter on turn 1; lower UnitId A holds the
-    // single Steel slot after c2 is lost on turn 2).
-    {
-        let (mut tie, p0, p1, _c1, c2) = make_two_factory_world();
-        tie.turn = 1;
-        let a = spawn_unit(&mut tie, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
-        let b = spawn_unit(&mut tie, p0, UnitKind::EarlyTank, Hex::from_offset(4, 5));
-        resources::update_supply(&mut tie, &mut Vec::new());
-        tie.turn = 2;
-        tie.cities.get_mut(&c2).unwrap().owner = p1;
-        resources::update_supply(&mut tie, &mut Vec::new());
-        assert!(!resources::unit_is_unsupplied(&tie, &tie.units[&a]));
-        assert!(resources::unit_unsupplied_steel(&tie, &tie.units[&b]));
-
-        let up_a = vec![crate::Order::UpgradeUnit { unit: a }];
-        assert!(crate::rules::validate_orders(&tie, p0, &up_a).is_empty());
-        let (after, _) = resolve_turn(&tie, &BTreeMap::from([(p0, up_a)]));
-        assert_eq!(after.units[&a].kind, UnitKind::AutonomousArmour);
-        assert!(
-            !resources::unit_is_unsupplied(&after, &after.units[&a]),
-            "upgraded A must keep its Machine on a same-turn Steel tie"
-        );
-        assert!(
-            resources::unit_unsupplied_steel(&after, &after.units[&b]),
-            "B must remain Steel-unsupplied after A upgrades"
-        );
-        let next_b = vec![crate::Order::UpgradeUnit { unit: b }];
-        assert!(!crate::rules::validate_orders(&after, p0, &next_b).is_empty());
-        let (turn3, _) = resolve_turn(&after, &BTreeMap::from([(p0, next_b)]));
-        assert_eq!(turn3.units[&b].kind, UnitKind::EarlyTank);
-    }
-
-    // Case 2b: Same-turn Oil tie (unimproved Oil = 2 supply, 3 Factories = 3 Steel, 3 EarlyTanks
-    // A/B/C all enter on turn 1 so A & B hold Oil while C is Oil-idle; upgrading B moves B to
-    // `SupplyUser::Machines` and must keep B ahead of C on the same-turn tie).
-    {
-        let (mut tie, p0, _p1, c1, _c2) = make_two_factory_world();
-        let c3 = CityId(4);
-        tie.cities
-            .insert(c3, bare_city(4, p0, Hex::from_offset(5, 11), false, 8));
-        claim_ring(&mut tie, c3);
-        put_deposit(&mut tie, p0, c3, Hex::from_offset(4, 11), Resource::Iron);
-        put_deposit(&mut tie, p0, c3, Hex::from_offset(6, 11), Resource::Coal);
-        economy::install_building(tie.cities.get_mut(&c3).unwrap(), BuildingKind::Factory);
-        // Unimproved Oil deposit provides 2 Oil supply while 3 Factories provide 3 Steel.
-        tie.map.get_mut(Hex::from_offset(5, 5)).unwrap().improved = false;
-        let _ = c1;
-
-        tie.turn = 1;
-        let a = spawn_unit(&mut tie, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
-        let b = spawn_unit(&mut tie, p0, UnitKind::EarlyTank, Hex::from_offset(4, 6));
-        let c = spawn_unit(&mut tie, p0, UnitKind::EarlyTank, Hex::from_offset(6, 6));
-        resources::update_supply(&mut tie, &mut Vec::new());
-        assert!(!resources::unit_is_unsupplied(&tie, &tie.units[&a]));
-        assert!(!resources::unit_is_unsupplied(&tie, &tie.units[&b]));
+    for n in 0..=2 {
+        let batches = i32::from(n > 0);
+        let sum = industry::supply_summary(&s, p);
         assert_eq!(
-            resources::unit_unsupplied_manufactured(&tie, &tie.units[&c]).map(|(g, _)| g),
-            Some(industry::ManufacturedGood::Machines)
+            (
+                sum.microchips_supply,
+                sum.microchips_used,
+                sum.machines_used
+            ),
+            (2, n, batches)
         );
-
-        tie.turn = 2;
-        let up_b = vec![crate::Order::UpgradeUnit { unit: b }];
-        assert!(crate::rules::validate_orders(&tie, p0, &up_b).is_empty());
-        let (after, _) = resolve_turn(&tie, &BTreeMap::from([(p0, up_b)]));
-        assert_eq!(after.units[&b].kind, UnitKind::AutonomousArmour);
-        assert!(
-            !resources::unit_is_unsupplied(&after, &after.units[&b]),
-            "upgraded B must keep its Oil/Machine ahead of same-turn C"
-        );
-        assert_eq!(
-            resources::unit_unsupplied_manufactured(&after, &after.units[&c]).map(|(g, _)| g),
-            Some(industry::ManufacturedGood::Machines)
-        );
-        let v_after = player_view(&after, p0);
-        let uc = v_after.units.iter().find(|u| u.id == c).unwrap();
-        assert!(uc.upgrade_supply_blocker.is_some());
-        assert_eq!(uc.upgrade_cost, None);
-        let next_c = vec![crate::Order::UpgradeUnit { unit: c }];
-        assert!(!crate::rules::validate_orders(&after, p0, &next_c).is_empty());
-        let (turn3, _) = resolve_turn(&after, &BTreeMap::from([(p0, next_c)]));
-        assert_eq!(turn3.units[&c].kind, UnitKind::EarlyTank);
-    }
-
-    // Case 3: Mixed Biplane + EarlyTank (both directions: Biplane older vs EarlyTank older).
-    for air_first in [true, false] {
-        let (mut mix, p0, p1, c1, c2) = make_two_factory_world();
-        mix.turn = 1;
-        let (plane_id, tank_id) = if air_first {
-            let pid = mix.alloc_unit_id();
-            mix.aircraft.push(crate::state::Aircraft {
-                id: pid,
-                kind: UnitKind::Biplane,
-                city: c1,
-                hp: 100,
-                xp: 0,
-                promotions: Vec::new(),
-                name: None,
-                record: Default::default(),
-            });
-            resources::update_supply(&mut mix, &mut Vec::new());
-            mix.turn = 2;
-            let tid = spawn_unit(&mut mix, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
-            resources::update_supply(&mut mix, &mut Vec::new());
-            (pid, tid)
-        } else {
-            let tid = spawn_unit(&mut mix, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
-            resources::update_supply(&mut mix, &mut Vec::new());
-            mix.turn = 2;
-            let pid = mix.alloc_unit_id();
-            mix.aircraft.push(crate::state::Aircraft {
-                id: pid,
-                kind: UnitKind::Biplane,
-                city: c1,
-                hp: 100,
-                xp: 0,
-                promotions: Vec::new(),
-                name: None,
-                record: Default::default(),
-            });
-            resources::update_supply(&mut mix, &mut Vec::new());
-            (pid, tid)
-        };
-        mix.turn = 3;
-        mix.cities.get_mut(&c2).unwrap().owner = p1;
-        resources::update_supply(&mut mix, &mut Vec::new());
-
-        let first_order = if air_first {
-            vec![crate::Order::UpgradeAircraft {
-                plane: plane_id,
-                to: Some(UnitKind::Fighter),
-            }]
-        } else {
-            vec![crate::Order::UpgradeUnit { unit: tank_id }]
-        };
-        assert!(crate::rules::validate_orders(&mix, p0, &first_order).is_empty());
-        let (after, _) = resolve_turn(&mix, &BTreeMap::from([(p0, first_order)]));
-        let plane = after.aircraft.iter().find(|x| x.id == plane_id).unwrap();
-        let tank = &after.units[&tank_id];
-        if air_first {
-            assert_eq!(plane.kind, UnitKind::StealthFighter);
-            assert!(!resources::aircraft_is_unsupplied(&after, plane));
-            assert!(resources::unit_unsupplied_steel(&after, tank));
-            let next_tank = vec![crate::Order::UpgradeUnit { unit: tank_id }];
-            assert!(!crate::rules::validate_orders(&after, p0, &next_tank).is_empty());
-        } else {
-            assert_eq!(tank.kind, UnitKind::AutonomousArmour);
-            assert!(!resources::unit_is_unsupplied(&after, tank));
-            assert!(resources::aircraft_unsupplied_steel(&after, plane));
-            let next_plane = vec![crate::Order::UpgradeAircraft {
-                plane: plane_id,
-                to: Some(UnitKind::Fighter),
-            }];
-            assert!(!crate::rules::validate_orders(&after, p0, &next_plane).is_empty());
+        assert_eq!(resources::in_use(&s, p, Resource::Silicon), batches);
+        assert_eq!(resources::in_use(&s, p, Resource::Oil), 2 * batches);
+        if n < 2 {
+            assert_eq!(resources::start_blocker(&s, &s.cities[&c], item), None);
+            spawn_unit(&mut s, p, UnitKind::CombatDrone, Hex::from_offset(5 + n, 6));
+            resources::update_supply(&mut s, &mut Vec::new());
         }
+    }
+    assert!(
+        resources::start_blocker(&s, &s.cities[&c], item)
+            .unwrap()
+            .contains("extra Oil")
+    );
+    s.player_mut(p).techs.insert(TechId::NuclearFission);
+    assert_eq!(resources::in_use(&s, p, Resource::Oil), 1);
+    assert_eq!(resources::start_blocker(&s, &s.cities[&c], item), None);
+    s.cities.get_mut(&c).unwrap().producing = Some(item);
+    let sum = industry::supply_summary(&s, p);
+    assert_eq!(
+        (
+            sum.microchips_supply,
+            sum.microchips_reserved,
+            sum.machines_reserved
+        ),
+        (4, 1, 1)
+    );
+    assert_eq!(resources::spare(&s, p, Resource::Oil, None), 1);
+    assert_eq!(resources::spare(&s, p, Resource::Silicon, None), 1);
+    drop_deposits(&mut s, p, Resource::Oil);
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(industry::supply_summary(&s, p).microchips_supply, 0);
+    assert!(s.units_of(p).all(|u| resources::unit_is_unsupplied(&s, u)));
+}
+
+#[test]
+fn a_plant_reclaims_steel_only_when_replacing_the_last_chip_order() {
+    let (mut s, p, c) = fab_empire();
+    for unit in [UnitKind::Tank, UnitKind::JetFighter] {
+        s.cities.get_mut(&c).unwrap().producing = Some(ProductionItem::Unit { unit });
+        assert_eq!(industry::plant_blocker(&s, &s.cities[&c]), None);
+        assert!(industry::plant_check(&s, &s.cities[&c], false).is_some());
+    }
+    spawn_unit(&mut s, p, UnitKind::CombatDrone, Hex::from_offset(6, 6));
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert!(industry::plant_blocker(&s, &s.cities[&c]).is_some());
+}
+
+#[test]
+fn fab_competes_with_tanks_by_seniority_and_shares_with_aircraft() {
+    for tank_first in [true, false] {
+        let (mut s, p, c) = fab_empire();
+        let mut tank = None;
+        if tank_first {
+            tank = Some(spawn_unit(
+                &mut s,
+                p,
+                UnitKind::Tank,
+                Hex::from_offset(5, 6),
+            ));
+        } else {
+            crate::rules::air::base_new(&mut s, c, UnitKind::JetFighter);
+        }
+        resources::update_supply(&mut s, &mut Vec::new());
+        s.turn += 1;
+        if tank_first {
+            crate::rules::air::base_new(&mut s, c, UnitKind::JetFighter);
+        }
+        let tank =
+            tank.unwrap_or_else(|| spawn_unit(&mut s, p, UnitKind::Tank, Hex::from_offset(5, 6)));
+        resources::update_supply(&mut s, &mut Vec::new());
+        let build = ProductionItem::Unit {
+            unit: UnitKind::CombatDrone,
+        };
+        assert_eq!(
+            resources::start_blocker(&s, &s.cities[&c], build).is_some(),
+            tank_first
+        );
+        let drone = spawn_unit(&mut s, p, UnitKind::CombatDrone, Hex::from_offset(6, 6));
+        assert!(resources::start_blocker(&s, &s.cities[&c], build).is_some());
+        resources::update_supply(&mut s, &mut Vec::new());
+        assert_eq!(
+            resources::aircraft_is_unsupplied(&s, &s.aircraft[0]),
+            tank_first
+        );
+        assert_eq!(
+            resources::unit_is_unsupplied(&s, &s.units[&drone]),
+            tank_first
+        );
+        assert_eq!(
+            resources::unit_is_unsupplied(&s, &s.units[&tank]),
+            !tank_first
+        );
+        assert_eq!(
+            industry::supply_summary(&s, p).microchips_supply,
+            if tank_first { 0 } else { 2 }
+        );
+
+        // A missing batch input leaves the Machine for the Tank.
+        drop_deposits(&mut s, p, Resource::Silicon);
+        resources::update_supply(&mut s, &mut Vec::new());
+        assert!(!resources::unit_is_unsupplied(&s, &s.units[&tank]));
+        assert!(resources::aircraft_is_unsupplied(&s, &s.aircraft[0]));
+        put_deposit(&mut s, p, c, Hex::from_offset(7, 6), Resource::Silicon);
+        resources::update_supply(&mut s, &mut Vec::new());
+        assert_eq!(
+            resources::unit_is_unsupplied(&s, &s.units[&tank]),
+            !tank_first
+        );
     }
 }
 
@@ -2071,6 +2014,7 @@ fn mounted_upgrade_held_back_omits_false_raw_resource_blame_when_machines_short_
     ] {
         put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
     }
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::ChipFab);
     let horse = spawn_unit(&mut s, p0, UnitKind::Horseman, Hex::from_offset(5, 6));
     resources::update_supply(&mut s, &mut Vec::new());
 
@@ -2084,8 +2028,8 @@ fn mounted_upgrade_held_back_omits_false_raw_resource_blame_when_machines_short_
     assert_eq!(u1.upgrade_cost, Some(268));
     assert_eq!(
         u1.upgrade_held_back.as_ref().and_then(|h| h.supply_need),
-        Some(industry::SupplyKind::Machines),
-        "missing Factory must name Machines (not Silicon or Oil) in upgrade_held_back: {:?}",
+        Some(industry::SupplyKind::Microchips),
+        "newest armour needs Microchips in upgrade_held_back: {:?}",
         u1.upgrade_held_back
     );
 
@@ -2713,7 +2657,7 @@ fn forge_steel_chain_early_cost_pop_gate_and_indirect_fire_name() {
 #[test]
 fn industry_prepares_both_inputs_before_gunpowder_units() {
     use UnitKind::*;
-    use industry::SupplyKind::{Munitions, Steel};
+    use industry::SupplyKind::{Microchips, Munitions, Steel};
     let standard = RuleExperiments::default();
     let rules = RuleExperiments {
         industry: true,
@@ -2751,7 +2695,6 @@ fn industry_prepares_both_inputs_before_gunpowder_units() {
         FieldCannon,
         Howitzer,
         Artillery,
-        RocketArtillery,
     ] {
         assert_eq!(
             industry::unit_supply_kinds(rules, unit),
@@ -2766,6 +2709,10 @@ fn industry_prepares_both_inputs_before_gunpowder_units() {
             [Resource::Niter, Resource::Coal]
         );
     }
+    assert_eq!(
+        industry::unit_supply_kinds(rules, RocketArtillery),
+        [Microchips, Munitions]
+    );
     assert_eq!(
         industry::upgrade_supply_needs(rules, Crossbowman, Arquebusier),
         [Munitions]

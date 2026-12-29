@@ -506,6 +506,13 @@ pub fn research_why(view: &PlayerView, tech: TechId) -> String {
             return format!("{lead}: {name} unlocks {}.", unlock.name);
         }
     }
+    if view.rule_experiments.industry {
+        match tech {
+            TechId::Semiconductors => return "Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.".into(),
+            TechId::NuclearFission => return "Nuclear Fission saves 1 Oil per Chip Fab batch. Machines still need Oil.".into(),
+            _ => {}
+        }
+    }
     if let Some(resource) = legatum_core::resources::Resource::STRATEGIC
         .iter()
         .find(|r| legatum_core::resources::revealed_by(view.rule_experiments, **r) == Some(tech))
@@ -518,7 +525,7 @@ pub fn research_why(view: &PlayerView, tech: TechId) -> String {
     if tech == legatum_core::data::EMBARK_TECH {
         return format!("{name} lets your land units cross Coast tiles.");
     }
-    // Industry's two technologies with nothing to build say what they do.
+    // Explain technologies whose benefits are passive.
     match tech {
         TechId::ScientificMethod => {
             return format!("{name} adds 10% Science in cities with a University.");
@@ -1399,7 +1406,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn industry_technologies_with_no_card_to_build_still_give_a_reason() {
+    fn industry_research_explains_passive_benefits_and_chip_production() {
         let mut setup = legatum_core::GameSetup::all_ai(3);
         setup.rule_experiments.industry = true;
         let view = legatum_core::view::player_view(&legatum_core::new_game(&setup), PlayerId(0));
@@ -1414,7 +1421,11 @@ mod tests {
             ),
             (
                 TechId::Semiconductors,
-                "Semiconductors shows Silicon on the map.",
+                "Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.",
+            ),
+            (
+                TechId::NuclearFission,
+                "Nuclear Fission saves 1 Oil per Chip Fab batch. Machines still need Oil.",
             ),
         ] {
             assert_eq!(research_why(&view, tech), why);

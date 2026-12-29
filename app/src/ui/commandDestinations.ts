@@ -48,7 +48,8 @@ const hasWords = (text: string, words: string[]) => {
 /** Keep "units" meaningful in other searches, and never turn a question into an order. */
 const supplyAsked = (q: string) => /^(?:what|which)\s+units?\s+(?:needs?|uses?|requires?)\s+(?:the\s+)?(.+?)\s*[?.!]*$/.exec(q)?.[1];
 const supplyTopic = (entry: Destination, name: string) =>
-  (entry.detail === 'Industry supply' || entry.detail === 'Strategic resource') && normalize(entry.label) === name;
+  (entry.detail === 'Industry supply' || entry.detail === 'Strategic resource') && (normalize(entry.label) === name
+    || (entry.label === 'Microchips' && /^(?:micro)?chips?$/.test(name)));
 
 /** "What is Siege?" and "what are Munitions for" ask for the thing of that name, not for a question that shares the word. */
 export const asksWhatIs = (query: string, entry?: Destination) => {

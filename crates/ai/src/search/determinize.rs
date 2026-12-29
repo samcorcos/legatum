@@ -232,8 +232,9 @@ pub(crate) fn determinize_with(
         if view.rule_experiments.industry {
             let mut ind_supply: Vec<legatum_core::industry::IndustrySupplyRecord> = Vec::new();
             for u in view.units.iter().filter(|u| u.owner == view.me) {
-                if let Some(mat) = legatum_core::industry::unit_manufactured_need(u.kind) {
-                    let idle = u.unsupplied_manufactured == Some(mat);
+                for mat in legatum_core::industry::unit_manufactured_needs(u.kind) {
+                    let idle =
+                        u.unsupplied_manufactured == Some(mat) || u.also_unsupplied == Some(mat);
                     ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
                         user: legatum_core::resources::SupplyUser::Unit { unit: u.id },
                         material: mat,

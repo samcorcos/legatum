@@ -944,20 +944,11 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
     text = e.idle > 0 ? `${name} ${isOrAre(name)} short of ${resource}: ${idleCountText(e.idle)}`
       : e.used > 0 ? `${whose} ${resource} supply is restored` : `${whose} buildings and units no longer use ${resource}`;
   }
-  if (e.type === 'SteelShortage') {
+  if (e.type === 'SteelShortage' || e.type === 'MunitionsShortage' || e.type === 'MachinesShortage' || e.type === 'MicrochipsShortage') {
+    const good = e.type.replace('Shortage', '');
     const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Steel: ${e.idle} ${unitWord} idle`
-      : e.used > 0 ? `${whose} Steel supply is restored` : `${whose} units no longer use Steel`;
-  }
-  if (e.type === 'MunitionsShortage') {
-    const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Munitions: ${e.idle} ${unitWord} idle`
-      : e.used > 0 ? `${whose} Munitions supply is restored` : `${whose} units no longer use Munitions`;
-  }
-  if (e.type === 'MachinesShortage') {
-    const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Machines: ${e.idle} ${unitWord} idle`
-      : e.used > 0 ? `${whose} Machines supply is restored` : `${whose} units no longer use Machines`;
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of ${good}: ${e.idle} ${unitWord} idle`
+      : e.used > 0 ? `${whose} ${good} supply is restored` : `${whose} units no longer use ${good}`;
   }
   if (e.type === 'ResourceLeaseExpiring') {
     const rname = RESOURCE_INFO[e.resource].name;
@@ -1953,29 +1944,23 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
       });
     }
-    case 'MunitionsShortage': {
-      if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Munitions any more', { players: [e.player], weight: 0, tone: 'neutral' });
-      if (e.idle === 0) return line('economy', 'Munitions supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
-      const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-      const have = e.supplied === 0 ? 'no Munitions' : `${e.supplied} Munitions`;
-      return line('economy', 'Short of Munitions. Build a Munitions Works and secure Niter and Coal.', {
-        players: [e.player],
-        weight: mine(e.player) ? 2 : 0,
-        tone: toneFor(e.player, false),
-        details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
-      });
-    }
+    case 'MunitionsShortage':
+    case 'MicrochipsShortage':
     case 'MachinesShortage': {
-      if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Machines any more', { players: [e.player], weight: 0, tone: 'neutral' });
-      if (e.idle === 0) return line('economy', 'Machines supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
+      const good = e.type.replace('Shortage', '');
+      if (e.idle === 0 && e.used === 0) return line('economy', `No unit uses ${good} any more`, { players: [e.player], weight: 0, tone: 'neutral' });
+      if (e.idle === 0) return line('economy', `${good} supply restored`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
       const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-      const have = e.supplied === 0 ? 'no Machines' : `${e.supplied} Machines`;
-      return line('economy', 'Short of Machines. Build a working Factory and secure Steel and Oil.', {
+      const have = e.supplied === 0 ? `no ${good}` : `${e.supplied} ${good}`;
+      const advice = e.type === 'MunitionsShortage' ? 'Build a Munitions Works and secure Niter and Coal.'
+        : e.type === 'MicrochipsShortage' ? 'Check your Chip Fabs, Machines, Silicon and Oil.'
+        : 'Build a working Factory and secure Steel and Oil.';
+      return line('economy', `Short of ${good}. ${advice}`, {
         players: [e.player],
         weight: mine(e.player) ? 2 : 0,
         tone: toneFor(e.player, false),
         details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
-        ...(mine(e.player) && ctx.oilLimitedForMachines !== false ? { findResource: 'Oil' as const } : {}),
+        ...(e.type === 'MachinesShortage' && mine(e.player) && ctx.oilLimitedForMachines !== false ? { findResource: 'Oil' as const } : {}),
       });
     }
     case 'ResourceLeaseExpiring': {

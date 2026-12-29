@@ -103,6 +103,7 @@ export const BUILDING_KINDS: BuildingKind[] = [
   'FertilizerWorks',
   'HaberBoschPlant',
   'MunitionsWorks',
+  'ChipFab',
 ];
 const ALL_TECHS = RULES.techOrder as TechId[];
 /** Standard's technologies in research order: five or six per era, nine eras (core `eras::TECHS`, exported with the rules). */
@@ -282,7 +283,8 @@ export const BUILDING_STATS: Record<
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Uses 1 Niter. Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit. Losing Niter stops the bonus.' },
   HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'Permanently converts 1 Steel to 2 Niter at a working Factory.', blurb: 'Construction reserves the Steel and ends road support. The Factory supplies Niter for domestic use only.' },
-  MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'Supplies gunpowder infantry and artillery. Uses Niter and Coal only as needed.' },
+  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: 'Supplies up to two units. Nuclear Fission removes the extra Oil cost. Machines still need Oil.' },
+  MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'Supplies gunpowder infantry, artillery and bombers. Uses Niter and Coal only as needed.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
   WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: 'First capital only: Walls that grow and mend; they can count toward a mission', blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. Can count toward a mission; lost with the city.` },
   AirDefence: { cost: 320, yields: {}, cityStrength: 0, requires: 'GuidedMissiles', summary: 'Meets enemy air strikes on this city', blurb: 'Stops one enemy air strike on this city each turn. Stealth Bombers pass it.' },
@@ -791,7 +793,7 @@ export const buildingMinPopulation = (building: BuildingKind, industry = false):
   industry && building === 'Forge' ? 3 : (BUILDING_STATS[building].minPopulation ?? 0);
 
 export function availableToFaction(faction: Faction, item: ProductionItem, industry = false): boolean {
-  if (item.kind === 'Building' && (item.building === 'FertilizerWorks' || item.building === 'HaberBoschPlant' || item.building === 'MunitionsWorks')) return industry;
+  if (item.kind === 'Building' && (item.building === 'FertilizerWorks' || item.building === 'HaberBoschPlant' || item.building === 'MunitionsWorks' || item.building === 'ChipFab')) return industry;
   // Nile Egypt grows with Grow, so it has no Food project (core `available_to_faction_rules`).
   if (item.kind === 'Project') {
     if (item.project === 'Grow') return faction === 'Egypt';
@@ -908,6 +910,7 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
 
 /** Show the payoff before the player has any units drawing on this supply. */
 export function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
+  if (good === 'Microchips') return 'Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each use 1 Microchip.';
   const first = { Steel: 'Crossbowman', Munitions: 'Musketman', Machines: 'EarlyTank' } as const;
   const tech = unitRequires(first[good], true);
   if (tech && !known.includes(tech)) {
@@ -917,7 +920,7 @@ export function industryUse(good: ManufacturedGood, known: readonly TechId[]): s
   switch (good) {
     case 'Steel': return 'Each Crossbowman needs 1 Steel. Factories use Steel to make Machines.';
     case 'Munitions': return 'Musketmen through Infantry and Arquebusiers through Rocket Artillery each need 1 Munitions. So does every bomber.';
-    case 'Machines': return 'Tanks and aircraft each need 1 Machines supply.';
+    case 'Machines': return 'Armour, Mechanised Infantry, Hunter-Killers and aircraft before jets each need 1 Machines. Chip Fabs also use Machines.';
   }
 }
 
@@ -925,13 +928,14 @@ export function industryProduct(building: BuildingKind): ManufacturedGood | null
   switch (building) {
     case 'Forge': return 'Steel';
     case 'MunitionsWorks': return 'Munitions';
+    case 'ChipFab': return 'Microchips';
     case 'Factory': return 'Machines';
     default: return null;
   }
 }
 
 export function industryBuildingLine(building: BuildingKind, faction: Faction | undefined, known: readonly TechId[]): string | null {
-  const recipe = industryBuildingRecipe(building, faction, known.includes('Combustion'));
+  const recipe = industryBuildingRecipe(building, faction, known.includes('Combustion'), known.includes('NuclearFission'));
   const good = industryProduct(building);
   return good ? `${recipe} · ${industryUse(good, known)}` : recipe;
 }

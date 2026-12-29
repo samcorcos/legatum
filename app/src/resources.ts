@@ -27,6 +27,7 @@ export const eraResource = (era0: number): Resource | null => ERA_RESOURCES[Math
 /** Industry's three manufactured supplies, as their tooltips and the command bar put them. */
 export const STEEL_RULE = 'Each working Forge turns 1 Iron into 1 Steel. A Factory keeps this unless diverted to a Haber–Bosch Plant, and spare Steel lets cities send Production by road.';
 export const MUNITIONS_RULE = `Each Munitions Works supplies up to ${RULES.industry.munitionsPerWorks} units. It uses 1 Niter and 1 Coal per unit.`;
+export const MICROCHIPS_RULE = `Each Chip Fab turns 1 Machines and 1 Silicon into ${RULES.industry.microchipsPerFab} Microchips on demand. Until Nuclear Fission, each batch also needs 1 extra Oil. Machines always need Oil.`;
 export const MACHINES_RULE = 'Each working Factory turns 1 Steel and 1 Oil into 1 Machines.';
 
 export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, ResourceInfo>;
@@ -56,7 +57,7 @@ const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Niter: 'your Fertilizer Works and Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
   Coal: 'your Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
   Oil: 'your Factories (1 Steel + 1 Oil → 1 Machines)',
-  Silicon: 'your Future drones, armour, and stealth aircraft',
+  Silicon: 'your Chip Fabs',
 };
 
 /** Who needs a resource, in the viewer's faction's building names (rule-aware for Industry mode). */
@@ -72,10 +73,10 @@ export function resourceUsersThisEra(resource: Resource, era: number, faction?: 
     if (resource === 'Coal') return 'Munitions Works (1 Niter + 1 Coal → 1 Munitions)';
     if (resource === 'Oil') return era === 5 ? 'Early Tanks and Biplanes (via Machines)'
       : era === 6 ? 'Tanks, Fighters and Bombers (via Machines)'
-      : era === 7 ? 'Mechanised Infantry, Main Battle Tanks and Jets (via Machines)'
-      : era === 8 ? 'Hunter-Killers, Autonomous Armour and Stealth aircraft (via Machines)'
+      : era === 7 ? 'Mechanised Infantry and Main Battle Tanks (via Machines), jets and Rocket Artillery (via Microchips)'
+      : era === 8 ? 'Hunter-Killers (via Machines), drones, Autonomous Armour and Stealth aircraft (via Microchips)'
       : 'Factories (1 Steel + 1 Oil → 1 Machines)';
-    if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Combat Drones, Autonomous Armour and Stealth aircraft';
+    if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Chip Fabs for jets, Rocket Artillery, Combat Drones, Autonomous Armour and stealth aircraft';
     return 'bonus Gold on a worked Copper tile';
   }
   if (resource === 'Iron') return era === 1
@@ -109,6 +110,7 @@ export function unitSupplyLine(unit: UnitKind, faction: Faction, industry: boole
   const uses = formatSupplyNeeds(needs);
   if (!uses || !details) return uses;
   const works = needs.includes('Munitions') ? ` ${MUNITIONS_RULE}` : '';
+  if (needs.includes('Microchips')) return `${uses}. ${MICROCHIPS_RULE}${works}`;
   if (needs.includes('Machines')) return `${uses}. ${details.canBuy ? 'Build or buy' : 'Build'} in a city with a working Factory, which combines 1 Steel and 1 Oil.${works}`;
   if (needs.includes('Munitions')) return `${uses}. ${MUNITIONS_RULE}`;
   if (needs.includes('Steel')) return `${uses}. Each working ${itemName({ kind: 'Building', building: 'Forge' }, faction)} turns 1 Iron into 1 Steel.`;

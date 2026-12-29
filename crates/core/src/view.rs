@@ -670,6 +670,9 @@ pub struct UnitView {
     /// unit's body is currently short of; fights at −25% strength (`unsupplied_loss`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsupplied_manufactured: Option<crate::industry::ManufacturedGood>,
+    /// Rocket Artillery may be short of Munitions and Microchips together.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub also_unsupplied: Option<crate::industry::ManufacturedGood>,
     /// Industry (Beta) (#3691): true when this unit's equipped pre-Industrial Siege is short of
     /// `Steel` (kept distinct from `unsupplied_manufactured` so units with both body and Siege
     /// supply never conflate which slot is idle).
@@ -754,6 +757,7 @@ impl UnitView {
             upgrade_supply_needs: Vec::new(),
             unsupplied: self.unsupplied,
             unsupplied_manufactured: self.unsupplied_manufactured,
+            also_unsupplied: self.also_unsupplied,
             unsupplied_siege_steel: self.unsupplied_siege_steel,
             unsupplied_steel: self.unsupplied_steel,
             unsupplied_loss: self.unsupplied_loss,
@@ -845,7 +849,7 @@ pub struct ProductionOption {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supply_need: Option<crate::resources::Resource>,
     /// Industry (Beta) (#3691): direct strategic supply kinds this item consumes (`[Steel]`,
-    /// `[Munitions]`, `[Machines]`, `[Machines, Silicon]`, etc.). Omitted outside Industry mode.
+    /// `[Munitions]`, `[Machines]`, `[Microchips, Munitions]`, etc.). Omitted outside Industry mode.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply_needs: Vec<crate::industry::SupplyKind>,
     /// Why this item can't start now for lack of that supply, with how to get more. It can
@@ -4373,8 +4377,15 @@ fn unit_view(
         None
     };
     let unsupplied = crate::resources::unit_unsupplied(state, u);
-    let unsupplied_manufactured =
-        crate::resources::unit_body_unsupplied_manufactured(state, u).map(|(m, _)| m);
+    let mut shortages = state
+        .setup
+        .rule_experiments
+        .industry
+        .then(|| state.player(u.owner))
+        .into_iter()
+        .flat_map(|p| crate::resources::material_shortages(p, u.id, u.kind))
+        .map(|(m, _)| m);
+    let unsupplied_manufactured = shortages.next();
     let unsupplied_siege_steel = crate::resources::unit_siege_unsupplied_steel(state, u);
     let unsupplied_steel = unsupplied_manufactured.is_some() || unsupplied_siege_steel;
     UnitView {
@@ -4492,6 +4503,7 @@ fn unit_view(
 
         unsupplied,
         unsupplied_manufactured,
+        also_unsupplied: shortages.next(),
         unsupplied_siege_steel,
         unsupplied_steel,
         unsupplied_loss: (unsupplied.is_some() || unsupplied_steel)
@@ -4862,6 +4874,7 @@ fn city_detail(
                     supply.supplied(c.owner, crate::resources::Resource::Niter),
                     supply.supplied(c.owner, crate::resources::Resource::Coal),
                     supply.supplied(c.owner, crate::resources::Resource::Oil),
+                    supply.supplied(c.owner, crate::resources::Resource::Silicon),
                 );
                 let diverted = if crate::industry::steel_diverted(c)
                     || !crate::industry::city_has_working_factory(state, c)
@@ -4906,6 +4919,7 @@ fn city_detail(
                         && (crate::industry::item_steel_need(item)
                             || crate::industry::item_munitions_need(item)
                             || crate::industry::item_machines_need(item)
+                            || crate::industry::item_microchips_need(item)
                             || item == crate::industry::PLANT))))
                 .then(|| {
                     worded(

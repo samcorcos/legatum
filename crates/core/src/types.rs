@@ -453,10 +453,12 @@ pub enum BuildingKind {
     /// Industry (Beta) (#3691): independent converter building turning `1 Niter + 1 Coal` into
     /// `1 Munitions` supply on demand.
     MunitionsWorks,
+    /// Independent Industry building that supplies up to two Microchips on demand.
+    ChipFab,
 }
 
 impl BuildingKind {
-    pub const ALL: [BuildingKind; 33] = [
+    pub const ALL: [BuildingKind; 34] = [
         BuildingKind::RiceStorehouse,
         BuildingKind::Granary,
         BuildingKind::Workshop,
@@ -490,6 +492,7 @@ impl BuildingKind {
         BuildingKind::FertilizerWorks,
         BuildingKind::HaberBoschPlant,
         BuildingKind::MunitionsWorks,
+        BuildingKind::ChipFab,
     ];
 }
 
@@ -554,6 +557,7 @@ pub enum TechId {
     JetEngines,
     GreenRevolution,
     Semiconductors,
+    NuclearFission,
     AutonomousSystems,
     Robotics,
     FusionPower,
@@ -562,7 +566,7 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 56] = [
+    pub const ALL: [TechId; 57] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
@@ -614,6 +618,7 @@ impl TechId {
         TechId::JetEngines,
         TechId::GreenRevolution,
         TechId::Semiconductors,
+        TechId::NuclearFission,
         TechId::AutonomousSystems,
         TechId::Robotics,
         TechId::FusionPower,
@@ -677,6 +682,7 @@ impl TechId {
             "JetEngines" => TechId::JetEngines,
             "GreenRevolution" => TechId::GreenRevolution,
             "Semiconductors" => TechId::Semiconductors,
+            "NuclearFission" => TechId::NuclearFission,
             "AutonomousSystems" => TechId::AutonomousSystems,
             "Robotics" => TechId::Robotics,
             "FusionPower" => TechId::FusionPower,

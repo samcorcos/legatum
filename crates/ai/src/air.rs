@@ -960,7 +960,7 @@ fn hold_or_upgrade(
     to_guard: bool,
 ) -> Option<(Order, i32, UnitKind)> {
     // The engine upgrades along the default line to its newest researched form (a Biplane with
-    // Stealth Technology becomes a Stealth Fighter, which needs Silicon, not Oil). When
+    // Stealth Technology becomes a Stealth Fighter). When
     // `prefer_bomber` is set for a Biplane, choose the Bomber branch if available.
     let default_option = plane.upgrade_options.first()?;
     let option = if prefer_bomber {
@@ -974,15 +974,6 @@ fn hold_or_upgrade(
     };
     let explicit_via = (option.via != default_option.via).then_some(option.via);
     let (to, cost) = (option.to, option.cost);
-    if view.rule_experiments.industry && legatum_core::industry::unit_machines_need(to) {
-        let ind = view.industry.as_ref()?;
-        if ind.machines_supply < 1
-            || plane.unsupplied == Some(legatum_core::resources::Resource::Oil)
-            || plane.unsupplied_steel
-        {
-            return None;
-        }
-    }
     // `to_guard`: a Biplane cannot stop a Bomber and a Fighter can, so against known enemy
     // aircraft the upgrade is taken as soon as the Gold is there.
     if gold_left >= cost
@@ -995,7 +986,7 @@ fn hold_or_upgrade(
             || data::unit_stats(to).range > data::unit_stats(plane.kind).range
             || (to == UnitKind::StealthFighter
                 && view.cities.iter().any(|c| view.at_war(view.me, c.owner))))
-        && spare.is_none_or(|s| s.reserve(view, plane.kind, to))
+        && spare.is_none_or(|s| s.reserve(view, plane, to))
     {
         Some((
             Order::UpgradeAircraft {
@@ -1234,7 +1225,7 @@ mod tests {
     }
 
     #[test]
-    fn air_upgrade_uses_machines_away_from_factory() {
+    fn air_upgrade_reuses_a_machine_at_a_remote_chip_fab() {
         let mut view = ViewBuilder::new(24, 16)
             .city(1, ME, off(5, 8), 3)
             .aircraft(30, UnitKind::Bomber, 1)
@@ -1243,16 +1234,21 @@ mod tests {
         view.industry = Some(legatum_core::industry::IndustryView {
             machines_supply: 1,
             machines_used: 1,
+            steel_supply: 1,
+            chip_fab_cities: vec![legatum_core::CityId(2)],
             factory_cities: vec![legatum_core::CityId(2)],
             ..Default::default()
         });
+        view.supply = vec![spare_of(Resource::Oil, 1), spare_of(Resource::Silicon, 1)].into();
         let mut plane = view.aircraft[0].clone();
         upgradable(&mut plane, UnitKind::JetBomber, 140);
         let upgrade = |a: &legatum_core::view::AircraftView| {
-            hold_or_upgrade(&view, a, 500, 0, 0, None, false, false)
+            let mut budget = crate::supply::AirBudget::after(&view, &[]);
+            hold_or_upgrade(&view, a, 500, 0, 0, Some(&mut budget), false, false)
         };
         assert!(upgrade(&plane).is_some());
         plane.unsupplied_steel = true;
+        plane.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Munitions);
         assert!(upgrade(&plane).is_none());
     }
 

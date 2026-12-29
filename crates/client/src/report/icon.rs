@@ -103,6 +103,7 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::SteelShortage { .. } => "resource-steel",
         E::MunitionsShortage { .. } => "resource-munitions",
         E::MachinesShortage { .. } => "resource-machines",
+        E::MicrochipsShortage { .. } => "supply-microchips",
         E::WarDeclared { .. }
         | E::WarJoined { .. }
         | E::CallToArms { .. }

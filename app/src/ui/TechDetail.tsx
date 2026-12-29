@@ -96,7 +96,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const noGold = isNoGoldPlayer(view);
   // No yield or strength to list, so what it does is its short rule.
   if (unlock.item.kind === 'Building' && (unlock.item.building === 'Agoge' || unlock.item.building === 'AirDefence')) benefits.push(itemDescription(unlock.item, faction, industry));
-  if (fertilizes || (unlock.item.kind === 'Building' && (unlock.item.building === 'HaberBoschPlant' || unlock.item.building === 'MunitionsWorks'))) benefits.push(itemSummary(unlock.item, faction, true, view.research.known));
+  if (fertilizes || (unlock.item.kind === 'Building' && (unlock.item.building === 'HaberBoschPlant' || unlock.item.building === 'MunitionsWorks' || unlock.item.building === 'ChipFab'))) benefits.push(itemSummary(unlock.item, faction, true, view.research.known));
   if (unlock.item.kind === 'Building' && unlock.item.building === 'Roadworks') benefits.push('roads to every city within 8 tiles');
   // Faction rules that change an ordinary item (Mongol commerce, Byzantine Science, Germany's Markets);
   // replacements already show their own name and numbers.

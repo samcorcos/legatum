@@ -168,7 +168,7 @@ site value by 40% per travel turn after the first city, up from 10%, so both UI 
 value reaching a city before rival borders close (`core::settlement::analyze_sites_with_travel`,
 `ai::civilians::choose_site`).
 
-## Limited wars (Beta, rules 194, #4041, `RuleExperiments::limited_wars`)
+## Limited wars (Beta, rules 195, #4041, `RuleExperiments::limited_wars`)
 
 Off by default. The rules are in `crates/core/src/limited_wars.rs`, with hooks in diplomacy, the pact, economy, provinces, capture, missions, great deeds, scoring and elimination. Every other game is unchanged.
 

@@ -14,7 +14,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
-import { MUNITIONS_RULE, revealedByTech, withThe } from '../resources';
+import { MICROCHIPS_RULE, MUNITIONS_RULE, revealedByTech, withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { isProvinceManagedMember } from '../provinces';
 import { tileCycle } from '../map/tileCycle';
@@ -136,11 +136,13 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
     && view.cities.some((c) => c.owner === p.id && ownCities(view).some((own) => distance(c.pos, own.pos) <= 12)));
   const label = techName(tech, industry);
   if (military && (nearArmy || ahead)) return `${nearArmy ? 'A foreign military unit is near one of your cities' : 'A rival is ahead in research'}: ${label} unlocks ${military.label}.`;
+  if (industry && tech === 'Semiconductors') return 'Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.';
+  if (industry && tech === 'NuclearFission') return 'Nuclear Fission saves 1 Oil per Chip Fab batch. Machines still need Oil.';
   const resource = revealedByTech(tech, industry)[0];
   if (resource) return `${label} shows ${resource} on the map.`;
   if (tech === view.research.ocean_tech) return `With Sailing and ${label}, cross the Ocean to the east. Found a city there and it manages its own Production.`;
   if (tech === EMBARK_TECH) return `${label} lets your land units cross Coast tiles.`;
-  // Industry's two technologies with nothing to build say what they do.
+  // Explain technologies that have no buildings or units to unlock.
   if (tech === 'ScientificMethod') return `${label} adds 10% Science in cities with a University.`;
   if (tech === 'Penicillin') return `${label} helps your resting land units heal faster.`;
   const unlock = unlocks.find((u) => u.kind !== 'Effect' && !u.locked);
@@ -216,6 +218,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         if (item.building === 'Forge') return `Forge adds no Production for Egypt, but turns 1 Iron into 1 Steel in ${city.name}.`;
         if (item.building === 'Factory') return `Factory adds no Production for Egypt, but keeps your Forge Steel and assembles Machines in ${city.name} for armour and aircraft.`;
       }
+      if (item.building === 'ChipFab') return MICROCHIPS_RULE;
       if (item.building === 'MunitionsWorks') return MUNITIONS_RULE;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);

@@ -686,8 +686,8 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
   for (const id of planned) {
     const unit = v.units.find((u) => u.id === id && u.owner === v.me && u.occupation_lock == null);
     if (!unit) continue;
-    const { gold, supply, machines, steel, munitions } = spend.available({ type: 'UpgradeUnit', unit: id });
-    const check = upgradeCheck(unit, v, gold, supply, machines, steel, munitions);
+    const { gold, supply, machines, steel, munitions, microchips } = spend.available({ type: 'UpgradeUnit', unit: id });
+    const check = upgradeCheck(unit, v, gold, supply, machines, steel, munitions, microchips);
     const liveTarget = check && !check.blocker && check.cost != null ? check.to : null;
     // A doomed unit's card offers no Upgrade (#1632), unless the upgrade itself saves it.
     if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit, liveTarget)) continue;

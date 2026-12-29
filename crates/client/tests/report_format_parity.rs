@@ -2835,6 +2835,20 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         "Short of Machines. Build a working Factory and secure Steel and Oil."
     );
     assert_eq!(machines_short.tone, Tone::Bad);
+    let chips_short = format_one(
+        &v,
+        Event::MicrochipsShortage {
+            player: PlayerId(0),
+            idle: 1,
+            supplied: 0,
+            used: 1,
+        },
+    );
+    assert_eq!(
+        chips_short.text,
+        "Short of Microchips. Check your Chip Fabs, Machines, Silicon and Oil."
+    );
+    assert_eq!(chips_short.tone, Tone::Bad);
     let expiring = format_one(
         &v,
         Event::ResourceLeaseExpiring {

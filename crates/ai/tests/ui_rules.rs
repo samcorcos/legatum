@@ -89,6 +89,7 @@ fn industry_tree() -> Value {
             .map(|unit| (format!("{unit:?}"), legatum_core::industry::unit_supply_kinds(industry, unit)))
             .collect::<BTreeMap<_, _>>(),
         "munitionsPerWorks": legatum_core::industry::MUNITIONS_PER_WORKS,
+        "microchipsPerFab": legatum_core::industry::MICROCHIPS_PER_FAB,
         "techsLeftOut": left_out(industry),
         "techs": techs,
         "requires": requires,
