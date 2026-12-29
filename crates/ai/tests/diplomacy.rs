@@ -1022,3 +1022,181 @@ fn hard_answers_both_calls_from_one_ally() {
         );
     }
 }
+
+/// Fixture for `ally_deterrence` (#3937 1a): three empires on a flat map at turn 60.
+/// Player 0 (Switzerland, Hard) holds a capital at (4, 8) and a second city at (4, 12), with an
+/// assault force poised next to Player 1's (Athens) unwalled city at (10, 8) — a clean routed
+/// `Campaign` win. Player 2 (Rome) sits either near Player 0's capital or far away (>16 hexes).
+fn ally_deterrence_game(ally_near: bool, allied: bool) -> GameState {
+    let mut s = flat_game(
+        77,
+        36,
+        24,
+        Terrain::Grassland,
+        &[Faction::Switzerland, Faction::Athens, Faction::Rome],
+    );
+    s.turn = 60;
+    let ally_city = if ally_near { h(8, 12) } else { h(28, 20) };
+    found_cities(
+        &mut s,
+        &[
+            (PlayerId(0), h(4, 8)),
+            (PlayerId(0), h(4, 12)),
+            (PlayerId(1), h(10, 8)),
+            (PlayerId(1), h(14, 8)),
+            (PlayerId(2), ally_city),
+            (PlayerId(2), if ally_near { h(12, 15) } else { h(33, 20) }),
+        ],
+    );
+    for p in &mut s.players {
+        p.gold = 300;
+    }
+    // Give Player 0 a winning assault force poised on Player 1's city at (10, 8), leaving
+    // Player 0's own capital (4, 8) and southern city (4, 12) lightly guarded.
+    for at in [h(8, 7), h(8, 8), h(8, 9), h(7, 8)] {
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, at);
+    }
+    spawn_unit(&mut s, PlayerId(0), UnitKind::Archer, h(7, 7));
+    // Give Player 2 a visible army either within 6 tiles of Player 0's cities or far away.
+    let ally_spots = if ally_near {
+        [h(6, 12), h(7, 12), h(6, 11), h(7, 11), h(6, 10)]
+    } else {
+        [h(30, 20), h(31, 20), h(30, 19), h(31, 19), h(30, 18)]
+    };
+    for at in ally_spots {
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Spearman, at);
+    }
+    // Reveal Player 1's city and Player 2's staging area to Player 0.
+    spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(9, 8));
+    if ally_near {
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(6, 13));
+    }
+    visibility::update_explored(&mut s);
+    let teams = s.teams();
+    s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    if allied {
+        let rel = relation_mut(&mut s, 1, 2);
+        rel.state = RelationState::Alliance;
+        rel.effective_turn = 25;
+        rel.security = Some(diplomacy::SecurityTreaty {
+            id: 1,
+            started_turn: 25,
+            protected_until: 35,
+            coalition_target: None,
+        });
+    }
+    s
+}
+
+fn hard_orders_with_deterrence(v: &PlayerView, gene: i32) -> Vec<Order> {
+    let mut brain =
+        ScriptedBrain::with_difficulty(Faction::Switzerland, 77, PlayerId(0), AiDifficulty::Hard);
+    brain.decisions.ally_deterrence = gene;
+    brain.orders(v)
+}
+
+#[test]
+fn ally_deterrence_near_defensive_ally_deters_campaign_declaration() {
+    let s = ally_deterrence_game(true, true);
+    let v = player_view(&s, PlayerId(0));
+    // Verify core derives Team 2 as an automatic defender on DeclareWar(Team 1).
+    let action = v
+        .diplomacy
+        .actions
+        .iter()
+        .find(|a| a.order == DECLARE_WAR_1 && a.blocked_reason.is_none())
+        .expect("legal DeclareWar on team 1");
+    assert!(
+        action
+            .new_wars
+            .iter()
+            .any(|w| w.team == TeamId(2) && w.enemy == TeamId(0)),
+        "expected Team 2 defender in new_wars: {:?}",
+        action.new_wars
+    );
+    // Without the gene, Hard ignores Team 2's army at its doorstep and declares war on Team 1.
+    let off_orders = hard_orders_with_deterrence(&v, 0);
+    assert_valid(&s, PlayerId(0), &off_orders);
+    assert!(
+        off_orders.contains(&DECLARE_WAR_1),
+        "baseline (ally_deterrence=0) should declare on team 1: {off_orders:?}"
+    );
+    // With ally_deterrence=1, Team 2's nearby retaliation + defensive-ally front deters the war.
+    let on_orders = hard_orders_with_deterrence(&v, 1);
+    assert_valid(&s, PlayerId(0), &on_orders);
+    assert!(
+        !on_orders.contains(&DECLARE_WAR_1),
+        "ally_deterrence=1 should be deterred by nearby ally Team 2: {on_orders:?}"
+    );
+    // Flipping ONLY the Alliance to Peace (same units, same vision) restores the declaration.
+    let s_peace = ally_deterrence_game(true, false);
+    let v_peace = player_view(&s_peace, PlayerId(0));
+    let peace_orders = hard_orders_with_deterrence(&v_peace, 1);
+    assert_valid(&s_peace, PlayerId(0), &peace_orders);
+    assert!(
+        peace_orders.contains(&DECLARE_WAR_1),
+        "without the Alliance, ally_deterrence=1 should declare on team 1: {peace_orders:?}"
+    );
+}
+
+#[test]
+fn ally_deterrence_distant_defensive_ally_does_not_deter() {
+    let s = ally_deterrence_game(false, true);
+    let v = player_view(&s, PlayerId(0));
+    let off_orders = hard_orders_with_deterrence(&v, 0);
+    let on_orders = hard_orders_with_deterrence(&v, 1);
+    assert_valid(&s, PlayerId(0), &on_orders);
+    assert!(
+        off_orders.contains(&DECLARE_WAR_1),
+        "baseline should declare on team 1: {off_orders:?}"
+    );
+    assert!(
+        on_orders.contains(&DECLARE_WAR_1),
+        "distant ally (>16 hexes, no units near home) must not deter: {on_orders:?}"
+    );
+}
+
+#[test]
+fn ally_deterrence_does_not_shield_vp_holder_or_diplomatic_target() {
+    let mut s = ally_deterrence_game(true, true);
+    // Team 1 holds its victory target -> pillar 11 must never shield a leader.
+    let mut v = player_view(&s, PlayerId(0));
+    for standing in &mut v.standings {
+        if standing.team == TeamId(1) {
+            standing.vp = standing.target;
+            standing.victory_hold = Some(legatum_core::view::VictoryHold {
+                turns_held: 5,
+                turns_needed: 10,
+            });
+        }
+    }
+    let on_orders = hard_orders_with_deterrence(&v, 1);
+    assert!(
+        on_orders.contains(&DECLARE_WAR_1),
+        "victory holder must not be shielded by ally_deterrence: {on_orders:?}"
+    );
+    // Even without a hold, a runaway diplomatic_target (8/10 VP vs 2/10) must not be shielded.
+    let mut v_lead = player_view(&s, PlayerId(0));
+    for standing in &mut v_lead.standings {
+        standing.target = 10;
+        standing.vp = if standing.team == TeamId(1) { 8 } else { 2 };
+    }
+    let lead_orders = hard_orders_with_deterrence(&v_lead, 1);
+    assert!(
+        lead_orders.contains(&DECLARE_WAR_1),
+        "coalition diplomatic_target must not be shielded by ally_deterrence: {lead_orders:?}"
+    );
+    // Keep unused `mut s` clean.
+    let _ = &mut s;
+}
+
+#[test]
+fn ally_deterrence_without_defenders_produces_identical_orders() {
+    let s = ally_deterrence_game(true, false);
+    let v = player_view(&s, PlayerId(0));
+    assert_eq!(
+        hard_orders_with_deterrence(&v, 0),
+        hard_orders_with_deterrence(&v, 1),
+        "when target has no defensive allies in new_wars, orders must be bit-identical"
+    );
+}
