@@ -1560,16 +1560,6 @@ pub fn unit_look(view: &PlayerView, unit: UnitId) -> Option<UnitLook> {
             format!("Fortified: +{} defence", u.fortify),
         ));
     }
-    if let Some(c) = view
-        .cities
-        .iter()
-        .find(|c| u.owner == view.me && c.pos == u.pos && !view.same_team(view.me, c.owner))
-    {
-        lines.push(line(
-            Tone::Plain,
-            format!("Guards {}. If it leaves, it can't come back.", c.name),
-        ));
-    }
     if let Some(against) = u.occupation_lock {
         let city = view
             .cities
@@ -1616,10 +1606,10 @@ mod tests {
     use crate::tests::{city, game_with, hex, unit, view_of};
     use legatum_core::diplomacy::RelationState;
 
-    /// A friend's city says whom taking it is for, before any capital or prize line; the unit
-    /// that freed it says it can't come back (TS `freedLine`, `guardLine`).
+    /// A friend's city says whom taking it is for, before any capital or prize line
+    /// (TS `freedLine`).
     #[test]
-    fn a_freed_city_and_its_guard_say_so() {
+    fn a_freed_city_says_whom_it_returns_to() {
         let mut state = game_with(
             &[0, 1, 2],
             &[Faction::India, Faction::Switzerland, Faction::Mongols],
@@ -1636,24 +1626,12 @@ mod tests {
         c.name = "Bern".into();
         c.founder = PlayerId(1);
         c.occupied_from = Some(PlayerId(1));
-        let u = unit(&mut state, 0, UnitKind::Spearman, hex(2, 2));
-        let view = view_of(state.clone(), 0);
+        unit(&mut state, 0, UnitKind::Spearman, hex(2, 2));
+        let view = view_of(state, 0);
         let c = view.cities.iter().find(|c| c.id == bern).unwrap();
         assert_eq!(c.freed_for, Some(PlayerId(1)));
         let said = city_look(&view, &[], bern, None).unwrap().line.unwrap();
         assert_eq!(said.text, "Taking it returns it to Switzerland");
-
-        let c = state.cities.get_mut(&bern).unwrap();
-        c.owner = PlayerId(1);
-        c.occupied_from = None;
-        state.units.get_mut(&u).unwrap().pos = at;
-        let look = unit_look(&view_of(state, 0), u).unwrap();
-        let line = "Guards Bern. If it leaves, it can't come back.";
-        assert!(
-            look.lines.iter().any(|l| l.text == line),
-            "{:?}",
-            look.lines
-        );
     }
 
     /// A rival unit locked in a city captured from the viewer says lowercase `"you"`, while
