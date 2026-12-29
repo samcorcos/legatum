@@ -276,10 +276,20 @@
   box-shadow: 0 6px 24px #211b1730;
   pointer-events: auto;
 }
-/* Let two Alliance offers sit side by side above the sticky Diplomacy footer. */
+/* Keep Join, both Alliance offers and the upkeep note above the sticky Diplomacy footer. */
 @media (min-width: 960px) {
-  .lr-popover:has(.rival-offer + .rival-offer) { width: 468px; }
-  .lr-popover .rv-coalition-actions:has(.rival-offer + .rival-offer) .rival-offer { flex: 1 1 190px; }
+  .lr-popover:has(.rival-offer + .rival-offer) { width: min(628px, calc(100vw - 368px)); }
+  .lr-popover .rv-coalition:has(.rival-offer + .rival-offer) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 8px;
+  }
+  .lr-popover .rv-coalition-actions:has(.rival-offer + .rival-offer) {
+    flex-basis: 100%;
+    gap: 4px 6px;
+    margin-top: 0;
+  }
+  .lr-popover .rv-coalition-actions:has(.rival-offer + .rival-offer) .rival-offer { flex: 1 1 190px; min-width: 0; }
 }
 .lr-popover-head {
   display: flex;

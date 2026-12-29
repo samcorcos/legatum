@@ -140,8 +140,8 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-war-plate-waiver.png` });
 });
 
-test('already at War, the strip says a shared waiver once, until every Alliance is offered', async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 600 });
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`already at War, the strip says a shared waiver once, until every Alliance is offered at ${width}x${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
   await open(page);
   const { leader, custom, fresh } = await stageNear(page);
   await page.evaluate(({ leader, allies }) => {
@@ -157,9 +157,12 @@ test('already at War, the strip says a shared waiver once, until every Alliance 
   // The waiver gives the later price once, so no offer repeats it in red.
   await expect(strip.locator('.rival-waiver')).toContainText(/Later, each Alliance costs \d+ Gold a turn\.$/);
   await expect(strip.locator('.rival-cost')).toHaveCount(0);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-top.png` });
-  await strip.locator('.rival-waiver').scrollIntoViewIfNeeded();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-waiver.png` });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-strip-top.png` });
+  const footer = page.getByTestId('leader-ribbon-popover').locator('.rivals-foot');
+  const note = strip.locator('.rival-waiver');
+  await expect(note).toBeInViewport({ ratio: 1 });
+  expect(await note.evaluate((el) => el.getBoundingClientRect().bottom))
+    .toBeLessThanOrEqual(await footer.evaluate((el) => el.getBoundingClientRect().top));
   await strip.locator('.rival-offer button').first().click();
   await expect(strip.locator('.rival-waiver')).toHaveCount(1);
   // The near-victory alarm offers the same Alliances: the headline alone says how close the rival is, and a queued offer
@@ -172,7 +175,7 @@ test('already at War, the strip says a shared waiver once, until every Alliance 
   expect(tops).toHaveLength(2);
   if (tops[0]!.x !== tops[1]!.x) expect(tops[0]!.y).toBe(tops[1]!.y);
   await page.waitForTimeout(800); // let the alarm's entrance finish before the shot
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-near-alarm.png` });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-near-alarm.png` });
   await page.keyboard.press('Escape');
   await expect(alarm).toHaveCount(0);
   await strip.locator('.rival-offer button').nth(1).click();
