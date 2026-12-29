@@ -14,7 +14,7 @@ WASM checker treat every JSON file here as a tape.
 
 An occupying garrison killed without relief can now cost its owner the city. Hard sends relief
 and checks visible ranged fire before taking a city. Only the 160-turn scripted-Hard city-fire
-digest changed, from `222413629244491946` to `12407132678932657418`. Its recorded orders replay
+digest changed, from `14361823980976632` to `8661923960556783846` after #4106. Its recorded orders replay
 to the same hashes. The three 80-turn digests and all nine tapes here stayed unchanged.
 
 ## Rules 196: mission prizes count for supply at once (2026-12-29)
