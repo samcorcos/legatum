@@ -15,7 +15,7 @@ These are the enduring principles behind what Legatum asks players to decide, an
    - *Settles:* give a dull choice a real alternative, or stop asking and let the right thing happen. Never use automation to hide a choice nobody should have been given.
 
 3. **You earn the bigger decisions.**
-   What you build by hand in one age is what lets you stop doing it by hand in the next.
+   Do a job by hand long enough to understand it, and you have earned the right to hand it over.
    - *Teaches:* invest in things that will later run without you.
    - *Settles:* don't start players at the top, and don't keep them at the bottom. The work they move up to must be as much fun as the work they leave behind.
 
