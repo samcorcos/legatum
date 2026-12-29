@@ -98,13 +98,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Turn a farming town into an army, and never fear your neighbours again.",
                 history: "Muhammad Ali filled his new army with peasants taken from their fields. Some pulled out their front teeth so they could not load a musket. He ruled that they could use the others.",
                 site: &[Distant(5), Small(7)],
-                deeds: &[
-                    Grow(3),
-                    Muster {
-                        class: Melee,
-                        units: 4,
-                    },
-                ],
+                deeds: &[Grow(3), Garrison { units: 4, turns: 7 }],
                 prize: Prize::Building { building: Bank },
             },
         ],
@@ -137,14 +131,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "You dug it and others own it. Seize its offices and keep the ships moving.",
                 history: "In 1956 teams listened to President Nasser on the radio, waiting for the name of the man who built the Suez Canal. It was their signal to seize the canal company’s offices. Most foreign pilots left, but ships kept moving.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Muster {
-                        class: Melee,
-                        units: 3,
-                    },
-                    Link(2),
-                    Grow(4),
-                ],
+                deeds: &[Garrison { units: 3, turns: 8 }, Link(2), Grow(4)],
                 prize: Prize::Units {
                     unit: UnitKind::Tank,
                     count: 1,

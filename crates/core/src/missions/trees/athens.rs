@@ -75,14 +75,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Others want the finest hill in the world. Walls and archers will keep it yours.",
                 history: "In 1380 Athens belonged to the king of Aragon. He granted twelve men to defend the Acropolis, which he called the most precious jewel in the world. Eight years later a Florentine lord took it.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Fortify(1),
-                    Muster {
-                        class: Ranged,
-                        units: 2,
-                    },
-                    Garrison { units: 3, turns: 8 },
-                ],
+                deeds: &[Fortify(1), Road, Garrison { units: 3, turns: 8 }],
                 prize: Prize::Units {
                     unit: Arquebusier,
                     count: 1,

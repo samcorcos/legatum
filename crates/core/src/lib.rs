@@ -192,8 +192,9 @@ pub mod rules;
 /// 186: New Roadworks can bypass foreign territory between their owner's cities (#3941).
 /// 187: Colonies beta (#4035), opt-in overseas settlement and ocean embarkation.
 /// 188: Aircraft upgrades use empire Machines supply without requiring a Factory at the base (#3988).
-/// 189: Spread rival human capitals in generated games (#3994).
-pub const RULES_VERSION: u32 = 189;
+/// 189: Muster counts only units of the empire’s current era or later (#4020).
+/// 190: Spread rival human capitals in generated games (#3994).
+pub const RULES_VERSION: u32 = 190;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

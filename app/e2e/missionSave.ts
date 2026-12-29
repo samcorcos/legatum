@@ -26,7 +26,7 @@ export function missionSave({ faction = 'Russia', deals = false, missions = LATE
   let game = file.game;
   const setup = game.indexOf('"setup":{');
   // The edition of the trees (`missions::EDITION`): a missions game without it is refused.
-  game = `${game.slice(0, setup)}"mission_edition":1,"setup":{"deals":${deals},"rule_experiments":{"missions":true},${game.slice(setup + 9).replace('"faction":"Switzerland"', `"faction":"${faction}"`)}`;
+  game = `${game.slice(0, setup)}"mission_edition":2,"setup":{"deals":${deals},"rule_experiments":{"missions":true},${game.slice(setup + 9).replace('"faction":"Switzerland"', `"faction":"${faction}"`)}`;
   // The only road goes to the Mongols. Put them at Peace so Trade is available in the deals fixture.
   if (deals) {
     const start = game.indexOf('{"a":0,"b":6,');

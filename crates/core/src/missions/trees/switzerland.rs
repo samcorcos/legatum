@@ -59,14 +59,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Carry your road over the gorge, and the mountain towns are part of your country.",
                 history: "The road over the Gotthard crossed the Schöllenen Gorge by the Devil’s Bridge. In March 1608 a horse carrying the exiled Irish earl Hugh O’Neill’s money slipped in there. The horse was saved, but a search the next day did not find the money.",
                 site: &[Distant(4)],
-                deeds: &[
-                    Road,
-                    Grow(2),
-                    Muster {
-                        class: Mounted,
-                        units: 2,
-                    },
-                ],
+                deeds: &[Road, Grow(2), Link(2)],
                 prize: Prize::Building { building: Mill },
             },
             Mission {
@@ -131,14 +124,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Make the Alps so costly to storm that no army thinks you are worth it.",
                 history: "In July 1940, with the Axis powers all around, General Henri Guisan gathered his commanders on the Rütli meadow. The army, he told them, would make its stand in the Alps. That left the people of the lowlands unprotected.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Fortify(2),
-                    Link(2),
-                    Muster {
-                        class: Ranged,
-                        units: 1,
-                    },
-                ],
+                deeds: &[Fortify(2), Link(2), Garrison { units: 3, turns: 8 }],
                 prize: Prize::Units {
                     unit: Artillery,
                     count: 1,

@@ -66,14 +66,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Fill a warm valley with maize, and your soldiers will never turn back for food.",
                 history: "Huayna Capac seized the Cochabamba valley to grow maize for his army. Spanish colonial records say 14,000 people were brought from many nations to work it. Some were resettled for good.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Build(Mill),
-                    Muster {
-                        class: Melee,
-                        units: 3,
-                    },
-                    Grow(2),
-                ],
+                deeds: &[Build(Mill), Garrison { units: 3, turns: 6 }, Grow(2)],
                 prize: Prize::Units {
                     unit: UnitKind::Arquebusier,
                     count: 1,
@@ -97,14 +90,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Run mules between your towns, and you will know every road and every complaint.",
                 history: "Before he led a rebellion, Túpac Amaru II ran mule trains on the trade routes to the silver mines of Potosí. He spent 1777 in Lima, asking for his people to be spared forced labour in the mines. He was refused.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Link(2),
-                    Muster {
-                        class: Mounted,
-                        units: 2,
-                    },
-                    Grow(2),
-                ],
+                deeds: &[Link(2), Build(Roadworks), Grow(2)],
                 prize: Prize::Units {
                     unit: UnitKind::FieldCannon,
                     count: 1,
