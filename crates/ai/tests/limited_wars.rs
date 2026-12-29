@@ -452,3 +452,31 @@ fn a_refused_or_ignored_settlement_is_not_sent_again_at_once() {
         assert_eq!(offer(&s).len(), 1, "refused {refused}, turn {}", s.turn);
     }
 }
+
+#[test]
+fn an_ai_does_not_sign_away_a_teammates_last_city() {
+    for allied in [true, false] {
+        let World { mut s, b } = world_with(true, allied);
+        for c in &b[..3] {
+            take(&mut s, *c, A);
+        }
+        s.diplomacy.as_mut().unwrap().limited.tolls[0].since = 1;
+        let (mut s, _) = resolve_turn(&s, &Default::default());
+        // Taken after the announcement: waiting brings it home.
+        take(&mut s, b[3], A);
+        let quote = signs(&s, B, A, &b);
+        let offer = Order::ProposeSettlement {
+            to: s.team_of(B),
+            cities: b.clone(),
+        };
+        let (s, _) = resolve_turn(&s, &[(A, vec![offer])].into());
+        assert_eq!(s.diplomacy.as_ref().unwrap().proposals.len(), 1);
+        assert_eq!(quote, Some(false), "allied {allied}");
+        for level in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+            let orders = [B, C].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
+            let (s, _) = resolve_turn(&s, &orders.into());
+            assert!(s.player(B).alive, "{level:?}, allied {allied}");
+            assert_eq!(s.cities[&b[3]].owner, B, "{level:?}, allied {allied}");
+        }
+    }
+}

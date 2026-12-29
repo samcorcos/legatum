@@ -10,7 +10,7 @@ use crate::scripted::Planner;
 use legatum_core::diplomacy::{PeaceProposal, TreatyKind};
 use legatum_core::limited_wars::{CONQUEST_TARGET, ClaimView, WEARY_PER_TURN, WarFront};
 use legatum_core::view::{CityView, PlayerView};
-use legatum_core::{CityId, Order, TeamId};
+use legatum_core::{CityId, Order, PlayerId, TeamId};
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
@@ -147,23 +147,42 @@ impl Planner<'_> {
             }
         }
         // Never sign away survival, unless waiting out the deadline costs it too.
-        if self.fatal(o, cities)
-            && (o.front.ends_turn.is_none() || !self.fatal(o, &o.default_cities))
-        {
-            return false;
+        let default = o.front.ends_turn.is_some().then_some(&o.default_cities);
+        let lost_anyway = default.is_some_and(|d| {
+            self.takes_last_capital(o, d) || self.doomed(o, d).len() == self.alive(o.team).count()
+        });
+        if !lost_anyway {
+            let spared = default.map_or_else(BTreeSet::new, |d| self.doomed(o, d));
+            if self.takes_last_capital(o, cities) || !self.doomed(o, cities).is_subset(&spared) {
+                return false;
+            }
         }
         self.terms_value(o, cities) + o.weariness / 5 >= self.terms_value(o, &o.default_cities)
     }
 
-    /// Whether these terms leave the outlook's side with no city, or hand the enemy the win by the
-    /// last capital.
-    fn fatal(&self, o: &Outlook, cities: &BTreeSet<CityId>) -> bool {
+    fn alive(&self, team: TeamId) -> impl Iterator<Item = PlayerId> + '_ {
+        let players = self.view().players.iter();
+        players
+            .filter(move |p| p.alive && p.team == team)
+            .map(|p| p.id)
+    }
+
+    /// The empires on the outlook's side that these terms leave with no city: each falls alone,
+    /// whatever its teammates still own.
+    fn doomed(&self, o: &Outlook, cities: &BTreeSet<CityId>) -> BTreeSet<PlayerId> {
         let v = self.view();
-        let last_city = !v
-            .cities
-            .iter()
-            .any(|c| self.lawful(c) == o.team && !loses(v, o, cities, c.id));
-        last_city || self.takes_last_capital(o, cities)
+        let legal = |c: &CityView| c.occupied_from.unwrap_or(c.owner);
+        self.alive(o.team)
+            .filter(|p| {
+                let lost = |c: &CityView| legal(c) == *p && loses(v, o, cities, c.id);
+                let owns_after = |c: &CityView| {
+                    let gained = c.owner == *p && self.lawful(c) != o.team;
+                    (gained && cities.contains(&c.id)) || (legal(c) == *p && !lost(c))
+                };
+                // One that gives nothing up has cities we can't see.
+                v.cities.iter().any(lost) && !v.cities.iter().any(owns_after)
+            })
+            .collect()
     }
 
     fn lawful(&self, c: &CityView) -> TeamId {
