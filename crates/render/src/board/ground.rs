@@ -36,6 +36,7 @@ struct Mesh {
 pub struct Ground {
     halver: Halver,
     halve: RenderPipeline,
+    halve_srgb: Option<RenderPipeline>,
     find_lines: RenderPipeline,
     pub layouts: [BindGroupLayout; 2],
     heights: Texture,
@@ -134,21 +135,41 @@ impl Mesh {
     }
 }
 
-impl Ground {
+/// Combined WGSL source for the ground shader module, shared with async pipeline pre-compilation.
+pub fn wgsl() -> String {
+    [
+        include_str!("light.wgsl"),
+        include_str!("ground_shared.wgsl"),
+        include_str!("ground.wgsl"),
+        include_str!("water.wgsl"),
+        include_str!("wind.wgsl"),
+        include_str!("crops.wgsl"),
+    ]
+    .join("\n")
+}
+
+/// Incremental builder for [`Ground`] so WebGPU can yield between heavy shader/pipeline compilations.
+pub struct GroundBuilder {
+    light: BindGroupLayout,
+    blind: BindGroupLayout,
+    pub layouts: [BindGroupLayout; 2],
+    crops: Crops,
+    halver: Option<Halver>,
+    halve: Option<RenderPipeline>,
+    find_lines: Option<RenderPipeline>,
+    module: Option<wgpu::ShaderModule>,
+    ground: Option<RenderPipeline>,
+    ground_sun: Option<RenderPipeline>,
+    skirt: Option<RenderPipeline>,
+    floor: Option<RenderPipeline>,
+    page: Option<RenderPipeline>,
+    page_and_crops: Option<RenderPipeline>,
+    step: usize,
+}
+
+impl GroundBuilder {
     pub fn new(d: &Device, light: &BindGroupLayout, blind: &BindGroupLayout) -> Self {
         use TextureViewDimension::{D2, D2Array};
-        let paint = |label, size: [u32; 3], mips, format| {
-            let picture = Picture {
-                label,
-                size,
-                mips,
-                samples: 1,
-                format,
-                usage: PAINT,
-            };
-            picture.make(d)
-        };
-        let plain = TextureFormat::Rgba8Unorm;
         let layouts = [
             gpu::layout(
                 d,
@@ -175,14 +196,28 @@ impl Ground {
             ),
         ];
         let crops = Crops::new(d, SHEET, PAGE_LEVELS);
-        let parts = [
-            include_str!("light.wgsl"),
-            include_str!("ground.wgsl"),
-            include_str!("water.wgsl"),
-            include_str!("wind.wgsl"),
-            include_str!("crops.wgsl"),
-        ];
-        let module = gpu::module(d, "ground", &parts);
+        Self {
+            light: light.clone(),
+            blind: blind.clone(),
+            layouts,
+            crops,
+            halver: None,
+            halve: None,
+            find_lines: None,
+            module: None,
+            ground: None,
+            ground_sun: None,
+            skirt: None,
+            floor: None,
+            page: None,
+            page_and_crops: None,
+            step: 0,
+        }
+    }
+
+    /// Perform one small unit of ground shader/pipeline compilation. Returns true once finished.
+    pub fn step(&mut self, d: &Device) -> bool {
+        let plain = TextureFormat::Rgba8Unorm;
         let row = |array_stride, step_mode, attributes| wgpu::VertexBufferLayout {
             array_stride,
             step_mode,
@@ -196,50 +231,116 @@ impl Ground {
         let hexes = [row(8, each, &corner[..]), row(8, one, &place[..])];
         let edges = [row(12, one, &edge[..])];
         let spots = [row(32, one, &spot[..])];
-        let draw = |vertex, fragment, buffers, strip| {
-            Draw {
-                module: &module,
-                groups: &[light, &layouts[0], &layouts[1], &crops.layout],
-                vertex,
-                fragment,
-                buffers,
-                strip,
+        match self.step {
+            0 => {
+                let code = wgsl();
+                self.module = Some(gpu::module(d, "ground", &[&code]));
+                let halver = Halver::new(d);
+                self.halve = Some(halver.pipeline(d, plain));
+                self.find_lines = Some(halver.draws(d, "lines", TextureFormat::R8Unorm));
+                self.halver = Some(halver);
             }
-            .pipeline(d, Into::Picture)
-        };
-        // The sun's own pass has no picture of the sun to read, and pages are painted without light.
-        let unlit = |vertex, fragment, buffers, strip, into| {
-            Draw {
-                module: &module,
-                groups: &[blind, &layouts[0]],
-                vertex,
-                fragment,
-                buffers,
-                strip,
+            1 => {
+                let module = self.module.as_ref().unwrap();
+                // The ground heightfield triangles wind CCW in the left-handed eye projection.
+                self.ground = Some(
+                    Draw {
+                        module,
+                        groups: &[
+                            &self.light,
+                            &self.layouts[0],
+                            &self.layouts[1],
+                            &self.crops.layout,
+                        ],
+                        vertex: "ground",
+                        fragment: Some("ground_color"),
+                        buffers: &hexes,
+                        strip: false,
+                    }
+                    .pipeline_culled(d, Into::Picture, wgpu::FrontFace::Ccw),
+                );
             }
-            .pipeline(d, into)
-        };
-        let pipes = Pipes {
-            // The ground heightfield triangles wind CCW in the left-handed eye projection.
-            // Keep ground_sun two-sided so explored-boundary mountain back-slopes still cast shadows.
-            ground: Draw {
-                module: &module,
-                groups: &[light, &layouts[0], &layouts[1], &crops.layout],
-                vertex: "ground",
-                fragment: Some("ground_color"),
-                buffers: &hexes,
-                strip: false,
+            2 => {
+                let module = self.module.as_ref().unwrap();
+                // Keep ground_sun two-sided so explored-boundary mountain back-slopes still cast shadows.
+                self.ground_sun = Some(
+                    Draw {
+                        module,
+                        groups: &[&self.blind, &self.layouts[0]],
+                        vertex: "ground_sun",
+                        fragment: None,
+                        buffers: &hexes,
+                        strip: false,
+                    }
+                    .pipeline(d, Into::Sun),
+                );
+                let draw = |vertex, fragment, buffers, strip| {
+                    Draw {
+                        module,
+                        groups: &[
+                            &self.light,
+                            &self.layouts[0],
+                            &self.layouts[1],
+                            &self.crops.layout,
+                        ],
+                        vertex,
+                        fragment,
+                        buffers,
+                        strip,
+                    }
+                    .pipeline(d, Into::Picture)
+                };
+                self.skirt = Some(draw("skirt", Some("veil_color"), &edges, true));
+                self.floor = Some(draw("floor_of_fog", Some("veil_color"), &[], true));
             }
-            .pipeline_culled(d, Into::Picture, wgpu::FrontFace::Ccw),
-            ground_sun: unlit("ground_sun", None, &hexes, false, Into::Sun),
-            skirt: draw("skirt", Some("veil_color"), &edges, true),
-            floor: draw("floor_of_fog", Some("veil_color"), &[], true),
+            3 => {
+                let module = self.module.as_ref().unwrap();
+                self.page = Some(
+                    Draw {
+                        module,
+                        groups: &[&self.blind, &self.layouts[0]],
+                        vertex: "page",
+                        fragment: Some("paint_page"),
+                        buffers: &spots,
+                        strip: true,
+                    }
+                    .pipeline(d, Into::Flat(plain)),
+                );
+            }
+            4 => {
+                let module = self.module.as_ref().unwrap();
+                let both = Into::Two([plain, crops::FORMAT]);
+                self.page_and_crops = Some(
+                    Draw {
+                        module,
+                        groups: &[&self.blind, &self.layouts[0]],
+                        vertex: "page",
+                        fragment: Some("paint_page_and_crops"),
+                        buffers: &spots,
+                        strip: true,
+                    }
+                    .pipeline(d, both),
+                );
+            }
+            _ => return true,
+        }
+        self.step += 1;
+        self.step >= 5
+    }
+
+    pub fn finish(self, d: &Device) -> Ground {
+        let paint = |label, size: [u32; 3], mips, format| {
+            let picture = Picture {
+                label,
+                size,
+                mips,
+                samples: 1,
+                format,
+                usage: PAINT,
+            };
+            picture.make(d)
         };
-        let page = unlit("page", Some("paint_page"), &spots, true, Into::Flat(plain));
-        let page_and_crops = Some("paint_page_and_crops");
-        let both = Into::Two([plain, crops::FORMAT]);
-        let page_and_crops = unlit("page", page_and_crops, &spots, true, both);
-        let halver = Halver::new(d);
+        let plain = TextureFormat::Rgba8Unorm;
         let small = |label, format| data(d, label, [1, 1], format);
         let layers = GROUNDS.len() as u32;
         let sheet = Picture {
@@ -250,10 +351,11 @@ impl Ground {
             format: plain,
             usage: PAINT | TextureUsages::COPY_SRC,
         };
-        Self {
-            halve: halver.pipeline(d, plain),
-            find_lines: halver.draws(d, "lines", TextureFormat::R8Unorm),
-            halver,
+        Ground {
+            halve: self.halve.expect("GroundBuilder::step incomplete"),
+            halve_srgb: None,
+            find_lines: self.find_lines.expect("GroundBuilder::step incomplete"),
+            halver: self.halver.expect("GroundBuilder::step incomplete"),
             heights: small("heights", TextureFormat::R16Float),
             lay: small("lie of the land", plain),
             blank: false,
@@ -275,14 +377,25 @@ impl Ground {
             clamped: gpu::sampler(d, AddressMode::ClampToEdge, 8),
             repeated: gpu::sampler(d, AddressMode::Repeat, 8),
             groups: None,
-            page,
-            crops,
-            page_and_crops,
+            page: self.page.expect("GroundBuilder::step incomplete"),
+            crops: self.crops,
+            page_and_crops: self.page_and_crops.expect("GroundBuilder::step incomplete"),
             list: Rows::default(),
             meshes: CUTS.map(|n| Mesh::hex(d, n)),
-            pipes,
-            layouts,
+            pipes: Pipes {
+                ground: self.ground.expect("GroundBuilder::step incomplete"),
+                ground_sun: self.ground_sun.expect("GroundBuilder::step incomplete"),
+                skirt: self.skirt.expect("GroundBuilder::step incomplete"),
+                floor: self.floor.expect("GroundBuilder::step incomplete"),
+            },
+            layouts: self.layouts,
         }
+    }
+}
+
+impl Ground {
+    pub fn builder(d: &Device, light: &BindGroupLayout, blind: &BindGroupLayout) -> GroundBuilder {
+        GroundBuilder::new(d, light, blind)
     }
 
     /// Make room for another map, all of it still to come.
@@ -411,10 +524,12 @@ impl Ground {
             },
             ..self.grounds.as_image_copy()
         });
-        let halve = self.halver.pipeline(d, TextureFormat::Rgba8UnormSrgb);
+        let halve = self
+            .halve_srgb
+            .get_or_insert_with(|| self.halver.pipeline(d, TextureFormat::Rgba8UnormSrgb));
         let mut encoder = d.create_command_encoder(&Default::default());
         self.halver
-            .run(d, &mut encoder, &halve, &self.grounds, layer, None);
+            .run(d, &mut encoder, halve, &self.grounds, layer, None);
         q.submit([encoder.finish()]);
         Ok(())
     }
@@ -440,11 +555,12 @@ impl Ground {
             };
             pictures(name, [side, side], to)?;
         }
-        let halve = self.halver.pipeline(d, format);
+        let halve = self
+            .halve_srgb
+            .get_or_insert_with(|| self.halver.pipeline(d, format));
         let mut encoder = d.create_command_encoder(&Default::default());
         for layer in 0..count {
-            self.halver
-                .run(d, &mut encoder, &halve, &paint, layer, None);
+            self.halver.run(d, &mut encoder, halve, &paint, layer, None);
         }
         q.submit([encoder.finish()]);
         (self.wonders, self.groups) = (paint, None);

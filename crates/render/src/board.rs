@@ -470,59 +470,71 @@ impl Pose {
     }
 }
 
-impl Board {
-    pub fn new(d: &Device, format: TextureFormat) -> Self {
-        let uniform = d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("board"),
-            size: size_of::<Uniform>() as u64,
-            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let board = gpu::uniform(uniform.size());
-        let flat = wgpu::TextureViewDimension::D2;
-        let sun = gpu::texture(wgpu::TextureSampleType::Depth, flat, false);
-        let lit = gpu::layout(
-            d,
-            &[board, sun, gpu::COMPARING, gpu::float(flat), gpu::FILTERING],
-        );
-        let blind = gpu::layout(d, &[board]);
-        let picture = gpu::Picture {
-            label: "sun",
-            size: [light::SIDE, light::SIDE, 1],
-            mips: 1,
-            samples: 1,
-            format: gpu::DEPTH,
-            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
-        };
-        let dark = picture.make(d).create_view(&Default::default());
-        let casters = light::Casters::new(d, &blind, &dark);
-        let whole = uniform.as_entire_binding();
+/// Incremental builder for [`Board`] so WebGPU can yield between shader/pipeline compilation steps.
+pub struct BoardBuilder {
+    format: TextureFormat,
+    uniform: wgpu::Buffer,
+    lit: wgpu::BindGroupLayout,
+    blind: wgpu::BindGroupLayout,
+    dark: TextureView,
+    casters: Option<light::Casters>,
+    finish: Option<finish::Finish>,
+    ground: ground::GroundBuilder,
+    step: usize,
+}
+
+impl BoardBuilder {
+    /// Perform one small unit of startup pipeline compilation. Returns true once ready for [`Self::finish`].
+    pub fn step(&mut self, d: &Device) -> bool {
+        match self.step {
+            0 => {
+                self.casters = Some(light::Casters::new(d, &self.blind, &self.dark));
+                self.finish = Some(finish::Finish::new(d, &self.lit, self.format));
+                self.step = 1;
+                false
+            }
+            1 => {
+                if self.ground.step(d) {
+                    self.step = 2;
+                    true
+                } else {
+                    false
+                }
+            }
+            _ => true,
+        }
+    }
+
+    pub fn finish(self, d: &Device) -> Board {
+        let casters = self.casters.expect("BoardBuilder::step incomplete");
+        let finish = self.finish.expect("BoardBuilder::step incomplete");
+        let ground = self.ground.finish(d);
+        let whole = self.uniform.as_entire_binding();
         let resources = [
             whole.clone(),
-            BindingResource::TextureView(&dark),
+            BindingResource::TextureView(&self.dark),
             BindingResource::Sampler(&gpu::comparing(d)),
             BindingResource::TextureView(&casters.maps[1]),
             BindingResource::Sampler(&gpu::sampler(d, wgpu::AddressMode::ClampToEdge, 1)),
         ];
-        let ground = ground::Ground::new(d, &lit, &blind);
-        Self {
-            models: Models::new(d, &lit, &blind, &ground.layouts),
-            fish: fish::Fish::new(d, &lit, &ground.layouts),
-            flags: flags::Flags::new(d, &lit),
-            afloat: afloat::Afloat::new(d, &lit, &ground.layouts),
+        Board {
+            models: Models::new(d, &self.lit, &self.blind, &ground.layouts),
+            fish: fish::Fish::new(d, &self.lit, &ground.layouts),
+            flags: flags::Flags::new(d, &self.lit),
+            afloat: afloat::Afloat::new(&self.lit, &ground.layouts),
             ground,
-            finish: finish::Finish::new(d, &lit, format),
-            spray: spray::Spray::new(d, &lit),
-            discs: flight::Discs::new(d, &lit),
+            finish,
+            spray: spray::Spray::new(d, &self.lit),
+            discs: flight::Discs::new(d, &self.lit),
             falls: vec![],
             windows: Default::default(),
-            campfires: campfire::Campfires::new(d, &lit),
+            campfires: campfire::Campfires::new(d, &self.lit),
             fires: vec![],
             light: Light {
-                lit: gpu::bind(d, &lit, &resources),
-                blind: gpu::bind(d, &blind, &[whole]),
-                uniform,
-                dark,
+                lit: gpu::bind(d, &self.lit, &resources),
+                blind: gpu::bind(d, &self.blind, &[whole]),
+                uniform: self.uniform,
+                dark: self.dark,
                 casters,
             },
             land: Default::default(),
@@ -569,6 +581,58 @@ impl Board {
             shown: Default::default(),
             crowds: Default::default(),
         }
+    }
+}
+
+impl Board {
+    /// Start an incremental board build so WebGPU can yield between shader compilations.
+    pub fn builder(d: &Device, format: TextureFormat) -> BoardBuilder {
+        let uniform = d.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("board"),
+            size: size_of::<Uniform>() as u64,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let board = gpu::uniform(uniform.size());
+        let flat = wgpu::TextureViewDimension::D2;
+        let sun = gpu::texture(wgpu::TextureSampleType::Depth, flat, false);
+        let lit = gpu::layout(
+            d,
+            &[board, sun, gpu::COMPARING, gpu::float(flat), gpu::FILTERING],
+        );
+        let blind = gpu::layout(d, &[board]);
+        let picture = gpu::Picture {
+            label: "sun",
+            size: [light::SIDE, light::SIDE, 1],
+            mips: 1,
+            samples: 1,
+            format: gpu::DEPTH,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+        };
+        let dark = picture.make(d).create_view(&Default::default());
+        let ground = ground::Ground::builder(d, &lit, &blind);
+        BoardBuilder {
+            format,
+            uniform,
+            lit,
+            blind,
+            dark,
+            casters: None,
+            finish: None,
+            ground,
+            step: 0,
+        }
+    }
+
+    pub fn new(d: &Device, format: TextureFormat) -> Self {
+        let mut builder = Self::builder(d, format);
+        while !builder.step(d) {}
+        builder.finish(d)
+    }
+
+    /// Exact combined `[ground, models]` WGSL sources for off-thread WebGPU async pre-compilation.
+    pub fn heavy_shader_sources() -> [String; 2] {
+        [ground::wgsl(), models::wgsl()]
     }
 
     fn size(&self) -> [i32; 2] {
@@ -2218,6 +2282,7 @@ impl Board {
         let Some(groups) = &self.ground.groups else {
             return;
         };
+        self.models.prepare(d, &self.crowds);
         let targets = self.finish.targets(d, size);
         for sun in [true, false] {
             let color = wgpu::RenderPassColorAttachment {

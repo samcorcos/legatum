@@ -329,7 +329,8 @@ struct Row {
 }
 
 pub struct Flags {
-    pipe: RenderPipeline,
+    layout: wgpu::PipelineLayout,
+    pipe: Option<RenderPipeline>,
     rows: gpu::Rows,
     /// Where the poles of each town stand, and whether on a house that rises as the town settles.
     poles: BTreeMap<u32, Vec<([f32; 3], bool)>>,
@@ -337,6 +338,20 @@ pub struct Flags {
 
 impl Flags {
     pub fn new(d: &Device, light: &BindGroupLayout) -> Self {
+        let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("flags"),
+            bind_group_layouts: &[Some(light)],
+            immediate_size: 0,
+        });
+        Self {
+            layout,
+            pipe: None,
+            rows: Default::default(),
+            poles: BTreeMap::new(),
+        }
+    }
+
+    fn build_pipe(d: &Device, layout: &wgpu::PipelineLayout) -> RenderPipeline {
         let parts = [
             include_str!("light.wgsl"),
             include_str!("windows.wgsl"),
@@ -344,11 +359,6 @@ impl Flags {
             include_str!("flags.wgsl"),
         ];
         let module = gpu::module(d, "flags", &parts);
-        let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("flags"),
-            bind_group_layouts: &[Some(light)],
-            immediate_size: 0,
-        });
         let rows = VertexBufferLayout {
             array_stride: size_of::<Row>() as u64,
             step_mode: VertexStepMode::Instance,
@@ -359,9 +369,9 @@ impl Flags {
             blend: Some(BlendState::ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::ALL,
         };
-        let pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("flags"),
-            layout: Some(&layout),
+            layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: &module,
                 entry_point: Some("flag"),
@@ -391,12 +401,7 @@ impl Flags {
             }),
             multiview_mask: None,
             cache: None,
-        });
-        Self {
-            pipe,
-            rows: Default::default(),
-            poles: BTreeMap::new(),
-        }
+        })
     }
 
     pub fn clear(&mut self) {
@@ -452,13 +457,18 @@ impl Flags {
             }
         }
         self.rows.set(d, q, &rows);
+        if !rows.is_empty() && self.pipe.is_none() {
+            self.pipe = Some(Self::build_pipe(d, &self.layout));
+        }
         rows.iter().any(|r| r.color[3] > 0)
     }
 
     /// With everything solid, after it.
     pub fn draw(&self, pass: &mut RenderPass) {
-        let Some(rows) = self.rows.get() else { return };
-        pass.set_pipeline(&self.pipe);
+        let (Some(rows), Some(pipe)) = (self.rows.get(), self.pipe.as_ref()) else {
+            return;
+        };
+        pass.set_pipeline(pipe);
         pass.set_vertex_buffer(0, rows.slice(..));
         pass.draw(0..22, 0..self.rows.count);
     }

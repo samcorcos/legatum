@@ -18,7 +18,7 @@ legatum-render = { path = "../render", features = ["landscape"] }
 wasm-bindgen.workspace = true
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
-web-sys = { version = "0.3", features = ["HtmlCanvasElement", "ImageBitmap"] }
+web-sys = { version = "0.3", features = ["Document", "HtmlCanvasElement", "ImageBitmap", "Window"] }
 wgpu = "31.0.1"
 
 # A browser runs each function in slow code until it has been called a few times, so the loops over a whole map call one for

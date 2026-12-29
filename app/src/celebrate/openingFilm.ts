@@ -40,3 +40,30 @@ export function warmOpeningFilm(): void {
   film.preload = 'auto';
   film.src = url;
 }
+
+/**
+ * Resolves once any warming opening film has buffered enough to play smoothly (or failed / finished / timed out),
+ * so speculative background work like 3D shader warm-up never steals bandwidth from the film stream (#3502, #4086).
+ */
+export function openingFilmReady(signal?: AbortSignal, maxWaitMs = 4000): Promise<void> {
+  if (signal?.aborted || !film || film.readyState >= 4) return Promise.resolve();
+  const target = film;
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      target.removeEventListener('canplaythrough', done);
+      target.removeEventListener('error', done);
+      signal?.removeEventListener('abort', done);
+      offFinish();
+      resolve();
+    };
+    const offFinish = onMomentFilmFinished(done);
+    const timer = setTimeout(done, maxWaitMs);
+    target.addEventListener('canplaythrough', done, { once: true });
+    target.addEventListener('error', done, { once: true });
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}

@@ -8,7 +8,7 @@ import type { PlayerView } from '../types';
 import { filmUrl } from './filmManifest';
 import { currentFilmScope } from './filmScope';
 import { finishMomentFilm, resetMomentFilms } from './momentFilms';
-import { useOpeningFilmUp, warmOpeningFilm } from './openingFilm';
+import { openingFilmReady, useOpeningFilmUp, warmOpeningFilm } from './openingFilm';
 
 let root: Root, up: boolean;
 const Probe = () => { up = useOpeningFilmUp(); return null; };
@@ -62,4 +62,18 @@ it('fetches the film once from the setup screen, and not when it would not play'
   expect(films()[0]!.src).toBe(filmUrl('opening'));
   finishMomentFilm('opening');
   expect(films()[0]!.hasAttribute('src')).toBe(false);
+});
+
+it('resolves openingFilmReady immediately when no film is warming, or once canplaythrough fires', async () => {
+  await expect(openingFilmReady()).resolves.toBeUndefined();
+  const made = vi.spyOn(document, 'createElement');
+  warmOpeningFilm();
+  const video = made.mock.results.map((r) => r.value as HTMLElement).find((e): e is HTMLVideoElement => e.tagName === 'VIDEO')!;
+  let resolved = false;
+  const p = openingFilmReady(undefined, 60_000).then(() => { resolved = true; });
+  await Promise.resolve();
+  expect(resolved).toBe(false);
+  video.dispatchEvent(new Event('canplaythrough'));
+  await p;
+  expect(resolved).toBe(true);
 });

@@ -94,19 +94,26 @@ pub struct Lap {
 }
 
 pub struct Afloat {
-    pipe: RenderPipeline,
+    groups: [BindGroupLayout; 3],
+    pipe: Option<RenderPipeline>,
     pub laps: Vec<Lap>,
     rows: gpu::Rows,
 }
 
 impl Afloat {
-    pub fn new(d: &Device, light: &BindGroupLayout, ground: &[BindGroupLayout; 2]) -> Self {
+    pub fn new(light: &BindGroupLayout, ground: &[BindGroupLayout; 2]) -> Self {
+        Self {
+            groups: [light.clone(), ground[0].clone(), ground[1].clone()],
+            pipe: None,
+            laps: vec![],
+            rows: Default::default(),
+        }
+    }
+
+    fn build_pipe(d: &Device, groups: &[BindGroupLayout; 3]) -> RenderPipeline {
         let parts = [
             include_str!("light.wgsl"),
-            include_str!("ground.wgsl"),
-            include_str!("water.wgsl"),
-            include_str!("wind.wgsl"),
-            include_str!("crops.wgsl"),
+            include_str!("ground_shared.wgsl"),
             include_str!("afloat.wgsl"),
         ];
         let module = gpu::module(d, "afloat", &parts);
@@ -117,27 +124,28 @@ impl Afloat {
         };
         let draw = Draw {
             module: &module,
-            groups: &[light, &ground[0], &ground[1]],
+            groups: &[&groups[0], &groups[1], &groups[2]],
             vertex: "lap",
             fragment: Some("lap_color"),
             buffers: &[rows],
             strip: true,
         };
-        Self {
-            pipe: draw.pipeline(d, Into::Over),
-            laps: vec![],
-            rows: Default::default(),
-        }
+        draw.pipeline(d, Into::Over)
     }
 
     pub fn send(&mut self, d: &Device, q: &Queue) {
         self.rows.set(d, q, &self.laps);
+        if !self.laps.is_empty() && self.pipe.is_none() {
+            self.pipe = Some(Self::build_pipe(d, &self.groups));
+        }
     }
 
     /// Over the ground, whose bindings it shares.
     pub fn draw(&self, pass: &mut RenderPass, ground: &[BindGroup; 2]) {
-        let Some(rows) = self.rows.get() else { return };
-        pass.set_pipeline(&self.pipe);
+        let (Some(rows), Some(pipe)) = (self.rows.get(), self.pipe.as_ref()) else {
+            return;
+        };
+        pass.set_pipeline(pipe);
         pass.set_bind_group(1, &ground[0], &[]);
         pass.set_bind_group(2, &ground[1], &[]);
         pass.set_vertex_buffer(0, rows.slice(..));

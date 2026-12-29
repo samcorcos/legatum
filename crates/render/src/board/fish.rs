@@ -225,7 +225,8 @@ fn outline([x, y]: [f32; 2], turn: f32, long: f32) -> [[f32; 2]; 6] {
 type Work = (&'static str, f32);
 
 pub struct Fish {
-    pipe: RenderPipeline,
+    layout: wgpu::PipelineLayout,
+    pipe: Option<RenderPipeline>,
     rows: gpu::Rows,
     tiles: Vec<u32>,
     /// The hexes in sight, each with its work when the open water was looked for, and what was found.
@@ -236,21 +237,29 @@ pub struct Fish {
 
 impl Fish {
     pub fn new(d: &Device, light: &BindGroupLayout, ground: &[BindGroupLayout; 2]) -> Self {
-        let parts = [
-            include_str!("light.wgsl"),
-            include_str!("ground.wgsl"),
-            include_str!("water.wgsl"),
-            include_str!("wind.wgsl"),
-            include_str!("crops.wgsl"),
-            include_str!("fish.wgsl"),
-        ];
-        let module = gpu::module(d, "fish", &parts);
         let groups = [Some(light), Some(&ground[0]), Some(&ground[1])];
         let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("fish"),
             bind_group_layouts: &groups,
             immediate_size: 0,
         });
+        Self {
+            layout,
+            pipe: None,
+            rows: Default::default(),
+            tiles: vec![],
+            homes: BTreeMap::new(),
+            stale: false,
+        }
+    }
+
+    fn build_pipe(d: &Device, layout: &wgpu::PipelineLayout) -> RenderPipeline {
+        let parts = [
+            include_str!("light.wgsl"),
+            include_str!("ground_shared.wgsl"),
+            include_str!("fish.wgsl"),
+        ];
+        let module = gpu::module(d, "fish", &parts);
         let rows = VertexBufferLayout {
             array_stride: size_of::<Row>() as u64,
             step_mode: VertexStepMode::Instance,
@@ -263,9 +272,9 @@ impl Fish {
             // The picture's alpha says how deep the fog lies there (finish.wgsl).
             write_mask: wgpu::ColorWrites::COLOR,
         };
-        let pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("fish"),
-            layout: Some(&layout),
+            layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: &module,
                 entry_point: Some("fish"),
@@ -296,14 +305,7 @@ impl Fish {
             }),
             multiview_mask: None,
             cache: None,
-        });
-        Self {
-            pipe,
-            rows: Default::default(),
-            tiles: vec![],
-            homes: BTreeMap::new(),
-            stale: false,
-        }
+        })
     }
 
     /// The hexes that hold fish, in order.
@@ -376,13 +378,18 @@ impl Fish {
             .flat_map(|(h, shown)| h.school(seconds, shown))
             .collect();
         self.rows.set(d, q, &rows);
+        if !rows.is_empty() && self.pipe.is_none() {
+            self.pipe = Some(Self::build_pipe(d, &self.layout));
+        }
         !rows.is_empty()
     }
 
     /// Over the ground, whose bindings it shares.
     pub fn draw(&self, pass: &mut RenderPass, ground: &[BindGroup; 2]) {
-        let Some(rows) = self.rows.get() else { return };
-        pass.set_pipeline(&self.pipe);
+        let (Some(rows), Some(pipe)) = (self.rows.get(), self.pipe.as_ref()) else {
+            return;
+        };
+        pass.set_pipeline(pipe);
         pass.set_bind_group(1, &ground[0], &[]);
         pass.set_bind_group(2, &ground[1], &[]);
         pass.set_vertex_buffer(0, rows.slice(..));

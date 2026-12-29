@@ -533,28 +533,38 @@ impl Flight {
 
 /// Every disc in view.
 pub struct Discs {
-    pipe: RenderPipeline,
+    layout: wgpu::PipelineLayout,
+    pipe: Option<RenderPipeline>,
     pub list: Vec<Disc>,
     rows: gpu::Rows,
 }
 
 impl Discs {
     pub fn new(d: &Device, light: &BindGroupLayout) -> Self {
-        let parts = [include_str!("light.wgsl"), include_str!("flight.wgsl")];
-        let module = gpu::module(d, "discs", &parts);
         let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("discs"),
             bind_group_layouts: &[Some(light)],
             immediate_size: 0,
         });
+        Self {
+            layout,
+            pipe: None,
+            list: Vec::new(),
+            rows: Default::default(),
+        }
+    }
+
+    fn build_pipe(d: &Device, layout: &wgpu::PipelineLayout) -> RenderPipeline {
+        let parts = [include_str!("light.wgsl"), include_str!("flight.wgsl")];
+        let module = gpu::module(d, "discs", &parts);
         let rows = VertexBufferLayout {
             array_stride: size_of::<Disc>() as u64,
             step_mode: VertexStepMode::Instance,
             attributes: &vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4],
         };
-        let pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("discs"),
-            layout: Some(&layout),
+            layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: &module,
                 entry_point: Some("disc"),
@@ -589,22 +599,22 @@ impl Discs {
             }),
             multiview_mask: None,
             cache: None,
-        });
-        Self {
-            pipe,
-            list: Vec::new(),
-            rows: Default::default(),
-        }
+        })
     }
 
     pub fn send(&mut self, d: &Device, q: &Queue) {
         self.rows.set(d, q, &self.list);
+        if !self.list.is_empty() && self.pipe.is_none() {
+            self.pipe = Some(Self::build_pipe(d, &self.layout));
+        }
     }
 
     /// Over everything solid.
     pub fn draw(&self, pass: &mut RenderPass) {
-        let Some(rows) = self.rows.get() else { return };
-        pass.set_pipeline(&self.pipe);
+        let (Some(rows), Some(pipe)) = (self.rows.get(), self.pipe.as_ref()) else {
+            return;
+        };
+        pass.set_pipeline(pipe);
         pass.set_vertex_buffer(0, rows.slice(..));
         pass.draw(0..4, 0..self.rows.count);
     }
