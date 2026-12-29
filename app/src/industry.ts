@@ -62,7 +62,7 @@ export const chipCommitments = (iv: IndustryView) => (iv.microchips_used ?? 0) +
 /** Project core's FabInputs for pending orders. Machines include committed batches,
  * Steel counts only direct users and Oil starts net of the original batches' extra fuel. */
 export function projectMicrochips(iv: IndustryView, delta: {
-  chips?: number; machines?: number; steel?: number; factories?: number; fabs?: number; oil?: number; silicon?: number;
+  chips?: number; deployed?: number; machines?: number; steel?: number; factories?: number; fabs?: number; oil?: number; silicon?: number;
 } = {}) {
   const committed = chipCommitments(iv) + (delta.chips ?? 0);
   const direct = Math.max(0, iv.machines_used + (iv.machines_reserved ?? 0) + (delta.machines ?? 0) - chipBatches(committed));
@@ -73,7 +73,9 @@ export function projectMicrochips(iv: IndustryView, delta: {
   const extra = iv.nuclear_fission ? 0 : 1;
   const oil = (iv.oil_available ?? 0) + chipBatches(chipCommitments(iv)) * extra + (delta.oil ?? 0) - direct;
   // An idle Tank cannot take the second chip from an older, running batch.
-  const covered = Math.min(iv.microchips_supply ?? 0, (iv.microchips_used ?? 0) - (iv.microchips_idle ?? 0), committed);
+  // Only fielded units keep priority. A queued Drone cannot take a disbanded Jet's place.
+  const used = iv.microchips_used ?? 0;
+  const covered = Math.min(iv.microchips_supply ?? 0, used - (iv.microchips_idle ?? 0), used + (delta.deployed ?? 0), committed);
   const batches = Math.max(chipBatches(covered), Math.min(factories, steel, Math.floor(oil / (1 + extra))));
   const supply = Math.max(0, Math.min(fabs, silicon, batches)) * MICROCHIPS_PER_FAB;
   const required = chipBatches(committed + 1);

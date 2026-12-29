@@ -1156,6 +1156,7 @@ struct SimSupply {
     machines_reserved: i32,
     chip_fabs: i32,
     covered_chips: i32,
+    deployed_chips: i32,
     chips: i32,
     nuclear_fission: bool,
 }
@@ -1504,6 +1505,7 @@ impl SimSupply {
             machines_reserved,
             chip_fabs,
             chips,
+            deployed_chips: view.industry.as_ref().map_or(0, |iv| iv.microchips_used),
             covered_chips: view
                 .industry
                 .as_ref()
@@ -1540,7 +1542,6 @@ impl SimSupply {
         let batches =
             industry::chip_batches(self.chips + delta) - industry::chip_batches(self.chips);
         self.chips += delta;
-        self.covered_chips = self.covered_chips.min(self.chips);
         self.machines_used += batches;
         self.spare[Resource::Silicon as usize] -= batches;
         self.spare[Resource::Oil as usize] -=
@@ -1554,7 +1555,7 @@ impl SimSupply {
             .max(0);
         let needed = self.chips + 1 - release_chip;
         let inputs = industry::FabInputs {
-            covered_chips: self.covered_chips.min(self.chips - release_chip),
+            covered_chips: self.covered_chips.min(self.deployed_chips),
             fabs: self.chip_fabs,
             silicon: self.supplied_total[Resource::Silicon as usize],
             factories: self.factory_count - direct,
@@ -1682,6 +1683,7 @@ impl SimSupply {
                 self.machines_used += 1;
             }
             if industry::unit_microchips_need(unit) {
+                self.deployed_chips += 1;
                 self.adjust_chips(1);
             }
         }
@@ -1708,6 +1710,7 @@ impl SimSupply {
                 self.machines_used -= 1;
             }
             if industry::unit_microchips_need(unit) {
+                self.deployed_chips -= 1;
                 self.adjust_chips(-1);
             }
         }
@@ -1745,6 +1748,9 @@ impl SimSupply {
         if industry::item_machines_need(item) {
             self.machines_reserved -= 1;
             self.machines_used += 1;
+        }
+        if industry::item_microchips_need(item) {
+            self.deployed_chips += 1;
         }
         if item
             == (ProductionItem::Building {
@@ -8123,11 +8129,25 @@ mod tests {
             };
             let allowed = resources::start_blocker(&s, &s.cities[&home], drone).is_none();
             assert_eq!(allowed, !tank_first);
-            let view = view_of(s, 0);
+            let view = view_of(s.clone(), 0);
             let supply = SimSupply::from_view(&view, None, false);
             assert_eq!(supply.can_add_chip(0, 0, 0), allowed);
             let pending = crate::supply::pending_supply(&view, &[], &[]);
             assert_eq!(pending.chip_blocker(&view, 0).is_none(), allowed);
+
+            if !tank_first {
+                // A queued Drone does not inherit the disbanded Jet's seniority.
+                s.cities.get_mut(&home).unwrap().producing = Some(drone);
+                let view = view_of(s.clone(), 0);
+                let jet = s.aircraft.remove(0);
+                assert!(resources::buy_blocker(&s, &s.cities[&home], drone).is_some());
+                let orders = [Order::DisbandUnit { unit: jet.id }];
+                let pending = crate::supply::pending_supply(&view, &orders, &[]);
+                assert!(pending.chip_blocker(&view, 0).is_some());
+                let mut supply = SimSupply::from_view(&view, None, false);
+                supply.remove_unit(view.rule_experiments, jet.kind);
+                assert!(!supply.can_add_chip(0, 0, 0));
+            }
         }
     }
 

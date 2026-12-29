@@ -1092,6 +1092,7 @@ pub struct PendingSupply {
     pub munitions_delta: i32,
     pub machines_delta: i32,
     pub microchips_delta: i32,
+    deployed_chip_delta: i32,
     pub bought_forge_cities: BTreeSet<CityId>,
     pub bought_munitions_works_cities: BTreeSet<CityId>,
     pub bought_chip_fab_cities: BTreeSet<CityId>,
@@ -1106,12 +1107,19 @@ fn batch_delta(iv: &IndustryView, delta: i32) -> i32 {
 
 /// Existing Fab batches are already in the machine count. Only direct Machines
 /// compete with Fabs for supplies, so remove the batch delta before projecting.
-fn chip_inputs(iv: &IndustryView, chips: i32, machines: i32, steel: i32) -> industry::FabInputs {
+fn chip_inputs(
+    iv: &IndustryView,
+    chips: i32,
+    deployed_delta: i32,
+    machines: i32,
+    steel: i32,
+) -> industry::FabInputs {
     let direct = machines - batch_delta(iv, chips);
     let mut inputs = iv.fab_inputs(-direct);
+    // A queued build cannot inherit a disbanded unit's supply priority.
     inputs.covered_chips = inputs
         .covered_chips
-        .min(iv.microchips_used + iv.microchips_reserved + chips);
+        .min(iv.microchips_used + deployed_delta);
     inputs.steel -= steel;
     inputs
 }
@@ -1124,6 +1132,7 @@ impl PendingSupply {
         let mut inputs = chip_inputs(
             iv,
             self.microchips_delta,
+            self.deployed_chip_delta,
             self.machines_delta - release_machine,
             self.steel_demand_delta - self.steel_supply_delta,
         );
@@ -1320,6 +1329,7 @@ fn resolve_upgrade_plan(
             };
             let inputs = chip_inputs(
                 iv,
+                reserved_chips,
                 reserved_chips,
                 reserved_machines - i32::from(industry::unit_machines_need(u.kind)),
                 reserved_steel - steel_release,
@@ -1687,6 +1697,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             _ => {}
         }
     }
+
+    out.deployed_chip_delta = running_chips_delta;
 
     // Quote Phase 1 (`BuyItem`, `BuyTile`) and Phase 2 (`UpgradeAircraft`) spend orders against
     // the treasury remaining after Phase 0.
@@ -2486,6 +2498,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                 let mut inputs = chip_inputs(
                                     iv,
                                     running_chips_delta,
+                                    out.deployed_chip_delta,
                                     running_machines_delta,
                                     running_steel_demand - running_steel_delta,
                                 );

@@ -192,7 +192,12 @@ describe('Industry (Beta) Web UI', () => {
     expect(industryChips(view, []).microchips.spare).toBe(1);
     expect(projectMicrochips(view.industry!).blocker).toBeNull();
     expect(projectMicrochips(view.industry!, { chips: 1 }).blocker).toContain('Chip Fab');
-    Object.assign(view.industry!, { microchips_idle: 1, microchips_supply: 0 });
+    view.aircraft = [{ id: 76, owner: 0, kind: 'JetFighter', city: 1, hp: 100 }];
+    view.cities[0]!.detail!.producing = { kind: 'Unit', unit: 'CombatDrone' };
+    view.industry!.microchips_reserved = 1;
+    const disband: Order = { type: 'DisbandUnit', unit: 76 };
+    expect(industryChips(view, [disband]).microchips).toMatchObject({ used: 1, supply: 0, spare: 0 });
+    Object.assign(view.industry!, { microchips_idle: 1, microchips_supply: 0, microchips_reserved: 0 });
     expect(projectMicrochips(view.industry!).blocker).toContain('Factory');
   });
 

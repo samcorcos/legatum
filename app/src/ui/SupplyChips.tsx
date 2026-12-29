@@ -490,7 +490,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const oilRevealed = Boolean(oilView?.revealed || view.research.known.includes('Combustion'));
   const oilAdded = pending?.supplyAdded.get('Oil') ?? 0;
   const chips = projectMicrochips(iv, {
-    chips: pending?.microchipsDelta, machines: pending?.machinesDelta,
+    chips: pending?.microchipsDelta, deployed: pending?.deployedChipDelta, machines: pending?.machinesDelta,
     steel: (pending?.steelDemandDelta ?? 0) - (pending?.steelSupplyDelta ?? 0),
     factories: pending?.boughtFactoryCities.size, fabs: pending?.boughtChipFabCities.size,
     oil: oilAdded, silicon: pending?.supplyAdded.get('Silicon'),

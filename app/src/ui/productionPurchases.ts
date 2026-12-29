@@ -242,7 +242,7 @@ export function resolveUpgradePlan(
     const iv = view.industry;
     if (needsChip && iv) {
       const { blocker } = projectMicrochips(iv, {
-        chips: reservedMicrochips, machines: reservedMachines - Number(oldGood === 'Machines'),
+        chips: reservedMicrochips, deployed: reservedMicrochips, machines: reservedMachines - Number(oldGood === 'Machines'),
         steel: reservedSteel - Number(siegeFreesSteel) - Number(oldGood === 'Steel'),
       });
       if (blocker) return { blocker, missingNeed: 'Silicon' };
@@ -762,7 +762,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     const iv = view.industry;
     if (!iv) return null;
     return projectMicrochips(iv, {
-      chips: runningMicrochipsDelta, machines: runningMachinesDelta - releaseMachines,
+      chips: runningMicrochipsDelta, deployed: phase0MicrochipsEnd, machines: runningMachinesDelta - releaseMachines,
       steel: runningSteelDemand - runningSteelDelta,
       factories: runningFactories.size - factoryIds.size, fabs: runningChipFabs.size - (iv.chip_fab_cities?.length ?? 0),
       oil: runningAdded.get('Oil'), silicon: runningAdded.get('Silicon'),
@@ -1158,7 +1158,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     const microchips = runningMicrochipsDelta - Number(!!own?.addsChip || (own?.order.type === 'BuyItem' && itemMicrochipsNeed(own.order.item)));
     return { gold: gold + (own?.gold ?? 0), supply: held, machines, steel, munitions, microchips };
   };
-  return { gold, supply, entries, before, available, airMunitions, airChipBlocker, disbandedAircraft, released, effectiveProducing, citySupplyDelta, supplyAdded: runningAdded, supplyAddedParts, resolvedUpgrades };
+  return { gold, supply, entries, before, available, airMunitions, airChipBlocker, deployedChipDelta: phase0MicrochipsEnd, disbandedAircraft, released, effectiveProducing, citySupplyDelta, supplyAdded: runningAdded, supplyAddedParts, resolvedUpgrades };
 }
 
 /** One queued order or shared batch commitment. Positive amounts consume supply and negative amounts free it. */
@@ -1216,6 +1216,7 @@ export interface PendingSupply {
   boughtMunitionsWorksCities: Set<number>;
   /** Shared Chip Fab batches, including the ones held by active builds. */
   microchipsDelta: number;
+  deployedChipDelta: number;
   microchipsIdleFreed: number;
   microchipsEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[];
   replacedMicrochipsCities: Set<number>;
@@ -1743,6 +1744,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     replacedMunitionsCities,
     boughtMunitionsWorksCities,
     microchipsDelta,
+    deployedChipDelta: spend.deployedChipDelta,
     microchipsIdleFreed,
     microchipsEntries,
     replacedMicrochipsCities,
@@ -1943,7 +1945,7 @@ function liveSupplyBlocker(
     const chips = pending.microchipsDelta - curChipCredit - ownBuyCredit;
     const batches = chipBatches(currentChips) - chipBatches(startingChips + chips);
     const { blocker } = projectMicrochips(iv, {
-      chips, machines: pending.machinesDelta - directMachineCredit - batches,
+      chips, deployed: pending.deployedChipDelta, machines: pending.machinesDelta - directMachineCredit - batches,
       steel: pending.steelDemandDelta - pending.steelSupplyDelta - curSteelRelease - curSteelCredit,
       factories: pending.boughtFactoryCities.size, fabs: pending.boughtChipFabCities.size,
       oil: pending.supplyAdded.get('Oil'), silicon: pending.supplyAdded.get('Silicon'),
