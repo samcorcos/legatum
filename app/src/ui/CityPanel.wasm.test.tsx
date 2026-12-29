@@ -7,8 +7,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { CityPanel } from './CityPanel';
+import { TECHS } from '../data';
+import { neighbors, tileIndex } from '../hex';
 import type { Faction } from '../types';
 import { withoutArchive } from '../test/saveFixture';
+import { coreFixture } from '../test/coreFixture';
+import { wallsFixture } from '../test/wallsFixture';
 
 const available = existsSync(fileURLToPath(new NodeURL('../wasm-pkg/legatum.js', import.meta.url)));
 let makeClient: () => WasmClient;
@@ -161,5 +165,200 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
       expect(container.querySelector('.purchase-status')?.textContent).toContain('to spend');
       expect(buy.getAttribute('aria-describedby')).toMatch(/^purchase-status-/);
     }
+  });
+
+  it('matches engine legality for Mill and Fertilizer Works queue moves and removes', async () => {
+    const setup = wallsFixture();
+    const f = setup.fixture;
+    Object.assign(f.setup, { industry: true, rule_experiments: { industry: true } });
+    f.players[0].techs = TECHS.slice(0, TECHS.indexOf('Industrialization') + 1);
+    const rawCity = f.cities.find((c) => c.id === setup.own)!;
+    Object.assign(rawCity, { population: 8, buildings: ['Granary'], producing: { kind: 'Unit', unit: 'Spearman' }, prod: 0, productionQueue: [] });
+    f.resource ??= f.terrain.map(() => null);
+    f.improved ??= f.terrain.map(() => 0);
+    const farmTile = tileIndex(neighbors(rawCity.pos)[0]!, f.width, f.height);
+    f.terrain[farmTile] = 'Grassland';
+    f.owner[farmTile] = 0;
+    f.tileCity[farmTile] = rawCity.id;
+    f.resource[farmTile] = 'Wheat';
+    f.improved[farmTile] = 1;
+
+    const client = makeClient();
+    client.load(coreFixture(f));
+    const view = client.view(0);
+    const city = view.cities.find((c) => c.id === setup.own)!;
+    const spear = { kind: 'Unit', unit: 'Spearman' } as const;
+    const mill = { kind: 'Building', building: 'Mill' } as const;
+    const works = { kind: 'Building', building: 'FertilizerWorks' } as const;
+    const queue = [spear, mill, works];
+    expect(client.validate(0, [{ type: 'SetProductionQueue', city: city.id, queue }])).toEqual([]);
+    // Confirm the engine itself rejects stranding Fertilizer Works before/without Mill.
+    expect(client.validate(0, [{ type: 'SetProductionQueue', city: city.id, queue: [spear, works, mill] }]).length).toBeGreaterThan(0);
+    expect(client.validate(0, [{ type: 'SetProductionQueue', city: city.id, queue: [spear, works] }]).length).toBeGreaterThan(0);
+    expect(client.validate(0, [{ type: 'SetProductionQueue', city: city.id, queue: [works] }]).length).toBeGreaterThan(0);
+
+    useGame.setState({ client, humans: [0], views: [view], seat: 0, orders: [[{ type: 'SetProductionQueue', city: city.id, queue }]], errors: [[]], ready: [false] });
+    act(() => root.render(<CityPanel city={city} view={view} />));
+
+    // Blocked moves and remove keep orders valid and explain why in place.
+    for (const label of ['Move Mill down', 'Move Fertilizer Works up', 'Remove Mill from queue']) {
+      expect(button(label).getAttribute('aria-disabled')).toBe('true');
+      act(() => button(label).click());
+      expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue }]);
+      expect(container.querySelector('[data-testid="queue-edit-notice"]')?.textContent).toContain('Fertilizer Works needs Mill');
+    }
+
+    // Legal reorder (Mill before Spearman) and legal stop of Spearman stay valid in the real engine.
+    act(() => button('Move Mill up').click());
+    expect(client.validate(0, useGame.getState().orders[0])).toEqual([]);
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [mill, spear, works] }]);
+
+    // Stopping Mill while Fertilizer Works stays queued is blocked; removing Fertilizer Works first unblocks it.
+    const stop = container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!;
+    expect(stop.getAttribute('aria-disabled')).toBe('true');
+    act(() => stop.click());
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [mill, spear, works] }]);
+    act(() => button('Remove Fertilizer Works from queue').click());
+    expect(client.validate(0, useGame.getState().orders[0])).toEqual([]);
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!.click());
+    expect(client.validate(0, useGame.getState().orders[0])).toEqual([]);
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [spear] }]);
+  });
+
+  it('allows removing and stopping two stale Upgrade Walls when a city has lost its Walls', async () => {
+    const spear = { kind: 'Unit', unit: 'Spearman' } as const;
+    const scout = { kind: 'Unit', unit: 'Scout' } as const;
+    const upWalls = { kind: 'Building', building: 'UpgradeWalls' } as const;
+
+    // Standing queue [Spearman, Upgrade Walls, Upgrade Walls, Scout] after Walls were lost.
+    const setup = wallsFixture();
+    const f = setup.fixture;
+    f.players[0].techs = TECHS.slice(0, TECHS.indexOf('Masonry') + 1);
+    const rawCity = f.cities.find((c) => c.id === setup.own)!;
+    Object.assign(rawCity, { buildings: [], wallsLevel: 0, producing: spear, prod: 0, productionQueue: [upWalls, upWalls, scout] });
+
+    const client = makeClient();
+    client.load(coreFixture(f));
+    const view = client.view(0);
+    const city = view.cities.find((c) => c.id === setup.own)!;
+    expect(city.detail!.unavailable.some((u) => u.item.kind === 'Building' && u.item.building === 'UpgradeWalls' && u.prerequisite_building === 'Walls')).toBe(true);
+
+    useGame.setState({ client, humans: [0], views: [view], seat: 0, orders: [[]], errors: [[]], ready: [false] });
+    act(() => root.render(<CityPanel city={city} view={view} />));
+
+    const removeButtons = () => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="production-queue"] button.queue-remove')]
+      .filter((b) => b.getAttribute('aria-label')?.includes('Upgrade Walls'));
+    expect(removeButtons()).toHaveLength(2);
+    expect(removeButtons().every((b) => b.getAttribute('aria-disabled') !== 'true')).toBe(true);
+
+    // Removing both stale Upgrade Walls reaches a legal queue accepted by the engine.
+    act(() => removeButtons()[0]!.click());
+    expect(removeButtons()).toHaveLength(1);
+    expect(removeButtons()[0]!.getAttribute('aria-disabled')).not.toBe('true');
+    act(() => removeButtons()[0]!.click());
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [spear, scout] }]);
+    expect(client.validate(0, useGame.getState().orders[0])).toEqual([]);
+
+    // Stopping Spearman now also succeeds and remains engine-valid.
+    const stopSpear = container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!;
+    expect(stopSpear.getAttribute('aria-disabled')).not.toBe('true');
+    act(() => stopSpear.click());
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id, queue: [scout] }]);
+    expect(client.validate(0, useGame.getState().orders[0])).toEqual([]);
+
+    // Standing queue [Upgrade Walls, Upgrade Walls, Scout] where Upgrade Walls is at index 0: Stop and Remove both work.
+    const setupHead = wallsFixture();
+    const fHead = setupHead.fixture;
+    fHead.players[0].techs = TECHS.slice(0, TECHS.indexOf('Masonry') + 1);
+    Object.assign(fHead.cities.find((c) => c.id === setupHead.own)!, {
+      buildings: [], wallsLevel: 0, producing: upWalls, prod: 0, productionQueue: [upWalls, scout],
+    });
+    const clientHead = makeClient();
+    clientHead.load(coreFixture(fHead));
+    const viewHead = clientHead.view(0);
+    const cityHead = viewHead.cities.find((c) => c.id === setupHead.own)!;
+    useGame.setState({ client: clientHead, humans: [0], views: [viewHead], seat: 0, orders: [[]], errors: [[]], ready: [false] });
+    act(() => root.render(<CityPanel city={cityHead} view={viewHead} />));
+
+    const stopHead = container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!;
+    expect(stopHead.getAttribute('aria-disabled')).not.toBe('true');
+    expect(removeButtons()).toHaveLength(1);
+    expect(removeButtons()[0]!.getAttribute('aria-disabled')).not.toBe('true');
+    act(() => stopHead.click());
+    act(() => removeButtons()[0]!.click());
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: cityHead.id, queue: [scout] }]);
+    expect(clientHead.validate(0, useGame.getState().orders[0])).toEqual([]);
+  });
+
+  it('allows removing and stopping two Tanks when a city has no Factory or an idle Factory', async () => {
+    const spear = { kind: 'Unit', unit: 'Spearman' } as const;
+    const scout = { kind: 'Unit', unit: 'Scout' } as const;
+    const tank = { kind: 'Unit', unit: 'Tank' } as const;
+    const tankTechs = TECHS.slice(0, TECHS.indexOf('ArmouredWarfare') + 1);
+
+    // Case 1: no Factory in the city, queue [Tank, Tank, Scout].
+    const setupNoFac = wallsFixture();
+    const fNoFac = setupNoFac.fixture;
+    Object.assign(fNoFac.setup, { industry: true, rule_experiments: { industry: true } });
+    fNoFac.players[0].techs = tankTechs;
+    Object.assign(fNoFac.cities.find((c) => c.id === setupNoFac.own)!, {
+      population: 8, buildings: ['Granary', 'Workshop', 'Forge'], producing: tank, prod: 0, productionQueue: [tank, scout],
+    });
+    const clientNoFac = makeClient();
+    clientNoFac.load(coreFixture(fNoFac));
+    const viewNoFac = clientNoFac.view(0);
+    const cityNoFac = viewNoFac.cities.find((c) => c.id === setupNoFac.own)!;
+    expect(cityNoFac.detail!.unavailable.some((u) => u.item.kind === 'Unit' && u.item.unit === 'Tank' && u.reason === 'Needs a working Factory')).toBe(true);
+
+    useGame.setState({ client: clientNoFac, humans: [0], views: [viewNoFac], seat: 0, orders: [[]], errors: [[]], ready: [false] });
+    act(() => root.render(<CityPanel city={cityNoFac} view={viewNoFac} />));
+
+    const stopTank = container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!;
+    const removeTank = button('Remove Tank from queue');
+    expect(stopTank.getAttribute('aria-disabled')).not.toBe('true');
+    expect(removeTank.getAttribute('aria-disabled')).not.toBe('true');
+    act(() => removeTank.click());
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid="production-stop"]')!.click());
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: cityNoFac.id, queue: [scout] }]);
+    expect(clientNoFac.validate(0, useGame.getState().orders[0])).toEqual([]);
+
+    // Case 2: Factory is built but idle (no Iron), queue [Spearman, Tank, Tank, Scout].
+    const setupIdle = wallsFixture();
+    const fIdle = setupIdle.fixture;
+    Object.assign(fIdle.setup, { industry: true, rule_experiments: { industry: true } });
+    fIdle.players[0].techs = tankTechs;
+    fIdle.resource = fIdle.terrain.map(() => null);
+    Object.assign(fIdle.cities.find((c) => c.id === setupIdle.own)!, {
+      population: 8, buildings: ['Granary', 'Workshop', 'Forge', 'Factory'], producing: spear, prod: 0, productionQueue: [tank, tank, scout],
+    });
+    const clientIdle = makeClient();
+    clientIdle.load(coreFixture(fIdle));
+    // Run one turn so the engine's supply pass marks the unsupplied Forge and Factory idle.
+    clientIdle.endTurn({});
+    const viewIdle = clientIdle.view(0);
+    const cityIdle = viewIdle.cities.find((c) => c.id === setupIdle.own)!;
+    expect(cityIdle.detail!.buildings).toContain('Factory');
+    expect(cityIdle.detail!.producing).toEqual(spear);
+    expect(cityIdle.detail!.production_queue).toEqual([tank, tank, scout]);
+    expect(cityIdle.detail!.unavailable.some((u) => u.item.kind === 'Unit' && u.item.unit === 'Tank' && u.reason === 'Needs a working Factory')).toBe(true);
+
+    useGame.setState({ client: clientIdle, humans: [0], views: [viewIdle], seat: 0, orders: [[]], errors: [[]], ready: [false] });
+    act(() => root.render(<CityPanel city={cityIdle} view={viewIdle} />));
+
+    // Moving Tank up explains the idle Factory accurately rather than claiming the city lacks a Factory.
+    const moveUp = button('Move Tank up');
+    expect(moveUp.getAttribute('aria-disabled')).toBe('true');
+    act(() => moveUp.click());
+    expect(container.querySelector('[data-testid="queue-edit-notice"]')?.textContent).toContain('needs a working Factory');
+
+    // Both Remove Tank buttons stay enabled and reach a legal queue accepted by the engine.
+    const tankRemoves = () => [...container.querySelectorAll<HTMLButtonElement>('button[aria-label="Remove Tank from queue"]')];
+    expect(tankRemoves()).toHaveLength(2);
+    expect(tankRemoves().every((b) => b.getAttribute('aria-disabled') !== 'true')).toBe(true);
+    act(() => tankRemoves()[0]!.click());
+    expect(tankRemoves()).toHaveLength(1);
+    act(() => tankRemoves()[0]!.click());
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: cityIdle.id, queue: [spear, scout] }]);
+    expect(clientIdle.validate(0, useGame.getState().orders[0])).toEqual([]);
   });
 });

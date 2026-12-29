@@ -339,3 +339,113 @@ test('Queue after Forge explains the Factory population gate before submission',
   await button.click({ force: true });
   expect(await productionOrders(page)).toEqual([]);
 });
+
+test('desktop queue move and remove prevent stranding Fertilizer Works while preserving legal reordering', async ({ page }) => {
+  const panel = await openCity(page, (c) => Object.assign(c, {
+    population: 8,
+    buildings: ['Granary'],
+    producing: { kind: 'Unit', unit: 'Spearman' },
+    prod: 0,
+    productionQueue: [
+      { kind: 'Building', building: 'Mill' },
+      { kind: 'Building', building: 'FertilizerWorks' },
+    ],
+  }), 150, (f) => {
+    Object.assign(f.setup, { industry: true, rule_experiments: { industry: true } });
+    f.players[0].techs = TECHS.slice(0, TECHS.indexOf('Industrialization') + 1);
+    const city = f.cities.find((c) => c.owner === 0)!;
+    f.resource ??= f.terrain.map(() => null);
+    f.improved ??= f.terrain.map(() => 0);
+    const farmTile = tileIndex(neighbors(city.pos)[0]!, f.width, f.height);
+    f.terrain[farmTile] = 'Grassland';
+    f.owner[farmTile] = 0;
+    f.tileCity[farmTile] = city.id;
+    f.resource[farmTile] = 'Wheat';
+    f.improved[farmTile] = 1;
+  });
+
+  const queue = panel.getByTestId('production-queue');
+  const moveMillUp = queue.getByRole('button', { name: 'Move Mill up' });
+  const moveMillDown = queue.getByRole('button', { name: 'Move Mill down' });
+  const removeMill = queue.getByRole('button', { name: 'Remove Mill from queue' });
+  const moveWorksUp = queue.getByRole('button', { name: 'Move Fertilizer Works up' });
+  const removeWorks = queue.getByRole('button', { name: 'Remove Fertilizer Works from queue' });
+  const notice = queue.getByTestId('queue-edit-notice');
+
+  await expect(moveMillUp).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(moveMillDown).toHaveAttribute('aria-disabled', 'true');
+  await expect(removeMill).toHaveAttribute('aria-disabled', 'true');
+  await expect(moveWorksUp).toHaveAttribute('aria-disabled', 'true');
+  await expect(removeWorks).not.toHaveAttribute('aria-disabled', 'true');
+
+  // Keyboard focus and hover explain blocked move via tooltip.
+  await moveWorksUp.scrollIntoViewIfNeeded();
+  await page.keyboard.press('Tab');
+  await moveWorksUp.focus();
+  await expect(page.getByRole('tooltip').filter({ hasText: 'Fertilizer Works needs Mill first.' })).toBeVisible();
+  await moveWorksUp.blur();
+  await page.mouse.move(1, 1);
+  await removeMill.hover();
+  await expect(page.getByRole('tooltip').filter({ hasText: 'Fertilizer Works needs Mill. Remove Fertilizer Works first.' })).toBeVisible();
+
+  // Clicking blocked move/remove keeps orders untouched and explains in place.
+  await moveWorksUp.click({ force: true });
+  await expect(notice).toHaveText('Fertilizer Works needs Mill first.');
+  expect(await productionOrders(page)).toEqual([]);
+
+  await removeMill.click({ force: true });
+  await expect(notice).toHaveText('Fertilizer Works needs Mill. Remove Fertilizer Works first.');
+  expect(await productionOrders(page)).toEqual([]);
+
+  if (process.env.QUEUE_DEPS_SHOTS) {
+    mkdirSync(process.env.QUEUE_DEPS_SHOTS, { recursive: true });
+    for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await queue.scrollIntoViewIfNeeded();
+      await page.mouse.move(1, 1);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.screenshot({ path: path.join(process.env.QUEUE_DEPS_SHOTS, `blocked-remove-${width}x${height}.png`), animations: 'disabled' });
+    }
+    await page.setViewportSize({ width: 1000, height: 600 });
+  }
+
+  // Legal reorder: move Mill ahead of Spearman, clearing the notice while keeping Mill before Fertilizer Works.
+  await moveMillUp.click();
+  await expect(notice).toHaveCount(0);
+  expect(await productionOrders(page)).toMatchObject([{
+    type: 'SetProductionQueue',
+    queue: [
+      { kind: 'Building', building: 'Mill' },
+      { kind: 'Unit', unit: 'Spearman' },
+      { kind: 'Building', building: 'FertilizerWorks' },
+    ],
+  }]);
+
+  // Stopping active Mill while Fertilizer Works stays queued is blocked in place.
+  const stopMill = panel.getByTestId('production-stop');
+  await expect(stopMill).toHaveAttribute('aria-disabled', 'true');
+  await stopMill.click({ force: true });
+  await expect(notice).toHaveText('Fertilizer Works needs Mill. Remove Fertilizer Works first.');
+
+  if (process.env.QUEUE_DEPS_SHOTS) {
+    for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await queue.scrollIntoViewIfNeeded();
+      await page.mouse.move(1, 1);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.screenshot({ path: path.join(process.env.QUEUE_DEPS_SHOTS, `after-legal-reorder-${width}x${height}.png`), animations: 'disabled' });
+    }
+    await page.setViewportSize({ width: 1000, height: 600 });
+  }
+
+  // Removing Fertilizer Works first unblocks stopping Mill, and orders remain error-free.
+  await removeWorks.click();
+  await expect(notice).toHaveCount(0);
+  await expect(stopMill).not.toHaveAttribute('aria-disabled', 'true');
+  await stopMill.click();
+  expect(await productionOrders(page)).toMatchObject([{
+    type: 'SetProductionQueue',
+    queue: [{ kind: 'Unit', unit: 'Spearman' }],
+  }]);
+  await expect(panel.getByTestId('production-refused')).toHaveCount(0);
+});

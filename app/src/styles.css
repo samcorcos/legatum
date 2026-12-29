@@ -4301,18 +4301,23 @@ dialog.gameover::backdrop {
 .queue-turns.queue-turns-wrap { white-space: normal; }
 /* Queue positions are square: the round numbered disc is a seat (player) number. */
 .queue-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 3px; border: 1px solid var(--accent); border-radius: 2px; font-size: 11px; color: var(--ink); background: var(--field); }
+.production-queue li > .tip-trigger { display: inline-flex; flex: none; }
 .production-queue button { display: inline-grid; place-items: center; width: 26px; height: 26px; min-width: 26px; padding: 0; border: 1px solid var(--rule-2); background: var(--panel-2); color: var(--ink); cursor: pointer; }
-.production-queue button:last-child { margin-right: 1px; }
+.production-queue li > :last-child { margin-right: 1px; }
 .production-queue button:disabled { opacity: .35; cursor: default; }
+.production-queue button[aria-disabled="true"], .cp-now-stop[aria-disabled="true"] { opacity: .45; border-style: dashed; cursor: not-allowed; }
+.production-queue button:focus-visible, .cp-now-stop:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
 @media (hover: hover) {
-  .production-queue button:hover:not(:disabled) { border-color: var(--accent); background: var(--field); }
+  .production-queue button:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--accent); background: var(--field); }
 }
 .production-queue .queue-remove { color: var(--bad); }
+.queue-edit-notice { margin-top: 4px; color: var(--bad); font: 600 12px/1.35 var(--sans); }
+.queue-edit-notice .ui-mark { margin-right: 4px; vertical-align: -1px; }
 /* Stop the active build: the same remove button as a queue row, at the end of the Now producing line. */
 .cp-now-stop-tip { margin-left: auto; }
 .cp-now-stop { display: inline-grid; place-items: center; width: 24px; height: 24px; min-width: 24px; padding: 0; margin-left: auto; border: 1px solid var(--rule-2); background: var(--panel-2); color: var(--bad); cursor: pointer; }
 .cp-now-stop:disabled { opacity: .35; cursor: default; }
-@media (hover: hover) { .cp-now-stop:hover:not(:disabled) { border-color: var(--accent); background: var(--field); } }
+@media (hover: hover) { .cp-now-stop:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--accent); background: var(--field); } }
 /* On a build card the order badge is pinned to the card's corner, outside the flow, so queueing never reflows the card. */
 .production-choice .prod { position: relative; }
 /* It sits in the icon column, under the icon (18px wide, then the 5px gap): sized to fit it, so it never

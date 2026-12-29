@@ -46,7 +46,7 @@ import { blockerChip, shortReason } from '../whereToBuild';
 import { cityAfterOrders, yieldsAfterTombOrder } from '../tombForecast';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
-import { industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, progressText, siteOption, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
+import { industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, progressText, queueEditBlocker, siteOption, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { upperFirst } from '../plural';
@@ -146,6 +146,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   useEffect(() => () => { const s = useGame.getState(); if (s.improve.hover || s.improve.pick) s.set({ improve: { hover: null, pick: null } }); }, []);
   /** Why the card just clicked can't be built. A queue confirmation never inserts a line: it shows on the Queue button itself. */
   const [notice, setNotice] = useState<{ city: number; key: string; text: string; tone: 'good' | 'bad' } | null>(null);
+  /** Why a blocked queue move or remove was refused, shown in place inside the queue section. */
+  const [queueNotice, setQueueNotice] = useState<{ city: number; queueSig: string; text: string } | null>(null);
   const buildFocus = cityAutomationFocus(city.id, view, orders);
   const automationPlan = buildFocus ? cityAutomationPreview(view, orders) : null;
   const plannedPick = automationPlan?.orders.findLast((o) => o.type === 'SetCityAutomation' && o.city === city.id);
@@ -551,7 +553,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const pendingCarry = buildChanged ? carryTo(option) : 0;
   const whyUnavailable = (u: UnavailableOption) => unavailableText(u, city.name, city.population, growth, itemName(u.item, faction), foodTaken?.short);
   const standingQueue = [...(d.producing ? [d.producing] : []), ...(d.production_queue ?? [])];
-  const changeQueue = (items: ProductionItem[]) => editOrders((o) => setProductionQueue(o, city.id, items, standingQueue), 'queue');
+  const queueSig = queue.map(itemKey).join('|');
+  const changeQueue = (items: ProductionItem[]) => { setQueueNotice(null); editOrders((o) => setProductionQueue(o, city.id, items, standingQueue), 'queue'); };
+  const refuseQueueEdit = (text: string) => { feel.invalid(); setQueueNotice({ city: city.id, queueSig, text }); };
+  const queueEditCtx = { producing: d.producing, buildings: d.buildings, options: listOptions, unavailable: listUnavailable, nameOf: placedName };
   const append = (item: ProductionItem, from?: Element | null) => {
     const next = [...queue, item];
     keepInPlace(from);
@@ -1149,10 +1154,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       : `its progress is kept${nextName ? `, and ${nextName} starts` : ''}`;
     const blockedNote = first > 0 && rest0 ? `. ${placedName(rest0)} can't start: ${blockedWhy(rest0)}` : '';
     const waitingNote = !next && rest0 ? `. Nothing queued can start yet: ${placedName(rest0)} ${blockedWhy(rest0)}` : '';
+    const stopBlocker = queueEditBlocker(queueEditCtx, queue, after, { kind: 'remove', index: 0 });
     const stopName = buildChanged ? `Cancel pending build of ${name}` : `Stop building ${name}`;
-    const tip = buildChanged ? stopName : `${stopName}: ${progressRule}${blockedNote}${waitingNote}`;
+    const tip = stopBlocker ?? (buildChanged ? stopName : `${stopName}: ${progressRule}${blockedNote}${waitingNote}`);
     return <Tip content={tip} placement="top" className="cp-now-stop-tip"><button className="queue-remove cp-now-stop" data-testid="production-stop" aria-label={stopName}
-      disabled={view.finished} onClick={() => changeQueue(after)}><Icon name="ui-cross" size={12} /></button></Tip>;
+      aria-disabled={stopBlocker ? true : undefined} aria-description={stopBlocker ?? undefined}
+      disabled={view.finished} onClick={() => stopBlocker ? refuseQueueEdit(stopBlocker) : changeQueue(after)}><Icon name="ui-cross" size={12} /></button></Tip>;
   })();
 
   // The mission's work comes before the queue (core `missions::fill`): the item under way says so, or the next one heads the list.
@@ -1390,6 +1397,24 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                     ? { label: 'one wonder per empire', title: `You already built ${theName(baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction))}; each empire builds only one.` }
                   : { label: "can't start here now", title: `${city.name} can't start this build right now, so no turn count can be shown.` };
                 const hasTurns = !!(turns && turns > 0);
+                const upNext = [...queue];
+                upNext[i - 1] = item;
+                upNext[i] = queue[i - 1]!;
+                const upBlocker = queueEditBlocker(queueEditCtx, queue, upNext, { kind: 'move' });
+                const downNext = i < queue.length - 1 ? [...queue] : null;
+                if (downNext) { downNext[i] = queue[i + 1]!; downNext[i + 1] = item; }
+                const downBlocker = downNext ? queueEditBlocker(queueEditCtx, queue, downNext, { kind: 'move' }) : null;
+                const removeNext = queue.filter((_, j) => i !== j);
+                const removeBlocker = queueEditBlocker(queueEditCtx, queue, removeNext, { kind: 'remove', index: i });
+                const upBtn = <button className="queue-move" aria-label={`Move ${name} up`} title={upBlocker ? undefined : `Move ${name} up in the queue`}
+                  aria-disabled={upBlocker ? true : undefined} aria-description={upBlocker ?? undefined} disabled={view.finished}
+                  onClick={() => upBlocker ? refuseQueueEdit(upBlocker) : changeQueue(upNext)}><Icon name="ui-chevron-up" size={14} /></button>;
+                const downBtn = <button className="queue-move" aria-label={`Move ${name} down`} title={downBlocker ? undefined : `Move ${name} down in the queue`}
+                  aria-disabled={downBlocker ? true : undefined} aria-description={downBlocker ?? undefined} disabled={view.finished || i === queue.length - 1}
+                  onClick={() => { if (downBlocker) refuseQueueEdit(downBlocker); else if (downNext) changeQueue(downNext); }}><Icon name="ui-chevron-down" size={14} /></button>;
+                const removeBtn = <button className="queue-remove" aria-label={`Remove ${name} from queue`} title={removeBlocker ? undefined : `Remove ${name} from the queue`}
+                  aria-disabled={removeBlocker ? true : undefined} aria-description={removeBlocker ?? undefined} disabled={view.finished}
+                  onClick={() => removeBlocker ? refuseQueueEdit(removeBlocker) : changeQueue(removeNext)}><Icon name="ui-cross" size={12} /></button>;
                 return <li key={`${i}-${itemKey(item)}`}>
                   <span className="queue-badge">{i + 1}</span>
                   <ItemArt item={item} faction={owner?.faction} size={18} />
@@ -1397,12 +1422,15 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                     <span className="queue-name">{name}</span>
                     <span className="queue-sub">{note && <><span className="queue-note">{note}</span><span aria-hidden="true"> · </span></>}<span className={`queue-turns${growTail || (blockerText && !blockerChipTarget) || (!underAttack && !blockerText && !hasTurns) ? ' queue-turns-wrap' : ''}`} title={underAttack ? WALLS_UNDER_ATTACK_NOTE : blocker ? blocker : growTail ? (i < queue.length - 1 ? 'Grow once, then start the next item' : undefined) : !hasTurns ? noTurns.title : undefined}>{underAttack ? 'under attack' : blockerText ? (blockerChipTarget ? <ResourceReason text={blockerText} resource={blockerChipTarget} /> : blockerText) : growTail ?? (hasTurns ? `${turns} turn${turns === 1 ? '' : 's'}` : noTurns.label)}</span></span>
                   </span>
-                  <button className="queue-move" aria-label={`Move ${name} up`} title={`Move ${name} up in the queue`} disabled={view.finished} onClick={() => { const next = [...queue]; const prev = next[i - 1]; const cur = next[i]; if (prev && cur) { next[i - 1] = cur; next[i] = prev; changeQueue(next); } }}><Icon name="ui-chevron-up" size={14} /></button>
-                  <button className="queue-move" aria-label={`Move ${name} down`} title={`Move ${name} down in the queue`} disabled={view.finished || i === queue.length - 1} onClick={() => { const next = [...queue]; const cur = next[i]; const after = next[i + 1]; if (cur && after) { next[i] = after; next[i + 1] = cur; changeQueue(next); } }}><Icon name="ui-chevron-down" size={14} /></button>
-                  <button className="queue-remove" aria-label={`Remove ${name} from queue`} title={`Remove ${name} from the queue`} disabled={view.finished} onClick={() => changeQueue(queue.filter((_, j) => i !== j))}><Icon name="ui-cross" size={12} /></button>
+                  {upBlocker ? <Tip content={upBlocker} placement="top">{upBtn}</Tip> : upBtn}
+                  {downBlocker ? <Tip content={downBlocker} placement="top">{downBtn}</Tip> : downBtn}
+                  {removeBlocker ? <Tip content={removeBlocker} placement="top">{removeBtn}</Tip> : removeBtn}
                 </li>;
               })}
             </ol>
+            {queueNotice?.city === city.id && queueNotice.queueSig === queueSig && <div className="queue-edit-notice" role="status" data-testid="queue-edit-notice">
+              <Icon name="ui-alert" size={11} className="ui-mark" /><Amounts text={queueNotice.text} />
+            </div>}
           </>}
       </section>}
 

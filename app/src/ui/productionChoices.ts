@@ -1,7 +1,8 @@
 import { BUILDING_KINDS, UNIT_KINDS, UNIT_STATS, availableToPlayer, itemName, sameItem, unitStatsFor } from '../data';
 import type { GrowthProgress } from '../cityProgress';
 import { vowelSound } from '../plural';
-import type { CityId, Faction, IndustryView, ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
+import type { BuildingKind, CityId, Faction, IndustryView, ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
+import { shortReason } from '../whereToBuild';
 
 /**
  * Fold only real upgrade paths with no loss of combat or movement capability. A line leads with the
@@ -203,4 +204,119 @@ export const heldProgress = (o: ProductionOption, active: ProductionItem | null 
 export function siteOption(options: ProductionOption[], chosen: (o: ProductionOption) => boolean, active: ProductionItem | null | undefined): ProductionOption | undefined {
   return options.find(chosen)
     ?? options.reduce<ProductionOption | undefined>((best, o) => best && heldProgress(best, active) >= heldProgress(o, active) ? best : o, undefined);
+}
+
+export interface QueueEditContext {
+  /** Standing active build at turn start (`city.detail.producing`). */
+  producing: ProductionItem | null;
+  /** Buildings already built in the city (`city.detail.buildings`). */
+  buildings?: readonly BuildingKind[];
+  /** Currently legal options (with live `resource_blocker` from pending orders). */
+  options: readonly ProductionOption[];
+  /** Engine-provided unavailable options (`prerequisite_building`, `queue_blocker`, `reason`). */
+  unavailable: readonly UnavailableOption[];
+  /** Plain faction-aware display name for an item. */
+  nameOf: (item: ProductionItem) => string;
+}
+
+export type QueueEdit =
+  | { kind: 'move' }
+  | { kind: 'remove'; index: number };
+
+const lowerStart = (text: string) => SENTENCE_STARTER.test(text) ? `${text.charAt(0).toLowerCase()}${text.slice(1)}` : text;
+
+function cleanQueueReason(raw: string): string {
+  const pop = /population (\d+) \(currently \d+\)/.exec(raw);
+  if (pop) return `needs ${pop[1]} population`;
+  const trimmed = raw.trim().replace(/\.$/, '').replace(/^Requires /, 'needs ');
+  return lowerStart(trimmed);
+}
+
+const prereqBuildingOf = (u: UnavailableOption, buildings?: readonly BuildingKind[]): BuildingKind | null =>
+  u.prerequisite_building ?? (/^Needs a working Factory\b/.test(u.reason) && !buildings?.includes('Factory') ? 'Factory' : null);
+
+type QueueItemBlocker =
+  | { kind: 'missingPrereq'; prereq: BuildingKind }
+  | { kind: 'supply'; reason: string }
+  | { kind: 'unavailable'; reason: string | null; continuingLost?: boolean };
+
+/**
+ * Validate `queue[index]` against the engine's `SetProductionQueue` rules using only engine-supplied
+ * `CityDetail` data (`options`, `unavailable`, `producing`). Works identically in local and online play.
+ */
+function itemBlockerAt(ctx: QueueEditContext, queue: readonly ProductionItem[], index: number): QueueItemBlocker | null {
+  const item = queue[index]!;
+  const continuing = index === 0 && sameItem(item, ctx.producing);
+  const opt = ctx.options.find((o) => sameItem(o.item, item));
+  if (opt) {
+    if (index === 0 && !continuing && opt.resource_blocker) {
+      return { kind: 'supply', reason: lowerStart(shortReason(opt.resource_blocker, opt.supply_need)) };
+    }
+    return null;
+  }
+  const unavail = ctx.unavailable.find((u) => sameItem(u.item, item));
+  // A non-unit standing build (`d.producing`) can continue at index 0 when only start gates
+  // (population/farm/factory) fail, not when its prerequisite building is missing (`crates/core/src/economy.rs`).
+  if (continuing && item.kind !== 'Unit' && (!unavail?.prerequisite_building || (item.kind === 'Building' && item.building === 'HaberBoschPlant'))) {
+    return null;
+  }
+  const prereq = unavail ? prereqBuildingOf(unavail, ctx.buildings) : null;
+  if (prereq) {
+    const hasPrereqBefore = queue.slice(0, index).some((q) => q.kind === 'Building' && q.building === prereq);
+    if (!hasPrereqBefore) return { kind: 'missingPrereq', prereq };
+    if (unavail?.queue_blocker) {
+      return { kind: 'unavailable', reason: cleanQueueReason(unavail.queue_blocker.reason) };
+    }
+    return null;
+  }
+  if (sameItem(item, ctx.producing) && item.kind !== 'Unit') {
+    return { kind: 'unavailable', reason: unavail ? cleanQueueReason(unavail.reason) : null, continuingLost: true };
+  }
+  return { kind: 'unavailable', reason: unavail ? cleanQueueReason(unavail.reason) : null };
+}
+
+/**
+ * Why a proposed desktop queue edit (move up/down, remove, or stop active build) would be rejected
+ * by `Order::SetProductionQueue`, in plain board-game language; `null` when legal.
+ */
+export function queueEditBlocker(
+  ctx: QueueEditContext,
+  queue: readonly ProductionItem[],
+  next: readonly ProductionItem[],
+  edit: QueueEdit,
+): string | null {
+  // Removing or stopping an item that is already invalid in the current queue stays allowed so
+  // cleanup never deadlocks when sibling stale items share the same missing prerequisite.
+  if (edit.kind === 'remove' && itemBlockerAt(ctx, queue, edit.index) !== null) return null;
+  // Check prerequisite order first so no edit can ever strand a dependent building.
+  for (let i = 0; i < next.length; i++) {
+    const blocker = itemBlockerAt(ctx, next, i);
+    if (blocker?.kind !== 'missingPrereq') continue;
+    const dep = ctx.nameOf(next[i]!);
+    const prereq = ctx.nameOf({ kind: 'Building', building: blocker.prereq });
+    return edit.kind === 'remove'
+      ? `${dep} needs ${prereq}. Remove ${dep} first.`
+      : `${dep} needs ${prereq} first.`;
+  }
+  for (let i = 0; i < next.length; i++) {
+    const blocker = itemBlockerAt(ctx, next, i);
+    if (!blocker) continue;
+    const name = ctx.nameOf(next[i]!);
+    if (blocker.kind === 'supply') {
+      return edit.kind === 'remove'
+        ? `${name} can’t start yet: ${blocker.reason}. Remove ${name} first.`
+        : `${name} can’t start yet: ${blocker.reason}.`;
+    }
+    if (blocker.kind === 'unavailable' && blocker.continuingLost) {
+      return blocker.reason
+        ? `${name} can’t move back: ${blocker.reason}.`
+        : `${name} can’t move back in the queue.`;
+    }
+    if (blocker.kind === 'unavailable') {
+      return blocker.reason
+        ? `${name} can’t be built here: ${blocker.reason}. Remove ${name} first.`
+        : `${name} can’t be built here now. Remove ${name} first.`;
+    }
+  }
+  return null;
 }
