@@ -174,7 +174,7 @@ export function bannerUnitOverlapAlpha(
     const r = u.rect;
     if (r.x + r.w <= cover.x || r.x >= cover.x + cover.w || r.y + r.h <= cover.y || r.y >= cover.y + cover.h) continue;
     overlapped = true;
-    // A touch screen has no hover: only a selected unit behind the banner fades it.
+    // On touch, only a selected unit gets the stronger fade.
     if (u.id === selectedUnit || (!touch && hover != null && u.pos.q === hover.q && u.pos.r === hover.r)) {
       focused = true;
       break;
@@ -182,9 +182,8 @@ export function bannerUnitOverlapAlpha(
   }
   if (!overlapped) return 1;
   if (focused) return BANNER_FOCUS_ALPHA;
-  // On a touch screen no hover can lift the fade again, so a banner a unit merely stands behind stays whole (a phone's
-  // zoom put the capital's name at 42% beside its own starting units).
-  if (citySelected || touch) return 1;
+  // Only 2D lifts covered units above the banner. In 3D they need the fade even on touch or in a selected city.
+  if (cityPos && (citySelected || touch)) return 1;
   return BANNER_OVERLAP_ALPHA;
 }
 

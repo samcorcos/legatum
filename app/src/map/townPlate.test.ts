@@ -31,15 +31,16 @@ function rome(city: object = {}, era = 1, lean = 45) {
   return { ctx, view, cam };
 }
 
-it('keeps the same banner above Rome as a unit arrives, is selected and leaves', () => {
+it.each([false, true])('keeps the banner above Rome as a unit arrives, is selected and leaves (touch %s)', (touch) => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query === '(pointer: coarse)' }));
   const { ctx, view, cam } = rome();
   const pos = view.cities[0]!.pos;
-  const frame = (present: boolean, selectedUnit: number | null = null, hover: typeof pos | null = null, offset = 0) => {
+  const frame = (present: boolean, selectedUnit: number | null = null, hover: typeof pos | null = null, offset = 0, selectedCity: number | null = null) => {
     const center = hexToPixel(pos, HEX_SIZE);
     const modeledUnits = new Map([[8, { x: center.x + offset, y: center.y }]]);
     const units = present ? [{ id: 8, owner: 0, pos, kind: 'Archer', military: true, hp: 100, level: 1 }] : [];
     vi.mocked(drawBanner).mockClear();
-    const { bannerRects } = draw(ctx, { view: { ...view, units }, cam, width: 1000, height: 600, dpr: 1, time: 1000, hover, selectedUnit, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), seatColor: '#8c3a32', reducedMotion: false, modeledUnits, modeledCities: new Set([tileIndex(pos, 6, 6)]) } as unknown as RenderInput);
+    const { bannerRects } = draw(ctx, { view: { ...view, units }, cam, width: 1000, height: 600, dpr: 1, time: 1000, hover, selectedUnit, selectedCity, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), seatColor: '#8c3a32', reducedMotion: false, modeledUnits, modeledCities: new Set([tileIndex(pos, 6, 6)]) } as unknown as RenderInput);
     return { plate: bannerRects[0]!, alpha: vi.mocked(drawBanner).mock.lastCall![7] };
   };
   const clear = frame(false);
@@ -48,7 +49,8 @@ it('keeps the same banner above Rome as a unit arrives, is selected and leaves',
   expect(frame(true, null, null, 180)).toEqual(clear);
   expect(frame(true)).toEqual({ ...clear, alpha: BANNER_OVERLAP_ALPHA });
   expect(frame(true, 8)).toEqual({ ...clear, alpha: BANNER_FOCUS_ALPHA });
-  expect(frame(true, null, pos)).toEqual({ ...clear, alpha: BANNER_FOCUS_ALPHA });
+  expect(frame(true, null, pos)).toEqual({ ...clear, alpha: touch ? BANNER_OVERLAP_ALPHA : BANNER_FOCUS_ALPHA });
+  expect(frame(true, null, null, 0, view.cities[0]!.id).alpha).toBe(BANNER_OVERLAP_ALPHA);
   expect(frame(false)).toEqual(clear);
 });
 
