@@ -2744,37 +2744,50 @@ pub(crate) fn start_check_with_supply<R: crate::economy::Reason>(
             );
         }
     }
-    let need = item_need_in(rules, state.player(city.owner), item)?;
-    if let ProductionItem::Building { building } = item
-        && let Some(below) = data::building_predecessor(building)
-        && let Some(r) = idle_tier_in(rules, state.player(city.owner), city.id, below)
-    {
-        return Some(R::word(|| {
-            let faction = state.player(city.owner).faction;
-            let mut lower = below;
-            while building_need_in(rules, state.player(city.owner), lower) != Some(r)
-                || !is_idle(
-                    state.player(city.owner),
-                    SupplyUser::Building {
-                        city: city.id,
-                        building: lower,
-                    },
-                )
-            {
-                lower = data::building_predecessor(lower).expect("an idle tier below");
-            }
-            let lower = data::building_name_for(faction, lower);
-            let item = with_article_name(data::building_name_for(faction, building));
-            let mut item = item.chars();
-            let first = item.next().map(|c| c.to_ascii_uppercase()).unwrap_or('A');
-            format!(
-                "This city's {lower} is idle (no {}). {first}{} needs a working {lower}",
-                name(r),
-                item.as_str()
-            )
-        }));
+    if let Some(reason) = idle_lower_tier(state, city, item) {
+        return Some(reason);
     }
+    let need = item_need_in(rules, state.player(city.owner), item)?;
     shortage_after_with_supply(state, city.owner, need, Some(city.id), 0, supply)
+}
+
+/// Why `item` would stand idle in `city`: a tier below it is idle. Nobody builds or buys capacity
+/// ahead of its supply (maintainer, 2026-12-29, #3967).
+fn idle_lower_tier<R: crate::economy::Reason>(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+) -> Option<R> {
+    let ProductionItem::Building { building } = item else {
+        return None;
+    };
+    let rules = state.setup.rule_experiments;
+    let player = state.player(city.owner);
+    let below = data::building_predecessor(building)?;
+    let r = idle_tier_in(rules, player, city.id, below)?;
+    Some(R::word(|| {
+        let mut lower = below;
+        while building_need_in(rules, player, lower) != Some(r)
+            || !is_idle(
+                player,
+                SupplyUser::Building {
+                    city: city.id,
+                    building: lower,
+                },
+            )
+        {
+            lower = data::building_predecessor(lower).expect("an idle tier below");
+        }
+        let lower = data::building_name_for(player.faction, lower);
+        let item = with_article_name(data::building_name_for(player.faction, building));
+        let mut item = item.chars();
+        let first = item.next().map(|c| c.to_ascii_uppercase()).unwrap_or('A');
+        format!(
+            "This city's {lower} is idle (no {}). {first}{} needs a working {lower}",
+            name(r),
+            item.as_str()
+        )
+    }))
 }
 
 /// A purchase is a new user too. Buying the build in progress takes over its held supply.
@@ -2822,6 +2835,12 @@ pub(crate) fn buy_check_with_supply<R: crate::economy::Reason>(
         if crate::industry::item_machines_need(item) {
             return crate::industry::machines_shortage::<R>(state, city.owner, None, 0, 0, supply);
         }
+    }
+    // A build already in progress runs on with an idle tier below it, so it can be bought too.
+    if city.producing != Some(item)
+        && let Some(reason) = idle_lower_tier(state, city, item)
+    {
+        return Some(reason);
     }
     // In Industry mode, buying a unit does NOT cancel `city.producing`, so only buying a building
     // that matches `city.producing` releases its reservation.
