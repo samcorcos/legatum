@@ -387,7 +387,13 @@ impl Planner<'_> {
     }
 
     // Serial production competes for the queue. Passive counters run concurrently.
-    fn mission_cost(&self, c: &CityView, s: Slot, progress: &[DeedProgress]) -> Option<i32> {
+    fn mission_cost(
+        &self,
+        c: &CityView,
+        s: Slot,
+        progress: &[DeedProgress],
+        gift_gold: i32,
+    ) -> Option<i32> {
         let v = self.view();
         let detail = c.detail.as_ref()?;
         let rivals = v
@@ -514,7 +520,7 @@ impl Planner<'_> {
                     let saved = p.saved.unwrap_or(p.have);
                     (p.need - saved).max(0) / v.economy.gold_per_turn.total.max(3)
                 }
-                Deed::Gift(_) => n / v.economy.gold_per_turn.total.max(3),
+                Deed::Gift(_) => (n - gift_gold).max(0) / v.economy.gold_per_turn.total.max(3),
                 // Each citizen needs more Food than the last, and the first may be nearly fed.
                 Deed::Grow(_) => growth(n),
                 Deed::Work(..) => {
@@ -881,6 +887,23 @@ impl Planner<'_> {
     /// Begin, move and stop missions: at most `MAX_UNDER_WAY` at once, one in each city.
     pub(crate) fn choose_missions(&mut self) {
         let v = self.view();
+        // Diplomacy has either ordered a payment or held the balance for an
+        // eligible Gift. Count it only for work already under way. Unrelated
+        // cash (including a reserve or Gold trapped by war) is not progress.
+        let gift_gold = self
+            .orders
+            .iter()
+            .find_map(|o| match o {
+                Order::GiveGold { amount, .. } => Some(*amount),
+                _ => None,
+            })
+            .unwrap_or_else(|| {
+                if self.age_card_savings > 0 {
+                    (self.age_card_savings - self.ordinary_gold_reserve()).max(0)
+                } else {
+                    0
+                }
+            });
         let mut offers: Vec<Offer> = Vec::new();
         // What each city could begin if it and our hands were free.
         let mut wishes: Vec<Offer> = Vec::new();
@@ -893,7 +916,7 @@ impl Planner<'_> {
             let s = slot(m);
             if m.status == Status::Active {
                 let city = self.ctx.own_cities.iter().find(|c| Some(c.id) == m.city);
-                let left = city.and_then(|c| self.mission_cost(c, s, &m.deeds));
+                let left = city.and_then(|c| self.mission_cost(c, s, &m.deeds, gift_gold));
                 // Briefly losing sight of a raider is not a reason to reset a kill
                 // counter. Hold a quiet site through a normal chapter's fighting window.
                 let defend = city.is_some_and(|c| c.hp * 2 >= c.max_hp)
@@ -909,7 +932,14 @@ impl Planner<'_> {
                         });
                 // An old mission with a deed still at zero takes longer than its forecast says.
                 let age = m.since.map_or(0, |t| v.turn.saturating_sub(t)) as i32;
-                let idle = m.deeds.iter().any(|p| !p.done && p.have == 0);
+                let idle = s
+                    .mission(self.faction)
+                    .deeds
+                    .iter()
+                    .zip(&m.deeds)
+                    .any(|(d, p)| {
+                        !p.done && p.have == 0 && !(matches!(d, Deed::Gift(_)) && gift_gold > 0)
+                    });
                 let late = if idle {
                     (age - 25).max(0)
                 } else {
@@ -927,7 +957,7 @@ impl Planner<'_> {
                 if host.deeds.is_empty() {
                     continue;
                 }
-                let cost = self.mission_cost(c, s, &host.deeds);
+                let cost = self.mission_cost(c, s, &host.deeds, 0);
                 let Some(cost) = cost else { continue };
                 let offer = Offer {
                     slot: s,
@@ -980,7 +1010,7 @@ impl Planner<'_> {
                     .filter(|h| h.blocker.is_none())
                     .filter_map(|h| {
                         let c = self.ctx.own_cities.iter().find(|c| c.id == h.city)?;
-                        Some((self.mission_cost(c, s, &h.deeds)?, h.city))
+                        Some((self.mission_cost(c, s, &h.deeds, 0)?, h.city))
                     })
                     .min()
             });

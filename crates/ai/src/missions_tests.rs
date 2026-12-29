@@ -796,7 +796,7 @@ fn the_same_assignment_costs_more_without_permission_to_enter() {
     let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
     let cost = |v: &PlayerView| {
         hard(v)
-            .mission_cost(&v.cities[0], slot(&v.missions[0]), &v.missions[0].deeds)
+            .mission_cost(&v.cities[0], slot(&v.missions[0]), &v.missions[0].deeds, 0)
             .unwrap()
     };
     let closed = cost(&v);
@@ -1181,4 +1181,76 @@ fn gift_purchases_survive_ineligible_payments_and_a_besieged_town() {
             assert!(buys.contains(&CityId(3)), "town undefended: {buys:?}");
         }
     }
+}
+
+#[test]
+fn a_nearly_funded_gift_keeps_its_city_but_stalled_work_yields() {
+    // A five-turn alternative would beat either the old 22-turn forecast
+    // or the corrected two turns with the old ten-turn idle penalty.
+    for (gold, income, met, stop) in [
+        (400, 20, true, false),
+        (420, 20, true, false),
+        (0, 20, true, true),
+        (400, 0, true, true),
+        (400, 20, false, true),
+    ] {
+        let mut v = egypt_gift(0, 420);
+        v.turn = 47;
+        v.economy.gold = gold;
+        v.economy.gold_per_turn.total = income;
+        if !met {
+            v.diplomacy.met.clear();
+        }
+        let rival = egypt_gift(1, 80).missions.remove(0);
+        offer(&mut v, rival.chapter, rival.route, 10);
+        v.missions[1].cities[0].deeds = rival.deeds;
+        let mut p = hard(&v);
+        if let Some(order) = p.plan_coalition_gift(&[]) {
+            p.orders.push(order);
+        }
+        p.choose_missions();
+        assert_eq!(
+            p.orders
+                .iter()
+                .any(|o| matches!(o, Order::PursueMission { city: None, .. })),
+            stop,
+            "{gold} gold, {income} per turn, met={met}"
+        );
+    }
+}
+
+#[test]
+fn swiss_defence_reserve_is_not_gift_progress() {
+    let gift = |d| matches!(d, Deed::Gift(_));
+    let mut slots = Slot::all().filter(|s| {
+        s.mission(Faction::Switzerland)
+            .deeds
+            .iter()
+            .copied()
+            .any(gift)
+    });
+    let mut v = mission_fixture(Faction::Switzerland, slots.next().unwrap(), gift);
+    v.turn = 47;
+    v.economy.gold = 100;
+    v.economy.gold_per_turn.total = 20;
+    v.missions[0]
+        .deeds
+        .iter_mut()
+        .find(|p| !p.done)
+        .unwrap()
+        .need = 100;
+    let rival = slots.next().unwrap();
+    offer(&mut v, rival.chapter, rival.route, 10);
+    let progress = &mut v.missions[1].cities[0].deeds[0];
+    progress.done = false;
+    progress.need = 90;
+    let mut p = hard(&v);
+    assert_eq!(p.ordinary_gold_reserve(), 100);
+    assert_eq!(p.plan_coalition_gift(&[]), None);
+    p.choose_missions();
+    assert!(
+        p.orders
+            .iter()
+            .any(|o| matches!(o, Order::PursueMission { city: None, .. }))
+    );
 }
