@@ -663,6 +663,7 @@ pub fn resolve_turn(
     }
     units::wake_unhealable(&mut s, &mut events);
     occupation::clear_released(&mut s);
+    occupation::dismiss_guards(&mut s, &mut events);
     occupation::hold_locked_units(&mut s);
     crate::provinces::schedule_member_builds_except(&mut s, &manual_production);
     battle_record::record(&mut s, &events);

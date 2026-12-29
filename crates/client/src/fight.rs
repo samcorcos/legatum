@@ -1154,9 +1154,14 @@ pub fn fight_card(
             } else {
                 with_the(&empire_if_met(view, to))
             };
+            let freed = a.capture_chance >= 100;
             Said {
-                text: format!("{} returns to {who} unless a replacement arrives.", c.name),
-                tone: if to == view.me {
+                text: if freed {
+                    format!("You free {}. It returns to {who}.", c.name)
+                } else {
+                    format!("{} returns to {who} unless a replacement arrives.", c.name)
+                },
+                tone: if freed || to == view.me {
                     Tone::Good
                 } else {
                     Tone::Plain

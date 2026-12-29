@@ -8,7 +8,8 @@
 //! freezes the city (user, 2026-11-11). A locked unit is held automatically (`hold_locked_units`):
 //! it is never in the order cycle, because nothing it could be asked is a move or attack. If it
 //! dies, a replacement can move in and becomes locked. Without relief the city goes back after
-//! movement. A city retaken by the civ (or team) it was taken from carries no record.
+//! movement. A city taken back for a friend goes home too (`freed_for`), and one retaken by the civ
+//! it was taken from carries no record.
 //!
 //! The same condition freezes the city itself (`city_freeze`): no Production progress and no
 //! purchases or hires until Peace with that civ or its elimination. Food, Gold, Science and
@@ -49,20 +50,90 @@ pub(super) fn return_unrelieved(state: &mut GameState, events: &mut Vec<crate::E
             fallen.insert((c.id, c.owner, to, c.pos));
         }
     }
-    for (city, from, to, at) in fallen {
-        crate::limited_wars::note_hangar(state, city, to);
-        super::air::lose_city_aircraft(state, city, events);
-        crate::limited_wars::send_home(state, city, events).expect("occupied city");
-        let slight = crate::data::never_walls(
-            state.setup.rule_experiments.faction_rules_off,
-            state.player(to).faction,
-        );
-        let c = state.cities.get_mut(&city).expect("returned city");
-        c.walls_breached_by = None;
-        if slight {
-            super::battle::destroy_walls(c);
-        }
-        events.push(Event::CityLiberated { city, from, to, at });
+    for (city, _, to, _) in fallen {
+        give_back(state, city, to, None, events);
+    }
+}
+
+/// Whom `captor` frees `city` for by taking it: the living empire it was taken from, still at War
+/// with the holder, when that is the captor's ally or teammate (in Limited wars, any other empire
+/// the captor is not at War with). None for the captor's own lost city. The resolver, forecasts
+/// and views all ask this.
+pub fn freed_for(state: &GameState, city: &City, captor: PlayerId) -> Option<PlayerId> {
+    let home = city_freeze(state, city)?;
+    let friend = state.same_team(captor, home)
+        || state.allied(captor, home)
+        || (crate::limited_wars::enabled(state) && !state.at_war(captor, home));
+    (friend && captor != home && !captor.is_barbarian()).then_some(home)
+}
+
+/// `city` goes back to `home` whole: no sack, resistance, lost people or reward. `by` is the
+/// empire whose army walked in to free it, and stays as a guard (`dismiss_guards`); None when the
+/// occupying garrison fell and nobody took its place.
+pub(super) fn give_back(
+    state: &mut GameState,
+    city: CityId,
+    home: PlayerId,
+    by: Option<PlayerId>,
+    events: &mut Vec<crate::Event>,
+) {
+    let (from, at) = (state.cities[&city].owner, state.cities[&city].pos);
+    let victor = by.unwrap_or(home);
+    crate::limited_wars::note_hangar(state, city, victor);
+    super::air::lose_city_aircraft(state, city, events);
+    if by.is_some() {
+        super::battle::destroy_garrison(state, at, victor, events);
+    }
+    crate::limited_wars::send_home(state, city, by.is_some(), events).expect("occupied city");
+    let slight = crate::data::never_walls(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(home).faction,
+    );
+    let c = state.cities.get_mut(&city).expect("returned city");
+    c.walls_breached_by = None;
+    if slight {
+        super::battle::destroy_walls(c);
+    }
+    events.push(crate::Event::CityLiberated {
+        city,
+        from,
+        to: home,
+        at,
+        by,
+    });
+    if by.is_some() {
+        super::battle::end_orders_into_city(state, at, victor);
+    }
+}
+
+/// End of turn, after diplomacy: a friend's unit guards the city it freed only while its owner is
+/// at War with everyone the city's owner is at War with. Otherwise it steps outside, so no enemy
+/// of the city ever finds its gates held by a unit it may not attack.
+pub fn dismiss_guards(state: &mut GameState, events: &mut Vec<crate::Event>) {
+    let leaving: Vec<UnitId> = state
+        .units
+        .values()
+        .filter(|u| !u.owner.is_barbarian())
+        .filter(|u| {
+            let Some(c) = state
+                .map
+                .get(u.pos)
+                .and_then(|t| state.cities.get(&t.city?))
+                .filter(|c| c.pos == u.pos && !state.same_team(c.owner, u.owner))
+            else {
+                return false;
+            };
+            let mut enemies = state
+                .players
+                .iter()
+                .filter(|p| p.alive && state.at_war(p.id, c.owner))
+                .peekable();
+            enemies.peek().is_none() || enemies.any(|p| !state.at_war(p.id, u.owner))
+        })
+        .map(|u| u.id)
+        .collect();
+    for id in leaving {
+        crate::buy_city::step_outside(state, id, events);
     }
 }
 
@@ -165,8 +236,11 @@ pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
 /// The civ a military unit of `me` would be locked against by ending a move in `city`: its own
 /// captured city at war with the recorded civ, or a hostile city it would capture (by its legal
 /// owner in the limited wars beta, and none unless at War with that empire; none for a
-/// city its own team is retaking, as in `battle::capture_city`). For the views and forecasts.
+/// city it frees or retakes, as in `battle::capture_city`). For the views and forecasts.
 pub fn entering_lock(state: &GameState, me: PlayerId, city: &City) -> Option<PlayerId> {
+    if freed_for(state, city, me).is_some() {
+        return None;
+    }
     if city.owner == me {
         let from = city.occupied_from?;
         return (state.player(from).alive && state.at_war(me, from)).then_some(from);

@@ -443,12 +443,15 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         bounty: Option<i32>,
     },
-    /// The occupying garrison fell and no replacement held the city after movement.
+    /// An occupied city went back to the empire it was taken from: `by`'s army took it back for
+    /// that friend, or (none) the garrison fell and no replacement held it after movement.
     CityLiberated {
         city: CityId,
         from: PlayerId,
         to: PlayerId,
         at: Hex,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<PlayerId>,
     },
     /// Public: a city's Walls bar was broken this turn, so its Walls are destroyed (level 0; it
     /// stops firing and must build Walls again). `by`: the empire of the first attacker that hit

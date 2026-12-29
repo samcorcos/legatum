@@ -95,7 +95,8 @@ pub fn project_wars_on_view(view: &mut PlayerView, declared: &[TeamId]) {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleForecast {
-    /// The visible garrison falls without relief, capture or destruction of the city.
+    /// Whom the city goes back to: a friend this capture frees it for, or the empire that gets it
+    /// if the visible garrison falls without relief, capture or destruction of the city.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub liberated_to: Option<PlayerId>,
     /// Visible enemy shooters can kill the conquering unit on the fallen city.
@@ -725,7 +726,12 @@ pub fn forecast_attack_mode(
     if view
         .cities
         .iter()
-        .any(|c| c.pos == target && (c.occupation_lock.is_some() || forecast.garrison.is_some()))
+        .any(|c| {
+            c.pos == target
+                && (c.occupation_lock.is_some()
+                    || c.freed_for.is_some()
+                    || forecast.garrison.is_some())
+        })
         && let Some(a) = assault::project(view, attacker, target, &forecast, &[], &[])
     {
         forecast.liberated_to = a.liberated_to;
@@ -747,10 +753,15 @@ pub fn forecast_attack_mode_quiet(
     forecast_attack_mode_inner::<false>(view, attacker, target, mode)
 }
 
-/// Limited wars: taking `city` sends it home whole, to a legal owner the viewer is not at War
-/// with (`limited_wars::liberates`).
+/// The friend `city` goes back to, whole, if the viewer takes it (`occupation::freed_for`), unless
+/// a War on that friend is queued.
+pub fn freed_for(view: &PlayerView, city: &crate::view::CityView) -> Option<PlayerId> {
+    city.freed_for.filter(|home| !view.at_war(view.me, *home))
+}
+
+/// Whether the viewer can't keep `city`: it frees it for a friend, or retakes its own by law.
 pub fn returns_home(view: &PlayerView, city: &crate::view::CityView) -> bool {
-    (city.occupied_from).is_some_and(|legal| !view.at_war(view.me, legal))
+    city.occupied_from == Some(view.me) || freed_for(view, city).is_some()
 }
 
 /// Whether taking `city` burns it: the viewer's Celtic sack (`battle::capture_city`).

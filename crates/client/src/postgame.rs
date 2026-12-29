@@ -1194,18 +1194,27 @@ fn tell(c: &Chronicle, input: &InputRef<'_>, neutral: bool) -> Told {
             by,
             from,
             city,
+            freed_by,
         } => (
             *turn,
             "Liberated",
-            [*by, *from]
+            [Some(*by), Some(*from), *freed_by]
                 .into_iter()
+                .flatten()
                 .filter(|id| !id.is_barbarian())
                 .collect(),
-            format!(
-                "{city} returned to {} after the occupying garrison fell",
-                name(*by)
-            ),
-            mine(*by) || mine(*from),
+            match freed_by {
+                Some(friend) => format!(
+                    "{} freed {city} and returned it to {}",
+                    name(*friend),
+                    name(*by)
+                ),
+                None => format!(
+                    "{city} returned to {} after the occupying garrison fell",
+                    name(*by)
+                ),
+            },
+            mine(*by) || mine(*from) || freed_by.is_some_and(mine),
             if mine(*from) {
                 "against"
             } else {

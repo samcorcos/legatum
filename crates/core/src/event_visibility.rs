@@ -80,7 +80,7 @@ fn decisive_losses(events: &[Event], team: &BTreeSet<PlayerId>) -> BTreeSet<usiz
                     ordered: false,
                     ..
                 } if *from == fallen => Some((i, Some(*by))),
-                Event::CityLiberated { from, .. } if *from == fallen => Some((i, None)),
+                Event::CityLiberated { from, by, .. } if *from == fallen => Some((i, *by)),
                 Event::CityBought { seller, .. } if *seller == fallen => Some((i, None)),
                 _ => None,
             });
@@ -386,9 +386,17 @@ pub fn visible_events(
                 | Event::ProductionCompleted { city, owner, .. } => {
                     teammates.contains(owner) || cities.contains(city)
                 }
-                Event::CityCaptured { city, from, to, .. }
-                | Event::CityLiberated { city, from, to, .. } => {
+                Event::CityCaptured { city, from, to, .. } => {
                     teammates.contains(from) || teammates.contains(to) || cities.contains(city)
+                }
+                Event::CityLiberated {
+                    city, from, to, by, ..
+                } => {
+                    [Some(*from), Some(*to), *by]
+                        .iter()
+                        .flatten()
+                        .any(|p| teammates.contains(p))
+                        || cities.contains(city)
                 }
                 Event::SpartaConquest { player, .. } => teammates.contains(player),
                 Event::CityRazed {

@@ -846,7 +846,7 @@ impl Collector {
                 self.capture_checks.push((turn + 10, *city, *to));
                 self.changed_hands(*city, *from, *to);
             }
-            Event::CityLiberated { city, from, to, at } => {
+            Event::CityLiberated { city, from, to, at, .. } => {
                 self.sieges.remove(at);
                 self.changed_hands(*city, *from, *to);
             }
@@ -2306,6 +2306,7 @@ mod tests {
                 from: a,
                 to: b,
                 at: legatum_core::Hex::from_offset(0, 0),
+                by: None,
             },
         );
         observer.observe_event(8, &take);

@@ -1312,6 +1312,9 @@ pub struct CityView {
     /// Limited wars (Beta): the empire this city belongs to while `owner`'s army occupies it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupied_from: Option<PlayerId>,
+    /// The friend this city goes back to if the viewer takes it (`rules::occupation::freed_for`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub freed_for: Option<PlayerId>,
     pub name: String,
     pub pos: Hex,
     pub population: i32,
@@ -1406,6 +1409,7 @@ impl CityView {
             id: self.id,
             owner: self.owner,
             occupied_from: self.occupied_from,
+            freed_for: self.freed_for,
             name: String::new(),
             pos: self.pos,
             population: self.population,
@@ -1462,6 +1466,7 @@ impl CityView {
             id: city.id,
             owner: city.owner,
             occupied_from: None,
+            freed_for: None,
             name: city.name.clone(),
             pos,
             population: city.population,
@@ -4125,6 +4130,9 @@ fn add_city_facts(
     observed.occupied_from = c
         .occupied_from
         .filter(|_| crate::limited_wars::is_occupied(state, c));
+    observed.freed_for = crate::rules::occupation::freed_for(state, c, me);
+    // Freeing a city takes no prize.
+    observed.greece_captive_tech &= observed.freed_for.is_none();
     observed.walls_building = matches!(
         c.producing,
         Some(ProductionItem::Building {
@@ -4153,6 +4161,7 @@ fn add_city_facts(
         });
     }
     if visible
+        && observed.freed_for.is_none()
         && !crate::limited_wars::is_occupied(state, c)
         && state.player(c.owner).faction == Faction::Switzerland
         && !data::no_gold_rules(
