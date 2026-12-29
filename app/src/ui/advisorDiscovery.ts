@@ -383,7 +383,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'quickTrade',
         `Compare prices in ${name}`,
-        `${name} shows available prices for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`,
+        ctx.phone ? `${name} shows available prices for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`
+          : `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a strategic resource to compare offers.`,
         [{ instruction, target: control('diplomacy') }],
         0,
       );

@@ -1,0 +1,13 @@
+.trade-icon {
+  display: block;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #24170842;
+}
+.trade-icon.trade-yield {
+  box-sizing: border-box;
+  background: radial-gradient(ellipse at 42% 42%, #846438, #291e14 72%);
+  border: 1px solid #392819;
+  box-shadow: inset 0 0 0 1px #d4ae63, 0 1px 3px #24170842;
+  padding: 1px;
+}

@@ -95,6 +95,38 @@ it('answers what a supply is for, however it is asked', () => {
   expect(asksWhatIs('how do I get munitions', find('munitions')[0])).toBe(false);
 });
 
+it('explains what the unit needs before opening Research', () => {
+  const says = (name: string) => find(name)[0]!.text!.join(' ');
+  expect(says('Tank')).toContain('Uses 1 Oil');
+  expect(says('which units use Oil?')).toContain('Tanks');
+  load(true);
+  expect(says('Tank')).toMatch(/Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/);
+  expect(says('Rifleman')).toMatch(/Uses 1 Munitions.*1 Niter.*1 Coal/);
+  expect(says('Stealth Fighter')).toMatch(/Uses 1 Machines.*1 Silicon/);
+  expect(says('Spearman')).not.toContain('Uses 1');
+  expect(says('which units use Oil?')).toMatch(/Tanks.*use Machines made with Oil/);
+  expect(says('what units need Niter?')).toMatch(/Musketmen, Arquebusiers, Riflemen.*use Munitions made with Niter/);
+  load(true, 'Germany');
+  expect(says('Knight')).toMatch(/Uses 1 Steel.*Ruhr Foundry.*1 Iron/);
+  expect(says('which units need Iron?')).toMatch(/Steel for your .*Knights.*Machines for your .*Panzers/);
+  load(true, 'Inca');
+  expect(says('Tank')).toContain('Build in a city with a working Factory');
+  load(true, 'Inca', ['inca_mita']);
+  expect(says('Tank')).toContain('Build or buy in a city with a working Factory');
+});
+
+it('matches a question about users only to the named supply', () => {
+  load(true);
+  for (const q of ['what units need munitions', 'Which units use Munitions?', 'what units require munitions?']) {
+    expect(find(q)[0]?.label).toBe('Munitions');
+    expect(asksWhatIs(q, find(q)[0])).toBe(true);
+  }
+  expect(asksWhatIs('what units need Munitions Works?', find('Munitions Works')[0])).toBe(false);
+  expect(asksWhatIs('what units need Steel?', find('Steel')[0])).toBe(true);
+  load();
+  expect(asksWhatIs('what units need Steel?', find('Steel')[0])).toBe(false);
+});
+
 it('names Guide headings that exist', () => {
   const labels = new Set(guideTopics().map((r) => r.label));
   expect(Object.keys(GUIDE_ALIASES).filter((name) => !labels.has(name))).toEqual([]);

@@ -335,7 +335,12 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   BarbarianCampCleared: (p) => ({ camp: 1, at: p.tile(), by: p.player(false), unit: p.chance(0.8) ? p.unit() : null, gold: p.of([0, 50]), ...(p.chance(0.2) ? { bombed: true } : {}), ...(p.chance(0.2) ? { food: p.food() } : {}) }),
   ResourcesRevealed: (p) => ({ player: p.player(false), resource: p.of(RESOURCES), city: p.chance() ? p.city() : null, sources: 1, supply: 2 }),
   ResourceLeaseExpiring: (p) => ({ player: p.player(false), from: p.player(false), resource: p.of(['Iron', 'Oil'] as Resource[]), amount: 1 + p.int(3), turns_left: 1 + p.int(5) }),
-  SupplyShortage: (p) => ({ player: p.player(false), resource: p.of(['Iron', 'Coal'] as Resource[]), idle: p.int(4), supplied: p.int(2), used: p.int(3) }),
+  SupplyShortage: (p) => {
+    const idle = p.int(4), supplied = p.int(2);
+    const reason = idle && !supplied ? p.of([undefined, { kind: 'Levy', free_turn: 170 }, { kind: 'Undelivered' },
+      { kind: 'LeasedOut' }, { kind: 'InactiveDeposits' }, { kind: 'NoDeposit' }] as const) : undefined;
+    return { player: p.player(false), resource: p.of(['Iron', 'Coal'] as Resource[]), idle, supplied, used: p.int(3), reason };
+  },
   SteelShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
   MunitionsShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
   MachinesShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),

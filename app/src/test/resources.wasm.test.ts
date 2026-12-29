@@ -317,7 +317,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
     let client = start(s);
     // Iron covers the Forge; no Coal deposit: the Factory is idle after the first count.
     let events = turn(client, {});
-    expect(events).toContainEqual({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1 });
+    expect(events).toContainEqual({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1, reason: { kind: 'NoDeposit' } });
     let detail = client.view(0).cities.find((c) => c.id === a.id)!.detail!;
     expect(detail.idle_buildings).toEqual([{ building: 'Factory', resource: 'Coal' }]);
     expect(detail.yields.sources.some((x) => x.label === 'Factory idle: no Coal')).toBe(true);
@@ -329,7 +329,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
     lost.tileCity[idxOf(lost, fromOffset(5, 4))] = 4;
     client = start(lost);
     events = turn(client, {});
-    expect(events).toContainEqual({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 1, supplied: 0, used: 1 });
+    expect(events).toContainEqual({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 1, supplied: 0, used: 1, reason: { kind: 'NoDeposit' } });
     detail = client.view(0).cities.find((c) => c.id === a.id)!.detail!;
     expect(detail.idle_buildings).toEqual([{ building: 'Forge', resource: 'Iron' }, { building: 'Factory', resource: 'Coal' }]);
   });

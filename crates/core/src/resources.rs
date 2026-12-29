@@ -19,7 +19,7 @@
 //! Placement (`placement`) is a separate, seeded mapgen layer run after starts are chosen.
 
 use crate::data;
-use crate::events::Event;
+use crate::events::{Event, ShortageReason};
 use crate::hex::Hex;
 use crate::kind_set::KindSet;
 use crate::state::{City, GameState, Player, Tile, Unit};
@@ -2213,6 +2213,10 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                 idle: false,
             })
             .collect();
+        let reason = |resource, idle, supplied, synthetic| {
+            (idle > 0 && supplied == 0)
+                .then(|| zero_supply_reason(state, p, resource, synthetic, None))
+        };
         let mut changes = Vec::new();
         let mut cached_supply: Option<ViewSupply> = None;
 
@@ -2243,6 +2247,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                         player: p,
                         resource,
                         idle,
+                        reason: reason(resource, idle, supply, 0),
                         supplied: supply,
                         used: order.len() as u32,
                     });
@@ -2312,6 +2317,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                         player: p,
                         resource: Resource::Iron,
                         idle,
+                        reason: reason(Resource::Iron, idle, iron_supply, 0),
                         supplied: iron_supply,
                         used: order.len() as u32,
                     });
@@ -2341,10 +2347,11 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
             .count() as i32
             * crate::industry::MUNITIONS_PER_WORKS;
 
+        let synthetic = synthetic_supply(state, p, Resource::Niter, &records);
         let niter_supply = if levied(state, p, Resource::Niter) {
             0
         } else {
-            base_niter_supply + synthetic_supply(state, p, Resource::Niter, &records)
+            base_niter_supply + synthetic
         };
 
         // Layer 2: Joint Niter + Munitions oldest-first allocation.
@@ -2424,6 +2431,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                     player: p,
                     resource: Resource::Niter,
                     idle: raw_niter_idle,
+                    reason: reason(Resource::Niter, raw_niter_idle, niter_supply, synthetic),
                     supplied: niter_supply,
                     used: raw_niter_used + mun_used,
                 });
@@ -2552,6 +2560,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                         player: p,
                         resource: Resource::Silicon,
                         idle,
+                        reason: reason(Resource::Silicon, idle, silicon_supply, 0),
                         supplied: silicon_supply,
                         used: order.len() as u32,
                     });
@@ -2931,6 +2940,40 @@ pub(crate) fn levy_text_for(
     })
 }
 
+/// Only deposits can be leased. Plants count before a Levy, using the current allocation.
+fn zero_supply_reason(
+    state: &GameState,
+    p: PlayerId,
+    resource: Resource,
+    synthetic: i32,
+    viewer: Option<PlayerId>,
+) -> ShortageReason {
+    let deposits = deposits_only(state, p, resource);
+    let player = state.player(p);
+    if let Some(levy) = &player.levy
+        && levied(state, p, resource)
+        && deposits + synthetic + net_transfer(state, p, resource, viewer) > 0
+    {
+        ShortageReason::Levy {
+            free_turn: levy.until + 1,
+        }
+    } else if !undelivered_imports(state, p, resource, viewer).is_empty() {
+        ShortageReason::Undelivered
+    } else if deposits > 0 {
+        ShortageReason::LeasedOut
+    } else if known_to(state.setup.rule_experiments, resource, &player.techs)
+        && state
+            .map
+            .tiles
+            .iter()
+            .any(|t| t.owner == Some(p) && t.resource == Some(resource))
+    {
+        ShortageReason::InactiveDeposits
+    } else {
+        ShortageReason::NoDeposit
+    }
+}
+
 fn shortage_text(
     state: &GameState,
     p: PlayerId,
@@ -2943,14 +2986,28 @@ fn shortage_text(
     let supply =
         view_supply.map_or_else(|| supplied(state, p, resource), |s| s.supplied(p, resource));
     if supply == 0 {
-        if let Some(text) = levy_text_for(state, p, resource, view_supply) {
-            return format!("Needs 1 {r}: {text}");
-        }
-        if let Some(text) = undelivered_clause(state, p, resource, view_supply) {
-            return format!("Needs 1 {r}: {text}.");
-        }
-        // Not levied, so deposits that leave no supply are leased out in full.
-        let leased = supplied_ignoring_levy(state, p, resource) > 0;
+        let synthetic = synthetic_supply(state, p, resource, &state.player(p).supply);
+        let leased = match zero_supply_reason(
+            state,
+            p,
+            resource,
+            synthetic,
+            view_supply.and_then(|s| s.viewer),
+        ) {
+            ShortageReason::Levy { free_turn } => {
+                return format!("Needs 1 {r}: the Levy takes all your {r} until turn {free_turn}.");
+            }
+            ShortageReason::Undelivered => {
+                let text =
+                    undelivered_clause(state, p, resource, view_supply).expect("missing delivery");
+                return format!("Needs 1 {r}: {text}.");
+            }
+            ShortageReason::InactiveDeposits => {
+                return format!("Needs 1 {r}: your {r} deposits give no supply now.");
+            }
+            ShortageReason::LeasedOut => true,
+            ShortageReason::NoDeposit => false,
+        };
         let why = if leased {
             format!("all your {r} is leased out")
         } else {
