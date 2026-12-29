@@ -489,7 +489,7 @@ fn shuffle_factions(factions: &mut [legatum_core::Faction], seed: u64, stream: u
     }
 }
 
-fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
+pub(crate) fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
     let mut setup = GameSetup::all_ai(seed);
     setup.players.truncate(opts.lobby.players);
     (setup.width, setup.height) = opts.lobby.map_size.dimensions();

@@ -318,6 +318,7 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
             "suggest_deal_gold" => g
                 .suggest_deal_gold(a.u8(0)?, a.u8(1)?, a.s(2)?, a.oi32(3)?)
                 .and_then(s),
+            "settlement_answer" => g.settlement_answer(a.u8(0)?, a.u8(1)?, a.s(2)?).and_then(s),
             "suggest_trade_gold" => g
                 .suggest_trade_gold(
                     a.u8(0)?,

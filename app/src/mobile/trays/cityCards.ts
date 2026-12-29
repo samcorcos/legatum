@@ -3,6 +3,7 @@
 // purchase is blocked. No JSX and no store, so it is tested on its own (cityCards.test.ts). The rules follow the old
 // city panel (ui/CityPanel.tsx), which the old phone layout still shows.
 import { isAircraft } from '../../airText';
+import { ownedCityCount } from '../../limitedWars';
 import { bearing } from '../../empires';
 import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, isWallsWork, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { plannedGrowth } from '../../citiesOverview';
@@ -460,7 +461,7 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView, o
   // A Settler's city costs upkeep once founded (the old panel's Settler line, ui/cityUpkeepForecast.ts).
   const cityUpkeep = view.added_city_upkeep ?? 0;
   if (item.kind === 'Unit' && item.unit === 'Settler' && cityUpkeep > 0 && !isNoGoldPlayer(view)) {
-    const nth = view.cities.filter((c) => c.owner === view.me).length + 1;
+    const nth = ownedCityCount(view) + 1;
     tiles.push({ key: 'city-upkeep', icon: 'city', yieldIcon: 'gold', value: `−${cityUpkeep}`, word: 'city upkeep', bad: true, tip: `Your ${ordinal(nth)} city would cost ${cityUpkeep} Gold a turn in upkeep.` });
   }
   let classLine = KIND_WORD[card.kind].replace(/s$/, '');

@@ -85,6 +85,10 @@ pub struct EmpireHistory {
     /// existed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub territory: Vec<u32>,
+    /// `scoring::score_total`, in a `score_victory` game (Blitz) only. Empty in any other game and
+    /// in a record begun before this series existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub score: Vec<u32>,
 }
 
 /// One landmark event. Internally tagged by "kind"; every variant has the `turn` it happened.
@@ -244,7 +248,7 @@ impl GameHistory {
 /// resolved), `production` the Production each empire's cities made this turn
 /// (`rules::cities::process_cities_recorded`). History that no longer lines up with the turn (a
 /// mismatched series length or a different empire count) restarts at this turn instead of
-/// failing. A later-added series (`era`, `production`, `territory`, `owner_deltas`) that a game
+/// failing. A later-added series (`era`, `production`, `territory`, `score`, `owner_deltas`) that a game
 /// started before it existed stays empty for the rest of that game, so every recorded series keeps
 /// one entry per turn.
 pub fn record(
@@ -273,9 +277,14 @@ pub fn record(
                 ]
                 .iter()
                 .all(|l| *l == n)
-                && [e.era.len(), e.production.len(), e.territory.len()]
-                    .iter()
-                    .all(|l| *l == 0 || *l == n)
+                && [
+                    e.era.len(),
+                    e.production.len(),
+                    e.territory.len(),
+                    e.score.len(),
+                ]
+                .iter()
+                .all(|l| *l == 0 || *l == n)
         });
     let mut history = if aligned {
         std::mem::take(&mut s.history)
@@ -299,8 +308,7 @@ pub fn record(
         let p = s.players[i].id;
         // Turns recorded before this sample; a series shorter than this was added mid-game.
         let n = e.vp.len();
-        let (cities, population) = s
-            .cities_of(p)
+        let (cities, population) = crate::limited_wars::owned_cities(s, p)
             .fold((0u32, 0i32), |(n, pop), c| (n + 1, pop + c.population));
         e.vp.push(scoring::vp_total(s, p));
         e.cities.push(cities);
@@ -321,6 +329,9 @@ pub fn record(
         if e.territory.len() == n {
             e.territory
                 .push(territory.get(p.0 as usize).copied().unwrap_or(0));
+        }
+        if s.setup.rule_experiments.score_victory && e.score.len() == n {
+            e.score.push(scoring::score_total(s, p));
         }
     }
     if history.owner_deltas.len() == prior_turns {
@@ -731,6 +742,101 @@ mod tests {
         assert_eq!(met.chronicle, vec![founded(0, ""), founded(1, "")]);
     }
 
+    /// `play`, decided on score as a Blitz game is.
+    fn scored(turns: u32) -> GameState {
+        let mut s = game(&[0, 1]);
+        s.setup.rule_experiments.score_victory = true;
+        let first = found_both(&mut s);
+        s = resolve_turn(&s, &first).0;
+        for _ in 1..turns {
+            s = resolve_turn(&s, &BTreeMap::new()).0;
+        }
+        s
+    }
+
+    fn last_scores(s: &GameState) -> Vec<u32> {
+        let series = s.history.empires.iter().map(|e| &e.score);
+        series.map(|v| *v.last().expect("a sample")).collect()
+    }
+
+    fn totals(s: &GameState) -> Vec<u32> {
+        let ids = s.players.iter().map(|p| p.id);
+        ids.map(|p| scoring::score_total(s, p)).collect()
+    }
+
+    #[test]
+    fn a_score_game_records_each_turns_score() {
+        let mut s = scored(3);
+        assert!(s.history.empires.iter().all(|e| e.score.len() == 3));
+        assert_eq!(last_scores(&s), totals(&s));
+
+        // A building, then a capture that leaves its owner with nothing.
+        let theirs = s.cities_of(PlayerId(1)).next().unwrap().id;
+        let before = last_scores(&s)[1];
+        let c = s.cities.get_mut(&theirs).unwrap();
+        c.buildings.insert(BuildingKind::Granary);
+        s = resolve_turn(&s, &BTreeMap::new()).0;
+        assert_eq!(last_scores(&s), totals(&s));
+        assert!(last_scores(&s)[1] >= before + scoring::SCORE_PER_BUILDING);
+
+        let at = s.cities[&theirs].pos;
+        let c = s.cities.get_mut(&theirs).unwrap();
+        c.hp = 1;
+        let beside = at.neighbors()[0];
+        let taker = unit(&mut s, 0, UnitKind::Phalangite, beside);
+        let storm = Order::MoveUnit {
+            unit: taker,
+            to: at,
+        };
+        let (s, events) = resolve_turn(&s, &BTreeMap::from([(PlayerId(0), vec![storm])]));
+        assert!(
+            events.iter().any(
+                |e| matches!(e, Event::PlayerEliminated { player, .. } if *player == PlayerId(1))
+            ),
+            "{events:?}"
+        );
+        assert_eq!(last_scores(&s), totals(&s));
+        assert_eq!(last_scores(&s)[1], 0);
+        assert!(s.history.empires.iter().all(|e| e.score.len() == 5));
+
+        // The same game again gives the same record, and a save keeps it.
+        let (a, b) = (scored(3), scored(3));
+        assert_eq!(a.history, b.history);
+        let json = serde_json::to_string(&a).unwrap();
+        let back: GameState = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, a);
+        let (kept, _) = resolve_turn(&back, &BTreeMap::new());
+        let (live, _) = resolve_turn(&a, &BTreeMap::new());
+        assert_eq!(kept.history, live.history);
+    }
+
+    #[test]
+    fn a_standard_game_records_no_score() {
+        let s = play(3);
+        assert!(s.history.empires.iter().all(|e| e.score.is_empty()));
+        let history = serde_json::to_string(&s.history).unwrap();
+        assert!(!history.contains("\"score\""));
+    }
+
+    #[test]
+    fn a_partial_score_series_is_never_filled_in() {
+        // Begun before the series existed: it stays empty and the rest goes on.
+        let mut s = scored(3);
+        for e in &mut s.history.empires {
+            e.score.clear();
+        }
+        let (next, _) = resolve_turn(&s, &BTreeMap::new());
+        assert_eq!((next.history.first_turn, next.history.turns()), (1, 4));
+        assert!(next.history.empires.iter().all(|e| e.score.is_empty()));
+
+        // Out of step with the turns: the whole record starts again.
+        let mut s = scored(3);
+        s.history.empires[1].score.pop();
+        let (next, _) = resolve_turn(&s, &BTreeMap::new());
+        assert_eq!(next.history.first_turn, s.turn);
+        assert!(next.history.empires.iter().all(|e| e.score.len() == 1));
+    }
+
     #[test]
     fn inconsistent_history_restarts_at_this_turn() {
         let mut s = play(3);
@@ -894,6 +1000,7 @@ mod tests {
                 era: vec![1, 1],
                 production: vec![2, 4],
                 territory: vec![7, 7],
+                score: Vec::new(),
             }],
             chronicle: vec![
                 Chronicle::Founded {

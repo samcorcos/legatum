@@ -1,0 +1,124 @@
+import { expect, it } from 'vitest';
+import { formatEvent } from './format';
+import { answerWindow, backlash, backlashText, limitedWarLines, noDealText, occupiedLine, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
+import type { ClaimView, PlayerView, WarFront } from './types';
+
+const claim = (city: number, legal: number, holder: number, points = 1): ClaimView => ({ city, name: `City ${city}`, legal, holder, points, kept: legal !== holder }) as ClaimView;
+const tired = (turns: number, units = 0, cities = 0) => ({ turns, units, cities, total: Math.min(100, turns + units + cities), overrun: false });
+function world(front: Partial<WarFront> = {}, conquests: { team: number; points: number; at_signing?: number; at_answer?: number }[] = []): PlayerView {
+  const war = {
+    enemy: 1, mine: tired(24, 16), theirs: tired(24, 4, 30), ends_turn: null, joiners: [2], enemy_joiners: [],
+    cities: [claim(10, 1, 0), claim(11, 1, 0, 2), claim(12, 0, 1), claim(13, 1, 1, 2)], ...front,
+  };
+  return {
+    me: 0, team: 0, turn: 40,
+    players: [{ id: 0, team: 0, faction: 'Rome', name: 'You', alive: true }, { id: 1, team: 1, faction: 'Celts', name: 'AI 1', alive: true }, { id: 2, team: 2, faction: 'Egypt', name: 'AI 2', alive: true }],
+    cities: war.cities.map((c) => ({ id: c.city, name: c.name, owner: c.holder })), standings: [], tiles: [],
+    diplomacy: { relations: [], actions: [], proposals: [], limited: { target: 3, memory: 20, gold_percent: 20, conquests: conquests.map((c) => ({ at_signing: c.points, at_answer: c.points, ...c })), wars: [war] } },
+  } as unknown as PlayerView;
+}
+const front = (v: PlayerView) => v.diplomacy.limited!.wars![0]!;
+
+it('counts only the cities each side would gain as its conquests', () => {
+  const v = world({}, [{ team: 0, points: 1 }]);
+  expect(backlash(v, front(v), [])).toEqual([]);
+  expect(backlash(v, front(v), [10, 11])).toEqual([{ team: 0, before: 1, after: 4, target: 3, joiners: [2] }]);
+  expect(backlash(v, front(v), [12]).map((b) => [b.team, b.after])).toEqual([[1, 1]]);
+});
+
+it('says when greed would unite the neighbours', () => {
+  const v = world();
+  expect(backlashText(v, backlash(v, front(v), [10])[0]!)).toBe('Your conquests: 0 → 1. Neighbours may unite against you at 3.');
+  expect(backlashText(v, backlash(v, front(v), [10, 11])[0]!)).toMatch(/^Your conquests: 0 → 3\. Neighbours may unite against you: .+\.$/);
+  const alone = world({ joiners: [] });
+  expect(backlashText(alone, backlash(alone, front(alone), [10, 11])[0]!)).toContain('none can reach you');
+});
+
+it('reads an offer as what you keep, give back and lose', () => {
+  const v = world();
+  const claims = front(v).cities!.map(({ city, legal, holder }) => ({ city, legal, holder }));
+  const lines = settlementTerms(v, { from: 1, to: 0, proposer: 1, settlement: { cities: [10], claims: claims.slice(0, 3) } } as never);
+  expect(lines.map((l) => l.text)).toEqual(expect.arrayContaining(['You keep City 10.', 'You give back City 11.', 'You get back City 12.']));
+});
+
+it('explains weariness, the deadline and whose city it is', () => {
+  const v = world();
+  expect(limitedWarLines(v, 1)[0]).toBe('War weariness: you 40, they 58 of 100. Your wars cost 20% of your cities’ Gold.');
+  expect(noDealText(v, front(v))).toContain('(now 58)');
+  expect(noDealText(v, { ...front(v), ends_turn: 42 })).toContain('at the end of turn 42:');
+  expect(occupiedLine(v, { owner: 1, occupied_from: 0 } as never)).toContain('belongs to you');
+  expect(limitedWarLines({ ...v, diplomacy: { ...v.diplomacy, limited: undefined } } as PlayerView, 1)).toEqual([]);
+});
+
+it('counts a city they only ask for, even when no city is occupied', () => {
+  const v = world();
+  const lines = settlementTerms(v, { from: 1, to: 0, proposer: 1, settlement: { cities: [20], claims: [{ city: 20, legal: 0, holder: 0 }] } } as never).map((l) => l.text);
+  expect(lines[0]).toBe('You also give up A city.');
+  expect(lines[1]).toMatch(/conquests: 0 → 2\./);
+});
+
+it('says who keeps what when the clock runs out, and when it waits', () => {
+  const v = world(), f = front(v);
+  const cities = f.cities!.map((c) => ({ ...c, kept: c.city === 10 || c.city === 12 }));
+  expect(noDealText(v, { ...f, ends_turn: 42, cities })).toBe('Peace comes at the end of turn 42: you keep City 10; they keep City 12. City 11 goes home.');
+  expect(noDealText(v, { ...f, ends_turn: 42, cities: [] })).toBe('Peace comes at the end of turn 42: no city changes hands.');
+  expect(noDealText(v, { ...f, ends_turn: 42, waits: true })).toContain('victory target');
+});
+
+it('settles cities only while one is occupied, so Gold and Food can still buy an ordinary Peace', () => {
+  const v = world(), free = world({ cities: [claim(13, 1, 1, 2)] });
+  const deals = (x: PlayerView) => ({ ...x, diplomacy: { ...x.diplomacy, deals: true } }) as PlayerView;
+  expect(settlementFront(deals(v), 1)).toBeDefined();
+  expect(settlementFront(deals(free), 1)).toBeUndefined();
+  expect(settlementFront(free, 1)).toBeDefined();
+  expect(settlementFront(deals(free), 1, { settlement: { cities: [13], claims: [claim(13, 1, 1, 2)] } })).toBeDefined();
+});
+
+// The JSON core sends (`Event::WarSettled`): both lists always, `forced` only when true.
+it('reports what a Peace settled, whichever list is empty', () => {
+  const ctx = { me: 0, team: [0], playerName: (id: number) => `AI ${id}`, unitKind: () => null, cityName: () => 'Cologne', cityPos: () => null } as never;
+  const row = { city: 10, name: 'Cologne', legal: 1, holder: 0, to: 1 };
+  expect(formatEvent({ type: 'WarSettled', ceded: [], returned: [row] } as never, ctx)?.text).toContain('Cologne');
+  expect(formatEvent({ type: 'WarSettled', ceded: [{ ...row, to: 0 }], returned: [], forced: true } as never, ctx)?.text).toContain('Cologne');
+});
+
+it('counts only the conquests still remembered when the Peace takes effect', () => {
+  const v = world({}, [{ team: 0, points: 1, at_signing: 1, at_answer: 0 }]);
+  expect(backlash(v, front(v), [11])[0]).toMatchObject({ before: 1, after: 2 });
+  expect(backlash(v, front(v), [11], 'at_signing')[0]).toMatchObject({ before: 1, after: 3 });
+});
+
+it('says what declining an open offer, or sending one, does in the last turns', () => {
+  const cities = [{ ...claim(10, 1, 0), kept: true }, { ...claim(12, 0, 1), kept: false, waived: true }];
+  const v = world({ ends_turn: 42, cities });
+  const offer = { from: 1, to: 0, proposer: 1, settlement: { cities: [], claims: cities.map(({ city, legal, holder }) => ({ city, legal, holder })) } } as never;
+  expect(settlementTerms(v, offer).map((t) => t.text)).toContain('Decline and they keep City 12. Leave it open and it goes home.');
+  // A counter-offer ends their offer, and gives back what it leaves out.
+  expect(noDealText(v, front(v))).toBe('Peace comes at the end of turn 42: you keep City 10. City 12 goes home.');
+  expect(noDealText(v, front(v), [])).toBe('Peace comes at the end of turn 42: they keep City 12. City 10 goes home.');
+});
+
+it('warns before Peace is announced that an open offer gives cities back', () => {
+  const v = world({ due_turn: 43, cities: [claim(10, 1, 0), claim(12, 0, 1)] });
+  expect(noDealText(v, front(v))).toBe('Peace comes by the end of turn 43: you keep City 10; they keep City 12.');
+  expect(noDealText(v, front(v), [12])).toBe('Peace comes by the end of turn 43: they keep City 12. City 10 goes home.');
+  const far = world();
+  expect(noDealText(far, front(far), [])).toContain('except what its open offer returns.');
+  expect(noDealText(far, front(far), [10, 11])).toContain('Each side keeps what it occupies.');
+});
+
+it('says how long they can answer, which the War’s end can stretch or cut short', () => {
+  const f = front(world());
+  expect(answerWindow(f, 'Germany')).toBe('They normally have 3 turns to answer.');
+  expect(answerWindow({ ...f, due_turn: 45 }, 'The Celts')).toBe('If nothing changes, the Celts can answer until turn 45.');
+  expect(answerWindow({ ...f, ends_turn: 45 }, 'Germany')).toBe('Germany can answer until turn 45.');
+  expect(answerWindow({ ...f, ends_turn: 45, waits: true }, 'Germany')).toBe('Germany can answer until the War ends.');
+});
+
+it('asks a living AI for its team’s answer, never one that has fallen', () => {
+  const v = world();
+  const [me, first, second] = v.players;
+  const team = (alive: boolean): PlayerView => ({ ...v, players: [me!, { ...first!, alive }, { ...second!, team: 1 }] });
+  expect(settlementSpeaker(team(true), 1)?.id).toBe(1);
+  expect(settlementSpeaker(team(false), 1)?.id).toBe(2);
+});

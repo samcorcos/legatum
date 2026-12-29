@@ -1148,6 +1148,23 @@ impl Game {
         self.suggest_trade_gold_json(from, to, kind_str, gold_per_turn, "[]", 0)
     }
 
+    /// `settlement_answer` as JSON: `true`, `false` or `null`.
+    pub fn settlement_answer_json(
+        &self,
+        from: u8,
+        to: u8,
+        cities_json: &str,
+    ) -> Result<String, String> {
+        let cities: Vec<legatum_core::CityId> =
+            serde_json::from_str(cities_json).map_err(|e| format!("invalid cities JSON: {e}"))?;
+        to_json(&settlement_answer(
+            &self.session,
+            self.check_player(from)?,
+            self.check_player(to)?,
+            &cities,
+        ))
+    }
+
     /// Read-only valuation query with optional Food and strategic resource terms (JSON array of
     /// `{ resource, amount }`; positive = `from` supplies, negative = `to` supplies).
     pub fn suggest_trade_gold_json(
@@ -1179,6 +1196,22 @@ impl Game {
             food_per_turn,
         ))
     }
+}
+
+/// Limited wars (Beta): whether AI empire `to` would sign Peace with `from` on `cities` now.
+/// `None` for a human, or terms that can't be offered.
+fn settlement_answer(
+    session: &Session,
+    from: PlayerId,
+    to: PlayerId,
+    cities: &[legatum_core::CityId],
+) -> Option<bool> {
+    let brain = session.brain(to)?;
+    let to_team = session.state.team_of(to);
+    legatum_core::limited_wars::check_settlement(&session.state, from, to_team, cities).ok()?;
+    let (state, offer) =
+        legatum_core::limited_wars::draft_offer(&session.state, from, to_team, cities)?;
+    brain.would_settle(&legatum_core::ai_view(&state, to), &offer)
 }
 
 /// Ask AI player `to` what Gold term makes a treaty offer of `kind` from `from` acceptable,
@@ -1882,6 +1915,17 @@ impl Game {
         js(guard(|| {
             self.suggest_deal_gold_json(from, to, kind, gold_per_turn.unwrap_or(0))
         }))
+    }
+
+    /// Limited wars (Beta): `true`, `false` or `null` as JSON: whether AI empire `to` would sign
+    /// Peace with `from` on the cities in `cities_json` now.
+    pub fn settlement_answer(
+        &self,
+        from: u8,
+        to: u8,
+        cities_json: &str,
+    ) -> Result<String, BindErr> {
+        js(guard(|| self.settlement_answer_json(from, to, cities_json)))
     }
 
     /// Read-only valuation query with optional Food and strategic resource lease terms (JSON array of

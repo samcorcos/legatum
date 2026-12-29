@@ -73,6 +73,12 @@ pub struct PactView {
     /// The target's army.
     pub target_strength: i32,
     pub launch_percent: i32,
+    /// Limited wars (Beta): the conquest points that made this team the target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conquest: Option<i32>,
+    /// The viewer's team has met that conqueror and has a city within reach of theirs: it may be next.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub neighbour: bool,
     /// Why the viewer's team can't join (`None` when it may, or is a member).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub join_blocked: Option<String>,
@@ -109,6 +115,14 @@ pub struct PactPart {
 /// `scoring::NEAR_VICTORY_VP` of their target (or holding it), else the race leader once it
 /// leads the next living team by `PACT_LEAD` VP, counted on a 10-VP race. Ties have none.
 pub fn pact_target(state: &GameState) -> Option<TeamId> {
+    pact_target_with(state, state.diplomacy.as_ref().map(|d| &d.limited))
+}
+
+/// `pact_target` while the diplomacy record is out of the state (the turn boundary).
+fn pact_target_with(
+    state: &GameState,
+    limited: Option<&crate::limited_wars::LimitedWars>,
+) -> Option<TeamId> {
     let teams: Vec<(TeamId, u32, u32)> = state
         .teams()
         .into_iter()
@@ -138,6 +152,9 @@ pub fn pact_target(state: &GameState) -> Option<TeamId> {
         });
     if let Some((t, _, _)) = near {
         return Some(*t);
+    }
+    if let Some(t) = crate::limited_wars::conquest_target_in(state, limited) {
+        return Some(t);
     }
     // Scores in hundredths of a VP on a 10-VP race: targets are 10 per seat, so exact.
     let mut scored: Vec<(u32, TeamId)> = teams
@@ -412,6 +429,11 @@ pub fn check_pledge(
     if against == team || !state.team_alive(against) {
         return Err("No such rival".into());
     }
+    if pact_target(state) != Some(against) && crate::limited_wars::enabled(state) {
+        return Err(format!(
+            "A coalition forms only against a conqueror, a leader {PACT_LEAD} VP ahead or near victory"
+        ));
+    }
     if pact_target(state) != Some(against) {
         return Err(format!(
             "A coalition forms only against a leader {PACT_LEAD} VP ahead or near victory"
@@ -442,23 +464,7 @@ pub(crate) fn resolve(
     events: &mut Vec<Event>,
 ) {
     let effective_turn = before.turn + 1;
-    if let Some(pact) = d.pact.as_mut().filter(|p| p.launched.is_some()) {
-        let target = pact.target;
-        let gone: Vec<TeamId> = pact
-            .members
-            .iter()
-            .filter(|(m, joined)| **joined <= before.turn && !d_at_war(&d.relations, **m, target))
-            .map(|(m, _)| *m)
-            .collect();
-        for m in gone {
-            pact.members.remove(&m);
-            events.push(Event::Coalition {
-                target,
-                team: Some(m),
-                change: PactChange::Left,
-            });
-        }
-    }
+    drop_lapsed(d, before.turn, events);
     let mut pledges: Vec<(PlayerId, TeamId, bool)> = Vec::new();
     for (&player, os) in orders {
         for o in os.iter() {
@@ -529,11 +535,58 @@ pub(crate) fn resolve(
             },
         });
     }
+    // Limited wars: treaties and scoring still to come may change the target (`finalize`).
+    if !crate::limited_wars::enabled(after) {
+        dissolve_obsolete(d, after, events);
+    }
+}
+
+/// Limited wars, after settlements and scoring: close the pact against the coming turn's
+/// target, so nobody plans or launches a War against a team that is no longer it.
+pub(crate) fn finalize(state: &mut GameState, events: &mut Vec<Event>) {
+    let Some(mut d) = state.diplomacy.take() else {
+        return;
+    };
+    drop_lapsed(&mut d, state.turn, events);
+    // Conquest points expire by the turn that is about to be planned.
+    state.turn += 1;
+    dissolve_obsolete(&mut d, state, events);
+    state.turn -= 1;
+    state.diplomacy = Some(d);
+}
+
+/// Drop members of a launched pact, joined by `turn`, that are not at War with its target.
+fn drop_lapsed(d: &mut DiplomacyState, turn: u32, events: &mut Vec<Event>) {
+    let Some(pact) = d.pact.as_mut().filter(|p| p.launched.is_some()) else {
+        return;
+    };
+    let target = pact.target;
+    let gone: Vec<TeamId> = pact
+        .members
+        .iter()
+        .filter(|(m, joined)| **joined <= turn && !d_at_war(&d.relations, **m, target))
+        .map(|(m, _)| *m)
+        .collect();
+    for m in gone {
+        pact.members.remove(&m);
+        events.push(Event::Coalition {
+            target,
+            team: Some(m),
+            change: PactChange::Left,
+        });
+    }
+}
+
+/// Dissolve a pact that has no living member, or whose target is gone or no longer
+/// `pact_target`.
+fn dissolve_obsolete(d: &mut DiplomacyState, after: &GameState, events: &mut Vec<Event>) {
     if let Some(pact) = d.pact.as_mut() {
         pact.members.retain(|m, _| after.team_alive(*m));
     }
     let dissolve = d.pact.as_ref().is_some_and(|p| {
-        p.members.is_empty() || !after.team_alive(p.target) || pact_target(after) != Some(p.target)
+        p.members.is_empty()
+            || !after.team_alive(p.target)
+            || pact_target_with(after, Some(&d.limited)) != Some(p.target)
     });
     if dissolve {
         let pact = d.pact.take().expect("checked above");
@@ -618,6 +671,7 @@ pub(crate) fn view_with_target(
             })
             .collect()
     };
+    let conquest = crate::limited_wars::conquest_target(state) == Some(pact.target);
     Some(PactView {
         target: pact.target,
         members: pact.members.keys().copied().collect(),
@@ -625,6 +679,8 @@ pub(crate) fn view_with_target(
         strength: strength_of(state, pact.target, standing.into_iter()),
         target_strength: team_army(state, pact.target),
         launch_percent: LAUNCH_PERCENT,
+        conquest: conquest.then(|| crate::limited_wars::conquest_points(state, pact.target)),
+        neighbour: conquest && crate::limited_wars::within_reach(state, team, pact.target),
         join_blocked,
         parts,
     })

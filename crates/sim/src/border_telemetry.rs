@@ -87,8 +87,9 @@ impl Collector {
         for seat in &self.allied_seats {
             let player = PlayerId(*seat);
             if state.player(player).alive {
-                let upkeep = legatum_core::diplomacy::TreatyKind::Alliance
-                    .upkeep_for_cities(state.cities_of(player).count());
+                let upkeep = legatum_core::diplomacy::TreatyKind::Alliance.upkeep_for_cities(
+                    legatum_core::limited_wars::owned_cities(state, player).count(),
+                );
                 *self.telemetry.treaty_spend.entry(*seat).or_default() += i64::from(upkeep);
             }
         }

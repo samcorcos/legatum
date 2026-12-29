@@ -3,7 +3,7 @@
 // not yours, mobile/trays/CityLookTray.tsx). No JSX.
 import { isBarbarian } from './barbarians';
 import { attacksInMelee, isNoGoldPlayer, RULES } from './data';
-import { relationWith, warDeclaration } from './diplomacy';
+import { atWar, relationWith, warDeclaration } from './diplomacy';
 import { declaredWarTeams, unmetPlayer } from './empires';
 import { distance } from './hex';
 import type { CityView, Order, PlayerView, UnitId } from './types';
@@ -32,11 +32,18 @@ export function foreignCityChoice(view: PlayerView, city: CityView, attackerId: 
 }
 
 /**
+ * Limited wars: taking this city sends it home whole, to a legal owner you are not at War with (core `forecast::returns_home`).
+ */
+export function returnsHome(view: PlayerView, city: Pick<CityView, 'occupied_from'>, captor = view.me): boolean {
+  return city.occupied_from != null && !atWar(view, city.occupied_from, captor);
+}
+
+/**
  * What taking this city does when you are the Celts (rules 160): any city you did not found burns for Gold, but an
  * original capital is kept like any capture and never burnt. Null for anyone else, and for a city you founded.
  */
-export function celticCapture(view: Pick<PlayerView, 'me' | 'players'>, city: Pick<CityView, 'owner' | 'population' | 'original_capital' | 'founder'>): { burns: boolean; gold: number; line: string } | null {
-  if (view.players.find((p) => p.id === view.me)?.faction !== 'Celts' || city.owner === view.me || city.founder === view.me) return null;
+export function celticCapture(view: PlayerView, city: Pick<CityView, 'owner' | 'population' | 'original_capital' | 'founder' | 'occupied_from'>): { burns: boolean; gold: number; line: string } | null {
+  if (view.players.find((p) => p.id === view.me)?.faction !== 'Celts' || city.owner === view.me || city.founder === view.me || returnsHome(view, city)) return null;
   if (city.original_capital) return { burns: false, gold: 0, line: 'Taking it keeps it: an original capital is never burnt' };
   const gold = RULES.celtsSackGoldPerPopulation * city.population;
   return { burns: true, gold, line: `Taking it burns it: +${gold} Gold` };

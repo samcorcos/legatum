@@ -921,6 +921,17 @@ impl ClientSession {
                     ),
                 )
             }
+            Order::ProposeSettlement { to, cities } => empire(
+                *to,
+                format!(
+                    "Offer Peace · {} · arrives turn {next}",
+                    match cities.len() {
+                        0 => "no city changes hands".into(),
+                        1 => "1 city changes hands".into(),
+                        n => format!("{n} cities change hands"),
+                    }
+                ),
+            ),
             Order::BreakTreaty { with, agreement } => empire(
                 *with,
                 if *agreement == Agreement::Security {

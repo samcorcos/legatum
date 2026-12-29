@@ -26,7 +26,11 @@ impl Planner<'_> {
         // 1. Conquest disposition for Pending and Occupied cities.
         let mut disposition_orders = Vec::new();
         for (i, city) in self.ctx.own_cities.iter().copied().enumerate() {
-            let Some(detail) = &city.detail else {
+            let Some(detail) = city
+                .detail
+                .as_ref()
+                .filter(|_| city.occupied_from.is_none())
+            else {
                 continue;
             };
             match detail.disposition {

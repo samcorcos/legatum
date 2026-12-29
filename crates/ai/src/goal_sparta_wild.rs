@@ -27,19 +27,14 @@ impl Planner<'_> {
 
     /// Own cities with an Agoge standing.
     pub(crate) fn agoge_cities(&self) -> Vec<&CityView> {
-        self.ctx
-            .own_cities
-            .iter()
-            .copied()
+        self.titled_cities()
             .filter(|c| Self::city_has_agoge(c))
             .collect()
     }
 
     fn agoge_candidates(&self) -> Vec<CityId> {
         let mut ranked: Vec<_> = self
-            .ctx
-            .own_cities
-            .iter()
+            .titled_cities()
             .filter_map(|c| {
                 let d = c.detail.as_ref().filter(|d| d.resistance <= 0)?;
                 Some((std::cmp::Reverse(d.yields.total.production), c.id))
@@ -63,7 +58,7 @@ impl Planner<'_> {
         let agoge = legatum_core::ProductionItem::Building {
             building: BuildingKind::Agoge,
         };
-        self.ctx.own_cities.iter().any(|c| {
+        self.titled_cities().any(|c| {
             Self::city_has_agoge(c)
                 || c.detail
                     .as_ref()

@@ -96,6 +96,9 @@ pub struct StagingConfig {
     /// Provinces & Outposts (Beta) (`RuleExperiments::provinces`, #3333). Off unless the host turns it on; omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
+    /// Limited wars (Beta) (`RuleExperiments::limited_wars`, #4041). Omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub limited_wars: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
     pub seats: Vec<StagingSeat>,
@@ -149,6 +152,8 @@ pub struct StagingSettings {
     pub deals: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub limited_wars: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,
     pub seats: Vec<StagingSeat>,
@@ -320,6 +325,7 @@ impl Room {
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
                 provinces: self.config.provinces,
+                limited_wars: self.config.limited_wars,
                 colonies: self.config.colonies,
                 seats: self.config.seats.clone(),
             },
@@ -629,6 +635,7 @@ impl Room {
             ai_alliances: self.config.ai_alliances,
             rule_experiments: legatum_core::experiments::RuleExperiments {
                 provinces: self.config.provinces,
+                limited_wars: self.config.limited_wars,
                 colonies: self.config.colonies,
                 ..legatum_core::experiments::RuleExperiments::default()
             },
@@ -682,6 +689,7 @@ mod faction_tests {
                 ai_alliances: false,
                 deals: false,
                 provinces: false,
+                limited_wars: false,
                 colonies: false,
                 seats,
             },
@@ -780,6 +788,7 @@ mod faction_tests {
             ai_alliances: false,
             deals: false,
             provinces: false,
+            limited_wars: false,
             colonies: false,
             seats: vec![
                 StagingSeat {

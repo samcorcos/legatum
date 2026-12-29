@@ -358,6 +358,7 @@ fn ffi_engine_null_utf8_malformed_and_boundary_inputs_never_panic() {
         "training_step",
         "training_finish",
         "suggest_deal_gold",
+        "settlement_answer",
         "suggest_trade_gold",
         "record_turn_time",
         "record_frame_time",

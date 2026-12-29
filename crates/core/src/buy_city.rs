@@ -335,6 +335,9 @@ fn city_blocker_with(
     if state.at_war(buyer, c.owner) {
         return Some(format!("You are at War with {}", owner.name));
     }
+    if crate::limited_wars::is_occupied(state, c) {
+        return Some(format!("{} is occupied", c.name));
+    }
     if c.is_capital {
         return Some(format!("{} is a capital", c.name));
     }
@@ -602,6 +605,7 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
                 d.owner == from
                     && d.id != city
                     && (!d.razing || d.population > 1)
+                    && !crate::limited_wars::is_occupied(state, d)
                     && crate::rules::air::hangar_blocker(state, d.id).is_none()
             })
             .min_by_key(|d| (d.pos.distance(pos), d.id))
@@ -729,7 +733,7 @@ pub fn capital_fall(state: &GameState, city: CityId, captor: PlayerId) -> Option
     let cities: Vec<CityId> = state
         .cities
         .values()
-        .filter(|o| o.owner == byz && o.id != city)
+        .filter(|o| o.owner == byz && o.id != city && !crate::limited_wars::is_occupied(state, o))
         .map(|o| o.id)
         .collect();
     Some(CapitalFall {

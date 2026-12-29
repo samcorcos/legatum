@@ -605,6 +605,7 @@ fn answered_offer_copy_matches_web_for_every_treaty_and_price() {
         let mut view = base_view.clone();
         let id = ProposalId(200 + i as u32);
         view.diplomacy.proposals = vec![PeaceProposal {
+            settlement: None,
             explanation: None,
             id,
             kind,

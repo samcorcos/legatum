@@ -243,7 +243,7 @@ impl Planner<'_> {
         {
             return 0;
         }
-        self.ctx.own_cities.len() as i32 - 1
+        self.titled_cities().count() as i32 - 1
     }
 
     /// Fresh combat value of the strongest non-Scout combat unit the capital can train,

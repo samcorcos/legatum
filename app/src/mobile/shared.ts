@@ -40,3 +40,5 @@ export function openNameField(i: HTMLInputElement): void {
   i.scrollLeft = 0;
 }
 export { ASK_NOTE, ASK_URL, useAskClaude } from '../ui/ask/askClaude';
+/** Limited wars: the cities a Peace settles, the desktop peace table's body. */
+export { settlementVerdict, SettlementTerms } from '../ui/SettlementTerms';

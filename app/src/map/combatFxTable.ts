@@ -479,7 +479,10 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const ux = dx / d, uy = dy / d;
     // The approach is over the attacker's own ground, the blow on the ground of what it strikes.
     if (c.mounted && under !== 'water') air(under, c.seed + 3, c.t - stepMs * 0.45, 800, a.x + dx * 0.25, a.y + dy * 0.25 + hp * 0.1, 7, 0.06, 0.2, 0.32, 0.12, 0.7, { x: -ux * 0.3, y: 0 });
-    if (c.guns) report(c.seed + 4, c.t - stepMs * 0.3, a.x + dx * 0.2, a.y + dy * 0.2 - hp * 0.45, ux, uy, c.armour ? 1.15 : 0.7);
+    if (c.guns) {
+      const mouth = v.muzzle?.(c) ?? { x: a.x + dx * 0.2, y: a.y + dy * 0.2 - hp * 0.45 };
+      report(c.seed + 4, c.t, mouth.x, mouth.y, ux, uy, c.armour ? 1.15 : 0.7);
+    }
     // Its smoke is pale: a dark cloud this near the struck piece would look like a loss.
     if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL, ux > 0 ? -1 : 1, 'smoke'); return; }
     jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: 0 });

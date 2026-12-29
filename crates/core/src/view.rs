@@ -1309,6 +1309,9 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
 pub struct CityView {
     pub id: CityId,
     pub owner: PlayerId,
+    /// Limited wars (Beta): the empire this city belongs to while `owner`'s army occupies it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occupied_from: Option<PlayerId>,
     pub name: String,
     pub pos: Hex,
     pub population: i32,
@@ -1402,6 +1405,7 @@ impl CityView {
         Self {
             id: self.id,
             owner: self.owner,
+            occupied_from: self.occupied_from,
             name: String::new(),
             pos: self.pos,
             population: self.population,
@@ -1457,6 +1461,7 @@ impl CityView {
         Self {
             id: city.id,
             owner: city.owner,
+            occupied_from: None,
             name: city.name.clone(),
             pos,
             population: city.population,
@@ -3173,13 +3178,15 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         walls_repair_blocked: false,
         attacked_last_turn: false,
         population_unlocks: Vec::new(),
-        disposition: if crate::provinces::enabled(state) {
+        disposition: if crate::limited_wars::is_occupied(state, c) {
+            crate::provinces::CityDisposition::Occupied
+        } else if crate::provinces::enabled(state) {
             c.disposition
         } else {
             crate::provinces::CityDisposition::Annexed
         },
         province_seat: crate::provinces::enabled(state) && c.province_seat,
-        colony: state.overseas(c.pos),
+        colony: state.overseas(c.pos) && !crate::limited_wars::is_occupied(state, c),
         province_of: crate::provinces::governing_seat(state, c),
         province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
         annex_remaining_production: None,
@@ -3392,7 +3399,7 @@ fn build_player_view(
             if let Some(i) = state.map.index(c.pos) {
                 own_centres[i] = true;
             }
-            if !lightweight {
+            if !lightweight && !crate::limited_wars::is_occupied(state, c) {
                 own_city_count += 1;
             }
         }
@@ -4115,6 +4122,9 @@ fn add_city_facts(
     observed.original_capital = c.original_capital;
     observed.original_capital_of = observed.original_capital.then_some(c.founder);
     observed.founder = Some(c.founder);
+    observed.occupied_from = c
+        .occupied_from
+        .filter(|_| crate::limited_wars::is_occupied(state, c));
     observed.walls_building = matches!(
         c.producing,
         Some(ProductionItem::Building {
@@ -4143,6 +4153,7 @@ fn add_city_facts(
         });
     }
     if visible
+        && !crate::limited_wars::is_occupied(state, c)
         && state.player(c.owner).faction == Faction::Switzerland
         && !data::no_gold_rules(
             state.setup.rule_experiments.faction_rules_off,
@@ -5199,13 +5210,15 @@ fn city_detail(
             && c.walls_damage > 0
             && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
         population_unlocks,
-        disposition: if crate::provinces::enabled(state) {
+        disposition: if crate::limited_wars::is_occupied(state, c) {
+            crate::provinces::CityDisposition::Occupied
+        } else if crate::provinces::enabled(state) {
             c.disposition
         } else {
             crate::provinces::CityDisposition::Annexed
         },
         province_seat: crate::provinces::enabled(state) && c.province_seat,
-        colony: state.overseas(c.pos),
+        colony: state.overseas(c.pos) && !crate::limited_wars::is_occupied(state, c),
         province_of: crate::provinces::governing_seat(state, c),
         province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
         annex_remaining_production: crate::provinces::annex_remaining_production(state, c),

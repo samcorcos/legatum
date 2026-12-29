@@ -250,6 +250,7 @@ pub(crate) fn commissioned_plan(
                         .iter()
                         .filter(|c| {
                             c.id != city.id
+                                && c.occupied_from.is_none()
                                 && c.pos.distance(city.pos) <= data::INDIA_NETWORK_RADIUS
                         })
                         .count() as i32;

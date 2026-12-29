@@ -232,6 +232,12 @@ fn check_order(
         Order::Raze { city, razing } => {
             let c = owned_city(state, player, city)?;
             if razing {
+                if crate::limited_wars::is_occupied(state, c) {
+                    return Err(format!(
+                        "{} is occupied, not yours: settle the war first",
+                        c.name
+                    ));
+                }
                 if c.founder == player {
                     return Err(format!("{} was founded by you", c.name));
                 }

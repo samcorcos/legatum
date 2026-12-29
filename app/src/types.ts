@@ -678,6 +678,8 @@ interface PopulationUnlock {
 export interface CityView {
   id: CityId;
   owner: PlayerId;
+  /** Limited wars (Beta): the empire this city belongs to while `owner`'s army occupies it. */
+  occupied_from?: PlayerId | null;
   name: string;
   pos: Hex;
   population: number;
@@ -947,11 +949,54 @@ export interface PeaceProposal {
   resources?: ResourceTerm[];
   /** Peace only: the teams that have agreed so far, the proposer first. A Peace binds only its two named teams. */
   consents?: TeamId[];
+  /** Limited wars (Beta), Peace only: which cities change owner. */
+  settlement?: Settlement;
   /** Views only: the teams whose answer is still awaited (never the proposer). */
   needs?: TeamId[];
   /** Views and Peace events only: the core's two named teams, including one that already agreed. */
   required_teams?: TeamId[];
 }
+/** Limited wars (Beta): one city a settlement covers (core `limited_wars::Claim`). */
+export interface SettlementClaim { city: CityId; legal: PlayerId; holder: PlayerId }
+/** The city terms of a Peace offer: `cities` change owner, every other claimed city goes home (core `limited_wars::Settlement`). */
+export interface Settlement { cities: CityId[]; claims: SettlementClaim[] }
+/** One side's weariness of a War, by cause; `total` is capped at 100 (core `limited_wars::Weariness`). */
+export interface Weariness { total: number; turns: number; units: number; cities: number; /** Every city it owns is occupied. */ overrun?: boolean }
+export interface ClaimView extends SettlementClaim {
+  name: string;
+  /** Conquest points for the empire that gets it. */
+  points: number;
+  /** Its holder keeps it if nobody signs. */
+  kept?: boolean;
+  /** Its holder's own open offer is all that gives it back then: decline that offer and they keep it. */
+  waived?: boolean;
+}
+/** One War of the viewer's (core `limited_wars::WarFront`). */
+export interface WarFront {
+  enemy: TeamId; mine: Weariness; theirs: Weariness;
+  /** Peace comes at the end of this turn, whoever signs. */
+  ends_turn?: number;
+  /** Not announced yet, but time alone brings Peace by the end of this turn. */
+  due_turn?: number;
+  /** That clock waits: a side holds its victory target. */
+  waits?: boolean;
+  /** Occupied cities, then those the viewer may ask for. */
+  cities?: ClaimView[];
+  /** Teams that could unite against the viewer, and against the enemy. */
+  joiners?: TeamId[]; enemy_joiners?: TeamId[];
+}
+/** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
+export interface LimitedWarsView {
+  /** Conquest points now, and those still remembered when a Peace signed, or offered, this turn takes effect. */
+  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number }[];
+  /** Points at which the neighbours may unite, and the turns a conquest is remembered. */
+  target: number; memory: number;
+  wars?: WarFront[];
+  /** Percent of the viewer's city Gold lost to weariness. */
+  gold_percent: number;
+}
+/** One city a settlement moved or returned (core `limited_wars::SettledCity`). */
+export interface SettledCity extends SettlementClaim { name: string; to: PlayerId }
 /** One strategic resource supply lease term in a diplomatic offer (core `diplomacy::ResourceTerm`). */
 export interface ResourceTerm {
   resource: Resource;
@@ -1024,6 +1069,8 @@ export interface PactView {
   target_strength: number;
   /** The coalition launches when `strength` reaches this percent of `target_strength` (two members or more). */
   launch_percent: number;
+  /** Limited wars (Beta): the conquest points that made this team the target. */
+  conquest?: number;
   /** Why your team can't join; omitted when it may, or already belongs. */
   join_blocked?: string;
   /** One row per member before a launch: its army, tiles from its nearest city to one of the target's, and the points it adds to `strength`. */
@@ -1045,6 +1092,8 @@ export interface PactPart {
 export interface DiplomacyView {
   /** The coalition against the race leader (rules 97). Omitted when there is none and nobody leads by enough. */
   pact?: PactView;
+  /** Limited wars (Beta). Omitted in every other game. */
+  limited?: LimitedWarsView;
   /** Calls to arms waiting for this team's answer. */
   calls?: WarCall[];
   /** Public: every betrayal still refusing Alliances. */
@@ -1485,6 +1534,8 @@ export type Order =
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }
   /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
   | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; food_per_turn?: number; resources?: ResourceTerm[] }
+  /** Limited wars (Beta): Peace naming the cities that change owner. */
+  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[] }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
@@ -1591,6 +1642,9 @@ export type ShortageReason =
 export type Event =
   | { type: 'WonderDiscovered'; owner: PlayerId; at: Hex; wonder: Wonder; gold: number; science: number }
   | { type: 'WarDeclared' | 'PeaceEstablished'; relation: Relation }
+  /** Limited wars (Beta): cities annexed and sent home by a Peace; `forced` when a weary War ran out. */
+  | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; forced: boolean }
+  | { type: 'WarWearied'; a: TeamId; b: TeamId; tired: TeamId; ends_turn: number }
   /** An Alliance carried `team` into `ally`'s war: `relation` is `team`'s war with the enemy. */
   | { type: 'WarJoined'; relation: Relation; team: TeamId; ally: TeamId }
   | { type: 'CallToArms'; call: WarCall }
@@ -1893,6 +1947,8 @@ export interface RuleSwitches {
   industry?: boolean;
   /** Beta: Provinces & Outposts (#3333). */
   provinces?: boolean;
+  /** Beta: Limited wars (#4041). */
+  limited_wars?: boolean;
   colonies?: boolean;
 }
 

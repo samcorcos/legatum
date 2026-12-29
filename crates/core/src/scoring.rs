@@ -166,7 +166,11 @@ fn each_vp(state: &GameState, p: PlayerId, mut add: impl FnMut(VpSource, u32)) {
     crate::missions::each_vp(state, p, &mut add);
     let team = state.team_of(p);
     for c in state.cities.values() {
-        if c.owner == p && c.original_capital && state.team_of(c.founder) != team {
+        if c.owner == p
+            && c.original_capital
+            && state.team_of(c.founder) != team
+            && !crate::limited_wars::is_occupied(state, c)
+        {
             add(VpSource::CapitalTaken { capital: c.id }, CAPITAL_VP);
         }
     }
@@ -191,7 +195,12 @@ pub fn capitals_held(state: &GameState, p: PlayerId) -> Vec<(CityId, String)> {
     state
         .cities
         .values()
-        .filter(|c| c.owner == p && c.original_capital && state.team_of(c.founder) != team)
+        .filter(|c| {
+            c.owner == p
+                && c.original_capital
+                && state.team_of(c.founder) != team
+                && !crate::limited_wars::is_occupied(state, c)
+        })
         .map(|c| (c.id, c.name.clone()))
         .collect()
 }
@@ -206,6 +215,7 @@ pub(crate) fn capital_holders(state: &GameState) -> CapitalHolders {
             c.original_capital
                 && !c.owner.is_barbarian()
                 && state.team_of(c.founder) != state.team_of(c.owner)
+                && !crate::limited_wars::is_occupied(state, c)
         })
         .map(|c| (c.id, (c.owner, c.name.clone())))
         .collect()
@@ -263,10 +273,14 @@ pub fn score_parts(state: &GameState, p: PlayerId) -> Vec<(ScorePart, u32, u32)>
     let player = state.player(p);
     let counts = if player.alive {
         [
-            state.cities_of(p).count() as u32,
-            state.cities_of(p).map(|c| c.buildings.len() as u32).sum(),
+            crate::limited_wars::owned_cities(state, p).count() as u32,
+            crate::limited_wars::owned_cities(state, p)
+                .map(|c| c.buildings.len() as u32)
+                .sum(),
             crate::eras::known_count(state.setup.rule_experiments, &player.techs) as u32,
-            state.cities_of(p).map(|c| c.population.max(0) as u32).sum(),
+            crate::limited_wars::owned_cities(state, p)
+                .map(|c| c.population.max(0) as u32)
+                .sum(),
             vp_total(state, p),
         ]
     } else {
@@ -426,7 +440,7 @@ fn team_population(state: &GameState, team: TeamId) -> i32 {
     state
         .cities
         .values()
-        .filter(|c| state.team_of(c.owner) == team)
+        .filter(|c| state.team_of(c.owner) == team && !crate::limited_wars::is_occupied(state, c))
         .map(|c| c.population)
         .sum()
 }
@@ -502,10 +516,11 @@ fn update_vp_holds(
 /// capitals victory before that empire has had a capital.
 pub fn capital_stands(state: &GameState, member: PlayerId) -> bool {
     let team = state.team_of(member);
-    let standing = state
-        .cities
-        .values()
-        .any(|c| c.original_capital && c.founder == member && state.team_of(c.owner) == team);
+    let standing = state.cities.values().any(|c| {
+        c.original_capital
+            && c.founder == member
+            && state.team_of(crate::limited_wars::legal_owner(state, c)) == team
+    });
     let founded = state.cities.values().any(|c| c.founder == member)
         || state.history.chronicle.iter().any(|entry| {
             matches!(entry, crate::history::Chronicle::Founded { player, .. } if *player == member)

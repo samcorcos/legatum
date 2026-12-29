@@ -340,7 +340,7 @@ function reachableInstruction(
   }
   if (step.target?.kind === 'control' && step.target.name === 'diplomacy') {
     if (kind === 'rivals-toggle') {
-      return step.instruction.replace(/^Make Peace /, 'Open Rivals, then make Peace ');
+      return step.instruction.replace(/^Make Peace /, 'Open Rivals, then make Peace ').replace(/^Offer Peace /, 'Open Rivals, then offer Peace ');
     }
     if (kind === 'rivals-diplomacy') {
       return step.instruction.replace(/^Open Rivals in the leader ribbon, (click|tap) Diplomacy/, (_, verb: string) =>

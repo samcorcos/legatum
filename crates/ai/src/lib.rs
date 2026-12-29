@@ -88,6 +88,7 @@ mod runaway;
 mod score_race;
 mod scripted;
 pub mod search;
+mod settlement;
 mod siege_buy;
 mod site_strategy;
 mod strategy;
@@ -271,6 +272,16 @@ pub trait Brain: Send {
     /// Add aircraft actions after ground and goal orders are known. Policy wrappers forward
     /// this hook to their underlying scripted brain; calling `plan` alone omits aircraft.
     fn add_air_orders(&self, _view: &PlayerView, _orders: &mut Vec<Order>) {}
+
+    /// Limited wars (Beta): whether this AI would sign `offer`, a Peace naming cities, now.
+    /// `None` when it can't say.
+    fn would_settle(
+        &self,
+        _view: &PlayerView,
+        _offer: &legatum_core::diplomacy::PeaceProposal,
+    ) -> Option<bool> {
+        None
+    }
 
     /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming
     /// `kind` offer from `from_team` (positive = proposer pays AI, negative = AI pays proposer).

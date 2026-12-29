@@ -23,28 +23,6 @@ use legatum_core::{
 };
 use std::collections::BTreeSet;
 
-/// Gold the Celtic AI expects a capture to bring: 60 per population, the exact amount the
-/// forecast shows (`economy::celts_sack_gold`). Other factions keep cities and take nothing here.
-pub(crate) fn sack_gold_value(
-    rules: legatum_core::experiments::RuleExperiments,
-    city: &CityView,
-    captor: Faction,
-    me: legatum_core::PlayerId,
-) -> i32 {
-    use legatum_core::experiments::FactionRule;
-    // A city we founded comes home intact (designer, 2026-11-14) and original capitals cannot be
-    // razed (#2044, rules 160): neither is sacked.
-    if captor != Faction::Celts
-        || city.founder == Some(me)
-        || city.original_capital
-        || rules.rule_off(FactionRule::CeltsNoKeep)
-        || rules.rule_off(FactionRule::CeltsSack)
-    {
-        return 0;
-    }
-    legatum_core::economy::celts_sack_gold(city.population)
-}
-
 /// Units below this health don't join a strike.
 const STRIKE_MIN_HP: i32 = 50;
 /// A stand-in for an unseen garrison.
@@ -290,12 +268,7 @@ impl Planner<'_> {
             + hold
             + if last_city { base } else { 0 }
             + city.capture_bounty.unwrap_or(0) / 4
-            + sack_gold_value(
-                self.view().rule_experiments,
-                city,
-                self.faction,
-                self.ctx.me,
-            ) / 4
+            + self.sack_gold_value(city) / 4
             + 400 * self.sack_camp_vp(city)
             + self.mission_denial_value(city)
             + self.greece_captive_tech_value(city)

@@ -4,8 +4,12 @@ use crate::rules::cities::tests::{P0, P1, at, found, test_game};
 use crate::{resolve_turn, scoring, validate_orders};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Limited wars: what an army holds before a Peace gives it the city.
+mod occupied;
 /// What the design review of 2026-12-27 found could go wrong in play.
 mod play;
+/// Prizes and the supply they use.
+mod prize_supply;
 /// What an independent review reproduced on 2026-12-28.
 mod review;
 /// What a second one did, the same day.

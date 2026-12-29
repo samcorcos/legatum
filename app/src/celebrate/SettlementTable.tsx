@@ -1,0 +1,46 @@
+// Limited wars (Beta): the desktop peace table. At War the only deal is a Peace, and what it settles is cities: who keeps
+// the occupied ones, and any other city you dare ask for. With an offer of theirs open it is your counter-offer.
+import { useRef } from 'react';
+import { answerWindow } from '../limitedWars';
+import { useSettlementDraft } from '../settlementDraft';
+import { empireTitle } from '../empires';
+import { upperFirst } from '../plural';
+import { withThe } from '../resources';
+import type { PeaceProposal, PlayerView, WarFront } from '../types';
+import { settlementVerdict, SettlementTerms } from '../ui/SettlementTerms';
+import { keepNameTogether } from '../ui/nameWrap';
+import { Verdict } from './DealTable';
+import { armyLine, People, Plate, Top } from './PeaceTalks';
+
+export function SettlementTable({ view, front, offer, close }: { view: PlayerView; front: WarFront; offer?: PeaceProposal; close(): void }) {
+  const team = front.enemy;
+  const d = useSettlementDraft(view, front, offer);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const name = empireTitle(view, team), them = withThe(name);
+  const armies = armyLine(view, team);
+  const verdict = settlementVerdict(d, upperFirst(them));
+  const send = () => { if (d.propose()) close(); };
+  return <Plate view={view} team={team} mode="deal" onClose={close}>
+    <Top view={view} team={team} kicker="Peace talks" extraFacts={armies ? [armies] : []} />
+    <main className="pt-terms-main dt-main">
+      <People view={view} team={view.team} own />
+      <section className="pt-deal-card dt-card" aria-label={`Peace with ${them}`} data-testid="settlement-table">
+        <div className="dt-scroll">
+          <div className="pt-deal-head dt-head"><h1>{offer ? 'Your counter-offer to' : 'Peace with'} {keepNameTogether(them)}</h1></div>
+          <SettlementTerms view={view} draft={d} name={upperFirst(them)} />
+        </div>
+        <footer className="pt-deal-foot dt-foot">
+          <Verdict verdict={verdict} retry={() => {}} />
+          {d.blocked && <p className="pt-blocked">{d.blocked}</p>}
+          {offer && <p className="dt-note">{d.unchanged ? 'Change a city to make a counter-offer.' : 'Sending a counter-offer ends their offer.'}</p>}
+          <div className="pt-actions">
+            <button ref={cancel} className="btn quiet" onClick={close}>Cancel</button>
+            <button className={`btn ${d.answer === 'no' ? 'quiet' : 'primary'}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>{offer ? 'Send counter-offer' : 'Offer Peace'}</button>
+          </div>
+          {d.action && !d.blocked && <p className="pt-deal-window">Sent when you end the turn. {answerWindow(front, them)}</p>}
+        </footer>
+      </section>
+      <People view={view} team={team} />
+    </main>
+  </Plate>;
+}

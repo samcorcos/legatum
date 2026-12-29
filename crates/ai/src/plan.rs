@@ -1510,16 +1510,14 @@ impl Planner<'_> {
             data::has_building(&detail.buildings, legatum_core::BuildingKind::Forge)
         }) {
             let foundries = self
-                .ctx
-                .own_cities
-                .iter()
+                .titled_cities()
                 .filter(|c| {
                     c.detail.as_ref().is_some_and(|d| {
                         data::has_building(&d.buildings, legatum_core::BuildingKind::Forge)
                     })
                 })
                 .count() as i32;
-            let target = (self.ctx.own_cities.len() as i32).max(data::GERMANY_GOAL_CITIES);
+            let target = (self.titled_cities().count() as i32).max(data::GERMANY_GOAL_CITIES);
             let needed = (target - foundries).max(0);
             return if needed > 0 {
                 -(crate::goal_actions::GREAT_DEED_WEIGHT as i32 * 100) / needed
@@ -1617,12 +1615,7 @@ impl Planner<'_> {
                 // A sack keeps nothing: the Gold taken buys units, the warband camp it raises may complete Raise the Warbands, the
                 // capture itself may score (a Captures objective), and the owner loses the city, its people, land and
                 // output, and the VP that went with them (`sack_vp_denied`).
-                let take = crate::opportunity::sack_gold_value(
-                    self.view().rule_experiments,
-                    city,
-                    self.faction,
-                    self.ctx.me,
-                );
+                let take = self.sack_gold_value(city);
                 let army = self.gold_as_army(base, take);
                 let camp_vp = self.sack_camp_vp(city);
                 adjust(&mut win, v.team, |t| {

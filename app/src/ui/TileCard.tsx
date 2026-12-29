@@ -12,7 +12,7 @@ import { RelationBadge } from './ringMedallion';
 import { terrainYields } from '../settlement';
 import { RESOURCE_INFO, aWorks, bonusYieldName, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, tileYields, withThe } from '../resources';
 import { playerColor, playerInk } from '../theme';
-import { cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
+import { celticSack, cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
 import { growThenText, productionProgress, projectRate, yieldsText } from '../cityProgress';
 import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
@@ -255,7 +255,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
         </>;
       })()}
       {(camp || units.some((u) => isBarbarian(u.owner))) && faction === 'Celts' && <div className="tilecard-row good">Barbarians don't attack {watching ? 'the Celts' : 'you'}.</div>}
-      {city && view.players.find((p) => p.id === view.me)?.faction === 'Celts' && owner?.id !== view.me && city.founder !== view.me && !city.original_capital && <div className="tilecard-row bad">Celts sack this city when they capture it.</div>}
+      {city && owner?.id !== view.me && celticSack(view, city, view.me) && <div className="tilecard-row bad">Celts sack this city when they capture it.</div>}
       {t.ruin && <div className="tilecard-row ruin"><Icon name="ruin" size={15} color="currentColor" /> ancient ruin: unexplored</div>}
       {camp && (
         <div className="tilecard-row barbarian-camp">

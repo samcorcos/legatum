@@ -57,7 +57,7 @@ pub fn apply(orders: &mut OrderMap, state: &GameState, rusher: &Rusher) {
         .filter(|w| (w.against.0 as usize) < state.players.len())
         .map(|w| state.team_of(w.against))
         .collect();
-    mine.retain(|o| !matches!(o, Order::ProposeTreaty { to, kind: TreatyKind::Peace, ..  } if enemies.contains(to)));
+    mine.retain(|o| !matches!(o, Order::ProposeTreaty { to, kind: TreatyKind::Peace, ..  } | Order::ProposeSettlement { to, .. } if enemies.contains(to)));
     if let Some(d) = state.diplomacy.as_ref() {
         for o in mine.iter_mut() {
             if let Order::RespondToProposal {

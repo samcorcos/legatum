@@ -2303,15 +2303,17 @@ impl Planner<'_> {
             self.response_base_score_with_veto(from_team, kind, &probe, &budget, oath_target);
         let deals = self.deals_on();
         let res_vec = resources.to_vec();
+        let limited = v.diplomacy.limited.is_some();
         let eval = |gold: i32| -> Result<i32, TreatyVeto> {
-            if deals {
+            if deals || limited {
                 let proposal = PeaceProposal {
+                    settlement: limited.then(Default::default),
                     id: synthetic_id,
                     kind,
                     from: from_team,
                     to: v.team,
                     proposer: PlayerId(0),
-                    created_turn: v.turn,
+                    created_turn: v.turn + u32::from(limited),
                     respond_by: v.turn + 1,
                     relation_version: 0,
                     gold,
@@ -2323,10 +2325,15 @@ impl Planner<'_> {
                     required_teams: vec![from_team, v.team],
                     explanation: None,
                 };
-                self.deal_response_with_veto(&proposal, from_team, base_score, None)
-            } else {
-                base_score
+                // Limited wars: a tired side signs any Peace that asks nothing of it.
+                if self.settlement_answer(&proposal, from_team) == Some(true) {
+                    return Ok(0);
+                }
+                if deals {
+                    return self.deal_response_with_veto(&proposal, from_team, base_score, None);
+                }
             }
+            base_score
         };
 
         // Incoming quote direction: `from_team` is the proposer's team and `v.team` is the
@@ -2430,6 +2437,7 @@ mod tests {
 
     fn peace_from_enemy_with_gpt(gold: i32, gold_per_turn: i32) -> PeaceProposal {
         PeaceProposal {
+            settlement: None,
             explanation: None,
             id: ProposalId(1),
             kind: TreatyKind::Peace,
@@ -2857,6 +2865,7 @@ mod tests {
             .find(|r| r.between(from, TeamId(0)))
             .map_or(0, |r| r.version);
         d.proposals.push(PeaceProposal {
+            settlement: None,
             id: pid,
             kind,
             from,
@@ -5582,6 +5591,7 @@ mod tests {
         );
 
         let proposal_from = |from: TeamId| PeaceProposal {
+            settlement: None,
             id: ProposalId(1),
             kind: TreatyKind::Trade,
             from,
@@ -5955,6 +5965,7 @@ mod tests {
         inca_mate.alive = true;
         v_mixed.players.push(inca_mate);
         let gpt_food_offer = PeaceProposal {
+            settlement: None,
             id: ProposalId(99),
             kind: TreatyKind::Trade,
             from: TeamId(0),
@@ -6053,6 +6064,7 @@ mod tests {
             unreachable!()
         };
         let seller_offer = PeaceProposal {
+            settlement: None,
             id: ProposalId(100),
             kind: TreatyKind::Trade,
             from: TeamId(1),
@@ -6142,6 +6154,7 @@ mod tests {
             for (offer_gold, expect_accept) in [(60, true), (59, false)] {
                 let mut v_live = v.clone();
                 v_live.diplomacy.proposals.push(PeaceProposal {
+                    settlement: None,
                     id: ProposalId(77),
                     kind: TreatyKind::Alliance,
                     from: TeamId(1),

@@ -241,7 +241,17 @@ fn race_lead(view: &PlayerView) -> Option<(TeamId, i64)> {
 /// `COALITION_LEAD` VP. Never you, your team or an ally (TS `coalitionTarget`).
 pub fn coalition_target(view: &PlayerView) -> Option<RivalWin> {
     let leader = race_lead(view);
+    // Limited wars: a conqueror unites its neighbors before a mere leader does, as in the core's `pact_target`.
+    let conqueror = view
+        .diplomacy
+        .pact
+        .as_ref()
+        .filter(|p| p.conquest.is_some())
+        .map(|p| p.target);
     let mut rival = nearest_rival(view).or_else(|| {
+        if let Some(team) = conqueror {
+            return rival_win(view, team);
+        }
         leader
             .filter(|(_, lead)| *lead >= COALITION_LEAD)
             .and_then(|(team, _)| rival_win(view, team))
@@ -281,6 +291,13 @@ pub fn coalition_line(view: &PlayerView, r: &RivalWin) -> String {
         } else {
             capitalised(&head_name_if_met(view, r.team))
         };
+        if let Some(conquest) = pact_against(view, r.team).and_then(|p| p.conquest) {
+            let memory = view.diplomacy.limited.as_ref().map_or(0, |l| l.memory);
+            return format!(
+                "{name} {} {conquest} conquests in {memory} turns.",
+                if unmet { "has" } else { "have" }
+            );
+        }
         return format!(
             "{name} {} the race by {} VP.",
             if unmet { "leads" } else { "lead" },

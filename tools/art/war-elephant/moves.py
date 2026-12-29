@@ -291,29 +291,69 @@ def strike(count, hit):
     return np.array(rows)
 
 
-def fall(path, count):
-    """It rolls over onto its side. The men are thrown the way it goes, a little after it, and the trunk, ears and legs go slack."""
-    rows, path = [], np.array(path)
-    for t in np.linspace(0, 1, count):
-        turn, x, z = (np.interp(t, np.linspace(0, 1, len(path)), c) for c in path.T)
-        body = hung(np.eye(4), np.zeros(3), [("y", turn)], (x, 0, z))
-        reel, thrown = np.sin(np.pi * ease(t, 0, 0.55)), ease(t, 0.35, 0.72)
+def sole(name, body, turn, loose, place):
+    """Where a foot is as its weight comes off it: on its own spot of the stone, or carried by the body at `place` from its rest."""
+    ankle = np.array(LEGS[name][2], float)
+    goal = (1 - loose) * ankle + loose * at(body, ankle + place)
+    return hung(np.eye(4), ankle, [("y", turn * loose)], goal - ankle)
+
+
+def fall(count):
+    """Its legs give before it goes over: the forequarters drop, the left knees fold on feet that stay where they stood, and it rolls
+    down over them onto its left side. The right feet are pulled off the stone late, and sink back once it lies. The men brace against
+    the roll while they can, the soldier longer than the driver, and are thrown over as it lands. It lies by share 0.62, still, before
+    the renderer lets the fallen sink (from 0.66)."""
+    rows = []
+    middle = np.array([0, -6.0, 21.0])
+    times = [0, 0.08, 0.18, 0.28, 0.38, 0.48, 0.55, 0.61, 0.68, 0.8, 1]
+    # From 0.75 on it lies as it is: rows that are alike also pack to nothing.
+    for t in np.minimum(np.linspace(0, 1, count), 0.75):
+        k = lambda *v, late=0.0: keyed(max(t - late * ease(t, 0, 0.1), 0), times, v)  # noqa: E731, B023
+        turn = k(0, 0.6, -2.5, -10, -24, -47, -68, -86, -83.5, -85, -85)
+        body = hung(np.eye(4), middle, [("y", turn), ("x", k(0, -1.5, 3.5, 8, 7, 3, 1, 0, 0, 0, 0)), ("z", k(0, 0, 1, 2, 3, 4, 4, 3, 3, 3, 3))],
+                    (k(0, -0.4, -0.2, 0.8, 2.2, 3.6, 4.4, 4.6, 4.4, 4.4, 4.4), 0, k(0, 0.2, -1.2, -3.2, -4.8, -6.2, -7.6, -10.0, -9.7, -9.9, -9.9)))
+        head = [("x", k(0, -6, -3, 9, 12, 6, 0, -2, 2, 1, 1, late=0.02)), ("y", k(0, 0, 1, 4, 7, 8, 7, 4, 0, 1, 1, late=0.02)), ("z", k(0, 3, 5, 3, -2, -5, -4, 0, 2, 1, 1))]
+        curl = lambda late: k(0, -10, -16, -8, 4, 10, 6, 1, 11, 9, 10, late=late)  # noqa: E731, B023
+        flap = k(0, 6, 14, 12, 15, 18, 17, 8, 12, 9, 9, late=0.02)
         animal = {
             "body": body,
-            "head": [("x", -12 * reel + 5 * thrown), ("y", -7 * reel + 4 * thrown)],
-            "trunk.base": [("x", -14 * reel + 12 * thrown)],
-            "trunk.middle": [("x", -14 * reel + 20 * thrown)],
-            "trunk.tip": [("x", -10 * reel + 26 * thrown)],
-            "ear.left": [("z", -22 * reel)],
-            "ear.right": [("z", 14 * reel)],
-            "tail": [("x", -22 * reel)],
+            "head": head,
+            "trunk.base": [("x", curl(0.03))],
+            "trunk.middle": [("x", 1.3 * curl(0.06))],
+            "trunk.tip": [("x", 1.7 * curl(0.09))],
+            "ear.left": [("z", -flap * ease(t, 0.62, 0.45))],
+            "ear.right": [("z", flap)],
+            "tail": [("x", k(0, -6, -14, -20, -16, -8, -12, -4, 0, 0, 0, late=0.03)), ("y", k(0, 0, 3, 8, 12, 14, 10, -6, -4, -4, -4, late=0.03))],
+            "howdah": [("y", k(0, 0, 0.3, 1, 1.8, 2.2, 1.5, -1.2, -0.4, -0.6, -0.6, late=0.02))],
         }
-        # The feet leave the stone with the body; the upper ones kick out and sink back.
-        feet = {n: ((0, (1.6 if "fore" in n else -1.2) * reel, (1.8 if "left" in n else 0.5) * (reel + 0.5 * thrown)), (-16 if "fore" in n else 14) * reel, body) for n in LEGS}
+        feet = {}
+        for name in LEGS:
+            left, fore = "left" in name, "fore" in name
+            # The weight stays on the left feet until it is past them.
+            loose = ease(t, 0.28, 0.58) if left else ease(t, 0.24 if fore else 0.28, 0.5)
+            if left:
+                place = np.array([-0.4 * ease(t, 0.5, 0.62), -2.0 if fore else 1.0, k(0, 0, 0, 2.5, 4.8, 5.6, 5.0, 3.4, 3.2, 3.2, 3.2)])
+            else:
+                place = np.array([k(0, 0, 0, 0, 0, -1.0, -1.5, -0.5, 2.4, 2.0, 2.2), -1.5 if fore else 1.0, k(0, 0, 0, 3.5, 5.0, 4.0, 2.6, 1.4, 2.6, 2.4, 2.4)])
+            feet[name] = ((0, 0, 0), loose * ((26 if fore else -14) if left else (14 if fore else -10)), sole(name, body, turn, loose, place))
         men = {
-            "mahout": {"lean": [("y", 16 * reel - 13 * thrown), ("x", 10 * reel + 6 * thrown)], "head": [("y", 12 * reel - 12 * thrown)], "hand": [("x", -30 * reel)], "free": (1.6 * reel, 0.6 * reel, 2.6 * reel)},
-            "warrior": {"lean": [("y", 13 * reel - 9 * thrown), ("x", 6 * reel)], "head": [("y", 12 * reel - 10 * thrown)], "hand": [("x", 16 * reel)]},
+            "mahout": {
+                "lean": [("y", k(0, 0, 1, 6, 16, 25, 20, 4, -13, -10, -11)), ("x", k(0, 0, -4, 3, 13, 10, 4, 6, 10, 9, 9))],
+                "head": [("y", k(0, 0, 0, 3, 9, 14, 14, 6, -14, -10, -11)), ("x", k(0, 2, -4, -6, 4, 6, 2, -4, 6, 5, 5))],
+                "hand": [("x", k(0, 0, -6, -16, -28, -34, -30, -12, -4, -6, -6)), ("y", k(0, 0, 0, 3, 8, 10, 6, 0, 0, 0, 0))],
+            },
+            "warrior": {
+                "lean": [("y", k(0, 0, 0, 4, 14, 25, 26, 14, -9, -8, -8)), ("x", k(0, 0, -2, -4, 6, 9, 5, 2, 5, 4, 4))],
+                "head": [("y", k(0, 0, 0, 2, 7, 13, 16, 12, -12, -9, -10)), ("x", k(0, 0, -2, -4, 0, 5, 3, 0, 5, 4, 4))],
+                "hand": [("x", k(0, 0, 1, 3, 8, 13, 14, 10, 4, 5, 5))],
+            },
         }
+        # The driver's palm keeps its place on the elephant's brow until the roll pulls it off.
+        rest = ARMS["mahout"]["left"]["hand"]
+        chest = hung(body, body_point("mahout", WAIST), men["mahout"]["lean"])
+        brow = np.linalg.solve(chest, np.r_[at(hung(body, JOINTS["head"], head), rest), 1])[:3] - rest
+        off = ease(t, 0.3, 0.46)
+        men["mahout"]["free"] = (1 - off) * brow + off * np.array([1.6, 1.0, 2.6]) * k(0, 0, 0, 0.4, 0.9, 1, 1, 0.8, 0.1, 0.2, 0.2)
         rows.append(rows_of(men, animal, feet))
     return np.array(rows)
 

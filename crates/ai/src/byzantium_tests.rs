@@ -1070,6 +1070,7 @@ fn hard_byzantium_win_plan_overrides_prior_peace_decline_unless_vp_threat() {
     v.diplomacy
         .proposals
         .push(legatum_core::diplomacy::PeaceProposal {
+            settlement: None,
             explanation: None,
             id: prop_id,
             kind: legatum_core::diplomacy::TreatyKind::Peace,

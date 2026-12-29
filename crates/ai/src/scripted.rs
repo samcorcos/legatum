@@ -1231,6 +1231,31 @@ impl ScriptedBrain {
 /// Add the air planner's orders, except for a plane the ground planner already ordered (gene
 /// `breach`), which keeps that order.
 impl ScriptedBrain {
+    /// `Brain::would_settle`, judged as a live offer would be (`Planner::settlement_answer`).
+    pub fn would_settle(
+        &self,
+        view: &PlayerView,
+        offer: &legatum_core::diplomacy::PeaceProposal,
+    ) -> Option<bool> {
+        if view.finished {
+            return None;
+        }
+        let affordable = crate::supply::affordable(view);
+        let mut copy = self.quote_copy();
+        copy.assess_opponents(&affordable);
+        let starting_campaigns = copy
+            .planning_campaigns
+            .as_ref()
+            .filter(|(turn, _)| *turn == affordable.turn)
+            .map_or_else(|| copy.campaigns.clone(), |(_, memory)| memory.clone());
+        copy.planning_campaigns = Some((affordable.turn, starting_campaigns.clone()));
+        copy.campaigns = starting_campaigns;
+        let mut p = copy.planner_through_plan(&affordable, false);
+        // Offers already waiting are answered first.
+        p.prepare_and_answer_incoming(None);
+        p.settlement_answer(offer, offer.from)
+    }
+
     /// Keep this turn's strike orders, to learn next turn which were intercepted.
     fn remember_strikes(&self, view: &PlayerView, orders: &[Order]) {
         if self.difficulty == AiDifficulty::Hard && self.decisions.bomber_avoid_cover > 0 {
@@ -1744,6 +1769,14 @@ impl Brain for ScriptedBrain {
         )
     }
 
+    fn would_settle(
+        &self,
+        view: &PlayerView,
+        offer: &legatum_core::diplomacy::PeaceProposal,
+    ) -> Option<bool> {
+        ScriptedBrain::would_settle(self, view, offer)
+    }
+
     /// Quote a deal including Food per turn, signed like Gold per turn.
     #[allow(clippy::too_many_arguments)]
     fn suggest_deal_gold_with_food(
@@ -2007,6 +2040,8 @@ pub(crate) struct Planner<'a> {
     pub gold_left: i32,
     /// Outgoing Gold per turn committed this turn by accepted incoming demands or outgoing offers.
     pub gpt_committed: i32,
+    /// Limited wars: the cities our treaties signed or offered this turn move, by enemy.
+    pub(crate) settled: BTreeMap<legatum_core::TeamId, crate::settlement::Titles>,
     /// Per-turn grain commitments from proposals answered in this pass.
     pub(crate) food_sold: i32,
     pub(crate) food_bought: i32,
@@ -2347,6 +2382,7 @@ impl<'a> Planner<'a> {
             rome_founders_now: BTreeSet::new(),
             gold_left: view.economy.gold,
             gpt_committed: 0,
+            settled: BTreeMap::new(),
             resource_committed: BTreeMap::new(),
             food_sold: 0,
             food_bought: 0,
@@ -2601,12 +2637,15 @@ impl<'a> Planner<'a> {
         )
     }
 
+    /// Our cities that are ours by law too (Limited wars): the ones missions and great deeds count.
+    pub(crate) fn titled_cities(&self) -> impl Iterator<Item = &legatum_core::view::CityView> {
+        (self.ctx.own_cities.iter().copied()).filter(|c| c.occupied_from.is_none())
+    }
+
     /// Total net Food surplus per turn across all non-resisting owned cities (after population
     /// upkeep and Mit'a army Food upkeep), matching `goals::inca_net_food`.
     pub(crate) fn inca_net_food(&self) -> i32 {
-        self.ctx
-            .own_cities
-            .iter()
+        self.titled_cities()
             .filter_map(|c| {
                 c.detail
                     .as_ref()

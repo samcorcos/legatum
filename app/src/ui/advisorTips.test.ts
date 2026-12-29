@@ -485,6 +485,17 @@ describe('situational tips', () => {
     expect(strategyTip(v, { gold: 30, '#gold': 2 })?.id).toBe('tip:gold');
   });
 
+  it('Limited wars: never sends your Gold to a city you only occupy', async () => {
+    const v = await game(30);
+    v.economy.gold = 400;
+    const city = mine(v), rival = v.players.find((p) => p.team !== v.team)!.id;
+    // An ordinary garrison lock changes nothing here.
+    city.occupation_lock = rival;
+    expect(strategyTip(v, {})?.id).toBe('tip:gold');
+    city.occupied_from = rival;
+    expect(strategyTip(v, {})?.id).not.toBe('tip:gold');
+  });
+
   it('a log left by a longer earlier game does not silence the next one', async () => {
     const v = await game(30);
     v.economy.gold = 400;
@@ -600,6 +611,18 @@ describe('siege tip', () => {
     expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.' }] });
     v.supply = [iron({ supplied: { total: 1, parts: [['Iron near Rome', 1]] }, spare: 1 })];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
+    // A nearer city that you only occupy (Limited wars) refuses Siege.
+    const plain = v.diplomacy;
+    v.diplomacy = { ...plain, limited: { conquests: [], target: 3, memory: 20, wars: [] } } as unknown as typeof plain;
+    v.cities.push({ ...city, id: 990, name: 'Sardis', occupied_from: walled.owner, pos: unit.pos });
+    city.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, unit.pos) === 1)!;
+    expect(strategyTip(v, {})!.steps[1].target).toEqual({ kind: 'tile', hex: city.pos });
+    // With the beta off the tip is as it was.
+    v.diplomacy = plain;
+    Object.assign(v.cities.at(-1)!, { occupied_from: undefined, detail: { ...city.detail, disposition: 'Pending' } });
+    expect(strategyTip(v, {})!.steps[1].target).toEqual({ kind: 'tile', hex: unit.pos });
+    city.pos = unit.pos;
+    v.cities.pop();
     walled.walls_breached = true;
     expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
     walled.walls_breached = false;
@@ -744,6 +767,25 @@ describe('diplomacy tips from the Hard plan', () => {
     // No Peace in the plan: no tip.
     setRelation(v, enemy, 'War');
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe(`tip:peace:${enemy}`);
+  });
+
+  it('Limited wars: settles cities, whatever Gold Peace would cost, while one is occupied', async () => {
+    const v = await game();
+    const enemy = others(v)[0], me = v.me, them = v.players.find((p) => p.team === enemy)!.id;
+    setRelation(v, enemy, 'War');
+    const tired = { total: 40, turns: 40, units: 0, cities: 0 };
+    const settle = (holder: number) => {
+      v.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy, mine: tired, theirs: tired, cities: [{ city: 9, name: 'Bern', legal: me, holder, points: 1 }] }] };
+    };
+    const plan: Order[] = [{ type: 'ProposeSettlement', to: enemy, cities: [] }];
+    const tip = (orders: Order[] = []) => strategyTip(v, {}, false, null, orders, null, {}, [], plan, undefined, null, null, () => 'refused');
+    settle(them);
+    expect(tip()).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringContaining('choose who keeps each city') }] });
+    expect(tip(plan)?.id).not.toBe(`tip:peace:${enemy}`);
+    // Nothing occupied: an ordinary Peace, at a price they refuse.
+    settle(me);
+    v.diplomacy.deals = true;
+    expect(tip()?.id).not.toBe(`tip:peace:${enemy}`);
   });
 
   it('suggests the Alliance the Hard plan offers against the race leader', async () => {

@@ -5,6 +5,10 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 196 (2026-12-29).** A unit or building handed over by a mission is counted for supply on the turn it arrives (#4056, see `missions.md`). Before, it went uncounted for a turn unless some empire had a resource deal. In a game decided on score, `EmpireHistory` gains `score`, one sample per turn, omitted when empty and never filled in later (#2235, see `victory-and-scoring.md`). Standard saves keep their shape. Earlier saves and tapes require their matching engine.
+
+**Rules 195 (2026-12-29).** Limited wars (Beta, #4041), off by default: see `diplomacy.md` "Limited wars". New `Order::ProposeSettlement`, `PeaceProposal::settlement`, `DiplomacyState::limited`, `Event::WarSettled` and `Event::WarWearied`. A game without the beta plays as in 194.
+
 **Rules 194 (2026-12-29).** Industry adds Chip Fabs at Semiconductors and Nuclear Fission in Modern (#3954). One batch supplies two military users. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery use Microchips. All bombers and Rocket Artillery also need Munitions. Standard skips Nuclear Fission. Earlier saves and tapes require their matching engine.
 
 **Rules 193 (2026-12-29).** Industry bombers need 1 Munitions alongside Machines (#3954). Each supply is allocated independently. Missing several still costs 25% strength once. Save shape unchanged.

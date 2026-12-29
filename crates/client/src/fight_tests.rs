@@ -236,6 +236,14 @@ fn taking_a_last_city_names_the_people_it_eliminates() {
     let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
     let warn = c.warn.expect("the last city's warning");
     assert!(warn.contains(" eliminates the Mongols. "), "{warn}");
+
+    // Limited wars: they still own it, and a capital scores only once a Peace keeps it.
+    s.setup.rule_experiments.limited_wars = true;
+    s.cities.get_mut(&town).unwrap().original_capital = true;
+    let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
+    assert!(!c.warn.as_ref().is_some_and(|w| w.contains("eliminates")));
+    let vp = note(&c, "capital-vp").expect("a capital's point");
+    assert!(vp.starts_with("+1 VP if you keep "), "{vp}");
 }
 
 /// An ally can show you a unit of an empire you have not met. The attack's card says the plain kind and draws no people's

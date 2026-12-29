@@ -42,6 +42,7 @@ import {
   withProvinceSeat,
   withoutCityDisposition,
 } from '../../provinces';
+import { isOccupied } from '../../limitedWars';
 import { razeOffered, razeStep, withRaze, withoutRaze } from '../../razeOrders';
 import { useFocusBack } from '../../useFocusBack';
 import { useGame } from '../../store';
@@ -101,7 +102,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const automated = !!cityAutomationFocus(city.id, view, orders);
   const now = cityNow({ view, city, orders, errors }, automated);
   const occupied = cityOccupiedLine(view, city);
-  const unannexed = Boolean(view.rule_experiments?.provinces) && isUnannexedOutpost(city);
+  const unannexed = (Boolean(view.rule_experiments?.provinces) || isOccupied(city)) && isUnannexedOutpost(city);
   const provinceMember = !unannexed && isProvinceManagedMember(view, city, orders);
   const provincesOn = Boolean(view.rule_experiments?.provinces) && city.owner === view.me && !unannexed;
   const isSeat = provincesOn && effectiveProvinceSeat(city, orders);

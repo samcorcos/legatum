@@ -11,6 +11,7 @@ import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
 import { withThe } from '../resources';
 import { empireIfMet, factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
+import { returnsHome } from '../foreignCity';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { provinceWillScheduleBuild } from '../provinces';
@@ -58,6 +59,9 @@ export function occupationLockShort(view: PlayerView, mover: UnitView | undefine
 /** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */
 export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
   if (!city || city.owner === view.me) return null;
+  // Limited wars: a captured city is still its owner's, so only a Celtic sack takes a last one, and an empire lives while it owns any city.
+  if (view.diplomacy?.limited && (!celticSack(view, city, view.me) || city.occupied_from != null
+    || view.cities.some((c) => c.id !== city.id && (c.occupied_from ?? c.owner) === city.owner))) return null;
   const owner = view.players.find((p) => p.id === city.owner);
   if (!owner || owner.cities !== 1) return null;
   const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
@@ -191,8 +195,8 @@ export function cityShotTarget(view: PlayerView, city: CityView): UnitView | nul
 
 /** A capture by this empire burns the city (core `battle.rs::capture_city`): the Celts sack every city they take, except one
  * they founded (it comes home) and an original capital (it cannot burn). The words then say "sack", never "capture". */
-export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'original_capital'>, captor: PlayerId): boolean {
-  return view.players.find((p) => p.id === captor)?.faction === 'Celts' && !view.rule_experiments?.faction_rules_off?.includes('celts_no_keep') && city.founder !== captor && !city.original_capital;
+export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'original_capital' | 'occupied_from'>, captor: PlayerId): boolean {
+  return !returnsHome(view, city, captor) && view.players.find((p) => p.id === captor)?.faction === 'Celts' && !view.rule_experiments?.faction_rules_off?.includes('celts_no_keep') && city.founder !== captor && !city.original_capital;
 }
 
 /**
