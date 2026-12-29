@@ -1,6 +1,6 @@
 # Improve diplomacy
 
-Run continuously on request to make Legatum's 6- and 8-player diplomacy play like a coherent, readable, high-stakes grand-strategy table. [#3937](https://github.com/samcorcos/legatum/issues/3937) is the main loop tracking issue, alongside [#4079](https://github.com/samcorcos/legatum/issues/4079) (Principles of Diplomacy charter and expert agent) and [#4078](https://github.com/samcorcos/legatum/issues/4078) (natural-language chat negotiation and typed-intent diplomacy). Coordinate scope with [#3894](https://github.com/samcorcos/legatum/issues/3894) and [#2071](https://github.com/samcorcos/legatum/issues/2071) before building.
+Run continuously on request to make Legatum's 6-player and multiplayer diplomacy play like a coherent, readable, high-stakes grand-strategy table. [#3937](https://github.com/samcorcos/legatum/issues/3937) is the main loop tracking issue, alongside [#4079](https://github.com/samcorcos/legatum/issues/4079) (Principles of Diplomacy charter and expert agent) and [#4078](https://github.com/samcorcos/legatum/issues/4078) (natural-language chat negotiation and typed-intent diplomacy). Coordinate scope with [#3894](https://github.com/samcorcos/legatum/issues/3894) and [#2071](https://github.com/samcorcos/legatum/issues/2071) before building.
 
 ## Start or resume
 
@@ -70,7 +70,7 @@ If three AI designs hit the same rules wall, stop adding AI workarounds and writ
 
 ### Finish criteria
 
-All five criteria must pass on one frozen `master` commit under normal player settings (6-player and 8-player all-AI games, plus two allied humans against six AIs), **twice in a row** on fresh held-out seeds with no code change between attempts. Declare each attempt in the ledger before running it.
+All five criteria must pass on one frozen `master` commit under normal player settings — **6-player random all-civilizations all-AI benchmarks** (`players=6`, `random_all_factions=true` per [the six-player random benchmark decision](../../design/decisions/2026-12/29-six-player-random-benchmarks.md); do not require 8-player all-AI confirmation), alongside **recorded human multiplayer games** (including 2-human-allies-vs-6-AI games) kept separately as human calibration — **twice in a row** on fresh held-out seeds with no code change between attempts. Declare each attempt in the ledger before running it.
 
 1. **Behaviour.** Every target behaviour meets its frozen Round-0 target, and replaying the same saved positions with and without the change proves it shifted real outcomes.
 2. **Blind judgment.** Fresh Claude Opus and GPT-6.3 Astra judges compare unlabelled game dossiers (judging orders and consequences, not prose):
@@ -78,7 +78,7 @@ All five criteria must pass on one frozen `master` commit under normal player se
    - They rate it at least as sensible as the human calibration games in at least **50%**.
    - Serious diplomatic absurdities (each cited by turn and verified in replay) fall by at least **75%**.
    - Each batch secretly mixes in human games, starting-baseline games, deliberately broken games, and one repeat. If a judge ranks the calibration games wrongly or contradicts itself, that batch is void.
-3. **Strength.** Compare current `master` with this campaign's diplomacy changes on vs off (so unrelated AI work gets no credit). In mixed tables across at least **2,400 held-out games**, the 95% confidence interval is strictly above zero.
+3. **Strength.** Compare current `master` with this campaign's diplomacy changes on vs off (so unrelated AI work gets no credit). In 6-player random all-civilizations mixed tables (`players=6`, `random_all_factions=true`) across at least **2,400 held-out games**, the 95% confidence interval is strictly above zero.
 4. **No exploits.** A paired [`human_bench.py`](../../../tools/sim/human_bench.py) run (`python3 tools/sim/human_bench.py run --mode all --out <dir> --base-bin <starting-sim> --cand-bin <candidate-sim> --base-replay-bin <starting-hill-suite> --cand-replay-bin <candidate-hill-suite>`) prints `Gate: PASS` against the **starting baseline commit**, not just the previous PR (never rely on an unpaired single-arm run). Separately, scripted diplomacy exploits gain nothing over honest play: the ally who never fights, sign-and-quit, token war participation, peace farming, troops parked under Open Borders, and one defector among cooperators.
 5. **Healthy games and runtime.** Dead time, second-enemy lag, favourite conversion, early eliminations, war scale, and game length ([`diplomacy_metrics.py`](../../../tools/sim/diplomacy_metrics.py)) are no worse than at the start. Measure simulation turn time separately on matched hardware and settings (for example `total_game_ms / total_turns` from the sim summary, or per-game-thread throughput from `crates/sim/src/stats.rs`) and verify no regression. Recorded human games track toward the [16 December war-scale targets](../../design/decisions/2026-12/16-alliances-balance-of-power.md) (about even on one front, usually losing cities on two, almost never surviving three).
 

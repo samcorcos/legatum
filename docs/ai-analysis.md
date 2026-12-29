@@ -16,8 +16,10 @@ cargo run --release -p legatum-analysis -- ~/LegatumData/archive/2026/09/<game_i
 # Same detector through the existing replay command:
 cargo run --release -p legatum-sim -- --replay <archive-file> --analyze --out .reviews/ai-analysis
 
-# Per-faction behavior and attacker-faction rates added to the batch JSON and Markdown:
-cargo run --release -p legatum-sim -- --games 100 --analyze --archive --label ai-baseline
+# Small local smoke run (1–2 games) with per-faction behavior and attacker-faction rates
+# added to the batch JSON and Markdown. For benchmark-scale multi-game runs, use GitHub Actions
+# (.github/workflows/ai-bench.yml; see .claude/skills/legatum-ai-bench/SKILL.md).
+cargo run --release -p legatum-sim -- --players 6 --random-all-factions --games 2 --analyze --archive --label ai-smoke
 ```
 
 The standalone detector accepts `--out <directory>` and `--settler-turns <N>` (default 12).

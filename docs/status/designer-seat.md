@@ -1,4 +1,6 @@
-# Designer-seat score
+> **Retired benchmark (2026-12-25, #3161; updated 2026-12-29, #3919):** The designer-seat benchmark and its script (`tools/decision-audit/designer_seat.py`) are retired and removed from the repository. AI evaluation is now gated by the public human-play suite (`tools/sim/human_bench.py`) and six-player random all-civilizations CI benchmarks (`.github/workflows/ai-bench.yml`, `players=6`, `random_all_factions=true`; see [the six-player random benchmark decision](../design/decisions/2026-12/29-six-player-random-benchmarks.md)). Read the content below as historical record only.
+
+# Designer-seat score (retired)
 
 The headline AI metric from 2026-11-07 (plan: `docs/design/ai-strategy/fable-2026-11-07.md` §4.1, §6). It answers one question: **is Hard getting better against him?**
 
@@ -28,7 +30,7 @@ Germany 8.9.27 (win T153) joined the training set on 2026-11-07 after the contro
 
 Aztecs 8.9.29 (win T116) joined the training set on 2026-11-08 (`aztecs-8929` in `TAPES`, commit `91ceec682`): on master (rules 25) it scores **23.3%** [20.3, 26.4] (0/48 at T2 and T20, 1/48 at T40, 44/48 at T80; the swing is T55 to T70, 10% to 94%). With it the training set is five tapes, and the next run's training score (about 34% from the `e4a6b529b` tape values) is re-based again, not a regression; compare against a control rerun on the same commit. Review `docs/playtests/reviews/2026-11-08-8.9.29-aztecs.md`.
 
-Raw: [`docs/sim-results/designer-seat/2026-11-07-516cca016.json`](../sim-results/designer-seat/2026-11-07-516cca016.json); one row per run in [`history.jsonl`](../sim-results/designer-seat/history.jsonl). Each new point is compared with this control, or with a control rerun on the same commit if the tape set changes.
+Raw (historical artifacts, not checked into repo): `docs/sim-results/designer-seat/2026-11-07-516cca016.json`; one row per run in `docs/sim-results/designer-seat/history.jsonl`. Each new point was compared with this control, or with a control rerun on the same commit if the tape set changed.
 
 ## What it measures
 

@@ -25,15 +25,15 @@ not an accounting of actual production or gold spent. Building upgrades count in
 base family. Gold is gross city yield before empire upkeep. Only founded cities count
 toward Wide; `early_peak_cities` separately includes captures.
 
-The first matching row wins; this precedence is part of version 1:
+The first matching row wins; this precedence is part of classifier version 2 (`CLASSIFIER_VERSION = 2` in `crates/sim/src/diversity.rs`):
 
 | Archetype | Deterministic condition |
 | --- | --- |
-| Diplomatic (inactive hook) | At least 20 allied turns and one coalition led, from real diplomacy telemetry. Current observer leaves `diplomacy: null`; embassies do not count. |
+| Diplomatic (inactive hook) | At least 20 allied turns and one coalition led, from real diplomacy telemetry. Current observer leaves `diplomacy: null`. |
 | Rush | At least 3 early initiated battles (excluding meeting engagements), at least 120 listed military production, and military at least 50% of early completed cost. Scouts do not count as military production; their initiated battles can count. |
 | Wide | At least 4 cities founded by the early horizon, including the capital. |
-| Science | At least 2 cities with a Laboratory-family building in the development snapshot, and that family at least 25% of development completed cost. |
-| Turtle/Wonder | At least 2 walled cities in the development snapshot, plus either a completed Great Work or Walls-family buildings at least 10% of development completed cost. |
+| Science | At least 2 cities with a Library-family building (`Evidence::laboratories`) in the development snapshot, and that family at least 25% of development completed cost. |
+| Turtle/Wonder | At least 2 walled cities in the development snapshot, plus either a completed world wonder (`Evidence::great_works`) or Walls-family buildings at least 10% of development completed cost. |
 | Economic | At least 2 cities with a Market-family building, plus either that family at least 20% of development completed cost or gross gold yield at least 6 per city. |
 | Generalist | None of the above. Includes mixed plans, interrupted plans, and insufficient development. |
 
@@ -81,13 +81,13 @@ combined with difficulty rotation or another brain mode. Each uses the same fogg
 legal options, prices, tactical planner, emergency defense, and immediate-victory logic.
 They change only preferences; they do not guarantee a particular outcome or observed label.
 
-| Bias | Expansion / military / science / economy / aggression knobs | City target | 4x production preference | 4x research preference |
+| Bias | Expansion / military / science / economy / aggression knobs | City target | 4x production preference | 4x research preference (`crates/ai/src/strategy.rs`) |
 | --- | --- | ---: | --- | --- |
-| Rush | 20 / 100 / 20 / 30 / 100 | 3 | Combat units; settlers receive 0.5x | Ballistics, Field Logistics, Combined Arms, Siege Engineering |
-| Wide | 100 / 35 / 35 / 65 / 35 | 8 | Settlers | Soil Reclamation, Civic Networks, Public Administration |
-| Science | 25 / 25 / 100 / 55 / 10 | 3 | Laboratory family | Signal Theory, Academies, Research Networks, Predictive Computation |
-| Turtle | 0 / 65 / 65 / 65 / 0 | 3 | Walls family and Great Works | Fortification, Mutual Defense, Signal Theory, Civic Networks, Relay Restoration |
-| Economic | 40 / 30 / 35 / 100 / 20 | 4 | Market family | Exchange, Commercial Law, Federated Markets |
+| Rush | 20 / 100 / 20 / 30 / 100 | 3 | Combat units (non-Scout, non-Settler); Settlers receive 0.5x | `Feudalism`, `Engineering`, `Machinery`, `Mathematics`, `Chivalry`, `Gunpowder`, `PikeAndShot` (plus Ancient opening sequence: `BronzeWorking`, `Irrigation`, `Currency`, `Masonry`, `Writing`) |
+| Wide | 100 / 35 / 35 / 65 / 35 | 8 | Settlers | `Irrigation`, `CodeOfLaws`, `CropRotation` |
+| Science | 25 / 25 / 100 / 55 / 10 | 3 | Library family | `Writing`, `Education`, `PrintingPress`, `ScientificMethod`, `Electronics` |
+| Turtle | 0 / 65 / 65 / 65 / 0 | 3 | Walls family and world wonders (`data::is_great_work`) | `Masonry`, `Feudalism`, `Writing`, `CodeOfLaws`, `Philosophy`, `MilitaryEngineering` |
+| Economic | 40 / 30 / 35 / 100 / 20 | 4 | Market family | `Currency`, `Banking`, `Industrialization` |
 
 Rush
 bypasses the default opening rule that suspends army production for the first settler.
@@ -97,17 +97,21 @@ unbiased brain, so biased seats are excluded from that experiment, not compared 
 wrong counterfactual.
 
 `--strategy-matchups` schedules all 10 unordered pairs, with four independent empires of
-each policy in an eight-player free-for-all. Every pair plays two games on the same seed,
+each policy in an eight-player free-for-all (`crates/sim/src/main.rs` still requires
+`--players 8` for `--strategy-matchups`). Every pair plays two games on the same seed,
 faction assignment, and starting positions, swapping every seat's bias in game two. Games
 must be a positive multiple of 20. Game i uses `first_seed + floor(i/2)` (wrapping u64),
 with pair `floor(i/2) % 10` in the order shown above. Each faction has exactly equal exposure
 to both policies within every seed pair. Mirrored games are related samples, not two
 independent maps. The rest of a four-vs-four lobby can change pairwise standings.
 
+> **Historical 8-player command (superseded for new AI benchmarks, 2026-12-29, #3919):** `--strategy-matchups` still requires `--players 8` in `crates/sim/src/main.rs`, so the 8-player command below is retained strictly for reproducing historical strategy-diversity runs. All new AI benchmarks use six-player random all-civilizations lobbies (`--players 6 --random-all-factions`; see [the six-player random benchmark decision](design/decisions/2026-12/29-six-player-random-benchmarks.md)).
+
 ```sh
+# Historical 8-player --strategy-matchups reproduction only (requires --players 8):
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
 cargo run --release -p legatum-sim -- \
-  --strategy-matchups --games 480 --seed 972001 --threads 6 \
+  --players 8 --strategy-matchups --games 480 --seed 972001 --threads 6 \
   --label strategy-diversity --diversity-check --diversity-basis assigned
 ```
 
@@ -151,28 +155,29 @@ The post-diplomacy counter study is in
 [the counter experiment report](sim-results/strategy-counters-2026-09-28.md).
 Classifier v2 still leaves Diplomatic inactive: the simulation reports diplomacy separately,
 but it does not yet supply the classifier's allied-turn and coalition-lead evidence, and
-there is no forced Diplomatic policy. Do not infer that label from pacts or Embassy buildings.
+there is no forced Diplomatic policy. Do not infer that label from treaty state alone.
 
-The opt-in Rush policy now has an opening sequence in addition to the preference multipliers
-above. Through turn 120, it delays settlers, funds a Workshop and
-Market after its second melee unit, and reserves room for two ranged units in a five-unit
-force (one garrison plus four field troops). Research follows Fabrication, Soil Reclamation,
-Exchange, Fortification, Ballistics, then Field Logistics. Legal options, income, emergency
-defense, immediate victory opportunities and fog still apply. Later production retains a
-bounded field contingent and mixed composition. The policy avoids early pacts with observed
-nearby rivals, chooses attainable nearby cities when declaring war, and gives a funded war
-24 turns before routine peace consideration; endangered empires can still seek peace.
-Rangers are available from turn 1; Ballistics unlocks Troopers, not Rangers.
+The opt-in Rush policy has an Ancient-era opening research sequence in addition to the
+preference multipliers above (`crates/ai/src/strategy.rs::Strategy::opening_sequence`).
+Through turn 120, it delays Settlers, funds a Workshop and Market after its second melee
+unit, and reserves room for two ranged units in a five-unit force (one garrison plus four
+field troops). Ancient research follows `BronzeWorking`, `Irrigation`, `Currency`, `Masonry`,
+then `Writing`, before switching to the Rush research weights in later eras. Legal options,
+income, emergency defense, immediate victory opportunities and fog still apply. Later
+production retains a bounded field contingent and mixed composition. The policy refuses an early Alliance with an observed rival within 14 hexes, chooses attainable nearby cities when declaring war, and waits 48 turns (other policies 8) before the routine age-and-strength Peace check; endangered empires can still seek Peace. Spearman, Archer, and Horseman are all available from turn 1.
 These are scripted decisions, not extra resources or changes to ordinary faction AI.
-The study found more early attacks but worse placements after this revision. Treat it as
-an experimental opening, not a validated stronger opponent or proof of competent Rush play.
+The 2026-09-28 study found more early attacks but worse placements after this revision.
+Treat it as an experimental opening, not a validated stronger opponent or proof of competent
+Rush play.
 
 The following CLI switches are **experimental only** and have no default effect. They can
 be combined with a comma-separated list. Their values are saved in `GameSetup.rule_experiments`,
 so state hashes, save/load and replay resolution agree; absence means the unchanged rules.
 
 ```sh
-legatum-sim --strategy-matchups --games 540 --seed 972001 \
+# Historical 8-player --strategy-matchups reproduction only (requires --players 8;
+# new AI benchmarks use --players 6 --random-all-factions per #3919):
+legatum-sim --players 8 --strategy-matchups --games 540 --seed 972001 \
   --threads 3 --rules-experiment frontier-cities,market-plunder,wall-masonry \
   --diversity-check --diversity-basis assigned --label counters-combined
 ```
@@ -184,17 +189,18 @@ legatum-sim --strategy-matchups --games 540 --seed 972001 \
   cost. Walls protect the market. The consumed building cannot pay again on recapture
   unless rebuilt. The rule uses actual infrastructure, never an assigned strategy label.
 - `wall-masonry`: Walls add eight city strength, on top of the existing faction-specific
-  Wall and Citadel contributions. This applies to city HP defense against melee and ranged
-  attacks, including siege; it does not strengthen the unit garrison.
-- `early-siege`: unlocks the existing Siege Engine at Ballistics instead of Siege Engineering.
-  Production cost, movement, attack strengths, upkeep and garrison targeting stay unchanged.
-  Legal production and the research unlock preview use the same experimental prerequisite.
+  Walls contributions (such as Alpine Redoubt or Castrum). This applies to city HP defense
+  against melee and ranged attacks, except from attackers whose Siege covers the Walls; it
+  does not strengthen the unit garrison.
+- `early-siege` *(historical, removed from `RuleExperiments::apply`)*: in the 2026-09-28
+  study, unlocked an earlier standalone siege unit; today Siege is an upgrade unlocked at
+  Mathematics for pre-Industrial land military units.
 
 Combat previews, public city strength, tactical planning and resolution share the same
 experimental math. All faction abilities, unique unit stats, yields and drawbacks are retained.
 Preserving those formulas does **not** prove balanced faction outcomes; compare win rates
-separately before recommending any rule. No gold-interest lever was implemented because
-there is no treasury-interest income in the current game.
+separately before recommending any rule. (Historical 2026-09-28 note: no general gold-interest
+lever was implemented; Switzerland later received faction-specific treasury interest.)
 
 `tools/analysis/strategy_counters.py` independently reconstructs and audits each raw shard's
 matrix against Rust, then compares a common set of complete mirrored maps across runs.
@@ -224,13 +230,13 @@ default. The preceding four flags remain supported. No flag depends on a policy 
 - `city-research`: adds 5% per currently owned city beyond two to the diffusion-adjusted
   research price, rounding the surcharge up. Captured and resisting
   cities count. Losing a city reduces future quotes; stored Science is unchanged.
-- `city-upkeep` (the study's flag; since rules 63 the rule is on for every game with six free
-  cities, so this flag is gone and the ablation is `no-city-upkeep`): as studied, each
-  currently owned city cost `max(city count - 2, 0)` Gold per turn, so total administration
-  was 0/0/3/8/15/24 Gold at 1/2/3/4/5/6 cities. Today each city costs `max(cities - 6, 0)`
-  (`economy.rs::city_upkeep`; `city_upkeep_free` and `city_upkeep_percent` tune it). It is
-  separate from military upkeep, gets no Strategic Logistics discount, and uses the
-  existing bankruptcy rules. Per-turn income and upkeep are fixed amounts.
+- `city-upkeep` (the study's flag; since rules 63 city upkeep is on for every game, so this
+  flag is gone and the ablation is `no-city-upkeep`): as studied, each currently owned city
+  cost `max(city count - 2, 0)` Gold per turn, so total administration was 0/0/3/8/15/24
+  Gold at 1/2/3/4/5/6 cities. Today 5 cities are free (6 with Code of Laws), and each liable
+  city costs `(cities - free).clamp(0, 5)` Gold per turn (`economy.rs::city_upkeep`;
+  `city_upkeep_free` and `city_upkeep_percent` tune it). It is separate from military upkeep
+  and uses the existing bankruptcy rules. Per-turn income and upkeep are fixed amounts.
 - `expansion-coalitions`: adds `floor(10 * max(cities - 2 * members, 0) / members)` to
   the team's integer VP progress percentage when selecting coalition targets. Members
   means permanent-team members, including eliminated members. Existing 60-with-15-lead
