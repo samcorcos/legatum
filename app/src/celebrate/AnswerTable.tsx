@@ -3,7 +3,7 @@
 // their offer (core `diplomacy::COUNTERED`). A call to arms uses the same card with nothing to negotiate. The draft is
 // `dealDraft.ts`, shared with the deal table and the phone.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { canAskDealPrice, Side, useTermErrors, Verdict } from './DealTable';
+import { AskForCity, canAskDealPrice, Side, useTermErrors, Verdict } from './DealTable';
 import { armyLine, Plate, Top } from './PeaceTalks';
 import { PEACE_OFFER } from './greetings';
 import { useDealDraft } from '../dealDraft';
@@ -161,6 +161,7 @@ export function AnswerTable({ view, offer, asked, chain, close }: {
           <div className="at-party"><Face view={view} team={view.team} />{editing ? <Side {...d.sides.ours} title="You give" testId="deal-you-give" lead={sign(0)} goldSync={terms.goldSync} onInvalidChange={terms.onInvalidChange} /> : read(0, 'You give', 'cost')}</div>
           <div className="at-party"><Face view={view} team={team} />{editing ? <Side {...d.sides.theirs} title={theyGive} testId="deal-they-give" lead={sign(1)} goldSync={terms.goldSync} onInvalidChange={terms.onInvalidChange} /> : read(1, theyGive, 'gain')}</div>
         </div>
+        {editing && <AskForCity view={view} team={team} />}
         {d.kind !== kind && d.joins && <p className="dt-note" data-testid="join-war">{d.joins}.</p>}
         {effects.length > 0 && <Terms items={effects} className="dt-consequences" />}
         {scope && <p className="dt-definition">{scope}</p>}

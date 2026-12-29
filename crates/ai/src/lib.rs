@@ -13,6 +13,7 @@ pub(crate) const fn tuned(listed_cost: i32) -> i32 {
 
 mod adaptation;
 mod air;
+mod allied_pinning;
 pub mod allocation;
 mod analysis;
 mod arena;

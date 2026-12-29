@@ -12,7 +12,7 @@ import { keepNameTogether } from '../ui/nameWrap';
 import { Verdict } from './DealTable';
 import { armyLine, People, Plate, Top } from './PeaceTalks';
 
-export function SettlementTable({ view, front, offer, close }: { view: PlayerView; front: WarFront; offer?: PeaceProposal; close(): void }) {
+export function SettlementTable({ view, front, offer, asking = false, close }: { view: PlayerView; front: WarFront; offer?: PeaceProposal; /** Opened to ask for a city: that list starts open. */ asking?: boolean; close(): void }) {
   const team = front.enemy;
   const d = useSettlementDraft(view, front, offer);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -27,7 +27,7 @@ export function SettlementTable({ view, front, offer, close }: { view: PlayerVie
       <section className="pt-deal-card dt-card" aria-label={`Peace with ${them}`} data-testid="settlement-table">
         <div className="dt-scroll">
           <div className="pt-deal-head dt-head"><h1>{offer ? 'Your counter-offer to' : 'Peace with'} {keepNameTogether(them)}</h1></div>
-          <SettlementTerms view={view} draft={d} name={upperFirst(them)} />
+          <SettlementTerms view={view} draft={d} name={upperFirst(them)} asking={asking} />
         </div>
         <footer className="pt-deal-foot dt-foot">
           <Verdict verdict={verdict} retry={() => {}} />

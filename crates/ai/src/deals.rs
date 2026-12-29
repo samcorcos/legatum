@@ -231,6 +231,8 @@ const GOLD_PER_POINT: i32 = 10;
 const FRESH_PEACE_CAP_GRACE_PERCENT: i32 = 10;
 const FRESH_PEACE_CAP_GRACE_MIN: i32 = 2;
 const FRESH_PEACE_SCORE_GRACE: i32 = 5;
+/// Turns since our last recorded attack on an enemy within which that war front is still active.
+const QUIET_WAR_FIGHT_WINDOW: u32 = 5;
 /// AI discount rate for 30-turn Gold per turn relative to lump-sum Gold: 80%.
 /// With `GPT_DEAL_TURNS == 30`, 1 GPT over 30 turns is valued at `24` lump-sum Gold.
 pub const GPT_DISCOUNT_PERCENT: i32 = 80;
@@ -254,7 +256,7 @@ const RESOURCE_SELL_GOLD_PER_PPT: i32 = 50;
 /// Minimum lump-sum Gold per unit the AI asks when exporting strategic supply to a non-ally: one
 /// Production a turn at the ask rate (spare supply today can still feed a building started later).
 pub const RESOURCE_ASK_FLOOR_GOLD: i32 = RESOURCE_SELL_GOLD_PER_PPT;
-/// Friendly ask discount for a peaceful Ally (85%: 42 Gold per Production a turn and a 42 Gold
+/// Friendly ask discount for an Ally (85%: 42 Gold per Production a turn and a 42 Gold
 /// floor, both still strictly above `RESOURCE_BUY_GOLD_PER_PPT`).
 const ALLY_ASK_DISCOUNT_PERCENT: i32 = 85;
 /// Maximum share of free Gold an AI spends on a standalone Trade (buying resources or lending).
@@ -531,15 +533,151 @@ impl Planner<'_> {
         self.no_gold() || self.team_has_no_gold(other)
     }
 
+    /// Whether one of our own cities is genuinely about to fall to `enemy`: at <=50% HP (or
+    /// Constantinople Walls <=60% on Hard) with `enemy`'s military units beside it (distance <=2,
+    /// or <=3 when Byzantine Walls are failing) outweighing our local defense. Stricter than
+    /// `endangered_by` so a coalition target cannot farm Peace tribute with a token probe.
+    pub(crate) fn city_falling_to(&self, enemy: TeamId) -> bool {
+        let v = self.view();
+        if !v.teams_at_war(v.team, enemy) {
+            return false;
+        }
+        self.ctx.own_cities.iter().any(|c| {
+            let riders = self.byz_capital_riders(c) > 0;
+            let byz_walls_failing = riders
+                && self.difficulty == legatum_core::AiDifficulty::Hard
+                && c.walls_max_hp > 0
+                && c.walls_hp * 5 <= c.walls_max_hp * 3;
+            let radius = if byz_walls_failing { 3 } else { 2 };
+            (c.hp * 2 <= c.max_hp || byz_walls_failing)
+                && self
+                    .ctx
+                    .enemy_units
+                    .iter()
+                    .filter(|e| {
+                        e.military
+                            && !e.owner.is_barbarian()
+                            && v.team_of(e.owner) == enemy
+                            && e.pos.distance(c.pos) <= radius
+                    })
+                    .map(|e| crate::analysis::threat_power(v, e))
+                    .sum::<i32>()
+                    > self.local_defense(c)
+        })
+    }
+
+    /// Whether we refuse to pay Gold or GPT for Peace to `other` because `other` is the public
+    /// coalition pact target (`v.diplomacy.pact`) and none of our cities is about to fall to it.
+    /// Intentionally applies even when `pact.members` is empty: the view shows an empty pact
+    /// against any clear public leader, and we never want to feed Peace tribute to that leader.
+    pub(crate) fn refuses_pact_target_tribute(&self, other: TeamId) -> bool {
+        self.view()
+            .diplomacy
+            .pact
+            .as_ref()
+            .is_some_and(|p| p.target == other)
+            && !self.city_falling_to(other)
+    }
+
+    /// Whether the war front with `other` is quiet from `PlayerView` (and our own combat log):
+    /// no visible military (non-Scout) units of `other` within 5 hexes of our team's cities, no
+    /// military (non-Scout) units of ours that `other` can see (inside its territory or
+    /// unobstructed `CITY_SIGHT` of its known cities, preventing Pillar 5 fog leaks), no
+    /// `endangered_by(other)` or attributable damaged own city, and no recent recorded attacks
+    /// (`war_fights`) against `other`.
+    pub(crate) fn quiet_war_front(&self, other: TeamId) -> bool {
+        let v = self.view();
+        let Some(war) = v
+            .diplomacy
+            .relations
+            .iter()
+            .find(|r| r.between(v.team, other) && r.state == RelationState::War)
+        else {
+            return false;
+        };
+        let near_team_city = |team: TeamId, pos: Hex, max_dist: i32| {
+            v.cities.iter().any(|c| {
+                !c.owner.is_barbarian()
+                    && v.team_of(c.owner) == team
+                    && pos.distance(c.pos) <= max_dist
+            })
+        };
+        let other_conflict_possible = self.active_war_teams().iter().any(|&t| t != other)
+            || v.diplomacy.relations.iter().any(|r| {
+                (r.a == v.team || r.b == v.team)
+                    && !r.between(v.team, other)
+                    && r.state == RelationState::Peace
+                    && r.version >= 2
+                    && v.turn.saturating_sub(r.effective_turn) <= 8
+            });
+        let damaged_own_city = self.ctx.own_cities.iter().any(|c| {
+            (c.hp < c.max_hp || c.walls_hp < c.walls_max_hp)
+                && (!other_conflict_possible
+                    || self.ctx.enemy_units.iter().any(|u| {
+                        u.military
+                            && u.kind != UnitKind::Scout
+                            && !u.owner.is_barbarian()
+                            && v.team_of(u.owner) == other
+                            && u.pos.distance(c.pos) <= 8
+                    }))
+        });
+        let recent_fight = self
+            .campaigns
+            .plan
+            .war_fights
+            .get(&other)
+            .is_some_and(|&turn| {
+                turn >= war.effective_turn && v.turn.saturating_sub(turn) <= QUIET_WAR_FIGHT_WINDOW
+            });
+        if self.endangered_by(other) || damaged_own_city || recent_fight {
+            return false;
+        }
+        let enemy_near_home = self.ctx.enemy_units.iter().any(|u| {
+            u.military
+                && u.kind != UnitKind::Scout
+                && !u.owner.is_barbarian()
+                && v.team_of(u.owner) == other
+                && near_team_city(v.team, u.pos, 5)
+        });
+        // Only count our own units that `other` can also observe (inside its territory or
+        // unobstructed `CITY_SIGHT` of its known cities) so "What would it take?" quotes never
+        // reveal hidden advancing armies beyond rival sight (Pillar 5).
+        let ours_seen_by_them = v.units.iter().any(|u| {
+            !u.owner.is_barbarian()
+                && v.team_of(u.owner) == v.team
+                && u.military
+                && u.kind != UnitKind::Scout
+                && (v
+                    .tile(u.pos)
+                    .is_some_and(|t| t.owner.is_some_and(|o| v.team_of(o) == other))
+                    || v.cities.iter().any(|c| {
+                        !c.owner.is_barbarian()
+                            && v.team_of(c.owner) == other
+                            && u.pos.distance(c.pos) <= legatum_core::data::CITY_SIGHT
+                            && legatum_core::los::blocker(c.pos, u.pos, |h| {
+                                v.tile(h).filter(|t| t.explored).and_then(|t| t.terrain)
+                            })
+                            .is_none()
+                    }))
+        });
+        !(enemy_near_home || ours_seen_by_them)
+    }
+
     /// The `(gold, gold_per_turn)` terms to put in our own offer of `kind` to `to`: positive pays,
     /// negative asks.
     pub(crate) fn offer_terms(&self, to: TeamId, kind: TreatyKind) -> (i32, i32) {
         if !self.deals_on() || kind != TreatyKind::Peace || self.no_gold_between(to) {
             return (0, 0);
         }
+        if self.quiet_war_front(to) {
+            return (0, 0);
+        }
         if self.winning_war(to) {
             (-self.tribute(to), 0)
         } else if self.losing_war(to) {
+            if self.refuses_pact_target_tribute(to) {
+                return (0, 0);
+            }
             let gold = self.truce_offer();
             if gold > 0 || !self.has_trade_route(to) {
                 (gold, 0)
@@ -620,41 +758,9 @@ impl Planner<'_> {
         (marginal_ppt * RESOURCE_BUY_GOLD_PER_PPT).min(MAX_RESOURCE_BUY_UNIT_GOLD * amount)
     }
 
-    /// Whether `other` is a living Ally currently at War with a third team not allied to us.
-    pub(crate) fn is_warring_ally(&self, other: TeamId) -> bool {
-        let v = self.view();
-        let allied = v
-            .diplomacy
-            .relations
-            .iter()
-            .any(|r| r.between(v.team, other) && r.state == RelationState::Alliance);
-        if !allied {
-            return false;
-        }
-        let fighting_our_ally = v.diplomacy.relations.iter().any(|r| {
-            r.state == RelationState::War && (r.a == other || r.b == other) && {
-                let foe = if r.a == other { r.b } else { r.a };
-                v.diplomacy
-                    .relations
-                    .iter()
-                    .any(|a| a.between(v.team, foe) && a.state == RelationState::Alliance)
-            }
-        });
-        if fighting_our_ally {
-            return false;
-        }
-        v.diplomacy.relations.iter().any(|r| {
-            r.state == RelationState::War
-                && (r.a == other || r.b == other)
-                && v.players
-                    .iter()
-                    .any(|p| p.team == (if r.a == other { r.b } else { r.a }) && p.alive)
-        })
-    }
-
     /// Whether this AI refuses to sell strategic supply to `other`: threats, leaders, teams
-    /// holding victory, teams fighting our living allies, or teams with an active betrayal
-    /// against us.
+    /// holding victory, coalition/containment targets, teams fighting our living allies, or teams
+    /// with an active betrayal against us.
     pub(crate) fn resource_sell_refused(&self, other: TeamId) -> bool {
         let v = self.view();
         if v.diplomacy
@@ -671,6 +777,12 @@ impl Planner<'_> {
         if near_or_holding_win {
             return true;
         }
+        if v.diplomacy.pact.as_ref().is_some_and(|p| p.target == other)
+            || self.diplomatic_target() == Some(other)
+            || self.containment_target() == Some(other)
+        {
+            return true;
+        }
         let fighting_our_ally = v.diplomacy.relations.iter().any(|r| {
             r.state == RelationState::War && (r.a == other || r.b == other) && {
                 let foe = if r.a == other { r.b } else { r.a };
@@ -684,8 +796,8 @@ impl Planner<'_> {
         if fighting_our_ally {
             return true;
         }
-        // Warring allies get strategic aid even if they are strong neighbours; non-allies must
-        // pass the Open Borders threat check (which also blocks the public leader and top threat).
+        // Allies outside the runaway/target/betrayal checks above may buy strategic supply even
+        // when they are strong neighbours; non-allies must pass the Open Borders threat check.
         let allied = v
             .diplomacy
             .relations
@@ -695,15 +807,11 @@ impl Planner<'_> {
     }
 
     /// Minimum lump-sum Gold this AI demands to export `amount` units of `resource` to `other`
-    /// over 30 turns. Strictly greater than `resource_buy_gold` for every non-warring-ally trade
-    /// so buy-low/sell-high arbitrage is impossible.
+    /// over 30 turns. Strictly greater than `resource_buy_gold` for every trade (including allies
+    /// at the 85% allied discount) so buy-low/sell-high arbitrage and sham-war free supply
+    /// exploits are impossible.
     pub(crate) fn resource_ask_gold(&self, other: TeamId, resource: Resource, amount: i32) -> i32 {
         if amount <= 0 {
-            return 0;
-        }
-        if self.is_warring_ally(other)
-            && supply_value::unmet_cached(self.view(), &self.supply_demand, resource) == 0
-        {
             return 0;
         }
         let loss_ppt =
@@ -1252,7 +1360,31 @@ impl Planner<'_> {
                 if gpt_pays_us < 0 && -gpt_pays_us > self.available_gpt() {
                     return Ok(-100);
                 }
-                let price = self.tribute(other);
+                let quiet = self.quiet_war_front(other);
+                // Core sets `created_turn = submit_turn + 1` at the turn boundary (`diplomacy.rs`),
+                // so a proposal sent on Turn T arrives on Turn T+1 with `created_turn == v.turn`
+                // (while synthetic tests may set `created_turn == T`). Gate on `known_proposer`
+                // so live same-turn `suggest_deal_gold` probes (`None`) always price the live front.
+                let fresh_arrived = known_proposer.is_some()
+                    && (p.created_turn == self.view().turn
+                        || p.created_turn + 1 == self.view().turn);
+                let prev_front_quiet =
+                    if fresh_arrived {
+                        self.campaigns.plan.front_states.get(&other).and_then(
+                            |&(turn, was_quiet)| {
+                                (turn + 1 == self.view().turn).then_some(was_quiet)
+                            },
+                        )
+                    } else {
+                        None
+                    };
+                let was_quiet_at_quote = prev_front_quiet == Some(true);
+                let was_active_at_quote = prev_front_quiet == Some(false);
+                let price = if quiet || was_quiet_at_quote {
+                    0
+                } else {
+                    self.tribute(other)
+                };
                 let win_pad = if fresh_peace_reply {
                     (price / 20).max(FRESH_PEACE_CAP_GRACE_MIN)
                 } else {
@@ -1263,6 +1395,9 @@ impl Planner<'_> {
                 }
                 let asks_us = pays_us < 0 || lump_pays_us < 0 || gpt_pays_us < 0;
                 if asks_us {
+                    if (quiet && !was_active_at_quote) || self.refuses_pact_target_tribute(other) {
+                        return Ok(-100);
+                    }
                     let lump_cost = (-lump_pays_us).max(0);
                     let gpt_cost = (-gpt_pays_us).max(0);
                     let base_cap = self.truce_cap();
@@ -1338,7 +1473,8 @@ impl Planner<'_> {
 
     /// Build a non-Gold barter `Trade` offer (spare strategic resource or connected Food surplus)
     /// to acquire `qty` units of `need_res` from `other` (used by moneyless Inca or when trading
-    /// with Inca).
+    /// with Inca). Refuses any partner blocked by `resource_sell_refused` (including pact-only
+    /// targets).
     fn plan_barter_buy_order(
         &self,
         other: TeamId,
@@ -1346,6 +1482,9 @@ impl Planner<'_> {
         qty: i32,
         is_renewal: bool,
     ) -> Option<Order> {
+        if self.resource_sell_refused(other) {
+            return None;
+        }
         let v = self.view();
         let bid = if is_renewal {
             self.resource_renewal_buy_gold(need_res, qty)
@@ -1430,9 +1569,10 @@ impl Planner<'_> {
     }
 
     /// Proactive `TreatyKind::Trade` offers when deals are enabled:
-    /// 1. Free strategic supply aid to a living Ally currently at War who lacks that resource.
-    /// 2. Seek Food for a starving city, then buy a needed strategic resource from a non-threat.
-    /// 3. Periodically sell 1 unit of spare strategic supply to a non-threat with 0 spare.
+    /// 1. Seek Food for a starving city, then buy a needed strategic resource from a non-threat.
+    /// 2. Renew expiring incoming strategic leases (`turns_left <= 5`).
+    /// 3. Periodically sell 1 unit of spare strategic supply to eligible buyers (including allies
+    ///    at the 85% allied discount) who lack it and do not already hold an active lease from us.
     pub(crate) fn plan_trade_offers(
         &self,
         handled: &BTreeSet<TeamId>,
@@ -1480,62 +1620,7 @@ impl Planner<'_> {
         teams.sort_unstable();
         teams.dedup();
 
-        // 1. Warring-ally strategic aid (highest priority Trade offer).
-        for &ally in &teams {
-            if !self.is_warring_ally(ally) || self.resource_sell_refused(ally) {
-                continue;
-            }
-            for s in &v.supply {
-                if !s.revealed
-                    || self.available_resource(s.resource) <= 0
-                    || supply_value::unmet_cached(v, &self.supply_demand, s.resource) > 0
-                {
-                    continue;
-                }
-                let already_supplying = v.diplomacy.resource_deals.iter().any(|d| {
-                    d.from == v.me
-                        && d.resource == s.resource
-                        && d.amount > 0
-                        && d.turns_left > 0
-                        && v.players
-                            .iter()
-                            .any(|p| p.id == d.to && p.team == ally && p.alive)
-                });
-                if already_supplying {
-                    continue;
-                }
-                let ally_lacks = v.players.iter().any(|p| {
-                    p.team == ally
-                        && p.alive
-                        && v.diplomacy
-                            .spare_supply
-                            .get(&p.id)
-                            .and_then(|m| m.get(&s.resource))
-                            == Some(&0)
-                });
-                if ally_lacks {
-                    out.push((
-                        std::cmp::Reverse(30),
-                        ally,
-                        TreatyKind::Trade,
-                        Order::ProposeTreaty {
-                            to: ally,
-                            kind: TreatyKind::Trade,
-                            gold: 0,
-                            gold_per_turn: 0,
-                            food_per_turn: 0,
-                            resources: vec![ResourceTerm {
-                                resource: s.resource,
-                                amount: 1,
-                            }],
-                        },
-                    ));
-                    break;
-                }
-            }
-        }
-
-        // 2. Seek grain without assuming knowledge of the seller's private harvest.
+        // 1. Seek grain without assuming knowledge of the seller's private harvest.
         // Pay per turn so a broken route also suspends our payments.
         if !self.no_gold() {
             let grain = self.food_need().min(self.trade_gpt_cap() / GRAIN_PRICE_GPT);
@@ -1748,11 +1833,7 @@ impl Planner<'_> {
             let mut ranked_buyers: Vec<TeamId> = teams
                 .iter()
                 .copied()
-                .filter(|&other| {
-                    !self.no_gold_between(other)
-                        && !self.resource_sell_refused(other)
-                        && !self.is_warring_ally(other)
-                })
+                .filter(|&other| !self.no_gold_between(other) && !self.resource_sell_refused(other))
                 .collect();
             ranked_buyers.sort_by_key(|&other| {
                 let vp = v
@@ -1778,6 +1859,18 @@ impl Planner<'_> {
                         break;
                     }
                     if offered_teams.contains(&other) {
+                        continue;
+                    }
+                    let already_supplying = v.diplomacy.resource_deals.iter().any(|d| {
+                        d.from == v.me
+                            && d.resource == s.resource
+                            && d.amount > 0
+                            && d.turns_left > 0
+                            && v.players
+                                .iter()
+                                .any(|p| p.id == d.to && p.team == other && p.alive)
+                    });
+                    if already_supplying {
                         continue;
                     }
                     let other_lacks = v.players.iter().any(|p| {
@@ -2292,8 +2385,10 @@ impl Planner<'_> {
                 .unwrap_or(0)
                 .saturating_add(1),
         );
-        let (budget, earlier_decisions, _) =
-            self.prepare_and_answer_incoming(Some((std::cmp::Reverse(first_score), synthetic_id)));
+        let (budget, earlier_decisions, _) = self.prepare_and_answer_incoming(
+            Some((std::cmp::Reverse(first_score), synthetic_id)),
+            None,
+        );
         let response_index = self.orders.len() + earlier_decisions.len();
         if crate::difficulty::order_lapses(self.difficulty, self.seed, v, response_index) {
             return DealSuggestion::NoAnswer;
@@ -2403,7 +2498,28 @@ mod tests {
     };
 
     /// Two empires at War since turn 1, 500 Gold each, deals on; our army `ours`, theirs 100.
+    /// Places a front-line Spearman when one side has a clear army advantage (`ours != 100`) so
+    /// active-front tribute and truce-cap tests exercise live war fronts; quiet-front tests use
+    /// `quiet_war_view`.
     fn war_view(ours: i32) -> PlayerView {
+        let s = war_state(ours, true);
+        let mut v = player_view(&s, PlayerId(0));
+        for p in v.players.iter_mut() {
+            p.army = if p.id == PlayerId(0) { ours } else { 100 };
+        }
+        v
+    }
+
+    fn quiet_war_view(ours: i32) -> PlayerView {
+        let s = war_state(ours, false);
+        let mut v = player_view(&s, PlayerId(0));
+        for p in v.players.iter_mut() {
+            p.army = if p.id == PlayerId(0) { ours } else { 100 };
+        }
+        v
+    }
+
+    fn war_state(ours: i32, active_front: bool) -> GameState {
         let mut setup = GameSetup::all_ai(44);
         setup.width = 28;
         setup.height = 20;
@@ -2413,6 +2529,25 @@ mod tests {
         for (player, pos) in [(0, Hex::from_offset(4, 6)), (1, Hex::from_offset(24, 15))] {
             let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
             rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        if active_front {
+            if ours > 100 {
+                // Our vanguard approaches their city: active front without endangering our home.
+                spawn_unit(
+                    &mut s,
+                    PlayerId(0),
+                    UnitKind::Spearman,
+                    Hex::from_offset(22, 15),
+                );
+            } else if ours < 100 {
+                // Their vanguard approaches our city: active front.
+                spawn_unit(
+                    &mut s,
+                    PlayerId(1),
+                    UnitKind::Spearman,
+                    Hex::from_offset(6, 6),
+                );
+            }
         }
         visibility::update_explored(&mut s);
         let teams = s.teams();
@@ -2424,11 +2559,7 @@ mod tests {
             p.gold = 500;
         }
         s.turn = 50;
-        let mut v = player_view(&s, PlayerId(0));
-        for p in v.players.iter_mut() {
-            p.army = if p.id == PlayerId(0) { ours } else { 100 };
-        }
-        v
+        s
     }
 
     fn peace_from_enemy(gold: i32) -> PeaceProposal {
@@ -2901,8 +3032,20 @@ mod tests {
         use legatum_core::AiDifficulty;
 
         let mut s = three_player_state(true);
-        // Give enemies stronger armies so AI (player 0) is losing both wars.
-        for _ in 0..3 {
+        // Give enemies stronger armies and an active presence near P0's city so AI is losing both active fronts.
+        spawn_unit(
+            &mut s,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(6, 6),
+        );
+        spawn_unit(
+            &mut s,
+            PlayerId(2),
+            UnitKind::Spearman,
+            Hex::from_offset(6, 7),
+        );
+        for _ in 0..2 {
             spawn_unit(
                 &mut s,
                 PlayerId(1),
@@ -3273,11 +3416,23 @@ mod tests {
         }
         s.turn = 25;
         let p0 = PlayerId(0);
+        let front_pos = [
+            Hex::from_offset(12, 10),
+            Hex::from_offset(16, 10),
+            Hex::from_offset(14, 12),
+            Hex::from_offset(14, 8),
+        ];
         for i in 1..5 {
             let enemy = PlayerId(i as u8);
-            // Each enemy has a stronger army so P0 is losing every war.
-            for k in 0..4 {
-                spawn_unit(&mut s, enemy, UnitKind::Spearman, Hex::from_offset(i, k));
+            // Each enemy has a stronger army and a visible unit near P0's city (active front).
+            spawn_unit(&mut s, enemy, UnitKind::Spearman, front_pos[i - 1]);
+            for k in 0..3 {
+                spawn_unit(
+                    &mut s,
+                    enemy,
+                    UnitKind::Spearman,
+                    Hex::from_offset(i as i32, k),
+                );
             }
         }
         let teams = s.teams();
@@ -3704,15 +3859,16 @@ mod tests {
     }
 
     #[test]
-    fn resource_sell_refuses_leaders_and_gives_warring_ally_free_aid() {
+    fn resource_sell_refuses_leaders_and_prices_warring_ally_at_allied_discount() {
         let mut s = peaceful_deals_game(3);
         let p0 = PlayerId(0);
-        // Give P0 2 spare Iron.
+        // Give P0 2 spare Iron and P1 a treasury to pay the allied ask.
         let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
         s.map.tiles[idx].terrain = Terrain::Hills;
         s.map.tiles[idx].resource = Some(Resource::Iron);
         s.map.tiles[idx].owner = Some(p0);
-        // Make P1 a living Ally of P0, and put P1 at War with P2.
+        s.players[1].gold = 500;
+        // Make P1 a living Ally of P0 fighting an unrelated war against P2 (P0 is at peace with P2).
         if let Some(d) = s.diplomacy.as_mut() {
             if let Some(r) = d
                 .relations
@@ -3731,25 +3887,42 @@ mod tests {
         }
         visibility::update_explored(&mut s);
 
+        let expected_ally_ask = (RESOURCE_ASK_FLOOR_GOLD * ALLY_ASK_DISCOUNT_PERCENT / 100).max(1);
+        assert_eq!(expected_ally_ask, 42);
+
+        // Sham-war ally must NOT get 0-Gold free supply; pays the 85% allied discount.
+        s.turn = 5; // not divisible by TRADE_SELL_EVERY_TURNS -> no proactive 0-Gold gift either
         let v = player_view(&s, p0);
         let p = planner(&v);
-        assert!(p.is_warring_ally(TeamId(1)));
-        assert_eq!(p.resource_ask_gold(TeamId(1), Resource::Iron, 1), 0);
+        assert_eq!(
+            p.resource_ask_gold(TeamId(1), Resource::Iron, 1),
+            expected_ally_ask
+        );
+        let off_cadence_offers = p.plan_trade_offers(&BTreeSet::new());
+        assert!(
+            !off_cadence_offers
+                .iter()
+                .any(|(_, to, _, _)| *to == TeamId(1)),
+            "must not send unconditional 0-Gold wartime resource gift, got {off_cadence_offers:?}"
+        );
 
-        // Proactive trade offers free Iron aid to warring ally P1.
-        let offers = p.plan_trade_offers(&BTreeSet::new());
-        let aid = offers
+        // On periodic sell cadence, warring ally is eligible for a paid Iron offer at 85% ask.
+        s.turn = TRADE_SELL_EVERY_TURNS * 2;
+        let v_sell = player_view(&s, p0);
+        let p_sell = planner(&v_sell);
+        let offers = p_sell.plan_trade_offers(&BTreeSet::new());
+        let paid_ally_offer = offers
             .iter()
             .find(|(_, to, kind, _)| *to == TeamId(1) && *kind == TreatyKind::Trade);
-        let Some((_, _, _, aid_order)) = aid else {
-            panic!("expected warring-ally Iron aid offer, got {offers:?}");
+        let Some((_, _, _, ally_order)) = paid_ally_offer else {
+            panic!("expected paid allied Iron sale offer, got {offers:?}");
         };
         assert_eq!(
-            aid_order,
+            ally_order,
             &Order::ProposeTreaty {
                 to: TeamId(1),
                 kind: TreatyKind::Trade,
-                gold: 0,
+                gold: -expected_ally_ask,
                 gold_per_turn: 0,
                 food_per_turn: 0,
                 resources: vec![ResourceTerm {
@@ -3759,8 +3932,8 @@ mod tests {
             }
         );
         assert!(
-            rules::validate_orders(&s, p0, std::slice::from_ref(aid_order)).is_empty(),
-            "warring-ally aid order must pass core validation"
+            rules::validate_orders(&s, p0, std::slice::from_ref(ally_order)).is_empty(),
+            "paid warring-ally sale order must pass core validation"
         );
 
         // Runaway VP leader (P2 near victory) is refused strategic supply.
@@ -3784,10 +3957,57 @@ mod tests {
             ),
             DealSuggestion::Refused { reason: None }
         );
+
+        // An ALLY that is the active coalition pact target cannot bypass `resource_sell_refused`.
+        let mut v_ally_pact = player_view(&s, p0);
+        v_ally_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: TeamId(1),
+            members: vec![TeamId(2)],
+            launched: None,
+            strength: 100,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: true,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        let mut p_ally_pact = planner(&v_ally_pact);
+        assert!(
+            p_ally_pact.resource_sell_refused(TeamId(1)),
+            "ally that is pact.target must be refused strategic supply"
+        );
+        assert_eq!(
+            p_ally_pact.suggest_deal_gold_with_resources(
+                TeamId(1),
+                TreatyKind::Trade,
+                0,
+                &[ResourceTerm {
+                    resource: Resource::Iron,
+                    amount: -1,
+                }],
+                500,
+                500,
+            ),
+            DealSuggestion::Refused { reason: None }
+        );
+
+        // An ALLY that is our diplomatic_target() (e.g. 60%+ with 15pt lead) is also refused.
+        let mut v_ally_target = player_view(&s, p0);
+        for st in v_ally_target.standings.iter_mut() {
+            st.target = 10;
+            st.vp = if st.team == TeamId(1) { 7 } else { 2 };
+        }
+        let p_ally_target = planner(&v_ally_target);
+        assert_eq!(p_ally_target.diplomatic_target(), Some(TeamId(1)));
+        assert!(
+            p_ally_target.resource_sell_refused(TeamId(1)),
+            "ally that is diplomatic_target() must be refused strategic supply"
+        );
     }
 
     #[test]
-    fn warring_ally_gift_skips_duplicate_while_lease_active_and_renews_on_expiry() {
+    fn proactive_trade_sell_skips_duplicate_while_lease_active_and_renews_on_expiry() {
         let mut s = peaceful_deals_game(4);
         let p0 = PlayerId(0);
         let p1 = PlayerId(1);
@@ -3800,7 +4020,9 @@ mod tests {
             s.map.tiles[idx].resource = Some(Resource::Iron);
             s.map.tiles[idx].owner = Some(p0);
         }
+        s.players[p1.0 as usize].gold = 500;
         s.players[p3.0 as usize].gold = 500;
+        s.turn = TRADE_SELL_EVERY_TURNS * 2;
         // Make P1 a living Ally of P0 at War with P2; P3 remains at Peace with P0.
         if let Some(d) = s.diplomacy.as_mut() {
             if let Some(r) = d
@@ -3820,10 +4042,11 @@ mod tests {
         }
         visibility::update_explored(&mut s);
 
-        let iron_gift_to_p1 = Order::ProposeTreaty {
+        let ally_ask = (RESOURCE_ASK_FLOOR_GOLD * ALLY_ASK_DISCOUNT_PERCENT / 100).max(1);
+        let iron_sale_to_p1 = Order::ProposeTreaty {
             to: TeamId(1),
             kind: TreatyKind::Trade,
-            gold: 0,
+            gold: -ally_ask,
             gold_per_turn: 0,
             food_per_turn: 0,
             resources: vec![ResourceTerm {
@@ -3832,17 +4055,17 @@ mod tests {
             }],
         };
 
-        // (a) Initial aid to an unsupplied warring ally still fires.
+        // (a) Initial paid Iron sale to an unsupplied warring ally fires at 85% allied discount.
         let v = player_view(&s, p0);
         let p = planner(&v);
         let offers = p.plan_trade_offers(&BTreeSet::new());
         assert!(
-            offers.iter().any(|(_, _, _, o)| o == &iron_gift_to_p1),
-            "expected initial warring-ally Iron aid, got {offers:?}"
+            offers.iter().any(|(_, _, _, o)| o == &iron_sale_to_p1),
+            "expected initial paid allied Iron sale, got {offers:?}"
         );
 
-        // (b) Fixture with zero exportable supply and two live Iron gifts from P0 to P1:
-        // no-re-export keeps P1's public spare_supply at 0, yet P0 must not offer another Iron gift.
+        // (b) Fixture with zero exportable supply and two live Iron leases from P0 to P1:
+        // no-re-export keeps P1's public spare_supply at 0, yet P0 must not offer another Iron lease.
         s.diplomacy.as_mut().unwrap().resource_deals.extend([
             ActiveResourceDeal {
                 from: p0,
@@ -3859,7 +4082,6 @@ mod tests {
                 turns_left: 21,
             },
         ]);
-        s.turn = TRADE_SELL_EVERY_TURNS;
         let v_active = player_view(&s, p0);
         assert_eq!(
             v_active
@@ -3891,14 +4113,14 @@ mod tests {
                             gold,
                             resources,
                             ..
-                        } if *gold < 0
+                        } if *gold == -RESOURCE_ASK_FLOOR_GOLD
                             && resources.iter().any(|r| r.resource == Resource::Iron && r.amount == 1)
                     )
             }),
             "paid Iron sale to peaceful P3 must still fire, got {offers_active:?}"
         );
 
-        // (c) A different resource (Niter) lacking at P1 is still gifted while Iron is active.
+        // (c) A different resource (Niter) lacking at P1 is still offered at allied discount while Iron is active.
         s.players[p0.0 as usize]
             .techs
             .insert(legatum_core::TechId::Gunpowder);
@@ -3917,7 +4139,7 @@ mod tests {
                 o == &Order::ProposeTreaty {
                     to: TeamId(1),
                     kind: TreatyKind::Trade,
-                    gold: 0,
+                    gold: -ally_ask,
                     gold_per_turn: 0,
                     food_per_turn: 0,
                     resources: vec![ResourceTerm {
@@ -3926,10 +4148,10 @@ mod tests {
                     }],
                 }
             }),
-            "expected free aid for a different unleased resource (Niter), got {offers_other_res:?}"
+            "expected paid allied sale for a different unleased resource (Niter), got {offers_other_res:?}"
         );
 
-        // (d) Once the active Iron leases expire (removed by core turn resolution), renewal fires.
+        // (d) Once the active Iron leases expire (removed by core turn resolution), sale fires again.
         s.map.tiles[niter_idx].resource = None;
         s.diplomacy.as_mut().unwrap().resource_deals.clear();
         let v_expired = player_view(&s, p0);
@@ -3938,8 +4160,8 @@ mod tests {
         assert!(
             offers_expired
                 .iter()
-                .any(|(_, _, _, o)| o == &iron_gift_to_p1),
-            "expected Iron aid renewal once active leases expire, got {offers_expired:?}"
+                .any(|(_, _, _, o)| o == &iron_sale_to_p1),
+            "expected paid Iron sale renewal once active leases expire, got {offers_expired:?}"
         );
     }
 
@@ -4214,11 +4436,12 @@ mod tests {
         let p1 = PlayerId(1);
         // Make P1 a human team so AI offer slots rotate between P0 (rank 0) and P2 (rank 1).
         s.players[1].is_human = true;
+        s.players[1].gold = 500;
         let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
         s.map.tiles[idx].terrain = Terrain::Hills;
         s.map.tiles[idx].resource = Some(Resource::Iron);
         s.map.tiles[idx].owner = Some(p0);
-        // Make P1 a warring ally so P0 wants to send proactive Iron aid whenever P1's slot is open.
+        // Make P1 a warring ally so P0 wants to send a paid Iron sale whenever P1's slot is open.
         if let Some(d) = s.diplomacy.as_mut() {
             if let Some(r) = d
                 .relations
@@ -4235,8 +4458,8 @@ mod tests {
                 r.state = RelationState::War;
             }
         }
-        // Turn 7: 7 % 2 == 1 -> P0 (rank 0) slot is CLOSED for human P1.
-        s.turn = 7;
+        // Turn 9: 9 % 3 == 0 (sell cadence active) AND 9 % 2 == 1 -> P0 (rank 0) slot is CLOSED.
+        s.turn = 9;
         visibility::update_explored(&mut s);
         let v_closed = player_view(&s, p0);
         assert!(!crate::diplomacy::offer_slot_open(&v_closed, TeamId(1)));
@@ -4246,7 +4469,7 @@ mod tests {
             "must not send proactive Trade to human when offer slot is closed: {offers_closed:?}"
         );
 
-        // Turn 6: 6 % 2 == 0 -> P0 (rank 0) slot is OPEN for human P1.
+        // Turn 6: 6 % 3 == 0 (sell cadence active) AND 6 % 2 == 0 -> P0 (rank 0) slot is OPEN.
         s.turn = 6;
         let v_open = player_view(&s, p0);
         assert!(crate::diplomacy::offer_slot_open(&v_open, TeamId(1)));
@@ -4256,6 +4479,231 @@ mod tests {
             "must send proactive Trade to human when offer slot is open: {offers_open:?}"
         );
         let _ = p1;
+    }
+
+    #[test]
+    fn suggest_deal_gold_is_monotone_across_full_gold_range() {
+        let assert_monotone_and_exact = |label: &str,
+                                         v: &PlayerView,
+                                         from_team: TeamId,
+                                         kind: TreatyKind,
+                                         gpt: i32,
+                                         resources: &[ResourceTerm],
+                                         food: i32| {
+            let mut p_eval = planner(v);
+            let probe = Order::ProposeTreaty {
+                to: from_team,
+                kind,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: food,
+                resources: resources.to_vec(),
+            };
+            let open = TreatyBudget::of(v);
+            let first_score = p_eval
+                .treaty_score(from_team, kind, &probe, &open)
+                .unwrap_or(i32::MIN);
+            let synthetic_id = ProposalId(
+                v.diplomacy
+                    .proposals
+                    .iter()
+                    .map(|p| p.id.0)
+                    .max()
+                    .unwrap_or(0)
+                    .saturating_add(1),
+            );
+            let (budget, _, _) = p_eval.prepare_and_answer_incoming(
+                Some((std::cmp::Reverse(first_score), synthetic_id)),
+                None,
+            );
+            let oath_target = p_eval.sparta_expedition_target();
+            let base_score =
+                p_eval.response_base_score_with_veto(from_team, kind, &probe, &budget, oath_target);
+
+            let mut seen_accept = false;
+            let mut first_accept: Option<i32> = None;
+            let mut reversals = 0usize;
+            for gold in -MAX_DEAL_GOLD..=MAX_DEAL_GOLD {
+                let proposal = PeaceProposal {
+                    settlement: None,
+                    id: synthetic_id,
+                    kind,
+                    from: from_team,
+                    to: v.team,
+                    proposer: PlayerId(0),
+                    created_turn: v.turn,
+                    respond_by: v.turn + 1,
+                    relation_version: 0,
+                    gold,
+                    gold_per_turn: gpt,
+                    food_per_turn: food,
+                    resources: resources.to_vec(),
+                    consents: Vec::new(),
+                    needs: vec![v.team],
+                    required_teams: vec![from_team, v.team],
+                    explanation: None,
+                };
+                let ok = p_eval
+                    .deal_response_with_veto(&proposal, from_team, base_score, None)
+                    .is_ok_and(|s| s >= 0);
+                if ok {
+                    if !seen_accept {
+                        seen_accept = true;
+                        first_accept = Some(gold);
+                    }
+                } else if seen_accept {
+                    reversals += 1;
+                }
+            }
+            assert_eq!(
+                reversals, 0,
+                "{label}: quote evaluator had {reversals} accept->refuse reversals in -999..=999"
+            );
+
+            let mut p_quote = planner(v);
+            let quote = p_quote.suggest_deal_gold_with_food(
+                from_team,
+                kind,
+                gpt,
+                resources,
+                food,
+                MAX_DEAL_GOLD,
+                MAX_DEAL_GOLD,
+            );
+            match (first_accept, quote) {
+                (Some(expected), DealSuggestion::Accepted { gold, .. }) => {
+                    assert_eq!(
+                        gold, expected,
+                        "{label}: binary search returned {gold} != brute-force threshold {expected}"
+                    );
+                }
+                (None, DealSuggestion::Refused { .. }) => {}
+                (exp, got) => panic!("{label}: mismatch brute-force={exp:?} vs quote={got:?}"),
+            }
+        };
+
+        // 1. Peace (winning, losing, even).
+        for (label, army) in [("peace_win", 200), ("peace_even", 100), ("peace_lose", 40)] {
+            let v = war_view(army);
+            assert_monotone_and_exact(label, &v, TeamId(1), TreatyKind::Peace, 0, &[], 0);
+        }
+
+        // 2. Trade: warring ally buying Iron, non-ally buying Iron, allied pact.target refused, GPT+Iron.
+        let mut s = peaceful_deals_game(3);
+        let idx = s.map.index(Hex::from_offset(3, 9)).unwrap();
+        s.map.tiles[idx].terrain = Terrain::Hills;
+        s.map.tiles[idx].resource = Some(Resource::Iron);
+        s.map.tiles[idx].owner = Some(PlayerId(0));
+        if let Some(d) = s.diplomacy.as_mut() {
+            if let Some(r) = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(0), TeamId(1)))
+            {
+                r.state = RelationState::Alliance;
+            }
+            if let Some(r) = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(1), TeamId(2)))
+            {
+                r.state = RelationState::War;
+            }
+        }
+        visibility::update_explored(&mut s);
+        let v_trade = player_view(&s, PlayerId(0));
+        let ask_iron = [ResourceTerm {
+            resource: Resource::Iron,
+            amount: -1,
+        }];
+        assert_monotone_and_exact(
+            "trade_warring_ally_iron",
+            &v_trade,
+            TeamId(1),
+            TreatyKind::Trade,
+            0,
+            &ask_iron,
+            0,
+        );
+        assert_monotone_and_exact(
+            "trade_warring_ally_iron_gpt",
+            &v_trade,
+            TeamId(1),
+            TreatyKind::Trade,
+            1,
+            &ask_iron,
+            0,
+        );
+        assert_monotone_and_exact(
+            "trade_non_ally_iron",
+            &v_trade,
+            TeamId(2),
+            TreatyKind::Trade,
+            0,
+            &ask_iron,
+            0,
+        );
+        assert_monotone_and_exact(
+            "open_borders_harmless",
+            &v_trade,
+            TeamId(2),
+            TreatyKind::OpenBorders,
+            0,
+            &[],
+            0,
+        );
+        let mut v_pact = v_trade.clone();
+        v_pact.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: TeamId(1),
+            members: vec![TeamId(2)],
+            launched: None,
+            strength: 100,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: true,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        assert_monotone_and_exact(
+            "trade_allied_pact_target_refused",
+            &v_pact,
+            TeamId(1),
+            TreatyKind::Trade,
+            0,
+            &ask_iron,
+            0,
+        );
+
+        // 3. Alliance (normal and recent-exit hysteresis).
+        let s_ally = three_player_state(false);
+        let v_ally = player_view(&s_ally, PlayerId(0));
+        assert_monotone_and_exact(
+            "alliance_normal",
+            &v_ally,
+            TeamId(1),
+            TreatyKind::Alliance,
+            0,
+            &[],
+            0,
+        );
+        let mut v_exit = v_ally.clone();
+        for r in &mut v_exit.diplomacy.relations {
+            if r.between(TeamId(0), TeamId(1)) {
+                r.state = RelationState::Peace;
+                r.effective_turn = v_exit.turn - 2;
+                r.guarantee_until = 0;
+            }
+        }
+        assert_monotone_and_exact(
+            "alliance_recent_exit_hysteresis",
+            &v_exit,
+            TeamId(1),
+            TreatyKind::Alliance,
+            0,
+            &[],
+            0,
+        );
     }
 
     #[test]
@@ -5912,6 +6360,158 @@ mod tests {
             "Rome should accept fair Inca Food-for-Oil barter, got score={score:?}"
         );
 
+        // Verify `plan_barter_buy_order` enforces `resource_sell_refused` on BOTH new and renewal
+        // barter (including a pact-only Limited Wars conquest target that is neither strict VP
+        // leader nor invasion/containment target), while an eligible non-target control succeeds.
+        let mut s_barter = peaceful_deals_game(3);
+        s_barter.setup.industry = true;
+        s_barter.setup.rule_experiments.industry = true;
+        s_barter.players[0].faction = Faction::Inca;
+        s_barter.players[1].faction = Faction::Rome;
+        s_barter.players[2].faction = Faction::Athens;
+        for p in &mut s_barter.players {
+            p.techs = legatum_core::TechId::ALL.into_iter().collect();
+            p.gold = 500;
+        }
+        let b_c0 = s_barter.cities.values().find(|c| c.owner == p0).unwrap().id;
+        let b_c1 = s_barter.cities.values().find(|c| c.owner == p1).unwrap().id;
+        let b_c0_pos = s_barter.cities[&b_c0].pos;
+        let b_c1_pos = s_barter.cities[&b_c1].pos;
+        s_barter.cities.get_mut(&b_c0).unwrap().population = 8;
+        s_barter.cities.get_mut(&b_c1).unwrap().population = 8;
+        s_barter.cities.get_mut(&b_c0).unwrap().buildings = [
+            legatum_core::BuildingKind::Workshop,
+            legatum_core::BuildingKind::Forge,
+            legatum_core::BuildingKind::Factory,
+        ]
+        .into_iter()
+        .collect();
+        // Give Inca 2 Iron deposits (4 Iron -> spare Iron after Forge) and zero Oil.
+        for h in b_c0_pos.neighbors().into_iter().take(2) {
+            if let Some(t) = s_barter.map.get_mut(h) {
+                t.owner = Some(p0);
+                t.city = Some(b_c0);
+                t.resource = Some(Resource::Iron);
+            }
+        }
+        // Give Rome spare Oil and zero Iron so Inca prefers Iron-for-Oil barter.
+        let r_n = b_c1_pos.neighbors()[0];
+        if let Some(t) = s_barter.map.get_mut(r_n) {
+            t.owner = Some(p1);
+            t.city = Some(b_c1);
+            t.resource = Some(Resource::Oil);
+        }
+        legatum_core::resources::update_supply(&mut s_barter, &mut Vec::new());
+        visibility::update_explored(&mut s_barter);
+
+        let v_eligible = player_view(&s_barter, p0);
+        let p_eligible = Planner::new(
+            &v_eligible,
+            Knobs::for_faction(Faction::Inca),
+            Faction::Inca,
+            1,
+        );
+        assert!(
+            !p_eligible.borders_threat(TeamId(1), Threat::Open),
+            "control must not be blocked by borders_threat"
+        );
+        assert!(
+            !p_eligible.resource_sell_refused(TeamId(1)),
+            "eligible control must pass resource_sell_refused"
+        );
+        let control_new = p_eligible.plan_barter_buy_order(TeamId(1), Resource::Oil, 1, false);
+        assert!(
+            matches!(
+                control_new,
+                Some(Order::ProposeTreaty { ref resources, .. })
+                    if resources.iter().any(|r| r.resource == Resource::Iron && r.amount == 1)
+                        && resources.iter().any(|r| r.resource == Resource::Oil && r.amount == -1)
+            ),
+            "eligible control must allow Iron-for-Oil barter: {control_new:?}"
+        );
+
+        // Make Team 1 a pact-only target (e.g. Limited Wars conquest pact, equal VP, not leader).
+        let mut v_pact_only = v_eligible.clone();
+        v_pact_only.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: TeamId(1),
+            members: vec![TeamId(2)],
+            launched: None,
+            strength: 100,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: Some(3),
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        let p_pact_only = Planner::new(
+            &v_pact_only,
+            Knobs::for_faction(Faction::Inca),
+            Faction::Inca,
+            1,
+        );
+        assert!(
+            !p_pact_only.borders_threat(TeamId(1), Threat::Open)
+                && !p_pact_only.is_active_invasion_target(TeamId(1)),
+            "pact-only conquest target must isolate the resource_sell_refused barter guard"
+        );
+        assert!(
+            p_pact_only
+                .plan_barter_buy_order(TeamId(1), Resource::Oil, 1, false)
+                .is_none(),
+            "new barter must refuse exporting strategic supply to a pact-only target"
+        );
+        assert!(
+            !p_pact_only
+                .plan_trade_offers(&BTreeSet::new())
+                .iter()
+                .any(|(_, to, _, _)| *to == TeamId(1)),
+            "proactive trade offers must not barter with a pact-only target"
+        );
+
+        // Renewal barter path (`is_renewal = true`): eligible control succeeds, pact-only refused.
+        let mut s_ren_barter = s_barter.clone();
+        s_ren_barter
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .resource_deals
+            .push(legatum_core::diplomacy::ActiveResourceDeal {
+                from: p1,
+                to: p0,
+                resource: Resource::Oil,
+                amount: 1,
+                turns_left: 3,
+            });
+        legatum_core::resources::update_supply(&mut s_ren_barter, &mut Vec::new());
+        let v_ren_ok = player_view(&s_ren_barter, p0);
+        let p_ren_ok = Planner::new(
+            &v_ren_ok,
+            Knobs::for_faction(Faction::Inca),
+            Faction::Inca,
+            1,
+        );
+        assert!(
+            p_ren_ok
+                .plan_barter_buy_order(TeamId(1), Resource::Oil, 1, true)
+                .is_some(),
+            "eligible control must allow renewal Iron-for-Oil barter"
+        );
+        let mut v_ren_pact = v_ren_ok.clone();
+        v_ren_pact.diplomacy.pact = v_pact_only.diplomacy.pact.clone();
+        let p_ren_pact = Planner::new(
+            &v_ren_pact,
+            Knobs::for_faction(Faction::Inca),
+            Faction::Inca,
+            1,
+        );
+        assert!(
+            p_ren_pact
+                .plan_barter_buy_order(TeamId(1), Resource::Oil, 1, true)
+                .is_none(),
+            "renewal barter must refuse exporting strategic supply to a pact-only target"
+        );
+
         // Now verify atomic renewal: Rome leases all spare Oil to P0 (turns_left = 4), so Rome's
         // ordinary spare Oil is 0, yet Rome still quotes/accepts renewal via renewable_export_credit!
         let mut s_ren = s.clone();
@@ -6642,6 +7242,839 @@ mod tests {
                 .any(|r| r.starts_with("Deal terms force refusal")),
             "genuine -100 total must not be mislabeled as forced refusal: {:?}",
             exp_gen.reasons
+        );
+    }
+
+    #[test]
+    fn never_pays_pact_target_for_peace_unless_city_falling() {
+        let enemy = TeamId(1);
+        let mut v = war_view(40); // active losing war with P1 Spearman at (6, 6)
+        v.diplomacy.commercial_partners.push(PlayerId(1));
+        v.economy.gold = 500;
+        v.economy.gold_per_turn.total = 20;
+        v.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: enemy,
+            members: vec![TeamId(0)],
+            launched: Some(40),
+            strength: 40,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+
+        // 1. Even on an active losing war (and even when endangered_by is true on a healthy city),
+        //    AI never pays Gold or GPT to pact.target.
+        let mut p = planner(&v);
+        assert!(p.losing_war(enemy));
+        assert!(!p.quiet_war_front(enemy));
+        assert!(!p.city_falling_to(enemy));
+        assert_eq!(p.offer_terms(enemy, TreatyKind::Peace), (0, 0));
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy(-50), enemy, Some(20)),
+            Some(-100),
+            "must refuse lump-sum Gold tribute to pact.target"
+        );
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy_with_gpt(0, -2), enemy, Some(20)),
+            Some(-100),
+            "must refuse GPT tribute to pact.target"
+        );
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy(0), enemy, Some(20)),
+            Some(20),
+            "free Peace with pact.target is still evaluated on base score"
+        );
+        assert_eq!(
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            },
+            "suggest_deal_gold must never quote negative Gold to pact.target"
+        );
+        assert_eq!(
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, -2, 500, 500),
+            DealSuggestion::Refused { reason: None },
+            "demanding GPT from us for pact.target returns generic refusal (Pillar 5)"
+        );
+
+        // Also check 0-cash GPT offer_terms returns (0, 0) against pact.target.
+        let mut v_no_cash = v.clone();
+        v_no_cash.economy.gold = 0;
+        assert_eq!(
+            planner(&v_no_cash).offer_terms(enemy, TreatyKind::Peace),
+            (0, 0)
+        );
+
+        // 2. Pragmatic two-front war where secondary rival is pact.target: still refuses to pay.
+        let mut s3 = three_player_state(true);
+        spawn_unit(
+            &mut s3,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(6, 6),
+        );
+        visibility::update_explored(&mut s3);
+        let mut v3 = player_view(&s3, PlayerId(0));
+        for pl in &mut v3.players {
+            pl.army = 100;
+        }
+        v3.economy.gold = 600;
+        v3.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: TeamId(1),
+            members: Vec::new(),
+            launched: None,
+            strength: 0,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        let mut p3 = planner(&v3);
+        p3.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(p3.pragmatic_two_front_tribute_ok(TeamId(1), 50, 0));
+        assert_eq!(
+            p3.deal_response_score(&peace_from_enemy(-50), TeamId(1), Some(20)),
+            Some(-100),
+            "pragmatic_two_front_tribute_ok must not pay pact.target"
+        );
+
+        // 3. A third party sieging our low-HP city does NOT unlock paying pact.target (Team 1).
+        let mut s3_siege = three_player_state(true);
+        spawn_unit(
+            &mut s3_siege,
+            PlayerId(2),
+            UnitKind::Spearman,
+            Hex::from_offset(5, 6),
+        );
+        for c in s3_siege
+            .cities
+            .values_mut()
+            .filter(|c| c.owner == PlayerId(0))
+        {
+            c.hp = 50;
+        }
+        visibility::update_explored(&mut s3_siege);
+        let mut v3_siege = player_view(&s3_siege, PlayerId(0));
+        v3_siege.players[0].army = 40;
+        v3_siege.players[1].army = 100;
+        v3_siege.diplomacy.pact = v3.diplomacy.pact.clone();
+        let p3_siege = planner(&v3_siege);
+        assert!(p3_siege.collapsing());
+        assert!(!p3_siege.city_falling_to(TeamId(1)));
+        assert_eq!(
+            p3_siege.offer_terms(TeamId(1), TreatyKind::Peace),
+            (0, 0),
+            "collapse caused by a third party must not make us pay pact.target"
+        );
+        assert_eq!(
+            p3_siege.deal_response_score(&peace_from_enemy(-50), TeamId(1), Some(20)),
+            Some(-100)
+        );
+
+        // 4. Escape hatch: our city is at <=50% HP with pact.target's unit adjacent -> allowed to pay.
+        let mut v_falling = v.clone();
+        for c in v_falling
+            .cities
+            .iter_mut()
+            .filter(|c| c.owner == PlayerId(0))
+        {
+            c.hp = c.max_hp / 2;
+        }
+        let p_falling = planner(&v_falling);
+        assert!(p_falling.city_falling_to(enemy));
+        assert!(
+            p_falling.offer_terms(enemy, TreatyKind::Peace).0 > 0,
+            "when our city is about to fall to pact.target, AI may offer truce Gold"
+        );
+        assert!(
+            p_falling
+                .deal_response_score(&peace_from_enemy(-50), enemy, Some(20))
+                .is_some_and(|s| s >= 0),
+            "when our city is about to fall to pact.target, AI may accept reasonable tribute"
+        );
+    }
+
+    #[test]
+    fn quiet_war_front_is_free_for_both_winner_and_loser() {
+        let enemy = TeamId(1);
+
+        // 1. Quiet loser: offers (0, 0), refuses to pay even small Gold/GPT, accepts 0g Peace.
+        let mut v_lose = quiet_war_view(40);
+        v_lose.diplomacy.commercial_partners.push(PlayerId(1));
+        v_lose.economy.gold_per_turn.total = 20;
+        let mut p_lose = planner(&v_lose);
+        assert!(p_lose.losing_war(enemy));
+        assert!(p_lose.quiet_war_front(enemy));
+        assert_eq!(p_lose.offer_terms(enemy, TreatyKind::Peace), (0, 0));
+        assert_eq!(
+            p_lose.deal_response_score(&peace_from_enemy(-20), enemy, Some(20)),
+            Some(-100)
+        );
+        assert_eq!(
+            p_lose.deal_response_score(&peace_from_enemy_with_gpt(0, -1), enemy, Some(20)),
+            Some(-100)
+        );
+        assert_eq!(
+            p_lose.deal_response_score(&peace_from_enemy(0), enemy, Some(20)),
+            Some(20)
+        );
+        assert_eq!(
+            p_lose.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            }
+        );
+
+        // 2. Quiet two-front secondary rival: pragmatic_two_front_tribute_ok must NOT pay on a quiet front.
+        let s3 = three_player_state(true);
+        let mut v3 = player_view(&s3, PlayerId(0));
+        for pl in &mut v3.players {
+            pl.army = 100;
+        }
+        v3.economy.gold = 600;
+        let mut p3 = planner(&v3);
+        p3.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(p3.quiet_war_front(TeamId(1)));
+        assert!(p3.pragmatic_two_front_tribute_ok(TeamId(1), 50, 0));
+        assert_eq!(
+            p3.deal_response_score(&peace_from_enemy(-50), TeamId(1), Some(20)),
+            Some(-100),
+            "quiet two-front secondary rival must not extract tribute"
+        );
+        assert_eq!(
+            p3.deal_response_score(&peace_from_enemy(0), TeamId(1), Some(20)),
+            Some(20)
+        );
+
+        // 3. Quiet winner: offers (0, 0) and accepts 0g Peace instead of deadlocking with -100!
+        let mut v_win = quiet_war_view(200);
+        v_win.players[0].faction = Faction::India;
+        let mut p_win = Planner::new(
+            &v_win,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p_win.plan_routing = true;
+        p_win.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Peace { with: enemy },
+            start_turn: v_win.turn - 5,
+            review_turn: v_win.turn + 5,
+            reserve: 0,
+            value: 0,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        assert!(p_win.winning_war(enemy));
+        assert!(p_win.quiet_war_front(enemy));
+        assert_eq!(p_win.offer_terms(enemy, TreatyKind::Peace), (0, 0));
+        assert_eq!(
+            p_win.deal_response_score(&peace_from_enemy(0), enemy, Some(10)),
+            Some(10),
+            "quiet winner must accept 0g Peace rather than returning -100"
+        );
+        assert_eq!(
+            p_win.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            }
+        );
+
+        // 4. Scouts near cities do NOT break quiet_war_front.
+        let mut s_scout = war_state(40, false);
+        spawn_unit(
+            &mut s_scout,
+            PlayerId(1),
+            UnitKind::Scout,
+            Hex::from_offset(6, 6),
+        );
+        spawn_unit(
+            &mut s_scout,
+            PlayerId(0),
+            UnitKind::Scout,
+            Hex::from_offset(22, 15),
+        );
+        visibility::update_explored(&mut s_scout);
+        let v_scout = player_view(&s_scout, PlayerId(0));
+        assert!(
+            planner(&v_scout).quiet_war_front(enemy),
+            "Scouts near cities must not make a war front active"
+        );
+
+        // 5. Active triggers: damaged own city or recent recorded war_fight break quiet_war_front.
+        let mut v_dmg = quiet_war_view(40);
+        v_dmg.cities[0].hp = v_dmg.cities[0].max_hp - 10;
+        assert!(!planner(&v_dmg).quiet_war_front(enemy));
+
+        let v_fight = quiet_war_view(40);
+        let mut p_fight = planner(&v_fight);
+        p_fight
+            .campaigns
+            .plan
+            .war_fights
+            .insert(enemy, v_fight.turn - 2);
+        assert!(!p_fight.quiet_war_front(enemy));
+    }
+
+    #[test]
+    fn peace_quote_monotonicity_across_full_range_and_2239_retreat() {
+        let enemy = TeamId(1);
+        let check_monotone = |label: &str, v: &PlayerView, gpt: i32, force_peace_plan: bool| {
+            let make_p = || {
+                let mut p = planner(v);
+                if force_peace_plan {
+                    p.plan_routing = true;
+                    p.campaigns.plan.active = Some(crate::plan::Plan {
+                        kind: crate::plan::PlanKind::Peace { with: enemy },
+                        start_turn: v.turn.saturating_sub(5),
+                        review_turn: v.turn + 5,
+                        reserve: 0,
+                        value: 0,
+                        terms: Vec::new(),
+                        breach: false,
+                        misses: 0,
+                    });
+                }
+                p
+            };
+            let mut p_quote = make_p();
+            let suggestion = p_quote.suggest_deal_gold(
+                enemy,
+                TreatyKind::Peace,
+                gpt,
+                MAX_DEAL_GOLD,
+                MAX_DEAL_GOLD,
+            );
+            let p_eval = make_p();
+            let probe = Order::ProposeTreaty {
+                to: enemy,
+                kind: TreatyKind::Peace,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+            };
+            let base = p_eval.response_base_score_with_veto(
+                enemy,
+                TreatyKind::Peace,
+                &probe,
+                &TreatyBudget::of(v),
+                p_eval.sparta_expedition_target(),
+            );
+            let accepts = |g: i32| {
+                let prop = peace_from_enemy_with_gpt(g, gpt);
+                p_eval
+                    .deal_response_with_veto(&prop, enemy, base, None)
+                    .is_ok_and(|s| s >= 0)
+            };
+            let mut first_accept: Option<i32> = None;
+            let mut prev = false;
+            for g in -MAX_DEAL_GOLD..=MAX_DEAL_GOLD {
+                let ok = accepts(g);
+                assert!(
+                    !(prev && !ok),
+                    "{label} (gpt={gpt}): non-monotone flip true -> false at gold={g}"
+                );
+                if ok && first_accept.is_none() {
+                    first_accept = Some(g);
+                }
+                prev = ok;
+            }
+            match (first_accept, suggestion) {
+                (Some(expected), DealSuggestion::Accepted { gold, .. }) => {
+                    assert_eq!(gold, expected, "{label} (gpt={gpt}): quote mismatch");
+                }
+                (None, DealSuggestion::Refused { .. }) => {}
+                (expected, got) => {
+                    panic!("{label} (gpt={gpt}): expected first_accept={expected:?}, got {got:?}");
+                }
+            }
+        };
+
+        let mut v_active_lose = war_view(40);
+        v_active_lose
+            .diplomacy
+            .commercial_partners
+            .push(PlayerId(1));
+        v_active_lose.economy.gold_per_turn.total = 20;
+
+        let mut v_active_win = war_view(200);
+        v_active_win.diplomacy.commercial_partners.push(PlayerId(1));
+        v_active_win.economy.gold_per_turn.total = 20;
+
+        let mut v_quiet_lose = quiet_war_view(40);
+        v_quiet_lose.diplomacy.commercial_partners.push(PlayerId(1));
+        v_quiet_lose.economy.gold_per_turn.total = 20;
+
+        let mut v_quiet_win = quiet_war_view(200);
+        v_quiet_win.diplomacy.commercial_partners.push(PlayerId(1));
+        v_quiet_win.economy.gold_per_turn.total = 20;
+
+        let mut v_pact_lose = v_active_lose.clone();
+        v_pact_lose.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: enemy,
+            members: vec![TeamId(0)],
+            launched: Some(40),
+            strength: 40,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+
+        for gpt in [-2, 0, 2] {
+            check_monotone("active_lose", &v_active_lose, gpt, false);
+            check_monotone("active_win", &v_active_win, gpt, true);
+            check_monotone("quiet_lose", &v_quiet_lose, gpt, false);
+            check_monotone("quiet_win", &v_quiet_win, gpt, true);
+            check_monotone("pact_lose", &v_pact_lose, gpt, false);
+        }
+
+        // Live `resolve_turn` losing-side quote-then-answer regression (#2239 / #4101):
+        // Real offers arrive with `created_turn == v.turn`. Verify all 4 scenarios where P1
+        // stands 4 tiles from P0's city on Turn 50, gets quoted -165 Gold, sends exactly -165
+        // through `resolve_turn`, and then stays / steps into fog / steps back in sight / loses
+        // Scout sight on Turn 51.
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::AiDifficulty;
+
+        let run_live_losing = |step_to: Option<(i32, i32)>, keep_scout: bool| {
+            let mut s = war_state(40, false);
+            spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, Hex::from_offset(7, 6));
+            let enemy_u = spawn_unit(
+                &mut s,
+                PlayerId(1),
+                UnitKind::Spearman,
+                Hex::from_offset(8, 6),
+            );
+            visibility::update_explored(&mut s);
+            let mut v = player_view(&s, PlayerId(0));
+            v.players[0].army = 40;
+            v.players[1].army = 100;
+            let mut brain = ScriptedBrain::with_difficulty(
+                v.players[0].faction,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+            );
+            assert!(!planner(&v).quiet_war_front(enemy));
+            let q = brain.suggest_deal_gold(&v, enemy, TreatyKind::Peace, 0, 500, 500);
+            assert_eq!(
+                q,
+                DealSuggestion::Accepted {
+                    gold: -165,
+                    affordable: true,
+                },
+                "Turn 50 active front quotes full truce_cap (-165)"
+            );
+            let _ = brain.orders(&v);
+
+            let mut turn_orders = std::collections::BTreeMap::new();
+            turn_orders.insert(
+                PlayerId(1),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(0),
+                    kind: TreatyKind::Peace,
+                    gold: -165,
+                    gold_per_turn: 0,
+                    food_per_turn: 0,
+                    resources: Vec::new(),
+                }],
+            );
+            let (mut s2, _) = rules::resolve_turn(&s, &turn_orders);
+            if let Some((x, y)) = step_to {
+                s2.units.get_mut(&enemy_u).unwrap().pos = Hex::from_offset(x, y);
+            }
+            if !keep_scout {
+                let id = s2
+                    .units
+                    .values()
+                    .find(|u| u.kind == UnitKind::Scout)
+                    .map(|u| u.id);
+                if let Some(id) = id {
+                    s2.units.remove(&id);
+                }
+            }
+            visibility::update_explored(&mut s2);
+            let mut v2 = player_view(&s2, PlayerId(0));
+            v2.players[0].army = 40;
+            v2.players[1].army = 100;
+            let pr = v2
+                .diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.from == enemy && p.kind == TreatyKind::Peace)
+                .expect("arrived Peace proposal")
+                .clone();
+            assert_eq!(
+                pr.created_turn, v2.turn,
+                "core delivers proposals with created_turn == arrival turn"
+            );
+            let quiet_now = planner(&v2).quiet_war_front(enemy);
+            let quote_now = brain.suggest_deal_gold(&v2, enemy, TreatyKind::Peace, 0, 500, 500);
+            let ans = response_accept(&brain.orders(&v2), pr.id);
+            (ans, quiet_now, quote_now)
+        };
+
+        for (label, step_to, keep_scout, expect_quiet) in [
+            ("stay", None, true, false),
+            ("step to fog", Some((11, 6)), false, true),
+            ("step back seen", Some((10, 6)), true, true),
+            ("same tile, fog", None, false, true),
+        ] {
+            let (ans, quiet_now, quote_now) = run_live_losing(step_to, keep_scout);
+            assert_eq!(
+                quiet_now, expect_quiet,
+                "{label}: unexpected quiet_war_front"
+            );
+            assert_eq!(
+                ans,
+                Some(true),
+                "{label}: freshly-arrived Peace proposal must honor quoted -165 Gold"
+            );
+            if expect_quiet {
+                assert_eq!(
+                    quote_now,
+                    DealSuggestion::Accepted {
+                        gold: 0,
+                        affordable: true,
+                    },
+                    "{label}: live Turn 51 suggest_deal_gold probe must still price live quiet front (0 Gold)"
+                );
+            }
+        }
+
+        // Negative controls:
+        // 1) If the front was ALREADY quiet on Turn 50, asking -165 Gold through resolve_turn is refused.
+        let s_quiet = war_state(40, false);
+        let mut v_q50 = player_view(&s_quiet, PlayerId(0));
+        v_q50.players[0].army = 40;
+        v_q50.players[1].army = 100;
+        let mut q_brain = ScriptedBrain::with_difficulty(
+            v_q50.players[0].faction,
+            1,
+            PlayerId(0),
+            AiDifficulty::Hard,
+        );
+        let _ = q_brain.orders(&v_q50);
+        let mut q_orders = std::collections::BTreeMap::new();
+        q_orders.insert(
+            PlayerId(1),
+            vec![Order::ProposeTreaty {
+                to: TeamId(0),
+                kind: TreatyKind::Peace,
+                gold: -165,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+            }],
+        );
+        let (s_q51, _) = rules::resolve_turn(&s_quiet, &q_orders);
+        let mut v_q51 = player_view(&s_q51, PlayerId(0));
+        v_q51.players[0].army = 40;
+        v_q51.players[1].army = 100;
+        let q_pid = v_q51
+            .diplomacy
+            .proposals
+            .iter()
+            .find(|p| p.from == enemy)
+            .expect("arrived proposal")
+            .id;
+        assert_eq!(
+            response_accept(&q_brain.orders(&v_q51), q_pid),
+            Some(false),
+            "front already quiet on Turn 50 must still refuse -165 Gold on Turn 51"
+        );
+
+        // 2) A 2-turn stale active front_states entry must NOT override a quiet front.
+        let mut v_stale = quiet_war_view(40);
+        v_stale.turn = 51;
+        let mut p_stale = planner(&v_stale);
+        p_stale
+            .campaigns
+            .plan
+            .front_states
+            .insert(enemy, (49, false));
+        let mut stale_offer = peace_from_enemy(-165);
+        stale_offer.created_turn = 51;
+        stale_offer.respond_by = 53;
+        assert_eq!(
+            p_stale.deal_response_score(&stale_offer, enemy, Some(20)),
+            Some(-100),
+            "2-turn stale front_states must treat front as quiet and refuse tribute"
+        );
+    }
+
+    #[test]
+    fn quiet_front_peace_quote_does_not_leak_unseen_army_beyond_city_sight() {
+        let enemy = TeamId(1);
+        // Hidden advancing Spearman 5 tiles from P1's city (24, 15) -> outside CITY_SIGHT (3).
+        let mut s_empty = war_state(200, false);
+        visibility::reveal_all_to_team(&mut s_empty, PlayerId(0));
+        let mut s_hidden_far = war_state(200, false);
+        spawn_unit(
+            &mut s_hidden_far,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(19, 15),
+        );
+        visibility::update_explored(&mut s_hidden_far);
+        visibility::reveal_all_to_team(&mut s_hidden_far, PlayerId(0));
+
+        // Hidden Spearman 3 tiles from P1's city behind a Mountain blocker -> also unseen by P1.
+        let mut s_hidden_los = war_state(200, false);
+        let mountain = Hex::from_offset(22, 15);
+        s_hidden_los.map.get_mut(mountain).unwrap().terrain = Terrain::Mountains;
+        spawn_unit(
+            &mut s_hidden_los,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(21, 15),
+        );
+        visibility::update_explored(&mut s_hidden_los);
+        visibility::reveal_all_to_team(&mut s_hidden_los, PlayerId(0));
+
+        // Confirm identical rival views for empty vs hidden-far (same terrain, zero seen units).
+        let v_rival_empty = player_view(&s_empty, PlayerId(1));
+        let v_rival_far = player_view(&s_hidden_far, PlayerId(1));
+        assert_eq!(
+            v_rival_empty.units, v_rival_far.units,
+            "rival must see no difference when AI Spearman is 5 tiles away"
+        );
+        let v_rival_los = player_view(&s_hidden_los, PlayerId(1));
+        assert!(
+            v_rival_los.units.iter().all(|u| u.owner != PlayerId(0)),
+            "rival must not see AI Spearman behind a Mountain"
+        );
+
+        let quote_for = |s: &GameState| {
+            let mut v = player_view(s, PlayerId(0));
+            v.players[0].army = 200;
+            v.players[1].army = 100;
+            v.players[0].faction = Faction::India;
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 1);
+            p.plan_routing = true;
+            p.campaigns.plan.active = Some(crate::plan::Plan {
+                kind: crate::plan::PlanKind::Peace { with: enemy },
+                start_turn: v.turn - 5,
+                review_turn: v.turn + 5,
+                reserve: 0,
+                value: 0,
+                terms: Vec::new(),
+                breach: false,
+                misses: 0,
+            });
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500)
+        };
+
+        let q_empty = quote_for(&s_empty);
+        let q_far = quote_for(&s_hidden_far);
+        let q_los = quote_for(&s_hidden_los);
+        assert_eq!(
+            q_empty,
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            }
+        );
+        assert_eq!(
+            q_far, q_empty,
+            "unseen Spearman 5 tiles from rival city must not leak through Peace quote"
+        );
+        assert_eq!(
+            q_los, q_empty,
+            "unseen Spearman behind Mountain LOS blocker must not leak through Peace quote"
+        );
+
+        // Positive control: Spearman 2 tiles away on clear Grassland IS seen by rival's city and
+        // activates tribute pricing (>= 63 Gold).
+        let mut s_visible = war_state(200, false);
+        spawn_unit(
+            &mut s_visible,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(22, 15),
+        );
+        visibility::update_explored(&mut s_visible);
+        assert!(
+            player_view(&s_visible, PlayerId(1))
+                .units
+                .iter()
+                .any(|u| u.owner == PlayerId(0)),
+            "control: rival city must see Spearman at distance 2 on Grassland"
+        );
+        let DealSuggestion::Accepted { gold: q_vis, .. } = quote_for(&s_visible) else {
+            panic!("expected Accepted on visible active front");
+        };
+        assert!(
+            q_vis >= 63,
+            "visible Spearman inside rival city sight should trigger tribute (>= 63), got {q_vis}"
+        );
+    }
+
+    #[test]
+    fn quiet_zero_gold_peace_quote_survives_own_unit_advancing_next_turn() {
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::AiDifficulty;
+
+        let enemy = TeamId(1);
+        // Turn 50: winning AI (India, 200 vs 100) has a Spearman 4 tiles from rival city (outside
+        // CITY_SIGHT = 3), so the front is quiet and quotes 0 Gold.
+        let mut s = war_state(200, false);
+        s.players[0].faction = Faction::India;
+        let spearman = spawn_unit(
+            &mut s,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(20, 15),
+        );
+        visibility::update_explored(&mut s);
+        visibility::reveal_all_to_team(&mut s, PlayerId(0));
+
+        let mut v_t50 = player_view(&s, PlayerId(0));
+        v_t50.players[0].army = 200;
+        v_t50.players[1].army = 100;
+        let peace_plan = crate::plan::Plan {
+            kind: crate::plan::PlanKind::Peace { with: enemy },
+            start_turn: 45,
+            review_turn: 60,
+            reserve: 0,
+            value: 0,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        };
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Hard);
+        brain.campaigns.plan.active = Some(peace_plan.clone());
+        assert_eq!(
+            brain.suggest_deal_gold(&v_t50, enemy, TreatyKind::Peace, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            },
+            "Turn 50 quiet front must quote 0 Gold"
+        );
+
+        // Run Turn 50 orders on the brain (recording `front_states[enemy] = (50, true)`), while rival
+        // submits the quoted 0-Gold Peace offer and AI's Spearman advances into distance 3 of
+        // rival's city (inside CITY_SIGHT = 3, outside `dead_war`'s distance <= 2 besieging check).
+        let _ai_t50_orders = brain.orders(&v_t50);
+        let mut turn_orders = std::collections::BTreeMap::new();
+        turn_orders.insert(
+            PlayerId(0),
+            vec![Order::MoveUnit {
+                unit: spearman,
+                to: Hex::from_offset(21, 15),
+            }],
+        );
+        turn_orders.insert(
+            PlayerId(1),
+            vec![Order::ProposeTreaty {
+                to: TeamId(0),
+                kind: TreatyKind::Peace,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+            }],
+        );
+        let (mut s_t51, _) = rules::resolve_turn(&s, &turn_orders);
+        // Ensure Spearman reached distance 3 (visible to rival's city) and war balance stays 200:100.
+        s_t51.units.get_mut(&spearman).unwrap().pos = Hex::from_offset(21, 15);
+        visibility::update_explored(&mut s_t51);
+        assert!(
+            player_view(&s_t51, PlayerId(1))
+                .units
+                .iter()
+                .any(|u| u.owner == PlayerId(0)),
+            "rival city must see advancing Spearman at distance 3 (CITY_SIGHT)"
+        );
+        let mut v_t51 = player_view(&s_t51, PlayerId(0));
+        v_t51.players[0].army = 200;
+        v_t51.players[1].army = 100;
+        assert!(
+            !planner(&v_t51).quiet_war_front(enemy),
+            "Turn 51 front must now be active once Spearman entered rival CITY_SIGHT"
+        );
+        let pid = v_t51
+            .diplomacy
+            .proposals
+            .iter()
+            .find(|p| p.from == enemy && p.kind == TreatyKind::Peace)
+            .expect("incoming 0-Gold Peace proposal from Turn 50")
+            .id;
+
+        // Turn 51: Spearman is now inside rival city sight, yet the freshly-arrived 0-Gold Peace
+        // quoted on quiet Turn 50 MUST be accepted (zero quote-break).
+        let ai_t51_orders = brain.orders(&v_t51);
+        assert_eq!(
+            response_accept(&ai_t51_orders, pid),
+            Some(true),
+            "quiet 0-Gold Peace quote from Turn 50 must survive our own unit advancing on Turn 51: {ai_t51_orders:?}"
+        );
+
+        // Negative control: if Spearman was ALREADY at distance 3 on Turn 50 (active front, quote
+        // >= 63g), ignoring the quote and sending 0 Gold must still be declined on Turn 51.
+        let mut s_active = war_state(200, false);
+        s_active.players[0].faction = Faction::India;
+        spawn_unit(
+            &mut s_active,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(21, 15),
+        );
+        visibility::update_explored(&mut s_active);
+        visibility::reveal_all_to_team(&mut s_active, PlayerId(0));
+        let mut v_act_50 = player_view(&s_active, PlayerId(0));
+        v_act_50.players[0].army = 200;
+        v_act_50.players[1].army = 100;
+        let mut brain_act =
+            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Hard);
+        brain_act.campaigns.plan.active = Some(peace_plan);
+        let DealSuggestion::Accepted { gold: q_act, .. } =
+            brain_act.suggest_deal_gold(&v_act_50, enemy, TreatyKind::Peace, 0, 500, 500)
+        else {
+            panic!("expected Accepted on active Turn 50 front");
+        };
+        assert!(
+            q_act >= 63,
+            "control: active Turn 50 front must quote >= 63g, got {q_act}"
+        );
+        let _ = brain_act.orders(&v_act_50);
+        let mut act_orders = std::collections::BTreeMap::new();
+        act_orders.insert(
+            PlayerId(1),
+            vec![Order::ProposeTreaty {
+                to: TeamId(0),
+                kind: TreatyKind::Peace,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+            }],
+        );
+        let (s_act_51, _) = rules::resolve_turn(&s_active, &act_orders);
+        let mut v_act_51 = player_view(&s_act_51, PlayerId(0));
+        v_act_51.players[0].army = 200;
+        v_act_51.players[1].army = 100;
+        let pid_act = v_act_51.diplomacy.proposals[0].id;
+        let act_t51_orders = brain_act.orders(&v_act_51);
+        assert_eq!(
+            response_accept(&act_t51_orders, pid_act),
+            Some(false),
+            "active-front lowball 0-Gold Peace must still be declined on Turn 51: {act_t51_orders:?}"
         );
     }
 }
