@@ -113,6 +113,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await panel.getByTestId('quick-deals-tab-sell').click();
     await expect(panel.getByTestId('trade-sell-panel')).toBeVisible();
     await expect(panel.getByTestId('trade-res-iron')).toBeVisible();
+    await expect(panel.getByTestId('trade-res-iron').locator('img')).toBeVisible();
+    await expect(panel.getByTestId('trade-res-food').locator('img')).toBeVisible();
     if (process.env.LEGATUM_SHOTS) {
       await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-sell-lump-${width}x${height}.png` });
     }
@@ -176,7 +178,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(dealTable).toBeVisible();
     await expect(dealTable.getByTestId('deal-kind-Trade')).toHaveAttribute('aria-pressed', 'true');
     await expect(dealTable.getByTestId('deal-they-give')).toContainText('Niter, 30 turns');
-    await expect(dealTable.getByTestId('deal-you-give').getByTestId('deal-add-iron')).toBeVisible();
+    await expect(dealTable.getByTestId('deal-you-give').getByTestId('deal-add-iron').locator('img')).toBeVisible();
     await dealTable.getByTestId('deal-you-give-add-food').click();
     await expect(dealTable.getByTestId('deal-you-give')).toContainText('Food a turn, 30 turns');
     await expect(dealTable.getByTestId('deal-they-give-add-food')).toHaveCount(0);

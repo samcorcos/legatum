@@ -12,6 +12,8 @@ import { treatyDefinition } from '../treaties';
 import { pluralName, upperFirst, verbFor } from '../plural';
 import type { PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from '../types';
 import { Amounts } from '../ui/Amounts';
+import { TradeIcon } from '../ui/TradeIcon';
+import { EmpireMark } from '../ui/EmpireIdentity';
 import { Terms } from '../ui/DiplomacyPanel';
 import { GoldStepper } from '../ui/GoldStepper';
 import { TreatyEmblem } from '../ui/ringMedallion';
@@ -82,20 +84,21 @@ function Term({ termKey, label, unit, value, max, step, resource, syncVersion = 
   };
   const text = input.status === 'synced' ? String(input.value) : input.text;
   return <li ref={row} className="dt-term" data-testid="deal-term">
-    <GoldStepper value={text} onChange={set} onBlur={onBlur} max={max} step={step} label={label} resource={resource} food={termKey === 'food'} />
+    <TradeIcon item={resource ?? (termKey === 'food' ? 'Food' : 'Gold')} />
     <span className="dt-term-unit">{unit}</span>
+    <GoldStepper showIcon={false} value={text} onChange={set} onBlur={onBlur} max={max} step={step} label={label} resource={resource} food={termKey === 'food'} />
     <button type="button" className="dt-remove" aria-label={`Remove ${label}`} onClick={onRemove}>×</button>
   </li>;
 }
 
-export function Side({ title, lead, gold, gpt, food, resources, addableResources, goldSync, onGold, onGpt, onResource, onInvalidChange, testId, startGold, startGpt }: DealSide & {
-  title: string; testId: string; goldSync: number; onInvalidChange: (key: string, error: string | null) => void;
+export function Side({ title, crest, lead, gold, gpt, food, resources, addableResources, goldSync, onGold, onGpt, onResource, onInvalidChange, testId, startGold, startGpt }: DealSide & {
+  title: string; crest?: ReactNode; testId: string; goldSync: number; onInvalidChange: (key: string, error: string | null) => void;
   /** What the agreement itself has this side give, above its terms. */
   lead?: ReactNode;
 }) {
   const empty = gold <= 0 && gpt <= 0 && !food?.amount && resources.length === 0;
   return <section className="dt-side" data-testid={testId} aria-label={title}>
-    <h2>{title}</h2>
+    <h2>{crest}{title}</h2>
     {lead}
     <ul className="dt-terms">
       {gold > 0 && onGold && <Term termKey="gold" label={`${title}: Gold`} unit="Gold" value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} syncVersion={goldSync} onChange={onGold} onRemove={() => onGold(0)} onInvalidChange={onInvalidChange} />}
@@ -119,12 +122,12 @@ export function Side({ title, lead, gold, gpt, food, resources, addableResources
     </ul>
     {empty && !lead && <p className="dt-nothing">Nothing yet.</p>}
     <div className="dt-add">
-      {gold <= 0 && onGold && <button type="button" className="dt-add-btn" onClick={() => onGold(startGold)}>+ Gold</button>}
-      {food && !food.amount && <button type="button" className="dt-add-btn" data-testid={`${testId}-add-food`} onClick={() => { food.setAmount(1); }}>+ Food a turn{food.spare !== undefined && ` (${food.spare} spare)`}</button>}
-      {gpt <= 0 && onGpt && <button type="button" className="dt-add-btn" onClick={() => onGpt(startGpt)}>+ Gold a turn</button>}
+      {gold <= 0 && onGold && <button type="button" className="dt-add-btn" onClick={() => onGold(startGold)}><TradeIcon item="Gold" size={27} />+ Gold</button>}
+      {food && !food.amount && <button type="button" className="dt-add-btn" data-testid={`${testId}-add-food`} onClick={() => { food.setAmount(1); }}><TradeIcon item="Food" size={27} />+ Food a turn{food.spare !== undefined && ` (${food.spare} spare)`}</button>}
+      {gpt <= 0 && onGpt && <button type="button" className="dt-add-btn" onClick={() => onGpt(startGpt)}><TradeIcon item="Gold" size={27} />+ Gold a turn</button>}
       {addableResources.map((r) => (
         <button key={r.resource} type="button" className="dt-add-btn dt-add-res" data-testid={`deal-add-${r.resource.toLowerCase()}`} onClick={() => onResource(r.resource, 1)}>
-          + {r.resource} <span className="dt-spare">({r.spare} spare)</span>
+          <TradeIcon item={r.resource} size={27} />+ {r.resource} <span className="dt-spare">({r.spare} spare)</span>
         </button>
       ))}
     </div>
@@ -192,13 +195,13 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
 
   return <Plate view={view} team={team} mode="deal" onClose={close}>
     <Top view={view} team={team} kicker={`Deal with ${keepNameTogether(withThe(name))}`} extraFacts={armies ? [armies] : []} />
-    <main className="pt-terms-main">
+    <main className="pt-terms-main dt-main">
       <People view={view} team={view.team} own />
       <section className="pt-deal-card dt-card" aria-label={`Deal with ${withThe(name)}`}>
         <div className="dt-scroll">
         <div className="pt-deal-head dt-head">
           <h1>Deal with {keepNameTogether(withThe(name))}</h1>
-          <p className="pt-deal-sub">You have {d.freeGold} Gold free · +{d.freeGpt} a turn</p>
+          <p className="pt-deal-sub"><Amounts text={`You have ${d.freeGold} Gold free · +${d.freeGpt} a turn`} /></p>
         </div>
 
         <div className="dt-agreement" role="group" aria-labelledby="dt-agreement-label">
@@ -208,7 +211,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
               const below = shared.some((r) => r.kinds.includes(k));
               return <button key={k} type="button" className={`dt-kind${kind === k ? ' on' : ''}`} aria-pressed={kind === k} disabled={!!why}
                 title={why ?? undefined} aria-describedby={below ? 'dt-kinds-why' : undefined} data-testid={`deal-kind-${k}`} onClick={() => d.setKind(k)}>
-                <TreatyEmblem kind={k} size={18} />
+                <TreatyEmblem kind={k} size={24} />
                 <span>{treatyLabel(k)}</span>
                 {why && !below && <small className="dt-kind-why">{why}</small>}
               </button>;
@@ -218,13 +221,13 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
         </div>
 
         {deals ? <div className="dt-sides">
-          <Side {...d.sides.ours} title="You give" testId="deal-you-give" goldSync={goldSync} onInvalidChange={onInvalidChange} />
-          <Side {...d.sides.theirs} title={`${upperFirst(withThe(name))} ${verbFor(name, 'give')}`} testId="deal-they-give" goldSync={goldSync} onInvalidChange={onInvalidChange} />
+          <Side {...d.sides.ours} crest={<EmpireMark view={view} team={view.team} size={25} />} title="You give" testId="deal-you-give" goldSync={goldSync} onInvalidChange={onInvalidChange} />
+          <Side {...d.sides.theirs} crest={<EmpireMark view={view} team={team} size={25} />} title={`${upperFirst(withThe(name))} ${verbFor(name, 'give')}`} testId="deal-they-give" goldSync={goldSync} onInvalidChange={onInvalidChange} />
         </div> : <p className="pt-deal-none">Gold trades are off in this game.</p>}
 
         {/* What the agreement means comes after the terms you edit. */}
         {kind && <div className="dt-explain">
-            {kind && <p className="dt-definition"><strong>{treatyLabel(kind)}:</strong> {treatyDefinition(kind)}</p>}
+            <p className="dt-definition">{treatyDefinition(kind)}</p>
             {d.joins && <p className="dt-note" data-testid="join-war">{d.joins}.</p>}
             {d.consequences.length > 0 && <Terms items={d.consequences} className="dt-consequences" />}
         </div>}
