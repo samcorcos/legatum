@@ -34,10 +34,10 @@ These are the enduring principles behind how Legatum is won. They guide how goal
    - *Teaches:* winning makes you a target, so prepare your defence first.
    - *Settles:* stop a runaway by giving rivals something to take, never by taxing the leader or propping up the weak. Empires may fall. The end should still be a contest between great powers.
 
-7. **Many roads lead to victory, and all of them cross a rival's.**
-   Conquerors, builders, and dealmakers can all win. None of them can do it by ignoring everyone else.
-   - *Teaches:* choose your road for your people, your land, and your neighbours, and change it when they change.
-   - *Settles:* when everyone takes the same road, strengthen its counters and the alternatives. When a road never meets a rival, put something contested on it.
+7. **History is written by warfare — you cannot turtle your way to victory.**
+   Builders, traders, and conquerors all have a place, but this game does not encourage passive players who hide behind walls and avoid combat. Real history was shaped by warfare, and winning respects that.
+   - *Teaches:* build an economy to fight, expand, and contest what matters — never to sit out the game in safety.
+   - *Settles:* do not design passive victory paths that let an empire ignore wars and combat. Every winning road must pull empires into contested ground and real fighting.
 
 8. **When nothing is left to decide, end the game.**
    The last stretch is a last stand. It exists so rivals can still act and the leader can still fail.
