@@ -2235,6 +2235,28 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
     }
 }
 
+/// Count supply again for each living empire that a mission in `events` handed a unit or building:
+/// prizes come with scoring, after the turn's count. What was paid counts, not what the mission
+/// lists, so Gold, Food and a second go change nothing.
+pub(crate) fn update_supply_after_prizes(state: &mut GameState, events: &mut Vec<Event>) {
+    use crate::missions::Prize;
+    let winners: std::collections::BTreeSet<PlayerId> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::MissionCompleted {
+                player,
+                prize: Some(Prize::Units { .. } | Prize::Building { .. }),
+                ..
+            } => Some(*player),
+            _ => None,
+        })
+        .filter(|p| state.player(*p).alive)
+        .collect();
+    for p in winners {
+        update_player_supply(state, p, events);
+    }
+}
+
 /// `update_supply` for one empire. Reads and writes no other empire's records.
 fn update_player_supply(state: &mut GameState, p: PlayerId, events: &mut Vec<Event>) {
     let industry = state.setup.rule_experiments.industry;

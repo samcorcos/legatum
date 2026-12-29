@@ -610,6 +610,9 @@ pub fn resolve_turn(
             .is_some_and(|d| !d.resource_deals.is_empty())
     {
         crate::resources::update_supply(&mut s, &mut events);
+    } else {
+        // Everyone else keeps this turn's count: a new War or a sold city shows in the next one.
+        crate::resources::update_supply_after_prizes(&mut s, &mut events);
     }
     crate::diplomacy::emit_expiring_lease_warnings(&s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
