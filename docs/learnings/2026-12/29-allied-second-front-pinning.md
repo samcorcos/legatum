@@ -3,7 +3,7 @@
 Date: 2026-12-29  
 Issue: [#3937](https://github.com/samcorcos/legatum/issues/3937) (Mode A Design Review: [#3937#issuecomment-8198931349](https://github.com/samcorcos/legatum/issues/3937#issuecomment-8198931349))  
 PR: [#4106](https://github.com/samcorcos/legatum/pull/4106)  
-Merge base: `e19c0a002` (`RULES_VERSION = 196`, zero `crates/core` changes, zero tape-pin drift)
+Merge base: `a202003b3` (benchmarks run on code-identical pre-rebase `fccb6cf83` over `e19c0a002`; `RULES_VERSION = 196`, zero `crates/core` changes; Easy/Normal `default_ai_tapes` unchanged, Hard-only `scripted_hard_city_fire_tape` refreshed in `crates/sim/tests/pins.json`)
 
 ## Motivation & Athens–Switzerland Anchor
 
@@ -75,4 +75,4 @@ Comparing `allied_pinning = 0` vs `3` on the exact same merge base (`0` panics; 
 
 ## Pin & Determinism Impact
 
-- `crates/sim/tests/pins.json`: **0 changes** (`default_ai_tapes_are_pinned` and all `12/12` `determinism` tests including `scripted_hard_city_fire_tape_survives_every_save_boundary` pass unchanged).
+- `crates/sim/tests/pins.json`: Easy/Normal `default_ai_tapes` **unchanged** (`default_ai_tapes_are_pinned` and all `12/12` `determinism` tests pass unchanged); Hard-only `scripted_hard_city_fire_tape` refreshed (`222413629244491946 -> 14361823980976632` via `tools/sim/repin.sh`, verified with `cargo test --release -p legatum-sim --bin legatum-sim`, `143/143` passed).
