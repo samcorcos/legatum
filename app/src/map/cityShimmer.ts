@@ -54,15 +54,20 @@ export function drawShimmerTile(ctx: CanvasRenderingContext2D, look: ShimmerLook
   ctx.restore();
 }
 
-/** The same light on the city's name banner. */
-export function drawShimmerBanner(ctx: CanvasRenderingContext2D, look: ShimmerLook, x: number, span: number, box: Rect): void {
+let mask: HTMLCanvasElement | null = null;
+/** The same light on the city's name banner, only where `paint` draws it: a banner has a pointed end and a seal, and light on its box spilled onto the map. */
+export function drawShimmerBanner(ctx: CanvasRenderingContext2D, look: ShimmerLook, x: number, span: number, box: Rect, dpr: number, paint: (g: CanvasRenderingContext2D) => void): void {
   if (look.sweep === null) return;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(box.x, box.y, box.w, box.h);
-  ctx.clip();
-  band(ctx, look.sweep, x, span, box.y, box.h);
-  ctx.restore();
+  mask ??= document.createElement('canvas');
+  mask.width = Math.ceil(box.w * dpr);
+  mask.height = Math.ceil(box.h * dpr);
+  const g = mask.getContext('2d');
+  if (!g || !mask.width || !mask.height) return;
+  g.setTransform(dpr, 0, 0, dpr, -box.x * dpr, -box.y * dpr);
+  paint(g);
+  g.globalCompositeOperation = 'source-in';
+  band(g, look.sweep, x, span, box.y, box.h);
+  ctx.drawImage(mask, box.x, box.y, mask.width / dpr, mask.height / dpr);
 }
 
 /** A soft leaning band of light, `sweep` of the way from left of `x - span` to right of `x + span`. */
