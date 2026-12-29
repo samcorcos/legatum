@@ -138,6 +138,9 @@ pub struct Board {
     borders: Vec<u8>,
     units: Vec<Unit>,
     poses: Vec<Pose>,
+    /// Peak displacement from rest and snapped hex attack direction of each ground unit while off its rest, so a blow
+    /// mid-lunge cannot flip which side a co-located partner steps to (`Board::feet`).
+    lunged: BTreeMap<u32, (f32, [f32; 2])>,
     caravans: caravans::Caravans,
     /// The clock at the last frame.
     drawn: f32,
@@ -357,6 +360,12 @@ fn built_walls(tile: u32) -> String {
     format!("walls-{tile}")
 }
 
+/// Nearest of the six hex-side unit directions.
+fn snap_hex([e, s]: [f32; 2]) -> [f32; 2] {
+    let (sin, cos) = ((s.atan2(e) / FRAC_PI_3).round() * FRAC_PI_3).sin_cos();
+    [cos, sin]
+}
+
 /// Squares of land that [`Board::get_ready`] works out at a time, and after them hexes that it plants.
 const STEP: [usize; 2] = [400, 32];
 
@@ -540,6 +549,7 @@ impl Board {
             borders: vec![],
             units: vec![],
             poses: vec![],
+            lunged: BTreeMap::new(),
             caravans: Default::default(),
             drawn: 0.,
             ambient: 0,
@@ -600,6 +610,7 @@ impl Board {
             self.marks = [0.; 4];
             (self.cities, self.improvements, self.sites) = Default::default();
             (self.units, self.poses, self.growth) = Default::default();
+            self.lunged.clear();
             self.roads = vec![0; (size[0] * size[1]) as usize];
             self.fields = self.roads.clone();
             self.borders = self.roads.clone();
@@ -1331,6 +1342,7 @@ impl Board {
             .filter_map(Pose::read)
             .filter(|p| p.unit < self.units.len() && seen.insert(p.unit) && self.sees(p.home))
             .collect();
+        self.track_lunges();
         let solid = |p: &&Pose| {
             let found = self.models.find(&self.piece(p).0);
             found.is_some_and(|(_, loaded)| p.air.is_none() || loaded.aloft.is_some())
@@ -1591,6 +1603,15 @@ impl Board {
         }
         let off = |p: &Pose| [p.at[0] - p.rest[0], p.at[1] - p.rest[1]];
         let far = |p: &Pose| off(p)[0].hypot(off(p)[1]);
+        let peak = |p: &Pose| {
+            let cur = far(p);
+            let best = self
+                .units
+                .get(p.unit)
+                .and_then(|u| self.lunged.get(&u.id))
+                .map_or(cur, |&(was, _)| was.max(cur));
+            (best, cur)
+        };
         // Where it rests, which way it lunges, and how far.
         let lunge = |p: &Pose| {
             let (from, long) = (self.place(p.rest), far(p));
@@ -1601,27 +1622,80 @@ impl Board {
         let ([mut x, mut y], [e, s], long) = lunge(p);
         (x, y) = (x + e * long, y + s * long);
         for other in &self.poses {
-            if other.home != p.home || self.flies(other) || far(other) <= far(p) {
+            if other.home != p.home
+                || self.flies(other)
+                || far(other) == 0.
+                || peak(other) <= peak(p)
+            {
                 continue;
             }
             let ([a, b], [e, s], long) = lunge(other);
-            let (ahead, beside) = ((x - a) * e + (y - b) * s, (y - b) * e - (x - a) * s);
-            let side = self.passes(town, other, [e, s]);
-            let clear = |room: f32| (room - side * beside).max(0.);
+            let [u, v] = self.lunge_dir(other, [e, s]);
+            let (dx, dy) = (e * long, s * long);
+            let (along, cross) = ((dx * u + dy * v).max(0.), dy * u - dx * v);
+            let (ahead, beside) = ((x - a) * u + (y - b) * v, (y - b) * u - (x - a) * v);
+            let side = self.passes(town, other, [u, v]);
+            let clear = |room: f32| (room - side * (beside - cross)).max(0.);
             // One in the way steps aside as the lunge comes, and stays there until it has gone back.
-            let steps = (long / ahead.max(8.)).min(1.) * (ahead / 8.).clamp(0., 1.);
-            let near = PASS * (1. - ((ahead - long) / PASS).powi(2));
+            let steps = (along / ahead.max(8.)).min(1.) * (ahead / 8.).clamp(0., 1.);
+            let near = PASS * (1. - ((ahead - along) / PASS).powi(2));
             let aside = side * clear(near).max(clear(PASS) * steps);
-            (x, y) = (x - s * aside, y + e * aside);
+            (x, y) = (x - v * aside, y + u * aside);
         }
         [x, y]
     }
 
-    /// To which side of a lunge the other of two before a small town makes way. It goes by their two places and the side of the hex
-    /// attacked, so it stays the same all through, whatever blows they take.
-    fn passes(&self, town: &City, lunges: &Pose, [e, s]: [f32; 2]) -> f32 {
-        let step = std::f32::consts::FRAC_PI_3;
-        let (sin, cos) = ((s.atan2(e) / step).round() * step).sin_cos();
+    /// Remember each ground unit's attack direction and peak offset from rest until it returns, so a blow taken mid-lunge
+    /// cannot rotate the passing line across a hex-side boundary.
+    fn track_lunges(&mut self) {
+        let mut live = BTreeSet::new();
+        for p in &self.poses {
+            if p.air.is_some() || self.flies(p) {
+                continue;
+            }
+            let id = self.units[p.unit].id;
+            let off = [p.at[0] - p.rest[0], p.at[1] - p.rest[1]];
+            let far = off[0].hypot(off[1]);
+            let strike = (p.clip == Some("strike") && p.turned > 0.5)
+                .then(|| snap_hex([-p.heading.sin(), p.heading.cos()]));
+            if far <= 0.01 && strike.is_none() {
+                continue;
+            }
+            live.insert(id);
+            match strike {
+                Some(dir) => {
+                    let peak = if far <= 0.01 {
+                        0.
+                    } else {
+                        self.lunged.get(&id).map_or(far, |&(was, _)| was.max(far))
+                    };
+                    self.lunged.insert(id, (peak, dir));
+                }
+                None => {
+                    self.lunged
+                        .entry(id)
+                        .and_modify(|(peak, _)| *peak = peak.max(far))
+                        .or_insert_with(|| (far, snap_hex([off[0] / far, off[1] / far])));
+                }
+            }
+        }
+        self.lunged.retain(|id, _| live.contains(id));
+    }
+
+    /// The snapped hex direction a unit before a small town is lunging along.
+    fn lunge_dir(&self, p: &Pose, way: [f32; 2]) -> [f32; 2] {
+        if let Some(&(_, dir)) = self.units.get(p.unit).and_then(|u| self.lunged.get(&u.id)) {
+            return dir;
+        }
+        if p.clip == Some("strike") && p.turned > 0.5 {
+            return snap_hex([-p.heading.sin(), p.heading.cos()]);
+        }
+        snap_hex(way)
+    }
+
+    /// To which side of a lunge along `[cos, sin]` the other of two before a small town makes way. It goes by their two places
+    /// and the side of the hex attacked, so it stays the same all through, whatever blows they take.
+    fn passes(&self, town: &City, lunges: &Pose, [cos, sin]: [f32; 2]) -> f32 {
         let width = self.land.width();
         let [a, b] = geom::center(town.tile as i32 % width, town.tile as i32 / width);
         let first = (lunges.rest[0] - a) * PAIR[0] + (lunges.rest[1] - b) * PAIR[1] >= 0.;
@@ -1735,6 +1809,7 @@ impl Board {
     /// The host shows another moment of the game, not the next one: what differs in it was there before.
     pub fn look_away(&mut self) {
         self.settling.look_away();
+        self.lunged.clear();
     }
 
     /// Whether the last frame left ground to paint, or land that still comes out of the fog, so that another should follow though nothing moves.
@@ -4163,6 +4238,190 @@ mod tests {
                 }
                 if !wide {
                     lunges(&mut board, [x, y], &named);
+                }
+            }
+        }
+    }
+
+    /// When an attacker before a small town is struck mid-lunge (or just before/after contact), the flinch and shove rotate its
+    /// offset from rest as the lunge retreats. The partner sharing the town must keep clear without jumping to the opposite side.
+    #[test]
+    fn struck_attacker_mid_lunge_never_shifts_partner_in_town() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let [x, y] = geom::center(4, 4);
+        let far = |[a, b]: [f32; 2], [c, e]: [f32; 2]| (a - c).hypot(b - e);
+        let ease = |t: f32| {
+            let t = t.clamp(0., 1.);
+            if t < 0.5 {
+                2. * t * t
+            } else {
+                1. - (-2. * t + 2.).powi(2) / 2.
+            }
+        };
+        let lunge_amt = |dt: f32, mounted: bool| {
+            let (out, back, reach) = (280. * 0.42, 280. * 0.9, if mounted { 0.5 } else { 0.4 });
+            if dt < -out || dt > back {
+                0.
+            } else if dt < 0. {
+                reach * (1. + dt / out).powi(2)
+            } else {
+                reach * (1. - ease(dt / back))
+            }
+        };
+        let flinch = |dt: f32| {
+            if !(0. ..=260.).contains(&dt) {
+                return 0.;
+            }
+            let k = dt / 260.;
+            (k * std::f32::consts::PI * 5.).sin() * (1. - k) * 2.6
+        };
+        let shove = |dt: f32, amt: f32| {
+            if dt <= 0. || dt >= 560. {
+                return 0.;
+            }
+            let k = if dt < 60. {
+                1. - (1. - dt / 60.).powi(2)
+            } else {
+                1. - relief::smooth(0., 1., (dt - 60.) / 500.)
+            };
+            amt * k * 0.35
+        };
+        let heading = |[dx, dy]: [f32; 2]| (-dx).atan2(dy);
+        let row = |unit: f32, [rx, ry]: [f32; 2], [ox, oy]: [f32; 2], head: f32, clip: f32| {
+            let mut row = [0.; POSE];
+            (row[0], row[1], row[2], row[3]) = (unit, 40., x + rx + ox, y + ry + oy);
+            (row[4], row[5], row[6]) = (head, if clip > 0. { 1. } else { 0. }, clip);
+            (row[13], row[14]) = (x + rx, y + ry);
+            row
+        };
+
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        let tiles = vec![("Grassland", true, 0); 81];
+        let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [9, 9], "tiles": tiles, "wonders": []});
+        board.update(d, &land.to_string()).unwrap();
+        let size = [293u32, 252];
+        let dry = [255, 0, 0, 58].repeat((size[0] * size[1]) as usize);
+        (board.update_shores(d, q, size, [0, 0, size[0], size[1]], &dry)).unwrap();
+        let cities = serde_json::json!([0, [[40, 1, 1, 2, "Sparta", 0, 0, 0]]]);
+        board.update_cities(&cities.to_string()).unwrap();
+        let units = serde_json::json!([0, [
+            {"id": 1, "kind": "Spearman", "color": [20, 80, 100, 255]},
+            {"id": 9, "kind": "Settler", "color": [20, 80, 100, 255]}
+        ]]);
+        board.update_units(&units.to_string()).unwrap();
+        let own_pack = towns::pack(towns::look(1, towns::SIZES[1]));
+        (board.install_pack(d, q, &own_pack, &pack::files(&own_pack), &|_, _, _| Ok(()))).unwrap();
+
+        // Exact #3674 review case: turn 60°, attacking NE (-60°), struck from E (pushed W, 180°) at 1700 ms.
+        // Before the fix, the partner jumped 5.42 units between 1898 ms and 1899 ms.
+        let run = |board: &mut Board,
+                   att_slot: f32,
+                   att_side: i32,
+                   blow_side: i32,
+                   blow_t: i32,
+                   blow_amt: f32,
+                   mounted: bool,
+                   partner_hit: bool,
+                   step_ms: i32| {
+            board.pose_units(&[]);
+            let (as_, ac) = (att_side as f32 * FRAC_PI_3).sin_cos();
+            let (bs, bc) = (blow_side as f32 * FRAC_PI_3).sin_cos();
+            let att_head = heading([ac, as_]);
+            let blow_head = heading([-bc, -bs]);
+            let att_rest = PAIR.map(|v| v * att_slot);
+            let part_rest = PAIR.map(|v| -v * att_slot);
+            let rest_partner = board.place([x + part_rest[0], y + part_rest[1]]);
+            let mut last: Option<[[f32; 2]; 2]> = None;
+            let mut max_partner_step = 0f32;
+            let mut max_t = 0;
+            for t in (1340..=2420).step_by(step_ms as usize) {
+                let k = lunge_amt((t - 1700) as f32, mounted) * geom::HEX_W;
+                let hit = flinch((t - blow_t) as f32) + shove((t - blow_t) as f32, blow_amt);
+                let att_off = [ac * k + bc * hit, as_ * k + bs * hit];
+                let part_off = if partner_hit {
+                    let ph = flinch((t - 1700) as f32) + shove((t - 1700) as f32, 5.);
+                    [bc * ph, bs * ph]
+                } else {
+                    [0., 0.]
+                };
+                // Strike from 1350..2350; a simultaneous or later Hit takes over heading/clip from blow_t onward.
+                let (clip, head) = if blow_t >= 1700 && (blow_t..blow_t + 620).contains(&t) {
+                    (3., blow_head)
+                } else if (1350..2350).contains(&t) {
+                    (2., att_head)
+                } else {
+                    (0., 0.)
+                };
+                let p_clip = if partner_hit && (1700..2320).contains(&t) {
+                    3.
+                } else {
+                    0.
+                };
+                let rows = [
+                    row(0., att_rest, att_off, head, clip),
+                    row(1., part_rest, part_off, blow_head, p_clip),
+                ];
+                board.pose_units(rows.as_flattened());
+                let now = [0, 1].map(|i| board.feet(&board.poses[i]));
+                assert_eq!(now, [0, 1].map(|i| board.stand(board.poses[i].at)));
+                assert!(
+                    far(now[0], now[1]) > 15.,
+                    "slot={att_slot} att={att_side} blow={blow_side} blow_t={blow_t} t={t}: sep={}",
+                    far(now[0], now[1])
+                );
+                if let Some(prev) = last {
+                    let step = far(now[1], prev[1]);
+                    if step > max_partner_step {
+                        max_partner_step = step;
+                        max_t = t;
+                    }
+                }
+                last = Some(now);
+            }
+            assert!(
+                far(last.unwrap()[1], rest_partner) < 0.01,
+                "partner did not settle back to rest"
+            );
+            (max_partner_step, max_t)
+        };
+
+        // 1 ms replay of the exact #3674 review case (turn 60°, NE=-60° (5), pushed W=180° (3), struck at 1700 ms),
+        // for both foot and mounted attackers and both slots.
+        board.set_view([x, y], 1.25, 50., 60., [1440., 900.]);
+        board.prepare(d, q);
+        for (slot, mounted) in [(1., false), (1., true), (-1., false)] {
+            let (step, at_t) = run(&mut board, slot, 5, 3, 1700, 5., mounted, false, 1);
+            assert!(
+                step < 1.0,
+                "exact #3674 case (slot={slot}, mounted={mounted}): partner shifted {step:.2} units in 1 ms at t={at_t} ms"
+            );
+        }
+
+        // Sweep all 24 camera turns, 6 attack sides, 6 blow sides, and multiple timings/strengths.
+        for turn in 0..24 {
+            board.set_view([x, y], 1.25, 50., 15. * turn as f32, [1440., 900.]);
+            board.prepare(d, q);
+            for att_side in 0..6 {
+                for blow_side in 0..6 {
+                    for (blow_t, amt, p_hit) in [
+                        (1700, 5., false),
+                        (1500, 5., false),
+                        (1850, 8., false),
+                        (1700, 5., true),
+                    ] {
+                        let (step, at_t) = run(
+                            &mut board, 1., att_side, blow_side, blow_t, amt, false, p_hit, 4,
+                        );
+                        assert!(
+                            step < 4.5,
+                            "turn={} att={att_side} blow={blow_side} blow_t={blow_t} amt={amt} p_hit={p_hit}: partner shifted {step:.2} in 4 ms at t={at_t}",
+                            15 * turn
+                        );
+                    }
                 }
             }
         }
