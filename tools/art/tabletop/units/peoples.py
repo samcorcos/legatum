@@ -552,8 +552,11 @@ class Man(Pack):
             keys[name] = {i: pole for i in range(48)}
         self.clips['march'] = self.perform(bar, keys, 48, bodies=[self.body('march', i) for i in range(48)])
 
-    def falls(self, bar, flop=((-7.6, -2.4, 3.2), (-.3, -.4, -.8)), thing=None):
-        """The old fall with a hand that lets go: the weapon drops beside him and the arm goes down after it."""
+    def falls(self, bar, flop=((-7.6, -2.4, 3.2), (-.3, -.4, -.8)), thing=None, held=None, d=None):
+        """The old fall with a hand that lets go: the weapon drops beside him and the arm goes down after it. With `held` = (go, land) he
+        grips it through row `go`. By row `land` the weapon lies still and the hand is empty: before 0.66 of the clip, where the board starts to
+        sink him. `d` is where the weapon points at `go`."""
+        go, land = held or (9, 27)
         count = self.list['clips']['fall']['count']
         bodies = [self.body('fall', i) for i in range(count)]
         self.settle(bodies)
@@ -561,12 +564,12 @@ class Man(Pack):
         end = bodies[-1]
         rows = self.perform(bar, {'r': {0: still['r'], 6: still['r'] + [-.6, -1, 1], 24: flop[0], 30: flop[0]},
                                   'pr': {0: still['pr'], 24: flop[1], 30: flop[1]},
-                                  'hold': {0: 1, 9: 1, 16: 0, 30: 0},
+                                  'hold': {0: 1, go: 1, land if held else 16: 0, 30: 0},
+                                  'd': {0: still['d'], go: d, 30: d} if d else {},
                                   'l': {0: still['l'], 10: still['l'] + [1.4, 1, 2.4], 26: (6.3, -2.4, -7), 30: (6.3, -2.4, -7)},
                                   'lt': {0: (0, 0, 0), 12: (0, 0, 0), 26: (-20, 15, 34), 30: (-20, 15, 34)},
                                   'pl': {0: still['pl'], 12: still['pl'], 26: (1, 0, -.3), 30: (1, 0, -.3)}},
                             count, bodies=bodies)
-        go, land = 9, 27
         start, bar = rows[go, WEAPON].copy(), bar if thing is None else thing
         grip = at(start, self.rig.grips['r'])
         lie = at(end[4], self.J['upperarm_r']) * [1, 1, 0] + [-6, -3, .6]
@@ -852,7 +855,7 @@ def peltast():
         strike[i, WEAPON] = np.c_[held[i, :, :3] * size, at(held[i], grips['r']) - held[i, :, :3] @ grips['r'] * size]
     k.clips['strike'] = strike
     k.marches(way, (-4.6, -.6, 5.2), (2, 17), (5, 4, -4.6))
-    k.clips['fall'] = k.falls(way)
+    k.clips['fall'] = k.falls(way, held=(21, 25), d=(4, 46))
     for c in k.clips:
         k.clips[c] = k.cloaked(k.clips[c], 21, np.array([.8, -3.4, 30 + LEGS]), np.array([.9, -4.2, 18 + LEGS]), c == 'march', down=c == 'fall')
     k.finish()
