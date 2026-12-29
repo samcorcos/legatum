@@ -191,7 +191,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       { strength: BYZANTIUM_BUY_CITY, strengthDetail: byzantiumBuyCityDetail(), price: BYZANTIUM_COLLAPSE, priceDetail: BYZANTIUM_COLLAPSE_DETAIL, strengthIcon: 'yield-gold', priceIcon: 'capital' },
       specialRow('Byzantium', 'unit-tagmatic'),
     ],
-    counteredBy: 'Defend the cities next to Byzantium to raise their price, or go to War. Take the Byzantine cities you want before Constantinople: when it falls, the rest become barbarian camps that raid you.',
+    counteredBy: 'Defend the cities next to Byzantium to raise their price, or go to War: take the cities you want first, then Constantinople.',
   },
   Germany: {
     tier: 'starter',
