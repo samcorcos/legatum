@@ -518,3 +518,5 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 2026-12-29  #3954. The AI plans its first Munitions Works at Gunpowder with both inputs available and adds capacity as the army grows. On the same 48 maps, two slots per Works cut shortages caused by Works capacity from 2,410 to 1,886 unit-turns. Keep two slots. Watch the median delay of 24 turns from Pike and Shot to the first operating Works among builders.
 
 2026-12-29  #3954 / #4063. Industry planners share Chip Fab batches across land units and aircraft. They budget the extra Oil until Nuclear Fission, value Silicon for Fabs and keep Munitions for Rocket Artillery and bombers. Standard skips the new technology and keeps the existing research jitter keys.
+
+2026-12-29 (Claude, #4081): Limited wars. Attackers valuing Constantinople skip the cities Byzantium only occupies. Over 400 six-player Hard games, 18 of 30 settlements reaching 3 conquest points with two neighbours in reach drew a new enemy within five turns (13% at 1 point, 22% at 2), so CONQUEST_TARGET stays 3. See docs/learnings/2026-12/29-third-conquest-draws-a-coalition.md.
