@@ -537,7 +537,8 @@ impl Planner<'_> {
     /// The other Byzantine cities that fall with `city`: it is a Byzantium's current capital,
     /// the collapse rule is on and the gene is on. Known cities count as
     /// themselves; the owner's public city count fills in the rest. A city Byzantium only
-    /// occupies (Limited wars) does not fall with it (`buy_city::capital_fall`).
+    /// occupies (Limited wars) does not fall with it (`buy_city::capital_fall`). That count
+    /// includes unseen occupied cities, and nothing public tells them apart, so it can run high.
     pub(crate) fn byz_collapse_cities(&self, city: &CityView) -> Vec<Option<&CityView>> {
         let v = self.view();
         if self.decisions.byz_capital_target == 0

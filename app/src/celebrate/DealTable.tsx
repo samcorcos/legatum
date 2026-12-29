@@ -168,6 +168,13 @@ export function useTermErrors() {
   };
 }
 
+/** Limited wars: with no city occupied, Peace is about Gold, and this is the way to demand a city. */
+export function AskForCity({ view, team }: { view: PlayerView; team: TeamId }) {
+  if (!warFront(view, team)?.cities?.length) return null;
+  return <button type="button" className="st-more" data-testid="deal-ask-city"
+    onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team, kind: 'Peace', cities: true } })}>Ask for a city instead</button>;
+}
+
 export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt = 0, initialFood = 0, initialResources, close }: {
   view: PlayerView; team: TeamId; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialFood?: number; initialResources?: ResourceTerm[]; close(): void;
 }) {
@@ -228,9 +235,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
           <Side {...d.sides.theirs} crest={<EmpireMark view={view} team={team} size={25} />} title={`${upperFirst(withThe(name))} ${verbFor(name, 'give')}`} testId="deal-they-give" goldSync={goldSync} onInvalidChange={onInvalidChange} />
         </div> : <p className="pt-deal-none">Gold trades are off in this game.</p>}
 
-        {/* Limited wars: with no city occupied, Peace opens here, and this is the way to demand one. */}
-        {!!front?.cities?.length && <button type="button" className="st-more" data-testid="deal-ask-city"
-          onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team, kind: 'Peace', cities: true } })}>Ask for a city instead</button>}
+        <AskForCity view={view} team={team} />
 
         {/* What the agreement means comes after the terms you edit. */}
         {kind && <div className="dt-explain">

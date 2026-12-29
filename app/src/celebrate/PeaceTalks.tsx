@@ -181,8 +181,9 @@ export function PeaceTalks() {
     const { team, offer, initialKind: kind, initialGold: gold, initialGpt: gpt, initialFood: food, initialResources: resources } = screen;
     const key = `${seat}:${team}:${offer?.id ?? ''}:${kind ?? ''}:${gold ?? 0}:${gpt ?? 0}:${food ?? 0}:${JSON.stringify(resources ?? [])}`;
     // Limited wars: while a city is occupied, or when you ask for one, Peace is about cities.
-    const front = settlementFront(view, team, offer) ?? (screen.cities && !offer ? warFront(view, team) : undefined);
-    if (front) return <SettlementTable key={key} view={view} front={front} offer={offer} asking={screen.cities} close={closeManual} />;
+    const front = settlementFront(view, team, offer) ?? (screen.cities ? warFront(view, team) : undefined);
+    // An offer that arrives while you ask for a city keeps your draft: sending it answers that offer.
+    if (front) return <SettlementTable key={screen.cities ? `${seat}:${team}:cities` : key} view={view} front={front} offer={offer} asking={screen.cities} close={closeManual} />;
     // With an offer of theirs open, a deal is an answer to it: any other terms replace it.
     return offer ? <AnswerTable key={key} view={view} offer={offer} asked={gold !== undefined ? { kind, gold, gpt, food, resources } : undefined} chain={false} close={closeManual} />
       : <DealTable key={key} view={view} team={team} initialKind={kind} initialGold={gold} initialGpt={gpt} initialFood={food} initialResources={resources} close={closeManual} />;

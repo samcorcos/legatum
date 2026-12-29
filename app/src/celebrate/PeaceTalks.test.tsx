@@ -135,6 +135,35 @@ it('Peace with no city occupied still offers a way to ask for one (Limited wars)
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeSettlement', to: 1, cities: [41] });
 });
 
+it('a plain Peace offer can be answered with a demand for a city, and never wipes one being drafted (Limited wars)', () => {
+  client.debugState().setup.deals = true;
+  const offered = client.view(0);
+  const tired = { turns: 0, units: 0, cities: 0, total: 0, overrun: false };
+  const beta = (proposals: PlayerView['diplomacy']['proposals']) => ({ ...offered, diplomacy: { ...offered.diplomacy, proposals, limited: {
+    target: 3, memory: 20, gold_percent: 0, conquests: [],
+    wars: [{ enemy: 1, mine: tired, theirs: tired, ends_turn: null, joiners: [], enemy_joiners: [], cities: [{ city: 41, name: 'Nicaea', legal: 2, holder: 2, points: 2, kept: false }] }],
+  } } } as unknown as PlayerView);
+  const theirs = offered.diplomacy.proposals;
+  const click = (id: string) => act(() => host.querySelector<HTMLButtonElement>(`[data-testid=${id}]`)!.click());
+  const demand = () => [...host.querySelectorAll<HTMLButtonElement>('[data-testid=settle-41] button')].find((b) => b.textContent === 'Demand')!;
+  const send = () => host.querySelector<HTMLButtonElement>('[data-testid=settlement-propose]')!;
+  render();
+  act(() => useGame.setState({ views: [beta(theirs)], orders: [[]], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
+  expect(host.querySelector('[data-testid=deal-ask-city]')).toBeNull();
+  click('answer-counter');
+  click('deal-ask-city');
+  expect(send().disabled).toBe(true);
+  act(() => demand().click());
+  expect(send().textContent).toBe('Send counter-offer');
+  // Their offer goes and comes back while the demand is drafted: it stays.
+  for (const now of [[], theirs]) {
+    act(() => useGame.setState({ views: [beta(now)] }));
+    expect(demand().getAttribute('aria-pressed')).toBe('true');
+  }
+  act(() => send().click());
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeSettlement', to: 1, cities: [41] });
+});
+
 it('shows the core refusal on the deal table, disables sending, and focuses Cancel instead of disabled Propose', () => {
   // Our own open offer blocks a second one; theirs wouldn’t (a counter-offer replaces it).
   Object.assign(client.debugState().diplomacy!.proposals[0], { from: 0, to: 1, proposer: 0, consents: [0] });
