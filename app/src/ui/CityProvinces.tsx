@@ -27,7 +27,7 @@ import {
 import { useGame } from '../store';
 import type { CityDispositionChoice, CityView, Faction, Order, PlayerView, ProductionItem } from '../types';
 import { Amounts } from './Amounts';
-import { RazeConfirm } from './RazeConfirm';
+import { RazeConfirm, RazeForecast } from './RazeConfirm';
 import { useFocusBack } from '../useFocusBack';
 import './CityProvinces.css';
 
@@ -67,7 +67,6 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
   const razeConfirm = razeConfirmCity === city.id && pending?.disposition !== 'Raze';
   const garrisoned = outpostGarrisoned(view, city);
   const razeBlocked = Boolean(d.raze_blocker || city.original_capital);
-  const razeLabel = razeTurns === 1 ? '1 turn' : `${razeTurns} turns`;
   const choose = (choice: CityDispositionChoice) => {
     setRazeConfirmCity(null);
     editOrders((list) => withCityDisposition(list, city.id, choice), 'commit');
@@ -153,7 +152,7 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
               <span className="cp-disp-desc">
                 {razeBlocked
                   ? (d.raze_blocker ?? 'Cannot raze an original capital.')
-                  : `Burn the city over ${razeLabel}${noGold ? '' : ' (+10 Gold per population)'}.`}
+                  : <RazeForecast turns={razeTurns} noGold={noGold} />}
               </span>
             </button>
           </div>

@@ -961,7 +961,7 @@ fn multi_upgrade_projects_spending_order_and_independent_machines_silicon() {
 }
 
 #[test]
-fn air_upgrade_enforces_working_factory_and_machines_gate() {
+fn air_upgrade_keeps_empire_machines_without_a_local_factory() {
     let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
     let p0 = PlayerId(0);
     let p1 = PlayerId(1);
@@ -993,8 +993,10 @@ fn air_upgrade_enforces_working_factory_and_machines_gate() {
             to: Some(to),
         }];
         assert!(
-            !crate::rules::validate_orders(&s, p0, &orders).is_empty(),
-            "Biplane -> {to:?} must be refused with 0 Factories"
+            crate::rules::validate_orders(&s, p0, &orders)[0]
+                .message
+                .contains("Machines"),
+            "Biplane -> {to:?} must name the missing supply"
         );
         let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
         assert_eq!(after.aircraft[0].kind, UnitKind::Biplane);
@@ -1019,6 +1021,28 @@ fn air_upgrade_enforces_working_factory_and_machines_gate() {
     // Add Oil -> 1 working Factory + 1 Machine -> Biplane is supplied and upgrades cleanly!
     put_deposit(&mut s, p0, c1, Hex::from_offset(5, 5), Resource::Oil);
     resources::update_supply(&mut s, &mut Vec::new());
+    let base = CityId(3);
+    s.cities
+        .insert(base, bare_city(3, p0, Hex::from_offset(10, 6), false, 5));
+    claim_ring(&mut s, base);
+    s.aircraft[0].city = base;
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(
+        industry::factory_blocker(&s, &s.cities[&base], UnitKind::Fighter),
+        Some(industry::NEEDS_WORKING_FACTORY)
+    );
+    let mut crowded = s.clone();
+    crate::rules::air::base_new(&mut crowded, base, UnitKind::Biplane);
+    resources::update_supply(&mut crowded, &mut Vec::new());
+    let idle = crate::Order::UpgradeAircraft {
+        plane: crowded.aircraft[1].id,
+        to: Some(UnitKind::Bomber),
+    };
+    assert!(
+        crate::rules::validate_orders(&crowded, p0, &[idle])[0]
+            .message
+            .contains("Machines")
+    );
     assert!(crate::rules::validate_orders(&s, p0, &to_fighter).is_empty());
     let (after_ok, _) = resolve_turn(&s, &BTreeMap::from([(p0, to_fighter)]));
     assert_eq!(after_ok.aircraft[0].kind, UnitKind::Fighter);

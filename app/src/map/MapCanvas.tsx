@@ -18,7 +18,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, Order, PlayerView, UnitView } from '../types';
 import { distance, hexEq, hexToPixel, tileIndex, within } from '../hex';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
-import { bannerReach, draw, HEX_SIZE, perf, recoverTerrainCaches, clearPerspectiveTerrain, releaseSurfaceMarks, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type TerritoryOverlay } from './render';
+import { bannerReach, draw, HEX_SIZE, perf, recoverTerrainCaches, clearPerspectiveTerrain, releaseSurfaceMarks, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type SurfaceFrameReason, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
 import { tileCycle } from './tileCycle';
@@ -122,6 +122,36 @@ export function hoverOnlyChange<T extends Record<string, unknown>>(prev: T, next
   return hover;
 }
 
+/** Tile index where a selected own Settler's founding ring sits on the 3D marks page, or -1 if none. */
+export function settlerFoundTile(
+  view: PlayerView | null | undefined,
+  selUnit: UnitView | null | undefined,
+  pendingMarks: ReadonlyMap<number, unknown> | undefined,
+  path: readonly { hex: Hex }[] | null | undefined,
+): number {
+  if (!view || !selUnit || selUnit.owner !== view.me || selUnit.kind !== 'Settler') return -1;
+  const target = pendingMarks?.get(selUnit.id) === 'found' ? selUnit.pos : path?.at(-1)?.hex;
+  return target ? tileIndex(target, view.width, view.height) : -1;
+}
+
+/** Primary reason a 3D surface frame was submitted, for telemetry attribution. */
+export function classifySurfaceReason(flags: {
+  load: boolean;
+  turn: boolean;
+  camera: boolean;
+  anim: boolean;
+  hover: boolean;
+  idle: boolean;
+}): SurfaceFrameReason {
+  if (flags.load) return 'load';
+  if (flags.turn) return 'turn';
+  if (flags.camera) return 'camera';
+  if (flags.anim) return 'anim';
+  if (flags.hover) return 'hover';
+  if (flags.idle) return 'idle';
+  return 'other';
+}
+
 /** Whether a non-ambient animation just finished and needs one full unclipped settle frame. */
 export function fullMotionEnding(hadFullMotion: boolean, fullMotion: boolean): boolean {
   return hadFullMotion && !fullMotion;
@@ -210,8 +240,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // While GPU work drains, gestures can advance the requested camera.
   // Anchors and picks must stay on the last frame the player can see.
   const presented = useRef<Camera | null>(null);
-  /** What stands in 3D on that frame: a clipped frame repaints the marks round the same pieces. */
-  const standing = useRef<Pick<RenderInput, 'view' | 'modeledCities' | 'modeledImprovements' | 'modeledLandmarks' | 'modeledUnits' | 'paintedUnits' | 'paintedWoods' | 'ruinsOnTheirWay'> | null>(null);
+  /** What stands in 3D on that frame: an overlay-only or clipped frame repaints marks round the same pieces. */
+  const standing = useRef<Pick<RenderInput, 'view' | 'modeledCities' | 'modeledImprovements' | 'modeledLandmarks' | 'modeledUnits' | 'modeledWonders' | 'flyers' | 'paintedUnits' | 'paintedWoods' | 'ruinsOnTheirWay'> | null>(null);
   const visibleCamera = () => presented.current ?? cam.current;
   // An Option drag on the 3D table: where it began, and how the table stood.
   const leaning = useRef<{ id: number; from: Point; stance: Stance } | null>(null);
@@ -225,6 +255,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const size = useRef({ w: 800, h: 600, dpr: 1 });
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
+  const surfaceLoadDirty = useRef(false);
+  const surfaceHoverDirty = useRef(false);
   const cameraDriverRef = useRef<CameraDriverController | null>(null);
   /** Where a jump has put the view since the last frame drawn. */
   const jumped = useRef<Camera | null>(null);
@@ -489,7 +521,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     void import('./mapSurface').then(async ({ createMapSurface }) => {
       if (disposed) return;
       renderer = await createMapSurface(layer, lost, activation.signal, {
-        redraw: () => { if (!disposed) dirty.current = true; },
+        redraw: () => { if (!disposed) { dirty.current = true; surfaceLoadDirty.current = true; } },
       });
       if (disposed) { renderer.dispose(); return; }
       const active = renderer, board = active.board;
@@ -895,9 +927,18 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   });
   const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
-  // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
-  if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
-  else if (frameChanged(frame.current, nextFrame)) dirty.current = true;
+  // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
+  // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
+  const hoverOnly = hoverOnlyChange(frame.current, nextFrame);
+  const settlerMoved = hoverOnly && !!cam.current.table && settlerFoundTile(frame.current.view, frame.current.selUnit, frame.current.pendingMarks, frame.current.pathInfo?.steps)
+    !== settlerFoundTile(nextFrame.view, nextFrame.selUnit, nextFrame.pendingMarks, nextFrame.pathInfo?.steps);
+  if (hoverOnly && !settlerMoved) hoverDirty.current = true;
+  else if (frameChanged(frame.current, nextFrame)) {
+    dirty.current = true;
+    if (settlerMoved || (frame.current.hover !== nextFrame.hover && (frame.current.improveOverlay !== nextFrame.improveOverlay || frame.current.placeOverlay !== nextFrame.placeOverlay || frame.current.airOverlay !== nextFrame.airOverlay))) {
+      surfaceHoverDirty.current = true;
+    }
+  }
   frame.current = nextFrame;
 
   // The panels that can cover a tile: a tile the player is sent to must be left clear of them.
@@ -1562,13 +1603,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         lastSmoulder = t;
         smoulderTick = hasVisibleSmoulder(f.view.cities, cam.current, size.current.w, size.current.h);
       }
-      if (onTable && !Number.isNaN(lastCam.x) && movedSince(cam.current)) movedAt = t;
+      const camChanged = !Number.isNaN(lastCam.x) && movedSince(cam.current);
+      if (onTable && camChanged) movedAt = t;
       const viewMoves = onTable && t - movedAt < VIEW_RESTS_MS;
       if (labelsWait && !viewMoves) dirty.current = true;
-      // A mark that lies on the leaned table has no box of its own to repaint.
-      if (onTable && (hoverDirty.current || orderConfirmLive || confirmClean)) dirty.current = true;
       const hoverMoved = hoverDirty.current && !dirty.current;
-      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !ribbonLive && !shimmerLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
+      if (!dirty.current && !hoverMoved && !fullMotion && !motionEnding && !pulse && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
         // the whole map for every stage cost a slow machine more than the painting did.
         if (!terrainWaiting || !stepTerrain()) return;
@@ -1586,12 +1626,21 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // Water and visible solid pieces share one slow tick. A clipped repaint leaves the GPU picture alone.
       const surfaceTick = idleTick && tableIdle;
       const selectedAir = f.selection?.kind === 'air' ? f.selection.id : null;
-      const pulseOnly = (!standing.current || standing.current.view === f.view) && !recording3d && !surfaceTick && !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !shimmerLive && !celebrating
-        && (!pulse || !!lastRing) && (!(siegePulse || smoulderTick) || lastAmbient.length > 0);
-      const drawT = pulseOnly ? lastFullT : t;
-      if (!pulseOnly) lastFullT = t;
+      const tableFullOverlay = onTable && (hoverMoved || orderConfirmLive || confirmClean);
+      const boardReady = !onTable ? !standing.current || standing.current.view === f.view
+        : standing.current !== null && standing.current.view === f.view && !camChanged;
+      const overlayOnly = boardReady && !recording3d && !surfaceTick && !(spriteIdleActive && idleTick)
+        && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean)
+        && !dirty.current && !fullMotion && !motionEnding
+        && (!pulse || !!lastRing || tableFullOverlay)
+        && (!(siegePulse || smoulderTick) || lastAmbient.length > 0 || tableFullOverlay);
+      // On the leaned 3D table, hover marks, routes and order-confirm ripples have no flat 2D clip box:
+      // repaint the whole 2D overlay canvas over the unchanged 3D WebGPU picture without clipping or submitting 3D.
+      const pulseOnly = overlayOnly && !tableFullOverlay;
+      const drawT = overlayOnly ? lastFullT : t;
+      if (!overlayOnly) lastFullT = t;
       // Idle life keeps its own clock: it moves on a full frame or an idle tick, and holds through the other clipped frames.
-      const idleT = !pulseOnly || idleTick ? t : lastIdleT;
+      const idleT = !overlayOnly || idleTick ? t : lastIdleT;
       lastIdleT = idleT;
       const idleNow = !idleLife ? [] : idleTick || !pulseOnly ? idleClipBoxes(f.view, cam.current, size.current.w, size.current.h, idleT) : lastIdleBoxes;
       const confirmNow = orderConfirmLive ? orderConfirmClipBoxes(activeConfirms, cam.current, size.current.w, size.current.h) : [];
@@ -1670,6 +1719,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         unitPos.set(gift.scout.unit, { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
         if (surface.current) (walks ??= new Map()).set(gift.scout.unit, { path: [gift.at, gift.scout.to], share: e, elapsed: k });
       }
+      if (overlayOnly && onTable) perf.overlayOnlyFrames++;
       if (pulseOnly) {
         perf.partialFrames++;
         ctx.save();
@@ -1753,21 +1803,48 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         reducedMotion: still,
       };
       playedFrom.current = played?.before;
-      // A clipped frame only repaints marks. Surface lifecycle changes and
-      // camera moves always request a full frame.
-      const underlay = pulseOnly ? canvas.dataset.mapMode === '3d' : surface.current?.(input) ?? false;
+      // An overlay-only frame only repaints the 2D overlay canvas. Surface lifecycle changes,
+      // camera moves, and marks-page updates always submit a 3D frame.
+      const wasLoad = surfaceLoadDirty.current;
+      const wasHover = surfaceHoverDirty.current;
+      surfaceLoadDirty.current = false;
+      surfaceHoverDirty.current = false;
+      let underlay: boolean | 'defer';
+      if (overlayOnly) {
+        underlay = canvas.dataset.mapMode === '3d';
+      } else if (surface.current) {
+        const reason = classifySurfaceReason({
+          load: wasLoad || !standing.current,
+          turn: !!standing.current && standing.current.view !== f.view,
+          camera: camChanged || viewMoves,
+          anim: fullMotion || motionEnding,
+          hover: wasHover,
+          idle: surfaceTick,
+        });
+        underlay = surface.current(input);
+        if (underlay === 'defer') {
+          perf.surfaceDeferred++;
+          if (wasLoad) surfaceLoadDirty.current = true;
+          if (wasHover) surfaceHoverDirty.current = true;
+        } else if (underlay) {
+          perf.surfaceFrames++;
+          perf.surfaceReasons[reason]++;
+        }
+      } else {
+        underlay = false;
+      }
       if (underlay === 'defer') {
         // No clip or pixels have changed on a deferred full frame. Redraw
         // both layers at the latest camera and playback time on the next tick.
         dirty.current = true;
         return;
       }
-      if (!pulseOnly) {
-        const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods, ruinsOnTheirWay } = input;
-        standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods, ruinsOnTheirWay } : null;
+      if (!overlayOnly) {
+        const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, modeledWonders, flyers, paintedUnits, paintedWoods, ruinsOnTheirWay } = input;
+        standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, modeledWonders, flyers, paintedUnits, paintedWoods, ruinsOnTheirWay } : null;
       } else if (underlay) Object.assign(input, standing.current);
       const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, pinHits: seenPins, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
-      if (!pulseOnly) {
+      if (!overlayOnly) {
         if (!underlay) retired3d.current = false;
         const inspecting = underlay && cam.current.zoom > MAX_ZOOM;
         if (inspecting !== ((presented.current?.zoom ?? 0) > MAX_ZOOM)) canvas.toggleAttribute('data-inspection', inspecting);

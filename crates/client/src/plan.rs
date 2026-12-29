@@ -1724,6 +1724,26 @@ impl SimSupply {
         }
     }
 
+    // Aircraft retain empire supply when upgrading, regardless of which city hosts them.
+    fn project_air_upgrade(
+        &mut self,
+        view: &PlayerView,
+        plane: UnitId,
+        from: UnitKind,
+        to: UnitKind,
+    ) -> bool {
+        let covered = view
+            .aircraft
+            .iter()
+            .find(|a| a.id == plane)
+            .is_none_or(|a| a.unsupplied != Some(Resource::Oil) && !a.unsupplied_steel);
+        if !self.can_supply_upgrade(view.rule_experiments, from, to, false, covered) {
+            return false;
+        }
+        self.apply_upgrade(view.rule_experiments, from, to);
+        true
+    }
+
     /// Mirrors `legatum_core::resources::upgrade_has_supply_with` (including Industry `Machines`
     /// and dual-resource Future Armour/Stealth `Silicon` + `Machines`).
     fn can_supply_upgrade(
@@ -6064,40 +6084,10 @@ fn raze_forecast_single_pass(
             {
                 continue;
             }
-            if view.rule_experiments.industry && industry::unit_machines_need(to) {
-                let has_working_factory = aircraft_city
-                    .get(&plane)
-                    .and_then(|cid| sim_cities.get(cid))
-                    .is_some_and(|sim| {
-                        sim.view.detail.as_ref().is_some_and(|d| d.resistance == 0)
-                            && !sim.is_unannexed_outpost(view)
-                            && data::has_building(&sim.buildings, BuildingKind::Factory)
-                            && !sim.is_idle_tier(
-                                view.rule_experiments,
-                                &known_techs,
-                                BuildingKind::Factory,
-                            )
-                    });
-                if !has_working_factory {
-                    continue;
-                }
-            }
-            let existing_covered = view
-                .aircraft
-                .iter()
-                .find(|a| a.id == plane)
-                .is_none_or(|a| a.unsupplied != Some(Resource::Oil) && !a.unsupplied_steel);
-            if !supply.can_supply_upgrade(
-                view.rule_experiments,
-                old_kind,
-                to,
-                false,
-                existing_covered,
-            ) {
+            if !supply.project_air_upgrade(view, plane, old_kind, to) {
                 continue;
             }
             gold -= price.total;
-            supply.apply_upgrade(view.rule_experiments, old_kind, to);
             aircraft_kind.insert(plane, to);
         }
         // Prospective candidate rebase evaluated by `rebase_options` (never applied for ordinary
@@ -8438,6 +8428,50 @@ mod tests {
     use super::*;
     use crate::tests::{city, game_with, hex, view_of};
     use legatum_core::diplomacy::RelationState;
+
+    #[test]
+    fn air_upgrade_forecast_reserves_silicon_away_from_factory() {
+        let mut state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        state.setup.industry = true;
+        state.setup.rule_experiments.industry = true;
+        let me = PlayerId(0);
+        state.player_mut(me).techs.extend(TechId::ALL);
+        let base = city(&mut state, 0, hex(2, 2));
+        let industrial = city(&mut state, 0, hex(7, 4));
+        city(&mut state, 1, hex(10, 8));
+        economy::install_building(
+            state.cities.get_mut(&industrial).unwrap(),
+            BuildingKind::Factory,
+        );
+        for (x, r) in [
+            (6, Resource::Iron),
+            (7, Resource::Oil),
+            (8, Resource::Silicon),
+        ] {
+            let t = state.map.get_mut(hex(x, 3)).unwrap();
+            t.owner = Some(me);
+            t.city = Some(industrial);
+            t.resource = Some(r);
+            t.improved = true;
+        }
+        legatum_core::rules::air::base_new(&mut state, base, UnitKind::JetBomber);
+        resources::update_supply(&mut state, &mut Vec::new());
+        let view = view_of(state, 0);
+        let mut supply = SimSupply::from_view(&view, None, false);
+        let silicon = Resource::Silicon as usize;
+        let before = supply.spare[silicon];
+        assert!(supply.project_air_upgrade(
+            &view,
+            view.aircraft[0].id,
+            UnitKind::JetBomber,
+            UnitKind::StealthBomber
+        ));
+        assert_eq!(supply.spare[silicon], before - 1);
+    }
 
     /// The forecast moves one unit's Siege Iron to another exactly as the core does: list order
     /// decides, and a refused removal credits nothing.

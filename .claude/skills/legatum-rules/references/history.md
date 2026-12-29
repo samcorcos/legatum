@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 188 (2026-12-29).** Muster requires units from the empire’s current era or later. Mission edition 2 keeps a route without Muster in every pair (#4020).
+**Rules 189 (2026-12-29).** Muster requires units from the empire’s current era or later. Mission edition 2 keeps a route without Muster in every pair (#4020).
+
+**Rules 188 (2026-12-29).** In Industry, supplied aircraft can upgrade at a base without a Factory (#3988).
 
 **Rules 187 (2026-12-29).** Colonies beta (#4035) adds optional eastern land, Sailing plus Banking ocean travel and permanently automated settlements.
 
