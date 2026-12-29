@@ -496,7 +496,7 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
     {subTab === 'treaties' ? (
       <>
         <p className="trade-summary">Available prices for each agreement this turn. <strong>{touch ? 'Tap' : 'Click'} a price to open that deal.</strong></p>
-        <p className="trade-legend muted"><span className="gain"><Amount sign="+" n={40} unit="Gold" /></span> they pay you · <span className="cost"><Amount sign="−" n={40} unit="Gold" /></span> you pay · <span>Free</span> no Gold either way</p>
+        <p className="trade-legend muted"><span className="gain"><Amounts text="+40 Gold" /></span> they pay you · <span className="cost"><Amounts text="−40 Gold" /></span> you pay · <span>Free</span> no Gold either way</p>
         {teams.length === 0 ? <div className="trade-empty" data-testid="trade-empty">
           <span className="diplo-empty-emblem" aria-hidden="true">
             <TreatyEmblem kind="OpenBorders" size={38} />
