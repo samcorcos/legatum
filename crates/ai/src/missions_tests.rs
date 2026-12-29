@@ -13,6 +13,10 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
                 .map(|s| (f, s))
         })
         .unwrap();
+    mission_fixture(f, s, test)
+}
+
+fn mission_fixture(f: Faction, s: Slot, test: fn(Deed) -> bool) -> PlayerView {
     let mut v = ViewBuilder::new(18, 10)
         .faction(f)
         .known_techs(&TechId::ALL)
@@ -932,4 +936,174 @@ fn a_mission_with_everything_done_is_begun_and_kept() {
         "{:?}",
         p.orders
     );
+}
+
+fn gift_view(need: i32) -> PlayerView {
+    let mut v = fixture(|d| matches!(d, Deed::Gift(_)));
+    v.missions[0]
+        .deeds
+        .iter_mut()
+        .find(|d| !d.done)
+        .unwrap()
+        .need = need;
+    v
+}
+
+#[test]
+fn gift_savings_survive_quiet_turns_without_blocking_payment() {
+    use crate::Brain;
+    let mut v = gift_view(10);
+    v.economy.gold_per_turn.total = 2;
+    let mut brain = crate::fixture::brain(&v, 42, AiDifficulty::Hard);
+    for gold in [2, 4, 6, 8, 10] {
+        v.turn += 1;
+        v.economy.gold = gold;
+        let orders = brain.orders(&v);
+        let gifts: Vec<_> = orders
+            .iter()
+            .filter(|o| matches!(o, Order::GiveGold { .. }))
+            .collect();
+        if gold < 10 {
+            assert!(gifts.is_empty());
+            assert_eq!(brain.effective_turn_allocation(&v).gold_floor, gold);
+        } else {
+            assert_eq!(
+                gifts,
+                [&Order::GiveGold {
+                    to: ENEMY,
+                    amount: 10
+                }]
+            );
+        }
+    }
+}
+
+#[test]
+fn gift_waits_for_spare_and_releases_defence_money_like_treasury() {
+    use crate::operation::{Operation, OperationKind};
+    let mut v = gift_view(100);
+    v.economy.gold = 110;
+    v.economy.gold_per_turn.total = 5;
+    let mut p = hard(&v);
+    p.allocation.gold_floor = 11;
+    assert_eq!(p.plan_coalition_gift(&[]), None);
+    p.choose_missions();
+    assert_eq!((p.age_card_savings, p.allocation.gold_floor), (110, 110));
+
+    let mut p = hard(&v);
+    p.decisions.operations = 1;
+    p.campaigns.operation = Some(Operation::new(
+        OperationKind::Defend {
+            city: CityId(1),
+            reserve: 0,
+        },
+        v.turn,
+        5,
+        2,
+    ));
+    assert_eq!(p.plan_coalition_gift(&[]), None);
+    p.choose_missions();
+    assert_eq!(p.allocation.gold_floor, 105);
+
+    v.cities[0].is_capital = true;
+    let mut p = hard(&v);
+    p.ctx.threat[0] = 10000;
+    assert_eq!(p.plan_coalition_gift(&[]), None);
+    p.choose_missions();
+    assert_eq!(p.allocation.gold_floor, 0);
+}
+
+#[test]
+fn failed_gift_retries_with_a_legal_partner_and_visible_net_progress() {
+    use legatum_core::diplomacy::{Relation, RelationState};
+    let mut v = gift_view(100);
+    v.economy.gold = 100;
+    assert_eq!(hard(&v).plan_coalition_gift(&[TeamId(2)]), None);
+    assert_eq!(
+        hard(&v).plan_coalition_gift(&[]),
+        Some(Order::GiveGold {
+            to: ENEMY,
+            amount: 100
+        })
+    );
+    // A surprise declaration prevents the transfer. Core reports unchanged gold and progress.
+    v.turn += 1;
+    v.diplomacy.relations.push(Relation {
+        a: v.team,
+        b: TeamId(2),
+        state: RelationState::War,
+        effective_turn: v.turn,
+        guarantee_until: 0,
+        version: 1,
+        security: None,
+        war_id: Some(1),
+        declarers: vec![TeamId(2)],
+    });
+    let mut p = hard(&v);
+    assert_eq!(p.plan_coalition_gift(&[]), None);
+    p.choose_missions();
+    assert_eq!(p.allocation.gold_floor, 100);
+    v.diplomacy.met.push(TeamId(3));
+    let to = legatum_core::PlayerId(3);
+    assert_eq!(
+        hard(&v).plan_coalition_gift(&[]),
+        Some(Order::GiveGold { to, amount: 100 })
+    );
+    // The recipient gave 30 back. Only the net 70 counts.
+    v.turn += 1;
+    v.economy.gold = 30;
+    v.missions[0]
+        .deeds
+        .iter_mut()
+        .find(|d| !d.done)
+        .unwrap()
+        .have = 70;
+    assert_eq!(
+        hard(&v).plan_coalition_gift(&[]),
+        Some(Order::GiveGold { to, amount: 30 })
+    );
+}
+
+#[test]
+fn shared_gift_pays_the_larger_remainder_once_and_requires_missions() {
+    let gift = |d| matches!(d, Deed::Gift(_));
+    let mut slots =
+        Slot::all().filter(|s| s.mission(Faction::Egypt).deeds.iter().copied().any(gift));
+    let mut v = mission_fixture(Faction::Egypt, slots.next().unwrap(), gift);
+    v.missions[0]
+        .deeds
+        .iter_mut()
+        .find(|d| !d.done)
+        .unwrap()
+        .need = 40;
+    let mut second = mission_fixture(Faction::Egypt, slots.next().unwrap(), gift)
+        .missions
+        .remove(0);
+    let mut city = v.cities[0].clone();
+    city.id = CityId(3);
+    city.pos = off(8, 3);
+    v.cities.push(city);
+    second.city = Some(CityId(3));
+    second.deeds.iter_mut().find(|d| !d.done).unwrap().need = 60;
+    v.missions.push(second);
+    v.economy.gold = 60;
+    let mut p = hard(&v);
+    let gift = p.plan_coalition_gift(&[]).unwrap();
+    assert_eq!(
+        gift,
+        Order::GiveGold {
+            to: ENEMY,
+            amount: 60
+        }
+    );
+    p.orders.push(gift);
+    p.choose_missions();
+    assert_eq!(
+        (p.gold_left, p.age_card_savings, p.allocation.gold_floor),
+        (0, 0, 0)
+    );
+    v.rule_experiments.missions = false;
+    let off = hard(&v).plan_coalition_gift(&[]);
+    v.missions.clear();
+    assert_eq!(off, hard(&v).plan_coalition_gift(&[]));
 }

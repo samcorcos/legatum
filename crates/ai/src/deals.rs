@@ -1580,7 +1580,12 @@ impl Planner<'_> {
         let off = v.rule_experiments.faction_rules_off;
         let spare = self.gold_left - self.gold_reserve();
         let amount = if gift > 0 {
-            gift.min(spare)
+            // Diplomacy runs before purchases. Leave the whole balance available
+            // for defence until we can finish the deed in one payment.
+            if spare < gift || self.mission_defence_needed() {
+                return None;
+            }
+            gift
         } else {
             (spare * GIFT_PERCENT / 100).min(GIFT_MAX)
         };

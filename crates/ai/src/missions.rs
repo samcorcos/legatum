@@ -868,6 +868,16 @@ impl Planner<'_> {
                     .contains(&legatum_core::diplomacy::pair(v.team, v.team_of(o))))
     }
 
+    fn mission_city_exposed(&self, capital_only: bool) -> bool {
+        self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+            (!capital_only || c.is_capital) && self.ctx.threat[i] > self.local_defense(c)
+        })
+    }
+
+    pub(crate) fn mission_defence_needed(&self) -> bool {
+        self.active_defend_operation().is_some() || self.mission_city_exposed(false)
+    }
+
     /// Begin, move and stop missions: at most `MAX_UNDER_WAY` at once, one in each city.
     pub(crate) fn choose_missions(&mut self) {
         let v = self.view();
@@ -1011,19 +1021,22 @@ impl Planner<'_> {
                 city,
             });
         }
-        if self.mission_need(|d| matches!(d, Deed::Treasury(_))) > 0 {
+        // Diplomacy already deducted any planned gift. Save only between
+        // payments, and recompute from visible progress if a transfer fails.
+        if self.mission_need(|d| matches!(d, Deed::Treasury(_))) > 0
+            || (self.mission_need(|d| matches!(d, Deed::Gift(_))) > 0
+                && !self
+                    .orders
+                    .iter()
+                    .any(|o| matches!(o, Order::GiveGold { .. })))
+        {
             self.age_card_savings = v.economy.gold;
             // Keep later upgrades and air purchases from consuming the accumulated treasury on
             // quiet turns. Under siege the emergency passes may spend what we earn, not the
             // hoard, unless the capital itself is in danger.
-            let exposed = |capital: bool| {
-                self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
-                    (!capital || c.is_capital) && self.ctx.threat[i] > self.local_defense(c)
-                })
-            };
-            let floor = if exposed(true) {
+            let floor = if self.mission_city_exposed(true) {
                 0
-            } else if self.active_defend_operation().is_some() || exposed(false) {
+            } else if self.mission_defence_needed() {
                 v.economy.gold - v.economy.gold_per_turn.total.max(0)
             } else {
                 v.economy.gold
