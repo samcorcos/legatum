@@ -114,7 +114,7 @@ pub fn dismiss_guards(state: &mut GameState, events: &mut Vec<crate::Event>) {
     let guards: Vec<(UnitId, bool, Option<UnitId>)> = state
         .units
         .values()
-        .filter(|u| !u.owner.is_barbarian() && super::is_military(u.kind))
+        .filter(|u| !u.owner.is_barbarian())
         .filter_map(|u| {
             let c = state.cities.get(&state.map.get(u.pos)?.city?)?;
             if c.pos != u.pos || state.same_team(c.owner, u.owner) {
@@ -125,7 +125,10 @@ pub fn dismiss_guards(state: &mut GameState, events: &mut Vec<crate::Event>) {
                 .iter()
                 .filter(|p| p.alive && state.at_war(p.id, c.owner))
                 .peekable();
-            let leaves = enemies.peek().is_none() || enemies.any(|p| !state.at_war(p.id, u.owner));
+            // A civilian taken with the city never stays.
+            let leaves = !super::is_military(u.kind)
+                || enemies.peek().is_none()
+                || enemies.any(|p| !state.at_war(p.id, u.owner));
             let relief = state
                 .units
                 .values()
@@ -133,6 +136,7 @@ pub fn dismiss_guards(state: &mut GameState, events: &mut Vec<crate::Event>) {
                     r.goto == Some(c.pos)
                         && r.pos.distance(c.pos) == 1
                         && super::is_military(r.kind)
+                        && super::is_military(u.kind)
                         && state.same_team(r.owner, c.owner)
                 })
                 .map(|r| r.id);

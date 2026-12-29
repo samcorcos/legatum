@@ -1092,6 +1092,8 @@ fn a_guard_at_peace_with_an_enemy_of_the_city_steps_outside() {
             s.units[&f.friend].pos, at,
             "it stays while it fights them all"
         );
+        // The Settler taken with the city never stays: it would shield it as well.
+        assert!(s.units.values().all(|u| u.pos != at || u.id == f.friend));
         for (a, b, r) in change {
             relate(&mut s, *a, *b, *r);
         }
