@@ -536,7 +536,8 @@ impl Planner<'_> {
 
     /// The other Byzantine cities that fall with `city`: it is a Byzantium's current capital,
     /// the collapse rule is on and the gene is on. Known cities count as
-    /// themselves; the owner's public city count fills in the rest.
+    /// themselves; the owner's public city count fills in the rest. A city Byzantium only
+    /// occupies (Limited wars) does not fall with it (`buy_city::capital_fall`).
     pub(crate) fn byz_collapse_cities(&self, city: &CityView) -> Vec<Option<&CityView>> {
         let v = self.view();
         if self.decisions.byz_capital_target == 0
@@ -550,18 +551,16 @@ impl Planner<'_> {
         {
             return Vec::new();
         }
-        let mut out: Vec<_> = v
-            .cities
-            .iter()
+        let (occupied, fall): (Vec<_>, Vec<_>) = (v.cities.iter())
             .filter(|c| c.owner == city.owner && c.id != city.id)
-            .map(Some)
-            .collect();
+            .partition(|c| c.occupied_from.is_some());
+        let mut out: Vec<_> = fall.into_iter().map(Some).collect();
         let total = v
             .players
             .iter()
             .find(|p| p.id == city.owner)
             .map_or(0, |p| p.cities as usize)
-            .saturating_sub(1);
+            .saturating_sub(1 + occupied.len());
         out.resize(out.len().max(total), None);
         out
     }

@@ -10,7 +10,7 @@ import { MeetingTakeover } from './MeetingTakeover';
 import { PeaceTalks, WarPlate } from './PeaceTalks';
 import { PeaceTalksLayer, RaceLayer } from '../mobile/pages/race/RaceLayer';
 import type { Moment } from './moments';
-import type { PlayerView } from '../types';
+import type { ClaimView, PlayerView } from '../types';
 
 let host: HTMLDivElement, root: Root, client: FixtureClient;
 const render = () => act(() => root.render(<CelebrationProvider><PeaceTalks /></CelebrationProvider>));
@@ -107,6 +107,32 @@ it('Offer Peace opens the deal table on Peace: Gold either way, capped, the answ
   addTo('deal-they-give', '+ Gold');
   act(() => inTable('Propose deal')!.click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeTreaty', to: 1, kind: 'Peace', gold: -50 });
+});
+
+it('Peace with no city occupied still offers a way to ask for one (Limited wars)', () => {
+  client.debugState().diplomacy!.proposals = [];
+  client.debugState().setup.deals = true;
+  const plain = client.view(0);
+  const tired = { turns: 0, units: 0, cities: 0, total: 0, overrun: false };
+  const beta = (cities: ClaimView[]): PlayerView => ({ ...plain, diplomacy: { ...plain.diplomacy, limited: {
+    target: 3, memory: 20, gold_percent: 0, conquests: [],
+    wars: [{ enemy: 1, mine: tired, theirs: tired, ends_turn: null, joiners: [], enemy_joiners: [], cities }],
+  } } } as unknown as PlayerView);
+  const open = (view: PlayerView) => act(() => useGame.setState({ views: [view], orders: [[]], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
+  const ask = () => host.querySelector<HTMLButtonElement>('[data-testid=deal-ask-city]');
+  render();
+  // Nothing to ask for: no beta, or no city of theirs you know and may demand.
+  open(plain);
+  expect(ask()).toBeNull();
+  open(beta([]));
+  expect(inTable('Propose deal')).toBeTruthy();
+  expect(ask()).toBeNull();
+  open(beta([{ city: 41, name: 'Nicaea', legal: 2, holder: 2, points: 2, kept: false } as ClaimView]));
+  act(() => ask()!.click());
+  // The list of their cities is already open.
+  act(() => [...host.querySelectorAll<HTMLButtonElement>('[data-testid=settle-41] button')].find((b) => b.textContent === 'Demand')!.click());
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid=settlement-propose]')!.click());
+  expect(useGame.getState().orders[0]).toContainEqual({ type: 'ProposeSettlement', to: 1, cities: [41] });
 });
 
 it('shows the core refusal on the deal table, disables sending, and focuses Cancel instead of disabled Propose', () => {
