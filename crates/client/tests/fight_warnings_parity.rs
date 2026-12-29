@@ -702,6 +702,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
     let mut freed = fallen.clone();
     freed.liberated_to = Some(PlayerId(2));
     let card_freed = fight_card(&vl, unit_view(&vl, ul), tol, &f_lug, Some(&freed), 0);
+    assert_eq!(card_freed.title, "You will free Lugano");
     let block = &card_freed.why.block.as_ref().unwrap().result;
     assert!(
         block.text.starts_with("You free Lugano. It returns to "),

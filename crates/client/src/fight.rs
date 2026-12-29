@@ -526,6 +526,7 @@ struct Ends<'a> {
     they_lose: i32,
     walls_lose: i32,
     sacked: bool,
+    freed: bool,
     /// The figures are the whole assault's, not this attack's alone.
     pooled: bool,
     walls: &'a str,
@@ -540,7 +541,13 @@ fn headline(p: &Ends) -> Headline {
     let action = if captures {
         format!(
             "{} {}",
-            if p.sacked { "sack" } else { "capture" },
+            if p.sacked {
+                "sack"
+            } else if p.freed {
+                "free"
+            } else {
+                "capture"
+            },
             p.city.unwrap_or(them)
         )
     } else if p.win_label == "drop it to 0 health" {
@@ -951,6 +958,11 @@ pub fn fight_card(
     let sacked = sack_gold.is_some()
         || city
             .is_some_and(|c| my_faction.is_some() && legatum_core::forecast::sacks_city(view, c));
+    // A friend's city goes back to them, so nothing a capture brings applies.
+    let freed_for = city
+        .filter(|_| captures && !destroyed)
+        .and_then(|c| legatum_core::forecast::freed_for(view, c))
+        .map(|home| with_the(&empire_if_met(view, home)));
     let mut head = headline(&Ends {
         win: win >= 100,
         loss: loss >= 100,
@@ -962,6 +974,7 @@ pub fn fight_card(
         they_lose: f.defender_hp - def_after,
         walls_lose: walls_loss,
         sacked,
+        freed: freed_for.is_some(),
         pooled,
         walls: walls_word,
         garrison_hit: city.is_some() && defender.is_some(),
@@ -1012,11 +1025,6 @@ pub fn fight_card(
         .or_else(|| risk.clone())
         .or_else(|| (others > 0).then(|| "These numbers are for this attack alone.".into()));
 
-    // A friend's city goes back to them, so nothing a capture brings applies.
-    let freed_for = city
-        .filter(|_| captures && !destroyed)
-        .and_then(|c| legatum_core::forecast::freed_for(view, c))
-        .map(|home| with_the(&empire_if_met(view, home)));
     let homecoming = !destroyed
         && captures
         && freed_for.is_none()

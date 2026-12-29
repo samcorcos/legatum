@@ -43,9 +43,9 @@ export type ForecastHeadline = {
 };
 
 /** The forecast's win label as an action on this target: "destroy the Spearman", "capture Rome". */
-export function winAction(winLabel: string, defName: string, cityName: string | null, sacked = false): string {
+export function winAction(winLabel: string, defName: string, cityName: string | null, sacked = false, freed = false): string {
   // A Celtic capture burns the city (core `rules/battle.rs`): it is sacked, never held.
-  if (/capture/.test(winLabel)) return `${sacked ? 'sack' : 'capture'} ${cityName ?? defName}`;
+  if (/capture/.test(winLabel)) return `${sacked ? 'sack' : freed ? 'free' : 'capture'} ${cityName ?? defName}`;
   if (winLabel === 'drop it to 0 health') return `drop ${cityName ?? defName} to 0 health`;
   if (winLabel === 'destroy it') return `destroy the ${defName}`;
   return winLabel;
@@ -68,6 +68,8 @@ export function forecastHeadline(p: {
   through?: { walls: number; health: number };
   /** A Celtic capture: the city burns for Gold (the core sends `sack_gold`). */
   sacked?: boolean;
+  /** A friend's city: it goes back to them. */
+  freed?: boolean;
   /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
   pooled?: boolean;
   /** The city owner's name for its Walls ("Alpine Redoubt"); "Walls" when omitted (#2183). */
@@ -77,7 +79,7 @@ export function forecastHeadline(p: {
    *  own unit. "Spearman garrison" is the one name the whole-fight block below uses too (#2180). */
   garrisonHit?: boolean;
 }): ForecastHeadline {
-  const action = winAction(p.winLabel, p.defName, p.cityName, p.sacked);
+  const action = winAction(p.winLabel, p.defName, p.cityName, p.sacked, p.freed);
   const target = p.garrisonHit && p.cityName ? `${p.cityName}'s ${p.defName} garrison` : p.cityName ?? `the ${p.defName}`;
   const walls = p.wallsLose ?? 0;
   const theyTotal = p.theyLose + walls;
@@ -308,10 +310,13 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const sacked = sackGold != null || (!!city && celticSack(view, city, unit.owner));
   const takenNow = assault ? assault.can_capture && assault.capture_chance >= 100
     : !ranged && win >= 100 && /capture/.test(winLabel);
+  // A friend's city goes back to them, so nothing a capture brings applies (core `forecast::freed_for`).
+  const freed = city && !destroyed && !ranged && attacksInMelee(unit.kind) ? freedFor(view, city) : null;
+  const freedTo = freed === null ? null : withThe(empireIfMet(view, freed));
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
-    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, through, sacked,
+    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, through, sacked, freed: freedTo !== null,
     pooled: pooledCity, garrisonHit: !!city && !!defUnit?.military,
     wallsName: city ? itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, city.owner)) : undefined,
   });
@@ -375,9 +380,6 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const exposed = (assault ?? f).garrison_at_risk;
   const lockWarning = exposed ? 'Visible ranged units can kill your new garrison next turn. Send relief or lose the city.'
     : !rebelWarning && !sacked && city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city) : null;
-  // A friend's city goes back to them, so nothing a capture brings applies (core `forecast::freed_for`).
-  const freed = city && !destroyed && !ranged && attacksInMelee(unit.kind) ? freedFor(view, city) : null;
-  const freedTo = freed === null ? null : withThe(empireIfMet(view, freed));
   const elsewhereName = elsewhere ? itemName({ kind: 'Unit', unit: elsewhere.kind }, view.players.find((p) => p.id === elsewhere.owner)?.faction) : null;
   const combinedReplyingCount = combinedMe
     ? combined!.attacks.filter((a) => a.attack_kind === 'Melee' && a.damage_to_attacker > 0).length
