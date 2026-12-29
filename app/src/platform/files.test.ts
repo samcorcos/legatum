@@ -7,7 +7,7 @@ import { MAX_SAVE_BYTES } from './saveLimits';
 // A parse/stringify round trip would silently round these integers and change whitespace.
 const contents = '{\n  "seed": 18446744073709551615, "bits": [9007199254740993], "name": "Étoile"\n}\n';
 const utf8 = (s: string) => new TextEncoder().encode(s);
-const fakeFile = (bytes: Uint8Array) => ({
+const fakeFile = (bytes: Uint8Array<ArrayBuffer>) => ({
   size: bytes.byteLength,
   arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
 });
@@ -160,7 +160,7 @@ describe('browser download/upload', () => {
   });
 
   it('rejects a compressed save whose unpacked size exceeds 64 MiB', async () => {
-    const bomb = new Uint8Array(gzipSync(Buffer.alloc(MAX_SAVE_BYTES + 1024, 0x20)));
+    const bomb = Uint8Array.from(gzipSync(Buffer.alloc(MAX_SAVE_BYTES + 1024, 0x20)));
     expect(bomb.byteLength).toBeLessThan(1024 * 1024);
     const result = loadFromFile();
     const failure = expect(result).rejects.toThrow('64 MiB limit');
@@ -171,7 +171,7 @@ describe('browser download/upload', () => {
 
   it('reports a clear error for compressed saves when DecompressionStream is unavailable', async () => {
     vi.stubGlobal('DecompressionStream', undefined);
-    const compressed = new Uint8Array(gzipSync(Buffer.from(contents, 'utf8')));
+    const compressed = Uint8Array.from(gzipSync(Buffer.from(contents, 'utf8')));
     const result = loadFromFile();
     const failure = expect(result).rejects.toThrow('This browser cannot open compressed saves.');
     input.files = [fakeFile(compressed)];

@@ -20,12 +20,12 @@ async function gzipText(text: string): Promise<ArrayBuffer | null> {
   }
 }
 
-async function gunzipCapped(bytes: Uint8Array): Promise<Uint8Array> {
+async function gunzipCapped(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   if (typeof DecompressionStream === 'undefined') {
     throw new Error('This browser cannot open compressed saves.');
   }
   let pos = 0;
-  const input = new ReadableStream<Uint8Array>({
+  const input = new ReadableStream<BufferSource>({
     pull(controller) {
       if (pos >= bytes.byteLength) { controller.close(); return; }
       controller.enqueue(bytes.subarray(pos, pos + GUNZIP_CHUNK_BYTES));
@@ -115,7 +115,7 @@ export function saveToFile(contents: string, turn: number): Promise<void> {
 }
 
 /** Decodes raw save-file bytes, transparently unpacking gzipped `.legatum` saves and enforcing the 64 MiB cap. */
-async function decodeSaveBytes(bytes: Uint8Array): Promise<string> {
+async function decodeSaveBytes(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const compressed = isGzip(bytes);
   const plain = compressed ? await gunzipCapped(bytes) : bytes;
   checkSaveBytes(plain.byteLength);
