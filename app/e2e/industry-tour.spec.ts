@@ -152,7 +152,7 @@ for (const vp of VIEWPORTS) {
 
     test('Research shows gunpowder and bomber supplies', async ({ page }) => {
       await openSave(page, germanyIndustrySave);
-      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: true }));
+      await page.getByRole('button', { name: /^Research/ }).click();
       await page.locator('.tree-node[data-tech="Machinery"]').click();
       await expect(page.locator('.tree-inspector')).toContainText('Reveals Coal');
       await page.locator('.tree-node[data-tech="Gunpowder"]').click();

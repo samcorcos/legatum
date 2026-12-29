@@ -16,8 +16,8 @@
   padding: 0 0 8px; margin: 0 0 8px; border: 0; border-bottom: 1px solid var(--rule); min-height: 0;
 }
 .game .refined-unit-panel .up-stat { display: flex; height: auto; min-height: 22px; gap: 6px; }
-/* Keep aircraft range, strength and hangar together so all supplies get their own row. */
-.game .refined-unit-panel .up-stats:has(> .up-stat-wide) { grid-template-columns: repeat(3, auto); }
+/* Fit as many aircraft stats as the card allows. Health and supplies each get a full row. */
+.game .refined-unit-panel .up-stats:has(> .up-stat-wide) { grid-template-columns: repeat(auto-fit, minmax(90px, auto)); }
 .game .refined-unit-panel .up-stat:first-child,
 .game .refined-unit-panel .up-stat-wide { grid-column: 1 / -1; }
 .game .refined-unit-panel .up-stat-wide b { text-align: right; }
