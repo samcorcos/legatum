@@ -117,7 +117,7 @@ it('explains what the unit needs before opening Research', () => {
 
 it('matches a question about users only to the named supply', () => {
   load(true);
-  for (const q of ['what units need munitions', 'Which units use Munitions?', 'what units require munitions?']) {
+  for (const q of ['what units need munitions', 'Which units use Munitions?', 'what units require munitions?', 'what units need munitions.', 'which units use the munitions?']) {
     expect(find(q)[0]?.label).toBe('Munitions');
     expect(asksWhatIs(q, find(q)[0])).toBe(true);
   }
