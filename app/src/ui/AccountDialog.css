@@ -122,7 +122,14 @@
   overflow-y: auto;
   /* The window can sit on half a pixel, and the scroll box then cuts a row's outer line. */
   padding: 1px 0;
-  margin: 0 0 12px;
+}
+
+/* Keep this line when the last game comes into view so scrolling never moves the dialog. */
+.account-games-below {
+  min-height: 22px;
+  color: var(--ink-2);
+  font: 600 13px/22px var(--sans);
+  text-align: center;
 }
 
 .account-save-row {
@@ -193,8 +200,14 @@
   font-weight: 600;
 }
 
+/* Both footers fit two lines of explanation and a 44px action row. */
+.account-footer-links,
 .account-danger-box {
-  margin: 10px 0 0;
+  min-height: 114px;
+  margin-top: 6px;
+}
+
+.account-danger-box {
   padding: 10px 12px;
   border: 1px solid var(--bad);
   border-radius: 6px;
@@ -203,6 +216,7 @@
 .account-danger-box .end-turn-actions {
   /* Room for Cancel's focus ring beside "Delete permanently". */
   gap: 14px;
+  margin-top: 10px;
 }
 
 .account-danger-box p {
@@ -222,15 +236,20 @@
 
 .account-footer-links {
   display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 10px;
+  flex-direction: column;
+  align-items: stretch;
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
 
+.account-footer-links .account-save-actions {
+  justify-content: flex-end;
+}
+
 .account-delete-trigger {
+  align-self: flex-start;
   background: none;
   border: none;
   padding: 4px 2px;

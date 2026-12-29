@@ -240,6 +240,36 @@ describe('AccountDialog', () => {
     resetAccountStateForTest();
   };
 
+  it('counts clipped games until the last row is fully visible', async () => {
+    signIn();
+    const saves = Array.from({ length: 6 }, (_, i) => ({
+      campaignId: `camp-${i}`, turn: 20 - i, faction: 'Athens', savedAt: '2026-12-13T12:00:00.000Z',
+    }));
+    globalThis.fetch = vi.fn(async () => Response.json({ saves })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(host.querySelectorAll('.account-save-row')).toHaveLength(6));
+    const list = host.querySelector<HTMLElement>('.account-saves-list')!;
+    const hint = () => host.querySelector('.account-games-below')?.textContent;
+    // happy-dom has no layout. The fourth row crosses the edge by six pixels.
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 234));
+    list.querySelectorAll('.account-save-row').forEach((row, i) => {
+      vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, i * 60 - list.scrollTop, 400, 60));
+    });
+    const scroll = (top: number) => act(() => {
+      list.scrollTop = top;
+      list.dispatchEvent(new Event('scroll'));
+    });
+    scroll(0);
+    expect(hint()).toContain('3 more games below');
+    scroll(120);
+    expect(hint()).toContain('1 more game below');
+    await act(async () => button('Delete account').click());
+    expect(list.scrollTop).toBe(120);
+    await act(async () => button('Cancel').click());
+    scroll(126);
+    expect(hint()).toBe('');
+  });
+
   it('removes a synced game only on a second click', async () => {
     signIn();
     const removed = vi.fn();
