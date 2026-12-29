@@ -9,6 +9,7 @@
 | [../.claude/skills/legatum-ai-bench/SKILL.md](../.claude/skills/legatum-ai-bench/SKILL.md), [sim-results/human-bench/README.md](sim-results/human-bench/README.md), [status/faction-ratchet-ledger.md](status/faction-ratchet-ledger.md) | How the AI is measured and improved today (hosted 6-player random-roster benchmarks, the Hard AI human merge gate, and the faction ratchet census ledger). Historical September/October 2026 AI studies: [ai-competitiveness.md](ai-competitiveness.md), [strategy-diversity.md](strategy-diversity.md), [ai-evolution.md](archive/ai-evolution.md), [ai-proxy-benchmark.md](archive/ai-proxy-benchmark.md), [human-playbook-benchmark.md](archive/human-playbook-benchmark.md), [opening-league.md](archive/opening-league.md). |
 | [neural-tactical-ai.md](neural-tactical-ai.md) | Experimental offline GPU guide: training quantized neural evaluators (`#1103`, Draft PR `#1120`) and Entity-Attention tactical combat policies (`#1122`) for future integer Rust/WASM integration (not yet shipped in the browser AI). |
 | [sim-results/](sim-results/) | Methodology and reproducible results for the simulation benchmarks. |
+| [design/design-doc.md](design/design-doc.md) | Vision, pillars, central index of all Principles charters, cut list, and core game design. |
 | [design/advisor-discovery.md](design/advisor-discovery.md) | When useful controls are taught, and how gameplay reviews check feature discovery. |
 | [design/](design/) | Design notes and art-direction records, with prompts. |
 | [research/](research/) | Background research on 4X design. |
