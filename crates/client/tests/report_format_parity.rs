@@ -2899,6 +2899,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
     let short = format_one(
         &v,
         Event::SupplyShortage {
+            reason: None,
             player: PlayerId(0),
             resource: Resource::Iron,
             idle: 2,
@@ -2918,6 +2919,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         format_one(
             &v,
             Event::SupplyShortage {
+                reason: Some(legatum_core::events::ShortageReason::NoDeposit),
                 player: PlayerId(0),
                 resource: Resource::Coal,
                 idle: 1,
@@ -2928,8 +2930,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         .text,
         "Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders."
     );
-    // #1656: under an active Levy affecting Coal (with a positive supplied part), the report
-    // blames the Levy until turn 170 instead of a missing deposit or Mine.
+    // The live Levy ends later than the one in this report.
     let mut levy_v = v.clone();
     levy_v
         .players
@@ -2937,7 +2938,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         .find(|p| p.id == PlayerId(0))
         .unwrap()
         .levy = Some(Levy {
-        until: 169,
+        until: 200,
         resources: vec![Resource::Coal],
     });
     levy_v.supply.retain(|s| s.resource != Resource::Coal);
@@ -2957,6 +2958,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         format_one(
             &levy_v,
             Event::SupplyShortage {
+                reason: Some(legatum_core::events::ShortageReason::Levy { free_turn: 170 }),
                 player: PlayerId(0),
                 resource: Resource::Coal,
                 idle: 2,
@@ -2967,9 +2969,39 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         .text,
         "Short of Coal: 2 buildings or units are idle, because the Levy takes all your Coal until turn 170."
     );
+    use legatum_core::events::ShortageReason::{InactiveDeposits, LeasedOut, Undelivered};
+    for (reason, suffix) in [
+        (None, ". 0 Coal available, 2 needed."),
+        (
+            Some(Undelivered),
+            " (2 needed). Your delivery did not arrive.",
+        ),
+        (Some(LeasedOut), " (2 needed). All your Coal is leased out."),
+        (
+            Some(InactiveDeposits),
+            " (2 needed). Your Coal deposits give no supply now.",
+        ),
+    ] {
+        let line = format_one(
+            &levy_v,
+            Event::SupplyShortage {
+                player: PlayerId(0),
+                resource: Resource::Coal,
+                idle: 2,
+                supplied: 0,
+                used: 2,
+                reason,
+            },
+        );
+        assert_eq!(
+            line.text,
+            format!("Short of Coal: 2 buildings or units are idle{suffix}")
+        );
+    }
     let restored = format_one(
         &v,
         Event::SupplyShortage {
+            reason: None,
             player: PlayerId(0),
             resource: Resource::Iron,
             idle: 0,
@@ -3067,6 +3099,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         format_one(
             &levy_v,
             Event::SupplyShortage {
+                reason: None,
                 player: PlayerId(0),
                 resource: Resource::Coal,
                 idle: 0,
