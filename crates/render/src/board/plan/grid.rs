@@ -207,29 +207,31 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     let peak = (peaks.get((town.dice(30, 13) * peaks.len() as f32) as usize)).copied();
     let high = peak.map_or(0., |l| lots[l].high);
     // The towers of a large city stand behind the garrison's place, about a landmark on the nearest ground that no piece ever
-    // needs, inside the city's edge. Where the water or the Walls leave none, it makes way for as few as it can.
+    // needs, inside the city's edge. Where the water or the Walls leave none, it makes way for as few as it can, and
+    // a road would take it for good.
     let first = (4. * town.dice(30, 1)) as usize;
     let hall = |k: usize| {
         let side = [-1.5, -1.5, -0.5, -2.5][(first + k) % 4] * FRAC_PI_3;
         [HALL * side.cos(), HALL * side.sin()]
     };
-    let centres: Vec<_> = if wide {
-        town.behind().collect()
-    } else {
-        (0..4).map(hall).collect()
-    };
-    let cost = |(at, nature): &([f32; 2], Nature)| {
-        let place = peak.map(|l| Place::new(l, *at, nature.turn, lots[l].half));
+    let cost = |at: [f32; 2]| {
+        let nature = Nature::of(&town, at);
+        let place = peak.map(|l| Place::new(l, at, nature.turn, lots[l].half));
         let open = place.is_none_or(|p| town.room(&p));
-        let edge = wide && at[0].hypot(at[1]) > reach * bays(*at, nature.edge);
+        let edge = wide && at[0].hypot(at[1]) > reach * bays(at, nature.edge);
         let way = place.map_or(0., |p| town.in_the_way(&p));
         let road = wide && place.is_some_and(|p| town.across(&p) > 0);
         let count = |yes: bool, much: f32| if yes { much } else { 0. };
-        way + count(!open, 1e4) + count(road, 0.6) + count(edge, 0.3)
+        let cost = way + count(!open, 1e4) + count(road, 20.) + count(edge, 0.3);
+        Some((cost, (at, nature)))
     };
-    let sides = centres.into_iter().map(|at| (at, Nature::of(&town, at)));
-    let best = sides.map(|side| (cost(&side), side));
-    let (_, (centre, nature)) = best.min_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+    let best = if wide {
+        town.best(cost)
+    } else {
+        let sides = (0..4).filter_map(|k| cost(hall(k)));
+        sides.min_by(|a, b| a.0.total_cmp(&b.0))
+    };
+    let (_, (centre, nature)) = best.unwrap();
     let many = (2. * reach / STEP[1]) as i32 + 1;
     let mut blocks: Vec<Block> = (-many..=many)
         .flat_map(|i| (-many..=many).map(move |j| [i, j]))
