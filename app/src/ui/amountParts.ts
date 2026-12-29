@@ -13,7 +13,7 @@ export const RESOURCE_UNITS: readonly AmountUnit[] = ['Iron', 'Niter', 'Coal', '
 export const AMOUNT_ICON: Record<AmountUnit, string> = {
   Food: 'yield-food', Production: 'yield-production', Gold: 'yield-gold', Science: 'yield-science',
   VP: 'vp', Iron: 'resource-iron', Niter: 'resource-niter', Coal: 'resource-coal', Oil: 'resource-oil', Silicon: 'resource-silicon',
-  Steel: 'resource-steel', Munitions: 'resource-munitions', Machines: 'resource-machines', Microchip: 'resource-microchips', Microchips: 'resource-microchips',
+  Steel: 'resource-steel', Munitions: 'resource-munitions', Machines: 'resource-machines', Microchip: 'supply-microchips', Microchips: 'supply-microchips',
 };
 
 /** The yield key behind a unit, for its tint; null for VP and resources (they take the text colour). */

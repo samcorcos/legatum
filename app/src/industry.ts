@@ -72,7 +72,10 @@ export function projectMicrochips(iv: IndustryView, delta: {
   const steel = iv.steel_supply - (iv.steel_direct_used ?? 0) - (iv.steel_reserved ?? 0) - (delta.steel ?? 0) - direct;
   const extra = iv.nuclear_fission ? 0 : 1;
   const oil = (iv.oil_available ?? 0) + chipBatches(chipCommitments(iv)) * extra + (delta.oil ?? 0) - direct;
-  const supply = Math.max(0, Math.min(fabs, silicon, factories, steel, Math.floor(oil / (1 + extra)))) * MICROCHIPS_PER_FAB;
+  // An idle Tank cannot take the second chip from an older, running batch.
+  const covered = Math.min(iv.microchips_supply ?? 0, (iv.microchips_used ?? 0) - (iv.microchips_idle ?? 0), committed);
+  const batches = Math.max(chipBatches(covered), Math.min(factories, steel, Math.floor(oil / (1 + extra))));
+  const supply = Math.max(0, Math.min(fabs, silicon, batches)) * MICROCHIPS_PER_FAB;
   const required = chipBatches(committed + 1);
   const reason = supply > committed ? null
     : fabs < required ? 'build a Chip Fab'

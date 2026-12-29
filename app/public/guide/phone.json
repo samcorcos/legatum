@@ -532,7 +532,7 @@
     },
     {
      "k": "p",
-     "t": "A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Early Tanks, Biplanes, Tanks, Fighters, Bombers, Mechanised Infantry, Main Battle Tanks and Hunter-Killers each use 1 Machines supply and need a working Factory in the city that builds or buys them. Aircraft can upgrade at any base."
+     "t": "A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Early Tanks, Biplanes, Tanks, Fighters, Bombers, Mechanised Infantry, Main Battle Tanks and Hunter-Killers each use 1 Machines. Only cities with a working Factory can build or buy them. Aircraft can upgrade at any base."
     },
     {
      "k": "p",

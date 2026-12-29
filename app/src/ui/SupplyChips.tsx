@@ -495,13 +495,11 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
     factories: pending?.boughtFactoryCities.size, fabs: pending?.boughtChipFabCities.size,
     oil: oilAdded, silicon: pending?.supplyAdded.get('Silicon'),
   });
-  const chipFreed = pending?.microchipsEntries.filter(e => e.count < 0).length ?? 0;
   const chipIdle = Math.max(0, (iv.microchips_idle ?? 0) - (pending?.microchipsIdleFreed ?? 0));
+  const chipFreed = pending?.microchipsEntries.filter(e => e.count < 0).length ?? 0;
   const activeBatches = chipBatches((iv.microchips_used ?? 0) - chipFreed - chipIdle);
-  const coveredCapacity = Math.min(iv.microchips_supply ?? 0, activeBatches * MICROCHIPS_PER_FAB);
-  const chipSupply = pending ? Math.max(chips.supply, coveredCapacity) : (iv.microchips_supply ?? chips.supply);
-  // An older batch can remain covered even when a younger, idle tank prevents new orders.
-  const chipSpare = Math.max(0, Math.min(chipSupply, chips.supply) - chips.committed);
+  const chipSupply = pending ? chips.supply : (iv.microchips_supply ?? chips.supply);
+  const chipSpare = Math.max(0, chipSupply - chips.committed);
   const chipShort = chips.committed > chipSupply || chipIdle > 0;
   const batchDelta = chipBatches(chips.committed) - chipBatches(chipCommitments(iv));
   // A zero net supply is omitted on the wire, even if a deposit powers a Fab.

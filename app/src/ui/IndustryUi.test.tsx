@@ -23,7 +23,7 @@ import { TileCard } from './TileCard';
 import { Settings } from '../screens/lobby/Settings';
 import { drawCorridorCutMarkers, visibleCorridors } from '../map/corridorOverlay';
 import { itemSummary, availableToPlayer } from '../data';
-import { EGYPT_INDUSTRY_NOTE, MUNITIONS_UNITS, STEEL_UNITS, showIndustryChips, unitIndustrySupplyKinds, upgradeIndustrySupplyNeeds } from '../industry';
+import { EGYPT_INDUSTRY_NOTE, MUNITIONS_UNITS, STEEL_UNITS, projectMicrochips, showIndustryChips, unitIndustrySupplyKinds, upgradeIndustrySupplyNeeds } from '../industry';
 import type { Lobby } from '../lobby';
 
 function supply(resource: SupplyView['resource'], total: number, used = 0): SupplyView {
@@ -182,6 +182,18 @@ describe('Industry (Beta) Web UI', () => {
     expect(upgradeIndustrySupplyNeeds('Musketman', 'Rifleman')).toEqual([]);
     expect(unitIndustrySupplyKinds('Tank')).toEqual(['Machines']);
     expect(unitIndustrySupplyKinds('StealthFighter')).toEqual(['Microchips']);
+  });
+
+  it('offers the unused chip of a running batch beside a younger idle Tank', () => {
+    const view = makeView({ industry: {
+      steel_supply: 1, steel_used: 2, machines_supply: 1, machines_used: 2, factory_cities: [1],
+      chip_fab_cities: [1], silicon_available: 1, oil_available: 1, microchips_supply: 2, microchips_used: 1,
+    } });
+    expect(industryChips(view, []).microchips.spare).toBe(1);
+    expect(projectMicrochips(view.industry!).blocker).toBeNull();
+    expect(projectMicrochips(view.industry!, { chips: 1 }).blocker).toContain('Chip Fab');
+    Object.assign(view.industry!, { microchips_idle: 1, microchips_supply: 0 });
+    expect(projectMicrochips(view.industry!).blocker).toContain('Factory');
   });
 
   it('charges only whole Chip Fab batches across cities, with one less Oil after Nuclear Fission', () => {

@@ -53,7 +53,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'ResourcesRevealed': case 'SupplyShortage': case 'ResourceLeaseExpiring': return `resource-${e.resource.toLowerCase()}`;
     case 'SteelShortage': return 'resource-steel';
     case 'MunitionsShortage': return 'resource-munitions';
-    case 'MicrochipsShortage': return 'resource-microchips';
+    case 'MicrochipsShortage': return 'supply-microchips';
     case 'MachinesShortage': return 'resource-machines';
     case 'CityBought': return 'emblem-captured';
     case 'CapitalFell': return 'emblem-captured';

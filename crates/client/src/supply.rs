@@ -1109,6 +1109,9 @@ fn batch_delta(iv: &IndustryView, delta: i32) -> i32 {
 fn chip_inputs(iv: &IndustryView, chips: i32, machines: i32, steel: i32) -> industry::FabInputs {
     let direct = machines - batch_delta(iv, chips);
     let mut inputs = iv.fab_inputs(-direct);
+    inputs.covered_chips = inputs
+        .covered_chips
+        .min(iv.microchips_used + iv.microchips_reserved + chips);
     inputs.steel -= steel;
     inputs
 }

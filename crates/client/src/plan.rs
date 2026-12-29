@@ -1155,6 +1155,7 @@ struct SimSupply {
     machines_used: i32,
     machines_reserved: i32,
     chip_fabs: i32,
+    covered_chips: i32,
     chips: i32,
     nuclear_fission: bool,
 }
@@ -1503,6 +1504,10 @@ impl SimSupply {
             machines_reserved,
             chip_fabs,
             chips,
+            covered_chips: view
+                .industry
+                .as_ref()
+                .map_or(0, industry::IndustryView::covered_chips),
             nuclear_fission,
         }
     }
@@ -1535,6 +1540,7 @@ impl SimSupply {
         let batches =
             industry::chip_batches(self.chips + delta) - industry::chip_batches(self.chips);
         self.chips += delta;
+        self.covered_chips = self.covered_chips.min(self.chips);
         self.machines_used += batches;
         self.spare[Resource::Silicon as usize] -= batches;
         self.spare[Resource::Oil as usize] -=
@@ -1548,6 +1554,7 @@ impl SimSupply {
             .max(0);
         let needed = self.chips + 1 - release_chip;
         let inputs = industry::FabInputs {
+            covered_chips: self.covered_chips.min(self.chips - release_chip),
             fabs: self.chip_fabs,
             silicon: self.supplied_total[Resource::Silicon as usize],
             factories: self.factory_count - direct,
@@ -3808,21 +3815,21 @@ fn sim_start_supply_blocked(
             supply.steel_committed(),
             sim.steel_diverted(),
             sim.producing
-                .is_some_and(|p| industry::item_steel_need(p) || industry::item_machines_need(p)),
+                .is_some_and(|p| industry::releases_steel(p, supply.chips)),
         );
     }
     if supply.has_industry && industry::item_steel_need(item) {
         if !supply.has_supply {
             return false;
         }
-        let returned_steel =
-            i32::from(
-                sim.producing == Some(industry::PLANT)
-                    && sim.can_divert_factory_steel(view, known_techs),
-            ) * industry::STEEL_PER_FORGE
-                + i32::from(sim.producing.is_some_and(|p| {
-                    industry::item_steel_need(p) || industry::item_machines_need(p)
-                }));
+        let returned_steel = i32::from(
+            sim.producing == Some(industry::PLANT)
+                && sim.can_divert_factory_steel(view, known_techs),
+        ) * industry::STEEL_PER_FORGE
+            + i32::from(
+                sim.producing
+                    .is_some_and(|p| industry::releases_steel(p, supply.chips)),
+            );
         return !supply.revealed[Resource::Iron as usize]
             || supply.steel_supply + returned_steel - supply.steel_committed() < 1;
     }
@@ -8072,6 +8079,57 @@ mod tests {
     use super::*;
     use crate::tests::{city, game_with, hex, view_of};
     use legatum_core::diplomacy::RelationState;
+
+    #[test]
+    fn chip_forecasts_match_the_engine_when_a_tank_competes_with_a_jet() {
+        let mut state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        state.setup.industry = true;
+        state.setup.rule_experiments.industry = true;
+        let me = PlayerId(0);
+        state.player_mut(me).techs.extend(TechId::ALL);
+        let home = city(&mut state, 0, hex(2, 2));
+        city(&mut state, 1, hex(10, 8));
+        for b in [BuildingKind::Factory, BuildingKind::ChipFab] {
+            economy::install_building(state.cities.get_mut(&home).unwrap(), b);
+        }
+        for (x, r) in [
+            (1, Resource::Iron),
+            (2, Resource::Oil),
+            (3, Resource::Silicon),
+        ] {
+            let t = state.map.get_mut(hex(x, 3)).unwrap();
+            t.owner = Some(me);
+            t.city = Some(home);
+            t.resource = Some(r);
+            t.improved = true;
+        }
+        for tank_first in [true, false] {
+            let mut s = state.clone();
+            for tank in [tank_first, !tank_first] {
+                if tank {
+                    crate::tests::unit(&mut s, 0, UnitKind::Tank, hex(3, 2));
+                } else {
+                    legatum_core::rules::air::base_new(&mut s, home, UnitKind::JetFighter);
+                }
+                resources::update_supply(&mut s, &mut Vec::new());
+                s.turn += 1;
+            }
+            let drone = ProductionItem::Unit {
+                unit: UnitKind::CombatDrone,
+            };
+            let allowed = resources::start_blocker(&s, &s.cities[&home], drone).is_none();
+            assert_eq!(allowed, !tank_first);
+            let view = view_of(s, 0);
+            let supply = SimSupply::from_view(&view, None, false);
+            assert_eq!(supply.can_add_chip(0, 0, 0), allowed);
+            let pending = crate::supply::pending_supply(&view, &[], &[]);
+            assert_eq!(pending.chip_blocker(&view, 0).is_none(), allowed);
+        }
+    }
 
     #[test]
     fn air_upgrade_reuses_the_bombers_machine_for_a_chip_batch() {

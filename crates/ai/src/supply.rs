@@ -120,6 +120,7 @@ struct MachineBudget {
     factories: i32,
     fabs: i32,
     chips: i32,
+    covered_chips: i32,
     nuclear: bool,
 }
 
@@ -144,6 +145,7 @@ impl MachineBudget {
             steel: self.steel.saturating_sub(steel + machines + batches),
             factories: self.factories.saturating_sub(machines + batches),
             chips: held,
+            covered_chips: self.covered_chips.min(held),
             ..*self
         };
         // Even filling the second slot needs the first slot's batch to be supplied.
@@ -153,6 +155,7 @@ impl MachineBudget {
             }
             let committed = industry::chip_batches(self.chips);
             let inputs = industry::FabInputs {
+                covered_chips: self.covered_chips,
                 fabs: self.fabs,
                 silicon: raw.get(&Resource::Silicon).copied().unwrap_or(0) + committed,
                 factories: self.factories + committed - machines,
@@ -467,6 +470,10 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
                 - ind.machines_used
                 - ind.machines_reserved
         }),
+        covered_chips: view
+            .industry
+            .as_ref()
+            .map_or(0, industry::IndustryView::covered_chips),
         chips: view
             .industry
             .as_ref()
@@ -878,6 +885,23 @@ mod tests {
         view.supply[1].spare = 0;
         assert!(within_budget(&view, vec![upgrade(30)]).is_empty());
         assert_eq!(spare_after(&view, &[upgrade(30)])[&Resource::Silicon], 2);
+    }
+
+    #[test]
+    fn a_running_fab_can_fill_its_second_slot_despite_a_younger_idle_tank() {
+        let raw = BTreeMap::from([(Resource::Oil, -1), (Resource::Silicon, 0)]);
+        let mut budget = MachineBudget {
+            steel: -1,
+            factories: -1,
+            fabs: 1,
+            chips: 1,
+            covered_chips: 1,
+            nuclear: false,
+        };
+        let full = budget.change(&raw, 1, 0, 0).unwrap();
+        assert!(full.change(&raw, 1, 0, 0).is_none());
+        budget.covered_chips = 0;
+        assert!(budget.change(&raw, 1, 0, 0).is_none());
     }
 
     #[test]

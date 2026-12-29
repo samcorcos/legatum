@@ -222,15 +222,22 @@ pub(crate) fn steel_diverted(city: &City) -> bool {
     )
 }
 
+/// Dropping a chip build returns its Steel only when it closes a whole batch.
+pub fn releases_steel(item: ProductionItem, chips: i32) -> bool {
+    item_steel_need(item)
+        || item_machines_need(item)
+        || (item_microchips_need(item) && chip_batches(chips) > chip_batches(chips - 1))
+}
+
 /// Pure Steel-availability check for starting or buying a Haber–Bosch Plant. Shared by
 /// [`plant_check`] and client-side forecasts (`crates/client/src/plan.rs`).
 pub fn plant_steel_blocked(
     steel_supply: i32,
     steel_committed: i32,
     already_diverted: bool,
-    replacing_steel_or_machines: bool,
+    releases_steel: bool,
 ) -> bool {
-    let released = i32::from(replacing_steel_or_machines);
+    let released = i32::from(releases_steel);
     let diverted = if already_diverted { 0 } else { STEEL_PER_FORGE };
     steel_supply - diverted < steel_committed - released
 }
@@ -246,9 +253,9 @@ pub(crate) fn plant_check(state: &GameState, city: &City, replacing: bool) -> Op
     }
     let summary = supply_summary(state, city.owner);
     let replacing_steel_user = replacing
-        && city
-            .producing
-            .is_some_and(|item| item_steel_need(item) || item_machines_need(item));
+        && city.producing.is_some_and(|item| {
+            releases_steel(item, summary.microchips_used + summary.microchips_reserved)
+        });
     plant_steel_blocked(
         summary.steel_supply,
         summary.steel_committed(),
@@ -513,6 +520,8 @@ pub struct IndustrySupply {
 /// Inputs left after single-unit orders. Only whole batches can be started.
 #[derive(Clone, Copy)]
 pub struct FabInputs {
+    /// A younger, idle Machines user cannot take back a batch that is already running.
+    pub covered_chips: i32,
     pub fabs: i32,
     pub silicon: i32,
     pub factories: i32,
@@ -553,11 +562,14 @@ impl FabInputs {
     }
 
     pub fn capacity(self) -> i32 {
-        self.fabs
-            .min(self.silicon)
-            .min(self.factories)
+        let batches = self
+            .factories
             .min(self.steel)
-            .min(self.oil / oil_per_batch(self.nuclear))
+            .min(self.oil / oil_per_batch(self.nuclear));
+        batches
+            .max(chip_batches(self.covered_chips))
+            .min(self.fabs)
+            .min(self.silicon)
             .max(0)
             * MICROCHIPS_PER_FAB
     }
@@ -570,6 +582,7 @@ impl IndustrySupply {
 
     fn fab_inputs(&self, release_machines: i32) -> FabInputs {
         FabInputs {
+            covered_chips: self.microchips_supply.min(self.microchips_used),
             fabs: self.chip_fab_cities.len() as i32,
             silicon: self.silicon_available,
             factories: self.factory_count,
@@ -843,7 +856,7 @@ pub(crate) fn supply_summary_with_raw(
     let machines_supply = machines_new_cap.max(machines_covered + machines_spare_for_new.max(0));
 
     let mut summary = IndustrySupply {
-        microchips_supply: 0,
+        microchips_supply: covered_batches * MICROCHIPS_PER_FAB,
         microchips_used,
         microchips_reserved,
         silicon_available,
@@ -874,10 +887,7 @@ pub(crate) fn supply_summary_with_raw(
         munitions_cities,
         factory_cities,
     };
-    summary.microchips_supply = summary
-        .fab_inputs(0)
-        .capacity()
-        .max(covered_batches * MICROCHIPS_PER_FAB);
+    summary.microchips_supply = summary.fab_inputs(0).capacity();
     summary
 }
 
@@ -1471,12 +1481,18 @@ pub struct IndustryView {
 }
 
 impl IndustryView {
+    pub fn covered_chips(&self) -> i32 {
+        self.microchips_supply
+            .min(self.microchips_used - self.microchips_idle)
+    }
+
     pub fn microchips_spare(&self) -> i32 {
         self.microchips_supply - self.microchips_used - self.microchips_reserved
     }
 
     pub fn fab_inputs(&self, release_machines: i32) -> FabInputs {
         FabInputs {
+            covered_chips: self.covered_chips(),
             fabs: self.chip_fab_cities.len() as i32,
             silicon: self.silicon_available,
             factories: self.factory_cities.len() as i32 * MACHINES_PER_FACTORY,

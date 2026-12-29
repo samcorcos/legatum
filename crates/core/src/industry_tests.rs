@@ -1911,6 +1911,19 @@ fn fab_batches_share_inputs_and_fission_only_waives_the_extra_oil() {
 }
 
 #[test]
+fn a_plant_reclaims_steel_only_when_replacing_the_last_chip_order() {
+    let (mut s, p, c) = fab_empire();
+    for unit in [UnitKind::Tank, UnitKind::JetFighter] {
+        s.cities.get_mut(&c).unwrap().producing = Some(ProductionItem::Unit { unit });
+        assert_eq!(industry::plant_blocker(&s, &s.cities[&c]), None);
+        assert!(industry::plant_check(&s, &s.cities[&c], false).is_some());
+    }
+    spawn_unit(&mut s, p, UnitKind::CombatDrone, Hex::from_offset(6, 6));
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert!(industry::plant_blocker(&s, &s.cities[&c]).is_some());
+}
+
+#[test]
 fn fab_competes_with_tanks_by_seniority_and_shares_with_aircraft() {
     for tank_first in [true, false] {
         let (mut s, p, c) = fab_empire();
@@ -1932,7 +1945,16 @@ fn fab_competes_with_tanks_by_seniority_and_shares_with_aircraft() {
         }
         let tank =
             tank.unwrap_or_else(|| spawn_unit(&mut s, p, UnitKind::Tank, Hex::from_offset(5, 6)));
+        resources::update_supply(&mut s, &mut Vec::new());
+        let build = ProductionItem::Unit {
+            unit: UnitKind::CombatDrone,
+        };
+        assert_eq!(
+            resources::start_blocker(&s, &s.cities[&c], build).is_some(),
+            tank_first
+        );
         let drone = spawn_unit(&mut s, p, UnitKind::CombatDrone, Hex::from_offset(6, 6));
+        assert!(resources::start_blocker(&s, &s.cities[&c], build).is_some());
         resources::update_supply(&mut s, &mut Vec::new());
         assert_eq!(
             resources::aircraft_is_unsupplied(&s, &s.aircraft[0]),
