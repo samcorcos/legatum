@@ -57,11 +57,13 @@ describe('kept pins', () => {
     editPins('a:0', (pins) => [...pins, { q: 9, r: 9 }]);
     expect(JSON.parse(localStorage.getItem(SLOT)!)['a:0']).toHaveLength(1);
     vi.unstubAllGlobals();
-    // Another tab's change must not wipe pins only this page has.
+    // Another tab takes off the saved pin: this page keeps its unsaved ones, and never brings that pin back.
+    localStorage.setItem(SLOT, '{}');
     window.dispatchEvent(new StorageEvent('storage', { key: SLOT }));
-    expect(pinsOf(usePins.getState().games, 'a:0')).toHaveLength(3);
+    const mine = [{ q: 5, r: 5 }, { q: 9, r: 9 }];
+    expect(pinsOf(usePins.getState().games, 'a:0')).toEqual(mine);
     editPins('a:0', (pins) => pins);
-    expect(JSON.parse(localStorage.getItem(SLOT)!)['a:0']).toHaveLength(3);
+    expect(JSON.parse(localStorage.getItem(SLOT)!)['a:0']).toEqual(mine);
   });
 
   it('remembers the last 32 games', () => {
