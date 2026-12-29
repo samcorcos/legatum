@@ -221,7 +221,7 @@ describe('Industry (Beta) Web UI', () => {
 
     ancient.research.known.push('Combustion');
     expect(renderToStaticMarkup(<SupplyChips view={ancient} />)).toContain('supply-Machines');
-    expect(renderToStaticMarkup(<MachinesTip view={ancient} />)).toContain('Build a Factory');
+    expect(renderToStaticMarkup(<MachinesTip view={ancient} />)).toContain('each working Factory turns');
 
     const machine = makeView();
     expect(showIndustryChips(machine)).toBe(true);

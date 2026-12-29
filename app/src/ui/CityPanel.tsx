@@ -871,7 +871,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             ? 'Uses 1 Steel'
             : o.supply_need ? needText(o.supply_need) : null;
     const supplyTip = needsMachines
-      ? `Needs a working Factory here. Uses 1 Machines supply${o.supply_need === 'Silicon' || o.supply_needs?.includes('Silicon') ? ' and 1 Silicon' : ''}.`
+      ? `Uses 1 Machines supply${o.supply_need === 'Silicon' || o.supply_needs?.includes('Silicon') ? ' and 1 Silicon' : ''}. To build or buy this unit, this city needs a working Factory.`
       : needsMunitions
         ? 'Uses 1 Munitions supply (1 Niter + 1 Coal at a Munitions Works).'
         : needsSteel

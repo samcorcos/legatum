@@ -473,20 +473,20 @@ export function upgradeEffect(to: UnitKind): string {
   }
 }
 
-/**
- * The upgrades an aircraft can take now, one per line it can upgrade along (a Biplane: Fighter or Bomber, the player's
- * choice), each with its Gold cost, the supply the new form uses and, when it cannot be bought now, why. The new form's
- * resource is a supply it keeps using, not part of the price. None while the aircraft has an order this turn.
- */
 export function airUpgradeSupply(view: PlayerView, plane: AircraftView, to: UnitKind) {
   const need = unitNeedFor(view, to);
   const needs = isIndustryMode(view) ? unitIndustrySupplyKinds(to) : need ? [need] : [];
   // The engine reports this plane's allocation. A supplied bomber keeps it even at zero spare.
   const missing = needs.includes('Machines') && plane.unsupplied_manufactured === 'Machines';
   return { needs, added: need !== unitNeedFor(view, plane.kind) ? need : null,
-    reason: missing ? 'Requires Machines. Check Machines in the resource bar for supply.' : null };
+    reason: missing ? 'Requires Machines. See the resource bar for supply.' : null };
 }
 
+/**
+ * The upgrades an aircraft can take now, one per line it can upgrade along (a Biplane: Fighter or Bomber, the player's
+ * choice), each with its Gold cost, the supply the new form uses and, when it cannot be bought now, why. The new form's
+ * resource is a supply it keeps using, not part of the price. None while the aircraft has an order this turn.
+ */
 export function airUpgrades(view: PlayerView, plane: AircraftView, state: AirState, orders: Order[], errors: { index: number; message?: string }[]) {
   const spend = pendingSpend(view, orders, errors as Parameters<typeof pendingSpend>[2]);
   const before = spend.available({ type: 'UpgradeAircraft', plane: plane.id });
