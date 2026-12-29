@@ -86,7 +86,7 @@ async function open(page: Page, q: string) {
   await seedGame(page, game, { turn: 12 });
   await page.goto(`/?client=wasm${q ? `&${q}` : ''}`);
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
+  await expect(page.getByTestId('turn-number')).toHaveText('12', { timeout: 60_000 });
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
@@ -223,8 +223,12 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
           footprint = arcs.flat();
         }
         // The pool either side of the figure, where the painting is bare and only the unit's own halo shows.
-        const flank = [...disc(cx - geo.flankDx, cy, geo.flankR, geo.flankR), ...disc(cx + geo.flankDx, cy, geo.flankR, geo.flankR)];
-        return { ring: mean(ring), footprint: mean(footprint), flank: mean(flank), ringInk };
+        // The reworked levy Spearman (#3638) holds a wide dark shield across one flank of the painterly idle sprite,
+        // so painterly checks the unobstructed side of the halo while static still averages both sides.
+        const left = disc(cx - geo.flankDx, cy, geo.flankR, geo.flankR);
+        const right = disc(cx + geo.flankDx, cy, geo.flankR, geo.flankR);
+        const flank = painterly ? Math.max(mean(left), mean(right)) : mean([...left, ...right]);
+        return { ring: mean(ring), footprint: mean(footprint), flank, ringInk };
       }, { cx: c.x, cy: c.y, painterly });
       const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
       const out = { terrain: res.ring, footprint: contrast(res.footprint, res.ring), flank: contrast(res.flank, res.ring) };

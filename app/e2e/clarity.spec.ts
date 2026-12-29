@@ -90,7 +90,7 @@ for (const viewport of VIEWPORTS) {
       await assertNotes('Settler');
     });
 
-    test('every disabled action shows its reason beside the button (A15, F10)', async ({ page }) => {
+    test('every disabled action shows its reason on or beside the button (A15, F10)', async ({ page }) => {
       await startSolo(page);
       await selectOwn(page, 'Spearman');
       const disabled = page.locator('.unit-panel button.act:disabled');
@@ -98,20 +98,28 @@ for (const viewport of VIEWPORTS) {
       const reasons: string[] = [];
       for (const button of await disabled.all()) {
         const reason = await button.evaluate((el) => {
+          // A missing-technology upgrade shows "Research <tech> first" directly on the button (#3683);
+          // other disabled actions show their linked `.act-reason` beside or below the button.
           const ids = (el.getAttribute('aria-describedby') ?? '').split(' ');
-          const r = ids.map((id) => document.getElementById(id)).find((n) => n?.classList.contains('act-reason'));
-          if (!r) return null;
-          const box = r.getBoundingClientRect();
-          return { text: r.textContent ?? '', visible: box.width > 0 && box.height > 0 && getComputedStyle(r).visibility !== 'hidden' && !r.closest('[role="tooltip"]') };
+          const candidates = [
+            el.querySelector('.improve-locked'),
+            ...ids.map((id) => document.getElementById(id)).filter((n) => n?.classList.contains('act-reason')),
+          ].filter((n): n is Element => !!n);
+          const visible = candidates.find((n) => {
+            const box = n.getBoundingClientRect();
+            return box.width > 0 && box.height > 0 && getComputedStyle(n).visibility !== 'hidden' && !n.closest('[role="tooltip"]');
+          });
+          if (!visible) return null;
+          return { text: visible.textContent ?? '', visible: true };
         });
         expect(reason, `${await button.textContent()} names why it is disabled`).not.toBeNull();
         expect(reason!.visible).toBe(true);
         expect(reason!.text.trim().length).toBeGreaterThan(0);
-        reasons.push(reason!.text);
+        reasons.push(reason!.text.trim());
       }
       // The founded capital puts the opening Spearman in friendly territory;
-      // the remaining upgrade blocker is its technology requirement.
-      expect(reasons).toContain('Upgrade needs Mathematics');
+      // the remaining upgrade blocker is its technology requirement (#3683).
+      expect(reasons).toContain('Research Mathematics first');
     });
 
     test('the research dialog fits, its forecast shows in full, and capital Science is available (A11, A12)', async ({ page }) => {

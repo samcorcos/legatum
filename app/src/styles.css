@@ -1164,8 +1164,10 @@ dialog.settings-modal {
   /* The prompt is already red: its "!" gives the words room. */
   .topbar[data-compact~='words'] .research-chip.needs::after { display: none; }
   .topbar[data-compact~='words'] .turn-meta { gap: 0; }
-  /* The narrowest desktop windows. The connection mark closes up, the warning drops its coin (it stands beside the
-     Gold total). */
+  /* The narrowest desktop windows. Ask drops its word, the connection mark closes up, and the warning drops its coin
+     (it stands beside the Gold total). */
+  .topbar[data-compact~='ask'] .ask-top { padding-inline: 7px; margin-right: 4px; }
+  .topbar[data-compact~='ask'] .ask-top .ask-label { display: none; }
   .topbar[data-compact~='marks'] .net { padding-inline: 4px; }
   .topbar[data-compact~='marks'] .gold-warning .amt-icon { display: none; }
   .topbar[data-compact~='year'] .turn-year { display: none; }

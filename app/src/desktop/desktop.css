@@ -16,6 +16,7 @@
 .d-strip-left { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: center; gap: 14px; overflow: hidden; }
 .d-strip-left > * { flex: none; }
 .d-strip-left > .d-research { flex: 0 1 auto; }
+.d-strip[data-compact~='faces'], .d-strip[data-compact~='faces'] .d-strip-left { gap: 10px; }
 .d-strip[data-compact~='faces'] .d-face { padding: 0 2px 0 0; gap: 1px; }
 .d-strip[data-compact~='faces'] .d-face + .d-face:not(.me) { margin-left: -4px; }
 .d-strip[data-compact~='faces'] .d-face.me { margin-right: 8px; }

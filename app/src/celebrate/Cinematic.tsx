@@ -48,8 +48,14 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
   // (offline, blocked) never blanks the screen. Watchdog stays armed until actual playback time advances.
   const [phase, setPhase] = useState<CinematicPhase>('loading');
   const [live, setLive] = useState(false);
+  const liveRef = useRef(false);
   const lastTime = useRef(0);
   const autoplayMuted = useRef(false);
+  const markLive = useCallback(() => {
+    if (liveRef.current) return;
+    liveRef.current = true;
+    setLive(true);
+  }, []);
   const releaseDucking = useCallback(() => {
     if (!ducking.current) return;
     ducking.current = false;
@@ -76,15 +82,16 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
   }, [releaseDucking]);
   const finish = useCallback(() => {
     // A scene already under way keeps its words; one whose film never showed falls back to the card.
-    if (callbacks.current.scene && lastTime.current > 0) hold();
+    if (callbacks.current.scene && liveRef.current && lastTime.current > 0) hold();
     else end(() => callbacks.current.done());
   }, [end, hold]);
-  /** Skip, or a scene's Continue. A film that has yet to show gives way to its card; a press meant for what was on
-   * screen before must not lose a scene unseen. */
-  const press = useCallback(() => {
+  /** Skip, or a scene's Continue. Uses the same scene-ready condition (`live || held`) as the button label so the
+   * displayed action and click/key dispatch never disagree: before the first frame shows, it falls back to the card;
+   * once live or held, a stray key press inside the settle window is ignored while an explicit click always acts. */
+  const press = useCallback((fromKey = false) => {
     const s = callbacks.current.scene;
-    if (!s || (lastTime.current <= 0 && !held.current)) end(() => callbacks.current.done());
-    else if (performance.now() - mounted.current >= FILM_SETTLE_MS) end(s.onContinue);
+    if (!s || (!liveRef.current && !held.current)) end(() => callbacks.current.done());
+    else if (!fromKey || performance.now() - mounted.current >= FILM_SETTLE_MS) end(s.onContinue);
   }, [end]);
   useEffect(() => { skip.current?.focus({ preventScroll: true }); }, []);
   const gain = useSound((s) => busGain(s, 'sfx'));
@@ -140,7 +147,7 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
       if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       e.preventDefault(); e.stopImmediatePropagation();
       // Any key skips a film. A scene is the card too, so only the card's keys close it.
-      if (!callbacks.current.scene || ['Enter', 'Escape', ' '].includes(e.key)) press();
+      if (!callbacks.current.scene || ['Enter', 'Escape', ' '].includes(e.key)) press(true);
     };
     window.addEventListener('keydown', key, true);
     return () => { active = false; v?.pause(); window.removeEventListener('keydown', key, true); };
@@ -161,7 +168,7 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
     const t = video.current?.currentTime ?? 0;
     if (!Number.isFinite(t) || t <= lastTime.current) return;
     lastTime.current = t;
-    setLive(true);
+    markLive();
     setPhase((p) => (p === 'done' ? p : 'playing'));
   };
   const noteStall = () => {
@@ -170,13 +177,14 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
     if (Number.isFinite(t) && t > lastTime.current) lastTime.current = t;
     setPhase((p) => (p === 'done' || p === 'loading' ? p : 'stalled'));
   };
-  return <div ref={root} className={`et-cine${live ? ' live' : ''}${scene ? ' scene' : ''}${phase === 'held' ? ' held' : ''}`} data-game-overlay data-testid={testId} data-phase={phase} onClick={scene ? undefined : press}>
+  const sceneReady = !!scene && (live || phase === 'held');
+  return <div ref={root} className={`et-cine${live ? ' live' : ''}${scene ? ' scene' : ''}${phase === 'held' ? ' held' : ''}`} data-game-overlay data-testid={testId} data-phase={phase} onClick={scene ? undefined : () => press(false)}>
     <video
       ref={video}
       src={src}
       playsInline
       preload="auto"
-      onPlaying={() => { if (finished.current) return; setLive(true); noteProgress(); }}
+      onPlaying={() => { if (finished.current) return; markLive(); noteProgress(); }}
       onWaiting={noteStall}
       onStalled={noteStall}
       onTimeUpdate={noteProgress}
@@ -199,7 +207,7 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
       </div>
       <div className="et-cine-acts">
         {scene?.onGuide && phase === 'held' && <button className="btn quiet et-cine-guide" data-unit-intro-guide onClick={scene.onGuide}>How to Play</button>}
-        <button ref={skip} className="btn quiet et-skip" onClick={(e) => { e.stopPropagation(); press(); }}>{scene ? <>Continue <span className="kbd">Return</span></> : <>Skip <span className="kbd">Esc</span></>}</button>
+        <button ref={skip} className="btn quiet et-skip" onClick={(e) => { e.stopPropagation(); press(false); }}>{sceneReady ? <>Continue <span className="kbd">Return</span></> : <>Skip <span className="kbd">Esc</span></>}</button>
       </div>
     </div>
   </div>;
