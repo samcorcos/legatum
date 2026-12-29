@@ -3,7 +3,7 @@
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
 import { isNoGoldPlayer } from './data';
-import { ROAD_REQUIRED, roadTo, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, renewableSpareSupplyOf, renewalExportCreditForTeam, spareSupplyOf } from './deals';
+import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, renewableSpareSupplyOf, renewalExportCreditForTeam, spareSupplyOf } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { distance, hexAt } from './hex';
 import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
@@ -118,11 +118,13 @@ export function aiDealTargetForTerms(
   view: PlayerView,
   team: TeamId,
   resources: readonly ResourceTerm[] = [],
+  food = 0,
+  orders: readonly Order[] = [],
 ): PlayerView['players'][number] | undefined {
   const base = aiDealTarget(view, team);
   if (!base) return undefined;
-  const eligible = eligibleTeamRecipients(view, team, resources);
-  return eligible.find((p) => !p.is_human) ?? base;
+  const eligible = eligibleTeamRecipients(view, team, resources, orders);
+  return eligible.find((p) => food <= 0 || foodCapacity(view, [p]) >= food) ?? base;
 }
 
 /** Synthesize the standalone Trade proposal action when deals are enabled (core omits empty Trade). */
@@ -384,10 +386,17 @@ export interface BuyableResource {
   sellerCount: number;
 }
 
+export type TradeItem = Resource | 'Food';
+
+export function tradeTerms(item: TradeItem, side: TradeSide, quantity: number) {
+  const amount = side === 'sell' ? quantity : -quantity;
+  return item === 'Food' ? { resources: [], food: amount } : { resources: [{ resource: item, amount }], food: 0 };
+}
+
 export interface ResourceTradeRow {
   team: TeamId;
   relation: Relation | undefined;
-  resource: Resource;
+  resource: TradeItem;
   side: TradeSide;
   paymentMode: PaymentMode;
   status: TradeRowStatus;
@@ -404,6 +413,7 @@ export interface ResourceTradeRow {
   reason: string | null;
   action: DiplomaticAction | undefined;
   queuedOrder: Order | undefined;
+  queuedQuantity: number | null;
   canQuickOffer: boolean;
   canOpenDeal: boolean;
   replaces: string | null;
@@ -531,7 +541,7 @@ export function buyableResources(view: PlayerView, orders: readonly Order[], err
 const GPT_LUMP_GUESS = 24;
 
 /** A resource quote: `undefined` while an online host is still asked, `null` when it did not reply. */
-export type ResourceQuote = (to: number, gpt: number, resources: ResourceTerm[]) => DealSuggestion | null | undefined;
+export type ResourceQuote = (to: number, gpt: number, resources: ResourceTerm[], food?: number) => DealSuggestion | null | undefined;
 
 /**
  * The least whole number from `lo` to `hi` that passes `ok`, which holds from some point up and is
@@ -560,15 +570,13 @@ function leastAccepted(lo: number, hi: number, guess: number, ok: (x: number) =>
  * Lower signed GPT is always better for the player (negative = they pay you, positive = you pay them).
  */
 function solveGptQuote(
-  quote: ResourceQuote,
-  to: number,
-  resources: ResourceTerm[],
+  quote: (gpt: number) => ReturnType<ResourceQuote>,
   side: TradeSide,
   requesterMaxGpt: number,
 ): { status: 'willing' | 'wont_pay' | 'unaffordable' | 'no_answer' | 'no_quotes' | 'refused' | 'asking' | 'no_reply'; gpt: number | null } {
   let missing: 'asking' | 'no_reply' = 'asking';
   const ask = (gpt: number) => {
-    const q = quote(to, gpt, resources);
+    const q = quote(gpt);
     if (!q) missing = q === null ? 'no_reply' : 'asking';
     return q;
   };
@@ -593,220 +601,122 @@ function solveGptQuote(
   return gpt === null ? { status: missing, gpt: null } : { status: 'willing', gpt };
 }
 
-/** True when `o` is a queued 1-unit standalone Trade for the exact same `team`, `resource`, and direction. */
-function isExactQueuedResourceTrade(o: Order, team: TeamId, resource: Resource, sign: 1 | -1): boolean {
-  if (o.type !== 'ProposeTreaty' || o.to !== team || o.kind !== 'Trade') return false;
+/** Keep a queued sale visible while pricing a different quantity. A bundle is a different deal. */
+function queuedQuantity(o: Extract<Order, { type: 'ProposeTreaty' }>, item: TradeItem, side: TradeSide): number | null {
   const res = o.resources ?? [];
-  return res.length === 1 && res[0].resource === resource && res[0].amount === sign;
+  const amount = item === 'Food' && !res.length ? o.food_per_turn
+    : !o.food_per_turn && res.length === 1 && res[0].resource === item ? res[0].amount : 0;
+  return amount && (amount > 0) === (side === 'sell') ? Math.abs(amount) : null;
 }
 
-/** Describe a queued Trade order that a different Trade to the same empire would replace. */
 function describeReplacedTrade(o: Extract<Order, { type: 'ProposeTreaty' }>): string {
   const res = o.resources ?? [];
-  if (res.length === 1) {
+  if (o.food_per_turn && !res.length) {
+    return `Replaces your queued offer to ${o.food_per_turn > 0 ? 'sell' : 'buy'} ${Math.abs(o.food_per_turn)} Food a turn`;
+  }
+  if (res.length === 1 && !o.food_per_turn) {
     const r = res[0];
-    return `Replaces your queued ${r.amount > 0 ? 'sell' : 'buy'} ${r.resource} Trade offer`;
+    return `Replaces your queued ${r.amount > 0 ? 'sell' : 'buy'} ${r.resource} Trade offer (${Math.abs(r.amount)} ${r.resource})`;
   }
   return 'Replaces your queued Trade offer';
 }
 
-/**
- * Build and rank met living empires for selling 1 unit of `resource` (highest-paying AI first)
- * or buying 1 unit of `resource` (cheapest AI first), in either Lump Gold or 30-turn GPT mode.
- */
+/** Compare the same quantity across empires, asking for the entire offer at every price. */
 export function buildResourceTradeRows(
   view: PlayerView,
   orders: readonly Order[],
   client: Pick<GameClient, 'suggestTradeGold'> | null | undefined,
   side: TradeSide,
-  resource: Resource,
+  resource: TradeItem,
   paymentMode: PaymentMode,
   errors?: readonly { index: number }[],
   /** Online games: the host's quotes so far. */
   hostQuote?: ResourceQuote,
+  quantity = 1,
 ): ResourceTradeRow[] {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > (resource === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE)) return [];
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
   const metTeams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
-  const quoteFor: ResourceQuote | undefined = typeof client?.suggestTradeGold === 'function'
-    ? (to, gpt, resources) => client.suggestTradeGold!(view.me, to, 'Trade', gpt, resources)
-    : hostQuote;
-  const sign: 1 | -1 = side === 'sell' ? 1 : -1;
-  const terms: ResourceTerm[] = [{ resource, amount: sign }];
-
+  const terms = tradeTerms(resource, side, quantity);
+  const { resources, food } = terms;
   const rows: ResourceTradeRow[] = [];
-  for (const standing of metTeams) {
-    const team = standing.team;
+  for (const { team } of metTeams) {
     const relation = relationWith(view, team);
     const rest = withoutOrdersTo(view, orders, team);
-    const { revealed, reachable, spare: theirSpare, ordinarySpare: theirOrdinarySpare } = tradePartners(view, team, resource, sign, rest);
-    const ourSpare = freeExportableResource(view, rest, resource) + renewalExportCreditForTeam(view, team, resource);
     const action = proposeAction(view, team, 'Trade');
-    const queuedOrder = orders.find((o) => isExactQueuedResourceTrade(o, team, resource, sign));
-
-    if (queuedOrder && queuedOrder.type === 'ProposeTreaty') {
-      rows.push({
-        team,
-        relation,
-        resource,
-        side,
-        paymentMode,
-        status: 'queued',
-        gold: queuedOrder.gold ?? 0,
-        gpt: queuedOrder.gold_per_turn ?? 0,
-        theirSpare,
-        theirOrdinarySpare,
-        ourSpare,
-        reason: null,
-        action,
-        queuedOrder,
-        canQuickOffer: false,
-        canOpenDeal: false,
-        replaces: null,
-      });
-      continue;
-    }
-
-    // Buy tab lists only empires that publicly hold spare supply of this resource.
-    if (side === 'buy' && theirSpare <= 0) continue;
-
-    // War first, then a missing technology: a road would not help with either.
-    if (!revealed && relation?.state !== 'War') {
-      rows.push({
-        team,
-        relation,
-        resource,
-        side,
-        paymentMode,
-        status: 'unavailable',
-        gold: null,
-        gpt: null,
-        theirSpare,
-        theirOrdinarySpare,
-        ourSpare,
-        reason: `They have not revealed ${resource} yet.`,
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: false,
-        replaces: null,
-      });
-      continue;
-    }
-
-    if (!action || action.blocked_reason) {
-      rows.push({
-        team,
-        relation,
-        resource,
-        side,
-        paymentMode,
-        status: 'unavailable',
-        gold: null,
-        gpt: null,
-        theirSpare,
-        theirOrdinarySpare,
-        ourSpare,
-        reason: unavailableReason(view, team, 'Trade', relation, action),
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: false,
-        replaces: null,
-      });
-      continue;
-    }
-
-    if (side === 'sell' && ourSpare <= 0) {
-      const pending = pendingOutgoingResources(view, resource);
-      rows.push({
-        team,
-        relation,
-        resource,
-        side,
-        paymentMode,
-        status: 'unavailable',
-        gold: null,
-        gpt: null,
-        theirSpare,
-        theirOrdinarySpare,
-        ourSpare,
-        reason: pending > 0
-          ? `Your spare ${resource} is already pledged in an open offer.`
-          : `Your spare ${resource} is already promised to another offer.`,
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: false,
-        replaces: null,
-      });
-      continue;
-    }
-
-    // Our road reaches the team, but not the member who can make this trade.
-    if (!reachable) {
-      rows.push({
-        team,
-        relation,
-        resource,
-        side,
-        paymentMode,
-        status: 'unavailable',
-        gold: null,
-        gpt: null,
-        theirSpare,
-        theirOrdinarySpare,
-        ourSpare,
-        reason: `You need a road to their teammate who can trade ${resource}.`,
-        action,
-        queuedOrder: undefined,
-        canQuickOffer: false,
-        canOpenDeal: false,
-        replaces: null,
-      });
-      continue;
-    }
-
-    const otherQueuedTrade = orders.find(
-      (o): o is Extract<Order, { type: 'ProposeTreaty' }> =>
-        o.type === 'ProposeTreaty' &&
-        o.to === team &&
-        o.kind === 'Trade' &&
-        !isExactQueuedResourceTrade(o, team, resource, sign),
-    );
-    const replaces = view.finished
-      ? null
-      : (replacesText(view, orders, action.order) ?? (otherQueuedTrade ? describeReplacedTrade(otherQueuedTrade) : endsTheirOffer(view, team)));
-
-    const baseRow = {
-      team,
-      relation,
-      resource,
-      side,
-      paymentMode,
-      theirSpare,
-      theirOrdinarySpare,
-      ourSpare,
-      action,
-      queuedOrder: undefined,
-      canQuickOffer: false,
-      canOpenDeal: !view.finished,
-      replaces,
+    const supply = resource === 'Food' ? null : tradePartners(view, team, resource, side === 'sell' ? 1 : -1, rest);
+    const theirSpare = supply?.spare ?? 0;
+    const ourSpare = resource === 'Food' ? foodCapacity(view, eligibleTeamRecipients(view, team))
+      : freeExportableResource(view, rest, resource) + renewalExportCreditForTeam(view, team, resource);
+    const queued = orders.find((o): o is Extract<Order, { type: 'ProposeTreaty' }> =>
+      o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Trade');
+    const queuedAmount = queued ? queuedQuantity(queued, resource, side) : null;
+    const row = {
+      team, relation, resource, side, paymentMode, theirSpare, theirOrdinarySpare: supply?.ordinarySpare ?? 0,
+      ourSpare, action, queuedOrder: queued, queuedQuantity: queuedAmount, canQuickOffer: false, canOpenDeal: false, replaces: null,
     };
-    const aiTarget = aiDealTargetForTerms(view, team, terms);
+    if (queued && queuedAmount === quantity) {
+      rows.push({ ...row, status: 'queued', gold: queued.gold ?? 0, gpt: queued.gold_per_turn ?? 0, reason: null });
+      continue;
+    }
+
+    // Only strategic supply is public. A Food buyer has to ask each partner for a price.
+    if (supply && side === 'buy' && theirSpare <= 0) continue;
+    const unavailable = (reason: string) => rows.push({ ...row, status: 'unavailable', gold: null, gpt: null, reason });
+    if (supply && !supply.revealed && relation?.state !== 'War') {
+      unavailable(`They have not revealed ${resource} yet.`);
+      continue;
+    }
+    if (!action || action.blocked_reason) {
+      unavailable(unavailableReason(view, team, 'Trade', relation, action));
+      continue;
+    }
+    if (side === 'sell' && ourSpare < quantity) {
+      if (resource === 'Food') unavailable(ourSpare ? `You can supply up to ${ourSpare} Food a turn.` : 'You have no Food to send them.');
+      else if (ourSpare > 0) unavailable(`You have only ${ourSpare} spare ${resource}.`);
+      else unavailable(pendingOutgoingResources(view, resource) > 0
+        ? `Your spare ${resource} is already pledged in an open offer.`
+        : `Your spare ${resource} is already promised to another offer.`);
+      continue;
+    }
+    if (supply && !supply.reachable) {
+      unavailable(`You need a road to their teammate who can trade ${resource}.`);
+      continue;
+    }
+    if (supply && side === 'buy' && theirSpare < quantity) {
+      unavailable(`They have only ${theirSpare} spare ${resource}.`);
+      continue;
+    }
+    if (supply && !eligibleTeamRecipients(view, team, resources, rest).length) {
+      unavailable(`No connected partner can trade ${quantity} ${resource}.`);
+      continue;
+    }
+    const replaces = view.finished ? null : queuedAmount ? 'Replaces your queued offer'
+      : (replacesText(view, orders, action.order) ?? (queued ? describeReplacedTrade(queued) : endsTheirOffer(view, team)));
+    const baseRow = { ...row, canOpenDeal: !view.finished, replaces };
+    if (isNoGoldPlayer(view) || giftRecipient(view, team) === null) {
+      rows.push({ ...baseRow, status: 'unavailable', gold: null, gpt: null,
+        reason: `${isNoGoldPlayer(view) ? 'You use' : 'They use'} no Gold. Customize to trade goods instead.` });
+      continue;
+    }
+    const aiTarget = aiDealTargetForTerms(view, team, resources, food, rest);
     if (!aiTarget) {
       rows.push({ ...baseRow, status: 'human', gold: null, gpt: null, reason: 'Human empire — negotiate directly.' });
       continue;
     }
-    // An online host prices only a team's first living seat (`DealQuote` in crates/wasm/src/host/mod.rs).
-    const hostCannotPrice = quoteFor === hostQuote && aiTarget.id !== aiDealTarget(view, team)?.id;
-    if (!quoteFor || hostCannotPrice) {
+    // Online the host prices only a team's first living seat.
+    const quote: ResourceQuote | undefined = client?.suggestTradeGold
+      ? (to, gpt, ...goods) => client.suggestTradeGold!(view.me, to, 'Trade', gpt, ...goods)
+      : aiTarget.id === aiDealTarget(view, team)?.id ? hostQuote : undefined;
+    if (!quote) {
       rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: 'Live resource quotes unavailable here.' });
       continue;
     }
+    const ask = (gpt: number) => food ? quote(aiTarget.id, gpt, resources, food) : quote(aiTarget.id, gpt, resources);
 
     if (paymentMode === 'gpt') {
       const cap = freeGpt(view, rest);
-      const res = solveGptQuote(quoteFor, aiTarget.id, terms, side, cap);
+      const res = solveGptQuote(ask, side, cap);
       if (res.status === 'asking' || res.status === 'no_reply') {
         rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: res.status === 'asking' ? ASKING_FOR_PRICE : NO_HOST_REPLY });
       } else if (res.status === 'no_quotes') {
@@ -832,24 +742,24 @@ export function buildResourceTradeRows(
     }
 
     // Lump Gold mode.
-    const quote = quoteFor(aiTarget.id, 0, terms);
-    if (!quote) {
-      rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: quote === null ? NO_HOST_REPLY : ASKING_FOR_PRICE });
+    const price = ask(0);
+    if (!price) {
+      rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: price === null ? NO_HOST_REPLY : ASKING_FOR_PRICE });
       continue;
     }
-    if (quote.unavailable) {
+    if (price.unavailable) {
       rows.push({ ...baseRow, status: 'no_quotes', gold: null, gpt: null, reason: 'Live resource quotes unavailable here.' });
       continue;
     }
-    if (quote.no_answer) {
+    if (price.no_answer) {
       rows.push({ ...baseRow, status: 'no_answer', gold: null, gpt: null, reason: 'Would not answer right now.' });
       continue;
     }
-    if (!quote.acceptable) {
+    if (!price.acceptable) {
       rows.push({ ...baseRow, status: 'refused', gold: null, gpt: null, reason: side === 'sell' ? `Doesn’t need ${resource} right now.` : 'Would not sell right now.' });
       continue;
     }
-    const gold = clampDealGold(quote.gold);
+    const gold = clampDealGold(price.gold);
     if (side === 'sell') {
       if (gold < 0) {
         rows.push({ ...baseRow, status: 'willing', gold, gpt: 0, reason: null, canQuickOffer: baseRow.canOpenDeal });
@@ -866,7 +776,7 @@ export function buildResourceTradeRows(
     }
 
     const have = freeGold(view, rest);
-    const affordable = gold <= 0 || (quote.affordable && gold <= have);
+    const affordable = gold <= 0 || (price.affordable && gold <= have);
     if (!affordable) {
       rows.push({
         ...baseRow,

@@ -7,6 +7,7 @@
 //! forecast says supplies or gets it. From there the viewer's own caravans carry on,
 //! unless that city shares in no network and the Food ends there.
 //! Nothing in the rules reads this.
+use crate::bitset::BitSet;
 use crate::food::{Flow, Leg};
 use crate::resources::Resource;
 use crate::roads::{self, CommercialSight};
@@ -20,12 +21,94 @@ pub const RESOURCE_LOAD: i32 = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Caravan {
-    /// The tiles of its road, from the sender's city to the receiver's.
+    /// A directed road, clipped to current sight for other empires’ traffic.
     pub path: Vec<u32>,
-    /// Food a turn, or as much as leased resources count for.
+    /// Own Food-equivalent load, or a coarse frequency for passing traffic.
     pub load: i32,
     /// The sender's era, 0-based. Public.
     pub era: u8,
+}
+
+/// The parties are needed to count a shipment once. They never enter a player view.
+#[derive(Debug)]
+pub(crate) struct Shipment {
+    from: PlayerId,
+    to: PlayerId,
+    pub caravan: Caravan,
+}
+
+/// Each empire's picture of its own goods, shared only within this snapshot.
+#[derive(Debug)]
+pub(crate) struct Traffic(BTreeMap<PlayerId, Vec<Shipment>>);
+
+impl Traffic {
+    pub fn new(
+        state: &GameState,
+        sight: &BTreeMap<crate::types::TeamId, BitSet>,
+        me: PlayerId,
+        own: Vec<Shipment>,
+    ) -> Self {
+        let mut pictures = BTreeMap::from([(me, own)]);
+        for p in state.players.iter().filter(|p| p.alive && p.id != me) {
+            let Some(seen) = sight.get(&p.team) else {
+                continue;
+            };
+            let state = &*crate::deal_start::DealStart::carried(state, p.id);
+            let (food, legs) = crate::food::forecast_flows_and_legs(state, p.id, None);
+            let leases = crate::resources::effective_resource_transfers_visible(state, p.id);
+            let trades = trades(p.id, legs, &crate::diplomacy::signed_leases(p.id, &leases));
+            let roads = CommercialSight::with_visible(state, p.id, seen.clone());
+            let known = state
+                .cities
+                .values()
+                .filter(|c| {
+                    state.map.index(c.pos).is_some_and(|i| {
+                        seen.get(i)
+                            || p.explored.get(i)
+                            || p.tile_memory.get(i).is_some_and(Option::is_some)
+                    })
+                })
+                .map(|c| c.id)
+                .collect();
+            pictures.insert(p.id, caravans(state, p.id, &roads, &food, &trades, &known));
+        }
+        Self(pictures)
+    }
+
+    /// Keep both sides of my own deals as I see them. Everyone else's shipments
+    /// come only from the sender. A gap in sight must leave no link between runs.
+    pub fn visible(&self, me: PlayerId, sees: impl Fn(usize) -> bool) -> Vec<Caravan> {
+        let mut own = Vec::new();
+        let mut passing = BTreeMap::new();
+        for (&owner, picture) in &self.0 {
+            for Shipment { from, to, caravan } in picture {
+                if owner == me {
+                    own.push(caravan.clone());
+                } else if *from == owner && *to != me {
+                    let frequency = match caravan.load {
+                        ..=4 => 1,
+                        5..=14 => 2,
+                        _ => 3,
+                    };
+                    for run in caravan
+                        .path
+                        .split(|&i| !sees(i as usize))
+                        .filter(|r| r.len() >= 2)
+                    {
+                        let load = passing.entry((run, caravan.era)).or_insert(0);
+                        *load = (*load + frequency).min(3);
+                    }
+                }
+            }
+        }
+        own.extend(passing.into_iter().map(|((path, era), load)| Caravan {
+            path: path.to_vec(),
+            // The renderer sends loads of 1–4 at the same minimum rate.
+            load: [4, 10, 20][load - 1],
+            era,
+        }));
+        own
+    }
 }
 
 /// Goods between the viewer and another empire each turn, positive for what the viewer gets.
@@ -118,10 +201,10 @@ pub(crate) fn caravans(
     flows: &BTreeMap<CityId, Flow>,
     trades: &[Trade],
     known: &BTreeSet<CityId>,
-) -> Vec<Caravan> {
+) -> Vec<Shipment> {
     let place = |id: &CityId| state.map.index(state.cities[id].pos);
     let mut gains: BTreeMap<CityId, i32> = flows.iter().map(|(&id, f)| (id, f.net())).collect();
-    let mut out: Vec<Caravan> = Vec::new();
+    let mut out: Vec<Shipment> = Vec::new();
 
     for trade in trades {
         let open = sight.components(state, viewer, trade.with);
@@ -159,13 +242,17 @@ pub(crate) fn caravans(
             road.reverse();
         }
         let sender = if load > 0 { trade.with } else { viewer };
-        if let Some(same) = out.iter_mut().find(|c| c.path == road) {
-            same.load += load.abs();
+        if let Some(same) = out.iter_mut().find(|c| c.caravan.path == road) {
+            same.caravan.load += load.abs();
         } else if load != 0 {
-            out.push(Caravan {
-                path: road,
-                load: load.abs(),
-                era: crate::eras::era_of(state, sender),
+            out.push(Shipment {
+                from: sender,
+                to: if load > 0 { viewer } else { trade.with },
+                caravan: Caravan {
+                    path: road,
+                    load: load.abs(),
+                    era: crate::eras::era_of(state, sender),
+                },
             });
         }
     }
@@ -208,10 +295,14 @@ pub(crate) fn caravans(
             if load > 0 {
                 left[a] -= load;
                 wants[b] -= load;
-                out.push(Caravan {
-                    path: path(&roads[a], to[b].1),
-                    load,
-                    era,
+                out.push(Shipment {
+                    from: viewer,
+                    to: viewer,
+                    caravan: Caravan {
+                        path: path(&roads[a], to[b].1),
+                        load,
+                        era,
+                    },
                 });
             }
         }
@@ -266,7 +357,10 @@ mod tests {
         trades: &[Trade],
     ) -> Vec<(usize, usize, i32)> {
         let known = s.cities.keys().copied().collect();
-        let rows = caravans(s, A, sight, &flows(net), trades, &known);
+        let rows: Vec<_> = caravans(s, A, sight, &flows(net), trades, &known)
+            .into_iter()
+            .map(|s| s.caravan)
+            .collect();
         for row in &rows {
             let hex = |i: u32| s.map.hex_at(i as usize);
             assert!(
@@ -335,7 +429,8 @@ mod tests {
             &[],
             &s.cities.keys().copied().collect(),
         );
-        let on = s.map.hex_at(road[0].path[road[0].path.len() - 2] as usize);
+        let path = &road[0].caravan.path;
+        let on = s.map.hex_at(path[path.len() - 2] as usize);
         let raider = spawn_unit(&mut s, B, UnitKind::Spearman, on);
         assert!(see(&s, &sight, [-20, 0, 20, 0], &[]).is_empty());
         assert_eq!(

@@ -188,14 +188,15 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const reply = damage(strongest.forecast.defender_strength.total, strongest.forecast.attacker_strength.total, 100);
   // null: the shared share is not known yet (the city's pooled assault has not arrived), so the card shows the lone fight.
   const destroyed = !!assault?.city_destroyed;
+  const pooledReply = destroyed || (!ranged && !!assault && assault.attacks > 1);
   const sharedCounter: number | null = combinedMe ? combinedMe.damage_to_attacker
-    : destroyed ? assault?.reply ?? 0
+    : pooledReply ? assault?.reply ?? 0
     : attackers === 1 ? fullCounter
     : city ? assault?.reply ?? null
     : Math.trunc(reply / attackers) + (strongest.unit === unit.id ? reply % attackers : 0);
   const shared = combinedMe
     ? attackers > 1 || combinedMe.damage_to_attacker !== fullCounter || preContactDamage > 0 || killedBeforeContact || skippedAfterLethal
-    : destroyed || (attackers > 1 && sharedCounter !== null);
+    : pooledReply || (attackers > 1 && sharedCounter !== null);
   // An air strike met by a visible Air Defence does not land (core forecast::AirDefenceForecast).
   const intercept = f.air_defence ?? null;
   // At a city the headline chance is the one that matters: capturing it this turn, from core's pooled assault.

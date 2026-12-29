@@ -168,13 +168,26 @@ it('ticks visible solid movement at idle speed and stops when it leaves the came
   expect(present).not.toHaveBeenCalled();
 });
 
+it('leaves smoke over damaged roofs to the board clock, without ticking the painted overlay', () => {
+  const view = useGame.getState().views![0];
+  act(() => useGame.setState({ selection: null, views: [{ ...view, cities: view.cities.map((c) => ({ ...c, hp: 20 })) }] }));
+  rest();
+  vi.mocked(draw).mockClear();
+  for (let i = 0; i < 10; i++) frame();
+  expect(draw).not.toHaveBeenCalled();
+  surface.board.ambient = 8;
+  const present = vi.spyOn(surface, 'draw');
+  for (let i = 0; i < 10; i++) frame();
+  expect(present).toHaveBeenCalled();
+});
+
 it('keeps the solid pieces of the last frame for a partial repaint of the marks over them', () => {
   const units = new Map([[own.id, { x: 0, y: 0 }]]);
   const present = vi.spyOn(surface, 'draw').mockImplementation((input) => { input.modeledCities = new Set([3]); input.modeledUnits = units; return true; });
-  // A damaged town's smoke repaints a few boxes. The renderer does not draw for it.
+  // The siege ring pulses over a few boxes. The renderer does not draw for it.
   vi.mocked(draw).mockReturnValue({ ...drawn, ambient: [{ x: 200, y: 200, w: 40, h: 40 }] } as never);
   const view = useGame.getState().views![0];
-  act(() => useGame.setState({ views: [{ ...view, cities: view.cities.map((c) => ({ ...c, hp: 20 })) }] }));
+  act(() => useGame.setState({ views: [{ ...view, cities: view.cities.map((c) => ({ ...c, detail: c.detail && { ...c.detail, attacked_last_turn: true } })) }] }));
   frame();
   present.mockClear();
   const clip = vi.spyOn(map.getContext('2d')!, 'clip');

@@ -175,12 +175,20 @@ const MAX_RESOURCE_QUOTES = 1024;
  * drops them). A failed ask is tried again when the view changes.
  * Returns undefined in local games (they ask the engine directly) and when the host cannot answer.
  */
-export function useHostResourceQuotes(view: PlayerView, goldPerTurn: boolean): ResourceQuote | undefined {
+export function useHostResourceQuotes(view: PlayerView, goldPerTurn: boolean, quantity = 1): ResourceQuote | undefined {
   const client = useGame((s) => s.client);
   const online = !!client && typeof client.suggestTradeGold !== 'function' && typeof client.requestDealGold === 'function'
     && !!client.canQuoteDealTrade?.() && (!goldPerTurn || !!client.canQuoteDealGpt?.()) && !view.finished;
   const quote = useRequestedQuotes(view, online, MAX_RESOURCE_QUOTES);
-  return useMemo<ResourceQuote | undefined>(() => quote && ((to, gpt, resources) => quote(to, 'Trade', gpt, resources)), [quote]);
+  // Never show the old price during a run of keystrokes or issue a batch of GPT probes for each digit.
+  const [settled, setSettled] = useState(quantity);
+  useEffect(() => {
+    if (!online || settled === quantity) return;
+    const timer = setTimeout(() => setSettled(quantity), 200);
+    return () => clearTimeout(timer);
+  }, [online, quantity, settled]);
+  return useMemo<ResourceQuote | undefined>(() => quote && ((to, gpt, ...goods) =>
+    quantity === settled ? quote(to, 'Trade', gpt, ...goods) : undefined), [quote, quantity, settled]);
 }
 
 /** Only ask about treaties reached by the advisor's plan, never the entire standings. */
@@ -194,7 +202,7 @@ function useRequestedQuotes(view: PlayerView | undefined, online: boolean, limit
   const client = useGame((s) => s.client);
   const scope = useMemo<QuoteScope>(() => ({ client: client ?? null, player: view?.me ?? -1, turn: view?.turn ?? -1 }), [client, view?.me, view?.turn]);
   const [cache, setCache] = useState<TurnQuoteCache>(() => emptyQuoteCache(scope));
-  const wanted = useRef(new Map<string, { scope: QuoteScope; to: number; kind: TreatyKind; terms: [number?, ResourceTerm[]?] }>());
+  const wanted = useRef(new Map<string, { scope: QuoteScope; to: number; kind: TreatyKind; terms: [number?, ResourceTerm[]?, number?] }>());
   // Asks still waiting for an answer. Another client, player or turn starts a new batch, and the old one's answers are dropped.
   const inFlight = useRef<{ scope: QuoteScope; keys: Set<string> }>({ scope, keys: new Set() });
   // A new view can retry a failure immediately. Never render the previous failure first:
@@ -224,9 +232,9 @@ function useRequestedQuotes(view: PlayerView | undefined, online: boolean, limit
       );
     }
   });
-  return useMemo(() => (online ? (to: number, kind: TreatyKind, ...terms: [number?, ResourceTerm[]?]) => {
-    const [gpt = 0, resources = []] = terms;
-    const key = `${kind}:${to}:${gpt}:${resources.map((r) => `${r.resource}:${r.amount}`).join(',')}`;
+  return useMemo(() => (online ? (to: number, kind: TreatyKind, ...terms: [number?, ResourceTerm[]?, number?]) => {
+    const [gpt = 0, resources = [], food = 0] = terms;
+    const key = `${kind}:${to}:${gpt}:${food}:${resources.map((r) => `${r.resource}:${r.amount}`).join(',')}`;
     const state = getCachedQuote(cache, scope, key);
     if (!state || (state.status === 'failed' && state.attempt !== attempt)) {
       wanted.current.set(key, { scope, to, kind, terms });
@@ -250,7 +258,7 @@ export function useDealQuote(
   food = 0,
 ): [DealQuote, () => void] {
   const client = useGame((s) => s.client);
-  const target = aiDealTargetForTerms(view, team, resources);
+  const target = aiDealTargetForTerms(view, team, resources, food);
   const needsTradeQuote = food !== 0 || resources.length > 0 || kind === 'Trade';
   const local = typeof client?.suggestDealGold === 'function';
   const localTrade = typeof client?.suggestTradeGold === 'function';

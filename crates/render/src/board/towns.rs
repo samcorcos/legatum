@@ -135,29 +135,58 @@ pub fn ground(age: usize) -> u8 {
     [105, 80, 100, 70, 150, 170, 236, 242, 248][age.min(8)]
 }
 
-/// How wide, east and south, a town's fires lie apart, as on the 2D map.
-#[cfg(test)]
-const FIRE: [f32; 2] = [28.8, 16.4];
+/// Pick separated houses on either flank and at the back, away from the gate where the garrison stands.
+/// Use the same positions and scale as the houses. Damage changes never move the first fire.
+pub fn roofs(
+    houses: &[(&str, super::plan::Place)],
+    lots: &[Lot],
+    scale: f32,
+    ground: &dyn Fn([f32; 2]) -> f32,
+) -> Vec<[f32; 3]> {
+    let candidates = houses.iter().filter_map(|(_, p)| {
+        let [a, b, z] = lots[p.lot].roof?;
+        let [x, y] = p.over([a, b], scale);
+        Some(([x, y, z * scale], p))
+    });
+    let mut roofs = Vec::new();
+    for [a, b] in [[-17., -2.], [17., -2.], [0., -13.]] {
+        let apart = |&[x, y, _]: &[f32; 3]| {
+            roofs
+                .iter()
+                .all(|&[u, v, _]: &[f32; 3]| (x - u).hypot(y - v) > 7.)
+        };
+        let distance = |&[x, y, _]: &[f32; 3]| (x - a).hypot(y - b);
+        if let Some(([x, y, z], place)) = candidates
+            .clone()
+            .filter(|(at, _)| apart(at))
+            .min_by(|p, q| distance(&p.0).total_cmp(&distance(&q.0)))
+        {
+            roofs.push([x, y, z + place.foot(ground)]);
+        }
+    }
+    roofs
+}
 
-/// Where a city burns, for the shader to blacken what stands there: how far it has burnt, then up to three places, in the
-/// page's own order and by its own dice, so that its flames and smoke rise from the black roofs.
-pub fn fires(id: u32, burnt: u8) -> [u16; 2] {
-    if burnt == 0 {
+/// Smoke alone, then one to three burning roofs. The same slice feeds the soot, light and rising plumes.
+pub fn damaged(roofs: &[[f32; 3]], burnt: u8) -> &[[f32; 3]] {
+    let count = [0, 1, 1, 2, 3][usize::from(burnt.min(4))];
+    &roofs[..count.min(roofs.len())]
+}
+
+/// The shader gets five bits east and four south per roof, within the town's hex.
+pub fn fires(roofs: &[[f32; 3]], burnt: u8) -> [u16; 2] {
+    if roofs.is_empty() {
         return [0; 2];
     }
-    let dice = |i: u32| {
-        let seed = id.wrapping_mul(97).wrapping_add(5);
-        let x = seed
-            .wrapping_mul(374_761_393)
-            .wrapping_add(i.wrapping_mul(668_265_263)) as i32;
-        let x = (x ^ (x as u32 >> 13) as i32).wrapping_mul(1_274_126_177);
-        f64::from((x ^ (x as u32 >> 16) as i32) as u32) / 4_294_967_296.
+    let mut all = if burnt == 1 {
+        1
+    } else {
+        roofs.len() as u32 + 1
     };
-    let all = (0..3).fold(u32::from(burnt.min(4)), |all, i| {
-        let [x, y] = [(dice(i * 7 + 1), 31.), (dice(i * 7 + 2), 15.)]
-            .map(|(share, most)| (share * most).round() as u32);
-        all | (x | y << 5) << (3 + 9 * i)
-    });
+    for (i, &[x, y, _]) in roofs.iter().enumerate() {
+        let pack = |v: f32, max: f32| ((v / 60. + 0.5).clamp(0., 1.) * max).round() as u32;
+        all |= (pack(x, 31.) | pack(y, 15.) << 5) << (3 + 9 * i);
+    }
     [all as u16, (all >> 16) as u16]
 }
 
@@ -195,26 +224,30 @@ pub fn works(age: usize, walls: u8, roads: u8) -> impl Iterator<Item = (&'static
 mod tests {
     use super::*;
 
-    /// Worked out with the page's `rnd`.
     #[test]
-    fn a_town_is_black_where_the_page_draws_its_fires() {
-        let page = [
-            (14, [[20, 9], [15, 7], [23, 10]]),
-            (203, [[23, 13], [6, 8], [22, 14]]),
-        ];
-        for (id, spots) in page {
-            let [low, high] = fires(id, 4).map(u32::from);
+    fn smoke_and_fire_share_the_roofs_that_turn_black() {
+        let roofs = [[-13., 2., 4.], [15., -4., 3.], [3., -17., 5.]];
+        for (burnt, count) in [(0, 0), (1, 1), (2, 1), (3, 2), (4, 3)] {
+            let places = damaged(&roofs, burnt);
+            assert_eq!(places.len(), count);
+            let [low, high] = fires(places, burnt).map(u32::from);
             let all = low | high << 16;
-            assert_eq!(all & 7, 4);
-            for (i, [x, y]) in spots.into_iter().enumerate() {
+            assert_eq!(all & 7, u32::from(burnt));
+            for (i, &[x, y, _]) in places.iter().enumerate() {
                 let one = all >> (3 + 9 * i);
-                assert_eq!([one & 31, one >> 5 & 15], [x, y], "city {id}, fire {i}");
+                assert!(((one & 31) as f32 / 31. * 60. - 30. - x).abs() < 1.);
+                assert!(((one >> 5 & 15) as f32 / 15. * 60. - 30. - y).abs() <= 2.);
             }
         }
-        assert_eq!(fires(14, 0), [0; 2]);
-        let shader = include_str!("models.wgsl");
-        let [x, y] = FIRE;
-        assert!(shader.contains(&format!("const FIRE = vec2f({x},{y});")));
+        assert_eq!(fires(&[], 4), [0; 2]);
+        assert_eq!(fires(&roofs[..1], 4), fires(&roofs[..1], 2));
+    }
+
+    #[test]
+    fn the_hamlets_trees_are_not_roofs() {
+        let lots = crate::board::plan::lots(&read(&pack(look(0, 1)))).unwrap();
+        assert!(lots.iter().filter(|lot| lot.roof.is_some()).count() >= 3);
+        assert!(lots.iter().any(|lot| lot.roof.is_none()));
     }
 
     #[test]

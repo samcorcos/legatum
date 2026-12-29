@@ -48,7 +48,7 @@ export const fishPacket = (view: PlayerView): number[] => view.tiles.flatMap((t,
 /** Matches legatum_render::board::caravans::Route. */
 export type CaravanRoute = NonNullable<PlayerView['caravans']>[number];
 
-/** Where this seat's goods travel. While a turn plays back, a road may not be there yet, and then nothing goes along it. */
+/** Road traffic this seat can see. While a turn plays back, a road may not be there yet, and then nothing goes along it. */
 export function caravanPacket(view: PlayerView): CaravanRoute[] {
   const { tiles, width, height } = view;
   const linked = (a: number, b: number) => [0, 1, 2, 3, 4, 5].some((side) => neighborIndex(a, side, width, height) === b && (tiles[a]!.road ?? 0) >> (6 - side) % 6 & 1);

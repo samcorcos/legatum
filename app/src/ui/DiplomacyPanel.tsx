@@ -282,7 +282,7 @@ export function DiplomacyPanel() {
   const unmet = teamActions.find(blockedByContact);
   const showTrade = !d.legacy && dealsOn(view);
   const activeTab = tab === 'trade' && !showTrade ? 'inbox' : tab;
-  const openDeal = (targetTeam: TeamId, kind: TreatyKind, gold: number | null, gpt?: number, resources?: ResourceTerm[]) =>
+  const openDeal = (targetTeam: TeamId, kind: TreatyKind, gold: number | null, gpt?: number, resources?: ResourceTerm[], food?: number) =>
     useGame.getState().set({
       diplomacyTakeover: {
         mode: 'deal',
@@ -291,6 +291,7 @@ export function DiplomacyPanel() {
         ...(gold !== null ? { gold } : {}),
         ...(gpt ? { gpt } : {}),
         ...(resources?.length ? { resources } : {}),
+        ...(food ? { food } : {}),
       },
     });
   return <dialog {...dialogProps} className="diplomacy-panel diplomacy-takeover paper-grain" aria-label="Diplomacy" data-game-overlay data-dismissible="diplomacy" data-testid="diplomacy-takeover">

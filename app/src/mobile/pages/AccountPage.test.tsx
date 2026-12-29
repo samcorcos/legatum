@@ -5,6 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import * as accounts from '../../platform/accounts';
 import { findImportableLocalSave, importLocalSaveToAccount, refreshCloudSaves, resetAccountStateForTest, setAccountsUrlForTest } from '../../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../../platform/autosaveStore';
 import { settled } from '../../test/settled';
@@ -215,6 +216,42 @@ it('says on Settings that a game only this phone has is not synced, until it is'
   await settled(() => expect(line()).toBe('Your games are kept across devices'));
 });
 
+it('waits for the current session’s local check after cloud refresh and ignores late answers', async () => {
+  const signIn = (id: string) => {
+    localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'c'.repeat(64), account: { id, email: id + '@example.com' } }));
+    resetAccountStateForTest();
+  };
+  const game = { id: 'local:7', campaign: 'local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', text: '{}' };
+  const lookups: ((record: typeof game | null) => void)[] = [];
+  vi.spyOn(accounts, 'findImportableLocalSave').mockImplementation(() => new Promise((resolve) => lookups.push(resolve)));
+  globalThis.fetch = vi.fn(async () => Response.json({ saves: [] })) as unknown as typeof fetch;
+  const line = () => host.querySelector('[data-testid="settings-account"] small')?.textContent;
+  signIn('a');
+  await act(async () => root.render(<SettingsPage onClose={vi.fn()} onAccount={vi.fn()} />));
+  expect(line()).toBe('Syncing…');
+  const first = lookups.at(-1)!;
+  await act(async () => { await refreshCloudSaves(); });
+  expect(accounts.getAccountSnapshot().syncState).toBe('synced');
+  const refreshed = lookups.at(-1)!;
+  await act(async () => first(null));
+  expect(line()).toBe('Syncing…');
+  await act(async () => signIn('b'));
+  await act(async () => refreshed(game));
+  expect(line()).toBe('Syncing…');
+  await act(async () => lookups.at(-1)!(null));
+  expect(line()).toBe('Your games are kept across devices');
+  await act(async () => signIn('a'));
+  expect(line()).toBe('Syncing…');
+  await act(async () => lookups.at(-1)!(game));
+  expect(line()).toBe('1 game not synced');
+  await act(async () => { await refreshCloudSaves(); });
+  expect(line()).toBe('Syncing…');
+  const late = lookups.at(-1)!;
+  await act(async () => { await accounts.signOut(); });
+  await act(async () => late(game));
+  expect(line()).toBe('Keep your games across devices');
+});
+
 it('shows progress on Settings until the list of games arrives', async () => {
   localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'c'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
   resetAccountStateForTest();
@@ -230,7 +267,7 @@ it('shows progress on Settings until the list of games arrives', async () => {
     answer(Response.json({ saves: [] }));
     await refresh;
   });
-  expect(line()).toBe('Your games are kept across devices');
+  await settled(() => expect(line()).toBe('Your games are kept across devices'));
 });
 
 it('disables Sync, Delete account, and Refresh during resume while keeping Sign out available, and resets two-tap confirmations on session change', async () => {
