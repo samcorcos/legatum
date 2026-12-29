@@ -4,7 +4,7 @@
 import { shelterNotice } from '../path';
 import { withAirHealing } from '../airWing';
 import { feel } from '../feel';
-import { hexEq } from '../hex';
+import { hexEq, tileIndex } from '../hex';
 import { tileCycle } from '../map/tileCycle';
 import { improveOverlayFor, pickerClick, placeOverlayFor, placeSitesFor, queuedBuysFor, type PlaceOverlay } from '../map/tilePickers';
 import { MARK_ICON, type ImproveOverlay } from '../map/render';
@@ -115,12 +115,13 @@ function wingsOf(...args: Parameters<typeof wingMarksFor>): [number, string][] {
 export function selectAt(h: Hex, shell = false) {
   const s = useGame.getState();
   const v = s.views?.[s.seat];
-  if (!v || h.r < 0 || h.r >= v.height) return;
+  if (!v || tileIndex(h, v.width, v.height) < 0) return;
   if (s.pingMode) {
     s.sendPing(h);
     return;
   }
   if (pickerClick(h, shell)) return;
+  if (!v.tiles[tileIndex(h, v.width, v.height)]?.explored) return;
   const here = v.units.filter((u) => hexEq(u.pos, h));
   const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
   const cands = tileCycle(v, h);

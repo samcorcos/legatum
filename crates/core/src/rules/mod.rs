@@ -89,6 +89,37 @@ pub fn credit_food_reward(state: &mut GameState, reward: crate::events::FoodRewa
     }
 }
 
+/// Teams that `team`'s valid surprise War declarations put at War at the start of turn resolution
+/// (before ranged fire and movement): each valid surprise target plus the direct defensive allies
+/// that [`crate::diplomacy::DiplomacyState::declare_wars`] joins immediately against `team`.
+/// Delayed declarations (such as Alliance breaches) and optional offensive calls are excluded.
+fn surprise_war_teams(state: &GameState, team: TeamId, declared: &BTreeSet<TeamId>) -> Vec<TeamId> {
+    let Some(diplomacy) = &state.diplomacy else {
+        return Vec::new();
+    };
+    if state.finished {
+        return Vec::new();
+    }
+    let alive = |t| state.team_alive(t);
+    let mut at_war_now = BTreeSet::new();
+    for &target in declared {
+        if !diplomacy
+            .relation(team, target)
+            .is_some_and(|r| crate::diplomacy::surprise_war(r, state.turn))
+        {
+            continue;
+        }
+        at_war_now.insert(target);
+        let (joins, _calls) = diplomacy.declare_wars(alive, team, target, false);
+        for join in joins {
+            if join.enemy == team {
+                at_war_now.insert(join.team);
+            }
+        }
+    }
+    at_war_now.into_iter().collect()
+}
+
 pub(crate) struct PreCityUnitProjection {
     pub(crate) errors: Vec<OrderError>,
     pub(crate) diplomacy_errors: Vec<OrderError>,
@@ -150,7 +181,7 @@ pub(crate) fn project_unit_orders_before_cities(
     }
     let mut acted = BTreeSet::new();
     let mut vision = None;
-    let mut view = None;
+    let mut views = units::OrderCheckViews::default();
     let diplomacy_errors = crate::diplomacy::validate_orders(given, player, orders);
     let mut gold = unit_state.player(player).gold;
     // An attack ordered with this turn's valid War declaration may target that team's land.
@@ -159,35 +190,24 @@ pub(crate) fn project_unit_orders_before_cities(
             .into_iter()
             .filter_map(|(team, other)| (team == state.team_of(player)).then_some(other))
             .collect();
-    // Resolution opens valid surprise wars before ranged fire. Validate ranged and air orders against
-    // that same relationship snapshot, without changing the state used by other orders.
+    // Resolution opens valid surprise wars — including direct defensive allies — before ranged
+    // fire and movement. Validate ranged, pillage, air, and movement orders against that same
+    // relationship snapshot without leaking projected wars into disband/upgrade/city state.
+    let team = state.team_of(player);
+    let at_war_now = surprise_war_teams(state, team, &declared);
     let mut ranged_state = None;
-    if let Some(diplomacy) = &state.diplomacy
-        && !state.finished
-    {
-        let team = state.team_of(player);
-        let surprise: BTreeSet<_> = declared
-            .iter()
-            .copied()
-            .filter(|other| {
-                diplomacy
-                    .relation(team, *other)
-                    .is_some_and(|r| crate::diplomacy::surprise_war(r, state.turn))
-            })
-            .collect();
-        if !surprise.is_empty() {
-            let mut projected = unit_state.clone();
-            if let Some(d) = &mut projected.diplomacy {
-                for relation in &mut d.relations {
-                    if (relation.a == team && surprise.contains(&relation.b))
-                        || (relation.b == team && surprise.contains(&relation.a))
-                    {
-                        relation.state = crate::diplomacy::RelationState::War;
-                    }
+    if !at_war_now.is_empty() {
+        let mut projected = unit_state.clone();
+        if let Some(d) = &mut projected.diplomacy {
+            for relation in &mut d.relations {
+                if (relation.a == team && at_war_now.contains(&relation.b))
+                    || (relation.b == team && at_war_now.contains(&relation.a))
+                {
+                    relation.state = crate::diplomacy::RelationState::War;
                 }
             }
-            ranged_state = Some(projected);
         }
+        ranged_state = Some(projected);
     }
     // Upgrades, Siege, and disbands mutate a lazy projected state in exact list order, matching
     // `resolve_units` (including resources freed by earlier upgrades or removed Siege) so later
@@ -211,11 +231,12 @@ pub(crate) fn project_unit_orders_before_cities(
             player,
             order,
             &declared,
+            &at_war_now,
             &mut acted,
             &mut gold,
             &mut projected,
             &mut vision,
-            &mut view,
+            &mut views,
         );
         if let Err(message) = result {
             errors.push(OrderError { index, message });
@@ -608,6 +629,7 @@ pub fn resolve_turn(
     {
         crate::resources::update_supply(&mut s, &mut events);
     }
+    crate::diplomacy::emit_expiring_lease_warnings(&s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see
     // the owner's current era tier immediately.

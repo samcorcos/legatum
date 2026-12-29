@@ -30,7 +30,7 @@ import { HEX_SIZE } from './grid';
 export interface Pt { x: number; y: number }
 
 /** The aircraft kinds a strike can fly. */
-const AIR_CRAFT = ['Biplane', 'Bomber', 'JetBomber', 'Fighter', 'JetFighter', 'StealthBomber', 'StealthFighter'] as const;
+export const AIR_CRAFT = ['Biplane', 'Bomber', 'JetBomber', 'Fighter', 'JetFighter', 'StealthBomber', 'StealthFighter'] as const;
 export type Craft = (typeof AIR_CRAFT)[number];
 const asCraft = (k: string | null | undefined, fallback: Craft): Craft => AIR_CRAFT.find((c) => c === k) ?? fallback;
 /** What flies: by the shooter's kind and era (a city's walls by its owner's era). */
@@ -53,8 +53,10 @@ export interface FxShot {
   target: number | null;
   /** The firing unit, which recoils as it fires (null for a city). */
   shooter: number | null;
-  /** An air strike's aircraft kind, for its painted plan sprite. */
+  /** An air strike's aircraft kind, whose it is, and whom it strikes. */
   craft?: (typeof AIR_CRAFT)[number];
+  owner?: number;
+  struck?: number;
   seed: number;
 }
 
@@ -112,6 +114,8 @@ export interface FxIntercept {
   /** Whose aircraft each is, from the viewer's side (its team), so the result reads as good or bad news. */
   strikerMine: boolean;
   fighterMine: boolean;
+  strikerOwner?: number;
+  fighterOwner?: number;
   seed: number;
 }
 /** An aircraft in the air at one moment: ground position (world px), altitude (share of the cruising height), heading, roll and opacity. */
@@ -245,6 +249,12 @@ export function rivalStrikeCraft(e: Extract<Event, { type: 'Battle' }>, before: 
   return [...STRIKE_CRAFT].reverse().find((k) => unitEraTier(k) <= era) ?? 'Biplane';
 }
 
+/** The bomber and the fighter an empire of an era (1-based) has, if it has any yet. */
+export function craftOfEra(era: number): Craft[] {
+  const FIGHTERS: Craft[] = ['Biplane', 'Fighter', 'JetFighter', 'StealthFighter'];
+  return [STRIKE_CRAFT, FIGHTERS].flatMap((all) => [...all].reverse().find((k) => unitEraTier(k) <= era - 1) ?? []);
+}
+
 /** A city's walls fire by its owner's era (0-based): arrows, then bolts, cannon and shells. */
 export function cityShotKind(era: number): ShotKind {
   return era <= 1 ? 'arrows' : era === 2 ? 'bolts' : era === 3 ? 'ball' : 'shell';
@@ -330,7 +340,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
       const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
       from = { x: from.x + (to.x - from.x) / d * HEX_SIZE * 0.55, y: from.y + (to.y - from.y) / d * HEX_SIZE * 0.55 };
     }
-    shots.push({ kind, from, to, launch, flight, hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: asCraft(craftOf.get(id ?? -1), rivalStrikeCraft(e, before, after)) } : {}) });
+    shots.push({ kind, from, to, launch, flight, hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: asCraft(craftOf.get(id ?? -1), rivalStrikeCraft(e, before, after)), owner: e.attacker_owner, struck: e.defender.owner } : {}) });
     impact.set(i, launch + flight);
     firstAt(e.at, launch + flight);
   });
@@ -362,7 +372,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
       strikerId, fighterId: d.unit, strikerFrom, base, meet, meetHex, t0, tMeet, tOut: tMeet + INTERCEPT_EXCHANGE_MS,
       strikerHit: e.damage_to_attacker > 0, fighterHit: e.damage_to_defender > 0,
       strikerDown: e.attacker_hp_after <= 0, fighterDown: !airDefence && e.defender_hp_after <= 0,
-      strikerMine: team.has(e.attacker_owner), fighterMine: team.has(d.owner), seed: 5 + i * 23,
+      strikerMine: team.has(e.attacker_owner), fighterMine: team.has(d.owner), strikerOwner: e.attacker_owner, fighterOwner: d.owner, seed: 5 + i * 23,
     });
     inAir.add(strikerId); inAir.add(d.unit);
     firstAt(meetHex, tMeet + INTERCEPT_EXCHANGE_MS);
@@ -941,7 +951,7 @@ export function captureTime(plan: CombatPlan, hex: Hex): number | null {
 }
 
 const INTERCEPT_RUN_HEX = 3.4;
-const TURN_MS = 700;
+export const TURN_MS = 700;
 const unitDir = (a: Pt, b: Pt): Pt => { const d = Math.hypot(b.x - a.x, b.y - a.y); return d > 0.5 ? { x: (b.x - a.x) / d, y: (b.y - a.y) / d } : { x: 1, y: 0 }; };
 const turnSide = (x: FxIntercept) => (rnd(x.seed, 1) < 0.5 ? -1 : 1);
 
@@ -1053,12 +1063,12 @@ export const FIGHTER_CLIMB_MS = 1100;
 
 /** The bursts of the exchange (ms from the meeting): the Fighter's guns, or the Air Defence's, three times over. */
 export const INTERCEPT_BURSTS = [0, 340, 680];
-/** Where a shot-down aircraft hits the ground, and when; null when neither is shot down there. */
-export function interceptImpacts(x: FxIntercept): { at: Pt; t: number }[] {
-  const out: { at: Pt; t: number }[] = [];
+/** Where a shot-down aircraft hits the ground, when, and which of the two it is; none when neither is shot down there. */
+export function interceptImpacts(x: FxIntercept): { which: 'striker' | 'fighter'; at: Pt; t: number }[] {
+  const out: ReturnType<typeof interceptImpacts> = [];
   const end = x.tOut + INTERCEPT_FALL_MS - 1;
   const p = interceptPoses(x, end);
-  if (x.strikerDown && p.striker) out.push({ at: { x: p.striker.x, y: p.striker.y }, t: x.tOut + INTERCEPT_FALL_MS });
-  if (x.fighterDown && p.fighter) out.push({ at: { x: p.fighter.x, y: p.fighter.y }, t: x.tOut + INTERCEPT_FALL_MS });
+  if (x.strikerDown && p.striker) out.push({ which: 'striker', at: { x: p.striker.x, y: p.striker.y }, t: x.tOut + INTERCEPT_FALL_MS });
+  if (x.fighterDown && p.fighter) out.push({ which: 'fighter', at: { x: p.fighter.x, y: p.fighter.y }, t: x.tOut + INTERCEPT_FALL_MS });
   return out;
 }

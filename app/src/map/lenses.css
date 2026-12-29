@@ -16,6 +16,9 @@
 .overlay-box { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 13px; height: 13px; border: 1.5px solid var(--ink); background: var(--panel); }
 .overlay-toggle[aria-checked='true'] .overlay-box { background: var(--ink); }
 .overlay-box svg { width: 10px; height: 10px; fill: none; stroke: var(--panel); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pins-toggle { width: auto; border-style: solid; }
+.pins-toggle[aria-pressed='true'] { background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); font-weight: 600; }
+.pins-clear { margin-top: 6px; min-height: 30px; padding: 4px 8px; font-size: 12px; }
 .overlay-toggle kbd { margin-left: auto; padding: 0 2px; font: 600 9px var(--sans); color: var(--muted); border: 1px solid var(--rule); background: var(--panel); }
 .lens-toggle-overlays { font-weight: 400; color: var(--muted); }
 .lens-options { display: flex; gap: 3px; }

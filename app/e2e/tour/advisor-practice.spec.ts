@@ -4,7 +4,7 @@ import { test, expect } from '../fixtures';
 import { SIZES, shot, type GameWindow } from './helpers';
 import { setMapSeed } from '../mapSeed';
 
-const KNOWN = { enabled: true, seen: ['welcome', 'report'], practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 } };
+const KNOWN = { enabled: true, seen: ['welcome', 'report', 'commandBar'], practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 } };
 
 test.describe.configure({ mode: 'parallel' });
 for (const size of SIZES) test.describe(`advisor practice ${size.name}`, () => {

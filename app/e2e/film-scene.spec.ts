@@ -62,6 +62,43 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
         await expect(page.getByTestId('unit-intro')).toHaveCount(0);
       }
     });
+    test('a rival you knock out is one scene, or its still card', async ({ page }, info) => {
+      test.setTimeout(120_000);
+      await page.goto('/?client=wasm');
+      await expect(page.getByRole('button', { name: /^(Single Player|New game)/ })).toBeVisible({ timeout: 60_000 });
+      await inject(page, { eliminated: 'Aztecs' });
+      const film = page.getByTestId('moment-film');
+      await expect(film).toHaveAttribute('data-phase', 'held', { timeout: 40_000 });
+      await expect(film.locator('.et-cine-title')).toHaveText('You defeated the Aztecs');
+      await expect.poll(() => film.locator('.et-cine-line').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+      for (const part of await film.locator('.et-cine-kicker, .et-cine-title, .et-cine-line, button').all()) {
+        const box = (await part.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      }
+      await page.screenshot({ path: info.outputPath('fall-scene.png') });
+      await film.getByRole('button', { name: /^Continue/ }).click();
+      await expect(film).toHaveCount(0);
+      await expect(page.locator('.moment-card, .m-plate')).toHaveCount(0);
+      // No film: the card says it all, once, with every line in reach.
+      await inject(page, { eliminated: 'Byzantium', cascade: true });
+      const card = page.locator('.moment-card, .m-plate');
+      await expect(card.getByRole('heading', { name: 'You defeated Byzantium' })).toBeVisible();
+      for (const line of [/fell with 2 more cities/, /^Cities taken: .+, 2 you had not seen\.$/, 'Gold taken: 45.', 'A warband camp was raised among the ruins.']) {
+        const row = card.getByText(line);
+        await row.scrollIntoViewIfNeeded();
+        await expect(row).toBeInViewport({ ratio: 1 });
+      }
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: info.outputPath('fall-card.png') });
+      await card.getByRole('button', { name: /^Continue/ }).scrollIntoViewIfNeeded();
+      const go = (await card.getByRole('button', { name: /^Continue/ }).boundingBox())!;
+      expect(go.y + go.height).toBeLessThanOrEqual(viewport.height);
+      await card.getByRole('button', { name: /^Continue/ }).click();
+      await expect(card).toHaveCount(0);
+    });
     // Every other film keeps its own page after it, and says in words what it shows.
     test('films say what they show', async ({ page }, info) => {
       test.setTimeout(120_000);

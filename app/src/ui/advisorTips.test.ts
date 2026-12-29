@@ -10,6 +10,7 @@ vi.mock('../cityFire', async (importOriginal) => {
     // Whether an upgrade saves a doomed unit is a core forecast (cityFireRoute.wasm.test.ts); a switch stands in here.
     upgradeSaves: (...a: Parameters<typeof m.upgradeSaves>) => (fire.lethal ? fire.saves : m.upgradeSaves(...a)) };
 });
+import { missionTree } from '../missions/catalog';
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { Event, Order, PlayerView, ProductionItem, SupplyView } from '../types';
@@ -714,7 +715,7 @@ describe('upgrade and buy tips follow the Hard plan', () => {
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { instruction: `Click Buy beside ${name}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(option.item) } }] });
     const rich = { ...v, economy: { ...v.economy, gold: 1250 } };
     expect(strategyTip(rich, {}, false, null, [], null, {}, [], [])?.why).toMatch(/^You have 1,250 Gold\. /);
-    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what it needs most.' }] });
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what the city needs most.' }] });
     // A purchase already ordered this turn: nothing to nag about.
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:gold');
   });
@@ -793,6 +794,11 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(tip).toMatchObject({ id: 'tip:aid', steps: [{ instruction: expect.stringMatching(/then click Give Gold and send 30 Gold\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
     expect(tip.steps).toHaveLength(1);
     expect(tip.why).toMatch(/^Race leader: (.+), 14 of 20 VP\. 30 Gold helps .+ keep fighting (?:the )?\1\.$/);
+    // A mission gift has no stated military purpose, even if the recipient is fighting the leader.
+    const gift = missionTree('Athens')!.missions.find((m) => m.gift !== undefined)!;
+    const missions = [{ chapter: gift.chapter, route: gift.route, player: v.me, status: 'active' as const,
+      deeds: gift.deeds.map(() => ({ have: 0, need: 30, done: false })) }];
+    expect(strategyTip({ ...v, missions }, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
     // Not at War with the leader, or no leader yet: no tip.
     setRelation(v, leader, 'Peace', friend);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');

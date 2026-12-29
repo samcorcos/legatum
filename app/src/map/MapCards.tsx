@@ -16,6 +16,7 @@ import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFoun
 import { settleTileNote } from './settleAdvice';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
+import { useMediaQuery } from '../ui/useCoarsePointer';
 import { CombinedForecastCard, ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
 import { civilianCaptureRace, reinforcementNote } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
@@ -250,6 +251,8 @@ export type MapCardsProps = {
   scoreUnit: Lens['scoreUnit'];
   siteAt: Lens['siteAt'];
   inspectedSite: SettlementSite | null;
+  /** While pinning cities: what a click on the hovered site does. */
+  pinClick?: 'add' | 'remove';
   canPing: boolean;
   placeNote?: ReturnType<typeof usePlacePicker>['placeNote'];
   placeRefusal?: ReturnType<typeof usePlacePicker>['placeRefusal'];
@@ -263,9 +266,10 @@ export type MapCardsProps = {
   confirmOrder: (order: TapOrder) => void;
 };
 
-export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, canPing, placeNote, placeRefusal, placeLost, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
+export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, pinClick, canPing, placeNote, placeRefusal, placeLost, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
   const { touchInfo, activePreview, aim, previewDoomed, pathInfo, previewTarget, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, previewPeace,
     blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, shellForecast, previewReinforcement, peaceHere } = preview;
+  const shortTablet = useMediaQuery('(pointer: coarse) and (max-height: 730px)');
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
   // The phone shell's forecast strip (mobile/trays/ForecastStrip.tsx) shows the aimed attack instead of this tile card:
   // publish it, with the same order a second tap on the target gives.
@@ -333,7 +337,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         </>}
         {activePreview && !previewPeace && <>
           {/* The forecast's headline sits where you confirm; its full breakdown follows below. */}
-          {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} canShoot={!!shotForecast} />}
+          {forecast && ownSel && <ForecastSummary compact={shortTablet && touchInfo.placement === 'top'} forecast={forecast} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} canShoot={!!shotForecast} />}
           {aim !== 'ranged' && routeWarningAt(activePreview.target) && <p className={isCalmRouteNote(routeWarningAt(activePreview.target)) ? 'route-note' : 'route-warning'} role={isCalmRouteNote(routeWarningAt(activePreview.target)) ? undefined : 'alert'} data-testid="route-warning">{routeWarningAt(activePreview.target)}</p>}
           {settlePreviewBlocker && <p className="route-warning" role="status" data-testid="settle-preview-blocker">{settlePreviewBlocker}</p>}
           {/* A unit the city fire destroys before anyone moves gets no path promise (the warning above says why). */}
@@ -351,7 +355,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         {!inspectedSite && (() => {
           const tile = <TileCard view={view} hex={touchInfo.hex} reinforcement={activePreview ? undefined : reinforcementAt(touchInfo.hex)}
             note={lens === 'settle' && scoreUnit && view.tiles[tileIndex(touchInfo.hex, view.width, view.height)]?.explored
-              ? settleTileNote(view, touchInfo.hex) : lens === 'air' ? blockedSiteNote : undefined} />;
+              ? settleTileNote(view, touchInfo.hex) ?? blockedSiteNote : lens === 'air' ? blockedSiteNote : undefined} />;
           // In an order preview the tile's details are reference, not the decision: folded, the card fits at 1000x600
           // instead of cutting the nested tile card off mid-row (#1651 item 3, #1632 item 5).
           return activePreview ? <details className="touch-tile-details" data-testid="touch-tile-details"><summary>Tile details</summary>{tile}</details> : tile;
@@ -383,7 +387,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
     )}
     {/* One card at a time: the Peace hint is the decision here, so the tile card waits (both used the same spot). */}
     {!touchInfo && !forecast && !airForecast && !peaceHere && !combined && hover && hoverTile && hoverTile.explored && tileHoverReady && view && !gesturing && (
-      inspectedSite ? <SettlementCard site={inspectedSite} anchor={anchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={anchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} givesUp={placeLost} />
+      inspectedSite ? <SettlementCard pinClick={pinClick} site={inspectedSite} anchor={anchor!} faction={view?.players.find((p) => p.id === view.me)?.faction} /> : <TileCard view={view} hex={hover.hex} anchor={anchor!} blockedReason={blockedShot || undefined} routeWarning={ownSel ? routeWarningAt(hover.hex) : undefined} reinforcement={reinforcementAt(hover.hex)} note={placeNote ?? blockedSiteNote ?? (ownSel ? chariotTerrainNote(view, ownSel, hover.hex) : undefined)} refusal={placeRefusal} givesUp={placeLost} />
     )}
     </>
   );

@@ -294,7 +294,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByRole('button', { name: /^How to Play/ }).click();
     const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
     await guide.getByRole('button', { name: /The victory race/ }).click();
-    for (const [lead, name] of [['Colonia Victrix (Rome):', 'g03-guide-colonia'], ['The Royal Tomb (Egypt):', 'g04-guide-tomb'], ['A gilt-ringed seal', 'g05-guide-seals']] as const) {
+    for (const [lead, name] of [['Colonia Victrix (Rome):', 'g03-guide-colonia'], ['The Royal Tomb (Egypt):', 'g04-guide-tomb'], ['Scoring.', 'g05-guide-scoring']] as const) {
       const p = guide.locator('.guide-page p', { hasText: lead });
       await p.scrollIntoViewIfNeeded();
       await expect(p).toBeVisible();

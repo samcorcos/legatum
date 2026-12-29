@@ -958,6 +958,16 @@ pub enum Event {
         supplied: i32,
         used: u32,
     },
+    /// An active strategic resource lease that `player` imports from `from` has `turns_left`
+    /// turns remaining (`diplomacy::LEASE_RENEWAL_WINDOW`) and losing it would leave supply short
+    /// of current demand. Team-private.
+    ResourceLeaseExpiring {
+        player: PlayerId,
+        from: PlayerId,
+        resource: crate::resources::Resource,
+        amount: i32,
+        turns_left: u32,
+    },
     /// A unit's combat experience reached a new promotion level (see rules::promotion).
     UnitPromoted {
         unit: UnitId,

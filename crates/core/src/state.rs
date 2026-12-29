@@ -1222,7 +1222,7 @@ pub struct Player {
     /// VP v2: each era this empire has entered, from the second on (`objectives`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub eras: BTreeMap<u8, crate::objectives::EraRecord>,
-    /// Mission trees (Beta): the missions this empire has begun, by `missions::Slot::key`.
+    /// Mission trees: the missions this empire has begun, by `missions::Slot::key`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub missions: BTreeMap<u8, crate::missions::MissionRecord>,
     /// Permanently chosen on completion; captured buildings never populate this field.
@@ -1384,7 +1384,7 @@ pub struct GameState {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub air_contacts: BTreeMap<PlayerId, Vec<AirContact>>,
     /// The per-turn record behind the post-game report (`history::record`, appended by
-    /// `resolve_turn`). Empty until a turn resolves; public only once the game is finished.
+    /// `resolve_turn`). Empty until a turn resolves; during play a view gets `GameHistory::during_play`.
     #[serde(default, skip_serializing_if = "crate::history::GameHistory::is_empty")]
     pub history: crate::history::GameHistory,
     /// Which mission trees this game plays (`missions::EDITION`); 0, and omitted, without missions.
@@ -1446,6 +1446,31 @@ impl GameState {
         self.continued_after_victory = true;
         self.finished = false;
         Ok(())
+    }
+
+    /// End the game now, at the players' request ("End game"): nobody wins by it. A winner already
+    /// decided before "One more turn" stays the winner. No field records it (`ended_early`), so the
+    /// save shape is unchanged.
+    pub fn end_early(&mut self) -> Result<(), String> {
+        if self.finished {
+            return Err("the game is already over".into());
+        }
+        self.finished = true;
+        Ok(())
+    }
+
+    /// Whether the players ended this game before the rules did. The rules always leave a mark: a
+    /// winner, or a draw in the chronicle. A game played on past its victory never ends by the rules.
+    pub fn ended_early(&self) -> bool {
+        use crate::history::Chronicle;
+        self.finished
+            && (self.continued_after_victory
+                || (self.winner.is_none()
+                    && !self
+                        .history
+                        .chronicle
+                        .iter()
+                        .any(|c| matches!(c, Chronicle::Drawn { .. }))))
     }
 }
 

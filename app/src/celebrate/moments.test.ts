@@ -965,3 +965,25 @@ it("a razed goal city's loss card names its people only once you have met them (
   after.diplomacy = { ...after.diplomacy!, met: [], relations: [] };
   expect(card().details).toEqual(['Its empire may build another, from the start.']);
 });
+
+describe('a rival your team knocks out (#3700)', () => {
+  const taken = (city: number, to: number): Event => ({ type: 'CityCaptured', city, from: 2, to });
+  const out: Event = { type: 'PlayerEliminated', player: 2 };
+  const scene = (events: Event[]) => {
+    const seen = visibleEvents(events, view, view);
+    return { seen, falls: momentsForTurn(seen, 0, view, view).filter((m) => m.eliminated) };
+  };
+  it('is credited from the full log, never from what this player saw', () => {
+    const rival = view.players.find((p) => p.team !== view.team)!.id;
+    const own = view.cities.find((c) => c.owner === 0)!.id;
+    const by = (events: Event[]) => events.map((e) => JSON.parse(JSON.stringify(e).replaceAll('"from":2', `"from":${rival}`).replace('"player":2', `"player":${rival}`)) as Event);
+    const won = scene(by([taken(own, 0), out]));
+    expect(won.falls).toHaveLength(1);
+    expect(won.seen[0]).toMatchObject({ type: 'CityCaptured', decisive: true });
+    // Someone else takes the last city out of our sight: our report has our capture and the elimination, and no credit.
+    const stranger = view.players.find((p) => p.team !== view.team && p.id !== rival)?.id ?? 99;
+    const lost = scene(by([taken(own, 0), taken(9999, stranger), out]));
+    expect(lost.seen.map((e) => e.type)).toEqual(['CityCaptured', 'PlayerEliminated']);
+    expect(lost.falls).toEqual([]);
+  });
+});

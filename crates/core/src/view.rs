@@ -1899,8 +1899,8 @@ pub struct PlayerView {
     /// a Live or Held goal always has one. Rivals' progress is private.
     #[serde(default)]
     pub faction_goal: Option<crate::goals::FactionGoalView>,
-    /// Mission trees (Beta): all 12 of your own, and what every other empire has begun or done
-    /// (`missions::views`). Empty with the beta off.
+    /// Mission trees: all 16 of your own, and what every other empire has begun or done
+    /// (`missions::views`). Empty in a game without missions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missions: Vec<crate::missions::MissionView>,
     /// The viewer's one-time actions and pending free technologies (`rules::actions`).
@@ -1954,8 +1954,12 @@ pub struct PlayerView {
     /// True once a single-player game has been resumed after victory ("One more turn").
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub continued_after_victory: bool,
-    /// The game's per-turn record for the post-game report. Rivals' numbers stay hidden during
-    /// play, so it is set only once the game is finished (and only in the `Full` view).
+    /// True once the players ended the game themselves ("End game", `GameState::ended_early`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ended_early: bool,
+    /// The game's per-turn record (`Full` view only). Complete once the game is finished; during
+    /// play it is `GameHistory::during_play`, for the charts on the Rivals table: nothing but VP for
+    /// an empire this viewer has not met, and no places or map changes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub history: Option<crate::history::GameHistory>,
     /// Full map terrain for the post-game map replay, in row-major tile order. Present only once
@@ -2194,6 +2198,7 @@ impl PlayerView {
             winner: self.winner,
             finished: self.finished,
             continued_after_victory: self.continued_after_victory,
+            ended_early: self.ended_early,
             history: None,
             replay_terrain: Vec::new(),
         }
@@ -3398,6 +3403,14 @@ pub fn player_view_with(state: &GameState, me: PlayerId, public: &PublicView) ->
     player_view_detail(state, me, public, ViewDetail::Full)
 }
 
+/// `player_view` for a brain (a deal quote, a stand-in, a rollout): the same view without the charts'
+/// record, `PlayerView::history`. An AI seat's own turn uses `ViewDetail::Decisions`, which has none either.
+pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
+    let mut view = player_view(state, me);
+    view.history = None;
+    view
+}
+
 /// How much of a view to build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ViewDetail {
@@ -3428,7 +3441,8 @@ pub enum ViewDetail {
     ///   `Full` human views);
     /// - `SupplyView::supplied.parts`, `SupplyView::used.parts`, `SupplyView::held`, and the
     ///   label text inside `SupplyView::idle` (totals, `spare`, `deposits`, and `idle.len()` are
-    ///   identical to `Full`).
+    ///   identical to `Full`);
+    /// - `PlayerView::history`.
     ///
     /// Adding a field to this list needs proof that no brain reads it (`legatum_ai`, the
     /// search AI included); `sim_bench` digests and `tools/sim/repin.sh` must not move.
@@ -3983,6 +3997,7 @@ fn build_player_view(
             winner: state.winner,
             finished: state.finished,
             continued_after_victory: state.continued_after_victory,
+            ended_early: state.ended_early(),
             history: None,
             replay_terrain: Vec::new(),
         };
@@ -4266,13 +4281,36 @@ fn build_player_view(
         winner: state.winner,
         finished: state.finished,
         continued_after_victory: state.continued_after_victory,
-        history: (state.finished && full).then(|| state.history.clone()),
+        ended_early: state.ended_early(),
+        history: match (full, state.finished) {
+            (false, _) => None,
+            (true, true) => Some(state.history.clone()),
+            (true, false) if state.history.is_empty() => None,
+            (true, false) => Some(
+                state
+                    .history
+                    .during_play(|p| knows(state, team, state.team_of(p))),
+            ),
+        },
         replay_terrain: if state.finished && full {
             state.map.tiles.iter().map(|t| t.terrain).collect()
         } else {
             Vec::new()
         },
     }
+}
+
+/// Whether `team` knows who `other` is: they have met, or share a War, an Alliance or a truce (the
+/// client's `unmet_team`, reversed).
+fn knows(state: &GameState, team: TeamId, other: TeamId) -> bool {
+    use crate::diplomacy::RelationState;
+    state.diplomacy.as_ref().is_none_or(|d| {
+        d.met(team, other)
+            || d.relation(team, other).is_some_and(|r| {
+                matches!(r.state, RelationState::War | RelationState::Alliance)
+                    || r.guarantee_until > 0
+            })
+    })
 }
 
 /// The facts about a city that the player's view and the observer's both show, `visible` or
@@ -4343,6 +4381,9 @@ pub fn observer_view(state: &GameState) -> PlayerView {
 /// keeps its own identity instead of looking like seat 0.
 pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView {
     let mut view = player_view(state, perspective);
+    if !state.finished && !state.history.is_empty() {
+        view.history = Some(state.history.during_play(|_| true));
+    }
     let tiles: Vec<TileView> = state
         .map
         .tiles

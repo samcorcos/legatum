@@ -1,7 +1,8 @@
 // The post-game report, Civ-style: the VP race over the whole game (the headline), each empire's cities,
 // population, Science, Gold and military over time, a timeline of the landmark events, and a statistics table.
-// Everything comes from the core's recorded history (`PlayerView.history`, only once the game is over).
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+// Everything comes from the core's recorded history (`PlayerView.history`). ChartsDialog.tsx shows the charts and the
+// statistics during play too.
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { useCoarsePointer } from './useCoarsePointer';
 import { keepNameTogether } from './nameWrap';
 import { Star } from '../brand/ornaments';
@@ -18,9 +19,9 @@ import { playTimeReportLine, playTimeSummary } from '../playTime';
 import { hasMapReplay } from '../mapReplay';
 import { MapReplay } from './MapReplay';
 
-type Tab = 'race' | 'map' | 'growth' | 'timeline' | 'stats';
+export type Tab = 'race' | 'map' | 'growth' | 'timeline' | 'stats';
 export const POSTGAME_ARMY_TEXT = 'highest army points reached';
-const TABS: { id: Tab; label: string; icon: string }[] = [
+export const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'race', label: 'Victory race', icon: 'vp' },
   { id: 'map', label: 'Map replay', icon: 'emblem-founded' },
   { id: 'growth', label: 'Empires over time', icon: 'emblem-growth' },
@@ -44,51 +45,55 @@ function useHeight(min = 200) {
   return [ref, h] as const;
 }
 
-function Legend({ empires, values, focus, onFocus, unit }: { empires: ReportEmpire[]; values: (id: PlayerId) => number; focus: PlayerId | null; onFocus(id: PlayerId | null): void; unit: string }) {
+function Legend({ empires, values, focus, onFocus, unit, live }: { empires: ReportEmpire[]; values: (id: PlayerId) => number; focus: PlayerId | null; onFocus(id: PlayerId | null): void; unit: string; live: boolean }) {
+  const unmet = empires.filter((e) => e.unmet).length;
   return (
     <div className="pg-legend" role="list" aria-label="Empires">
-      {empires.map((e) => (
+      {empires.filter((e) => !e.unmet).map((e) => (
         <button key={e.id} type="button" role="listitem" className={`pg-key ${e.mine ? 'mine' : ''} ${focus === e.id ? 'on' : ''} ${focus !== null && focus !== e.id ? 'dim' : ''}`}
-          aria-pressed={focus === e.id} onClick={() => onFocus(focus === e.id ? null : e.id)} title={`${e.name}: ${fmtInt(values(e.id))} ${unit} at the end`}>
+          aria-pressed={focus === e.id} onClick={() => onFocus(focus === e.id ? null : e.id)} title={`${e.name}: ${fmtInt(values(e.id))} ${unit} ${live ? 'now' : 'at the end'}`}>
           <i style={{ background: e.ink }} />
           <PortraitRoundel faction={e.faction} size={20} color={playerColor(e.id)} fallen={!e.alive} />
           <span className="pg-key-name">{keepNameTogether(e.label)}{e.winner && <Star size={8} className="pg-key-star" />}</span>
           <b>{fmtInt(values(e.id))}</b>
         </button>
       ))}
+      {unmet > 0 && <p className="pg-unmet" role="listitem">{unmet === 1 ? '1 empire' : `${unmet} empires`} not met yet</p>}
     </div>
   );
 }
 
 function lines(pg: PostGame, view: PlayerView, metric: Metric): ChartLine[] {
   const h = view.history!;
-  return pg.empires.map((empire) => ({ empire, values: seriesOf(h, metric, empire.id), drawn: drawnLength(pg, h, empire.id) }));
+  // An empire you have not met has no line but its VP.
+  return pg.empires.filter((e) => !e.unmet || metric === 'vp').map((empire) => ({ empire, values: seriesOf(h, metric, empire.id), drawn: drawnLength(pg, h, empire.id) }));
 }
 
-function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView; focus: PlayerId | null; onFocus(id: PlayerId | null): void }) {
+export function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView; focus: PlayerId | null; onFocus(id: PlayerId | null): void }) {
   const [box, height] = useHeight(180);
   const touch = useCoarsePointer();
   const data = useMemo(() => lines(pg, view, 'vp'), [pg, view]);
   const finalVp = (id: PlayerId) => seriesOf(view.history!, 'vp', id).at(-1) ?? 0;
+  const live = !view.finished;
   const finalScores = useMemo(() => new Map(pg.stats.map((r) => [r.empire.id, r.score])), [pg.stats]);
   return (
     <div className="pg-tab pg-race" role="tabpanel" aria-label="Victory race">
       <div className="pg-plot">
         <div className="pg-chart" ref={box}>
           <HistoryChart first={pg.firstTurn} last={pg.lastTurn} lines={data} eras={pg.eras} target={pg.target} step height={height}
-            label="VP of every empire over the game" unit="VP" markers={pg.markers} focus={focus} onFocus={onFocus} />
+            label="VP of every empire over the game" unit="VP" markers={live ? undefined : pg.markers} focus={focus} onFocus={onFocus} />
         </div>
-        <Legend empires={pg.empires} values={pg.scored ? (id) => finalScores.get(id) ?? 0 : finalVp} focus={focus} onFocus={onFocus} unit={pg.scored ? 'score' : 'VP'} />
+        <Legend empires={pg.empires} values={pg.scored ? (id) => finalScores.get(id) ?? 0 : finalVp} focus={focus} onFocus={onFocus} unit={pg.scored ? 'score' : 'VP'} live={live} />
       </div>
       <p className="pg-note">
-        {pg.decidedOnScore ? 'The score decided the game; final scores are on the right. The chart shows VP at the end of each turn.'
-          : pg.scored ? 'Final scores are on the right. The chart shows VP at the end of each turn.' : 'VP at the end of each turn.'} Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. {touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}
+        {live ? `${pg.scored ? 'Scores are on the right. The chart shows ' : ''}VP at the end of each turn.` : pg.decidedOnScore ? 'The score decided the game; final scores are on the right. The chart shows VP at the end of each turn.'
+          : pg.scored ? 'Final scores are on the right. The chart shows VP at the end of each turn.' : 'VP at the end of each turn.'} Bands are the eras, from the turn the first empire {live ? 'you know ' : ''}entered each one. {!live && 'Marks below: wars declared, cities captured. '}{touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}
       </p>
     </div>
   );
 }
 
-function GrowthTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView; focus: PlayerId | null; onFocus(id: PlayerId | null): void }) {
+export function GrowthTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView; focus: PlayerId | null; onFocus(id: PlayerId | null): void }) {
   const choices = useMemo(() => growthMetrics(view.history!), [view.history]);
   const [metric, setMetric] = useState<Metric>('cities');
   const [box, height] = useHeight(160);
@@ -110,7 +115,7 @@ function GrowthTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerVie
           <HistoryChart first={pg.firstTurn} last={pg.lastTurn} lines={data} eras={pg.eras} height={height}
             label={`${m.label} of every empire over the game`} unit={m.short} focus={focus} onFocus={onFocus} />
         </div>
-        <Legend empires={pg.empires} values={final} focus={focus} onFocus={onFocus} unit={m.short} />
+        <Legend empires={pg.empires} values={final} focus={focus} onFocus={onFocus} unit={m.short} live={!view.finished} />
       </div>
       <p className="pg-note">{m.note}. {touch ? 'Touch the chart for every empire’s number on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s number on that turn; click an empire on the right to pick out its line.'}</p>
     </div>
@@ -169,7 +174,7 @@ const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon?: string; 
   { key: 'wars', label: 'Wars', icon: 'ui-tally-battle', title: 'Wars fought' },
 ];
 
-function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof playTimeSummary> }) {
+export function StatsTab({ pg, playTime, live = false }: { pg: PostGame; playTime: ReturnType<typeof playTimeSummary>; live?: boolean }) {
   // A game recorded before Production was kept has no Production column.
   // A score game shows the score that decided it in place of Peak VP.
   const production = pg.stats.some((r) => r.production > 0);
@@ -183,7 +188,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
           <thead>
             <tr>
               <th scope="col" className="pg-th-name">Empire</th>
-              {cols.map((c) => <th key={c.key} scope="col" title={c.title}>{c.icon && <Glyph name={c.icon} size={14} />}<span>{c.label}</span></th>)}
+              {cols.map((c) => <th key={c.key} scope="col" title={live ? c.title.replace('at the end', 'now').replace('the whole game', 'the game so far') : c.title}>{c.icon && <Glyph name={c.icon} size={14} />}<span>{c.label}</span></th>)}
             </tr>
           </thead>
           <tbody>
@@ -205,9 +210,29 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
           </tbody>
         </table>
       </div>
-      <p className="pg-note">Cities: held at the end / most ever held. {pg.scored ? '' : 'Peak VP: most VP held at any point. '}{production ? 'Production and Science: totals' : 'Science: total'} for the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
+      <p className="pg-note">Cities: held {live ? 'now' : 'at the end'} / most ever held. {pg.scored ? '' : 'Peak VP: most VP held at any point. '}{production ? 'Production and Science: totals' : 'Science: total'} for the {live ? 'game so far' : 'whole game'}. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.{live && pg.empires.some((e) => e.unmet) ? ' Empires you have not met are left out.' : ''}</p>
     </div>
   );
+}
+
+export function ReportTabs({ tabs, active, onPick, firstRef }: { tabs: typeof TABS; active: Tab; onPick(tab: Tab): void; firstRef?: Ref<HTMLButtonElement> }) {
+  const list = useRef<HTMLDivElement>(null);
+  const onKey = (e: KeyboardEvent, i: number) => {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const j = (i + d + tabs.length) % tabs.length;
+    onPick(tabs[j]!.id);
+    list.current?.querySelectorAll<HTMLElement>('[role="tab"]')[j]?.focus();
+  };
+  return <div ref={list} className="pg-tabs" role="tablist" aria-label="Report">
+    {tabs.map((t, i) => (
+      <button key={t.id} ref={i === 0 ? firstRef : undefined} role="tab" type="button" aria-selected={active === t.id} tabIndex={active === t.id ? 0 : -1}
+        className={`pg-tab-btn ${active === t.id ? 'on' : ''}`} onClick={() => onPick(t.id)} onKeyDown={(e) => onKey(e, i)} data-tab={t.id}>
+        <Glyph name={t.icon} size={15} /> {t.label}
+      </button>
+    ))}
+  </div>;
 }
 
 export function PostGameReport({
@@ -233,17 +258,6 @@ export function PostGameReport({
   const [tab, setTab] = useState<Tab>('race');
   const activeTab: Tab = tabs.some((t) => t.id === tab) ? tab : 'race';
   const [focus, setFocus] = useState<PlayerId | null>(null);
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const onTabKey = (e: KeyboardEvent, i: number) => {
-    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-    if (!d) return;
-    e.preventDefault();
-    const j = (i + d + tabs.length) % tabs.length;
-    const nextTab = tabs[j];
-    if (!nextTab) return;
-    setTab(nextTab.id);
-    tabRefs.current[j]?.focus();
-  };
   let body: ReactNode;
   if (activeTab === 'race') body = <RaceTab pg={pg} view={view} focus={focus} onFocus={setFocus} />;
   else if (activeTab === 'map') body = <MapReplay pg={pg} view={view} focus={focus} onFocus={setFocus} />;
@@ -271,14 +285,7 @@ export function PostGameReport({
           {reason && <p className="pg-reason"><Amounts text={reason} /></p>}
           {pg.partial && <p className="pg-partial">The record starts on turn {pg.firstTurn}: this game was saved before Legatum kept a history.</p>}
         </div>
-        <div className="pg-tabs" role="tablist" aria-label="Report">
-          {tabs.map((t, i) => (
-            <button key={t.id} ref={(el) => { tabRefs.current[i] = el; }} role="tab" type="button" aria-selected={activeTab === t.id} tabIndex={activeTab === t.id ? 0 : -1}
-              className={`pg-tab-btn ${activeTab === t.id ? 'on' : ''}`} onClick={() => setTab(t.id)} onKeyDown={(e) => onTabKey(e, i)} data-tab={t.id}>
-              <Glyph name={t.icon} size={15} /> {t.label}
-            </button>
-          ))}
-        </div>
+        <ReportTabs tabs={tabs} active={activeTab} onPick={setTab} />
       </header>
       <div className="pg-body">{body}</div>
       <footer className="go-actions pg-actions">

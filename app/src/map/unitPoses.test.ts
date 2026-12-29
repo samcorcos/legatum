@@ -62,7 +62,8 @@ function player() {
         const [index, home, x, y, facing, turned, clip, progress, total, rolled, fade, gearX, gearY, leanX, leanY] = rows.slice(i, i + POSE_WIDTH);
         out.set(ids[index!]!, { home, x, y, facing, turned, clip, progress, total, rolled, fade, gear: { x: gearX, y: gearY }, lean: { x: leanX, y: leanY } } as Row);
       }
-      expect([...places.keys()]).toEqual([...out.keys()]);
+      // What flies has no marks.
+      expect([...places.keys()]).toEqual([...out.keys()].filter(id => id < 0x80000000));
       return Object.assign(out, { settling });
     },
   };

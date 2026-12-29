@@ -19,7 +19,7 @@ export type PursueMission = Extract<Order, { type: 'PursueMission' }>;
 /** A mission's mark wherever a point or a city wears one. */
 export const MISSION_ICON = 'mark-mission';
 export const sameSlot = (a: Slot, b: Slot): boolean => a.chapter === b.chapter && a.route === b.route;
-/** The beta is on: missions score in place of Age cards and faction goals. */
+/** The game plays missions, as every new game does: they score in place of Age cards and faction goals. */
 export const missionsOn = (view: Pick<PlayerView, 'rule_experiments'> | null | undefined): boolean => !!view?.rule_experiments?.missions;
 
 /** What a people's great deed (its old faction goal) scores by itself: nothing in a missions game, where it is only a deed. */
@@ -128,6 +128,15 @@ const ownNodes = (view: PlayerView, orders: readonly Order[]): MissionNode[] => 
     return text ? [missionNode(view, view.me, text, orders)] : [];
   });
 };
+/** Only the engine knows how much each team has given back. Never count queued gifts as progress. */
+export function giftLeft(node: MissionNode): number {
+  const deed = node.state === 'active' && node.text.gift !== undefined ? node.view?.deeds?.[node.text.gift] : undefined;
+  return deed && !deed.done ? deed.need - deed.have : 0;
+}
+
+export const pursuingGift = (view: PlayerView, orders: readonly Order[]): boolean =>
+  !view.finished && !!view.missions?.length && ownNodes(view, orders).some((node) => giftLeft(node) > 0);
+
 export function missionSummary(view: PlayerView, orders: readonly Order[] = []): MissionSummary {
   const nodes = ownNodes(view, orders), waits = (n: MissionNode) => Number(wonderToChoose(view, n, orders) === 'now');
   return {

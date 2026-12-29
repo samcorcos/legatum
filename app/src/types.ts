@@ -91,6 +91,8 @@ export interface CityAssaultForecast {
   capture_chance: number;
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
+  /** Bombardment kills the last population before the city can be taken. */
+  city_destroyed?: boolean;
   /** Core `forecast::AssaultShare`: each pooled attack's part, this one first (#2106). */
   shares?: AssaultShare[];
 }
@@ -104,6 +106,8 @@ export interface AssaultShare {
   walls: number;
   city_hp: number;
   defenders?: number;
+  /** Population killed by this hit. Omitted at zero or on older hosts. */
+  population?: number;
   /** The city's Air Defence stops this strike: it deals nothing. */
   intercepted?: boolean;
 }
@@ -1162,6 +1166,10 @@ export interface DiplomacyView {
   resource_deals?: ActiveResourceDeal[];
   /** Public spare strategic resource supply per met living empire (mutually revealed resources only). Omitted when empty. */
   spare_supply?: Record<number, Partial<Record<Resource, number>>>;
+  /** Renewal-inclusive exportable spare per met supplier with an expiring lease (`turns_left <= 5`) to `me`. */
+  renewable_import_spare?: Record<number, Partial<Record<Resource, number>>>;
+  /** Extra export capacity `me` unlocks specifically when renewing expiring leases to each met buyer. */
+  renewable_export_credit?: Record<number, Partial<Record<Resource, number>>>;
   /** Deals are on in this game (core `GameSetup::deals`). Omitted when off. */
   deals?: boolean;
   actions: DiplomaticAction[];
@@ -1405,7 +1413,9 @@ export interface MissionView {
 }
 
 export interface PlayerView {
-  /** Mission trees (Beta, #3430): absent or empty with the beta off. */
+  /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
+  observer?: boolean;
+  /** Missions (#3430): absent or empty in a game saved before they were the standard. */
   missions?: MissionView[];
   /** Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and catch-up forecasts. */
   provinces?: ProvinceView[];
@@ -1476,7 +1486,12 @@ export interface PlayerView {
   finished: boolean;
   /** True once a won game has been resumed after victory ("One more turn"). */
   continued_after_victory?: boolean;
-  /** The game's public record (core `history::GameHistory`), present only once the game is finished. */
+  /** True once the players ended the game themselves ("End game"). */
+  ended_early?: boolean;
+  /**
+   * The game's record (core `history::GameHistory`): complete once the game is finished. During play it is for the
+   * charts, with only the VP of an empire you have not met and no places (`GameHistory::during_play`).
+   */
   history?: GameHistory | null;
   /** Full map terrain in row-major tile order for the post-game map replay (present only when finished). */
   replay_terrain?: Terrain[];
@@ -1758,7 +1773,8 @@ export type Event =
   | { type: 'CityFounded'; city: CityId; owner: PlayerId; name: string; at: Hex }
   | { type: 'CityGrew'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityStarved'; city: CityId; owner: PlayerId; population: number }
-  | { type: 'CityCaptured'; city: CityId; from: PlayerId; to: PlayerId; bounty?: number }
+  /** `decisive` (also on `CityRazed`): your team's blow took the last city of an empire eliminated this turn. Core decides it from the full log. */
+  | { type: 'CityCaptured'; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: true }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }
   | { type: 'WallsBreached'; city: CityId; owner: PlayerId; by?: PlayerId | null }
   | { type: 'CapitalTaken'; captor: PlayerId; capital: CityId; name: string }
@@ -1767,7 +1783,7 @@ export type Event =
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
-  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean }
+  | { type: 'CityRazed'; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; bombed?: boolean; decisive?: true }
   | { type: 'CityRazeTick'; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
@@ -1849,6 +1865,7 @@ export type Event =
   | { type: 'MunitionsShortage'; player: PlayerId; idle: number; supplied: number; used: number }
   /** Industry (Beta) (#3691): Machines-using units and aircraft idle for lack of Machines. */
   | { type: 'MachinesShortage'; player: PlayerId; idle: number; supplied: number; used: number }
+  | { type: 'ResourceLeaseExpiring'; player: PlayerId; from: PlayerId; resource: Resource; amount: number; turns_left: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
@@ -2012,7 +2029,7 @@ export interface RuleSwitches {
   industry?: boolean;
   /** Beta: Provinces & Outposts (#3333). */
   provinces?: boolean;
-  /** Beta: Mission trees (#3430). */
+  /** Missions (#3430): on in every new game. */
   missions?: boolean;
 }
 

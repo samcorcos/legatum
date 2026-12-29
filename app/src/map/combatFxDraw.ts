@@ -98,6 +98,8 @@ export interface FxView {
   figures?: readonly Box[];
   /** Where a shot leaves a modelled unit's weapon, on screen: its point, or its feathers where `tail` says so (3D only). A painted unit has none: its shot leaves its token. */
   muzzle?(s: FxShot): (Pt & { tail?: boolean }) | null;
+  /** An aircraft of the fight at `t` on the 3D table: whether it is solid, how much of it shows, and where on screen a solid one is (null: not in the air). Without it all are painted. */
+  plane?(of: FxShot | FxIntercept, which: 'striker' | 'fighter', t: number): { solid: boolean; share: number; at: Pt | null };
 }
 
 export const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
@@ -382,7 +384,7 @@ export function aircraftPassProgress(s: FxShot, t: number): number | null {
 }
 /** Draws an aircraft's shadow on the ground at (x, y): the 3D table's own, in place of the engraved map's soft oval. */
 export type AirShade = (craft: Craft, x: number, y: number, ang: number, size: number, alpha: number) => void;
-export function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt, hp: number, shade?: AirShade) {
+export function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number, b: Pt, hp: number, shade?: AirShade, share = 1) {
   // Over the target when it releases (the launch), so the bombs fall straight down onto it.
   const k = aircraftPassProgress(s, t);
   if (k == null) return;
@@ -390,7 +392,7 @@ export function drawAircraft(ctx: CanvasRenderingContext2D, s: FxShot, t: number
   const ux = dx0 / d0, uy = dy0 / d0;
   const run = hp * 5.5;
   const cx = b.x + ux * run * (k - 0.5), cy = b.y - hp * AIR_HEIGHT + uy * run * (k - 0.5);
-  const fade = Math.min(1, k * 6, (1 - k) * 6);
+  const fade = Math.min(1, k * 6, (1 - k) * 6) * share;
   const ang = Math.atan2(uy, ux);
   const craft = s.craft ?? 'Bomber';
   // Shadow on the ground.
@@ -436,9 +438,11 @@ export function drawTrail(ctx: CanvasRenderingContext2D, x: FxIntercept, which: 
   for (let i = 9; i >= 1; i--) {
     const p = interceptPoses(x, t - i * 65)[which];
     if (!p || p.smoke <= 0) continue;
-    const g = v.toScreen(p);
+    const own = v.plane?.(x, which, t - i * 65);
+    if (own?.solid && !own.at) continue;
+    const g = own?.solid ? own.at! : airAt(p, v);
     const fall = p.smoke >= 1;
-    puff(ctx, fall ? 'soot' : 'smoke', seed + i, g.x + (rnd(seed, i) - 0.5) * hp * 0.08, g.y - hp * AIR_HEIGHT * p.alt - hp * 0.03 * i, hp * (0.07 + 0.03 * i) * SIZE, p.smoke * p.alpha * (fall ? 0.7 : 0.45) * (1 - i / 10));
+    puff(ctx, fall ? 'soot' : 'smoke', seed + i, g.x + (rnd(seed, i) - 0.5) * hp * 0.08, g.y - hp * 0.03 * i, hp * (0.07 + 0.03 * i) * SIZE, p.smoke * p.alpha * (own?.share ?? 1) * (fall ? 0.7 : 0.45) * (1 - i / 10));
   }
 }
 
@@ -486,6 +490,12 @@ function fighterRise(x: FxIntercept): number {
 
 /** Where the slip may stand, first choice first: hexes aside from the meeting, on the side away from the Fighter's city, and up from its usual height. */
 const SLIP_SPOTS: readonly Pt[] = [0, 1].flatMap((y) => [0.9, -0.9, 2.2, -2.2].map((x) => ({ x, y })));
+const SLIP_LIFT = 5;
+const EDGE_SLIP_SPOTS: readonly Pt[] = [
+  ...SLIP_SPOTS,
+  // At the top edge both rows can land at the same height. Try wider spots last to keep the result near the fight.
+  { x: 3.2, y: 0 }, { x: -3.2, y: 0 },
+];
 /** Zoomed out, where nothing flies: over the meeting, under it, further off, then beside it. */
 const SLIP_SPOTS_FAR: readonly Pt[] = [...[0, -3.2, 1.6, -4.8, 3.2].map((y) => ({ x: 0, y })), ...[0, -1.5].flatMap((y) => [6, -6].map((x) => ({ x, y })))];
 /** The spot each slip took and its offset from the meeting: it stays put while the view pans and zooms, unless it comes to hide more. */
@@ -523,7 +533,8 @@ function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
     };
   };
   let best = { spot: { x: 0, y: 0 }, aircraft: Infinity, marks: 0 };
-  for (const spot of v.far ? SLIP_SPOTS_FAR : SLIP_SPOTS) {
+  const spots = v.far ? SLIP_SPOTS_FAR : box({ x: 0, y: 1 }).y === SLIP_LIFT ? EDGE_SLIP_SPOTS : SLIP_SPOTS;
+  for (const spot of spots) {
     const cost = over(spot);
     if (cost.aircraft + cost.marks < best.aircraft + best.marks - 0.05) best = { spot, ...cost };
   }
@@ -572,12 +583,12 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
     const top = c.y - R * ((v.far ? 1.1 : AIR_HEIGHT + over) + spot.y) - size * 0.9;
     return {
       x: Math.max(Math.min(0, c.x), Math.min(Math.max(v.w, c.x) - most, left)),
-      y: Math.max(5 + Math.min(0, c.y), Math.min(Math.max(v.h, airY) - height, top)),
+      y: Math.max(SLIP_LIFT + Math.min(0, c.y), Math.min(Math.max(v.h, airY) - height, top)),
       w: most, h: height,
     };
   };
   const rect = box(slipSpot(x, v, box));
-  const cx = rect.x + most / 2, cy = rect.y + size * 0.9 - (1 - inA) * 5;
+  const cx = rect.x + most / 2, cy = rect.y + size * 0.9 - (1 - inA) * SLIP_LIFT;
   const top = cy - size * 0.9, hgt = size * 1.25 + (sub * 1.15 - size * 0.13) * told;
   ctx.globalAlpha = alpha * 0.92; ctx.fillStyle = VELLUM;
   ctx.fillRect(cx - tw / 2 - padX, top, tw + padX * 2, hgt);

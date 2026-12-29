@@ -37,11 +37,11 @@ SWATCH = 16
 
 def rig():
     """The Horseman's mesh in its own pack's measures: corners, their bones, and the poses of its march."""
-    listed = json.loads((horse.PACK / "manifest.json").read_text())
+    listed = json.loads(horse.packed("manifest.json"))
     first, count = listed["models"]["horseman"]["levels"][0]["corners"]
-    corners = np.fromfile(horse.PACK / "mesh.v", np.dtype([("p", "<f4", 3), ("rest", "u1", 12)]))
-    holds = np.fromfile(horse.PACK / "skin.v", np.dtype([("bones", "u1", 4), ("shares", "u1", 4)]))
-    poses = np.fromfile(horse.PACK / "poses.f32", "<f4").reshape(listed["poses"], listed["bones"], 3, 4)
+    corners = np.frombuffer(horse.packed("mesh.v"), np.dtype([("p", "<f4", 3), ("rest", "u1", 12)]))
+    holds = np.frombuffer(horse.packed("skin.v"), np.dtype([("bones", "u1", 4), ("shares", "u1", 4)]))
+    poses = np.frombuffer(horse.packed("poses.f32"), "<f4").reshape(listed["poses"], listed["bones"], 3, 4)
     return corners["p"][first:first + count], holds[first:first + count], poses, listed["clips"]["march"]
 
 

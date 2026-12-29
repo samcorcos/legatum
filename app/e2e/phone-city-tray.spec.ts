@@ -316,6 +316,8 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await expect(ring).toBeVisible();
     expect((await trayState(page)).height, 'the tray with the advisor\'s line').toBeLessThanOrEqual(TRAY_MAX);
     await expect.poll(() => clearMap(page), { message: 'clear map with the advisor\'s line in the tray' }).toBeGreaterThanOrEqual(size.clear);
+    // The advisor brings the card into view as the step arrives, the last time 600 ms after it (Advisor.tsx, AdvisorRing).
+    await page.waitForTimeout(700);
     // Once the ringed card has been shown, scrolling the strip away belongs to the player (#2131 / #3237):
     // the ring hides instead of floating over another card or pulling the strip back, and returns when scrolled back.
     const item = await page.evaluate(() => {

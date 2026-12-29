@@ -1,12 +1,12 @@
 // A TI4-style faction picker: a full-screen gallery of crests plus a detail sheet for the chosen
 // faction (lore, playstyle pips, strengths paired with their price, the painted cards of its special
-// unit and buildings, its goal in one block, and its counter). The click is the selection: clicking a tile (or arrowing to it) makes
+// unit and buildings, and its mission tree). The click is the selection: clicking a tile (or arrowing to it) makes
 // it the seat's faction at once and shows its sheet. There is no hover preview. The one button names the choice
 // ("Play as Germany"); it, Return and Esc all close the dialog and the choice stays.
-import { createContext, useContext, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useMissionTree } from '../missions/catalog';
 import { MISSION_ICON } from '../missions/model';
-import { RULES, FACTIONS, FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp, type FactionGoal } from '../data';
+import { FACTIONS, FACTION_INFO } from '../data';
 import { FACTION_SHEETS, sheetCards } from '../factionSheets';
 import type { FactionChoice } from '../lobby';
 import type { Faction } from '../types';
@@ -30,9 +30,6 @@ function Pips({ label, value, max = 5 }: { label: string; value: number; max?: n
     </span>
   );
 }
-
-/** The game being set up has Mission trees on: a people's sheet names its mission tree in place of its goal. */
-export const MissionsSetup = createContext(false);
 
 export function FactionPicker({
   value,
@@ -201,7 +198,7 @@ export function FactionPicker({
               </section>
             </div>
           ) : (
-            <FactionSheetView faction={shown} sheetId={sheetId} noKeys={touch} paid={shownLocked} />
+            <FactionSheetView faction={shown} sheetId={sheetId} paid={shownLocked} />
           )}
         </div>
       </dialog>
@@ -212,34 +209,20 @@ export function FactionPicker({
 
 const FACT_ICONS = { lose: 'ui-trend-down', counter: 'unit-spearman' } as const;
 
-/** Where in the game a goal is acted on (only goals with an action of their own). */
-const goalWhere = (faction: Exclude<FactionChoice, 'Random'>, goal: FactionGoal, noKeys = false): string | null => {
-  const key = noKeys ? '' : ' (G)';
-  if (faction === 'Sparta') return `In the game: Retire this veteran on its unit card, or use the Victory race${key}.`;
-  if (faction === 'Rome') return `In the game: select a level ${RULES.coloniaLevel} melee veteran and open the Settle lens; gilt rings mark the sites.`;
-  return goal.action ? `In the game: ${goal.action} in the Victory race${key}.` : null;
-};
-
 export function FactionSheetView({
   faction,
   sheetId,
-  noKeys = false,
   paid = false,
 }: {
   faction: Exclude<FactionChoice, 'Random'>;
   sheetId: string;
-  /** A touch screen has no keys: the goal line drops "(G)". */
-  noKeys?: boolean;
   /** A paid faction this seat can't start with: one line under the name says so. */
   paid?: boolean;
 }) {
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];
   const cards = sheetCards(faction);
-  // A faction with no goal yet (an early design) says so in the goal block's place.
-  const goal: FactionGoal | undefined = factionGoalVp(faction) > 0 ? FACTION_GOAL[faction] : undefined;
-  const missions = useContext(MissionsSetup), tree = useMissionTree(missions ? faction : undefined);
-  const where = goal && goalWhere(faction, goal, noKeys);
+  const tree = useMissionTree(faction);
   return (
     <div className="fs-sheet paper-grain" id={sheetId} data-testid="faction-sheet" data-faction={faction}>
       <div className="fs-hero">
@@ -287,20 +270,6 @@ export function FactionSheetView({
               <span className="lbl"><Icon name={MISSION_ICON} size={13} />Missions</span>
               <div className="fs-goal-head"><b>{tree.title}</b></div>
               <p>{tree.ambition}</p>
-            </div>
-          )}
-          {goal && !missions && (
-            <div className="fs-fact fs-goal">
-              <span className="lbl"><Icon name={goal.icon} size={13} />Goal</span>
-              <div className="fs-goal-head"><b>{goal.name}</b><span><Amounts text={factionGoalTerms(faction)} /></span></div>
-              <p><Amounts text={`${(goal.sheet ?? goal.detail)()}.`} /></p>
-              {where && <p className="fs-goal-location">{where}</p>}
-            </div>
-          )}
-          {!goal && !missions && sheet.early && (
-            <div className="fs-fact fs-goal fs-goal-early" data-testid="fs-goal-early">
-              <span className="lbl"><Icon name="ui-alert" size={13} />Goal</span>
-              <p>Early design: no faction goal yet.</p>
             </div>
           )}
           {(sheet.counteredBy || sheet.lose) && (

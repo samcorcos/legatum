@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { listedGameName } from './listedName';
 import { setMapSeed } from './mapSeed';
+import { stageOldScoring } from './vpStage';
 import type { GameWindow } from './tour/helpers';
 import { withWorldAges } from '../src/test/vpV2Fixture';
 
@@ -219,6 +220,8 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
   test('the faction goal is a This turn row, and its confirm is a plate with one filled button', async ({ page }) => {
     test.setTimeout(150_000);
     await startGame(page, 'Egypt');
+    // The tomb a game under the old scoring offers from turn 1 (a missions game offers it once a mission asks for it).
+    await stageOldScoring(page, { value: 0, target: 15, label: '15 turns of work, not started', live: false, done: false }, true);
     await page.locator('.m-turn').tap();
     const sheet = page.getByTestId('this-turn-sheet');
     const row = sheet.getByTestId('goal-row');
@@ -281,6 +284,7 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
   test('a faction act: the Next plaque names it whole, and the advisor rings the closed Turn medallion, then the goal row', async ({ page }) => {
     test.setTimeout(150_000);
     await startGame(page, 'Russia', true);
+    await stageOldScoring(page);
     // Scorched Earth ready, its VP enough to reach the target (the window the decision and the tip use).
     await page.evaluate(() => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = structuredClone(views[s.seat]!);

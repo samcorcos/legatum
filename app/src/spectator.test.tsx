@@ -162,6 +162,36 @@ describe('Eliminated spectator experience (Stage 2 of #955)', () => {
     expect(getByTestId('obs-seat-badge').textContent).toContain('Viewing ');
   });
 
+  it.each([true, false])('an online turn that ends a rival tells the player who did it, never a spectator watching them (spectator: %s)', (watching) => {
+    const sock = new FakeSocket('ws://host/ws');
+    vi.stubGlobal('WebSocket', class { constructor() { return sock; } });
+    // Seat 1 is out and follows empire 2, or is empire 2 itself: the host sends both the same marked report.
+    const me = watching ? 1 : 2;
+    const seen = (turn: number) => {
+      const v = makeView(2, turn === 12 ? [0, 2, 3] : [2, 3], undefined, turn);
+      return { ...v, diplomacy: { ...v.diplomacy, met: [0] } };
+    };
+    const view = (turn: number) => ({ type: 'view', view: seen(turn), ...(watching && { observer: true, perspective: 2 }) });
+    localStorage.setItem('legatum.lan.seat', JSON.stringify({ seat: me, name: 'Ada', gameId: 'g1', token: 'tok-1' }));
+    act(() => {
+      useGame.getState().joinSeat(me, 'Ada');
+      sock.open();
+      sock.push({ type: 'welcome', seat: me, game_id: 'g1', orders: [], observer_perspectives: true });
+      if (watching) {
+        sock.push({ type: 'view', view: makeView(1, [0, 2, 3]), observer: true });
+        useGame.getState().setSpectatorPerspective(2);
+      }
+      sock.push(view(12));
+      sock.push({ type: 'turn', turn: 13, hash: '1', finished: false, winner: null, events: [
+        { type: 'CityCaptured', city: 5, from: 0, to: 2, decisive: true }, { type: 'PlayerEliminated', player: 0 },
+      ] });
+      sock.push(view(13));
+    });
+    const report = useGame.getState().report!;
+    expect(report.events[0]).toHaveLength(2);
+    expect(report.moments?.[0]?.filter((m) => m.eliminated) ?? 'missing').toHaveLength(watching ? 0 : 1);
+  });
+
   it('omits rank-at-elimination when no elimination transition was recorded (delayed join / loaded save)', () => {
     const seat1Eliminated = makeView(1, [0, 2, 3], undefined, 25);
     act(() => {

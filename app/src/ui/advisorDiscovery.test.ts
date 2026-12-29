@@ -1012,6 +1012,10 @@ describe('feature discovery', () => {
     expect(advice!.why).toContain('Click a price to open that deal');
     expect(advice!.steps[0].instruction).toContain('open Quick deals');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');
+    // The phone's race page calls the tab Deals in a missions game (RacePage.tsx), Quick deals in an older one.
+    const onPhone = (missions: boolean) => discoverySuggestion({ ...ctx, view: { ...view, rule_experiments: { ...view.rule_experiments, missions } }, touch: true, phone: true, canSuggestDeal: true }, afterDeals, [], {})!;
+    expect(onPhone(true)).toMatchObject({ title: 'Compare prices in Deals', steps: [{ instruction: 'Tap the Victory race, then Deals.' }] });
+    expect(onPhone(false)).toMatchObject({ title: 'Compare prices in Quick deals', steps: [{ instruction: 'Tap the Victory race, then Quick deals.' }] });
 
     // Guard: requires quote support and deals enabled.
     expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');

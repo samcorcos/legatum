@@ -1450,12 +1450,14 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
     let mine_won = winner == Some(view.team);
     let turn = end_turn(view);
     let kind = match winner {
+        _ if view.ended_early => "draw",
         Some(_) if mine_won => "victory",
         Some(_) => "defeat",
         None => "draw",
     };
     let you = you(view);
     let title = match winner {
+        _ if view.ended_early => "Game ended".to_string(),
         Some(_) if mine_won => "Victory".to_string(),
         Some(team) => {
             let name = team_label(view, team);
@@ -1473,7 +1475,16 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
             _ => "bad",
         },
     );
-    if let Some(team) = winner {
+    if view.ended_early {
+        m.lines.push(match winner {
+            None => "The game was ended before anyone won.".into(),
+            Some(_) if mine_won => format!("{you} won this game, then played on."),
+            Some(team) => format!(
+                "{} won this game, then play went on.",
+                cap(&with_the(&team_label(view, team)))
+            ),
+        });
+    } else if let Some(team) = winner {
         let label = team_label(view, team);
         let (name, plural) = if mine_won {
             (you.to_string(), you == "You")

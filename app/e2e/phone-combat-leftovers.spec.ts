@@ -8,7 +8,7 @@ import { test, expect } from './fixtures';
 import { seedSave, readSaveFile } from './autosave';
 import type { GameWindow } from './tour/helpers';
 import type { Hex } from '../src/types';
-import { assaultFixture } from '../src/test/assaultFixture';
+import { assaultFixture, destructionFixture } from '../src/test/assaultFixture';
 import { coreFixture } from '../src/test/coreFixture';
 import { airWarCoreSave, warPromptCoreSave } from '../src/test/warPromptFixture';
 
@@ -127,6 +127,29 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await why.getByTestId('forecast-why-close').tap();
     await expect(why).toHaveCount(0);
     await expect(strip).toBeVisible();
+  });
+
+  test('the tag, strip and Why agree when shots kill the last population', async ({ page }) => {
+    test.setTimeout(120_000);
+    const { fixture, open, city, shots } = destructionFixture();
+    await boot(page, fixtureSave(coreFixture(fixture), 2), 2);
+    await page.evaluate(({ id, shots }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders((o) => [...o, ...shots]);
+      s.select({ kind: 'unit', id }, true);
+    }, { id: open.first, shots });
+    const at = await reveal(page, open.pos);
+    await expect.poll(() => page.evaluate((pos) => (window as unknown as MapWindow).legatumMap.targetTags
+      ?.find(({ hex }) => hex.q === pos.q && hex.r === pos.r)?.text, open.pos)).toBe('✕');
+    await page.touchscreen.tap(at.x, at.y);
+    const strip = page.getByTestId('forecast-strip');
+    await expect(strip).toContainText(`Destroys ${city.name}`);
+    const result = 'Kills its last population. Nothing is captured.';
+    await expect(strip.getByTestId('strip-line')).toHaveText(result);
+    await snap(page, size.width, 'destruction-strip');
+    await strip.getByTestId('strip-why').tap();
+    await expect(page.getByTestId('why-assault')).toContainText(result);
+    await snap(page, size.width, 'destruction-why');
   });
 
   for (const fallen of [false, true]) test(`Why? with several attacks on a garrisoned ${fallen ? 'city on 0 health' : 'capital'}: no line covers another, and the numbers add up (#2682)`, async ({ page }) => {

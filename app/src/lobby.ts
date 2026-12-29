@@ -51,8 +51,6 @@ export interface Lobby {
   industry?: boolean;
   /** Provinces & Outposts (Beta) opt-in rule experiment (#3333). Standard games only. */
   provinces?: boolean;
-  /** Mission trees (Beta) opt-in rule experiment (#3430). Standard games only. */
-  missions?: boolean;
 }
 
 export const MIN_SEATS = 2;
@@ -60,7 +58,6 @@ export const MIN_SEATS = 2;
 export const INDUSTRY_DESCRIPTION = 'Coal and Oil sit in contested fields. Factories make Steel and Machines for tanks, aircraft and road-linked builds.';
 /** Plain-language summary of Provinces & Outposts (Beta), shared by desktop and phone lobbies. */
 export const PROVINCES_DESCRIPTION = 'Seats manage local builds via standing programmes; conquered cities choose Annex, Occupy, or Raze.';
-export const MISSIONS_DESCRIPTION = 'Each empire scores VP from its missions and from rival capitals. Age cards, goals and world wonders score nothing.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */
@@ -258,7 +255,7 @@ export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
 export function setBlitz(l: Lobby, on: boolean): Lobby {
   if (on === !!l.blitz) return l;
   const next = applyLobbyChange(l, { m: 'set_blitz', on });
-  return on ? { ...next, industry: false, provinces: false, missions: false } : { ...next, blitz: false };
+  return on ? { ...next, industry: false, provinces: false } : { ...next, blitz: false };
 }
 
 /**
@@ -279,16 +276,6 @@ export function setProvinces(l: Lobby, on: boolean): Lobby {
   if (want === !!l.provinces) return l;
   const next = applyLobbyChange(l, { m: 'set_provinces', on: want });
   return want ? next : { ...next, provinces: false };
-}
-
-/**
- * Toggle Mission trees (Beta) (`crates/client/src/lobby.rs::set_missions`). Standard games only.
- */
-export function setMissions(l: Lobby, on: boolean): Lobby {
-  const want = on && !l.blitz;
-  if (want === !!l.missions) return l;
-  const next = applyLobbyChange(l, { m: 'set_missions', on: want });
-  return want ? next : { ...next, missions: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

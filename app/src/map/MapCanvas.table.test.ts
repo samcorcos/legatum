@@ -13,6 +13,7 @@ import { centerOnWorld } from './camera';
 import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
 import { MapCanvas } from './MapCanvas';
+import { drawCityPins } from './pinDraw';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { playedBoard } from './playedBoard';
 import { draw } from './render';
@@ -591,7 +592,16 @@ it.each(Object.keys(TAKERS))('%s leaves a jump on the minimap that no frame has 
   TAKERS[then].end();
 });
 
+// Long key holds measure speed. Give the camera explored land to the east so it never hits the pan stop.
+function exploreEast() {
+  const [view] = useGame.getState().views!;
+  const tiles = view.tiles.slice();
+  tiles[view.width - 1] = { ...tiles[view.width - 1], explored: true, terrain: 'Grassland' };
+  act(() => useGame.setState({ views: [{ ...view, tiles }] }));
+}
+
 it('presses between two frames each count for as long as they were held', () => {
+  exploreEast();
   const moved = (k: string) => { const { x } = hook().camera; between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [80, 'keydown', k], [100, 'keyup', k]], 116); rest(); return run(x); };
   const other = moved('ArrowRight');
   expect(other).toBeGreaterThan(15); expect(other).toBeLessThan(40);
@@ -622,6 +632,7 @@ it('a key the other way wins over a tap that no frame has shown, and one across 
 });
 
 it('with animations Off a tap moves it one step, and switching them while a key is held never makes it leap', () => {
+  exploreEast();
   const animations = (on: boolean) => act(() => { useCombatFx.setState({ enabled: on }); });
   const { x } = hook().camera;
   key('keydown', 'd');
@@ -728,6 +739,7 @@ it('two keys held against each other bring the view to rest, and the one held lo
 });
 
 it('a key pressed again while the view still runs keeps it going, and one held through another is not lost', () => {
+  exploreEast();
   const speed = () => { const { x } = hook().camera; frame(); return (hook().camera.x - x) * hook().camera.zoom; };
   key('keydown', 'd');
   for (let i = 0; i < 40; i++) frame();
@@ -751,6 +763,27 @@ it('a badge picks its own unit, whatever hex is behind it', () => {
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: other.id });
   click(p.x - 22, p.y);
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: own.id });
+});
+
+it("while pinning, a click on a pin's picture means the pin's tile, whatever hex is behind it", () => {
+  const pinned = { q: 11, r: 10 };
+  stand({ lean: 20, turn: 0 });
+  // The real marker: on open ground, then beside the unit on its tile.
+  for (const occupied of [false, true]) {
+    const p = hook().toScreen(pinned);
+    const hits = drawCityPins(new Proxy({}, { get: (_, k) => k === 'getTransform' ? () => ({ a: 1 }) : () => {}, set: () => true }) as never,
+      [{ hex: pinned, blocked: false }], () => occupied, () => p, HEX_SIZE * hook().camera.zoom);
+    vi.mocked(draw).mockReturnValue({ ...drawn, pinHits: hits } as never);
+    act(() => {
+      useGame.setState({ selection: null, pinMode: false });
+      hook().redraw();
+    });
+    frame();
+    const { x, y, w, h } = hits[0].rect, head = { x: x + w / 2, y: y + (occupied ? h - 2 : 2) };
+    expect(hook().hexAt(head.x, head.y)).not.toEqual(pinned);
+    act(() => useGame.setState({ pinMode: true }));
+    expect(hook().hexAt(head.x, head.y)).toEqual(pinned);
+  }
 });
 
 const armed = { kind: 'Spearman' as const, military: true };
