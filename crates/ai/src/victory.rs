@@ -528,7 +528,7 @@ impl Planner<'_> {
             return true;
         };
         let mut committed = BTreeSet::new();
-        for c in &self.ctx.own_cities {
+        for c in (self.ctx.own_cities.iter()).filter(|c| c.occupied_from.is_none()) {
             let d = c.detail.as_ref().expect("own city");
             if limit.includes_built {
                 for &built in &d.buildings {

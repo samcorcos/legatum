@@ -3570,8 +3570,7 @@ fn building_limit_holder(
 ) -> Option<&City> {
     let limit = data::building_empire_limit(building)?;
     let limited = |item: &ProductionItem| matches!(item, ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } if limit.buildings.contains(building));
-    let holders: Vec<&City> = state
-        .cities_of(owner)
+    let holders: Vec<&City> = crate::limited_wars::owned_cities(state, owner)
         .filter(|other| other.id != city)
         .filter(|other| {
             (limit.includes_built && other.buildings.iter().any(|b| limit.buildings.contains(b)))

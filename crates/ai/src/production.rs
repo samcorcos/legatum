@@ -4611,6 +4611,35 @@ impl Planner<'_> {
         }
     }
 
+    /// Start a Works at Gunpowder, before Pike and Shot unlocks the first users.
+    /// Add another as the army fills the last slot, provided both inputs can feed it.
+    fn munitions_works_value(&self, c: &CityView, threatened: bool) -> i32 {
+        let Some(ind) = &self.view().industry else {
+            return 0;
+        };
+        let item = ProductionItem::Building {
+            building: BuildingKind::MunitionsWorks,
+        };
+        let pending = self.ctx.own_cities.iter().filter(|other| {
+            other.id != c.id
+                && (crate::supply_value::effective_city_producing(other, &self.orders) == Some(item)
+                    || self.orders.iter().any(|o| matches!(o, Order::BuyItem { city, item: bought } if *city == other.id && *bought == item)))
+        }).count();
+        let capacity = (ind.munitions_cities.len() + pending) as i32
+            * legatum_core::industry::MUNITIONS_PER_WORKS;
+        let spare = capacity - ind.munitions_used - ind.munitions_reserved;
+        let k = self.knobs;
+        if capacity >= ind.niter_for_munitions.min(ind.coal_available) || spare > 1 {
+            0
+        } else if threatened {
+            320 + k.military * 2
+        } else if capacity == 0 {
+            1400 + k.military * 4 + k.economy * 2
+        } else {
+            650 + k.military * 3 + k.economy * 2
+        }
+    }
+
     fn item_base_value(&self, ci: usize, c: &CityView, opt: &ProductionOption, t: &Tally) -> i32 {
         let k = self.knobs;
         let ctx = &self.ctx;
@@ -5608,43 +5637,7 @@ impl Planner<'_> {
                             opt.fertilizer_food.unwrap_or_default()
                                 * if threatened { 30 } else { 90 }
                         }
-                        B::MunitionsWorks => {
-                            if !self.view().rule_experiments.industry {
-                                0
-                            } else {
-                                let ind = self.view().industry.as_ref();
-                                let mw_count = ind.map_or(0, |i| i.munitions_cities.len());
-                                let mw_building = self
-                                    .ctx
-                                    .own_cities
-                                    .iter()
-                                    .filter(|city| {
-                                        city.detail.as_ref().is_some_and(|cd| {
-                                            cd.producing
-                                                == Some(ProductionItem::Building {
-                                                    building: BuildingKind::MunitionsWorks,
-                                                })
-                                        })
-                                    })
-                                    .count();
-                                let mw_total = mw_count + mw_building;
-                                let niter_avail = ind.map_or(0, |i| i.niter_for_munitions);
-                                let coal_avail = ind.map_or(0, |i| i.coal_available);
-                                let cap_inputs = niter_avail.min(coal_avail) as usize;
-                                let tight = ind.is_some_and(|i| i.munitions_spare() <= 1);
-                                if cap_inputs == 0 && mw_total >= 1 {
-                                    40
-                                } else if !threatened && mw_total == 0 && cap_inputs > 0 {
-                                    1100 + k.military * 4 + k.economy * 2
-                                } else if !threatened && (mw_total < cap_inputs.min(3) || tight) {
-                                    650 + k.military * 3 + k.economy * 2
-                                } else if mw_total < cap_inputs.min(3) {
-                                    320 + k.military * 2
-                                } else {
-                                    60
-                                }
-                            }
-                        }
+                        B::MunitionsWorks => self.munitions_works_value(c, threatened),
                         BuildingKind::Mill | BuildingKind::Supermarket => {
                             let inca_granaries = self.no_gold()
                                 && (self.goal_pending()
@@ -5733,7 +5726,7 @@ impl Planner<'_> {
                                     }
                                     BuildingKind::Forge => {
                                         // Forges supply Steel from Iron Working (Classical) on,
-                                        // unlocking Siege, Crossbowmen, Knights, Artillery and
+                                        // unlocking Siege, Crossbowmen, mounted units and
                                         // later Factories.
                                         let forges_total = self
                                             .ctx
@@ -8000,6 +7993,46 @@ mod bombardment_purchase_tests {
         fixture::{ENEMY, ME, ViewBuilder},
     };
     use legatum_core::Hex;
+
+    #[test]
+    fn gunpowder_prioritizes_one_works_then_expands_only_with_demand_and_inputs() {
+        use legatum_core::industry::IndustryView;
+        let mut v = ViewBuilder::new(30, 20)
+            .known_techs(&[
+                legatum_core::TechId::Machinery,
+                legatum_core::TechId::Gunpowder,
+            ])
+            .city(1, ME, Hex::new(5, 5), 5)
+            .city(2, ME, Hex::new(12, 5), 5)
+            .build();
+        v.rule_experiments.industry = true;
+        v.industry = Some(IndustryView {
+            niter_for_munitions: 8,
+            coal_available: 8,
+            ..Default::default()
+        });
+        let value = |view: &PlayerView, orders| {
+            let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
+            p.orders = orders;
+            p.munitions_works_value(&view.cities[0], false)
+        };
+        let first = value(&v, vec![]);
+        assert!(first > 0);
+        let start = Order::SetProduction {
+            city: CityId(2),
+            item: ProductionItem::Building {
+                building: BuildingKind::MunitionsWorks,
+            },
+        };
+        assert_eq!(value(&v, vec![start]), 0);
+        let ind = v.industry.as_mut().unwrap();
+        ind.munitions_cities = vec![CityId(2), CityId(3), CityId(4)];
+        ind.munitions_used = 5;
+        let fourth = value(&v, vec![]);
+        assert!(fourth > 0 && fourth < first);
+        v.industry.as_mut().unwrap().coal_available = 6;
+        assert_eq!(value(&v, vec![]), 0);
+    }
 
     #[test]
     fn roadworks_value_prioritizes_warlike_factions_and_a_campaign_target_link() {
@@ -12409,7 +12442,7 @@ mod coastal_fish_tests {
             rifle.buy_cost = Some(300);
             rifle.buy_block = None;
             rifle.resource_blocker = None;
-            rifle.supply_need = Some(Resource::Coal);
+            rifle.supply_need = None;
             d.options = vec![rifle];
         }
         v.supply = vec![legatum_core::resources::SupplyView {
@@ -12621,7 +12654,7 @@ mod coastal_fish_tests {
             musket.buy_cost = Some(220);
             musket.buy_block = None;
             musket.resource_blocker = None;
-            musket.supply_need = Some(Resource::Niter);
+            musket.supply_need = None;
             let mut rifle = tpl.clone();
             rifle.item = ProductionItem::Unit {
                 unit: UnitKind::Rifleman,
@@ -12631,7 +12664,7 @@ mod coastal_fish_tests {
             rifle.buy_cost = Some(300);
             rifle.buy_block = None;
             rifle.resource_blocker = None;
-            rifle.supply_need = Some(Resource::Coal);
+            rifle.supply_need = None;
             let mut factory = tpl;
             factory.item = ProductionItem::Building {
                 building: BuildingKind::Factory,
@@ -12641,7 +12674,7 @@ mod coastal_fish_tests {
             factory.buy_cost = Some(480);
             factory.buy_block = None;
             factory.resource_blocker = None;
-            factory.supply_need = Some(Resource::Coal);
+            factory.supply_need = None;
             d.options = vec![musket, rifle, factory];
         }
         v.supply = vec![
@@ -12785,7 +12818,7 @@ mod coastal_fish_tests {
                 musket.buy_cost = Some(220);
                 musket.buy_block = None;
                 musket.resource_blocker = None;
-                musket.supply_need = Some(Resource::Niter);
+                musket.supply_need = None;
                 let mut rifle = tpl;
                 rifle.item = ProductionItem::Unit {
                     unit: UnitKind::Rifleman,
@@ -12795,7 +12828,7 @@ mod coastal_fish_tests {
                 rifle.buy_cost = Some(300);
                 rifle.buy_block = None;
                 rifle.resource_blocker = None;
-                rifle.supply_need = Some(Resource::Coal);
+                rifle.supply_need = None;
                 d.options = vec![musket, rifle];
             }
             // City 2 is the sole Forge-equipped city with a 1-turn Factory option.
@@ -12812,7 +12845,7 @@ mod coastal_fish_tests {
                 factory.buy_cost = Some(480);
                 factory.buy_block = None;
                 factory.resource_blocker = None;
-                factory.supply_need = Some(Resource::Coal);
+                factory.supply_need = None;
                 d.options = vec![factory];
             }
             v.supply = vec![

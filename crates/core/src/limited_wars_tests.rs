@@ -1315,3 +1315,132 @@ fn an_occupied_city_changes_no_price_and_links_no_network() {
         "a kept city is new to the cache"
     );
 }
+
+#[test]
+fn a_city_the_swiss_only_occupy_advertises_no_bounty() {
+    let mut w = world_with(
+        true,
+        [Faction::Germany, Faction::Athens, Faction::Switzerland],
+    );
+    w.s.players[2].gold = 500;
+    let bounty = |s: &GameState, id: CityId| {
+        let v = player_view(s, A);
+        v.cities.iter().find(|c| c.id == id).unwrap().capture_bounty
+    };
+    war(&mut w.s, B, C);
+    take(&mut w.s, w.b[1], C);
+    spawn_unit(&mut w.s, A, UnitKind::Scout, Hex::from_offset(13, 9));
+    assert!(w.s.cities[&w.b[1]].occupied_from.is_some());
+    assert_eq!(bounty(&w.s, w.b[1]), None);
+    w.s.cities.get_mut(&w.b[1]).unwrap().occupied_from = None;
+    assert!(bounty(&w.s, w.b[1]).is_some_and(|g| g > 0));
+}
+
+fn destroyed(s: &GameState, victim: PlayerId, by: PlayerId) -> u32 {
+    let (v, b) = (s.team_of(victim), s.team_of(by));
+    limited_wars::weariness(s, v, b).unwrap().cities as u32 / 15
+}
+
+#[test]
+fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
+    let mut w = world_with(true, [Faction::Rome, Faction::Germany, Faction::Celts]);
+    war(&mut w.s, A, C);
+    war(&mut w.s, B, C);
+    let city = w.b[1];
+    take(&mut w.s, city, A);
+    w.s.cities.get_mut(&city).unwrap().population = 1;
+    w.s.cities.get_mut(&city).unwrap().hp = 0;
+    let at = w.s.cities[&city].pos;
+    let garrison: Vec<UnitId> = w.s.units_at(at).map(|u| u.id).collect();
+    // The Celts sack it: their point, B's loss, and only a dead unit for A.
+    let mut sacked = w.s.clone();
+    for id in &garrison {
+        sacked.units.get_mut(id).unwrap().hp = 4;
+    }
+    let unit = spawn_unit(&mut sacked, C, UnitKind::Tank, at.neighbors()[0]);
+    let (sacked, _) = turn(&sacked, &[(C, Order::MoveUnit { unit, to: at })]);
+    // Anyone may shell it once it stands empty, B included.
+    let shelled = |by: PlayerId| {
+        let mut s = w.s.clone();
+        for id in &garrison {
+            s.units.remove(id);
+        }
+        let unit = spawn_unit(&mut s, by, UnitKind::Archer, at.neighbors()[0]);
+        turn(&s, &[(by, Order::RangedAttack { unit, target: at })]).0
+    };
+    for s in [sacked, shelled(C)] {
+        assert!(!s.cities.contains_key(&city));
+        assert_eq!((destroyed(&s, A, C), destroyed(&s, B, C)), (0, 1));
+        assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 1);
+        assert!(s.diplomacy.unwrap().limited.destroyed.is_empty());
+    }
+    let own = shelled(B);
+    assert!(!own.cities.contains_key(&city));
+    assert_eq!(limited_wars::conquest_points(&own, own.team_of(B)), 0);
+    assert_eq!((destroyed(&own, A, B), destroyed(&own, B, A)), (0, 0));
+}
+
+#[test]
+fn a_celtic_ally_gives_a_city_back_instead_of_sacking_it() {
+    let mut w = world_with(true, [Faction::Rome, Faction::Germany, Faction::Celts]);
+    let team = w.s.players[1].team;
+    w.s.players[2].team = team;
+    let city = w.b[1];
+    take(&mut w.s, city, A);
+    battle::capture_city(&mut w.s, city, C, &mut Vec::new());
+    assert_eq!(
+        (w.s.cities[&city].owner, w.s.cities[&city].occupied_from),
+        (B, None)
+    );
+}
+
+#[test]
+fn a_plane_shot_down_before_its_base_falls_counts_for_the_fighter_only() {
+    let mut w = world();
+    war(&mut w.s, B, C);
+    let home = w.b[1];
+    w.s.cities.get_mut(&home).unwrap().population = 1;
+    w.s.cities.get_mut(&home).unwrap().hp = 0;
+    let near = add_city(&mut w.s, A, Hex::from_offset(10, 9), 4);
+    let far = add_city(&mut w.s, C, Hex::from_offset(18, 9), 4);
+    let base = |s: &mut GameState, city: CityId, kind: UnitKind| {
+        crate::rules::air::base_new(s, city, kind);
+        s.aircraft.last().unwrap().id
+    };
+    base(&mut w.s, near, UnitKind::Fighter);
+    let ours = base(&mut w.s, home, UnitKind::Bomber);
+    let theirs = base(&mut w.s, far, UnitKind::Bomber);
+    let (from, to) = (w.s.cities[&near].pos, w.s.cities[&home].pos);
+    spawn_unit(&mut w.s, B, UnitKind::Scout, from.neighbors()[0]);
+    spawn_unit(&mut w.s, C, UnitKind::Scout, to.neighbors()[0]);
+    let lost = |hp: i32| {
+        let mut s = w.s.clone();
+        s.aircraft.iter_mut().find(|a| a.id == ours).unwrap().hp = hp;
+        let strike = |plane, target| Order::AirStrike { plane, target };
+        let (s, _) = turn(&s, &[(B, strike(ours, from)), (C, strike(theirs, to))]);
+        assert!(!s.cities.contains_key(&home) && s.aircraft.iter().all(|a| a.id != ours));
+        let units = |by: PlayerId| {
+            let (b, by) = (s.team_of(B), s.team_of(by));
+            limited_wars::weariness(&s, b, by).unwrap().units / 4
+        };
+        (units(A), units(C))
+    };
+    assert_eq!(lost(1), (1, 0), "shot down over A");
+    assert_eq!(lost(100), (0, 1), "home again, then lost with its base");
+}
+
+#[test]
+fn occupied_people_break_no_tie() {
+    let mut w = world();
+    w.s.cities.get_mut(&w.a[1]).unwrap().population = 6;
+    for id in [w.b[2], w.b[3]] {
+        take(&mut w.s, id, A);
+    }
+    w.s.turn = 50;
+    toll(&mut w.s, A, B).since = 49;
+    w.s.setup.turn_limit = Some(50);
+    w.s.setup.rule_experiments.score_victory = true;
+    let (s, _) = turn(&w.s, &[]);
+    assert!(s.finished);
+    assert_eq!(s.winner, None);
+}

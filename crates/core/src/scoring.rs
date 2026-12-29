@@ -440,7 +440,7 @@ fn team_population(state: &GameState, team: TeamId) -> i32 {
     state
         .cities
         .values()
-        .filter(|c| state.team_of(c.owner) == team)
+        .filter(|c| state.team_of(c.owner) == team && !crate::limited_wars::is_occupied(state, c))
         .map(|c| c.population)
         .sum()
 }

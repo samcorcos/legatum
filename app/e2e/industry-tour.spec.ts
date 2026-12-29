@@ -134,14 +134,21 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('supply-Machines')).toHaveCount(0);
     });
 
-    test('Industrialization explains the first use before Rifling', async ({ page }) => {
+    test('Gunpowder explains how to supply both Pike and Shot units', async ({ page }) => {
       await openSave(page, germanyIndustrySave);
       await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: true }));
-      await page.locator('.tree-node[data-tech="Industrialization"]').click();
+      await page.locator('.tree-node[data-tech="Machinery"]').click();
+      await expect(page.locator('.tree-inspector')).toContainText('Reveals Coal');
+      await page.locator('.tree-node[data-tech="Gunpowder"]').click();
       const works = page.locator('.tree-inspector .era-unlock').filter({ hasText: 'Munitions Works' });
-      await expect(works).toContainText('Rifling lets you upgrade Musketmen to Riflemen');
+      await expect(works).toContainText('up to 2 per Works');
+      await expect(works).toContainText('Pike and Shot unlocks Musketmen and Arquebusiers');
       await works.scrollIntoViewIfNeeded();
       await shot(page, `industry-works-tech-${vp.name}`);
+      await page.locator('.tree-node[data-tech="PikeAndShot"]').click();
+      for (const name of ['Musketman', 'Arquebusier']) {
+        await expect(page.locator('.tree-inspector .era-unlock').filter({ hasText: name })).toContainText('Uses 1 Munitions');
+      }
       await page.locator('.tree-node[data-tech="Rifling"]').click();
       await expect(page.locator('.tree-inspector')).toContainText('Uses 1 Munitions');
       await shot(page, `industry-rifling-${vp.name}`);
@@ -314,6 +321,17 @@ for (const vp of VIEWPORTS) {
           sight: 2,
         };
 
+        // Match the Rifleman using one Niter and one Coal in the supply totals below.
+        const rifleman: UnitView = {
+          ...activeTank,
+          id: 947,
+          kind: 'Rifleman',
+          pos: roadHexes[1]!,
+          moves_left: 2,
+          max_moves: 2,
+          strength: 41,
+        };
+
         const cavUpgrade: UnitView = {
           id: 948,
           owner: v0.me,
@@ -362,17 +380,17 @@ for (const vp of VIEWPORTS) {
           ...v0,
           tiles,
           cities: [donorCity, donor2City, recipCity, blockedRecipCity, ...v0.cities.filter((c) => c.id !== cap.id)],
-          units: [...v0.units, cavUpgrade, activeTank, enemyBlocker],
+          units: [...v0.units, rifleman, cavUpgrade, activeTank, enemyBlocker],
           research: {
             ...v0.research,
             era: 5,
             era_name: 'Machine Age',
-            known: [...new Set<TechId>([...v0.research.known, 'IronWorking', 'Gunpowder', 'Industrialization', 'Rifling', 'Combustion', 'Flight'])],
+            known: [...new Set<TechId>([...v0.research.known, 'IronWorking', 'Machinery', 'Gunpowder', 'PikeAndShot', 'Industrialization', 'Rifling', 'Combustion', 'Flight'])],
           },
           supply: [
             { resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 6, parts: [['Iron deposit', 6]] }, used: { total: 3, parts: [['Ruhr Foundry in ' + cap.name, 1], ['Ruhr Foundry in Cologne', 1], ['Ruhr Foundry in Hamburg', 1]] }, idle: [], held: [], spare: 3 },
             { resource: 'Niter', revealed: true, revealed_by: 'Gunpowder', supplied: { total: 3, parts: [['Niter deposit', 3]] }, used: { total: 1, parts: [['Rifleman', 1]] }, idle: [], held: [], spare: 2 },
-            { resource: 'Coal', revealed: true, revealed_by: 'Industrialization', supplied: { total: 4, parts: [['Coal field', 4]] }, used: { total: 1, parts: [['Rifleman', 1]] }, idle: [], held: [], spare: 3 },
+            { resource: 'Coal', revealed: true, revealed_by: 'Machinery', supplied: { total: 4, parts: [['Coal field', 4]] }, used: { total: 1, parts: [['Rifleman', 1]] }, idle: [], held: [], spare: 3 },
             { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 4, parts: [['Oil field', 4]] }, used: { total: 1, parts: [['Early Tank', 1]] }, idle: [], held: [], spare: 3 },
           ],
           industry: {
@@ -389,7 +407,7 @@ for (const vp of VIEWPORTS) {
             machines_used: 1,
             machines_reserved: 0,
             forge_cities: [donorCity.id, donor2City.id, recipCity.id],
-            munitions_cities: [donorCity.id, donor2City.id],
+            munitions_cities: [donorCity.id],
             factory_cities: [donorCity.id, donor2City.id],
             active_corridors: [
               { from: donorCity.id, to: recipCity.id, production: 12, path: roadHexes },
@@ -431,7 +449,7 @@ for (const vp of VIEWPORTS) {
       await expect(page.locator('.city-panel')).toContainText('Uses 1 Munitions');
       await shot(page, `industry-donor-munitions-${vp.name}`);
       await page.locator('.city-panel').getByText('Munitions Works', { exact: true }).scrollIntoViewIfNeeded();
-      await expect(page.locator('.city-panel .prod-effect').filter({ hasText: '1 Niter + 1 Coal' })).toContainText('Riflemen');
+      await expect(page.locator('.city-panel .prod-effect').filter({ hasText: '1 Niter + 1 Coal' })).toContainText('Musketmen through Infantry');
       await shot(page, `industry-munitions-card-${vp.name}`);
 
       // Select Cavalry to verify Upgrade to Early Tank shows ONLY "Uses 1 Machines" (never raw Oil).
@@ -460,12 +478,15 @@ for (const vp of VIEWPORTS) {
       // Click Munitions chip to inspect breakdown tooltip.
       await page.keyboard.press('Escape');
       await munitionsChip.hover();
-      await expect(page.getByRole('tooltip').locator('.tip-summary')).toContainText('Riflemen');
+      await expect(page.getByRole('tooltip').locator('.tip-summary')).toContainText('Musketmen through Infantry');
       await expect(page.getByRole('tooltip').locator('.tip-summary')).toBeInViewport();
       await shot(page, `industry-hover-munitions-${vp.name}`);
       await munitionsChip.click();
       await expect(page.getByTestId('munitions-tip')).toBeVisible();
       await expect(page.getByTestId('munitions-tip')).toContainText(`Munitions Works in ${staged.capName}`);
+      const users = page.getByTestId('munitions-tip').locator('.supply-user');
+      await expect(users.filter({ hasText: 'Rifleman' }).locator('.supply-count')).toHaveText('1');
+      await expect(users.filter({ hasText: 'Infantry' })).toHaveCount(0); // Enemy unit.
       await expect(page.getByTestId('munitions-tip')).toBeInViewport();
       await shot(page, `industry-hud-munitions-${vp.name}`);
 
@@ -601,19 +622,19 @@ test.describe('Industry phone supply rail & aircraft stats at 320x568', () => {
           ...v0.research,
           era: 8,
           era_name: 'Future',
-          known: [...new Set<TechId>([...v0.research.known, 'IronWorking', 'Gunpowder', 'Industrialization', 'Combustion', 'Flight', 'AutonomousSystems'])],
+          known: [...new Set<TechId>([...v0.research.known, 'IronWorking', 'Machinery', 'Gunpowder', 'PikeAndShot', 'Industrialization', 'Combustion', 'Flight', 'AutonomousSystems'])],
         },
         supply: [
           { resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 4, parts: [['Iron', 4]] }, used: { total: 1, parts: [] }, idle: [], held: [], spare: 3 },
           { resource: 'Niter', revealed: true, revealed_by: 'Gunpowder', supplied: { total: 4, parts: [['Niter', 4]] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 4 },
-          { resource: 'Coal', revealed: true, revealed_by: 'Industrialization', supplied: { total: 4, parts: [['Coal', 4]] }, used: { total: 1, parts: [] }, idle: [], held: [], spare: 3 },
+          { resource: 'Coal', revealed: true, revealed_by: 'Machinery', supplied: { total: 4, parts: [['Coal', 4]] }, used: { total: 1, parts: [] }, idle: [], held: [], spare: 3 },
           { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 4, parts: [['Oil', 4]] }, used: { total: 1, parts: [['Stealth Fighter', 1]] }, idle: [], held: [], spare: 3 },
           { resource: 'Silicon', revealed: true, revealed_by: 'AutonomousSystems', supplied: { total: 2, parts: [['Silicon', 2]] }, used: { total: 1, parts: [['Stealth Fighter', 1]] }, idle: [], held: [], spare: 1 },
         ],
         industry: {
           steel_supply: 1,
           steel_used: 1,
-          munitions_supply: 1,
+          munitions_supply: 2,
           munitions_used: 0,
           munitions_reserved: 0,
           niter_for_munitions: 4,
@@ -657,7 +678,8 @@ test.describe('Industry phone supply rail & aircraft stats at 320x568', () => {
     await page.getByRole('button', { name: 'Close' }).first().tap();
     await expect(page.getByTestId('steel-tip')).toHaveCount(0);
     await munitions.tap();
-    await expect(page.getByTestId('munitions-tip')).toContainText('Rifling lets you upgrade Musketmen to Riflemen');
+    await expect(munitions).toHaveText('2/2');
+    await expect(page.getByTestId('munitions-tip')).toContainText('Musketmen through Infantry');
     await expect(page.getByTestId('munitions-tip')).toBeInViewport();
     await shot(page, 'industry-mobile-munitions-320x568');
     await page.getByRole('button', { name: 'Close' }).first().tap();

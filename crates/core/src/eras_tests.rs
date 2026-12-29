@@ -2202,36 +2202,21 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
     assert!(late.is_empty(), "{late:#?}");
 }
 
-/// Industry (Beta) (#3691) anti-lockout invariant: for every faction and every era from Classical
-/// through Future, removing any single raw strategic resource still leaves at least one
-/// obtainable land military unit from the current or previous era (tracing through converter
-/// chains and faction exclusions such as Aztecs having no horses).
+/// Scarcity can leave the Aztecs without contemporary gunpowder units because they
+/// have no mounted alternative. Pin both the era and how far back they have to look.
 #[test]
-fn industry_anti_lockout_every_faction_has_land_unit_without_any_one_raw_resource() {
-    use crate::industry::{SupplyKind, unit_supply_kinds};
-    use crate::resources::Resource;
+fn industry_land_unit_gaps_when_one_resource_is_missing() {
+    use crate::industry::unit_supply_kinds;
     use crate::types::{Faction, ProductionItem, UnitClass, UnitKind};
 
     let rules = RuleExperiments {
         industry: true,
         ..RuleExperiments::default()
     };
-    let unit_era = |faction: Faction, u: UnitKind| -> u8 {
-        crate::data::unit_stats_for(faction, u)
-            .requires
-            .map_or(0, crate::eras::era_of_tech)
-    };
-    let needs_raw = |u: UnitKind, missing: Resource| -> bool {
-        unit_supply_kinds(rules, u).into_iter().any(|s| match s {
-            SupplyKind::Iron => missing == Resource::Iron,
-            SupplyKind::Niter => missing == Resource::Niter,
-            SupplyKind::Coal => missing == Resource::Coal,
-            SupplyKind::Oil => missing == Resource::Oil,
-            SupplyKind::Silicon => missing == Resource::Silicon,
-            SupplyKind::Steel => missing == Resource::Iron,
-            SupplyKind::Munitions => missing == Resource::Niter || missing == Resource::Coal,
-            SupplyKind::Machines => missing == Resource::Iron || missing == Resource::Oil,
-        })
+    let needs_raw = |unit, missing| {
+        unit_supply_kinds(rules, unit)
+            .into_iter()
+            .any(|s| supply_chain(s).1.contains(&missing))
     };
 
     let mut locked = Vec::new();
@@ -2249,33 +2234,36 @@ fn industry_anti_lockout_every_faction_has_land_unit_without_any_one_raw_resourc
                         ProductionItem::Unit { unit: u },
                     )
             })
-            .map(|u| (unit_era(faction, u), u))
+            .map(|u| {
+                (
+                    data::unit_requires(rules, u).map_or(0, eras::era_of_tech),
+                    u,
+                )
+            })
             .collect();
 
         for era in 1u8..=8 {
             for missing in Resource::STRATEGIC {
-                let has_recent = land_units
+                let newest = land_units
                     .iter()
-                    .any(|&(e, u)| (e == era || e + 1 == era) && !needs_raw(u, missing));
-                if !has_recent {
-                    locked.push(format!(
-                        "{faction:?} era {era} has no current/previous-era land unit without {missing:?}"
-                    ));
-                }
-                // Through Modern, every era also has at least one CURRENT-era land unit without
-                // any single missing raw resource (including Oil in Modern via RocketArtillery).
-                if era <= 7 {
-                    let has_current = land_units
-                        .iter()
-                        .any(|&(e, u)| e == era && !needs_raw(u, missing));
-                    if !has_current {
-                        locked.push(format!(
-                            "{faction:?} era {era} has no current-era land unit without {missing:?}"
-                        ));
-                    }
+                    .filter(|&&(e, u)| e <= era && !needs_raw(u, missing))
+                    .map(|&(e, _)| e)
+                    .max()
+                    .unwrap();
+                // Through Modern, check the current era. In Future also allow Modern.
+                if newest < era.min(7) {
+                    locked.push((faction, era, missing, newest));
                 }
             }
         }
     }
-    assert!(locked.is_empty(), "{locked:#?}");
+    assert_eq!(
+        locked,
+        [
+            (Faction::Aztecs, 3, Resource::Niter, 2),
+            (Faction::Aztecs, 3, Resource::Coal, 2),
+            (Faction::Aztecs, 4, Resource::Niter, 2),
+            (Faction::Aztecs, 4, Resource::Coal, 2),
+        ]
+    );
 }

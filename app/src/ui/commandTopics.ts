@@ -2,7 +2,7 @@ import {
   ageName, BUILDING_KINDS, BUILDING_NAME, buildingRequires, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECH_ERA, TERRAIN_NAME,
   RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, isNoGoldPlayer, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, treeTechs, viewerMoveCost,
 } from '../data';
-import { MACHINES_UNITS, MUNITIONS_UNITS, STEEL_UNITS, isIndustryMode, unitManufacturedNeed } from '../industry';
+import { INDUSTRY_UNITS_BY_ERA, MACHINES_UNITS, MUNITIONS_UNITS, STEEL_UNITS, isIndustryMode, unitManufacturedNeed } from '../industry';
 import { perkName, perkSummary } from '../promotion';
 import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitNeedIn, unitSupplyLine, unitUsesResourceIn } from '../resources';
 import { missionTree } from '../missions/catalog';
@@ -17,7 +17,7 @@ import { benefitLine, techCardUnlocks } from './techCardUnlocks';
 import { YIELD_KEYS, YIELD_LABEL } from './yieldKeys';
 
 /** Their card's second line continues the first, so both are needed. */
-const TWO_LINES = new Set<string>(['FertilizerWorks', 'HaberBoschPlant']);
+const TWO_LINES = new Set<string>(['FertilizerWorks', 'HaberBoschPlant', 'MunitionsWorks']);
 const sentence = (text: string) => /[.!?]$/.test(text) ? text : text + '.';
 
 /**
@@ -48,7 +48,7 @@ export function topics(s: State): Destination[] {
 
   for (const r of RESOURCES) {
     const direct = UNIT_KINDS.filter((u) => unitNeedIn(u, industry) === r);
-    const indirect = industry ? UNIT_KINDS.filter((u) => unitUsesResourceIn(u, r, industry) && !direct.includes(u)) : [];
+    const indirect = industry ? INDUSTRY_UNITS_BY_ERA.filter((u) => unitUsesResourceIn(u, r, industry) && !direct.includes(u)) : [];
     const users = direct.length ? [usedBy(direct)] : [];
     if (indirect.length) users.push(`Your ${unitNames(indirect)} use ${unitManufacturedNeed(indirect[0]!)} made with ${RESOURCE_INFO[r].name}`);
     // Forges draw the Iron, so unit supply accounting stops before Steel and Machines.
@@ -82,7 +82,7 @@ export function topics(s: State): Destination[] {
       if (named.has(name) || !availableToPlayer(people, it, industry)) continue;
       named.add(name);
       const own = name === mine, standard = it.kind === 'Unit' ? UNIT_NAME[it.unit] : it.kind === 'Building' ? BUILDING_NAME[it.building] : name;
-      const summary = itemSummary(it, people, industry), full = itemDescription(it, people, industry);
+      const summary = itemSummary(it, people, industry, research.known), full = itemDescription(it, people, industry);
       const supply = it.kind === 'Unit' ? unitSupplyLine(it.unit, people, industry, { canBuy: !isNoGoldPlayer(view) }) : null;
       rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
         ...(supply ? [supply] : []),

@@ -6,6 +6,7 @@ import { GREAT_DEED, RULES, itemName } from '../../data';
 import { empireOfPlayer, unmetPlayer } from '../../empires';
 import { retireEntry, retireProgress, wildRows } from '../../goalActions';
 import type { GoalDialog } from '../../goalActionModel';
+import { isOccupied } from '../../limitedWars';
 import { effectiveProduction } from '../../orders';
 import type { Order, PlayerView, UnitId } from '../../types';
 
@@ -40,7 +41,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
     }
     case 'CallTheWild': {
       const sites = wildRows(view);
-      const none = view.cities.filter((c) => c.owner === view.me && !sites.some((r) => r.city.id === c.id));
+      const none = view.cities.filter((c) => c.owner === view.me && !isOccupied(c) && !sites.some((r) => r.city.id === c.id));
       return {
         gains: [gain, "Barbarians don't attack the Celts"],
         costs: [...(sites.length ? [`−${sites.length * RULES.celtsWarbandFeedGold} Gold a turn to feed the warbands`] : []), 'Camp tiles give no yield',
@@ -53,7 +54,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
     case 'Tomb': {
       const t = a?.tomb;
       const left = t ? Math.max(0, t.target - t.turns) : 0;
-      const cities = view.cities.filter((c) => c.owner === view.me).sort((x, y) => x.id - y.id);
+      const cities = view.cities.filter((c) => c.owner === view.me && !isOccupied(c)).sort((x, y) => x.id - y.id);
       return {
         gains: [gain],
         costs: [`${cities.length === 1 ? 'Your city stops' : `All ${cities.length} cities stop`} building and growing for ${plural(left, 'turn', 'turns')}`],

@@ -326,7 +326,10 @@ fn muster_hint_uses_the_games_unlock_and_materials() {
     for era in 0..3 {
         s.player_mut(P0).techs.extend(crate::eras::era_techs(era));
     }
-    for (industry, unlock) in [(false, TechId::Gunpowder), (true, TechId::PikeAndShot)] {
+    for (industry, unlock, material) in [
+        (false, TechId::Gunpowder, "Niter"),
+        (true, TechId::PikeAndShot, "Munitions"),
+    ] {
         s.setup.rule_experiments.industry = industry;
         s.player_mut(P0).techs.remove(&unlock);
         let (index, hint) = text::muster(&s, P0, &m).unwrap();
@@ -335,7 +338,7 @@ fn muster_hint_uses_the_games_unlock_and_materials() {
             hint.contains(data::tech_name_in(s.setup.rule_experiments, unlock)),
             "{hint}"
         );
-        assert!(hint.contains("Niter"), "{hint}");
+        assert!(hint.contains(material), "{hint}");
     }
 }
 

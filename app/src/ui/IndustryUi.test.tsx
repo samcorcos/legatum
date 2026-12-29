@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { CityView, Order, PlayerView, ProductionOption, SupplyView, UnitView } from '../types';
-import { SupplyChips, SteelTip, MachinesTip, SupplyTip, industryChips } from './SupplyChips';
+import { SupplyChips, SteelTip, MachinesTip, SupplyTip, industryChips, spareText } from './SupplyChips';
 import { armyRows } from '../armyUpgrades';
 import { describeOrder } from '../orders';
 import { liveResourceBlocker, pendingSupply, purchasePreviews } from './productionPurchases';
@@ -23,7 +23,7 @@ import { TileCard } from './TileCard';
 import { Settings } from '../screens/lobby/Settings';
 import { drawCorridorCutMarkers, visibleCorridors } from '../map/corridorOverlay';
 import { itemSummary, availableToPlayer } from '../data';
-import { EGYPT_INDUSTRY_NOTE, showIndustryChips } from '../industry';
+import { EGYPT_INDUSTRY_NOTE, MUNITIONS_UNITS, STEEL_UNITS, showIndustryChips, unitIndustrySupplyKinds, upgradeIndustrySupplyNeeds } from '../industry';
 import type { Lobby } from '../lobby';
 
 function supply(resource: SupplyView['resource'], total: number, used = 0): SupplyView {
@@ -171,17 +171,37 @@ function makeView(over: Partial<PlayerView> = {}): PlayerView {
 }
 
 describe('Industry (Beta) Web UI', () => {
+  it('shows the same requirements for both sides of each Industry upgrade', () => {
+    expect(STEEL_UNITS).toEqual(['Crossbowman', 'Knight', 'Cuirassier', 'Cavalry']);
+    expect(MUNITIONS_UNITS).toEqual(['Musketman', 'Arquebusier', 'Rifleman', 'FieldCannon', 'TrenchInfantry', 'Howitzer', 'Infantry', 'Artillery', 'RocketArtillery']);
+    for (const unit of MUNITIONS_UNITS) expect(unitIndustrySupplyKinds(unit)).toEqual(['Munitions']);
+    expect(upgradeIndustrySupplyNeeds('Crossbowman', 'Arquebusier')).toEqual(['Munitions']);
+    expect(upgradeIndustrySupplyNeeds('Musketman', 'Rifleman')).toEqual([]);
+    expect(unitIndustrySupplyKinds('Tank')).toEqual(['Machines']);
+    expect(unitIndustrySupplyKinds('StealthFighter')).toEqual(['Machines', 'Silicon']);
+  });
+
+  it('shows when Coal appears and what a spare input can pay for', () => {
+    const { research } = makeView();
+    const reveals = (tech: 'Machinery' | 'Industrialization') =>
+      techCardUnlocks(research, tech, 'Germany', true).map((u) => u.label);
+    expect(reveals('Machinery')).toContain('Reveals Coal on the map');
+    expect(reveals('Industrialization')).not.toContain('Reveals Coal on the map');
+    expect(spareText(supply('Coal', 2), 3, 'Germany', true)).toContain('1 Munitions with 1 Niter');
+    expect(spareText(supply('Niter', 2), 3, 'Germany', true)).toContain('1 Munitions with 1 Coal');
+  });
+
   it('connects each recipe to research before demand and names users after research', () => {
     const view = makeView();
     const before = industryChips(view);
     expect(before.steel.summary).toContain('Machinery unlocks Crossbowmen');
-    expect(before.munitions.summary).toContain('Rifling lets you upgrade Musketmen to Riflemen');
+    expect(before.munitions.summary).toContain('Pike and Shot unlocks Musketmen and Arquebusiers');
     expect(before.machines.summary).toContain('Automobile unlocks Early Tanks');
     const works = { kind: 'Building', building: 'MunitionsWorks' } as const;
-    expect(itemSummary(works, 'Germany', true)).toContain('1 Niter + 1 Coal → 1 Munitions · Rifling');
-    const after = industryChips({ ...view, research: { ...view.research, known: [...view.research.known, 'Rifling'] } });
-    expect(after.munitions.summary).toContain('Riflemen, Trench Infantry');
-    expect(after.munitions.summary).not.toContain('Rifling');
+    expect(itemSummary(works, 'Germany', true)).toContain('1 Niter + 1 Coal → 1 Munitions · up to 2 per Works · Pike and Shot');
+    const after = industryChips({ ...view, research: { ...view.research, known: [...view.research.known, 'PikeAndShot'] } });
+    expect(after.munitions.summary).toContain('Musketmen through Infantry');
+    expect(after.munitions.summary).not.toContain('Pike and Shot');
     expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Germany')).not.toContain('Machinery');
   });
 
@@ -242,7 +262,7 @@ describe('Industry (Beta) Web UI', () => {
   });
 
   it('reserves Steel during conversion and keeps the new buildings out of standard games', () => {
-    for (const building of ['FertilizerWorks', 'HaberBoschPlant'] as const) {
+    for (const building of ['FertilizerWorks', 'HaberBoschPlant', 'MunitionsWorks'] as const) {
       const item = { kind: 'Building' as const, building };
       expect(availableToPlayer('Germany', item)).toBe(false);
       expect(availableToPlayer('Germany', item, true)).toBe(true);
@@ -519,7 +539,7 @@ describe('Industry (Beta) Web UI', () => {
       goto: null, fortify: 0, strength: 45, ranged: 0, range: 0, military: true, upgrade_cost: null,
     };
     const coalSupply: SupplyView = {
-      resource: 'Coal', revealed: true, revealed_by: 'Industrialization',
+      resource: 'Coal', revealed: true, revealed_by: 'Machinery',
       supplied: { total: 4, parts: [['Coal deposit', 4]] },
       used: { total: 1, parts: [['Trench Infantry', 1]] },
       idle: [], held: [], spare: 3,
@@ -671,13 +691,14 @@ describe('Industry (Beta) Web UI', () => {
     const munView = makeView({
       economy: { ...base.economy, gold: 500 },
       units: [musket],
-      supply: [supply('Iron', 2, 0), supply('Niter', 1, 1), supply('Coal', 1, 0)],
+      research: { ...base.research, known: ['Machinery', 'Gunpowder', 'PikeAndShot', 'Rifling'] },
+      supply: [supply('Iron', 2, 0), supply('Niter', 1, 1), supply('Coal', 1, 1)],
       industry: {
         steel_supply: 0,
         steel_used: 0,
-        munitions_supply: 0,
-        munitions_used: 0,
-        niter_for_munitions: 0,
+        munitions_supply: 1,
+        munitions_used: 1,
+        niter_for_munitions: 1,
         coal_available: 1,
         machines_supply: 0,
         machines_used: 0,
@@ -687,6 +708,7 @@ describe('Industry (Beta) Web UI', () => {
         active_corridors: [],
       },
     });
+    expect(upgradeCheck(musket, munView, 500)?.blocker).toBeNull();
     const upgradedChips = industryChips(munView, [{ type: 'UpgradeUnit', unit: 41 }]);
     expect(upgradedChips.munitions.supply).toBe(1);
     expect(upgradedChips.munitions.spare).toBe(0);
@@ -701,7 +723,8 @@ describe('Industry (Beta) Web UI', () => {
     const noMwChips = industryChips({
       ...munView,
       supply: [supply('Iron', 2, 0), supply('Niter', 2, 0), supply('Coal', 2, 0)],
-      industry: { ...munView.industry!, munitions_cities: [], niter_for_munitions: 2, coal_available: 2, factory_cities: [] },
+      units: [],
+      industry: { ...munView.industry!, munitions_supply: 0, munitions_used: 0, munitions_cities: [], niter_for_munitions: 2, coal_available: 2, factory_cities: [] },
     });
     expect(noMwChips.munitions.summary).toContain('needs a Munitions Works');
     expect(noMwChips.machines.summary).toContain('needs a working Factory');
@@ -734,22 +757,22 @@ describe('Industry (Beta) Web UI', () => {
     expect(row2.offers[0]?.blocker).toContain('Steel');
 
     // 5. Cross-material upgrade of unsupplied Howitzer -> CombatDrone is allowed;
-    //    same-material upgrade of unsupplied Crossbowman -> FieldCannon stays blocked even after disbanding a Knight.
+    //    same-material upgrade of unsupplied Arquebusier -> FieldCannon stays blocked even after disbanding a Musketman.
     const unsupHowitzer: UnitView = {
       id: 61, owner: 0, kind: 'Howitzer', pos: { q: 1, r: 1 }, hp: 100, moves_left: 2, max_moves: 2,
       goto: null, fortify: 0, strength: 30, ranged: 42, range: 2, military: true,
       upgrade_to: 'CombatDrone', upgrade_cost: 120, upgrade_steps: ['CombatDrone'],
-      unsupplied_manufactured: 'Steel', unsupplied_steel: true,
+      unsupplied_manufactured: 'Munitions',
     };
-    const unsupCrossbow: UnitView = {
-      id: 62, owner: 0, kind: 'Crossbowman', pos: { q: 2, r: 1 }, hp: 100, moves_left: 2, max_moves: 2,
+    const unsupArquebusier: UnitView = {
+      id: 62, owner: 0, kind: 'Arquebusier', pos: { q: 2, r: 1 }, hp: 100, moves_left: 2, max_moves: 2,
       goto: null, fortify: 0, strength: 16, ranged: 22, range: 2, military: true,
       upgrade_to: 'FieldCannon', upgrade_cost: 80, upgrade_steps: ['FieldCannon'],
-      unsupplied_manufactured: 'Steel', unsupplied_steel: true,
+      unsupplied_manufactured: 'Munitions',
     };
     const parityView = makeView({
       economy: { ...base.economy, gold: 500 },
-      units: [unsupHowitzer, unsupCrossbow],
+      units: [unsupHowitzer, unsupArquebusier],
       supply: [supply('Iron', 2, 1), supply('Silicon', 2, 0)],
       research: { ...base.research, known: [...base.research.known, 'Cannonry', 'AutonomousSystems'] },
       industry: {
@@ -765,7 +788,7 @@ describe('Industry (Beta) Web UI', () => {
       },
     });
     expect(upgradeCheck(unsupHowitzer, parityView, 500, new Map(), 0, 0, 0)?.blocker).toBeNull();
-    expect(upgradeCheck(unsupCrossbow, parityView, 500, new Map(), 0, -1, 0)?.blocker).toContain('Steel');
+    expect(upgradeCheck(unsupArquebusier, parityView, 500, new Map(), 0, 0, -1)?.blocker).toContain('Munitions');
 
     // 6. Research orders display Indirect Fire in Industry mode.
     const steelResearch: Order = { type: 'SetResearch', tech: 'Steel' };
@@ -781,7 +804,7 @@ describe('Industry (Beta) Web UI', () => {
         buildings: ['Workshop', 'Forge', 'MunitionsWorks'],
         producing: null,
         production_queue: [],
-        options: [opt(musketItem, { supply_need: 'Niter' }), opt(rifleItem)],
+        options: [opt(musketItem, { supply_needs: ['Munitions'] }), opt(rifleItem)],
       },
     };
     const buyCity2: CityView = {
@@ -790,7 +813,7 @@ describe('Industry (Beta) Web UI', () => {
         ...base.cities[1]!.detail!,
         producing: null,
         production_queue: [],
-        options: [opt(musketItem, { supply_need: 'Niter' })],
+        options: [opt(musketItem, { supply_needs: ['Munitions'] })],
       },
     };
     const buyView = makeView({
@@ -823,28 +846,34 @@ describe('Industry (Beta) Web UI', () => {
     const niter2View = makeView({
       ...buyView,
       cities: [switchCity, buyCity2],
-      supply: [supply('Iron', 2, 1), { ...supply('Niter', 2, 0), held: ['Musketman in Berlin'], spare: 1 }, supply('Coal', 2, 0)],
+      industry: { ...buyView.industry!, munitions_supply: 2, munitions_reserved: 1, niter_for_munitions: 2 },
+      supply: [supply('Iron', 2, 1), { ...supply('Niter', 2, 0), held: ['Musketman in Berlin'], spare: 1 }, { ...supply('Coal', 2, 0), held: ['Musketman in Berlin'], spare: 1 }],
     });
     const psSwitch = pendingSupply(niter2View, [{ type: 'SetProduction', city: 2, item: musketItem }], []);
     expect(liveResourceBlocker(niter2View, switchCity, opt(rifleItem), psSwitch)).toBeNull();
+    expect(industryChips(niter2View, [{ type: 'SetProduction', city: 2, item: musketItem }]).munitions)
+      .toMatchObject({ supply: 2, spare: 0, short: false });
 
     // Contested senior coverage: 1 Rifleman (covered) + 3 Musketmen (2 idle) with 1 Works, 2 Niter, 2 Coal.
-    // Disbanding an idle Musketman keeps Rifleman covered (1 supplied, 0 spare, not short).
-    // Disbanding the Rifleman leaves 0 spare (the freed Niter goes to an idle Musketman, never fake 1 spare).
+    // Disbanding either a covered or an idle unit still leaves one unit short and no spare supply.
     const mkUnit = (id: number, kind: UnitView['kind']): UnitView => ({
       id, owner: 0, kind, pos: { q: 1, r: 1 }, hp: 100, moves_left: 2, max_moves: 2,
       goto: null, fortify: 0, strength: 30, ranged: 0, range: 0, military: true, upgrade_cost: null,
     });
     const contestedMunView = makeView({
-      units: [mkUnit(70, 'Rifleman'), mkUnit(71, 'Musketman'), mkUnit(72, 'Musketman'), mkUnit(73, 'Musketman')],
-      supply: [supply('Iron', 2, 0), { ...supply('Niter', 2, 4), spare: -2 }, supply('Coal', 2, 1)],
+      units: [
+        mkUnit(70, 'Rifleman'), mkUnit(71, 'Musketman'),
+        { ...mkUnit(72, 'Musketman'), unsupplied_manufactured: 'Munitions' },
+        { ...mkUnit(73, 'Musketman'), unsupplied_manufactured: 'Munitions' },
+      ],
+      supply: [supply('Iron', 2, 0), supply('Niter', 2, 4), supply('Coal', 2, 4)],
       industry: {
         steel_supply: 0,
         steel_used: 0,
-        munitions_supply: 1,
-        munitions_used: 1,
-        munitions_idle: 0,
-        niter_for_munitions: 1,
+        munitions_supply: 2,
+        munitions_used: 4,
+        munitions_idle: 2,
+        niter_for_munitions: 2,
         coal_available: 2,
         machines_supply: 0,
         machines_used: 0,
@@ -855,11 +884,11 @@ describe('Industry (Beta) Web UI', () => {
       },
     });
     const afterIdleDisband = industryChips(contestedMunView, [{ type: 'DisbandUnit', unit: 73 }]);
-    expect(afterIdleDisband.munitions.supply).toBe(1);
+    expect(afterIdleDisband.munitions.supply).toBe(2);
     expect(afterIdleDisband.munitions.spare).toBe(0);
-    expect(afterIdleDisband.munitions.short).toBe(false);
+    expect(afterIdleDisband.munitions.short).toBe(true);
     const afterRifleDisband = industryChips(contestedMunView, [{ type: 'DisbandUnit', unit: 70 }]);
-    expect(afterRifleDisband.munitions.supply).toBe(0);
+    expect(afterRifleDisband.munitions.supply).toBe(2);
     expect(afterRifleDisband.munitions.spare).toBe(0);
 
     // Same for Machines: 1 Factory, 2 Steel, 2 Oil, 1 Tank (covered) + 4 Knights (3 idle).
@@ -895,11 +924,9 @@ describe('Industry (Beta) Web UI', () => {
     const idleRifleView = makeView({
       units: [
         mkUnit(90, 'Rifleman'),
-        mkUnit(91, 'Musketman'),
-        mkUnit(92, 'Musketman'),
         { ...mkUnit(93, 'Rifleman'), unsupplied_manufactured: 'Munitions' },
       ],
-      supply: [supply('Iron', 2, 0), { ...supply('Niter', 2, 4), spare: -2 }, { ...supply('Coal', 2, 2), spare: 0 }],
+      supply: [supply('Iron', 2, 0), supply('Niter', 1, 2), supply('Coal', 2, 2)],
       industry: {
         steel_supply: 0,
         steel_used: 0,

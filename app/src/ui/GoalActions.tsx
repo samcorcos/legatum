@@ -24,6 +24,7 @@ import { RingMedallion } from './ringMedallion';
 import { closeTips, Tip } from './Tip';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useModalDialog } from './useModalDialog';
+import { isOccupied } from '../limitedWars';
 import './EndTurnConfirmation.css';
 import './goalActions.css';
 
@@ -208,7 +209,7 @@ export function GoalActionDialog() {
   const broadcast = view.actions?.broadcast, tomb = view.actions?.tomb;
   const tombLeft = tomb ? Math.max(0, tomb.target - tomb.turns) : 0;
   const tombSite = tombSiteName(view);
-  const tombCities = kind === 'Tomb' ? view.cities.filter((c) => c.owner === view.me).sort((a, b) => a.id - b.id) : [];
+  const tombCities = kind === 'Tomb' ? view.cities.filter((c) => c.owner === view.me && !isOccupied(c)).sort((a, b) => a.id - b.id) : [];
   // What the city builds after this turn's orders (a build picked or cleared this turn), not what it built last turn.
   const tombWaits = (c: PlayerView['cities'][number]) => effectiveProduction(pending ?? [], c.id, c.detail?.producing ?? null);
   const retiree = kind === 'RetireVeteran' && unitId !== null ? view.units.find((u) => u.id === unitId) : undefined;
@@ -222,7 +223,7 @@ export function GoalActionDialog() {
     if (order) answerDecision(order.message, order.edit, undefined, 'commit');
   };
   const wildSites = kind === 'CallTheWild' ? wildRows(view) : [];
-  const noRoom = kind === 'CallTheWild' ? view.cities.filter((c) => c.owner === view.me && !wildSites.some((r) => r.city.id === c.id)) : [];
+  const noRoom = kind === 'CallTheWild' ? view.cities.filter((c) => c.owner === view.me && !isOccupied(c) && !wildSites.some((r) => r.city.id === c.id)) : [];
   const receivers = (broadcast?.receivers ?? []).map((id) => ({ id, p: view.players.find((p) => p.id === id)! })).filter((r) => r.p);
   const heading = goalDialogHeading(view, kind);
   const buttonLabel = goalDialogButton(view, kind);

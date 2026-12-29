@@ -26,6 +26,16 @@ describe('the great deed action, shared by the race panel row and the phone row'
     expect(lostTo('Mongols', false)).toMatchObject({ line: 'An unknown empire holds it in Thebes. Retake the city.' });
   });
 
+  it('a city you only occupy is not one that stops for the Tomb or lacks a camp tile', () => {
+    for (const [dialog, state] of [['Tomb', tombState(3, true)], ['CallTheWild', wildState()]] as const) {
+      const view = viewOf(state), own = view.cities.find((c) => c.owner === view.me)!;
+      const more = (occupied_from: number | null) => ({ ...view, cities: [...view.cities, { ...own, id: 990, name: 'Sardis', occupied_from }] }) as PlayerView;
+      const text = (occupied_from: number | null) => JSON.stringify(goalPlateText(more(occupied_from), dialog, null, []));
+      expect(text(null)).toContain('Sardis');
+      expect(text(1)).toBe(JSON.stringify(goalPlateText(view, dialog, null, [])));
+    }
+  });
+
   it('a Royal Tomb in a city you only occupy waits for a Peace, on the row and in the mission', () => {
     const view = viewOf(tombState(3, true)), city = view.cities.find((c) => c.owner === view.me)!;
     const mission = missionTree('Egypt')!.missions.find((m) => m.great_deed !== undefined)!;

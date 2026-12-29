@@ -1518,6 +1518,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         && !rules.rule_off(FactionRule::CeltsNoKeep)
         && !own_founding
         && !is_orig_cap
+        && !crate::limited_wars::liberates(state, city, captor)
     {
         let Some(victim) = state.cities.get(&city) else {
             return;
@@ -1532,6 +1533,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         state.player_mut(captor).gold =
             crate::validation::credit_gold(state.player(captor).gold, sack_gold);
         crate::limited_wars::note_hangar(state, city, captor);
+        crate::limited_wars::note_destroyed(state, city, captor);
         super::air::lose_city_aircraft(state, city, events);
         state.cities.remove(&city);
         for i in 0..state.map.tiles.len() {

@@ -533,7 +533,11 @@ pub fn goal_plate(
     let a = &view.actions;
     let when = "It happens when the turn ends. You can cancel it until then.".to_string();
     let own_cities = || {
-        let mut c: Vec<_> = view.cities.iter().filter(|c| c.owner == view.me).collect();
+        let mut c: Vec<_> = view
+            .cities
+            .iter()
+            .filter(|c| c.owner == view.me && c.occupied_from.is_none())
+            .collect();
         c.sort_by_key(|c| c.id);
         c
     };

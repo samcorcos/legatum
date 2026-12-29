@@ -78,7 +78,7 @@ interface Tip { key: string; kind: TipKind; title: string; why: string; detail?:
 
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 // Province members can switch to manual builds. Colonies never can.
-const buildCities = (v: PlayerView) => ownCities(v).filter((c) => !c.detail?.colony);
+const buildCities = (v: PlayerView) => ownCities(v).filter((c) => !c.detail?.colony && !isOccupied(c));
 const rivalTeam = (v: PlayerView, owner: number) => v.players.find((p) => p.id === owner)?.team !== v.team;
 const nearest = <T extends { pos: Hex }>(items: T[], at: Hex) => [...items].sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
 const click = (touch: boolean) => (touch ? 'Tap' : 'Click');

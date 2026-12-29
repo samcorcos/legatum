@@ -235,7 +235,7 @@ fn building_supply_simplification_and_steel_machines_factory_gate() {
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::MunitionsWorks);
     resources::update_supply(&mut s, &mut Vec::new());
 
-    // Munitions infantry/rocket artillery and Steel artillery need NO Factory!
+    // Infantry and artillery need Munitions but no Factory.
     for non_factory in [
         UnitKind::TrenchInfantry,
         UnitKind::Infantry,
@@ -2614,6 +2614,66 @@ fn forge_steel_chain_early_cost_pop_gate_and_indirect_fire_name() {
 }
 
 #[test]
+fn industry_prepares_both_inputs_before_gunpowder_units() {
+    use UnitKind::*;
+    use industry::SupplyKind::{Munitions, Steel};
+    let standard = RuleExperiments::default();
+    let rules = RuleExperiments {
+        industry: true,
+        ..standard
+    };
+    assert_eq!(
+        resources::revealed_by(standard, Resource::Coal),
+        Some(TechId::Industrialization)
+    );
+    assert_eq!(
+        resources::revealed_by(rules, Resource::Coal),
+        Some(TechId::Machinery)
+    );
+    assert_eq!(
+        data::building_requires(rules, BuildingKind::MunitionsWorks),
+        Some(TechId::Gunpowder)
+    );
+    assert_eq!(
+        industry::unit_supply_kinds(standard, Musketman),
+        [industry::SupplyKind::Niter]
+    );
+    for unit in [Crossbowman, Knight, Cuirassier, Cavalry] {
+        assert_eq!(
+            industry::unit_supply_kinds(rules, unit),
+            [Steel],
+            "{unit:?}"
+        );
+    }
+    for unit in [
+        Musketman,
+        Arquebusier,
+        Rifleman,
+        TrenchInfantry,
+        Infantry,
+        FieldCannon,
+        Howitzer,
+        Artillery,
+        RocketArtillery,
+    ] {
+        assert_eq!(
+            industry::unit_supply_kinds(rules, unit),
+            [Munitions],
+            "{unit:?}"
+        );
+        assert_eq!(
+            resources::unit_supply_resources_in(rules, unit),
+            [Some(Resource::Niter), Some(Resource::Coal)]
+        );
+    }
+    assert_eq!(
+        industry::upgrade_supply_needs(rules, Crossbowman, Arquebusier),
+        [Munitions]
+    );
+    assert!(industry::upgrade_supply_needs(rules, Arquebusier, FieldCannon).is_empty());
+}
+
+#[test]
 fn munitions_works_independent_chain_and_coal_shortage_never_strands_niter() {
     let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
     let p0 = PlayerId(0);
@@ -2622,7 +2682,7 @@ fn munitions_works_independent_chain_and_coal_shortage_never_strands_niter() {
         TechId::BronzeWorking,
         TechId::IronWorking,
         TechId::Gunpowder,
-        TechId::Industrialization,
+        TechId::Machinery,
         TechId::Rifling,
     ]);
     let c1 = CityId(1);
@@ -2651,57 +2711,50 @@ fn munitions_works_independent_chain_and_coal_shortage_never_strands_niter() {
     );
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::MunitionsWorks);
 
-    // Give 1 unimproved Niter (2 supply) -> use 1 with a Musketman, leave 1 Niter + 0 Coal.
     put_deposit(&mut s, p0, c1, Hex::from_offset(3, 4), Resource::Niter);
-    s.map.get_mut(Hex::from_offset(3, 4)).unwrap().improved = false;
-    // Wait: 1 unimproved deposit gives 2 Niter. Spawn 2 Musketmen and 1 Rifleman (oldest Rifleman
-    // first!). Even though Rifleman is OLDER than Musketman #2, Rifleman lacks Coal so it MUST NOT
-    // strand Niter — both Musketmen stay supplied while Rifleman goes idle for Munitions!
-    s.turn = 1;
     let rifle = spawn_unit(&mut s, p0, UnitKind::Rifleman, Hex::from_offset(5, 4));
+    let gun = spawn_unit(&mut s, p0, UnitKind::FieldCannon, Hex::from_offset(6, 4));
+    resources::update_supply(&mut s, &mut Vec::new());
+    s.turn += 1;
+    economy::install_building(
+        s.cities.get_mut(&c1).unwrap(),
+        BuildingKind::FertilizerWorks,
+    );
+    let musket = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(7, 4));
+    resources::update_supply(&mut s, &mut Vec::new());
+    let shortage = |s: &GameState, id| resources::unit_unsupplied_manufactured(s, &s.units[&id]);
+    for id in [rifle, gun, musket] {
+        assert_eq!(
+            shortage(&s, id),
+            Some((
+                industry::ManufacturedGood::Munitions,
+                Some(industry::SupplyBottleneck::Coal)
+            ))
+        );
+    }
+    assert_eq!(industry::supply_summary(&s, p0).direct_niter_used, 1);
+    assert!(
+        !s.player(p0)
+            .supply
+            .iter()
+            .any(|r| r.resource == Resource::Niter && r.idle)
+    );
+
+    // One Works covers the two oldest users. The third cannot take another pair of inputs.
+    put_deposit(&mut s, p0, c1, Hex::from_offset(4, 3), Resource::Coal);
     let mut ev = Vec::new();
     resources::update_supply(&mut s, &mut ev);
-    s.turn = 2;
-    let musk1 = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(6, 4));
-    let musk2 = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(7, 4));
-    resources::update_supply(&mut s, &mut ev);
-
+    assert_eq!(shortage(&s, rifle), None);
+    assert_eq!(shortage(&s, gun), None);
     assert_eq!(
-        resources::unit_unsupplied_manufactured(&s, &s.units[&rifle]).map(|(g, _)| g),
-        Some(industry::ManufacturedGood::Munitions)
+        shortage(&s, musket),
+        Some((
+            industry::ManufacturedGood::Munitions,
+            Some(industry::SupplyBottleneck::MunitionsWorks)
+        ))
     );
-    assert_eq!(resources::unit_unsupplied(&s, &s.units[&rifle]), None);
-    assert!(!resources::unit_is_unsupplied(&s, &s.units[&musk1]));
-    assert!(!resources::unit_is_unsupplied(&s, &s.units[&musk2]));
-    assert!(ev.iter().any(|e| matches!(
-        e,
-        crate::Event::MunitionsShortage {
-            player,
-            idle: 1,
-            supplied: 0,
-            used: 1,
-        } if *player == p0
-    )));
-
-    // Add 1 Coal deposit -> Rifleman (oldest!) now claims 1 Munitions (taking 1 Niter + 1 Coal),
-    // leaving 1 Niter for musk1 while newer musk2 goes idle for Niter.
-    put_deposit(&mut s, p0, c1, Hex::from_offset(4, 3), Resource::Coal);
-    let mut ev2 = Vec::new();
-    resources::update_supply(&mut s, &mut ev2);
-    assert!(!resources::unit_is_unsupplied(&s, &s.units[&rifle]));
-    assert!(!resources::unit_is_unsupplied(&s, &s.units[&musk1]));
-    assert_eq!(
-        resources::unit_unsupplied(&s, &s.units[&musk2]),
-        Some(Resource::Niter)
-    );
-    assert!(ev2.iter().any(|e| matches!(
-        e,
-        crate::Event::MunitionsShortage {
-            player,
-            idle: 0,
-            supplied: 1,
-            used: 1,
-        } if *player == p0
+    assert!(ev.iter().any(|e| matches!(e,
+        crate::Event::MunitionsShortage { player, idle: 1, supplied: 2, used: 3 } if *player == p0
     )));
 }
 
@@ -2740,7 +2793,7 @@ fn oil_starved_tank_never_strands_steel_needed_by_knight() {
 }
 
 #[test]
-fn atomic_upgrades_reuse_steel_and_niter_without_deadlock() {
+fn atomic_upgrades_reuse_steel_and_munitions_without_deadlock() {
     let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
     let p0 = PlayerId(0);
     let p1 = PlayerId(1);
@@ -2751,6 +2804,7 @@ fn atomic_upgrades_reuse_steel_and_niter_without_deadlock() {
         TechId::Gunpowder,
         TechId::Metallurgy,
         TechId::Industrialization,
+        TechId::Machinery,
         TechId::MilitaryScience,
         TechId::Rifling,
         TechId::Combustion,
@@ -2797,10 +2851,8 @@ fn atomic_upgrades_reuse_steel_and_niter_without_deadlock() {
     let u_musk = v.units.iter().find(|u| u.id == musk1).unwrap();
     assert_eq!(u_musk.upgrade_to, Some(UnitKind::Rifleman));
     assert_eq!(u_musk.upgrade_supply_blocker, None);
-    assert_eq!(
-        u_musk.upgrade_supply_needs,
-        vec![industry::SupplyKind::Munitions]
-    );
+    // The Rifleman keeps the Musketman's Munitions. No second allocation is needed.
+    assert!(u_musk.upgrade_supply_needs.is_empty());
 
     // Both upgrades validate and resolve atomically in the same turn with zero shortages!
     let orders = vec![
@@ -2904,14 +2956,12 @@ fn classical_units_are_free_and_siege_uses_steel_until_industrial() {
 }
 
 #[test]
-fn idle_musketman_cannot_spend_phantom_niter_on_rifleman_upgrade() {
+fn only_a_supplied_musketman_can_reuse_its_munitions_on_upgrade() {
     let mut s = industry_sandbox([Faction::Rome, Faction::Athens]);
     let p0 = PlayerId(0);
-    s.player_mut(p0).techs.extend([
-        TechId::Gunpowder,
-        TechId::Industrialization,
-        TechId::Rifling,
-    ]);
+    s.player_mut(p0)
+        .techs
+        .extend([TechId::Gunpowder, TechId::Machinery, TechId::Rifling]);
     s.player_mut(p0).gold = 2000;
     let c1 = CityId(1);
     s.cities
@@ -2923,8 +2973,11 @@ fn idle_musketman_cannot_spend_phantom_niter_on_rifleman_upgrade() {
     let musket = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(4, 4));
     resources::update_supply(&mut s, &mut Vec::new());
     assert_eq!(
-        resources::unit_unsupplied(&s, &s.units[&musket]),
-        Some(Resource::Niter)
+        resources::unit_unsupplied_manufactured(&s, &s.units[&musket]),
+        Some((
+            industry::ManufacturedGood::Munitions,
+            Some(industry::SupplyBottleneck::Niter)
+        ))
     );
 
     // 1. Zero Niter: Musketman MUST NOT upgrade to Rifleman using phantom Niter.
@@ -2934,30 +2987,26 @@ fn idle_musketman_cannot_spend_phantom_niter_on_rifleman_upgrade() {
         "idle Musketman with 0 Niter must not upgrade to Rifleman"
     );
 
-    // 2. Oversubscribed direct Niter (2 Niter from unimproved deposit, 3 Musketmen):
-    // releasing 1 Musketman leaves 2 - 2 = 0 Niter for Munitions -> STILL refused!
+    // Two users keep their allocations even when a third is short.
     let niter_hex = Hex::from_offset(5, 4);
     put_deposit(&mut s, p0, c1, niter_hex, Resource::Niter);
     s.map.get_mut(niter_hex).unwrap().improved = false;
-    let m2 = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(4, 5));
+    let _m2 = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(4, 5));
     let m3 = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(3, 5));
     resources::update_supply(&mut s, &mut Vec::new());
     assert_eq!(resources::supplied(&s, p0, Resource::Niter), 2);
+    assert!(crate::rules::validate_orders(&s, p0, &up).is_empty());
     assert!(
-        !crate::rules::validate_orders(&s, p0, &up).is_empty(),
-        "oversubscribed Niter (2 supplied, 3 Musketmen) must refuse Rifleman upgrade"
+        !crate::rules::validate_orders(&s, p0, &[crate::Order::UpgradeUnit { unit: m3 }])
+            .is_empty()
     );
 
-    // 3. Exact 1-for-1 reuse (remove m3 so 2 Niter covers 2 Musketmen): upgrade succeeds!
+    // With exactly enough supply, the upgrade still reuses its allocation.
     s.units.remove(&m3);
     resources::update_supply(&mut s, &mut Vec::new());
-    assert!(
-        crate::rules::validate_orders(&s, p0, &up).is_empty(),
-        "2 Niter covering 2 Musketmen must allow 1 atomic Musketman -> Rifleman upgrade"
-    );
-    let _ = m2;
+    assert!(crate::rules::validate_orders(&s, p0, &up).is_empty());
 
-    // 4. No Niter (supplied == 0): refused!
+    // Losing the deposit also takes away the oldest user's allocation.
     drop_deposits(&mut s, p0, Resource::Niter);
     resources::update_supply(&mut s, &mut Vec::new());
     assert!(
@@ -2970,11 +3019,9 @@ fn idle_musketman_cannot_spend_phantom_niter_on_rifleman_upgrade() {
 fn contested_niter_munitions_supply_matches_hud_and_events() {
     let mut s = industry_sandbox([Faction::Rome, Faction::Athens]);
     let p0 = PlayerId(0);
-    s.player_mut(p0).techs.extend([
-        TechId::Gunpowder,
-        TechId::Industrialization,
-        TechId::Rifling,
-    ]);
+    s.player_mut(p0)
+        .techs
+        .extend([TechId::Gunpowder, TechId::Machinery, TechId::Rifling]);
     let c1 = CityId(1);
     s.cities
         .insert(c1, bare_city(1, p0, Hex::from_offset(4, 4), true, 5));
@@ -3011,52 +3058,37 @@ fn contested_niter_munitions_supply_matches_hud_and_events() {
         None
     );
     assert_eq!(
-        resources::unit_unsupplied(&s, &s.units[&musket]),
-        Some(Resource::Niter)
+        resources::unit_unsupplied_manufactured(&s, &s.units[&musket]),
+        Some((
+            industry::ManufacturedGood::Munitions,
+            Some(industry::SupplyBottleneck::Niter)
+        ))
     );
     let sum = industry::supply_summary(&s, p0);
     assert_eq!(
         sum.munitions_supply, 1,
         "covered Rifleman must show 1 Munitions supplied"
     );
-    assert_eq!(sum.munitions_used, 1);
+    assert_eq!(sum.munitions_used, 2);
     assert_eq!(sum.niter_for_munitions, 1);
     assert!(
         sum.munitions_spare() <= 0,
         "new Munitions build must stay blocked while Musketman is idle"
     );
 
-    // Niter SupplyShortage event must count total Niter demand (2 direct + 1 Munitions = 3), matching view.supply!
-    let niter_ev = ev.iter().find(|e| {
-        matches!(
-            e,
-            crate::events::Event::SupplyShortage {
-                resource: Resource::Niter,
-                ..
-            }
-        )
-    });
-    assert!(
-        matches!(
-            niter_ev,
-            Some(crate::events::Event::SupplyShortage {
-                idle: 1,
-                supplied: 2,
-                used: 3,
-                ..
-            })
-        ),
-        "expected Niter SupplyShortage(idle=1, supplied=2, used=3), got {ev:?}"
-    );
+    assert!(ev.iter().any(|e| matches!(e,
+        crate::Event::MunitionsShortage { player, idle: 1, supplied: 1, used: 2 } if *player == p0
+    )));
+    assert_eq!(resources::in_use(&s, p0, Resource::Niter), 3);
 }
 
 #[test]
-fn industry_buy_raw_unit_preserves_active_training_reservation() {
+fn industry_buy_musket_preserves_active_munitions_reservation() {
     let mut s = industry_sandbox([Faction::Rome, Faction::Athens]);
     let p0 = PlayerId(0);
     s.player_mut(p0)
         .techs
-        .extend([TechId::Gunpowder, TechId::AutonomousSystems]);
+        .extend([TechId::Machinery, TechId::Gunpowder, TechId::PikeAndShot]);
     s.player_mut(p0).gold = 5000;
     let c1 = CityId(1);
     s.cities
@@ -3066,10 +3098,17 @@ fn industry_buy_raw_unit_preserves_active_training_reservation() {
     put_deposit(&mut s, p0, c1, niter_hex, Resource::Niter);
     s.map.get_mut(niter_hex).unwrap().improved = false; // 2 Niter
 
+    put_deposit(&mut s, p0, c1, Hex::from_offset(5, 4), Resource::Coal);
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::MunitionsWorks);
     let _standing = spawn_unit(&mut s, p0, UnitKind::Musketman, Hex::from_offset(4, 5));
     let musket_item = ProductionItem::Unit {
         unit: UnitKind::Musketman,
     };
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(
+        resources::buy_blocker(&s, &s.cities[&c1], musket_item),
+        None
+    );
     s.cities.get_mut(&c1).unwrap().producing = Some(musket_item);
     resources::update_supply(&mut s, &mut Vec::new());
 

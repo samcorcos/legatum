@@ -4146,6 +4146,7 @@ fn add_city_facts(
         });
     }
     if visible
+        && !crate::limited_wars::is_occupied(state, c)
         && state.player(c.owner).faction == Faction::Switzerland
         && !data::no_gold_rules(
             state.setup.rule_experiments.faction_rules_off,

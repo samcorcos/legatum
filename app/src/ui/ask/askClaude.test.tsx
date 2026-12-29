@@ -740,7 +740,7 @@ const industry = () => ({ views: [{ ...viewFromFixture(citiesFixture(), 0), indu
 it('answers “what units need munitions” directly even with online answers enabled', async () => {
   start(industry());
   await type('what units need munitions{Enter}');
-  expect(status()).toMatch(/Riflemen, Trench Infantry, Infantry and Rocket Artillery each use 1/);
+  expect(status()).toMatch(/Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery and Rocket Artillery each use 1/);
   expect(fetched).not.toHaveBeenCalled();
 });
 

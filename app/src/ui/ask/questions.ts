@@ -321,7 +321,7 @@ function defend(c: AskContext): Answer {
   const name = itemName(wallsItem, faction);
   const text = [`Build ${name} and keep a unit inside. A city with ${name} shoots at enemies in range. One without can’t.`];
   if (!v.research.known.includes('Masonry')) return { text: [...text, `Research ${techName('Masonry', isIndustryMode(v))} first to build ${name}.`], show: tech('Masonry'), next };
-  const open = ownCities(v).filter((x) => !x.walls && !onTheWay(c, x, wallsItem));
+  const open = ownCities(v).filter((x) => !x.walls && !isOccupied(x) && !onTheWay(c, x, wallsItem));
   const can = open.find((x) => !x.detail!.walls_blocked && startable(c, x).some((o) => sameItem(o.item, wallsItem)));
   text.push(open.length ? `${counted(open.length, 'city', 'cities')} of yours ${open.length === 1 ? 'has' : 'have'} none: ${list(open.length > 4 ? [...open.slice(0, 3).map((c) => c.name), `${open.length - 3} more`] : open.map((c) => c.name))}.`
     : `All your cities have ${name}, or have them on the way.`);

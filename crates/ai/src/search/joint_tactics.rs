@@ -11455,9 +11455,7 @@ mod tests {
         st.turn = 90;
         st.player_mut(PlayerId(0)).techs.insert(TechId::Combustion);
         st.player_mut(PlayerId(1)).techs.insert(TechId::Gunpowder);
-        st.player_mut(PlayerId(1))
-            .techs
-            .insert(TechId::Industrialization);
+        st.player_mut(PlayerId(1)).techs.insert(TechId::Machinery);
         let _my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
         let foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
         st.cities
@@ -11557,7 +11555,8 @@ mod tests {
 
     #[test]
     fn arena_imports_visible_combatant_rival_land_shortages_only() {
-        use legatum_core::resources::{self, Resource, SupplyRecord, SupplyUser};
+        use legatum_core::industry::{IndustrySupplyRecord, ManufacturedGood};
+        use legatum_core::resources::{self, Resource, SupplyUser};
         use legatum_core::rules::battle;
         use legatum_core::{GameSetup, player_view};
 
@@ -11582,6 +11581,7 @@ mod tests {
         let _scout = place_test_unit(&mut st, PlayerId(0), UnitKind::Scout, off(8, 6));
         let foe_musket = place_test_unit(&mut st, PlayerId(1), UnitKind::Musketman, off(7, 6));
         let foe_tank = place_test_unit(&mut st, PlayerId(1), UnitKind::Tank, off(7, 5));
+        let foe_drone = place_test_unit(&mut st, PlayerId(1), UnitKind::CombatDrone, off(9, 5));
         // Adjacent to my_musket so neutral_knight is strictly visible in `view.units`.
         let neutral_knight = place_test_unit(&mut st, PlayerId(2), UnitKind::Knight, off(6, 5));
         legatum_core::rules::air::base_new(&mut st, foe_city, UnitKind::Bomber);
@@ -11596,24 +11596,18 @@ mod tests {
         let mut marked_neutral = 0;
         for u in &mut view.units {
             if u.owner == PlayerId(1) {
-                if u.kind == UnitKind::Tank {
-                    u.unsupplied = None;
-                    u.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Machines);
-                    u.unsupplied_steel = true;
-                } else {
-                    u.unsupplied = Some(Resource::Niter);
-                    u.unsupplied_manufactured = None;
-                    u.unsupplied_steel = false;
-                }
+                u.unsupplied = (u.kind == UnitKind::CombatDrone).then_some(Resource::Silicon);
+                u.unsupplied_manufactured = legatum_core::industry::unit_manufactured_need(u.kind);
+                u.unsupplied_steel = u.unsupplied_manufactured.is_some();
                 marked_rivals += 1;
             } else if u.id == neutral_knight {
                 u.unsupplied = None;
-                u.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Steel);
+                u.unsupplied_manufactured = Some(ManufacturedGood::Steel);
                 u.unsupplied_steel = true;
                 marked_neutral += 1;
             }
         }
-        assert_eq!(marked_rivals, 2, "both rival land units must be marked");
+        assert_eq!(marked_rivals, 3, "all rival land units must be marked");
         assert_eq!(
             marked_neutral, 1,
             "visible non-combatant unit must be marked so exclusion is non-vacuous"
@@ -11630,9 +11624,8 @@ mod tests {
             });
         }
         assert!(
-            view.units
-                .iter()
-                .any(|u| u.id == my_musket && u.unsupplied == Some(Resource::Niter)),
+            view.units.iter().any(|u| u.id == my_musket
+                && u.unsupplied_manufactured == Some(ManufacturedGood::Munitions)),
             "own Musketman must be unsupplied so the import path is exercised non-vacuously"
         );
 
@@ -11654,32 +11647,38 @@ mod tests {
         );
 
         // Own shortage stays strictly in player(0) — zero leaked rival IDs.
+        assert!(arena.state.player(PlayerId(0)).supply.is_empty());
         assert_eq!(
-            arena.state.player(PlayerId(0)).supply,
-            vec![SupplyRecord {
+            arena.state.player(PlayerId(0)).industry_supply,
+            vec![IndustrySupplyRecord {
                 user: SupplyUser::Unit { unit: my_musket },
-                resource: Resource::Niter,
+                material: ManufacturedGood::Munitions,
                 since: 0,
                 idle: true,
+                bottleneck: None,
             }]
         );
-        assert!(arena.state.player(PlayerId(0)).industry_supply.is_empty());
 
         // Visible combatant rival land shortages imported deterministically into player(1).
         assert_eq!(
-            resources::unit_unsupplied(&arena.state, &arena.state.units[&foe_musket]),
-            Some(Resource::Niter)
+            resources::unit_unsupplied(&arena.state, &arena.state.units[&foe_drone]),
+            Some(Resource::Silicon)
+        );
+        assert_eq!(
+            resources::unit_unsupplied_manufactured(&arena.state, &arena.state.units[&foe_musket])
+                .map(|(g, _)| g),
+            Some(ManufacturedGood::Munitions)
         );
         assert_eq!(
             resources::unit_unsupplied_manufactured(&arena.state, &arena.state.units[&foe_tank])
                 .map(|(g, _)| g),
-            Some(legatum_core::ManufacturedGood::Machines)
+            Some(ManufacturedGood::Machines)
         );
         assert!(resources::unit_unsupplied_steel(
             &arena.state,
             &arena.state.units[&foe_tank]
         ));
-        assert!(!resources::unit_unsupplied_steel(
+        assert!(resources::unit_unsupplied_steel(
             &arena.state,
             &arena.state.units[&foe_musket]
         ));
@@ -11708,8 +11707,13 @@ mod tests {
         scratch.player_mut(PlayerId(1)).industry_supply.clear();
         reset_arena_state(&mut scratch, &arena.state, 7);
         assert_eq!(
-            resources::unit_unsupplied(&scratch, &scratch.units[&foe_musket]),
-            Some(Resource::Niter)
+            resources::unit_unsupplied(&scratch, &scratch.units[&foe_drone]),
+            Some(Resource::Silicon)
+        );
+        assert_eq!(
+            resources::unit_unsupplied_manufactured(&scratch, &scratch.units[&foe_musket])
+                .map(|(g, _)| g),
+            Some(ManufacturedGood::Munitions)
         );
         assert!(resources::unit_unsupplied_steel(
             &scratch,
@@ -11720,17 +11724,13 @@ mod tests {
         let mut st_core = st.clone();
         st_core.player_mut(PlayerId(0)).supply.clear();
         st_core.player_mut(PlayerId(0)).industry_supply.clear();
-        let mut view_core = player_view(&st_core, PlayerId(0));
+        let view_core = player_view(&st_core, PlayerId(0));
         // Ensure rival Musketman is genuinely unsupplied in core and view.
         assert_eq!(
-            resources::unit_unsupplied(&st_core, &st_core.units[&foe_musket]),
-            Some(Resource::Niter)
+            resources::unit_unsupplied_manufactured(&st_core, &st_core.units[&foe_musket])
+                .map(|(g, _)| g),
+            Some(ManufacturedGood::Munitions)
         );
-        for u in &mut view_core.units {
-            if u.id == my_musket {
-                u.unsupplied = None;
-            }
-        }
         let arena_core = Arena::from_view(&view_core, &theater, 1, 6);
         let core_fight = battle::plan_fight(
             &st_core,
@@ -11971,9 +11971,7 @@ mod tests {
                         .insert(TechId::Industrialization);
                 }
                 st.player_mut(PlayerId(1)).techs.insert(TechId::Gunpowder);
-                st.player_mut(PlayerId(1))
-                    .techs
-                    .insert(TechId::Industrialization);
+                st.player_mut(PlayerId(1)).techs.insert(TechId::Machinery);
                 let my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
                 if with_factory {
                     st.cities

@@ -1144,7 +1144,7 @@ struct SimSupply {
     steel_supply: i32,
     steel_direct_used: i32,
     steel_reserved: i32,
-    munitions_works_count: i32,
+    munitions_capacity: i32,
     munitions_used: i32,
     munitions_reserved: i32,
     factory_count: i32,
@@ -1275,7 +1275,7 @@ impl SimSupply {
             steel_supply,
             steel_direct_used,
             steel_reserved,
-            munitions_works_count,
+            munitions_capacity,
             munitions_used,
             munitions_reserved,
             factory_count,
@@ -1447,7 +1447,7 @@ impl SimSupply {
             steel_supply,
             steel_direct_used,
             steel_reserved,
-            munitions_works_count,
+            munitions_capacity,
             munitions_used,
             munitions_reserved,
             factory_count,
@@ -1484,7 +1484,7 @@ impl SimSupply {
     }
 
     fn munitions_spare(&self) -> i32 {
-        let mw_spare = self.munitions_works_count - self.munitions_used - self.munitions_reserved;
+        let mw_spare = self.munitions_capacity - self.munitions_used - self.munitions_reserved;
         mw_spare
             .min(self.spare[Resource::Niter as usize])
             .min(self.spare[Resource::Coal as usize])
@@ -1652,7 +1652,7 @@ impl SimSupply {
             })
             && !resisting
         {
-            self.munitions_works_count += industry::MUNITIONS_PER_WORKS;
+            self.munitions_capacity += industry::MUNITIONS_PER_WORKS;
         }
         if item
             == (ProductionItem::Building {
@@ -1726,21 +1726,14 @@ impl SimSupply {
                 return if industry::unit_munitions_need(from) {
                     self.revealed[Resource::Niter as usize]
                         && self.revealed[Resource::Coal as usize]
-                        && self.munitions_works_count >= 1
+                        && self.munitions_capacity >= 1
                         && self.supplied_total[Resource::Niter as usize] >= 1
                         && self.supplied_total[Resource::Coal as usize] >= 1
                         && existing_covered
                 } else {
-                    let release_niter =
-                        i32::from(industry::unit_direct_raw_need(from) == Some(Resource::Niter));
                     self.revealed[Resource::Niter as usize]
                         && self.revealed[Resource::Coal as usize]
-                        && (self.munitions_works_count
-                            - self.munitions_used
-                            - self.munitions_reserved)
-                            >= 1
-                        && (self.spare[Resource::Niter as usize] + release_niter) >= 1
-                        && self.spare[Resource::Coal as usize] >= 1
+                        && self.munitions_spare() >= 1
                 };
             }
             if industry::unit_machines_need(to) {
@@ -3735,7 +3728,7 @@ fn sim_start_supply_blocked(
         }));
         let ok = supply.revealed[Resource::Niter as usize]
             && supply.revealed[Resource::Coal as usize]
-            && (supply.munitions_works_count - supply.munitions_used - supply.munitions_reserved
+            && (supply.munitions_capacity - supply.munitions_used - supply.munitions_reserved
                 + returned_mun)
                 >= 1
             && (supply.spare[Resource::Niter as usize] + returned_niter) >= 1
@@ -4470,7 +4463,7 @@ fn raze_forecast_single_pass(
             if supply.has_industry
                 && data::has_building(&sim.buildings, BuildingKind::MunitionsWorks)
             {
-                supply.munitions_works_count += industry::MUNITIONS_PER_WORKS;
+                supply.munitions_capacity += industry::MUNITIONS_PER_WORKS;
             }
             if supply.has_industry && sim.has_working_factory(view, known_techs) {
                 supply.factory_count += industry::MACHINES_PER_FACTORY;
@@ -5078,7 +5071,7 @@ fn raze_forecast_single_pass(
                             supply.steel_supply += industry::STEEL_PER_FORGE;
                         }
                         if supply.has_industry && building == BuildingKind::MunitionsWorks {
-                            supply.munitions_works_count += industry::MUNITIONS_PER_WORKS;
+                            supply.munitions_capacity += industry::MUNITIONS_PER_WORKS;
                         }
                         if supply.has_industry
                             && building == BuildingKind::Factory

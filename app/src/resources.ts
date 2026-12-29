@@ -26,7 +26,7 @@ const ERA_RESOURCES = RULES.supply.eraResources as unknown as (Resource | null)[
 export const eraResource = (era0: number): Resource | null => ERA_RESOURCES[Math.max(0, Math.min(era0, ERA_RESOURCES.length - 1))];
 /** Industry's three manufactured supplies, as their tooltips and the command bar put them. */
 export const STEEL_RULE = 'Each working Forge turns 1 Iron into 1 Steel. A Factory keeps this unless diverted to a Haber–Bosch Plant, and spare Steel lets cities send Production by road.';
-export const MUNITIONS_RULE = 'Each working Munitions Works turns 1 Niter and 1 Coal into 1 Munitions.';
+export const MUNITIONS_RULE = `Each Munitions Works supplies up to ${RULES.industry.munitionsPerWorks} units. It uses 1 Niter and 1 Coal per unit.`;
 export const MACHINES_RULE = 'Each working Factory turns 1 Steel and 1 Oil into 1 Machines.';
 
 export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, ResourceInfo>;
@@ -53,7 +53,7 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
 
 const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Iron: 'your Forges (1 Iron → 1 Steel)',
-  Niter: 'your Musketmen, Fertilizer Works, and Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
+  Niter: 'your Fertilizer Works and Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
   Coal: 'your Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
   Oil: 'your Factories (1 Steel + 1 Oil → 1 Machines)',
   Silicon: 'your Future drones, armour, and stealth aircraft',
@@ -68,7 +68,7 @@ export function resourceUsersThisEra(resource: Resource, era: number, faction?: 
   const forges = forgesName(faction as Faction | undefined);
   if (industry) {
     if (resource === 'Iron') return `${forges} (1 Iron → 1 Steel)`;
-    if (resource === 'Niter') return era === 3 ? 'Musketmen' : 'Musketmen, Fertilizer Works and Munitions Works';
+    if (resource === 'Niter') return era === 3 ? 'Munitions Works (1 Niter + 1 Coal → 1 Munitions)' : 'Fertilizer Works and Munitions Works';
     if (resource === 'Coal') return 'Munitions Works (1 Niter + 1 Coal → 1 Munitions)';
     if (resource === 'Oil') return era === 5 ? 'Early Tanks and Biplanes (via Machines)'
       : era === 6 ? 'Tanks, Fighters and Bombers (via Machines)'

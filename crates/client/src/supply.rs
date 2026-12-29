@@ -7,6 +7,7 @@
 use legatum_core::data;
 use legatum_core::experiments::RuleExperiments;
 use legatum_core::improvements;
+use legatum_core::industry::MUNITIONS_PER_WORKS;
 use legatum_core::orders::{Order, OrderError};
 use legatum_core::resources::{self, ERA_RESOURCES, Resource, SupplyView};
 use legatum_core::types::Breakdown;
@@ -57,7 +58,7 @@ pub fn resource_users_in(r: Resource, faction: Option<Faction>, industry: bool) 
         match r {
             Resource::Iron => "your Forges (1 Iron → 1 Steel)",
             Resource::Niter => {
-                "your Musketmen, Fertilizer Works, and Munitions Works (1 Niter + 1 Coal → 1 Munitions)"
+                "your Fertilizer Works and Munitions Works (1 Niter + 1 Coal → 1 Munitions)"
             }
             Resource::Coal => "your Munitions Works (1 Niter + 1 Coal → 1 Munitions)",
             Resource::Oil => "your Factories (1 Steel + 1 Oil → 1 Machines)",
@@ -95,9 +96,10 @@ pub fn resource_users_this_era_in(
     if industry {
         return match r {
             Resource::Iron => format!("{forges} (1 Iron → 1 Steel)"),
-            Resource::Niter if era == 3 => "Musketmen".into(),
-            Resource::Niter => "Musketmen, Fertilizer Works and Munitions Works".into(),
-            Resource::Coal => "Munitions Works (1 Niter + 1 Coal → 1 Munitions)".into(),
+            Resource::Niter if era != 3 => "Fertilizer Works and Munitions Works".into(),
+            Resource::Niter | Resource::Coal => {
+                "Munitions Works (1 Niter + 1 Coal → 1 Munitions)".into()
+            }
             Resource::Oil => match era {
                 5 => "Early Tanks and Biplanes (via Machines)".into(),
                 6 => "Tanks, Fighters and Bombers (via Machines)".into(),
@@ -140,14 +142,7 @@ fn is_industry(view: &PlayerView) -> bool {
 }
 
 fn unit_uses_resource(view: &PlayerView, unit: UnitKind, resource: Resource) -> bool {
-    let mut rules = view.rule_experiments;
-    if view.industry.is_some() {
-        rules.industry = true;
-    }
-    resources::unit_need_in(rules, unit) == Some(resource)
-        || (rules.industry
-            && resource == Resource::Oil
-            && legatum_core::industry::unit_machines_need(unit))
+    resources::unit_uses_resource_in(rules_for_view(view), unit, resource)
 }
 
 /// TS `aWorks`: "a Mine", "an Oil Well", "Fishing Boats".
@@ -885,6 +880,13 @@ pub fn spare_text_in(
     industry: bool,
     view: Option<&PlayerView>,
 ) -> String {
+    if industry && s.spare > 0 {
+        match s.resource {
+            Resource::Coal => return "Each spare Coal can supply 1 Munitions with 1 Niter at a Munitions Works.".into(),
+            Resource::Niter => return "Each spare Niter can supply a Fertilizer Works or make 1 Munitions with 1 Coal at a Munitions Works.".into(),
+            _ => {}
+        }
+    }
     let users = match era {
         None => resource_users_in(s.resource, faction, industry)
             .unwrap_or_else(|| "buildings and units".into()),
@@ -1005,25 +1007,10 @@ fn rules_for_view(view: &PlayerView) -> legatum_core::experiments::RuleExperimen
 }
 
 fn unit_needs_for_view(view: &PlayerView, unit: UnitKind) -> Vec<Resource> {
-    let rules = rules_for_view(view);
-    let mut out = Vec::new();
-    if let Some(r) = resources::unit_need_in(rules, unit) {
-        out.push(r);
-    }
-    if rules.industry {
-        if legatum_core::industry::unit_munitions_need(unit) {
-            if !out.contains(&Resource::Niter) {
-                out.push(Resource::Niter);
-            }
-            if !out.contains(&Resource::Coal) {
-                out.push(Resource::Coal);
-            }
-        }
-        if legatum_core::industry::unit_machines_need(unit) && !out.contains(&Resource::Oil) {
-            out.push(Resource::Oil);
-        }
-    }
-    out
+    resources::unit_supply_resources_in(rules_for_view(view), unit)
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 fn item_needs_for_view(view: &PlayerView, item: Option<ProductionItem>) -> Vec<Resource> {
@@ -1052,21 +1039,12 @@ fn option_needs_for_view(
     let Some(option) = option else {
         return item_needs_for_view(view, Some(item));
     };
-    let mut out: Vec<Resource> = option.supply_need.into_iter().collect();
-    if is_industry(view) {
-        if legatum_core::industry::item_munitions_need(item) {
-            if !out.contains(&Resource::Niter) {
-                out.push(Resource::Niter);
-            }
-            if !out.contains(&Resource::Coal) {
-                out.push(Resource::Coal);
-            }
-        }
-        if legatum_core::industry::item_machines_need(item) && !out.contains(&Resource::Oil) {
-            out.push(Resource::Oil);
-        }
+    if is_industry(view)
+        && let ProductionItem::Unit { unit } = item
+    {
+        return unit_needs_for_view(view, unit);
     }
-    out
+    option.supply_need.into_iter().collect()
 }
 
 const PLANT_ITEM: ProductionItem = ProductionItem::Building {
@@ -1308,16 +1286,12 @@ fn resolve_upgrade_plan(
             let coal_reserved = reserved.get(&Resource::Coal).copied().unwrap_or(0);
             let niter_view = view.supply.iter().find(|s| s.resource == Resource::Niter);
             let coal_view = view.supply.iter().find(|s| s.resource == Resource::Coal);
-            let old_uses_raw_niter =
-                resources::unit_need_in(rules, u.kind) == Some(Resource::Niter);
-            let niter_release = i32::from(old_uses_raw_niter);
             if let Some(iv) = &view.industry {
-                let mw_spare = iv.munitions_cities.len() as i32
+                let mw_spare = iv.munitions_cities.len() as i32 * MUNITIONS_PER_WORKS
                     - iv.munitions_used
                     - iv.munitions_reserved
                     - reserved_munitions;
-                let niter_spare =
-                    niter_view.map_or(0, |s| s.spare) - niter_reserved + niter_release;
+                let niter_spare = niter_view.map_or(0, |s| s.spare) - niter_reserved;
                 let coal_spare = coal_view.map_or(0, |s| s.spare) - coal_reserved;
                 if mw_spare < 1 || niter_spare < 1 || coal_spare < 1 {
                     return false;
@@ -2355,6 +2329,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                             if is_munitions {
                                 if let Some(iv) = &view.industry {
                                     let mw_spare = running_munitions_works.len() as i32
+                                        * MUNITIONS_PER_WORKS
                                         - (iv.munitions_used
                                             + iv.munitions_reserved
                                             + running_munitions_delta);
@@ -3569,6 +3544,35 @@ mod tests {
             let tip_trench_iron = supply_tip_with_orders(&view, iron, &queue_trench, &[]);
             assert_eq!(tip_trench_iron.spare, 1);
             assert!(tip_trench_iron.queued.is_empty());
+
+            if industry {
+                // Both cities can draw on the same Works. Each order needs both inputs.
+                s.cities
+                    .get_mut(&c1)
+                    .unwrap()
+                    .buildings
+                    .insert(BuildingKind::MunitionsWorks);
+                for (pos, r) in [(c1_pos, Resource::Niter), (c2_pos, Resource::Coal)] {
+                    s.map.get_mut(pos).unwrap().resource = Some(r);
+                }
+                resources::update_supply(&mut s, &mut Vec::new());
+                let view = legatum_core::view::player_view(&s, p0);
+                let guns =
+                    [(c1, UnitKind::Musketman), (c2, UnitKind::FieldCannon)].map(|(city, unit)| {
+                        Order::SetProductionQueue {
+                            city,
+                            queue: vec![ProductionItem::Unit { unit }],
+                        }
+                    });
+                let errs = legatum_core::rules::validate_orders(&s, p0, &guns);
+                assert!(errs.is_empty(), "{errs:?}");
+                let pending = pending_supply(&view, &guns, &errs);
+                assert_eq!(pending.munitions_delta, 2);
+                assert_eq!(pending.steel_demand_delta, 0);
+                for r in [Resource::Niter, Resource::Coal] {
+                    assert_eq!(pending.net[&r], 2);
+                }
+            }
         }
     }
 
@@ -3629,7 +3633,7 @@ mod tests {
         assert!(!coal_era4.contains("Factories"));
 
         let niter_era3 = resource_users_this_era_in(Resource::Niter, 3, None, true);
-        assert!(!niter_era3.contains("Banks"));
+        assert_eq!(niter_era3, coal_era4);
     }
 
     #[test]

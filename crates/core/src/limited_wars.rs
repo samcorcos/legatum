@@ -50,6 +50,17 @@ pub struct LimitedWars {
     /// a team that helped kill it, and the unit.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub fallen: BTreeSet<(TeamId, TeamId, UnitId)>,
+    /// This turn's cities sacked or bombarded away, until its end counts them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub destroyed: Vec<Destroyed>,
+}
+
+/// A city destroyed in battle: its legal owner's team bears the loss, not its occupier's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Destroyed {
+    pub legal: TeamId,
+    pub by: TeamId,
+    pub points: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +75,7 @@ impl LimitedWars {
             && self.conquests.is_empty()
             && self.stormed.is_empty()
             && self.fallen.is_empty()
+            && self.destroyed.is_empty()
     }
 
     fn toll(&self, a: TeamId, b: TeamId) -> Option<&WarToll> {
@@ -167,6 +179,14 @@ pub fn owned_cities(state: &GameState, p: PlayerId) -> impl Iterator<Item = &Cit
 /// Why an occupied city can't build or buy.
 pub fn occupied_refusal(city: &str) -> String {
     format!("{city} is occupied: keep it in a Peace first")
+}
+
+/// Whether `captor` takes `city` back for its legal owner's team.
+pub(crate) fn liberates(state: &GameState, city: CityId, captor: PlayerId) -> bool {
+    state
+        .cities
+        .get(&city)
+        .is_some_and(|c| is_occupied(state, c) && state.same_team(legal_owner(state, c), captor))
 }
 
 fn index(team: TeamId, a: TeamId) -> usize {
@@ -553,35 +573,40 @@ pub(crate) fn note_loss(state: &mut GameState, unit: UnitId, owner: PlayerId, by
     }
 }
 
-/// The aircraft based in `city` are lost as `by` takes or destroys it.
+/// The aircraft based in `city` are lost as `by` takes or destroys it. One already shot down in
+/// the air this turn fell to whoever shot it.
 pub(crate) fn note_hangar(state: &mut GameState, city: CityId, by: PlayerId) {
     let based = state.aircraft.iter().filter(|a| a.city == city);
-    let planes: Vec<UnitId> = based.map(|a| a.id).collect();
+    let shot_down = |id: &UnitId| {
+        (state.diplomacy.as_ref()).is_some_and(|d| d.limited.fallen.iter().any(|f| f.2 == *id))
+    };
+    let planes: Vec<UnitId> = based.map(|a| a.id).filter(|id| !shot_down(id)).collect();
     let owner = state.cities[&city].owner;
     for plane in planes {
         note_loss(state, plane, owner, by);
     }
 }
 
-/// Count the units each side lost to the other this turn, and the cities it destroyed.
-fn record_losses(before: &GameState, d: &mut DiplomacyState, events: &[Event], turn: u32) {
-    let dead = std::mem::take(&mut d.limited.fallen);
-    let mut razed: Vec<(TeamId, TeamId, bool)> = Vec::new();
-    let team = |p: PlayerId| (!p.is_barbarian()).then(|| before.team_of(p));
-    for e in events {
-        if let Event::CityRazed {
-            from,
-            by,
-            original_capital,
-            ordered: false,
-            ..
-        } = e
-            && let (Some(victim), Some(by)) = (team(*from), team(*by))
-            && victim != by
-        {
-            razed.push((victim, by, *original_capital));
-        }
+/// `by` sacks or bombards `city` away; call before it goes. Destroying your own team's city, held
+/// by an enemy, is no conquest.
+pub(crate) fn note_destroyed(state: &mut GameState, city: CityId, by: PlayerId) {
+    let c = &state.cities[&city];
+    let (legal, points) = (legal_owner(state, c), 1 + i32::from(c.original_capital));
+    if !enabled(state) || legal.is_barbarian() || by.is_barbarian() {
+        return;
     }
+    let (legal, by) = (state.team_of(legal), state.team_of(by));
+    if legal != by
+        && let Some(d) = &mut state.diplomacy
+    {
+        d.limited.destroyed.push(Destroyed { legal, by, points });
+    }
+}
+
+/// Count the units each side lost to the other this turn, and the cities it destroyed.
+fn record_losses(d: &mut DiplomacyState, turn: u32) {
+    let dead = std::mem::take(&mut d.limited.fallen);
+    let destroyed = std::mem::take(&mut d.limited.destroyed);
     let mut at = |victim: TeamId, by: TeamId, f: &dyn Fn(&mut WarToll, usize)| {
         let (a, b) = pair(victim, by);
         if let Some(t) = d.limited.tolls.iter_mut().find(|t| (t.a, t.b) == (a, b)) {
@@ -591,11 +616,11 @@ fn record_losses(before: &GameState, d: &mut DiplomacyState, events: &[Event], t
     for (victim, by, _) in &dead {
         at(*victim, *by, &|t, i| t.units_lost[i] += 1);
     }
-    for (victim, by, _) in &razed {
-        at(*victim, *by, &|t, i| t.cities_destroyed[i] += 1);
+    for c in &destroyed {
+        at(c.legal, c.by, &|t, i| t.cities_destroyed[i] += 1);
     }
-    for (_, by, capital) in razed {
-        add_points(d, by, turn, 1 + i32::from(capital));
+    for c in destroyed {
+        add_points(d, c.by, turn, c.points);
     }
 }
 
@@ -699,7 +724,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
     let next_turn = turn + 1;
     // First, so a War declared this turn counts this turn's losses.
     sync_tolls(state, &mut d, next_turn);
-    record_losses(before, &mut d, events, next_turn);
+    record_losses(&mut d, next_turn);
 
     // Settlements signed this turn, in the order they were signed.
     let mut ceded: Vec<(CityId, PlayerId)> = Vec::new();

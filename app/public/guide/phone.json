@@ -460,23 +460,23 @@
     },
     {
      "k": "row",
-     "t": "Medieval · **Iron** · Forges supply Steel for Crossbowmen and Knights. Pikemen need nothing · Iron Working (Iron continues)"
+     "t": "Medieval · **Iron** · Forges supply Steel for Crossbowmen and Knights. Pikemen need nothing. Machinery reveals Coal for the next era · Iron Working (Iron continues)"
     },
     {
      "k": "row",
-     "t": "Renaissance · **Niter** · Musketmen. Arquebusiers and Cuirassiers use Steel · Gunpowder"
+     "t": "Renaissance · **Niter** · Musketmen and Arquebusiers use Munitions made from Niter and Coal. Cuirassiers use Steel · Gunpowder"
     },
     {
      "k": "row",
-     "t": "Industrial · **Coal** · Munitions Works (1 Niter + 1 Coal → 1 Munitions) for Riflemen. Field Cannons and Cavalry use Steel. Fertilizer Works use Niter · Industrialization"
+     "t": "Industrial · **Coal** · Riflemen and Field Cannons use Munitions. Cavalry use Steel. Fertilizer Works use Niter · Machinery"
     },
     {
      "k": "row",
-     "t": "Machine Age · **Oil** · Factories (1 Steel + 1 Oil → 1 Machines) for Early Tanks and Biplanes. Trench Infantry use Munitions; Howitzers use Steel · Combustion"
+     "t": "Machine Age · **Oil** · Factories (1 Steel + 1 Oil → 1 Machines) for Early Tanks and Biplanes. Trench Infantry and Howitzers use Munitions · Combustion"
     },
     {
      "k": "row",
-     "t": "World War · **Oil** · Tanks, Fighters and Bombers use Machines. Infantry use Munitions; Artillery uses Steel · Combustion"
+     "t": "World War · **Oil** · Tanks, Fighters and Bombers use Machines. Infantry and Artillery use Munitions · Combustion"
     },
     {
      "k": "row",
@@ -488,11 +488,11 @@
     },
     {
      "k": "p",
-     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can supply, and pays the sum of each step’s Gold price. A unit that upgrades switches to the final unit’s resource: it gives back the old one and needs 1 spare of the new one. With Iron but no Niter, a Phalangite upgrades to the Pikeman, not the Musketman. A Factory city still uses Iron for its Forge. It needs no Coal."
+     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can supply, and pays the sum of each step’s Gold price. Upgrades keep any supply the new unit still needs and free the rest. A Pikeman needs 1 spare Munitions to become a Musketman. That same supply carries over to a Rifleman. A Factory city uses Iron for its Forge and needs no Coal."
     },
     {
      "k": "p",
-     "t": "Iron Working reveals Iron on the map. Each later resource appears when you learn its technology: Gunpowder (Niter), Industrialization (Coal), Combustion (Oil) and Semiconductors (Silicon). A technology whose units or buildings use a resource comes after the technology that reveals it. Once revealed, each deposit inside your borders supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits supply twice as much: 4, or 6 improved. The improvement also adds its tile's yield. Nothing is stored: supply is what your deposits give you right now."
+     "t": "Iron Working reveals Iron on the map. Later deposits appear with Machinery (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each deposit inside your borders supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits supply twice as much: 4, or 6 improved. The improvement also adds its tile's yield. Nothing is stored: supply is what your deposits give you right now."
     },
     {
      "k": "p",
@@ -524,7 +524,15 @@
     },
     {
      "k": "p",
-     "t": "**Steel, Munitions and Machines.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Arquebusiers, Cuirassiers, Field Cannons, Cavalry, Howitzers and Artillery. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany). At Industrialization, a **Munitions Works** (200 Production, population 4) converts **1 Niter + 1 Coal → 1 Munitions** on demand for Riflemen, Trench Infantry, Infantry and Rocket Artillery. A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Armour, Mechanised Infantry, Hunter-Killers and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. An aircraft upgrade keeps its Machines supply even at a base without a Factory. Future Autonomous Armour and Stealth aircraft also use 1 Silicon."
+     "t": "**Steel, Munitions and Machines.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Cuirassiers and Cavalry. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany)."
+    },
+    {
+     "k": "p",
+     "t": "Machinery reveals Coal, the fuel for your Munitions Works. Gunpowder reveals Niter and unlocks the **Munitions Works** (200 Production, population 4). Each Works supplies up to 2 Munitions on demand at **1 Niter + 1 Coal → 1 Munitions**. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery and Rocket Artillery each use 1 Munitions."
+    },
+    {
+     "k": "p",
+     "t": "A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Armour, Mechanised Infantry, Hunter-Killers and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. An aircraft upgrade keeps its Machines supply even at a base without a Factory. Future Autonomous Armour and Stealth aircraft also use 1 Silicon."
     },
     {
      "k": "p",
@@ -632,7 +640,7 @@
     },
     {
      "k": "dd",
-     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies another empire knows. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
+     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. It also reveals Coal. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies another empire knows. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
     },
     {
      "k": "dt",
@@ -640,7 +648,7 @@
     },
     {
      "k": "dd",
-     "t": "Gunpowder reveals Niter, and Pike and Shot unlocks Musketmen and Arquebusiers. Metallurgy unlocks the Venetian Arsenal and lets Siege do full damage to Walls up to level III. Banking unlocks Banks, halves the Gold cost of upgrading units and makes production Gold purchases 10% cheaper. Scientific Method adds 10% Science in cities with a University. Printing Press gives 1 Science per Library and 1 Gold per Market."
+     "t": "Gunpowder reveals Niter and unlocks Munitions Works. Pike and Shot unlocks Musketmen and Arquebusiers. Metallurgy unlocks the Venetian Arsenal and lets Siege do full damage to Walls up to level III. Banking unlocks Banks, halves the Gold cost of upgrading units and makes production Gold purchases 10% cheaper. Scientific Method adds 10% Science in cities with a University. Printing Press gives 1 Science per Library and 1 Gold per Market."
     },
     {
      "k": "dt",
@@ -648,7 +656,7 @@
     },
     {
      "k": "dd",
-     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization reveals Coal and unlocks Factories. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 20% Production in every city. Egypt has no Production, so it gets none of these Production bonuses."
+     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 20% Production in every city. Egypt has no Production, so it gets none of these Production bonuses."
     },
     {
      "k": "p",

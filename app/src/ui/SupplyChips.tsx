@@ -6,7 +6,7 @@
 import { AskNudge } from './ask/AskLink';
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
-import { MACHINES_RULE, RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
+import { MACHINES_RULE, MUNITIONS_RULE, RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Faction, Hex, Order, OrderError, PlayerView, Resource, SupplyView } from '../types';
 
 import { placeName } from '../empires';
@@ -18,7 +18,7 @@ import { iconUrl, resourceArtUrl } from '../icons';
 import { Amounts } from './Amounts';
 import { useGame } from '../store';
 import { UNIT_STATS, industryUse, itemName, pluralUnit, sameItem, unitRequires } from '../data';
-import { ammoniaPlant, corridorCityName, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed, showIndustryChips, showMachinesChip, showMunitionsChip, showSteelChip, unitMachinesNeed, unitMunitionsNeed, unitSteelNeed } from '../industry';
+import { MUNITIONS_PER_WORKS, ammoniaPlant, corridorCityName, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed, showIndustryChips, showMachinesChip, showMunitionsChip, showSteelChip, unitMachinesNeed, unitMunitionsNeed, unitSteelNeed } from '../industry';
 import { blockerChip } from '../whereToBuild';
 import { liveResourceBlocker, pendingSupply } from './productionPurchases';
 import { undeliveredLines } from '../undelivered';
@@ -193,6 +193,10 @@ export function spareText(
 ): string {
   const industry = typeof industryOrView === 'boolean' ? industryOrView : isIndustryMode(industryOrView);
   const view = typeof industryOrView === 'boolean' ? viewArg : industryOrView;
+  if (industry && s.spare > 0) {
+    if (s.resource === 'Coal') return 'Each spare Coal can supply 1 Munitions with 1 Niter at a Munitions Works.';
+    if (s.resource === 'Niter') return 'Each spare Niter can supply a Fertilizer Works or make 1 Munitions with 1 Coal at a Munitions Works.';
+  }
   const users = era === undefined ? resourceUsers(s.resource, faction, industry) ?? 'buildings and units' : resourceUsersThisEra(s.resource, era, faction, industry);
   const list = asChoice(users.replace(/^your /, ''));
   if (s.spare > 0) return s.spare === 1 ? `Enough for one more of these: ${list}.` : `Enough for ${s.spare} more ${list}, in any mix.`;
@@ -530,7 +534,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const niterView = (view.supply ?? []).find((s) => s.resource === 'Niter');
   const coalView = (view.supply ?? []).find((s) => s.resource === 'Coal');
   const niterRevealed = Boolean(niterView?.revealed || view.research.known.includes('Gunpowder'));
-  const coalRevealed = Boolean(coalView?.revealed || view.research.known.includes('Industrialization'));
+  const coalRevealed = Boolean(coalView?.revealed || view.research.known.includes('Machinery'));
   const steelSupply = Math.max(0, iv.steel_supply + (pending?.steelSupplyDelta ?? 0));
   const freedMachines = pending?.machinesFreed ?? 0;
   const freedCoveredMachines = pending?.machinesCoveredFreed ?? 0;
@@ -575,7 +579,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
     ? Math.max(steelForNewMachines, machinesCovered)
     : (iv.steel_for_machines ?? steelForNewMachines);
   const machinesSpare = Math.max(0, machinesSupply - machinesCommitted);
-  const munitionsWorksCount = (iv.munitions_cities?.length ?? 0) + (pending?.boughtMunitionsWorksCities.size ?? 0);
+  const munitionsCapacity = ((iv.munitions_cities?.length ?? 0) + (pending?.boughtMunitionsWorksCities.size ?? 0)) * MUNITIONS_PER_WORKS;
   const niterAdded = pending?.supplyAdded.get('Niter') ?? 0;
   const coalAdded = pending?.supplyAdded.get('Coal') ?? 0;
   const niterNet = pending?.net.get('Niter') ?? 0;
@@ -608,11 +612,11 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
     : (coalRevealed ? Math.max(0, coalView?.supplied.total ?? 0) : 0);
   const coalAvailable = Math.max(0, baseCoalAvailable + coalAdded - Math.max(0, coalNet - munitionsDelta));
   const niterTotalSupply = (niterView?.supplied.total ?? baseNiterForMunitions) + niterAdded;
-  const munitionsNewCap = Math.min(munitionsWorksCount, niterForNewMunitions, coalAvailable);
+  const munitionsNewCap = Math.min(munitionsCapacity, niterForNewMunitions, coalAvailable);
   const munitionsSpareForNew = Math.max(0, munitionsNewCap - munitionsCommitted);
   const munitionsCovered = Math.min(
     Math.max(0, (iv.munitions_used ?? 0) - munitionsIdle - freedCoveredMunitions),
-    munitionsWorksCount,
+    munitionsCapacity,
     niterTotalSupply,
     coalAvailable,
   );
@@ -651,7 +655,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
     steelSpare,
     steelIdle,
     steelShort,
-    munitionsWorksCount,
+    munitionsCapacity,
     munitionsSupply,
     munitionsUsed,
     munitionsReserved,
@@ -758,7 +762,7 @@ export function MunitionsTip({ view, orders = [], errors = [] }: { view: PlayerV
     coalRevealed,
     niterForMunitions,
     coalAvailable,
-    munitionsWorksCount,
+    munitionsCapacity,
     munitionsSupply,
     munitionsUsed,
     munitionsSpare,
@@ -779,11 +783,11 @@ export function MunitionsTip({ view, orders = [], errors = [] }: { view: PlayerV
     .map((id) => view.cities.find((c) => c.id === id))
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
   const bottleneck = (() => {
-    if (!niterRevealed) return 'Gunpowder reveals Niter on the map.';
-    if (!coalRevealed) return 'Industrialization reveals Coal and unlocks Munitions Works.';
-    if (munitionsWorksCount === 0) return 'Build a Munitions Works (1 Niter + 1 Coal → 1 Munitions).';
-    const min = Math.min(munitionsWorksCount, niterForMunitions, coalAvailable);
-    const wMin = munitionsWorksCount === min;
+    if (!coalRevealed) return 'Machinery reveals Coal on the map.';
+    if (!niterRevealed) return 'Gunpowder reveals Niter and unlocks Munitions Works.';
+    if (munitionsCapacity === 0) return 'Build a Munitions Works (1 Niter + 1 Coal → 1 Munitions).';
+    const min = Math.min(munitionsCapacity, niterForMunitions, coalAvailable);
+    const wMin = munitionsCapacity === min;
     const nMin = niterForMunitions === min;
     const cMin = coalAvailable === min;
     if (wMin && nMin && cMin) return 'Munitions Works, Niter and Coal are matched.';
@@ -802,7 +806,7 @@ export function MunitionsTip({ view, orders = [], errors = [] }: { view: PlayerV
     <div className="bd-note">{industryUse('Munitions', view.research.known)}</div>
     <div className="bd">
       <div className="bd-title">Munitions supply</div>
-      <div className="bd-row"><span>Working Munitions Works</span><span>{munitionsWorksCount}</span></div>
+      <div className="bd-row"><span>Works capacity</span><span>{munitionsCapacity}</span></div>
       <div className="bd-row"><span>Niter available</span><span>{niterRevealed ? niterForMunitions : 'Not revealed'}</span></div>
       <div className="bd-row"><span>Coal supplied</span><span>{coalRevealed ? coalAvailable : 'Not revealed'}</span></div>
       <div className="bd-row bd-total"><span>Munitions available</span><span>{munitionsSupply}</span></div>
@@ -813,7 +817,7 @@ export function MunitionsTip({ view, orders = [], errors = [] }: { view: PlayerV
       {worksCities.map((c) => (
         <div key={c.id} className="bd-row supply-user">
           <span>Munitions Works in {c.name}</span>
-          <span className="supply-count">1</span>
+          <span className="supply-count">{MUNITIONS_PER_WORKS}</span>
           <span className="supply-show-cell">
             <button type="button" className="link supply-show-map" onClick={() => useGame.getState().jumpTo(c.pos, true)}>Show on map</button>
           </span>
@@ -825,12 +829,12 @@ export function MunitionsTip({ view, orders = [], errors = [] }: { view: PlayerV
       {users.map((e, i) => <UsedRow key={`${e.label}-${i}`} e={e} />)}
       {held.map((e, i) => <UsedRow key={`held-${e.label}-${i}`} e={e} className="supply-held" />)}
       {queued.map((e, i) => <UsedRow key={`queued-${e.label}-${i}`} e={e} className={e.count < 0 ? 'supply-freed' : 'supply-queued'} />)}
-      {users.length === 0 && held.length === 0 && queued.length === 0 && <div className="bd-row muted">No infantry or rocket artillery use Munitions yet.</div>}
+      {users.length === 0 && held.length === 0 && queued.length === 0 && <div className="bd-row muted">No units use Munitions yet.</div>}
     </div>
     {short
       ? <div className="bd-row neg supply-totals"><span>Needs {munitionsUsed}, supplies {munitionsSupply}</span><b>Short by {Math.max(1, munitionsUsed - munitionsSupply)}</b></div>
       : <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, munitionsSpare)}</span></div>}
-    <div className="bd-note"><Amounts text="Each Munitions Works turns 1 Niter + 1 Coal → 1 Munitions on demand." /></div>
+    <div className="bd-note"><Amounts text={MUNITIONS_RULE} /></div>
   </div>;
 }
 
@@ -927,7 +931,7 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
     steelSpare,
     steelIdle,
     steelShort,
-    munitionsWorksCount,
+    munitionsCapacity,
     munitionsSupply,
     munitionsUsed,
     munitionsCommitted,
@@ -962,16 +966,16 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
     : steelSupply === 0
       ? `Steel: no ${forge} supplying Steel yet.`
       : `Steel: ${steelSpare} of ${steelSupply} spare (${steelUsed} in use${steelPendingMid}).`;
-  const munitionsMin = Math.min(munitionsWorksCount, niterForMunitions, coalAvailable);
-  const munitionsLimit = munitionsWorksCount === 0
+  const munitionsMin = Math.min(munitionsCapacity, niterForMunitions, coalAvailable);
+  const munitionsLimit = munitionsCapacity === 0
     ? 'needs a Munitions Works'
-    : munitionsWorksCount === munitionsMin && niterForMunitions > munitionsMin && coalAvailable > munitionsMin
+    : munitionsCapacity === munitionsMin && niterForMunitions > munitionsMin && coalAvailable > munitionsMin
       ? 'needs another Munitions Works'
       : niterForMunitions === munitionsMin && coalAvailable > munitionsMin
         ? (niterForMunitions === 0 ? 'needs Niter' : 'needs more Niter')
         : coalAvailable === munitionsMin && niterForMunitions > munitionsMin
           ? (coalAvailable === 0 ? 'needs Coal' : 'needs more Coal')
-          : niterForMunitions === munitionsMin && coalAvailable === munitionsMin && munitionsWorksCount > munitionsMin
+          : niterForMunitions === munitionsMin && coalAvailable === munitionsMin && munitionsCapacity > munitionsMin
             ? 'needs more Niter and Coal'
             : 'needs another Munitions Works';
   const munitionsPendingParts: string[] = [];

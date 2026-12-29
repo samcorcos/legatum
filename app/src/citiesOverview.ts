@@ -11,6 +11,7 @@ import { cityAutomationFocus } from './automation';
 import { foodTakenBy, tombOnAfterOrders } from './goalCities';
 import { foodEaten, isProvinceManagedMember, isUnannexedOutpost, pendingDispositionOrder, provinceWillScheduleBuild } from './provinces';
 import { razeStep } from './razeOrders';
+import { isOccupied } from './limitedWars';
 import { cityAfterOrders } from './tombForecast';
 import type { CityBuildFocus, CityDisposition, CityDispositionChoice, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
 
@@ -153,7 +154,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
     return {
       id: city.id, name: city.name, isCapital: city.is_capital, population: city.population,
       growth: unannexed ? null : growth,
-      growthText: unannexed ? (disposition === 'Pending' ? 'Decide' : 'Outpost') : razing ? 'Paused' : growthText(growth, taken?.word),
+      growthText: unannexed ? (isOccupied(city) ? 'Occupied' : disposition === 'Pending' ? 'Decide' : 'Outpost') : razing ? 'Paused' : growthText(growth, taken?.word),
       growthBad: unannexed ? false : (growth?.state === 'starving' || growth?.state === 'shortage'),
       foodNet: unannexed ? 0 : surplus,
       food: unannexed ? 0 : yields.food,
