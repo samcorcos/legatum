@@ -797,6 +797,50 @@ impl Planner<'_> {
         }
     }
 
+    /// Direct defensive allies that would automatically join `target` against us on a legal
+    /// surprise declaration (`Order::DeclareWar { against: target, breach: false }`), read from
+    /// core's derived `DiplomaticAction::new_wars` (gene `ally_deterrence`, Hard only).
+    /// Returns empty when already at war, when `ally_deterrence` is off, or when `target` is
+    /// our `diplomatic_target()` or holding its victory target (pillar 11: never shield a leader).
+    pub(crate) fn defensive_allies_joining(&self, target: TeamId) -> Vec<TeamId> {
+        if self.decisions.ally_deterrence == 0 || self.difficulty != AiDifficulty::Hard {
+            return Vec::new();
+        }
+        let v = self.view();
+        if v.teams_at_war(v.team, target)
+            || self.diplomatic_target() == Some(target)
+            || crate::hold::rival_hold_of(v, target).is_some()
+        {
+            return Vec::new();
+        }
+        let Some(action) = v.diplomacy.actions.iter().find(|a| {
+            a.blocked_reason.is_none()
+                && a.order
+                    == Order::DeclareWar {
+                        against: target,
+                        breach: false,
+                    }
+        }) else {
+            return Vec::new();
+        };
+        action.new_wars.iter().map(|w| w.team).collect()
+    }
+
+    /// Retaliation permille against `team`, plus any direct defensive allies that would join
+    /// on a new declaration (`defensive_allies_joining`), capped once at 1,000.
+    pub(crate) fn war_retaliation_permille(&self, team: TeamId, committed: &[UnitId]) -> i32 {
+        let base = self.retaliation_permille(team, committed);
+        let defenders = self.defensive_allies_joining(team);
+        if defenders.is_empty() {
+            return base;
+        }
+        let extra: i32 = defenders
+            .iter()
+            .map(|&d| self.retaliation_permille(d, committed))
+            .sum();
+        (base + extra).min(1000)
+    }
+
     /// Expected cities lost at home (permille of one city) if `team` answers a war with its
     /// visible army: for each of our cities, the share of their nearby strength our local
     /// defense can't hold. `committed` units are away and don't defend.
@@ -1022,7 +1066,7 @@ impl Planner<'_> {
 
     /// Terms for opening a new war: the visible aggressor attracts containment, a war on
     /// top of another splits the army, and a fresh peace given up loses its value.
-    fn new_war_terms(&self, team: TeamId, chance: i32, terms: &mut Vec<(String, i32)>) {
+    pub(crate) fn new_war_terms(&self, team: TeamId, chance: i32, terms: &mut Vec<(String, i32)>) {
         let v = self.view();
         if v.teams_at_war(v.team, team) {
             return;
@@ -1035,6 +1079,16 @@ impl Planner<'_> {
             .count() as i32;
         if other_wars > 0 {
             terms.push(("second front".into(), -chance * 4 * other_wars / 100));
+        }
+        let defenders = self.defensive_allies_joining(team);
+        if !defenders.is_empty() {
+            let ally_front: i32 = defenders
+                .iter()
+                .map(|&d| -chance * 4 * self.helper_reach_percent(d, v.team) / 10_000)
+                .sum();
+            if ally_front < 0 {
+                terms.push(("defensive allies".into(), ally_front));
+            }
         }
         if let Some(r) = v
             .diplomacy
@@ -1616,7 +1670,7 @@ impl Planner<'_> {
         // Most failed campaigns end before the assault (the forecast fails as the defender
         // reinforces) and withdraw: half the forecast losses.
         adjust(&mut lose, v.team, |t| t.army -= unit * lost_milli / 2000);
-        let q = self.retaliation_permille(owner, &f.force);
+        let q = self.war_retaliation_permille(owner, &f.force);
         let hit = self.city_lost(&common, owner);
         let mut terms = vec![
             (format!("capture at {p}%"), p * (win.chance() - c0) / 100),
@@ -3067,7 +3121,7 @@ impl Planner<'_> {
                         t.territory += 56;
                     }
                 });
-                let q = self.retaliation_permille(team, &[u.id]);
+                let q = self.war_retaliation_permille(team, &[u.id]);
                 let mut terms = vec![(
                     "a city and its denial".into(),
                     90 * (ours.chance() - theirs.chance()) / 100,
