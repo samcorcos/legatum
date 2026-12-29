@@ -9,7 +9,11 @@ import { openGame, openSave, readSaveFile } from './autosave';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
 import { buyCityState } from '../src/test/buyCityState';
+import { beginWonder } from '../src/test/fixtureEngine';
 import { goalCitiesFixture } from '../src/test/goalCitiesFixture';
+import { wallsFixture } from '../src/test/wallsFixture';
+import { BUILDING_NAME, TECHS } from '../src/data';
+import type { BuildingKind } from '../src/types';
 import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
@@ -499,54 +503,38 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
       .toMatchObject({ city: thun });
   });
 
-  test('with the advisor on, a world wonder\'s site is taught in the aim tray: the Grand Canal\'s marked tile, then Build, no Turn off', async ({ page }, info) => {
+  test('with the advisor on, a mission\'s world wonder is left to the player: the ring on the wonders, then the aim tray asks for the tile', async ({ page }, info) => {
     test.setTimeout(180_000);
-    await openLate(page, 'p892-race-panel-t203', '203', 'none');
+    // A city whose mission asks for a wonder, offered only one.
+    const { fixture: f, own: city } = wallsFixture();
+    Object.assign(f.cities.find((c) => c.id === city)!, { population: 8, producing: null, prod: 0, food: 0, productionQueue: [], productionBanked: [], buildings: ['Factory'] });
+    f.players[0].techs = [...TECHS];
+    beginWonder(f, 0, city);
+    await openFixture(page, coreFixture(f), f.turn, 'none');
     await skipAnswers(page);
-    // A safe city that can build the Grand Canal, offered only it (wonder-placement.spec.ts's way), so the advisor's pick is
-    // the wonder and its site.
-    const safe = await safeCities(page);
-    const city = await page.evaluate((safe) => {
-      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
-      return v.cities.find((c) => safe.includes(c.id) && c.detail?.options.some((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal'))?.id ?? null;
-    }, safe);
-    expect(city, 'a safe city that can build the Grand Canal').not.toBeNull();
-    await freeCity(page, city!);
-    await page.evaluate((id) => {
+    const wonder = await page.evaluate((id) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = views[s.seat]!;
+      const pick = v.cities.find((c) => c.id === id)!.detail!.options.find((o) => o.item.kind === 'Wonder')!;
       views[s.seat] = { ...v, cities: v.cities.map((c) => c.id !== id ? c : { ...c, detail: { ...c.detail!, producing: null, production_queue: [],
-        options: c.detail!.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal') } }) };
+        options: c.detail!.options.filter((o) => o.item.kind === 'Wonder' && pick.item.kind === 'Wonder' && o.item.building === pick.item.building) } }) };
       store.setState({ views });
+      return pick.item.kind === 'Wonder' ? pick.item.building : '';
     }, city);
-    await select(page, city!);
+    await select(page, city);
     const card = page.locator(`[data-testid="advisor"][data-advisor-id="city:${city}"]`);
     await expect(card).toBeVisible({ timeout: 20_000 });
-    const canal = page.getByTestId('city-tray').locator('[data-testid="build-card"][data-item^="w:GrandCanal"]').first();
-    await ringedOn(page, canal);
-    await canal.tap();
+    const build = page.getByTestId('city-tray').locator(`[data-testid="build-card"][data-item^="w:${wonder}"]`).first();
+    await ringedOn(page, build);
+    await build.tap();
     const detail = page.getByTestId('build-detail');
-    await ringedOn(page, detail.locator('[data-advisor-action="build"]'));
+    await expect(card).toContainText('Choose a world wonder to build.');
     await detail.locator('[data-advisor-action="build"]').tap();
-    // The site aim: the step docks in the aim tray's foot, never the desktop placement card, and the ring is on a site.
+    // The aim tray asks for the tile itself: the advisor steps aside.
     const aim = page.getByTestId('city-placement');
     await expect(aim).toBeVisible();
-    await expect(aim.getByTestId('aim-title')).toHaveText(/Grand Canal/);
-    await expect(card).toContainText('Tap the marked tile.');
-    await dockedIn(card, aim);
-    const ring = page.locator('.advisor-ring.map-target');
-    await expect(ring).toBeVisible({ timeout: 10_000 });
-    await page.waitForTimeout(800);
+    await expect(aim.getByTestId('aim-title')).toHaveText(`Tap a marked tile for the ${BUILDING_NAME[wonder as BuildingKind]}`);
+    await expect(card).toHaveCount(0);
     await shot(page, info, size, 'advisor-wonder-site');
-    const r = (await ring.boundingBox())!;
-    await page.touchscreen.tap(Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2));
-    await expect(card).toContainText('Tap Build.');
-    await dockedIn(card, aim);
-    await ringedOn(page, aim.getByTestId('aim-confirm'));
-    await shot(page, info, size, 'advisor-wonder-build');
-    await aim.getByTestId('aim-confirm').tap();
-    await expect(aim).toHaveCount(0);
-    await expect.poll(async () => (await orders(page)).find((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city))
-      .toMatchObject({ city });
   });
 
   test('with the advisor on, Byzantium\'s Buy a city rings Buy in the rival city tray, with no sheet opened', async ({ page }, info) => {
