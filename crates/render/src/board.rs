@@ -2892,7 +2892,8 @@ impl Board {
             let start = near_rooms.len();
             if !room.is_empty() {
                 let ([x, y, _], wide) = g.feet;
-                let reach2 = (wide + BESIDE + 1.) * (wide + BESIDE + 1.);
+                let lim = wide + BESIDE + 1.01;
+                let reach2 = lim * lim;
                 for s in &room {
                     let (dx, dy) = (s.at[0] - x, s.at[1] - y);
                     if dx * dx + dy * dy < reach2 {
@@ -3033,13 +3034,7 @@ impl Board {
                     let near_room = &near_rooms[range.clone()];
                     for (z, tile, bush) in &g.bushes {
                         let [x, y] = bush.at;
-                        if !near_room.is_empty()
-                            && near_room.iter().any(|s| {
-                                let (dx, dy) = (s.at[0] - x, s.at[1] - y);
-                                let lim = s.base + 1.;
-                                dx * dx + dy * dy < lim * lim
-                            })
-                        {
+                        if covered_by_stand(near_room, [x, y], 1.) {
                             continue;
                         }
                         // A bush of a few pixels flickers as the map moves, so from far off the bushes close up and take
@@ -3094,16 +3089,7 @@ impl Board {
                 let [x, y] = tuft.at;
                 // They sink into the grass before they are only a few pixels high.
                 let size = relief::smooth(3., 4.5, near([x, y, *z]));
-                if size <= 0. {
-                    continue;
-                }
-                if !near_room.is_empty()
-                    && near_room.iter().any(|s| {
-                        let (dx, dy) = (s.at[0] - x, s.at[1] - y);
-                        let lim = s.base + 1.5;
-                        dx * dx + dy * dy < lim * lim
-                    })
-                {
+                if size <= 0. || covered_by_stand(near_room, [x, y], 1.5) {
                     continue;
                 }
                 let entry = if let Some(&found) = tuft_cache.iter().find(|e| e.0 == tuft.model) {
@@ -3150,6 +3136,16 @@ impl Board {
 /// as far as a stroke strays (`raised` in ground.wgsl).
 fn seen_from([x0, y0, x1, y1]: land::Rect) -> land::Rect {
     [x0 - 24., y0 - 24., x1 + 24., y1 + 24.]
+}
+
+/// Whether a unit stand covers `[x, y]` within `s.base + pad`, using an exact bounding-box reject before `hypot`.
+fn covered_by_stand(near_room: &[scatter::Stand], [x, y]: [f32; 2], pad: f32) -> bool {
+    !near_room.is_empty()
+        && near_room.iter().any(|s| {
+            let (dx, dy) = (s.at[0] - x, s.at[1] - y);
+            let lim = s.base + pad;
+            dx.abs() < lim && dy.abs() < lim && dx.hypot(dy) < lim
+        })
 }
 
 /// The hexes whose row is not the same in both lists. Each list is in order of its hexes.
@@ -4594,5 +4590,26 @@ mod tests {
         assert_eq!(first.len(), 30);
         assert_ne!(first, fresh, "the rivers turn nothing here");
         assert_eq!(send(&mut board, 1, false), fresh);
+    }
+
+    #[test]
+    fn covered_by_stand_matches_strict_hypot_at_unit_boundary() {
+        // Exact boundary case: hypot == 10.836 + 1.5 == 12.336_f32 (squared comparison would falsely cover).
+        let tuft = [1228.307_f32, 56.781567_f32];
+        let stand = scatter::Stand {
+            at: [1240.3253_f32, 54.0_f32],
+            base: 10.836_f32,
+            high: 20.,
+        };
+        assert_eq!(
+            (stand.at[0] - tuft[0]).hypot(stand.at[1] - tuft[1]),
+            stand.base + 1.5
+        );
+        assert!(!covered_by_stand(&[stand], tuft, 1.5));
+        let closer = scatter::Stand {
+            at: [1240.3252_f32, 54.0_f32],
+            ..stand
+        };
+        assert!(covered_by_stand(&[closer], tuft, 1.5));
     }
 }

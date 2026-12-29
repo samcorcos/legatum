@@ -295,21 +295,23 @@ impl Tree {
         self.room_near(stands, f32::INFINITY)
     }
 
-    /// Like [`Self::room`], considering only stands within `reach` of this tree without allocating.
+    /// Like [`Self::room`], considering only stands strictly within `reach` of this tree without allocating.
     pub fn room_near(&self, stands: &[Stand], reach: f32) -> f32 {
         if stands.is_empty() {
             return 1.;
         }
         let high = HIGH[self.model as usize] * self.scale;
         let crown = REACH[self.model as usize] * self.scale;
-        let reach2 = reach * reach;
         let mut share = 1.0_f32;
         for s in stands {
             let (dx, dy) = (self.at[0] - s.at[0], self.at[1] - s.at[1]);
-            if dx * dx + dy * dy >= reach2 {
+            if dx.abs() >= reach || dy.abs() >= reach {
                 continue;
             }
             let d = dx.hypot(dy);
+            if d >= reach {
+                continue;
+            }
             let low = (0.25 * s.high + LOWEST * d) / high;
             let beside = (d - s.base) / crown;
             // Below half its height a tree looks like a bush, so it goes.
@@ -756,5 +758,20 @@ mod tests {
                 .collect();
             assert_eq!(t.room_near(&stands, reach), t.room(&beside));
         }
+        // Small-reach filter boundary: a stand strictly on `reach` is excluded; one just inside is included.
+        let t = own[0];
+        let reach = 12.336_f32;
+        let on_edge = Stand {
+            at: [t.at[0] + reach, t.at[1]],
+            base: 10.836,
+            high: 27.,
+        };
+        assert_eq!(t.room_near(&[on_edge], reach), 1.);
+        let inside = Stand {
+            at: [t.at[0] + reach - 0.01, t.at[1]],
+            ..on_edge
+        };
+        assert!(t.room_near(&[inside], reach) < 1.);
+        assert_eq!(t.room_near(&[on_edge, inside], reach), t.room(&[inside]));
     }
 }
