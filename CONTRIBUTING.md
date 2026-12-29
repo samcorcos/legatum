@@ -111,6 +111,7 @@ Run what your change touches, and everything before you open a pull request:
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy -p legatum-render --all-targets --features landscape -- -D warnings
 cargo test --workspace --release                # engine, AI, sim, WASM bindings and online host
 tools/ci/render_3d_tests.sh                     # the 3D map, if you changed crates/render (needs a graphics chip)
 scripts/build-wasm.sh && cd app && npm ci && npx playwright install chromium && npm test && npm run build
