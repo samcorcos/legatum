@@ -166,6 +166,114 @@ fn give_roadworks(s: &mut GameState, city: CityId) {
         .insert(BuildingKind::Roadworks);
 }
 
+fn road_masks(s: &GameState) -> Vec<u8> {
+    s.map.tiles.iter().map(|t| t.road).collect()
+}
+
+fn bypass_world() -> (GameState, CityId, Hex, Hex, Hex) {
+    let mut s = test_game(&[(Faction::Athens, 0), (Faction::Rome, 1)]);
+    let (from, pass, to) = (at(3, 6), at(7, 6), at(11, 6));
+    let home = found(&mut s, P0, from);
+    found(&mut s, P0, to);
+    found(&mut s, P1, at(7, 16));
+    s.map.get_mut(pass).unwrap().owner = Some(P1);
+    s.player_mut(P0).techs.insert(TechId::Engineering);
+    s.player_mut(P0).gold = 1000;
+    (s, home, from, pass, to)
+}
+
+fn supplied(s: &GameState, from: Hex, to: Hex) -> bool {
+    let net = roads::CommercialSight::default().components(s, P0, P0);
+    let start = net[s.map.index(from).unwrap()];
+    start.is_some() && start == net[s.map.index(to).unwrap()]
+}
+
+#[test]
+fn built_and_bought_roadworks_bypass_an_enemy_cut_and_keep_the_old_road() {
+    let (mut s, home, from, pass, to) = bypass_world();
+    roads::connect(&mut s.map, from, &[to]);
+    assert!(s.map.is_road(pass));
+    assert!(!supplied(&s, from, to));
+    let item = ProductionItem::Building {
+        building: BuildingKind::Roadworks,
+    };
+    let buy = Order::BuyItem { city: home, item };
+    let (bought, _) = resolve_turn(&s, &BTreeMap::from([(P0, vec![buy])]));
+    let city = s.cities.get_mut(&home).unwrap();
+    city.producing = Some(item);
+    city.production_stored = crate::data::ROADWORKS_COST;
+    let (built, _) = turn(&s);
+    assert_eq!(road_masks(&built), road_masks(&bought));
+    assert!(supplied(&built, from, to));
+    assert!(
+        road_masks(&s)
+            .iter()
+            .zip(road_masks(&built))
+            .all(|(&old, new)| old & new == old)
+    );
+    assert_eq!(road_masks(&turn(&built).0), road_masks(&built));
+}
+
+#[test]
+fn construction_leaves_a_safe_road_or_an_unavoidable_foreign_crossing_alone() {
+    for foreign in [false, true] {
+        let (mut s, home, from, _, to) = bypass_world();
+        for r in 0..s.map.height {
+            s.map.get_mut(at(7, r)).unwrap().owner = foreign.then_some(P1);
+        }
+        roads::connect(&mut s.map, from, &[to]);
+        let original = road_masks(&s);
+        give_roadworks(&mut s, home);
+        roads::extend_from(&mut s, home, true);
+        assert_eq!(original, road_masks(&s));
+        assert_eq!(supplied(&s, from, to), !foreign);
+    }
+}
+
+#[test]
+fn standing_roadworks_do_not_rebuild_after_a_border_shift_war_or_raider() {
+    let (mut s, home, from, pass, to) = bypass_world();
+    s.map.get_mut(pass).unwrap().owner = None;
+    give_roadworks(&mut s, home);
+    roads::extend_roadworks(&mut s);
+    let original = road_masks(&s);
+    assert!(s.map.is_road(pass));
+    s.diplomacy.as_mut().unwrap().relations[0].state = crate::diplomacy::RelationState::Peace;
+    s.map.get_mut(pass).unwrap().owner = Some(P1);
+    roads::extend_roadworks(&mut s);
+    assert!(supplied(&s, from, to));
+    assert_eq!(original, road_masks(&s));
+    s.diplomacy.as_mut().unwrap().relations[0].state = crate::diplomacy::RelationState::War;
+    roads::extend_roadworks(&mut s);
+    assert!(!supplied(&s, from, to));
+    assert_eq!(original, road_masks(&s));
+    s.map.get_mut(pass).unwrap().owner = None;
+    spawn_unit(&mut s, P1, UnitKind::Spearman, pass);
+    roads::extend_roadworks(&mut s);
+    assert!(!supplied(&s, from, to));
+    assert_eq!(original, road_masks(&s));
+}
+
+#[test]
+fn first_link_prefers_team_land_but_can_fall_back_to_foreign_land() {
+    let (mut s, home, _, pass, to) = bypass_world();
+    give_roadworks(&mut s, home);
+    s.diplomacy.as_mut().unwrap().relations[0].state = crate::diplomacy::RelationState::Alliance;
+    let mut ally = s.clone();
+    roads::extend_roadworks(&mut ally);
+    assert!(ally.map.is_road(to));
+    assert!(!ally.map.is_road(pass));
+    let mut teammate = s.clone();
+    teammate.player_mut(P1).team = s.team_of(P0);
+    roads::extend_roadworks(&mut teammate);
+    assert!(teammate.map.is_road(pass));
+    for r in 0..s.map.height {
+        s.map.get_mut(at(7, r)).unwrap().owner = Some(P1);
+    }
+    roads::extend_roadworks(&mut s);
+    assert!(s.map.is_road(pass) && s.map.is_road(to));
+}
+
 #[test]
 fn roadworks_link_every_city_within_eight_hexes_of_any_empire_and_only_those() {
     let mut s = test_game(&[(Faction::Sparta, 0), (Faction::India, 1)]);
