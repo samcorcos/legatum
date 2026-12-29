@@ -1011,24 +1011,54 @@ fn a_teammates_falling_town_and_its_defenders_count_as_ours() {
 
 #[test]
 fn a_teammates_constantinople_counts_as_ours() {
-    for byzantine in [None, Some(B), Some(D)] {
+    // Its capital takes the empire's own cities with it, never one it only occupies.
+    for (byzantine, second, peace) in [
+        (B, None, true),
+        (D, None, false),
+        (D, Some(A), false),
+        (D, Some(D), true),
+    ] {
+        let World { mut s, .. } = seats(true, &[2, 1]);
+        at_war(&mut s, B, C, 30);
+        legatum_core::missions::fixture::score(&mut s, C, 3);
+        let town = city(&mut s, B, 26, 19);
+        take(&mut s, town, C);
+        s.player_mut(byzantine).faction = Faction::Byzantium;
+        if let Some(owner) = second {
+            let id = city(&mut s, owner, 9, 19);
+            if owner != byzantine {
+                take(&mut s, id, byzantine);
+            }
+        }
+        let seat = capital(&s, byzantine);
+        let c = s.cities.get_mut(&seat).unwrap();
+        c.buildings.insert(BuildingKind::Walls);
+        c.walls_damage = 60;
+        let beside = c.pos.neighbors()[0];
+        spawn_unit(&mut s, C, UnitKind::Horseman, beside);
+        let quote = signs(&s, B, C, &[]);
+        assert_eq!(quote, Some(peace), "{byzantine:?}, {second:?}");
+        // The capital's fall in the engine agrees.
+        let fall = legatum_core::buy_city::capital_fall(&s, seat, C).unwrap();
+        assert_eq!(!fall.cities.is_empty(), peace, "{byzantine:?}, {second:?}");
+    }
+}
+
+#[test]
+fn an_occupied_town_about_to_fall_is_no_reason_to_settle_with_a_runaway() {
+    for occupied in [false, true] {
         let World { mut s, .. } = seats(true, &[2, 1]);
         at_war(&mut s, B, C, 30);
         legatum_core::missions::fixture::score(&mut s, C, 3);
         let town = city(&mut s, D, 26, 19);
         take(&mut s, town, C);
-        if let Some(who) = byzantine {
-            s.player_mut(who).faction = Faction::Byzantium;
-            city(&mut s, D, 31, 21);
+        let falling = city(&mut s, if occupied { A } else { D }, 9, 19);
+        if occupied {
+            take(&mut s, falling, D);
+            s.units.retain(|_, u| u.owner != D);
         }
-        let seat = capital(&s, byzantine.unwrap_or(D));
-        let c = s.cities.get_mut(&seat).unwrap();
-        c.buildings.insert(BuildingKind::Walls);
-        c.walls_damage = 60;
-        let pos = c.pos;
-        let beside = pos.neighbors()[0];
-        spawn_unit(&mut s, C, UnitKind::Horseman, beside);
-        let quote = signs(&s, B, C, &[]);
-        assert_eq!(quote, Some(byzantine.is_some()), "{byzantine:?}");
+        s.cities.get_mut(&falling).unwrap().hp = 60;
+        spawn_unit(&mut s, C, UnitKind::Horseman, at(8, 19));
+        assert_eq!(signs(&s, B, C, &[]), Some(!occupied), "{occupied}");
     }
 }

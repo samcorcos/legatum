@@ -480,12 +480,14 @@ impl Planner<'_> {
     fn team_collapsing(&self) -> bool {
         let v = self.view();
         let ours = |p: PlayerId| v.team_of(p) == v.team;
-        v.cities.iter().filter(|c| ours(c.owner)).any(|c| {
+        // An occupied city is not its holder's to lose, and stays put when a capital falls.
+        let owned = || v.cities.iter().filter(|c| c.occupied_from.is_none());
+        owned().filter(|c| ours(c.owner)).any(|c| {
             // The fall of Constantinople, for whichever empire is Byzantium.
             let riders = v.faction_of(c.owner) == Faction::Byzantium
                 && self.rule_on(FactionRule::ByzantiumCollapse)
                 && c.is_capital
-                && v.cities.iter().any(|o| o.owner == c.owner && o.id != c.id);
+                && owned().any(|o| o.owner == c.owner && o.id != c.id);
             self.falling(c, riders, || {
                 v.units
                     .iter()
