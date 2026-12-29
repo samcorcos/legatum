@@ -1061,13 +1061,6 @@ fn marks_at(p: vec2f) -> vec4f {
     let m = textureSample(marks,clamped,uv);
     return select(m,vec4(0.),any(uv < vec2(0.)) || any(uv > vec2(1.)));
 }
-// Same for non-uniform callers (marks has a single mip level).
-fn marks_at_level(p: vec2f) -> vec4f {
-    if board.marks.z == 0. { return vec4(0.); }
-    let uv = (p-board.marks.xy)/board.marks.zw;
-    if any(uv < vec2(0.)) || any(uv > vec2(1.)) { return vec4(0.); }
-    return textureSampleLevel(marks,clamped,uv,0.);
-}
 // A line of the page's that this ground hides from the eye, such as a border behind a ridge: it shows through, fainter.
 // What lies hidden is wherever the line of sight comes out of the ground or goes into it again. Ground seen nearly edge
 // on would leave a thread of the line, so there it counts too, less and less, where it runs just below the ground.
