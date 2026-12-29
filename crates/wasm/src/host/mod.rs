@@ -3318,6 +3318,16 @@ mod tests {
         diplomacy.meet(TeamId(6), TeamId(0));
         diplomacy.meet(TeamId(6), TeamId(1));
         crate::tests::connect_trade_partners(&mut game.session.state);
+        // Ensure Player 1 (Grace) has enough spare GPT to legally offer 3 GPT on an Alliance.
+        if let Some(city) = game
+            .session
+            .state
+            .cities
+            .values_mut()
+            .find(|c| c.owner == PlayerId(1))
+        {
+            city.buildings.insert(legatum_core::BuildingKind::Market);
+        }
         for id in [2, 3, 4] {
             game.session.replace_brain(PlayerId(id), Box::new(Quote));
         }

@@ -527,9 +527,10 @@ impl<'a> Mason<'a> {
         if !self.site.room.wide() {
             return 0.;
         }
-        let [own, beside] = super::Garrison::ever_takes()
-            .each_ref()
-            .map(|all| all.iter().filter(|t| p.under(t)).count() as f32);
+        let [own, beside] = super::Garrison::ever_takes().each_ref().map(|all| {
+            let need = all.iter().filter(|(t, _)| p.under(t));
+            need.map(|(_, times)| times).sum::<f32>()
+        });
         let alone = p.distance([0.; 2]) < super::WIDEST;
         own + 0.01 * beside + if alone { 40. } else { 0. }
     }
@@ -566,13 +567,12 @@ impl<'a> Mason<'a> {
 
     /// The best place for a landmark by what each costs, and what it gave besides. A cost of 1 is one piece it makes way for.
     fn best<T>(&self, cost: impl Fn([f32; 2]) -> Option<(f32, T)>) -> Option<(f32, T)> {
-        let least = |a: &(f32, T), b: &(f32, T)| a.0.total_cmp(&b.0);
-        let behind = self.behind().filter_map(&cost).min_by(least);
+        let behind = least(self.behind().filter_map(&cost));
         if behind.as_ref().is_some_and(|best| best.0 < 1.) {
             return behind;
         }
         let around = self.around().filter_map(&cost);
-        behind.into_iter().chain(around).min_by(least)
+        least(behind.into_iter().chain(around))
     }
 
     /// The best of those for a building off these roads: where it makes way for the fewest pieces, then where no road may come.
@@ -590,7 +590,7 @@ impl<'a> Mason<'a> {
         let at = |at: [f32; 2]| {
             let all = turns.map(|t| Place::new(lot, at, t, half)).into_iter();
             let all = all.filter(open).map(|p| (cost(&p), p));
-            all.min_by(|a, b| a.0.total_cmp(&b.0))
+            least(all)
         };
         self.best(at).map(|b| b.1)
     }
@@ -625,6 +625,20 @@ impl<'a> Mason<'a> {
     fn runs(&self, p: &Place, e: usize) -> bool {
         self.ways[e].iter().any(|w| w.meets(p, 0.))
     }
+}
+
+/// The first of those that cost the least. It stops at one that costs nothing.
+fn least<T>(all: impl Iterator<Item = (f32, T)>) -> Option<(f32, T)> {
+    let mut best: Option<(f32, T)> = None;
+    for one in all {
+        if one.0 <= 0. {
+            return Some(one);
+        }
+        if best.as_ref().is_none_or(|b| one.0 < b.0) {
+            best = Some(one);
+        }
+    }
+    best
 }
 
 /// Every road that can come.
@@ -1041,8 +1055,8 @@ mod tests {
     use crate::geom;
 
     const LOOKS: [(&str, usize, u32); 12] = [
-        ("ancient-hamlet", 0, 1),
-        ("ancient-town", 0, 4),
+        ("ancient", 0, 1),
+        ("ancient-town", 1, 4),
         ("classical-city", 1, 13),
         ("medieval-town", 2, 4),
         ("medieval-metropolis", 2, 13),
@@ -1298,12 +1312,8 @@ mod tests {
                 let far = houses.iter().flat_map(|p| p.corners(0.));
                 let far = far.map(|[x, y]| x.hypot(y)).fold(0., f32::max);
                 let built: f32 = houses.iter().map(|p| 4. * p.half[0] * p.half[1]).sum();
-                // The Ancient hamlet has as many buildings as the next size up, but some of its own are sheds.
-                let sheds = look.0 == "ancient-town";
                 assert!(
-                    houses.len() + usize::from(sheds) > before.0
-                        && built > 1.1 * before.1
-                        && far > before.2,
+                    houses.len() > before.0 && built > 1.1 * before.1 && far > before.2,
                     "{look:?} {} {built} {far}",
                     houses.len()
                 );
@@ -1624,8 +1634,10 @@ mod tests {
                         let look = (towns::look(age, people), age, people);
                         let lots = town(look.0);
                         let mut made_way = 0;
-                        // With sides closed all round it, those behind it too. The last two tiles once lost theirs so.
-                        for (tile, roads, shut) in (0..24).chain([98, 107]).flat_map(|t| {
+                        // With sides closed all round it, those behind it too. The last three tiles once lost theirs so.
+                        // The early ages take ten times as long to set out.
+                        let tiles = if streets(&lots) { 24 } else { 6 };
+                        for (tile, roads, shut) in (0..tiles).chain([50, 98, 107]).flat_map(|t| {
                             let shut = [0, 0b1001, 0b1111, 0b11_0000, 0b1_1000, 0b10_0001];
                             (shut.into_iter().zip([0, 0b1001, 63, 0, 0b11, 63]))
                                 .map(move |(shut, roads)| (t, roads, shut))
@@ -1663,10 +1675,39 @@ mod tests {
                                 made_way += plan.places.iter().filter(under).count();
                             }
                         }
-                        assert!(made_way > 24 * all.len(), "{look:?} {ringed}: {made_way}");
+                        assert!(
+                            made_way > tiles * all.len(),
+                            "{look:?} {ringed}: {made_way}"
+                        );
                     }
                 });
             }
         });
+    }
+
+    /// Even when a cramped walled site leaves no room for the landmark, the grid still ranks fallback centres by `in_the_way`.
+    #[test]
+    fn a_cramped_walled_grid_city_keeps_its_fallback_centre() {
+        let look = (towns::look(4, 8), 4, 8);
+        let lots = town(look.0);
+        let dry = |[x, y]: [f32; 2]| 28.0 - x.hypot(y);
+        let own = walled(look, site(&lots, 50, look, 0, &dry));
+        let plan = of(
+            &lots,
+            look,
+            &Site {
+                room: Room {
+                    shut: 63,
+                    ..own.room
+                },
+                ..own
+            },
+        );
+        assert!(
+            plan.places
+                .iter()
+                .all(|p| lots[p.lot].kind != Some(Kind::Peak))
+        );
+        assert_eq!(plan.places.len(), 32);
     }
 }

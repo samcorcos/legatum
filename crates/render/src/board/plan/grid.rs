@@ -228,8 +228,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     let best = if wide {
         town.best(cost)
     } else {
-        let sides = (0..4).filter_map(|k| cost(hall(k)));
-        sides.min_by(|a, b| a.0.total_cmp(&b.0))
+        least((0..4).filter_map(|k| cost(hall(k))))
     };
     let (_, (centre, nature)) = best.unwrap();
     let many = (2. * reach / STEP[1]) as i32 + 1;
