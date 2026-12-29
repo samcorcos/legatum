@@ -1,4 +1,4 @@
-// Screen tour, Rome's Colonia Victrix and Egypt's Royal Tomb: the goal row in each state, the level 3 announcement,
+// Screen tour, Rome's Colonia Victrix and Egypt's Royal Tomb: their mission actions,
 // the Settle lens's gilt rings, a rival's view of each goal city, the tomb's work, the faction sheets and How to Play.
 // Run alone with `npx playwright test e2e/tour/rome-egypt-goals`. Shots land in test-results/screen-tour/<size>/rome-egypt-goals/.
 import { test, expect, soloContext } from '../fixtures';
@@ -16,13 +16,6 @@ async function open(page: Page, mode: GoalCityMode) {
   return f;
 }
 
-// Park the pointer on the sidebar's own top-left corner, where no card opens (the map would open a tile card).
-async function away(page: Page, h: number) {
-  const bar = page.locator('.right-sidebar');
-  const box = await bar.count() ? await bar.boundingBox() : null;
-  await page.mouse.move(box ? box.x + 2 : 5, box ? box.y + 2 : h / 2);
-}
-
 // One more state in a fresh window of the same size.
 async function withMode(browser: Browser, baseURL: string | undefined, size: { width: number; height: number }, mode: GoalCityMode, fn: (p: Page, f: ReturnType<typeof goalCitiesFixture>) => Promise<void>) {
   const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
@@ -35,6 +28,14 @@ async function withMode(browser: Browser, baseURL: string | undefined, size: { w
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
+  // The compact bar can put Gold where the logo was. Park beyond the menu instead.
+  async function parkPointer(page: Page) {
+    await page.mouse.move(size.width - 1, 1);
+    // Catch a pending hover too, before the tooltip's show delay expires.
+    await expect(page.locator('.tip-trigger:hover')).toHaveCount(0);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+  }
+
   test('Rome: the Settle lens, the site card and the found button', async ({ page }) => {
     test.setTimeout(150_000);
     const f = await open(page, 'romeReady');
@@ -44,20 +45,23 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     if (!await settle.isVisible()) await page.getByRole('button', { name: /^Lens: Settle/ }).click();
     await expect(settle).toBeChecked();
     await expect(page.getByText(/Gilt ring/).first()).toBeVisible();
-    await away(page, size.height);
+    await parkPointer(page);
+    const preview = page.locator('.settlement-card');
+    await expect(preview).toHaveCount(0);
     await shot(page, size, 'r06-rome-settle-lens-rings');
     const spot = await hexPoint(page, f.coloniaPos);
     await page.mouse.move(spot.x - 3, spot.y - 3);
     await page.mouse.move(spot.x, spot.y);
-    await expect(page.getByText(/Founding here makes your Colonia Victrix/).first()).toBeVisible();
+    await expect(preview.getByText(/Founding here makes your Colonia Victrix/)).toBeVisible();
     await shot(page, size, 'r07-rome-site-hover-card');
-    await away(page, size.height);
+    await parkPointer(page);
     const closeLens = page.getByRole('button', { name: 'Close map options' });
     if (await closeLens.isVisible()) await closeLens.click();
     const found = page.getByRole('button', { name: /Found Colonia Victrix/ });
     await expect(found).toBeVisible();
     await found.scrollIntoViewIfNeeded();
-    await away(page, size.height);
+    await parkPointer(page);
+    await expect(preview).toHaveCount(0);
     await shot(page, size, 'r08-rome-found-button');
     // Once an online connection is over it stays, unfilled: the banner's Rejoin is the one filled button. Staged in the store.
     await expect(found).toHaveClass(/primary/);
@@ -67,8 +71,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       store.setState({ client, net: { status: { is_local: false, seats: [] } as unknown as NonNullable<typeof s.net>['status'], mySeat: s.seat, seats: [], conn: 'closed', closedReason: null, credentialRejected: false } });
     });
     await expect(page.getByTestId('closed-banner')).toBeVisible();
+    await parkPointer(page);
     await expect(found).toBeVisible();
     await expect(found).not.toHaveClass(/primary/);
+    await expect(preview).toHaveCount(0);
     await shot(page, size, 'r08b-rome-found-button-disconnected');
   });
 
@@ -96,7 +102,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await open(page, 'egyptIdle');
     const row = page.locator('[data-goal-action="Tomb"]');
     await row.scrollIntoViewIfNeeded();
-    await away(page, size.height);
+    await parkPointer(page);
     await shot(page, size, 'e01-egypt-tomb-action');
     await row.locator('.goal-action-btn').click();
     const dialog = page.locator('dialog[data-goal-dialog="Tomb"][open]');
@@ -111,11 +117,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const row = page.locator('[data-goal-action="Tomb"]');
     await expect(row).toContainText('6/15');
     await row.scrollIntoViewIfNeeded();
-    await away(page, size.height);
+    await parkPointer(page);
     await shot(page, size, 'e03-egypt-work-topbar-sidebar');
     await selectThing(page, 'city', f.b);
     await expect(page.locator('.city-panel')).toContainText('Royal Tomb');
-    await away(page, size.height);
+    await parkPointer(page);
     await shot(page, size, 'e04-egypt-work-city-panel');
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ selection: null, citiesOpen: true }));
     await expect(page.getByTestId('cities-tomb')).toBeVisible();
@@ -140,7 +146,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const chip = rivals.getByTestId('tomb-chip').and(rivals.locator('[data-owner="' + f.goalSeat + '"]'));
     await chip.scrollIntoViewIfNeeded();
     await expect(chip).toHaveText('6/15');
-    await away(page, size.height);
+    await parkPointer(page);
     await shot(page, size, 'e08-rival-tomb-work-race');
     const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
     try {
@@ -156,7 +162,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await p.mouse.move(spot.x, spot.y);
       await expect(p.locator('.tilecard')).toContainText('Royal Tomb');
       await shot(p, size, 'e11-rival-tomb-hover');
-      await away(p, size.height);
+      await parkPointer(p);
     } finally { await context.close(); }
   });
 
@@ -182,7 +188,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await expect(settle).toBeChecked();
         if (mode === 'romeNoSite') await expect(p.getByTestId('settle-colonia-none')).toContainText('No site you know founds your Colonia Victrix');
         else await expect(p.getByTestId('settle-colonia-key')).toBeVisible();
-        await away(p, size.height);
+        await parkPointer(p);
         await shot(p, size, name);
       });
     }
@@ -216,7 +222,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         const row = p.locator('[data-goal-action="Tomb"]');
         await expect(row).toBeVisible();
         await row.scrollIntoViewIfNeeded();
-        await away(p, size.height);
+        await parkPointer(p);
         await shot(p, size, name);
       });
     }
@@ -240,7 +246,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     for (const [faction, name] of [['Rome', 'g01-sheet-rome'], ['Egypt', 'g02-sheet-egypt']] as const) {
       await page.getByRole('option', { name: faction }).click();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await away(page, size.height);
+      await parkPointer(page);
       await shot(page, size, name);
     }
     await page.keyboard.press('Escape');
@@ -252,7 +258,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       const p = guide.locator('.guide-page p', { hasText: lead });
       await p.scrollIntoViewIfNeeded();
       await expect(p).toBeVisible();
-      await away(page, size.height);
+      await parkPointer(page);
       await shot(page, size, name);
     }
   });

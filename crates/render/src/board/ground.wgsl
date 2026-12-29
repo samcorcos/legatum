@@ -1037,19 +1037,29 @@ fn fog_on_plot(at: vec3f, p: vec2f) -> f32 {
 // ---- in every frame
 // The hex's middle goes along flat, and has to: with none but blended values, a busy graphics chip gives the pixels on the
 // edges of triangles slightly other values from some hex onward, so one and the same board makes two pictures.
-struct Ground { @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1) @interpolate(flat) hex: vec2f }
+struct Ground {
+    @builtin(position) clip: vec4f,
+    @location(0) at: vec3f,
+    @location(1) @interpolate(flat) hex: vec2f,
+    @location(2) @interpolate(flat) cell: vec2i,
+    @location(3) @interpolate(flat) info: vec4u,
+}
 @vertex fn ground(@location(0) at: vec2f, @location(1) hex: vec2f) -> Ground {
     let z = rim_height(at,hex);
-    return Ground(board.view*vec4(at+hex,z,1.),vec3(at,z),hex);
+    let row = i32(round(hex.y/DOWN));
+    let col = i32(round(hex.x/ACROSS-.5*f32(row&1)));
+    let cell = vec2(col,row);
+    return Ground(board.view*vec4(at+hex,z,1.),vec3(at,z),hex,cell,hex_at(cell));
 }
 @vertex fn ground_sun(@location(0) at: vec2f, @location(1) hex: vec2f) -> @builtin(position) vec4f {
     return board.sun_view*vec4(at+hex,rim_height(at,hex),1.);
 }
 // The page's own marks over the lit ground, in the page's own colours.
 fn marks_at(p: vec2f) -> vec4f {
-    let uv = (p-board.marks.xy)/max(board.marks.zw,vec2(.001));
+    if board.marks.z == 0. { return vec4(0.); }
+    let uv = (p-board.marks.xy)/board.marks.zw;
     let m = textureSample(marks,clamped,uv);
-    return select(m,vec4(0.),board.marks.z == 0. || any(uv < vec2(0.)) || any(uv > vec2(1.)));
+    return select(m,vec4(0.),any(uv < vec2(0.)) || any(uv > vec2(1.)));
 }
 // A line of the page's that this ground hides from the eye, such as a border behind a ridge: it shows through, fainter.
 // What lies hidden is wherever the line of sight comes out of the ground or goes into it again. Ground seen nearly edge
@@ -1143,7 +1153,11 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
 }
 @fragment fn ground_color(v: Ground) -> @location(0) vec4f {
     let p = v.at.xy+v.hex;
-    let own = near(p);
+    // Fast exact path: inside the hex Voronoi cell, v.cell is guaranteed to be the nearest hex.
+    // Only MSAA pixel centers that fall across the hex edge into a neighbor need near(p).
+    let edge_d = max(abs(v.at.x),max(abs(dot(v.at.xy,vec2(.5,.8660254))),abs(dot(v.at.xy,vec2(.5,-.8660254)))));
+    var own = Near(v.info,v.cell,v.info,0.);
+    if edge_d >= 31.17 { own = near(p); }
     var mark = marks_at(p);
     let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
     let dx = dpdx(p);
