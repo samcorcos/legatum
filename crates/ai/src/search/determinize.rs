@@ -1508,6 +1508,7 @@ mod tests {
             since: Some(3),
             prize_given: false,
             prize_use: None,
+            muster: None,
             deeds: vec![],
             stand_in: None,
             next: None,

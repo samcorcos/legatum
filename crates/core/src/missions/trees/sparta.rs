@@ -47,14 +47,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Take the boys young and feed them little. Nobody will want to fight the men.",
                 history: "Spartan boys left home at seven to live in companies. Plutarch says that from twelve they had one coat a year, slept on rushes they broke off by hand, and stole to eat. Any who were caught were whipped, for stealing so badly.",
                 site: &[Provincial],
-                deeds: &[
-                    Build(Agoge),
-                    Road,
-                    Muster {
-                        class: Melee,
-                        units: 3,
-                    },
-                ],
+                deeds: &[Build(Agoge), Road, Grow(3)],
                 prize: Prize::Units {
                     unit: UnitKind::Pikeman,
                     count: 2,
@@ -89,13 +82,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your enemy is richer than you. Find the silver to pay an army that can beat it.",
                 history: "Sparta needed a fleet to beat Athens, and Persia paid for it. When Prince Cyrus asked Lysander what would please him most, he asked for one more obol, a small silver coin, a day for each sailor.",
                 site: &[Distant(4)],
-                deeds: &[
-                    Treasury(350),
-                    Muster {
-                        class: Ranged,
-                        units: 3,
-                    },
-                ],
+                deeds: &[Treasury(350), Work(Gold, 7)],
                 prize: Prize::Building { building: Bank },
             },
         ],
@@ -116,14 +103,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Smoke is rising across the river and you have no walls. Find enough men to hold.",
                 history: "About 370 BC a Theban army marched into Sparta’s valley. Women who had never seen an enemy there watched the smoke of burning farms. The unwalled city held, after promising freedom to any helot who fought for it.",
                 site: &[Small(7), Provincial],
-                deeds: &[
-                    Road,
-                    Muster {
-                        class: Melee,
-                        units: 4,
-                    },
-                    Garrison { units: 4, turns: 7 },
-                ],
+                deeds: &[Road, Grow(3), Garrison { units: 4, turns: 7 }],
                 prize: Prize::Building { building: Factory },
             },
         ],

@@ -526,7 +526,7 @@ impl Planner<'_> {
                         .options
                         .iter()
                         .filter(|o| {
-                            matches!(o.item,Item::Unit{unit} if data::unit_class(unit)==Some(class))
+                            matches!(o.item,Item::Unit{unit} if missions::qualifies_for_muster(unit, class, v.era_of(v.me)))
                                 && o.resource_blocker.is_none()
                         })
                         .map(|o| o.cost)
@@ -1171,10 +1171,10 @@ impl Planner<'_> {
                     }
                 }
                 Deed::Muster { class, .. } => {
-                    let bought=self.orders.iter().filter(|o| matches!(o,Order::BuyItem{city,item:Item::Unit{unit}} if *city==c.id && data::unit_class(*unit)==Some(class))).count();
+                    let bought=self.orders.iter().filter(|o| matches!(o,Order::BuyItem{city,item:Item::Unit{unit}} if *city==c.id && missions::qualifies_for_muster(*unit, class, v.era_of(v.me)))).count();
                     if p.have as usize + bought < p.need as usize {
                         for o in &detail.options {
-                            if matches!(o.item,Item::Unit{unit} if data::unit_class(unit)==Some(class))
+                            if matches!(o.item,Item::Unit{unit} if missions::qualifies_for_muster(unit, class, v.era_of(v.me)))
                             {
                                 want(o.item, 100)
                             }

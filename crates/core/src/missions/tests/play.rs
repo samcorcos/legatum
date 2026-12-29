@@ -286,6 +286,66 @@ fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
 }
 
 #[test]
+fn muster_counts_each_unit_in_its_era_and_keeps_earlier_credit() {
+    let (mut s, _, town) = game();
+    s.cities.get_mut(&town).unwrap().population = 5;
+    let (mut r, m) = hand_made(&s, town, &[MELEE]);
+    let old = trained(town, UnitKind::Spearman);
+    let current = trained(town, UnitKind::Phalangite);
+    let enter = |player| Event::EraEntered {
+        player,
+        era: 2,
+        first: false,
+    };
+    s.player_mut(P0).techs.extend(crate::eras::era_techs(0));
+    assert_eq!(s.era_of(P0), 1);
+    // A purchase, then a free technology, then production of the same kind.
+    let events = [old.clone(), enter(P0), old.clone(), enter(P1)];
+    count(&s, P0, &mut r, &m, &events);
+    assert_eq!(r.counts[0], 1);
+    // No technology or Iron. Do not recommend another Spearman.
+    assert_eq!(auto::next_item(&s, P0, &r, &m, None, &[]), None);
+    count(&s, P0, &mut r, &m, &[old]);
+    assert_eq!(r.counts[0], 1);
+    count(&s, P0, &mut r, &m, &[current]);
+    assert_eq!(r.counts[0], 2);
+    assert!(qualifies_for_muster(UnitKind::Pikeman, UnitClass::Melee, 1));
+    assert!(!qualifies_for_muster(
+        UnitKind::Horseman,
+        UnitClass::Mounted,
+        7
+    ));
+    assert!(qualifies_for_muster(
+        UnitKind::AutonomousArmour,
+        UnitClass::Mounted,
+        8
+    ));
+}
+
+#[test]
+fn muster_hint_uses_the_games_unlock_and_materials() {
+    let (mut s, _, town) = game();
+    let (_, m) = hand_made(&s, town, &[MELEE]);
+    for era in 0..3 {
+        s.player_mut(P0).techs.extend(crate::eras::era_techs(era));
+    }
+    for (industry, unlock, material) in [
+        (false, TechId::Gunpowder, "Niter"),
+        (true, TechId::PikeAndShot, "Munitions"),
+    ] {
+        s.setup.rule_experiments.industry = industry;
+        s.player_mut(P0).techs.remove(&unlock);
+        let (index, hint) = text::muster(&s, P0, &m).unwrap();
+        assert_eq!(index, 0);
+        assert!(
+            hint.contains(data::tech_name_in(s.setup.rule_experiments, unlock)),
+            "{hint}"
+        );
+        assert!(hint.contains(material), "{hint}");
+    }
+}
+
+#[test]
 fn starting_a_mission_offers_the_same_wonder_sites_as_an_active_mission() {
     for f in Faction::ALL {
         let (mut s, capital, town) = game();

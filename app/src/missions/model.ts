@@ -116,7 +116,12 @@ export function missionNode(view: PlayerView, player: PlayerId, text: MissionTex
   const v = found && order ? laid(view, found, order) : found;
   const d = player === view.me && v?.status === 'active' && text.treasury !== undefined ? v.deeds?.[text.treasury] : undefined, gold = view.economy.gold;
   const at = text.great_deed, lost = at !== undefined && v?.status === 'active' && v.deeds?.[at]?.done === false ? view.royal_tombs?.find((t) => t.of === player && t.holder !== player) : undefined;
-  const say = (words: readonly string[]) => (lost ? words.map((w, i) => (i === at ? `Retake ${lost.name} and its Royal Tomb` : w)) : words);
+  const muster = v?.muster;
+  const say = (words: readonly string[]) => lost || muster ? words.map((w, i) => {
+    if (lost && i === at) return `Retake ${lost.name} and its Royal Tomb`;
+    if (muster && i === muster[0] && !v?.deeds?.[i]?.done) return `${w} (${muster[1]})`;
+    return w;
+  }) : words;
   return { chapter: text.chapter, route: text.route, text, words: { mine: say(text.deeds), rival: say(text.rival_deeds) }, state: v?.status ?? 'unknown', was: found?.status ?? 'unknown', view: v, order,
     percent: percentOf(v?.deeds), done: v?.deeds?.filter((d) => d.done).length ?? 0,
     // `have` keeps the best, so once some is spent the total comes from what is saved now.

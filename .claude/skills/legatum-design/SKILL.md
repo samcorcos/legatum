@@ -5,6 +5,8 @@ description: This skill should be used whenever proposing or evaluating Legatum 
 
 # Legatum design: how we think
 
+Rival human capitals get room to expand before faction preferences apply. Keep teammates together ([#3994](https://github.com/samcorcos/legatum/issues/3994), `docs/design/decisions/2026-12/29-human-starts.md`).
+
 For anything about factions, also load `legatum-factions` (the faction method, current designs and lessons).
 
 The source of truth for decisions is the design doc's decisions log, `docs/design/decisions/` (see CLAUDE.md). This skill holds the *reasoning style* and the rejected ideas. Load `legatum-rules` too: every idea must work in this game's actual rules.
@@ -12,6 +14,8 @@ The source of truth for decisions is the design doc's decisions log, `docs/desig
 Current principles and decisions, one line each with date and who. The user's full words, superseded decisions and the dated decision log are in `references/` (index at the bottom). Search them before proposing anything that sounds familiar.
 
 ## Principles the user holds
+
+- **Mission actions** (Sam, 2026-12-29, #4020, #4022). Obsolete unit purchases for VP are busywork. Require current-era or newer units. A people’s history should shape what the player actually does to score. Test whether the decisions alone give away the faction.
 
 - **Mission rewards** (Sam, 2026-12-29, #3968). Show what a prize helps the same city do later, when the player earns it. Sam suspects the new AI explains the low number of late missions finished. Leave pacing alone pending better evidence.
 - **Credible allies are a priority** (Sam, 2026-12-29, #3937). Coordinate with the diplomacy work there. Test whether helping against a common enemy is misread as a reason to break the alliance.

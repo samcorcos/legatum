@@ -35,7 +35,7 @@ pub fn enabled(state: &GameState) -> bool {
 /// record keeps its counts by the deed's place and its mission by the slot, so a game begun with
 /// other trees would be misread. **Raise it whenever a tree's deeds or slots change**; a test
 /// (`the_edition_changes_with_the_deeds`) fails until you do.
-pub const EDITION: u32 = 1;
+pub const EDITION: u32 = 2;
 
 /// The edition a new game with this setup carries: 0 without missions, and then never saved.
 pub fn edition_for(setup: &crate::state::GameSetup) -> u32 {
@@ -1285,18 +1285,33 @@ fn fought(events: &[Event], p: PlayerId, unit: UnitId) -> bool {
     })
 }
 
-/// Units of `class` that `city` trained or bought for `p`, in these events.
-fn trained(events: &[Event], p: PlayerId, city: CityId, class: UnitClass) -> u32 {
-    events
-        .iter()
-        .filter(|e| {
-            matches!(e, Event::ProductionCompleted {
+/// A unit unlocked ahead of the empire's era counts too. The era is zero-based.
+pub fn qualifies_for_muster(unit: UnitKind, class: UnitClass, era: u8) -> bool {
+    data::unit_class(unit) == Some(class) && data::unit_era_tier(unit) >= era
+}
+
+/// Walk back from the present era. A free technology can fall between a purchase
+/// and production, and ordinary research happens after both. EraEntered is one-based.
+fn trained(events: &[Event], p: PlayerId, city: CityId, class: UnitClass, mut era: u8) -> u32 {
+    let mut total = 0;
+    for event in events.iter().rev() {
+        match *event {
+            Event::EraEntered {
+                player,
+                era: entered,
+                ..
+            } if player == p => {
+                era = entered.saturating_sub(2);
+            }
+            Event::ProductionCompleted {
                 city: at,
                 owner,
                 item: ProductionItem::Unit { unit },
-            } if *at == city && *owner == p && data::unit_class(*unit) == Some(class))
-        })
-        .count() as u32
+            } if at == city && owner == p && qualifies_for_muster(unit, class, era) => total += 1,
+            _ => {}
+        }
+    }
+    total
 }
 
 /// Add this turn to the deeds that are counted. A run that has reached its target stays reached.
@@ -1406,7 +1421,7 @@ fn count(
             }
             Deed::Treasury(need) => n.max(saved(state, p, r).clamp(0, need) as u32),
             // Trained or bought in this city: a prize or a unit from elsewhere is not.
-            Deed::Muster { class, .. } => n + trained(events, p, r.city, class),
+            Deed::Muster { class, .. } => n + trained(events, p, r.city, class, state.era_of(p)),
             // Once reached it stays, whatever hunger or a new Settler takes away.
             Deed::Grow(need) => {
                 if c.population - r.base_population >= need {
@@ -1491,6 +1506,9 @@ pub struct MissionCity {
 /// `text::catalog`. Rivals' missions list only what is under way or done, without progress.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissionView {
+    /// Index of the Muster deed and its current unit requirements, for its owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muster: Option<(usize, String)>,
     pub player: PlayerId,
     pub chapter: u8,
     pub route: u8,
@@ -1561,6 +1579,11 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
             };
             let open = matches!(status, Status::Available | Status::Active | Status::Lost);
             out.push(MissionView {
+                muster: if own && open {
+                    text::muster(state, me, mission)
+                } else {
+                    None
+                },
                 player: q.id,
                 chapter: slot.chapter,
                 route: slot.route,

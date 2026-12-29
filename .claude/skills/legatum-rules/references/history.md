@@ -5,7 +5,11 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 189 (2026-12-29).** Industry reveals Coal at Machinery and unlocks Munitions Works at Gunpowder (#3954). Each Works supplies up to two gunpowder infantry or artillery units. Each unit uses one Niter and one Coal. See `economy-and-purchases.md`.
+**Rules 191 (2026-12-29).** Industry reveals Coal at Machinery and unlocks Munitions Works at Gunpowder (#3954). Each Works supplies up to two gunpowder infantry or artillery units. Each unit uses one Niter and one Coal. See `economy-and-purchases.md`.
+
+**Rules 190 (2026-12-29).** Generated games spread rival human capitals before applying faction preferences (#3994, see `map-and-exploration.md`). Save shape is unchanged.
+
+**Rules 189 (2026-12-29).** Muster requires units from the empire’s current era or later. Mission edition 2 keeps a route without Muster in every pair (#4020).
 
 **Rules 188 (2026-12-29).** In Industry, supplied aircraft can upgrade at a base without a Factory (#3988).
 

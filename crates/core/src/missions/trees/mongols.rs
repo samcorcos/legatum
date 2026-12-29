@@ -12,13 +12,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A rider with one horse stops when it tires. Yours need not stop.",
                 history: "A cavalryman in Chinggis Khan’s army usually had three or four horses. On long journeys the rider changed mounts so that each animal had time to rest.",
                 site: &[Provincial],
-                deeds: &[
-                    Muster {
-                        class: Mounted,
-                        units: 3,
-                    },
-                    Grow(2),
-                ],
+                deeds: &[Garrison { units: 3, turns: 5 }, Grow(2)],
                 prize: Prize::Gold { amount: 250 },
             },
             Mission {
@@ -39,14 +33,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your orders travel no faster than a horse. So change the horse every 30 kilometres.",
                 history: "Mongol post stations stood roughly 30 kilometres apart along major trade routes. Messengers could find food, fresh horses and a place to sleep. Merchants could use the stations too.",
                 site: &[Distant(5)],
-                deeds: &[
-                    Build(Roadworks),
-                    Road,
-                    Muster {
-                        class: Mounted,
-                        units: 2,
-                    },
-                ],
+                deeds: &[Build(Roadworks), Road, Garrison { units: 2, turns: 6 }],
                 prize: Prize::Gold { amount: 400 },
             },
             Mission {
@@ -135,14 +122,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Your herders have horses, wool and savings. Turn them into tanks.",
                 history: "During the Second World War Mongolia’s herders sold the Soviet Union nearly 485,000 horses and gave 32,000 more. Mongolians also raised the money for 53 tanks. The Soviet brigade that received them was named Revolutionary Mongolia.",
                 site: &[Provincial],
-                deeds: &[
-                    Build(Factory),
-                    Muster {
-                        class: Mounted,
-                        units: 3,
-                    },
-                    Grow(2),
-                ],
+                deeds: &[Build(Factory), Work(Gold, 7), Grow(2)],
                 prize: Prize::Gold { amount: 900 },
             },
             Mission {

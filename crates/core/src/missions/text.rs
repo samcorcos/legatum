@@ -188,6 +188,44 @@ pub fn site(whose: Whose, site: Site) -> String {
     }
 }
 
+/// Show an example that qualifies, including the unlock and direct supplies.
+/// Use only the owner's research, never the state of a trade route through fog.
+pub(super) fn muster(state: &GameState, p: PlayerId, mission: &Mission) -> Option<(usize, String)> {
+    let (index, class) = mission
+        .deeds
+        .iter()
+        .enumerate()
+        .find_map(|(i, d)| match d {
+            Deed::Muster { class, .. } => Some((i, *class)),
+            _ => None,
+        })?;
+    let rules = state.setup.rule_experiments;
+    let player = state.player(p);
+    let era = state.era_of(p);
+    let unit = UnitKind::ALL
+        .into_iter()
+        .filter(|&unit| qualifies_for_muster(unit, class, era))
+        .min_by_key(|&unit| data::unit_era_tier(unit))?;
+    let name = data::unit_name_for(player.faction, unit);
+    let mut needs = Vec::new();
+    if let Some(tech) = data::unit_requires(rules, unit)
+        && !player.techs.contains(&tech)
+    {
+        needs.push(data::tech_name_in(rules, tech));
+    }
+    needs.extend(
+        crate::industry::unit_supply_kinds(rules, unit)
+            .into_iter()
+            .map(|k| k.name()),
+    );
+    let hint = if needs.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name} needs {}", needs.join(" and "))
+    };
+    Some((index, hint))
+}
+
 /// What must be done.
 pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
     let own = whose.own();
@@ -213,18 +251,14 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                 UnitClass::Air => "air",
             };
             format!(
-                "{} {} in the city{}",
+                "{} {} from {own} current era or later in the city{}",
                 // The Inca use no Gold, so they buy nothing.
                 if faction == Faction::Inca {
                     "Train"
                 } else {
                     "Train or buy"
                 },
-                count(
-                    units,
-                    &format!("new {class} unit"),
-                    &format!("new {class} units")
-                ),
+                count(units, &format!("{class} unit"), &format!("{class} units")),
                 // Mass Conscription (`data::is_conscript_unit`).
                 if faction == Faction::Russia {
                     " (1 population each)"
