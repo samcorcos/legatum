@@ -1,3 +1,9 @@
+import { withDeclaredWars } from '../empires';
+import { knownBounds } from './knownBounds';
+import { clampCamera } from './gestures';
+import { compassAnchor } from './compass';
+import { Board } from './view';
+import { tableStandIn } from './tableStandIn';
 import { describe, expect, it } from 'vitest';
 import type { CityView, PlayerView, UnitView } from '../types';
 import { fromOffset, hexToPixel, tileIndex, toOffset } from '../hex';
@@ -166,5 +172,106 @@ describe('minimap geometry', () => {
     const p = hexToPixel(at(4, 4), HEX_SIZE), m = worldToMini(l, p.x, p.y);
     expect(cityNear(v, l, m.x + 2, m.y + 1)?.name).toBe('City 1');
     expect(cityNear(v, l, m.x + 40, m.y)).toBeNull();
+  });
+});
+
+describe('live exploration frame', () => {
+  it('places the same remembered patch, pan stops and compass identically in the corners and centre', () => {
+    for (const width of [24, 48]) {
+      const height = width / 2;
+      const table = { lean: 50, turn: 30, board: new Board(tableStandIn(width, height)) };
+      function sample(col: number, row: number) {
+        const v = { ...fixture(), width, height, tiles: Array.from({ length: width * height }, () => ({ ...fixtureTile, explored: false, visible: false })) };
+        tile(v, col, row).explored = tile(v, col + 1, row).explored = true;
+        const b = knownBounds(v, false), l = minimapLayout(v, 240, 160, b);
+        const { ctx, fills } = recorder();
+        drawMinimapBase(ctx, v, l, ATLAS, 1, () => 'black');
+        const p = hexToPixel(at(col, row), HEX_SIZE);
+        const size = { w: 1000, h: 600 };
+        const stops = [undefined, table].flatMap((table) => [-1, 1].map((sign) => {
+          const camera = { x: sign * 1e6, y: sign * 1e6, zoom: 0.3, table };
+          clampCamera(camera, b, size);
+          const rose = compassAnchor(b, { ...camera, ...p }, size.w, size.h);
+          return [camera.x - p.x, camera.y - p.y, rose.x, rose.y].map(Math.round);
+        }));
+        return { stops, pixels: fills.map(({ x, y }) => [Math.round(x), Math.round(y)]) };
+      }
+      const fixtureTile = fixture().tiles[0];
+      const middle = sample(width / 2, height / 2);
+      expect(middle.pixels).toHaveLength(2);
+      for (const x of [0, width - 2]) for (const y of [0, height - 1]) expect(sample(x, y)).toEqual(middle);
+    }
+  });
+
+  function distantStart(): PlayerView {
+    const v = fixture();
+    v.width = 48;
+    v.height = 24;
+    v.tiles = Array.from({ length: v.width * v.height }, () => ({ ...v.tiles[0], explored: false, visible: false }));
+    tile(v, 47, 23).explored = true;
+    v.diplomacy = { met: [], strangers: [1], relations: [] } as unknown as PlayerView['diplomacy'];
+    return v;
+  }
+
+  it.each(['colonias', 'royal_tombs', 'tomb_sites'] as const)('frames %s only after contact or a valid queued War', (kind) => {
+    const v = distantStart(), before = knownBounds(v, false);
+    const goal = { ...v, [kind]: [{ at: at(2, 2), of: 1, holder: 1, city: 1, name: 'Roma' }] };
+    const war = [{ type: 'DeclareWar' as const, against: 1 }];
+    expect(knownBounds(goal, false)).toEqual(before);
+    expect(knownBounds(withDeclaredWars(goal, war, [{ index: 0 }]), false)).toEqual(before);
+    const met = knownBounds({ ...goal, diplomacy: { ...v.diplomacy!, met: [1] } }, false);
+    expect(met.minX).toBeLessThan(before.minX);
+    expect(knownBounds(withDeclaredWars(goal, war), false)).toEqual(met);
+  });
+
+  it('centres a public wonder in fog in both views while hiding an unmet Relay Station', () => {
+    const v = distantStart(), before = knownBounds(v, false);
+    const site = (building: 'GreatLibrary' | 'YamRelayStation') => {
+      const next = { ...v, tiles: v.tiles.slice() };
+      const i = tileIndex(at(2, 2), v.width, v.height);
+      next.tiles[i] = { ...v.tiles[i], owner: 1, landmark: { building, city: 1, of: 1 } };
+      return next;
+    };
+    expect(knownBounds(site('YamRelayStation'), false)).toEqual(before);
+    const wonder = knownBounds(site('GreatLibrary'), false);
+    const target = hexToPixel(at(2, 2), HEX_SIZE);
+    for (const table of [undefined, { lean: 50, turn: 0, board: new Board(tableStandIn(v.width, v.height)) }]) {
+      const camera = { ...target, zoom: 1, table };
+      clampCamera(camera, wonder, { w: 1000, h: 600 });
+      expect(camera).toMatchObject(target);
+    }
+  });
+
+  it('keeps a distant ping on the rim and leaves nearby pings over their tiles', () => {
+    const v = fixture();
+    const l = minimapLayout(v, 240, 160, knownBounds(v, false));
+    const { ctx, arcs } = recorder();
+    const near = at(2, 2), far = at(80, 2);
+    drawMinimapOverlay(ctx, null, v, l, 1, () => '#fff', { dark: '#000', light: '#fff' }, null,
+      undefined, [near, far].map((hex) => ({ hex, color: '#f00' })));
+    const p = hexToPixel(near, HEX_SIZE);
+    expect(arcs[0].x).toBeCloseTo(worldToMini(l, p.x, p.y).x);
+    expect(arcs.at(-1)!.x).toBeCloseTo(l.w - 9);
+  });
+
+  it('grows for discoveries and public goals, with temporary room to visit a ping', () => {
+    const v = fixture();
+    v.tiles.forEach((t) => { t.explored = false; });
+    const empty = knownBounds(v, false);
+    expect(empty.minX).toBe(-empty.maxX);
+    tile(v, 0, 0).explored = true;
+    tile(v, 3, 2).explored = true;
+    const patch = knownBounds(v, false);
+    expect(patch.maxX).toBeGreaterThan(empty.maxX);
+    tile(v, 3, 2).visible = false;
+    expect(knownBounds(v, false)).toEqual(patch);
+    const hex = at(11, 7);
+    const travel = knownBounds(v, false, [{ hex }]);
+    expect(travel.maxX).toBeGreaterThan(patch.maxX);
+    expect(knownBounds(v, false)).toEqual(patch);
+    v.colonias = [{ at: hex, city: 1, holder: 1, of: 1, name: 'Ostia' }];
+    expect(knownBounds(v, false)).toEqual(travel);
+    expect(knownBounds(v, true)).toEqual(worldBounds(v));
+    expect(knownBounds({ ...v, finished: true }, false)).toEqual(worldBounds(v));
   });
 });

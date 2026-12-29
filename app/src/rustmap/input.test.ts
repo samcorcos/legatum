@@ -11,6 +11,7 @@ const at = { q: 3, r: 4 };
 const unit = (id: number, owner: number, military = true) => ({ id, owner, pos: at, military, occupation_lock: null });
 const view = {
   me: 0, turn: 9, width: 10, height: 10, finished: false, players: [], aircraft: [],
+  tiles: Array.from({ length: 100 }, () => ({ explored: true })),
   units: [unit(1, 0), unit(2, 0, false), unit(5, 1)],
   cities: [{ id: 7, owner: 0, pos: at }],
 } as unknown as PlayerView;

@@ -43,11 +43,13 @@ struct Stand {
     // this much of its look from the ground instead.
     @location(9) owner: vec4f,
     // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered. What bends has the ground
-    // it has covered in the first two instead (`march::rolled`), and how it leans in the third (`lean`).
+    // it has covered in the first two instead (`march::rolled`), and how it leans in the third (`leant`). The last says,
+    // between half and 1, how much shows of an aircraft that comes or goes (`flight::Air`).
     @location(10) tint: vec4f,
     // What doesn't bend has the wind here (`wind::give`), or how far a work's parts are (`works::moved`).
     @location(11) blend: vec4u,
-    // How a boat tips on the swell (`afloat::ride`), or how far a piece leans (`lean`). On a town of tall buildings, its windows (`windows::Windows::of`).
+    // How a boat tips on the swell (`afloat::ride`), an aircraft banks (`flight::Air`) or a piece leans (`leant`). On a town of tall
+    // buildings, its windows (`windows::Windows::of`).
     @location(12) tip: vec2f,
 }
 struct Solid {
@@ -200,7 +202,11 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     return v;
 }
 // A place or a direction, counted from its foot, as the swell tips it. So small a turn needs no sines.
-fn tipped(p: vec3f, tip: vec2f) -> vec3f { return vec3(p.xy-tip*p.z,p.z+dot(tip,p.xy)); }
+// A true turn, but for its size: that grows evenly, by the length of (tip, 1).
+fn tipped(p: vec3f, tip: vec2f) -> vec3f {
+    let along = vec2(-tip.y,tip.x);
+    return vec3(p.xy-tip*p.z+along*dot(along,p.xy)/(1.+sqrt(1.+dot(tip,tip))),p.z+dot(tip,p.xy));
+}
 // A place counted from its foot, as `lean.rs` has it. The stone and what is planted on it stay.
 fn leant(p: vec3f, s: Stand) -> vec3f {
     let way = u32(s.tint.z*255.+.5);
@@ -369,6 +375,7 @@ fn coloured(v: Solid) -> vec4f {
     if v.fires == TREE || v.fires == PROP { veil = fogs_on_growth(v.p,v.foot); }
     if v.fires == PLOT { veil = vec2(fog_on_plot(v.p-v.foot,v.p.xy)); }
     let color = shade+fire*(1.-shade);
+    if v.fires == 0u && v.tint.w > .5 && v.tint.w < 1. { return vec4(color,(v.tint.w*255.-128.)/127.); }
     if veil.x == 0. { return vec4(mark.rgb+color*(1.-mark.a),1.); }
     // What fog lies there only while land just found comes out of it goes under the mark, and what stays goes over it.
     let away = fog(v.p);

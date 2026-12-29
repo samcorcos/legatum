@@ -5,7 +5,9 @@ import type { Hex, Order, PlayerView, UnitView } from '../types';
 import { isReadyFounder, reservedSettlements, settlementScores } from '../settlement';
 import { buildLensTiles, resolveLens, type MapLens } from './lenses';
 import { buildOverlayTiles, useOverlays } from './overlays';
-import { useGame } from '../store';
+import { pinKey, useGame } from '../store';
+import { editPins, openPins, pinTooClose, pinsOf, usePins } from '../mapPins';
+import { hexEq } from '../hex';
 import { airCoverage } from './airCoverage';
 import { withProxySettler } from './settleAdvice';
 
@@ -14,7 +16,13 @@ export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, sea
   const [settlerLens, setSettlerLens] = useState<{ seat: number; unit: number; lens: MapLens } | null>(null);
   const selectedSettler = view && ownSel && isReadyFounder(view, ownSel) ? ownSel : null;
   // Auto-Settle is temporary; it never overwrites a player's chosen lens.
-  const lens = resolveLens(seat, selectedSettler?.id ?? null, lensChoices, settlerLens);
+  const pinning = useGame((s) => s.pinMode);
+  const lens = pinning ? 'settle' : resolveLens(seat, selectedSettler?.id ?? null, lensChoices, settlerLens);
+  const key = useGame(pinKey);
+  const saved = usePins((s) => pinsOf(s.games, key));
+  const pins = useMemo(() => view ? openPins(view, saved) : [], [view, saved]);
+  // A pin whose city stands is done for good, even if that city later falls.
+  useEffect(() => { if (view && key && pins.length < saved.length) editPins(key, (list) => openPins(view, list)); }, [view, key, pins, saved]);
   // Overlays are the viewer's own and ride through every lens, auto-Settle included.
   const overlays = useOverlays();
   useEffect(() => { setSettlerLens(null); }, [seat, selectedSettler?.id]);
@@ -32,9 +40,11 @@ export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, sea
   const proxy = useMemo(() => view && lens === 'settle' && !settleUnit ? withProxySettler(view) : null, [view, lens, settleUnit]);
   const scoreUnit = settleUnit ?? proxy?.unit ?? null;
   const scoreView = proxy?.view ?? view;
-  const reserved = useMemo(() => view && scoreUnit ? reservedSettlements(view, scoreUnit.id, orders) : [], [view, scoreUnit, orders]);
+  // While pinning, a pinned site counts as taken: the top three skip it, and the tiles too close to it lose their shading.
+  // A Settler on its way to a pin still sees that site scored as usual.
+  const reserved = useMemo(() => view && scoreUnit ? [...reservedSettlements(view, scoreUnit.id, orders), ...(pinning ? pins : [])] : [], [view, scoreUnit, orders, pinning, pins]);
   const sites = useMemo(() => scoreView && scoreUnit && lens === 'settle'
-    ? settlementScores(scoreView, scoreUnit, reserved) : [], [scoreView, scoreUnit, lens, reserved]);
+    ? settlementScores(scoreView, scoreUnit, reserved).filter((s) => !pinning || !pinTooClose(scoreView, pins, s.pos)) : [], [scoreView, scoreUnit, lens, reserved, pinning, pins]);
   const sitesByHex = useMemo(() => new Map(sites.map((s) => [`${s.pos.q},${s.pos.r}`, s])), [sites]);
   const siteAt = (h: Hex) => sitesByHex.get(`${h.q},${h.r}`);
   const held = useGame((s) => view ? s.airHeld[view.me] : undefined);
@@ -43,5 +53,6 @@ export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, sea
     return lens === 'air' ? airCoverage(view, orders, held) : buildLensTiles(view, lens, sites);
   }, [view, lens, sites, orders, held]);
   const overlayTiles = useMemo(() => view ? buildOverlayTiles(view, overlays) : { yields: [] }, [view, overlays]);
-  return { lens, setLens, overlays, settleUnit, scoreUnit, scoreView, reserved, sites, sitesByHex, siteAt, lensTiles, overlayTiles };
+  const pinAt = (h: Hex) => pins.some((p) => hexEq(p, h));
+  return { key, pinning, pins, pinAt, lens, setLens, overlays, settleUnit, scoreUnit, scoreView, reserved, sites, sitesByHex, siteAt, lensTiles, overlayTiles };
 }

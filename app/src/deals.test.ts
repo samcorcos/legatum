@@ -6,6 +6,7 @@ import {
   clampDealGold,
   clampDealGpt,
   clampDealResource,
+  eligibleTeamRecipients,
   freeExportableResource,
   freeGold,
   freeGpt,
@@ -161,6 +162,14 @@ describe('report lines', () => {
     expect(lines.some((t) => /You gave .*Sparta 40 Gold for Open Borders/.test(t))).toBe(true);
     expect(lines, lines.join(' | ')).toContain('Open Borders with Sparta begin.');
     expect(formatEvents([{ type: 'BordersOpened', a: 0, b: 1, effective_turn: 6 }], ctx)[0].treaty).toBe('OpenBorders');
+  });
+
+  it('identifies a one-sided Trade payment in the report', () => {
+    const lines = texts([
+      { type: 'ProposalAccepted', proposal: { ...proposal(-100), kind: 'Trade' }, effective_turn: 6 },
+      { type: 'GoldGiven', from: 0, to: 1, amount: 100 },
+    ]);
+    expect(lines.some((t) => t.includes('100 Gold for a Trade deal'))).toBe(true);
   });
 
   it('a plain gift says nothing about a deal; a closed border names who closed it', () => {
@@ -363,6 +372,103 @@ describe('strategic resource leases', () => {
       [],
     );
     expect(bundleForecasts.some((f) => f.error?.includes('No single empire on that team'))).toBe(true);
+
+    // Positive-term renewal credit must also bind to the same single recipient (Astra #3):
+    // seller has 0 ordinary Oil spare, 1 Oil renewal credit only for teammate 1, while only
+    // teammate 2 holds spare Iron. Offering +1 Oil / -1 Iron has no valid single recipient.
+    const splitRenewalView = {
+      team: 0,
+      me: 0,
+      players: [
+        { id: 0, team: 0, alive: true, faction: 'Rome' },
+        { id: 1, team: 1, alive: true, faction: 'Sparta' },
+        { id: 2, team: 1, alive: true, faction: 'Athens' },
+      ],
+      diplomacy: {
+        deals: true,
+        commercial_partners: [1, 2],
+        proposals: [],
+        spare_supply: {
+          0: { Oil: 0, Iron: 0 },
+          1: { Oil: 0, Iron: 0 },
+          2: { Oil: 0, Iron: 1 },
+        },
+        renewable_export_credit: {
+          1: { Oil: 1 },
+        },
+      },
+    } as unknown as PlayerView;
+    expect(
+      eligibleTeamRecipients(splitRenewalView, 1, [
+        { resource: 'Oil', amount: 1 },
+        { resource: 'Iron', amount: -1 },
+      ]),
+    ).toHaveLength(0);
+    const splitForecasts = offerResourcesForecast(
+      splitRenewalView,
+      1,
+      [{ resource: 'Oil', amount: 1 }, { resource: 'Iron', amount: -1 }],
+      [],
+    );
+    expect(splitForecasts.some((f) => f.error?.includes('No single empire on that team'))).toBe(true);
+
+    // Renewal forecast explicitly states replacement when seller has 0 ordinary spare (Opus #2).
+    const renewOnlyView = {
+      team: 0,
+      me: 0,
+      players: [
+        { id: 0, team: 0, alive: true, faction: 'Germany' },
+        { id: 1, team: 1, alive: true, faction: 'Switzerland' },
+      ],
+      diplomacy: {
+        deals: true,
+        commercial_partners: [1],
+        proposals: [],
+        spare_supply: { 0: { Oil: 0 }, 1: { Oil: 0 } },
+        renewable_import_spare: { 1: { Oil: 2 } },
+      },
+    } as unknown as PlayerView;
+    const renewForecasts = offerResourcesForecast(renewOnlyView, 1, [{ resource: 'Oil', amount: -2 }], []);
+    expect(renewForecasts[0]?.text).toContain('replaces your expiring lease; no extra Oil now');
+
+    // Multi-member team replacement disclosure evaluates ONLY candidates eligible for the full
+    // bundle (Astra R2 #1): A has 0 ordinary Oil, 2 renewable Oil, 1 Iron; B has 1 ordinary Oil, 0 Iron.
+    const teamEligibleRenewal = {
+      team: 0,
+      me: 0,
+      players: [
+        { id: 0, team: 0, alive: true, faction: 'Germany' },
+        { id: 1, team: 1, alive: true, faction: 'Switzerland' },
+        { id: 2, team: 1, alive: true, faction: 'Sparta' },
+      ],
+      diplomacy: {
+        deals: true,
+        commercial_partners: [1, 2],
+        proposals: [],
+        spare_supply: {
+          0: { Oil: 0, Iron: 0 },
+          1: { Oil: 0, Iron: 1 },
+          2: { Oil: 1, Iron: 0 },
+        },
+        renewable_import_spare: {
+          1: { Oil: 2 },
+        },
+      },
+    } as unknown as PlayerView;
+    // Requesting -2 Oil (even without Iron): only player 1 can supply 2, so replacement is 2/2.
+    const twoOil = offerResourcesForecast(teamEligibleRenewal, 1, [{ resource: 'Oil', amount: -2 }], []);
+    expect(twoOil[0]?.text).toContain('replaces your expiring lease; no extra Oil now');
+    // Requesting -2 Oil and -1 Iron: only player 1 qualifies, so replacement is 2/2.
+    const oilAndIron = offerResourcesForecast(
+      teamEligibleRenewal,
+      1,
+      [{ resource: 'Oil', amount: -2 }, { resource: 'Iron', amount: -1 }],
+      [],
+    );
+    expect(oilAndIron[0]?.text).toContain('replaces your expiring lease; no extra Oil now');
+    // Requesting -1 Oil: both 1 (replaces 1) and 2 (adds 1) qualify -> discloses depending on who accepts.
+    const oneOilAmbiguous = offerResourcesForecast(teamEligibleRenewal, 1, [{ resource: 'Oil', amount: -1 }], []);
+    expect(oneOilAmbiguous[0]?.text).toContain('up to 1 replaces your expiring lease depending on who accepts');
   });
 
   it('selects a living Gold-using recipient on a mixed Inca team and blocks gifts from or to pure Inca', () => {

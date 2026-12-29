@@ -2,6 +2,7 @@
 import copy
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -129,7 +130,7 @@ class FakeAPI:
         live_comments=None,
         ci_runs=None,
         live_ci_runs=None,
-        check_runs=None,
+        statuses=None,
     ):
         self._pulls = list(pulls or [])
         self._live_pr = live_pr
@@ -137,7 +138,7 @@ class FakeAPI:
         self._live_comments = live_comments
         self._ci_runs = list(ci_runs) if ci_runs is not None else None
         self._live_ci_runs = list(live_ci_runs) if live_ci_runs is not None else None
-        self._check_runs = list(check_runs or [])
+        self._statuses = list(statuses or [])
         self.calls = []
         self._comment_reads = 0
         self._ci_run_reads = 0
@@ -171,9 +172,9 @@ class FakeAPI:
             return copy.deepcopy(self._ci_runs)
         return []
 
-    def check_runs(self, sha, check_name):
-        self.calls.append(("check_runs", sha, check_name))
-        return copy.deepcopy(self._check_runs)
+    def statuses(self, sha):
+        self.calls.append(("statuses", sha))
+        return copy.deepcopy(self._statuses)
 
     def remove_label(self, number, label):
         self.calls.append(("remove_label", number, label))
@@ -220,16 +221,16 @@ class ForkCIHandoffTests(unittest.TestCase):
             "Needs maintainer design decision on #318 before proceeding.\n\n@samcorcos"
         )
         # peer-review is missing or failing, as is normal for a fork awaiting human decision/approval.
-        for check_runs in (
+        for statuses in (
             [],
-            [{"id": 10, "name": "peer-review", "status": "completed", "conclusion": "failure"}],
+            [{"context": "peer-review", "state": "failure"}],
         ):
-            with self.subTest(check_runs=check_runs):
+            with self.subTest(statuses=statuses):
                 api = FakeAPI(
                     pulls=[pr],
                     comments=[design_handoff],
                     ci_runs=[make_run(status="in_progress")],
-                    check_runs=check_runs,
+                    statuses=statuses,
                 )
                 results = handoff.handle_event(api, make_event("in_progress"))
                 self.assertEqual(results, [])
@@ -242,7 +243,7 @@ class ForkCIHandoffTests(unittest.TestCase):
             pulls=[pr],
             comments=[final_merge_handoff],
             ci_runs=[make_run(status="completed", conclusion="success")],
-            check_runs=[{"id": 10, "name": "peer-review", "status": "completed", "conclusion": "failure"}],
+            statuses=[{"context": "peer-review", "state": "failure"}],
         )
 
         results = handoff.handle_event(api, make_event("completed", conclusion="success"))
@@ -323,14 +324,29 @@ class ForkCIHandoffTests(unittest.TestCase):
                         any(c[0] in ("remove_label", "remove_assignees", "add_labels") for c in api.calls)
                     )
 
+    def test_latest_peer_status_on_exact_head_wins_across_pages(self):
+        api = handoff.GitHub(REPOSITORY, "unused")
+        other = [{"context": "other", "state": "success"}] * 100
+        for state in ("pending", "error", "failure", "success"):
+            rows = [{"context": "Peer-Review", "state": state}, {"context": "peer-review", "state": "success"}]
+            with patch.object(api, "request", side_effect=[other, rows]) as request:
+                self.assertEqual(handoff.peer_review_passed(api, HEAD), state == "success")
+                request.assert_called_with("GET", f"/commits/{HEAD}/statuses?per_page=100&page=2")
+
+    def test_concurrent_peer_success_prevents_label_changes(self):
+        api = FakeAPI(pulls=[make_pr()], ci_runs=[make_run(status="completed", conclusion="success")])
+        with patch.object(api, "statuses", side_effect=[[], [{"context": "peer-review", "state": "success"}]]):
+            self.assertEqual(handoff.handle_event(api, make_event("completed", conclusion="success")), [])
+        self.assertFalse(any(call[0] == "add_labels" for call in api.calls))
+
     def test_in_progress_preserves_needs_human_when_peer_review_passed(self):
         pr = make_pr(labels=("needs-human",), assignees=("samcorcos",))
-        runs = [{"id": 10, "name": "peer-review", "status": "completed", "conclusion": "success"}]
+        runs = [{"context": "peer-review", "state": "success"}]
         api = FakeAPI(
             pulls=[pr],
             comments=[ci_approval_comment(HEAD)],
             ci_runs=[make_run(status="in_progress")],
-            check_runs=runs,
+            statuses=runs,
         )
 
         results = handoff.handle_event(api, make_event("in_progress"))

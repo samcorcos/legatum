@@ -60,7 +60,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'RuinExplored': return 'emblem-ruin';
     case 'WonderDiscovered': return `wonder:${e.wonder}`;
     case 'BarbarianCampCleared': return 'emblem-camp';
-    case 'ResourcesRevealed': case 'SupplyShortage': return `resource-${e.resource.toLowerCase()}`;
+    case 'ResourcesRevealed': case 'SupplyShortage': case 'ResourceLeaseExpiring': return `resource-${e.resource.toLowerCase()}`;
     case 'SteelShortage': return 'resource-steel';
     case 'MunitionsShortage': return 'resource-munitions';
     case 'MachinesShortage': return 'resource-machines';

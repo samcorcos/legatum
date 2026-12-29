@@ -171,6 +171,9 @@ pub fn end_line(view: &PlayerView) -> Option<String> {
         return None;
     }
     let turn = end_turn(view);
+    if view.ended_early {
+        return Some(format!("The game was ended on turn {turn}."));
+    }
     Some(match view.winner {
         Some(team) => format!(
             "{} won on turn {turn}.",

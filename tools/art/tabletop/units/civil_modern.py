@@ -13,7 +13,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import B, Pack, idle, mix, noise, rgb, step  # noqa: E402
-from figure import X, Y, Z, Along, Figure, Hand, Poser, about, at, basis, between, curve, drop_forward, elbow, fall, foot, hand_paint, join, keys, limb, march, turned, turns, unit  # noqa: E402
+from figure import X, Y, Z, Along, Figure, Hand, Poser, about, at, basis, between, curve, drop_forward, elbow, fall, first_hit, foot, hand_paint, join, keys, limb, march, tuck, turned, turns, unit  # noqa: E402
 import roll  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -408,18 +408,33 @@ def remake_scout(pack, J):
         for a, b, own in old.values():
             gone |= (np.isin(bones, own).sum(1) >= 2) | (np.isin(bones, own).any(1) & ((p - a) @ unit(b - a) > .6))
         return gone & (part == 5)
-    fig.drop([0, 1, 2, 3, 8, 13, 15, 16, 17, 19, 27, 30, 31, 33], cut, far=[11, 15, 18, 24, 25, 26, 29, 32])
+    fig.drop([0, 1, 2, 3, 8, 13, 15, 16, 17, 19, 27, 30, 31, 33], cut, far=[9, 11, 15, 18, 24, 25, 26, 29, 32])
     fig.thin(0, {5: 310, 23: 160})
     fig.thin(1, {14: 310, 5: 150, 22: 150})
-    fig.thin(2, {14: 62, 5: 30, 22: 62, 21: 10, 6: 36, 9: 30, 12: 28, 28: 28, 10: 36, 23: 18})
+    fig.thin(2, {14: 62, 5: 30, 22: 62, 21: 10, 6: 36, 12: 28, 28: 28, 10: 36, 23: 18})
+    # A second sheet lay just under his hood and came through it when his arm swung back.
+    for k, (body, *_) in enumerate(fig.levels):
+        hood = body.f[fig.part[k] == 14]
+        middle, out = body.v['p'][hood].mean(1), body.v['n'][hood].mean(1) / 127.
+        out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6)
+        far, over = first_hit(middle + .01 * out, out, body.v['p'], hood, .5)[:2]
+        gone = np.zeros(len(body.f), bool)
+        alike, inward = (out * out[over]).sum(1), (out * (middle - [1.2, 0, 31])).sum(1) < 0
+        gone[fig.part[k] == 14] = np.isfinite(far) & ((alike > .3) | (alike < -.3) & inward)  # The sheet, and lining that lay on top of the cloth.
+        body.f, fig.part[k] = body.f[~gone], fig.part[k][~gone]
     # What hung under his old arms goes in to the chest, and the lining clear of the cloak.
     for k, (body, *_) in enumerate(fig.levels):
         p = body.v['p']
         mine = lambda n: np.unique(body.f[fig.part[k] == n])  # noqa: E731,B023
         c = mine(5)
+        arms = np.isin(body.h[c, :4], [B[f'{n}_{q}'] for n in ('upperarm', 'lowerarm', 'hand') for q in 'lr'])
+        body.h[c, :4] = np.where(arms, B['spine_03'], body.h[c, :4])  # His tunic stays on his chest when an arm swings.
         p[c, 0] = np.where(p[c, 0] > 5.6, 5.6 + .2 * (p[c, 0] - 5.6), p[c, 0])
         p[c, 1] = np.where(p[c, 1] < -4.2, -4.2 + .2 * (p[c, 1] + 4.2), p[c, 1])
-        p[mine(9)] += [.4, .8, 1.][k] * body.v['n'][mine(9)] / 127.
+        p[mine(9)] += [.4, .8, 0][k] * body.v['n'][mine(9)] / 127.
+        if k == 1:  # The middle hood sits a little inside the near one, so that no fold of its own shades it.
+            h = mine(14)
+            p[h] = [1.2, 0, 0] + (p[h] - [1.2, 0, 0]) * [.91, .91, 1] - Z * .55
     fig.settle(False)
     skin_ = fig.patch('arm', 72, 150, bare([(.42, .03, .25), (.0, .1, .5)]))
     hand_ = fig.patch('hand', 150, 72, hand_paint(SKIN))
@@ -490,13 +505,13 @@ def drape(fig, level, name, size, tone, rows, folds, deep, J, columns, stripes=0
     of the angle, 0 ahead and to his left from there. Folds deepen down it."""
     n = columns[level]
     a = np.linspace(-np.pi, np.pi, n + 1)
-    many = [len(rows), max(len(rows) - 2, 4), 3][level]
+    many = [len(rows), len(rows), 3][level]
     part = np.linspace(0, len(rows) - 1, many)
     value = lambda q: np.broadcast_to(np.asarray(q(a) if callable(q) else q, float), a.shape)  # noqa: E731
     table = np.array([[value(q) for q in r] for r in rows])
     z, wide, front, back = (np.array([[np.interp(k, np.arange(len(rows)), table[:, j, i]) for i in range(n + 1)] for k in part]) for j in range(4))
     share = part / part[-1]
-    wave = np.cos(folds * a + .9 * np.sin(2 * a + 1)) * (share ** .8 * deep)[:, None] * (1 if level < 2 else 0)
+    wave = np.cos(folds * a + .9 * np.sin(2 * a + 1)) * (share ** .8 * deep)[:, None] if level == 0 else -(share ** .8 * deep)[:, None]  # The coarser copies keep to the bottom of the folds.
     c, s = np.cos(a), np.sin(a)
     bulge = (np.abs(c) ** 2.2 + np.abs(s) ** 2.2) ** (-1 / 2.2)
     P = np.stack([J['pelvis'][0] + s * bulge * (wide + wave), J['pelvis'][1] + c * bulge * (np.where(c > 0, front, back) + wave), z], -1)
@@ -511,7 +526,7 @@ def drape(fig, level, name, size, tone, rows, folds, deep, J, columns, stripes=0
             far[s] = np.hypot(p[:, 0] - np.interp(z, line[:, 2], line[:, 0]), p[:, 1] - np.interp(z, line[:, 2], line[:, 1]))
         left = step(far['r'] - far['l'], -3.5, 3.5)
         low = .85 * step(z, J['pelvis'][2], J['pelvis'][2] - 6)
-        shin = step(z, J['calf_l'][2] + 2.5, J['calf_l'][2] - 3.5)
+        shin = step(z, J['calf_l'][2] + 5.5, J['calf_l'][2] - 6)  # Cloth bends over a knee in a long curve.
         return [(B['pelvis'], 1 - low), (B['thigh_l'], low * left * (1 - shin)), (B['calf_l'], low * left * shin),
                 (B['thigh_r'], low * (1 - left) * (1 - shin)), (B['calf_r'], low * (1 - left) * shin)]
 
@@ -527,7 +542,7 @@ def drape(fig, level, name, size, tone, rows, folds, deep, J, columns, stripes=0
     box = fig.patch(name, *size, paint)
     mid = np.stack([np.full(len(P), J['pelvis'][0]), np.full(len(P), J['pelvis'][1]), P[..., 2].mean(1)], 1)
     fig.grid(level, P, box, hold(P.reshape(-1, 3)), vs=share, inside=mid)
-    if close and level < 2:  # Its inside, dark, a little above the hem.
+    if close and not level:  # Its inside, dark, a little above the hem.
         in_ = np.array([P[-1], P[-1] * [.9, .9, 1] + Z * 2.2, np.repeat(P[-1].mean(0)[None] + Z * 2.6, n + 1, 0)])
         fig.grid(level, in_, fig.patch('dark', 12, 12, lambda u, v: np.full((*u.shape, 3), tone[0] * .55)), hold(in_.reshape(-1, 3)), inside=P[-1].mean(0) + Z * 9)
     return P
@@ -538,8 +553,10 @@ def remake_settler(pack, J):
     skirts, tassels = [7, 8, 10, 11], range(99, 127)
     small = [k for k in np.unique(fig.part[0]).tolist() if (fig.part[0] == k).sum() < 11]
     fig.drop([1, 2, 3, 5, 6, 21, 31, 64, 69, 72, 78, 93, 94, 83, 101, *skirts, *small], far=[16, 15, 48, 51, 52, 63, 66, 71, 87, *tassels[::2]])
-    fig.thin(0, {4: 770, 27: 440} | {k: 12 for k in tassels})
-    fig.thin(1, {17: 330, 4: 320, 27: 150} | {k: 10 for k in tassels})
+    fringe = ~np.isin(fig.part[1], tassels[::2])
+    fig.levels[1][0].f, fig.part[1] = fig.levels[1][0].f[fringe], fig.part[1][fringe]
+    fig.thin(0, {4: 710, 27: 390} | {k: 12 for k in tassels})
+    fig.thin(1, {4: 460, 27: 130} | {k: 10 for k in tassels})
     fig.thin(2, {17: 130, 4: 120, 27: 60})
     fig.settle()
     skin_ = fig.patch('arm', 60, 110, bare([(.42, .03, .25)]))
@@ -554,12 +571,14 @@ def remake_settler(pack, J):
     strap_ = fig.patch('strap', 20, 90, flat(LEATHER)(lambda u, v: .15 + .35 * grain(u, v, 3, 12, 6) - .6 * step(np.abs(np.cos(TAU * u)), .82, .95)))
     line, wide = CROOK
     for level in range(3):
-        drape(fig, level, 'gown', (300, 150), LINEN,
-              [(28., 3.5, 2.9, 2.9), (25, 4.1, 3.5, 3.9), (21, 4.5, 4.4, 4.9), (16, 4.6, 5.8, 6.3), (11, 4.7, 7.2, 7.9), (7.4, 5.0, 8.2, 9.4), (5.2, 5.3, 8.8, 10.2)], 12, .42, J, [42, 19, 9])
         # The overskirt is wrapped: it hangs lowest at his left and behind, and rises to the right hip in front.
         hem = lambda k: (lambda a: 28.2 - (28.2 - (14.2 - 4.6 * np.cos(a - 2.0) + 3.4 * np.exp(-((a + .75) / .55) ** 2))) * k)  # noqa: E731
+        under = lambda z, q: (lambda a: q - 1.2 * step(z, hem(1)(a) - .5, hem(1)(a) + 2.5))  # noqa: E731,B023  # Clear of it where it covers her gown.
+        drape(fig, level, 'gown', (300, 150), LINEN,
+              [(z, *(under(z, q) for q in wide)) for z, *wide in ((28., 3.5, 2.9, 2.9), (23, 4.3, 3.95, 4.4), (19, 4.55, 4.95, 5.45), (16.2, 4.6, 5.75, 6.25), (13.4, 4.65, 6.5, 7.15),
+                                                                  (10.4, 4.75, 7.35, 8.1), (5.2, 5.3, 8.8, 10.2))], 12, .42, J, [42, 15, 9])
         drape(fig, level, 'wrap', (280, 130), [rgb(38, 44, 36), rgb(88, 95, 76), rgb(146, 152, 126)],
-              [(hem(0), 3.75, 3.1, 3.1), (hem(.2), 4.4, 3.8, 4.2), (hem(.45), 4.95, 4.95, 5.5), (hem(.72), 5.2, 6.4, 7.0), (hem(1), 5.4, 7.6, 8.4)], 10, .36, J, [40, 18, 8], close=False)
+              [(hem(0), 3.75, 3.1, 3.1), (hem(.2), 4.4, 3.8, 4.2), (hem(.45), 4.95, 4.95, 5.5), (hem(.72), 5.2, 6.4, 7.0), (hem(1), 5.4, 7.6, 8.4)], 10, .36, J, [40, 16, 8], close=False)
         for s, hand in SETTLER_HANDS.items():
             hand.make(fig, level, hand_, HAND[s])
             a, b, c = (J[f'{n}_{s}'] for n in ('upperarm', 'lowerarm', 'hand'))
@@ -668,7 +687,7 @@ def scout_clips(pack):
                       (.6, -4.5, 6.5, 27.5), (.8, -10.2, -4.6, 29.5), (.93, *staff), (1, *staff)], t)
         turn = turns([(0, one), (.1, tip(4, 4)), (.21, tip(24, 12)), (.35, tip(-92, 6, 4)), (.45, tip(-110, 4, 6)), (.6, tip(-80, 6)), (.9, one), (1, one)], t)
         p.hold(row, [20], staff, turn, place, [('r', keys([(0, 0), (.21, -20), (.35, 0), (1, 0)], t)[0])])
-        p.free(row, 'l', keys([(0, *wrist), (.2, 9.5, 7.5, 33), (.35, 11.5, -1.5, 28.5), (.46, 11.6, -2.6, 28), (.7, 10.5, 4.5, 31), (.93, *wrist), (1, *wrist)], t),
+        p.free(row, 'l', keys([(0, *wrist), (.2, 11.3, 10.6, 31.1), (.35, 12.8, 7.8, 25.7), (.46, 12.8, 7.6, 25.3), (.7, 10.4, 9.3, 32.7), (.93, *wrist), (1, *wrist)], t),
                turns([(0, still), (.2, to((-.2, .9, .2), (0, -.3, .95))), (.35, to((.5, .2, -.8), (.2, .9, .3))), (.5, to((.5, .2, -.8), (.2, .9, .3))),
                       (.7, to((-.2, .9, .2), (0, -.3, .95))), (.93, still), (1, still)], t))
         worn(row, keys([(0, 0), (.2, 3), (.36, -12), (.5, -4), (.65, 3), (1, 0)], t)[0])
@@ -1004,21 +1023,24 @@ def trench_clips(pack):
         p.arm(row, 'l', row[B['spine_03']])
 
     def blow(row, t):
-        # On guard with his left side forward, then a long step and the whole of his right side behind the point. He draws it back and stands.
+        # On guard with his left side forward, then a long step behind the point. He draws it back and stands.
         p.body(row, keys([(0, 0, 0, 0), (.2, -.4, -1.8, -1.5), (.35, .5, 3.8, -2.3), (.45, .5, 4., -2.4), (.64, -.1, -.4, -1.3), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
-               keys([(0, 0, 0, 0), (.2, -2, 0, 16), (.35, -9, 0, 6), (.45, -10, 0, 5), (.64, -3, 0, 12), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
-               keys([(0, 0, 0, 0), (.2, -8, 0, 26), (.35, -15, 0, 0), (.45, -16, 0, -2), (.64, -8, 0, 18), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
-               keys([(0, 0, 0, 0), (.2, 6, 0, -36), (.35, 14, 0, -6), (.45, 15, 0, -3), (.64, 6, 0, -26), (.9, 0, 0, 0), (1, 0, 0, 0)], t))
+               keys([(0, 0, 0, 0), (.2, -2, 0, 16), (.35, -9, 0, 20), (.45, -10, 0, 19), (.64, -3, 0, 14), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.2, -8, 0, 26), (.35, -15, 0, 20), (.45, -16, 0, 18), (.64, -8, 0, 18), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.2, 6, 0, -36), (.35, 14, 0, -40), (.45, 15, 0, -37), (.64, 6, 0, -26), (.9, 0, 0, 0), (1, 0, 0, 0)], t))
         k = keys([(0, 0, 0), (.06, 0, 0), (.14, .8, 1.), (.2, 1.4, 0), (.27, 3.4, 1.7), (.34, 5.6, 0), (.5, 5.6, 0), (.58, 3.2, 1.4), (.66, 1.4, 0), (.76, 1.4, 0), (.84, .6, .8), (.92, 0, 0), (1, 0, 0)], t)
         p.leg(row, 'l', (0, k[0], k[1]), (6 * k[1], 0, 0))
         k = keys([(0, 0), (.24, 0), (.36, 1), (.48, 1), (.62, 0), (1, 0)], t)[0]
         p.leg(row, 'r', (0, .5 * k, 1.5 * k), (-30 * k, 0, 0))
         d = keys([(0, 0), (.04, 0), (.17, -15.6), (.72, -15.6), (.92, 0), (1, 0)], t)[0]
         spot = gun.way * -15.6 + grip  # The small of the stock.
-        place = keys([(0, *spot), (.09, -7.4, 1.2, 13.5), (.2, -3.9, -2.6, 25.4), (.35, -1.9, 4.4, 27.8), (.45, -1.9, 4.8, 27.8), (.62, -3.9, -2.2, 25.6), (.7, -4.6, -2.2, 24.4), (.8, -7., .4, 16.5), (.92, *spot), (1, *spot)], t)
-        turn = turns([(0, one), (.2, tip(-76, 0, -4)), (.35, tip(-84, 0, -5)), (.45, tip(-83, 0, -5)), (.62, tip(-76, 0, -4)), (.7, tip(-70, 0, -4)), (.92, one), (1, one)], t)
-        m = p.hold(row, [19, 20], spot, turn, place, [('r', 0, slide(d))])
-        grasp(row, m, keys([(0, 0), (.06, 0), (.2, 1), (.62, 1), (.76, 0), (1, 0)], t)[0])
+        place = keys([(0, *spot), (.09, -7.4, 1.2, 13.5), (.2, -4.4, -.9, 25.4), (.35, -2.4, 5.1, 29.2), (.45, -2.4, 5.5, 29.2), (.62, -4.4, -.5, 25.6), (.7, -4.6, -2.2, 24.4), (.8, -7., .4, 16.5), (.92, *spot), (1, *spot)], t)
+        turn = turns([(0, one), (.2, tip(-76, 0, -4)), (.35, tip(-84, 0, -6)), (.45, tip(-83, 0, -6)), (.62, tip(-76, 0, -4)), (.7, tip(-70, 0, -4)), (.92, one), (1, one)], t)
+        # His left shoulder leads, and both elbows swing clear of his ribs.
+        out = keys([(0, 0), (.06, 0), (.2, 1), (.62, 1), (.8, 0), (1, 0)], t)[0]
+        m = p.hold(row, [19, 20], spot, turn, place, [('r', 41 * out, slide(d))])
+        k = keys([(0, 0), (.06, 0), (.2, 1), (.62, 1), (.76, 0), (1, 0)], t)[0]
+        grasp(row, m, k, -67 * k)
 
     down = fall(p, 8.2, lie=88, feet=5)
 
@@ -1039,6 +1061,7 @@ def trench_clips(pack):
 def build(unit, folder):
     pack = Pack(unit, SOURCE, ROOT)
     UNITS[unit](pack)
+    tuck(pack, most=(.8, 1.3 if unit == 'scout' else .7))  # The far cloak has long flat sides.
     pack.write(folder)
     roll.repair(folder)
     data, listed = idle.made(folder, unit)

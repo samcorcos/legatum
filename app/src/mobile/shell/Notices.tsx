@@ -64,6 +64,7 @@ export function Notices({ children }: { children?: ReactNode }) {
   const training = useGame((s) => !!s.training?.waiting);
   const resolvingToEnd = useGame((s) => s.resolvingToEnd);
   const pinging = useGame((s) => s.pingMode);
+  const pinning = useGame((s) => s.pinMode);
   const set = useGame((s) => s.set);
   // Another window holds this seat: its banner says so, and a refusal from here would only confuse it.
   const taken = useGame((s) => s.client?.kind === 'remote' && s.net?.conn === 'taken');
@@ -102,6 +103,11 @@ export function Notices({ children }: { children?: ReactNode }) {
         <LineIcon name="ping" size={18} />
         <span className="m-note-text">Tap a tile to ping it</span>
         <Close label="Cancel ping" onClose={() => useGame.getState().setPingMode(false)} />
+      </div>}
+      {pinning && <div className="m-fl m-note" role="status" data-testid="pins-hint">
+        <LineIcon name="ping" size={18} />
+        <span className="m-note-text">Tap a green tile to pin a city</span>
+        <Close label="Stop pinning" onClose={() => useGame.getState().setPinMode(false)} />
       </div>}
       <TeammatePings />
     </div>

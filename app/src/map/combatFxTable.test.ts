@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import type { CombatPlan, FxShot, Pt, ShotKind } from './combatFx';
-import type { Ground } from './combatFxTable';
+import type { CombatPlan, FxIntercept, FxShot, Pt, ShotKind } from './combatFx';
+import type { Ground, TableView } from './combatFxTable';
 import type { UnitView } from '../types';
 
 const brush = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
@@ -14,7 +14,7 @@ vi.mock('./combatFxDraw', async (real) => {
 vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
 vi.mock('../unitArt', async (real) => ({ ...await real<object>(), airPlanImage: () => ({ naturalWidth: 100, naturalHeight: 60 }) }));
 const { drawTableFx } = await import('./combatFxTable');
-const { rnd } = await import('./combatFx');
+const { rnd, INTERCEPT_FALL_MS } = await import('./combatFx');
 
 const KINDS: ShotKind[] = ['arrows', 'bolts', 'shot', 'stone', 'ball', 'shell', 'rocket', 'drone', 'bombs'];
 const shot = (kind: ShotKind, at: Partial<FxShot> = {}): FxShot => ({ kind, from: { x: 100, y: 200 }, to: { x: 260, y: 200 }, launch: 1000, flight: 700, hit: true, city: false, atCity: false, target: 2, shooter: 1, seed: 7, ...at });
@@ -28,8 +28,9 @@ const everything = () => plan({
   breaches: [{ city: 5, at: { x: 260, y: 200 }, t: 1800 }],
 });
 
+type Plane = { solid: boolean; share: number; at: Pt | null };
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean } } = {}) {
+function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean }; plane?: Plane | TableView['plane'] } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -38,7 +39,7 @@ function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number
   const flat = (q: Pt) => ({ x: q.x, y: q.y * 0.77 });
   drawTableFx(ctx as unknown as CanvasRenderingContext2D, p, t, {
     toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
-    hexPx: over.hexPx ?? (over.far ? 12 : 45), far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }), muzzle: () => over.muzzle ?? null,
+    hexPx: over.hexPx ?? (over.far ? 12 : 45), far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }), muzzle: () => over.muzzle ?? null, ...(over.plane && { plane: typeof over.plane === 'function' ? over.plane : () => over.plane as Plane }),
   }, () => ({ x: 260, y: 200 }));
   return out;
 }
@@ -223,4 +224,80 @@ it('points an arrow along its path at the very moment it leaves a raised bow, to
     expect(now.point.y, `climbs ${side} ${hexPx}`).toBeLessThan(now.feathers.y);
     expect(Math.hypot(now.point.x - soon.point.x, now.point.y - soon.point.y), `steady ${side} ${hexPx}`).toBeLessThan(hexPx * 0.01);
   }
+});
+
+it('paints no sprite of an aircraft that is solid, and drops one set of bombs from it', () => {
+  const images = (t: number, plane?: { solid: boolean; share: number; at: Pt | null }) => calls(plan({ shots: [shot('bombs', { craft: 'Bomber' })] }), t, { plane }).filter((c) => c.name === 'drawImage').length;
+  const solid = { solid: true, share: 1, at: { x: 200, y: 90 } }, painted = { solid: false, share: 1, at: null };
+  // Before the launch only the sprite and its shadow are there.
+  expect([images(900), images(900, painted), images(900, solid)]).toEqual([2, 2, 0]);
+  expect(images(1350, solid)).toBe(images(1350) - 2);
+  expect(images(1350, solid)).toBeGreaterThan(0);
+});
+
+it('lets the bombs of a solid aircraft go where it is, and brings them down on the target', () => {
+  const at = { x: 330, y: 20 }, p = plan({ shots: [shot('bombs', { craft: 'Bomber' })] }), s = p.shots[0];
+  const bombs = (t: number, plane?: { solid: boolean; share: number; at: Pt }) => {
+    const all = calls(p, t, { plane });
+    return all.flatMap((c, i) => c.name === 'drawImage' && keys.get(c.args[0]) === 'table-bombs' ? [all.slice(0, i).findLast((q) => q.name === 'translate')!.args] : []);
+  };
+  const first = bombs(s.launch + 45, { solid: true, share: 1, at }), last = bombs(s.launch + s.flight * 0.93, { solid: true, share: 1, at });
+  expect(first.length).toBeGreaterThan(0);
+  expect(Math.hypot(first[0][0] - at.x, first[0][1] - at.y)).toBeLessThan(8);
+  expect(Math.abs(last[0][0] - 260)).toBeLessThan(45);
+});
+
+it('lets no bomb be seen that fell from out of sight, and follows the others down', () => {
+  const p = plan({ shots: [shot('bombs', { craft: 'Bomber' })] }), s = p.shots[0], at = { x: 260, y: 20 };
+  for (const solid of [true, false]) for (const far of [false, true]) for (const k of [0.1, 0.5, 0.9]) {
+    // The aircraft itself is out of sight by now.
+    const falling = (share: number) => calls(p, s.launch + s.flight * k, { far, plane: (_, _w, t) => ({ solid, share: t <= s.launch ? share : 0, at: solid ? at : null }) }).filter((c) => (c.name === 'drawImage') && c.alpha > 0).length;
+    expect(falling(1), `${solid} ${far} ${k}`).toBeGreaterThan(0);
+    expect(falling(0), `${solid} ${far} ${k}`).toBe(0);
+  }
+});
+
+it('drops one mark from a solid aircraft far out too', () => {
+  const marks = (t: number, at?: Pt) => calls(plan({ shots: [shot('bombs', { craft: 'Bomber' })] }), t, { far: true, ...(at && { plane: { solid: true, share: 1, at } }) }).filter((c) => c.name === 'drawImage');
+  expect(marks(1350, { x: 260, y: 20 }).length).toBe(marks(1350).length);
+  expect(marks(1350, { x: 260, y: 20 }).length).toBeGreaterThan(0);
+});
+
+it('follows the solid aircraft of an interception with its smoke and fire, and paints neither of them', () => {
+  const x = { striker: 'JetBomber', fighter: 'Fighter', strikerId: 1, fighterId: 2, strikerFrom: { x: 100, y: 200 }, base: { x: 420, y: 200 }, meet: { x: 300, y: 200 }, meetHex: { q: 4, r: 3 }, t0: 0, tMeet: 1500, tOut: 2450,
+    strikerHit: true, fighterHit: false, strikerDown: true, fighterDown: false, strikerMine: true, fighterMine: false, seed: 5 } as FxIntercept;
+  const draw = (t: number, plane?: { solid: boolean; share: number; at: Pt | null }) => calls(plan({ intercepts: [x] }), t, { plane });
+  const count = (t: number, plane?: Parameters<typeof draw>[1]) => draw(t, plane).filter((c) => c.name === 'drawImage').length;
+  // Before they meet nothing smokes or burns.
+  expect([count(1450), count(1450, { solid: true, share: 1, at: { x: 5, y: 5 } })]).toEqual([4, 0]);
+  const at = { x: -4000, y: -4000 }, streaks = draw(1560, { solid: true, share: 1, at }).filter((c) => c.name === 'lineTo');
+  expect(streaks.length).toBeGreaterThan(0);
+  for (const s of streaks) expect(Math.hypot(s.args[0] - at.x, s.args[1] - at.y)).toBeLessThan(60);
+  // An aircraft that comes down in sight burns there, and one that comes down out of sight does not, whoever else goes down.
+  const crash = (over: Partial<FxIntercept>, hidden: ('striker' | 'fighter')[]) => calls(plan({ intercepts: [{ ...x, ...over }] }), x.tOut + INTERCEPT_FALL_MS + 120, {
+    plane: (_, which) => ({ solid: true, share: hidden.includes(which) ? 0 : 1, at }) }).filter((c) => c.name === 'drawImage').length;
+  const both = { fighterDown: true }, one = crash({}, []);
+  expect(one).toBeGreaterThan(5);
+  expect(crash({}, ['striker'])).toBe(0);
+  expect(crash({}, ['fighter'])).toBe(one);
+  expect(crash(both, ['striker', 'fighter'])).toBe(0);
+  for (const hidden of ['striker', 'fighter'] as const) {
+    expect(crash(both, [hidden])).toBeGreaterThan(5);
+    expect(crash(both, [hidden])).toBeLessThan(crash(both, []));
+  }
+  // Of a fight nobody here sees there is nothing at all, near and far: no smoke, no fire, no caption.
+  const lost = { ...x, fighterDown: true }, all = (far: boolean, plane?: TableView['plane']) => {
+    let n = 0;
+    for (let t = 0; t < 6000; t += 60) n += calls(plan({ intercepts: [lost] }), t, { far, plane }).filter((c) => ['drawImage', 'fillText', 'lineTo'].includes(c.name) && c.alpha > 0).length;
+    return n;
+  };
+  for (const solid of [true, false]) for (const far of [false, true]) {
+    expect(all(far, () => ({ solid, share: 0, at }))).toBe(0);
+    // Whoever saw them meet can read what came of it, also when both are gone from sight.
+    const words = (share: number) => calls(plan({ intercepts: [x] }), x.tOut + 500, { far, plane: (_, _w, t) => ({ solid, share: t <= x.tMeet ? share : 0, at }) }).filter((c) => c.name === 'fillText').length;
+    expect(words(1)).toBeGreaterThan(0);
+    expect(words(0)).toBe(0);
+  }
+  // What this seat may not see leaves no trace.
+  expect(draw(1560, { solid: true, share: 0, at }).filter((c) => c.name === 'lineTo')).toEqual([]);
 });

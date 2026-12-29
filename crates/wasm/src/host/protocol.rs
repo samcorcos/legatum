@@ -34,6 +34,10 @@ pub(crate) enum ClientMessage {
     ContinueAfterVictory {
         game_id: String,
     },
+    /// Loopback host ends the game for every seat, which then see the report ("End game").
+    EndGame {
+        game_id: String,
+    },
     Orders {
         game_id: String,
         turn: u32,

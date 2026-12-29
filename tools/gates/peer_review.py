@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish the current-head peer-review check, using trusted master code only.
+"""Publish the current-head peer-review commit status, using trusted master code only.
 
 Canonical issue comment (no indentation, quote or Markdown fence):
 Legatum review: gemini at <40 lowercase hexadecimal digits>
@@ -466,7 +466,7 @@ def merge_group_prs(api, merge_group, repo="."):
 
 
 def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None, fence=outside_fence,
-                dependabot_ok=is_dependabot_first_party_action_bump):
+                dependabot_ok=is_dependabot_first_party_action_bump, snapshots=None):
     """Evaluate a single PR's approval requirements; returns (reasons, closed)."""
     if pr is None:
         pr = api.request("GET", f"/pulls/{number}")
@@ -502,41 +502,47 @@ def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None
     closed = refreshed["state"] != "open"
     if not reasons and not closed:
         refreshed_comments = api.comments(number)
-        if fingerprint(pr, comments) != fingerprint(refreshed, refreshed_comments):
+        snapshot = fingerprint(pr, comments)
+        if snapshot != fingerprint(refreshed, refreshed_comments):
             reasons = ["PR head, metadata or comments changed during evaluation; rerun required"]
+        elif snapshots is not None:
+            snapshots[number] = snapshot
     return reasons, closed
+
+
+def publish(api, sha, state, summary):
+    # Statuses are append-only. A failed final write leaves pending in force.
+    print(summary, flush=True)
+    data = {"context": "peer-review", "state": state,
+            "description": " ".join(summary.split())[:140]}
+    if os.environ.get("GITHUB_RUN_ID"):
+        data["target_url"] = (f"https://github.com/{api.repository}/actions/runs/"
+                              f"{os.environ['GITHUB_RUN_ID']}")
+    api.request("POST", f"/statuses/{sha}", data)
 
 
 def run(api, number, classify=required_roles, fence=outside_fence):
     pr = api.request("GET", f"/pulls/{number}")
     if pr["state"] != "open":
-        print("Closed pull request; no check published.")
+        print("Closed pull request; no status published.")
         return None
     sha = pr["head"]["sha"]
     if not SHA.fullmatch(sha):
         raise ValueError("Invalid PR head")
-    check_run = api.request("POST", "/check-runs", {"name": "peer-review", "head_sha": sha,
-                           "status": "in_progress", "output": {"title": "Reviewing current approvals", "summary": "Checking exact-head peer and specialist verdicts."}})
-    reasons = []
-    operational_error = None
-    closed = False
+    publish(api, sha, "pending", "Checking current peer and specialist verdicts.")
     try:
         reasons, closed = evaluate_pr(api, number, classify=classify, pr=pr, fence=fence)
     except Exception as error:
-        operational_error = error
-        reasons = [f"Review evaluation failed: {type(error).__name__}: {error}"]
-    success = not reasons and not closed
-    summary = ("Pull request closed during evaluation; check cancelled." if closed else
-               "\n".join(reasons) if reasons else
-               "Required specialist verdicts and an eligible peer PASS match the exact current head.")
-    api.request("PATCH", f"/check-runs/{check_run['id']}", {"status": "completed",
-                "conclusion": "cancelled" if closed else "success" if success else "failure", "output": {
-                    "title": "Pull request closed" if closed else "Review requirements satisfied" if success else "Review requirements not satisfied",
-                    "summary": summary[:60000]}})
-    print(summary)
-    if operational_error is not None:
-        raise operational_error
-    return success
+        publish(api, sha, "error", f"Review evaluation failed: {type(error).__name__}: {error}")
+        raise
+    if closed:
+        publish(api, sha, "error", "Pull request closed during evaluation.")
+        return False
+    if reasons:
+        publish(api, sha, "failure", "\n".join(reasons))
+        return False
+    publish(api, sha, "success", "Required specialist verdicts and an eligible peer PASS match the exact current head.")
+    return True
 
 
 def run_merge_group(api, merge_group, resolve_prs=merge_group_prs, classify=required_roles, fence=outside_fence):
@@ -545,12 +551,9 @@ def run_merge_group(api, merge_group, resolve_prs=merge_group_prs, classify=requ
     head_sha = merge_group.get("head_sha")
     if not isinstance(head_sha, str) or not SHA.fullmatch(head_sha):
         raise ValueError("Invalid merge_group head_sha")
-    check_run = api.request("POST", "/check-runs", {"name": "peer-review", "head_sha": head_sha,
-                           "status": "in_progress", "output": {"title": "Reviewing merge group approvals",
-                           "summary": "Checking exact-head peer and specialist verdicts for all queued pull requests."}})
+    publish(api, head_sha, "pending", "Checking peer and specialist verdicts for all queued pull requests.")
     reasons = []
-    operational_error = None
-    checked = []
+    snapshots = {}
     try:
         validate_merge_group(merge_group)
         prs = resolve_prs(api, merge_group)
@@ -561,26 +564,27 @@ def run_merge_group(api, merge_group, resolve_prs=merge_group_prs, classify=requ
                 raise ValueError(f"Invalid constituent PR number: {number!r}")
             if not isinstance(expected_sha, str) or not SHA.fullmatch(expected_sha):
                 raise ValueError(f"Invalid expected SHA for PR #{number}")
-            pr_reasons, closed = evaluate_pr(api, number, classify=classify, expected_sha=expected_sha, fence=fence)
-            checked.append(f"#{number}")
+            pr_reasons, closed = evaluate_pr(api, number, classify=classify, expected_sha=expected_sha,
+                                             fence=fence, snapshots=snapshots)
             if closed:
                 reasons.append(f"PR #{number}: Pull request is not open")
             elif pr_reasons:
                 reasons.append(f"PR #{number}: " + "; ".join(pr_reasons))
+        # Earlier approvals may have changed while evaluating later PRs.
+        if not reasons:
+            for number, snapshot in list(snapshots.items())[:-1]:
+                current = api.request("GET", f"/pulls/{number}")
+                if snapshot != fingerprint(current, api.comments(number)):
+                    reasons.append(f"PR #{number} changed during merge group evaluation")
     except Exception as error:
-        operational_error = error
-        reasons = [f"Merge group review evaluation failed: {type(error).__name__}: {error}"]
-    success = not reasons
-    summary = ("\n".join(reasons) if reasons else
-               f"Required specialist verdicts and an eligible peer PASS match the exact reviewed head for all queued PRs ({', '.join(checked)}).")
-    api.request("PATCH", f"/check-runs/{check_run['id']}", {"status": "completed",
-                "conclusion": "success" if success else "failure", "output": {
-                    "title": "Merge group review requirements satisfied" if success else "Merge group review requirements not satisfied",
-                    "summary": summary[:60000]}})
-    print(summary)
-    if operational_error is not None:
-        raise operational_error
-    return success
+        publish(api, head_sha, "error", f"Merge group review evaluation failed: {type(error).__name__}: {error}")
+        raise
+    if reasons:
+        publish(api, head_sha, "failure", "\n".join(reasons))
+        return False
+    checked = ", ".join(f"#{number}" for number in snapshots)
+    publish(api, head_sha, "success", f"Exact-head peer and specialist verdicts passed for {checked}.")
+    return True
 
 
 def main():

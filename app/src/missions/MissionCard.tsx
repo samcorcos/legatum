@@ -1,5 +1,6 @@
 // One mission in full: the painting, its history, where it can be done, the deeds with live numbers, what holds its VP,
 // and one filled button. `MissionCardBody` scrolls; `MissionActions` is the foot under it.
+import { MissionGift } from './MissionGift';
 import { feel } from '../feel';
 import { useGame } from '../store';
 import type { Faction, Order, PlayerView } from '../types';
@@ -67,6 +68,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
         <ul className="ms-site">{(site.length ? site : [`any city of ${mine ? 'yours' : 'theirs'}`]).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul></>}
       <h4>What to do</h4>
       <Deeds words={mine ? node.words.mine : node.words.rival} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} treasury={mine ? node.treasury : undefined} grow={text.grow} />
+      {mine && !view.finished && text.gift !== undefined && <MissionGift view={view} node={node} orders={orders} />}
       {home && <p className="ms-keep" data-testid="mission-home">{home} counts as your capital.</p>}
       {work && <p className="ms-keep" data-testid="mission-work">{work}</p>}
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>

@@ -78,6 +78,13 @@ describe('online order reconciliation in the store', () => {
     expect(recover(playerView(turn), [loss]).reportOpen).toBe(false);
   });
 
+  it('opens the game report, not the missed turn, when the host ended the game while you were away', () => {
+    useGame.setState({ orders: [[{ type: 'SleepUnit', unit: 7 }]], outcomeDismissed: true });
+    const state = recover({ ...playerView(6), finished: true, ended_early: true }, [loss]);
+    expect(state).toMatchObject({ outcomeStage: 'report', outcomeDismissed: false, reportOpen: false, orders: [[]] });
+    expect(state.reportHistory).toHaveLength(1);
+  });
+
   it.each(['reload', 'replacement', 'stale', 'watching', 'was watching', 'eliminated', 'was eliminated', 'changed player', 'changed seat'])('leaves losses manual or absent on %s', (reason) => {
     if (reason === 'reload') {
       useGame.getState().leaveOnline();

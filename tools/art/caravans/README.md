@@ -11,13 +11,16 @@ blender -b --factory-startup --python-exit-code 1 \
 Each model produces an editable GLB with named parts and three orthographic PNGs.
 Blender coordinates use Z up, the nose points toward negative X and the wheels
 sit on Z = 0. The previews fit each model independently. Use the dimensions in
-the parts lists when comparing sizes. The horse comes from the existing Horseman
-pack in `assets/tabletop/unit-horseman`. The cargo, wagon, lorry and semi are
+the parts lists when comparing sizes. The horse comes from the Horseman's pack
+(`assets/tabletop/unit-horseman`) as it was at the commit named in `horse.py`,
+read from Git, so a shallow clone can't build it. The cargo, wagon, lorry and semi are
 original geometry.
 The ochre band marks the cab on both and continues along the semi trailer.
 
 `tabletop.py` packs all four for the 3D map (`assets/tabletop/caravans`), each at about 3,200, 1,100 and 380 triangles, with one flat
 colour for each paint and the open sky baked into every corner. The horses walk with the bones of the Horseman's march.
+Two builds of the packhorse and the wagon are not the same byte for byte: Blender splits and thins a few of their triangles differently
+each time. The lorry, the semi, the walk and the paint are.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P tools/art/caravans/tabletop.py

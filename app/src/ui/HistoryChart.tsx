@@ -108,8 +108,9 @@ export function HistoryChart({
   // End labels: a roundel at each line's last point, spread so none overlaps.
   // End roundels only where they help: your own line, the winner's and the one picked out (the legend carries the rest),
   // and none for a line that ended early (a fallen empire's roundel would sit on the axis).
+  // An empire you have not met never gets one: its portrait would say who it is.
   const ends = lines
-    .filter((l) => (l.empire.mine || l.empire.winner || focus === l.empire.id) && l.drawn === l.values.length)
+    .filter((l) => !l.empire.unmet && (l.empire.mine || l.empire.winner || focus === l.empire.id) && l.drawn === l.values.length)
     .map((l) => ({ l, at: first + Math.max(0, l.drawn - 1), v: l.values[Math.max(0, l.drawn - 1)] ?? 0 }));
   const endYs = spreadLabels(ends.map((e) => y(e.v)), 20, pad.t + 8, pad.t + plotH);
   const xTicks = useMemo(() => {

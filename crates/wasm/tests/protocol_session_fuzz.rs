@@ -1275,6 +1275,7 @@ fn net_host_joined_peers_resist_order_floods_ping_floods_code_bruteforce_and_bad
         json!({"type":"game_remove","seat":0}),
         json!({"type":"game_release","seat":0}),
         json!({"type":"continue_after_victory","game_id":game_id}),
+        json!({"type":"end_game","game_id":game_id}),
         json!({"type":"observer_perspective","perspective":null}),
         json!({"type":"observer_perspective","perspective":255}),
         json!({"type":"deal_quote","req_id":1,"to":2,"kind":"Trade","gold_per_turn":i32::MIN}),
