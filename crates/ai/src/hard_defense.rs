@@ -316,8 +316,21 @@ impl Planner<'_> {
         {
             return;
         }
+        // The city is reserved for its garrison. Respect rest's two purchase
+        // spaces and moves already issued, including staging at earlier cities.
         let mut staging = Vec::new();
         for _ in 0..2 {
+            let reserved = |h, except| {
+                self.orders.iter().any(|o| {
+                    matches!(o,
+                        Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                            if Some(*unit) != except && *to == h)
+                })
+            };
+            let room = self
+                .free_spawn_tiles(city.pos)
+                .filter(|h| *h != city.pos && !reserved(*h, None))
+                .count();
             let choice = self
                 .ctx
                 .own_units
@@ -326,20 +339,32 @@ impl Planner<'_> {
                 .filter(|u| {
                     u.military
                         && u.ranged == 0
-                        && u.pos != city.pos
+                        && u.kind != UnitKind::Scout
                         && !self.allocation.protected_units.contains(&u.id)
                 })
                 .filter(|u| Some(u.id) != assigned && !staging.contains(&u.id))
                 .filter(|u| Some(u.id) != self.roman_founder)
                 .filter(|u| !self.rome_founders_now.contains(&u.id))
                 .filter(|u| !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
-                .filter(|u| u.pos.distance(city.pos) > 1 && u.pos.distance(city.pos) <= 5)
+                .filter(|u| u.pos.distance(city.pos) <= 5)
                 .filter_map(|u| {
+                    // An incumbent fills one of the same two posts next turn.
+                    // Leave exposed or recovering troops free to withdraw.
+                    if u.pos.distance(city.pos) == 1 {
+                        return (room >= 2
+                            && self.exposure_at(u.pos) == 0
+                            && u.hp >= self.recover_hp_for(u))
+                        .then_some((u, u.pos));
+                    }
+                    if room <= 2 {
+                        return None;
+                    }
                     let dest = u
                         .pos
                         .within_iter(u.max_moves.max(1))
                         .filter(|h| h.distance(city.pos) < u.pos.distance(city.pos))
                         .filter(|h| h.distance(city.pos) >= 1)
+                        .filter(|h| !reserved(*h, Some(u.id)))
                         .filter(|h| {
                             self.view()
                                 .index(*h)
@@ -351,6 +376,7 @@ impl Planner<'_> {
                 })
                 .max_by_key(|(u, h)| {
                     (
+                        u.pos == *h,
                         u.pos.distance(city.pos) - h.distance(city.pos),
                         self.defender_soak(u, attackers, terrain),
                         std::cmp::Reverse(u.id),
@@ -358,6 +384,17 @@ impl Planner<'_> {
                 });
             let Some((u, dest)) = choice else { break };
             staging.push(u.id);
+            if dest == u.pos {
+                if self.orders.iter().any(|o| {
+                    matches!(o,
+                        Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
+                            if *unit == u.id && to.distance(city.pos) > 1
+                                && !self.ctx.own_cities.iter().any(|c| c.pos == *to))
+                }) {
+                    self.replace_supported_order(u.id, Order::SkipUnit { unit: u.id });
+                }
+                continue;
+            }
             self.replace_supported_order(
                 u.id,
                 Order::MoveUnit {
@@ -1667,15 +1704,8 @@ mod tests {
         assert_eq!(crate::analysis::Ctx::new(&v).threat[0], 0);
     }
 
-    #[test]
-    fn peaceful_raider_changes_settler_safety_only_when_war_is_legal() {
-        let mut v = ViewBuilder::new(24, 16)
-            .city(1, ME, Hex::new(6, 6), 3)
-            .owner(Hex::new(10, 6), ENEMY)
-            .unit(5, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
-            .build();
+    fn allow_declaration(v: &mut PlayerView) {
         v.diplomacy.legacy = false;
-        let at = v.index(Hex::new(9, 6)).unwrap();
         let against = v.team_of(ENEMY);
         v.diplomacy.actions.push(DiplomaticAction {
             new_wars: Vec::new(),
@@ -1691,6 +1721,120 @@ mod tests {
             upkeep: 0,
             betrayal: false,
         });
+    }
+
+    #[test]
+    fn peaceful_staging_keeps_two_distinct_posts_until_the_threat_leaves() {
+        let city = Hex::new(6, 6);
+        let homes = [Hex::new(4, 6), Hex::new(4, 7)];
+        let mut v = ViewBuilder::new(24, 16)
+            .city(1, ME, city, 3)
+            .unit(1, ME, UnitKind::Spearman, city)
+            .unit(2, ME, UnitKind::Spearman, homes[0])
+            .unit(3, ME, UnitKind::Spearman, homes[1])
+            .unit(4, ENEMY, UnitKind::Spearman, Hex::new(9, 6))
+            .build();
+        allow_declaration(&mut v);
+        let mut posts = None;
+        for turn in 0..6 {
+            if turn == 5 {
+                v.units[3].pos = Hex::new(15, 6);
+            }
+            let mut p = planner(&v);
+            p.decisions.supported_defence = 1;
+            // The earlier field plan sends both guards back out every turn.
+            for (u, to) in v.units[1..3].iter().zip(homes) {
+                p.orders.push(if u.pos == to {
+                    Order::SkipUnit { unit: u.id }
+                } else {
+                    Order::MoveUnit { unit: u.id, to }
+                });
+            }
+            p.supported_defence_orders();
+            for order in p.orders {
+                if let Order::MoveUnit { unit, to } = order {
+                    v.units.iter_mut().find(|u| u.id == unit).unwrap().pos = to;
+                }
+            }
+            let now = [v.units[1].pos, v.units[2].pos];
+            assert_eq!(v.units[0].pos, city);
+            if turn < 5 {
+                assert_ne!(now[0], now[1]);
+                assert!(now.iter().all(|h| h.distance(city) == 1), "{now:?}");
+                assert_eq!(now, *posts.get_or_insert(now));
+            } else {
+                assert_eq!(now, homes);
+            }
+            v.turn += 1;
+        }
+    }
+
+    #[test]
+    fn peaceful_staging_respects_other_destinations_and_scout_orders() {
+        let city = Hex::new(6, 6);
+        let v = ViewBuilder::new(24, 16)
+            .city(1, ME, city, 3)
+            .unit(1, ME, UnitKind::Spearman, city)
+            .unit(2, ME, UnitKind::Spearman, Hex::new(4, 6))
+            .unit(3, ME, UnitKind::Scout, Hex::new(6, 4))
+            .unit(4, ENEMY, UnitKind::Spearman, Hex::new(9, 6))
+            .unit(5, ME, UnitKind::Archer, Hex::new(5, 5))
+            .build();
+        let reserved = Hex::new(5, 6);
+        let mut p = planner(&v);
+        let scout = Order::SkipUnit { unit: UnitId(3) };
+        p.orders.push(scout.clone());
+        p.orders.push(Order::MoveUnit {
+            unit: UnitId(5),
+            to: reserved,
+        });
+        p.stage_supported_defence(&v.cities[0], &[&v.units[3]]);
+        assert!(p.orders.contains(&scout));
+        assert!(
+            p.orders
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit: UnitId(2), to }
+            if *to != reserved && to.distance(city) == 1))
+        );
+    }
+
+    #[test]
+    fn peaceful_staging_reserves_spawn_room_but_fills_an_empty_city() {
+        let city = Hex::new(6, 6);
+        let mut b = ViewBuilder::new(24, 16)
+            .city(1, ME, city, 3)
+            .unit(1, ME, UnitKind::Spearman, city)
+            .unit(2, ME, UnitKind::Spearman, Hex::new(4, 6))
+            .unit(3, ME, UnitKind::Scout, Hex::new(6, 4))
+            .unit(4, ENEMY, UnitKind::Spearman, Hex::new(9, 6));
+        for h in city.neighbors().into_iter().cycle().skip(4).take(4) {
+            b = b.terrain(h, legatum_core::Terrain::Mountains);
+        }
+        let mut v = b.build();
+        let mut p = planner(&v);
+        p.stage_supported_defence(&v.cities[0], &[&v.units[3]]);
+        assert!(p.orders.is_empty(), "{:?}", p.orders);
+        v.units.remove(0);
+        let mut p = planner(&v);
+        p.stage_supported_defence(&v.cities[0], &[&v.units[2]]);
+        assert_eq!(
+            p.orders,
+            [Order::MoveUnit {
+                unit: UnitId(2),
+                to: city
+            }]
+        );
+    }
+
+    #[test]
+    fn peaceful_raider_changes_settler_safety_only_when_war_is_legal() {
+        let mut v = ViewBuilder::new(24, 16)
+            .city(1, ME, Hex::new(6, 6), 3)
+            .owner(Hex::new(10, 6), ENEMY)
+            .unit(5, ENEMY, UnitKind::Spearman, Hex::new(10, 6))
+            .build();
+        allow_declaration(&mut v);
+        let at = v.index(Hex::new(9, 6)).unwrap();
         let mut p = planner(&v);
         assert!(!p.ctx.settler_danger[at]);
         p.prepare_hard_defense();
