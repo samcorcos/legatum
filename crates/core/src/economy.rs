@@ -2910,7 +2910,8 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
 }
 
 /// Per-city lazily cached invariants shared across all `ProductionOption`s in `city_detail`
-/// (`buy_check_cached`), avoiding repeated `state.units`/`state.cities` scans per item.
+/// (`buy_check_cached` and `ProductionOption::no_room`), avoiding repeated
+/// `state.units`/`state.cities` scans per item.
 #[derive(Default)]
 pub(crate) struct CityBuyCache {
     walls_blocked: Option<bool>,
@@ -2919,6 +2920,34 @@ pub(crate) struct CityBuyCache {
     spawn_military: Option<bool>,
     spawn_civilian: Option<bool>,
     spawn_aircraft: Option<bool>,
+}
+
+impl CityBuyCache {
+    /// Whether `item` has room to spawn in `city` (`placement_blocker(state, city, item).is_none()`),
+    /// cached at most once per spawn class (aircraft, military, civilian) per city.
+    pub(crate) fn has_spawn_room(
+        &mut self,
+        state: &GameState,
+        city: &City,
+        item: ProductionItem,
+    ) -> bool {
+        let ProductionItem::Unit { unit } = item else {
+            return true;
+        };
+        if data::is_aircraft(unit) {
+            *self.spawn_aircraft.get_or_insert_with(|| {
+                crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_some()
+            })
+        } else if data::unit_stats(unit).military {
+            *self.spawn_military.get_or_insert_with(|| {
+                crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_some()
+            })
+        } else {
+            *self.spawn_civilian.get_or_insert_with(|| {
+                crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_some()
+            })
+        }
+    }
 }
 
 pub(crate) fn buy_check_cached<R: Reason>(
@@ -3077,35 +3106,22 @@ pub(crate) fn buy_check_cached<R: Reason>(
             }),
         ));
     };
-    if let ProductionItem::Unit { unit } = item {
-        let has_spawn = if data::is_aircraft(unit) {
-            *cache.spawn_aircraft.get_or_insert_with(|| {
-                crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_some()
-            })
-        } else if data::unit_stats(unit).military {
-            *cache.spawn_military.get_or_insert_with(|| {
-                crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_some()
-            })
-        } else {
-            *cache.spawn_civilian.get_or_insert_with(|| {
-                crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_some()
-            })
-        };
-        if !has_spawn {
-            return Some((
-                BuyBlock::NoSpawnTile,
-                R::word(|| {
-                    if data::is_aircraft(unit) {
-                        format!(
-                            "The hangar is full: a city bases {} aircraft",
-                            data::air_base_cap(&owner.techs)
-                        )
-                    } else {
-                        "No room for the new unit: move a unit away from the city".into()
-                    }
-                }),
-            ));
-        }
+    if let ProductionItem::Unit { unit } = item
+        && !cache.has_spawn_room(state, city, item)
+    {
+        return Some((
+            BuyBlock::NoSpawnTile,
+            R::word(|| {
+                if data::is_aircraft(unit) {
+                    format!(
+                        "The hangar is full: a city bases {} aircraft",
+                        data::air_base_cap(&owner.techs)
+                    )
+                } else {
+                    "No room for the new unit: move a unit away from the city".into()
+                }
+            }),
+        ));
     }
     if let Some(reason) = crate::resources::buy_check_with_supply::<R>(state, city, item, supply) {
         return Some((BuyBlock::Resource, reason));
