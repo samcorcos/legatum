@@ -568,6 +568,8 @@ impl Planner<'_> {
 
     /// Whether we refuse to pay Gold or GPT for Peace to `other` because `other` is the public
     /// coalition pact target (`v.diplomacy.pact`) and none of our cities is about to fall to it.
+    /// Intentionally applies even when `pact.members` is empty: the view shows an empty pact
+    /// against any clear public leader, and we never want to feed Peace tribute to that leader.
     pub(crate) fn refuses_pact_target_tribute(&self, other: TeamId) -> bool {
         self.view()
             .diplomacy
@@ -577,9 +579,12 @@ impl Planner<'_> {
             && !self.city_falling_to(other)
     }
 
-    /// Whether the war front with `other` is quiet from `PlayerView` (and our own recent combat
-    /// log): no visible military (non-Scout) units within 5 hexes of either side's cities, no
-    /// damaged own city or `endangered_by(other)`, and no recent attacks against `other`.
+    /// Whether the war front with `other` is quiet from `PlayerView` (and our own combat log):
+    /// no visible military (non-Scout) units of `other` within 5 hexes of our team's cities (plus
+    /// 1-turn remembered threats on fresh next-turn Peace replies, #2239), no military (non-Scout)
+    /// units of ours that `other` can see (inside its territory or unobstructed `CITY_SIGHT` of
+    /// its known cities, preventing Pillar 5 fog leaks), no `endangered_by(other)` or attributable
+    /// damaged own city, and no recent recorded attacks (`war_fights`) against `other`.
     pub(crate) fn quiet_war_front(&self, other: TeamId) -> bool {
         self.quiet_war_front_inner(other, false)
     }
@@ -593,6 +598,13 @@ impl Planner<'_> {
             .find(|r| r.between(v.team, other) && r.state == RelationState::War)
         else {
             return false;
+        };
+        let near_team_city = |team: TeamId, pos: Hex, max_dist: i32| {
+            v.cities.iter().any(|c| {
+                !c.owner.is_barbarian()
+                    && v.team_of(c.owner) == team
+                    && pos.distance(c.pos) <= max_dist
+            })
         };
         let other_conflict_possible = self.active_war_teams().iter().any(|&t| t != other)
             || v.diplomacy.relations.iter().any(|r| {
@@ -613,18 +625,15 @@ impl Planner<'_> {
                             && u.pos.distance(c.pos) <= 8
                     }))
         });
-        if self.endangered_by(other) || damaged_own_city {
-            return false;
-        }
-        if self
+        let recent_fight = self
             .campaigns
             .plan
             .war_fights
             .get(&other)
             .is_some_and(|&turn| {
                 turn >= war.effective_turn && v.turn.saturating_sub(turn) <= QUIET_WAR_FIGHT_WINDOW
-            })
-        {
+            });
+        if self.endangered_by(other) || damaged_own_city || recent_fight {
             return false;
         }
         let enemy_near_home = self.ctx.enemy_units.iter().any(|u| {
@@ -632,45 +641,40 @@ impl Planner<'_> {
                 && u.kind != UnitKind::Scout
                 && !u.owner.is_barbarian()
                 && v.team_of(u.owner) == other
-                && v.cities.iter().any(|c| {
-                    !c.owner.is_barbarian()
-                        && v.team_of(c.owner) == v.team
-                        && u.pos.distance(c.pos) <= 5
-                })
+                && near_team_city(v.team, u.pos, 5)
         });
-        if enemy_near_home {
-            return false;
-        }
-        if include_remembered_home {
-            let remembered_near_home = self.ctx.remembered_threats.iter().any(|o| {
+        let remembered_near_home = include_remembered_home
+            && self.ctx.remembered_threats.iter().any(|o| {
                 !o.owner.is_barbarian()
                     && o.kind != UnitKind::Scout
                     && legatum_core::data::unit_stats(o.kind).military
                     && v.team_of(o.owner) == other
                     && o.seen_turn + 1 >= v.turn
                     && !self.ctx.enemy_units.iter().any(|u| u.id == o.unit)
-                    && v.cities.iter().any(|c| {
-                        !c.owner.is_barbarian()
-                            && v.team_of(c.owner) == v.team
-                            && o.pos.distance(c.pos) <= 5
-                    })
+                    && near_team_city(v.team, o.pos, 5)
             });
-            if remembered_near_home {
-                return false;
-            }
-        }
-        let ours_near_them = v.cities.iter().any(|c| {
-            !c.owner.is_barbarian()
-                && v.team_of(c.owner) == other
-                && v.units.iter().any(|u| {
-                    !u.owner.is_barbarian()
-                        && v.team_of(u.owner) == v.team
-                        && u.military
-                        && u.kind != UnitKind::Scout
-                        && u.pos.distance(c.pos) <= 5
-                })
+        // Only count our own units that `other` can also observe (inside its territory or
+        // unobstructed `CITY_SIGHT` of its known cities) so "What would it take?" quotes never
+        // reveal hidden advancing armies beyond rival sight (Pillar 5).
+        let ours_seen_by_them = v.units.iter().any(|u| {
+            !u.owner.is_barbarian()
+                && v.team_of(u.owner) == v.team
+                && u.military
+                && u.kind != UnitKind::Scout
+                && (v
+                    .tile(u.pos)
+                    .is_some_and(|t| t.owner.is_some_and(|o| v.team_of(o) == other))
+                    || v.cities.iter().any(|c| {
+                        !c.owner.is_barbarian()
+                            && v.team_of(c.owner) == other
+                            && u.pos.distance(c.pos) <= legatum_core::data::CITY_SIGHT
+                            && legatum_core::los::blocker(c.pos, u.pos, |h| {
+                                v.tile(h).filter(|t| t.explored).and_then(|t| t.terrain)
+                            })
+                            .is_none()
+                    }))
         });
-        !ours_near_them
+        !(enemy_near_home || remembered_near_home || ours_seen_by_them)
     }
 
     /// The `(gold, gold_per_turn)` terms to put in our own offer of `kind` to `to`: positive pays,
@@ -1401,7 +1405,24 @@ impl Planner<'_> {
                     return Ok(-100);
                 }
                 let quiet = self.quiet_war_front_inner(other, fresh_peace_reply);
-                let price = if quiet { 0 } else { self.tribute(other) };
+                // Core sets `created_turn = submit_turn + 1` at the turn boundary (`diplomacy.rs`),
+                // so a proposal sent on Turn T arrives on Turn T+1 with `created_turn == v.turn`
+                // (while synthetic tests may set `created_turn == T`). Gate on `known_proposer`
+                // so live same-turn `suggest_deal_gold` probes (`None`) always price the live front.
+                let was_quiet_at_quote = known_proposer.is_some()
+                    && (p.created_turn == self.view().turn
+                        || p.created_turn + 1 == self.view().turn)
+                    && self
+                        .campaigns
+                        .plan
+                        .quiet_fronts
+                        .get(&other)
+                        .is_some_and(|&turn| turn + 1 == self.view().turn);
+                let price = if quiet || was_quiet_at_quote {
+                    0
+                } else {
+                    self.tribute(other)
+                };
                 let win_pad = if fresh_peace_reply {
                     (price / 20).max(FRESH_PEACE_CAP_GRACE_MIN)
                 } else {
@@ -7324,6 +7345,268 @@ mod tests {
             planner(&v_t26).deal_response_score(&fresh_offer, enemy, Some(20)),
             Some(-100),
             "2-turn stale threat must treat front as quiet and refuse tribute"
+        );
+    }
+
+    #[test]
+    fn quiet_front_peace_quote_does_not_leak_unseen_army_beyond_city_sight() {
+        let enemy = TeamId(1);
+        // Hidden advancing Spearman 5 tiles from P1's city (24, 15) -> outside CITY_SIGHT (3).
+        let mut s_empty = war_state(200, false);
+        visibility::reveal_all_to_team(&mut s_empty, PlayerId(0));
+        let mut s_hidden_far = war_state(200, false);
+        spawn_unit(
+            &mut s_hidden_far,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(19, 15),
+        );
+        visibility::update_explored(&mut s_hidden_far);
+        visibility::reveal_all_to_team(&mut s_hidden_far, PlayerId(0));
+
+        // Hidden Spearman 3 tiles from P1's city behind a Mountain blocker -> also unseen by P1.
+        let mut s_hidden_los = war_state(200, false);
+        let mountain = Hex::from_offset(22, 15);
+        s_hidden_los.map.get_mut(mountain).unwrap().terrain = Terrain::Mountains;
+        spawn_unit(
+            &mut s_hidden_los,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(21, 15),
+        );
+        visibility::update_explored(&mut s_hidden_los);
+        visibility::reveal_all_to_team(&mut s_hidden_los, PlayerId(0));
+
+        // Confirm identical rival views for empty vs hidden-far (same terrain, zero seen units).
+        let v_rival_empty = player_view(&s_empty, PlayerId(1));
+        let v_rival_far = player_view(&s_hidden_far, PlayerId(1));
+        assert_eq!(
+            v_rival_empty.units, v_rival_far.units,
+            "rival must see no difference when AI Spearman is 5 tiles away"
+        );
+        let v_rival_los = player_view(&s_hidden_los, PlayerId(1));
+        assert!(
+            v_rival_los.units.iter().all(|u| u.owner != PlayerId(0)),
+            "rival must not see AI Spearman behind a Mountain"
+        );
+
+        let quote_for = |s: &GameState| {
+            let mut v = player_view(s, PlayerId(0));
+            v.players[0].army = 200;
+            v.players[1].army = 100;
+            v.players[0].faction = Faction::India;
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::India), Faction::India, 1);
+            p.plan_routing = true;
+            p.campaigns.plan.active = Some(crate::plan::Plan {
+                kind: crate::plan::PlanKind::Peace { with: enemy },
+                start_turn: v.turn - 5,
+                review_turn: v.turn + 5,
+                reserve: 0,
+                value: 0,
+                terms: Vec::new(),
+                breach: false,
+                misses: 0,
+            });
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500)
+        };
+
+        let q_empty = quote_for(&s_empty);
+        let q_far = quote_for(&s_hidden_far);
+        let q_los = quote_for(&s_hidden_los);
+        assert_eq!(
+            q_empty,
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            }
+        );
+        assert_eq!(
+            q_far, q_empty,
+            "unseen Spearman 5 tiles from rival city must not leak through Peace quote"
+        );
+        assert_eq!(
+            q_los, q_empty,
+            "unseen Spearman behind Mountain LOS blocker must not leak through Peace quote"
+        );
+
+        // Positive control: Spearman 2 tiles away on clear Grassland IS seen by rival's city and
+        // activates tribute pricing (>= 63 Gold).
+        let mut s_visible = war_state(200, false);
+        spawn_unit(
+            &mut s_visible,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(22, 15),
+        );
+        visibility::update_explored(&mut s_visible);
+        assert!(
+            player_view(&s_visible, PlayerId(1))
+                .units
+                .iter()
+                .any(|u| u.owner == PlayerId(0)),
+            "control: rival city must see Spearman at distance 2 on Grassland"
+        );
+        let DealSuggestion::Accepted { gold: q_vis, .. } = quote_for(&s_visible) else {
+            panic!("expected Accepted on visible active front");
+        };
+        assert!(
+            q_vis >= 63,
+            "visible Spearman inside rival city sight should trigger tribute (>= 63), got {q_vis}"
+        );
+    }
+
+    #[test]
+    fn quiet_zero_gold_peace_quote_survives_own_unit_advancing_next_turn() {
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::AiDifficulty;
+
+        let enemy = TeamId(1);
+        // Turn 50: winning AI (India, 200 vs 100) has a Spearman 4 tiles from rival city (outside
+        // CITY_SIGHT = 3), so the front is quiet and quotes 0 Gold.
+        let mut s = war_state(200, false);
+        s.players[0].faction = Faction::India;
+        let spearman = spawn_unit(
+            &mut s,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(20, 15),
+        );
+        visibility::update_explored(&mut s);
+        visibility::reveal_all_to_team(&mut s, PlayerId(0));
+
+        let mut v_t50 = player_view(&s, PlayerId(0));
+        v_t50.players[0].army = 200;
+        v_t50.players[1].army = 100;
+        let peace_plan = crate::plan::Plan {
+            kind: crate::plan::PlanKind::Peace { with: enemy },
+            start_turn: 45,
+            review_turn: 60,
+            reserve: 0,
+            value: 0,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        };
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Hard);
+        brain.campaigns.plan.active = Some(peace_plan.clone());
+        assert_eq!(
+            brain.suggest_deal_gold(&v_t50, enemy, TreatyKind::Peace, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            },
+            "Turn 50 quiet front must quote 0 Gold"
+        );
+
+        // Run Turn 50 orders on the brain (recording `quiet_fronts[enemy] = 50`), while rival
+        // submits the quoted 0-Gold Peace offer and AI's Spearman advances into distance 3 of
+        // rival's city (inside CITY_SIGHT = 3, outside `dead_war`'s distance <= 2 besieging check).
+        let _ai_t50_orders = brain.orders(&v_t50);
+        let mut turn_orders = std::collections::BTreeMap::new();
+        turn_orders.insert(
+            PlayerId(0),
+            vec![Order::MoveUnit {
+                unit: spearman,
+                to: Hex::from_offset(21, 15),
+            }],
+        );
+        turn_orders.insert(
+            PlayerId(1),
+            vec![Order::ProposeTreaty {
+                to: TeamId(0),
+                kind: TreatyKind::Peace,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+            }],
+        );
+        let (mut s_t51, _) = rules::resolve_turn(&s, &turn_orders);
+        // Ensure Spearman reached distance 3 (visible to rival's city) and war balance stays 200:100.
+        s_t51.units.get_mut(&spearman).unwrap().pos = Hex::from_offset(21, 15);
+        visibility::update_explored(&mut s_t51);
+        assert!(
+            player_view(&s_t51, PlayerId(1))
+                .units
+                .iter()
+                .any(|u| u.owner == PlayerId(0)),
+            "rival city must see advancing Spearman at distance 3 (CITY_SIGHT)"
+        );
+        let mut v_t51 = player_view(&s_t51, PlayerId(0));
+        v_t51.players[0].army = 200;
+        v_t51.players[1].army = 100;
+        assert!(
+            !planner(&v_t51).quiet_war_front(enemy),
+            "Turn 51 front must now be active once Spearman entered rival CITY_SIGHT"
+        );
+        let pid = v_t51
+            .diplomacy
+            .proposals
+            .iter()
+            .find(|p| p.from == enemy && p.kind == TreatyKind::Peace)
+            .expect("incoming 0-Gold Peace proposal from Turn 50")
+            .id;
+
+        // Turn 51: Spearman is now inside rival city sight, yet the freshly-arrived 0-Gold Peace
+        // quoted on quiet Turn 50 MUST be accepted (zero quote-break).
+        let ai_t51_orders = brain.orders(&v_t51);
+        assert_eq!(
+            response_accept(&ai_t51_orders, pid),
+            Some(true),
+            "quiet 0-Gold Peace quote from Turn 50 must survive our own unit advancing on Turn 51: {ai_t51_orders:?}"
+        );
+
+        // Negative control: if Spearman was ALREADY at distance 3 on Turn 50 (active front, quote
+        // >= 63g), ignoring the quote and sending 0 Gold must still be declined on Turn 51.
+        let mut s_active = war_state(200, false);
+        s_active.players[0].faction = Faction::India;
+        spawn_unit(
+            &mut s_active,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(21, 15),
+        );
+        visibility::update_explored(&mut s_active);
+        visibility::reveal_all_to_team(&mut s_active, PlayerId(0));
+        let mut v_act_50 = player_view(&s_active, PlayerId(0));
+        v_act_50.players[0].army = 200;
+        v_act_50.players[1].army = 100;
+        let mut brain_act =
+            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Hard);
+        brain_act.campaigns.plan.active = Some(peace_plan);
+        let DealSuggestion::Accepted { gold: q_act, .. } =
+            brain_act.suggest_deal_gold(&v_act_50, enemy, TreatyKind::Peace, 0, 500, 500)
+        else {
+            panic!("expected Accepted on active Turn 50 front");
+        };
+        assert!(
+            q_act >= 63,
+            "control: active Turn 50 front must quote >= 63g, got {q_act}"
+        );
+        let _ = brain_act.orders(&v_act_50);
+        let mut act_orders = std::collections::BTreeMap::new();
+        act_orders.insert(
+            PlayerId(1),
+            vec![Order::ProposeTreaty {
+                to: TeamId(0),
+                kind: TreatyKind::Peace,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+            }],
+        );
+        let (s_act_51, _) = rules::resolve_turn(&s_active, &act_orders);
+        let mut v_act_51 = player_view(&s_act_51, PlayerId(0));
+        v_act_51.players[0].army = 200;
+        v_act_51.players[1].army = 100;
+        let pid_act = v_act_51.diplomacy.proposals[0].id;
+        let act_t51_orders = brain_act.orders(&v_act_51);
+        assert_eq!(
+            response_accept(&act_t51_orders, pid_act),
+            Some(false),
+            "active-front lowball 0-Gold Peace must still be declined on Turn 51: {act_t51_orders:?}"
         );
     }
 }

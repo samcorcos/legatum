@@ -761,6 +761,36 @@ fn refine_diplomacy(
             });
         }
     }
+    // Never accept Peace with a team and pledge to join a coalition pact against it on the same
+    // turn: core resolves Peace first and then inserts the pledge under the new 10-turn truce,
+    // causing an immediate next-turn drop-out.
+    let accepted_peace_teams: BTreeSet<TeamId> = orders
+        .iter()
+        .filter_map(|o| match *o {
+            Order::RespondToProposal {
+                proposal,
+                accept: true,
+                ..
+            } => view
+                .diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.id == proposal && p.kind == TreatyKind::Peace)
+                .map(|p| view.diplomacy.counterparty(p, view.team)),
+            _ => None,
+        })
+        .collect();
+    if !accepted_peace_teams.is_empty() {
+        orders.retain(|o| {
+            !matches!(
+                o,
+                Order::Coalition {
+                    against,
+                    join: true,
+                } if accepted_peace_teams.contains(against)
+            )
+        });
+    }
 }
 
 /// Strip `MoveUnit` / `MoveUnitPath` orders that became illegal closed-border moves because
@@ -1921,6 +1951,71 @@ mod tests {
         let mut one_v = dv.clone();
         one_v.diplomacy.relations.retain(|r| r.between(me_t, t2));
         assert!(!accepted(&one_v), "1v1 war control keeps prior decline");
+
+        // Regression (#4101): when win_plan flips a declined Peace from a 3-VP leader (5/10 VP vs
+        // 2 and 1, below near-victory exemption) into Accept, any same-turn Coalition join against
+        // that proposer must be stripped so Accept Peace and Coalition Join never coexist.
+        let mut leader_v = dv.clone();
+        *leader_v.standings = [(me_t, ME, 2), (t1, ENEMY, 1), (t2, e2, 5)]
+            .map(|(team, p, vp)| TeamStanding {
+                team,
+                members: vec![p],
+                vp,
+                target: 10,
+                victory_hold: None,
+            })
+            .into();
+        let out = refine_turn(
+            &mut WinPlanMemory::default(),
+            &leader_v,
+            vec![
+                Order::RespondToProposal {
+                    proposal: pid,
+                    accept: false,
+                    explanation: None,
+                },
+                Order::Coalition {
+                    against: t2,
+                    join: true,
+                },
+                Order::Coalition {
+                    against: t1,
+                    join: true,
+                },
+            ],
+            &OperationAllocation::default(),
+        );
+        assert!(
+            out.iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal {
+                    proposal,
+                    accept: true,
+                    ..
+                } if *proposal == pid
+            )),
+            "two-front win_plan flips Peace from 5/10 VP proposer to Accept: {out:?}"
+        );
+        assert!(
+            !out.iter().any(|o| matches!(
+                o,
+                Order::Coalition {
+                    against,
+                    join: true,
+                } if *against == t2
+            )),
+            "same-turn Coalition join against accepted Peace proposer must be dropped: {out:?}"
+        );
+        assert!(
+            out.iter().any(|o| matches!(
+                o,
+                Order::Coalition {
+                    against,
+                    join: true,
+                } if *against == t1
+            )),
+            "Coalition join against an unrelated team must stay intact: {out:?}"
+        );
     }
 
     #[test]
@@ -2029,6 +2124,71 @@ mod tests {
         let mut one_v = dv.clone();
         one_v.diplomacy.relations.retain(|r| r.between(me_t, t2));
         assert!(!accepted(&one_v), "1v1 war control keeps prior decline");
+
+        // Regression (#4101): when win_plan flips a declined Peace from a 3-VP leader (5/10 VP vs
+        // 2 and 1, below near-victory exemption) into Accept, any same-turn Coalition join against
+        // that proposer must be stripped so Accept Peace and Coalition Join never coexist.
+        let mut leader_v = dv.clone();
+        *leader_v.standings = [(me_t, ME, 2), (t1, ENEMY, 1), (t2, e2, 5)]
+            .map(|(team, p, vp)| TeamStanding {
+                team,
+                members: vec![p],
+                vp,
+                target: 10,
+                victory_hold: None,
+            })
+            .into();
+        let out = refine_turn(
+            &mut WinPlanMemory::default(),
+            &leader_v,
+            vec![
+                Order::RespondToProposal {
+                    proposal: pid,
+                    accept: false,
+                    explanation: None,
+                },
+                Order::Coalition {
+                    against: t2,
+                    join: true,
+                },
+                Order::Coalition {
+                    against: t1,
+                    join: true,
+                },
+            ],
+            &OperationAllocation::default(),
+        );
+        assert!(
+            out.iter().any(|o| matches!(
+                o,
+                Order::RespondToProposal {
+                    proposal,
+                    accept: true,
+                    ..
+                } if *proposal == pid
+            )),
+            "two-front win_plan flips Peace from 5/10 VP proposer to Accept: {out:?}"
+        );
+        assert!(
+            !out.iter().any(|o| matches!(
+                o,
+                Order::Coalition {
+                    against,
+                    join: true,
+                } if *against == t2
+            )),
+            "same-turn Coalition join against accepted Peace proposer must be dropped: {out:?}"
+        );
+        assert!(
+            out.iter().any(|o| matches!(
+                o,
+                Order::Coalition {
+                    against,
+                    join: true,
+                } if *against == t1
+            )),
+            "Coalition join against an unrelated team must stay intact: {out:?}"
+        );
     }
 
     #[test]

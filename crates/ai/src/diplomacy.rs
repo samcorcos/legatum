@@ -928,10 +928,11 @@ impl Planner<'_> {
     }
 
     /// When we are a member of (or joining this turn) a coalition pact against `pact.target`
-    /// that is launched, facing a Victory Hold, or ready to launch by strength, and we are not
-    /// yet at War with `pact.target` and can legally declare War on it, core's `pact::launch`
-    /// skips our automatic `DeclareWar` if our own orders name `pact.target`. Return
-    /// `Some(pact.target)` so `plan_diplomacy` drops all non-war orders naming `pact.target`.
+    /// that is launched, facing a Victory Hold, at launch strength, or already defending against
+    /// `pact.target` (`LaunchReason::Attacked`), and we are not yet at War with `pact.target`
+    /// with a legal `DeclareWar`, core's `pact::launch` skips our automatic `DeclareWar` if our
+    /// own orders name `pact.target`. Return `Some(pact.target)` so `plan_diplomacy` skips and
+    /// strips non-war orders naming `pact.target`.
     fn coalition_launch_target(&self, joining_target: Option<TeamId>) -> Option<TeamId> {
         let v = self.view();
         let pact = v.diplomacy.pact.as_ref()?;
@@ -945,12 +946,20 @@ impl Planner<'_> {
         {
             return None;
         }
+        let attacked_launch = pact.members.iter().any(|&member| {
+            v.diplomacy.relations.iter().any(|r| {
+                r.between(member, pact.target)
+                    && r.state == RelationState::War
+                    && legatum_core::diplomacy::defender_in(r, member)
+            })
+        });
         let strength_launch = pact.members.contains(&v.team)
             && pact.members.len() >= 2
             && i64::from(pact.strength) * 100
                 >= i64::from(pact.target_strength) * i64::from(pact.launch_percent);
         let hold_launch = crate::hold::rival_hold_of(v, pact.target).is_some();
-        (pact.launched.is_some() || hold_launch || strength_launch).then_some(pact.target)
+        (pact.launched.is_some() || hold_launch || strength_launch || attacked_launch)
+            .then_some(pact.target)
     }
 
     pub fn plan_diplomacy(&mut self) {
@@ -5039,7 +5048,58 @@ mod multifront_tests {
             "Hold pact must launch and declare War when RespondToProposal is dropped"
         );
 
-        // 3. Control: unlaunched pact, NO Hold, below launch strength -> RespondToProposal still emitted.
+        // 3. Unlaunched pact + another member (Team 2) defending a war declared by Team 0
+        //    (`LaunchReason::Attacked`): Team 1 drops RespondToProposal and pact::launch declares War.
+        let mut s_attacked = make_state(None, false);
+        {
+            let d = s_attacked.diplomacy.as_mut().unwrap();
+            d.pact
+                .as_mut()
+                .unwrap()
+                .members
+                .insert(TeamId(2), s_attacked.turn.saturating_sub(1));
+            let rel = d
+                .relations
+                .iter_mut()
+                .find(|r| r.between(TeamId(0), TeamId(2)))
+                .unwrap();
+            rel.state = RelationState::War;
+            rel.declarers = vec![TeamId(0)];
+        }
+        let v_attacked = player_view(&s_attacked, PlayerId(1));
+        let mut p_attacked = Planner::new(
+            &v_attacked,
+            Knobs::for_faction(Faction::Byzantium),
+            Faction::Byzantium,
+            1,
+        );
+        p_attacked.difficulty = legatum_core::AiDifficulty::Hard;
+        p_attacked.plan_diplomacy();
+        assert!(
+            !p_attacked
+                .orders
+                .iter()
+                .any(|o| non_war_names_target(&v_attacked, o, TeamId(0))),
+            "Attacked-pact member must drop non-war orders naming pact.target: {:?}",
+            p_attacked.orders
+        );
+        let mut attacked_orders = BTreeMap::new();
+        attacked_orders.insert(PlayerId(1), p_attacked.orders.clone());
+        let (after_attacked, _) = legatum_core::resolve_turn(&s_attacked, &attacked_orders);
+        let d_attacked = after_attacked.diplomacy.as_ref().unwrap();
+        assert!(
+            d_attacked.at_war(TeamId(1), TeamId(0)),
+            "Attacked pact must launch and declare War when RespondToProposal is dropped"
+        );
+        assert!(
+            d_attacked
+                .pact
+                .as_ref()
+                .is_some_and(|p| p.members.contains_key(&TeamId(1))),
+            "member must remain in the Attacked-launched pact"
+        );
+
+        // 4. Control: unlaunched pact, NO Hold/Attacked, below launch strength -> RespondToProposal still emitted.
         let s_idle = make_state(None, false);
         let v_idle = player_view(&s_idle, PlayerId(1));
         let mut p_idle = Planner::new(

@@ -830,6 +830,7 @@ impl ScriptedBrain {
         let orders = std::mem::take(&mut p.orders);
         let orders = difficulty::lapse(orders, self.difficulty, self.seed, view, &p.assault_groups);
         p.adopt_started_siege(view, &orders);
+        p.note_quiet_fronts();
         p.note_war_fights(&orders);
         crate::threat::log_decisions(p, &orders, log);
         orders
