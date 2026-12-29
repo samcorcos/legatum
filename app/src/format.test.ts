@@ -672,7 +672,7 @@ describe('event formatting', () => {
       text: 'The Classical Age began: Hollow Crown entered the Classical era first.', category: 'victory',
     });
     expect(formatEvent({ type: 'AgeBegan', era: 2, first: 0 }, named)).toMatchObject({
-      text: 'The Classical Age began: You entered the Classical era first.',
+      text: 'The Classical Age began: You entered the Classical era first.', reopenEra: { era: 2, first: true },
     });
     // One line about it: the first empire's own entry line folds into the Age line.
     const texts = (evs: Event[]) => formatEvents(evs, named).map((l) => l.text);

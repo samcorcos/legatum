@@ -1754,7 +1754,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const era = eraName(e.era - 1);
       const mineFirst = e.first === ctx.me;
       return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first.`, {
-        players: [], weight: 2, tone: toneFor(e.first),
+        players: [], weight: 2, tone: toneFor(e.first), ...(mineFirst ? { reopenEra: { era: e.era, first: true } } : {}),
       });
     }
     case 'GreatWorkCompleted':

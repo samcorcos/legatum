@@ -142,7 +142,7 @@ test('turn 1: the Improvements group comes after Buildings, and the Units cards 
 });
 
 for (const faction of ['Switzerland', 'India'] as const) {
-  test(`${faction}: the world wonders section states its Production-only rule and fits at 1000x600`, async ({ page }) => {
+  test(`${faction}: the world wonders section says the mission asks for one and fits at 1000x600`, async ({ page }) => {
     const panel = await openCity(page,
       (c) => Object.assign(c, { population: 8, producing: null, prod: 0, food: 0, productionQueue: [], productionBanked: [], buildings: ['Factory'] }),
       2,
@@ -167,7 +167,7 @@ for (const faction of ['Switzerland', 'India'] as const) {
     await expect(works.locator('.prod-buy-why')).toHaveCount(0);
     await expect(works.locator('.btn-buy')).toHaveCount(0);
     await works.locator('.hint').hover();
-    await expect(works.locator('.hint')).toContainText('Wonders are built with Production only');
+    await expect(works.locator('.hint')).toContainText('Your mission here asks for one. Choose Build, then pick a highlighted tile.');
     await page.mouse.move(5, 5);
     for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await page.setViewportSize({ width, height });
