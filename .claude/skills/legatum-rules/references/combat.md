@@ -437,8 +437,14 @@ capture... that explanation in the rules is too complicated"), and raises a warb
 (§7, wild camps) on a free tile within 3 of the ruins, first in the territory of a Celtic city with no camp yet, then
 nearest (`barbarians::raise_sack_camp`). A sack takes no technology (the 2026-10-23 steal was removed 2026-11-03: it
 fired in 0 of 2 sacks in the designer's 8.9.25 game and 12% of AI Celtic sacks). The 60 Gold value doubles the previous fixed sack payout (designer review, 2026-11-06).
-`CityRazed` carries `sack_gold` and `camp`, both public: `forecast.rs::forecast_attack_mode` shows the exact amount
-(`BattleForecast::sack_gold`, `Some(0)` with `CeltsSack` off; `app/src/forecastModel.ts` turns it into the win line "You will sack X", the whole-fight block's "X is sacked this turn." and the phone strip's "The city burns: +N Gold." (the advisor's "Walking in sacks X." and the Why? sheet use the same test in TypeScript, `forecastWarnings.ts::celticSack`: the Celts, not a city they founded, not an original capital), and drops the occupation-lock warning, since a burnt city keeps no garrison. The core sends `sack_gold` only for melee attacks. Even a lone shot uses the same faction and city test to explain when a melee unit would sack the city. The combined forecast still requires a melee attacker to take it (`forecastModel.ts`, `crates/client/src/fight.rs`, #2131)), and `event_visibility.rs` no longer strips `sack_gold` (the
+`CityRazed` carries public `sack_gold` and `camp`. A single melee attack has `BattleForecast::sack_gold`.
+With a melee attempt, `CityAssaultForecast::sack_gold` uses the population left after queued ground shots
+and aircraft strikes in ID order, accounting for held shots, interception, garrison shielding and air overkill.
+The pool replaces the single amount for every land selection. A city destroyed first or a ranged-only pool has
+no amount. The card states the reward conditionally unless capture is certain. With `CeltsSack` off it burns
+for zero and shows no reward. With `CeltsNoKeep` off the city is kept. The advisor and lone-shot explanation
+use the same burn conditions. A burnt city needs no occupation warning or upkeep.
+`event_visibility.rs` no longer strips `sack_gold` (the
 ordered Raze's 10 per population is public math too); there is no optional sack order. Capture through a garrison uses the same path, so the sack, Swiss bounty and resistance all apply unchanged. A
 Sparta capture fully heals its melee units (`UnitClass::Melee`) within two hexes (`crates/core/src/rules/battle.rs::capture_city`).
 

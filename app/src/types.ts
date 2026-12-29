@@ -72,6 +72,8 @@ interface AssaultGarrison {
  * the garrison). Numbers come from core; the card only words them.
  */
 export interface CityAssaultForecast {
+  /** Gold if melee takes the city after ranged fire. Older hosts omit this. */
+  sack_gold?: number;
   /** Attacks pooled, this one included. */
   attacks: number;
   city_hp: number;

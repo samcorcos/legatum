@@ -38,6 +38,9 @@ pub struct Wheel {
     /// Its middle, in the measures of `mesh.v`. The axle lies across the piece, along x.
     pub axle: [f32; 3],
     pub radius: f32,
+    /// How far it turns into a corner, as a share of what a front wheel does: 1 on a front axle, less on a second one behind it.
+    #[serde(default)]
+    pub steer: f32,
 }
 
 /// A belt whose paint runs along it by the ground covered, as a wheel turns. It keeps its shape.
@@ -127,8 +130,11 @@ impl Gait {
                 }
             }
         }
-        let round =
-            |w: &Wheel| (0.5..=BROAD).contains(&w.radius) && w.axle.iter().all(|v| v.is_finite());
+        let round = |w: &Wheel| {
+            (0.5..=BROAD).contains(&w.radius)
+                && w.axle.iter().all(|v| v.is_finite())
+                && (-1. ..=1.).contains(&w.steer)
+        };
         if self.wheels.len() + self.tracks.len() > WHEELS || !self.wheels.iter().all(round) {
             return Err("a wheel that cannot turn".into());
         }
@@ -168,7 +174,7 @@ impl Gait {
         let wheels = self.wheels.iter().map(|w| {
             let [x, y, z] = w.axle;
             let turns = (LAP / (TAU * w.radius)).round();
-            (w.bone, [x, y, z, turns, w.bone as f32, 0., 0., 0.])
+            (w.bone, [x, y, z, turns, w.bone as f32, 0., w.steer, 0.])
         });
         let tracks = self.tracks.iter().map(|t| {
             let ([u, v], links) = (t.ahead, (LAP / t.link).round());

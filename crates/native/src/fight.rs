@@ -131,6 +131,7 @@ impl ClientSession {
         let wars = self.wars(war);
         let view = self.view_at(&wars);
         let others = alongside(&view, orders, unit, to);
+        let other_count = others.iter().filter(|a| a.unit != unit).count();
         let u = self.own_unit(unit)?;
         if let Some(remote) = &self.online {
             // Online, the host forecasts this attack alone (an online seat holds no game).
@@ -140,7 +141,7 @@ impl ClientSession {
                 ranged,
                 wars,
             })?;
-            return Some(fight_card(&self.planning_view(), u, to, &f, None, others.len()).into());
+            return Some(fight_card(&self.planning_view(), u, to, &f, None, other_count).into());
         }
         let promotions: Vec<PendingPromotion> = orders
             .iter()
@@ -175,7 +176,7 @@ impl ClientSession {
             serde_json::from_str::<Option<CityAssaultForecast>>(&answer).ok()?
         });
         let assault = assault.flatten();
-        let left_out = if assault.is_some() { 0 } else { others.len() };
+        let left_out = if assault.is_some() { 0 } else { other_count };
         Some(fight_card(&self.planning_view(), u, to, &f, assault.as_ref(), left_out).into())
     }
 

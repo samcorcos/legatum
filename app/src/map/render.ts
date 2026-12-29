@@ -518,7 +518,7 @@ interface ViewRenderCache {
     camX: number; camY: number; table?: Camera['table']; zoom: number; w: number; h: number; dpr: number; look: LookId;
     selectedCity: number | null; siege: ReadonlyMap<number, SiegeLevel>;
     cityFocuses: RenderInput['cityFocuses']; cityBuilds: RenderInput['cityBuilds']; cityPlans: RenderInput['cityPlans']; tombOrder: RenderInput['tombOrder']; epoch: string;
-    solid?: ReadonlySet<number>; panels?: readonly Rect[]; moves?: boolean; unit?: number | null; items: ReturnType<typeof cityBanners>; covers: Rect[]; liftCovers: Rect[];
+    solid?: ReadonlySet<number>; panels?: readonly Rect[]; moves?: boolean; unit?: number | null; plane?: number; items: ReturnType<typeof cityBanners>; covers: Rect[]; liftCovers: Rect[];
   } | null;
   landmarkBoxes: {
     camX: number; camY: number; table?: Camera['table']; zoom: number; w: number; h: number;
@@ -686,17 +686,18 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const spriteEpoch = `${fontEpoch()}|${iconEpoch()}`;
   const solidTowns = table ? inp.modeledCities : undefined, solidWorks = table ? inp.modeledImprovements : undefined, solidLandmarks = table ? inp.modeledLandmarks : undefined;
   // On the table, what plates and medallions step aside for.
-  const pieces = table && !isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, inp.selectedUnit) : [];
+  const plane = table ? shownPlane(inp) : null, planeAlarm = !!plane && view.cities.some((c) => siege.has(c.id) && hexEq(c.pos, plane.pos));
+  const pieces = table && !isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, inp.selectedUnit ?? plane?.id, plane) : [];
   let platesSlide = false;
   const { banners, bannerCovers, liftCovers } = (() => {
     const bc = vc.banners;
     if (canCacheBanners && bc
       && bc.camX === cam.x && bc.table === table && bc.camY === cam.y && bc.zoom === z && bc.w === w && bc.h === h && bc.dpr === dpr
       && bc.look === look && bc.selectedCity === inp.selectedCity && bc.siege === siege
-      && bc.cityFocuses === inp.cityFocuses && bc.cityBuilds === inp.cityBuilds && bc.cityPlans === inp.cityPlans && bc.tombOrder === inp.tombOrder && bc.solid === solidTowns && (!table || bc.panels === inp.panels && bc.moves === inp.viewMoves && bc.unit === inp.selectedUnit) && bc.epoch === spriteEpoch) {
+      && bc.cityFocuses === inp.cityFocuses && bc.cityBuilds === inp.cityBuilds && bc.cityPlans === inp.cityPlans && bc.tombOrder === inp.tombOrder && bc.solid === solidTowns && (!table || bc.panels === inp.panels && bc.moves === inp.viewMoves && bc.unit === inp.selectedUnit && bc.plane === plane?.id) && bc.epoch === spriteEpoch) {
       return { banners: bc.items, bannerCovers: bc.covers, liftCovers: bc.liftCovers };
     }
-    const flags = table && isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile).map((p) => p.badge) : [];
+    const flags = table && isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, null, plane, planeAlarm).map((p) => p.badge) : [];
     const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder, flags, !!inp.viewMoves);
     if (table && !isFar(hexPx)) platesSlide = platesOnTable(banners, bannerView, cam, w, h, dpr, look, solidTowns, siege, [...pieces, ...wonderBoxes(view, cam, w, h)], inp.panels, builtBoxes(view, cam, w, h, solidLandmarks ?? new Set()), !!inp.viewMoves, inp.reducedMotion ? null : inp.time);
     // What labels, badges and medallions keep clear of: the banners as drawn this frame (screen px).
@@ -706,7 +707,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       vc.banners = platesSlide ? null : {
         camX: cam.x, camY: cam.y, table, zoom: z, w, h, dpr, look,
         selectedCity: inp.selectedCity, siege, cityFocuses: inp.cityFocuses, cityBuilds: inp.cityBuilds, cityPlans: inp.cityPlans, tombOrder: inp.tombOrder,
-        solid: solidTowns, panels: inp.panels, moves: inp.viewMoves, unit: inp.selectedUnit, epoch: spriteEpoch, items: banners, covers: bannerCovers, liftCovers,
+        solid: solidTowns, panels: inp.panels, moves: inp.viewMoves, unit: inp.selectedUnit, plane: plane?.id, epoch: spriteEpoch, items: banners, covers: bannerCovers, liftCovers,
       };
     }
     return { banners, bannerCovers, liftCovers };
@@ -746,8 +747,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const faction = factionOf.get(u.owner);
     const solid = inp.modeledUnits?.get(u.id);
     const spot = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction, solid?.home));
-    // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right.
-    if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) spot.badge = bySeal(S2(u.pos), hexPx);
+    // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right, and the aircraft shown over it at the lower left.
+    if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) spot.badge = bySeal(S2(u.pos), hexPx, u.id === plane?.id, planeAlarm);
     return { faction, spot };
   };
   // Improvements change the land itself: drawn on it, under every lens, overlay, unit and banner.

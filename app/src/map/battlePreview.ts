@@ -100,7 +100,7 @@ export function combinedAttacksAt(
   return out;
 }
 
-/** Your other attacks queued on a city this turn, pooled with `unitId`'s in core's city assault: shots, air strikes (#2106) and charges that arrive this turn. */
+/** Attacks queued on a city this turn, pooled with `unitId`'s in core's city assault: shots, air strikes (#2106) and charges that arrive this turn. */
 export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[], failed: readonly { index: number }[] = []): AlongsideAttack[] {
   // A forecast pools only accepted orders: an order the engine refused (`errors[seat]`) does not fight (#2114 review).
   const refused = new Set(failed.map((e) => e.index));
@@ -108,7 +108,8 @@ export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, 
     if (refused.has(i)) return [];
     // A Bomber's strike on the city lands in the same ranged stage as a shot.
     if (o.type === 'AirStrike') return hexEq(o.target, target) ? [{ unit: o.plane, mode: 'Ranged' }] : [];
-    if (o.type === 'RangedAttack') return o.unit !== unitId && hexEq(o.target, target) ? [{ unit: o.unit, mode: 'Ranged' }] : [];
+    // Keep the selected shot's queue position. Core counts it only once.
+    if (o.type === 'RangedAttack') return hexEq(o.target, target) ? [{ unit: o.unit, mode: 'Ranged' }] : [];
     if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== unitId && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, orders) ? [{ unit: o.unit, mode: 'Melee' }] : [];
     return [];
   });
