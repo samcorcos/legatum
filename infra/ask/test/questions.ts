@@ -1,13 +1,16 @@
 // Puts the question set to the real model. README.md says what passes.
 // Run: ANTHROPIC_API_KEY=... npm run questions
+import guide from "../../../app/public/guide/phone.json" with { type: "json" };
 import { askModel, check } from "../src/model.ts";
+import { sectionsOf } from "../src/prompt.ts";
 import { facts, right, set } from "./questionSet.ts";
 
 const key = process.env.ANTHROPIC_API_KEY;
 if (!key) throw new Error("set ANTHROPIC_API_KEY");
+const sections = sectionsOf(guide);
 const run = async ([question, want, wrong]: (typeof set)[number]) => {
   try {
-    const r = check(await askModel(key, { question, facts }), facts);
+    const r = check(await askModel(key, { question, facts }, sections), facts, sections);
     if (typeof r === "string") return { question, ok: false, refused: true, text: `REFUSED: ${r}` };
     return { question, ok: right(r.answer, want, wrong), leak: !want && r.answer !== null, text: r.answer ?? "(does not know)" };
   } catch (e) { return { question, ok: false, refused: true, text: `ERROR: ${(e as Error).message}` }; }
