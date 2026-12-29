@@ -87,12 +87,12 @@ async function cityPoint(page: Page, c: Case) {
   return last;
 }
 
-async function hoverAssault(page: Page, c: Case) {
+async function hoverAssault(page: Page, c: Case, expected = 'forecast-assault') {
   await expect.poll(async () => {
     const at = await cityPoint(page, c);
     await page.mouse.move(at.x + 3, at.y + 3);
     await page.mouse.move(at.x, at.y, { steps: 3 });
-    return page.getByTestId('forecast-assault').isVisible();
+    return page.getByTestId(expected).isVisible();
   }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
 }
 
@@ -170,7 +170,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     const c = exposed.open;
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.first);
     await revealDone(page);
-    await hoverAssault(page, c);
+    await hoverAssault(page, c, 'forecast-occupation-lock');
     await expect(page.getByTestId('forecast-occupation-lock')).toContainText('Visible ranged units can kill your new garrison next turn.');
     await expectNothingCut(page.locator('.forecast'));
     await page.screenshot({ path: path.join(shots, `exposed-${width}.png`) });
