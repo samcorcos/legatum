@@ -241,7 +241,6 @@
   font-size: 25px;
   border: 1px solid var(--primary-bg);
   box-shadow: none;
-  outline: none;
 }
 :root.m-phone .title-main .title-actions .btn.big.primary::before,
 :root.m-phone .title-main .title-actions .btn.big.primary::after { display: none; }
