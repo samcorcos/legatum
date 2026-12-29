@@ -1034,7 +1034,19 @@
     },
     {
      "k": "p",
-     "t": "Once you know Sailing, your land units can enter Coast tiles, but not Ocean. Moving onto or off the Coast costs 1 move. A unit that starts its turn on the Coast has +1 move that turn. A unit there can’t make ranged attacks or fortify, and gets no defence bonus from the tile. Settlers can’t found cities there."
+     "t": "Once you know Sailing, your land units can enter Coast tiles. Only the Colonies beta lets you cross Ocean tiles, once you also know Banking. Moving onto or off water costs 1 move. A unit that starts its turn on water has +1 move that turn. A unit there can’t make ranged attacks or fortify, and gets no defence bonus from the tile. Settlers can’t found cities there."
+    },
+    {
+     "k": "h",
+     "t": "Colonies (Beta)"
+    },
+    {
+     "k": "p",
+     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a full-health melee veteran of level 1 or higher. A colony starts with 2 population. Its deposits supply your empire as usual. Normal city upkeep and Settler costs apply."
+    },
+    {
+     "k": "p",
+     "t": "You choose the site and defend it. The colony always chooses its own builds, even after another empire captures it. You can’t buy units, buildings or tiles there."
     },
     {
      "k": "h",

@@ -224,6 +224,19 @@ it('says a city being razed shrinks, not that its build stops', () => {
   expect(text).toContain('current build can continue');
 });
 
+it('explains Egyptian colony builds without suggesting a manual switch to Grow', () => {
+  const c = cities(), city = c.city!, d = city.detail!;
+  c.view.players.find(p => p.id === c.view.me)!.faction = 'Egypt';
+  d.producing = { kind: 'Building', building: 'Granary' };
+  d.turns_to_grow = null;
+  d.yields.total.food = city.population * 2;
+  d.yields.sources.push({ label: 'The Nile: surplus Food builds instead of growing', yields: { food: -3, production: 3, gold: 0, science: 0 } });
+  expect(answer('food', c).text.at(-1)).toContain('Choose Grow');
+  d.colony = true;
+  expect(answer('food', c).text.at(-1)).toContain('The colony chooses when to Grow.');
+  expect(answer('food', c).text.join(' ')).not.toContain('Choose Grow');
+});
+
 it('explains growth by what takes the Food now', () => {
   const { fixture, b } = goalCitiesFixture('egyptWork');
   const c = context(viewFromFixture(fixture, 0)), at = { ...c, city: c.view.cities.find((x) => x.id === b)! };
