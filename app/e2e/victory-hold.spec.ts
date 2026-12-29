@@ -109,6 +109,7 @@ for (const size of SIZES) {
     test('a hold that has ended, reopened from the report: what happened, in plain ink, and no count or rules', async ({ page }) => {
       await load(page);
       await stageHoldReport(page, []);
+      // gate-allow: alarms still say it
       for (const [team, headline, fact, name] of [[3, 'The Swiss reached 10 VP', 'Their VP fell below 10.', 'rival'], [0, 'You reached 10 VP', 'Your VP fell below 10.', 'self']] as const) {
         await page.evaluate((team) => (window as unknown as GameWindow).legatum.getState().set({ holdReopen: { team, vp: 10, target: 10, turnsNeeded: 10 } }), team);
         const screen = page.getByRole('alertdialog', { name: headline });

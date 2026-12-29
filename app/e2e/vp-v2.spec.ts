@@ -173,6 +173,7 @@ for (const size of SIZES) {
           const sheet = await openLedgerFromRace(page);
           await expect(sheet.locator('.sl-col')).toHaveCount(scenario.rows);
           await expect(sheet.locator('.sl-col.mine')).toHaveCount(1);
+          // gate-allow: the Score ledger still has rows
           const kept = sheet.locator('.sl-row[data-row="missions-kept"]'), held = sheet.locator('.sl-row[data-row="missions-held"]');
           await expect(kept.locator('.sl-token')).toHaveCount(2);
           await expect(kept.locator('.sl-socket')).toHaveCount(scenario.rows - 2);

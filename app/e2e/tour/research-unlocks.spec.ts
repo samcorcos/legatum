@@ -150,6 +150,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(research.getByTestId('tree-order-badge')).toHaveText(['1', '2']);
     await research.locator('.tree-node[data-tech="Writing"]').click();
     await research.locator('.tree-inspector summary').filter({ hasText: /^Research cost$/ }).click();
+    // gate-allow: data.ts still says it
     await expect(research.locator('.tree-inspector')).toContainText(/Tech diffusion/);
     await research.locator('.tree-plan summary').click();
     await expect(research.locator('.tree-plan li')).toHaveCount(2);
