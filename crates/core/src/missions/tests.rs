@@ -1679,3 +1679,19 @@ fn a_tomb_in_lost_hands_counts_no_building_turns() {
     s.cities.remove(&capital);
     assert_eq!(tomb(&s), unbuilt, "gone, so Egypt may build another");
 }
+
+#[test]
+fn a_deed_for_veterans_names_the_promotion_level() {
+    let words = |level| {
+        text::deed(
+            text::Whose::Yours,
+            Faction::Egypt,
+            Deed::Veterans { level, units: 3 },
+        )
+    };
+    assert_eq!(
+        words(1),
+        "Station 3 military units of promotion level 1 or higher in or next to the city"
+    );
+    assert!(words(2).contains("of promotion level 2 or higher"));
+}

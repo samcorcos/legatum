@@ -665,7 +665,7 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 | Grow | Egypt's project that grows a city with its surplus Food instead of building (2026-11-21); "surplus Food" is Food beyond 2 per population | growth project, grow mode |
 | Buy a city | Byzantium's instant end-of-turn purchase of a bordering rival's non-capital city ("Buy <City> (N Gold)", "The Gold goes to <Seller>.") | bid, escrow, overbid, bribe |
 | melee units | the Melee line class (Warrior, Spearman and their upgrades); "Melee line" in the class name | foot soldiers, infantry as a class (a copy test bans "foot soldier"; plain-language review 2026-11-25) |
-| level | a unit's promotion level ("level 4 or higher") | rank, promotion tier |
+| level | a unit's promotion level ("level 4 or higher"); a mission deed says "promotion level 1 or higher" in full, because "level 1" alone didn't say what it meant (user, 2026-12-28), and never "1 promotion", which reads as the perk pick | rank, promotion tier |
 | experience | what a unit earns in fights toward its next level ("12/30 Experience", "gain experience 50% faster") | XP (copy lint) |
 | moves | a unit's movement per turn and a tile's cost ("Moves per turn", "Costs 2 moves") | movement points, move cost (copy lint) |
 | next to | a neighbouring tile ("an enemy next to the city") | adjacent (copy lint) |
