@@ -71,6 +71,29 @@ def loose(p, faces, step=0.35):
         group = low
 
 
+def weight(pack, clip, say):
+    """Its weight goes through its legs, the men come over late, and it lies still before the renderer lets it sink."""
+    turned = lambda m: np.degrees(np.arctan2(-m[0, 2], m[2, 2]))  # noqa: E731
+    rows = [pack.poses[clip["first"] + r] for r in range(clip["count"])]
+    share = np.linspace(0, 1, clip["count"])
+    roll = np.array([-turned(m[B["body"]]) for m in rows])
+    for foot in ("hind.left", "fore.left"):
+        ankle = np.array(PARTS["legs"][foot][2])
+        gone = np.array([np.linalg.norm(m[B[foot + ".foot"]] @ [*ankle, 1] - ankle) for m in rows])
+        slip = gone[roll < 15].max()
+        say(f"{foot} foot slides before the roll in the fall", f"{slip:.2f}", slip < 0.25)
+        knee = [np.degrees(np.arccos(np.clip((np.trace(m[B[foot + ".upper"]][:, :3].T @ m[B[foot + ".lower"]][:, :3]) - 1) / 2, -1, 1))) for m in rows]
+        say(f"{foot} knee folds in the fall", f"{max(knee):.0f} degrees", 60 < max(knee) < 130)
+    for who in ("mahout", "warrior"):
+        behind = roll - np.array([-turned(m[B[who]]) for m in rows])
+        say(f"{who} stays behind the roll, then goes past it", f"{behind.max():.0f}, {behind.min():.0f} degrees", behind.max() > 15 and behind.min() < -5)
+    settled = [np.abs(m[B["body"]] - rows[-1][B["body"]])[:, 3].max() for m, at in zip(rows, share) if at >= 0.69]
+    say("the body moves after it starts to sink", f"{max(settled):.2f}", max(settled) < 0.8)
+    rail = np.array([*PARTS["crew"]["warrior"]["left"]["hand"], 1])
+    lost = max(np.linalg.norm((m[B["warrior.left.hand"]] - m[B["howdah"]]) @ rail) for m in rows)
+    say("the soldier's hand off the rail in the fall", f"{lost:.2f}", lost < 0.3)
+
+
 def main(folder):
     pack, goal, bad = Pack(folder), PARTS["targets"], []
 
@@ -199,6 +222,8 @@ def main(folder):
             if name == "fall":
                 low = min(pack.posed(k, r)[solid][:, 2].min() for r in rows)
                 say("lowest in the fall", f"{low:.2f}", low > -2.5)
+                if k == 0:
+                    weight(pack, clip, say)
     size = sum(f.stat().st_size for f in pack.folder.iterdir())
     say("bytes", size, size <= goal["bytes"])
     say("bones", pack.list["bones"], pack.list["bones"] == len(PARTS["bones"]))
