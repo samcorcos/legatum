@@ -1,5 +1,7 @@
 # 3D map: a plate over a skyline (2026-12-28)
 
+The [fixed banner decision](../../design/decisions/2026-12/29-fixed-city-banners.md) supersedes the moving plate placement described below.
+
 - A late city is wide and low at its edge and high only in the middle. One box of its full height over its full width put its plate
   about 25 units too high at a low view. The page keeps two boxes: `townBox` for the houses, and `townTower` for what rises over them.
 - Where the roofs fall off evenly from the tall middle to the houses at the edge, the highest point on the screen is always at one of

@@ -22,6 +22,8 @@ Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs`
 
 **Prizes.** `missions::award` hands the prize over in the mission's city at the end of the turn it is first done, never again (`again`). Losing the city does not take Gold, Food or units back, but a prize building goes with the city. No technology is needed. A building the city already has (or its upgrade), or units with too few free tiles within 2 of the city, pay the full Production cost in Gold instead. The Inca, who have no Gold, get units in their tree, and where Gold would be paid instead they get Food in the city, by the usual Gold-to-Food rule (`Prize::Food`). Gold stops at the treasury limit (`credit_gold`), and only what was really paid in is left out of `Treasury`. Only the empire's own team sees the prize in the turn's events.
 
+**What a prize helps build toward** (#3968). On the first completion turn the owner's `MissionView::prize_use` can name a later mission in the same city (`missions::text::prize_use`). The web and phone cards show it only if `Event::MissionCompleted` actually paid the named building. It describes current conditions in the player's sight. The later mission still needs its Age, a previous chapter completed and a suitable city when it starts.
+
 **Counting.** New effort counts from the turn it begins (`fresh_record`, `count`, `progress`):
 
 - Runs (`Garrison`, `Peace`, `Abroad`) go back to 0 when a turn fails, until they reach their target; then they stay done.

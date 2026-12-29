@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
+import * as accounts from '../platform/accounts';
 import { getAccountSession, getAccountSnapshot, refreshCloudSaves, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 import { useGame } from '../store';
@@ -638,6 +639,28 @@ describe('AccountDialog', () => {
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
     await settled(() => expect(host.textContent).toContain('Tap Refresh to try again.'));
     expect(host.textContent).not.toContain('Click');
+  });
+
+  it('checks for a second waiting game after explicitly syncing the first', async () => {
+    signIn();
+    const first = { id: 'local:7', campaign: 'local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', text: '{}' };
+    const lookup = vi.spyOn(accounts, 'findImportableLocalSave').mockResolvedValue(first);
+    const save = { ...synced(7), campaignId: first.campaign, revision: 1 };
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+      Response.json(init?.method === 'PUT' ? { save } : { saves: [] })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(status()).toBe('1 game not synced'));
+    expect(offered()).toContain('Turn 7 on this device');
+    let answer!: (record: typeof first) => void;
+    const next = new Promise<typeof first>((resolve) => { answer = resolve; });
+    lookup.mockReturnValue(next);
+    await act(async () => button('Sync').click());
+    await settled(() => expect(offered()).toBeUndefined());
+    expect(getAccountSnapshot().syncState).toBe('synced');
+    expect(status()).toBe('Syncing…');
+    await act(async () => answer({ ...first, campaign: 'older', id: 'older:9', turn: 9 }));
+    await settled(() => expect(offered()).toContain('Turn 9 on this device'));
+    expect(status()).toBe('1 game not synced');
   });
 
   it('guards Escape, Done, and conflicting mutations while importing a local save', async () => {

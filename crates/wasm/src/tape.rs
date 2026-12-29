@@ -314,13 +314,14 @@ mod tests {
     use super::*;
     use legatum_core::{CityId, Hex, Order, PlayerId, ProductionItem, UnitId, UnitKind};
 
-    /// A Blitz game recorded before missions were the standard starts without them on replay.
+    /// Replays use the recorded rules even when the new-game defaults change.
     #[test]
-    fn a_blitz_tape_replays_with_the_missions_setting_it_was_recorded_with() {
-        for missions in [false, true] {
+    fn a_blitz_tape_keeps_its_recorded_missions_and_industry_rules() {
+        for (missions, industry) in [(false, false), (true, false), (false, true), (true, true)] {
             let mut setup = GameSetup::all_ai(7);
             setup.blitz = true;
             setup.rule_experiments.missions = missions;
+            setup.industry = industry;
             let tape = Tape {
                 version: TAPE_VERSION,
                 initial_hash: 0,
@@ -329,6 +330,7 @@ mod tests {
             };
             let state = tape.try_initial_state().unwrap();
             assert_eq!(legatum_core::missions::enabled(&state), missions);
+            assert_eq!(state.setup.rule_experiments.industry, industry);
         }
     }
 

@@ -612,10 +612,15 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const own = faction(e.player), text = missionText(own, e.chapter, e.route);
         if (!own || !text) break;
         const gave = prizeGiven(text, e.prize);
+        // Only the event says whether the building arrived or the city got Gold instead.
+        const scored = viewOf(after, e.player, e);
+        const use = e.player === viewer && !e.again && scored?.city === e.city
+          && e.prize?.kind === 'Building' && text.prize.kind === 'Building' && e.prize.building === text.prize.building
+          ? scored.prize_use : undefined;
         push(i, e.player, { tier: 'major', at: cities.get(e.city)?.pos ?? null, kicker: e.again ? 'A mission scores again' : 'Mission completed', title: text.name, effect: `+${e.vp} VP${gave ? ` · ${gave}` : ''}`,
           lore: '', details: [], deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'milestone',
           gain: { name: text.name, how: e.again ? `${You(e.player)} scored this mission again in ${e.name}.` : `${You(e.player)} completed this mission in ${e.name}.`,
-            keep: text.held ? ownHeldWith(e.name, e.vp) : KEPT, mission: { faction: own, text, ...(gave && e.prize ? { prize: { ...e.prize, name: gave, rule: '' } } : {}) } } });
+            keep: text.held ? ownHeldWith(e.name, e.vp) : KEPT, mission: { faction: own, text, ...(gave && e.prize ? { prize: { ...e.prize, name: gave, rule: use ?? '' } } : {}) } } });
         break;
       }
       // A quiet card: what ended, and the way back.

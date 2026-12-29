@@ -442,7 +442,10 @@ mod tests {
         let state = legatum_core::new_game(&GameSetup::all_ai(3));
         let save = state_to_json(&state);
         assert!(save.contains(&format!("\"save_version\":{}", legatum_core::RULES_VERSION)));
-        assert_eq!(parse_state(&save).unwrap(), state);
+        let restored = parse_state(&save).unwrap();
+        assert!(!restored.setup.industry);
+        assert!(!restored.setup.rule_experiments.industry);
+        assert_eq!(restored, state);
     }
 
     #[test]

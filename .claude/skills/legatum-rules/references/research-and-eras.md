@@ -74,7 +74,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Future | Stealth Technology | 1470 | Stealth Fighter (Jet Fighter upgrade, strike 7, guard 7), Stealth Bomber (Jet Bomber upgrade, strikes anywhere on the map, only Stealth Fighters intercept); both use Silicon; hangars hold 3 |
 | Future | Recursive AI (`RecursiveAi`) | 1510 | Reveal the whole map to the team (not unit sight); +20% Production in every city |
 
-### Industry (Beta) has its own tree (rules 184, #3784)
+### Industry has its own tree (rules 184, #3784)
 
 Standard keeps the table above. Industry changes only the lines below; every other name, cost, era and unlock is the same. One rule shapes it: **a strategic resource and the units that use it are always on separate technologies** (Sam, 2026-12-28; test `industry_never_unlocks_a_unit_with_its_own_material`).
 

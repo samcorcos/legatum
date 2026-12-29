@@ -155,12 +155,13 @@ it('explains map resources, reveals, supply and idle buildings and units (G11)',
   const text = (html: string) => html.replace(/<[^>]*>/g, '').trim();
   const rows = [...cities.matchAll(/<tr>(.*?)<\/tr>/g)].filter((m) => m[1].startsWith('<td')).map((m) => [...m[1].matchAll(/<td(?: [^>]*)?>(.*?)<\/td>/g)].map((c) => text(c[1])));
   expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'World War Oil', 'Modern Oil', `Future ${eraResource(8)}`]);
-  expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen, Arquebusiers, Cuirassiers and Banks', 'Gunpowder']);
+  expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers use Munitions made from Niter and Coal. Cuirassiers use Steel', 'Gunpowder']);
+  expect(rows[4][3]).toBe('Machinery');
   expect(rows[0][3]).toBe('—');
   expect(rows[1][3]).toBe('Iron Working');
   expect(rows[5][2]).toContain('Biplanes');
-  expect(rows[6][2]).toContain('Fighters, Bombers and Research Labs');
-  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Each uses 1 Oil supply (in an Industry game, 1 Machines) while it exists');
+  expect(rows[6][2]).toContain('Fighters and Bombers use Machines');
+  expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Each uses 1 Machines supply while it exists');
   expect(cities).toContain('Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks');
   expect(cities).toContain('Upgrades keep any supply the new unit still needs and free the rest.');
   expect(cities).toContain('supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine)');
@@ -287,9 +288,9 @@ it('lists the nine world wonders one per line, in era order', () => {
   expect(lines[2]).toBe('Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca).');
 });
 
-it('says barbarian guns fire over terrain once camps know Steel', () => {
+it('says barbarian guns fire over terrain once camps know Indirect Fire', () => {
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
-  expect(turns).toContain('Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.');
+  expect(turns).toContain('Once half know Indirect Fire, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours.');
 });
 
 it('speaks to a touch screen in touch words: no keys, no clicks, no hover', async () => {
@@ -312,8 +313,8 @@ it('speaks to a touch screen in touch words: no keys, no clicks, no hover', asyn
 });
 
 it('explains healing and Egypt’s research by the rules of the game being played', () => {
-  const text = (industry: boolean) => {
-    useGame.setState({ seat: 0, views: [{ rule_experiments: { industry } } as PlayerView] });
+  const text = (industry?: boolean) => {
+    useGame.setState({ seat: 0, views: industry === undefined ? [] : [{ rule_experiments: { industry } } as PlayerView] });
     const host = document.body.appendChild(document.createElement('div'));
     const root = createRoot(host);
     act(() => root.render(<>{GUIDE_SECTIONS.map((s) => <GuideContent key={s.id} section={s.id} />)}</>));
@@ -324,6 +325,7 @@ it('explains healing and Egypt’s research by the rules of the game being playe
   };
   const { views, seat } = useGame.getState();
   try {
+    expect(text()).toContain('Penicillin helps resting land units heal');
     const beta = text(true), standard = text(false);
     expect(beta).toContain('Penicillin helps resting land units heal 10 more in your territory and 5 more outside it.');
     expect(beta).toContain('Egypt can research Bronze Working and Assembly Line and use its Workshops and Factories for industry.');

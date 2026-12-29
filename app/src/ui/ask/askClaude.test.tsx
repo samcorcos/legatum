@@ -410,7 +410,7 @@ it('tells Claude what the player has, and the card of a thing the question names
   const facts = sent(0).facts;
   expect(facts.find((f) => f.question.startsWith('What is Munitions'))!.text).toMatch(/Riflemen.*each use 1/);
   expect(fact(0, 'empire')).toContain(view.cities.find((c) => c.owner === view.me)!.name);
-  expect(fact(0, 'game')).toContain('Industry (Beta) is on');
+  expect(fact(0, 'game')).toContain('Industry is on');
 });
 
 it('tries once more when an answer fails the check', async () => {

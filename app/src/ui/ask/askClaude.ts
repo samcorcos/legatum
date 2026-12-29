@@ -99,7 +99,7 @@ export function factsFor(shown: AskContext, question: string, chat: readonly Sai
   const { view: v } = c, faction = v.players.find((p) => p.id === v.me)?.faction;
   const known = v.research.known.filter((t) => !v.research.skipped?.includes(t)).map((t) => TECH_NAME[t]).join(', ');
   return [
-    { id: 'game', question: 'Where does my game stand?', text: `${faction ? `You play ${factionName(faction)}. ` : ''}It is turn ${v.turn}. Industry (Beta) is ${v.industry ? 'on' : 'off'} in this game. You know these technologies: ${known || 'none yet'}.`, can_show: true },
+    { id: 'game', question: 'Where does my game stand?', text: `${faction ? `You play ${factionName(faction)}. ` : ''}It is turn ${v.turn}. Industry is ${v.industry ? 'on' : 'off'} in this game. You know these technologies: ${known || 'none yet'}.`, can_show: true },
     { id: 'empire', question: 'What do I have?', text: clip(empire(c, faction), 2000), can_show: true },
     ...QUESTIONS.map((q) => { const a = q.answer(c); return { id: q.id, question: q.ask(c), text: a.text.join(' '), can_show: !!a.show }; }),
     ...named([question, past.at(-1)?.question ?? '']),

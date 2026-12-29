@@ -39,7 +39,7 @@ export const AIR_BESIDE = -1, BESIDE_AIR = -2, AIR_BEHIND = -3;
 export const pieceOffset = (i: number) => i === AIR_BESIDE ? { x: 13, y: -24.8 } : i === BESIDE_AIR ? { x: -14, y: -2.8 } : i === AIR_BEHIND ? { x: -1, y: -35.8 }
   : i === 0 ? { x: 16.704, y: -4.32 } : { x: -16.704, y: 4.32 };
 
-/** The same in a town on the 3D map, where the middle is an open place among the houses (`PAIR` and `AIR_BESIDE` in crates/render/src/board.rs). The two lie aslant, so that the way in from no side leads through a place. */
+/** The same in a town on the 3D map, where the houses in the middle make way for them (`PAIR` and `AIR_BESIDE` in crates/render/src/board.rs). The two lie aslant, so that the way in from no side leads through a place. */
 export const townStack = (i: number) => i === AIR_BESIDE ? { x: 13.4, y: -14.15 } : i === AIR_BEHIND ? { x: -25, y: -21 } : i === 0 ? { x: 13.6, y: -7.85 } : { x: -13.6, y: 7.85 };
 
 /** Corner k (0..5) at angle 60k - 30 degrees, unit radius. Edge e runs from corner e to e+1. */

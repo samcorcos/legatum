@@ -1,3 +1,4 @@
+import { isIndustryMode } from '../industry';
 import { Fragment, useMemo } from 'react';
 import type { PlayerView, TechUnlock } from '../types';
 import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, hasBuilding, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, itemDescription, itemSummary, isGreatWork, isNoGoldPlayer, isProductionBuilding, itemName } from '../data';
@@ -53,6 +54,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const where = useMemo(() => whereToBuild(view, unlock.item, orders ?? []), [view, orders, unlock]);
   const short = new Map(where.sites.filter((s) => s.short).map((s) => [s.cityId, s.reason]));
   const free = unlock.cities?.filter((c) => !c.blocker && !short.has(c.city)) ?? [];
+  const industry = isIndustryMode(view);
   const building = unlock.item.kind === 'Building';
   const population = (id: number) => view.cities.find((city) => city.id === id)?.population ?? 0;
   // What is left after feeding the city matters for a building that changes its Food. Germany's production buildings each cost some, which `yields` leaves out.
@@ -93,13 +95,13 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   if (greatWork && !missionsOn(view)) benefits.push('+1 VP to its builder while held');
   const noGold = isNoGoldPlayer(view);
   // No yield or strength to list, so what it does is its short rule.
-  if (unlock.item.kind === 'Building' && (unlock.item.building === 'Agoge' || unlock.item.building === 'AirDefence')) benefits.push(itemDescription(unlock.item, faction));
+  if (unlock.item.kind === 'Building' && (unlock.item.building === 'Agoge' || unlock.item.building === 'AirDefence')) benefits.push(itemDescription(unlock.item, faction, industry));
   if (fertilizes || (unlock.item.kind === 'Building' && (unlock.item.building === 'HaberBoschPlant' || unlock.item.building === 'MunitionsWorks'))) benefits.push(itemSummary(unlock.item, faction, true, false, view.research.known));
   if (unlock.item.kind === 'Building' && unlock.item.building === 'Roadworks') benefits.push('roads to every city within 8 tiles');
   // Faction rules that change an ordinary item (Mongol commerce, Byzantine Science, Germany's Markets);
   // replacements already show their own name and numbers.
   const factionNote = faction && unlock.item.kind === 'Building' && unlock.item.building !== 'Agoge' && !factionItemName(faction, unlock.item.building)
-    && itemDescription(unlock.item, faction) !== itemDescription(unlock.item, undefined) ? itemDescription(unlock.item, faction) : null;
+    && itemDescription(unlock.item, faction, industry) !== itemDescription(unlock.item, undefined, industry) ? itemDescription(unlock.item, faction, industry) : null;
   return <div className="research-unlock">
     <p><strong>{unlock.name}</strong>{benefits.length > 0 && <> · <Amounts text={benefits.join(', ')} /></>}</p>
     {unlock.locked_note ? <p className="research-locked" data-testid="research-locked">{unlock.locked_note}</p> : <p>{unlock.cost_breakdown ? <Tip content={<BreakdownTable b={unlock.cost_breakdown} title={`${pay} cost`} />}><span><Amount n={cost} unit={pay} /></span></Tip> : <Amount n={cost} unit={pay} />} · {unlock.buy_cost === null ? 'Cannot be bought' : <><Amount n={unlock.buy_cost} unit="Gold" /> to buy</>}

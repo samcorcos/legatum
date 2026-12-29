@@ -214,7 +214,7 @@ it('says all of what an Industry building does, and what aircraft need', () => {
   for (const industry of [false, true]) {
     load(industry);
     const stealth = rows.flatMap((r) => r.body ?? []).find((p) => p.includes('Jet Bombers to Stealth Bombers'))!;
-    expect(stealth).toContain('in an Industry game, 1 Silicon and 1 Machines');
+    expect(stealth).toContain(industry ? '1 Silicon and 1 Machines' : '1 Silicon instead of Oil');
   }
 });
 
@@ -230,7 +230,7 @@ it('says what uses each resource in this game, Industry or not', () => {
   expect(told('niter banks')).toContain('Cuirassiers and Banks');
   expect(told('oil howitzers')).toContain('Machine Age · Oil · Trench Infantry, Howitzers');
   load(true);
-  expect(told('niter banks')).toContain('Banks no longer use Niter');
+  expect(told('banks')).toContain('Universities, Banks, Stock Exchanges and Research Labs need no strategic supply.');
   expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
   expect(told('munitions')).toContain('Munitions Works');
   expect(told('steam power')).toContain('Improved Iron deposits supply +2 Iron');

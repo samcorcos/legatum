@@ -24,7 +24,7 @@ import {
   uploadCloudSave,
   verifySignInCode,
 } from './accounts';
-import { listAutosaves, listCampaignTurns, resetAutosaveStoreForTests, writeAutosave } from './autosaveStore';
+import { LEGACY_AUTOSAVE_KEY, listAutosaves, listCampaignTurns, resetAutosaveStoreForTests, writeAutosave } from './autosaveStore';
 import { IDBFactory } from 'fake-indexeddb';
 
 const makeStorage = () => {
@@ -1440,6 +1440,26 @@ describe('platform/accounts', () => {
       for (const turn of [6, 7, 8]) expect(await play('game-x', turn, turn)).toBe(false);
     };
     const keptOfX = async () => (await listCampaignTurns('game-x')).map((t) => t.turn);
+
+    it('offers just the newest turn of one unowned campaign for explicit sync', async () => {
+      await signIn();
+      await writeAutosave(turnOf('local', 1, 1));
+      await writeAutosave(turnOf('local', 2, 2));
+      expect(await findImportableLocalSave()).toMatchObject({ campaign: 'local', turn: 2 });
+      expect(getCampaignOwner('local')).toBeNull();
+      expect(net.puts).toEqual([]);
+    });
+
+    it('does not offer an older unowned legacy game behind a newer owned campaign', async () => {
+      await signIn();
+      setCampaignOwner('new', 'acc-A');
+      await writeAutosave(turnOf('new', 1, 2));
+      localStorage.setItem(LEGACY_AUTOSAVE_KEY, turnOf('old', 7, 1).text);
+      expect((await listAutosaves()).map((r) => r.campaign)).toEqual(['new', 'legacy']);
+      expect(await findImportableLocalSave()).toBeNull();
+      expect(getCampaignOwner('legacy')).toBeNull();
+      expect(net.puts).toEqual([]);
+    });
 
     it('sends them after a reload, then keeps nothing of the old game', async () => {
       await playXOffline();
