@@ -263,7 +263,7 @@ export function unsuppliedConverterHint(good: ManufacturedGood): string {
   switch (good) {
     case 'Steel': return 'needs a working Forge and Iron';
     case 'Munitions': return 'needs a working Munitions Works, Niter and Coal';
-    case 'Machines': return 'Factories make Machines from Steel and Oil';
+    case 'Machines': return 'Working Factories make Machines from Steel and Oil';
   }
 }
 

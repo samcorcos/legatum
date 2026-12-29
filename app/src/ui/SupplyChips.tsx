@@ -864,7 +864,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
   const queued: UsedEntry[] = pending ? pending.machinesEntries : [];
   const bottleneck = (() => {
     if (!oilRevealed) return 'Combustion reveals Oil on the map so Steel and Oil can make Machines.';
-    if (factoryCount === 0 && oilSupply === 0) return 'Build a Factory and secure Oil.';
+    if (factoryCount === 0 && oilSupply === 0) return 'Build a Factory or restore an idle one, then secure Oil.';
     if (factoryCount === 0) return 'Build a Factory or restore an idle one.';
     const min = Math.min(factoryCount, steelForMachines, oilSupply);
     const fMin = factoryCount === min;
