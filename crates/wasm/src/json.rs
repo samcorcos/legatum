@@ -643,7 +643,8 @@ mod tests {
         // Rules 184: Industry (Beta)'s own technology tree; every empire knows the technologies its tree leaves out (#3784).
         // Rules 185: Oil-crisis diplomacy, atomic lease renewal, 5-turn expiry warnings & Inca barter (#3691).
         // Rules 186: new Roadworks can bypass foreign territory between the owner's cities (#3941).
-        assert_eq!(legatum_core::RULES_VERSION, 186);
+        // Rules 187: Industry reveals Coal at Machinery and supplies gunpowder armies from Munitions Works (#3954).
+        assert_eq!(legatum_core::RULES_VERSION, 187);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
