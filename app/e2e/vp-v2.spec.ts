@@ -51,7 +51,6 @@ async function shot(page: Page, name: string, size: { width: number }) {
 }
 
 test.describe('race and ledger holdings', () => {
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('legatum.dev.no-era-hud', '1'); } catch { /* storage blocked */ } }); });
 
 for (const size of SIZES) {
   test.describe(`victory race at ${size.width}x${size.height}`, () => {

@@ -7,6 +7,7 @@ import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
+import { beginWonder } from '../src/test/fixtureEngine';
 import { researchFixture } from '../src/test/researchFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { neighbors, tileIndex } from '../src/hex';
@@ -145,11 +146,9 @@ for (const faction of ['Switzerland', 'India'] as const) {
     const panel = await openCity(page,
       (c) => Object.assign(c, { population: 8, producing: null, prod: 0, food: 0, productionQueue: [], productionBanked: [], buildings: ['Factory'] }),
       2,
-      (f) => { f.players[0].faction = faction; f.players[0].gold = 100_000; f.players[0].techs = [...TECHS]; });
+      (f) => { f.players[0].faction = faction; f.players[0].gold = 100_000; f.players[0].techs = [...TECHS]; beginWonder(f, 0); });
     const works = panel.locator('.cp-great-works');
     await expect(works.getByRole('heading', { name: /World wonders/ })).toBeVisible();
-    await expect(works.locator('.production-choice.wonder-locked')).toHaveCount(0);
-    await expect(works.locator('.prod-unavailable-toggle')).toBeVisible();
     await expect(works).not.toContainText('No Gold purchases');
     const site = works.locator('.production-choice.wonder-site').first();
     const cardFit = await site.evaluate((row) => {

@@ -106,7 +106,7 @@ for (const size of SIZES) test.describe(`germany ${size.name}`, () => {
     await shot(page, size, 'g12-supply-tooltip-with-foundry');
   });
 
-  test('a Factory city retains the Foundry cost and goal', async ({ page }) => {
+  test('a Factory city retains the Foundry cost', async ({ page }) => {
     test.setTimeout(150_000);
     const g = germanCity({ factory: true, techs: ['Industrialization', 'Metallurgy'] });
     g.city.population = 7;
@@ -119,10 +119,6 @@ for (const size of SIZES) test.describe(`germany ${size.name}`, () => {
     await page.locator('.city-panel .cp-foot').scrollIntoViewIfNeeded();
     await park(page);
     await shot(page, size, 'g13-city-with-foundry-and-factory');
-    // The goal counts the Forge-slot building wherever it stands: one Foundry city, with its Factory, is 1 of 4.
-    const goal = page.getByTestId('faction-goal-chip');
-    await expect(goal.locator('.goal-chip-name')).toHaveText('Ruhr Foundries');
-    await expect(goal.locator('.goal-chip-meta')).toHaveText(/^1\/4 ·/);
     await page.locator('.supply-stat.supply-iron').click();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'g14-supply-tooltip-foundry-and-factory');

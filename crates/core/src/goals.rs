@@ -100,8 +100,9 @@ pub fn default_rule(faction: Faction) -> GoalRule {
         Faction::Athens => GoalRule::Broadcast,
         Faction::Egypt => GoalRule::Tomb,
         Faction::Rome => GoalRule::Colonia,
-        Faction::Aztecs | Faction::Russia => GoalRule::None,
         Faction::Inca => GoalRule::ImperialGranaries,
+        // No mission of the Aztecs or Russia asks for one.
+        _ => GoalRule::None,
     }
 }
 

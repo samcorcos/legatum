@@ -84,7 +84,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
 
   // The victory race with holdings: the rivals table in the sidebar, and every way to score in the Score ledger.
   test('victory race holdings with 2 empires, and a token card', async ({ page }) => {
-    await page.addInitScript(() => { localStorage.setItem('legatum.dev.no-era-hud', '1'); });
     await loadFixture(page, coreFixture(progressFixture().fixture), 2);
     await stageHoldings(page);
     await page.mouse.move(5, size.height / 2);
@@ -97,7 +96,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
 
   test('victory race holdings with 8 empires, and a token card', async ({ page }) => {
     await page.addInitScript(() => {
-      localStorage.setItem('legatum.dev.no-era-hud', '1');
       if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
     });
     await page.goto('/?client=wasm');

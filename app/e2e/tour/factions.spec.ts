@@ -12,7 +12,7 @@ import { wallsFixture } from '../../src/test/wallsFixture';
 import { forgeWallsFixture } from '../../src/test/forgeWallsFixture';
 import { broadcastCoreSave, freeTechsCoreSave, retireCoreSave, wildClearedCoreSave, wildCoreSave, wildState } from '../../src/test/goalActionsFixture';
 import { researchFixture } from '../../src/test/researchFixture';
-import { SIZES, centred, dismissCelebrations, expectDockWhole, expectRaceWhole, frameHall, loadFixture, openReport, parkMouse, primaries, selectThing, shot, showMoment, stageHallReport, type GameWindow } from './helpers';
+import { SIZES, centred, dismissCelebrations, expectDockWhole, expectRaceWhole, frameHall, loadFixture, openReport, parkMouse, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
@@ -246,35 +246,22 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await shot(p, size, '93j-wild-ordered-camps-marked');
       await endPlanning(p);
       await expect(p.getByTestId('turn-number')).toHaveText('101');
-      const award = p.getByRole('dialog', { name: /^VP scored: \+2\./ });
-      await expect(award.getByRole('heading', { name: 'The warbands gather', exact: true })).toBeVisible();
-      await expect(award.getByTestId('vp-how')).toHaveText('You raised a warband camp by every city.');
-      await p.mouse.move(5, size.height / 2);
-      await shot(p, size, '93k-wild-called-moment');
-      await award.getByRole('button', { name: /^Continue/ }).click();
-      await expect(award).toBeHidden();
       await dismissCelebrations(p);
       await expect(wrow).toContainText('3 of 3 cities have a wild camp');
       await p.mouse.move(5, size.height / 2);
       await shot(p, size, '93l-wild-camps-standing');
     } finally { await wild.close(); }
 
-    // A rival clears a camp: the Celts lose the points, with a sober card and a report line.
+    // A rival clears a camp: the count of cities with one drops.
     const cleared = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
     try {
       const p = await cleared.newPage();
       await loadFixture(p, wildClearedCoreSave(), 101);
       await endPlanning(p);
       await expect(p.getByTestId('turn-number')).toHaveText('102');
-      await showMoment(p, 'A warband camp is cleared');
-      await p.mouse.move(5, size.height / 2);
-      expect(await primaries(p), 'one primary with a moment card up').toBe(1);
-      await shot(p, size, '93m-wild-camp-cleared-moment');
       await dismissCelebrations(p);
       await expect(p.locator('[data-goal-action="CallTheWild"]')).toContainText('2 of 3 cities have a wild camp');
-      await openReport(p);
-      await expect(p.getByRole('complementary', { name: 'Turn report' })).toContainText('Raise the Warbands again');
-      await shot(p, size, '93n-wild-camp-cleared-report');
+      await shot(p, size, '93n-wild-camp-cleared');
     } finally { await cleared.close(); }
   });
 

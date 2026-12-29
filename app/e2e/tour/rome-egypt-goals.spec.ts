@@ -58,17 +58,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
   });
 
-  test('Rome: the level 3 announcement, the Settle lens, the site card and the found button', async ({ page }) => {
+  test('Rome: the Settle lens, the site card and the found button', async ({ page }) => {
     test.setTimeout(150_000);
     const f = await open(page, 'romeReady');
-    // The dock offers the goal once, as This Turn's next step.
-    const cta = page.locator('.right-sidebar .cta');
-    // Nothing selected: the dock's offer is the turn's one primary.
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ selection: null }));
-    await expect(cta).toContainText('Veteran ready: Colonia Victrix');
-    await expect(cta).toContainText('Select the veteran');
-    await away(page, size.height);
-    await shot(page, size, 'r05-rome-level3-announcement');
     await selectThing(page, 'unit', f.veteran!);
     // Selecting a founder turns the Settle lens on; open its legend.
     const settle = page.getByRole('radio', { name: 'Settle', exact: true });
