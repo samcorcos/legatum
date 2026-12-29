@@ -34,7 +34,7 @@ import { FactionSheetView } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityChoices, cityMissionLines, forMission, goalRuleIn, goalVpIn, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, savingWarning, standWords, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
+import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, forMission, goalRuleIn, goalVpIn, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, savingWarning, standWords, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
 import { DeedPips, MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
@@ -870,16 +870,24 @@ describe('the screens', () => {
     const stopped = stopIn([], building, m);
     expect(productionQueue(stopped, home, building.cities.find((c) => c.id === home)!.detail!.producing, [])).toEqual([{ kind: 'Unit', unit: 'Spearman' }]);
     expect(withoutMission(stopped, building, m)).toEqual([]);
-    // Begun this turn, its city lists no wonder until the next.
-    const begun = beginIn([], stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, cannot), m, home);
-    const fresh = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, cannot);
-    expect(wonderToChoose(fresh, missionNode(fresh, 0, m, begun), begun)).toBe('soon');
-    // Giving it to the city says the choice is coming.
+    const option = cityHere.detail!.options.at(-1)!;
+    const host = { city: home, deeds: m.deeds.map(() => deed(0, 1)), wonders: [{ option, other_sites: [] }] };
+    const fresh = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [host] }] }, cannot);
+    const buy: Order = { type: 'BuyItem', city: home, item: { kind: 'Unit', unit: 'Spearman' } };
+    const prior: Order = { type: 'PursueMission', chapter: other.chapter, route: other.route, city: 901 };
+    const begun = beginIn([buy, prior], fresh, m, home);
+    expect(wonderToChoose(fresh, missionNode(fresh, 0, m, begun), begun)).toBe('now');
+    const picked = setProductionQueue(begun, home, [wonder, buy.item]);
+    expect(picked.map((o) => o.type)).toEqual(['PursueMission', 'PursueMission', 'SetProductionQueue', 'BuyItem']);
+    const undone = withoutMission(JSON.parse(JSON.stringify(picked)), fresh, m);
+    expect(productionQueue(undone, home, null)).toEqual([buy.item]);
+    expect(cityAfterMission(v, cityHere, stopped).detail!.options).not.toContain(option);
+    expect(cityAfterMission(fresh, cannot.cities.find((c) => c.id === home)!, begun).detail!.options).toContain(option);
     load(fresh);
     useMissionsUi.setState({ picking: { chapter: m.chapter, route: m.route } });
     await show(<MissionPicker view={fresh} />);
     await act(async () => by(`mission-city-${home}`)!.click());
-    expect(useGame.getState().notice?.text).toMatch(/ takes on “.+”.*\. Start the wonder next turn\.$/);
+    expect(useGame.getState().notice?.text).toMatch(/ takes on “.+”.*\. Choose a wonder now\.$/);
   });
   it('the bar names what is under way, this turn’s too, and folds the ones that can begin into one button', async () => {
     const v = stand({ '1.1': ['available', open()], '1.2': ['available', open()], '2.1': ['available', open()] }, { ...view, cities: [...view.cities, { ...view.cities.find((c) => c.id === home)!, id: 901, name: 'City 901' }] });

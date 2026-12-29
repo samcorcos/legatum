@@ -3848,6 +3848,19 @@ fn build_player_view(
         })
     });
 
+    let mut missions = crate::missions::views(state, me, visible);
+    let mut wonder_mission = missions.iter_mut().find(|m| {
+        full && m.player == me
+            && !m.cities.is_empty()
+            && (crate::missions::Slot {
+                chapter: m.chapter,
+                route: m.route,
+            })
+            .mission(player.faction)
+            .deeds
+            .iter()
+            .any(|d| matches!(d, crate::missions::Deed::Wonder(_)))
+    });
     let mut cities: Vec<CityView> = state
         .cities
         .values()
@@ -3886,6 +3899,7 @@ fn build_player_view(
             let city_detail_view = if vis && c.owner == me {
                 if let Some(forecasts) = forecasts.as_mut() {
                     Some(city_detail(
+                        wonder_mission.as_deref_mut(),
                         state,
                         c,
                         all_territories
@@ -4262,7 +4276,7 @@ fn build_player_view(
             state, me, cache,
         )),
         faction_goal: crate::goals::view(state, me),
-        missions: crate::missions::views(state, me, visible),
+        missions,
         actions: crate::rules::actions::view(state, me),
         courier_halls,
         imperial_diwans,
@@ -4482,6 +4496,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                 c.pos,
                 true,
                 Some(city_detail(
+                    None,
                     state,
                     c,
                     territory.remove(&c.id).unwrap_or_default(),
@@ -4807,6 +4822,7 @@ fn worded(
 
 #[allow(clippy::too_many_arguments)]
 fn city_detail(
+    mission: Option<&mut crate::missions::MissionView>,
     state: &GameState,
     c: &City,
     territory: Vec<Hex>,
@@ -4982,7 +4998,26 @@ fn city_detail(
     let has_banked = !c.production_banked.is_empty();
     let owner_player = state.player(c.owner);
     let mut options = Vec::with_capacity(48);
-    let mut push_option = |item: ProductionItem| {
+    let site = |tile| {
+        state.map.get(tile).map(|t| WonderPreview {
+            tile,
+            lost: {
+                let mut lost = economy::owner_tile_yields(state, c.owner, t, None);
+                if state.setup.rule_experiments.industry
+                    && crate::resources::building_is_working(
+                        state,
+                        c,
+                        BuildingKind::FertilizerWorks,
+                    )
+                    && economy::fertilizer_farms(state, c).contains(&tile)
+                {
+                    lost.food += economy::FOOD_PER_FERTILIZED_FARM;
+                }
+                lost
+            },
+        })
+    };
+    let mut option = |item: ProductionItem| {
         let cost = economy::city_production_cost(state, c, item);
         let egypt = crate::rules::cities::egypt_building(state, c, item);
         let is_producing = c.producing == Some(item);
@@ -5049,7 +5084,7 @@ fn city_detail(
         } else {
             Vec::new()
         };
-        options.push(ProductionOption {
+        ProductionOption {
             item,
             fertilizer_food: works
                 .then_some(farms.len() as i32 * economy::FOOD_PER_FERTILIZED_FARM),
@@ -5123,31 +5158,15 @@ fn city_detail(
                 _ => None,
             },
             wonder: match item {
-                ProductionItem::Wonder { tile, .. } => state.map.get(tile).map(|t| WonderPreview {
-                    tile,
-                    lost: {
-                        let mut lost = economy::owner_tile_yields(state, c.owner, t, None);
-                        if state.setup.rule_experiments.industry
-                            && crate::resources::building_is_working(
-                                state,
-                                c,
-                                BuildingKind::FertilizerWorks,
-                            )
-                            && economy::fertilizer_farms(state, c).contains(&tile)
-                        {
-                            lost.food += economy::FOOD_PER_FERTILIZED_FARM;
-                        }
-                        lost
-                    },
-                }),
+                ProductionItem::Wonder { tile, .. } => site(tile),
                 _ => None,
             },
             consumes_population: economy::consumes_population(state, c.owner, item),
-        });
+        }
     };
     for &(item, blocked) in &checked_items {
         if !blocked {
-            push_option(item);
+            options.push(option(item));
         }
     }
     for item in crate::improvements::candidates(state, c) {
@@ -5155,15 +5174,47 @@ fn city_detail(
             && economy::production_check_at_era::<economy::Blocked>(state, c, item, true, era)
                 .is_none()
         {
-            push_option(item);
+            options.push(option(item));
         }
     }
     for b in BuildingKind::ALL {
         if crate::landmarks::is_landmark(b)
-            && economy::wonder_building_allowed_at_era(state, c, b, true, era)
+            && economy::wonder_building_allowed_at_era(state, c, b, None, era)
         {
             for item in crate::landmarks::candidates(state, c, b) {
-                push_option(item);
+                options.push(option(item));
+            }
+        }
+    }
+    if let Some(m) = mission
+        && let Some(host) = m
+            .cities
+            .iter_mut()
+            .find(|h| h.city == c.id && !h.deeds.is_empty())
+    {
+        let slot = crate::missions::Slot {
+            chapter: m.chapter,
+            route: m.route,
+        };
+        let from = m
+            .city
+            .filter(|_| m.status == crate::missions::Status::Active);
+        for b in BuildingKind::ALL {
+            if data::is_great_work(b)
+                && economy::wonder_building_allowed_at_era(state, c, b, Some((slot, from)), era)
+            {
+                let mut sites = crate::landmarks::candidates(state, c, b).into_iter();
+                if let Some(first) = sites.next() {
+                    host.wonders.push(crate::missions::MissionWonder {
+                        option: option(first),
+                        other_sites: sites
+                            .filter_map(|item| match item {
+                                ProductionItem::Wonder { tile, .. } => site(tile),
+                                _ => None,
+                            })
+                            .collect(),
+                    });
+                }
             }
         }
     }

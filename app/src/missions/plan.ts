@@ -38,7 +38,7 @@ interface Change { city: CityId; next: ProductionItem | undefined; to: (queue: Q
 function changesOf(view: PlayerView, order: PursueMission): Change[] {
   const v = viewOf(view, view.me, order), next = v?.cities?.find((c) => c.city === order.city)?.next, out: Change[] = [];
   if (v?.status === 'active' && v.city !== undefined) out.push({ city: v.city, next: undefined, to: (q) => withoutWork(q, v.next, asksWonder(view, order)) });
-  if (order.city !== null && next) out.push({ city: order.city, next, to: (q) => (q[0] && sameItem(q[0], next) ? [...q] : withNext(q, next)) });
+  if (order.city !== null && (next || asksWonder(view, order))) out.push({ city: order.city, next, to: (q) => (!next || (q[0] && sameItem(q[0], next)) ? [...q] : withNext(q, next)) });
   return out;
 }
 
@@ -76,7 +76,8 @@ export function withoutMission(orders: Order[], view: PlayerView, slot: Slot): O
     if (same(now.queue, to(before.queue))) continue;
     // Edited since: the player's edit stays, less the item only the mission wanted.
     const extra = next && !before.queue.some((x) => sameItem(x, next)) ? now.queue.findIndex((x) => sameItem(x, next)) : -1;
-    const back = now.queue.filter((_, i) => i !== extra);
+    const dropWonder = city === order.city && asksWonder(view, order);
+    const back = now.queue.filter((x, i) => i !== extra && !(dropWonder && x.kind === 'Wonder' && isGreatWork(x.building)));
     out = same(back, now.standing) ? out.filter((o) => !isProductionOrder(o, city)) : setProductionQueue(out, city, back, now.standing);
   }
   return out;

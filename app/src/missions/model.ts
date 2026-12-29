@@ -2,7 +2,7 @@
 // joined to where it stands, with this turn's order laid over it. Pure. The rules are the engine's: what is locked,
 // which cities fit and why not, and how far each deed is all come in the view.
 import { factionGoalDeed, factionGoalRule, factionGoalVp, isGreatWork, sameItem } from '../data';
-import type { CityId, DeedProgress, Faction, MissionCity, MissionStatus, MissionView, Order, PlayerId, PlayerView, ProductionItem } from '../types';
+import type { CityId, CityView, DeedProgress, Faction, MissionCity, MissionStatus, MissionView, Order, PlayerId, PlayerView, ProductionItem } from '../types';
 import { productionQueue } from '../orders';
 import { HOLD_TURNS } from '../victoryHold';
 import { CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
@@ -87,6 +87,28 @@ function laid(view: PlayerView, v: MissionView, order: PursueMission): MissionVi
 export function missionsLaid(view: PlayerView, orders: readonly Order[]): PlayerView {
   if (!view.missions || !orders.some((o) => o.type === 'PursueMission')) return view;
   return { ...view, missions: view.missions.map((m) => { const order = m.player === view.me ? missionOrder(orders, m) : undefined; return order ? laid(view, m, order) : m; }) };
+}
+
+/** The engine supplies the sites that become legal on starting a mission. A move also
+ * withdraws the old city's options. Keep ordinary landmarks like the Yam Relay Station. */
+export function cityAfterMission(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
+  if (!city.detail || city.owner !== view.me || !view.missions) return city;
+  for (const order of orders) {
+    if (order.type !== 'PursueMission') continue;
+    const mission = viewOf(view, view.me, order);
+    if (!mission || (order.city !== city.id && mission.city !== city.id)) continue;
+    const faction = view.players.find((p) => p.id === view.me)?.faction;
+    if (missionText(faction, order.chapter, order.route)?.wonder === undefined) continue;
+    const options = city.detail.options.filter(({ item }) => item.kind !== 'Wonder' || !isGreatWork(item.building));
+    const host = order.city === city.id && mission.cities?.find((c) => c.city === city.id);
+    if (host) for (const { option, other_sites } of host.wonders ?? []) {
+      if (option.item.kind !== 'Wonder') continue;
+      options.push(option);
+      for (const wonder of other_sites) options.push({ ...option, item: { ...option.item, tile: wonder.tile }, wonder });
+    }
+    return { ...city, detail: { ...city.detail, options } };
+  }
+  return city;
 }
 
 export function missionNode(view: PlayerView, player: PlayerId, text: MissionText, orders: readonly Order[] = []): MissionNode {
@@ -228,13 +250,13 @@ export function handPickNote(view: PlayerView, city: CityId, orders: readonly Or
   if (!work || sameItem(item, work.next)) return '';
   return item.kind === 'Project' ? ` “${work.name}” waits until you change the project.` : ` Then it goes back to “${work.name}”.`;
 }
-/** A mission of yours under way still waits for you to start its world wonder. `soon`: it began this turn, and its city lists wonders from the next. `none`: the city can build none yet. */
-export function wonderToChoose(view: PlayerView, node: MissionNode, orders: readonly Order[]): 'now' | 'soon' | 'none' | null {
+/** A mission of yours under way still waits for you to start its world wonder. `none`: the city can build none yet. */
+export function wonderToChoose(view: PlayerView, node: MissionNode, orders: readonly Order[]): 'now' | 'none' | null {
   const at = node.text.wonder, city = view.cities.find((c) => c.id === node.view?.city), d = city?.detail;
   if (at === undefined || node.state !== 'active' || node.view?.player !== view.me || !d || node.view.deeds?.[at]?.done) return null;
   if (productionQueue([...orders], city!.id, d.producing, d.production_queue).some((x) => x.kind === 'Wonder' && isGreatWork(x.building))) return null;
-  if (d.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
-  return node.order ? 'soon' : 'none';
+  if (cityAfterMission(view, city!, orders).detail!.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
+  return 'none';
 }
 /** Where a city's world wonders are listed: the panel's section, the phone's build cards, its city page. The Yam Relay Station is placed like a wonder and is not one. */
 export const WONDER_LIST: readonly string[] = ['.city-panel .cp-great-works',

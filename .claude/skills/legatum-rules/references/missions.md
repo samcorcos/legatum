@@ -1,5 +1,7 @@
 # Mission trees
 
+**Starting a mission wonder (#3981).** On the turn you begin or move a mission, you can choose its wonder and place it in the assigned city. The mission order goes before the production order. The usual technology, building and tile requirements still apply. Stopping or moving the mission removes its wonder from the old city's queue.
+
 Part of the Legatum rules reference (index: `index.md`). Answers: How are VP scored, how does a mission begin, count, score and get lost, and where do the trees live?
 
 Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs` data, `text.rs` the rule a player reads), `Order::PursueMission { chapter, route, city }`, `Player::missions`, `PlayerView::missions`, `VpSource::Mission`, `Event::MissionBegun` / `MissionCompleted` / `MissionLost`. Every new game plays them, Blitz included (2026-12-28, #3872): the lobby, online rooms and `legatum-sim` set `RuleExperiments::missions`. `blitz::rules` leaves the recorded value alone, so an older Blitz recording replays without them. How to write a tree, and the limits a test enforces: `docs/design/missions/README.md`.

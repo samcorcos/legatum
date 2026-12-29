@@ -4,6 +4,7 @@
 // pick first. A card opens its build detail in the same tray; the
 // quiet City link opens the city page. While a tile is being chosen on the map (a wonder's site, a tile to buy) the tray
 // steps back to the short aim tray (trays/TileAim.tsx).
+import { cityAfterMission } from '../../missions/model';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
@@ -211,7 +212,7 @@ export function CitySurface({ city: standing, view }: { city: CityView; view: Pl
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
   const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   // Every card, figure and page below reads the city as the Royal Tomb order given this turn leaves it.
-  const city = useMemo(() => cityAfterTombOrder(view, standing, orders), [view, standing, orders]);
+  const city = useMemo(() => cityAfterTombOrder(view, cityAfterMission(view, standing, orders), orders), [view, standing, orders]);
   const act = useCityOrders(city, view);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   useEffect(() => {

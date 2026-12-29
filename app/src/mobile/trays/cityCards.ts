@@ -2,6 +2,7 @@
 // the order the tray shows them, what is being made now with the queue after it, and the short reasons a build or a
 // purchase is blocked. No JSX and no store, so it is tested on its own (cityCards.test.ts). The rules follow the old
 // city panel (ui/CityPanel.tsx), which the old phone layout still shows.
+import { cityAfterMission } from '../../missions/model';
 import { isAircraft } from '../../airText';
 import { bearing } from '../../empires';
 import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, isWallsWork, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
@@ -151,7 +152,7 @@ export function itemLabel(view: PlayerView, city: CityView, item: ProductionItem
 /** The build cards in the tray's order: the advisor's pick, what is being made, what can start, what waits for supply,
  * then what is not available yet. Built and never-available items are left out (the city page has the rest). */
 export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
-  const { view, city, orders, errors } = ctx;
+  const { view, orders, errors } = ctx, city = cityAfterMission(view, ctx.city, orders);
   const d = city.detail;
   if (!d) return [];
   const faction = factionOf(view, city.owner);
@@ -319,7 +320,7 @@ export interface CityNow {
 
 /** What is being made, how far along, and the queue after it (the old panel's Now producing and Next in queue). */
 export function cityNow(ctx: CityCtx, automated = false): CityNow {
-  const { view, orders } = ctx, city = cityAfterTombOrder(view, ctx.city, orders);
+  const { view, orders } = ctx, city = cityAfterTombOrder(view, cityAfterMission(view, ctx.city, orders), orders);
   const d = city.detail!;
   const faction = factionOf(view, city.owner);
   const list = [...orders];

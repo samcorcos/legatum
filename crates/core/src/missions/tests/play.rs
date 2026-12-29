@@ -284,3 +284,82 @@ fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
     s.setup.rule_experiments.missions = false;
     assert!(!goals::founds_colonia(&s, &s.units[&id]));
 }
+
+#[test]
+fn starting_a_mission_offers_the_same_wonder_sites_as_an_active_mission() {
+    for f in Faction::ALL {
+        let (mut s, capital, town) = game();
+        let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
+        s.player_mut(P0).faction = f;
+        s.player_mut(P0).is_human = true;
+        s.player_mut(P0).techs.extend(TechId::ALL);
+        open_age(&mut s, x.age());
+        for prior in x.needs() {
+            finish(&mut s, prior, capital);
+        }
+        s.map.get_mut(at(13, 4)).unwrap().terrain = Terrain::Hills;
+        for id in [capital, town] {
+            s.cities
+                .get_mut(&id)
+                .unwrap()
+                .buildings
+                .insert(BuildingKind::Bank);
+        }
+        let v = crate::view::player_view(&s, P0);
+        let m = v
+            .missions
+            .iter()
+            .find(|m| m.player == P0 && m.chapter == x.chapter && m.route == x.route)
+            .unwrap();
+        let host = m
+            .cities
+            .iter()
+            .find(|c| c.blocker.is_none())
+            .expect("eligible city");
+        let city = host.city;
+        let mut offered = Vec::new();
+        for w in &host.wonders {
+            let ProductionItem::Wonder { building, .. } = w.option.item else {
+                panic!()
+            };
+            offered.push(w.option.item);
+            offered.extend(w.other_sites.iter().map(|site| ProductionItem::Wonder {
+                building,
+                tile: site.tile,
+            }));
+        }
+        assert!(!offered.is_empty(), "{f:?}");
+        let orders = vec![
+            Order::PursueMission {
+                chapter: x.chapter,
+                route: x.route,
+                city: Some(city),
+            },
+            Order::SetProductionQueue {
+                city,
+                queue: vec![offered[0]],
+            },
+        ];
+        let errors = validate_orders(&s, P0, &orders);
+        assert!(errors.is_empty(), "{f:?}: {errors:?}");
+        let (next, _) = resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+        assert_eq!(next.cities[&city].producing, Some(offered[0]), "{f:?}");
+        begin(&mut s, x, city);
+        let active = crate::view::player_view(&s, P0);
+        let detail = active
+            .cities
+            .iter()
+            .find(|c| c.id == city)
+            .unwrap()
+            .detail
+            .as_ref()
+            .unwrap();
+        let actual: Vec<_> = detail
+            .options
+            .iter()
+            .map(|o| o.item)
+            .filter(|o| data::is_great_work_item(*o))
+            .collect();
+        assert_eq!(offered, actual, "{f:?}");
+    }
+}

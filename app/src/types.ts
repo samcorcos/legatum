@@ -1374,6 +1374,7 @@ export interface DeedProgress {
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
 export interface MissionCity {
+  wonders?: { option: ProductionOption; other_sites: WonderPreview[] }[];
   city: CityId;
   blocker?: string;
   /** Where each deed would stand on the first turn. With a blocker too, only another mission of yours stands in the way. */

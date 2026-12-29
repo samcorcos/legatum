@@ -1,6 +1,7 @@
 // The production orders the phone's city tray, build detail and city page give, worded and guarded as the old city
 // panel gives them (ui/CityPanel.tsx): replacing a build and buying name what happened with Undo (G17), a full queue
 // refuses, a tile-placed build asks for its tile on the map first.
+import { cityAfterMission } from '../../missions/model';
 import { useEffect, useRef, useState } from 'react';
 import { setCityAutomation } from '../../automation';
 import { itemKey, sameItem } from '../../data';
@@ -20,7 +21,7 @@ export const QUEUE_MAX = 50;
 export function useCityOrders(city: CityView, view: PlayerView) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const editOrders = useGame((s) => s.editOrders);
-  const d = city.detail!;
+  const d = cityAfterMission(view, city, orders).detail!;
   const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
   const producing = effectiveProduction(orders, city.id, d.producing);
   const name = (item: ProductionItem) => itemLabel(view, city, item);

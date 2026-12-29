@@ -1,3 +1,4 @@
+import { cityAfterMission } from '../missions/model';
 import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
 import { openMissions } from '../missions/state';
 import { AskCity } from './ask/AskCity';
@@ -97,7 +98,7 @@ const NO_ORDERS: Order[] = [];
 
 export function CityPanel({ city: standing, view }: { city: CityView; view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
-  const city = useMemo(() => cityAfterTombOrder(view, standing, orders), [view, standing, orders]);
+  const city = useMemo(() => cityAfterTombOrder(view, cityAfterMission(view, standing, orders), orders), [view, standing, orders]);
   const [razeConfirmCity, setRazeConfirmCity] = useState<number | null>(null);
   const razeConfirm = razeConfirmCity === city.id;
   const razeButton = useFocusBack();
