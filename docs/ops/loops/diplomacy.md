@@ -35,7 +35,7 @@ Many diplomatic behaviours only work together: an alliance is worth little if al
 - what each part should do alone and together;
 - how often the opportunity actually occurs in real games.
 
-Then test a 2×2 matrix (neither, each part alone, and all together). Delete parts that add nothing. If the opportunity almost never occurs, fix the trigger or the underlying rule, or drop the idea. Ship parts that depend on each other cleanly together.
+Then test the full factorial design — a 2×2 (neither, A, B, AB) for two parts, or a 2×2×2 (all eight subsets, including pairwise combinations AB, AC, and BC) for three parts — so any redundant part is caught and deleted. If the opportunity almost never occurs, fix the trigger or the underlying rule, or drop the idea. Ship parts that depend on each other cleanly together.
 
 ### Settled direction and behaviours to get right
 
@@ -79,8 +79,8 @@ All five criteria must pass on one frozen `master` commit under normal player se
    - Serious diplomatic absurdities (each cited by turn and verified in replay) fall by at least **75%**.
    - Each batch secretly mixes in human games, starting-baseline games, deliberately broken games, and one repeat. If a judge ranks the calibration games wrongly or contradicts itself, that batch is void.
 3. **Strength.** Compare current `master` with this campaign's diplomacy changes on vs off (so unrelated AI work gets no credit). In mixed tables across at least **2,400 held-out games**, the 95% confidence interval is strictly above zero.
-4. **No exploits.** [`human_bench.py --mode all`](../../../tools/sim/human_bench.py) passes against the **starting baseline commit**, not just the previous PR. Scripted exploits gain nothing over honest play: the ally who never fights, sign-and-quit, token war participation, peace farming, troops parked under Open Borders, and one defector among cooperators.
-5. **Healthy games.** Dead time, second-enemy lag, favourite conversion, early eliminations, game length, and simulation turn time ([`diplomacy_metrics.py`](../../../tools/sim/diplomacy_metrics.py)) are no worse than at the start. Recorded human games track toward the [16 December war-scale targets](../../design/decisions/2026-12/16-alliances-balance-of-power.md) (about even on one front, usually losing cities on two, almost never surviving three).
+4. **No exploits.** A paired [`human_bench.py`](../../../tools/sim/human_bench.py) run (`python3 tools/sim/human_bench.py run --mode all --out <dir> --base-bin <starting-sim> --cand-bin <candidate-sim> --base-replay-bin <starting-hill-suite> --cand-replay-bin <candidate-hill-suite>`) prints `Gate: PASS` against the **starting baseline commit**, not just the previous PR (never rely on an unpaired single-arm run). Separately, scripted diplomacy exploits gain nothing over honest play: the ally who never fights, sign-and-quit, token war participation, peace farming, troops parked under Open Borders, and one defector among cooperators.
+5. **Healthy games and runtime.** Dead time, second-enemy lag, favourite conversion, early eliminations, war scale, and game length ([`diplomacy_metrics.py`](../../../tools/sim/diplomacy_metrics.py)) are no worse than at the start. Measure simulation turn time separately on matched hardware and settings (for example `total_game_ms / total_turns` from the sim summary, or per-game-thread throughput from `crates/sim/src/stats.rs`) and verify no regression. Recorded human games track toward the [16 December war-scale targets](../../design/decisions/2026-12/16-alliances-balance-of-power.md) (about even on one front, usually losing cities on two, almost never surviving three).
 
 ### Strategy check and stopping
 
