@@ -5023,3 +5023,342 @@ fn reclaim_readmission_preserves_acceptance_order_across_retries() {
         "all 8 of B's Tanks must stay supplied"
     );
 }
+
+#[test]
+fn later_buyer_cannot_displace_earlier_buyer_when_spare_is_restored_at_pass_end() {
+    // Astra Round 7 variant: B owns 6 Oil, uses 8, imports 3 from A (renewable) and 5 from D
+    // (expires at accept boundary). A and D own 6 Oil each with zero demand.
+    // Proposal order: A->B renew 3, B->C1 sell 3, B->C2 sell 1, B->C3 sell 2, A->D sell 2.
+    // During settlement: A->B replaces 3 expiring, B has 1 spare -> C1 (3) fails, C2 (1) stands,
+    // C3 (2) fails, A->D (2) stands; then A's leftover 1 spare restores 1 expiring unit to B.
+    // Final Oil for (C1, C2, C3, D, B) must be (0, 1, 0, 8, 9), preserving frozen priority.
+    let mut setup = make_industry_setup(9129, 28, 24, 6);
+    setup.deals = true;
+    setup.players[0].faction = Faction::Egypt; // B
+    setup.players[1].faction = Faction::Athens; // C1
+    setup.players[2].faction = Faction::Sparta; // C2
+    setup.players[3].faction = Faction::Byzantium; // C3
+    setup.players[4].faction = Faction::Celts; // D
+    setup.players[5].faction = Faction::Rome; // A
+    let mut s = blank_game(&setup, Map::new(28, 24, Terrain::Grassland));
+    let (b, c1_p, c2_p, c3_p, d_buyer, a) = (
+        PlayerId(0),
+        PlayerId(1),
+        PlayerId(2),
+        PlayerId(3),
+        PlayerId(4),
+        PlayerId(5),
+    );
+    let (team_b, team_c1, team_c2, team_c3, team_d, team_a) = (
+        s.team_of(b),
+        s.team_of(c1_p),
+        s.team_of(c2_p),
+        s.team_of(c3_p),
+        s.team_of(d_buyer),
+        s.team_of(a),
+    );
+    for p in &mut s.players {
+        p.techs = TechId::ALL.into_iter().collect();
+        p.gold = 2000;
+    }
+    let (c0, c1, c2, c3, c4, c5) = (
+        CityId(1),
+        CityId(2),
+        CityId(3),
+        CityId(4),
+        CityId(5),
+        CityId(6),
+    );
+    s.cities
+        .insert(c0, bare_city(1, b, Hex::from_offset(3, 4), true, 8));
+    s.cities
+        .insert(c1, bare_city(2, c1_p, Hex::from_offset(7, 4), true, 8));
+    s.cities
+        .insert(c2, bare_city(3, c2_p, Hex::from_offset(11, 4), true, 8));
+    s.cities
+        .insert(c3, bare_city(4, c3_p, Hex::from_offset(15, 4), true, 8));
+    s.cities
+        .insert(c4, bare_city(5, d_buyer, Hex::from_offset(19, 4), true, 8));
+    s.cities
+        .insert(c5, bare_city(6, a, Hex::from_offset(23, 4), true, 8));
+    let mut next_cid = 7u32;
+    let mut b_cities = vec![c0];
+    for row in [8, 12, 16, 20] {
+        let cid = CityId(next_cid);
+        next_cid += 1;
+        s.cities
+            .insert(cid, bare_city(cid.0, b, Hex::from_offset(3, row), false, 8));
+        b_cities.push(cid);
+    }
+    for row in [8, 12, 16] {
+        let cid = CityId(next_cid);
+        next_cid += 1;
+        s.cities
+            .insert(cid, bare_city(cid.0, b, Hex::from_offset(7, row), false, 8));
+        b_cities.push(cid);
+    }
+    s.next_city_id = next_cid;
+    for cid in [c0, c1, c2, c3, c4, c5]
+        .into_iter()
+        .chain(b_cities.iter().copied().skip(1))
+    {
+        claim_ring(&mut s, cid);
+    }
+    s.map.roaded = true;
+    for col in 3..23 {
+        let h1 = Hex::from_offset(col, 4);
+        let h2 = Hex::from_offset(col + 1, 4);
+        s.map.get_mut(h1).unwrap().road |= (1 << 6) | (1 << 0);
+        s.map.get_mut(h2).unwrap().road |= (1 << 6) | (1 << 3);
+    }
+    for &cid in &b_cities {
+        s.cities.get_mut(&cid).unwrap().buildings = [
+            BuildingKind::Workshop,
+            BuildingKind::Forge,
+            BuildingKind::Factory,
+        ]
+        .into_iter()
+        .collect();
+        let (col, row) = s.cities[&cid].pos.to_offset();
+        put_deposit(
+            &mut s,
+            b,
+            cid,
+            Hex::from_offset(col - 1, row),
+            Resource::Iron,
+        );
+        spawn_unit(
+            &mut s,
+            b,
+            UnitKind::Tank,
+            Hex::from_offset(col - 1, row - 1),
+        );
+    }
+    put_deposit(
+        &mut s,
+        b,
+        b_cities[1],
+        Hex::from_offset(3, 9),
+        Resource::Oil,
+    );
+    put_deposit(
+        &mut s,
+        b,
+        b_cities[2],
+        Hex::from_offset(3, 13),
+        Resource::Oil,
+    );
+    put_deposit(&mut s, a, c5, Hex::from_offset(23, 5), Resource::Oil);
+    put_deposit(&mut s, a, c5, Hex::from_offset(24, 4), Resource::Oil);
+    put_deposit(&mut s, d_buyer, c4, Hex::from_offset(19, 5), Resource::Oil);
+    put_deposit(&mut s, d_buyer, c4, Hex::from_offset(19, 3), Resource::Oil);
+    for (pid, row, col_off) in [
+        (b, 3, 0),
+        (c1_p, 3, 1),
+        (c2_p, 5, 0),
+        (c3_p, 5, 1),
+        (d_buyer, 2, 0),
+        (a, 2, 1),
+    ] {
+        for base_col in [3, 6, 9, 12, 15, 18, 21] {
+            spawn_unit(
+                &mut s,
+                pid,
+                UnitKind::Scout,
+                Hex::from_offset(base_col + col_off, row),
+            );
+        }
+    }
+    {
+        let d = s.diplomacy.as_mut().unwrap();
+        for ti in 0..6u8 {
+            for tj in (ti + 1)..6u8 {
+                d.meet(TeamId(ti), TeamId(tj));
+            }
+        }
+        d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+            from: a,
+            to: b,
+            resource: Resource::Oil,
+            amount: 3,
+            turns_left: 5,
+        });
+        d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+            from: d_buyer,
+            to: b,
+            resource: Resource::Oil,
+            amount: 5,
+            turns_left: 2,
+        });
+    }
+    resources::update_supply(&mut s, &mut Vec::new());
+    crate::visibility::update_explored(&mut s);
+
+    let mut o1 = BTreeMap::new();
+    o1.insert(
+        b,
+        vec![crate::orders::Order::ProposeTreaty {
+            to: team_a,
+            kind: crate::diplomacy::TreatyKind::Trade,
+            gold: 100,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: vec![crate::diplomacy::ResourceTerm {
+                resource: Resource::Oil,
+                amount: -3,
+            }],
+        }],
+    );
+    o1.insert(
+        c1_p,
+        vec![crate::orders::Order::ProposeTreaty {
+            to: team_b,
+            kind: crate::diplomacy::TreatyKind::Trade,
+            gold: 100,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: vec![crate::diplomacy::ResourceTerm {
+                resource: Resource::Oil,
+                amount: -3,
+            }],
+        }],
+    );
+    o1.insert(
+        c2_p,
+        vec![crate::orders::Order::ProposeTreaty {
+            to: team_b,
+            kind: crate::diplomacy::TreatyKind::Trade,
+            gold: 100,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: vec![crate::diplomacy::ResourceTerm {
+                resource: Resource::Oil,
+                amount: -1,
+            }],
+        }],
+    );
+    o1.insert(
+        c3_p,
+        vec![crate::orders::Order::ProposeTreaty {
+            to: team_b,
+            kind: crate::diplomacy::TreatyKind::Trade,
+            gold: 100,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: vec![crate::diplomacy::ResourceTerm {
+                resource: Resource::Oil,
+                amount: -2,
+            }],
+        }],
+    );
+    o1.insert(
+        d_buyer,
+        vec![crate::orders::Order::ProposeTreaty {
+            to: team_a,
+            kind: crate::diplomacy::TreatyKind::Trade,
+            gold: 100,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: vec![crate::diplomacy::ResourceTerm {
+                resource: Resource::Oil,
+                amount: -2,
+            }],
+        }],
+    );
+    for (&proposer, ord) in &o1 {
+        let errs = crate::rules::validate_orders(&s, proposer, ord);
+        assert!(errs.is_empty(), "o1 failed for {proposer:?}: {errs:?}");
+    }
+    let (s, _) = resolve_turn(&s, &o1);
+    assert_eq!(resources::in_use(&s, b, Resource::Oil), 8);
+    assert_eq!(resources::exportable_spare(&s, b, Resource::Oil), 6);
+
+    let proposals = &s.diplomacy.as_ref().unwrap().proposals;
+    let pid_ab = proposals
+        .iter()
+        .find(|p| p.from == team_b && p.to == team_a)
+        .unwrap()
+        .id;
+    let pid_bc1 = proposals
+        .iter()
+        .find(|p| p.from == team_c1 && p.to == team_b)
+        .unwrap()
+        .id;
+    let pid_bc2 = proposals
+        .iter()
+        .find(|p| p.from == team_c2 && p.to == team_b)
+        .unwrap()
+        .id;
+    let pid_bc3 = proposals
+        .iter()
+        .find(|p| p.from == team_c3 && p.to == team_b)
+        .unwrap()
+        .id;
+    let pid_ad = proposals
+        .iter()
+        .find(|p| p.from == team_d && p.to == team_a)
+        .unwrap()
+        .id;
+
+    let a_accepts = vec![
+        crate::orders::Order::RespondToProposal {
+            proposal: pid_ab,
+            accept: true,
+            explanation: None,
+        },
+        crate::orders::Order::RespondToProposal {
+            proposal: pid_ad,
+            accept: true,
+            explanation: None,
+        },
+    ];
+    let b_accepts = vec![
+        crate::orders::Order::RespondToProposal {
+            proposal: pid_bc1,
+            accept: true,
+            explanation: None,
+        },
+        crate::orders::Order::RespondToProposal {
+            proposal: pid_bc2,
+            accept: true,
+            explanation: None,
+        },
+        crate::orders::Order::RespondToProposal {
+            proposal: pid_bc3,
+            accept: true,
+            explanation: None,
+        },
+    ];
+    assert!(crate::rules::validate_orders(&s, a, &a_accepts).is_empty());
+    assert!(crate::rules::validate_orders(&s, b, &b_accepts).is_empty());
+
+    let mut o2 = BTreeMap::new();
+    o2.insert(a, a_accepts);
+    o2.insert(b, b_accepts);
+    let (s, events) = resolve_turn(&s, &o2);
+
+    assert!(events.iter().any(|e| matches!(
+        e,
+        crate::Event::ProposalInvalidated { proposal, .. } if proposal.id == pid_bc1
+    )));
+    assert!(!events.iter().any(|e| matches!(
+        e,
+        crate::Event::ProposalInvalidated { proposal, .. } if proposal.id == pid_bc2
+    )));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        crate::Event::ProposalInvalidated { proposal, .. } if proposal.id == pid_bc3
+    )));
+    assert_eq!(resources::supplied(&s, c1_p, Resource::Oil), 0);
+    assert_eq!(resources::supplied(&s, c2_p, Resource::Oil), 1);
+    assert_eq!(resources::supplied(&s, c3_p, Resource::Oil), 0);
+    assert_eq!(resources::supplied(&s, d_buyer, Resource::Oil), 8);
+    assert_eq!(resources::supplied(&s, b, Resource::Oil), 9);
+    assert!(
+        s.units
+            .values()
+            .filter(|u| u.owner == b && u.kind == UnitKind::Tank)
+            .all(|u| !resources::unit_is_unsupplied(&s, u)),
+        "all 8 of B's Tanks must stay supplied"
+    );
+}

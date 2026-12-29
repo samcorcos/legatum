@@ -856,26 +856,6 @@ pub(crate) fn renewable_exportable_spare_with_window(
     viewer: Option<PlayerId>,
     max_turns_left: u32,
 ) -> i32 {
-    renewable_exportable_spare_with_reclaim(
-        state,
-        supplier,
-        receiver,
-        resource,
-        viewer,
-        max_turns_left,
-        0,
-    )
-}
-
-pub(crate) fn renewable_exportable_spare_with_reclaim(
-    state: &GameState,
-    supplier: PlayerId,
-    receiver: PlayerId,
-    resource: Resource,
-    viewer: Option<PlayerId>,
-    max_turns_left: u32,
-    reclaimable_other_expiring: i32,
-) -> i32 {
     if levied(state, supplier, resource) {
         return 0;
     }
@@ -889,11 +869,10 @@ pub(crate) fn renewable_exportable_spare_with_reclaim(
             }
         }
     }
-    let freed = expiring_to_receiver + reclaimable_other_expiring.max(0);
-    if freed == 0 {
+    if expiring_to_receiver == 0 {
         return exportable_spare_inner(state, supplier, resource, viewer);
     }
-    let other_exported = (all_exported - freed).max(0);
+    let other_exported = all_exported - expiring_to_receiver;
     let own_if_replaced = (deposits_only(state, supplier, resource) - other_exported).max(0);
     if own_if_replaced == 0 {
         return 0;
@@ -910,36 +889,6 @@ pub(crate) fn renewable_exportable_spare_with_reclaim(
         + synthetic_supply(state, supplier, resource, &state.player(supplier).supply)
         - used)
         .clamp(0, own_if_replaced)
-}
-
-/// True when `supplier`'s committed exports of `resource` exceed what its own non-levied deposits,
-/// delivered imports, and domestic demand can support after boundary settlement (e.g., when a later
-/// same-pass deal reclaims an expiring import that an intervening export relied on).
-pub(crate) fn export_shortfall_after_settlement(
-    state: &GameState,
-    supplier: PlayerId,
-    resource: Resource,
-) -> bool {
-    if levied(state, supplier, resource) {
-        return true;
-    }
-    let exported: i32 = committed_leases(state)
-        .filter(|deal| deal.from == supplier && deal.resource == resource)
-        .map(|deal| deal.amount)
-        .sum();
-    let own = deposits_only(state, supplier, resource) - exported;
-    if own < 0 {
-        return true;
-    }
-    let imported: i32 = resource_transfers(state, None)
-        .into_iter()
-        .filter(|(_, to, r, _, _)| *to == supplier && *r == resource)
-        .map(|(_, _, _, amount, _)| amount)
-        .sum();
-    let used =
-        in_use(state, supplier, resource) + reserved(state, supplier, resource, None).len() as i32;
-    own + imported + synthetic_supply(state, supplier, resource, &state.player(supplier).supply)
-        < used
 }
 
 /// Extra export capacity `supplier` unlocks specifically when renewing expiring leases to

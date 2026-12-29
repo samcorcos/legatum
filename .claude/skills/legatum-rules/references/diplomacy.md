@@ -234,17 +234,13 @@ says whether it is on.
   supplier's exportable supply as if those expiring `(supplier, buyer, resource)` leases were replaced (still capped
   by the supplier's current non-levied deposits and domestic usage, so pillaged mines or other buyers' leases are
   never over-committed). At boundary resolution (after `turns_left` decrements by 1, so planning `6 -> 5` is outside
-  the window and only `1..=4` remain eligible), `add_deal_resources` funds the new 30-turn lease from ordinary
-  `exportable_spare` first and consumes the buyer's expiring `(from, to, resource)` leases (shortest-`turns_left` first)
-  only for the shortfall beyond ordinary spare. If a later deal that passes all boundary checks and settles in the same
-  boundary pass needs ordinary spare beyond its own expiring leases, it reclaims that ordinary spare on demand by
-  replacing unreplaced expiring leases from earlier same-pass deals (LIFO); deals that fail boundary checks (Gold, GPT,
-  Food, road, war, or supply) never reclaim spare or alter an earlier buyer's leases. If reclaiming an expiring import
-  leaves an intervening same-pass export by that buyer short of domestic demand (`resources::export_shortfall_after_settlement`),
-  `resolve_boundary` rolls back the pass and retries with the latest affected export invalidated until the pass is clean,
-  then re-tries each reclaim-blocked export individually in settlement order and keeps any that fit cleanly once the
-  offending export is removed so valid renewals or smaller sales stand and neither settlement order can over-commit a
-  supplier. `DiplomacyView` exposes `renewable_import_spare` and `renewable_export_credit`
+  the window and only `1..=4` remain eligible), `add_deal_resources` replaces the pair's expiring `(from, to, resource)`
+  leases (shortest-`turns_left` first) up to the new lease amount while deals are settling so ordinary spare stays
+  available to concurrent acceptances and no intervening deal can rely on uncontracted phantom imports. Once all deals
+  in the boundary pass have settled, any `exportable_spare` still remaining on a supplier restores those replaced
+  expiring leases (longest-`turns_left` first, in settlement order, never exceeding live `exportable_spare`), so failed
+  acceptances leave ordinary spare intact for the renewing buyer and no settlement order can over-commit a supplier or
+  reverse priority. `DiplomacyView` exposes `renewable_import_spare` and `renewable_export_credit`
   (omitted when empty) for pairs with expiring leases. After `update_supply` at the turn boundary,
   `diplomacy::emit_expiring_lease_warnings` inspects actually-delivered transfers (`effective_resource_transfers`) so
   blocked, levied, or empty contracts never warn, and emits team-private
