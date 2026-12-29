@@ -301,6 +301,20 @@ it('a scene that ended out of sight goes back to its clear frame, and one that b
   expect(host.querySelector('h2')!.textContent).toBe('Archer');
 });
 
+it('a scene says Skip until its first frame, and clicking Continue closes a live scene immediately', () => {
+  const s = scene();
+  const button = host.querySelector<HTMLButtonElement>('.et-skip')!;
+  expect(button.textContent).toMatch(/^Skip/);
+  s.seek(0.2);
+  expect(button.textContent).toMatch(/^Continue/);
+  // Keyboard press inside the settle window stays guarded; an explicit click on Continue closes at once.
+  s.later(100);
+  s.press('Enter');
+  expect(s.onContinue).not.toHaveBeenCalled();
+  act(() => button.click());
+  expect(s.onContinue).toHaveBeenCalledTimes(1);
+});
+
 it('a scene whose film never shows gives way to the card', () => {
   const s = scene();
   act(() => { s.video.dispatchEvent(new Event('error')); });

@@ -79,12 +79,12 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
     if (callbacks.current.scene && lastTime.current > 0) hold();
     else end(() => callbacks.current.done());
   }, [end, hold]);
-  /** Skip, or a scene's Continue. A film that has yet to show gives way to its card; a press meant for what was on
-   * screen before must not lose a scene unseen. */
-  const press = useCallback(() => {
+  /** Skip, or a scene's Continue. A film that has yet to show gives way to its card; a stray key press meant for
+   * what was on screen before must not lose a scene unseen, while an explicit click on Continue always acts. */
+  const press = useCallback((fromKey = false) => {
     const s = callbacks.current.scene;
     if (!s || (lastTime.current <= 0 && !held.current)) end(() => callbacks.current.done());
-    else if (performance.now() - mounted.current >= FILM_SETTLE_MS) end(s.onContinue);
+    else if (!fromKey || performance.now() - mounted.current >= FILM_SETTLE_MS) end(s.onContinue);
   }, [end]);
   useEffect(() => { skip.current?.focus({ preventScroll: true }); }, []);
   const gain = useSound((s) => busGain(s, 'sfx'));
@@ -140,7 +140,7 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
       if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       e.preventDefault(); e.stopImmediatePropagation();
       // Any key skips a film. A scene is the card too, so only the card's keys close it.
-      if (!callbacks.current.scene || ['Enter', 'Escape', ' '].includes(e.key)) press();
+      if (!callbacks.current.scene || ['Enter', 'Escape', ' '].includes(e.key)) press(true);
     };
     window.addEventListener('keydown', key, true);
     return () => { active = false; v?.pause(); window.removeEventListener('keydown', key, true); };
@@ -170,7 +170,7 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
     if (Number.isFinite(t) && t > lastTime.current) lastTime.current = t;
     setPhase((p) => (p === 'done' || p === 'loading' ? p : 'stalled'));
   };
-  return <div ref={root} className={`et-cine${live ? ' live' : ''}${scene ? ' scene' : ''}${phase === 'held' ? ' held' : ''}`} data-game-overlay data-testid={testId} data-phase={phase} onClick={scene ? undefined : press}>
+  return <div ref={root} className={`et-cine${live ? ' live' : ''}${scene ? ' scene' : ''}${phase === 'held' ? ' held' : ''}`} data-game-overlay data-testid={testId} data-phase={phase} onClick={scene ? undefined : () => press(false)}>
     <video
       ref={video}
       src={src}
@@ -199,7 +199,7 @@ function Film({ src, title, kicker, note, scene, done, started, testId = 'cinema
       </div>
       <div className="et-cine-acts">
         {scene?.onGuide && phase === 'held' && <button className="btn quiet et-cine-guide" data-unit-intro-guide onClick={scene.onGuide}>How to Play</button>}
-        <button ref={skip} className="btn quiet et-skip" onClick={(e) => { e.stopPropagation(); press(); }}>{scene ? <>Continue <span className="kbd">Return</span></> : <>Skip <span className="kbd">Esc</span></>}</button>
+        <button ref={skip} className="btn quiet et-skip" onClick={(e) => { e.stopPropagation(); press(false); }}>{scene && (live || phase === 'held') ? <>Continue <span className="kbd">Return</span></> : <>Skip <span className="kbd">Esc</span></>}</button>
       </div>
     </div>
   </div>;

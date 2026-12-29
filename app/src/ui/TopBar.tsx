@@ -38,12 +38,12 @@ import { isScoreGame, LAST_TURNS_WARNING, thousands } from '../score';
  * (T12) and, beside a treasury warning, the Gold loss.
  * An online game's connection keeps only its coloured mark from the 'online' step (a banner over the map says when the
  * seat is taken or the game is reconnecting; its tooltip says every state).
- * The steps after 'words' are for desktop windows of 700 to about 860 px (#2535): the connection mark closes up, the
- * treasury warning drops its coin; then the calendar year goes, and the turn number stays.
+ * The steps after 'words' are for desktop windows of 700 to about 860 px (#2535): Ask drops its label to its icon,
+ * the connection mark closes up, the treasury warning drops its coin; then the calendar year goes, and the turn number stays.
  * The research cell truncates only after the last step. Measured, not media queries, because what the
  * bar holds varies (0 to 6 supply chips, the treasury warning, a one- or two-line research plan).
  */
-const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words', 'marks', 'year'] as const;
+const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words', 'ask', 'marks', 'year'] as const;
 
 const compactSteps = TOP_BAR_COMPACTION.map((key, i) => ({
   key, value: TOP_BAR_COMPACTION.slice(0, i + 1).join(' '),
