@@ -555,7 +555,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const queueSig = queue.map(itemKey).join('|');
   const changeQueue = (items: ProductionItem[]) => { setQueueNotice(null); editOrders((o) => setProductionQueue(o, city.id, items, standingQueue), 'queue'); };
   const refuseQueueEdit = (text: string) => { feel.invalid(); setQueueNotice({ city: city.id, queueSig, text }); };
-  const queueEditCtx = { producing: d.producing, options: listOptions, unavailable: listUnavailable, nameOf: placedName };
+  const queueEditCtx = { producing: d.producing, buildings: d.buildings, options: listOptions, unavailable: listUnavailable, nameOf: placedName };
   const append = (item: ProductionItem, from?: Element | null) => {
     const next = [...queue, item];
     keepInPlace(from);

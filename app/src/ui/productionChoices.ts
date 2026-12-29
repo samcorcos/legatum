@@ -209,6 +209,8 @@ export function siteOption(options: ProductionOption[], chosen: (o: ProductionOp
 export interface QueueEditContext {
   /** Standing active build at turn start (`city.detail.producing`). */
   producing: ProductionItem | null;
+  /** Buildings already built in the city (`city.detail.buildings`). */
+  buildings?: readonly BuildingKind[];
   /** Currently legal options (with live `resource_blocker` from pending orders). */
   options: readonly ProductionOption[];
   /** Engine-provided unavailable options (`prerequisite_building`, `queue_blocker`, `reason`). */
@@ -230,8 +232,8 @@ function cleanQueueReason(raw: string): string {
   return lowerStart(trimmed);
 }
 
-const prereqBuildingOf = (u: UnavailableOption): BuildingKind | null =>
-  u.prerequisite_building ?? (/^Needs a working Factory\b/.test(u.reason) ? 'Factory' : null);
+const prereqBuildingOf = (u: UnavailableOption, buildings?: readonly BuildingKind[]): BuildingKind | null =>
+  u.prerequisite_building ?? (/^Needs a working Factory\b/.test(u.reason) && !buildings?.includes('Factory') ? 'Factory' : null);
 
 type QueueItemBlocker =
   | { kind: 'missingPrereq'; prereq: BuildingKind }
@@ -253,10 +255,12 @@ function itemBlockerAt(ctx: QueueEditContext, queue: readonly ProductionItem[], 
     return null;
   }
   const unavail = ctx.unavailable.find((u) => sameItem(u.item, item));
-  // A non-unit standing build (`d.producing`) can continue at index 0 even when pop/farm/factory
-  // gates now prevent starting it fresh (`crates/core/src/rules/cities.rs::SetProductionQueue`).
-  if (continuing && item.kind !== 'Unit') return null;
-  const prereq = unavail ? prereqBuildingOf(unavail) : null;
+  // A non-unit standing build (`d.producing`) can continue at index 0 when only start gates
+  // (population/farm/factory) fail, not when its prerequisite building is missing (`crates/core/src/economy.rs`).
+  if (continuing && item.kind !== 'Unit' && (!unavail?.prerequisite_building || (item.kind === 'Building' && item.building === 'HaberBoschPlant'))) {
+    return null;
+  }
+  const prereq = unavail ? prereqBuildingOf(unavail, ctx.buildings) : null;
   if (prereq) {
     const hasPrereqBefore = queue.slice(0, index).some((q) => q.kind === 'Building' && q.building === prereq);
     if (!hasPrereqBefore) return { kind: 'missingPrereq', prereq };
@@ -281,6 +285,9 @@ export function queueEditBlocker(
   next: readonly ProductionItem[],
   edit: QueueEdit,
 ): string | null {
+  // Removing or stopping an item that is already invalid in the current queue stays allowed so
+  // cleanup never deadlocks when sibling stale items share the same missing prerequisite.
+  if (edit.kind === 'remove' && itemBlockerAt(ctx, queue, edit.index) !== null) return null;
   // Check prerequisite order first so no edit can ever strand a dependent building.
   for (let i = 0; i < next.length; i++) {
     const blocker = itemBlockerAt(ctx, next, i);
@@ -291,8 +298,6 @@ export function queueEditBlocker(
       ? `${dep} needs ${prereq}. Remove ${dep} first.`
       : `${dep} needs ${prereq} first.`;
   }
-  // Removing an item that is already stale in the current queue stays allowed so cleanup never deadlocks.
-  if (edit.kind === 'remove' && itemBlockerAt(ctx, queue, edit.index) !== null) return null;
   for (let i = 0; i < next.length; i++) {
     const blocker = itemBlockerAt(ctx, next, i);
     if (!blocker) continue;

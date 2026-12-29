@@ -206,4 +206,45 @@ it('blocks queue moves and removes that strand dependent buildings while preserv
   expect(queueEditBlocker(ctx, [spear, settler.item, settler.item], [spear, settler.item], { kind: 'remove', index: 1 })).toBeNull();
   expect(queueEditBlocker(ctx, [spear, settler.item], [settler.item, spear], { kind: 'move' }))
     .toBe('Settler can’t be built here: needs 2 population. Remove Settler first.');
+
+  // Two stale Upgrade Walls with no Walls in the city can both be removed or stopped.
+  expect(queueEditBlocker(ctx, [spear, upWalls, upWalls, scout], [spear, upWalls, scout], { kind: 'remove', index: 1 })).toBeNull();
+  expect(queueEditBlocker(ctx, [spear, upWalls, upWalls, scout], [spear, upWalls, scout], { kind: 'remove', index: 2 })).toBeNull();
+  expect(queueEditBlocker(ctx, [spear, upWalls, scout], [spear, scout], { kind: 'remove', index: 1 })).toBeNull();
+  expect(queueEditBlocker(ctx, [spear, upWalls, upWalls, scout], [upWalls, spear, upWalls, scout], { kind: 'move' }))
+    .toBe('Upgrade Walls needs Walls first.');
+  // Even when Upgrade Walls was the active build before Walls were destroyed, stopping/removing both stays allowed.
+  const lostWallsCtx = { ...ctx, producing: upWalls };
+  expect(queueEditBlocker(lostWallsCtx, [upWalls, upWalls, scout], [scout, upWalls], { kind: 'remove', index: 0 })).toBeNull();
+  expect(queueEditBlocker(lostWallsCtx, [upWalls, upWalls, scout], [upWalls, scout], { kind: 'remove', index: 1 })).toBeNull();
+
+  // Two Tanks needing a working Factory: both no-Factory and built-but-idle Factory stay cleanable.
+  const factory: ProductionItem = { kind: 'Building', building: 'Factory' };
+  const tank: ProductionItem = { kind: 'Unit', unit: 'Tank' };
+  const tankUnavail: UnavailableOption = { item: tank, cost: 514, reason: 'Needs a working Factory', production_banked: 0 };
+  const noFactoryCtx = {
+    ...ctx,
+    buildings: [] as const,
+    options: [...ctx.options, { item: factory } as ProductionOption],
+    unavailable: [...ctx.unavailable, tankUnavail],
+  };
+  expect(queueEditBlocker(noFactoryCtx, [factory, tank], [tank, factory], { kind: 'move' }))
+    .toBe('Tank needs Factory first.');
+  expect(queueEditBlocker(noFactoryCtx, [factory, tank], [tank], { kind: 'remove', index: 0 }))
+    .toBe('Tank needs Factory. Remove Tank first.');
+  expect(queueEditBlocker(noFactoryCtx, [spear, tank, tank, scout], [spear, tank, scout], { kind: 'remove', index: 1 })).toBeNull();
+  expect(queueEditBlocker(noFactoryCtx, [spear, tank, tank, scout], [spear, tank, scout], { kind: 'remove', index: 2 })).toBeNull();
+  expect(queueEditBlocker({ ...noFactoryCtx, producing: tank }, [tank, tank, scout], [scout, tank], { kind: 'remove', index: 0 })).toBeNull();
+
+  // When Factory is already built in the city but idle, wording uses the engine's exact reason instead of "needs Factory".
+  const idleFactoryCtx = {
+    ...ctx,
+    buildings: ['Factory'] as const,
+    unavailable: [...ctx.unavailable, tankUnavail],
+  };
+  expect(queueEditBlocker(idleFactoryCtx, [spear, tank, tank, scout], [spear, tank, scout], { kind: 'remove', index: 1 })).toBeNull();
+  expect(queueEditBlocker(idleFactoryCtx, [spear, tank, tank, scout], [spear, tank, scout], { kind: 'remove', index: 2 })).toBeNull();
+  expect(queueEditBlocker({ ...idleFactoryCtx, producing: tank }, [tank, tank, scout], [scout, tank], { kind: 'remove', index: 0 })).toBeNull();
+  expect(queueEditBlocker(idleFactoryCtx, [spear, tank], [tank, spear], { kind: 'move' }))
+    .toBe('Tank can’t be built here: needs a working Factory. Remove Tank first.');
 });
