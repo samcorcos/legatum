@@ -39,7 +39,7 @@ Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep
 ## Compute & simulations
 
 - **AWS cloud-box and spot batches retired (2026-12-25, #3161):** we no longer use AWS for builds or simulations; the former cloud scripts under `tools/` have been deleted. Never run `terraform apply` or any cloud infrastructure write without explicit maintainer approval.
-- **GitHub Actions AI benchmark matrix (user, 2026-12-05):** for large paired `legatum-sim` proofs (`N = 300+` held-out or `--all-factions --players 8`), dispatch `.github/workflows/ai-bench.yml` (`gh workflow run ai-bench.yml`) to fan out across up to 20 free 4-vCPU `ubuntu-24.04-arm` runners (~6–8 min) instead of grinding sequentially on a 2-core agent VM; see `.claude/skills/legatum-ai-bench/SKILL.md`.
+- **GitHub Actions AI benchmark matrix (user, 2026-12-05; updated 2026-12-29, #3919):** for all multi-game paired `legatum-sim` benchmarks (`players=6`, `random_all_factions=true`; no 8-player confirmations or pinned/fixed rosters), dispatch `.github/workflows/ai-bench.yml` (`gh workflow run ai-bench.yml`) to fan out across up to 20 free 4-vCPU `ubuntu-24.04-arm` runners (~6–8 min) instead of grinding sequentially on a 2-core agent VM; see `.claude/skills/legatum-ai-bench/SKILL.md`.
 - **Prepaid Google Colab compute (2026-12-26):** GPU training and heavy self-play sweeps run on prepaid Colab units; see `.claude/skills/legatum-colab-gpu/SKILL.md` and `docs/design/decisions/2026-12/26-colab-compute-preapproved.md`.
 - **Narrow Rust harnesses:** build a narrow Rust harness for a subsystem study; never write a second rules implementation (user, 2026-10-10).
 - Gate size still matters: run the smallest cohort that answers the question.

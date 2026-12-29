@@ -70,7 +70,7 @@ Japan is not a playable faction until Tokugawa lands: its `Faction` slot is Indi
 
 ## Validation checklist for any faction change
 
-Rules reference updated; WASM behaviour tests; AI plays it (telemetry shows the mechanic used); rivals' AI reacts; UI explains it; eight-player Hard with per-faction intervals and the ratio; ablation shows each rule moves the share. Full checklist: `references/lessons-and-validation.md`.
+Rules reference updated; WASM behaviour tests; AI plays it (telemetry shows the mechanic used); rivals' AI reacts; UI explains it; six-player Hard with random all-civilizations lineups (`players=6`, `random_all_factions=true`; observed appearances, per-faction intervals and the ratio; 2026-12-29, #3919); ablation shows each rule moves the share. Full checklist: `references/lessons-and-validation.md`.
 
 ## Decided and rejected (one line each)
 
