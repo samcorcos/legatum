@@ -5,6 +5,7 @@ import { useRef, useState, type PointerEvent } from 'react';
 import { useCombatFx } from '../../feel';
 import { touchHaptic } from '../../feel/haptics';
 import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
+import randomWide from '../../assets/art/random-choice-1024.webp';
 import type { FactionChoice } from '../../lobby';
 import type { Faction } from '../../types';
 import { useMissionTree } from '../../missions/catalog';
@@ -57,12 +58,13 @@ export function FactionPager({ value, choices = ROSTER_CHOICES, seat, onPick, on
   const locked = f !== 'Random' && seat.locked?.(f) === true;
   const card = peopleCard(f), tree = useMissionTree(f !== 'Random' ? f : undefined);
   const art = f === 'Random' ? RANDOM_PORTRAIT_URL : largePortraitUrl(f) ?? leaderPortraitUrl(f);
+  const srcSet = f === 'Random' && art ? `${art} 360w, ${randomWide} 1024w` : undefined;
   const verb = locked ? `${card.name} is a paid faction` : seat.own ? card.play : card.choose;
 
   return (
     <main className="m-page m-pager" aria-label={seat.title} data-testid="faction-pager" data-faction={f} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { start.current = null; }}
       onKeyDown={(e) => { if (e.key === 'ArrowRight') go(at + 1, 'next'); else if (e.key === 'ArrowLeft') go(at - 1, 'prev'); else if (e.key === 'Escape') onClose(); }}>
-      <div className="m-pager-art" aria-hidden="true">{art && <img key={f} src={art} alt="" loading="eager" draggable={false} className={animate && dir ? `m-slide-${dir}` : undefined} />}</div>
+      <div className="m-pager-art" aria-hidden="true">{art && <img key={f} src={art} srcSet={srcSet} alt="" loading="eager" draggable={false} className={animate && dir ? `m-slide-${dir}` : undefined} />}</div>
       <header className="m-pager-top">
         <button type="button" className="m-back m-pager-back" aria-label="Back" onClick={() => { touchHaptic('select'); onClose(); }}>
           <Icon name="ui-chevron-down" size={20} className="m-chev-l" />
