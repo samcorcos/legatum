@@ -78,10 +78,6 @@ export interface Moment {
   resource?: Resource;
   /** A unit's painted miniature as the card's picture (the card resolves the image: this module stays free of Vite-only imports). */
   unit?: { kind: UnitKind; faction?: Faction };
-  /** A faction goal building's painted miniature as the card's picture (resolved by the card, like `unit`). */
-  building?: BuildingKind;
-  /** A painted goal scene (an `assets/unlocks` slug such as `goal-reserve`) as the card's picture, for goals with no building. */
-  artSlug?: string;
   /** The card's picture is this faction's paired people portrait, greyed: the empire that lost the city. */
   frame?: Faction;
   /** A VP seal on the picture: the points this card scores (signed by `loss`). */

@@ -55,7 +55,7 @@ describe('retiring veterans and calling the warbands', () => {
   it('marks the Agoge cities only for a selected veteran or while the confirm is open', () => {
     const v = withActions({ retire: { retired: 0, target: 3, level: 4, shrines: [1, 2], veterans: [{ unit: 5, level: 4, blocker: null }] } });
     const unit = (id: number) => ({ id }) as never;
-    expect(retirePreview(v, unit(5), false)).toEqual({ cities: [], released: [], camps: [], places: [{ q: 1, r: 1 }, { q: 5, r: 5 }] });
+    expect(retirePreview(v, unit(5), false)).toEqual({ cities: [], camps: [], places: [{ q: 1, r: 1 }, { q: 5, r: 5 }] });
     expect(retirePreview(v, unit(9), false)).toBeNull();
     expect(retirePreview(v, null, false)).toBeNull();
     expect(retirePreview(v, null, true)?.places).toHaveLength(2);
@@ -66,7 +66,7 @@ describe('retiring veterans and calling the warbands', () => {
   it('previews the camps the call raises, city by city, and marks them on the map', () => {
     const v = withActions({ wild: { blocker: null, with_camp: 0, cities: 2, sites: [{ city: 1, at: { q: 1, r: 4 } }, { city: 2, at: { q: 5, r: 8 } }, { city: 99, at: { q: 0, r: 0 } }] } });
     expect(wildRows(v).map((r) => [r.city.name, r.hexes])).toEqual([['Hive', 3], ['Cell', 3]]);
-    expect(wildPreview(v)).toEqual({ cities: [{ q: 1, r: 1 }, { q: 5, r: 5 }], released: [], camps: [{ q: 1, r: 4 }, { q: 5, r: 8 }], places: [] });
+    expect(wildPreview(v)).toEqual({ cities: [{ q: 1, r: 1 }, { q: 5, r: 5 }], camps: [{ q: 1, r: 4 }, { q: 5, r: 8 }], places: [] });
     expect(wildPreview(view())).toBeNull();
   });
 });

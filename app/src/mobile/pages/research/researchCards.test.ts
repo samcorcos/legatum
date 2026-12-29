@@ -59,10 +59,10 @@ describe('Research page cards', () => {
   it('the far forecast counts the same route its date covers, queued technologies on it included', () => {
     // The UI review of PR 2091 caught "turn 452, counting the 12 it needs" over a date that covered 16.
     const r = research({ queue: ['IronWorking'] });
-    const far = arrivalIfStarted(r, 'Machinery', 10, 50, null);
+    const far = arrivalIfStarted(r, 'Machinery', 10, 50);
     expect(far.needs).toBe(queueThrough(r, [], 'Machinery').length - 1);
     expect(queueThrough(r, [], 'Machinery')).toContain('IronWorking');
-    expect(arrivalIfStarted(r, 'Engineering', 10, 50, null).needs).toBe(0);
+    expect(arrivalIfStarted(r, 'Engineering', 10, 50).needs).toBe(0);
   });
 
   it('the dock names the queue in order with its last arrival, and one line when it is empty', () => {

@@ -1329,7 +1329,6 @@ pub fn found_city(
     state.units.remove(&settler);
     let id = found_city_at(state, owner, pos, military_founder, legionary, events);
     if colonia {
-        // Scoring reports it this turn end (`scoring::check_held_goal`), publicly.
         state.player_mut(owner).colonia_city = Some(id);
     }
     Ok(id)

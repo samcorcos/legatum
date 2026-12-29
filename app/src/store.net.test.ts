@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGame } from './store';
 import { FakeSocket } from './test/fakeSocket';
-import { withWorldAges } from './test/vpV2Fixture';
 import type { Event, PlayerView } from './types';
 
 const view = (turn: number): PlayerView => ({
@@ -115,15 +114,6 @@ describe('online order reconciliation in the store', () => {
     const state = recover(playerView(6), [{ ...loss, owner: 2 }]);
     expect(state.report?.lines[0][0].text).toMatch(/an unknown empire/i);
     expect(state.reportOpen).toBe(false);
-  });
-
-  it.each([[6, true], [6, false], [8, false]] as const)('reports payable cards on turn %i only with a proven change (%s)', (turn, changed) => {
-    const old = withWorldAges(playerView(5));
-    if (changed) old.objective_progress[0].ready = false;
-    sockets[0].push({ type: 'view', view: old });
-    const state = recover(withWorldAges(playerView(turn)), [{ type: 'UnitMoved', unit: 7, owner: 1, from: { q: 1, r: 2 }, to: loss.at }]);
-    expect(state.report?.lines[0].filter((l) => l.text.includes('You can pay'))).toHaveLength(changed ? 1 : 0);
-    expect(state.reportOpen).toBe(changed);
   });
 
   it.each([false, true])('restores a filtered report and staged orders without live playback (reload=%s)', (reload) => {

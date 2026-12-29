@@ -156,6 +156,15 @@ export function beginGreatDeed(s: MState, player: number, cityId?: number): void
   if (!slot || !city) throw new Error(`${p.faction} has no great deed to begin`);
   p.missions = { ...p.missions, [(slot[0] - 1) * 2 + slot[1]]: { city: city.id, city_name: city.name, started: s.turn, base_population: city.population, base_gold: p.gold, active: true, counts: Array<number>(slot[2]).fill(0) } };
 }
+/** The mission (its save key) that asks each people for a world wonder: any, but Egypt's is the Suez Canal and the Mongols' the Grand Canal. */
+const WONDER_MISSION: Record<Faction, number> = {
+  Athens: 9, Aztecs: 12, Byzantium: 13, Celts: 13, Egypt: 10, Germany: 15, Inca: 6, India: 12, Mongols: 5, Rome: 13, Russia: 14, Sparta: 7, Switzerland: 9,
+};
+/** Puts the mission that asks for a world wonder under way in `cityId` (`player`'s first city), so the city can build one. */
+export function beginWonder(s: MState, player: number, cityId?: number): void {
+  const p = s.players[player]!, city = s.cities.find((c) => c.owner === player && (cityId === undefined || c.id === cityId))!;
+  p.missions = { ...p.missions, [WONDER_MISSION[p.faction]]: { city: city.id, city_name: city.name, started: s.turn, base_population: city.population, base_gold: p.gold, active: true, counts: [0, 0] } };
+}
 /** Gives `player` `n` VP from early missions, which nobody can take away. */
 export function scoreMissions(s: MState, player: number, n: number): void {
   const p = s.players[player]!, city = s.cities.find((c) => c.owner === player), missions = { ...p.missions };

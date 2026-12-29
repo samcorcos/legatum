@@ -4,7 +4,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { SupplyView } from '../types';
-import { heldEntries, levyUntil, usedEntries } from '../resources';
+import { heldEntries, usedEntries } from '../resources';
 import { SupplyIcon, SupplyTip, depositRows, spareText, supplyChip, supplyFraction, supplySummary, takenText } from './SupplyChips';
 
 const iron = (over: Partial<SupplyView> = {}): SupplyView => ({
@@ -361,58 +361,14 @@ const levied = (resource: 'Coal' | 'Oil', until: number | null) => {
   return { s, view };
 };
 
-it.each(['Coal', 'Oil'] as const)('under a Levy the %s table keeps the Levy row and the advice names the Levy', (resource) => {
-  const { s, view } = levied(resource, 169);
-  const b = depositRows(s, view);
-  expect(b.parts.map(([, v]) => v)).toEqual([3, 3, -6]);
-  expect(b.parts.reduce((n, [, v]) => n + v, 0)).toBe(b.total);
-  const tip = document.createElement('div');
-  tip.innerHTML = renderToStaticMarkup(<SupplyTip s={s} view={view} missing={{ users: 'Cavalry need it.', holders: `The Levy takes all your ${resource} until turn 170.`, target: null }} />);
-  expect(tip.textContent).toContain('Given up for the Levy until turn 170−6');
-  expect(tip.textContent).toContain(`The Levy takes all your ${resource} until turn 170.`);
-  expect(tip.textContent).not.toMatch(/Bring (a|an|another) .* deposit/);
-  expect(supplySummary({ ...s, idle: [] }, levyUntil(view!, s))).toBe(`${resource}: the Levy takes all your ${resource} until turn 170`);
-  expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe(`The Levy takes all your ${resource} until turn 170.`);
-});
-
-it('once the Levy ends the ordinary shortage advice returns', () => {
-  const { s, view } = levied('Coal', null);
-  expect(levyUntil(view!, s)).toBeNull();
-  expect(spareText({ ...s, supplied: { total: 6, parts: s.supplied.parts.slice(0, 2) }, spare: 0 }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
-});
-
-it('under a Levy an import-only supply keeps its signed rows and the advice names the Levy', () => {
-  const { s: base, view } = levied('Coal', 169);
-  const s: SupplyView = { ...base, deposits: undefined, supplied: { total: 0, parts: [['Imported from Rome (20 turns)', 2], ['Given up for the Levy until turn 170', -2]] } };
-  expect(levyUntil(view!, s)).toBe(170);
-  const b = depositRows(s, view);
-  expect(b.parts.map(([, v]) => v)).toEqual([2, -2]);
-  const tip = document.createElement('div');
-  tip.innerHTML = renderToStaticMarkup(<SupplyTip s={s} view={view} />);
-  expect(tip.textContent).toContain('Imported from Rome (20 turns)+2');
-  expect(tip.textContent).toContain('Given up for the Levy until turn 170−2');
-  expect(tip.textContent).not.toMatch(/Bring (a|an|another) .* deposit/);
-  expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('The Levy takes all your Coal until turn 170.');
-  // Once the Levy ends the import supplies again and the ordinary advice returns.
-  const { view: after } = levied('Coal', null);
-  expect(levyUntil(after!, { ...s, supplied: { total: 2, parts: s.supplied.parts.slice(0, 1) } })).toBeNull();
-});
-
 it('a supply leased out in full says so, and names the Mine that would add some', () => {
-  const { s: base, view } = levied('Coal', null);
+  const { s: base } = levied('Coal', null);
   const s: SupplyView = { ...base, idle: [], spare: 0, supplied: { total: 0, parts: [['Coal near Bern', 2], ['Exported to Rome (20 turns)', -2]] } };
-  expect(supplySummary(s, levyUntil(view!, s))).toBe('Coal: all of it is leased out');
+  expect(supplySummary(s)).toBe('Coal: all of it is leased out');
   // The missing alert names the lease; with no source at all it says who holds the deposits.
-  expect(takenText(view!, s)).toBe('All your Coal is leased out.');
-  expect(takenText(view!, { ...s, supplied: { total: 0, parts: [] } })).toBeNull();
-  expect(spareText(s, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
-});
-
-it('a Levy with nothing to take keeps the ordinary no-source advice', () => {
-  const { s: base, view } = levied('Coal', 169);
-  const s: SupplyView = { ...base, deposits: undefined, supplied: { total: 0, parts: [] } };
-  expect(levyUntil(view!, s)).toBeNull();
-  expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring a Coal deposit inside your borders.');
+  expect(takenText(s)).toBe('All your Coal is leased out.');
+  expect(takenText({ ...s, supplied: { total: 0, parts: [] } })).toBeNull();
+  expect(spareText(s, 6, 'Switzerland')).toBe('Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
 });
 
 it('top-bar supply chips and tooltips reflect builds, upgrades, Siege, buys, and disbands queued this turn (#3347)', () => {
@@ -532,8 +488,8 @@ it('distinguishes an unguarded Occupied outpost deposit from an enemy-blocked ti
   expect(rows.parts[0][0]).not.toContain('enemy');
 
   // Without demand: hover summary and spare advice name garrisoning Lausanne (never "no deposit inside your borders yet").
-  expect(supplySummary(s, null, baseView)).toBe('Iron: garrison Lausanne with one of your military units to use its Iron');
-  expect(spareText(s, 2, 'Switzerland', null, baseView)).toBe('Garrison Lausanne with one of your military units to use its Iron.');
+  expect(supplySummary(s, baseView)).toBe('Iron: garrison Lausanne with one of your military units to use its Iron');
+  expect(spareText(s, 2, 'Switzerland', baseView)).toBe('Garrison Lausanne with one of your military units to use its Iron.');
   const idleTipHtml = renderToStaticMarkup(<SupplyTip s={s} view={baseView} era={2} />);
   expect(idleTipHtml).toContain('Garrison Lausanne with one of your military units to use its Iron.');
   expect(idleTipHtml).not.toContain('no deposit inside your borders yet');
@@ -586,10 +542,10 @@ it('explains both enemy occupation and missing garrison when a contested deposit
 
   // Without demand: hover summary and spare advice name clearing the enemy and garrisoning Lausanne.
   const expectedAdvice = 'Clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units.';
-  expect(supplySummary(contested, null, baseView)).toBe(
+  expect(supplySummary(contested, baseView)).toBe(
     'Iron: clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units',
   );
-  expect(spareText(contested, 2, 'Switzerland', null, baseView)).toBe(expectedAdvice);
+  expect(spareText(contested, 2, 'Switzerland', baseView)).toBe(expectedAdvice);
   const idleTipHtml = renderToStaticMarkup(<SupplyTip s={contested} view={baseView} era={2} />);
   expect(idleTipHtml).toContain(expectedAdvice);
   expect(idleTipHtml).not.toContain('Bring an Iron deposit inside your borders');
@@ -622,7 +578,7 @@ it('explains both enemy occupation and missing garrison when a contested deposit
       { hex: outpostPos, city: 2, mined: true, blocked: false, unguarded_outpost: true, supply: 0 },
     ],
   };
-  expect(spareText(mixed, 2, 'Switzerland', null, baseView)).toBe(
+  expect(spareText(mixed, 2, 'Switzerland', baseView)).toBe(
     'Garrison Lausanne with one of your military units to use its Iron.',
   );
 });
@@ -668,11 +624,11 @@ it('pairs two contested outposts strictly with the targeted mine city and prefer
 
   // Without demand: pairs strictly with Lausanne (never "Lausanne or Geneva").
   const expectedPaired = 'Clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units.';
-  expect(supplySummary(twoContested, null, twoCityView)).toBe(
+  expect(supplySummary(twoContested, twoCityView)).toBe(
     'Iron: clear the enemy from the Iron deposit near Lausanne and garrison Lausanne with one of your military units',
   );
-  expect(spareText(twoContested, 2, 'Switzerland', null, twoCityView)).toBe(expectedPaired);
-  expect(spareText(twoContested, 2, 'Switzerland', null, twoCityView)).not.toContain('Geneva');
+  expect(spareText(twoContested, 2, 'Switzerland', twoCityView)).toBe(expectedPaired);
+  expect(spareText(twoContested, 2, 'Switzerland', twoCityView)).not.toContain('Geneva');
 
   // With demand: chip summary, expanded tip, and Show on map all target Lausanne's mine specifically.
   const shortTwoContested: SupplyView = {
@@ -698,10 +654,10 @@ it('pairs two contested outposts strictly with the targeted mine city and prefer
     ],
   };
   const expectedBlockedOnly = 'Clear the enemy from the Iron deposit near Lausanne to use its Iron.';
-  expect(supplySummary(oneStepBlocked, null, twoCityView)).toBe(
+  expect(supplySummary(oneStepBlocked, twoCityView)).toBe(
     'Iron: clear the enemy from the Iron deposit near Lausanne to use its Iron',
   );
-  expect(spareText(oneStepBlocked, 2, 'Switzerland', null, twoCityView)).toBe(expectedBlockedOnly);
+  expect(spareText(oneStepBlocked, 2, 'Switzerland', twoCityView)).toBe(expectedBlockedOnly);
   const chipBlocked = supplyChip(twoCityView, {
     ...oneStepBlocked,
     used: { total: 1, parts: [['Pikeman ×1', 1]] },
@@ -747,7 +703,7 @@ it('pairs two contested outposts strictly with the targeted mine city and prefer
     held: [],
     spare: 0,
   });
-  expect(spareText(activeWithBlocked, 2, 'Switzerland', null, twoCityView)).toBe(
+  expect(spareText(activeWithBlocked, 2, 'Switzerland', twoCityView)).toBe(
     'Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.',
   );
 });

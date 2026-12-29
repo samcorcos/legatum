@@ -9,7 +9,7 @@ import { researchFixture } from '../../src/test/researchFixture';
 import { eraTechs, TECHS } from '../../src/data';
 import { momentsForTurn } from '../../src/celebrate/moments';
 import { contextFromViews, formatEvents } from '../../src/format';
-import { withWorldAges } from '../../src/test/vpV2Fixture';
+import { withRace } from '../../src/test/raceFixture';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
 
 // Each test starts from its own save, so tests can run on separate workers.
@@ -131,7 +131,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate((view) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState();
       store.setState({ views: s.views!.map((x, i) => (i === s.seat ? view : x)) });
-    }, await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); }).then(withWorldAges));
+    }, await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); }).then((v) => withRace(v, { era: 3 })));
     await expect(research.getByTestId('tech-tree')).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '90b-research-world-age-open');

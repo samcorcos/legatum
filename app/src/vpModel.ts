@@ -1,6 +1,6 @@
 // The victory race as data: every way to score, its rule, who holds it, and the public numbers
 // behind it, from the viewer's PlayerView alone (nothing fogged leaks). The race panel's tokens, the
-// token cards and the objective-cards sheet all read this, so a source is worded and owned the
+// token cards and the score ledger all read this, so a source is worded and owned the
 // same way everywhere. Rules, names and icons come from data.ts; nothing here is a rule.
 //
 // No suggestions: this model has no routes, no "fastest", no ranked next points. It says what is

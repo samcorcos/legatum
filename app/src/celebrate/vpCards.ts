@@ -56,10 +56,8 @@ export interface VpCard extends VpGain {
 }
 
 export const KEPT = 'Kept for good. Nobody can take it.';
-/** A point that follows a city: whoever holds the city has the points. */
-export const heldWith = (place: string) => `Held, not kept. Whoever takes ${place} takes the points.`;
-/** A rival's original capital, your own world wonder, or both in one city (more than 1 VP). It says only what you lose:
- *  a capital's founder scores nothing for taking it back, and a wonder's point is its builder's. */
+/** A point that follows a city: a rival's original capital or a held mission. It says only what you lose:
+ *  a capital's founder scores nothing for taking it back. */
 export const ownHeldWith = (place: string, vp = 1) => `Held, not kept. Lose ${place} and you lose ${vp > 1 ? 'both points' : 'the point'}.`;
 
 /**

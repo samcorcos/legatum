@@ -1,8 +1,6 @@
 /* This turn's added rows and plates (sheets/TurnExtras.tsx, ThisTurnSheet.tsx's end-turn line, GoalPlate.tsx,
    TurnFailurePlate.tsx). tokens.css colours only; no width media queries. */
 
-/* The goal row: the VP it scores in the line, muted beside the bold action. */
-.m-row-vp { color: var(--good); font-weight: 600; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
 .m-rows:empty { display: none; }
 
 /* A seat: the portrait, the name in bold and its status; Ready in good, Away in the accent. */
@@ -20,8 +18,6 @@
 
 /* Why the end-turn button asks a second tap (a player is away, or the host is reconnecting): one line over the foot. */
 .m-foot-why { flex: 1 1 100%; margin: 0 0 2px; font-size: 13px; line-height: 1.35; color: var(--accent); font-weight: 600; }
-/* VP available is an opportunity, not a problem: ink, its own line. */
-.m-foot-why.m-why-ink { color: var(--ink); font-weight: 600; }
 /* The armed filled button keeps its fill and takes the accent, as the armed quiet one does. */
 .m-btn.pri.armed { background: var(--accent); border-color: var(--accent); color: var(--spend-ink); box-shadow: none; }
 
@@ -34,7 +30,7 @@
 .m-goal-cities li.cost span { color: var(--bad); }
 .m-goal-cities li.gain span { color: var(--good); }
 :root .m-plate .m-plate-go:disabled { background: var(--panel-3); border-color: var(--rule-2); color: var(--ink-2); cursor: default; }
-/* Long action names ("Kindle the New Fire") wrap inside the button rather than push Not now off the line. */
+/* Long action names ("Raise the Warbands") wrap inside the button rather than push Not now off the line. */
 :root .m-plate.goal .m-plate-go { min-width: 0; flex: 0 1 auto; height: auto; padding: 8px 20px; line-height: 1.1; text-align: center; }
 :root .m-plate.goal .m-plate-link { flex: none; }
 

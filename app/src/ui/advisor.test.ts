@@ -471,19 +471,6 @@ describe('one decision at a time', () => {
       .toMatchObject({ instruction: 'Tap Done to leave Research.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
-  it('a one-time faction act offered at the turn button says to confirm it, as its goal tip does (review of 2107)', async () => {
-    const { view, ctx } = await opening();
-    view.players.find((p) => p.id === view.me)!.faction = 'Russia';
-    view.actions = { ...view.actions, scorched_earth: { required: 20, standing: 22, improvements: 22, strategic_deposits: 0, blocker: null } };
-    const mine = view.standings.find((t) => t.team === view.team)!;
-    mine.vp = mine.target - 2;
-    const s = advisorSuggestion({ ...ctx(), turnLabel: 'Enact Scorched Earth' }, ['welcome', 'report'], []);
-    expect(s).toMatchObject({ id: 'answer:goal:', steps: [{ instruction: 'Click Enact Scorched Earth, then confirm.', target: { kind: 'control', name: 'turn' } }] });
-    // The shell's Next plaque names the act short, and its plate names the order: one line at 320 (#2131).
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true, turnLabel: 'Scorched Earth' }, ['welcome', 'report'], [])?.steps[0])
-      .toMatchObject({ instruction: 'Tap Scorched Earth.', target: { kind: 'control', name: 'turn' } });
-  });
-
   it('guides to Next: Treasury before selection, hides the navigation prompt once the target opens, and restores it after cancellation', async () => {
     const { view, city, ctx } = await opening();
     const targetUnit = view.units.find((u) => u.owner === view.me && u.military)!;
@@ -707,9 +694,9 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx(), ['welcome', 'report'], [])?.id).not.toBe('howToWin');
     view.turn = 3;
     const win = advisorSuggestion(ctx(), ['welcome', 'report'], []);
-    expect(win).toMatchObject({ id: 'howToWin', acknowledge: true, steps: [{ target: { kind: 'control', name: 'race' } }] });
+    expect(win).toMatchObject({ id: 'howToWin', acknowledge: true, steps: [{ target: { kind: 'control', name: 'missionTree' } }] });
     expect(win?.why).toBe('Get 20 victory points (VP) with your team and keep them for 10 turns. If nobody does by turn 500, the most VP then wins.');
-    expect(win?.steps[0].instruction).toBe('Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal. The Victory race shows the score.');
+    expect(win?.steps[0].instruction).toBe('Rival capitals score VP now. Missions open in the Classical Age.');
     view.continued_after_victory = true;
     expect(advisorSuggestion(ctx(), ['welcome', 'report'], [])?.id).not.toBe('howToWin');
     view.continued_after_victory = false;

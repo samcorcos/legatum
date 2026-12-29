@@ -3,7 +3,7 @@ import { finishMomentFilm, resetMomentFilms } from './momentFilms';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FACTION_GOAL, FACTION_INFO, FACTIONS } from '../data';
+import { FACTION_INFO, FACTIONS } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { introEnabled, useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -34,7 +34,7 @@ const show = (v: PlayerView, intro = true) => act(() => { useGame.setState({ vie
 const plate = () => document.querySelector<HTMLElement>('[data-testid="people-intro"]');
 
 describe('the people introduction', () => {
-  it('names the people, their motto, and the strengths, prices and goal of their faction sheet', () => {
+  it('names the people, their motto, and the strengths, prices and missions of their faction sheet', () => {
     for (const faction of FACTIONS) {
       show(as(faction));
       const el = plate()!;
@@ -45,7 +45,7 @@ describe('the people introduction', () => {
       const rows = FACTION_SHEETS[faction].pairs.filter((p) => !p.onCard);
       expect(el.querySelectorAll('[data-testid="people-intro-strengths"] .mr').length).toBe(rows.filter((p) => p.strength && p.strengthIcon).length);
       expect(el.querySelectorAll('[data-testid="people-intro-prices"] .mr').length).toBe(rows.filter((p) => p.price && p.priceIcon).length);
-      expect(el.querySelector('[data-testid="people-intro-goal"] b')!.textContent).toBe(FACTION_GOAL[faction].name);
+      expect(el.querySelector('[data-testid="people-intro-missions"]')).not.toBeNull();
       expect(el.querySelectorAll('[data-primary-action]').length, 'one primary').toBe(1);
     }
   });

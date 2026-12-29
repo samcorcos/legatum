@@ -11,7 +11,7 @@ import { researchFixture } from '../../src/test/researchFixture';
 import { assaultFixture } from '../../src/test/assaultFixture';
 import { makeStandardSetup, createState, meetAll } from '../../src/test/fixtureEngine';
 import { refreshVision } from '../../src/test/fixtureEngine';
-import { withV2 } from '../../src/test/vpV2Fixture';
+import { withRace } from '../../src/test/raceFixture';
 import { endPlanning } from '../turnActions';
 import { join } from 'node:path';
 import { OUT, glide, installCursor, moveCamera, startRecording, wanted } from './recorder';
@@ -280,7 +280,7 @@ test('era', async ({ page }) => {
   await expect(page.getByTestId('era-takeover')).toBeVisible();
   // The takeover on a staged view: every open Age's card.
   const base = await page.evaluate(() => { const s = (window as unknown as W).legatum.getState(); return structuredClone(s.views[s.seat]); });
-  const view = withV2(base, { era: 2 });
+  const view = withRace(base, { era: 2 });
   await page.evaluate((v) => {
     const store = (window as unknown as W).legatum, s = store.getState();
     store.setState({ views: s.views.map((x: any, i: number) => (i === s.seat ? v : x)) });

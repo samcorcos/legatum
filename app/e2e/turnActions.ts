@@ -55,8 +55,8 @@ export async function dismissInterstitials(page: Page) {
     await page.keyboard.press('Escape');
     await expect(screen).toHaveCount(0);
   }
-  // A new Age opens with its takeover and then the score check; first contact opens meeting-takeover.
-  const cards = page.locator('[data-testid="era-takeover"], [data-testid="score-check"], [data-testid="meeting-takeover"]');
+  // A new Age opens with its takeover; first contact opens meeting-takeover.
+  const cards = page.locator('[data-testid="era-takeover"], [data-testid="meeting-takeover"]');
   for (let i = 0; i < 12; i++) {
     await skipCardFilm(page);
     const card = cards.first();

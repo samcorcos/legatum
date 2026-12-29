@@ -210,10 +210,10 @@ function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void
       {card.keep && <li>{card.keep}</li>}
     </ul>
     {card.hold && <p className="m-plate-lines one warn" role="alert">{card.hold}</p>}
-    {card.next && <div className="m-age-card" data-testid="vp-next">
+    {card.next && <div className="m-next-card" data-testid="vp-next">
       <Icon name="vp" size={24} />
       <p><b>Next: {card.next.title}</b><small>{[card.next.eyebrow, card.next.rule].filter(Boolean).join(' · ')}</small></p>
-      <b className="m-age-vp">{card.next.worth}</b>
+      <b className="m-next-vp">{card.next.worth}</b>
     </div>}
   </Plate>;
 }

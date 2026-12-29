@@ -18,7 +18,7 @@
 //  romeOffRing: you are Rome; a level 3 veteran stands on your own land, off the gilt rings
 import { fromOffset, within } from '../hex';
 import { FixtureClient } from './fixtureEngine';
-import { createState, makeStandardSetup, meetAll, spawnUnit } from './fixtureEngine';
+import { beginGreatDeed, createState, makeStandardSetup, meetAll, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { Faction } from '../types';
 
@@ -79,6 +79,7 @@ export function goalCitiesFixture(mode: GoalCityMode) {
     V!.population = 3;
     if (holder !== g) { V!.owner = holder; for (let i = 0; i < f.owner.length; i++) if (f.tileCity[i] === V!.id) f.owner[i] = holder; }
   }
+  if (!colonia && mode !== 'tombRival' && mode !== 'egyptHeld' && mode !== 'tombLost') beginGreatDeed(f, g);
   if (mode === 'egyptWork' || mode === 'egyptRival') { P.tombWork = true; P.tombTurns = 6; }
   if (mode === 'egyptPaused' || mode === 'egyptRivalPaused') { P.tombWork = false; P.tombTurns = 6; }
   if (mode === 'tombRival' || mode === 'egyptHeld') { P.tombCity = A.id; P.factionGoalDone = true; }

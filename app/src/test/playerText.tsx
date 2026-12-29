@@ -4,7 +4,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   BUILDING_KINDS, CLASS_NOTE, DECADENCE_FOOD_RULE, FACTIONS, FACTION_INFO, GREAT_DEED,
-  IMPROVEMENT_KINDS, GREAT_WORK_RULE, POWER_RULE,
+  IMPROVEMENT_KINDS, POWER_RULE,
   TECH_NAME, UNIT_KINDS, type GreatDeed, treeTechs, availableToFaction, decadenceCurveText,
   factionExcludedBuilding, itemCardText,
   itemDescription, itemName, itemSummary, techCardEffectsFor,
@@ -127,7 +127,7 @@ export function guideText(): TextGroup[] {
 /** Decadence, eras, Great Works and the combat rules shown in tooltips. */
 export function victoryText(): TextGroup[] {
   return [
-    { label: 'victory rules', blocks: [POWER_RULE, DECADENCE_FOOD_RULE, decadenceCurveText(), GREAT_WORK_RULE] },
+    { label: 'victory rules', blocks: [POWER_RULE, DECADENCE_FOOD_RULE, decadenceCurveText()] },
     { label: 'combat rules', blocks: [CITY_STRIKE_RULE, CITY_HEAL_RULE] },
   ];
 }
@@ -139,7 +139,7 @@ export async function wallsText(): Promise<TextGroup[]> {
   client.endTurn({});
   const view = client.view(0);
   const events: Event[] = [
-    { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'WallsOfConstantinople' },
+    { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'WallsOfConstantinople', again: false },
     { type: 'GreatWorkLost', player: 0, of: 0, building: 'WallsOfConstantinople' },
   ];
   const lines = events.flatMap((e) => formatEvents([e], contextFromViews(view, view)).flatMap((l) => [l.text, ...(l.details ?? [])]));
@@ -161,7 +161,7 @@ export function diplomacyText(): TextGroup[] {
 /** The turn report of a real WASM game: every line player 0 would read over its first `turns` turns, all seats played by the AI. */
 export async function reportText(turns = 60): Promise<TextGroup[]> {
   const client = new FixtureClient();
-  await client.newGame(await client.standardSetup('908103', 'Sparta', 'Switzerland', 'Ada', 'Bo'));
+  await client.newGame(await client.standardSetup('908104', 'Sparta', 'Switzerland', 'Ada', 'Bo'));
   for (const p of client.debugState().players) {
     p.isHuman = false;
     client.debugState().setup.players[p.id].is_human = false;

@@ -193,7 +193,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
       [ids.slice(0, 4).map(retire), ['already covered']],
     ];
     for (const [orders, why] of cases) expect(messages(core, 0, orders)).toEqual(why.map((w) => expect.stringContaining(w)));
-    expect(core.validate(1, [retire(ids[0])])[0].message).toContain('Only Sparta');
+    expect(core.validate(1, [retire(ids[0])])[0].message).toContain('No mission under way asks for this');
   });
 
   it('retires three veterans: units, events, progress and the finished deed', () => {
@@ -240,7 +240,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
       expect(core.view(1).actions!.wild ?? null).toBeNull();
       expect(messages(core, 0, [call()])).toEqual([]);
       expect(messages(core, 0, [call(), call()])).toEqual(['That action is already ordered this turn']);
-      expect(messages(core, 1, [call()])).toEqual([expect.stringContaining('Only the Celts')]);
+      expect(messages(core, 1, [call()])).toEqual(['No mission under way asks for this']);
       const orders: Record<number, Order[]> = { 0: [call()] };
       const b = core.endTurn(orders);
       expect(b.events.find((e) => e.type === 'WildCalled')).toMatchObject({ player: 0, camps: 2 });
@@ -251,12 +251,12 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
       expect(cv.units.every((u) => u.owner === BARBARIAN)).toBe(true);
       expect(cv.units.filter((u) => u.kind === 'Spearman').map((u) => u.pos)).toEqual(sites);
       expect(cv.units.filter((u) => u.kind === 'Scout').map((u, i) => distance(u.pos, sites[i]))).toEqual([1, 1]);
-      expect(cv.faction_goal).toMatchObject({ value: 2, target: 2, live: true, done: true });
+      expect(cv.faction_goal).toMatchObject({ value: 2, target: 2, live: true });
       expect(cv.actions!.wild).toMatchObject({ with_camp: 2, sites: [], blocker: expect.stringContaining('again in') });
       // Natural camps never join them with barbarians off; borders never disperse them.
       for (let i = 0; i < 4; i++) core.endTurn({});
       expect(core.view(0).barbarian_camps!.map((c) => c.pos)).toEqual(sites);
-      expect(core.view(0).faction_goal).toMatchObject({ value: 2, done: true });
+      expect(core.view(0).faction_goal).toMatchObject({ value: 2 });
     });
   }
 

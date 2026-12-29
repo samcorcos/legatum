@@ -1,4 +1,4 @@
-// Your own faction goal's progress for every faction, from an empty empire to one part-way through its goal.
+// Your own great deed's progress for every faction whose mission asks for one, from a lone city to an empire part-way there.
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -6,7 +6,7 @@ import type { BuildingKind, Faction } from '../types';
 import { fromOffset, neighbors, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { idxOf, refreshVision } from './fixtureEngine';
+import { beginGreatDeed, idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, newBarbarians } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -40,7 +40,7 @@ function load(s: MState) {
   return core;
 }
 
-/** Each goal's [value, target] for an empty empire and for one part-way there, and whether it can be lost. */
+/** Each deed's [value, target] for a lone city and for an empire part-way there, and whether it can be lost. */
 const FACTIONS: [Faction, [number, number], [number, number], boolean][] = [
   ['Switzerland', [60, 5000], [123, 5000], true], // counts its Gold
   ['India', [0, 1], [0, 1], false],
@@ -60,9 +60,11 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
   });
 
   for (const [faction, atStart, partWay, live] of FACTIONS) {
-    it(`${faction}: reports its progress for an empty empire and a part-way one`, () => {
+    it(`${faction}: reports its progress for a lone city and a part-way empire`, () => {
       const s = fixture(faction);
       city(s, 1, 36, 36, 2, [], true);
+      city(s, 0, 30, 10, 1, [], true);
+      beginGreatDeed(s, 0);
       expect(load(s).view(0).faction_goal).toMatchObject({ value: atStart[0], target: atStart[1], live, done: false });
       // Part-way: cities with the buildings the goal asks about, spread out and walled where it matters.
       const all: BuildingKind[] = ['Granary', 'Workshop', 'Market', 'Library', 'Walls'];
@@ -81,6 +83,7 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
       if (faction === 'Sparta') own.players[0].veteransRetired = 2;
       if (faction === 'Athens') own.players[0].techs = ['Philosophy'];
       own.players[0].gold = 123;
+      beginGreatDeed(own, 0);
       const core = load(own);
       const part = core.view(0).faction_goal!;
       expect(part).toMatchObject({ value: partWay[0], target: partWay[1], live, done: false });

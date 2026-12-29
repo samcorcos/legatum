@@ -36,7 +36,7 @@ export function TombChip({ members }: { members: VpEmpire[] }) {
     const title = m.isMe
       ? `${tombShort(st)}. ${st.working ? 'None of your cities builds or grows while the work is on.' : 'Paused: your cities build and grow; the count is kept.'}`
       : `${m.name}: ${tombPublicLine(st)}`;
-    return <Tip key={m.id} hoverOnly content={title}><span className={`vhc-closed vhc-tomb${st.working ? ' working' : ''}`} data-testid="tomb-chip" data-owner={m.id}
+    return <Tip key={m.id} hoverOnly content={title}><span className={`vhc-tomb${st.working ? ' working' : ''}`} data-testid="tomb-chip" data-owner={m.id}
       aria-label={`${m.isMe ? 'Your' : possessiveName(m.name)} ${tombShort(st)}${st.working ? '' : ', paused'}`}>
       <Icon name="goal-royal-tomb" size={11} />{tombChip(st)}
     </span></Tip>;

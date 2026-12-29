@@ -6,8 +6,6 @@ describe('endTurnPrimaryLabel', () => {
     expect(endTurnPrimaryLabel({ kind: 'diplomacy', id: 1, team: 2, label: 'Peace offer' }, [])).toBe('Answer offer');
     expect(endTurnPrimaryLabel({ kind: 'diplomacy', id: 1, team: 2, call: true, label: 'Call to arms' }, [])).toBe('Answer call to arms');
     expect(endTurnPrimaryLabel({ kind: 'siege', id: 1, label: 'Bern is under attack' }, [])).toBe('Go to the city');
-    expect(endTurnPrimaryLabel({ kind: 'goal', action: 'Swarm', title: 'Kindle the New Fire', line: '+3 VP, kept for good', label: 'Kindle the New Fire: +3 VP, kept for good' }, [])).toBe('Kindle the New Fire');
-    expect(endTurnPrimaryLabel({ kind: 'goal', action: 'Colonia', title: 'Veteran ready: Colonia Victrix', act: 'Select the veteran', line: 'Level 3 melee veteran · +3 VP while you hold it', label: 'Veteran ready: Colonia Victrix' }, [])).toBe('Select the veteran');
     expect(endTurnPrimaryLabel({ kind: 'freeTechs', label: 'Choose 2 free technologies' }, [])).toBe('Choose 2 free technologies');
     expect(endTurnPrimaryLabel({ kind: 'promotion', id: 4, label: 'Promote Crossbowman: choose a veteran specialization' }, [])).toBe('Promote the Crossbowman');
     expect(endTurnPrimaryLabel({ kind: 'promotion', id: 5, label: 'Promote Fighter: choose an air specialization' }, [])).toBe('Promote the Fighter');

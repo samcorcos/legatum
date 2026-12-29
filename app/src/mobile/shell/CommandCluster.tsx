@@ -123,7 +123,6 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
     case 'decision': {
       const d = resolved.decision;
       const w = nextWords(view, d, d.kind === 'siege' ? alarms.find((a) => a.cityId === d.id)?.forecast.short : undefined);
-      // A faction act by its name alone: "Enact Scorched Earth" was cut at 320 (#2131).
       plaque = <button type="button" className="m-fl m-next" data-advisor-target="turn-next" aria-label={`Next decision: ${w.what}`} disabled={resolved.disabled}
         onClick={() => { useGame.getState().nextDecision(resolved.wrap); feel.select(); }}>
         {w.art ? <img src={w.art} alt="" width={44} height={44} draggable={false} /> : <span className="m-next-art"><Glyph name={w.icon ?? 'mark-move'} size={22} /></span>}

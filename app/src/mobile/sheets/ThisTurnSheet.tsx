@@ -166,7 +166,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const goLine = (l: ReportLine) => {
     const s = useGame.getState();
     if (l.reopenTech) { close(); s.reopenUnlock(l.reopenTech); return; }
-    if (l.reopenEra) { close(); s.reopenEra(l.reopenEra.era, l.reopenEra.first, l.reopenEra.age); return; }
+    if (l.reopenEra) { close(); s.reopenEra(l.reopenEra.era, l.reopenEra.first); return; }
     if (l.openInboxTeam !== undefined) { close(); s.set({ diplomacyOpen: true, diplomacyTeam: l.openInboxTeam }); return; }
     if (l.openLedger) { close(); s.set({ vpExpanded: true }); return; }
     if (l.reopenHold) { close(); s.set({ holdReopen: l.reopenHold }); return; }

@@ -110,9 +110,6 @@ export const TECHS: TechId[] = ALL_TECHS.filter((t) => !(RULES.techsLeftOut as s
 export const treeTechs = (industry: boolean): TechId[] =>
   industry ? ALL_TECHS.filter((t) => !(RULES.industry.techsLeftOut as string[]).includes(t)) : TECHS;
 export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome", "Russia", "Inca"];
-export const GREAT_WORK_ICON = 'milestone-great-library';
-export const GREAT_WORK_NAME = 'World wonder';
-export const GREAT_WORK_RULE = 'Complete a world wonder';
 
 const UNIT_DATA = RULES.unitStats as unknown as Record<
   UnitKind,
@@ -973,7 +970,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
 
 export function buildingBlurb(faction: Faction | undefined, building: BuildingKind): string {
   if (nileWonder(faction, building)) {
-    return `The Nile gives Egypt no Production. Only one empire can build this wonder.`;
+    return `The Nile gives Egypt no Production. Build it for a mission.`;
   }
   return goldAsFood(faction, building, BUILDING_STATS[building].blurb);
 }
@@ -1003,15 +1000,6 @@ export function forgesName(faction?: Faction): string {
 }
 
 /** An era objective names the standard building. A faction that replaces it reads its own name. */
-export function factionObjectiveText(text: string, faction?: Faction): string {
-  if (!faction) return text;
-  let out = text;
-  for (const kind of Object.keys(BUILDING_NAME) as BuildingKind[]) {
-    const own = itemName({ kind: 'Building', building: kind }, faction), standard = BUILDING_NAME[kind];
-    if (own !== standard) out = out.replace(new RegExp(`\\b(?:a|an) ${standard}\\b(?!-line)`), `${/^[AEIOU]/.test(own) ? 'an' : 'a'} ${own}`);
-  }
-  return out;
-}
 
 export function itemKey(item: ProductionItem): string {
   if (item.kind === 'Improvement') return `i:${item.improvement}:${item.tile.q},${item.tile.r}`;

@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
-import { withV2 } from '../test/vpV2Fixture';
+import { withRace } from '../test/raceFixture';
 import type { PlayerView } from '../types';
 import { momentsForTurn, type Moment } from './moments';
 import { EraUpTakeover } from './EraUpTakeover';
@@ -30,7 +30,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals(); });
 
 function enter(opts: { first?: boolean; queued?: boolean } = {}): Moment {
-  const v = withV2(view, { era: 2 });
+  const v = withRace(view, { era: 2 });
   v.research = { ...v.research, queue: opts.queued ? [v.research.available[0]?.tech ?? v.research.known[0]] : [] } as typeof v.research;
   return momentsForTurn([{ type: 'EraEntered', player: 0, era: 2, first: opts.first ?? false }], 0, view, v)[0];
 }
@@ -44,8 +44,6 @@ describe('the era-up takeover', () => {
     expect(t.querySelector('.et-title')?.textContent).toBe('The Classical Era');
     expect(t.querySelector('.et-numeral')?.textContent).toBe('II');
     expect(t.querySelector('.et-kicker')?.textContent).toBe('You are the first empire into this era');
-    // The points open now live on the Age's score check, not here.
-    expect(t.querySelector('[data-testid=era-up-objectives]')).toBeNull();
     // The board change: the Ancient city beside the Classical one.
     expect(t.querySelectorAll('[data-testid=era-up-board] img')).toHaveLength(2);
     expect(t.querySelector('[data-testid=era-up-board]')?.textContent).toContain('Ancient');
@@ -106,7 +104,7 @@ describe('the era-up takeover', () => {
     render(enter());
     act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
     expect(host.querySelector('[data-testid=era-cinematic]')).toBeNull();
-    // Reopening the takeover (the report's "Show score check") shows the card, not the film again.
+    // Reopening the takeover (the report's "Show card") shows the card, not the film again.
     act(() => root.unmount()); root = createRoot(host);
     render(enter());
     expect(host.querySelector('[data-testid=era-cinematic]')).toBeNull();

@@ -59,8 +59,8 @@ describe.skipIf(!available)('faction goal WASM behavior', () => {
       if (asked) beginGreatDeed(s, 0);
       const core = load(s);
       core.endTurn({});
-      const me = core.view(0).players[0];
-      expect(me.faction_goal_done, `${asked} ${gold}`).toBe(asked && gold >= hoard);
+      const view = core.view(0), me = view.players[0], goal = view.faction_goal;
+      expect(goal ? goal.value >= goal.target : null, `${asked} ${gold}`).toBe(asked ? gold >= hoard : null);
       // The deed scores nothing by itself: its mission has more to do.
       expect(me.vp_sources).toEqual([]);
     }
@@ -70,6 +70,7 @@ describe.skipIf(!available)('faction goal WASM behavior', () => {
     for (const f of ['India', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Byzantium', 'Switzerland'] as Faction[]) {
       const s = fixture(f, f === 'Mongols' ? 'India' : 'Mongols');
       city(s, 0, 4, 4); city(s, 1, 16, 16);
+      beginGreatDeed(s, 0);
       const goal = load(s).view(0).faction_goal!;
       expect(goal, f).toMatchObject({ done: false, live: RULES.factionGoals[f].kind === 'Live' });
       expect(goal.value, f).toBeLessThan(goal.target);

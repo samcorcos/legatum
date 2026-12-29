@@ -15,7 +15,6 @@ import type { EndTurnAsyncOptions, GameClient, ClientKind } from './client';
 import { createClient } from './client';
 import { isWorkerCancelledError } from './wasmWorkerBridge';
 import type {
-  PlayerId,
   AirPick,
   BuildingKind,
   ImprovementKind,
@@ -311,7 +310,7 @@ export interface State {
   /** Counts reopen requests, so asking for the same card twice shows it twice. */
   unlockReopenSeq: number;
   /** Your own era-up whose takeover was reopened from its turn-report line (null: none). Shares `unlockReopenSeq`. */
-  eraReopen: { era: number; first: boolean; age?: PlayerId } | null;
+  eraReopen: { era: number; first: boolean } | null;
   /** The latest turn's report (map cues, celebrations and sounds read this one). */
   report: TurnReport | null;
   /** The last `REPORT_HISTORY` reports, oldest first, for this session; the latest is `report`. */
@@ -536,7 +535,7 @@ export interface State {
   /** Show a finished technology's unlock card again (from the turn report). */
   reopenUnlock(tech: TechId): void;
   /** Show an era-up takeover again (from the turn report). */
-  reopenEra(era: number, first: boolean, age?: PlayerId): void;
+  reopenEra(era: number, first: boolean): void;
   /** AI-vs-AI observer mode state (inactive in human games). */
   observer: ObserverState;
   observerPlay(): void;
@@ -3330,7 +3329,7 @@ export const useGame = create<State>((set, get) => {
     },
 
     reopenUnlock: (tech) => set({ unlockReopen: tech, eraReopen: null, unlockReopenSeq: get().unlockReopenSeq + 1 }),
-    reopenEra: (era, first, age) => set({ eraReopen: { era, first, age }, unlockReopen: null, unlockReopenSeq: get().unlockReopenSeq + 1 }),
+    reopenEra: (era, first) => set({ eraReopen: { era, first }, unlockReopen: null, unlockReopenSeq: get().unlockReopenSeq + 1 }),
 
     observerPlay: () => {
       const { observer, views } = get();

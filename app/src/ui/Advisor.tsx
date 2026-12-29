@@ -160,7 +160,6 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     // A one-time faction act: its button in the faction goal; on the phone shell its row in This turn (or the goal's
     // decision row, which stands in for it), else the This turn plaque while the sheet is closed; else the VP chip.
-    case 'goalAction': return first('[data-goal-action] .goal-action-btn', '[data-testid="goal-row"] button.m-row', '[data-goal-decision] button.m-row', '.m-turn', '[data-testid="point-ready"]');
     // The sidebar's line for a mission that can begin; on the phone shell its row in This turn, else the turn plaque.
     case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]', '[data-testid="turn-missions"]', '.m-turn');
     // The first lesson names See all, so it rings that, not the line for a mission that can begin.
@@ -969,8 +968,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           const atSlot = inColumn(rects, slot);
           return !atSlot.length || !!topsFor(atSlot).find(clearOf(atSlot));
         };
-        // The edges belong to the free map: never slide over the Victory race sidebar, Age cards, This Turn, minimap, an open unit or city panel, or the connection banner.
-        const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
+        const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
         const others = every.filter((r) => !named.includes(r));
         // The card keeps its place while it covers nothing. While the map moves it also stays over a banner or the map

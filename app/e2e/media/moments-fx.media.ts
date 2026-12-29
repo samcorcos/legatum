@@ -110,7 +110,7 @@ function encode(dir: string, mp4: string) {
 }
 
 const PAYOFF = new Set(['CityFounded', 'ProductionCompleted', 'TechResearched', 'EraEntered', 'CityCaptured', 'CityRazed', 'TileClaimed',
-  'MilestoneClaimed', 'EraObjectiveScored', 'FactionGoalCompleted', 'WarDeclared', 'PeaceEstablished', 'TreatyActivated', 'TreatyEnded', 'WarJoined', 'CityGrew']);
+  'MilestoneClaimed', 'MissionCompleted', 'WarDeclared', 'PeaceEstablished', 'TreatyActivated', 'TreatyEnded', 'WarJoined', 'CityGrew']);
 
 /** The payoff events of the turn that just resolved, as this seat saw them. */
 async function payoffs(page: Page) {

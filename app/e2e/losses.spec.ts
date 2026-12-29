@@ -182,7 +182,7 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
       s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id }, true);
     });
     await expect(city).toBeVisible();
-    // The race sidebar's column: its widest cards (the Age cards) are 296 px, 16 px in from the edge.
+    // The race sidebar's column: its widest cards are 296 px, 16 px in from the edge.
     const clear = async (what: import('@playwright/test').Locator, name: string) => {
       const box = (await what.boundingBox())!;
       expect(box.x + box.width, `${name} stops short of the race sidebar`).toBeLessThanOrEqual(width - 312);

@@ -112,7 +112,7 @@ describe('building hovercard', () => {
     if (h.type !== 'building') throw new Error('not a building');
     expect(h.yields).toEqual([]);
     expect(h.yields).toEqual(e.yields);
-    expect(h.rule).toContain('The Nile gives Egypt no Production');
+    expect(h.rule).toContain('0 Production in Egypt');
   });
 
   it('says what it gives in numbers, why you want it, and what it costs', () => {

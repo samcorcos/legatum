@@ -95,7 +95,7 @@ describe.skipIf(!available)('WASM VP hold behavior', () => {
   });
 
   it('teams completing the same turn on equal VP: the larger population wins', () => {
-    // Both teams hold an extra scored Age card: equal VP, 4 against 3 population.
+    // Both teams hold an extra mission: equal VP, 4 against 3 population.
     const { step, standing } = play({ teams: THREES, holds: { 0: 9, 1: 9 }, cities: { 0: 4, 3: 3 }, bonus: [0, 3] });
     const out = step();
     expect(standing(0).vp).toBe(standing(1).vp);

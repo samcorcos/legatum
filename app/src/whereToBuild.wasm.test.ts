@@ -6,6 +6,7 @@ import { WasmClient } from './wasmClient';
 import { cityRows } from './citiesOverview';
 import { coreFixture } from './test/coreFixture';
 import { citiesFixture } from './test/citiesFixture';
+import { beginWonder } from './test/fixtureEngine';
 import { COSTLY_LISTED_COST, showsWhereToBuild, whereSummary, whereToBuild } from './whereToBuild';
 import type { ProductionItem } from './types';
 
@@ -19,37 +20,38 @@ beforeAll(async () => {
 });
 
 const GL: ProductionItem = { kind: 'Building', building: 'GreatLibrary' };
+/** Five cities, with the mission that asks for a world wonder begun in `name`. */
+function missionIn(name: string) {
+  const f = citiesFixture();
+  beginWonder(f, 0, f.cities.find((c) => c.name === name)!.id);
+  return f;
+}
 const FACTORY: ProductionItem = { kind: 'Building', building: 'Factory' };
 
 describe.skipIf(!available)('the Library of Alexandria across five cities', () => {
-  it("uses each city's own turns from the core, counts banked progress, and names the fastest", () => {
-    client.load(coreFixture(citiesFixture()));
+  it("uses the mission city's own turns from the core, counts banked progress, and blocks the other cities", () => {
+    client.load(coreFixture(missionIn('Zurich')));
     const view = client.view(0);
     const w = whereToBuild(view, GL, []);
     expect(w.sites).toHaveLength(5);
-    for (const s of w.sites.filter((x) => x.state === 'ready')) {
-      const option = view.cities.find((c) => c.id === s.cityId)!.detail!.options
-        .filter((o) => o.item.kind === 'Wonder' && o.item.building === 'GreatLibrary')
-        .sort((a, b) => a.turns - b.turns || b.production_stored - a.production_stored)[0]!;
-      expect(s.turns).toBe(option.turns > 0 ? option.turns : null);
-      expect(s.stored).toBe(option.production_stored);
-    }
     const zurich = w.sites.find((s) => s.name === 'Zurich')!;
-    expect(zurich.state).toBe('ready');
+    const option = view.cities.find((c) => c.id === zurich.cityId)!.detail!.options
+      .filter((o) => o.item.kind === 'Wonder' && o.item.building === 'GreatLibrary')
+      .sort((a, b) => a.turns - b.turns || b.production_stored - a.production_stored)[0]!;
+    expect(zurich).toMatchObject({ state: 'ready', turns: option.turns > 0 ? option.turns : null, stored: option.production_stored });
     expect(zurich.stored).toBeGreaterThanOrEqual(120);
-    const turns = w.sites.filter((s) => s.state === 'ready' && s.turns !== null).map((s) => s.turns as number);
-    expect(w.fastest?.turns).toBe(Math.min(...turns));
-    expect(showsWhereToBuild(w)).toBe(true);
+    expect(w.fastest?.turns).toBe(zurich.turns);
+    for (const s of w.sites) if (s !== zurich) expect(s).toMatchObject({ state: 'blocked', reason: 'Begin the mission “Tunnel the Alps” in this city first' });
   });
 
   it('blocks a city with no Library and says so in plain words', () => {
-    client.load(coreFixture(citiesFixture()));
+    client.load(coreFixture(missionIn('Basel')));
     const w = whereToBuild(client.view(0), GL, []);
-    for (const name of ['Basel', 'Geneva', 'Lugano']) expect(w.sites.find((s) => s.name === name)).toMatchObject({ state: 'blocked', reason: 'Needs a Library first' });
+    expect(w.sites.find((s) => s.name === 'Basel')).toMatchObject({ state: 'blocked', reason: 'Needs a Library first' });
   });
 
   it('shows the same list for a technology not yet researched, from the research forecast', () => {
-    const f = citiesFixture();
+    const f = missionIn('Zurich');
     f.players[0].techs = f.players[0].techs.filter((t) => t !== 'Philosophy');
     client.load(coreFixture(f));
     const w = whereToBuild(client.view(0), GL, []);
@@ -59,7 +61,7 @@ describe.skipIf(!available)('the Library of Alexandria across five cities', () =
   });
 
   it('says where the one Great Work is already being built', () => {
-    const f = citiesFixture();
+    const f = missionIn('Bern');
     const bern = f.cities.find((c) => c.name === 'Bern')!;
     bern.producing = { kind: 'Building', building: 'GreatLibrary' };
     client.load(coreFixture(f));

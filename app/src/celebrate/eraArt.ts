@@ -26,7 +26,7 @@ export function eraArt(era: number): { era: string; small: string; large: string
  * core keeps an empire's era at the first era with a technology it does not know, so a late empire that skipped one
  * old technology would otherwise get the Ancient painting. `ownEra` (1-based) defaults to the viewer's.
  */
-export function worldEra(view: { me: number; players: { id: number; era?: number }[]; eras?: { era: number }[] | null } | null, ownEra?: number): number {
+export function worldEra(view: { me: number; players: { id: number; era?: number }[]; world_age?: number } | null, ownEra?: number): number {
   const own = ownEra ?? view?.players.find((p) => p.id === view.me)?.era ?? 1;
-  return Math.max(0, Math.max(own, view?.eras?.at(-1)?.era ?? 1) - 1);
+  return Math.max(0, Math.max(own, view?.world_age ?? 1) - 1);
 }

@@ -98,13 +98,12 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     // A world wonder: its history in three lines, Read more opens the rest in place, Continue stays primary.
     const wonderEvents: Event[] = [
       { type: 'ProductionCompleted', city: city.id, owner: v.me, item: { kind: 'Wonder', building: 'GreatLibrary', tile: city.pos } } as Event,
-      { type: 'GreatWorkCompleted', player: v.me, of: v.me, building: 'GreatLibrary', vp: 1, again: false },
+      { type: 'GreatWorkCompleted', player: v.me, of: v.me, building: 'GreatLibrary', again: false },
     ];
     await stage(page, momentsForTurn(wonderEvents, v.me, null, v), wonderEvents);
     let plate = await checkPlate(page, 'reveal-plate', size, 'wonder');
     await sharpPainting(plate, size);
     await expect(plate.locator('.m-plate-kick')).toContainText(city.name);
-    await expect(plate.locator('.m-plate-kick')).toContainText('VP');
     await plate.getByTestId('wonder-read-more').tap();
     await expect(plate.locator('.m-plate-src a')).toHaveCount(1);
     await expect(plate.getByTestId('reveal-continue')).toBeInViewport({ ratio: 1 });
@@ -176,29 +175,6 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await plate.getByTestId('naming-continue').tap();
     await expect(plate).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toEqual({ kind: 'unit', id: unit.id });
-  });
-
-  test('a new Age is a score check that fits whole, with How to win while the advisor is new', async ({ page }) => {
-    test.setTimeout(120_000);
-    await boot(page, late(), { enabled: true, seen: ['welcome', 'report', 'howToWin'] });
-    const v = await view(page);
-    const events: Event[] = [{ type: 'AgeBegan', era: v.eras?.at(-1)?.era ?? 6, first: v.me }];
-    const [check] = momentsForTurn(events, v.me, null, v).filter((m) => m.scoreCheck);
-    // The fullest it gets: a rival holding its target and an older card whose price rose, with the advisor's note.
-    // A possible state: Sparta holds 10 VP, so it leads and you stand second.
-    const mine = check!.scoreCheck!.track.find((t) => t.pieces.some((p) => p.isMine))?.vp ?? 0;
-    check!.scoreCheck!.standing = `You: ${mine} VP, 2nd of 8.`;
-    check!.scoreCheck!.leader = 'Leader: Sparta, 10 VP.';
-    check!.scoreCheck!.hold = 'Sparta holds 10 VP: it wins in 6 turns unless someone breaks the hold.';
-    check!.scoreCheck!.board.unpaid = [{ era: 3, age: 'Medieval Age', name: 'Tribute', vp: 1, rule: 'Pay 760 Gold.', price: '760 Gold', was: '600 Gold', status: 'You have 468 of 760 Gold', ready: false, later: null }];
-    await stage(page, [check!], events);
-    const plate = await checkPlate(page, 'score-check', size, 'age');
-    await expect(plate.getByTestId('age-risen')).toContainText('600 Gold');
-    await expect(plate.getByTestId('score-coach')).toBeVisible();
-    await expect(plate.locator('.m-vp-box')).not.toHaveCount(0);
-    await expect(plate.getByTestId('age-new-card')).toBeVisible();
-    await plate.locator('.m-plate-go').tap();
-    await expect(plate).toHaveCount(0);
   });
 
   for (const f of ['swiss-win', 'rival-win'] as PostGameFixture[]) test(`the end of the game: ${f}`, async ({ page }) => {

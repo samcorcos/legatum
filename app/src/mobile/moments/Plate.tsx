@@ -62,7 +62,7 @@ export interface PlateProps {
   className?: string;
   /** No motion: reduced motion, Animations off, or a tap that skipped it. */
   reduced: boolean;
-  /** The first press anywhere on the plate (a score check's tap that skips its tally). */
+  /** The first press anywhere on the plate. */
   onPress?: () => void;
 }
 

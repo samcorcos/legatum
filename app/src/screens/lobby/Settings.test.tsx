@@ -19,7 +19,7 @@ it('default setups and room configs carry no rule experiments', () => {
   act(() => root.render(<Settings lobby={lobby} onChange={() => {}} />));
   expect(host.querySelector('[data-testid=rule-experiments]')).toBeNull();
   expect(host.textContent).not.toContain('World Ages (experiment)');
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ missions: true });
+  expect(buildSetup(lobby).rule_experiments).toBeUndefined();
   expect('rule_experiments' in configFromLobby(newLobby('host', '42'))).toBe(false);
 });
 
@@ -52,14 +52,6 @@ it('flags Blitz mode with a clear Beta badge in solo setup', () => {
   expect(host.querySelector('[data-testid=seg-tag-standard]')).toBeNull();
 });
 
-it('has no Mission trees switch: every game plays them', () => {
-  const lobby = newLobby('solo', '42');
-  act(() => root.render(<Settings lobby={lobby} onChange={vi.fn()} />));
-  expect(host.textContent).not.toContain('Mission trees');
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ missions: true });
-  expect(buildSetup(setBlitz(lobby, true)).rule_experiments).toMatchObject({ missions: true });
-});
-
 it('offers separate Industry and Provinces & Outposts Beta toggles in Advanced settings', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
@@ -70,7 +62,7 @@ it('offers separate Industry and Provinces & Outposts Beta toggles in Advanced s
   const provInput = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!;
   expect(indInput.checked).toBe(false);
   expect(provInput.checked).toBe(false);
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ missions: true });
+  expect(buildSetup(lobby).rule_experiments).toBeUndefined();
 
   // Toggle Industry independently.
   act(() => { indInput.click(); });
@@ -87,7 +79,7 @@ it('offers separate Industry and Provinces & Outposts Beta toggles in Advanced s
   // Turning both off restores the default setup.
   act(() => { indInput.click(); provInput.click(); });
   expect(buildSetup(lobby).industry).toBeFalsy();
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ missions: true });
+  expect(buildSetup(lobby).rule_experiments).toBeUndefined();
 });
 
 it('gates beta rules to Standard games and clears them when switching to Blitz', () => {
@@ -111,7 +103,7 @@ it('gates beta rules to Standard games and clears them when switching to Blitz',
   expect(indInput.checked).toBe(false);
   expect(provInput.checked).toBe(false);
   expect(buildSetup({ ...lobby, industry: true, provinces: true }).industry).toBeFalsy();
-  expect(buildSetup({ ...lobby, provinces: true }).rule_experiments).toMatchObject({ missions: true });
+  expect(buildSetup({ ...lobby, provinces: true }).rule_experiments).toBeUndefined();
 
   // Switching back to Standard re-enables all toggles.
   lobby = setBlitz(lobby, false);

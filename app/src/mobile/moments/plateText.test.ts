@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EraUpCard } from '../../celebrate/eraUp';
 import type { Moment } from '../../celebrate/moments';
-import type { ScoreCheckCard, SheetLine } from '../../celebrate/scoreCheckCards';
-import { eraBrings, eraProgress, eraTitle, naturalWonderLines, phoneDraws, unitLines, vpBoxes, wonderKicker } from './plateText';
+import { eraBrings, eraProgress, eraTitle, naturalWonderLines, phoneDraws, unitLines, wonderKicker } from './plateText';
 
 const moment = (extra: Partial<Moment>): Moment => ({ id: 'm', eventIndex: 0, tier: 'major', owner: 0, faction: 'Rome', partner: false, at: null, title: 'T', effect: '', lore: '', details: [], deltas: [], ...extra });
 
@@ -16,25 +15,13 @@ describe('phone moment plates', () => {
     expect(phoneDraws(moment({ tier: 'minor', title: 'A city grows' }))).toBe(false);
   });
 
-  it('a wonder kicker names the event, the city and the VP, never the yield', () => {
-    expect(wonderKicker(moment({ kicker: 'World wonder built', place: 'Bern', effect: '+1 VP while you hold it · +2 Science in Bern · only one in the world' })))
-      .toBe('World wonder built · Bern · +1 VP while you hold it');
+  it('a wonder kicker names the event and the city, never the yield', () => {
+    expect(wonderKicker(moment({ kicker: 'World wonder built', place: 'Bern', effect: '+2 Science in Bern' })))
+      .toBe('World wonder built · Bern');
   });
 
   it('a natural wonder leads with what was gained, then at most two more lines', () => {
     expect(naturalWonderLines(moment({ effect: '+40 Gold', gains: [{ icon: 'yield-gold', text: '+40 Gold' }], details: ['Bonus.', 'Found.', 'Extra.'] }))).toEqual(['+40 Gold', 'Bonus.', 'Found.']);
-  });
-
-  it('VP boxes: kept, then held, then the new card outlined, padded to the target; a 2 VP card is one wide box', () => {
-    const line = (boxes: SheetLine['boxes']): SheetLine => ({ key: 'ages', name: '', terms: '', boxes, how: '', detail: '', open: 0 });
-    const card = {
-      target: 10, board: { priceEra: 6, fresh: { paid: false }, unpaid: [], paid: [] },
-      lines: [line([{ state: 'kept', mark: 'II', title: '' }, { state: 'new', mark: 'VI', span: 2, title: '' }, { state: 'later', mark: 'VII', span: 2, title: '' }]),
-        { ...line([{ state: 'held', star: true, title: '' }, { state: 'open', title: '' }]), key: 'capitals' }],
-    } as unknown as ScoreCheckCard;
-    const boxes = vpBoxes(card);
-    expect(boxes.map((b) => `${b.state}${b.span}`)).toEqual(['kept1', 'held1', 'new2', 'open1', 'open1', 'open1', 'open1', 'open1', 'open1']);
-    expect(boxes.reduce((n, b) => n + b.span, 0)).toBe(10);
   });
 
   it('an era title never says "Age Era"', () => {

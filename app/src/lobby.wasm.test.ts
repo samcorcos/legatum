@@ -103,12 +103,11 @@ function expectSame(l: Lobby, page: Page) {
   });
   if (problems(l, OWN_EVERYTHING).length) return;
   const ts = buildSetup(l, OWN_EVERYTHING);
-  const rust = call<{ seed: number | string; width: number; height: number; blitz?: boolean; industry?: boolean; barbarians: boolean; deals: boolean; turn_limit: null; rule_experiments?: { provinces?: boolean; missions?: boolean }; players: { name: string; faction: string; team: number; is_human: boolean; difficulty?: string }[] }>({ m: 'setup', lobby: page.lobby });
+  const rust = call<{ seed: number | string; width: number; height: number; blitz?: boolean; industry?: boolean; barbarians: boolean; deals: boolean; turn_limit: null; rule_experiments?: { provinces?: boolean }; players: { name: string; faction: string; team: number; is_human: boolean; difficulty?: string }[] }>({ m: 'setup', lobby: page.lobby });
   expect(String(rust.seed)).toBe(ts.seed);
   expect([rust.width, rust.height, !!rust.blitz, !!rust.industry, rust.barbarians, rust.deals, rust.turn_limit])
     .toEqual([ts.width, ts.height, !!ts.blitz, !!ts.industry, ts.barbarians, ts.deals, ts.turn_limit]);
-  expect([Boolean(rust.rule_experiments?.provinces), Boolean(rust.rule_experiments?.missions)])
-    .toEqual([Boolean(ts.rule_experiments?.provinces), Boolean(ts.rule_experiments?.missions)]);
+  expect(Boolean(rust.rule_experiments?.provinces)).toEqual(Boolean(ts.rule_experiments?.provinces));
   expect(rust.players.map((p) => ({ name: p.name, faction: p.faction, team: p.team, is_human: p.is_human, difficulty: p.difficulty ?? 'Normal' })))
     .toEqual(ts.players.map((p) => ({ name: p.name, faction: p.faction, team: p.team, is_human: p.is_human, difficulty: p.difficulty ?? 'Normal' })));
 }
@@ -146,19 +145,17 @@ describe.skipIf(!available)('the Rust game setup agrees with the TypeScript lobb
     step({ m: 'set_map_size', size: 'Large' });
     expect(buildSetup(ts, OWN_EVERYTHING).industry).toBe(true);
     expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toMatchObject({ provinces: true });
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toMatchObject({ provinces: true, missions: true });
     step({ m: 'set_provinces', on: false });
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toMatchObject({ missions: true });
     expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments?.provinces).toBeFalsy();
     step({ m: 'set_provinces', on: true });
     // Switching to Blitz clears all flags and blocks re-enabling them.
     step({ m: 'set_blitz', on: true });
     expect(buildSetup(ts, OWN_EVERYTHING).industry).toBeFalsy();
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toMatchObject({ missions: true });
+    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments?.provinces).toBeFalsy();
     step({ m: 'set_industry', on: true });
     step({ m: 'set_provinces', on: true });
     expect(buildSetup(ts, OWN_EVERYTHING).industry).toBeFalsy();
-    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments).toMatchObject({ missions: true });
+    expect(buildSetup(ts, OWN_EVERYTHING).rule_experiments?.provinces).toBeFalsy();
     // Switching back to Standard re-allows enabling them.
     step({ m: 'set_blitz', on: false });
     step({ m: 'set_provinces', on: true });

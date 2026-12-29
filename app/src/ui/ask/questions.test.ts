@@ -231,8 +231,6 @@ it('explains growth by what takes the Food now', () => {
   expect(answer('food', { ...at, orders: tomb(false) }).text.join(' ')).not.toContain('Royal Tomb');
   const plain = cities(), raze = [{ type: 'Raze' as const, city: plain.city!.id }];
   expect(answer('food', { ...plain, orders: raze }).text.at(-1)).toContain('while you raze it');
-  plain.view.players.find((p) => p.id === plain.view.me)!.food_tribute = { era: 1, price: 100, paid: 0 };
-  expect(answer('food', plain).text.at(-1)).toContain('paid the Tribute');
   plain.city!.detail!.resistance = 2;
   expect(answer('food', plain).text.at(-1)).toContain('until its resistance ends');
 });

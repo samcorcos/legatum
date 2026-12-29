@@ -33,8 +33,6 @@ const examples: [TurnFeedback, Event][] = [
   ['buildingComplete', { type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Building', building: 'Granary' } }],
   ['greatWork', { type: 'ProductionCompleted', city: 1, owner: 0, item: { kind: 'Building', building: 'HighlandParkFordPlant' } }],
   ['greatWork', { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'GreatLibrary', again: false }],
-  ['vpGained', { type: 'GreatWorkCompleted', player: 0, of: 2, building: 'GreatLibrary', again: true }],
-  ['vpLost', { type: 'GreatWorkLost', player: 0, of: 0, building: 'GreatLibrary' }],
   ['warning', { type: 'CityStarved', city: 1, owner: 0, population: 1 }],
   ['eliminated', { type: 'PlayerEliminated', player: 0 }],
   ['victory', { type: 'GameWon', team: 0, reason: 'VP' }],

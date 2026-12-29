@@ -62,7 +62,7 @@ it('a queued technology that lands after the last turn says the game ends first,
   const queue = queueThrough(view.research, [], view.research.catalog.find((o) => o.era === 1)!.tech);
   const show = (limit: number) => {
     view.turn_limit = limit;
-    const schedule = queueSchedule(view.research, queue, view.economy.science_per_turn.total, view.turn, null);
+    const schedule = queueSchedule(view.research, queue, view.economy.science_per_turn.total, view.turn);
     render(<TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={queue} schedule={schedule}
       goal={null} locked={false} onResearchNow={() => {}} onReplace={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} />);
     return { last: schedule.at(-1)!.arrivalTurn!, card: document.querySelector(`.tree-node[data-tech="${queue.at(-1)}"] .tn-meta`)!.textContent,

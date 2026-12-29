@@ -81,7 +81,7 @@ it('the phone Victory race is one list in score order: rank and score, the parts
   rival.score = [['Cities', 15, 1500], ['Buildings', 0, 0], ['Technologies', 0, 0], ['Citizens', 0, 0], ['Vp', 0, 0]];
   act(() => root.render(<RacePage view={view} tab="race" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />));
   expect(host.querySelector('[data-testid="score-table"]')).toBeNull();
-  expect(host.querySelector('[data-testid="race-tab-ledger"]')!.textContent).toBe('VP ledger');
+  expect(host.querySelector('[data-testid="race-tab-ledger"]')!.textContent).toBe('Ledger');
   const rows = [...host.querySelectorAll('.m-vr-team')];
   expect(rows.map((r) => r.querySelector('.m-vr-vp')!.textContent).slice(0, 2)).toEqual(['1,500', '920']);
   // Unmet leader gets its own ranked row (never folded without a rank).
@@ -91,27 +91,6 @@ it('the phone Victory race is one list in score order: rank and score, the parts
   const mine = host.querySelector(`[data-testid="race-score-${view.team}"]`)!;
   expect(mine.textContent).toBe('2nd · 6 cities: 600 · 2 buildings: 100 · 4 technologies: 160 · 6 population: 60');
   expect(host.querySelector('.m-vr-pips')).toBeNull();
-});
-
-it("the phone ledger says in words what your own goal's bar counts", () => {
-  const label = 'Your level 3 melee veteran must heal to full health first';
-  const view = { ...base, faction_goal: { ...base.faction_goal!, done: false, value: 3, target: 3, label } };
-  act(() => root.render(<RacePage view={view} tab="ledger" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />));
-  const goal = host.querySelector('[data-testid="ledger-line-goal"]')!;
-  expect(goal.querySelector('[data-testid="ledger-progress"]')!.textContent).toBe(label);
-  // Said once: the bar beside it is only drawn.
-  expect(goal.querySelector('.m-vr-meter')!.getAttribute('aria-hidden')).toBe('true');
-  expect(host.querySelectorAll('[data-testid="ledger-progress"]')).toHaveLength(1);
-  expect(goal.textContent).not.toContain('not yet');
-});
-
-it('the phone ledger draws no bar for a goal of one step', () => {
-  const label = 'Not built';
-  const view = { ...base, faction_goal: { ...base.faction_goal!, done: false, value: 0, target: 1, label } };
-  act(() => root.render(<RacePage view={view} tab="ledger" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />));
-  const goal = host.querySelector('[data-testid="ledger-line-goal"]')!;
-  expect(goal.querySelector('[data-testid="ledger-progress"]')!.textContent).toBe(label);
-  expect(goal.querySelector('.m-vr-meter')).toBeNull();
 });
 
 it('the phone HUD shows the turn counter and the score chip in a score game only, clamping at game end', () => {

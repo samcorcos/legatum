@@ -27,8 +27,6 @@ export const GOAL_CITY_ICON: Record<GoalCityKind, string> = { colonia: 'goal-col
 /** The goal's own name, capitalised as a title. */
 export const GOAL_CITY_TITLE: Record<GoalCityKind, string> = { colonia: 'Colonia Victrix', tomb: 'Royal Tomb' };
 
-/** Core `goals::COLONIA_LEVEL`: the level a founding veteran needs. */
-export const COLONIA_LEVEL: number = RULES.coloniaLevel;
 /** Core `goals::COLONIA_BORDER_REACH`: a site counts when a rival owns a tile this close. */
 export const COLONIA_REACH: number = RULES.coloniaBorderReach;
 /** Core `goals::TOMB_TURNS`: turns of work before the tomb stands. */

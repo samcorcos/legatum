@@ -37,7 +37,7 @@ export function keepAliveInCorners(s: MState): void {
 /** Translate fixture data only; zero bitsets avoid JSON's u64 precision limit. */
 export function explorationCoreSave(s = explorationFixture()): string {
   return JSON.stringify({
-    save_version: RULES.saveVersion,
+    save_version: RULES.saveVersion, mission_edition: 1,
     setup: s.setup, turn: s.turn, winner: null, finished: false,
     map: { width: s.width, height: s.height, tiles: s.terrain.map((terrain, i) => ({ terrain, ruin: !!s.ruin[i],
       owner: s.owner[i] < 0 ? null : s.owner[i], city: s.tileCity[i] < 0 ? null : s.tileCity[i] })) },

@@ -289,7 +289,7 @@ for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { 
   });
 });
 
-// Late in a game the race sidebar's rival portraits and Age cards reach the middle of a narrow window (#2504).
+// Late in a game the race sidebar's rival portraits reach the middle of a narrow window (#2504).
 for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { width: 820, height: 1180 }]) test(`late in a game at ${size.width}x${size.height} the advisor uses the free side of the map`, async ({ page }) => {
   await page.setViewportSize(size);
   await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', { waitTurn: 117, timeout: 60_000, hints: true, seenHints: ['welcome'] });
@@ -302,7 +302,7 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
   await expect(page.getByTestId('advisor')).toBeVisible();
   const covered = () => page.evaluate(() => {
     const c = document.querySelector('.advisor-card')!.getBoundingClientRect();
-    return ['.leader-ribbon', '.sidebar-goal', '.age-cards', '.turn-action-dock', '.minimap', '.city-panel'].filter((q) => {
+    return ['.leader-ribbon', '.sidebar-goal', '.turn-action-dock', '.minimap', '.city-panel'].filter((q) => {
       const r = document.querySelector(`.game ${q}`)?.getBoundingClientRect();
       return !!r && r.width > 0 && c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top;
     });

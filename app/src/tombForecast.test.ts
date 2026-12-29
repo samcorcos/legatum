@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { cityAfterTombOrder, unlockAfterTombOrder } from './tombForecast';
 import { whereToBuild } from './whereToBuild';
-import { FixtureClient } from './test/fixtureEngine';
+import { FixtureClient, beginGreatDeed } from './test/fixtureEngine';
 import type { CityView, Order, PlayerView, ProductionItem } from './types';
 
 const order = (build: boolean): Order => ({ type: 'Action', action: { action: 'Tomb', build } });
@@ -25,6 +25,7 @@ it('matches the engine\'s own forecast for a Build and a Pause, whatever the cit
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Egypt', 'India', 'Ada', 'Bo'));
   client.endTurn({});
+  beginGreatDeed(client.debugState(), 0);
   const state = client.debugState(), city = state.cities.find((c) => c.owner === 0)!;
   const at = (work: boolean) => {
     state.players[0].tombWork = work;

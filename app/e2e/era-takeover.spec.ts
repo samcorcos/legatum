@@ -10,7 +10,6 @@ import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
 import { eraTechs, TECH_ERA, TECHS } from '../src/data';
 import type { useGame } from '../src/store';
-import { withScoreCheck } from '../src/test/vpV2Fixture';
 import type { Hex } from '../src/types';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number }; redraw(): void } };
@@ -37,19 +36,6 @@ function eraUpState() {
   f.players[0].research_queue = ['Writing'];
   f.players[0].science = 5000;
   return coreFixture(f);
-}
-
-/** The opener's World Age turn: its own era-up, then the Age begins and the score check follows (render only).
- *  The era-up finished the last queued tech, so nothing is set and the era card's primary is Choose research. */
-async function stageScoreCheck(page: Page) {
-  const base = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return structuredClone(s.views![s.seat]); });
-  const view = withScoreCheck(base);
-  view.research = { ...view.research, current: null, queue: [] };
-  await page.evaluate((v) => {
-    const store = (window as unknown as GameWindow).legatum, s = store.getState();
-    store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
-    store.getState().set({ report: { turn: v.turn, hash: 'age-begins', lines: [[], []], events: [[{ type: 'EraEntered', player: v.me, era: 3, first: true }, { type: 'AgeBegan', era: 3, first: v.me }], []] }, reportOpen: false });
-  }, view);
 }
 
 const takeover = (page: Page) => page.getByTestId('era-takeover');
@@ -110,79 +96,6 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     }
   });
 
-  test('in a World Age game the era-up keeps to the era, and the score check follows when the Age begins', async ({ page }) => {
-    await load(page, eraUpState());
-    await stageScoreCheck(page);
-    const t = takeover(page);
-    await expect(t).toBeVisible();
-    await expect(t.getByTestId('era-up-objectives')).toHaveCount(0);
-    await expect(t).not.toContainText('Victory points open now');
-    await skipEraFilm(page); // the Medieval film first: Return there only ends the film
-    await page.keyboard.press('Enter');
-    // Choose research is the era card's primary; its panel opens ahead of the next held card.
-    await expect(page.locator('dialog.tech-modal')).toBeVisible();
-    await page.keyboard.press('Escape');
-    const check = page.getByTestId('score-check');
-    await expect(check).toBeVisible();
-    await expect(check.locator('.sc-kicker')).toHaveText('A new Age · Turn 92');
-    await expect(check.locator('.sc-title')).toHaveText('The Medieval Age begins');
-    // The Age cards have their own board above the sheet: the new card with its worth, then the older cards.
-    const fresh = check.getByTestId('age-new-card');
-    await expect(fresh).toHaveAttribute('data-era', '3');
-    await expect(fresh.locator('h3')).toHaveText('Breach');
-    await expect(fresh).toContainText('1 VP');
-    await expect(check.getByTestId('age-older')).toBeVisible();
-    await expect(check.getByTestId('age-paid')).toContainText('Tribute');
-    await expect(check.getByTestId('score-track').locator('li')).toHaveCount(11);
-    await expect(check.locator('.sc-row[data-line] .sc-name b')).toHaveText(['Rival capitals', 'World wonders', 'Faction goal']);
-    await expect(check.locator('[data-primary-action]')).toHaveCount(1);
-    // An open capital is a faint star, never a filled square: only mask icons take a background colour.
-    expect(await check.locator('.sc-row[data-line=capitals] .sc-box.open svg').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
-    // The tally: crests walk up the track and your boxes ink in; a click on the sheet finishes it at once.
-    const running = () => check.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && (a as CSSAnimation).animationName === undefined).length);
-    expect(await running()).toBeGreaterThan(0);
-    await check.getByTestId('score-sheet').dispatchEvent('pointerdown');
-    expect(await running()).toBe(0);
-    await page.waitForTimeout(800);
-    // It fits whole: every panel inside the window, nothing scrolls inside, no word under 12 px but the box marks.
-    for (const part of ['.sc-head', '.sc-board', '.sc-track', '.sc-sheet', '.sc-foot', '[data-primary-action]']) {
-      const b = (await check.locator(part).boundingBox())!;
-      expect(b.y, part).toBeGreaterThanOrEqual(0);
-      expect(b.y + b.height, part).toBeLessThanOrEqual(size.height + 0.5);
-    }
-    for (const panel of await check.locator('.sc-panel').all()) expect(await panel.evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    const small = await check.evaluate((el) => [...el.querySelectorAll('*')].filter((n) => !n.closest('.sc-box, .kbd') && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim()) && parseFloat(getComputedStyle(n).fontSize) < 11).map((n) => `${n.tagName}.${n.className}:${n.textContent}`));
-    expect(small, 'every word is at least 11px').toEqual([]);
-    await shot(page, size, 'age-score-check');
-    await page.keyboard.press('Enter');
-    await expect(check).toHaveCount(0);
-  });
-
-  test('with the advisor on, the score check says how to win and still fits whole', async ({ page }) => {
-    await load(page, eraUpState(), 2, true);
-    await stageScoreCheck(page);
-    await expect(takeover(page)).toBeVisible();
-    await skipEraFilm(page);
-    await page.keyboard.press('Enter');
-    await expect(page.locator('dialog.tech-modal')).toBeVisible();
-    await page.keyboard.press('Escape');
-    const check = page.getByTestId('score-check');
-    await expect(check).toBeVisible();
-    const coach = check.getByTestId('score-coach');
-    await expect(coach).toContainText('each small square is 1 victory point (VP); a wide one is 2.');
-    await expect(coach).toContainText('by turn 500, the most VP then wins');
-    await check.getByTestId('score-sheet').dispatchEvent('pointerdown');
-    await page.waitForTimeout(800);
-    await expect(check.locator('[data-primary-action]')).toHaveCount(1);
-    const fit = async (part: string) => (await check.locator(part).boundingBox())!;
-    const [sheet, note, primary] = [await fit('.sc-sheet'), await fit('[data-testid=score-coach]'), await fit('[data-primary-action]')];
-    for (const b of [sheet, note, primary]) expect(b.y + b.height).toBeLessThanOrEqual(size.height + 0.5);
-    expect(note.y, 'the note sits below the sheet').toBeGreaterThanOrEqual(sheet.y + sheet.height);
-    expect(note.x + note.width, 'the note stays clear of Continue').toBeLessThanOrEqual(primary.x);
-    for (const panel of await check.locator('.sc-panel').all()) expect(await panel.evaluate((el) => `${el.className}: ${Math.max(0, el.scrollHeight - el.clientHeight - 1)}px hidden`)).toMatch(/: 0px hidden$/);
-    await shot(page, size, 'age-score-check-advisor');
-  });
-
   test('its report line shows the card again, and the controls are on screen from the first moments', async ({ page }) => {
     await intoTakeover(page);
     // Mid-animation the footer with the primary is already visible and clickable.
@@ -192,20 +105,12 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     await expect.poll(() => takeover(page).locator('.et-foot').evaluate((el) => Number(getComputedStyle(el).opacity)), { timeout: 1500 }).toBeGreaterThan(0.95);
     await page.keyboard.press('Escape');
     await expect(takeover(page)).toHaveCount(0);
-    // You opened the Age, so its score check follows; close it too.
-    const check = page.getByTestId('score-check');
-    await expect(check).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(check).toHaveCount(0);
     await expect(page.getByTestId('report-panel')).toBeVisible().catch(() => undefined);
-    // The Age's line plays both again: your era-up, then the score check.
-    await page.getByRole('button', { name: 'Show score check' }).first().click();
+    // Its line shows the card again.
+    await page.getByRole('button', { name: 'Show card' }).first().click();
     await expect(takeover(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(takeover(page)).toHaveCount(0);
-    await expect(check).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(check).toHaveCount(0);
   });
 
   test('Return opens research from the takeover', async ({ page }) => {
@@ -251,7 +156,6 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     await expect(takeover(page).locator('.et-foot')).toBeVisible();
     await shot(page, size, 'era-up-classical-reduced-motion');
   });
-
 });
 
 // ---- the board changes with the era ----

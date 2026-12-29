@@ -82,7 +82,7 @@ export interface ReportLine {
   /** Your own finished technology: clicking the line shows its unlock card again. */
   reopenTech?: TechId;
   /** Your own era-up: clicking the line shows the takeover again (`era` is the 1-based `EraEntered.era`). */
-  reopenEra?: { era: number; first: boolean; age?: PlayerId };
+  reopenEra?: { era: number; first: boolean };
   /** A World Age began: the line opens the score ledger, where its card is. */
   openLedger?: boolean;
   /** A team that reached its VP target: clicking the line shows the alarm card again. */
@@ -1733,7 +1733,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const era = eraName(e.era - 1);
       const mineFirst = e.first === ctx.me;
       return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first.`, {
-        players: [], weight: 2, tone: toneFor(e.first), 
+        players: [], weight: 2, tone: toneFor(e.first),
       });
     }
     case 'GreatWorkCompleted':

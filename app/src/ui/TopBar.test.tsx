@@ -7,9 +7,7 @@ import { researchFixture } from '../test/researchFixture';
 import { useGame } from '../store';
 import { TopBar } from './TopBar';
 import { SHOW_DELAY } from './Tip';
-import { withV2, withWorldAges } from '../test/vpV2Fixture';
-import { payAgeCard } from '../ageCards';
-import { useAgePay } from './ageCard/payDialog';
+import { withRace } from '../test/raceFixture';
 import { decadencePercent } from '../data';
 
 /** A real mouse hover (not touch): opens the hover tooltip after `SHOW_DELAY`, never pins it. */
@@ -125,7 +123,7 @@ it.each(['Athens', 'Byzantium'] as const)("a %s Science hover breaks down Capita
 });
 
 it('explains opted-in decadence below the Gold and Science breakdowns', () => {
-  const view = withV2(structuredClone(useGame.getState().views![0]), { era: 2, lead: 60 });
+  const view = withRace(structuredClone(useGame.getState().views![0]), { era: 2, lead: 60 });
   view.economy.gold_per_turn = { total: -3, parts: [['Rome', 18]] };
   view.economy.gold = 8;
   useGame.setState({ views: [view] });
@@ -141,7 +139,7 @@ it('explains opted-in decadence below the Gold and Science breakdowns', () => {
 });
 
 it('names opted-in decadence in the Gold summary', () => {
-  const view = withV2(structuredClone(useGame.getState().views![0]), { era: 2, lead: 100 });
+  const view = withRace(structuredClone(useGame.getState().views![0]), { era: 2, lead: 100 });
   view.economy.gold_per_turn = { total: 2, parts: [['Rome', 2]] };
   useGame.setState({ views: [view] });
   vi.useFakeTimers();
@@ -203,59 +201,6 @@ it('explains era advancement in the era chip tooltip without the removed strict 
   const text = [...document.querySelectorAll('.tip-pinned')].map((el) => el.textContent ?? '').join('\n');
   expect(text).toContain('Finishing all technologies in this era enters the next era.');
   expect(text).not.toMatch(/only this era.s technologies can be researched/i);
-});
-
-it('says "+1 VP available" beside your VP only while an Age card can be paid, and opens its Pay plate', () => {
-  act(() => root.render(<TopBar />));
-  // Nothing to pay: the bar stays as it was.
-  expect(container.querySelector('[data-testid=point-ready]')).toBeNull();
-  const view = withWorldAges(structuredClone(useGame.getState().views![0]));
-  const mine = view.standings.find((s) => s.team === view.team)!;
-  act(() => useGame.setState({ views: [view] }));
-  const chip = container.querySelector<HTMLButtonElement>('[data-testid=point-ready]')!;
-  expect(chip.textContent).toBe(`+1${mine.vp} of ${mine.target} VP+1\u00a0VP available`);
-  expect(chip.getAttribute('aria-label')).toBe(`${mine.vp} of ${mine.target} VP. +1\u00a0VP available: pay the Tribute (1 VP).`);
-  useAgePay.setState({ era: null });
-  act(() => chip.click());
-  expect(useAgePay.getState().era).toBe(2);
-  useAgePay.setState({ era: null });
-  // Once the payment is ordered the call is answered: the chip goes.
-  act(() => useGame.setState({ orders: [payAgeCard([], 2)] }));
-  expect(container.querySelector('[data-testid=point-ready]')).toBeNull();
-});
-
-it('adds a one-time faction act to the VP available and opens the bigger reward first (issue 2107)', () => {
-  const view = withWorldAges(structuredClone(useGame.getState().views![0]));
-  view.players.find((p) => p.id === view.me)!.faction = 'Russia';
-  view.actions = { ...view.actions, scorched_earth: { required: 20, standing: 22, improvements: 22, strategic_deposits: 0, blocker: null } };
-  // Scorched Earth counts only once its 2 VP would win.
-  const mine = view.standings.find((s) => s.team === view.team)!;
-  mine.vp = mine.target - 2;
-  act(() => useGame.setState({ views: [view], goalDialog: null }));
-  act(() => root.render(<TopBar />));
-  const chip = container.querySelector<HTMLButtonElement>('[data-testid=point-ready]')!;
-  expect(chip.querySelector('em')?.textContent).toBe('+3\u00a0VP available');
-  expect(chip.title).toBe('You can enact Scorched Earth (2 VP) and pay the Tribute (1 VP).');
-  act(() => chip.click());
-  expect(useGame.getState().goalDialog).toBe('ScorchedEarth');
-});
-
-it('names the newest open Age card and your count while nothing can be paid yet', () => {
-  const view = withWorldAges(structuredClone(useGame.getState().views![0]));
-  for (const p of view.objective_progress) { p.ready = false; if (p.era === 2) { p.current = 300; p.blocker = 'The Tribute costs 450 Gold; you have 300'; } }
-  act(() => useGame.setState({ views: [view] }));
-  act(() => root.render(<TopBar />));
-  expect(container.querySelector('[data-testid=point-ready]')).toBeNull();
-  const chip = container.querySelector<HTMLButtonElement>('[data-testid=age-card-chip]')!;
-  expect(chip).not.toBeNull();
-  expect(chip.getAttribute('aria-label')).toMatch(/card: .+\. Show the card$/);
-});
-
-it('says "+2 VP available" for a later Age\'s card', () => {
-  const view = withV2(structuredClone(useGame.getState().views![0]), { era: 6, scored: [2, 3, 4, 5], progress: { '6:0': [3, 3] } });
-  act(() => useGame.setState({ views: [view] }));
-  act(() => root.render(<TopBar />));
-  expect(container.querySelector('[data-testid=point-ready] em')?.textContent).toBe('+2\u00a0VP available');
 });
 
 it('fits new content immediately without repeating layout on an already loaded font set', async () => {

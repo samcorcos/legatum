@@ -1,4 +1,4 @@
-// A missions game (Mission trees, #3430) made from a checked-in late save: missions switched on, the human's people
+// A missions game (Mission trees, #3430) made from a checked-in late save: the human's people
 // changed, and some missions already begun or done. The game's JSON holds u64 words a JavaScript number would round, so
 // its text is edited in place and never re-serialized.
 import type { Page } from '@playwright/test';
@@ -25,8 +25,7 @@ export function missionSave({ faction = 'Russia', missions = LATE, rival = RIVAL
   const file = JSON.parse(readSaveFile('p892-race-panel-t203.current.legatum.gz')) as { game: string };
   let game = file.game;
   const setup = game.indexOf('"setup":{');
-  // The edition of the trees (`missions::EDITION`): a missions game without it is refused.
-  game = `${game.slice(0, setup)}"mission_edition":1,"setup":{"rule_experiments":{"missions":true},${game.slice(setup + 9).replace('"faction":"Switzerland"', `"faction":"${faction}"`)}`;
+  game = `${game.slice(0, setup)}${game.slice(setup).replace('"faction":"Switzerland"', `"faction":"${faction}"`)}`;
   // The empires, in seat order: yours is the first, India the third.
   let at = game.indexOf('"players":[{') + '"players":['.length;
   for (let seat = 0; seat < 3; seat++) {

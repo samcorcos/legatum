@@ -10,7 +10,7 @@ Nine square paintings in the reward cards in `MomentLane`. The slot is **104 × 
 | City grows (`CityGrew`, when shown as a card) | `moment-growth-104.png` | [`moment-growth.png`](../moments/moment-growth.png) · [`prompt`](../moments/moment-growth.prompt.txt) |
 | Wild camp cleared (`BarbarianCampCleared`; also the Celts' camp-goal loss) | `moment-camp-cleared-104.png` | [`moment-camp-cleared.png`](../moments/moment-camp-cleared.png) · [`prompt`](../moments/moment-camp-cleared.prompt.txt) |
 | Ruin explored (`RuinExplored`, any reward) | `moment-ruin-explored-104.png` | [`moment-ruin-explored.png`](../moments/moment-ruin-explored.png) · [`prompt`](../moments/moment-ruin-explored.prompt.txt) |
-| Title, era objective, or veteran-retirement chronicle moment (`TitleChanged`, `EraObjectiveScored`, `VeteranRetired`) | `moment-milestone-104.png` | [`moment-milestone.png`](../moments/moment-milestone.png) · [`prompt`](../moments/moment-milestone.prompt.txt) |
+| Title or veteran-retirement chronicle moment (`TitleChanged`, `VeteranRetired`) | `moment-milestone-104.png` | [`moment-milestone.png`](../moments/moment-milestone.png) · [`prompt`](../moments/moment-milestone.prompt.txt) |
 | Great Work completed (`ProductionCompleted` for a Great Work) | `moment-greatwork-104.png` | [`moment-greatwork.png`](../moments/moment-greatwork.png) · [`prompt`](../moments/moment-greatwork.prompt.txt) |
 | City captured (`CityCaptured`) | `moment-captured-104.png` | [`moment-captured.png`](../moments/moment-captured.png) · [`prompt`](../moments/moment-captured.prompt.txt) |
 | City lost or razed (`CityCaptured`, `CityRazed`, loss card) | `moment-lost-104.png` | [`moment-lost.png`](../moments/moment-lost.png) · [`prompt`](../moments/moment-lost.prompt.txt) |

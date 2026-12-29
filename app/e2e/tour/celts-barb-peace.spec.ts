@@ -12,7 +12,7 @@ import { siegeFixture } from '../../src/test/siegeFixture';
 import { BARBARIAN, newBarbarians, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { neighbors, tileIndex, hexEq } from '../../src/hex';
 import type { Faction } from '../../src/types';
-import { SIZES, aim, closeReportIfOpen, dismissCelebrations, hexPoint, ledgerGoal, loadFixture, openReport, parkMouse, posOf, primaries, selectThing, shot, type GameWindow } from './helpers';
+import { SIZES, aim, closeReportIfOpen, dismissCelebrations, hexPoint, loadFixture, openReport, parkMouse, posOf, primaries, selectThing, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -241,12 +241,6 @@ for (const size of SIZES) test.describe(`celts barbarian peace ${size.name}`, ()
     await expect(page.locator('.tip-pinned, .tip-card, [role=dialog], [role=tooltip]').filter({ hasText: 'Gold per turn' }).first()).toBeVisible();
     expect.soft(await page.getByText(/Feeding the warbands/).count(), 'the Gold breakdown names the warband upkeep').toBeGreaterThan(0);
     await shot(page, size, '07-gold-breakdown-warbands');
-    await page.keyboard.press('Escape');
-    await parkMouse(page);
-    const line = await ledgerGoal(page, { mine: true });
-    await line.hover();
-    await page.waitForTimeout(600);
-    await shot(page, size, '08-ledger-goal-line');
   });
 
   test('the Raise the Warbands confirm', async ({ page }) => {

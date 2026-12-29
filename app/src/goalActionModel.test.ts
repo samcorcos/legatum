@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import { retireState, tombState, wildState } from './test/goalActionsFixture';
 import type { MState } from './test/fixtureState';
-import { goalDialogAvailable, goalDialogButton, goalDialogHeading, goalDialogOrder, goalRow } from './goalActionModel';
+import { goalDialogAvailable, goalDialogHeading, goalRow } from './goalActionModel';
 import { goalPlateText } from './mobile/sheets/goalPlateText';
 import { RULES } from './data';
 import type { Faction, PlayerView } from './types';
 
 const viewOf = (state: MState) => { const c = new FixtureClient(); c.load(JSON.stringify(state)); return c.view(0); };
 
-describe('the great deed's action, shared by the race panel row and the phone row', () => {
+describe('the great deed action, shared by the race panel row and the phone row', () => {
   it('a Royal Tomb a rival took says who holds it, and "the" before a people', () => {
     const view = viewOf(tombState(3, true));
     const rival = view.players.find((p) => p.team !== view.team)!;
@@ -60,7 +60,7 @@ describe('the goal plate says gains, costs and a row per city in short lines', (
     const view = viewOf(tombState());
     const t = goalPlateText(view, 'Tomb', null, []);
     expect(t.costs[0]).toMatch(/building and growing for \d+ turns?$/);
-    expect(t.gains[0]).toMatch(/^Once built: \+\d+ VP while you hold /);
+    expect(t.gains[0]).toBe('Counts toward your mission: Lift the temples');
     expect(t.notes).toEqual(['Gold and Science still come in; pause at any time']);
     // Resuming says how far the work is, as a note (not under the cross).
     const resumed = goalPlateText(viewOf(tombState(3, false)), 'Tomb', null, []);

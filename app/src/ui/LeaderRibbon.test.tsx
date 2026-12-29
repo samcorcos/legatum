@@ -51,12 +51,6 @@ it('shows self and met leaders as medallions and folds unmet 0-VP empires into a
   if (unmetCount > 0) {
     expect(unmetChip?.textContent).toContain(`+${unmetCount}`);
   }
-  // Turn-1 Age cards empty-state prose is hidden.
-  expect(host.querySelector('[data-testid="era-hud"]')).toBeNull();
-  // Slim Faction Goal chip renders collapsed.
-  const goalChip = host.querySelector<HTMLDetailsElement>('[data-testid="faction-goal-chip"]');
-  expect(goalChip).not.toBeNull();
-  expect(goalChip?.open).toBe(false);
 });
 
 it('opens Diplomacy when clicking a met rival medallion', () => {

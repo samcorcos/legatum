@@ -924,7 +924,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // The Yam Relay Station's rhumb lines and compass-rose plaque: above the roads, below banners and units.
   if (!table) drawStationLand(ctx, view, S2, hexPx, w, h);
-  // A closed country (Sakoku): its palisade border.
 
   // Vignette. The 3D map's fog runs to the edge of the screen, all in one light.
   if (!table && S.vignette > 0) {

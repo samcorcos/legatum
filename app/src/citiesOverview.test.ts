@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cityRows, DEFAULT_CITY_SORT, nextSort, plannedGrowth, sortRows, type CityRow } from './citiesOverview';
-import { FixtureClient } from './test/fixtureEngine';
+import { FixtureClient, beginGreatDeed } from './test/fixtureEngine';
 import { citiesFixture } from './test/citiesFixture';
 import { projectRate } from './cityProgress';
 import type { Order, ProductionItem } from './types';
@@ -137,6 +137,7 @@ it('says what a building Egyptian city does with its surplus Food, as its panel 
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Egypt', 'India', 'Ada', 'Bo'));
   client.endTurn({});
+  beginGreatDeed(client.debugState(), 0);
   const city = client.debugState().cities.find((c) => c.owner === 0)!;
   city.producing = { kind: 'Building', building: 'Granary' };
   city.food = 0;
@@ -156,6 +157,7 @@ describe('a Royal Tomb order given this turn', () => {
     const client = new FixtureClient();
     await client.newGame(await client.standardSetup('42', 'Egypt', 'India', 'Ada', 'Bo'));
     client.endTurn({});
+    beginGreatDeed(client.debugState(), 0);
     const city = client.debugState().cities.find((c) => c.owner === 0)!;
     city.producing = null;
     city.food = 0;

@@ -143,7 +143,6 @@ Replace text glyphs (they differ between macOS and Windows, and some render as c
 | `ui-siege.svg` | Two heavy crossed swords: a city under attack (the This Turn alert, the map banner's badge, the report's "Under attack" lines). Bolder than `title-strongest-army` so it holds at 14 px on a red disc. |
 | `ui-random.svg` | A die with five knocked-out pips: chance and a seed-selected faction. |
 | `ui-camp.svg` | A barbarian camp: four sharpened stakes under a pennant (Celts's Call the Wild; the same palisade-and-pennant the map inks on a camp). |
-| `ui-sakoku.svg` | A torii gate with its opening barred: the closed country (Sakoku) mark. Japan is not playable, but the core still reports Sakoku events and `reportIcons.ts` and `VpHoldings.tsx` name this icon, so it stays. |
 | `ui-check.svg` | Check mark (met, ready, chosen). |
 | `ui-cross.svg` | Cross (unmet, close, remove, disband). |
 | `ui-statistics.svg` | Three bars on a baseline for the Statistics tab in the game report. |

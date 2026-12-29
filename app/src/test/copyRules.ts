@@ -52,7 +52,6 @@ export const BANNED: CopyRule[] = [
   { pattern: /\bresolves turn\b|\bturn resolves\b|\bturn\u2019s resolution\b|\bresolve this turn\b/i, reason: 'engine-speak for the end of a turn (plain-language review, 2026-12-04)', instead: '"takes effect turn 12" / "when you end the turn"', source: true },
   { pattern: /\bShift\+click (?:to research|researches)\b[^.]*\bfirst\b/i, reason: 'false: Shift+click adds to the end of the research queue, like a click (plain-language review, 2026-12-04)', instead: '"Research now" moves a queued technology first', source: true },
   { pattern: /\blit tiles?\b/i, reason: 'idiom: the map marks the tiles a pick can use by highlighting them (plain-language review, 2026-12-01)', instead: '"highlighted tile"', source: true },
-  { pattern: /\b(?:Fight|Holding) cards\b/, reason: 'the World Age card families are named peaceful cards and war cards in the Guide (plain-language review, 2026-12-01)', instead: '"peaceful cards" / "war cards"', source: true },
   { pattern: /\bjoin the new game\b/i, reason: 'a hosted save carries on from its saved turn; it is not a new game (plain-language review, 2026-11-27)', instead: '"host this save online, then others join it"', source: true },
   { pattern: /\bpayer is short\b|\bis short of Gold\b/i, reason: 'vague: short of what, and when (plain-language review of deals, 2026-11-25)', instead: '"If the payer cannot pay then, the offer ends."', source: true },
   { pattern: /\bwar duties\b/i, reason: 'jargon (plain-language review of deals, 2026-11-25)', instead: 'say what the treaty does, or leave it out', source: true },
@@ -167,7 +166,6 @@ export const BANNED: CopyRule[] = [
   { pattern: /\bcosts? [-]\d/, reason: 'a hyphen standing in for a minus sign (8.9.23 UI review: "Upgrade Gold -50%")', instead: 'a true minus: "costs −50%"' },
   { pattern: /(?:^|\s)-\d/, reason: 'a hyphen standing in for a minus sign before a number (2026-11-06 UI review: the Guide printed "-2 Food")', instead: 'a true minus: "−2 Food"' },
   { pattern: /\bGold is too short for\b/, reason: 'a stock phrase for an automation refusal (8.9.23 UI review)', instead: '"Not enough Gold to pay another unit\'s upkeep, so it builds the next best thing."', source: true },
-  { pattern: /\bis ready: [a-z]/, reason: 'a ready line that repeats its own title (8.9.23 UI review: "The New Fire is ready: kindle it for +2")', instead: 'the title is the action, the line is the score: "Kindle the New Fire" over "+2 VP, kept for good"', source: true },
   { pattern: /\bguard radius\b/i, reason: 'a code term for how far a Fighter guards (8.9.23 UI review: "range 7, guard radius 5")', instead: '"Strikes up to 7 tiles away; guards 5 tiles around its city"', source: true },
   { pattern: /\bgross Gold\b/i, reason: 'an accounting word (8.9.23 UI review: "half their gross Gold")', instead: '"half the Gold they make"', source: true },
   { pattern: /\bresting defense\b/i, reason: 'American spelling of a rule name; the game uses British spelling (8.9.23 UI review)', instead: '"resting defence"', source: true },
@@ -195,7 +193,6 @@ export const GLOSSARY: { canonical: string; meaning: string; synonyms: RegExp[] 
   { canonical: 'level', meaning: 'a unit\'s promotion level', synonyms: [/\bpromotion (tier|rank)\b/i] },
   { canonical: 'technology', meaning: 'in rules text; "tech diffusion" is the one fixed phrase', synonyms: [/\btechs\b/i] },
   { canonical: 'VP', meaning: 'victory points; the Guide spells it out once as "victory points (VP)"', synonyms: [/\bvictory points?\b(?! \(VP\))/i] },
-  { canonical: 'era objectives', meaning: 'the three ways to score an era\'s 1 VP', synonyms: [/\bera (goals|targets|tasks)\b/i] },
   { canonical: 'decadence', meaning: 'the cut to a leader\'s yields', synonyms: [/\b(lead|leader) penalty\b/i, /\bcomplacency penalty\b/i] },
   { canonical: 'at Peace, at War, Alliance', meaning: 'treaty states, capitalised', synonyms: [/\bat peace\b/, /\bat war\b/] },
   { canonical: 'British spelling', meaning: 'defence, labour, centre, armour, honour, colour, favour', synonyms: [/\b(defense|labor|armor|honor|color|favor)\b/i, /(?<!Kennedy Space )\bcenters?\b/i] }, // a proper name keeps its own spelling

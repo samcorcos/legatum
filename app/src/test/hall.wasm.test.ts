@@ -1,14 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FACTIONS, RULES, UNIT_KINDS } from '../data';
+import { FACTIONS, UNIT_KINDS } from '../data';
 import { canEnter } from '../diplomacy';
 import { damage } from '../combat';
 import { distance, fromOffset, hexEq, neighbors, within } from '../hex';
-import type { CityView, Faction, Order, PlayerView, ProductionItem, UnitKind } from '../types';
+import type { CityView, Faction, Order, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
 import { idxOf, productionCost, loadFixturePair } from './fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { beginGreatDeed, createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -56,9 +56,12 @@ function hallCity(s: MState, of: number, owner: number, col: number, row: number
   return c;
 }
 
-const load = (s: MState) => loadFixturePair(s, makeCore).core;
+/** Loads the scene with the mission that asks for the Yam Relay Station under way for every Mongols empire. */
+const load = (s: MState) => {
+  for (const p of s.players) if (p.faction === 'Mongols' && s.cities.some((c) => c.owner === p.id)) beginGreatDeed(s, p.id);
+  return loadFixturePair(s, makeCore).core;
+};
 
-const goalEvents = (events: { type: string }[]) => events.filter((e) => e.type.startsWith('FactionGoal'));
 const cityOf = (view: { cities: CityView[] }, id: number) => view.cities.find((c) => c.id === id)!;
 /** What a city's production list says about the Yam Relay Station: whether it is offered, its price and the reason it is held back. */
 const listing = (view: { cities: CityView[] }, id: number) => {
@@ -66,14 +69,8 @@ const listing = (view: { cities: CityView[] }, id: number) => {
   return { options: d.options.filter((o) => isHall(o.item)), unavailable: d.unavailable.filter((o) => isHall(o.item)) };
 };
 const hallOrders = (city: Pick<MCity, 'id' | 'pos'>): Order[] => [{ type: 'SetProduction', city: city.id, item: hallItem(city) }];
-const lost = (player: number) => ({ type: 'FactionGoalLost', player, faction: 'Mongols', vp: 2 });
-const completed = (player: number, again = false) => ({ type: 'FactionGoalCompleted', player, faction: 'Mongols', vp: 2, ...(again ? { again: true } : {}) });
-const goalSources = (view: PlayerView, p: number) => view.players[p].vp_sources.filter(([src]) => src.kind === 'FactionGoal');
 
 describe('the Yam Relay Station rules and wording the UI reads', () => {
-  it('the exported rules describe the Open Road goal', () => {
-    expect(RULES.factionGoals.Mongols).toMatchObject({ kind: 'Held', target: 1, label: 'Yam Relay Station held', vp: 2 });
-  });
 });
 
 describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavior', () => {
@@ -194,8 +191,8 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
     });
   });
 
-  describe('completion and the goal', () => {
-    it('completes into hall_city: the Hall is public, the goal scores at once and the owner meter says where it stands', () => {
+  describe('completion and capture', () => {
+    it('completes into hall_city: the Hall is public and the owner meter says where it stands', () => {
       const s = fixture('Mongols', 'India');
       const a = city(s, 0, 4, 4); a.producing = hallItem(a);
       a.prod = productionCost(s, 0, HALL);
@@ -205,12 +202,10 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       expect(core.view(1).courier_halls ?? []).toEqual([]);
       const y = core.endTurn({});
       expect(y.events.some((e) => e.type === 'ProductionCompleted')).toBe(true);
-      expect(goalEvents(y.events)).toEqual([completed(0)]);
       for (const p of [0, 1]) {
         expect(core.view(p).courier_halls).toMatchObject([{ of: 0, holder: 0, city: a.id }]);
       }
-      expect(core.view(0).faction_goal).toMatchObject({ value: 1, target: 1, label: `The Yam Relay Station stands in ${a.name}`, done: true });
-      expect(goalSources(core.view(0), 0)).toEqual([[{ kind: 'FactionGoal', of: 0 }, 2]]);
+      expect(core.view(0).faction_goal).toMatchObject({ value: 1, target: 1, label: `The Yam Relay Station stands in ${a.name}` });
     });
 
     it('buying it with Gold completes it the next turn', () => {
@@ -226,57 +221,20 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       expect(core.view(1).courier_halls).toHaveLength(1);
     });
 
-    // The Station changes hands with its city. `held` is `goal_holder` at the start of the turn.
-    const phases: { name: string; owner: number | null; held: number | null; before: boolean; resisting?: number; expected: object[]; scorer: number | null; label: string }[] = [
-      { name: 'the Mongols built it and holds it', owner: 0, held: null, before: false, expected: [completed(0)], scorer: 0, label: 'stands' },
-      { name: 'still held: nothing changes', owner: 0, held: 0, before: true, expected: [], scorer: 0, label: 'stands' },
-      { name: 'a rival owns its city: the loss comes first, then the rival scores', owner: 1, held: 0, before: true, expected: [lost(0), completed(1, true)], scorer: 1, label: 'rival' },
-      { name: 'a rival took it on a first completion', owner: 1, held: null, before: false, expected: [completed(1)], scorer: 1, label: 'rival' },
-      { name: 'the Mongols retakes the city', owner: 0, held: 1, before: true, expected: [lost(1), completed(0, true)], scorer: 0, label: 'stands' },
-      { name: 'resistance does not matter', owner: 0, held: null, before: false, resisting: 3, expected: [completed(0)], scorer: 0, label: 'stands' },
-      { name: 'razed: the Hall is gone and the VP with it', owner: null, held: 0, before: true, expected: [lost(0)], scorer: null, label: 'none' },
-      { name: 'razed on a lost Hall: nothing to report', owner: null, held: null, before: true, expected: [], scorer: null, label: 'none' },
-    ];
-    it.each(phases)('$name', (phase) => {
-      const s = fixture('Mongols', 'India');
-      city(s, 0, 4, 4);
-      const far = city(s, 1, 16, 16);
-      if (phase.owner !== null) {
-        const c = phase.owner === 0 ? city(s, 0, 4, 10, { buildings: ['YamRelayStation'], resistance: phase.resisting ?? 0 }) : (far.buildings = ['YamRelayStation'], far);
-        placeHall(s, c, 0);
-        s.players[0].hallCity = c.id;
-      } else s.players[0].hallCity = 77;
-      s.players[0].goalHolder = phase.held; s.players[0].factionGoalReachedBefore = phase.before;
-      const core = load(s);
-      const name = phase.owner === 0 ? 'C3' : far.name;
-      const label = { stands: `The Yam Relay Station stands in ${name}`, rival: `A rival holds the Yam Relay Station in ${name}`, none: 'The Yam Relay Station is not built' }[phase.label]!;
-      expect(core.view(0).faction_goal).toMatchObject({ value: Number(phase.owner === 0), target: 1, label, live: false });
-      const b = core.endTurn({});
-      expect(goalEvents(b.events)).toEqual(phase.expected);
-      for (const p of [0, 1]) {
-        expect(goalSources(core.view(p), p), `empire ${p}`).toEqual(phase.scorer === p ? [[{ kind: 'FactionGoal', of: 0 }, 2]] : []);
-      }
-      expect(core.view(0).players[0].faction_goal_done).toBe(phase.owner === 0);
-    });
-
-    it('a rival captures the Hall city by taking it, and retaking it returns the VP', () => {
+    it('a rival captures the Hall city by taking it, and the Mongols cannot build another', () => {
       const s = fixture('Mongols', 'India');
       city(s, 0, 4, 4);
       const hall = hallCity(s, 0, 0, 10, 10); hall.hp = 0;
       city(s, 1, 16, 16);
       for (const relation of s.diplomacy!.relations) relation.state = 'War';
       const spearman = spawnUnit(s, 1, 'Spearman', fromOffset(9, 10), false);
-      s.players[0].goalHolder = 0; s.players[0].factionGoalDone = true; s.players[0].factionGoalReachedBefore = true;
       const core = load(s);
       const capture: Order[] = [{ type: 'MoveUnit', unit: spearman.id, to: hall.pos }];
       const b = core.endTurn({ 1: capture });
       expect(b.events.some((e) => e.type === 'CityCaptured')).toBe(true);
-      expect(goalEvents(b.events)).toEqual([lost(0), completed(1, true)]);
       for (const p of [0, 1]) {
         expect(core.view(p).courier_halls).toMatchObject([{ of: 0, holder: 1, city: hall.id }]);
       }
-      expect(goalSources(core.view(1), 1)).toEqual([[{ kind: 'FactionGoal', of: 0 }, 2]]);
-      expect(goalSources(core.view(0), 0)).toEqual([]);
       expect(core.view(0).faction_goal).toMatchObject({ value: 0, label: `A rival holds the Yam Relay Station in ${hall.name}`, done: false });
       // The Mongols may not build another while the captured one stands.
       const own = cityOf(core.view(0), 1);
@@ -286,43 +244,38 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       ]);
     });
 
-    it('a Celtic capture sacks the Hall: the VP is lost, the Mongols can rebuild, and the new Hall scores again', () => {
+    it('a Celtic capture sacks the Hall: the Mongols can rebuild', () => {
       const s = fixture('Mongols', 'Celts', 200);
       const home = city(s, 0, 4, 4);
       const hall = hallCity(s, 0, 0, 10, 10); hall.hp = 0;
       city(s, 1, 16, 16);
       for (const relation of s.diplomacy!.relations) relation.state = 'War';
       const celts = spawnUnit(s, 1, 'Spearman', fromOffset(9, 10), false);
-      s.players[0].goalHolder = 0; s.players[0].factionGoalDone = true; s.players[0].factionGoalReachedBefore = true;
       s.players[0].gold = 5000;
       const core = load(s);
       const capture: Order[] = [{ type: 'MoveUnit', unit: celts.id, to: hall.pos }];
       const b = core.endTurn({ 1: capture });
       expect(b.events.some((e) => e.type === 'CityRazed')).toBe(true);
-      expect(goalEvents(b.events)).toEqual([lost(0)]);
       for (const p of [0, 1]) {
         expect(core.view(p).courier_halls ?? []).toEqual([]);
       }
       expect(core.view(0).faction_goal).toMatchObject({ value: 0, label: 'The Yam Relay Station is not built', done: false });
-      // Rebuild: offered again, bought, and it scores "again".
+      // Rebuild: offered again, bought, and it stands again.
       expect(listing(core.view(0), home.id).options.length).toBeGreaterThan(0);
       const rebuild: Order[] = [{ type: 'SetProduction', city: home.id, item: hallItem(home) }, { type: 'BuyItem', city: home.id, item: hallItem(home) }];
       expect(core.validate(0, rebuild)).toEqual([]);
-      const d = core.endTurn({ 0: rebuild });
-      expect(goalEvents(d.events)).toEqual([completed(0, true)]);
+      core.endTurn({ 0: rebuild });
       expect(core.view(0).courier_halls).toMatchObject([{ of: 0, holder: 0, city: home.id }]);
     });
 
-    it('two Mongols empires each have their own Hall; one holder scores both goals', () => {
+    it('two Mongols empires each have their own Hall; one empire can hold both', () => {
       const s = fixture('Mongols', 'Mongols');
       city(s, 0, 4, 4);
       const h0 = hallCity(s, 0, 1, 12, 12);
       const h1 = hallCity(s, 1, 1, 16, 4);
       const core = load(s);
-      const b = core.endTurn({});
-      expect(goalEvents(b.events)).toEqual([completed(1), completed(1)]);
+      core.endTurn({});
       for (const p of [0, 1]) expect(core.view(p).courier_halls).toMatchObject([{ of: 0, holder: 1, city: h0.id }, { of: 1, holder: 1, city: h1.id }]);
-      expect(goalSources(core.view(1), 1)).toHaveLength(2);
     });
   });
 
