@@ -365,24 +365,20 @@ fn validate_upgrade(
     let rules = state.setup.rule_experiments;
     let (aircraft, _) = own_plane(state, player, plane)?;
     // The hangar assembles new planes locally, but an upgrade keeps the plane's empire supply.
-    if rules.industry && crate::industry::unit_machines_need(to) {
-        if !crate::industry::unit_machines_need(aircraft.kind) {
-            if let Some(reason) =
-                crate::industry::machines_shortage::<String>(state, player, None, 0, 0, supply)
-            {
-                return Err(reason);
-            }
-        } else if let Some(reason) = crate::industry::existing_material_blocker(
+    if rules.industry {
+        if let Some(reason) = crate::industry::upgrade_supply_check::<String>(
             state,
             player,
             aircraft.id,
-            crate::industry::ManufacturedGood::Machines,
+            aircraft.kind,
+            false,
+            to,
+            |_| 0,
             supply,
         ) {
             return Err(reason);
         }
-    }
-    if let Some(need) = crate::resources::unit_need_in(rules, to)
+    } else if let Some(need) = crate::resources::unit_need_in(rules, to)
         && crate::resources::unit_need_in(rules, aircraft.kind) != Some(need)
         && let Some(reason) = crate::resources::shortage_after_with_supply::<String>(
             state, player, need, None, 0, supply,
@@ -1451,6 +1447,50 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, Event::Battle { ranged: true, .. }))
         );
+    }
+
+    #[test]
+    fn industry_bomber_missing_both_materials_loses_one_quarter_once() {
+        let (mut s, a, _) = arena();
+        s.setup.rule_experiments.industry = true;
+        unit(&mut s, 1, UnitKind::Spearman, hex(6, 4));
+        unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+        base_new(&mut s, a, UnitKind::Bomber);
+        crate::resources::update_supply(&mut s, &mut Vec::new());
+        let lost = crate::resources::unsupplied_penalty(data::unit_stats(UnitKind::Bomber).ranged);
+        for both in [true, false] {
+            if !both {
+                s.player_mut(P0)
+                    .industry_supply
+                    .retain(|r| r.material == crate::ManufacturedGood::Munitions);
+            }
+            let view = crate::view::player_view(&s, P0);
+            let aircraft = &view.aircraft[0];
+            assert_eq!(aircraft.also_unsupplied.is_some(), both);
+            assert_eq!(
+                aircraft
+                    .also_unsupplied
+                    .or(aircraft.unsupplied_manufactured),
+                Some(crate::ManufacturedGood::Munitions)
+            );
+            let penalty = |b: &crate::Breakdown| {
+                b.parts
+                    .iter()
+                    .filter(|(label, _)| label.contains("supply"))
+                    .map(|(_, v)| *v)
+                    .collect::<Vec<_>>()
+            };
+            let forecast =
+                crate::forecast::forecast_air_strike(&view, aircraft.id, hex(6, 4)).unwrap();
+            assert_eq!(penalty(&forecast.attacker_strength), [-lost]);
+            let (_, events) = resolve_tactical_turn(&s, &strike(aircraft.id, hex(6, 4)));
+            assert!(
+                events
+                    .iter()
+                    .any(|e| matches!(e, Event::Battle { attacker_strength, .. }
+                if penalty(attacker_strength) == [-lost]))
+            );
+        }
     }
 
     #[test]

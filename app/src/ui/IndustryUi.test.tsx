@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { CityView, Order, PlayerView, ProductionOption, SupplyView, UnitView } from '../types';
-import { SupplyChips, SteelTip, MachinesTip, SupplyTip, industryChips, spareText } from './SupplyChips';
+import { SupplyChips, SteelTip, MachinesTip, MunitionsTip, SupplyTip, industryChips, spareText } from './SupplyChips';
 import { armyRows } from '../armyUpgrades';
 import { describeOrder } from '../orders';
 import { liveResourceBlocker, pendingSupply, purchasePreviews } from './productionPurchases';
@@ -173,12 +173,30 @@ function makeView(over: Partial<PlayerView> = {}): PlayerView {
 describe('Industry (Beta) Web UI', () => {
   it('shows the same requirements for both sides of each Industry upgrade', () => {
     expect(STEEL_UNITS).toEqual(['Crossbowman', 'Knight', 'Cuirassier', 'Cavalry']);
-    expect(MUNITIONS_UNITS).toEqual(['Musketman', 'Arquebusier', 'Rifleman', 'FieldCannon', 'TrenchInfantry', 'Howitzer', 'Infantry', 'Artillery', 'RocketArtillery']);
-    for (const unit of MUNITIONS_UNITS) expect(unitIndustrySupplyKinds(unit)).toEqual(['Munitions']);
+    expect(MUNITIONS_UNITS).toEqual(['Musketman', 'Arquebusier', 'Rifleman', 'FieldCannon', 'TrenchInfantry', 'Howitzer', 'Infantry', 'Artillery', 'Bomber', 'RocketArtillery', 'JetBomber', 'StealthBomber']);
+    for (const unit of MUNITIONS_UNITS) expect(unitIndustrySupplyKinds(unit)).toContain('Munitions');
+    expect(upgradeIndustrySupplyNeeds('Biplane', 'Bomber')).toEqual(['Munitions']);
+    expect(upgradeIndustrySupplyNeeds('Bomber', 'JetBomber')).toEqual([]);
+    expect(unitIndustrySupplyKinds('StealthBomber')).toEqual(['Machines', 'Munitions', 'Silicon']);
     expect(upgradeIndustrySupplyNeeds('Crossbowman', 'Arquebusier')).toEqual(['Munitions']);
     expect(upgradeIndustrySupplyNeeds('Musketman', 'Rifleman')).toEqual([]);
     expect(unitIndustrySupplyKinds('Tank')).toEqual(['Machines']);
     expect(unitIndustrySupplyKinds('StealthFighter')).toEqual(['Machines', 'Silicon']);
+  });
+
+  it('lists a bomber under both materials and frees only the covered allocation on disband', () => {
+    const view = makeView({ aircraft: [{ id: 76, owner: 0, kind: 'Bomber', city: 1, hp: 100,
+      unsupplied_manufactured: 'Munitions', unsupplied_steel: true }] });
+    Object.assign(view.industry!, { munitions_used: 1, munitions_idle: 1, munitions_supply: 0 });
+    const works = renderToStaticMarkup(<MunitionsTip view={view} />);
+    expect(works).toContain('Show Bomber on the map');
+    expect(works).toContain('1 idle');
+    const machines = renderToStaticMarkup(<MachinesTip view={view} />);
+    expect(machines).toContain('Show Bomber on the map');
+    expect(machines).not.toContain('1 idle');
+    const freed = pendingSupply(view, [{ type: 'DisbandUnit', unit: 76 }]);
+    expect(freed).toMatchObject({ munitionsDelta: -1, machinesDelta: -1, munitionsCoveredFreed: 0, machinesCoveredFreed: 1 });
+    expect(freed.freed).toEqual(new Map([['Niter', 1], ['Coal', 1], ['Oil', 1]]));
   });
 
   it('shows when Coal appears and what a spare input can pay for', () => {
@@ -437,6 +455,17 @@ describe('Industry (Beta) Web UI', () => {
     expect(phoneGuideHtml).toContain('1 Iron → 1 Steel');
     expect(phoneGuideHtml).not.toContain('Turn on Industry');
     expect(phoneGuideHtml).not.toContain('Advanced settings');
+  });
+
+  it.each([
+    ['Fighter', 'Uses 1 Machines'],
+    ['Bomber', 'Uses 1 Machines · 1 Munitions'],
+    ['StealthBomber', 'Uses 1 Machines · 1 Munitions · 1 Silicon'],
+  ] as const)('shows all held supplies on the desktop %s card', (kind, expected) => {
+    const view = makeView({ aircraft: [{ id: 21, owner: 0, kind, city: 1, hp: 100 }] });
+    const panel = document.createElement('div');
+    panel.innerHTML = renderToStaticMarkup(<AirWing city={view.cities[0]!} view={view} planeId={21} />);
+    expect(panel.querySelector('.up-stat-wide b')?.textContent).toBe(expected);
   });
 
   it('computes exact engine aircraft strength penalty (57 for Jet Fighter) and shows Machines on phone AirWingPage', () => {

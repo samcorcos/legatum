@@ -993,14 +993,17 @@ fn air_upgrade_keeps_machines_and_adds_silicon_for_stealth() {
     }];
     let row = |a: &legatum_core::view::AircraftView| air_upgrades(&view, a, &[]).remove(0);
     assert_eq!(row(&plane).blocker, None);
-    assert_eq!(row(&plane).uses.as_deref(), Some("Uses 1 Machines"));
+    assert_eq!(
+        row(&plane).uses.as_deref(),
+        Some("Uses 1 Machines · 1 Munitions")
+    );
     plane.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Machines);
     assert_eq!(row(&plane).blocker.as_deref(), Some("Requires Machines."));
     plane.unsupplied_manufactured = None;
     plane.upgrade_options[0].to = UnitKind::StealthBomber;
     assert_eq!(
         row(&plane).uses.as_deref(),
-        Some("Uses 1 Machines · 1 Silicon")
+        Some("Uses 1 Machines · 1 Munitions · 1 Silicon")
     );
     assert!(row(&plane).blocker.unwrap().contains("Silicon"));
 }

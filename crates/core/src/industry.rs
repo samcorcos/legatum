@@ -18,7 +18,7 @@
 //!   - **Haber–Bosch Plant** (`MassMobilisation`, at a working Factory): permanently diverts that
 //!     city's `1 Steel` to `2` domestic `Niter`.
 //!   - **Steam Power**: improved Iron deposits supply `+2` extra `Iron` (`+4` for Germany).
-//! - Clean 1-material-per-unit progression:
+//! - Military supply by era:
 //!   - Ancient & Classical units are free; pre-Industrial `Siege` uses `1 Steel`.
 //!   - Medieval: `Pikeman` free; `Crossbowman` & `Knight` use `1 Steel`.
 //!   - Renaissance through World War: gunpowder infantry and guns use `1 Munitions`,
@@ -27,6 +27,7 @@
 //!     Jets use `1 Machines`.
 //!   - Future: `HunterKiller` uses `1 Machines`; `CombatDrone` uses `1 Silicon`; `AutonomousArmour`
 //!     and Stealth aircraft use `1 Machines + 1 Silicon`.
+//!   - Every bomber also needs `1 Munitions`. Its two manufactured supplies are allocated independently.
 //!   - Training or buying a `Machines` unit requires a working `Factory` in that city.
 //! - Egypt (`EgyptNile`) may build `Workshop`, `Forge`, `Factory` (and `HighlandParkFordPlant`)
 //!   with stripped 0 Production yield for their strategic industrial utility, and does not skip
@@ -282,6 +283,9 @@ pub fn unit_munitions_need(unit: UnitKind) -> bool {
             | UnitKind::TrenchInfantry
             | UnitKind::Infantry
             | UnitKind::RocketArtillery
+            | UnitKind::Bomber
+            | UnitKind::JetBomber
+            | UnitKind::StealthBomber
     )
 }
 
@@ -317,17 +321,20 @@ pub fn item_machines_need(item: ProductionItem) -> bool {
     matches!(item, ProductionItem::Unit { unit } if unit_machines_need(unit))
 }
 
-/// Primary manufactured good directly consumed by `unit` in `industry` mode, if any.
+/// Direct manufactured supplies, in the order shown on unit cards and checked for upgrades.
+pub fn unit_manufactured_needs(unit: UnitKind) -> impl Iterator<Item = ManufacturedGood> {
+    [
+        unit_steel_need(unit).then_some(ManufacturedGood::Steel),
+        unit_machines_need(unit).then_some(ManufacturedGood::Machines),
+        unit_munitions_need(unit).then_some(ManufacturedGood::Munitions),
+    ]
+    .into_iter()
+    .flatten()
+}
+
+/// First material for single-shortage labels and land-unit upgrades.
 pub fn unit_manufactured_need(unit: UnitKind) -> Option<ManufacturedGood> {
-    if unit_steel_need(unit) {
-        Some(ManufacturedGood::Steel)
-    } else if unit_munitions_need(unit) {
-        Some(ManufacturedGood::Munitions)
-    } else if unit_machines_need(unit) {
-        Some(ManufacturedGood::Machines)
-    } else {
-        None
-    }
+    unit_manufactured_needs(unit).next()
 }
 
 /// Direct raw strategic resource consumed by `unit` in `industry` mode (excluding indirect inputs
@@ -342,8 +349,7 @@ pub fn unit_direct_raw_need(unit: UnitKind) -> Option<Resource> {
     }
 }
 
-/// All direct strategic supply kinds consumed by `unit` under `rules` (at most 2: e.g.
-/// `[Machines, Silicon]` for Future Autonomous Armour / Stealth aircraft).
+/// All direct strategic supply kinds consumed by `unit` under `rules`.
 pub fn unit_supply_kinds(rules: RuleExperiments, unit: UnitKind) -> Vec<SupplyKind> {
     if !rules.industry {
         return resources::unit_need(unit)
@@ -351,8 +357,8 @@ pub fn unit_supply_kinds(rules: RuleExperiments, unit: UnitKind) -> Vec<SupplyKi
             .into_iter()
             .collect();
     }
-    let mut out = Vec::with_capacity(2);
-    if let Some(m) = unit_manufactured_need(unit) {
+    let mut out = Vec::with_capacity(3);
+    for m in unit_manufactured_needs(unit) {
         out.push(SupplyKind::from_manufactured(m));
     }
     if let Some(r) = unit_direct_raw_need(unit)
@@ -586,25 +592,22 @@ pub(crate) fn supply_summary_with_raw(
             direct_niter_used += 1;
         }
     }
-    for u in state.units_of(player) {
-        if unit_steel_need(u.kind) {
-            steel_direct_used += 1;
-        } else if unit_munitions_need(u.kind) {
-            munitions_used += 1;
-        } else if unit_machines_need(u.kind) {
-            machines_used += 1;
-        }
-        if u.siege && crate::data::SIEGE_USES_IRON {
-            steel_direct_used += 1;
-        }
-    }
+    let mut count_unit = |kind| {
+        steel_direct_used += i32::from(unit_steel_need(kind));
+        munitions_used += i32::from(unit_munitions_need(kind));
+        machines_used += i32::from(unit_machines_need(kind));
+    };
     for a in &state.aircraft {
-        if state.cities.get(&a.city).is_some_and(|c| c.owner == player)
-            && unit_machines_need(a.kind)
-        {
-            machines_used += 1;
+        if state.cities.get(&a.city).is_some_and(|c| c.owner == player) {
+            count_unit(a.kind);
         }
     }
+    let mut siege_used = 0;
+    for u in state.units_of(player) {
+        count_unit(u.kind);
+        siege_used += i32::from(u.siege && crate::data::SIEGE_USES_IRON);
+    }
+    steel_direct_used += siege_used;
 
     let mut steel_reserved = 0i32;
     let mut munitions_reserved = 0i32;
@@ -617,13 +620,10 @@ pub(crate) fn supply_summary_with_raw(
         let Some(item) = c.producing else {
             continue;
         };
-        if item_steel_need(item) {
-            steel_reserved += 1;
-        } else if item_munitions_need(item) {
-            munitions_reserved += 1;
-        } else if item_machines_need(item) {
-            machines_reserved += 1;
-        } else if matches!(
+        steel_reserved += i32::from(item_steel_need(item));
+        munitions_reserved += i32::from(item_munitions_need(item));
+        machines_reserved += i32::from(item_machines_need(item));
+        if matches!(
             item,
             ProductionItem::Building {
                 building: BuildingKind::FertilizerWorks
@@ -1125,15 +1125,13 @@ pub(crate) fn upgrade_supply_check<R: Reason>(
     earlier: impl Fn(Resource) -> i32,
     supply: Option<&resources::ViewSupply>,
 ) -> Option<R> {
-    let from_mat = unit_manufactured_need(from);
-    let to_mat = unit_manufactured_need(to);
     let from_raw = unit_direct_raw_need(from);
     let to_raw = unit_direct_raw_need(to);
     let siege_released_steel =
         i32::from(had_siege && crate::data::SIEGE_USES_IRON && crate::data::built_in_siege(to));
 
-    if let Some(mat) = to_mat {
-        if from_mat == Some(mat) {
+    for mat in unit_manufactured_needs(to) {
+        if unit_manufactured_needs(from).any(|old| old == mat) {
             if let Some(reason) = existing_material_blocker(state, player, unit_id, mat, supply) {
                 return Some(R::word(|| reason));
             }
@@ -1179,8 +1177,7 @@ pub(crate) fn upgrade_supply_check<R: Reason>(
                     }
                 }
                 ManufacturedGood::Machines => {
-                    let release_steel =
-                        i32::from(from_mat == Some(ManufacturedGood::Steel)) + siege_released_steel;
+                    let release_steel = i32::from(unit_steel_need(from)) + siege_released_steel;
                     if let Some(r) = machines_shortage::<R>(
                         state,
                         player,

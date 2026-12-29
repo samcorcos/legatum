@@ -1339,26 +1339,21 @@ pub fn unit_uses_resource_in(
         || (resource == Resource::Oil && crate::industry::unit_machines_need(unit))
 }
 
-/// All raw strategic resources consumed by `unit` under `rules` (at most two: e.g. `Niter` +
-/// `Coal` for Munitions units, `Silicon` + `Oil` for Future Machines + Silicon units).
+/// Raw inputs for unit supply. A Stealth Bomber needs both Munitions inputs, Oil and Silicon.
 pub fn unit_supply_resources_in(
     rules: crate::experiments::RuleExperiments,
     unit: UnitKind,
-) -> [Option<Resource>; 2] {
+) -> [Option<Resource>; 4] {
     if !rules.industry {
-        return [unit_need(unit), None];
+        return [unit_need(unit), None, None, None];
     }
-    if crate::industry::unit_munitions_need(unit) {
-        return [Some(Resource::Niter), Some(Resource::Coal)];
-    }
-    let primary = crate::industry::unit_direct_raw_need(unit);
-    let oil = crate::industry::unit_machines_need(unit).then_some(Resource::Oil);
-    match (primary, oil) {
-        (Some(p), Some(o)) if p != o => [Some(p), Some(o)],
-        (Some(p), _) => [Some(p), None],
-        (None, Some(o)) => [Some(o), None],
-        (None, None) => [None, None],
-    }
+    let munitions = crate::industry::unit_munitions_need(unit);
+    [
+        crate::industry::unit_direct_raw_need(unit),
+        crate::industry::unit_machines_need(unit).then_some(Resource::Oil),
+        munitions.then_some(Resource::Niter),
+        munitions.then_some(Resource::Coal),
+    ]
 }
 
 /// All strategic resources consumed by `item` under `rules` given known `techs`.
@@ -1366,11 +1361,13 @@ pub fn item_supply_resources_with(
     rules: crate::experiments::RuleExperiments,
     techs: &KindSet<TechId>,
     item: ProductionItem,
-) -> [Option<Resource>; 2] {
+) -> [Option<Resource>; 4] {
     match item {
-        ProductionItem::Building { building } => [building_need_with(rules, techs, building), None],
+        ProductionItem::Building { building } => {
+            [building_need_with(rules, techs, building), None, None, None]
+        }
         ProductionItem::Unit { unit } => unit_supply_resources_in(rules, unit),
-        _ => [None, None],
+        _ => [None; 4],
     }
 }
 
@@ -1507,7 +1504,7 @@ pub(crate) fn current_industry_users(
     }
     let mut out = Vec::new();
     for u in state.units_of(p) {
-        if let Some(m) = crate::industry::unit_manufactured_need(u.kind) {
+        for m in crate::industry::unit_manufactured_needs(u.kind) {
             out.push((SupplyUser::Unit { unit: u.id }, m));
         }
         if u.siege && data::SIEGE_USES_IRON {
@@ -1518,10 +1515,10 @@ pub(crate) fn current_industry_users(
         }
     }
     for a in &state.aircraft {
-        if state.cities.get(&a.city).is_some_and(|c| c.owner == p)
-            && let Some(m) = crate::industry::unit_manufactured_need(a.kind)
-        {
-            out.push((SupplyUser::Unit { unit: a.id }, m));
+        if state.cities.get(&a.city).is_some_and(|c| c.owner == p) {
+            for m in crate::industry::unit_manufactured_needs(a.kind) {
+                out.push((SupplyUser::Unit { unit: a.id }, m));
+            }
         }
     }
     out.sort();
@@ -1938,15 +1935,8 @@ pub fn unit_body_unsupplied_manufactured(
     if !state.setup.rule_experiments.industry {
         return None;
     }
-    let player = state.player(unit.owner);
-    if let Some(m) = crate::industry::unit_manufactured_need(unit.kind)
-        && let Some(r) =
-            crate::industry::industry_record(player, SupplyUser::Unit { unit: unit.id }, m)
-        && r.idle
-    {
-        return Some((m, r.bottleneck));
-    }
-    None
+    // Air strikes also pass through this path as temporary units.
+    material_shortages(state.player(unit.owner), unit.id, unit.kind).next()
 }
 
 /// Whether this unit's equipped pre-Industrial Siege is short of `Steel` in `industry` mode.
@@ -1996,14 +1986,43 @@ pub fn aircraft_unsupplied_manufactured(
     crate::industry::ManufacturedGood,
     Option<crate::industry::SupplyBottleneck>,
 )> {
-    if !state.setup.rule_experiments.industry {
-        return None;
-    }
-    let owner = state.cities.get(&aircraft.city)?.owner;
-    let player = state.player(owner);
-    let m = crate::industry::unit_manufactured_need(aircraft.kind)?;
-    let r = crate::industry::industry_record(player, SupplyUser::Unit { unit: aircraft.id }, m)?;
-    r.idle.then_some((m, r.bottleneck))
+    aircraft_shortages(state, aircraft).next()
+}
+
+/// Each material is allocated separately, even when both are short.
+pub(crate) fn aircraft_shortages<'a>(
+    state: &'a GameState,
+    aircraft: &'a crate::state::Aircraft,
+) -> impl Iterator<
+    Item = (
+        crate::industry::ManufacturedGood,
+        Option<crate::industry::SupplyBottleneck>,
+    ),
+> + 'a {
+    state
+        .cities
+        .get(&aircraft.city)
+        .filter(|_| state.setup.rule_experiments.industry)
+        .into_iter()
+        .flat_map(move |city| {
+            material_shortages(state.player(city.owner), aircraft.id, aircraft.kind)
+        })
+}
+
+fn material_shortages(
+    player: &Player,
+    unit: UnitId,
+    kind: UnitKind,
+) -> impl Iterator<
+    Item = (
+        crate::industry::ManufacturedGood,
+        Option<crate::industry::SupplyBottleneck>,
+    ),
+> + '_ {
+    crate::industry::unit_manufactured_needs(kind).filter_map(move |m| {
+        let r = crate::industry::industry_record(player, SupplyUser::Unit { unit }, m)?;
+        r.idle.then_some((m, r.bottleneck))
+    })
 }
 
 /// Whether `unit` is short of a manufactured supply (`Steel`, `Munitions`, or `Machines`) in
@@ -2012,7 +2031,7 @@ pub fn unit_unsupplied_steel(state: &GameState, unit: &Unit) -> bool {
     unit_unsupplied_manufactured(state, unit).is_some()
 }
 
-/// Whether `aircraft` is short of a manufactured supply (`Machines`) in `industry` mode.
+/// Whether `aircraft` is short of a manufactured supply (`Machines` or `Munitions`) in `industry` mode.
 pub fn aircraft_unsupplied_steel(state: &GameState, aircraft: &crate::state::Aircraft) -> bool {
     aircraft_unsupplied_manufactured(state, aircraft).is_some()
 }
@@ -2567,14 +2586,16 @@ pub(crate) fn start_check_with_supply<R: crate::economy::Reason>(
                 supply,
             );
         }
-        if crate::industry::item_munitions_need(item) {
-            return crate::industry::munitions_shortage::<R>(
+        if crate::industry::item_munitions_need(item)
+            && let Some(reason) = crate::industry::munitions_shortage::<R>(
                 state,
                 city.owner,
                 Some(city.id),
                 0,
                 supply,
-            );
+            )
+        {
+            return Some(reason);
         }
         if crate::industry::item_machines_need(item) {
             if let Some(reason) = crate::industry::machines_shortage::<R>(
@@ -2665,8 +2686,11 @@ pub(crate) fn buy_check_with_supply<R: crate::economy::Reason>(
         if crate::industry::item_steel_need(item) {
             return crate::industry::steel_shortage::<R>(state, city.owner, None, 0, supply);
         }
-        if crate::industry::item_munitions_need(item) {
-            return crate::industry::munitions_shortage::<R>(state, city.owner, None, 0, supply);
+        if crate::industry::item_munitions_need(item)
+            && let Some(reason) =
+                crate::industry::munitions_shortage::<R>(state, city.owner, None, 0, supply)
+        {
+            return Some(reason);
         }
         if crate::industry::item_machines_need(item) {
             if let Some(reason) =
@@ -3337,10 +3361,10 @@ pub(crate) fn supply_views_detail(
                             .or_default() += 1;
                     }
                 }
-                if resource == Resource::Oil {
+                if matches!(resource, Resource::Niter | Resource::Coal | Resource::Oil) {
                     for a in &state.aircraft {
                         if state.cities.get(&a.city).is_some_and(|c| c.owner == p)
-                            && crate::industry::unit_machines_need(a.kind)
+                            && unit_uses_resource_in(rules, a.kind, resource)
                         {
                             *units
                                 .entry(data::unit_name_for(player.faction, a.kind).to_string())

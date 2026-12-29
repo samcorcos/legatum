@@ -684,7 +684,11 @@ pub(crate) fn industry_bomber_machines_reserve(
         .count();
     let own_bombers = (based + building + bought) as i32;
     let target = if ind.machines_supply >= 5 { 2 } else { 1 };
-    (target - own_bombers).max(0)
+    if own_bombers >= target {
+        return 0;
+    }
+    // Leave Machines for tanks when no bomber can be armed.
+    (target - own_bombers).min(crate::supply::AirBudget::after(view, orders).spare_munitions())
 }
 
 /// Every spare unit of `resource` is already wanted by an idle user or a city ready for its key
@@ -837,31 +841,31 @@ pub(crate) fn rival_loss(view: &PlayerView, owner: PlayerId, resource: Resource,
             n,
         ));
     }
-    users.extend(
-        view.units
-            .iter()
-            .filter(|u| {
-                u.owner == owner
-                    && resources::unit_need_in(view.rule_experiments, u.kind) == Some(resource)
-            })
-            .map(|u| {
-                // An unsupplied unit loses a quarter of its strength: that share of its cost
-                // over the horizon.
-                (data::unit_stats_for(faction, u.kind).cost
-                    * resources::UNSUPPLIED_STRENGTH_PERCENT
-                    / 100
-                    / 30)
-                    .max(1)
-            }),
-    );
-    if resource == Resource::Oil {
-        users.extend(view.aircraft.iter().filter(|a| a.owner == owner).map(|a| {
-            (data::unit_stats_for(faction, a.kind).cost * resources::UNSUPPLIED_STRENGTH_PERCENT
-                / 100
-                / 30)
-                .max(1)
-        }));
-    }
+    // Include the inputs of manufactured goods when estimating what a captured field denies.
+    let uses = |kind| resources::unit_uses_resource_in(view.rule_experiments, kind, resource);
+    let troops = view
+        .units
+        .iter()
+        .filter(|u| u.owner == owner && uses(u.kind))
+        .map(|u| u.kind);
+    let aircraft = view
+        .aircraft
+        .iter()
+        .filter(|a| {
+            a.owner == owner
+                && if view.rule_experiments.industry {
+                    uses(a.kind)
+                } else {
+                    resource == Resource::Oil
+                }
+        })
+        .map(|a| a.kind);
+    users.extend(troops.chain(aircraft).map(|kind| {
+        (data::unit_stats_for(faction, kind).cost * resources::UNSUPPLIED_STRENGTH_PERCENT
+            / 100
+            / 30)
+            .max(1)
+    }));
     users.sort_unstable_by(|a, b| b.cmp(a));
     // Half: a rival with deposits elsewhere may have supply to spare.
     users.into_iter().take(lost.max(0) as usize).sum::<i32>() / 2
@@ -1422,6 +1426,18 @@ mod tests {
     }
 
     #[test]
+    fn industry_values_enemy_munitions_inputs_for_visible_gunpowder_units() {
+        let mut v = ViewBuilder::new(12, 12)
+            .unit(1, ENEMY, UnitKind::Infantry, Hex::new(3, 5))
+            .build();
+        v.rule_experiments.industry = true;
+        for r in [Resource::Coal, Resource::Niter] {
+            assert!(rival_loss(&v, ENEMY, r, 1) > 0);
+        }
+        assert_eq!(rival_loss(&v, ENEMY, Resource::Oil, 1), 0);
+    }
+
+    #[test]
     fn industry_empty_queue_clear_restores_bomber_machines_reserve() {
         let mut v = ready_view(2);
         v.rule_experiments.industry = true;
@@ -1437,11 +1453,18 @@ mod tests {
             machines_supply: 2,
             machines_used: 0,
             machines_reserved: 1,
+            munitions_cities: vec![legatum_core::CityId(1)],
+            munitions_reserved: 1,
             factory_cities: vec![legatum_core::CityId(1), legatum_core::CityId(2)],
             active_corridors: Vec::new(),
             ..Default::default()
         });
-        v.supply = vec![supply(Resource::Oil, 2, 1)].into();
+        v.supply = vec![
+            supply(Resource::Oil, 2, 1),
+            supply(Resource::Niter, 1, 1),
+            supply(Resource::Coal, 1, 1),
+        ]
+        .into();
 
         // With the Bomber still queued in city 1, the 1-Bomber target is already satisfied.
         assert_eq!(industry_bomber_machines_reserve(&v, &[]), 0);
@@ -1454,5 +1477,7 @@ mod tests {
         }];
         assert_eq!(crate::supply::spare_after_with_machines(&v, &clear).1, 2);
         assert_eq!(industry_bomber_machines_reserve(&v, &clear), 1);
+        v.supply[2].spare = -1;
+        assert_eq!(industry_bomber_machines_reserve(&v, &clear), 0);
     }
 }

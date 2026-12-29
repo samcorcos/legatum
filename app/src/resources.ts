@@ -108,7 +108,8 @@ export function unitSupplyLine(unit: UnitKind, faction: Faction, industry: boole
   const needs = unitIndustrySupplyKinds(unit);
   const uses = formatSupplyNeeds(needs);
   if (!uses || !details) return uses;
-  if (needs.includes('Machines')) return `${uses}. ${details.canBuy ? 'Build or buy' : 'Build'} in a city with a working Factory, which combines 1 Steel and 1 Oil.`;
+  const works = needs.includes('Munitions') ? ` ${MUNITIONS_RULE}` : '';
+  if (needs.includes('Machines')) return `${uses}. ${details.canBuy ? 'Build or buy' : 'Build'} in a city with a working Factory, which combines 1 Steel and 1 Oil.${works}`;
   if (needs.includes('Munitions')) return `${uses}. ${MUNITIONS_RULE}`;
   if (needs.includes('Steel')) return `${uses}. Each working ${itemName({ kind: 'Building', building: 'Forge' }, faction)} turns 1 Iron into 1 Steel.`;
   return uses;
@@ -137,10 +138,10 @@ export function unitNeedsFor(view: Pick<PlayerView, 'industry' | 'rule_experimen
     const primary = unitNeed(u);
     return primary ? [primary] : [];
   }
-  if (unitMunitionsNeed(u)) return ['Niter', 'Coal'];
   const primary = unitDirectRawNeed(u);
   const out: Resource[] = primary ? [primary] : [];
   if (unitMachinesNeed(u) && primary !== 'Oil') out.push('Oil');
+  if (unitMunitionsNeed(u)) out.push('Niter', 'Coal');
   return out;
 }
 

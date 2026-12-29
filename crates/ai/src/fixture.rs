@@ -448,6 +448,7 @@ impl ViewBuilder {
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            also_unsupplied: None,
             unsupplied_manufactured: None,
             unsupplied_steel: false,
             resting_heal: Default::default(),

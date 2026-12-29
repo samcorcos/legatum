@@ -84,7 +84,7 @@ it('answers what a supply is for, however it is asked', () => {
   load(true);
   for (const query of ['what are munitions for', 'What are munitions used for?', 'what do munitions do', 'why do I need munitions', 'how do I get munitions', 'what is munitions good for ?']) {
     expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry supply' });
-    expect(find(query)[0]!.text![0], query).toMatch(/^Your Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery and Rocket Artillery each use 1\.$/);
+    expect(find(query)[0]!.text![0], query).toMatch(/^Your Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each use 1\.$/);
   }
   const works = find('what are munitions works for')[0]!;
   expect(works.label).toBe('Munitions Works');
@@ -101,6 +101,8 @@ it('explains what the unit needs before opening Research', () => {
   expect(says('which units use Oil?')).toContain('Tanks');
   load(true);
   expect(says('Tank')).toMatch(/Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/);
+  expect(says('Bomber')).toMatch(/1 Machines · 1 Munitions.*working Factory.*1 Steel.*1 Oil.*1 Niter.*1 Coal/);
+  expect(says('what units need Munitions?')).toMatch(/Bombers.*Jet Bombers.*Stealth Bombers/);
   expect(says('Rifleman')).toMatch(/Uses 1 Munitions.*1 Niter.*1 Coal/);
   expect(says('Stealth Fighter')).toMatch(/Uses 1 Machines.*1 Silicon/);
   expect(says('Spearman')).not.toContain('Uses 1');

@@ -522,8 +522,8 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
     let mut gold_left = view.economy.gold - planned_gold_spent(view, ground_orders);
     let net_gold = crate::funding::projected_net_gold(view, ground_orders, 0);
     // Supply left after the ground and city orders; each upgrade below takes its share.
-    let mut spare =
-        (!view.supply.is_empty()).then(|| crate::supply::spare_after(view, ground_orders));
+    let mut spare = (!view.supply.is_empty() || view.rule_experiments.industry)
+        .then(|| crate::supply::AirBudget::after(view, ground_orders));
     let mut own_bombers = view
         .aircraft
         .iter()
@@ -947,8 +947,7 @@ pub(crate) fn planned_gold_spent(view: &PlayerView, orders: &[Order]) -> i32 {
 
 /// Upgrade a based aircraft when the stronger range and Stealth interception are worth the
 /// Gold this turn. This is the hangar counterpart of the ground planner's hold_or_upgrade.
-/// The new aircraft needs a spare of its resource only when it differs from the old one's (a
-/// Biplane and a Fighter both use Oil; a Stealth aircraft Silicon).
+/// Only new inputs need spare supply. In Industry a Biplane adds Munitions on the bomber line.
 #[allow(clippy::too_many_arguments)]
 fn hold_or_upgrade(
     view: &PlayerView,
@@ -956,7 +955,7 @@ fn hold_or_upgrade(
     gold_left: i32,
     gold_floor: i32,
     net_gold: i32,
-    spare: Option<&mut BTreeMap<legatum_core::resources::Resource, i32>>,
+    spare: Option<&mut crate::supply::AirBudget>,
     prefer_bomber: bool,
     to_guard: bool,
 ) -> Option<(Order, i32, UnitKind)> {
@@ -984,11 +983,6 @@ fn hold_or_upgrade(
             return None;
         }
     }
-    let need = crate::supply::aircraft_upgrade_need(plane, explicit_via);
-    let supplied = match (&spare, need) {
-        (Some(spare), Some(resource)) => spare.get(&resource).copied().unwrap_or(0) > 0,
-        _ => true,
-    };
     // `to_guard`: a Biplane cannot stop a Bomber and a Fighter can, so against known enemy
     // aircraft the upgrade is taken as soon as the Gold is there.
     if gold_left >= cost
@@ -996,16 +990,13 @@ fn hold_or_upgrade(
         && (to_guard
             || crate::funding::runway_of(gold_left - cost, net_gold)
                 .is_none_or(|r| r >= crate::funding::RUNWAY_FLOOR))
-        && supplied
         && (to_guard
             || data::has_unlimited_air_range(to)
             || data::unit_stats(to).range > data::unit_stats(plane.kind).range
             || (to == UnitKind::StealthFighter
                 && view.cities.iter().any(|c| view.at_war(view.me, c.owner))))
+        && spare.is_none_or(|s| s.reserve(view, plane.kind, to))
     {
-        if let (Some(spare), Some(resource)) = (spare, need) {
-            *spare.entry(resource).or_default() -= 1;
-        }
         Some((
             Order::UpgradeAircraft {
                 plane: plane.id,
@@ -1867,6 +1858,7 @@ mod tests {
             upgrade_cost: None,
             upgrade_options: vec![],
             unsupplied: None,
+            also_unsupplied: None,
             unsupplied_manufactured: None,
             unsupplied_steel: false,
             resting_heal: Default::default(),

@@ -16,7 +16,11 @@
   padding: 0 0 8px; margin: 0 0 8px; border: 0; border-bottom: 1px solid var(--rule); min-height: 0;
 }
 .game .refined-unit-panel .up-stat { display: flex; height: auto; min-height: 22px; gap: 6px; }
-.game .refined-unit-panel .up-stat:first-child { grid-column: 1 / -1; }
+/* Fit as many aircraft stats as the card allows. Health and supplies each get a full row. */
+.game .refined-unit-panel .up-stats:has(> .up-stat-wide) { grid-template-columns: repeat(auto-fit, minmax(90px, auto)); }
+.game .refined-unit-panel .up-stat:first-child,
+.game .refined-unit-panel .up-stat-wide { grid-column: 1 / -1; }
+.game .refined-unit-panel .up-stat-wide b { text-align: right; }
 .game .refined-unit-panel .up-stat .lbl { display: flex; align-items: center; gap: 5px; font: 500 11px/1.2 var(--sans); letter-spacing: 0; text-transform: none; }
 .game .refined-unit-panel .up-stat .bar { flex: 1; }
 .game .refined-unit-panel .up-stat b { margin-left: auto; padding: 0; font-size: 14px; }
@@ -94,8 +98,6 @@
   .game .left-dock .refined-unit-panel .up-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 10px; padding: 0 0 4px; margin: 0 0 4px; }
   .game .left-dock .refined-unit-panel .up-stat { display: flex; flex-wrap: nowrap; gap: 3px; min-height: 18px; }
   .game .left-dock .refined-unit-panel .up-stat:first-child { flex-wrap: nowrap; min-height: 15px; }
-  /* Three columns here: the aircraft's supply line needs the whole row. */
-  .game .left-dock .refined-unit-panel .up-stat.up-stat-wide { grid-column: 1 / -1; }
   .game .refined-unit-panel .up-stat .lbl { font-size: 10px; gap: 3px; }
   .game .refined-unit-panel .up-stat .rm { display: none; }
   .game .refined-unit-panel .actions { gap: 3px; }
@@ -226,7 +228,7 @@
   .game .refined-unit-panel .improve-copy small { font-size: 10.5px; }
   /* A unit with a bow has a fourth figure: all four share the row instead of starting another. */
   .game .left-dock .refined-unit-panel .up-stats:has(> .up-stat ~ .up-stat ~ .up-stat ~ .up-stat ~ .up-stat):not(:has(> .up-stat-wide)) { grid-template-columns: repeat(4, auto); justify-content: stretch; column-gap: 7px; }
-  .game .left-dock .refined-unit-panel .up-stat b { white-space: nowrap; }
+  .game .left-dock .refined-unit-panel .up-stat:not(.up-stat-wide) b { white-space: nowrap; }
 }
 
 /* Level-3+ veteran unit name and minimal inline rename affordance. */

@@ -1487,6 +1487,9 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     for need in unit_needs_for_view(view, a.kind) {
                         *running_net.entry(need).or_default() -= 1;
                     }
+                    if industry && legatum_core::industry::unit_munitions_need(a.kind) {
+                        running_munitions_delta -= 1;
+                    }
                     if industry && legatum_core::industry::unit_machines_need(a.kind) {
                         running_machines_delta -= 1;
                     }
@@ -2577,6 +2580,9 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     ));
                 }
             }
+            if industry && legatum_core::industry::unit_munitions_need(a.kind) {
+                out.munitions_delta -= 1;
+            }
             if industry && legatum_core::industry::unit_machines_need(a.kind) {
                 out.machines_delta -= 1;
             }
@@ -2867,6 +2873,11 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     .upgrade_options
                     .iter()
                     .find(|o| to.is_none_or(|v| o.via == v));
+                if industry && let Some(opt) = option {
+                    out.munitions_delta +=
+                        i32::from(legatum_core::industry::unit_munitions_need(opt.to))
+                            - i32::from(legatum_core::industry::unit_munitions_need(a.kind));
+                }
                 let old_needs = unit_needs_for_view(view, a.kind);
                 let new_needs = option
                     .map(|o| unit_needs_for_view(view, o.to))

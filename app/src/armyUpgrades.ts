@@ -39,7 +39,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
     return { id: u.id, air: true, name: name(u.kind), class: 'Air', era: unitEraTier(u.kind), hp: u.hp,
       status: aircraftStatus(u, orders),
       offers: (u.upgrade_options ?? []).map((option) => {
-        const { needs, added: need, reason } = airUpgradeSupply(view, u, option.to);
+        const { needs, added: need, reason } = airUpgradeSupply(view, u, option.to, spend.airMunitions);
         const spare = need ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - (balance.supply.get(need) ?? 0) : 1;
         return { order: { type: 'UpgradeAircraft', plane: u.id, to: option.via }, name: name(option.to), cost: noGold ? 0 : option.cost, need: needs[0], needs,
           blocker: pending ? 'Cancel the queued order in the aircraft card first.' : !noGold && balance.gold < option.cost ? `Needs ${thousands(option.cost)} Gold (${thousands(balance.gold)} available).` : reason ?? (spare <= 0 ? `Needs 1 spare ${need}.` : null) };

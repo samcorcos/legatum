@@ -641,6 +641,24 @@ describe('airRestingHeal', () => {
 });
 
 describe('an aircraft upgrade, shared by the desktop card and the phone air wing page (issue 2142)', () => {
+  it('only the bomber branch spends the last Munitions and checks both ingredients', () => {
+    const { v, bomber } = wing();
+    const plane: AircraftView = { ...bomber, kind: 'Biplane', upgrade_options: [
+      { via: 'Fighter', to: 'Fighter', cost: 80 }, { via: 'Bomber', to: 'Bomber', cost: 100 },
+    ] };
+    v.aircraft = [plane, { ...plane, id: plane.id + 1 }];
+    v.industry = { steel_supply: 2, steel_used: 2, machines_supply: 2, machines_used: 2, factory_cities: [],
+      munitions_cities: [plane.city], munitions_used: 1, active_corridors: [] };
+    v.economy.gold = 500;
+    v.supply = ['Coal', 'Niter'].map((resource) => ({ resource, spare: 2 })) as typeof v.supply;
+    const ready = { kind: 'ready' } as Parameters<typeof airUpgrades>[2];
+    const quote = (orders: Order[]) => airUpgrades(v, v.aircraft![1]!, ready, orders, []).options.map((o) => o.blocker);
+    expect(quote([])).toEqual([null, null]);
+    expect(quote([{ type: 'UpgradeAircraft', plane: plane.id, to: 'Bomber' }])).toEqual([null, expect.stringContaining('Munitions')]);
+    v.supply![0]!.spare = 0;
+    expect(quote([])).toEqual([null, expect.stringContaining('Munitions')]);
+  });
+
   it('keeps a bomber’s Machines at zero spare and checks Silicon separately for Stealth', () => {
     const { v, bomber } = wing();
     v.industry = { steel_supply: 1, steel_used: 1, machines_supply: 1, machines_used: 1, factory_cities: [], active_corridors: [] };
@@ -648,12 +666,14 @@ describe('an aircraft upgrade, shared by the desktop card and the phone air wing
     v.supply = [];
     const plane: AircraftView = { ...bomber, upgrade_options: [{ via: 'JetBomber', to: 'JetBomber', cost: 100 }] };
     const quote = () => airUpgrades(v, plane, { kind: 'ready' } as Parameters<typeof airUpgrades>[2], [], []).options[0]!;
-    expect(quote()).toMatchObject({ needs: ['Machines'], blocker: null });
+    expect(quote()).toMatchObject({ needs: ['Machines', 'Munitions'], blocker: null });
     plane.unsupplied_manufactured = 'Machines';
     expect(quote().blocker).toMatch(/^Requires Machines/);
+    plane.unsupplied_manufactured = 'Munitions';
+    expect(quote().blocker).toMatch(/^Requires Munitions/);
     plane.unsupplied_manufactured = null;
     plane.upgrade_options![0]!.to = 'StealthBomber';
-    expect(quote().needs).toEqual(['Machines', 'Silicon']);
+    expect(quote().needs).toEqual(['Machines', 'Munitions', 'Silicon']);
     expect(quote().blocker).toContain('Silicon');
   });
 

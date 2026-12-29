@@ -960,6 +960,64 @@ fn multi_upgrade_projects_spending_order_and_independent_machines_silicon() {
 }
 
 #[test]
+fn bomber_build_and_purchase_require_and_reserve_both_materials() {
+    use industry::SupplyKind::{Machines, Munitions, Silicon};
+    let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
+    let owner = PlayerId(0);
+    let city = CityId(1);
+    let rules = s.setup.rule_experiments;
+    assert_eq!(
+        industry::unit_supply_kinds(rules, UnitKind::StealthBomber),
+        [Machines, Munitions, Silicon]
+    );
+    assert_eq!(
+        industry::upgrade_supply_needs(rules, UnitKind::Biplane, UnitKind::Bomber),
+        [Munitions]
+    );
+    assert!(industry::upgrade_supply_needs(rules, UnitKind::Biplane, UnitKind::Fighter).is_empty());
+    s.player_mut(owner).techs.extend(TechId::ALL);
+    s.cities
+        .insert(city, bare_city(1, owner, Hex::from_offset(5, 6), true, 6));
+    claim_ring(&mut s, city);
+    for b in [BuildingKind::Factory, BuildingKind::MunitionsWorks] {
+        economy::install_building(s.cities.get_mut(&city).unwrap(), b);
+    }
+    for (x, r) in [
+        (3, Resource::Iron),
+        (4, Resource::Niter),
+        (6, Resource::Coal),
+        (7, Resource::Oil),
+    ] {
+        put_deposit(&mut s, owner, city, Hex::from_offset(x, 6), r);
+    }
+    resources::update_supply(&mut s, &mut Vec::new());
+    let item = ProductionItem::Unit {
+        unit: UnitKind::Bomber,
+    };
+    for check in [resources::start_blocker, resources::buy_blocker] {
+        assert_eq!(check(&s, &s.cities[&city], item), None);
+        for (resource, material) in [
+            (Resource::Oil, "Machines"),
+            (Resource::Coal, "Munitions"),
+            (Resource::Niter, "Munitions"),
+        ] {
+            let mut short = s.clone();
+            drop_deposits(&mut short, owner, resource);
+            assert!(
+                check(&short, &short.cities[&city], item)
+                    .unwrap()
+                    .contains(material)
+            );
+        }
+    }
+    s.cities.get_mut(&city).unwrap().producing = Some(item);
+    let held = industry::supply_summary(&s, owner);
+    assert_eq!((held.machines_reserved, held.munitions_reserved), (1, 1));
+    assert_eq!(resources::start_blocker(&s, &s.cities[&city], item), None);
+    assert!(resources::buy_blocker(&s, &s.cities[&city], item).is_some());
+}
+
+#[test]
 fn air_upgrade_keeps_empire_machines_without_a_local_factory() {
     let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
     let p0 = PlayerId(0);
@@ -1030,6 +1088,45 @@ fn air_upgrade_keeps_empire_machines_without_a_local_factory() {
         industry::factory_blocker(&s, &s.cities[&base], UnitKind::Fighter),
         Some(industry::NEEDS_WORKING_FACTORY)
     );
+    let to_bomber = vec![crate::Order::UpgradeAircraft {
+        plane,
+        to: Some(UnitKind::Bomber),
+    }];
+    assert!(
+        crate::rules::validate_orders(&s, p0, &to_bomber)[0]
+            .message
+            .contains("Munitions")
+    );
+    let mut armed = s.clone();
+    put_deposit(&mut armed, p0, c1, Hex::from_offset(5, 7), Resource::Niter);
+    economy::install_building(
+        armed.cities.get_mut(&c1).unwrap(),
+        BuildingKind::MunitionsWorks,
+    );
+    resources::update_supply(&mut armed, &mut Vec::new());
+    assert!(crate::rules::validate_orders(&armed, p0, &to_bomber).is_empty());
+    let (mut bomber, _) = resolve_turn(&armed, &BTreeMap::from([(p0, to_bomber)]));
+    assert_eq!(bomber.aircraft[0].kind, UnitKind::Bomber);
+    let summary = industry::supply_summary(&bomber, p0);
+    assert_eq!((summary.machines_used, summary.munitions_used), (1, 1));
+    for r in [Resource::Oil, Resource::Niter, Resource::Coal] {
+        assert_eq!(resources::in_use(&bomber, p0, r), 1);
+    }
+    let jet = data::unit_stats(UnitKind::JetBomber).requires.unwrap();
+    bomber.player_mut(p0).techs.insert(jet);
+    bomber
+        .player_mut(p0)
+        .techs
+        .remove(&data::unit_stats(UnitKind::StealthBomber).requires.unwrap());
+    let upgrade = vec![crate::Order::UpgradeAircraft { plane, to: None }];
+    assert!(crate::rules::validate_orders(&bomber, p0, &upgrade).is_empty());
+    let (after_jet, _) = resolve_turn(&bomber, &BTreeMap::from([(p0, upgrade)]));
+    assert_eq!(after_jet.aircraft[0].kind, UnitKind::JetBomber);
+    assert_eq!(
+        after_jet.player(p0).industry_supply,
+        bomber.player(p0).industry_supply
+    );
+
     let mut crowded = s.clone();
     crate::rules::air::base_new(&mut crowded, base, UnitKind::Biplane);
     resources::update_supply(&mut crowded, &mut Vec::new());
@@ -2662,8 +2759,11 @@ fn industry_prepares_both_inputs_before_gunpowder_units() {
             "{unit:?}"
         );
         assert_eq!(
-            resources::unit_supply_resources_in(rules, unit),
-            [Some(Resource::Niter), Some(Resource::Coal)]
+            resources::unit_supply_resources_in(rules, unit)
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>(),
+            [Resource::Niter, Resource::Coal]
         );
     }
     assert_eq!(

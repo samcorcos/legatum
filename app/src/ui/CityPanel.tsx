@@ -50,7 +50,7 @@ import { industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgre
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { upperFirst } from '../plural';
-import { RESOURCE_INFO, isStrategic, needText, nileYields, supplyPerMine, supplyRuleText, withThe } from '../resources';
+import { RESOURCE_INFO, isStrategic, needText, unitSupplyLine, nileYields, supplyPerMine, supplyRuleText, withThe } from '../resources';
 import { CostChip } from './CostChip';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { ResourceReason, openResourceChip } from './ResourceReason';
@@ -66,7 +66,7 @@ import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelSc
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
-import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, formatSupplyNeeds, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed } from '../industry';
+import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds } from '../industry';
 import { CityDispositionSection, CityProvinceSection } from './CityProvinces';
 import { foodEaten, isProvinceManagedMember } from '../provinces';
 
@@ -841,25 +841,14 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         ? [keeps, buildingYieldLine || terrainChange || gains, industryRecipe].filter(Boolean).join(' · ')
         : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
     const cardLine = industryForecast(o, city.id, view.industry) ?? (industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase);
-    const needsMachines = industryMode && itemMachinesNeed(o.item);
-    const needsMunitions = industryMode && itemMunitionsNeed(o.item);
-    const needsSteel = industryMode && itemSteelNeed(o.item);
+    const industryUnit = industryMode && o.item.kind === 'Unit' ? o.item.unit : null;
     const supplyLabel = industryMode && o.supply_needs?.length
       ? formatSupplyNeeds(o.supply_needs)
-      : needsMachines
-        ? o.supply_need === 'Silicon' ? 'Uses 1 Machines · 1 Silicon' : 'Uses 1 Machines'
-        : needsMunitions
-          ? 'Uses 1 Munitions'
-          : needsSteel
-            ? 'Uses 1 Steel'
-            : o.supply_need ? needText(o.supply_need) : null;
-    const supplyTip = needsMachines
-      ? `Uses 1 Machines supply${o.supply_need === 'Silicon' || o.supply_needs?.includes('Silicon') ? ' and 1 Silicon' : ''}. To build or buy this unit, this city needs a working Factory.`
-      : needsMunitions
-        ? 'Uses 1 Munitions supply (1 Niter + 1 Coal at a Munitions Works).'
-        : needsSteel
-          ? 'Uses 1 Steel supply (1 Iron at a Forge).'
-          : o.supply_need ? `${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}` : undefined;
+      : industryUnit ? formatSupplyNeeds(unitIndustrySupplyKinds(industryUnit))
+        : o.supply_need ? needText(o.supply_need) : null;
+    const supplyTip = industryUnit
+      ? unitSupplyLine(industryUnit, owner?.faction ?? 'India', true, { canBuy: !noGold }) ?? undefined
+      : o.supply_need ? `${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}` : undefined;
     const costLine = <span className="prod-cost">{progress ? <><span className="prod-progress">{progress}</span>{progressAt}</> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{supplyLabel && <span className="prod-supply-need" title={supplyTip}><Amounts text={supplyLabel} /></span>}</span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.
     const stopped = resourceBlocked || (!active && !!d.walls_blocked && isWallsWork(o.item)) || (tombStopped && o.turns <= 0);
