@@ -169,8 +169,7 @@ with a team counting down, with our diplomatic target, or with the strict public
 or more (`diplomacy.rs::shared_leader_war`), the 20-turn deficit check for non-zero-upkeep alliances is relaxed to solvency and a non-negative treasury (zero-upkeep/waived alliances remain affordable regardless of treasury; bankrupt or negative treasuries still refuse non-zero-upkeep alliances), the score gains
 `leader_war_value` ((leader progress − 40)/2, 0..30), and a partner past 60% is still accepted while
 the leader is 10 points further ahead and the partner under 70%. The AI leaves an Alliance
-only when leaving is free: partner ≥70% progress, a growing aggressor, a lapsed coalition reason,
-or a forecast bankruptcy. War on an ally is reserved for a coalition leader at ≥90%. An AI waits
+only when leaving is free: partner ≥70% progress, a growing aggressor (`containment_target`), a forecast bankruptcy, a war opportunity, or a lapsed coalition reason — **with coalition-target rollover (2026-12-29, #3937)**: when an Alliance's original `coalition_target` (`old`) is eliminated, drops below 60 pressure (and is neither `top_threat_team()` nor `pact.target`), or is overtaken in pressure, the AI does **not** auto-dissolve the Alliance if a new living third-party threat `s` (`target`, `coalition_target`, `top_threat_team()`, `pact.target`, active Victory Holder, or living pressure leader at ≥60) has taken over, neither partner is allied with `s`, and each partner has concrete opposition or reach against `s` (already at War with `s`, or `reachable_war_target(s)` for our side and `helper_reach_percent(with, s) > 0` for our partner; mere contact or army strength without reach does not preserve an idle Alliance, and bankruptcy, partner-is-runaway, and threat-allied-partner exits are preserved). **5-turn post-Alliance-end hysteresis (2026-12-29, #3937):** after any Alliance ends in Peace (whether via voluntary `BreakTreaty(Security)` or forced dissolution via core `end_warring_alliances`, detected purely from `PlayerView::diplomacy.relations`: `state == Peace`, `effective_turn > 1`, `turn - effective_turn < 5` [`ALLIANCE_EXIT_HYSTERESIS_TURNS`], and `guarantee_until < effective_turn + PEACE_TRUCE_TURNS`, leaving turn-1 Peace and post-war Peace truces untouched), the AI vetoes (`TreatyVeto::Private` via `treaty_score_with_veto`) outgoing Alliance offers, incoming Alliance acceptances, and Alliance quotes (`suggest_deal_gold*`) symmetrically for 5 turns, with one narrow escape hatch allowing immediate re-allying when a living third party holds a Victory Hold and the partner is fighting it or pledged in the coalition pact against it. War on an ally is reserved for a coalition leader at ≥90%. An AI waits
 `ALLIANCE_ACQUAINTANCE_TURNS` (15) before offering; human recipients need no signing treasury (`crates/ai/src/diplomacy.rs::alliance_acquainted,treaty_cost`). **Calls to arms (2026-10-23):** an AI answers each call by
 `Planner::call_value` (§5, "Defenders join at once"): `join_war_value(target)` plus 10 per team of the target's side it already fights. `join_war_value` also charges the front the war
 would open at home (`inherited_front_cost`: up to 40 for the share of the army near our cities that would be theirs, and 20 or more more when a campaign against someone else is under way). **Alliance war-join bookkeeping (2026-11-30, #592):** `crates/ai/src/threat.rs` counts distinct initiated `war_id`s rather than pairwise War relations so alliance joins do not inflate `wars_declared` or `offensive`. In `crates/ai/src/diplomacy.rs::rival_redeclare_permille`, a war relation is classified as an inherited alliance join (excluding the +250 direct-declaration term) only when an ally on the viewer's side has a War relation with the same enemy and `war_id` on a strictly earlier `effective_turn` (`r.effective_turn < war.effective_turn`). Because `start_war_effects` assigns identical `war_id`, `declarers`, and `effective_turn` to both the direct target and its pre-existing defending allies and `PlayerView` exposes no separate direct-target field, same-turn ties conservatively retain +250 so the direct victim never loses justified redeclaration-risk evidence. **Hard allied second-front pinning (`allied_pinning`, default `3`, #3937, 2026-12-29, `crates/ai/src/allied_pinning.rs::allied_second_front_pin`):** after `military.rs::raid_enemy_resources` (outside `if raid == 0`), Hard checks whether a living direct ally is at War with a living shared enemy whose visible combat units threaten that ally's cities (`<=5` hexes, or `<=7` when damaged) or combat units (`<=3` hexes) in our legal `PlayerView` (shared Alliance vision). When we do not already have an active `Campaign` plan or siege against that shared enemy (`has_active_campaign_against`), Part A (bit `1`) selects up to 2–3 healthy (`>= march_min_hp`) free non-Scout field combat units (preferring ranged/mounted; or 1 mounted raider onto an unguarded `exposure_at == 0` strategic/improved tile) within 10 hexes of an exposed enemy strategic/improved tile or lightly guarded flank city (`<=2` guards) on a distinct approach (`>=4` hexes from the ally's threatened front), never claiming the exclusive `Operation` slot (`operation.rs`), never declaring War, and never touching units standing in any of our own cities, `allocation.protected_units`, `occupation_lock`, active campaign rosters, settler escorts, or home-danger defenders (`DEFEND_RADIUS = 6`). Coupled Part B (bit `2`) prices each actual this-turn arrival tile (`exposure_at(step) * 2 < u.hp`, `max_city_damage_at(u, step) * 2 < u.hp`, a strictly safer neighbor retreat step when `exposure_at(step) > 0`, and local force parity `ours_near >= enemy_guards_near` — excluding own units already ordered farther than 3 hexes away — or safe ranged standoff) and immediately withdraws forward flank units (`allied_pin_retreat_hysteresis`) when superior enemy force arrives (diversion succeeded), exposure turns unsafe, or home defense calls. Easy and Normal ignore `allied_pinning`. The shared settlement scorer discounts a colony's
@@ -373,21 +372,26 @@ says whether it is on.
     `GiveGold`, and draws the target's allies in; a breach or other boundary declaration does not block that turn's
     gift, nor does a declaration that core drops because an earlier diplomatic order to the same team took that
     team's one slot (`chosen_orders`) (#1454).
-  - **Moneyless Inca deal legality & barter (`no_gold_rules`, #1406 / PR #1408, rules 184 / #3691):** for outgoing team treaties,
+  - **Moneyless Inca deal legality & barter (`no_gold_rules`, #1406 / PR #1408, rules 184 / #3691, updated 2026-12-29 / #3937):** for outgoing team treaties,
     `offer_terms` returns `(0, 0)` and `plan_trade_offers` skips Gold/GPT terms whenever
     the AI proposer itself (`no_gold`) or any living member of the target team (`team_has_no_gold`) uses no Gold, matching
-    core's `diplomacy.rs` `INCA_NO_GOLD_REASON` rule; 0-Gold wartime ally resource aid and non-Gold barter (`plan_barter_buy_order`:
-    spare strategic-for-strategic swap or surplus connected Food-for-resource swap with `gold = 0, gold_per_turn = 0`) remain legal
+    core's `diplomacy.rs` `INCA_NO_GOLD_REASON` rule; non-Gold barter (`plan_barter_buy_order`:
+    spare strategic-for-strategic swap or surplus connected Food-for-resource swap with `gold = 0, gold_per_turn = 0`, also
+    enforcing `resource_sell_refused` on both new and renewal barter so pact-only targets cannot receive outgoing strategic
+    supply or Food via barter) remains legal
     so Inca can acquire Oil and other needed supplies. For coalition gifts
     (`plan_coalition_gift`), `Order::GiveGold` targets a specific player, so a moneyless proposer skips gifting and Gold-using
     proposers filter out living moneyless players when picking a recipient.
   - **Food and commercial roads (rules 176, 185).** The AI looks for connected partners. It can offer 2 Gold per turn per Food needed by cities on roads facing starvation. It avoids another purchase during an active import deal and values incoming Food at the starvation premium up to `food_need()`, plus (only when the actual proposer or AI itself is a moneyless Inca empire via `no_gold_for_food_barter`, never granting growth-Food GPT to a Gold teammate on a mixed team) a modest growth value for connected cities (`TRADE_INCOMING_GPT_PERCENT` = `21` lump Gold per Food/turn, strictly below outgoing Food's `30` cost, capped after existing incoming Food imports so zero arbitrage exists while enabling Inca Food-for-Oil barter; incoming Food can credit outgoing 30-turn strategic resource leases as well as outgoing GPT, never lump cash). Sales use the connected export limit and strategic-resource seller checks (`crates/ai/src/deals.rs::food_need`, `food_terms_value`, `plan_trade_offers`).
-  - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, rules 185 / #3691, gated behind
+  - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, rules 185 / #3691, updated 2026-12-29 / #3937, gated behind
     `DiplomacyView::deals`, so `deals: false` simulations and pins are unchanged): values 30-turn resource leases from
-    `supply_value::own_gain_cached` / `own_loss_cached` (and `resource_renewal_buy_gold` for expiring imports within `LEASE_RENEWAL_WINDOW`) with a strict `bid < ask` spread (marginal bid `40` Gold/PPT capped at
+    `supply_value::own_gain_cached` / `own_loss_cached` (and `resource_renewal_buy_gold` for expiring imports within `LEASE_RENEWAL_WINDOW`) with a strict `bid < ask` spread across every trade (marginal bid `40` Gold/PPT capped at
     `240`/unit, `0` for unwanted surplus or after pending/same-turn accepted buys in `resource_bought_committed`; ask
-    `max(50, 50 * own_loss)` per unit, `85%` for peaceful allies, `0` for warring-ally aid; refused to threats,
-    runaway leaders, betrayers, and enemies of our living allies), reading exportability from core
+    `max(50, 50 * own_loss)` per unit, discounted to `85%` [`ALLY_ASK_DISCOUNT_PERCENT`] for allies — the old `0`-Gold
+    `is_warring_ally` free-supply loophole and unconditional wartime resource gift path were removed so sham/unrelated wars
+    cannot farm free 30-turn supply; refused via `resource_sell_refused` to threats, runaway leaders, betrayers, enemies of
+    our living allies, and — even if currently allied — any team that is `pact.target`, `diplomatic_target()`, or
+    `containment_target()`), reading exportability from core
     `DiplomacyView::spare_supply` plus `renewable_export_credit` minus pending/same-turn `resource_committed`. Proactively scales multi-unit bids (up to `3` Oil in Industry when Factories demand Oil and sellers hold spare) and proposes renewals for expiring incoming leases within `5` turns. Standalone `TreatyKind::Trade` uses an
     asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and
     applies `loan_allowed` to any lump-Gold outlay exceeding valued inbound goods. Active invasion targets
@@ -396,18 +400,27 @@ says whether it is on.
     lump-Gold loans (`loan_allowed`), outgoing-GPT standalone `Trade` deals (`deal_response_with_veto`, shared with
     `suggest_deal_gold` quotes), Hard coalition `GiveGold` gifts (`plan_coalition_gift`), and proactive trade buys
     (`plan_trade_offers`). Proactively (`plan_trade_offers`,
-    honoring `offer_slot_open` for human teams), the AI sends free spare supply to warring allies lacking it (skipping
-    any resource for which this donor already has an active paid or free lease in its own visible
-    `DiplomacyView::resource_deals` — `amount > 0`, `turns_left > 0` — to a living member of that ally team, so
-    import-only allies whose public `spare_supply` stays `0` under the no-re-export rule do not receive repeated free
-    leases every 5 turns; initial aid, gifts of other unleased resources, paid trades, and renewal once the active
-    lease expires are preserved; #1700 / PR #1746), buys 1 needed unit when short, and periodically (every 3 turns)
-    offers to sell spare units to non-threats lacking them (#1884 / PR #1887): eligible buyers are ranked by lower VP
+    honoring `offer_slot_open` for human teams), the AI seeks grain when starving, buys needed strategic resources when short
+    (or barters when moneyless), renews expiring incoming leases, and periodically (every 3 turns)
+    offers to sell spare units to eligible non-refused buyers — including warring allies at the 85% allied ask — lacking them
+    (#1884 / PR #1887; skipping any buyer-resource pair for which this seller already holds an active lease with `amount > 0`
+    and `turns_left > 0` in `DiplomacyView::resource_deals`, preserving duplicate-lease suppression under the no-re-export rule
+    and renewal once expired, #1700 / PR #1746): eligible buyers are ranked by lower VP
     standing, then greater hex distance (`nearest_known_city_pair`, with unseen empires treated as farthest), then
     `TeamId`; buyers that cannot cover the lump-sum ask are offered a 30-turn GPT lease at
     `ceil(ask / trade_gpt_value(1))` GPT (when bounded by `1..=MAX_DEAL_GPT` and the buyer's public economy proxy
     covers it); and multi-unit surplus is spread across distinct buyers with at most one trade offer per buyer per
     3-turn window.
+  - **Hard Layer 1 late Peace override (`crates/ai/src/search/win_plan.rs::refine_diplomacy`, updated 2026-12-29 / #3937):**
+    applies `dogpile_peace` equally across all 13 factions (removing the old hardcoded 11-faction list that omitted Athens
+    and Egypt) when facing `>= 2` distinct living enemy **teams** under actual active-war military danger (threatened or
+    damaged own cities/walls, or visible active-war enemy military units within 5 hexes — never `base.values[6] < 0`
+    from an unrelated neutral/ally military leader). All late Peace overrides (including `byz_cap_threatened`, which retains
+    Byzantium's 6-hex Constantinople-collapse check, and `ctx.my_hold`)
+    require `prop.settlement.is_none()` (never silently accepting Limited Wars city-ceding settlements), refuse overriding
+    against a proposer holding victory, within 3 VP of its target, or matching `pact.target`, and refuse overriding to
+    abandon a direct living ally visibly endangered by `prop.from` unless we ourselves are collapsing (`ctx.threatened_cities > 0`,
+    `byz_cap_threatened`, or own capital damaged / enemy within 3 hexes).
   - The proxies (`proxy_playbook/` v6–v8, sim benchmarks; deals are on except with `--proxy-start war`) still decline Open Borders, offers that ask
     them for Gold, and resource leases.
   - **"What would it take?" quote** (`crates/ai/src/deals.rs::suggest_deal_gold`, `suggest_deal_gold_with_resources`, `suggest_deal_gold_with_food`,
