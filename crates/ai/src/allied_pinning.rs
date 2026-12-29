@@ -5,7 +5,8 @@
 //! `if raid == 0`), using only legal `PlayerView` facts (shared Alliance vision). Never claims the
 //! exclusive `Operation` slot (`operation.rs`), never declares a new war, never touches
 //! `allocation.protected_units`, `occupation_lock`, active campaign assault units, settler escorts,
-//! or last home garrisons, and never cannibalizes our own active `Campaign` siege against `E`.
+//! or units standing in any of our own cities, and never cannibalizes our own active `Campaign`
+//! siege against `E`.
 //!
 //! Bit flags on `DecisionParams::allied_pinning` (`0..=3`):
 //! - Bit 1 (`1`): Part A — marginal 2–3 unit allied-flank target generation (plus 1-unit mounted
@@ -214,19 +215,6 @@ impl Planner<'_> {
             .collect()
     }
 
-    /// True if `u` is garrisoning one of our own cities that has a non-barbarian hostile unit
-    /// within watch distance (5 hexes, or 6 for our capital).
-    fn is_watched_home_garrison(&self, u: &UnitView) -> bool {
-        self.ctx.own_cities.iter().any(|c| {
-            c.pos == u.pos && {
-                let watch = if c.is_capital { 6 } else { 5 };
-                self.ctx.enemy_units.iter().any(|e| {
-                    e.military && !e.owner.is_barbarian() && e.pos.distance(c.pos) <= watch
-                })
-            }
-        })
-    }
-
     /// Common hard exclusions shared by both target generation and retreat hysteresis:
     /// never touch protected allocation units, occupation-locked units, active campaign roster,
     /// settler escorts, or last garrisons under attack.
@@ -263,8 +251,9 @@ impl Planner<'_> {
             .count()
     }
 
-    /// Own non-retreating combat units within 3 hexes of `pos`, counting `u` at `step` plus any
-    /// squadmates whose planned `step` is within 3 hexes of `pos`.
+    /// Own non-retreating combat units staying within 3 hexes of `pos`, counting `u` at `step`
+    /// plus any squadmates whose planned `step` is within 3 hexes of `pos` (excluding own units
+    /// already ordered to move farther than 3 hexes away).
     fn ours_near_with_squad(
         &self,
         pos: Hex,
@@ -283,6 +272,14 @@ impl Planner<'_> {
                     && !self.retreats.contains(&o.id)
                     && !squad_steps.iter().any(|&(sid, _)| sid == o.id)
                     && o.pos.distance(pos) <= 3
+                    && !self.orders.iter().any(|ord| {
+                        matches!(
+                            ord,
+                            legatum_core::Order::MoveUnit { unit, to }
+                                | legatum_core::Order::MoveUnitPath { unit, to, .. }
+                                if *unit == o.id && to.distance(pos) > 3
+                        )
+                    })
             })
             .count();
         if self_pos.distance(pos) <= 3 {
@@ -396,7 +393,7 @@ impl Planner<'_> {
             .filter(|u| {
                 !self.unit_locked_out_of_pinning(u)
                     && u.hp >= min_hp
-                    && !self.is_watched_home_garrison(u)
+                    && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
                     && !home_danger_cities
                         .iter()
                         .any(|h| h.distance(u.pos) <= DEFEND_RADIUS)
@@ -1099,13 +1096,20 @@ mod tests {
         p.decisions.allied_pinning = 3;
         let army = p.ctx.own_units.clone();
         p.allied_second_front_pin(&army);
-        // Any issued step must strictly preserve Part B's 2x exposure & city-damage margin.
+        // Both units at dist 3 are exposed to the two Pikemen at dist 2 (exp * 2 >= 65), so
+        // Part B's retreat hysteresis pulls them to strictly lower exposure (and marks retreats)
+        // instead of advancing into the walled city kill zone.
         for uid in [UnitId(10), UnitId(11)] {
-            if let Some(step) = moved_to(&p.orders, uid) {
-                let u = view.units.iter().find(|u| u.id == uid).unwrap();
-                assert!(p.exposure_at(step) * 2 < u.hp);
-                assert!(p.max_city_damage_at(u, step) * 2 < u.hp);
-            }
+            let start = view.units.iter().find(|u| u.id == uid).unwrap().pos;
+            let to = moved_to(&p.orders, uid).expect("exposed flank unit should retreat");
+            assert!(
+                p.exposure_at(to) < p.exposure_at(start),
+                "unit {uid:?} must retreat to lower exposure: {start:?} ({}) -> {to:?} ({})",
+                p.exposure_at(start),
+                p.exposure_at(to)
+            );
+            assert!(to.distance(off(12, 8)) >= start.distance(off(12, 8)));
+            assert!(p.retreats.contains(&uid));
         }
 
         // Setup 2: flank unit already in E territory when 2 E combat units arrive nearby
@@ -1253,17 +1257,494 @@ mod tests {
         let army_c = p_coupled.ctx.own_units.clone();
         p_coupled.allied_second_front_pin(&army_c);
 
-        // Under coupled mode `3`, no unit may enter a tile violating the 2x safety margin.
-        for uid in [UnitId(10), UnitId(11)] {
-            if let Some(step) = moved_to(&p_coupled.orders, uid) {
-                let u = risk_view.units.iter().find(|u| u.id == uid).unwrap();
-                assert!(p_coupled.exposure_at(step) * 2 < u.hp);
+        // Under coupled mode `3`, neither unit may step closer into the walled city + Pikeman
+        // exposure (whereas Part A alone `1` DOES advance at least one unit closer).
+        assert!(
+            moved_to(&p_coupled.orders, UnitId(10)).is_none()
+                && moved_to(&p_coupled.orders, UnitId(11)).is_none(),
+            "coupled mode 3 must block stepping into walled city + Pikeman exposure: {:?}",
+            p_coupled.orders
+        );
+        assert!(
+            moved_to(&p_gen_only.orders, UnitId(10)).is_some()
+                && moved_to(&p_gen_only.orders, UnitId(11)).is_some(),
+            "Part A alone (1) should advance both units when Part B is off: {:?}",
+            p_gen_only.orders
+        );
+    }
+
+    #[test]
+    fn guard_home_city_garrisons_never_pulled_in_full_plan_military() {
+        // Reproduction of home-city garrison emptying: two own cities (capital + second city),
+        // each held by a lone Spearman, with NO enemies near home. `plan_military` runs
+        // `allied_second_front_pin` before `garrison_cities`, so neither Spearman may leave.
+        let view = allied_flank_view()
+            .city(4, B_ME, off(11, 12), 3)
+            .unit(10, B_ME, UnitKind::Spearman, off(8, 12))
+            .unit(11, B_ME, UnitKind::Spearman, off(11, 12))
+            .build();
+        let mut p = crate::fixture::planner(&view, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.allied_pinning = 3;
+        p.plan_military();
+        assert!(
+            moved_to(&p.orders, UnitId(10)).is_none(),
+            "sole garrison in first home city must not march out: {:?}",
+            p.orders
+        );
+        assert!(
+            moved_to(&p.orders, UnitId(11)).is_none(),
+            "sole garrison in second home city must not march out: {:?}",
+            p.orders
+        );
+
+        // Matched positive control: the exact same two Spearmen standing one hex outside our
+        // cities DO advance onto E's exposed flank.
+        let ctrl_view = allied_flank_view()
+            .city(4, B_ME, off(11, 12), 3)
+            .unit(10, B_ME, UnitKind::Spearman, off(9, 11))
+            .unit(11, B_ME, UnitKind::Spearman, off(11, 11))
+            .build();
+        let mut p_ctrl = crate::fixture::planner(&ctrl_view, 7);
+        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.decisions.allied_pinning = 3;
+        let army_ctrl = p_ctrl.ctx.own_units.clone();
+        p_ctrl.allied_second_front_pin(&army_ctrl);
+        assert!(
+            moved_to(&p_ctrl.orders, UnitId(10)).is_some()
+                && moved_to(&p_ctrl.orders, UnitId(11)).is_some(),
+            "control field Spearmen should advance onto flank: {:?}",
+            p_ctrl.orders
+        );
+    }
+
+    #[test]
+    fn guard_campaign_committed_roster_excluded() {
+        // Active campaign against a *different* enemy (TeamId(3), city 99), so the same-enemy
+        // active-campaign guard does NOT fire; only `camp.committed` protects unit 10.
+        let view = allied_flank_view()
+            .city(99, PlayerId(3), off(18, 2), 3)
+            .unit(10, B_ME, UnitKind::Archer, off(10, 11))
+            .unit(11, B_ME, UnitKind::Horseman, off(11, 11))
+            .build();
+
+        // Positive control: campaign against TeamId(3) with empty `committed` -> both move.
+        let mut p_ctrl = crate::fixture::planner(&view, 7);
+        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.decisions.allied_pinning = 3;
+        p_ctrl.campaigns.active = Some(Campaign {
+            target: CityId(99),
+            start_turn: 18,
+            committed: Vec::new(),
+            deadline: None,
+            expected_value: 200,
+            target_was_unwalled: true,
+            target_owner: Some(PlayerId(3)),
+        });
+        let army_ctrl = p_ctrl.ctx.own_units.clone();
+        p_ctrl.allied_second_front_pin(&army_ctrl);
+        assert!(
+            moved_to(&p_ctrl.orders, UnitId(10)).is_some()
+                && moved_to(&p_ctrl.orders, UnitId(11)).is_some(),
+            "control with uncommitted units must advance: {:?}",
+            p_ctrl.orders
+        );
+
+        // Guarded case: unit 10 is in `camp.committed` -> leaves only 1 unit, blocking city pin.
+        let mut p = crate::fixture::planner(&view, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.allied_pinning = 3;
+        p.campaigns.active = Some(Campaign {
+            target: CityId(99),
+            start_turn: 18,
+            committed: vec![UnitId(10)],
+            deadline: None,
+            expected_value: 200,
+            target_was_unwalled: true,
+            target_owner: Some(PlayerId(3)),
+        });
+        let army = p.ctx.own_units.clone();
+        p.allied_second_front_pin(&army);
+        assert!(
+            p.orders.is_empty(),
+            "committed campaign roster unit must not be pulled into allied pin: {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn guard_home_danger_radius_blocks_nearby_units() {
+        // Positive control: no enemy threatening home city at off(8, 12) -> both units pin.
+        let ctrl_view = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Archer, off(10, 11))
+            .unit(11, B_ME, UnitKind::Horseman, off(11, 11))
+            .build();
+        let mut p_ctrl = crate::fixture::planner(&ctrl_view, 7);
+        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.decisions.allied_pinning = 3;
+        let army_ctrl = p_ctrl.ctx.own_units.clone();
+        p_ctrl.allied_second_front_pin(&army_ctrl);
+        assert!(
+            moved_to(&p_ctrl.orders, UnitId(10)).is_some()
+                && moved_to(&p_ctrl.orders, UnitId(11)).is_some(),
+            "control without home danger must advance: {:?}",
+            p_ctrl.orders
+        );
+
+        // Guarded case: 2 enemy Pikemen threaten our empty home city off(8, 12) (`threat > local_defense`),
+        // while our 2 units at off(10, 12) and off(11, 12) are within DEFEND_RADIUS (6) of home
+        // (and dist 4 from E's city off(12, 8), so Part B flank-retreat does not trigger, isolating
+        // Part A's `home_danger_cities` exclusion!).
+        let ctrl_view2 = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Archer, off(10, 12))
+            .unit(11, B_ME, UnitKind::Horseman, off(11, 12))
+            .build();
+        let mut p_ctrl2 = crate::fixture::planner(&ctrl_view2, 7);
+        p_ctrl2.difficulty = AiDifficulty::Hard;
+        p_ctrl2.decisions.allied_pinning = 3;
+        let army_ctrl2 = p_ctrl2.ctx.own_units.clone();
+        p_ctrl2.allied_second_front_pin(&army_ctrl2);
+        assert!(
+            moved_to(&p_ctrl2.orders, UnitId(10)).is_some()
+                && moved_to(&p_ctrl2.orders, UnitId(11)).is_some(),
+            "control units at dist 4 without home danger must advance: {:?}",
+            p_ctrl2.orders
+        );
+
+        let danger_view = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Archer, off(10, 12))
+            .unit(11, B_ME, UnitKind::Horseman, off(11, 12))
+            .unit(102, E_ENEMY, UnitKind::Pikeman, off(7, 12))
+            .unit(103, E_ENEMY, UnitKind::Pikeman, off(8, 11))
+            .build();
+        let mut p = crate::fixture::planner(&danger_view, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.allied_pinning = 3;
+        assert!(
+            p.ctx.threat[0] > p.local_defense(p.ctx.own_cities[0]),
+            "setup must put home city in danger"
+        );
+        let army = p.ctx.own_units.clone();
+        p.allied_second_front_pin(&army);
+        assert!(
+            p.orders.is_empty(),
+            "units within DEFEND_RADIUS of threatened home city must stay free for home defense: {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn guard_part_b_exposure_twice_hp_blocks_unsafe_step() {
+        // Unwalled flank city at off(12, 8) (`max_city_damage_at == 0`) with 1 Musketman inside
+        // (so `enemy_guards_near == 1 <= ours_near == 2` passes force parity, and dist-3 south
+        // neighbors have `exposure == 0` so retreat-step passes). Only `exposure * 2 < u.hp`
+        // separates the positive control (hp=100) from the guarded case (hp = exp * 2).
+        let base_view = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Spearman, off(12, 11))
+            .unit(11, B_ME, UnitKind::Spearman, off(13, 11))
+            .unit(102, E_ENEMY, UnitKind::Musketman, off(12, 8))
+            .build();
+        let probe = crate::fixture::planner(&base_view, 7);
+        let step = off(12, 10);
+        let exp = probe.exposure_at(step);
+        assert!(
+            exp >= 30 && exp * 2 < 100,
+            "expected Musketman exposure in [30, 50), got {exp}"
+        );
+        assert_eq!(probe.max_city_damage_at(probe.ctx.own_units[0], step), 0);
+        assert_eq!(probe.exposure_at(off(12, 11)), 0);
+
+        // Positive control: hp = 100 -> `exp * 2 < 100` -> both Spearmen step to distance 2.
+        let mut p_ctrl = crate::fixture::planner(&base_view, 7);
+        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.decisions.allied_pinning = 3;
+        let army_ctrl = p_ctrl.ctx.own_units.clone();
+        p_ctrl.allied_second_front_pin(&army_ctrl);
+        let c10 = moved_to(&p_ctrl.orders, UnitId(10))
+            .expect("control unit 10 must advance when exp * 2 < hp");
+        let c11 = moved_to(&p_ctrl.orders, UnitId(11))
+            .expect("control unit 11 must advance when exp * 2 < hp");
+        assert_eq!(c10.distance(off(12, 8)), 2);
+        assert_eq!(c11.distance(off(12, 8)), 2);
+
+        // Guarded case: set hp = exp * 2 (>= MARCH_MIN_HP 60, and exp < hp) -> `exp * 2 >= hp`
+        // blocks stepping into dist 2 (units hold safely at dist 3 instead of advancing).
+        let low_hp = exp * 2;
+        assert!(low_hp >= crate::military::MARCH_MIN_HP && exp < low_hp);
+        let mut guarded_view = base_view;
+        for u in &mut guarded_view.units {
+            if u.owner == B_ME {
+                u.hp = low_hp;
             }
         }
-        // Part A alone (`1`) does not enforce Part B's 2x margin or retreat-escape check.
+        let mut p = crate::fixture::planner(&guarded_view, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.allied_pinning = 3;
+        let army = p.ctx.own_units.clone();
+        p.allied_second_front_pin(&army);
         assert!(
-            !p_gen_only.orders.is_empty(),
-            "Part A alone should still generate pin moves"
+            moved_to(&p.orders, UnitId(10)).is_none() && moved_to(&p.orders, UnitId(11)).is_none(),
+            "units must NOT advance into tiles with exposure * 2 >= hp: {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn guard_part_b_city_damage_twice_hp_blocks_lethal_city_fire() {
+        // Walled enemy flank city at off(12, 8) with ZERO enemy guards (`enemy_guards_near == 0`),
+        // and our 2 Archers at dist 3 (`off(12, 11)`, `off(13, 11)` where `exposure == 0`, so
+        // retreat-step passes). For a low-defense Archer, `max_city_damage_at` exceeds `exposure_at`,
+        // isolating `max_city_damage_at(u, step) * 2 < u.hp` while `exposure_at(step) * 2 < u.hp` passes!
+        let mut walled_view = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Archer, off(12, 11))
+            .unit(11, B_ME, UnitKind::Archer, off(13, 11))
+            .build();
+        walled_view
+            .cities
+            .iter_mut()
+            .find(|c| c.id == CityId(3))
+            .unwrap()
+            .walls = true;
+        walled_view
+            .cities
+            .iter_mut()
+            .find(|c| c.id == CityId(3))
+            .unwrap()
+            .population = 6;
+        let probe = crate::fixture::planner(&walled_view, 7);
+        let step = off(12, 10);
+        let exp = probe.exposure_at(step);
+        let cdmg = probe.max_city_damage_at(probe.ctx.own_units[0], step);
+        let test_hp = (exp * 2 + 2).max(crate::military::MARCH_MIN_HP);
+        assert!(
+            exp * 2 < test_hp && cdmg * 2 >= test_hp && test_hp <= 100,
+            "expected exp*2 ({}) < test_hp ({test_hp}) <= cdmg*2 ({})",
+            exp * 2,
+            cdmg * 2
+        );
+
+        // Positive control: unwalled city at the exact same HP -> both Archers advance to dist 2.
+        let mut unwalled_view = walled_view.clone();
+        unwalled_view
+            .cities
+            .iter_mut()
+            .find(|c| c.id == CityId(3))
+            .unwrap()
+            .walls = false;
+        for u in &mut unwalled_view.units {
+            if u.owner == B_ME {
+                u.hp = test_hp;
+            }
+        }
+        let mut p_ctrl = crate::fixture::planner(&unwalled_view, 7);
+        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.decisions.allied_pinning = 3;
+        let army_ctrl = p_ctrl.ctx.own_units.clone();
+        p_ctrl.allied_second_front_pin(&army_ctrl);
+        assert!(
+            moved_to(&p_ctrl.orders, UnitId(10))
+                .expect("control unit 10 advances vs unwalled city")
+                .distance(off(12, 8))
+                <= 2
+        );
+        assert!(
+            moved_to(&p_ctrl.orders, UnitId(11))
+                .expect("control unit 11 advances vs unwalled city")
+                .distance(off(12, 8))
+                <= 2
+        );
+
+        // Guarded case: walled city at `test_hp` where `exp * 2 < test_hp` passes but
+        // `max_city_damage_at * 2 >= test_hp` triggers -> neither Archer advances into range 2!
+        for u in &mut walled_view.units {
+            if u.owner == B_ME {
+                u.hp = test_hp;
+            }
+        }
+        let mut p = crate::fixture::planner(&walled_view, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.allied_pinning = 3;
+        let army = p.ctx.own_units.clone();
+        p.allied_second_front_pin(&army);
+        assert!(
+            moved_to(&p.orders, UnitId(10)).is_none() && moved_to(&p.orders, UnitId(11)).is_none(),
+            "Archers must NOT advance into walled city fire when max_city_damage * 2 >= hp: {:?}",
+            p.orders
+        );
+    }
+
+    #[test]
+    fn guard_part_b_requires_safer_neighbor_retreat_step() {
+        // Unwalled flank city at `city_pos = off(12, 8)`, 1 enemy Archer at `archer_pos = (q, r+1)`
+        // (range 2, low exposure so `exp * 2 < 100` passes and `enemy_guards_near == 1 <= ours_near == 2`
+        // passes). Put our 2 Spearmen at exact axial dist 2 from `archer_pos` and dist 3 from
+        // `city_pos` (`start_a = (q-1, r+3)`, `start_b = (q, r+3)` — wait: `start_a.distance(archer) = 2`
+        // and `start_b.distance(archer) = 2`!), and block every dist-3 escape hex adjacent to any
+        // dist-2 advance tile with Mountains -> `has_retreat == false`, isolating the retreat-step guard!
+        let city_pos = off(12, 8);
+        let archer_pos = Hex::new(city_pos.q, city_pos.r + 1);
+        let step_a = Hex::new(city_pos.q - 1, city_pos.r + 2);
+        let step_b = Hex::new(city_pos.q, city_pos.r + 2);
+        let start_a = Hex::new(city_pos.q - 1, city_pos.r + 3);
+        let start_b = Hex::new(city_pos.q, city_pos.r + 3);
+        assert_eq!(start_a.distance(city_pos), 3);
+        assert_eq!(start_b.distance(city_pos), 3);
+        assert_eq!(start_a.distance(archer_pos), 2);
+        assert_eq!(start_b.distance(archer_pos), 2);
+        assert_eq!(step_a.distance(city_pos), 2);
+        assert_eq!(step_b.distance(city_pos), 2);
+
+        let mut trapped_vb = allied_flank_view()
+            .unit(10, B_ME, UnitKind::Spearman, start_a)
+            .unit(11, B_ME, UnitKind::Spearman, start_b)
+            .unit(102, E_ENEMY, UnitKind::Archer, archer_pos);
+        // Restrict the approach to a clean 2-lane corridor (`step_a`, `step_b`) so those two
+        // tiles are the only passable advancing tiles, and block every dist-3 neighbor of them
+        // outside `start_a`/`start_b` with Mountains -> ZERO strictly safer neighbors exist.
+        for step in city_pos.within_iter(2) {
+            if step == city_pos || step == archer_pos {
+                continue;
+            }
+            if step != step_a && step != step_b {
+                trapped_vb = trapped_vb.terrain(step, legatum_core::Terrain::Mountains);
+            } else {
+                for r in step.ring(1) {
+                    if r.distance(archer_pos) > 2 {
+                        trapped_vb = trapped_vb.terrain(r, legatum_core::Terrain::Mountains);
+                    }
+                }
+            }
+        }
+        let trapped_view = trapped_vb.build();
+        let probe = crate::fixture::planner(&trapped_view, 7);
+        let exp = probe.exposure_at(step_b);
+        assert!(exp > 0 && exp * 2 < 100);
+        for step in [step_a, step_b] {
+            let any_safer = step.ring(1).into_iter().any(|r| {
+                trapped_view.index(r).is_some_and(|ri| {
+                    probe.ctx.move_costs[ri] != 0
+                        && !probe.ctx.hostile_at[ri]
+                        && !probe.ctx.neutral_at[ri]
+                        && probe.exposure_at_index(ri) < probe.exposure_at(step)
+                })
+            });
+            assert!(
+                !any_safer,
+                "setup must trap {step:?} with no safer neighbor"
+            );
+        }
+
+        // Guarded case: neither Spearman steps into the trapped dist-2 tiles.
+        let mut p = crate::fixture::planner(&trapped_view, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.allied_pinning = 3;
+        let army = p.ctx.own_units.clone();
+        p.allied_second_front_pin(&army);
+        assert!(
+            moved_to(&p.orders, UnitId(10)).is_none() && moved_to(&p.orders, UnitId(11)).is_none(),
+            "Spearmen must NOT step onto exposed tiles with no safer retreat neighbor: {:?}",
+            p.orders
+        );
+
+        // Positive control: move the Archer one hex north to `city_pos` (exact same exposure at
+        // `step_a`/`step_b`, but `start_a`/`start_b` are now at distance 3 -> exposure == 0 ->
+        // valid safer retreat neighbor!).
+        let mut open_view = trapped_view;
+        open_view
+            .units
+            .iter_mut()
+            .find(|u| u.id == UnitId(102))
+            .unwrap()
+            .pos = city_pos;
+        let mut p_ctrl = crate::fixture::planner(&open_view, 7);
+        p_ctrl.difficulty = AiDifficulty::Hard;
+        p_ctrl.decisions.allied_pinning = 3;
+        assert_eq!(p_ctrl.exposure_at(step_b), exp);
+        assert_eq!(p_ctrl.exposure_at(start_b), 0);
+        let army_ctrl = p_ctrl.ctx.own_units.clone();
+        p_ctrl.allied_second_front_pin(&army_ctrl);
+        assert!(
+            moved_to(&p_ctrl.orders, UnitId(10)).is_some()
+                && moved_to(&p_ctrl.orders, UnitId(11)).is_some(),
+            "control Spearmen with a safer retreat neighbor must advance: {:?}",
+            p_ctrl.orders
+        );
+    }
+
+    #[test]
+    fn guard_part_b_local_force_parity_and_ranged_standoff() {
+        // Strategic enemy Iron tile at off(12, 9) (no city fire!), our 2 units at off(12, 11) and
+        // off(13, 11), and 3 wounded enemy Spearmen at dist 3 of step off(12, 10) (so exposure at
+        // step == 0, city damage == 0, retreat trivially ok, and !enemy_melee_threatens(step)).
+        // Isolates `ours_near < enemy_near && !safe_ranged_standoff`!
+        let make_view = |kind: UnitKind, three_enemies: bool| {
+            let mut vb = allied_flank_view()
+                .unit(10, B_ME, kind, off(12, 11))
+                .unit(11, B_ME, kind, off(13, 11))
+                .unit_hp(102, E_ENEMY, UnitKind::Spearman, off(11, 7), 20)
+                .unit_hp(103, E_ENEMY, UnitKind::Spearman, off(12, 7), 20);
+            if three_enemies {
+                vb = vb.unit_hp(104, E_ENEMY, UnitKind::Spearman, off(13, 7), 20);
+            }
+            let mut v = vb.build();
+            v.cities.retain(|c| c.id != CityId(3));
+            let idx = v.index(off(12, 9)).unwrap();
+            v.tiles[idx].owner = Some(E_ENEMY);
+            v.tiles[idx].resource = Some(Resource::Iron);
+            v.tiles[idx].improvement = Some(TileImprovement {
+                fertilizer_food: 0,
+                kind: ImprovementKind::Mine,
+                upgraded: false,
+                railways: false,
+                pillaged: false,
+            });
+            v
+        };
+
+        // Guarded case: 2 melee Spearmen vs 3 enemy guards within 3 hexes -> blocked!
+        let guarded = make_view(UnitKind::Spearman, true);
+        let mut p = crate::fixture::planner(&guarded, 7);
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.allied_pinning = 3;
+        assert_eq!(p.exposure_at(off(12, 10)), 0);
+        assert_eq!(p.enemy_guards_near(off(12, 10)), 3);
+        let army = p.ctx.own_units.clone();
+        p.allied_second_front_pin(&army);
+        assert!(
+            p.orders.is_empty(),
+            "2 melee Spearmen outnumbered by 3 guards must not advance: {:?}",
+            p.orders
+        );
+
+        // Positive control 1 (parity restored): 2 melee Spearmen vs 2 enemy guards -> both advance!
+        let parity_ok = make_view(UnitKind::Spearman, false);
+        let mut p_par = crate::fixture::planner(&parity_ok, 7);
+        p_par.difficulty = AiDifficulty::Hard;
+        p_par.decisions.allied_pinning = 3;
+        assert_eq!(p_par.enemy_guards_near(off(12, 10)), 2);
+        let army_par = p_par.ctx.own_units.clone();
+        p_par.allied_second_front_pin(&army_par);
+        assert!(
+            moved_to(&p_par.orders, UnitId(10)).is_some()
+                && moved_to(&p_par.orders, UnitId(11)).is_some(),
+            "2 melee Spearmen with force parity (2 vs 2) must advance: {:?}",
+            p_par.orders
+        );
+
+        // Positive control 2 (ranged standoff): 2 Archers vs 3 enemy Spearmen out of melee reach
+        // -> safe ranged standoff lets both advance!
+        let ranged_ok = make_view(UnitKind::Archer, true);
+        let mut p_rng = crate::fixture::planner(&ranged_ok, 7);
+        p_rng.difficulty = AiDifficulty::Hard;
+        p_rng.decisions.allied_pinning = 3;
+        assert!(!p_rng.enemy_melee_threatens(off(12, 10)));
+        let army_rng = p_rng.ctx.own_units.clone();
+        p_rng.allied_second_front_pin(&army_rng);
+        assert!(
+            moved_to(&p_rng.orders, UnitId(10)).is_some()
+                && moved_to(&p_rng.orders, UnitId(11)).is_some(),
+            "2 Archers on safe ranged standoff tiles must advance: {:?}",
+            p_rng.orders
         );
     }
 }
