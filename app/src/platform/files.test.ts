@@ -173,10 +173,11 @@ describe('browser download/upload', () => {
     vi.stubGlobal('DecompressionStream', undefined);
     const compressed = Uint8Array.from(gzipSync(Buffer.from(contents, 'utf8')));
     const result = loadFromFile();
-    const failure = expect(result).rejects.toThrow('This browser cannot open compressed saves.');
+    const failure = expect(result).rejects.toThrow("This browser can't open this save file. Your save file is kept; update your browser, then try again.");
     input.files = [fakeFile(compressed)];
     await input.onchange!();
     await failure;
+    await expect(result).rejects.toBeInstanceOf(SaveFileError);
   });
 
   it('puts the picker in the page while it is open (an app web view ignores a detached one)', async () => {

@@ -6,6 +6,8 @@ import { checkSaveBytes, checkSaveText, MAX_SAVE_BYTES } from './saveLimits';
 const GZIP_MAGIC_0 = 0x1f;
 const GZIP_MAGIC_1 = 0x8b;
 const GUNZIP_CHUNK_BYTES = 64 * 1024;
+const UNSUPPORTED_COMPRESSED_SAVE_MESSAGE =
+  "This browser can't open this save file. Your save file is kept; update your browser, then try again.";
 
 const isGzip = (bytes: Uint8Array): boolean =>
   bytes.byteLength >= 2 && bytes[0] === GZIP_MAGIC_0 && bytes[1] === GZIP_MAGIC_1;
@@ -22,7 +24,7 @@ async function gzipText(text: string): Promise<ArrayBuffer | null> {
 
 async function gunzipCapped(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
   if (typeof DecompressionStream === 'undefined') {
-    throw new Error('This browser cannot open compressed saves.');
+    throw new SaveFileError(UNSUPPORTED_COMPRESSED_SAVE_MESSAGE, 'DecompressionStream is unavailable');
   }
   let pos = 0;
   const input = new ReadableStream<BufferSource>({

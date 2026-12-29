@@ -395,7 +395,9 @@ for (const size of SIZES) testWithFailingRequests.describe(`online co-op ${size.
     const savePath = testWithFailingRequests.info().outputPath('online-save.legatum');
     await done.saveAs(savePath);
     const raw = readFileSync(savePath);
-    const saveJson = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw).toString('utf8') : raw.toString('utf8');
+    expect(raw[0]).toBe(0x1f);
+    expect(raw[1]).toBe(0x8b);
+    const saveJson = gunzipSync(raw).toString('utf8');
     const { turn: savedTurn } = JSON.parse(saveJson) as SaveFile;
     expect(savedTurn).toBe(2);
 
