@@ -45,7 +45,7 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   if (allDone(node.view?.deeds)) return `Everything is done. It scores when ${node.order ? 'next' : 'this'} turn ends.`;
   const wonder = wonderToChoose(view, node, orders);
   if (wonder === 'none') return `${city.name} can’t build its world wonder yet.`;
-  if (wonder) return wonder === 'soon' ? `Start the wonder in ${city.name} next turn.` : `Only you can start the wonder in ${city.name}.`;
+  if (wonder) return `Only you can start the wonder in ${city.name}.`;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
   if (projectHolds(view, city.id, orders, now)) return `${city.name} runs ${itemName(now, faction)} until you change it. This mission waits.`;

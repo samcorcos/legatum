@@ -3177,6 +3177,8 @@ pub trait ProductionCheckEnv {
 }
 
 struct CoreProductionEnv<'a> {
+    /// Preview only. Moving the mission releases its old city's queued wonder.
+    mission: Option<(crate::missions::Slot, Option<CityId>)>,
     state: &'a GameState,
     city: &'a City,
     era: u8,
@@ -3243,13 +3245,21 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
         if let Some(closed) = great_work_closed::<R>(self.state, self.city.owner) {
             return Some(closed);
         }
-        if let Some(reason) =
-            crate::missions::wonder_blocker(self.state, self.city.owner, self.city.id, building)
-        {
+        if let Some(reason) = match self.mission {
+            Some((slot, _)) => crate::missions::wonder_verdict(
+                self.state.player(self.city.owner).faction,
+                building,
+                |s| s == slot,
+            ),
+            None => {
+                crate::missions::wonder_blocker(self.state, self.city.owner, self.city.id, building)
+            }
+        } {
             return Some(R::word(|| reason));
         }
         if let Some(other) =
             building_limit_holder(self.state, self.city.owner, self.city.id, building)
+            && self.mission.and_then(|(_, from)| from) != Some(other.id)
         {
             let status = if other.producing.is_some_and(data::is_great_work_item) {
                 "under construction"
@@ -3402,7 +3412,12 @@ fn building_check_at_era<R: Reason>(
     starting: bool,
     era: u8,
 ) -> Option<R> {
-    let env = CoreProductionEnv { state, city, era };
+    let env = CoreProductionEnv {
+        state,
+        city,
+        era,
+        mission: None,
+    };
     building_item_check(&env, building, starting)
 }
 
@@ -3715,7 +3730,12 @@ pub(crate) fn production_check_at_era<R: Reason>(
     starting: bool,
     era: u8,
 ) -> Option<R> {
-    let env = CoreProductionEnv { state, city, era };
+    let env = CoreProductionEnv {
+        state,
+        city,
+        era,
+        mission: None,
+    };
     production_item_check(&env, item, starting)
 }
 
@@ -3726,7 +3746,7 @@ pub(crate) fn wonder_building_allowed_at_era(
     state: &GameState,
     city: &City,
     building: BuildingKind,
-    starting: bool,
+    mission: Option<(crate::missions::Slot, Option<CityId>)>,
     era: u8,
 ) -> bool {
     if crate::provinces::is_occupied_outpost(state, city)
@@ -3748,7 +3768,17 @@ pub(crate) fn wonder_building_allowed_at_era(
     {
         return false;
     }
-    building_check_at_era::<Blocked>(state, city, building, starting, era).is_none()
+    building_item_check::<Blocked>(
+        &CoreProductionEnv {
+            state,
+            city,
+            era,
+            mission,
+        },
+        building,
+        true,
+    )
+    .is_none()
 }
 
 /// Land units that pay ordinary military upkeep.

@@ -1,5 +1,7 @@
 # Wonders
 
+For when to choose a wonder and what happens on moving or stopping its mission, see [Mission trees](missions.md).
+
 Part of the Legatum rules reference (index: `index.md`). Answers: How do world wonders, wonder tiles, held wonder VP and natural wonders work?
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 

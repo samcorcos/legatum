@@ -1,3 +1,4 @@
+import { cityAfterOrders } from '../tombForecast';
 import type { Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
 import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
@@ -287,7 +288,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
         const name = p.item ? itemName(p.item, faction) : null;
         // A choice made this turn shows at once, as it does on the banner beside this card.
         const chosen = pendingProduction(orders, city.id);
-        const option = chosen && !sameItem(chosen, city.detail?.producing ?? null) ? city.detail?.options.find((o) => sameItem(o.item, chosen)) : undefined;
+        const option = chosen && !sameItem(chosen, city.detail?.producing ?? null) ? cityAfterOrders(view, city, orders).detail?.options.find((o) => sameItem(o.item, chosen)) : undefined;
         const chosenText = chosen && option ? `Chosen this turn: ${itemName(chosen, faction)}${option.turns > 0 ? ` · ${option.turns} turn${option.turns === 1 ? '' : 's'}` : ''}` : null;
         // A project never finishes, so it shows its per-turn result, never a fraction of a zero cost.
         const d = city.detail!;

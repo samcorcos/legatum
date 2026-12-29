@@ -154,6 +154,10 @@ pub struct Board {
     /// The ground round each kind of land work: the same all game.
     trodden: Vec<[u8; 4]>,
     works: BTreeMap<u32, Work>,
+    /// Cached ground height for each standing work, cleared whenever works or ground heights change.
+    work_z: BTreeMap<u32, f32>,
+    /// Cached center and slope factor of every known hill and mountain tile for `wanted_pages`.
+    steep: Vec<([f32; 2], f32)>,
     /// Which way a model faces on a hex with these roads. The rivers by it count too, so new ones empty its place.
     turns: BTreeMap<u32, (&'static str, Way, Vec<u32>, f32)>,
     /// The lots of each town pack that is here.
@@ -546,6 +550,8 @@ impl Board {
             feet: None,
             trodden: vec![[255, 0, 255, 0]; works::YARDS * (works::YARD * works::YARD) as usize],
             works: BTreeMap::new(),
+            work_z: BTreeMap::new(),
+            steep: vec![],
             turns: BTreeMap::new(),
             lots: BTreeMap::new(),
             towns: BTreeMap::new(),
@@ -599,6 +605,7 @@ impl Board {
             self.borders = self.roads.clone();
             self.growth.resize_with(self.roads.len(), Growth::default);
             self.works.clear();
+            self.work_z.clear();
             self.turns.clear();
             let gone = std::mem::take(&mut self.towns).into_keys();
             for tile in gone.chain(std::mem::take(&mut self.unbuilt)) {
@@ -615,6 +622,20 @@ impl Board {
             (self.bridges, self.bridges_changed) = Default::default();
         }
         self.hexes_changed |= another || !changed.is_empty();
+        if another || !changed.is_empty() {
+            self.steep.clear();
+            if let Some(sight) = &self.land.sight {
+                let [w, h] = sight.size;
+                for i in 0..w * h {
+                    let more = match sight.tile(i as u32).map(|t| t.0) {
+                        Some(Terrain::Mountains) => 2.2,
+                        Some(Terrain::Hills) => 0.8,
+                        _ => continue,
+                    };
+                    self.steep.push((geom::center(i % w, i / w), more));
+                }
+            }
+        }
         for (tile, new) in changed {
             // A wood beside it may take the new land's ground.
             let reach = if new { 100. } else { 40. };
@@ -756,6 +777,7 @@ impl Board {
         }
         let works = self.standing();
         let before = std::mem::take(&mut self.works);
+        self.work_z.clear();
         for (tile, (model, pillaged)) in works {
             let (Some(feet), Some((terrain, ..))) = (&self.feet, sight.tile(tile)) else {
                 continue;
@@ -1453,11 +1475,13 @@ impl Board {
             scatter::check(&pack)?;
         }
         let feet = if name == "works" {
+            self.work_z.clear();
             Some(works::Feet::read(&pack)?)
         } else {
             None
         };
         if name == "wonders" {
+            self.work_z.clear();
             let shapes = wonders::Shapes::read(&pack, files)?;
             self.ground.wonders(d, q, pictures)?;
             for tile in self.land.shape(shapes) {
@@ -1756,6 +1780,7 @@ impl Board {
         }
         for [x0, y0, x1, y1] in self.ground.lay(d, q, &mut self.land, most) {
             self.bridges_changed = true;
+            self.work_z.clear();
             // Whatever is on a hex stands, or swims, within this of its middle.
             let near = [x0 - 40., y0 - 40., x1 + 40., y1 + 40.];
             self.replant_in(near);
@@ -2265,15 +2290,10 @@ impl Board {
         };
         let [w, h] = sight.size;
         // A slope that faces the eye shows its paint larger than flat ground does.
-        let steep = (0..w * h).filter_map(|i| {
-            let more = match sight.tile(i as u32)?.0 {
-                Terrain::Mountains => 2.2,
-                Terrain::Hills => 0.8,
-                _ => return None,
-            };
-            let at = geom::center(i % w, i / w);
-            sees([at[0], at[1], 10.], 45.).then_some((at, more))
-        });
+        let steep = self
+            .steep
+            .iter()
+            .filter_map(|&(at, more)| sees([at[0], at[1], 10.], 45.).then_some((at, more)));
         let bare = |[x0, y0, x1, y1]: land::Rect| {
             let row = |y: f32| (y / geom::ROW_H) as i32;
             let col = |x: f32| (x / geom::HEX_W) as i32;
@@ -2334,12 +2354,20 @@ impl Board {
                 _ if self.land.mountainous(i as u32) => finer(3.6, 1.1),
                 _ => finer(7., 2.),
             };
-            let sides: Vec<_> = (sight.open(i as u32))
-                .map(|e| [at[0], at[1], e as f32 * FRAC_PI_3])
-                .collect();
-            for (list, _) in lists.iter_mut().zip(shown).filter(|(_, shown)| *shown) {
-                list.0[cut].push(at);
-                list.1.extend(&sides);
+            if shown[0] {
+                lists[0].0[cut].push(at);
+            }
+            if shown[1] {
+                lists[1].0[cut].push(at);
+            }
+            for e in sight.open(i as u32) {
+                let side = [at[0], at[1], e as f32 * FRAC_PI_3];
+                if shown[0] {
+                    lists[0].1.push(side);
+                }
+                if shown[1] {
+                    lists[1].1.push(side);
+                }
             }
         }
         for (shown, (hexes, open)) in self.shown.iter_mut().zip(lists) {
@@ -2819,12 +2847,14 @@ impl Board {
                     continue;
                 }
                 // Level ground is one height, save where a shore or a river cuts it.
-                let mut under: Vec<f32> = feet
-                    .turned(work.model, work.turn)
-                    .map(|[a, b]| land.at(x + a, y + b))
-                    .collect();
-                under.sort_by(f32::total_cmp);
-                let z = under.get(under.len() / 2).copied().unwrap_or(0.);
+                let z = *self.work_z.entry(tile).or_insert_with(|| {
+                    let mut under: Vec<f32> = feet
+                        .turned(work.model, work.turn)
+                        .map(|[a, b]| land.at(x + a, y + b))
+                        .collect();
+                    under.sort_by(f32::total_cmp);
+                    under.get(under.len() / 2).copied().unwrap_or(0.)
+                });
                 let seen = live(tile);
                 let down = below(Kind::Work, tile, model.high);
                 let z = z - down.unwrap_or(0.);
@@ -2860,31 +2890,45 @@ impl Board {
             }
         }
         // What grows on a hex that neither the eye nor the sun sees is left out, and the rest looks only at the pieces near it.
-        let growth: Vec<_> = (self.growth.iter())
-            .filter(|g| shows(g.feet.0, g.feet.1 + GROWN))
-            .map(|g| {
+        let mut near_rooms: Vec<scatter::Stand> = Vec::new();
+        let mut growth: Vec<(&Growth, std::ops::Range<usize>)> = Vec::new();
+        for g in &self.growth {
+            if !shows(g.feet.0, g.feet.1 + GROWN) {
+                continue;
+            }
+            let start = near_rooms.len();
+            if !room.is_empty() {
                 let ([x, y, _], wide) = g.feet;
-                let near =
-                    |s: &&scatter::Stand| (s.at[0] - x).hypot(s.at[1] - y) < wide + BESIDE + 1.;
-                (g, room.iter().filter(near).copied().collect::<Vec<_>>())
-            })
-            .collect();
+                let lim = wide + BESIDE + 1.01;
+                let reach2 = lim * lim;
+                for s in &room {
+                    let (dx, dy) = (s.at[0] - x, s.at[1] - y);
+                    if dx * dx + dy * dy < reach2 {
+                        near_rooms.push(*s);
+                    }
+                }
+            }
+            growth.push((g, start..near_rooms.len()));
+        }
         if let Some((pack, loaded)) = models.find(deposits::PACK_NAME) {
-            for ((z, outcrop), room) in growth
-                .iter()
-                .flat_map(|(g, r)| g.deposits.iter().map(move |o| (o, r)))
-            {
-                let Some(scale) = outcrop.clear_scale(room) else {
+            for &(g, ref range) in &growth {
+                if g.deposits.is_empty() {
                     continue;
-                };
-                if let Some(model) = loaded.pack.models.get(outcrop.model()) {
-                    let [x, y] = outcrop.at;
-                    let body = Stand {
-                        scale,
-                        rows: [scatter::PROP, 0],
-                        ..Stand::new([x, y, *z], outcrop.turn, live(outcrop.tile))
+                }
+                let near_room = &near_rooms[range.clone()];
+                for (z, outcrop) in &g.deposits {
+                    let Some(scale) = outcrop.clear_scale(near_room) else {
+                        continue;
                     };
-                    stand(pack, model, body, [0.; 2], 1.);
+                    if let Some(model) = loaded.pack.models.get(outcrop.model()) {
+                        let [x, y] = outcrop.at;
+                        let body = Stand {
+                            scale,
+                            rows: [scatter::PROP, 0],
+                            ..Stand::new([x, y, *z], outcrop.turn, live(outcrop.tile))
+                        };
+                        stand(pack, model, body, [0.; 2], 1.);
+                    }
                 }
             }
         }
@@ -2904,102 +2948,192 @@ impl Board {
         if blows && self.fields.iter().enumerate().any(waves) {
             self.ambient = self.ambient.max(wind::RATE);
         }
-        let mut grow = |pack, model: &pack::Model, mut plant: Stand, fine, share| {
+        // Pre-resolved bucket slots for non-fading vegetation (trees, bushes, tufts).
+        let resolve = |eye: &mut Crowd, sun: &mut Crowd, pack: usize, model: &pack::Model| {
+            let last = model.levels.len() - 1;
+            let eye_slots = [0, 1, 2].map(|l| eye.slot(false, pack, &model.levels[l.min(last)]));
+            let sun_slots =
+                [0, 1, 2].map(|l| sun.slot(false, pack, &model.levels[(l + 1).min(last)]));
+            (eye_slots, sun_slots)
+        };
+        let grow_slot = |eye: &mut Crowd,
+                         sun: &mut Crowd,
+                         ambient: &mut u8,
+                         model: &pack::Model,
+                         eye_slots: [usize; 3],
+                         sun_slots: [usize; 3],
+                         mut plant: Stand,
+                         fine: [f32; 2],
+                         share: f32| {
             if blows && plant.tint[3] > 0 {
                 plant.blend = wind::give(share, model.high * plant.scale, near(plant.at));
             }
-            if stand(pack, model, plant, fine, 1.) && plant.blend[0] > 0 {
-                self.ambient = self.ambient.max(wind::RATE);
+            let middle = [
+                plant.at[0],
+                plant.at[1],
+                plant.at[2] + model.high * plant.scale / 2.,
+            ];
+            let radius = (model.radius.hypot(model.high / 2.)) * plant.scale;
+            let pixels = near(middle) * model.high * plant.scale;
+            let level = copy(pixels, fine);
+            let visible = sees(middle, radius);
+            if visible {
+                eye.push(eye_slots[level], plant);
+            }
+            if sunlit(middle, radius) {
+                sun.push(sun_slots[level], plant);
+            }
+            if visible && plant.blend[0] > 0 {
+                *ambient = (*ambient).max(wind::RATE);
             }
         };
         if let Some((pack, loaded)) = models.find("trees") {
-            for ((z, tree), room) in growth
-                .iter()
-                .flat_map(|(g, r)| g.trees.iter().map(move |t| (t, r)))
-            {
-                let [x, y] = tree.at;
-                let beside = room
-                    .iter()
-                    .filter(|s| (s.at[0] - x).hypot(s.at[1] - y) < BESIDE)
-                    .copied();
-                let scale = tree.scale * tree.room(&beside.collect::<Vec<_>>());
-                let name = scatter::MODELS[tree.model as usize];
-                if let Some(model) = loaded.pack.models.get(name).filter(|_| scale > 0.) {
-                    let [r, g, b] = tree.tint;
-                    let seen = Stand::new([x, y, *z], tree.turn, live(tree.tile));
-                    let body = Stand {
-                        scale,
-                        tint: [r, g, b, seen.tint[3]],
-                        rows: [scatter::TREE, 0],
-                        ..seen
+            let tree_models = scatter::MODELS.map(|name| {
+                let model = loaded.pack.models.get(name)?;
+                let (e, s) = resolve(&mut eye[0], &mut sun[0], pack, model);
+                Some((model, e, s))
+            });
+            for &(g, ref range) in &growth {
+                if g.trees.is_empty() {
+                    continue;
+                }
+                let near_room = &near_rooms[range.clone()];
+                for (z, tree) in &g.trees {
+                    let Some((model, eye_slots, sun_slots)) = tree_models[tree.model as usize]
+                    else {
+                        continue;
                     };
-                    grow(pack, model, body, [20., 0.], wind::tree(tree.model));
+                    let scale = if near_room.is_empty() {
+                        tree.scale
+                    } else {
+                        tree.scale * tree.room_near(near_room, BESIDE)
+                    };
+                    if scale > 0. {
+                        let [x, y] = tree.at;
+                        let [r, gr, b] = tree.tint;
+                        let seen = Stand::new([x, y, *z], tree.turn, live(tree.tile));
+                        let body = Stand {
+                            scale,
+                            tint: [r, gr, b, seen.tint[3]],
+                            rows: [scatter::TREE, 0],
+                            ..seen
+                        };
+                        grow_slot(
+                            &mut eye[0],
+                            &mut sun[0],
+                            &mut self.ambient,
+                            model,
+                            eye_slots,
+                            sun_slots,
+                            body,
+                            [20., 0.],
+                            wind::tree(tree.model),
+                        );
+                    }
                 }
             }
             // A bush is the crown of an oak, its trunk under the ground.
-            if let Some(model) = loaded.pack.models.get(scatter::MODELS[0]) {
-                for ((z, tile, bush), room) in growth
-                    .iter()
-                    .flat_map(|(g, r)| g.bushes.iter().map(move |b| (b, r)))
-                {
-                    let [x, y] = bush.at;
-                    if room
-                        .iter()
-                        .any(|s| (s.at[0] - x).hypot(s.at[1] - y) < s.base + 1.)
-                    {
+            if let Some((model, eye_slots, sun_slots)) = tree_models[0] {
+                for &(g, ref range) in &growth {
+                    if g.bushes.is_empty() {
                         continue;
                     }
-                    // A bush of a few pixels flickers as the map moves, so from far off the bushes close up and take
-                    // on half of the ground's look.
-                    let far = 1. - relief::smooth(1.5, 5., near([x, y, *z]));
-                    let scale = bush.wide * (1. + 0.2 * far) / model.radius;
-                    let seen = Stand::new(
-                        [x, y, z - 0.38 * model.high * scale],
-                        bush.turn,
-                        live(*tile),
-                    );
-                    let shade = (128. * bush.shade) as u8;
-                    let body = Stand {
-                        scale,
-                        owner: [128, 128, 128, (127. * far) as u8],
-                        tint: [shade, shade, shade, seen.tint[3]],
-                        rows: [scatter::PROP, 0],
-                        ..seen
-                    };
-                    grow(pack, model, body, [f32::MAX, 0.], wind::HEDGE);
+                    let near_room = &near_rooms[range.clone()];
+                    for (z, tile, bush) in &g.bushes {
+                        let [x, y] = bush.at;
+                        if covered_by_stand(near_room, [x, y], 1.) {
+                            continue;
+                        }
+                        // A bush of a few pixels flickers as the map moves, so from far off the bushes close up and take
+                        // on half of the ground's look.
+                        let far = 1. - relief::smooth(1.5, 5., near([x, y, *z]));
+                        let scale = bush.wide * (1. + 0.2 * far) / model.radius;
+                        let seen = Stand::new(
+                            [x, y, z - 0.38 * model.high * scale],
+                            bush.turn,
+                            live(*tile),
+                        );
+                        let shade = (128. * bush.shade) as u8;
+                        let body = Stand {
+                            scale,
+                            owner: [128, 128, 128, (127. * far) as u8],
+                            tint: [shade, shade, shade, seen.tint[3]],
+                            rows: [scatter::PROP, 0],
+                            ..seen
+                        };
+                        grow_slot(
+                            &mut eye[0],
+                            &mut sun[0],
+                            &mut self.ambient,
+                            model,
+                            eye_slots,
+                            sun_slots,
+                            body,
+                            [f32::MAX, 0.],
+                            wind::HEDGE,
+                        );
+                    }
                 }
             }
         }
         let Some((pack, loaded)) = models.find("tufts") else {
             return;
         };
-        for ((z, tuft), room) in growth
-            .iter()
-            .flat_map(|(g, r)| g.tufts.iter().map(move |t| (t, r)))
-        {
-            let [x, y] = tuft.at;
-            // They sink into the grass before they are only a few pixels high.
-            let size = relief::smooth(3., 4.5, near([x, y, *z]));
-            let covered = || {
-                room.iter()
-                    .any(|s| (s.at[0] - x).hypot(s.at[1] - y) < s.base + 1.5)
-            };
-            let model = loaded.pack.models.get(tuft.model);
-            if let Some(model) = model.filter(|_| size > 0. && !covered()) {
-                let seen = Stand::new([x, y, *z], tuft.turn, live(tuft.tile));
-                let (own, [r, g, b]) = match tuft.reed {
-                    true => (0.8, [150, 185, 105]),
-                    false => (0.45, [180; 3]),
+        let eye_pos = glam::Vec3::from(view.eye_at());
+        let depth = view.depth() * density;
+        let mut tuft_cache: Vec<(&'static str, &pack::Model, [usize; 3], [usize; 3])> = Vec::new();
+        for &(g, ref range) in &growth {
+            if g.tufts.is_empty() {
+                continue;
+            }
+            // Skip the entire hex's tufts when even the closest point on its bounding sphere stays below the fade-in threshold.
+            let min_d = eye_pos.distance(g.feet.0.into()) - g.feet.1;
+            if min_d > 0. && depth <= min_d * 2.99 {
+                continue;
+            }
+            let near_room = &near_rooms[range.clone()];
+            for (z, tuft) in &g.tufts {
+                let [x, y] = tuft.at;
+                // They sink into the grass before they are only a few pixels high.
+                let size = relief::smooth(3., 4.5, near([x, y, *z]));
+                if size <= 0. || covered_by_stand(near_room, [x, y], 1.5) {
+                    continue;
+                }
+                let entry = if let Some(&found) = tuft_cache.iter().find(|e| e.0 == tuft.model) {
+                    Some((found.1, found.2, found.3))
+                } else if let Some(model) = loaded.pack.models.get(tuft.model) {
+                    let (e, s) = resolve(&mut eye[0], &mut sun[0], pack, model);
+                    tuft_cache.push((tuft.model, model, e, s));
+                    Some((model, e, s))
+                } else {
+                    None
                 };
-                let ground = (255. * (1. - own * size)) as u8;
-                let body = Stand {
-                    scale: tuft.scale * size,
-                    owner: [128, 128, 128, ground],
-                    tint: [r, g, b, seen.tint[3]],
-                    rows: [scatter::PROP, 0],
-                    ..seen
-                };
-                grow(pack, model, body, [0.; 2], wind::GRASS);
+                if let Some((model, eye_slots, sun_slots)) = entry {
+                    let seen = Stand::new([x, y, *z], tuft.turn, live(tuft.tile));
+                    let (own, [r, gr, b]) = match tuft.reed {
+                        true => (0.8, [150, 185, 105]),
+                        false => (0.45, [180; 3]),
+                    };
+                    let ground = (255. * (1. - own * size)) as u8;
+                    let body = Stand {
+                        scale: tuft.scale * size,
+                        owner: [128, 128, 128, ground],
+                        tint: [r, gr, b, seen.tint[3]],
+                        rows: [scatter::PROP, 0],
+                        ..seen
+                    };
+                    grow_slot(
+                        &mut eye[0],
+                        &mut sun[0],
+                        &mut self.ambient,
+                        model,
+                        eye_slots,
+                        sun_slots,
+                        body,
+                        [0.; 2],
+                        wind::GRASS,
+                    );
+                }
             }
         }
     }
@@ -3009,6 +3143,16 @@ impl Board {
 /// as far as a stroke strays (`raised` in ground.wgsl).
 fn seen_from([x0, y0, x1, y1]: land::Rect) -> land::Rect {
     [x0 - 24., y0 - 24., x1 + 24., y1 + 24.]
+}
+
+/// Whether a unit stand covers `[x, y]` within `s.base + pad`, using an exact bounding-box reject before `hypot`.
+fn covered_by_stand(near_room: &[scatter::Stand], [x, y]: [f32; 2], pad: f32) -> bool {
+    !near_room.is_empty()
+        && near_room.iter().any(|s| {
+            let (dx, dy) = (s.at[0] - x, s.at[1] - y);
+            let lim = s.base + pad;
+            dx.abs() < lim && dy.abs() < lim && dx.hypot(dy) < lim
+        })
 }
 
 /// The hexes whose row is not the same in both lists. Each list is in order of its hexes.
@@ -4453,5 +4597,26 @@ mod tests {
         assert_eq!(first.len(), 30);
         assert_ne!(first, fresh, "the rivers turn nothing here");
         assert_eq!(send(&mut board, 1, false), fresh);
+    }
+
+    #[test]
+    fn covered_by_stand_matches_strict_hypot_at_unit_boundary() {
+        // Exact boundary case: hypot == 10.836 + 1.5 == 12.336_f32 (squared comparison would falsely cover).
+        let tuft = [1228.307_f32, 56.781567_f32];
+        let stand = scatter::Stand {
+            at: [1240.3253_f32, 54.0_f32],
+            base: 10.836_f32,
+            high: 20.,
+        };
+        assert_eq!(
+            (stand.at[0] - tuft[0]).hypot(stand.at[1] - tuft[1]),
+            stand.base + 1.5
+        );
+        assert!(!covered_by_stand(&[stand], tuft, 1.5));
+        let closer = scatter::Stand {
+            at: [1240.3252_f32, 54.0_f32],
+            ..stand
+        };
+        assert!(covered_by_stand(&[closer], tuft, 1.5));
     }
 }

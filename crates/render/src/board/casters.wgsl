@@ -2,6 +2,7 @@
 // whether anything near could shade it and how soft that shadow is.
 @group(1) @binding(0) var seen: texture_depth_2d;
 @group(1) @binding(1) var heights: texture_2d<f32>;
+@group(1) @binding(2) var point_sampler: sampler;
 
 @vertex fn whole(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
     return vec4(vec2f(f32(i32(i&1u)*4-1),f32(i32(i>>1u)*4-1)),0.,1.);
@@ -17,16 +18,24 @@ fn climb(i: i32) -> vec2f {
     let x = climb(0);
     let y = climb(1);
     let z = climb(2);
-    let size = f32(textureDimensions(seen).x);
+    let inv_size = 1./f32(textureDimensions(seen).x);
     let first = vec2i(at.xy)*SQUARE;
+    let dx = 2.*inv_size*x.x;
+    let dy = -2.*inv_size*y.x;
+    let base0 = ((-1.+inv_size)-x.y)*x.x+((1.-inv_size)-y.y)*y.x-z.y*z.x;
+    let tile_base = base0+f32(first.x)*dx+f32(first.y)*dy;
+    let quad_off = vec4(dy,dx+dy,dx,0.);
     var out = vec2(-99.,999.);
-    for (var k = 0; k < SQUARE*SQUARE; k++) {
-        let t = first+vec2(k%SQUARE,k/SQUARE);
-        let d = textureLoad(seen,t,0);
-        let c = (vec2f(t)+.5)/size*vec2(2.,-2.)+vec2(-1.,1.);
-        // The sun sees nothing at all here.
-        let h = select((c.x-x.y)*x.x+(c.y-y.y)*y.x+(d-z.y)*z.x,-99.,d == 1.);
-        out = vec2(max(out.x,h),min(out.y,h));
+    for (var qy = 0; qy < SQUARE/2; qy++) {
+        let row_base = tile_base+f32(qy*2)*dy;
+        let v = (f32(first.y+qy*2)+1.)*inv_size;
+        for (var qx = 0; qx < SQUARE/2; qx++) {
+            let u = (f32(first.x+qx*2)+1.)*inv_size;
+            let d = textureGather(seen,point_sampler,vec2(u,v));
+            let h = select(vec4(row_base+f32(qx*2)*dx)+quad_off+d*z.x,vec4(-99.),d == vec4(1.));
+            out.x = max(out.x,max(max(h.x,h.y),max(h.z,h.w)));
+            out.y = min(out.y,min(min(h.x,h.y),min(h.z,h.w)));
+        }
     }
     return vec4(out,0.,1.);
 }

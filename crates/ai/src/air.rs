@@ -220,7 +220,7 @@ fn spill_population(
     }
     view.cities
         .iter()
-        .find(|c| c.pos == pos && c.hp <= 0 && view.at_war(view.me, c.owner))
+        .find(|c| c.pos == pos && c.hp <= 0 && c.walls_hp <= 0 && view.at_war(view.me, c.owner))
         .map(|c| c.population)
 }
 
@@ -729,7 +729,7 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
                 {
                     value += f.win_chance as i32 * worth / 100;
                 }
-                // Rules 147: a strike that outlasts a fallen city's garrison (alone, after the
+                // Rules 147: with the Walls down, a strike that outlasts the garrison (alone, after the
                 // strikes already planned have killed it, or together with them, with damage to
                 // spare) kills one population too. An exact kill does not.
                 let outlasts = marginal_strikes
@@ -1335,7 +1335,15 @@ mod tests {
         assert!(air_orders(&near, true).is_empty());
     }
 
-    /// Rules 147: a strike that outlasts a fallen city's garrison kills population too, so the
+    fn recover_walls(view: &mut PlayerView) {
+        view.cities
+            .iter_mut()
+            .find(|c| c.owner == RIVAL)
+            .unwrap()
+            .walls_hp = 1000;
+    }
+
+    /// Rules 147: with Walls down, a strike that outlasts the garrison kills population too, so the
     /// Bombers keep striking once the garrison is dead, but never blow up a city our melee can
     /// walk into this turn.
     #[test]
@@ -1358,7 +1366,7 @@ mod tests {
             v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = 1;
             v
         };
-        let v = build(3, false);
+        let mut v = build(3, false);
         let f = forecast_attack_mode(&v, UnitId(30), off(10, 8), AttackMode::Ranged).unwrap();
         assert!(f.spill.is_some(), "{f:?}");
         let strike = |plane| Order::AirStrike {
@@ -1368,7 +1376,14 @@ mod tests {
         // The second Bomber strikes the garrison the first already kills: it carries over too.
         assert_eq!(air_orders(&v, true), vec![strike(30), strike(31)]);
         // A one-population city our Infantry can walk into: no strike would leave it standing.
-        assert!(air_orders(&build(1, true), true).is_empty());
+        let mut near = build(1, true);
+        assert!(air_orders(&near, true).is_empty());
+
+        // Recovered Walls protect the population, so clear the guard and stop in both cases.
+        for view in [&mut v, &mut near] {
+            recover_walls(view);
+            assert_eq!(air_orders(view, true), vec![strike(30)]);
+        }
     }
 
     #[test]
@@ -1403,7 +1418,7 @@ mod tests {
             target: off(10, 8),
         };
         // Two strikes leave damage to spare: only the first flies.
-        let v = build(hit + hit / 2);
+        let mut v = build(hit + hit / 2);
         assert!(
             forecast_attack_mode(&v, UnitId(30), off(10, 8), AttackMode::Ranged)
                 .unwrap()
@@ -1411,6 +1426,9 @@ mod tests {
                 .is_none()
         );
         assert_eq!(air_orders(&v, true), vec![strike(30)]);
+        // Behind recovered Walls the second strike can safely finish the guard.
+        recover_walls(&mut v);
+        assert_eq!(air_orders(&v, true), vec![strike(30), strike(31)]);
         // Two strikes that kill it exactly carry nothing over: both fly. A wounded Tank is
         // weaker, so the exact health is found from the strike on the Tank at that health.
         let hit_at = |hp: i32| {
