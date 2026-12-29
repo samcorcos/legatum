@@ -10,6 +10,7 @@ import { citiesFixture } from '../../test/citiesFixture';
 import { viewFromFixture } from '../../test/fixtureEngine';
 import { CommandBar } from '../CommandBar';
 import { useAskClaude } from './askClaude';
+import { NO_CHAT, useChat } from './askState';
 import { AskSettings } from './AskSettings';
 import { SettingsPage } from '../../mobile/pages/SettingsPage';
 
@@ -33,6 +34,7 @@ const status = () => screen.getByRole('status').textContent;
 
 beforeEach(() => {
   localStorage.clear();
+  useChat.setState(NO_CHAT, true);
   fetched.mockReset();
   vi.stubGlobal('fetch', fetched);
   choose(true);
@@ -97,7 +99,7 @@ it('turns on only through Settings, and off from the bar', async () => {
   expect(fetched).not.toHaveBeenCalled();
 });
 
-it.each([['goes online', { net: {} as never }], ['gets a second player', { humans: [0, 1] }], ['moves to another turn', null]])(
+it.each([['gets a second player', { humans: [0, 1] }], ['moves to another turn', null]])(
   'drops the prompt when the game %s, and sends nothing', async (_, change) => {
     choose(null);
     const view = start();
@@ -111,11 +113,11 @@ it.each([['goes online', { net: {} as never }], ['gets a second player', { human
     expect(fetched).not.toHaveBeenCalled();
   });
 
-it('does not send from a row drawn before the game went online', async () => {
+it('does not send from a row drawn before a second player shared the screen', async () => {
   start();
   await type('why am I poor?');
   const row = screen.getByRole('option', { name: /Claude/ });
-  act(() => { useGame.setState({ net: {} as never }); row.click(); });
+  act(() => { useGame.setState({ humans: [0, 1] }); row.click(); });
   expect(fetched).not.toHaveBeenCalled();
 });
 
@@ -299,27 +301,116 @@ it('says it does not know when Claude does not', async () => {
   await waitFor(() => expect(status()).toContain('don’t know'));
 });
 
-it('drops a reply to a turn that is over, or to a question left behind', async () => {
+it('drops a reply to a game or a question left behind, and keeps one that comes a turn later', async () => {
   let answer!: (r: Response) => void;
   const late = () => fetched.mockImplementation(() => new Promise((r) => { answer = r; }));
   late();
   const view = start();
   await type('how do my units heal?{Enter}');
   expect(status()).toContain('Thinking');
-  useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] });
-  answer(Response.json({ answer: 'Late words.', show: null, next: [] }));
-  await waitFor(() => expect(status()).toContain('Leave the unit alone'));
-  expect(status()).not.toContain('Late words');
-  late();
-  await type('how do my units heal?{Enter}');
-  await userEvent.keyboard('{Backspace}');
+  act(() => useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] }));
+  answer(Response.json({ answer: 'A turn later.', show: null, next: [] }));
+  await waitFor(() => expect(status()).toContain('A turn later.'));
+  await type('and then?{Enter}');
+  act(() => useGame.setState({ sessionResets: useGame.getState().sessionResets + 1 }));
   answer(Response.json({ answer: 'Late words.', show: null, next: [] }));
   await new Promise((r) => setTimeout(r, 20));
+  expect(status()).not.toMatch(/later|Late words/);
+  await type('how do my units heal?{Enter}');
+  const first = answer;
+  await userEvent.keyboard('{Backspace}');
   expect(status()).toBe('');
+  await type('why am I poor?{Enter}');
+  first(Response.json({ answer: 'Late words.', show: null, next: [] }));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(status()).toContain('Thinking');
+  expect(status()).not.toContain('Late words');
 });
 
-it('keeps to the written answers in a shared or online game', async () => {
+const sent = (call: number) => JSON.parse(fetched.mock.calls[call]![1].body) as { question: string; facts: { id: string; question: string; text: string }[] };
+const fact = (call: number, id: string) => sent(call).facts.find((f) => f.id === id)?.text;
+
+it('is a chat: a follow-up keeps what was said on show and sends it along', async () => {
+  start();
+  await type('why am I poor?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(fact(0, 'chat')).toBeUndefined();
+  reply({ answer: 'Horsemen too.', show: null, next: [] });
+  // Not a question, and the name of a place: in a chat both still go to Claude.
+  await type('and cities');
+  expect(status()).toContain('Units with Siege.');
+  expect(screen.getAllByRole('option')[0]!.textContent).toBe('Ask “and cities”Claude');
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(status()).toContain('Horsemen too.'));
+  expect(status()).toMatch(/why am I poor\?.*Units with Siege\..*and cities.*Horsemen too\./);
+  expect(sent(1).question).toBe('and cities');
+  expect(fact(1, 'chat')).toBe('Player: why am I poor?\nYou: Units with Siege.');
+});
+
+it('follows on from a written answer', async () => {
+  start();
+  await userEvent.click(screen.getByRole('option', { name: /^How do I get more Gold/ }));
+  expect(fetched).not.toHaveBeenCalled();
+  await type('is that a lot?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(fact(0, 'chat')).toMatch(/^Player: How do I get more Gold\?\nYou: .+/);
+});
+
+it('is one row away when the bar opens again, but a new question there starts a new chat', async () => {
+  start();
+  await type('why am I poor?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  cleanup();
+  render(<CommandBar close={vi.fn()} places={{ menu: openMenu, sidebar: vi.fn() }} />);
+  expect(status()).toBe('');
+  await userEvent.click(screen.getByRole('option', { name: 'Back to your chat' }));
+  expect(status()).toContain('Units with Siege.');
+  await userEvent.keyboard('{Backspace}');
+  await type('why is my army weak?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(status()).not.toContain('poor');
+  expect(fact(1, 'chat')).toBeUndefined();
+});
+
+it('keeps a long chat within the server’s limits', async () => {
+  useChat.setState({ game: useGame.getInitialState().sessionResets, asked: 'win', typed: null,
+    past: Array.from({ length: 30 }, (_, i) => ({ question: 'q'.repeat(200) + i, answer: 'a'.repeat(700), claude: true })) });
+  start({ sessionResets: useGame.getInitialState().sessionResets });
+  await userEvent.click(screen.getByRole('option', { name: 'Back to your chat' }));
+  await type('what are granaries, spearmen, archers, walls and barracks for?{Enter}');
+  const { facts } = sent(0);
+  expect(facts.length).toBeLessThanOrEqual(20);
+  for (const f of facts) { expect(f.id).toMatch(/^[a-z]{2,16}$/); expect(f.text.length).toBeLessThanOrEqual(2000); expect(f.question.length).toBeLessThanOrEqual(120); }
+  expect(fetched.mock.calls[0]![1].body.length).toBeLessThan(16 * 1024);
+});
+
+it('tells Claude what the player has, and the card of a thing the question names', async () => {
+  const view = viewFromFixture(citiesFixture(), 0);
+  start({ views: [{ ...view, industry: {} as never }] });
+  await type('why do I need munitions?{Enter}');
+  const facts = sent(0).facts;
+  expect(facts.find((f) => f.question.startsWith('What is Munitions'))!.text).toMatch(/Riflemen.*each use 1/);
+  expect(fact(0, 'empire')).toContain(view.cities.find((c) => c.owner === view.me)!.name);
+  expect(fact(0, 'game')).toContain('Industry (Beta) is on');
+});
+
+it('tries once more when an answer fails the check', async () => {
+  reply({ answer: 'Second try.', show: null, next: [] });
+  fetched.mockImplementationOnce(async () => Response.json({ error: 'answer', why: 'unknown place' }, { status: 502 }));
+  start();
+  await type('why am I poor?{Enter}');
+  await waitFor(() => expect(status()).toContain('Second try.'));
+  expect(fetched).toHaveBeenCalledTimes(2);
+});
+
+it('answers in an online game, where each player has their own device', async () => {
   start({ net: {} as never });
+  await type('what are my units for?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+});
+
+it('keeps to the written answers when two players share the screen', async () => {
+  start({ humans: [0, 1] });
   await type('how do my units heal?');
   expect(screen.queryByRole('option', { name: /Claude/ })).toBeNull();
 });
@@ -353,7 +444,7 @@ it('says what is sent beside the switch, on a computer and a phone', () => {
   for (const screenOf of [<AskSettings />, <SettingsPage onClose={vi.fn()} onAccount={vi.fn()} />]) {
     const { container } = render(screenOf);
     expect(container.textContent).toContain('Let Claude answer typed questions');
-    expect(container.textContent).toContain('Anthropic gets your typed questions and game facts, including city names');
+    expect(container.textContent).toContain('Anthropic gets your typed questions, the chat so far and game facts, including city names');
     cleanup();
   }
 });

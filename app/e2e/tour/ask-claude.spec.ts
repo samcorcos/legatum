@@ -46,6 +46,17 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     reply();
     await expect(bar.getByRole('status')).toContainText('Answered by Claude');
     await shot('answer');
+    // A follow-up: the first answer stays, and the newest is in view.
+    await input.fill('and what if I can’t?');
+    await expect(bar.getByRole('status')).toContainText('Research Mathematics first');
+    await shot('follow-typed');
+    await input.press('Enter');
+    await expect(bar.locator('.command-past h3')).toHaveCount(1);
+    await expect(bar.getByText('Answered by Claude')).toHaveCount(2);
+    await expect(bar.getByRole('heading', { name: 'and what if I can’t?' })).toBeInViewport({ ratio: 1 });
+    await shot('follow');
+    const box = (await bar.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
     await bar.getByRole('option', { name: 'Show me in Research' }).click();
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
   });
@@ -69,7 +80,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
       await expect(status).toContainText(says);
       await page.screenshot({ path: `test-results/claude-${name}-${width}.png` });
       // The reason is read first: it is in the window, and nothing is cut off sideways.
-      const box = (await status.locator('p').first().boundingBox())!;
+      const box = (await status.locator('> div').last().locator('p').first().boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(box.y + box.height).toBeLessThanOrEqual(height);
       expect(await status.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
