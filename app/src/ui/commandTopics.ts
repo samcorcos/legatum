@@ -4,7 +4,7 @@ import {
 } from '../data';
 import { MACHINES_UNITS, MUNITIONS_UNITS, STEEL_UNITS } from '../industry';
 import { perkName, perkSummary } from '../promotion';
-import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
+import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitSupplyLine } from '../resources';
 import { missionTree } from '../missions/catalog';
 import { missionsOn, missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
@@ -71,7 +71,9 @@ export function topics(s: State): Destination[] {
       named.add(name);
       const own = name === mine, standard = it.kind === 'Unit' ? UNIT_NAME[it.unit] : it.kind === 'Building' ? BUILDING_NAME[it.building] : name;
       const summary = itemSummary(it, people, industry, missions), full = itemDescription(it, people, industry, missions);
+      const supply = it.kind === 'Unit' ? unitSupplyLine(it.unit, people, industry) : null;
       rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
+        ...(supply ? [supply] : []),
         // An improvement's description leaves out what it gives.
         ...(it.kind === 'Building' && TWO_LINES.has(it.building) ? [summary, full] : it.kind !== 'Improvement' ? [full] : improvementUseless(people, it.improvement) ? [`Gives you nothing: you have no ${people === 'Inca' ? 'Gold' : 'Production'}`] : [summary, full]),
         ...(name !== standard && !standard.startsWith('Upgrade') && !full.includes('eplaces') ? ['Replaces the ' + standard] : []),

@@ -149,6 +149,16 @@ describe('a tech card states a unit once', () => {
   const cardOf = (tech: Parameters<typeof techCardUnlocks>[1], faction: Faction) =>
     techCardUnlocks({ unlocks: unitsOf(tech).map((unit) => unlockOf(tech, unit, faction)) } as ResearchView, tech, faction);
 
+  it('gives the same supply on the Tank row and hover, under the active rules', () => {
+    const tech = 'ArmouredWarfare';
+    const view = { unlocks: [unlockOf(tech, 'Tank', 'India')] } as ResearchView;
+    for (const industry of [false, true]) {
+      const row = techCardUnlocks(view, tech, 'India', industry).find((u) => u.label === 'Tank')!;
+      expect(row.supply).toMatch(industry ? /Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/ : /^Uses 1 Oil$/);
+      expect(unlockHover(row, 'India', false, industry)).toMatchObject({ rule: row.supply });
+    }
+  });
+
   it('puts the Stealth aircraft reach, guard, intercept, Silicon and upgrade path on their rows', () => {
     const card = cardOf('StealthTechnology', 'India');
     const ranged = (unit: UnitKind) => `${unitStatsFor('India', unit).ranged} ranged`;

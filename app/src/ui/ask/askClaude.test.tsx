@@ -737,6 +737,13 @@ it('gives no order when Claude goes and an order moves up into its place', async
 });
 
 const industry = () => ({ views: [{ ...viewFromFixture(citiesFixture(), 0), industry: {} as never }] });
+it('answers “what units need munitions” directly even with online answers enabled', async () => {
+  start(industry());
+  await type('what units need munitions{Enter}');
+  expect(status()).toMatch(/Riflemen, Trench Infantry, Infantry and Rocket Artillery each use 1/);
+  expect(fetched).not.toHaveBeenCalled();
+});
+
 it('answers “what are munitions for?” in the bar, and Claude can go on from it', async () => {
   start(industry());
   await type('what are munitions for?{Enter}');
