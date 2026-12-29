@@ -29,6 +29,7 @@ Current principles and decisions, one line each with date and who. The user's fu
 - **Principles of Victory** (Sam, 2026-12-29, #4094): enduring victory and scoring philosophy lives in `docs/design/principles-of-victory.md` (grounded in [the Russia playtest and pursuit test](../../../docs/design/decisions/2026-12/27-investment-and-victory.md)).
 
 - **Factions are TI4, not Eclipse or Civ:** each breaks one core rule and pays for it with a constraint that follows from its story; no arbitrary number tweaks (user, 2026-10). Full method in `legatum-factions`.
+- **Plain language, no riddles** (Sam, 2026-12-29, `docs/design/decisions/2026-12/29-plain-language-no-riddles.md`): write principles, design docs, RFCs, and proposals in plain, direct English that states literally what is meant — never riddles, idioms, or poetic aphorisms (write "Combat is deterministic" and "Terrain matters in combat", not "The enemy is uncertain. The arithmetic is not.").
 - **Every mechanic must matter in this game** and serve explore, expand, build, compete; if a rule needs explaining, simplify it (user, 2026-10-17). Every rule fits one plain sentence.
 - **Bonuses scale across eras:** percentages or existing progression, never flat numbers that fade.
 - **Expansion is the core loop;** staying small is not a strategy (user, 2026-10-01).
