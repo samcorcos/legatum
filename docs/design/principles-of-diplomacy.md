@@ -21,7 +21,7 @@ This charter defines Legatum's diplomacy philosophy, coupled-system rules, and r
 
 4. **Every war has an honourable exit, but not on day one.**
    - Leaving a shared war early via separate Peace (which still requires the opponent's consent) should carry a reputation cost. That cost fades as the war drags on and as the empire contributes meaningful composite war effort, and disappears when the empire is collapsing.
-   - Nobody is ever legally forbidden from offering or signing Peace.
+   - An alliance, coalition, or reputation rule can never prevent a team from offering or accepting an otherwise legal separate Peace.
    - A Peace forced by war weariness ([`29-limited-wars.md`](decisions/2026-12/29-limited-wars.md)) is never desertion.
 
 5. **Deeds are public, judgements are private, and refusals give reasons — with zero information leaks.**
@@ -80,7 +80,7 @@ A diplomacy proposal must never:
 1. Store or display a single aggregated trust, opinion, or warmonger score.
 2. Penalize an empire for leading, or let extra AI deterrence or reputation penalties flip or deter an attack against a runaway leader or victory holder.
 3. Hard-code loyalty, honesty, or betrayal tendencies by faction identity.
-4. Force an empire into an ally's offensive war, or legally forbid offering or accepting Peace.
+4. Force an empire into an ally's offensive war, or let an alliance, coalition, or reputation rule prevent a team from offering or accepting an otherwise legal separate Peace.
 5. Credit bare declarations, signatures, or passive turns as war participation (answering a call may be a reliability deed, never war effort).
 6. Leak fogged troop movements, hidden planner intent, private Gold income, private calls, or private deals through a reputation line, war-effort breakdown, or refusal reason.
 7. Gate AI reactions behind a sharp visible cliff that a player can sit just beneath *(explicit beta exception: the off-by-default Limited wars beta's visible 3-point conquest trigger in [`29-limited-wars.md`](decisions/2026-12/29-limited-wars.md), monitored for players parking at 2 points)*.
