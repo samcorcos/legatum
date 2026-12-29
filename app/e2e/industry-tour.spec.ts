@@ -321,6 +321,17 @@ for (const vp of VIEWPORTS) {
           sight: 2,
         };
 
+        // Match the Rifleman using one Niter and one Coal in the supply totals below.
+        const rifleman: UnitView = {
+          ...activeTank,
+          id: 947,
+          kind: 'Rifleman',
+          pos: roadHexes[1]!,
+          moves_left: 2,
+          max_moves: 2,
+          strength: 41,
+        };
+
         const cavUpgrade: UnitView = {
           id: 948,
           owner: v0.me,
@@ -369,7 +380,7 @@ for (const vp of VIEWPORTS) {
           ...v0,
           tiles,
           cities: [donorCity, donor2City, recipCity, blockedRecipCity, ...v0.cities.filter((c) => c.id !== cap.id)],
-          units: [...v0.units, cavUpgrade, activeTank, enemyBlocker],
+          units: [...v0.units, rifleman, cavUpgrade, activeTank, enemyBlocker],
           research: {
             ...v0.research,
             era: 5,
@@ -473,6 +484,9 @@ for (const vp of VIEWPORTS) {
       await munitionsChip.click();
       await expect(page.getByTestId('munitions-tip')).toBeVisible();
       await expect(page.getByTestId('munitions-tip')).toContainText(`Munitions Works in ${staged.capName}`);
+      const users = page.getByTestId('munitions-tip').locator('.supply-user');
+      await expect(users.filter({ hasText: 'Rifleman' }).locator('.supply-count')).toHaveText('1');
+      await expect(users.filter({ hasText: 'Infantry' })).toHaveCount(0); // Enemy unit.
       await expect(page.getByTestId('munitions-tip')).toBeInViewport();
       await shot(page, `industry-hud-munitions-${vp.name}`);
 
