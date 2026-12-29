@@ -7,7 +7,7 @@ that they're in". The largest may reach about 40% into the hexes round it, small
 **What it means (lead).**
 
 - **One house.** An ordinary house has the same bulk in every town, whatever its age, people or size. A larger city shows more
-  houses, never smaller ones (only the two smallest Ancient towns tie, since the hamlet has sheds among its buildings). Walls and
+  houses, never smaller ones. Walls and
   their towers are one size too.
 - **Four sizes.** A town's room grows at the sizes where its look already changed. A small town keeps well inside its hex; the
   largest open one is about one and a half hexes across at its widest up to the Renaissance, and 1.8 in the Future. Walled towns
