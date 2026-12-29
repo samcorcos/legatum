@@ -329,22 +329,94 @@ test.describe('strike card height', () => {
 
   test.describe('touch', () => {
     test.use({ hasTouch: true });
-    test("the countdown line fits the tablet's card at 1024x768", async ({ page }) => {
-      await page.setViewportSize({ width: 1024, height: 768 });
-      const { fixture: f, walled } = assaultFixture(true);
-      f.cities.find((c) => c.id === walled.city)!.name = 'Thessalonica';
-      await loadFixture(page, coreFixture(f), 2);
-      await holdCountdown(page, walled.city);
-      await selectUnit(page, walled.first);
-      const card = page.locator('.map-touch-card'), hold = card.getByTestId('forecast-summary').getByTestId('forecast-hold');
-      const at = await tourHexPoint(page, walled.pos);
+    // Move the real target above and below the map centre. The top card has 56px less room.
+    async function tapCity(page: Page, target: { first: number; pos: Hex }, edge: 'top' | 'bottom') {
+      await selectUnit(page, target.first);
+      await tourHexPoint(page, target.pos);
+      const at = await page.evaluate(({ pos, edge }) => {
+        const { legatumMap: map } = window as unknown as GameWindow & { legatumMap: { camera: { y: number; zoom: number }; redraw(): void } };
+        const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        map.camera.y += (map.toScreen(pos).y - b.height * (edge === 'top' ? 0.65 : 0.35)) / map.camera.zoom;
+        map.redraw();
+        const p = map.toScreen(pos);
+        return { x: p.x + b.left, y: p.y + b.top };
+      }, { pos: target.pos, edge });
       await page.touchscreen.tap(at.x, at.y);
-      await expect(hold).toContainText('Their countdown resets');
-      await mkdir('test-results/strike-card-height', { recursive: true });
-      await page.screenshot({ path: 'test-results/strike-card-height/countdown-touch-1024x768.png' });
-      expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth), 'px past the right edge').toBeLessThanOrEqual(0);
-      const [line, foot] = [(await hold.boundingBox())!, (await card.locator('.touch-card-foot').boundingBox())!];
-      expect(line.y + line.height, 'bottom of the countdown line, above Confirm').toBeLessThanOrEqual(foot.y);
-    });
+      const card = page.locator(`.map-touch-card.at-${edge}`);
+      await expect(card.getByRole('button', { name: 'Confirm attack' })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      return card;
+    }
+
+    for (const height of [600, 768]) for (const key of ['walled', 'open'] as const) for (const pooled of [false, true]) {
+      test(`tablet countdown at 1024x${height}, ${key}, ${pooled ? 'combined' : 'lone'}`, async ({ page }) => {
+        await page.setViewportSize({ width: 1024, height });
+        const setup = assaultFixture(true), f = setup.fixture, target = setup[key];
+        f.cities.find((c) => c.id === target.city)!.name = 'Thessalonica';
+        await loadFixture(page, coreFixture(f), 2);
+        await holdCountdown(page, target.city);
+        if (pooled) {
+          const others = key === 'walled' ? [setup.walled.second, ...setup.walled.more] : [target.second];
+          await page.evaluate(({ others, to }) => {
+            (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, ...others.map((unit) => ({ type: 'MoveUnit' as const, unit, to }))]);
+          }, { others, to: target.pos });
+        }
+        for (const edge of ['top', 'bottom'] as const) {
+          const card = await tapCity(page, target, edge), summary = card.getByTestId('forecast-summary');
+          const hold = summary.getByTestId('forecast-hold');
+          await expect(hold).toContainText(/1 VP.*9 of 10.*countdown resets unless they score this turn/);
+          await expect(summary.locator('.forecast-summary-verdict')).toContainText('Thessalonica');
+          await expect(summary.locator('.forecast-summary-line > span > b')).toHaveCount(2);
+          if (key === 'walled') await expect(summary.locator('.forecast-summary-fire')).toContainText(/fires first, −\d+ health/);
+          if (pooled) await expect(card.locator('.forecast-assault')).toHaveAttribute('data-attacks', key === 'walled' ? '4' : '2');
+          const [line, foot] = [(await hold.boundingBox())!, (await card.locator('.touch-card-foot').boundingBox())!];
+          expect(foot.y - line.y - line.height).toBeGreaterThanOrEqual(12);
+          expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+          for (const end of [false, true]) {
+            const confirm = await card.evaluate((el, end) => {
+              el.scrollTop = end ? el.scrollHeight : 0;
+              const button = el.querySelector('.confirm-order')!, b = button.getBoundingClientRect();
+              return { height: b.height, clear: [b.top + 2, b.y + b.height / 2, b.bottom - 2].every((y) =>
+                button.contains(document.elementFromPoint(b.x + b.width / 2, y))) };
+            }, end);
+            expect(confirm.height).toBeGreaterThanOrEqual(44);
+            expect(confirm.clear).toBe(true);
+          }
+          await card.evaluate((el) => { el.scrollTop = 0; });
+          await card.getByRole('button', { name: 'Close tile actions' }).click();
+        }
+      });
+    }
+
+    for (const scenario of ['Siege', 'certain capture', 'no countdown']) {
+      test(`short top tablet card with ${scenario}`, async ({ page }) => {
+        await page.setViewportSize({ width: 1024, height: 600 });
+        const { fixture: f, walled, open, garrison } = assaultFixture();
+        const target = scenario === 'certain capture' ? open : walled;
+        if (scenario === 'Siege') {
+          f.players[0].techs.push('Mathematics');
+          f.units.find((u) => u.id === target.first)!.siege = true;
+        }
+        if (scenario === 'certain capture') {
+          f.units = f.units.filter((u) => u.id !== garrison);
+          f.cities.find((c) => c.id === target.city)!.hp = 1;
+        }
+        await loadFixture(page, coreFixture(f), 2);
+        if (scenario !== 'no countdown') await holdCountdown(page, target.city);
+        const card = await tapCity(page, target, 'top'), summary = card.getByTestId('forecast-summary');
+        if (scenario === 'Siege') await expect(summary.getByTestId('forecast-walls')).toContainText('Siege does full damage');
+        if (scenario === 'certain capture') await expect(summary.locator('.forecast-summary-verdict')).toContainText('You will capture');
+        if (scenario === 'no countdown') {
+          await expect(summary.getByTestId('forecast-hold')).toHaveCount(0);
+          await expect(summary.locator('.forecast-summary-fire + .forecast-outcome')).toBeVisible();
+          await expect(card.locator('.map-touch-head b')).toHaveText('Attack Berea');
+        } else {
+          const hold = summary.getByTestId('forecast-hold');
+          await expect(hold).toContainText('unless they score this turn');
+          const line = (await hold.boundingBox())!, foot = (await card.locator('.touch-card-foot').boundingBox())!;
+          expect(foot.y - line.y - line.height).toBeGreaterThanOrEqual(12);
+        }
+      });
+    }
   });
 });

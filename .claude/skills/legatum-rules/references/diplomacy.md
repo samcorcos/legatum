@@ -95,7 +95,18 @@ The Diplomacy action and an attack that requires a declaration open the same ful
 
 **War**: declaring against a team at plain Peace is a **surprise war** — effective immediately,
 same turn, before ranged fire/movement; a unit can be ordered into enemy territory with the
-declaration in one submission (G20). **At Peace a unit cannot enter the other empire's territory**
+declaration in one submission (G20). Order validation (`rules::project_unit_orders_before_cities`,
+`rules::units::validate_unit_order`) projects each valid surprise declaration together with its
+immediate direct defensive joins (`DiplomacyState::declare_wars`, excluding delayed Alliance
+breaches and optional offensive calls) onto `ranged_state` (for ranged fire, pillage and air
+strikes) and onto a separate lazy war view (`OrderCheckViews::at_war` via
+`forecast::project_wars_on_view`, keeping `plain` isolated for auto-explore and leaving
+disband/upgrade/city `after_units` unprojected). Explicit paths (`MoveUnitPath`) check that
+projected war view — opening closed borders of both the surprise target and its direct defenders
+while refusing paths through a known visible unit or city of either the direct target or a
+defensive entrant where resolution does (Mongols excepted), and refusing explicit-path egress
+from newly opened wartime land into a peaceful third party's closed borders just as resolution
+does — while `MoveUnit` accepts either the plain view or the projected war view plus `declared`. **At Peace a unit cannot enter the other empire's territory**
 (except with Open Borders when deals are on, below, or across a Yam Relay Station holder's land via `goals::holds_open_road`, §8; Mongol Scout and civilian Peace passage was removed 2026-11-06); allies may. Only an Alliance shares vision.
 The AI uses that same opening turn for ranged attacks and eligible melee attacks. Its combat
 forecast projects valid surprise declarations before planning the assault

@@ -48,7 +48,7 @@ export function holdBreakdown(view: PlayerView, row: Pick<TeamStanding, 'team' |
 }
 
 /** A conditional swing, before simultaneous scoring, based only on known city-bound points. */
-export function captureHoldLine(view: PlayerView, city: CityView): string | null {
+export function captureHoldLine(view: PlayerView, city: CityView, compact = false): string | null {
   if (view.finished || view.continued_after_victory) return null;
   const standing = view.standings.find((s) => s.members.includes(city.owner));
   if (!standing || standing.team === view.team || !teamHold(standing)) return null;
@@ -57,5 +57,6 @@ export function captureHoldLine(view: PlayerView, city: CityView): string | null
   // The VP come before the name: "Rome · Rival 1 VP" ran the two together (#2696).
   // Two lines at most: a third cuts the hover card off at 1000x600 (e2e/strike-card-height.spec.ts).
   const effect = loss >= lossToReset(standing) ? 'Their countdown resets unless they score this turn.' : 'Their countdown continues.';
+  if (compact) return `Capture costs them ${loss} VP (${standing.vp - loss} of ${standing.target}). ${effect}`;
   return `Capture takes ${loss} VP from ${nameIfMet(view, standing.team)}, leaving ${standing.vp - loss} of ${standing.target}. ${effect}`;
 }

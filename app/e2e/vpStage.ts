@@ -1,7 +1,7 @@
 // Shared by the victory-holdings specs: give the empires something to hold, in the store only.
 import { expect, type Page } from '@playwright/test';
 import type { useGame } from '../src/store';
-import type { VpSource } from '../src/types';
+import type { PlayerView, VpSource } from '../src/types';
 import { withRace } from '../src/test/raceFixture';
 import { openRivals } from './rivalsDrawer';
 
@@ -31,6 +31,17 @@ export async function stageHoldings(page: Page) {
   // Your row in the rivals table shows the staged points.
   await openRivals(page);
   await expect(page.locator('.rivals .rv-row.mine .rv-vp b')).toHaveText(String(v.standings.find((row) => row.members.includes(v.me))!.vp));
+}
+
+/** Offer your people's great deed in the live view, as a mission that asks for it does. Render only. */
+export async function stageGreatDeed(page: Page, goal: PlayerView['faction_goal'], tomb = false) {
+  await page.evaluate(({ goal, tomb }) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    store.setState({ views: s.views!.map((x, i) => (i !== s.seat ? x : {
+      ...x, faction_goal: goal,
+      ...(tomb ? { actions: { ...x.actions, tomb: { working: false, turns: 0, target: 15, site: x.cities.find((c) => c.owner === x.me)!.id, tomb: null, blocker: null } } } : {}),
+    } as typeof x)) });
+  }, { goal, tomb });
 }
 
 /** Stage the hold-to-win countdown (render only): the first rival has held its target 7 of 10 turns; with `mine`, so have you, 9 of 10. */
