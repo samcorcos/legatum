@@ -22,9 +22,12 @@
 .command-bar [aria-selected=true] span { color: var(--panel-2); }
 .command-bar footer, .command-bar p { margin: 0; padding: 12px 20px; color: var(--ink-2); }
 .command-bar footer { border-top: 1px solid var(--rule); font-size: 13px; }
-/* An explanation below the list: the list keeps five rows, so both fit a 600px window. */
-.command-bar [role=listbox][data-text] { max-height: 212px; }
-.command-text { max-height: min(240px, 31dvh); overflow-y: auto; padding: 12px 20px; border-top: 1px solid var(--rule); line-height: 1.45; }
+/* Allow four or five whole results above the selected unit’s resource requirements. */
+.command-bar [role=listbox][data-text] {
+  max-height: clamp(172px, 100dvh - 488px, 212px);
+  max-height: calc(12px + round(down, clamp(160px, 100dvh - 500px, 200px), 40px));
+}
+.command-text { max-height: min(240px, 38dvh); overflow-y: auto; padding: 12px 20px; border-top: 1px solid var(--rule); line-height: 1.45; }
 .command-bar .command-text p { padding: 0; color: var(--ink); }
 .command-bar .command-text p + p { margin-top: 4px; }
 .command-answer:not(:empty) { padding: 14px 20px; border-bottom: 1px solid var(--rule); max-height: 40dvh; overflow-y: auto; }

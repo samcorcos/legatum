@@ -223,6 +223,7 @@ describe('Industry (Beta) Web UI', () => {
     expect(renderToStaticMarkup(<UnitPanel unit={rocket} view={view} />)).toContain('short of Microchips and Munitions');
     expect(renderToStaticMarkup(<MunitionsTip view={view} />)).toContain('1 idle');
     expect(upgradeCheck(tank, view, 500)?.blocker).toBeNull();
+    expect(industryChips(view, [{ type: 'DisbandUnit', unit: rocket.id }]).microchips.idle).toBe(2);
   });
 
   it('lists a bomber under both materials and frees only the covered allocation on disband', () => {

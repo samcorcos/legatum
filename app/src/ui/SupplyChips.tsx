@@ -495,10 +495,14 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
     factories: pending?.boughtFactoryCities.size, fabs: pending?.boughtChipFabCities.size,
     oil: oilAdded, silicon: pending?.supplyAdded.get('Silicon'),
   });
-  const chipSupply = pending ? chips.supply : (iv.microchips_supply ?? chips.supply);
-  const chipSpare = Math.max(0, chipSupply - chips.committed);
-  const chipIdle = iv.microchips_idle ?? 0;
-  const chipShort = chips.committed > chipSupply || (chipIdle > 0 && !pending);
+  const chipFreed = pending?.microchipsEntries.filter(e => e.count < 0).length ?? 0;
+  const chipIdle = Math.max(0, (iv.microchips_idle ?? 0) - (pending?.microchipsIdleFreed ?? 0));
+  const activeBatches = chipBatches((iv.microchips_used ?? 0) - chipFreed - chipIdle);
+  const coveredCapacity = Math.min(iv.microchips_supply ?? 0, activeBatches * MICROCHIPS_PER_FAB);
+  const chipSupply = pending ? Math.max(chips.supply, coveredCapacity) : (iv.microchips_supply ?? chips.supply);
+  // An older batch can remain covered even when a younger, idle tank prevents new orders.
+  const chipSpare = Math.max(0, Math.min(chipSupply, chips.supply) - chips.committed);
+  const chipShort = chips.committed > chipSupply || chipIdle > 0;
   const batchDelta = chipBatches(chips.committed) - chipBatches(chipCommitments(iv));
   // A zero net supply is omitted on the wire, even if a deposit powers a Fab.
   const oilBefore = iv.oil_available ?? ((oilView?.supplied.total ?? 0) - (iv.nuclear_fission ? 0 : chipBatches(chipCommitments(iv))));
@@ -541,7 +545,6 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const machinesSpareForNew = Math.max(0, machinesNewCap - machinesCommitted);
   // Existing Machines keep seniority over idle Microchips and builds. Only covered
   // batches compete with them for power. All committed batches limit new orders.
-  const activeBatches = chipBatches((iv.microchips_used ?? 0) - chipIdle);
   const oilForActive = oilBefore + oilAdded
     + (iv.nuclear_fission ? 0 : chipBatches(chipCommitments(iv)) - activeBatches);
   const machinesCovered = Math.min(

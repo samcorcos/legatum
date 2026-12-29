@@ -1216,6 +1216,7 @@ export interface PendingSupply {
   boughtMunitionsWorksCities: Set<number>;
   /** Shared Chip Fab batches, including the ones held by active builds. */
   microchipsDelta: number;
+  microchipsIdleFreed: number;
   microchipsEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[];
   replacedMicrochipsCities: Set<number>;
   boughtChipFabCities: Set<number>;
@@ -1276,6 +1277,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   const munitionsEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[] = [];
   const replacedMunitionsCities = new Set<number>();
   const boughtMunitionsWorksCities = new Set<number>();
+  let microchipsIdleFreed = 0;
   const microchipsEntries: PendingSupply['microchipsEntries'] = [];
   const replacedMicrochipsCities = new Set<number>();
   const boughtChipFabCities = new Set<number>();
@@ -1382,7 +1384,10 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         steelFreed += 1;
         steelEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
       }
-      if (unitMicrochipsNeed(u.kind)) microchipsEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
+      if (unitMicrochipsNeed(u.kind)) {
+        if (u.unsupplied_manufactured === 'Microchips' || u.also_unsupplied === 'Microchips') microchipsIdleFreed += 1;
+        microchipsEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
+      }
       if (unitMunitionsNeed(u.kind)) {
         munitionsDelta -= 1;
         munitionsFreed += 1;
@@ -1440,7 +1445,10 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       add(freed, need, 1);
       entries.push({ resource: need, delta: -1, label, targets: target });
     }
-    if (usesChips) microchipsEntries.push({ label, count: -1, targets: target });
+    if (usesChips) {
+      if (a.unsupplied_manufactured === 'Microchips' || a.also_unsupplied === 'Microchips') microchipsIdleFreed += 1;
+      microchipsEntries.push({ label, count: -1, targets: target });
+    }
     if (industry && unitMunitionsNeed(a.kind)) {
       munitionsDelta -= 1;
       munitionsFreed += 1;
@@ -1735,6 +1743,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     replacedMunitionsCities,
     boughtMunitionsWorksCities,
     microchipsDelta,
+    microchipsIdleFreed,
     microchipsEntries,
     replacedMicrochipsCities,
     boughtChipFabCities,
@@ -1798,7 +1807,9 @@ function liveSupplyBlocker(
   const ownBuyCredit = mode.kind === 'buy' && mode.selectedOwnBuy ? 1 : 0;
   const startChipCredit = mode.kind === 'build' && startItem && itemMicrochipsNeed(startItem) ? 1 : 0;
   const curChipCredit = mode.kind === 'build' && curItem && itemMicrochipsNeed(curItem) ? 1 : 0;
-  const currentChips = view.industry ? chipCommitments(view.industry) + pending.microchipsDelta : 0;
+  const startingChips = view.industry ? chipCommitments(view.industry) : 0;
+  const startingBatchCredit = chipBatches(startingChips) - chipBatches(startingChips - startChipCredit);
+  const currentChips = startingChips + pending.microchipsDelta;
   const releasedBatch = chipBatches(currentChips) - chipBatches(currentChips - curChipCredit);
 
   // Haber–Bosch Plant conversion check (core `industry::plant_check(state, city, replacing)`).
@@ -1816,6 +1827,7 @@ function liveSupplyBlocker(
       || pending.steelDemandDelta !== 0
       || pending.machinesDelta !== 0
       || startReleased !== curReleased
+      || startingBatchCredit !== releasedBatch
       || startDiverted !== curDiverted
       || ownBuyCredit > 0;
     if (!plantChanged) return baseBlocker;
@@ -1840,7 +1852,7 @@ function liveSupplyBlocker(
   const isMachines = industry && itemMachinesNeed(option.item);
   const needs = optionNeeds(view, option, option.item);
   // Under Industry, Munitions governs Niter+Coal jointly and Machines governs Steel+Oil jointly;
-  // non-Oil primary needs (Silicon) are checked independently, matching core.
+  // shared Chip Fab inputs are checked once per batch, independently of Munitions.
   const checkedNeeds = needs.filter((r) => !(isMachines && r === 'Oil') && !(isMunitions && (r === 'Niter' || r === 'Coal')));
   if (!isSteel && !isChip && !isMunitions && !isMachines && !checkedNeeds.length) return baseBlocker;
 
@@ -1863,8 +1875,9 @@ function liveSupplyBlocker(
   const curNiterBuildCredit = mode.kind === 'build' && itemNeedsFor(view, curItem).includes('Niter') ? 1 : 0;
   const startCoalBuildCredit = mode.kind === 'build' && itemNeedsFor(view, startItem).includes('Coal') ? 1 : 0;
   const curCoalBuildCredit = mode.kind === 'build' && itemNeedsFor(view, curItem).includes('Coal') ? 1 : 0;
-  const startMachinesCredit = mode.kind === 'build' && startItem && itemMachinesNeed(startItem) ? 1 : 0;
-  const curMachinesCredit = (mode.kind === 'build' && curItem && itemMachinesNeed(curItem) ? 1 : 0) + releasedBatch;
+  const startMachinesCredit = (mode.kind === 'build' && startItem && itemMachinesNeed(startItem) ? 1 : 0) + startingBatchCredit;
+  const directMachineCredit = mode.kind === 'build' && curItem && itemMachinesNeed(curItem) ? 1 : 0;
+  const curMachinesCredit = directMachineCredit + releasedBatch;
   const startSteelRelease = mode.kind === 'build' && isPlant(startItem) && !hasBuiltPlant ? 1 : 0;
   const curSteelRelease = mode.kind === 'build' && isPlant(curItem) && !hasBuiltPlant && !pending.boughtPlantCities.has(city.id) ? 1 : 0;
 
@@ -1928,9 +1941,9 @@ function liveSupplyBlocker(
   if (isChip && view.industry) {
     const iv = view.industry;
     const chips = pending.microchipsDelta - curChipCredit - ownBuyCredit;
-    const batches = chipBatches(currentChips) - chipBatches(chipCommitments(iv) + chips);
+    const batches = chipBatches(currentChips) - chipBatches(startingChips + chips);
     const { blocker } = projectMicrochips(iv, {
-      chips, machines: pending.machinesDelta - curMachinesCredit + releasedBatch - batches,
+      chips, machines: pending.machinesDelta - directMachineCredit - batches,
       steel: pending.steelDemandDelta - pending.steelSupplyDelta - curSteelRelease - curSteelCredit,
       factories: pending.boughtFactoryCities.size, fabs: pending.boughtChipFabCities.size,
       oil: pending.supplyAdded.get('Oil'), silicon: pending.supplyAdded.get('Silicon'),
