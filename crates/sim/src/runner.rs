@@ -557,7 +557,7 @@ fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
         proxy.configure(&mut setup, index);
     }
     setup.rule_experiments = opts.rule_experiments;
-    // Gift, Friends and Abroad require the diplomatic options in the missions lobby.
+    // Gift, Friends and Abroad require the diplomatic options in the standard lobby.
     setup.deals = opts.deals;
     setup.industry = opts.rule_experiments.industry;
     setup.barbarians = opts.barbarians;
@@ -731,7 +731,7 @@ fn play_with_brains(
     let custom = decision_trace.is_some()
         || proxy.is_some_and(|(_, version)| matches!(version, 6..=9))
         || legacy_hard.contains(&true)
-        || (setup.rule_experiments.missions && ignore_missions.contains(&true))
+        || ignore_missions.contains(&true)
         || strategies.iter().any(Option::is_some)
         || search.iter().any(Option::is_some)
         || rival_search.is_some_and(|c| c.omniscient)
@@ -1044,7 +1044,6 @@ fn play_with_brains(
         }
         played += 1;
         telemetry.observe_resolved_turn(turn, &s.state);
-        vp_race.observe_events(turn, &events);
         vp_race.observe_resolved_turn(turn, &s.state);
         if turn == 75 {
             team_vp_turn_75 = s
@@ -1148,13 +1147,6 @@ pub fn record(index: usize, p: &Played, wall_ms: u64, keep_hashes: bool) -> Game
         .iter()
         .filter(|x| Some(x.team) == st.winner)
         .collect();
-    let wonder_sources = |id| {
-        scoring::vp(st, id)
-            .iter()
-            .filter(|(source, _)| matches!(source, legatum_core::VpSource::GreatWork { .. }))
-            .map(|(_, vp)| *vp)
-            .collect::<Vec<_>>()
-    };
     let wonder_stats = WonderStats {
         completions: st
             .history
@@ -1175,15 +1167,6 @@ pub fn record(index: usize, p: &Played, wall_ms: u64, keep_hashes: bool) -> Game
                 _ => None,
             })
             .collect(),
-        held_by_empire: st
-            .players
-            .iter()
-            .map(|x| wonder_sources(x.id).len() as u32)
-            .collect(),
-        winner_vp: winners
-            .iter()
-            .map(|x| wonder_sources(x.id).into_iter().sum::<u32>())
-            .sum(),
     };
     GameRecord {
         index,
@@ -1455,8 +1438,6 @@ mod tests {
             camp: None,
             ordered: false,
             bombed,
-            prize: false,
-            walled: false,
         };
         let count = |events: &[Event]| {
             let mut telemetry = crate::telemetry::Collector::default();
@@ -1604,7 +1585,6 @@ mod tests {
         assert_eq!(super::setup_for(3430, &opts), base);
         opts.lobby.players = 6;
         opts.lobby.mirror = true;
-        opts.rule_experiments.missions = true;
         opts.deals = true;
         let first = super::resolve_game_plan(0, 3430, &opts);
         let other = super::resolve_game_plan(1, 3430, &opts);
@@ -2263,14 +2243,12 @@ mod tests {
                 from: PlayerId(1),
                 to: PlayerId(0),
                 bounty: None,
-                walled: false,
             },
             Event::CityCaptured {
                 city: CityId(2),
                 from: PlayerId(0),
                 to: PlayerId(1),
                 bounty: None,
-                walled: false,
             },
             Event::SettlerCaptured {
                 unit: UnitId(3),

@@ -631,7 +631,6 @@ impl Room {
             ai_alliances: self.config.ai_alliances,
             rule_experiments: legatum_core::experiments::RuleExperiments {
                 provinces: self.config.provinces,
-                missions: true,
                 ..legatum_core::experiments::RuleExperiments::default()
             },
             deals: self.config.deals,
@@ -743,7 +742,7 @@ mod faction_tests {
     }
 
     #[test]
-    fn an_older_rooms_world_ages_switch_is_ignored_and_every_room_plays_missions() {
+    fn an_older_rooms_rule_switches_are_ignored() {
         let room = |extra: Option<serde_json::Value>| {
             let mut payload = serde_json::json!({
                 "seed": "5", "width": 24, "height": 20,
@@ -758,13 +757,12 @@ mod faction_tests {
             let config: StagingConfig = serde_json::from_value(payload).unwrap();
             Room::new("t".into(), config)
         };
-        let standard = legatum_core::experiments::RuleExperiments {
-            missions: true,
-            ..Default::default()
-        };
+        let standard = legatum_core::experiments::RuleExperiments::default();
         assert_eq!(room(None).setup().rule_experiments, standard);
-        // World Ages is the only Age system: an older client's switch parses and changes nothing.
-        let ages = room(Some(serde_json::json!({"objectives_deck": true})));
+        // An older client's switches parse and change nothing.
+        let ages = room(Some(
+            serde_json::json!({"objectives_deck": true, "missions": true}),
+        ));
         assert_eq!(ages.setup().rule_experiments, standard);
     }
 

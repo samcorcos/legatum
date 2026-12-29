@@ -1160,13 +1160,12 @@ impl Planner<'_> {
                         .iter()
                         .filter(|city| v.team_of(city.owner) == against)
                         .map(|city| {
-                            self.hoard_denial_value(city)
+                            self.mission_denial_value(city)
                                 + self.greece_captive_tech_value(city)
-                                + self.swarm_weakness_value(city)
+                                + self.weakness_value(city)
                         })
                         .max()
-                        .unwrap_or(0)
-                        .max(self.held_goal_denial(against));
+                        .unwrap_or(0);
                     let hubs = self.opponents.map_or(0, |model| {
                         model
                             .rivals
@@ -4512,6 +4511,7 @@ mod multifront_tests {
         let hoard = legatum_core::goals::SWISS_HOARD_GOLD;
         let mut v = multi_war_view(&[1, 2], &[(0, 100), (1, 100), (2, 100), (3, 100)]);
         v.players[0].faction = Faction::Switzerland;
+        crate::fixture::begin_great_deed(&mut v);
         v.economy.gold = hoard + 60;
         v.players[0].gold = hoard + 60;
         v.economy.gold_per_turn.total = 10;

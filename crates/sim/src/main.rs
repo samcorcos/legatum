@@ -686,11 +686,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     {
         return Err("assigned diversity checks require --strategies or --strategy-matchups".into());
     }
-    // Every game plays mission trees, as the lobby sets up.
-    let mut rule_experiments = legatum_core::experiments::RuleExperiments {
-        missions: true,
-        ..Default::default()
-    };
+    let mut rule_experiments = legatum_core::experiments::RuleExperiments::default();
     for flag in &cli.rules_experiment {
         rule_experiments.apply(flag)?;
     }
@@ -706,7 +702,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     if cli.provinces {
         rule_experiments.provinces = true;
     }
-    // The legacy all-war start has no diplomacy, so its missions run without deals.
+    // The legacy all-war start has no diplomacy, so it runs without deals.
     let deals = cli.proxy_start != Some(proxy_benchmark::ProxyStart::War);
     if cli.deals && !deals {
         return Err(
@@ -1876,7 +1872,7 @@ mod tests {
                 .contains("--proxy-start war")
         );
 
-        // Every game plays missions with deals on, except the all-war start, which has no diplomacy.
+        // Every game has deals on, except the all-war start, which has no diplomacy.
         let war_dir = std::env::temp_dir().join(format!("legatum-sim-war-{}", std::process::id()));
         fs::create_dir_all(&war_dir).unwrap();
         let plain_proxy_war = Cli::try_parse_from([
@@ -1992,7 +1988,7 @@ mod tests {
         assert!(md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
         let _ = fs::remove_dir_all(&dir);
 
-        // A run with no flags plays missions with deals on, in both setup and RunMeta, without
+        // A run with no flags has deals on, in both setup and RunMeta, without
         // attributing it to an explicit `--deals` CLI flag.
         let plain_dir =
             std::env::temp_dir().join(format!("legatum-sim-plain-deals-{}", std::process::id()));
@@ -2032,10 +2028,6 @@ mod tests {
             serde_json::from_str(&fs::read_to_string(m_json_entry.path()).unwrap()).unwrap();
         assert_eq!(m_report["meta"]["deals"], json!(true));
         assert_eq!(m_report["meta"]["first_setup"]["deals"], json!(true));
-        assert_eq!(
-            m_report["meta"]["first_setup"]["rule_experiments"]["missions"],
-            json!(true)
-        );
         let m_md_text = fs::read_to_string(m_md_entry.path()).unwrap();
         assert!(m_md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
         assert!(!m_md_text.contains("--deals"));

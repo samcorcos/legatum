@@ -133,17 +133,6 @@ pub fn visible_events(
                         })
                     });
                 }
-                Event::ScorchedEarth {
-                    player,
-                    improvements_destroyed,
-                    ..
-                } if !teammates.contains(player) => {
-                    return Some(VisibleEvent::Complete(Event::ScorchedEarth {
-                        player: *player,
-                        improvements_destroyed: *improvements_destroyed,
-                        strategic_destroyed: 0,
-                    }));
-                }
                 // Every empire learns that a rival's mission scored or fell, but its city only once
                 // it knows the city: an empty name and no id otherwise. What it handed over is
                 // private: Gold in place of a building tells what the city already had.
@@ -216,33 +205,23 @@ pub fn visible_events(
                     call.team == before.team || call.ally == before.team
                 }
                 Event::OrderSuperseded { decision } => decision.team == before.team,
-                // A World Age is revealed to every empire, so its scores are public.
-                Event::EraObjectiveScored { .. }
-                | Event::AgeBegan { .. }
-                | Event::TreatiseBegun { .. }
-                | Event::TributeBegun { .. }
-                | Event::LevyEnded { .. } => true,
                 Event::MissionBegun { player, .. } | Event::MissionLost { player, vp: 0, .. } => {
                     teammates.contains(player)
                 }
-                Event::MissionCompleted { .. } | Event::MissionLost { .. } => true,
-                Event::GreatWorkCompleted { .. }
+                Event::AgeBegan { .. }
+                | Event::MissionCompleted { .. }
+                | Event::MissionLost { .. }
+                | Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }
                 | Event::CapitalTaken { .. }
                 | Event::CapitalLost { .. }
                 | Event::AthensCityCaptured { .. }
                 | Event::WallsBreached { .. }
                 | Event::EraEntered { .. }
-                | Event::FactionGoalCompleted { .. }
-                | Event::FactionGoalLost { .. }
-                | Event::SwarmUnleashed { .. }
-                | Event::SakokuClosed { .. }
-                | Event::SakokuReopened { .. }
                 | Event::TombStarted { .. }
                 | Event::TombPaused { .. }
                 | Event::TombRaised { .. }
                 | Event::SignalBroadcast { .. }
-                | Event::ScorchedEarth { .. }
                 | Event::RoadsLaid { .. }
                 | Event::WildCalled { .. }
                 | Event::MegaprojectStarted { .. }
@@ -304,7 +283,6 @@ pub fn visible_events(
                 | Event::UnitUpgraded { owner, .. }
                 | Event::SiegeBought { owner, .. }
                 | Event::SiegeRemoved { owner, .. }
-                | Event::WonderRaceLost { owner, .. }
                 | Event::AttackPursuit { owner, .. }
                 | Event::UnitPromoted { owner, .. }
                 | Event::UnitSpecialized { owner, .. }
@@ -515,8 +493,6 @@ mod tests {
             camp: Some(Hex::new(6, 5)),
             ordered,
             bombed: false,
-            prize: false,
-            walled: false,
         };
         let field = |events: &Vec<VisibleEvent>, name: &str| {
             serde_json::to_value(events).unwrap()[0].get(name).cloned()
@@ -723,7 +699,6 @@ mod tests {
             player: PlayerId(7),
             of: PlayerId(6),
             building: BuildingKind::GreatLibrary,
-            vp: 2,
         };
         let teammate = Event::TechResearched {
             player: PlayerId(1),
@@ -975,79 +950,5 @@ mod tests {
             1
         );
         assert!(visible_events(&[event], &theirs, &theirs).is_empty());
-    }
-
-    #[test]
-    fn visible_rival_city_does_not_reveal_its_wonder_refund() {
-        let state = crate::new_game(&GameSetup::standard(
-            7,
-            [Faction::India, Faction::Byzantium],
-        ));
-        let owner_view = player_view(&state, PlayerId(2));
-        let city = owner_view
-            .cities
-            .iter()
-            .find(|c| c.owner == PlayerId(2))
-            .unwrap();
-        let event = Event::WonderRaceLost {
-            city: city.id,
-            owner: PlayerId(2),
-            winner: PlayerId(0),
-            building: BuildingKind::MaribDam,
-            production: 140,
-            gold: 70,
-            active: true,
-        };
-        let mut rival_view = player_view(&state, PlayerId(0));
-        rival_view.cities.push(city.clone());
-        assert!(visible_events(std::slice::from_ref(&event), &rival_view, &rival_view).is_empty());
-        let own = visible_events(&[event], &owner_view, &owner_view);
-        assert_eq!(own.len(), 1);
-        assert_eq!(serde_json::to_value(&own[0]).unwrap()["gold"], 70);
-    }
-
-    #[test]
-    fn scorched_earth_hides_owner_tech_dependent_strategic_supply_from_other_teams() {
-        let state = crate::new_game(&GameSetup::standard(
-            7,
-            [Faction::Russia, Faction::Byzantium],
-        ));
-        let event = Event::ScorchedEarth {
-            player: PlayerId(0),
-            improvements_destroyed: 21,
-            strategic_destroyed: 3,
-        };
-        let owner_view = player_view(&state, PlayerId(0));
-        let ally_view = player_view(&state, PlayerId(1));
-        let rival_view = player_view(&state, PlayerId(2));
-
-        let own = visible_events(std::slice::from_ref(&event), &owner_view, &owner_view);
-        assert_eq!(own.len(), 1);
-        assert_eq!(
-            serde_json::to_value(&own[0]).unwrap()["improvements_destroyed"],
-            21
-        );
-        assert_eq!(
-            serde_json::to_value(&own[0]).unwrap()["strategic_destroyed"],
-            3
-        );
-
-        let ally = visible_events(std::slice::from_ref(&event), &ally_view, &ally_view);
-        assert_eq!(ally.len(), 1);
-        assert_eq!(
-            serde_json::to_value(&ally[0]).unwrap()["strategic_destroyed"],
-            3
-        );
-
-        let rival = visible_events(&[event], &rival_view, &rival_view);
-        assert_eq!(rival.len(), 1);
-        assert_eq!(
-            serde_json::to_value(&rival[0]).unwrap()["improvements_destroyed"],
-            21
-        );
-        assert_eq!(
-            serde_json::to_value(&rival[0]).unwrap()["strategic_destroyed"],
-            0
-        );
     }
 }

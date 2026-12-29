@@ -600,7 +600,6 @@ mod tests {
                 from: PlayerId(1),
                 to: PlayerId(0),
                 bounty: None,
-                walled: false,
             },
         ];
         r.observe(PlayerId(0), 25, &s, &events);

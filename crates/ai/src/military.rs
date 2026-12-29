@@ -106,12 +106,6 @@ impl Planner<'_> {
         self.secure_capital(&army);
         self.pass("gather_veterans");
         self.gather_veterans();
-        // Gene `contest_hold`: removing a rival's public VP source that breaks its hold goes
-        // first, priced against what the units it takes would do otherwise (`contest.rs`).
-        self.pass("contest_vp_sources");
-        self.contest_vp_sources(&army);
-        self.pass("watch_wild_camps");
-        self.watch_wild_camps(&army);
         self.pass("hold_captures");
         self.hold_captures(&army);
         // A fallen enemy city is entered before withdrawals and strikes.
@@ -2562,7 +2556,7 @@ impl Planner<'_> {
             })
             .collect();
         // A Station city (its land is open to every empire) is answered first, and widest; so is
-        // a Colonia or royal tomb city (its holder scores 2 VP).
+        // a Colonia or royal tomb city (it counts for its holder's mission).
         let first = |c: &CityView| self.holds_hall_city(c) || self.holds_goal_city(c);
         order.sort_by(|a, b| {
             first(b.2)
@@ -2831,7 +2825,6 @@ impl Planner<'_> {
                     self.hall_guard_city(c)
                         || self.diwan_guard_city(c)
                         || self.goal_city_guard(c)
-                        || self.wonder_guard_city(c)
                         || self.held_points(c) > 0
                         || self.own_original_capital(c),
                 ),
@@ -4416,11 +4409,7 @@ impl Planner<'_> {
                 // stopping a runaway empire is worth more than an even trade elsewhere.
                 // A team counting down to victory: its titled cities first (`hold.rs`).
                 let denial = self.hold_denial_city(city);
-                let strain = crate::objective_pursuit::strain_value(
-                    self.view(),
-                    city.owner,
-                    &self.decisions,
-                );
+                let strain = crate::threat::strain_value(self.view(), city.owner, &self.decisions);
                 // Gene `hollow_read`: the rich, empty empire near the top of the race is the
                 // best target on the map, VP tie or not (8.9.15 Swiss review rec 2).
                 let hollow = hollow_leader.filter(|t| *t == self.view().team_of(city.owner));
@@ -4476,12 +4465,12 @@ impl Planner<'_> {
                     + hollow.map_or(0, |t| {
                         4 * crate::threat::hollow_bonus_from(self.view(), t, self.hollow_floor(t))
                     })
-                    + self.hoard_denial_value(city)
+                    + self.mission_denial_value(city)
                     + self.greece_captive_tech_value(city)
                     + 100 * (self.capital_capture_vp(city) + self.capital_race_vp(city))
                 // The fall of Constantinople: the capital takes every Byzantine city.
                 + self.byz_collapse_value(city)
-                    + self.swarm_weakness_value(city)
+                    + self.weakness_value(city)
                     + self.flower_wars_campaign_value(city)
                     + 15 * self
                         .view()
@@ -4498,17 +4487,7 @@ impl Planner<'_> {
                 let priority = priority
                     + if contain {
                         self.mission_denial_value(city)
-                            + self.constantinople_walls_denial(city)
-                            + if self.decisions.vp_denial > 0 {
-                                (self.hall_in_city_value(city)
-                                    + self.goal_city_in_city_value(city)
-                                    + self.forge_denial_value(city))
-                                    * self.decisions.vp_denial
-                                    / 100
-                            } else {
-                                0
-                            }
-                            + self.rival_objective_denial(city)
+                            + self.rival_mission_denial(city)
                             + self.coalition_city_push(city)
                     } else {
                         0

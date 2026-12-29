@@ -5,7 +5,6 @@ use crate::game::{blank_game, new_game, spawn_unit};
 use crate::hex::Hex;
 use crate::industry;
 use crate::mapgen;
-use crate::objectives::{self, Levy};
 use crate::resources::{self, Resource};
 use crate::roads::{self, RoadLinkStatus};
 use crate::rules::{cities, resolve_turn, units};
@@ -45,6 +44,15 @@ fn put_deposit(state: &mut GameState, owner: PlayerId, city_id: CityId, at: Hex,
     t.city = Some(city_id);
     t.resource = Some(r);
     t.improved = true;
+}
+
+/// Takes every deposit of `r` off `owner`'s land.
+fn drop_deposits(state: &mut GameState, owner: PlayerId, r: Resource) {
+    for t in &mut state.map.tiles {
+        if t.owner == Some(owner) && t.resource == Some(r) {
+            t.resource = None;
+        }
+    }
 }
 
 fn industry_sandbox(factions: [Faction; 2]) -> GameState {
@@ -352,7 +360,7 @@ fn building_supply_simplification_and_steel_machines_factory_gate() {
 }
 
 #[test]
-fn levy_counts_working_factories_and_shuts_down_industry() {
+fn losing_iron_shuts_down_industry_but_not_munitions() {
     let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
     let p0 = PlayerId(0);
     s.player_mut(p0).techs.extend(TechId::ALL);
@@ -379,18 +387,9 @@ fn levy_counts_working_factories_and_shuts_down_industry() {
     let rifle = spawn_unit(&mut s, p0, UnitKind::Rifleman, Hex::from_offset(8, 4));
     resources::update_supply(&mut s, &mut Vec::new());
 
-    // 2 working Forge/Factory cities count toward an Iron Levy, 1 Rifleman counts toward a Coal
-    // Levy (via Munitions), and 2 Tanks count toward an Oil Levy (via Machines)!
-    assert_eq!(objectives::levy_users(&s, p0, &[Resource::Iron]), 2);
-    assert_eq!(objectives::levy_users(&s, p0, &[Resource::Coal]), 1);
-    assert_eq!(objectives::levy_users(&s, p0, &[Resource::Oil]), 2);
-
-    // Paying an Iron Levy zeroes Iron supply -> both Forges/Factories go idle -> Steel=0 ->
-    // Machines=0 -> both Tanks go unsupplied for Machines while Rifleman stays supplied!
-    s.player_mut(p0).levy = Some(Levy {
-        until: s.turn + 30,
-        resources: vec![Resource::Iron],
-    });
+    // No Iron -> both Forges/Factories go idle -> Steel=0 -> Machines=0 -> both Tanks go
+    // unsupplied for Machines while Rifleman stays supplied!
+    drop_deposits(&mut s, p0, Resource::Iron);
     resources::update_supply(&mut s, &mut Vec::new());
     assert_eq!(industry::supply_summary(&s, p0).steel_supply, 0);
     assert_eq!(industry::supply_summary(&s, p0).machines_supply, 0);
@@ -1140,62 +1139,6 @@ fn corridor_project_conserves_output_and_forecasts_transfer() {
 }
 
 #[test]
-fn coal_levy_requires_working_predecessor_chain_and_names_factories() {
-    let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
-    let p0 = PlayerId(0);
-    let p1 = PlayerId(1);
-    for t in TechId::ALL {
-        if crate::eras::era_of_tech(t) <= 4 && t != TechId::Railways {
-            s.player_mut(p0).techs.insert(t);
-        }
-    }
-    let c1 = CityId(1);
-    let c2 = CityId(2);
-    let enemy = CityId(3);
-    s.cities
-        .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 6));
-    s.cities
-        .insert(c2, bare_city(2, p0, Hex::from_offset(10, 6), false, 6));
-    s.cities
-        .insert(enemy, bare_city(3, p1, Hex::from_offset(18, 6), true, 6));
-    claim_ring(&mut s, c1);
-    claim_ring(&mut s, c2);
-    claim_ring(&mut s, enemy);
-    // Coal deposit, NO Iron deposit -> both Forges idle -> Steel = 0 -> 0 working Coal Factories!
-    put_deposit(&mut s, p0, c1, Hex::from_offset(6, 6), Resource::Coal);
-    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
-    economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Factory);
-    resources::update_supply(&mut s, &mut Vec::new());
-
-    assert_eq!(industry::supply_summary(&s, p0).steel_supply, 0);
-    assert_eq!(objectives::levy_users(&s, p0, &[Resource::Coal]), 0);
-
-    // Find a seed whose Age 2 card is Levy, reveal up to World Age 5 (Coal), and verify refusal!
-    for seed in 1..400 {
-        s.setup.seed = seed;
-        if objectives::card_of(&s.setup, 2) == Some(objectives::Objective::Levy) {
-            break;
-        }
-    }
-    crate::scoring::update(&mut s, &mut Vec::new());
-    assert_eq!(objectives::revealed_era(&s), 5);
-    let blocker = objectives::pay_blocker(&s, p0, 2, &[]).expect("Coal Levy must be refused");
-    assert!(
-        blocker.contains("working Factories"),
-        "expected refusal to name working Factories, got: {blocker}"
-    );
-    let pay = vec![crate::Order::Action {
-        action: crate::orders::Action::PayAgeCard {
-            era: 2,
-            units: vec![],
-        },
-    }];
-    assert!(!crate::rules::validate_orders(&s, p0, &pay).is_empty());
-    let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, pay)]));
-    assert!(after.player(p0).levy.is_none());
-}
-
-#[test]
 fn future_machines_shortage_never_blames_silicon() {
     let mut s = industry_sandbox([Faction::Egypt, Faction::Rome]);
     let p0 = PlayerId(0);
@@ -1229,15 +1172,12 @@ fn future_machines_shortage_never_blames_silicon() {
     resources::update_supply(&mut s, &mut Vec::new());
     assert_eq!(resources::unit_unsupplied(&s, &s.units[&tank]), None);
 
-    // Impose an Oil Levy while Silicon supply is plentiful (3+ Silicon).
-    s.player_mut(p0).levy = Some(Levy {
-        until: s.turn + 30,
-        resources: vec![Resource::Oil],
-    });
+    // Lose the Oil while Silicon supply is plentiful (3+ Silicon).
+    drop_deposits(&mut s, p0, Resource::Oil);
     let mut events = Vec::new();
     resources::update_supply(&mut s, &mut events);
 
-    // Exact shortage cause: Machines (via Oil Levy), NEVER Silicon!
+    // Exact shortage cause: Machines (no Oil), NEVER Silicon!
     assert_eq!(resources::unit_unsupplied(&s, &s.units[&tank]), None);
     assert_eq!(
         resources::unit_unsupplied_manufactured(&s, &s.units[&tank]).map(|(g, _)| g),
@@ -1251,7 +1191,7 @@ fn future_machines_shortage_never_blames_silicon() {
                 ..
             }
         )),
-        "Oil Levy must never emit a Silicon SupplyShortage: {events:?}"
+        "Losing Oil must never emit a Silicon SupplyShortage: {events:?}"
     );
     assert!(events.iter().any(|e| matches!(
         e,
@@ -1610,14 +1550,11 @@ fn ground_armour_upgrade_checks_existing_machine_allocation() {
     let (res_no_iron, _) = resolve_turn(&no_iron, &BTreeMap::from([(p0, up.clone())]));
     assert_eq!(res_no_iron.units[&early].kind, UnitKind::EarlyTank);
 
-    // (c) Oil Levy (0 Oil -> 0 Machines): refused in view, validation, and resolution!
-    let mut oil_levy = s.clone();
-    oil_levy.player_mut(p0).levy = Some(Levy {
-        until: oil_levy.turn + 30,
-        resources: vec![Resource::Oil],
-    });
-    resources::update_supply(&mut oil_levy, &mut Vec::new());
-    let v_oil = player_view(&oil_levy, p0);
+    // (c) No Oil (0 Oil -> 0 Machines): refused in view, validation, and resolution!
+    let mut no_oil = s.clone();
+    drop_deposits(&mut no_oil, p0, Resource::Oil);
+    resources::update_supply(&mut no_oil, &mut Vec::new());
+    let v_oil = player_view(&no_oil, p0);
     let uv_oil = v_oil.units.iter().find(|u| u.id == early).unwrap();
     assert_eq!(uv_oil.unsupplied, None);
     assert_eq!(
@@ -1626,8 +1563,8 @@ fn ground_armour_upgrade_checks_existing_machine_allocation() {
     );
     assert!(uv_oil.upgrade_supply_blocker.is_some());
     assert_eq!(uv_oil.upgrade_cost, None);
-    assert!(!crate::rules::validate_orders(&oil_levy, p0, &up).is_empty());
-    let (res_oil, _) = resolve_turn(&oil_levy, &BTreeMap::from([(p0, up)]));
+    assert!(!crate::rules::validate_orders(&no_oil, p0, &up).is_empty());
+    let (res_oil, _) = resolve_turn(&no_oil, &BTreeMap::from([(p0, up)]));
     assert_eq!(res_oil.units[&early].kind, UnitKind::EarlyTank);
 }
 
@@ -1664,12 +1601,9 @@ fn partial_restoration_preserves_remaining_shortage_and_emits_only_restored_even
     );
     resources::update_supply(&mut s, &mut Vec::new());
 
-    // Drop BOTH Machines (Iron/Forge) and Silicon (Silicon Levy).
+    // Drop BOTH Machines (Iron/Forge) and Silicon.
     s.map.get_mut(Hex::from_offset(4, 6)).unwrap().resource = None;
-    s.player_mut(p0).levy = Some(Levy {
-        until: s.turn + 30,
-        resources: vec![Resource::Silicon],
-    });
+    drop_deposits(&mut s, p0, Resource::Silicon);
     resources::update_supply(&mut s, &mut Vec::new());
     assert_eq!(
         resources::unit_unsupplied(&s, &s.units[&tank]),
@@ -1710,10 +1644,16 @@ fn partial_restoration_preserves_remaining_shortage_and_emits_only_restored_even
     assert_eq!(uv_a.unsupplied_manufactured, None);
     assert!(uv_a.unsupplied_loss.is_some_and(|l| l > 0));
 
-    // Direction B: lift ONLY Silicon Levy while Iron is still missing -> Silicon SupplyShortage
+    // Direction B: restore ONLY Silicon while Iron is still missing -> Silicon SupplyShortage
     // { idle: 0 } fires, yet unit still suffers Machines unsupplied penalty!
     let mut silicon_back = s.clone();
-    silicon_back.player_mut(p0).levy = None;
+    put_deposit(
+        &mut silicon_back,
+        p0,
+        c1,
+        Hex::from_offset(5, 7),
+        Resource::Silicon,
+    );
     let mut ev_silicon = Vec::new();
     resources::update_supply(&mut silicon_back, &mut ev_silicon);
     assert!(ev_silicon.iter().any(|e| matches!(
@@ -2286,7 +2226,6 @@ mod nitrogen {
         let (done, _) = resolve_turn(&s, &BTreeMap::new());
         assert_eq!(resources::in_use(&done, OWNER, Resource::Niter), 1);
         assert_eq!(resources::spare(&done, OWNER, Resource::Niter, None), 1);
-        assert_eq!(objectives::levy_users(&done, OWNER, &[Resource::Niter]), 1);
     }
 
     #[test]
@@ -2309,7 +2248,7 @@ mod nitrogen {
     }
 
     #[test]
-    fn nitrogen_supply_tracks_factory_inputs_and_levies_in_one_update() {
+    fn nitrogen_supply_tracks_factory_inputs_in_one_update() {
         let mut s = fixture();
         farm_tiles(&mut s);
         install(&mut s, FACTORY, BuildingKind::HaberBoschPlant);
@@ -2335,17 +2274,6 @@ mod nitrogen {
             ));
         };
         check(&mut s, true);
-        // Haber-Bosch relies on its city's Forge (Iron) and Niter (not Coal, since Industry
-        // Factories no longer consume Coal).
-        for resource in [Resource::Niter, Resource::Iron] {
-            s.player_mut(OWNER).levy = Some(Levy {
-                until: s.turn + 30,
-                resources: vec![resource],
-            });
-            check(&mut s, false);
-            s.player_mut(OWNER).levy = None;
-            check(&mut s, true);
-        }
         s.cities.get_mut(&FACTORY).unwrap().resistance = 1;
         check(&mut s, false);
         s.cities.get_mut(&FACTORY).unwrap().resistance = 0;
@@ -2906,15 +2834,12 @@ fn idle_musketman_cannot_spend_phantom_niter_on_rifleman_upgrade() {
     );
     let _ = m2;
 
-    // 4. Niter Levy active (supplied == 0): refused!
-    s.player_mut(p0).levy = Some(Levy {
-        resources: vec![Resource::Niter],
-        until: s.turn + 5,
-    });
+    // 4. No Niter (supplied == 0): refused!
+    drop_deposits(&mut s, p0, Resource::Niter);
     resources::update_supply(&mut s, &mut Vec::new());
     assert!(
         !crate::rules::validate_orders(&s, p0, &up).is_empty(),
-        "levied Niter must refuse Musketman -> Rifleman upgrade"
+        "no Niter must refuse Musketman -> Rifleman upgrade"
     );
 }
 

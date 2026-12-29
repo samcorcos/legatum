@@ -570,7 +570,7 @@ impl Arena {
 
         // A non-combatant's land is opened in the arena only when BOTH combatants may legally
         // enter it (Alliance, Open Borders, Yam Relay Station / CourierHall, or co-belligerent war
-        // passage, respecting Sakoku). Opened tiles have `tile.owner = None` (unpillageable per
+        // passage). Opened tiles have `tile.owner = None` (unpillageable per
         // `pillage_blocker`, exact `HEAL_FIELD` parity per `resting_heal`).
         let mutually_passable = |o: PlayerId| {
             !o.is_barbarian()
@@ -2906,6 +2906,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         air_recons,
         air_contacts,
         history,
+        world_age,
     } = src;
     let legatum_core::state::Map {
         width: _,
@@ -2917,6 +2918,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
     } = map;
     dst.dice_seed = *src_dice_seed;
     dst.turn = *turn;
+    dst.world_age = *world_age;
     dst.map.tiles.clone_from(tiles);
     dst.map.road_hub = *road_hub;
     dst.map.roaded = *roaded;
@@ -2982,33 +2984,23 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             science_history,
             power_history,
             decadence_percent,
-            fight,
-            eras,
             missions,
             great_work_completed,
             great_work_holder,
             faction_goal_done,
-            faction_goal_reached_before,
-            goal_holder,
             hall_city,
             diwan_city,
             colonia_city,
             tomb_work,
             tomb_turns,
             tomb_city,
-            scorched_earth_used,
             free_techs_pending,
             free_techs_from,
             free_techs_captured,
             free_techs_pool,
             veterans_retired,
-            sakoku_turns,
-            goal_rule,
             supply,
             industry_supply,
-            treatise,
-            food_tribute,
-            levy,
             cities_bought,
             wild_called_turn,
         } = sp;
@@ -3023,26 +3015,20 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.settlers_trained = *settlers_trained;
         dp.military_purchases = *military_purchases;
         dp.decadence_percent = *decadence_percent;
-        dp.fight = *fight;
         dp.great_work_completed = *great_work_completed;
         dp.great_work_holder = *great_work_holder;
         dp.faction_goal_done = *faction_goal_done;
-        dp.faction_goal_reached_before = *faction_goal_reached_before;
-        dp.goal_holder = *goal_holder;
         dp.hall_city = *hall_city;
         dp.diwan_city = *diwan_city;
         dp.colonia_city = *colonia_city;
         dp.tomb_work = *tomb_work;
         dp.tomb_turns = *tomb_turns;
         dp.tomb_city = *tomb_city;
-        dp.scorched_earth_used = *scorched_earth_used;
         dp.free_techs_pending = *free_techs_pending;
         dp.free_techs_from = *free_techs_from;
         dp.free_techs_captured = *free_techs_captured;
         dp.free_techs_pool = free_techs_pool.clone();
         dp.veterans_retired = *veterans_retired;
-        dp.sakoku_turns = *sakoku_turns;
-        dp.goal_rule = *goal_rule;
         dp.cities_bought = *cities_bought;
         dp.wild_called_turn = *wild_called_turn;
         if dp.explored != *explored {
@@ -3067,23 +3053,11 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             dp.power_history.clone_from(power_history);
         }
         dp.missions.clone_from(missions);
-        if !dp.eras.is_empty() || !eras.is_empty() {
-            dp.eras.clone_from(eras);
-        }
         if !dp.supply.is_empty() || !supply.is_empty() {
             dp.supply.clone_from(supply);
         }
         if !dp.industry_supply.is_empty() || !industry_supply.is_empty() {
             dp.industry_supply.clone_from(industry_supply);
-        }
-        if dp.treatise != *treatise {
-            dp.treatise.clone_from(treatise);
-        }
-        if dp.food_tribute != *food_tribute {
-            dp.food_tribute.clone_from(food_tribute);
-        }
-        if dp.levy != *levy {
-            dp.levy.clone_from(levy);
         }
     }
     debug_assert_eq!(dst, src, "arena scratch reset diverged from arena state");
@@ -13267,7 +13241,7 @@ mod tests {
         st.turn = 60;
         let t = |p: u8| st.team_of(PlayerId(p));
         // P0 at war with P1.
-        let (t0, t1, t2, t3, t4) = (t(0), t(1), t(2), t(3), t(4));
+        let (t0, t1, t2, t3) = (t(0), t(1), t(2), t(3));
         set_test_war(&mut st, t0, t1);
         let dip = st.diplomacy.as_mut().unwrap();
         // P2: mutual Open Borders with BOTH P0 and P1.
@@ -13278,12 +13252,6 @@ mod tests {
         // P3: one-sided Open Borders (P0 only, NOT P1).
         dip.open_borders
             .insert(legatum_core::diplomacy::pair(t0, t3));
-        // P4: mutual Open Borders with P0 & P1, BUT under Sakoku (closed!).
-        dip.open_borders
-            .insert(legatum_core::diplomacy::pair(t0, t4));
-        dip.open_borders
-            .insert(legatum_core::diplomacy::pair(t1, t4));
-        st.player_mut(PlayerId(4)).sakoku_turns = Some(5);
 
         let _my_city = place_test_city(&mut st, PlayerId(0), off(4, 6));
         let _foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
@@ -13306,9 +13274,6 @@ mod tests {
         // (8,5): P3 one-sided OB -> CLOSED (Ocean).
         let onesided_hex = off(8, 5);
         st.map.get_mut(onesided_hex).unwrap().owner = Some(PlayerId(3));
-        // (8,7): P4 Sakoku-closed -> CLOSED (Ocean).
-        let sakoku_hex = off(8, 7);
-        st.map.get_mut(sakoku_hex).unwrap().owner = Some(PlayerId(4));
         // (6,5): Unowned Plains tile holding a Barbarian -> UNTOUCHED (remains Plains!).
         let barb_unowned_hex = off(6, 5);
         st.map.get_mut(barb_unowned_hex).unwrap().owner = None;
@@ -13343,7 +13308,6 @@ mod tests {
         assert_eq!(tile_at(p2_unit_hex).terrain, Terrain::Ocean);
         assert_eq!(tile_at(off(8, 3)).terrain, Terrain::Ocean); // P2 non-combatant city
         assert_eq!(tile_at(onesided_hex).terrain, Terrain::Ocean);
-        assert_eq!(tile_at(sakoku_hex).terrain, Terrain::Ocean);
         assert_eq!(
             tile_at(barb_unowned_hex).terrain,
             Terrain::Plains,
@@ -13431,7 +13395,7 @@ mod tests {
         }
         let _my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
         let _foe_city = place_test_city(&mut st, PlayerId(1), off(12, 6));
-        // P4 holds a Yam Relay Station (CourierHall) -> open to every empire unless Sakoku!
+        // P4 holds a Yam Relay Station (CourierHall) -> open to every empire.
         let p4_city = place_test_city(&mut st, PlayerId(4), off(14, 2));
         st.cities
             .get_mut(&p4_city)
@@ -13447,15 +13411,11 @@ mod tests {
         let cobell_nb = cobell_hex.neighbor(0); // East neighbor (8,5), unowned Plains
         let alliance_hex = off(7, 7);
         let courier_hex = off(8, 7);
-        let closed_nb = cobell_hex.neighbor(5); // NW neighbor, closed neutral P4 once Sakoku hits
         st.map.get_mut(cobell_hex).unwrap().owner = Some(PlayerId(2));
         st.map.get_mut(alliance_hex).unwrap().owner = Some(PlayerId(3));
         st.map.get_mut(courier_hex).unwrap().owner = Some(PlayerId(4));
-        // Paint river between opened `cobell_hex` and playable `cobell_nb`, plus between
-        // `cobell_hex` and `closed_nb` (owned by P4).
-        st.map.get_mut(closed_nb).unwrap().owner = Some(PlayerId(4));
+        // Paint river between opened `cobell_hex` and playable `cobell_nb`.
         st.map.set_river_edge(cobell_hex, 0);
-        st.map.set_river_edge(cobell_hex, 5);
 
         let n = st.map.len();
         for i in 0..n {
@@ -13488,35 +13448,6 @@ mod tests {
                 arena_open.to_arena(cobell_nb).unwrap()
             ),
             "river edge between opened co-belligerent tile and playable land neighbor must be preserved"
-        );
-
-        // Now P4 enters Sakoku -> Yam Relay Station tiles close to Ocean, and river edge into
-        // `closed_nb` is stripped while river edge into playable `cobell_nb` stays intact!
-        st.player_mut(PlayerId(4)).sakoku_turns = Some(5);
-        let view_sakoku = player_view(&st, PlayerId(0));
-        let arena_sakoku = Arena::from_view(&view_sakoku, &theater, 1, 6);
-        assert_eq!(
-            arena_sakoku
-                .state
-                .map
-                .get(arena_sakoku.to_arena(courier_hex).unwrap())
-                .unwrap()
-                .terrain,
-            Terrain::Ocean
-        );
-        assert!(
-            !arena_sakoku.state.map.has_river_between(
-                arena_sakoku.to_arena(cobell_hex).unwrap(),
-                arena_sakoku.to_arena(closed_nb).unwrap()
-            ),
-            "river edge pointing into Sakoku-closed Ocean tile must be stripped"
-        );
-        assert!(
-            arena_sakoku.state.map.has_river_between(
-                arena_sakoku.to_arena(cobell_hex).unwrap(),
-                arena_sakoku.to_arena(cobell_nb).unwrap()
-            ),
-            "river edge into playable land neighbor must stay preserved"
         );
     }
 

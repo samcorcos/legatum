@@ -242,7 +242,7 @@ fn a_city_byzantium_buys_is_taken() {
     assert_eq!(r.counts, [1]);
 }
 
-/// A level 2 veteran is enough here (level 3 without missions), only while the mission is under
+/// A level 2 veteran is enough here, only while the mission is under
 /// way, and even one waiting on the spot cannot finish it on the turn it begins.
 #[test]
 fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
@@ -260,8 +260,7 @@ fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
     let c = s.cities.get_mut(&host).unwrap();
     (c.walls_level, c.walls_upgrades) = (1, 1);
     let id = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(8, 14));
-    s.units.get_mut(&id).unwrap().xp =
-        rules::promotion::threshold(goals::MISSION_COLONIA_LEVEL).unwrap();
+    s.units.get_mut(&id).unwrap().xp = rules::promotion::threshold(goals::COLONIA_LEVEL).unwrap();
     assert!(goals::colonia_site(&s, P0, at(8, 14)));
     assert!(!goals::founds_colonia(&s, &s.units[&id]), "no mission yet");
     crate::visibility::update_explored(&mut s);
@@ -281,6 +280,4 @@ fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
 
     begin(&mut s, x, host);
     assert!(goals::founds_colonia(&s, &s.units[&id]));
-    s.setup.rule_experiments.missions = false;
-    assert!(!goals::founds_colonia(&s, &s.units[&id]));
 }

@@ -14,7 +14,6 @@ struct GoldPage: Decodable {
 }
 
 struct ReserveInfo: Decodable {
-    let vp: Int
     let rule: String
     let status: String
     let value: Int
@@ -95,12 +94,7 @@ struct GoldPageView: View {
             }
             if let reserve = page.reserve {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        SectionHeading(title: "The Reserve")
-                        Text("+\(reserve.vp) VP")
-                            .font(Atlas.number(14))
-                            .foregroundColor(Atlas.vp)
-                    }
+                    SectionHeading(title: "The Reserve")
                     note(reserve.rule)
                     Meter(value: reserve.value, max: reserve.target,
                           colour: reserve.value >= reserve.target ? Atlas.good : Atlas.gold)

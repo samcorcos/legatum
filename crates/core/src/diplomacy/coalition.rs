@@ -420,8 +420,7 @@ mod tests {
         let mut state = blank_game(&setup, Map::new(30, 20, Terrain::Grassland));
         // Teams 0 and 1 tie at the 2 VP test target: only team 1 is holding.
         for p in [PlayerId(0), PlayerId(1)] {
-            let player = state.player_mut(p);
-            player.faction_goal_done = true;
+            crate::missions::fixture::score(&mut state, p, 2);
         }
         let vp = crate::scoring::team_vp(&state, TeamId(0));
         assert_eq!(vp, crate::scoring::team_vp(&state, TeamId(1)));

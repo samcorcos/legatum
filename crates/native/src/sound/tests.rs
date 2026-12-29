@@ -2,7 +2,7 @@ use super::*;
 use legatum_client::combat_fx::{Capture, Clash, Death, Fallen, Intercept, Pt, Shot};
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::{GameSetup, Map};
-use legatum_core::{CityId, UnitId};
+use legatum_core::{CityId, Faction, UnitId};
 use serde_json::{Value, json};
 
 const ME: PlayerId = PlayerId(0);
@@ -173,22 +173,6 @@ fn each_event_gives_its_beat() {
         ("buildingComplete", built(ME, "Granary")),
         ("greatWork", built(ME, "GreatLibrary")),
         (
-            "greatWork",
-            json!({ "type": "GreatWorkCompleted", "player": ME, "of": ME, "building": "GreatLibrary", "vp": 2, "again": false }),
-        ),
-        (
-            "vpGained",
-            json!({ "type": "GreatWorkCompleted", "player": ME, "of": FOE, "building": "GreatLibrary", "vp": 2, "again": true }),
-        ),
-        (
-            "greatWork",
-            json!({ "type": "FactionGoalCompleted", "player": ME, "faction": "Switzerland", "vp": 2 }),
-        ),
-        (
-            "vpLost",
-            json!({ "type": "GreatWorkLost", "player": ME, "of": ME, "building": "GreatLibrary", "vp": 2 }),
-        ),
-        (
             "warning",
             json!({ "type": "CityStarved", "city": 1, "owner": ME, "population": 1 }),
         ),
@@ -254,7 +238,6 @@ fn what_is_not_the_players_is_silent() {
         built(FOE, "GreatLibrary"),
         json!({ "type": "ProductionCompleted", "city": 1, "owner": ME, "item": { "kind": "Unit", "unit": "Spearman" } }),
         json!({ "type": "EraEntered", "player": FOE, "era": 2, "first": true }),
-        json!({ "type": "FactionGoalCompleted", "player": FOE, "faction": "India", "vp": 2 }),
         json!({ "type": "CityStarved", "city": 1, "owner": FOE, "population": 1 }),
         json!({ "type": "PlayerEliminated", "player": FOE }),
         war(us), // Our own declaration: ordered, not news.
@@ -520,10 +503,10 @@ fn told_by_only_matches_real_moment_kinds() {
         "item": { "kind": "Wonder", "building": "GreatLibrary", "tile": HERE },
     })]);
     let vp = produce(&[json!({
-        "type": "FactionGoalCompleted",
-        "player": ME,
-        "faction": "Switzerland",
-        "vp": 2,
+        "type": "CapitalTaken",
+        "captor": ME,
+        "capital": 1,
+        "name": "Rome",
     })]);
     let hold_good = produce(&[json!({
         "type": "VictoryHoldStarted", "team": us, "vp": 10, "target": 10, "turns_needed": 3
@@ -537,7 +520,6 @@ fn told_by_only_matches_real_moment_kinds() {
         "player": ME,
         "of": ME,
         "building": "GreatLibrary",
-        "vp": 2,
     })]);
     let war_m = produce(&[war(them)]);
     let ally_war = produce(&[json!({

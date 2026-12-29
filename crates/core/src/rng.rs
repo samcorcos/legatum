@@ -2,7 +2,8 @@
 //! never depend on the order in which systems happen to call it. The default dice stream uses the
 //! game seed; paired continuations may override it without changing map-seeded content.
 
-/// Purposes keep independent random streams apart.
+/// Purposes keep independent random streams apart. 9 (the Age card draw) and 12 (wonder races) are
+/// retired: never reuse a number.
 pub mod purpose {
     pub const MAPGEN: u64 = 1;
     pub const COMBAT: u64 = 2;
@@ -16,14 +17,12 @@ pub mod purpose {
     /// Kept so the number is never reused.
     pub const CITY_CAPTURE: u64 = 7;
     pub const BARBARIANS: u64 = 8;
-    pub const OBJECTIVES: u64 = 9;
     /// Same-turn ties between empires (2026-11-22): no seat is favoured by its id. Two empires
     /// buying one tile (since rules 103 only when equal on every rule of the line of succession,
     /// `rules::cities::defer_contested_tile_buys`), entering an era first, finishing a world
     /// wonder with the same overflow.
     pub const TILE_CONTEST: u64 = 10;
     pub const ERA_FIRST: u64 = 11;
-    pub const WONDER_RACE: u64 = 12;
     /// Units of teams not at war, equally strong, stepping onto one tile (Sam, 2026-11-22).
     pub const UNIT_CONTEST: u64 = 13;
     /// Which AI teams start allied (`GameSetup::ai_alliance_pairs`).

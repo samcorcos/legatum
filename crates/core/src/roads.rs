@@ -1860,7 +1860,7 @@ mod tests {
                 crate::resources::net_resource_transfer(s, P1, Resource::Iron),
                 i32::from(open)
             );
-            let own = crate::resources::supplied_ignoring_levy(s, P0, Resource::Iron);
+            let own = crate::resources::domestic_supply(s, P0, Resource::Iron);
             assert_eq!(
                 crate::resources::exportable_spare(s, P0, Resource::Iron),
                 own - 1

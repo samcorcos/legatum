@@ -914,18 +914,16 @@ fn refine_gold_spending(
     let net_gpt = view.economy.gold_per_turn.total;
     let is_swiss = faction == Faction::Switzerland;
     let hoard = goals::SWISS_HOARD_GOLD;
-    let goal_spec = goals::spec(faction);
     let swiss_goal = is_swiss
-        && crate::missions::goal_on(view, goal_spec.rule)
+        && crate::missions::goal_on(view, goals::GoalRule::Hoard)
         && view.faction_goal.as_ref().is_some_and(|g| g.live);
     let swiss_strict = swiss_goal
         && (view.faction_goal.as_ref().is_some_and(|g| g.done)
             || (net_gpt > 0
                 && view.economy.gold + net_gpt * 35 >= hoard
-                && view
-                    .standings
-                    .iter()
-                    .any(|s| s.team == view.team && s.vp + goal_spec.vp >= s.target)));
+                && view.standings.iter().any(|s| {
+                    s.team == view.team && s.vp + crate::goal_actions::GREAT_DEED_WEIGHT >= s.target
+                })));
     let swiss_peace_save = swiss_goal
         && !swiss_strict
         && ctx.active_wars == 0
@@ -1611,6 +1609,7 @@ mod tests {
             .unit(7, ME, UnitKind::Spearman, Hex::new(5, 5))
             .unit(8, ME, UnitKind::Spearman, Hex::new(5, 6))
             .build();
+        crate::fixture::begin_great_deed(&mut view);
         view.turn = 220;
         view.diplomacy.legacy = false;
         view.economy.gold_per_turn.total = 100;
@@ -1688,6 +1687,7 @@ mod tests {
             .unit(10, ME, UnitKind::Infantry, Hex::new(1, 1))
             .unit(11, ME, UnitKind::Infantry, Hex::new(1, 2))
             .build();
+        crate::fixture::begin_great_deed(&mut war);
         war.turn = 220;
         war.diplomacy.legacy = true;
         war.economy.gold_per_turn.total = 2;

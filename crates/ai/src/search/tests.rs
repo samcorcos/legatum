@@ -484,8 +484,11 @@ fn a_determinized_celtic_seat_keeps_its_raise_the_warbands_wait() {
     let me = PlayerId(0);
     state.player_mut(me).faction = legatum_core::Faction::Celts;
     state.player_mut(me).wild_called_turn = Some(state.turn - 3);
+    legatum_core::missions::fixture::begin_great_deed(&mut state, me);
     let view = player_view(&state, me);
-    let det = determinize(&view, &prior_map(&view, 9), 17);
+    let mut det = determinize(&view, &prior_map(&view, 9), 17);
+    // A rollout begins its own missions, so the work under way is put back to read the wait.
+    legatum_core::missions::fixture::begin_great_deed(&mut det, me);
     assert_eq!(det.player(me).wild_called_turn, Some(state.turn - 3));
     assert_eq!(wild_blocker(&det, me), wild_blocker(&state, me));
     assert!(wild_blocker(&det, me).is_some_and(|b| b.contains("7 turns")));
@@ -735,24 +738,10 @@ fn determinize_preserves_intact_and_pillaged_improvements_pillage_repair_and_sup
 }
 
 #[test]
-fn determinize_preserves_cross_turn_breach_eligibility_and_objective_pursuit() {
-    use legatum_core::objectives::Objective;
-    use legatum_core::{BuildingKind, Faction, Order, TeamId, TechId, Terrain, UnitKind};
+fn determinize_preserves_walls_we_broke_last_turn() {
+    use legatum_core::{BuildingKind, Faction, Order, TeamId, Terrain, UnitKind};
 
-    let seed = (1u64..500)
-        .find(|&s| {
-            let mut setup = GameSetup::all_ai(s);
-            setup.width = 14;
-            setup.height = 10;
-            setup.turn_limit = Some(40);
-            setup.players.truncate(2);
-            setup.players[0].team = TeamId(0);
-            setup.players[1].team = TeamId(1);
-            legatum_core::objectives::era_objectives(&setup, 2).contains(&Objective::Breach)
-        })
-        .expect("seed with Era 2 Breach objective");
-
-    let mut setup = GameSetup::all_ai(seed);
+    let mut setup = GameSetup::all_ai(1);
     setup.width = 14;
     setup.height = 10;
     setup.turn_limit = Some(40);
@@ -775,22 +764,6 @@ fn determinize_preserves_cross_turn_breach_eligibility_and_objective_pursuit() {
         legatum_core::rules::cities::found_city(s, settler, &mut ev).expect("found city");
         s.city_at(pos).expect("founded city").id
     };
-
-    // Advance P0 into Era 2 so Era 2's Breach objective is live.
-    for tech in TechId::ALL {
-        if legatum_core::eras::era_of_tech(tech) < 1 {
-            state.player_mut(me).techs.insert(tech);
-        }
-    }
-    let (mut state, _) = resolve_turn(&state, &BTreeMap::new());
-    assert!(
-        player_view(&state, me)
-            .eras
-            .iter()
-            .flat_map(|e| e.objectives.iter())
-            .any(|o| o.objective == Objective::Breach),
-        "Breach must be active for P0"
-    );
 
     // Give rival a non-capital walled city in sight of P0's siege + melee units.
     let target_pos = (3..state.map.width - 1)
@@ -853,19 +826,7 @@ fn determinize_preserves_cross_turn_breach_eligibility_and_objective_pursuit() {
         "PlayerView must expose walls_breached for the breaching team"
     );
 
-    // Objective pursuit must still value capturing this breached city for Breach.
-    let planner = crate::scripted::Planner::new(
-        &view,
-        crate::Knobs::for_faction(Faction::Rome),
-        Faction::Rome,
-        1,
-    );
-    assert!(
-        planner.objective_capture_value(city_view) > 0,
-        "objective_pursuit must still value a breached non-capital city for Breach"
-    );
-
-    // Determinize from PlayerView: simulated city must retain breach eligibility.
+    // Determinize from PlayerView: the simulated city must remember who broke its Walls.
     let prior = prior_map(&view, 7);
     let mut det = determinize(&view, &prior, 19);
     assert_eq!(
@@ -873,10 +834,6 @@ fn determinize_preserves_cross_turn_breach_eligibility_and_objective_pursuit() {
         Some(me),
         "determinized city must reconstruct walls_breached_by"
     );
-    // Sync era entry baseline on the freshly determinized state before the capture turn.
-    let vp_snap = legatum_core::objectives::CaptureVpSnapshot::new(&det);
-    legatum_core::objectives::update(&mut det, &mut Vec::new(), &vp_snap);
-
     // Capture the city on turn t+1 in both the real state and the determinized state.
     state.cities.get_mut(&target).unwrap().hp = 1;
     det.cities.get_mut(&target).unwrap().hp = 1;
@@ -888,7 +845,7 @@ fn determinize_preserves_cross_turn_breach_eligibility_and_objective_pursuit() {
             to: target_pos,
         }],
     );
-    let (state, real_events) = resolve_turn(&state, &cap_orders);
+    let (state, _) = resolve_turn(&state, &cap_orders);
     let (det, det_events) = resolve_turn(&det, &cap_orders);
 
     assert_eq!(state.cities[&target].owner, me, "real capture succeeded");
@@ -897,39 +854,6 @@ fn determinize_preserves_cross_turn_breach_eligibility_and_objective_pursuit() {
         "det capture succeeded (finished={}, events={det_events:?})",
         det.finished
     );
-    assert!(
-        real_events.iter().any(|e| matches!(
-            e,
-            legatum_core::Event::CityCaptured {
-                city,
-                to,
-                walled: true,
-                ..
-            } if *city == target && *to == me
-        )),
-        "real capture event must record walled: true"
-    );
-    assert!(
-        det_events.iter().any(|e| matches!(
-            e,
-            legatum_core::Event::CityCaptured {
-                city,
-                to,
-                walled: true,
-                ..
-            } if *city == target && *to == me
-        )),
-        "determinized capture event must record walled: true"
-    );
-    assert_eq!(state.player(me).fight.walled, 1);
-    assert_eq!(det.player(me).fight.walled, 1);
-    assert_eq!(
-        legatum_core::objectives::progress(&state, me, 2),
-        (1, 1),
-        "real engine awards Breach progress on turn t+1 capture"
-    );
-    // The determinized world draws its Age cards from its own seed, so only the capture count
-    // the Breach card reads (`fight.walled`, above) is compared, not the card's progress.
 }
 
 #[test]

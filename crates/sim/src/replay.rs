@@ -246,10 +246,7 @@ fn snapshot(state: &GameState, turn: u32, events: &[Event]) -> Frame {
 
 fn vp_source_label(source: &VpSource) -> String {
     match source {
-        VpSource::EraObjective { era } => format!("Era {era} objective"),
         VpSource::Mission { chapter, route } => format!("Mission {chapter}.{route}"),
-        VpSource::FactionGoal { .. } => "Faction goal".to_string(),
-        VpSource::GreatWork { .. } => "Great Work".to_string(),
         VpSource::CapitalTaken { .. } => "Capital held".to_string(),
     }
 }
@@ -302,24 +299,6 @@ fn notable_events(state: &GameState, turn: u32, events: &[Event]) -> Vec<Notable
                 city(*id)
             ),
             Event::PlayerEliminated { player: p, .. } => format!("{} was eliminated", player(*p)),
-            Event::FactionGoalCompleted {
-                player: p,
-                faction,
-                vp,
-                again,
-            } => format!(
-                "{} {} the {faction:?} faction goal (+{vp} VP)",
-                player(*p),
-                if *again { "regained" } else { "completed" }
-            ),
-            Event::FactionGoalLost {
-                player: p,
-                faction,
-                vp,
-            } => format!(
-                "{} lost the {faction:?} faction goal (-{vp} VP)",
-                player(*p)
-            ),
             Event::MegaprojectStarted {
                 city: id,
                 owner,
@@ -920,17 +899,10 @@ mod tests {
                 from: PlayerId(0),
                 to: PlayerId(1),
                 bounty: None,
-                walled: false,
             },
             Event::PlayerEliminated {
                 player: PlayerId(0),
                 rebels: 0,
-            },
-            Event::FactionGoalCompleted {
-                player: PlayerId(1),
-                faction: Faction::India,
-                vp: 2,
-                again: false,
             },
             Event::MegaprojectStarted {
                 city: CityId(1),
@@ -965,7 +937,6 @@ mod tests {
             "founded Dawn",
             "captured",
             "eliminated",
-            "India faction goal",
             "started Library of Alexandria",
             "completed Library of Alexandria",
             "must hold it for 10 turns",

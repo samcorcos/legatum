@@ -1,5 +1,5 @@
 //! Egypt's royal tomb (`GoalRule::Tomb`): the action, what the work stops, the count, the tomb's
-//! city, and holding and losing its VP.
+//! city, and who holds it.
 
 use super::*;
 use crate::events::Event;
@@ -13,6 +13,7 @@ fn world() -> (GameState, CityId, CityId) {
     let capital = found(&mut s, P0, at(4, 4));
     let second = found(&mut s, P0, at(12, 4));
     found(&mut s, P1, at(15, 15));
+    crate::missions::fixture::begin_great_deed(&mut s, P0);
     (s, capital, second)
 }
 
@@ -31,7 +32,7 @@ fn order(s: &mut GameState, build: bool) -> Vec<Event> {
 
 fn end_turn(s: &mut GameState) -> Vec<Event> {
     let mut ev = Vec::new();
-    scoring::update(s, &mut ev);
+    scoring::update(s, &mut ev, &Default::default());
     ev
 }
 
@@ -133,14 +134,8 @@ fn the_count_survives_a_pause_and_the_tomb_stands_in_the_capital() {
         e,
         Event::TombRaised { player: P0, city, .. } if *city == capital
     )));
-    assert!(
-        raised
-            .iter()
-            .any(|e| matches!(e, Event::FactionGoalCompleted { player: P0, .. }))
-    );
     assert!(!tomb_working(&s, P0), "the work ends with the tomb");
     assert_eq!(tomb_holder(&s, P0), Some(P0));
-    assert!(holders(&s).contains(&(P0, P0)));
     assert!(tomb_blocker(&s, P0, true).is_some(), "one tomb at a time");
     // Public, with its place, on a rival's view.
     let rival = crate::view::player_view(&s, P1);
@@ -150,24 +145,20 @@ fn the_count_survives_a_pause_and_the_tomb_stands_in_the_capital() {
 }
 
 #[test]
-fn a_captured_tomb_scores_for_its_captor_and_a_razed_one_can_be_rebuilt() {
+fn a_captured_tomb_passes_to_its_captor_and_a_razed_one_can_be_rebuilt() {
     let (mut s, capital, _) = world();
     s.player_mut(P0).tomb_city = Some(capital);
     end_turn(&mut s);
     crate::rules::battle::capture_city(&mut s, capital, P1, &mut Vec::new());
-    let ev = end_turn(&mut s);
+    end_turn(&mut s);
     assert_eq!(tomb_holder(&s, P0), Some(P1));
-    assert!(holders(&s).contains(&(P0, P1)));
-    assert!(
-        ev.iter()
-            .any(|e| matches!(e, Event::FactionGoalLost { player: P0, .. }))
-    );
     assert!(
         tomb_blocker(&s, P0, true).is_some(),
         "the tomb still stands"
     );
     s.cities.remove(&capital);
     assert_eq!(tomb_holder(&s, P0), None);
+    crate::missions::fixture::begin_great_deed(&mut s, P0);
     assert_eq!(tomb_blocker(&s, P0, true), None, "Egypt may build another");
 }
 

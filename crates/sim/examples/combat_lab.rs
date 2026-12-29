@@ -415,7 +415,6 @@ fn arena(c: &Cell, seed: u64) -> (GameState, legatum_core::CityId) {
             last_auto_pick: None,
             auto_queued: None,
             production_queue_notified: Default::default(),
-            wonder_lost: None,
             last_purchase_turn: None,
             bought: None,
             buildings,

@@ -4025,14 +4025,14 @@ mod tests {
             p_res.orders
         );
 
-        // Case 2: Economy savings (`city_buy_savings`, `siege_savings`, `age_card_savings`) of
+        // Case 2: Economy savings (`city_buy_savings`, `siege_savings`, `mission_savings`) of
         // 150g with 160g must NOT be breached by own upgrades even when explicit reserve is 0.
         for kind in 0..3 {
             let mut p_sav = defend_planner(&v, CityId(1), 0, 6);
             match kind {
                 0 => p_sav.city_buy_savings = 150,
                 1 => p_sav.siege_savings = 150,
-                _ => p_sav.age_card_savings = 150,
+                _ => p_sav.mission_savings = 150,
             }
             p_sav.operation_buys();
             p_sav.execute_operation();

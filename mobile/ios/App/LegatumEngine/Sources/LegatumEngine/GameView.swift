@@ -234,9 +234,10 @@ struct GameView: View {
             GoldPageView(page: page, game: game)
         } else if let page = snapshot.airPage {
             AirWingPageView(page: page, snapshot: snapshot, game: game)
-        } else if let team = snapshot.team, team.pageOpen {
-            // A teammate's page and an Age card's Pay page (NativeTeam.swift).
-            TeamLayer(snapshot: snapshot, team: team, game: game)
+        } else if let mate = snapshot.team?.teammate {
+            // A new teammate's page starts afresh (its amount is the page's own state; NativeTeam.swift).
+            TeammatePageView(page: mate, snapshot: snapshot, game: game)
+                .id(mate.player)
         } else if snapshot.rivals != nil || snapshot.empire != nil
                     || snapshot.deal != nil || snapshot.ledger != nil {
             // The race and diplomacy pages (NativeRivals.swift).

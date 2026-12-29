@@ -38,7 +38,6 @@ struct RaceMark: Decodable {
     let rival: RivalMark?
     /// Someone holds the target: the countdown, in the figures' place.
     let hold: HoldMark?
-    let card: Bool
     let spoken: String
 }
 
@@ -58,7 +57,7 @@ struct ResearchMark: Decodable {
     let picture: PictureInfo?
     let percent: Int
     let badge: String?
-    /// "turns", "paused", "choose", "goal" or "free".
+    /// "turns", "choose", "goal" or "free".
     let state: String
     let spoken: String
 }
@@ -339,13 +338,6 @@ private struct RacePlaque: View {
             .frame(height: 40)
             .modifier(FloatingCapsule(fill: race.hold == nil ? Atlas.vellum : Atlas.accent,
                                       edge: race.hold == nil ? Atlas.ink : Atlas.accent))
-            .overlay(alignment: .topTrailing) {
-                if race.card {
-                    // An Age card can be paid now: the race page has it.
-                    Circle().fill(Atlas.accent).frame(width: 10, height: 10)
-                        .overlay(Circle().stroke(Atlas.paper, lineWidth: 1.5))
-                }
-            }
             .frame(height: 44)
             .contentShape(Rectangle())
         }
@@ -386,7 +378,7 @@ private struct ResearchMedallion: View {
                         Circle().inset(by: 1.5).stroke(Atlas.rule.opacity(0.6), lineWidth: 3)
                         Circle().inset(by: 1.5)
                             .trim(from: 0, to: CGFloat(research.percent) / 100)
-                            .stroke(research.state == "paused" ? Atlas.muted : Atlas.science, lineWidth: 3)
+                            .stroke(Atlas.science, lineWidth: 3)
                             .rotationEffect(.degrees(-90))
                     }
                 }
@@ -395,8 +387,6 @@ private struct ResearchMedallion: View {
                 if let badge = research.badge {
                     MedallionBadge(text: badge, fill: badgeFill)
                         .offset(x: 4, y: research.state == "choose" ? -4 : 4)
-                } else if research.state == "paused" {
-                    MedallionBadge(text: "–", fill: Atlas.muted).offset(x: 4, y: 4)
                 }
             }
         }

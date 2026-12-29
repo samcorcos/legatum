@@ -2,22 +2,22 @@
 //! catch-all, so a new core event does not compile until it has a line or is said to have none.
 
 use super::names::{
-    age_name, building_item, cap, count, goal_name, list, lower, possessive_of, the_name,
-    thousands, turns, unit_item, with_article,
+    age_name, building_item, cap, count, list, lower, possessive_of, the_name, turns, unit_item,
+    with_article,
 };
 use super::reasons::{city_production_failure, quarry_escaped, true_minus, victory_suffix};
 use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line, literal_line};
 use crate::diplomacy::{plural_name, plural_people, treaty_name, verb_for};
 use crate::supply::fix_clause;
 use legatum_core::data::{
-    self, GERMANY_GOAL_CITIES, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name,
-    is_great_work, tech_name_in, unit_name,
+    self, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name, is_great_work, tech_name_in,
+    unit_name,
 };
 use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{Defender, FoodReward, PursuitOutcome, RuinReward, TileContestRule};
-use legatum_core::goals::{INCA_GRANARIES_NET_FOOD, SAKOKU_TURNS, SWISS_HOARD_GOLD, TOMB_TURNS};
+use legatum_core::goals::TOMB_TURNS;
 use legatum_core::resources::{self, Resource};
 use legatum_core::rules::movement::{
     CITY_HELD, ENEMIES_IN_THE_WAY, FRIEND_BLOCK_PREFIX, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX,
@@ -29,15 +29,6 @@ use legatum_core::{
     BuildingKind, CityId, Event, Faction, Hex, PlayerId, ProductionItem, TeamId, TechId, UnitKind,
     Yields,
 };
-
-fn building_of(item: &ProductionItem) -> Option<BuildingKind> {
-    match item {
-        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
-            Some(*building)
-        }
-        _ => None,
-    }
-}
 
 /// The unit a core rule line names, one or several ("Spearman", "Spearmen", "Keshigs").
 fn unit_by_word(word: &str) -> Option<UnitKind> {
@@ -207,28 +198,10 @@ impl Ctx<'_> {
         if self.mine(p) { 2 } else { 1 }
     }
 
-    /// An Age's or era's name in this game, when it has one.
-    fn era(&self, era: u8) -> Option<&str> {
-        self.after
-            .eras
-            .iter()
-            .find(|e| e.era == era)
-            .map(|e| e.name.as_str())
-    }
-
     fn era_or_default(&self, era: u8) -> String {
-        match self.era(era) {
-            Some(name) => name.into(),
-            None => legatum_core::eras::ERA_NAMES
-                .get(usize::from(era).wrapping_sub(1))
-                .map_or_else(|| format!("Era {era}"), |n| (*n).into()),
-        }
-    }
-
-    /// "the Classical Age", or "Age 2" in a game that does not name it.
-    fn age(&self, era: u8) -> String {
-        self.era(era)
-            .map_or_else(|| format!("Age {era}"), |n| format!("the {}", age_name(n)))
+        legatum_core::eras::ERA_NAMES
+            .get(usize::from(era).wrapping_sub(1))
+            .map_or_else(|| format!("Era {era}"), |n| (*n).into())
     }
 
     /// A raw seat name, for matching the names core writes in a reason.
@@ -373,15 +346,6 @@ impl Ctx<'_> {
         })
     }
 
-    /// The turn a Levy stops taking this resource, while it takes some.
-    fn levy_until(&self, resource: Resource) -> Option<u32> {
-        let v = self.after;
-        let supply = v.supply.iter().find(|s| s.resource == resource)?;
-        let levy = v.players.iter().find(|p| p.id == v.me)?.levy.as_ref()?;
-        (levy.resources.contains(&resource) && supply.supplied.parts.iter().any(|(_, n)| *n > 0))
-            .then_some(levy.until + 1)
-    }
-
     /// "a Hills tile (+2 Production)", when the player knows the tile.
     fn claimed(&self, tile: Hex, owner: PlayerId) -> Option<String> {
         let terrain = format!("{:?}", self.after.tile(tile)?.terrain?);
@@ -487,21 +451,9 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         | Event::ProposalInvalidated { .. }
         | Event::OrderSuperseded { .. } => return diplomacy_line(ctx, e),
 
-        Event::FactionGoalCompleted {
-            player,
-            faction,
-            vp,
-            again,
-        } => goal_line(ctx, *player, *faction, *vp, Some(*again)),
-        Event::FactionGoalLost {
-            player,
-            faction,
-            vp,
-        } => goal_line(ctx, *player, *faction, *vp, None),
-
-        Event::MissionBegun { .. }
-        | Event::MissionCompleted { .. }
-        | Event::MissionLost { .. } => return mission_line(ctx, e),
+        Event::MissionBegun { .. } | Event::MissionCompleted { .. } | Event::MissionLost { .. } => {
+            return mission_line(ctx, e);
+        }
 
         Event::CityBombarded {
             city,
@@ -607,7 +559,11 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             } else {
                 format!(" and {}", list(&took))
             };
-            let verb = if by.is_barbarian() { "burned" } else { "sacked" };
+            let verb = if by.is_barbarian() {
+                "burned"
+            } else {
+                "sacked"
+            };
             let text = format!(
                 "{} {verb} {} city {place}{took}",
                 who(*by),
@@ -1056,9 +1012,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let ours = by.is_some_and(mine);
             let (text, tone) = if mine(*owner) {
                 (
-                    format!(
-                        "{name}'s Walls fell. Build Walls again when the attack is over."
-                    ),
+                    format!("{name}'s Walls fell. Build Walls again when the attack is over."),
                     Tone::Bad,
                 )
             } else if ours {
@@ -1079,9 +1033,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         Event::AthensCityCaptured { city, from, to } => {
             let name = ctx.city(*city);
             let text = if mine(*to) {
-                format!(
-                    "Captured {name} from Athens: you gain one free technology. Choose it."
-                )
+                format!("Captured {name} from Athens: you gain one free technology. Choose it.")
             } else {
                 format!(
                     "{} captured {name} from Athens: one free technology",
@@ -1191,14 +1143,13 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         )
         .at(ctx.city_pos(*city))
         .players([*owner]),
-        Event::ProductionCompleted { city, owner, item } => line(
-            Cities,
-            ctx.completed_text(item, *city, ctx.faction(*owner)),
-        )
-        .at(ctx.city_pos(*city))
-        .players([*owner])
-        .weight(u8::from(mine(*owner)))
-        .tone(ctx.tone_for(*owner, true)),
+        Event::ProductionCompleted { city, owner, item } => {
+            line(Cities, ctx.completed_text(item, *city, ctx.faction(*owner)))
+                .at(ctx.city_pos(*city))
+                .players([*owner])
+                .weight(u8::from(mine(*owner)))
+                .tone(ctx.tone_for(*owner, true))
+        }
         Event::MegaprojectStarted {
             city,
             owner,
@@ -1215,44 +1166,6 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         .at(ctx.city_pos(*city))
         .players([*owner])
         .weight(2),
-        Event::WonderRaceLost {
-            city,
-            owner,
-            winner,
-            building,
-            production,
-            gold,
-            active,
-        } => {
-            let name = ctx.city(*city);
-            let first = format!(
-                "{} completed {} first",
-                who(*winner),
-                the_name(building_name(*building))
-            );
-            let mut text = if *active {
-                format!("{first}: {name} stopped building it.")
-            } else {
-                format!("{first}, so it was taken out of {name}'s queue.")
-            };
-            // TS `format.ts` twin: "You got ..." for your own city; a teammate's city, and every city
-            // in a watcher's view (`observer_view` or `watching = true`), names the empire.
-            let recipient = who(*owner);
-            if let Some(refund) = super::wonder_lost_refund_for(
-                *production,
-                *gold,
-                &name,
-                ctx.faction(*owner),
-                Some(&recipient),
-            ) {
-                text += &format!(" {refund}");
-            }
-            line(Cities, text)
-                .at(ctx.city_pos(*city))
-                .players([*owner])
-                .weight(2)
-                .tone(ctx.loss_tone(*owner))
-        }
         Event::TechResearched { player, tech } => {
             let unlocks = if is_me(*player) {
                 ctx.tech_unlocks(*tech)
@@ -1279,7 +1192,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         Event::ResearchQueueAdvanced { player, next } => {
             let text = match next {
                 Some(t) if is_me(*player) => {
-                    format!("Next research: {}", tech_name_in(ctx.after.rule_experiments, *t))
+                    format!(
+                        "Next research: {}",
+                        tech_name_in(ctx.after.rule_experiments, *t)
+                    )
                 }
                 Some(t) => format!(
                     "{}: next research is {}",
@@ -1297,7 +1213,11 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             };
             line(Science, text)
                 .players([*player])
-                .weight(if mine(*player) && next.is_none() { 2 } else { 0 })
+                .weight(if mine(*player) && next.is_none() {
+                    2
+                } else {
+                    0
+                })
         }
         Event::AircraftRebased {
             owner,
@@ -1587,23 +1507,19 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 cap(&who(*from))
             };
             let taker = ctx.whom(*to);
-            line(
-                Economy,
-                format!("{giver} gave {taker} {amount} Gold{deal}"),
-            )
-            .players([*from, *to])
-            .weight(2)
-            .tone(if is_me(*to) { Tone::Good } else { Tone::Neutral })
+            line(Economy, format!("{giver} gave {taker} {amount} Gold{deal}"))
+                .players([*from, *to])
+                .weight(2)
+                .tone(if is_me(*to) {
+                    Tone::Good
+                } else {
+                    Tone::Neutral
+                })
         }
         Event::EraEntered { player, era, first } => {
-            let category = if ctx.era(*era).is_some() {
-                Victory
-            } else {
-                Science
-            };
             let first_word = if *first { " first" } else { "" };
             line(
-                category,
+                Victory,
                 format!(
                     "{} entered the {} era{first_word}",
                     who(*player),
@@ -1619,109 +1535,17 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             line(
                 Victory,
                 format!(
-                    "The {} began: {} entered the {name} era first.{}",
+                    "The {} began: {} entered the {name} era first.",
                     age_name(&name),
-                    who(*first),
-                    // Mission trees: an Age has no card.
-                    if ctx.after.rule_experiments.missions {
-                        ""
-                    } else {
-                        " Its card is open to every empire."
-                    }
+                    who(*first)
                 ),
             )
             .weight(2)
             .tone(ctx.tone_for(*first, true))
         }
-        Event::EraObjectiveScored {
-            player,
-            era,
-            slot,
-            objective,
-            vp,
-            how,
-        } => {
-            let known = ctx
-                .after
-                .eras
-                .iter()
-                .find(|x| x.era == *era)
-                .is_some_and(|x| x.objectives.iter().any(|o| o.slot == *slot));
-            let card = if known {
-                objective.split(':').next().unwrap_or(objective)
-            } else {
-                objective
-            };
-            let how = if is_me(*player) {
-                its_to_your(how)
-            } else {
-                how.clone()
-            };
-            let mut letters = how.chars();
-            let how = letters
-                .next()
-                .map(|c| format!(" ({}{})", c.to_lowercase(), letters.as_str()))
-                .unwrap_or_default();
-            line(
-                Victory,
-                format!(
-                    "{} scored {} with {card}: +{vp} VP{how}",
-                    who(*player),
-                    ctx.age(*era)
-                ),
-            )
-            .players([*player])
-            .weight(2)
-            .tone(ctx.tone_for(*player, true))
-        }
-        Event::TreatiseBegun {
-            player,
-            era,
-            price,
-            paid,
-        } => line(
-            Victory,
-            format!(
-                "{} began the Treatise of {}: {} of {} Science paid. {} research waits until the rest is paid.",
-                who(*player),
-                ctx.age(*era),
-                thousands(*paid as i32),
-                thousands(*price as i32),
-                if is_me(*player) { "Your" } else { "Its" }
-            ),
-        )
-        .players([*player])
-        .weight(1),
-        Event::TributeBegun { player, era, price } => line(
-            Victory,
-            format!(
-                "{} began paying the Tribute of {}: {} Food. {} cities don't grow until it is paid.",
-                who(*player),
-                ctx.age(*era),
-                thousands(*price as i32),
-                if is_me(*player) { "Your" } else { "Its" }
-            ),
-        )
-        .players([*player])
-        .weight(1),
-        Event::LevyEnded { player } => {
-            let (whose, its) = if is_me(*player) {
-                ("Your".into(), "Your strategic resources supply your units")
-            } else {
-                (
-                    ctx.possessive(*player),
-                    "Its strategic resources supply its units",
-                )
-            };
-            line(Victory, format!("{whose} Levy ended. {its} again."))
-                .players([*player])
-                .weight(1)
-                .tone(ctx.tone_for(*player, true))
-        }
         Event::GreatWorkCompleted {
             player,
             building,
-            vp,
             again,
             ..
         } => {
@@ -1733,10 +1557,9 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             line(
                 Victory,
                 format!(
-                    "{} {verb} {}{}",
+                    "{} {verb} {}",
                     who(*player),
-                    the_name(building_name(*building)),
-                    worth('+', *vp)
+                    the_name(building_name(*building))
                 ),
             )
             .players([*player])
@@ -1744,76 +1567,18 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             .tone(ctx.tone_for(*player, true))
         }
         Event::GreatWorkLost {
-            player,
-            building,
-            vp,
-            ..
+            player, building, ..
         } => line(
             Victory,
             format!(
-                "{} lost {}{}",
+                "{} lost {}",
                 who(*player),
-                the_name(building_name(*building)),
-                worth('−', *vp)
+                the_name(building_name(*building))
             ),
         )
         .players([*player])
         .weight(2)
         .tone(ctx.loss_tone(*player)),
-        Event::SwarmUnleashed { player, cities } => {
-            let lost: i32 = cities.iter().map(|c| c.lost).sum();
-            let tiles: u32 = cities.iter().map(|c| c.tiles).sum();
-            let end = if mine(*player) {
-                " (+2 VP, kept for good)"
-            } else {
-                ": its cities are thin"
-            };
-            line(
-                Victory,
-                format!(
-                    "{} kindled the New Fire: {lost} population sacrificed across {}, {} released{end}",
-                    who(*player),
-                    count(cities.len(), "city", "cities"),
-                    count(tiles as usize, "tile", "tiles")
-                ),
-            )
-            .players([*player])
-            .weight(2)
-            .tone(ctx.tone_for(*player, true))
-        }
-        Event::ScorchedEarth {
-            player,
-            improvements_destroyed,
-            strategic_destroyed,
-        } => {
-            let supply = match *strategic_destroyed as usize {
-                0 => String::new(),
-                n => format!(
-                    " ({} lost until rebuilt)",
-                    count(n, "strategic supply bonus", "strategic supply bonuses")
-                ),
-            };
-            let end = if mine(*player) {
-                " (+2 VP, kept for good)"
-            } else {
-                ": its countryside lies bare"
-            };
-            let improvements = count(
-                *improvements_destroyed as usize,
-                "tile improvement",
-                "tile improvements",
-            );
-            line(
-                Victory,
-                format!(
-                    "{} enacted Scorched Earth: {improvements} destroyed{supply}{end}",
-                    who(*player)
-                ),
-            )
-            .players([*player])
-            .weight(2)
-            .tone(ctx.tone_for(*player, true))
-        }
         Event::TombStarted { player, turns: n } => {
             let left = turns(TOMB_TURNS.saturating_sub(*n));
             let text = if is_me(*player) {
@@ -1832,9 +1597,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         Event::TombPaused { player, turns: n } => {
             let at = format!("Royal Tomb at {n} of {TOMB_TURNS} turns");
             let text = if is_me(*player) {
-                format!(
-                    "You paused the {at}: your cities build and grow again. The count is kept"
-                )
+                format!("You paused the {at}: your cities build and grow again. The count is kept")
             } else {
                 format!(
                     "{} paused its {at}: its cities build and grow again",
@@ -1857,40 +1620,6 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 .weight(2)
                 .tone(ctx.tone_for(*player, true))
         }
-        Event::SakokuClosed { player } => {
-            let text = if mine(*player) {
-                format!(
-                    "You closed the country (Sakoku): no war, no Alliances, no tech diffusion, and nobody may cross your land at Peace. After {SAKOKU_TURNS} turns closed, you hold +2 VP"
-                )
-            } else {
-                format!(
-                    "{} closed the country (Sakoku): it can't declare war or ally, learns nothing from abroad, and nobody may cross its land at Peace. After {SAKOKU_TURNS} turns closed it holds 2 VP",
-                    who(*player)
-                )
-            };
-            line(Victory, text).players([*player]).weight(2)
-        }
-        Event::SakokuReopened { player, turns: n } => {
-            let closed = turns(*n);
-            let text = if mine(*player) {
-                format!(
-                    "You reopened the country after {closed} closed: Sakoku and its VP are lost, and the count restarts"
-                )
-            } else {
-                format!(
-                    "{} reopened the country after {closed} closed: its Sakoku VP is gone, and it can declare war and ally again",
-                    who(*player)
-                )
-            };
-            line(Victory, text)
-                .players([*player])
-                .weight(2)
-                .tone(if mine(*player) {
-                    Tone::Neutral
-                } else {
-                    Tone::Good
-                })
-        }
         Event::SignalBroadcast {
             from,
             receivers,
@@ -1905,7 +1634,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let received = ctx.me().is_some_and(|m| receivers.contains(&m));
             let text = if is_me(*from) {
                 format!(
-                    "You shared learning: {gain} {techs_each} free technologies of their choice (+2 VP, kept for good)"
+                    "You shared learning: {gain} {techs_each} free technologies of their choice"
                 )
             } else if received {
                 format!(
@@ -1938,7 +1667,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 format!("The Yam Network: roads now link every city to {city}")
             } else {
                 format!(
-                    "{} built the Yam Relay Station: roads now link every city to {city}. Capture it for its 2 VP.",
+                    "{} built the Yam Relay Station: roads now link every city to {city}.",
                     who(*owner)
                 )
             };
@@ -1960,12 +1689,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             line(
                 Victory,
                 format!(
-                    "{} retired a {} with honour in {}: {retired} of {of} toward {}{}",
+                    "{} retired a {} with honour in {}: {retired} of {of} toward Honour the Veterans",
                     who(*player),
                     ctx.unit_name(*unit, *player, Some(*kind)),
                     ctx.city(*city),
-                    goal_name(Faction::Sparta),
-                    if last { " (+2 VP, kept for good)" } else { "" }
                 ),
             )
             .players([*player])
@@ -1974,15 +1701,17 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::WildCalled { player, camps } => {
             let one = *camps == 1;
-            let stand = if one { "camp now stands" } else { "camps now stand" };
+            let stand = if one {
+                "camp now stands"
+            } else {
+                "camps now stand"
+            };
             let start = format!("{} called the warbands: {camps} wild {stand}", who(*player));
             let text = if mine(*player) {
                 let place = if one { "your territory" } else { "your cities" };
                 format!("{start} in {place}")
             } else {
-                format!(
-                    "{start} in its land. Clearing one takes its VP away, and pays the usual Gold"
-                )
+                format!("{start} in its land. Clearing one pays the usual Gold")
             };
             line(Victory, text)
                 .players([*player])
@@ -2123,10 +1852,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             used,
         } => shortage_line(ctx, *player, *resource, *idle, *supplied, *used),
         Event::SteelShortage {
-            player,
-            idle,
-            used,
-            ..
+            player, idle, used, ..
         } => {
             if *idle == 0 && *used == 0 {
                 line(Economy, "No unit uses Steel any more")
@@ -2149,10 +1875,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             }
         }
         Event::MunitionsShortage {
-            player,
-            idle,
-            used,
-            ..
+            player, idle, used, ..
         } => {
             if *idle == 0 && *used == 0 {
                 line(Economy, "No unit uses Munitions any more")
@@ -2175,10 +1898,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             }
         }
         Event::MachinesShortage {
-            player,
-            idle,
-            used,
-            ..
+            player, idle, used, ..
         } => {
             if *idle == 0 && *used == 0 {
                 line(Economy, "No unit uses Machines any more")
@@ -2496,25 +2216,6 @@ fn count_more(n: usize) -> String {
     format!("{n} more {}", if n == 1 { "city" } else { "cities" })
 }
 
-/// "Paid with its Gold" as "Paid with your Gold": the word "its" on its own.
-fn its_to_your(text: &str) -> String {
-    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    let mut out = String::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("its") {
-        let (before, after) = (&rest[..at], &rest[at + 3..]);
-        let inside = before.ends_with(word) || (before.is_empty() && out.ends_with(word));
-        out.push_str(before);
-        out.push_str(if inside || after.starts_with(word) {
-            "its"
-        } else {
-            "your"
-        });
-        rest = after;
-    }
-    out + rest
-}
-
 impl Ctx<'_> {
     /// A city by name, or by its place when the player never knew it.
     fn city_or_place(&self, city: CityId, at: Hex) -> String {
@@ -2578,21 +2279,13 @@ fn shortage_line(
     } else {
         format!("Short of {name}: {idle} buildings or units are idle")
     };
-    let levy = ctx.levy_until(resource).filter(|_| ctx.is_me(player));
-    let text = match levy {
-        Some(until) => {
-            format!("{short}, because the Levy takes all your {name} until turn {until}.{users}")
-        }
-        None => {
-            let have = if supplied > 0 {
-                format!("{supplied} {name}")
-            } else {
-                format!("no {name}")
-            };
-            let fix = fix_clause(resource, supplied > 0, ctx.faction(player));
-            format!("{short}.{users} You have {have} and need {used}. {fix}")
-        }
+    let have = if supplied > 0 {
+        format!("{supplied} {name}")
+    } else {
+        format!("no {name}")
     };
+    let fix = fix_clause(resource, supplied > 0, ctx.faction(player));
+    let text = format!("{short}.{users} You have {have} and need {used}. {fix}");
     base(text)
         .at(ctx.idle_at(resource))
         .weight(news)
@@ -3125,16 +2818,6 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
     )
 }
 
-/// What an empire's goal gained or lost says; `again` is none when it was lost.
-/// What a world wonder is worth, after its name. Nothing in a missions game, where it scores nothing.
-fn worth(sign: char, vp: u32) -> String {
-    if vp == 0 {
-        String::new()
-    } else {
-        format!(" ({sign}{vp} VP)")
-    }
-}
-
 /// Mission trees: one line for a mission begun, done or lost.
 fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let (Event::MissionBegun {
@@ -3232,359 +2915,6 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     })
 }
 
-fn goal_line(
-    ctx: &Ctx,
-    player: PlayerId,
-    faction: Faction,
-    vp: u32,
-    again: Option<bool>,
-) -> ReportLine {
-    match faction {
-        Faction::Rome | Faction::Egypt => {
-            return goal_city_line(ctx, player, faction, vp, again.is_none());
-        }
-        Faction::Mongols => return relay_line(ctx, player, vp, again.is_none()),
-        _ => {}
-    }
-    let mine = ctx.mine(player);
-    let who = ctx.who(player);
-    let name = goal_name(faction);
-    let text = match (faction, again) {
-        (Faction::Byzantium, None) => format!(
-            "{who} lost the Walls of Constantinople (−{vp} VP): they were destroyed when the city fell{}",
-            if mine {
-                ". Retake it and rebuild them to score again"
-            } else {
-                ""
-            }
-        ),
-        (Faction::Byzantium, Some(again)) => format!(
-            "{who} {} the Walls of Constantinople (+{vp} VP while they stand)",
-            if again { "rebuilt" } else { "built" }
-        ),
-        (Faction::India, None) => {
-            format!("{who} lost the Imperial Diwan (−{vp} VP): retake its city to score again")
-        }
-        (Faction::India, Some(_)) => {
-            let taken = taken_city(ctx, player).map(|(city, _)| city);
-            let city = taken.or_else(|| {
-                built_city(ctx, player, |item| {
-                    matches!(
-                        item,
-                        ProductionItem::Building {
-                            building: BuildingKind::ImperialDiwan
-                        }
-                    )
-                })
-            });
-            let place = city
-                .map(|c| format!(" in {}", ctx.city(c)))
-                .unwrap_or_default();
-            format!(
-                "{who} {} the Imperial Diwan{place} (+{vp} VP while holding its city)",
-                if taken.is_some() { "took" } else { "built" }
-            )
-        }
-        (Faction::Celts, None) => format!(
-            "{who} lost {name} (−{vp} VP): a city has no wild camp left{}",
-            if mine {
-                ". Raise the Warbands again to raise one in every city"
-            } else {
-                ""
-            }
-        ),
-        (_, None) => {
-            let they = if ctx.is_me(player) { "you" } else { "they" };
-            let until = match faction {
-                Faction::Switzerland => {
-                    format!("{they} hold {} Gold again", thousands(SWISS_HOARD_GOLD))
-                }
-                Faction::Germany => {
-                    format!(
-                        "{they} have a Ruhr Foundry in every city again (at least {GERMANY_GOAL_CITIES} cities)"
-                    )
-                }
-                Faction::Inca => {
-                    format!(
-                        "{they} make at least {INCA_GRANARIES_NET_FOOD} surplus Food a turn again"
-                    )
-                }
-                _ => "its condition holds again".into(),
-            };
-            format!("{who} lost {name} (−{vp} VP) until {until}")
-        }
-        (_, Some(again)) => format!(
-            "{who} {} {name} (+{vp} VP)",
-            if again { "regained" } else { "completed" }
-        ),
-    };
-    line(Category::Victory, text)
-        .players([player])
-        .weight(2)
-        .tone(match again {
-            Some(_) => ctx.tone_for(player, true),
-            None => ctx.loss_tone(player),
-        })
-}
-
-/// The first city `player` captured this turn, and from whom.
-fn taken_city(ctx: &Ctx, player: PlayerId) -> Option<(CityId, PlayerId)> {
-    ctx.complete().find_map(|x| match x {
-        Event::CityCaptured { city, from, to, .. } if *to == player => Some((*city, *from)),
-        _ => None,
-    })
-}
-
-fn built_city(ctx: &Ctx, player: PlayerId, is: impl Fn(&ProductionItem) -> bool) -> Option<CityId> {
-    ctx.complete().find_map(|x| match x {
-        Event::ProductionCompleted { city, owner, item } if *owner == player && is(item) => {
-            Some(*city)
-        }
-        _ => None,
-    })
-}
-
-/// The first city of `player` razed this turn.
-fn razed_city(ctx: &Ctx, player: PlayerId) -> Option<(CityId, Hex)> {
-    ctx.complete().find_map(|x| match x {
-        Event::CityRazed { city, from, at, .. } if *from == player => Some((*city, *at)),
-        _ => None,
-    })
-}
-
-/// The Mongols' held goal: the Yam Relay Station. A capture is one line from the new holder's gain; a loss with no
-/// new holder is its city sacked, or taken by barbarians.
-fn relay_line(ctx: &Ctx, player: PlayerId, vp: u32, lost: bool) -> ReportLine {
-    let mine = ctx.mine(player);
-    let who = ctx.who(player);
-    let base = |text: String, tone| {
-        line(Category::Victory, text)
-            .players([player])
-            .weight(2)
-            .tone(tone)
-    };
-    if lost {
-        let razed = razed_city(ctx, player);
-        let text = match razed {
-            Some(_) => format!(
-                "{} Yam Relay Station is gone: its city was sacked{}",
-                cap(&ctx.whose(player)),
-                if mine {
-                    ", and the open road with it. It can be built again"
-                } else {
-                    ""
-                }
-            ),
-            None => {
-                format!("{who} lost the Yam Relay Station: nobody scores until its city is retaken")
-            }
-        };
-        let points = if mine {
-            format!(" (−{vp} VP)")
-        } else {
-            String::new()
-        };
-        return base(format!("{text}{points}"), ctx.tone_for(player, false))
-            .at(razed.map(|(_, at)| at));
-    }
-    let gain = if mine {
-        format!(" (+{vp} VP)")
-    } else {
-        String::new()
-    };
-    let taken = taken_city(ctx, player);
-    let city = taken.map(|(c, _)| c).or_else(|| {
-        built_city(ctx, player, |item| {
-            building_of(item) == Some(BuildingKind::YamRelayStation)
-        })
-    });
-    let place = city
-        .map(|c| format!(" in {}", ctx.city(c)))
-        .unwrap_or_default();
-    let at = city.and_then(|c| ctx.city_pos(c));
-    let good = ctx.tone_for(player, true);
-    let Some((_, from)) = taken else {
-        let text = if ctx.is_me(player) {
-            format!(
-                "You built the Yam Relay Station{place}: every empire may cross your land at Peace now{gain}"
-            )
-        } else {
-            format!(
-                "{who} built the Yam Relay Station{place}: their land is open to every empire at Peace"
-            )
-        };
-        return base(text, good).at(at);
-    };
-    let (text, tone) = if from.is_barbarian() {
-        (
-            format!("{who} took the Yam Relay Station back from the barbarians{place}{gain}"),
-            good,
-        )
-    } else if mine {
-        let (yours, your) = if ctx.is_me(player) {
-            ("yours", "your")
-        } else {
-            ("your team’s", "its")
-        };
-        (
-            format!(
-                "{who} took the Yam Relay Station{place} from {}: the open road is {yours} now, and every empire crosses {your} land at Peace{gain}",
-                ctx.whom(from)
-            ),
-            Tone::Good,
-        )
-    } else if ctx.mine(from) {
-        let points = if ctx.is_me(from) {
-            format!(" (−{vp} VP)")
-        } else {
-            String::new()
-        };
-        (
-            format!(
-                "{who} took the Yam Relay Station{place} from {}: the open road and the points went with the city. Retake it to get them back{points}",
-                ctx.whom(from)
-            ),
-            Tone::Bad,
-        )
-    } else {
-        (
-            format!(
-                "{who} took the Yam Relay Station{place}: every empire may now cross {} land at Peace",
-                possessive_of(&who)
-            ),
-            Tone::Neutral,
-        )
-    };
-    base(text, tone).at(at).players([player, from])
-}
-
-/// Rome's Colonia Victrix and Egypt's Royal Tomb: goals held with a city. A capture is one line from the new
-/// holder's gain; a loss with no new holder is its city razed.
-fn goal_city_line(
-    ctx: &Ctx,
-    player: PlayerId,
-    faction: Faction,
-    vp: u32,
-    lost: bool,
-) -> ReportLine {
-    let colonia = faction == Faction::Rome;
-    let title = if colonia {
-        "Colonia Victrix"
-    } else {
-        "Royal Tomb"
-    };
-    let (me, mine) = (ctx.me(), ctx.mine(player));
-    let who = ctx.who(player);
-    let ours = me.and_then(|m| ctx.faction(m)) == Some(faction);
-    let unmet = !ours && ctx.unmet_faction(faction);
-    let people = if colonia { "Rome" } else { "Egypt" };
-    // "your Colonia Victrix" for Rome itself, "Rome's Colonia Victrix" for everyone else, "the Colonia Victrix"
-    // before you have met Rome.
-    let whose = match (ours, unmet) {
-        (true, _) => format!("your {title}"),
-        (_, true) => format!("the {title}"),
-        _ => format!("{people}'s {title}"),
-    };
-    let base = |text: String, tone| {
-        line(Category::Victory, text)
-            .players([player])
-            .weight(2)
-            .tone(tone)
-    };
-    if lost {
-        let razed = razed_city(ctx, player);
-        let text = match razed {
-            Some((city, _)) => {
-                let verb = if colonia { "found" } else { "build" };
-                let again = match (ours, unmet) {
-                    (true, _) => format!("{} another", cap(verb)),
-                    (_, true) => format!("Its empire may {verb} another"),
-                    _ => format!("{people} may {verb} another"),
-                };
-                let city = ctx.city(city);
-                format!("{} is gone: {city} was razed. {again}", cap(&whose))
-            }
-            None => format!("{who} lost {whose}: nobody scores until its city is retaken"),
-        };
-        let points = if mine {
-            format!(" (−{vp} VP)")
-        } else {
-            String::new()
-        };
-        return base(format!("{text}{points}"), ctx.tone_for(player, false))
-            .at(razed.map(|(_, at)| at));
-    }
-    let gain = if mine {
-        format!(" (+{vp} VP while you hold it)")
-    } else {
-        String::new()
-    };
-    let Some((city, from)) = taken_city(ctx, player) else {
-        let stands = ctx.complete().find_map(|x| match x {
-            Event::CityFounded {
-                owner, name, at, ..
-            } if colonia && *owner == player => Some((name.as_str(), *at)),
-            Event::TombRaised {
-                player: p,
-                name,
-                at,
-                ..
-            } if !colonia && *p == player => Some((name.as_str(), *at)),
-            _ => None,
-        });
-        let name = stands.map(|(name, _)| name);
-        let named = |word: &str| name.map(|n| format!(" {word} {n}")).unwrap_or_default();
-        let text = match (colonia, ctx.is_me(player)) {
-            (true, true) => format!(
-                "You founded {}: it is your Colonia Victrix{gain}",
-                name.unwrap_or("a city")
-            ),
-            (true, false) => format!(
-                "{who} founded its Colonia Victrix{}: {vp} VP to whoever holds it",
-                named("at")
-            ),
-            (false, true) => format!(
-                "The Royal Tomb stands in {}: your cities build and grow again{gain}",
-                name.unwrap_or("your capital")
-            ),
-            (false, false) => format!(
-                "{} Royal Tomb stands{}: {vp} VP to whoever holds it",
-                possessive_of(&who),
-                named("in")
-            ),
-        };
-        return base(text, ctx.tone_for(player, true)).at(stands.map(|(_, at)| at));
-    };
-    let name = ctx.city(city);
-    let from_whom = ctx.whom(from);
-    let (text, tone) = if mine && ours && ctx.is_me(player) {
-        (format!("You retook your {title}, {name}{gain}"), Tone::Good)
-    } else if mine {
-        (
-            format!("{who} took {whose}, {name}, from {from_whom}{gain}"),
-            Tone::Good,
-        )
-    } else if ctx.mine(from) {
-        let points = if ctx.is_me(from) {
-            format!(" (−{vp} VP)")
-        } else {
-            String::new()
-        };
-        (
-            format!("{who} took {whose}, {name}: retake the city to score again{points}"),
-            Tone::Bad,
-        )
-    } else {
-        (
-            format!("{who} took {whose}, {name}, from {from_whom}: {who} now scores the {vp} VP"),
-            Tone::Neutral,
-        )
-    };
-    base(text, tone)
-        .at(ctx.city_pos(city))
-        .players([player, from])
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::format_events;
@@ -3592,37 +2922,6 @@ mod tests {
     use legatum_core::diplomacy::RelationState;
     use legatum_core::view::player_view;
     use legatum_core::{Faction, PlayerId, TeamId};
-
-    /// Before you have met Egypt, the Royal Tomb's lines don't name it; after, they do (TS `goalCityGoalLine`).
-    #[test]
-    fn a_goal_city_names_its_people_only_once_met() {
-        let state = game_with(
-            &[0, 1],
-            &[Faction::Switzerland, Faction::Egypt],
-            RelationState::Peace,
-        );
-        let mut view = player_view(&state, PlayerId(0));
-        let events = serde_json::from_value::<Vec<_>>(serde_json::json!([
-            { "type": "FactionGoalLost", "player": 1, "faction": "Egypt", "vp": 2 },
-            { "type": "CityRazed", "city": 900, "from": 1, "by": 1, "at": { "q": 1, "r": 1 } },
-        ]))
-        .unwrap();
-        let mut told = |met: Vec<TeamId>| {
-            view.diplomacy.met = met;
-            let lines = format_events(None, &view, &events);
-            lines
-                .into_iter()
-                .map(|l| l.text)
-                .find(|t| t.contains("Royal Tomb"))
-                .expect("the goal's line")
-        };
-        let unmet = told(vec![]);
-        assert!(unmet.starts_with("The Royal Tomb is gone: "), "{unmet}");
-        assert!(unmet.ends_with("Its empire may build another"), "{unmet}");
-        let met = told(vec![TeamId(1)]);
-        assert!(met.starts_with("Egypt's Royal Tomb is gone: "), "{met}");
-        assert!(met.ends_with("Egypt may build another"), "{met}");
-    }
 
     #[test]
     fn a_team_of_two_is_kept_apart_from_the_other_side() {
@@ -3692,169 +2991,6 @@ mod tests {
             line(lost),
             "The Mongols no longer hold the original capital Karakorum: −1 VP"
         );
-    }
-
-    /// Spectator/observer views (`observer_view`, `observer_view_for`, explicit
-    /// `format_events_watching(..., true)`, and unseated views) name the losing empire in a
-    /// `WonderRaceLost` refund line — including when the anchor seat itself lost the race — while
-    /// seated views keep "You got ...".
-    #[test]
-    fn wonder_race_lost_spectator_names_losing_empire_in_refund() {
-        use super::super::{Tone, format_events_watching};
-        use legatum_core::CityId;
-        use legatum_core::view::{observer_view, observer_view_for};
-
-        let mut state = game_with(
-            &[0, 1, 2, 3],
-            &[
-                Faction::Switzerland,
-                Faction::Mongols,
-                Faction::Inca,
-                Faction::Rome,
-            ],
-            RelationState::Peace,
-        );
-        let swiss_city = crate::tests::city(&mut state, 0, crate::tests::hex(0, 2));
-        state.cities.get_mut(&swiss_city).unwrap().name = "Bern".into();
-        let mongol_city = crate::tests::city(&mut state, 1, crate::tests::hex(2, 2));
-        state.cities.get_mut(&mongol_city).unwrap().name = "Tithe Station".into();
-        let inca_city = crate::tests::city(&mut state, 2, crate::tests::hex(4, 2));
-        state.cities.get_mut(&inca_city).unwrap().name = "Cusco".into();
-        // Place a viewer unit nearby so Tithe Station is visible in `player_view`.
-        crate::tests::unit(
-            &mut state,
-            0,
-            legatum_core::UnitKind::Scout,
-            crate::tests::hex(2, 3),
-        );
-        let mut seated = player_view(&state, PlayerId(0));
-        seated.diplomacy.met = vec![TeamId(0), TeamId(1), TeamId(2), TeamId(3)];
-
-        let lost_event = |city: CityId, owner: u32, winner: u32, production: i32, gold: i32| {
-            serde_json::from_value::<Vec<_>>(serde_json::json!([{
-                "type": "WonderRaceLost",
-                "city": city.0,
-                "owner": owner,
-                "winner": winner,
-                "building": "GreatLibrary",
-                "production": production,
-                "gold": gold,
-                "active": true
-            }]))
-            .unwrap()
-        };
-
-        // Seated player's own loss preserves "You got ..." wording and bad tone.
-        let own = format_events(None, &seated, &lost_event(swiss_city, 0, 3, 30, 15));
-        assert_eq!(
-            own[0].text,
-            "Rome completed the Library of Alexandria first: Bern stopped building it. You got 15 Gold back, half the 30 Production Bern had put into it."
-        );
-        assert_eq!(own[0].tone, Tone::Bad);
-
-        // A teammate's lost race: the Gold went to their empire, not to the reader.
-        let mut allied = state.clone();
-        allied.players[1].team = allied.players[0].team;
-        let mut mate = player_view(&allied, PlayerId(0));
-        mate.diplomacy.met = seated.diplomacy.met.clone();
-        let theirs = format_events(None, &mate, &lost_event(mongol_city, 1, 3, 30, 15));
-        assert!(
-            theirs[0].text.ends_with(
-                ". The Mongols got 15 Gold back, half the 30 Production Tithe Station had put into it."
-            ),
-            "{}",
-            theirs[0].text
-        );
-
-        // Real `observer_view()` (anchored on seat 0) names every empire in third person,
-        // including when seat 0 itself loses or wins, with neutral tone.
-        let obs = observer_view(&state);
-        assert!(obs.observer);
-        assert_eq!(obs.me, PlayerId(0));
-
-        let obs_mongols = format_events(None, &obs, &lost_event(mongol_city, 1, 3, 30, 15));
-        assert_eq!(
-            obs_mongols[0].text,
-            "Rome completed the Library of Alexandria first: Tithe Station stopped building it. The Mongols got 15 Gold back, half the 30 Production Tithe Station had put into it."
-        );
-        assert_eq!(obs_mongols[0].tone, Tone::Neutral);
-
-        let obs_anchor_lost = format_events(None, &obs, &lost_event(swiss_city, 0, 3, 30, 15));
-        assert_eq!(
-            obs_anchor_lost[0].text,
-            "Rome completed the Library of Alexandria first: Bern stopped building it. Switzerland got 15 Gold back, half the 30 Production Bern had put into it."
-        );
-        assert_eq!(obs_anchor_lost[0].tone, Tone::Neutral);
-
-        let obs_anchor_won = format_events(None, &obs, &lost_event(mongol_city, 1, 0, 30, 15));
-        assert_eq!(
-            obs_anchor_won[0].text,
-            "Switzerland completed the Library of Alexandria first: Tithe Station stopped building it. The Mongols got 15 Gold back, half the 30 Production Tithe Station had put into it."
-        );
-        assert_eq!(obs_anchor_won[0].tone, Tone::Neutral);
-
-        // Real `observer_view_for(seat_0)` and `observer_view_for(seat_1)` behave identically.
-        for anchor in [PlayerId(0), PlayerId(1)] {
-            let obs_for = observer_view_for(&state, anchor);
-            assert!(obs_for.observer);
-            assert_eq!(obs_for.me, anchor);
-
-            let anchor_swiss = format_events(None, &obs_for, &lost_event(swiss_city, 0, 3, 30, 15));
-            assert!(
-                anchor_swiss[0].text.contains(
-                    ". Switzerland got 15 Gold back, half the 30 Production Bern had put into it."
-                ),
-                "anchor={anchor:?}: {}",
-                anchor_swiss[0].text
-            );
-            assert_eq!(anchor_swiss[0].tone, Tone::Neutral);
-
-            let anchor_mongols =
-                format_events(None, &obs_for, &lost_event(mongol_city, 1, 3, 30, 15));
-            assert!(
-                anchor_mongols[0].text.contains(
-                    ". The Mongols got 15 Gold back, half the 30 Production Tithe Station had put into it."
-                ),
-                "anchor={anchor:?}: {}",
-                anchor_mongols[0].text
-            );
-            assert_eq!(anchor_mongols[0].tone, Tone::Neutral);
-
-            // Zero-gold refund (Inca) stays third-person for observer views too.
-            let inca_lost = format_events(None, &obs_for, &lost_event(inca_city, 2, 3, 30, 0));
-            assert!(
-                inca_lost[0]
-                    .text
-                    .ends_with(". The 30 Production Cusco had put into it is lost."),
-                "anchor={anchor:?}: {}",
-                inca_lost[0].text
-            );
-            assert_eq!(inca_lost[0].tone, Tone::Neutral);
-        }
-
-        // Explicit `format_events_watching(..., true)` on a regular seated view also uses
-        // third-person spectator wording for both the anchor seat and rivals.
-        let explicit_self =
-            format_events_watching(None, &seated, &lost_event(swiss_city, 0, 3, 30, 15), true);
-        assert!(
-            explicit_self[0].text.contains(
-                ". Switzerland got 15 Gold back, half the 30 Production Bern had put into it."
-            ),
-            "{}",
-            explicit_self[0].text
-        );
-        assert_eq!(explicit_self[0].tone, Tone::Neutral);
-
-        let explicit_rival =
-            format_events_watching(None, &seated, &lost_event(mongol_city, 1, 3, 30, 15), true);
-        assert!(
-            explicit_rival[0].text.contains(
-                ". The Mongols got 15 Gold back, half the 30 Production Tithe Station had put into it."
-            ),
-            "{}",
-            explicit_rival[0].text
-        );
-        assert_eq!(explicit_rival[0].tone, Tone::Neutral);
     }
 
     /// A player-authored veteran name starting with "an unknown empire" or "the Mongols" must not

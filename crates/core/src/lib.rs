@@ -34,7 +34,6 @@ pub mod landmarks;
 pub mod los;
 pub mod mapgen;
 pub mod missions;
-pub mod objectives;
 pub mod orders;
 pub mod path;
 pub mod projects;
@@ -187,7 +186,8 @@ pub mod rules;
 /// 182: Mission trees (beta, #3520) have two missions for each Age from the Classical on, 1 VP each: either of a pair opens the next Age's, at most two are under way, and each hands over a prize once (`Mission::prize`, `Event::MissionCompleted.prize`). A human's city works on its mission by itself (`MissionRecord::auto`, omitted when off). World wonders there are built only for a mission, without a race, and score nothing by themselves. From the Industrial Age on a mission scores while its city is held. Games without the switch are unchanged. Rome's Colonia takes a level 2 veteran there (`goals::colonia_level`).
 /// 183: Industry (Beta) composable material chains (#3691): Forge (`180` Prod, Pop 3 in Industry) converts `1 Iron → 1 Steel` (kept beneath Factory; Factory drops Coal); new `BuildingKind::MunitionsWorks` (`Industrialization`, `200` Prod, Pop 4) converts `1 Niter + 1 Coal → 1 Munitions` on demand; Factory converts `1 Steel + 1 Oil → 1 Machines` from `Combustion`; `SteamPower` adds `+2 Iron` supply per improved Iron deposit in Industry; 1-material-per-unit Industry progression (`Ancient/Classical` Free, pre-Industrial `Siege` = Steel, `Crossbowman..Artillery`/`Knight..Cavalry` = Steel, `Musketman` = Niter, `Rifleman..Infantry`/`RocketArtillery` = Munitions, `EarlyTank..HunterKiller`/Air = Machines, `CombatDrone` = Silicon, `AutonomousArmour`/Stealth = Machines + Silicon); Machine Age `Steel` tech displays as `Indirect Fire` in Industry; `Player::industry_supply`, `Event::MunitionsShortage`, `Event::MachinesShortage`, and unified `SupplyKind` view fields (all omitted when `industry` is off).
 /// 184: Industry (Beta) has its own technology tree (#3784): new `TechId`s `PikeAndShot`, `ScientificMethod`, `Automobile`, `Penicillin` and `Semiconductors`, left out of Standard; `MilitaryEngineering`, `Rocketry` and `CompositeArmour` left out of Industry. Every empire starts knowing the technologies its tree leaves out (`eras::in_tree`), so their ids are in every save. Standard plays as before.
-pub const RULES_VERSION: u32 = 184;
+/// 185: Missions are the only scoring besides rival capitals (#3872). World Age cards, the faction goals as VP, the New Fire, Scorched Earth and Sakoku goals, wonder VP and wonder races are removed, with their orders, events, view and save fields, and so are the `missions` and `objective-scale` experiments. `GameState::world_age` replaces `Player::eras`. The great deeds the mission trees ask for keep their rules. A game with missions plays as before.
+pub const RULES_VERSION: u32 = 185;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

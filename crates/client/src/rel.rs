@@ -58,7 +58,7 @@ pub fn can_enter(view: &PlayerView, kind: UnitKind, owner: Option<PlayerId>, cit
         return view.passage_allowed(view.me, kind, Some(o));
     }
     // An owner the view does not list: only a Courier Hall opens its land (TS, unknown team).
-    !view.is_closed(o) && view.courier_halls.iter().any(|h| h.holder == o)
+    view.courier_halls.iter().any(|h| h.holder == o)
 }
 
 /// TS `neutralBlocker`, for every tile at once: a unit of another team that is neither allied

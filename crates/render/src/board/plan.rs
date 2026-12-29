@@ -633,7 +633,6 @@ mod tests {
             tile,
             scale: towns::scale(people),
             roads,
-            walled: false,
             dry,
         }
     }
@@ -764,7 +763,6 @@ mod tests {
             let lots = lots(&pack).unwrap();
             for tile in (0..6).chain([32]) {
                 let site = Site {
-                    walled: true,
                     ..site(tile, look.2, 0, &dry)
                 };
                 let quiet = of(&lots, look, &site);
@@ -886,7 +884,6 @@ mod tests {
                         (0..12).flat_map(|t| waters.iter().enumerate().map(move |w| (t, w)))
                     {
                         let site = Site {
-                            walled: true,
                             ..site(tile, look.2, 0, dry)
                         };
                         let walls = of(&lots, look, &site).walls.unwrap();
@@ -922,7 +919,6 @@ mod tests {
         let pack = Pack::read(&pack::files(&towns::pack(look.0))).unwrap();
         let works = Pack::read(&pack::files(towns::WORKS)).unwrap();
         let site = Site {
-            walled: true,
             ..site(32, look.2, 1, &|_| f32::MAX)
         };
         let walls = of(&lots(&pack).unwrap(), look, &site).walls.unwrap();

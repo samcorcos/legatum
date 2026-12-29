@@ -645,8 +645,8 @@ fn player_outcomes(events: &[Event], player: PlayerId) -> Vec<String> {
             Some(format!("city {} bought {item:?} for {gold}", city.0)),
         Event::TechResearched { player: owner, tech } if *owner == player =>
             Some(format!("researched {tech:?}")),
-        Event::FactionGoalCompleted { player: owner, vp, .. } if *owner == player =>
-            Some(format!("completed faction goal for {vp} VP")),
+        Event::MissionCompleted { player: owner, name, vp, .. } if *owner == player =>
+            Some(format!("completed the mission {name} for {vp} VP")),
         Event::UnitDestroyed { unit, owner, unit_kind, .. } if *owner == player =>
             Some(format!("lost {unit_kind:?} {}", unit.0)),
         Event::Battle { attacker, attacker_owner, defender, damage_to_attacker, damage_to_defender,

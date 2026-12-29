@@ -10,7 +10,6 @@
 //! victory hold (`holdSources.ts`).
 
 use crate::founding::empire_if_met;
-use crate::goals::goal_vp;
 use crate::look::{kind_name, met_faction};
 use crate::marks::own_unit;
 use crate::path::PathStep;
@@ -402,46 +401,6 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
         && founder != view.me
         && city.owner != view.me
         && team_of(view, founder) != Some(view.team)
-}
-
-/// TS `goalCityCaptures` and `goalCityCaptureLine`: the points of the goals that live in this city, which a capture takes.
-fn goal_lines(view: &PlayerView, city: &CityView) -> Vec<(&'static str, &'static str, String)> {
-    let mut out = Vec::new();
-    for (goals, key, icon, title, faction) in [
-        (
-            &view.colonias,
-            "goal-colonia",
-            "goal-colonia",
-            "Colonia Victrix",
-            Faction::Rome,
-        ),
-        (
-            &view.royal_tombs,
-            "goal-tomb",
-            "goal-royal-tomb",
-            "Royal Tomb",
-            Faction::Egypt,
-        ),
-    ] {
-        for g in goals
-            .iter()
-            .filter(|g| g.city == city.id && team_of(view, g.holder) != Some(view.team))
-        {
-            let whose = if g.of == view.me {
-                "your".to_string()
-            } else {
-                let name = empire_if_met(view, g.of);
-                format!("{name}{}", if name.ends_with('s') { "'" } else { "'s" })
-            };
-            let vp = goal_vp(faction);
-            out.push((
-                key,
-                icon,
-                format!("+{vp} VP while you hold {}: {whose} {title}", g.name),
-            ));
-        }
-    }
-    out
 }
 
 /// TS `lastCityWarning`: taking an empire's last city eliminates it, and its army turns barbarian.
@@ -1249,11 +1208,6 @@ pub fn fight_card(
                 Tone::Vp,
                 "vp",
             );
-        }
-        if !ranged && !sacked {
-            for (key, icon, text) in goal_lines(view, c) {
-                note(key, text, Tone::Vp, icon);
-            }
         }
         if let Some(text) = home_line.clone().filter(|_| !captured_now) {
             note("homecoming", text, Tone::Good, "city");

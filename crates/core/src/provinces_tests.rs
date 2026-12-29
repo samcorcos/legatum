@@ -12,7 +12,7 @@ use crate::resources::Resource;
 use crate::rules::battle;
 use crate::state::{GameSetup, GameState, Map};
 use crate::types::*;
-use crate::{economy, improvements, player_view, resolve_turn, validate_orders};
+use crate::{economy, player_view, resolve_turn, validate_orders};
 use std::collections::BTreeMap;
 
 fn test_state(provinces_on: bool) -> GameState {
@@ -668,95 +668,6 @@ fn celts_still_sack_non_capitals_and_never_enter_pending() {
     battle::capture_city(&mut s, v_cap, celts, &mut events);
     assert!(s.cities.contains_key(&v_cap));
     assert_eq!(s.cities[&v_cap].disposition, CityDisposition::Annexed);
-}
-
-#[test]
-fn russia_scorched_earth_improvements_are_paid_never_rebuilt_free() {
-    let mut s = test_state(true);
-    let russia = PlayerId(0);
-    s.player_mut(russia).faction = Faction::Russia;
-    for tech in [
-        TechId::Irrigation,
-        TechId::BronzeWorking,
-        TechId::Engineering,
-        TechId::Feudalism,
-    ] {
-        s.player_mut(russia).techs.insert(tech);
-    }
-    let seat = add_city(&mut s, russia, Hex::from_offset(8, 8), 3);
-    let member = add_city(&mut s, russia, Hex::from_offset(12, 8), 3);
-    s.cities
-        .get_mut(&seat)
-        .unwrap()
-        .buildings
-        .insert(BuildingKind::Roadworks);
-
-    // Improve 20+ tiles across extra cities so Scorched Earth is legal.
-    let mut improved_count = 0;
-    let extra1 = add_city(&mut s, russia, Hex::from_offset(20, 8), 3);
-    let extra2 = add_city(&mut s, russia, Hex::from_offset(26, 8), 3);
-    for cid in [seat, member, extra1, extra2] {
-        let pos = s.cities[&cid].pos;
-        for h in pos.within(1) {
-            if h != pos
-                && let Some(t) = s.map.get_mut(h)
-            {
-                t.owner = Some(russia);
-                t.city = Some(cid);
-                t.terrain = Terrain::Grassland;
-                t.improved = true;
-                t.terrain_improvement = Some(ImprovementKind::Farm);
-                improved_count += 1;
-            }
-        }
-    }
-    assert!(improved_count >= 20);
-
-    // Form seat and enact Scorched Earth.
-    let (s, events) = resolve_turn(
-        &s,
-        &orders_for(
-            russia,
-            vec![
-                Order::SetProvinceSeat {
-                    city: seat,
-                    active: true,
-                },
-                Order::Action {
-                    action: crate::orders::Action::ScorchedEarth,
-                },
-            ],
-        ),
-    );
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::ScorchedEarth { .. }))
-    );
-
-    // After 1 turn: improvements are NOT instantly rebuilt for free! Member scheduled ONE paid
-    // Farm (30 Production cost) and has NOT finished all 6 tiles for free.
-    let member_improved_after_1 = s.cities[&member]
-        .pos
-        .within(1)
-        .into_iter()
-        .filter(|&h| h != s.cities[&member].pos && s.map.get(h).is_some_and(|t| t.improved))
-        .count();
-    assert_eq!(
-        member_improved_after_1, 0,
-        "Scorched Earth improvements must NOT be rebuilt for free on the same turn"
-    );
-    assert!(matches!(
-        s.cities[&member].producing,
-        Some(ProductionItem::Improvement {
-            improvement: ImprovementKind::Farm,
-            ..
-        })
-    ));
-    assert!(
-        s.cities[&member].production_stored < improvements::base_cost(ImprovementKind::Farm),
-        "improvement progress is paid from real local Production"
-    );
 }
 
 #[test]

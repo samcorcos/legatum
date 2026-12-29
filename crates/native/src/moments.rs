@@ -2,7 +2,7 @@
 //! held plates or films (`app/src/mobile/moments/`, `app/src/celebrate/moments.ts`), found here from a resolved
 //! turn's events so they are testable on Linux. A war declared on you and a broken treaty (`alarms.rs`), a city you
 //! lost, your own new era, a new Age's score check, an empire met (`meetings.rs`), a world wonder you finished or lost
-//! (built first elsewhere, or taken with its city), a technology you finished (`unlocks.rs`), any team reaching its
+//! with its city, a technology you finished (`unlocks.rs`), any team reaching its
 //! victory target, your empire's fall, and the end of the game; your team's every VP (`points.rs`), and what is shown
 //! once: your first unit of a kind, a natural wonder, the first barbarian raid (`reveals.rs`). The session queues them; the screens show the first,
 //! and its filled button puts it away.
@@ -20,7 +20,6 @@ mod unlocks;
 pub use reveals::Seen;
 pub use strips::strips;
 
-use legatum_client::age_cards::price_words;
 use legatum_client::deals::thousands;
 use legatum_client::diplomacy::{
     RaceTeam, empire_name, final_race, is_score_game, plural_name, verb_for,
@@ -44,7 +43,7 @@ pub struct Moment {
     /// Its place in the session's queue (set when queued): a new id is a new moment.
     pub id: u32,
     /// "vp", "unit", "natural" (a natural wonder), "raid" (a film with no plate),
-    /// "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder", "wonder_lost",
+    /// "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder",
     /// "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
     pub kind: &'static str,
     pub kicker: String,
@@ -59,10 +58,8 @@ pub struct Moment {
     pub film: Option<String>,
     /// Where it happened: the quiet Show on map.
     pub at: Option<Hex>,
-    /// The score check's VP: your team's, the target, and the new Age card's VP while it is unpaid.
+    /// The score check's VP: your team's and the target.
     pub vp: Option<MomentVp>,
-    /// The new Age's card, as one row.
-    pub card: Option<MomentCard>,
     /// A point scored: the next one within reach.
     pub next: Option<MomentNext>,
     /// The end of the game: the first three, the winner first.
@@ -84,14 +81,11 @@ pub struct Moment {
     /// The filled button's words.
     pub primary: String,
     /// What the filled button does after putting the moment away: "research" opens the Research page,
-    /// "production" the city's Production page, "race" the victory race, "pay" pays the Age's card this turn,
-    /// "choose_veterans" opens a Triumph's Pay page, "show" takes the map to `at`, "title" leaves the game.
+    /// "production" the city's Production page, "race" the victory race, "show" takes the map to `at`, "title" leaves the game.
     /// None: just put it away.
     pub action: Option<&'static str>,
     /// The city `action` "production" is for.
     pub city: Option<CityId>,
-    /// The Age whose card `action` "pay" pays (1-based).
-    pub era: Option<u8>,
     /// The quiet button beside the filled one ("Later", "Not now", "Back to title").
     pub later: Option<&'static str>,
     /// What the quiet button does after putting the moment away: "title" leaves the game, "diplomacy" opens `team`'s
@@ -99,7 +93,7 @@ pub struct Moment {
     pub later_action: Option<&'static str>,
     /// Shown again from the dock's Final standings button: no arrival haptic and no film.
     pub replay: bool,
-    /// A wonder taken with its city: an alarm, as the city's own loss is; a wonder race lost is only news.
+    /// A wonder taken with its city: an alarm, as the city's own loss is.
     #[serde(skip)]
     pub captured: bool,
 }
@@ -108,8 +102,6 @@ pub struct Moment {
 pub struct MomentVp {
     pub have: u32,
     pub target: u32,
-    /// The new Age card's VP, outlined after the filled boxes until it is paid.
-    pub fresh: u32,
     /// The VP this plate is about, already counted in `have`.
     pub gained: u32,
     /// A score game: the points those add.
@@ -119,27 +111,12 @@ pub struct MomentVp {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct MomentCard {
-    /// "Tribute".
-    pub name: String,
-    /// "Pay 600 Gold. Ready to pay." or "Paid. Yours for good."
-    pub text: String,
-    pub vp: u32,
-    pub paid: bool,
-    /// What paying it now leaves you with ("Your research stops until the Science is paid. Rivals will see this.").
-    pub risk: Option<String>,
-    /// Another Age's payment already queued, which Pay would replace: "Replaces your payment for the Tribute."
-    /// (set from this turn's orders as the snapshot is made).
-    pub replaces: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct MomentNext {
-    /// "Tribute".
+    /// "Take a rival’s original capital".
     pub title: String,
-    /// "Medieval Age card · You have 120 of 450 Gold".
+    /// "Rival capitals · Nearest known: ...".
     pub text: String,
-    /// "1 VP".
+    /// "1 VP each".
     pub worth: String,
 }
 
@@ -296,7 +273,6 @@ impl Moment {
             film: None,
             at: None,
             vp: None,
-            card: None,
             next: None,
             standings: Vec::new(),
             people: None,
@@ -309,7 +285,6 @@ impl Moment {
             primary: "Continue".into(),
             action: None,
             city: None,
-            era: None,
             later: None,
             later_action: None,
             replay: false,
@@ -377,8 +352,7 @@ fn world_era(view: &PlayerView) -> usize {
         .iter()
         .find(|p| p.id == view.me)
         .map_or(1, |p| p.era.max(1));
-    let age = view.eras.last().map_or(1, |e| e.era);
-    usize::from(own.max(age)).saturating_sub(1)
+    usize::from(own.max(view.world_age)).saturating_sub(1)
 }
 
 /// "II", "IX": an Age's numeral.
@@ -420,15 +394,6 @@ fn and(names: &[String]) -> String {
         [] => String::new(),
         [one] => one.clone(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
-
-/// "the Library of Alexandria": a wonder's name in a sentence.
-fn the(name: &str) -> String {
-    if name.starts_with("The ") {
-        format!("t{}", &name[1..])
-    } else {
-        format!("the {name}")
     }
 }
 
@@ -503,63 +468,6 @@ fn teams_listed(view: &PlayerView, teams: &[TeamId], called: fn(String) -> Strin
     and(&names)
 }
 
-/// The score check's filled button, with the price on it: "Pay 600 Gold", "Give up Iron".
-pub fn pay_label(price: &legatum_core::objectives::Price) -> String {
-    use legatum_core::objectives::Price;
-    match price {
-        Price::Gold { .. } | Price::Food { .. } | Price::Science { .. } => {
-            format!("Pay {}", price_words(price))
-        }
-        Price::Veterans { units, .. } => {
-            format!(
-                "Retire {units} {}",
-                if *units == 1 { "veteran" } else { "veterans" }
-            )
-        }
-        Price::Supply { resources, .. } => match resources.as_slice() {
-            [one] => format!("Give up {}", legatum_core::resources::name(*one)),
-            _ => "Give up resources".into(),
-        },
-        Price::People { cities: 1 } => "Halve 1 city".into(),
-        Price::People { cities } => format!("Halve {cities} cities"),
-        Price::Captures { .. } => "Pay the price".into(),
-    }
-}
-
-/// An Age card queued for payment, as its row in This turn (`economy::queued_traces`): "Paying Tribute at
-/// turn end" and what it does meanwhile ("−600 Gold", "Research paused until it's paid").
-pub fn pay_trace(view: &PlayerView, era: u8) -> (String, Option<String>) {
-    let card = view
-        .eras
-        .iter()
-        .find(|e| e.era == era)
-        .and_then(|e| e.objectives.first());
-    pay_trace_for(
-        card.map(|c| c.name.as_str()),
-        card.and_then(|c| c.price.as_ref()),
-    )
-}
-
-/// `pay_trace` for a card's name and price (none when the card is not known).
-fn pay_trace_for(
-    card: Option<&str>,
-    price: Option<&legatum_core::objectives::Price>,
-) -> (String, Option<String>) {
-    use legatum_core::objectives::Price;
-    // The engine: Gold is taken when the order resolves; a Treatise takes all Science until paid
-    // (research waits); the Inca's Food Tribute takes each city's surplus Food, so cities don't grow (rules 136).
-    let line = match price {
-        Some(gold @ Price::Gold { .. }) => Some(format!("\u{2212}{}", price_words(gold))),
-        Some(Price::Science { .. }) => Some("Research paused until it's paid".to_string()),
-        Some(Price::Food { .. }) => Some("Cities don't grow until it's paid".to_string()),
-        _ => None,
-    };
-    (
-        format!("Paying {} at turn end", card.unwrap_or("the Age card")),
-        line,
-    )
-}
-
 /// An empire as a sentence names it: "the Mongols", "Rome", or "an unknown empire" when this seat has not met it.
 fn empire(view: &PlayerView, p: PlayerId) -> String {
     with_the(&empire_label(view, p))
@@ -601,7 +509,7 @@ fn you(view: &PlayerView) -> &'static str {
     }
 }
 
-/// How full a turn's story may get (`planOthers`), one fewer with a new Age: every wonder won or lost shows, and the
+/// How full a turn's story may get (`planOthers`), one fewer with a new Age: every wonder lost shows, and the
 /// one plate of the turn's technologies gives way when they fill it; its lines stay in the turn report.
 const STORY: usize = 3;
 
@@ -677,7 +585,7 @@ pub fn moments(
         out.extend(reveals::raid(after, events, seen));
     }
     let mut techs = Vec::new();
-    for (i, e) in events.iter().enumerate() {
+    for e in events {
         match e {
             Event::EraEntered { player, era, first } if *player == me => {
                 out.push(era_moment(after, *era, *first));
@@ -698,99 +606,12 @@ pub fn moments(
                     },
                     Some(faction),
                 );
-                let vp = events.iter().find_map(|x| match x {
-                    Event::GreatWorkCompleted {
-                        player,
-                        building: b,
-                        vp,
-                        again: false,
-                        ..
-                    } if *player == me && b == building => Some(*vp),
-                    _ => None,
-                });
-                let place = city_name(*city);
-                let mut kicker = format!("World wonder · {place}");
-                if let Some(vp) = vp {
-                    kicker.push_str(&format!(" · +{vp} VP while you hold it"));
-                }
+                let kicker = format!("World wonder · {}", city_name(*city));
                 let mut m = Moment::new("wonder", kicker, name, "good");
-                m.lines = vec![format!(
-                    "Hold {place} to keep the VP. If it falls, you lose it and the taker gains nothing."
-                )];
                 m.art = Some(era_art(world_era(after)));
                 m.figure = MomentFigure::wonder(*building);
                 m.film = film(&format!("wonders/{building:?}"));
                 m.at = Some(*tile);
-                out.push(m);
-            }
-            Event::WonderRaceLost {
-                city,
-                owner,
-                winner,
-                building,
-                production,
-                gold,
-                active,
-            } if *owner == me => {
-                // One plate per lost wonder: the city that was building it, else the first that had it queued.
-                let same: Vec<(usize, bool)> = events
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(j, x)| match x {
-                        Event::WonderRaceLost {
-                            owner: o,
-                            building: b,
-                            active: a,
-                            ..
-                        } if *o == me && b == building => Some((j, *a)),
-                        _ => None,
-                    })
-                    .collect();
-                let chosen = same.iter().find(|(_, a)| *a).or(same.first()).map(|x| x.0);
-                if chosen != Some(i) {
-                    continue;
-                }
-                let rival = cap(&empire(after, *winner));
-                let name = legatum_core::data::building_name_for(faction, *building).to_string();
-                let place = city_name(*city);
-                let mut m = Moment::new(
-                    "wonder_lost",
-                    format!("Wonder race lost · {place}"),
-                    name.clone(),
-                    "bad",
-                );
-                m.lines.push(if *active {
-                    format!(
-                        "{rival} completed {} first: {place} stopped building it.",
-                        the(&name)
-                    )
-                } else {
-                    format!(
-                        "{rival} completed {} first, so it was taken out of {place}'s queue.",
-                        the(&name)
-                    )
-                });
-                m.lines.extend(legatum_client::report::wonder_lost_refund(
-                    *production,
-                    *gold,
-                    &place,
-                    Some(faction),
-                ));
-                let idle = after
-                    .cities
-                    .iter()
-                    .find(|x| x.id == *city && x.owner == me)
-                    .and_then(|x| x.detail.as_ref())
-                    .is_some_and(|d| d.wonder_lost.is_some());
-                if idle {
-                    m.primary = "Choose production".into();
-                    m.action = Some("production");
-                    m.city = Some(*city);
-                    m.later = Some("Later");
-                }
-                m.art = Some(era_art(world_era(after)));
-                m.figure = MomentFigure::wonder(*building);
-                m.at = city_pos(*city);
                 out.push(m);
             }
             // A capture of your city: one plate, naming the world wonders that went with it.
@@ -799,18 +620,15 @@ pub fn moments(
                 {
                     continue;
                 }
-                let lost: Vec<(BuildingKind, u32)> = events
+                let lost: Vec<BuildingKind> = events
                     .iter()
                     .filter_map(|x| match x {
                         Event::GreatWorkLost {
-                            player,
-                            building,
-                            vp,
-                            ..
-                        } if *player == me => Some((*building, *vp)),
+                            player, building, ..
+                        } if *player == me => Some(*building),
                         _ => None,
                     })
-                    .filter(|(b, _)| wonders_in(*city).contains(b))
+                    .filter(|b| wonders_in(*city).contains(b))
                     .collect();
                 let taker = empire(after, *to);
                 let place = city_name(*city);
@@ -842,19 +660,18 @@ pub fn moments(
                 } else {
                     let names: Vec<String> = lost
                         .iter()
-                        .map(|(b, _)| legatum_core::data::building_name(*b).to_string())
+                        .map(|b| legatum_core::data::building_name(*b).to_string())
                         .collect();
-                    let vp: u32 = lost.iter().map(|(_, v)| v).sum();
                     let mut m = Moment::new(
                         "wonder_lost",
                         format!("World wonder lost · {place}"),
                         and(&names),
                         "bad",
                     );
-                    m.lines.push(format!("−{vp} VP · taken by {taker}."));
-                    m.lines.push(format!("Retake {place} to win the VP back."));
+                    m.lines.push(format!("Taken by {taker}."));
+                    m.lines.push(format!("Retake {place} to win it back."));
                     m.captured = true;
-                    m.figure = lost.first().and_then(|(b, _)| MomentFigure::wonder(*b));
+                    m.figure = lost.first().and_then(|b| MomentFigure::wonder(*b));
                     m
                 };
                 m.art = Some(era_art(world_era(after)));
@@ -863,10 +680,7 @@ pub fn moments(
             }
             // A world wonder lost with no capture of its city this turn (a raze, a sack).
             Event::GreatWorkLost {
-                player,
-                building,
-                vp,
-                ..
+                player, building, ..
             } if *player == me => {
                 let captured = events.iter().any(|x| {
                     matches!(x, Event::CityCaptured { city, from, .. } if *from == me && wonders_in(*city).contains(building))
@@ -888,16 +702,8 @@ pub fn moments(
                     name,
                     "bad",
                 );
-                m.lines.push(format!(
-                    "−{vp} VP{}.",
-                    if razed.is_some() {
-                        " · destroyed with its city"
-                    } else {
-                        ""
-                    }
-                ));
                 if razed.is_some() {
-                    m.lines.push("It can never be built again.".into());
+                    m.lines.push("Destroyed with its city.".into());
                 }
                 m.art = Some(era_art(world_era(after)));
                 m.figure = MomentFigure::wonder(*building);
@@ -1089,16 +895,13 @@ fn hold_moment(
 
 /// Your own entry into a new era (`EraPlate`): what it brings, and how far the next era is. `era` is 1-based.
 fn era_moment(view: &PlayerView, era: u8, first: bool) -> Moment {
-    let name = view.eras.iter().find(|x| x.era == era).map_or_else(
-        || legatum_core::data::era_name(era).to_string(),
-        |x| x.name.clone(),
-    );
+    let name = legatum_core::data::era_name(era);
     let kicker = if first {
         format!("Era {} · you got there first", roman(era))
     } else {
         format!("Era {}", roman(era))
     };
-    let mut m = Moment::new("era", kicker, era_title(&name), "good");
+    let mut m = Moment::new("era", kicker, era_title(name), "good");
     let zero = era.saturating_sub(1);
     let r = &view.research;
     let skipped: Vec<_> = r.skipped.clone();
@@ -1157,29 +960,13 @@ fn era_moment(view: &PlayerView, era: u8, first: bool) -> Moment {
     m
 }
 
-/// `age_moment` for the session's tests.
-#[cfg(test)]
-pub(crate) fn age_moment_for_tests(view: &PlayerView, era: u8) -> Moment {
-    age_moment(view, era)
-}
-
-/// The painting of the Age `era` (1-based), as its score check shows it: the Pay page's art (`team.rs`).
-pub(crate) fn age_art(era: u8) -> String {
-    era_art(usize::from(era.saturating_sub(1)))
-}
-
-/// A new Age's score check (`AgePlate`): your VP as the target's boxes, where you stand, the Age's card. `era` is
-/// 1-based.
+/// A new Age's score check (`AgePlate`): your VP as the target's boxes, where you stand. `era` is 1-based.
 fn age_moment(view: &PlayerView, era: u8) -> Moment {
-    let era_view = view.eras.iter().find(|x| x.era == era);
-    let name = era_view.map_or_else(
-        || legatum_core::data::era_name(era).to_string(),
-        |x| x.name.clone(),
-    );
+    let name = legatum_core::data::era_name(era);
     let mut m = Moment::new(
         "age",
         format!("Age {} · turn {}", roman(era), view.turn),
-        format!("The {}", age_name(&name)),
+        format!("The {}", age_name(name)),
         "neutral",
     );
     let you = you(view);
@@ -1279,106 +1066,13 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
     } else {
         format!("Hold {target} VP for {VP_HOLD_TURNS} turns to win.")
     });
-    // The Age's card: its rule at today's price, and whether you can pay it now.
-    if let Some(card) = era_view.and_then(|x| x.objectives.first()) {
-        let paid = era_view.is_some_and(|x| x.scored_by.iter().any(|s| s.player == view.me));
-        let progress = view
-            .objective_progress
-            .iter()
-            .find(|p| p.era == era && p.slot == card.slot);
-        let scores_itself = matches!(
-            card.price,
-            Some(legatum_core::objectives::Price::Captures { .. })
-        );
-        let ready = progress.and_then(|p| p.ready) == Some(true);
-        // As the web's card says it (`ageCardText.ts` `cardStatus`).
-        let status = if paid {
-            "Paid. Yours for good.".to_string()
-        } else if scores_itself {
-            match progress {
-                _ if ready => "Done: it scores when you end the turn.".to_string(),
-                Some(p) if p.target > 1 => {
-                    format!("{} of {} captured.", p.current.min(p.target), p.target)
-                }
-                _ => "Not captured yet.".to_string(),
-            }
-        } else if ready {
-            "Ready to pay.".to_string()
-        } else if let Some(price @ legatum_core::objectives::Price::Gold { .. }) = &card.price {
-            format!(
-                "You have {} of {}.",
-                thousands(view.economy.gold.max(0)),
-                price_words(price)
-            )
-        } else if let Some(blocker) = progress.and_then(|p| p.blocker.clone()) {
-            let b = blocker.trim_end_matches('.');
-            format!("{b}.")
-        } else {
-            "You can't pay it yet.".to_string()
-        };
-        // The card's rule, without its name in front ("Treatise: spend 130 Science." under "Age card: Treatise").
-        let rule = card
-            .text
-            .strip_prefix(&format!("{}: ", card.name))
-            .unwrap_or(&card.text)
-            .trim_end_matches('.');
-        let rule = cap(rule);
-        // Pay the price only for a card that can be paid now and needs no choice (a Triumph chooses its veterans).
-        let choose = matches!(
-            card.price,
-            Some(legatum_core::objectives::Price::Veterans { .. })
-        );
-        if !paid && ready && !choose && !scores_itself {
-            m.primary = card
-                .price
-                .as_ref()
-                .map_or_else(|| "Pay the price".into(), pay_label);
-            m.action = Some("pay");
-            m.era = Some(era);
-            m.later = Some("Not now");
-        } else if !paid && ready && choose {
-            // A Triumph's veterans are chosen on the card's Pay page, most promoted first.
-            m.primary = "Choose veterans".into();
-            m.action = Some("choose_veterans");
-            m.era = Some(era);
-            m.later = Some("Not now");
-        }
-        m.card = Some(MomentCard {
-            name: card.name.clone(),
-            text: if paid {
-                status
-            } else {
-                format!("{rule}. {status}")
-            },
-            vp: card.vp,
-            paid,
-            risk: (!paid && ready && !scores_itself)
-                .then(|| {
-                    let cards = legatum_client::age_cards::age_cards(view, &[]);
-                    let card = cards.iter().find(|c| c.era == era);
-                    card.map(legatum_client::age_cards::risk_line)
-                })
-                .flatten(),
-            replaces: None,
-        });
-        m.vp = Some(MomentVp {
-            have,
-            target,
-            fresh: if paid { 0 } else { card.vp },
-            gained: 0,
-            score: None,
-            who: you,
-        });
-    } else {
-        m.vp = Some(MomentVp {
-            have,
-            target,
-            fresh: 0,
-            gained: 0,
-            score: None,
-            who: you,
-        });
-    }
+    m.vp = Some(MomentVp {
+        have,
+        target,
+        gained: 0,
+        score: None,
+        who: you,
+    });
     m.art = Some(era_art(usize::from(era.saturating_sub(1))));
     m
 }
@@ -1645,9 +1339,9 @@ mod tests {
         (c.id, c.pos, c.name.clone())
     }
 
-    /// Your world wonder: its name, the city and the VP it scores, its film.
+    /// Your world wonder: its name, the city and its film.
     #[test]
-    fn a_wonder_you_built_is_told_with_its_city_points_and_film() {
+    fn a_wonder_you_built_is_told_with_its_city_and_film() {
         let (view, me, _) = views();
         let (city, pos, name) = capital(&view, me);
         let events = vec![
@@ -1663,7 +1357,6 @@ mod tests {
                 player: me,
                 of: me,
                 building: BuildingKind::GreatLibrary,
-                vp: 1,
                 again: false,
             },
         ];
@@ -1671,16 +1364,7 @@ mod tests {
         assert_eq!(out.len(), 1, "{out:?}");
         let m = &out[0];
         assert_eq!(m.kind, "wonder");
-        assert_eq!(
-            m.kicker,
-            format!("World wonder · {name} · +1 VP while you hold it")
-        );
-        assert_eq!(
-            m.lines,
-            vec![format!(
-                "Hold {name} to keep the VP. If it falls, you lose it and the taker gains nothing."
-            )]
-        );
+        assert_eq!(m.kicker, format!("World wonder · {name}"));
         assert!(
             m.film
                 .as_deref()
@@ -1705,43 +1389,6 @@ mod tests {
                 .iter()
                 .all(|m| m.kind != "wonder")
         );
-    }
-
-    /// A wonder race lost: one plate per wonder (the city that was building it), the refund, and Choose production
-    /// only when the city was left with nothing to build.
-    #[test]
-    fn a_wonder_race_lost_is_one_plate_with_the_refund() {
-        let (view, me, rival) = views();
-        let (city, _, name) = capital(&view, me);
-        let lost = |active: bool| Event::WonderRaceLost {
-            city,
-            owner: me,
-            winner: rival,
-            building: BuildingKind::GreatLibrary,
-            production: 120,
-            gold: 60,
-            active,
-        };
-        let out = moments(&view, &view, &[lost(false), lost(true)]);
-        assert_eq!(out.len(), 1, "{out:?}");
-        let m = &out[0];
-        assert_eq!((m.kind, m.tone), ("wonder_lost", "bad"));
-        assert_eq!(
-            m.lines[0],
-            format!(
-                "Rome completed the {} first: {name} stopped building it.",
-                legatum_core::data::building_name_for(Faction::Egypt, BuildingKind::GreatLibrary)
-            )
-        );
-        assert_eq!(
-            m.lines[1],
-            format!("You got 60 Gold back, half the 120 Food {name} had put into it.")
-        );
-        let mongols = with_people(&view, rival, Faction::Mongols);
-        let theirs = moments(&mongols, &mongols, &[lost(true)]);
-        assert!(theirs[0].lines[0].starts_with("The Mongols completed "));
-        assert_eq!((m.primary.as_str(), m.action), ("Continue", None));
-        assert_eq!(m.lines.len(), 2, "no Choose what it builds next: {m:?}");
     }
 
     /// The end plate's verb agrees with the winner's name: "The Inca win", "Rome wins".
@@ -2037,7 +1684,6 @@ mod tests {
             from: me,
             to: rival,
             bounty: None,
-            walled: false,
         };
         let out = moments(&view, &view, std::slice::from_ref(&taken));
         assert_eq!(out.len(), 1);
@@ -2064,8 +1710,6 @@ mod tests {
             camp: None,
             ordered: false,
             bombed: false,
-            prize: false,
-            walled: false,
         };
         let out = moments(&view, &view, &[razed]);
         // The first raid's film, then what it cost.
@@ -2076,12 +1720,11 @@ mod tests {
             from: rival,
             to: me,
             bounty: None,
-            walled: false,
         };
         assert!(moments(&view, &view, &[mine]).is_empty());
     }
 
-    /// A world wonder taken with its city is an alarm, as the city would be; a wonder race lost is only news.
+    /// A world wonder taken with its city is an alarm, as the city would be.
     #[test]
     fn a_captured_wonder_is_an_alarm() {
         let (mut view, me, rival) = views();
@@ -2098,13 +1741,11 @@ mod tests {
             from: me,
             to: rival,
             bounty: None,
-            walled: false,
         };
         let gone = Event::GreatWorkLost {
             player: me,
             of: me,
             building,
-            vp: 1,
         };
         let out = moments(&view, &view, &[taken, gone]);
         assert_eq!((out.len(), out[0].kind), (1, "wonder_lost"), "{out:?}");
@@ -2118,18 +1759,6 @@ mod tests {
         );
         let behind = out[0].clone().with_more_behind();
         assert_eq!((behind.action, behind.at), (Some("show"), Some(pos)));
-        let race = Event::WonderRaceLost {
-            city,
-            owner: me,
-            winner: rival,
-            building,
-            production: 120,
-            gold: 60,
-            active: false,
-        };
-        let out = moments(&view, &view, &[race]);
-        assert_eq!(out[0].kind, "wonder_lost");
-        assert!(!out[0].alarm());
     }
 
     /// A point won with a captured city says what its resistance costs: this plate is all the player sees of the capture.
@@ -2137,54 +1766,33 @@ mod tests {
     fn a_point_won_with_a_captured_city_says_it_makes_nothing() {
         let (mut view, me, rival) = views();
         let (city, _, name) = capital(&view, me);
-        let building = BuildingKind::GreatLibrary;
-        view.tiles[0].landmark = Some(legatum_core::landmarks::Landmark {
-            building,
-            city,
-            of: me,
-        });
         let captured = Event::CityCaptured {
             city,
             from: rival,
             to: me,
             bounty: None,
-            walled: false,
-        };
-        let regained = Event::GreatWorkCompleted {
-            player: me,
-            of: me,
-            building,
-            vp: 1,
-            again: true,
         };
         let taken = Event::CapitalTaken {
             captor: me,
             capital: city,
             name: name.clone(),
         };
-        let how = |view: &PlayerView, scored: &Event| {
-            let out = moments(view, view, &[captured.clone(), scored.clone()]);
+        let how = |view: &PlayerView| {
+            let out = moments(view, view, &[captured.clone(), taken.clone()]);
             out[0].lines.join(" ")
         };
-        assert!(!how(&view, &regained).contains("makes nothing"));
+        assert!(!how(&view).contains("makes nothing"));
         let of = |c: &&mut legatum_core::view::CityView| c.id == city;
         let seen = view.cities.iter_mut().find(of).unwrap();
         seen.detail.as_mut().unwrap().resistance = 6;
-        for scored in [&regained, &taken] {
-            let how = how(&view, scored);
-            assert!(
-                how.contains("The city makes nothing for 6\u{a0}turns."),
-                "{how}"
-            );
-        }
+        let how = how(&view);
+        assert!(
+            how.contains("The city makes nothing for 6\u{a0}turns."),
+            "{how}"
+        );
         // What losing the city costs, not what its captor gains: the founder scores nothing for taking it back.
-        let one = how(&view, &taken);
-        let lose = format!("Held, not kept. Lose {name} and you lose");
-        assert!(one.contains(&format!("{lose} the point.")), "{one}");
-        let out = moments(&view, &view, &[captured, taken, regained]);
-        let two = out[0].lines.join(" ");
-        assert_eq!(out[0].vp.as_ref().unwrap().gained, 2);
-        assert!(two.contains(&format!("{lose} both points.")), "{two}");
+        let lose = format!("Held, not kept. Lose {name} and you lose the point.");
+        assert!(how.contains(&lose), "{how}");
     }
 
     /// An empire you have not met is never named: "an unknown empire".
@@ -2203,7 +1811,6 @@ mod tests {
                 from: me,
                 to: rival,
                 bounty: None,
-                walled: false,
             }],
         );
         assert_eq!(out[0].lines[0], "Taken by an unknown empire.");
@@ -2222,17 +1829,6 @@ mod tests {
             assert!(film(id).is_some(), "{id}");
         }
         assert!(film("ancient").is_none(), "the first era has no film");
-    }
-
-    /// Pay's button names the price, in the resource's own words.
-    #[test]
-    fn the_pay_button_names_the_price() {
-        use legatum_core::objectives::Price;
-        assert_eq!(pay_label(&Price::Gold { amount: 60 }), "Pay 60 Gold");
-        assert_eq!(pay_label(&Price::Gold { amount: 1400 }), "Pay 1,400 Gold");
-        assert_eq!(pay_label(&Price::Science { amount: 90 }), "Pay 90 Science");
-        // Short enough to sit beside Not now at 320 pt.
-        assert_eq!(pay_label(&Price::People { cities: 3 }), "Halve 3 cities");
     }
 
     /// The winner is 1st even with fewer VP (it won another way); the rest shift down behind it.
@@ -2377,30 +1973,5 @@ mod tests {
                 .any(|l| l.ends_with(" finished tied for 2nd.")),
             "{end:?}"
         );
-    }
-
-    /// A queued payment's strip row: its card, and what it does until paid.
-    #[test]
-    fn a_queued_payment_says_what_it_does() {
-        use legatum_core::objectives::Price;
-        let row = |price| pay_trace_for(Some("Tribute"), Some(&price));
-        assert_eq!(
-            row(Price::Gold { amount: 600 }),
-            (
-                "Paying Tribute at turn end".to_string(),
-                Some("\u{2212}600 Gold".to_string())
-            )
-        );
-        assert_eq!(
-            row(Price::Science { amount: 900 }).1.as_deref(),
-            Some("Research paused until it's paid")
-        );
-        assert_eq!(
-            row(Price::Food { amount: 600 }).1.as_deref(),
-            Some("Cities don't grow until it's paid")
-        );
-        assert_eq!(row(Price::People { cities: 3 }).1, None);
-        let (view, _, _) = views();
-        assert_eq!(pay_trace(&view, 99).0, "Paying the Age card at turn end");
     }
 }

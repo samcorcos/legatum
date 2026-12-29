@@ -6,10 +6,9 @@
 
 use crate::art::{Picture, item_picture, unit_picture};
 use legatum_client::empire_lists::{ArmyRow, CityRow, army_list, city_list};
-use legatum_client::report::with_the;
 use legatum_client::{Decision, Plan, pending_decisions};
 use legatum_core::view::PlayerView;
-use legatum_core::{CityId, Order, ProductionItem, UnitId};
+use legatum_core::{CityId, Order, UnitId};
 use serde::Serialize;
 
 /// A list's row with its picture.
@@ -60,25 +59,6 @@ pub fn city_waits(view: &PlayerView, plan: &Plan, city: CityId) -> bool {
 
 pub fn cities_page(view: &PlayerView, plan: &Plan, at: Option<CityId>) -> CitiesPage {
     let mut rows = city_list(view, plan, &pending_decisions(view, &plan.orders));
-    // A lost wonder race asks you to choose this turn, even with a queue waiting (it resumes at the city's next
-    // production): say why the city asks.
-    for row in rows.iter_mut().filter(|r| r.waits) {
-        let city = view.cities.iter().find(|c| c.id == row.id);
-        let lost = city.and_then(|c| c.detail.as_ref()?.wonder_lost.as_ref());
-        if let Some(lost) = lost {
-            let build = ProductionItem::Building {
-                building: lost.building,
-            };
-            row.doing = format!(
-                "{} lost to {}",
-                legatum_client::pickers::item_name(&build, None),
-                with_the(&legatum_client::founding::empire_if_met(view, lost.winner))
-            );
-            row.item = None;
-            row.turns = None;
-            row.bad = true;
-        }
-    }
     rows.sort_by_key(|r| !r.waits);
     let count = match rows.len() {
         1 => "1 city".to_string(),
@@ -253,41 +233,6 @@ mod tests {
         assert!(!snap.city_page.unwrap().from_list);
         let snap = call(&mut s, json!({ "m": "close_page" }));
         assert!(snap.cities_page.is_none() && snap.city_page.is_none());
-    }
-
-    /// A city whose wonder a rival completed asks for a build though its queue is not empty: it is red, says why, and is
-    /// counted, so the header, the outline and the dock agree. A new build ends it.
-    #[test]
-    fn a_lost_wonder_says_why_the_city_asks() {
-        let mut s = ClientSession::open_file(LONG).unwrap();
-        call(&mut s, json!({ "m": "plan_ahead", "on": false }));
-        // The two idle cities are listed before it: give them a build.
-        for _ in 0..2 {
-            let page = call(&mut s, json!({ "m": "open_cities" }))
-                .cities_page
-                .unwrap();
-            assert_eq!(page.rows[0].doing, "Idle");
-            build_first(&mut s, page.next.unwrap());
-        }
-        let page = call(&mut s, json!({ "m": "open_cities" }))
-            .cities_page
-            .unwrap();
-        let row = &page.rows[0];
-        assert_eq!(
-            (row.name.as_str(), row.doing.as_str(), row.turns),
-            ("Kyoto", "Library of Alexandria lost to Germany", None)
-        );
-        assert!(row.bad && row.waits && row.picture.is_none());
-        assert_eq!(page.next, Some(row.id));
-        assert_eq!(page.summary.as_deref(), Some("8 cities · 3 need you"));
-
-        build_first(&mut s, page.next.unwrap());
-        let page = call(&mut s, json!({ "m": "open_cities" }))
-            .cities_page
-            .unwrap();
-        assert!(page.rows.iter().all(|r| !r.doing.contains("lost to")));
-        assert_eq!(page.next, None);
-        assert_eq!(page.summary.as_deref(), Some("8 cities · 2 need you"));
     }
 
     /// Every unit that needs orders comes first, idle or not, as many as the turn button counts; the dock answers the

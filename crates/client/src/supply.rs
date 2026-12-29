@@ -189,23 +189,7 @@ pub fn fix_clause(r: Resource, any: bool, faction: Option<Faction>) -> String {
     )
 }
 
-/// TS `levyUntil`: the turn a Levy in force stops taking this resource, while it takes some.
-pub fn levy_until(view: &PlayerView, s: &SupplyView) -> Option<u32> {
-    let levy = view
-        .players
-        .iter()
-        .find(|p| p.id == view.me)?
-        .levy
-        .as_ref()?;
-    (levy.resources.contains(&s.resource) && supplies_any(s)).then_some(levy.until + 1)
-}
-
-/// TS `levyClause`.
-pub fn levy_clause(r: Resource, until: u32) -> String {
-    format!("The Levy takes all your {} until turn {until}.", rname(r))
-}
-
-/// TS `suppliesAny`: some deposit or import gives supply, even if a lease or a Levy then takes all of it.
+/// TS `suppliesAny`: some deposit or import gives supply, even if a lease then takes all of it.
 pub fn supplies_any(s: &SupplyView) -> bool {
     s.supplied.parts.iter().any(|(_, v)| *v > 0)
 }
@@ -744,14 +728,13 @@ fn inactive_deposit_advice(s: &SupplyView, view: Option<&PlayerView>) -> Option<
 }
 
 /// TS `supplySummary`: the one line, without its last period.
-pub fn supply_summary(s: &SupplyView, levy: Option<u32>, view: Option<&PlayerView>) -> String {
-    supply_summary_with_pending(s, levy, view, 0, 0)
+pub fn supply_summary(s: &SupplyView, view: Option<&PlayerView>) -> String {
+    supply_summary_with_pending(s, view, 0, 0)
 }
 
 /// TS `supplySummary` with counts of orders queued and freed this turn.
 pub fn supply_summary_with_pending(
     s: &SupplyView,
-    levy: Option<u32>,
     view: Option<&PlayerView>,
     queued: i32,
     freed: i32,
@@ -773,21 +756,20 @@ pub fn supply_summary_with_pending(
         );
     }
     if s.supplied.total == 0 {
-        return match levy {
-            Some(t) => format!("{name}: the Levy takes all your {name} until turn {t}"),
-            None if supplies_any(s) => format!("{name}: all of it is leased out"),
-            None => match inactive_deposit_advice(s, view) {
-                Some((text, _)) => {
-                    let trimmed = text.trim_end_matches('.');
-                    let mut chars = trimmed.chars();
-                    let lower = match chars.next() {
-                        Some(c) => format!("{}{}", c.to_lowercase(), chars.as_str()),
-                        None => String::new(),
-                    };
-                    format!("{name}: {lower}")
-                }
-                None => format!("{name}: no deposit inside your borders yet"),
-            },
+        if supplies_any(s) {
+            return format!("{name}: all of it is leased out");
+        }
+        return match inactive_deposit_advice(s, view) {
+            Some((text, _)) => {
+                let trimmed = text.trim_end_matches('.');
+                let mut chars = trimmed.chars();
+                let lower = match chars.next() {
+                    Some(c) => format!("{}{}", c.to_lowercase(), chars.as_str()),
+                    None => String::new(),
+                };
+                format!("{name}: {lower}")
+            }
+            None => format!("{name}: no deposit inside your borders yet"),
         };
     }
     let mut pending = Vec::new();
@@ -891,17 +873,15 @@ pub fn spare_text(
     s: &SupplyView,
     era: Option<u8>,
     faction: Option<Faction>,
-    levy: Option<u32>,
     view: Option<&PlayerView>,
 ) -> String {
-    spare_text_in(s, era, faction, levy, view.is_some_and(is_industry), view)
+    spare_text_in(s, era, faction, view.is_some_and(is_industry), view)
 }
 
 pub fn spare_text_in(
     s: &SupplyView,
     era: Option<u8>,
     faction: Option<Faction>,
-    levy: Option<u32>,
     industry: bool,
     view: Option<&PlayerView>,
 ) -> String {
@@ -918,9 +898,6 @@ pub fn spare_text_in(
             format!("Enough for {} more {list}, in any mix.", s.spare)
         };
     }
-    if let Some(t) = levy {
-        return levy_clause(s.resource, t);
-    }
     if let Some((text, _)) = inactive_deposit_advice(s, view) {
         return text;
     }
@@ -935,19 +912,16 @@ pub struct MissingNote {
     pub target: Option<Hex>,
 }
 
-/// TS `takenText`: why a supply is 0 although a source gives some: a Levy or a lease takes it all.
+/// TS `takenText`: why a supply is 0 although a source gives some: a lease takes it all.
 /// `None` when nothing gives any.
-fn taken_text(view: &PlayerView, s: &SupplyView) -> Option<String> {
-    match levy_until(view, s) {
-        Some(t) => Some(levy_clause(s.resource, t)),
-        None => supplies_any(s).then(|| format!("All your {} is leased out.", rname(s.resource))),
-    }
+fn taken_text(s: &SupplyView) -> Option<String> {
+    supplies_any(s).then(|| format!("All your {} is leased out.", rname(s.resource)))
 }
 
 /// TS `missingNote`.
 pub fn missing_note(view: &PlayerView, s: &SupplyView) -> MissingNote {
     let r = s.resource;
-    let taken = taken_text(view, s);
+    let taken = taken_text(s);
     let inactive = taken
         .is_none()
         .then(|| inactive_deposit_advice(s, Some(view)))
@@ -986,7 +960,7 @@ fn no_deposit_text(s: &SupplyView, missing: bool) -> Option<String> {
 
 /// TS `missingLine`.
 pub fn missing_line(view: &PlayerView, s: &SupplyView) -> String {
-    let tail = taken_text(view, s)
+    let tail = taken_text(s)
         .or_else(|| inactive_deposit_advice(s, Some(view)).map(|(text, _)| text))
         .unwrap_or_else(|| holders_text(view, s.resource));
     format!(
@@ -1451,13 +1425,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     let rejected: BTreeSet<usize> = errors.iter().map(|e| e.index).collect();
     let faction = me_faction(view);
     let industry = is_industry(view);
-    let levied_resources: BTreeSet<Resource> = view
-        .players
-        .iter()
-        .find(|p| p.id == view.me)
-        .and_then(|p| p.levy.as_ref())
-        .map(|l| l.resources.iter().copied().collect())
-        .unwrap_or_default();
     let deposit_supply_gain = |mined: bool| -> i32 {
         faction.map_or_else(
             || resources::SUPPLY_PER_DEPOSIT + if mined { resources::SUPPLY_PER_MINE } else { 0 },
@@ -1736,7 +1703,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 || deal.turns_left == 0
                 || deal.amount <= 0
                 || !resources::is_strategic(deal.resource)
-                || levied_resources.contains(&deal.resource)
             {
                 continue;
             }
@@ -2024,7 +1990,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     && bought_tiles.insert(*tile)
                     && let Some(r) = t.resource.filter(|r| resources::is_strategic(*r))
                     && view.supply.iter().any(|s| s.resource == r && s.revealed)
-                    && !levied_resources.contains(&r)
                     && !tile_occupied_by_enemy(*tile)
                     && !deposit_suppressed(c)
                 {
@@ -2106,7 +2071,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     && let Some(r) = t.resource.filter(|r| resources::is_strategic(*r))
                     && improvement == legatum_core::improvements::kind_for(r)
                     && view.supply.iter().any(|s| s.resource == r && s.revealed)
-                    && !levied_resources.contains(&r)
                     && (t.owner == Some(view.me) || bought_tiles.contains(&tile))
                     && !mined_tiles.contains(&tile)
                     && !tile_occupied_by_enemy(tile)
@@ -2190,10 +2154,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         if running_factories.contains(&c.id) && running_diverted.insert(c.id) {
                             running_steel_delta -= legatum_core::industry::STEEL_PER_FORGE;
                         }
-                        if running_factories.contains(&c.id)
-                            && !had_plant_before
-                            && !levied_resources.contains(&Resource::Niter)
-                        {
+                        if running_factories.contains(&c.id) && !had_plant_before {
                             *running_added.entry(Resource::Niter).or_default() +=
                                 legatum_core::industry::NITER_PER_PLANT;
                             *out.added_supply.entry(Resource::Niter).or_default() +=
@@ -3194,13 +3155,7 @@ pub fn supply_chip_with_orders(
         } else {
             format!(
                 "{}.",
-                supply_summary_with_pending(
-                    &effective,
-                    levy_until(view, &effective),
-                    Some(view),
-                    queued,
-                    freed
-                )
+                supply_summary_with_pending(&effective, Some(view), queued, freed)
             )
         },
         idle: effective.idle.len(),
@@ -3244,7 +3199,6 @@ pub fn supply_tip_with_orders(
         .as_ref()
         .map_or_else(|| s.clone(), |p| p.effective_view(s));
     let faction = me_faction(view);
-    let levy = levy_until(view, &effective);
     let chip = supply_chip_with_orders(view, s, orders, errors);
     let raw_held = held_entries(view, &effective);
     let held = match &pending {
@@ -3282,7 +3236,6 @@ pub fn supply_tip_with_orders(
             &effective,
             Some(view.research.era),
             faction,
-            levy,
             is_industry(view),
             Some(view),
         ),
@@ -3329,11 +3282,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            supply_summary(&leased, None, None),
+            supply_summary(&leased, None),
             "Iron: all of it is leased out"
         );
         assert_eq!(
-            spare_text(&leased, None, None, None, None),
+            spare_text(&leased, None, None, None),
             fix_clause(Resource::Iron, true, None)
         );
         assert_eq!(empire_holds(&["Mongols".into()]), "The Mongols hold");

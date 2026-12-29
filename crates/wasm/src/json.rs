@@ -110,6 +110,7 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
     // Tooling reads of an older state (upgrades, rehashes) convert the retired Castle and Star Fort.
     if !check_version && version.is_none_or(|n| n < u64::from(legatum_core::RULES_VERSION)) {
         migrate_legacy_walls(&mut v);
+        adopt_missions(&mut v);
     }
     if let Some(setup) = v.get_mut("setup") {
         seed_from_string(setup, "seed")?;
@@ -123,6 +124,50 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
     }
     legatum_core::validation::check_state(&state)?;
     Ok(state)
+}
+
+/// Before rules 185 a game could be played without missions, for the Age cards' VP. Tooling reads
+/// such a position as one where no empire has begun a mission yet, in the newest Age it had
+/// reached. A game that did play missions keeps its own edition, which may be refused.
+fn adopt_missions(v: &mut Value) {
+    let empires = || {
+        let players = v.get("players").and_then(Value::as_array);
+        players.into_iter().flatten()
+    };
+    let map_len =
+        |p: &Value, key: &str| p.get(key).and_then(Value::as_object).map_or(0, |m| m.len());
+    let played = v.get("mission_edition").is_some()
+        || v.pointer("/setup/rule_experiments/missions") == Some(&Value::Bool(true))
+        || empires().any(|p| map_len(p, "missions") > 0);
+    if played {
+        return;
+    }
+    let age = empires()
+        .filter_map(|p| p.get("eras")?.as_object())
+        .flat_map(|eras| eras.keys().filter_map(|era| era.parse::<u8>().ok()))
+        .max();
+    // The old scoring's moments have no kind in the current chronicle.
+    if let Some(told) = v
+        .pointer_mut("/history/chronicle")
+        .and_then(Value::as_array_mut)
+    {
+        told.retain(|m| {
+            !matches!(
+                m.get("kind").and_then(Value::as_str),
+                Some("Objective" | "Goal")
+            )
+        });
+    }
+    let Some(state) = v.as_object_mut() else {
+        return;
+    };
+    state.insert(
+        "mission_edition".into(),
+        Value::from(legatum_core::missions::EDITION),
+    );
+    if let Some(age) = age {
+        state.insert("world_age".into(), Value::from(age.max(1)));
+    }
 }
 
 /// Earlier rules stored Castles and Star Forts as buildings. Rules 58 stores a city's
@@ -182,9 +227,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-183 saved state as a current (rules-184) one, for analysis that starts from
+/// Read a rules-49 to rules-184 saved state as a current (rules-185) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 183) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 184) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
 /// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
@@ -211,7 +256,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(160) | Some(161) | Some(162) | Some(163) | Some(164) | Some(165) | Some(166)
         | Some(167) | Some(168) | Some(169) | Some(170) | Some(171) | Some(172) | Some(173)
         | Some(174) | Some(175) | Some(176) | Some(177) | Some(178) | Some(179) | Some(180)
-        | Some(181) | Some(182) | Some(183) => upgrade_value_from_50(v),
+        | Some(181) | Some(182) | Some(183) | Some(184) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -240,14 +285,10 @@ pub fn carries_rules_49_fields(v: &Value) -> bool {
 /// absent meaning no offer running; rules 81 retires the Heir: `Unit::heir_of` is ignored and a
 /// saved Heir stays as a civilian that scores nothing). Rules 51
 /// changes how peaceful units contest a tile, rules 52 renames identifiers (the old names still
-/// parse through serde aliases) and rules 53 changes who counts for Humble the mighty
-/// (`objectives::humbles`, judged each turn from the turn-start VP); rules 55 adds city
+/// parse through serde aliases) and rules 55 adds city
 /// automation focuses and the Food project (the old `Balanced` focus parses as `Economy`). None
 /// changes a field before the Walls migration, and a capture counted under the older rules stays counted.
-/// Rules 100 makes World Age cards prices: an Age an older state already scored stays scored (an
-/// Age of the Machine Age or later now counts 2 VP), the card of every Age is drawn again from
-/// the new kinds, and the new `Player` fields take their defaults (no Treatise or Levy). Rules
-/// 101 adds the Celts' warband upkeep, a rule with no field.
+/// Rules 101 adds the Celts' warband upkeep, a rule with no field.
 /// Rules 102 (a pursuit fights a civilian's escort) and rules 103 (combat without dice) change
 /// no field.
 pub fn upgrade_value_from_50(v: Value) -> Result<GameState, String> {
@@ -259,13 +300,9 @@ pub fn upgrade_value_from_50(v: Value) -> Result<GameState, String> {
 ///   is gone. Rules 50+ derives a held capital's point from who holds it now, so a capital the
 ///   taker still holds keeps scoring and one it lost or razed stops.
 /// - Removed fields (`objectives_deck`, retired `FightStats` counters, `Levels::techs`) are ignored.
-/// - A scored Age record keeps its point, and its slot becomes 0 (one card per Age). A record's
-///   counting snapshot is kept, so a 49 era-arm game's open eras count from the same turn. The
-///   next turn end gives every living empire a record for each Age begun so far.
-///
-/// Faithful except for the slot, which only names which card scored (it never changes VP).
 pub fn upgrade_value_from_49(mut v: Value) -> Result<GameState, String> {
     migrate_legacy_walls(&mut v);
+    adopt_missions(&mut v);
     if let Some(players) = v.get_mut("players").and_then(Value::as_array_mut) {
         for p in players {
             if let Some(o) = p.as_object_mut() {
@@ -276,15 +313,8 @@ pub fn upgrade_value_from_49(mut v: Value) -> Result<GameState, String> {
     if let Some(setup) = v.get_mut("setup") {
         seed_from_string(setup, "seed")?;
     }
-    let mut state: GameState =
+    let state: GameState =
         serde_json::from_value(v).map_err(|e| format!("invalid rules-49 state: {e}"))?;
-    for p in &mut state.players {
-        for record in p.eras.values_mut() {
-            if let Some(score) = &mut record.scored {
-                score.slot = 0;
-            }
-        }
-    }
     legatum_core::validation::check_state(&state)?;
     Ok(state)
 }
@@ -335,11 +365,9 @@ mod tests {
     /// by the app (`parse_state`) and by the tools that read older rules.
     #[test]
     fn a_game_of_other_mission_trees_is_refused() {
-        let mut setup = GameSetup::all_ai(3);
-        let plain = state_to_value(&legatum_core::new_game(&setup));
-        setup.rule_experiments.missions = true;
-        let ours = state_to_value(&legatum_core::new_game(&setup));
-        assert!(parse_state(&plain.to_string()).is_ok());
+        let mut state = legatum_core::new_game(&GameSetup::all_ai(3));
+        legatum_core::missions::fixture::score(&mut state, legatum_core::PlayerId(0), 1);
+        let ours = state_to_value(&state);
         assert!(parse_state(&ours.to_string()).is_ok());
         for edition in [None, Some(legatum_core::missions::EDITION + 1)] {
             let mut old = ours.clone();
@@ -350,19 +378,34 @@ mod tests {
             let refused = Err(legatum_core::missions::WRONG_EDITION.to_string());
             assert_eq!(parse_state(&old.to_string()).map(|_| ()), refused);
             for version in [Some(181), Some(150), None] {
-                let (mut old, mut plain) = (old.clone(), plain.clone());
-                for v in [&mut old, &mut plain] {
-                    match version {
-                        Some(n) => v["save_version"] = Value::from(n),
-                        None => drop(v.as_object_mut().unwrap().remove("save_version")),
-                    }
+                let mut old = old.clone();
+                match version {
+                    Some(n) => old["save_version"] = Value::from(n),
+                    None => drop(old.as_object_mut().unwrap().remove("save_version")),
                 }
-                let (old, plain) = (old.to_string(), plain.to_string());
+                let old = old.to_string();
                 assert_eq!(upgrade_from_49(&old).map(|_| ()), refused);
                 assert_eq!(parse_state_for_rehash(&old).map(|_| ()), refused);
-                assert!(upgrade_from_49(&plain).is_ok(), "no missions");
             }
         }
+    }
+
+    /// A recorded position of a game without missions is read by the tools as one where none has
+    /// begun, in the newest Age it had reached. The app still refuses it.
+    #[test]
+    fn a_recorded_game_without_missions_opens_with_none_begun() {
+        let mut state = legatum_core::new_game(&GameSetup::all_ai(3));
+        state.world_age = 4;
+        let mut old = state_to_value(&state);
+        old["save_version"] = Value::from(184);
+        for field in ["mission_edition", "world_age"] {
+            old.as_object_mut().unwrap().remove(field);
+        }
+        old["players"][1]["eras"] = serde_json::json!({ "2": {}, "4": {} });
+        let old = old.to_string();
+        assert!(parse_state(&old).is_err());
+        assert_eq!(upgrade_from_49(&old).unwrap(), state);
+        assert_eq!(parse_state_for_rehash(&old).unwrap(), state);
     }
 
     #[test]
@@ -641,7 +684,8 @@ mod tests {
         // Rules 182: two missions for each Age, prizes and city automation (#3520). Save shape unchanged.
         // Rules 183: Industry (Beta) composable material chains — Forge Steel, Munitions Works, Factory Machines, Steam Power Iron supply (#3691).
         // Rules 184: Industry (Beta)'s own technology tree; every empire knows the technologies its tree leaves out (#3784).
-        assert_eq!(legatum_core::RULES_VERSION, 184);
+        // Rules 185: Age cards, faction goals and wonder races stop scoring; missions and held rival capitals are the only VP (#3872).
+        assert_eq!(legatum_core::RULES_VERSION, 185);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

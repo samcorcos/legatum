@@ -110,16 +110,9 @@ fn sales_protect_domestic_shortfalls_and_cannot_teleport_from_a_disconnected_cit
 }
 
 #[test]
-fn tribute_and_tomb_cannot_pay_twice_with_the_same_harvest() {
+fn a_tombs_builder_sends_no_food() {
     let (mut s, y) = fixture(&[A, A, B], &[20, -3, 0]);
     contract(&mut s, A, B, 4);
-    s.player_mut(A).food_tribute = Some(crate::objectives::Treatise {
-        era: 2,
-        price: 50,
-        paid: 0,
-    });
-    assert!(adjustments(&s, &y, None).is_empty());
-    s.player_mut(A).food_tribute = None;
     s.player_mut(A).tomb_work = true;
     assert!(adjustments(&s, &y, None).is_empty());
 }
@@ -270,13 +263,6 @@ fn buyers_private_orders_never_change_export_or_contract_capacity() {
     s.player_mut(B).tomb_work = true;
     assert_capacity(&s);
     s.player_mut(B).tomb_work = false;
-    s.player_mut(B).food_tribute = Some(crate::objectives::Treatise {
-        era: 2,
-        price: 100,
-        paid: 5,
-    });
-    assert_capacity(&s);
-    s.player_mut(B).food_tribute = None;
     s.player_mut(B).faction = Faction::Egypt;
     s.setup
         .rule_experiments

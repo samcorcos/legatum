@@ -844,16 +844,6 @@ impl ClientSession {
                 .map(|b| legatum_client::unit_orders::found_short(b).to_string());
             found.why_full = blocker.as_ref().map(|b| found_blocker_text(view, b, false));
             found.primary = blocker.is_none() && !founding;
-            // Rome's Colonia Victrix: founding here scores its goal, as the web's Found button says.
-            if blocker.is_none()
-                && legatum_core::goals::known_colonia_founder(view, unit)
-                && legatum_core::goals::known_colonia_site(view, unit.pos)
-            {
-                found.sub = Some(format!(
-                    "+{}\u{a0}VP",
-                    legatum_core::goals::spec_in(view.rule_experiments, Faction::Rome).vp
-                ));
-            }
             // A soldier that cannot found here shows it last, so it never takes the place of an order it can do now.
             if unit.military && found.why.is_some() {
                 found_last = Some(found);

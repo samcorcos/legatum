@@ -478,6 +478,7 @@ fn india_does_not_queue_an_army_that_its_gold_cannot_fund() {
         .unit(1, ME, UnitKind::Spearman, off(4, 4))
         .unit(2, ME, UnitKind::Spearman, off(5, 4))
         .build();
+    crate::fixture::begin_great_deed(&mut v);
     v.economy.gold = 0;
     v.economy.gold_per_turn.total = -1;
     v.players[0].faction_goal_done = false;

@@ -74,7 +74,7 @@ pub struct SupplyPage {
     pub title: String,
     /// When missing: who needs it.
     pub missing: Option<String>,
-    /// When missing: who holds the deposits you have seen (or that the Levy takes it).
+    /// When missing: who holds the deposits you have seen.
     pub holders: Option<String>,
     /// The nearest deposit you could take, for the dock's Show on map.
     pub nearest: Option<Hex>,

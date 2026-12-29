@@ -108,7 +108,7 @@ class Arm:
             self.add_missions(missions, race, end, game)
 
     def add_missions(self, missions: dict, race: dict, end: int, game: dict) -> None:
-        began = {int(e): c["revealed"] for e, c in (race.get("cards") or {}).items()}
+        began = {int(e): turn for e, turn in (race.get("ages") or {}).items()}
         out = {e.get("player"): e.get("turn", end) for e in game.get("eliminations") or []}
         seats: dict[int, dict[int, list[dict]]] = defaultdict(lambda: defaultdict(list))
         for s in missions["slots"]:

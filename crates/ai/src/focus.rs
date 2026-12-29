@@ -393,7 +393,6 @@ impl Planner<'_> {
             .copied()
             .chain(self.assault_attacks.iter().copied())
             .chain(self.retreats.iter().copied())
-            .chain(self.contest_units.iter().copied())
             .collect();
         let own_city_near = |h: Hex| self.ctx.own_cities.iter().any(|c| c.pos.distance(h) <= 1);
         let hostile = |h: Hex| self.view().index(h).is_some_and(|i| self.ctx.hostile_at[i]);

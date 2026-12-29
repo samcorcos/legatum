@@ -6,11 +6,9 @@ use legatum_core::experiments::{FactionRule, FactionRuleSet};
 use legatum_core::forecast::{AttackMode, forecast_attack_mode};
 use legatum_core::goals;
 use legatum_core::hex::Hex;
-use legatum_core::objectives::{self, Objective};
-use legatum_core::orders::{Action, Order};
+use legatum_core::orders::Order;
 use legatum_core::resources::Resource;
 use legatum_core::rules;
-use legatum_core::scoring;
 use legatum_core::state::{GameSetup, GameState, Map};
 use legatum_core::types::*;
 use legatum_core::view::player_view;
@@ -206,40 +204,6 @@ fn mita_refuses_gold_orders_but_allows_zero_gold_resource_leases() {
         }],
     );
     assert!(errs.is_empty(), "resource lease should be valid: {errs:?}");
-
-    // The Tribute World Age card is paid in Food by the Inca (rules 136), so it is not refused.
-    let tribute_seed = (1u64..500)
-        .find(|&seed| {
-            let mut setup = GameSetup::standard(seed, [Faction::Inca, Faction::Rome]);
-            setup.deals = true;
-            objectives::card_of(&setup, 2) == Some(Objective::Tribute)
-        })
-        .expect("seed with Tribute in era 2");
-    s.setup.seed = tribute_seed;
-    s.player_mut(P0).eras.insert(
-        2,
-        objectives::EraRecord {
-            entered: 1,
-            scored: None,
-            base: Default::default(),
-        },
-    );
-    assert_eq!(
-        objectives::price_for(&s, P0, 2).map(|(_, p)| p),
-        Some(objectives::Price::Food { amount: 320 })
-    );
-    assert_eq!(objectives::pay_blocker(&s, P0, 2, &[]), None);
-    let errs = rules::validate_orders(
-        &s,
-        P0,
-        &[Order::Action {
-            action: Action::PayAgeCard {
-                era: 2,
-                units: vec![],
-            },
-        }],
-    );
-    assert!(errs.is_empty(), "{errs:?}");
 }
 
 #[test]
@@ -463,19 +427,7 @@ fn imperial_granaries_live_goal_gained_lost_and_regained() {
         .collect();
     }
     assert!(goals::inca_net_food(&s, P0) >= goals::INCA_GRANARIES_NET_FOOD);
-    assert!(goals::reached(&s, P0));
-
-    let mut events = Vec::new();
-    scoring::update(&mut s, &mut events);
-    assert!(s.player(P0).faction_goal_done);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        legatum_core::Event::FactionGoalCompleted {
-            player: P0,
-            again: false,
-            ..
-        }
-    )));
+    assert!(goals::met(&s, P0));
 
     // Spawn a huge army so Mit'a Food upkeep drags net Food below 100 -> goal lost!
     let drop_needed = goals::inca_net_food(&s, P0) - goals::INCA_GRANARIES_NET_FOOD + 5;
@@ -488,28 +440,11 @@ fn imperial_granaries_live_goal_gained_lost_and_regained() {
         );
     }
     assert!(goals::inca_net_food(&s, P0) < goals::INCA_GRANARIES_NET_FOOD);
-    events.clear();
-    scoring::update(&mut s, &mut events);
-    assert!(!s.player(P0).faction_goal_done);
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, legatum_core::Event::FactionGoalLost { player: P0, .. }))
-    );
+    assert!(!goals::met(&s, P0));
 
-    // Disband army -> goal regained with again = true!
+    // Disband army -> goal regained!
     s.units.clear();
-    events.clear();
-    scoring::update(&mut s, &mut events);
-    assert!(s.player(P0).faction_goal_done);
-    assert!(events.iter().any(|e| matches!(
-        e,
-        legatum_core::Event::FactionGoalCompleted {
-            player: P0,
-            again: true,
-            ..
-        }
-    )));
+    assert!(goals::met(&s, P0));
 }
 
 #[test]
@@ -643,55 +578,7 @@ fn inca_no_gold_from_raze_wonder_consolation_or_swiss_bounty() {
         );
     }
 
-    // 2. Great Work race consolation: Inca receives 0 Gold when losing a Wonder race.
-    {
-        let mut s = flat_game(Faction::Inca, Faction::Rome);
-        s.player_mut(P0).techs.insert(TechId::Philosophy);
-        s.player_mut(P1).techs.insert(TechId::Philosophy);
-        let inca_city = add_city(&mut s, P0, Hex::new(3, 3), 2);
-        let rome_city = add_city(&mut s, P1, Hex::new(14, 6), 2);
-        let wonder = ProductionItem::Wonder {
-            building: BuildingKind::GreatLibrary,
-            tile: Hex::new(4, 3),
-        };
-        let rome_wonder = ProductionItem::Wonder {
-            building: BuildingKind::GreatLibrary,
-            tile: Hex::new(15, 6),
-        };
-        let cost = economy::production_cost(&s, P1, rome_wonder);
-        {
-            let ic = s.cities.get_mut(&inca_city).unwrap();
-            ic.buildings.insert(BuildingKind::Library);
-            ic.producing = Some(wonder);
-            ic.production_stored = 100;
-        }
-        {
-            let rc = s.cities.get_mut(&rome_city).unwrap();
-            rc.buildings.insert(BuildingKind::Library);
-            rc.producing = Some(rome_wonder);
-            rc.production_stored = cost;
-        }
-        s.player_mut(P0).gold = 0;
-        let (next, events) = rules::resolve_turn(&s, &BTreeMap::new());
-        assert_eq!(next.player(P0).gold, 0);
-        assert!(
-            events.iter().any(|e| matches!(
-                e,
-                legatum_core::Event::WonderRaceLost {
-                    owner: P0,
-                    gold: 0,
-                    ..
-                }
-            )),
-            "expected WonderRaceLost with gold: 0 for Inca: {events:?}"
-        );
-        assert_eq!(
-            next.cities[&inca_city].wonder_lost.as_ref().map(|w| w.gold),
-            Some(0)
-        );
-    }
-
-    // 3. Swiss capture bounty: Inca gets 0 Gold and Event::CityCaptured carries bounty: None.
+    // 2. Swiss capture bounty: Inca gets 0 Gold and Event::CityCaptured carries bounty: None.
     {
         let mut s = flat_game(Faction::Inca, Faction::Switzerland);
         let _inca_cap = add_city(&mut s, P0, Hex::new(3, 3), 2);

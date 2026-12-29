@@ -217,7 +217,6 @@ fn build_arena(spec: &ArenaSpec, seed: u64) -> (GameState, CityId) {
             last_auto_pick: None,
             auto_queued: None,
             production_queue_notified: Default::default(),
-            wonder_lost: None,
             last_purchase_turn: None,
             bought: None,
             buildings,

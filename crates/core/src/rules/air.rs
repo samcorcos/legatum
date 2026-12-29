@@ -2969,6 +2969,7 @@ mod tests {
             let (mut s, _home, _enemy) = arena();
             s.player_mut(P0).faction = crate::Faction::Egypt;
             s.player_mut(P0).tomb_work = true;
+            crate::missions::fixture::begin_great_deed(&mut s, P0);
             let source = city(&mut s, 0, hex(6, 2), 2);
             base_new(&mut s, source, UnitKind::Bomber);
             let bomber = s.aircraft.last().unwrap().id;
@@ -3011,7 +3012,9 @@ mod tests {
             let (mut s, _home, _enemy) = arena();
             s.player_mut(P0).faction = crate::Faction::Egypt;
             s.player_mut(P0).tomb_work = start_working;
+            crate::missions::fixture::begin_great_deed(&mut s, P0);
             let source = city(&mut s, 0, hex(6, 2), 2);
+            crate::missions::fixture::begin_great_deed(&mut s, P0);
             base_new(&mut s, source, UnitKind::Bomber);
             let bomber = s.aircraft.last().unwrap().id;
             let settler = crate::ProductionItem::Unit {

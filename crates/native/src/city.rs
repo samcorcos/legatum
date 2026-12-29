@@ -150,7 +150,7 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
         yields: yield_lines(view, city, yields, head),
         growth: growth(
             city,
-            growth_forecast(view, city, plan.production_edited(id), head)?,
+            growth_forecast(city, plan.production_edited(id), head)?,
         ),
         making,
         then: queue
@@ -513,6 +513,9 @@ mod tests {
         };
         let mut s = session(Faction::Switzerland);
         let city = open_capital(&mut s).cities[0].id;
+        let mut s = crate::session::edited(&mut s, |st| {
+            legatum_core::missions::fixture::begin_wonder(st, city, BuildingKind::MaribDam);
+        });
         let mut found = None;
         for _ in 0..60 {
             s.call(r#"{"m":"research","tech":"Masonry"}"#).unwrap();

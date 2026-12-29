@@ -38,7 +38,6 @@ fn city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
             auto_queued: None,
             production_banked: Vec::new(),
             production_queue_notified: Default::default(),
-            wonder_lost: None,
             last_purchase_turn: None,
             buildings: Default::default(),
             walls_level: 0,

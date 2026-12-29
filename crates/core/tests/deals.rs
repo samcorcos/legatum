@@ -911,23 +911,6 @@ fn resource_lease_cancels_on_war_levy_and_never_mints_or_reexports() {
     assert_eq!(resources::supplied(&lost, PlayerId(0), Resource::Iron), 0);
     assert_eq!(resources::supplied(&lost, PlayerId(1), Resource::Iron), 0);
 
-    // If P0 is under a Levy for Iron, lease cancels at boundary and P1 gets 0.
-    let mut levied = s.clone();
-    levied.player_mut(PlayerId(0)).levy = Some(legatum_core::objectives::Levy {
-        resources: vec![Resource::Iron],
-        until: levied.turn + 20,
-    });
-    assert_eq!(resources::supplied(&levied, PlayerId(1), Resource::Iron), 0);
-    let (after_levy, _) = step(&levied, &[]);
-    assert!(
-        after_levy
-            .diplomacy
-            .as_ref()
-            .unwrap()
-            .resource_deals
-            .is_empty()
-    );
-
     // Declaring surprise War cancels the resource lease immediately.
     let (after_war, _) = step(&s, &[(0, vec![war(1)])]);
     assert!(

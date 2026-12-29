@@ -15,9 +15,9 @@ enum TapGuard {
         "queue_build", "raise_build", "remove_build", "buy_item", "buy_tile", "buy_city",
         "air_strike", "air_recon", "air_heal", "rebase", "upgrade_aircraft", "hold_air", "cancel_air_order", "promote_aircraft",
         "disband_aircraft", "confirm_goal", "confirm_free_techs", "declare_war", "end_treaty", "offer", "answer",
-        "offer_deal", "pledge_coalition", "join_coalition", "give_gold", "give_gold_to", "pay_age_card",
+        "offer_deal", "pledge_coalition", "join_coalition", "give_gold", "give_gold_to",
         // Taking a queued order back waits too: its × can stand where the button that gave it was.
-        "cancel_diplomacy", "cancel_answer", "cancel_gift", "cancel_gift_to", "cancel_coalition", "cancel_age_payment",
+        "cancel_diplomacy", "cancel_answer", "cancel_gift", "cancel_gift_to", "cancel_coalition",
         "open_decision", "cancel_given", "put_back", "undo", "look_attack", "look_shoot", "look_war",
     ]
 

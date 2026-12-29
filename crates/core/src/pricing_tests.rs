@@ -121,6 +121,7 @@ fn every_buildable_buys_at_its_faction_percent_of_the_production_cost() {
         s.player_mut(P0).settlers_trained = 3;
         s.player_mut(P0).techs.extend(TechId::ALL);
         s.cities.get_mut(&city).unwrap().population = 8;
+        crate::missions::fixture::begin_great_deed(&mut s, P0);
         let items = UnitKind::ALL
             .map(|unit| ProductionItem::Unit { unit })
             .into_iter()
@@ -276,9 +277,9 @@ fn swiss_hoard_upgrade_price_and_capture_resistance_read_the_tables() {
     s.map.get_mut(pos.neighbors()[0]).unwrap().resource = Some(crate::Resource::Iron);
     assert_eq!(units::check_upgrade(&s, P0, soldier, 10000).unwrap().1, 84);
     s.player_mut(P0).gold = crate::goals::SWISS_HOARD_GOLD - 1;
-    assert!(!goals::reached(&s, P0));
+    assert!(!goals::met(&s, P0));
     s.player_mut(P0).gold += 1;
-    assert!(goals::reached(&s, P0));
+    assert!(goals::met(&s, P0));
     battle::capture_city(&mut s, enemy, P0, &mut Vec::new());
     assert_eq!(s.cities[&enemy].resistance, data::CAPTURE_RESISTANCE_TURNS);
     assert_eq!(data::CAPTURE_RESISTANCE_TURNS, 6);
@@ -347,21 +348,21 @@ fn no_limit_ends_at_the_default_limit_and_an_explicit_limit_replaces_it() {
         .population = 2;
     for turn in [150, 300, crate::data::DEFAULT_TURN_LIMIT - 1] {
         s.turn = turn;
-        scoring::update(&mut s, &mut Vec::new());
+        scoring::update(&mut s, &mut Vec::new(), &Default::default());
         assert!(!s.finished, "ended at {turn}");
     }
     // Rules 62: with no configured limit the game ends at the default limit.
     let mut ended = s.clone();
     ended.turn = crate::data::DEFAULT_TURN_LIMIT;
-    scoring::update(&mut ended, &mut Vec::new());
+    scoring::update(&mut ended, &mut Vec::new(), &Default::default());
     assert!(ended.finished);
     // An explicit longer limit replaces the default.
     s.turn = 900;
     s.setup.turn_limit = Some(10_001);
-    scoring::update(&mut s, &mut Vec::new());
+    scoring::update(&mut s, &mut Vec::new(), &Default::default());
     assert!(!s.finished);
     s.turn = 10_001;
-    scoring::update(&mut s, &mut Vec::new());
+    scoring::update(&mut s, &mut Vec::new(), &Default::default());
     assert!(s.finished);
     assert_eq!(s.winner, None);
     assert_eq!(scoring::team_target(&s, TeamId(0)), 10);

@@ -86,7 +86,7 @@ struct Snapshot: Decodable {
     let raze: UnitOrderRaze?
     /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
     let economy: EconomySnapshot?
-    /// A teammate's page and an Age card's Pay page (NativeTeam.swift).
+    /// A teammate's page (NativeTeam.swift).
     let team: TeamSnapshot?
     /// The open tile card, or the city or unit of another player's being looked at (NativeLook.swift).
     let look: LookSnapshot?

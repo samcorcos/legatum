@@ -298,19 +298,10 @@ fn archived_arrivals_hold_instead_of_repeating_the_site_home_site_cycle() {
     // Provenance and baseline reproduction are in fixtures/escort-t168-t170.md.
     let fixture: serde_json::Value = load_gz(include_bytes!("fixtures/escort-t168-t170.json.gz"));
     for case in fixture["cases"].as_array().unwrap() {
-        // The archive predates typed VP sources: its labels become `VpSource`s (only the faction
-        // goal matters to the AI; title and milestone labels are dropped).
+        // The archive predates typed VP sources, and what it scored is no longer in the game.
         let mut raw = case["view"].clone();
         for player in raw["players"].as_array_mut().unwrap() {
-            let id = player["id"].clone();
-            let typed: Vec<serde_json::Value> = player["vp_sources"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|entry| entry[0] == "Faction goal")
-                .map(|entry| serde_json::json!([{"kind": "FactionGoal", "of": id}, entry[1]]))
-                .collect();
-            player["vp_sources"] = typed.into();
+            player["vp_sources"] = serde_json::json!([]);
         }
         // The Military Engineer retired with the Siege upgrade: the archived view's Engineers are gone.
         raw["units"].as_array_mut().unwrap().retain(|unit| {

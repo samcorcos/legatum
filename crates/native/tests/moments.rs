@@ -3,7 +3,7 @@
 //! neighbour you never answer, and the end of a game at its turn limit. Each moment queues behind the last, shows
 //! one at a time, and goes away with its own button.
 
-use legatum_core::{Faction, Order, TeamId};
+use legatum_core::{Faction, TeamId};
 use legatum_native::moments::Moment;
 use legatum_native::session::{ClientSession, Snapshot, solo_setup};
 use serde_json::json;
@@ -26,8 +26,8 @@ fn keep_researching(s: &mut ClientSession) {
 }
 
 /// End turns (researching when `research`) until `want` has seen a moment it likes, or `turns` run out. Every
-/// moment seen is put away: Pay the price and Choose research with their filled button (checked to do what they
-/// say), the rest with the quiet one. All are returned in order.
+/// moment seen is put away: Choose research with its filled button (checked to do what it says), the rest with the
+/// quiet one. All are returned in order.
 fn play_until(
     s: &mut ClientSession,
     research: bool,
@@ -53,39 +53,6 @@ fn play_until(
             );
             seen.push(m.clone());
             snap = match m.action {
-                // Pay the price queues the card's payment as this turn's order.
-                Some("pay") => {
-                    let next = call(s, json!({ "m": "dismiss_moment", "act": true }));
-                    let pay = Order::Action {
-                        action: legatum_core::orders::Action::PayAgeCard {
-                            era: m.era.expect("the Age to pay"),
-                            units: Vec::new(),
-                        },
-                    };
-                    assert_ne!(m.primary, "Pay the price", "the button names the price");
-                    if next.orders.contains(&pay) {
-                        // Its row in This turn says what it does, and its × takes it back.
-                        let paying =
-                            format!("Paying {} at turn end", m.card.as_ref().unwrap().name);
-                        let list = call(s, json!({ "m": "open_this_turn" }));
-                        let page = list.turn_list.page;
-                        if let Some(page) = page {
-                            let row = page.orders.iter().find(|r| r.title == paying);
-                            let row = row.unwrap_or_else(|| panic!("{:?}", page.orders)).clone();
-                            let cancelled = call(s, row.cancel.unwrap());
-                            assert!(!cancelled.orders.contains(&pay));
-                            call(s, json!({ "m": "close_page" }));
-                        } else {
-                            // The next moment is up: nothing opens under it.
-                            assert!(list.moment.is_some());
-                            let cancelled = call(s, json!({ "m": "cancel_age_payment" }));
-                            assert!(!cancelled.orders.contains(&pay));
-                        }
-                    } else {
-                        assert!(next.notice.is_some(), "told why not: {next:?}");
-                    }
-                    next
-                }
                 // Choose research opens the Research page.
                 Some("research") => {
                     let next = call(s, json!({ "m": "dismiss_moment", "act": true }));
@@ -113,7 +80,7 @@ fn session(setup: legatum_core::GameSetup) -> ClientSession {
 }
 
 /// A new Age's score check reaches every player, and your own new era comes from your own research: the era's
-/// painting and film, what it brings, and the score check's VP boxes, standing and Age card.
+/// painting and film, what it brings, and the score check's VP boxes and standing.
 #[test]
 fn an_age_and_your_own_era_fire_as_the_eras_turn() {
     let mut s = session(solo_setup(5, Faction::Switzerland));
@@ -129,7 +96,6 @@ fn an_age_and_your_own_era_fire_as_the_eras_turn() {
     assert!(age.kicker.starts_with("Age II · turn "), "{age:?}");
     let vp = age.vp.as_ref().expect("the score check shows your VP");
     assert!(vp.target >= vp.have && vp.target > 0, "{vp:?}");
-    assert!(age.card.is_some(), "and the Age's card: {age:?}");
     assert!(
         age.lines.iter().any(|l| l.starts_with("You: ")),
         "where you stand: {age:?}"

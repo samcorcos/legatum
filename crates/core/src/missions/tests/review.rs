@@ -115,7 +115,6 @@ fn a_cut_import_advises_no_soldier_that_needs_it() {
         (Faction::Athens, 1),
         (Faction::India, 2),
     ]);
-    s.setup.rule_experiments.missions = true;
     s.setup.deals = true;
     peace(&mut s);
     let war = [s.team_of(P0), s.team_of(P2)];
@@ -381,25 +380,4 @@ fn a_project_counts_only_the_turns_it_ran() {
         assert_eq!(ran(&s), turn);
     }
     assert_ne!(s.cities[&town].producing, Some(food));
-}
-
-/// Beside what a mission does, a game without missions must not notice this module at all.
-#[test]
-fn a_game_without_missions_ignores_mission_records() {
-    let (mut s, _, town) = human(Faction::Rome);
-    s.setup.rule_experiments.missions = false;
-    s.player_mut(P0).missions.clear();
-    let c = s.cities.get_mut(&town).unwrap();
-    c.production_queue = vec![SPEARMAN, GRANARY, SPEARMAN];
-    for _ in 0..12 {
-        assert!(player_view(&s, P0).missions.is_empty());
-        assert_eq!(
-            validate_orders(&s, P0, &pursue(slot(1, 1), Some(town))).len(),
-            1
-        );
-        s = play(&s, vec![]);
-        assert!(s.player(P0).missions.is_empty());
-    }
-    let json = serde_json::to_value(&s).unwrap();
-    assert!(json["players"][0].get("missions").is_none());
 }

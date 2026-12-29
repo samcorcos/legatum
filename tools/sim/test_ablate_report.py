@@ -24,7 +24,7 @@ def games_for(faction):
     for seed, goal in ((1, 90), (2, None)):
         telemetry = {
             "research_turns": {"0": {"IronWorking": 40 + seed}},
-            "faction_goal_turns": {"0": goal} if goal else {},
+            "missions": {"slots": [{"seat": 0, "great_deed": True, "completed": goal}, {"seat": 0, "completed": 30}]},
             "germany_project_city_turns": {"Gold": seed},
             "celts_razes": {"0": seed},
             "era_entries": {"0": {"2": 60 + seed}},
@@ -34,14 +34,13 @@ def games_for(faction):
 
 
 class RuleTable(unittest.TestCase):
-    def test_every_faction_has_a_goal_and_the_names_are_unique(self):
+    def test_every_faction_has_rules_and_the_names_are_unique(self):
         rows = ar.rule_table()
         names = [n for n, _, _ in rows]
         self.assertEqual(len(names), len(set(names)))
         for faction in ar.FACTION_NAMES:
             kinds = [k for n, f, k in rows if f == faction]
             self.assertTrue(kinds, faction)
-            self.assertIn(f"{faction}_goal" if faction != "switzerland" else "swiss_goal", [n for n, f, _ in rows if f == faction])
         self.assertEqual({k for _, _, k in rows}, {"strength", "drawback"})
 
     def test_germany_has_the_current_rules(self):
@@ -104,7 +103,7 @@ def write_run(root, name, germany_wins):
     """A cloud run with one slice: one game per seed, Germany at seat 0, winning on the given seeds."""
     games = [{"seed": str(seed), "winner_players": [0] if seed in germany_wins else [1],
               "players": [{"id": 0, "faction": "Germany"}, {"id": 1, "faction": "Rome"}],
-              "telemetry": {"faction_goal_turns": {}}}
+              "telemetry": {"missions": {"slots": []}}}
              for seed in range(1, 11)]
     out = os.path.join(root, name, "slice-0", "out")
     os.makedirs(out)

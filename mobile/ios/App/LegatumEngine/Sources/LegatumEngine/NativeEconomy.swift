@@ -38,7 +38,6 @@ struct EconomyStripRow: Decodable {
     let id: String
     let title: String
     let line: String?
-    let vp: Int?
     let queued: Bool
     let open: JSONValue?
     let cancel: JSONValue?
@@ -247,11 +246,6 @@ struct EconomyStripRowView: View {
                         .strikethrough(row.putBack != nil)
                         .font(Atlas.number(15))
                         .foregroundColor(row.putBack == nil ? Atlas.ink : Atlas.muted)
-                    if let vp = row.vp {
-                        Text("· +\(vp) VP")
-                            .font(Atlas.number(13))
-                            .foregroundColor(Atlas.gold)
-                    }
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)

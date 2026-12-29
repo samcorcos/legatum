@@ -336,7 +336,7 @@ fn joining_offers_an_alliance_to_its_enemies_and_pledges_to_the_pact() {
 }
 
 #[test]
-fn the_ledger_lists_your_page_first_with_your_goals_progress() {
+fn the_ledger_lists_your_page_first() {
     let state = game();
     let v = view(&state);
     let l = crate::ledger::ledger(&v);
@@ -344,41 +344,47 @@ fn the_ledger_lists_your_page_first_with_your_goals_progress() {
     assert!(l.pages[0].you);
     assert_eq!(l.pages[0].name, "You");
     let kinds: Vec<&str> = l.pages[0].lines.iter().map(|l| l.kind).collect();
-    assert_eq!(kinds, ["work", "capital", "goal"]);
-    let goal = l.pages[1].lines.iter().find(|l| l.kind == "goal").unwrap();
-    assert!(goal.value.ends_with(" · not yet"), "{goal:?}");
-    // Yours has a progress line, which says it instead.
-    let mine = l.pages[0].lines.iter().find(|l| l.kind == "goal").unwrap();
-    assert!(
-        mine.progress.is_some() && !mine.value.contains("not yet"),
-        "{mine:?}"
-    );
+    assert_eq!(kinds, ["mission", "capital"]);
+    assert_eq!(l.pages[1].lines[0].value, "None scored yet");
     assert_eq!(l.unmet, 0);
 }
 
-/// TS `holdWords` and the ledger's "held by": a people takes "the", and an empire you haven't met stays unnamed.
+/// A mission that scores is a line of its own, by name (TS `ledgerLines`).
 #[test]
-fn the_ledger_names_who_holds_a_goal_and_who_is_about_to_win() {
+fn the_ledger_names_the_missions_that_score() {
+    let mut v = view(&game());
+    let kept = VpSource::Mission {
+        chapter: 1,
+        route: 1,
+    };
+    let held = VpSource::Mission {
+        chapter: 4,
+        route: 1,
+    };
+    v.players[1].vp_sources = vec![(kept, 1), (held, 1)];
+    let l = crate::ledger::ledger(&v);
+    let page = l.pages.iter().find(|p| p.player == PlayerId(1)).unwrap();
+    let said: Vec<(&str, u32)> = page
+        .lines
+        .iter()
+        .map(|l| (l.value.as_str(), l.vp))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("Kept for good", 1),
+            ("Held · lost with its city", 1),
+            ("None held", 0)
+        ]
+    );
+}
+
+/// TS `holdWords`: a people takes "the", and an empire you haven't met has no page.
+#[test]
+fn the_ledger_says_who_is_about_to_win() {
     let mut v = view(&game());
     let (rome, celts) = (PlayerId(1), PlayerId(2));
     v.players[1].faction = Faction::Rome;
-    let held = |by: PlayerId, v: &PlayerView| {
-        let mut v = v.clone();
-        v.players[by.0 as usize]
-            .vp_sources
-            .push((VpSource::FactionGoal { of: rome }, 2));
-        let l = crate::ledger::ledger(&v);
-        let page = l.pages.iter().find(|p| p.player == rome).unwrap();
-        page.lines
-            .iter()
-            .find(|l| l.value.contains("held by"))
-            .unwrap()
-            .value
-            .clone()
-    };
-    assert!(held(celts, &v).ends_with("held by the Celts"));
-    assert!(held(v.me, &v).ends_with("held by you"));
-
     let team = v.players[2].team;
     v.standings
         .iter_mut()
@@ -410,7 +416,12 @@ fn the_ledger_names_who_holds_a_goal_and_who_is_about_to_win() {
     );
 
     v.diplomacy.met.retain(|t| *t != team);
-    assert!(held(celts, &v).ends_with("held by an unknown empire"));
+    assert!(
+        crate::ledger::ledger(&v)
+            .pages
+            .iter()
+            .all(|p| p.player != celts)
+    );
 }
 
 #[test]
@@ -461,21 +472,4 @@ fn suspended_gold_stays_promised_and_food_quotes_use_a_connected_teammate() {
     assert_eq!(free_gpt(&v, &[]), 3);
     v.diplomacy.offer_gpt_cap = Some(90);
     assert_eq!(free_gpt(&v, &[]), 7);
-}
-
-#[test]
-fn tribute_uses_local_surplus_before_imports_and_exports() {
-    use crate::tests::{city, hex};
-    let mut state = game();
-    city(&mut state, 0, hex(3, 3));
-    city(&mut state, 0, hex(8, 3));
-    let mut v = view(&state);
-    // Both cities eat six. One sends four of its five spare Food and the
-    // other imports five to cover a three-Food shortfall and grow.
-    for (city, (local, shared)) in v.cities.iter_mut().zip([(11, -4), (3, 5)]) {
-        let detail = city.detail.as_mut().unwrap();
-        detail.yields.total.food = local + shared;
-        detail.shared_food = shared;
-    }
-    assert_eq!(crate::age_cards::tribute_food_per_turn(&v), 5);
 }

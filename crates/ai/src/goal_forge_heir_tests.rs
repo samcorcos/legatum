@@ -1,5 +1,5 @@
 use super::*;
-use crate::fixture::{ENEMY, ME, ViewBuilder, assert_valid, off};
+use crate::fixture::{ME, ViewBuilder, assert_valid, off};
 use crate::{Brain, Knobs, ScriptedBrain};
 use legatum_core::AiDifficulty;
 use legatum_core::view::PlayerView;
@@ -42,6 +42,7 @@ fn germany(n: u32, last_has_factory: bool) -> PlayerView {
         );
     }
     let mut v = b.build();
+    crate::fixture::begin_great_deed(&mut v);
     v.turn = 200;
     v.players[0].faction_goal_done = false;
     v.economy.gold = 5000;
@@ -85,7 +86,7 @@ fn factories_gain_goal_value_before_the_fifth_city() {
     let v = germany(3, false);
     let p = planner(&v);
     assert!(p.forge_open());
-    assert_eq!(p.factory_goal_value(&v.cities[2], 40), 1500);
+    assert_eq!(p.factory_goal_value(&v.cities[2], 40), 750);
 }
 
 #[test]
@@ -94,7 +95,7 @@ fn the_last_missing_factory_is_worth_the_whole_goal_and_gets_started() {
     let p = planner(&v);
     assert!(p.forge_open());
     assert_eq!(p.factories_missing(), 1);
-    assert!(p.factory_goal_value(&v.cities[4], 40) >= 1500 * 2);
+    assert!(p.factory_goal_value(&v.cities[4], 40) >= 1500);
     assert!(p.factory_completes_goal(&v.cities[4], BuildingKind::Forge));
     // Only that city can use it.
     assert_eq!(p.factory_goal_value(&v.cities[0], 40), 0);
@@ -112,13 +113,13 @@ fn the_last_missing_factory_is_worth_the_whole_goal_and_gets_started() {
     many.turn = 10;
     let early = planner(&many);
     assert!(early.forge_open());
-    assert_eq!(early.factory_goal_value(&many.cities[0], 40), 600);
+    assert_eq!(early.factory_goal_value(&many.cities[0], 40), 300);
     many.turn = 240;
     let late = planner(&many);
     assert!(late.forge_open());
     assert_eq!(late.factories_missing(), 5);
     assert!(late.factory_goal_value(&many.cities[0], 40) < p.factory_goal_value(&v.cities[4], 40));
-    assert!(late.factory_goal_value(&many.cities[0], 40) >= 600);
+    assert!(late.factory_goal_value(&many.cities[0], 40) >= 300);
     // The brain starts a Foundry in the city that lacks one.
     let orders = brain(&v);
     assert!(
@@ -138,21 +139,21 @@ fn a_nearly_complete_forge_values_the_fourth_city_and_each_step() {
     let mut v = germany(3, true);
     v.economy.gold = 40;
     let poor = planner(&v);
-    assert_eq!(poor.factory_goal_expansion_cost(), -3000);
+    assert_eq!(poor.factory_goal_expansion_cost(), -1500);
     v.economy.gold = 5000;
-    assert_eq!(planner(&v).factory_goal_expansion_cost(), -3000);
+    assert_eq!(planner(&v).factory_goal_expansion_cost(), -1500);
     // The value does not require spare Gold or supply before founding.
     v.supply
         .iter_mut()
         .find(|s| s.resource == legatum_core::resources::Resource::Iron)
         .unwrap()
         .spare = 0;
-    assert_eq!(planner(&v).factory_goal_expansion_cost(), -3000);
+    assert_eq!(planner(&v).factory_goal_expansion_cost(), -1500);
     let last = v.cities.len() - 1;
     v.cities[last].detail.as_mut().unwrap().buildings = vec![BuildingKind::Granary];
     v.players[0].faction_goal_done = false;
     let p = planner(&v);
-    assert_eq!(p.factory_goal_expansion_cost(), -2250);
+    assert_eq!(p.factory_goal_expansion_cost(), -1125);
     assert!(p.factory_goal_stage_value(&v.cities[last], BuildingKind::Workshop, 10) > 0);
     assert!(p.factory_goal_stage_value(&v.cities[last], BuildingKind::Forge, 10) > 0);
 
@@ -160,7 +161,7 @@ fn a_nearly_complete_forge_values_the_fourth_city_and_each_step() {
     // Earlier expansion gets a smaller benefit, proportional to held Foundries.
     let mut young = germany(2, false);
     young.economy.gold = 0;
-    assert_eq!(planner(&young).factory_goal_expansion_cost(), -1500);
+    assert_eq!(planner(&young).factory_goal_expansion_cost(), -750);
     let mut other = germany(3, true);
     other.players[0].faction = Faction::India;
     other.economy.gold = 0;
@@ -173,10 +174,10 @@ fn a_sixth_city_without_a_foundry_still_needs_a_foundry_for_the_goal() {
     let p = planner(&v);
     assert_eq!(p.factory_goal_expansion_cost(), 0);
     // Five of six cities have a Ruhr Foundry: the sixth city completes the every-city goal.
-    assert_eq!(p.factory_goal_value(&v.cities[5], 40), 3000);
+    assert_eq!(p.factory_goal_value(&v.cities[5], 40), 1500);
     assert_eq!(
         p.factory_goal_stage_value(&v.cities[5], BuildingKind::Forge, 40),
-        3000
+        1500
     );
     assert!(p.factory_completes_goal(&v.cities[5], BuildingKind::Forge));
 
@@ -197,43 +198,6 @@ fn a_sixth_city_without_a_foundry_still_needs_a_foundry_for_the_goal() {
     assert!(!p.factory_completes_goal(&all.cities[5], BuildingKind::Forge));
 }
 
-#[test]
-fn capturing_a_city_of_a_held_forge_with_four_cities_is_worth_the_goal() {
-    let mut v = ViewBuilder::new(40, 24)
-        .city(1, ME, off(4, 4), 3)
-        .city(2, ENEMY, off(14, 4), 4)
-        .city(3, ENEMY, off(20, 4), 4)
-        .city(4, ENEMY, off(26, 4), 4)
-        .city(5, ENEMY, off(32, 4), 4)
-        .build();
-    let enemy = v.players.iter_mut().find(|p| p.id == ENEMY).unwrap();
-    enemy.faction = Faction::Germany;
-    enemy.cities = 4;
-    enemy.vp_sources = vec![(VpSource::FactionGoal { of: ENEMY }, 2)];
-    let p = planner(&v);
-    assert!(p.forge_denial_value(&v.cities[1]) > 0);
-    assert!(p.hoard_denial_value(&v.cities[1]) > 0);
-    // A fifth city keeps a discounted denial value.
-    let mut spare = v.clone();
-    spare
-        .players
-        .iter_mut()
-        .find(|p| p.id == ENEMY)
-        .unwrap()
-        .cities = 5;
-    let spare_value = planner(&spare).forge_denial_value(&spare.cities[1]);
-    assert!(spare_value > 0 && spare_value < p.forge_denial_value(&v.cities[1]));
-    // Not holding it: no denial.
-    let mut idle = v.clone();
-    idle.players
-        .iter_mut()
-        .find(|p| p.id == ENEMY)
-        .unwrap()
-        .vp_sources
-        .clear();
-    assert_eq!(planner(&idle).forge_denial_value(&idle.cities[1]), 0);
-}
-
 // ---------- the Walls of Constantinople ----------
 
 /// A Byzantium with three garrisoned cities whose capital (city 1) may build the Walls.
@@ -247,6 +211,7 @@ fn byzantium() -> PlayerView {
         .unit(2, ME, UnitKind::Spearman, off(10, 4))
         .unit(3, ME, UnitKind::Spearman, off(4, 10))
         .build();
+    crate::fixture::begin_great_deed(&mut v);
     v.turn = 60;
     v.players[0].faction_goal_done = false;
     let d = v.cities[0].detail.as_mut().unwrap();

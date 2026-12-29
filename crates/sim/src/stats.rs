@@ -279,10 +279,6 @@ impl GameRecord {
 pub struct WonderStats {
     /// Named completions persist in the chronicle after capture or destruction.
     pub completions: Vec<WonderCompletion>,
-    /// Number of held wonder sources for each empire, in player-id order at game end.
-    pub held_by_empire: Vec<u32>,
-    /// Current wonder VP scored by the winning team at game end.
-    pub winner_vp: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -332,19 +328,6 @@ impl Dist {
             max: *v.last()?,
         })
     }
-}
-
-/// How often a faction goal's VP was first awarded, and when (`faction_goal_turns`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct GoalProgress {
-    /// Seats of this faction in non-panicked games whose record carries telemetry,
-    /// including eliminated empires and games that stopped at a cap.
-    pub seats: u32,
-    /// Seats that were awarded the goal's VP before the game ended.
-    pub reached: u32,
-    pub rate: f64,
-    /// The turn the goal was first awarded, over the seats that reached it.
-    pub turns: Option<Dist>,
 }
 
 /// Rome's Colonia Victrix and Egypt's royal tomb over every seat of that faction
@@ -447,7 +430,6 @@ pub struct Summary {
     pub by_brain: BTreeMap<String, WinRate>,
     pub by_difficulty: BTreeMap<AiDifficulty, WinRate>,
     pub by_faction_difficulty: BTreeMap<Faction, BTreeMap<AiDifficulty, WinRate>>,
-    pub goal_progress: BTreeMap<Faction, GoalProgress>,
     /// Rome and Egypt only: their held goal cities in detail.
     pub goal_cities: BTreeMap<Faction, GoalCitySummary>,
     pub winner_vp: Option<Dist>,
@@ -541,7 +523,6 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
     let mut winner_vp = Vec::new();
     let mut lengths = Vec::new();
     let mut lengths_by_outcome: BTreeMap<Outcome, Vec<u32>> = BTreeMap::new();
-    let mut goal_turns: BTreeMap<Faction, Vec<u32>> = BTreeMap::new();
     // Per faction: established, founder and work-start turns.
     let mut goal_city_turns: BTreeMap<Faction, [Vec<u32>; 3]> = BTreeMap::new();
     let (mut seats, mut cities, mut techs, mut elims) = (0u64, 0u64, 0u64, 0u64);
@@ -584,12 +565,6 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
             f.seats += 1;
             f.wins += won as u32;
             if let Some(t) = &r.telemetry {
-                let goal = s.goal_progress.entry(p.faction).or_default();
-                goal.seats += 1;
-                if let Some(turn) = t.faction_goal_turns.get(&p.id) {
-                    goal.reached += 1;
-                    goal_turns.entry(p.faction).or_default().push(*turn);
-                }
                 if let Some(g) = t.goal_cities.get(&p.id) {
                     let c = s.goal_cities.entry(p.faction).or_default();
                     let turns = goal_city_turns.entry(p.faction).or_default();
@@ -645,14 +620,6 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
         if r.winner_team.is_some() {
             winner_vp.push(team_vp);
         }
-    }
-    for (f, goal) in &mut s.goal_progress {
-        goal.rate = if goal.seats == 0 {
-            0.0
-        } else {
-            f64::from(goal.reached) / f64::from(goal.seats)
-        };
-        goal.turns = Dist::of(goal_turns.remove(f).unwrap_or_default());
     }
     for (f, [established, founder, work]) in goal_city_turns {
         let c = s.goal_cities.entry(f).or_default();
@@ -1161,33 +1128,12 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         }
     }
 
-    o += "\n## Faction goal progress\n\nPer seat: how often the faction goal's VP was first awarded before the game ended \
-          (a goal that can later be lost still counts once), and the turn of that first award (over the seats that reached it). Seats are all initial \
-          empires of non-panicked games with telemetry, including eliminated empires and cap stops.\n\n\
-          | Faction | Seats | Reached | Goal rate | Min | P10 | Median turn | P90 | Max |\n\
-          | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
-    for (f, g) in &s.goal_progress {
-        let turns = match &g.turns {
-            Some(d) => format!(
-                "{} | {} | {} | {} | {}",
-                d.min, d.p10, d.median, d.p90, d.max
-            ),
-            None => "- | - | - | - | -".into(),
-        };
-        o += &format!(
-            "| {f:?} | {} | {} | {:.1}% | {turns} |\n",
-            g.seats,
-            g.reached,
-            100.0 * g.rate
-        );
-    }
-
     if !s.goal_cities.is_empty() {
         let median =
             |d: &Option<Dist>| d.as_ref().map_or("-".to_string(), |d| d.median.to_string());
         o += "\n## Goal cities (Rome's Colonia, Egypt's tomb)\n\nPer seat of the faction: its goal city \
               stood (median first turn), the seat scored it, held it at the end, a rival held it at the \
-              end, it changed hands. Rome: seats with a melee unit of the founding level (3, or 2 with missions) while the Colonia was open \
+              end, it changed hands. Rome: seats with a melee unit of the founding level (2) while the Colonia was open \
               (median first turn) and the share of those seat-turns with no legal Colonia site on the \
               map. Egypt: seats that started the work (median first start), work turns and pauses per \
               starting seat.\n\n\
@@ -1540,70 +1486,6 @@ mod tests {
         assert_eq!(percentile(&v, 90), Some(9));
         assert_eq!(percentile(&v, 100), Some(10));
         assert_eq!(percentile(&[], 50), None);
-    }
-
-    #[test]
-    fn goal_progress_counts_seats_and_turns_per_faction() {
-        let metrics = |goal: Option<u32>| {
-            let state = legatum_core::new_game(&GameSetup::all_ai(1));
-            let mut t = crate::telemetry::Collector::default().finish(&state, 0);
-            t.faction_goal_turns.extend(goal.map(|turn| (0u8, turn)));
-            t
-        };
-        let mut recs = vec![
-            game(0, Some(0), Outcome::Vp, 100),
-            game(1, Some(0), Outcome::Vp, 120),
-            game(2, Some(1), Outcome::Vp, 150),
-            game(3, None, Outcome::Draw, 150),
-            GameRecord::panicked(4, 99, "boom".into(), 5),
-        ];
-        // India (player 0) reaches its goal on turns 80 and 120 and misses in the third game;
-        // the fourth record carries no telemetry and the fifth panicked.
-        recs[0].telemetry = Some(metrics(Some(80)));
-        recs[1].telemetry = Some(metrics(Some(120)));
-        recs[2].telemetry = Some(metrics(None));
-        let s = summarize(&recs);
-        let india = &s.goal_progress[&Faction::India];
-        assert_eq!((india.seats, india.reached), (3, 2));
-        assert!((india.rate - 2.0 / 3.0).abs() < 1e-9);
-        let d = india.turns.clone().unwrap();
-        assert_eq!((d.min, d.max), (80, 120));
-        let byzantium = &s.goal_progress[&Faction::Byzantium];
-        assert_eq!(
-            (byzantium.seats, byzantium.reached, byzantium.turns.clone()),
-            (3, 0, None)
-        );
-        let meta = RunMeta {
-            label: "t".into(),
-            date: "2026-10-06".into(),
-            started_at: "2026-10-06T00:00:00Z".into(),
-            games: 5,
-            first_seed: "0".into(),
-            threads: 2,
-            brain: "mixed".into(),
-            strategies: vec![],
-            strategy_matchups: false,
-            all_factions: false,
-            deals: false,
-            rival_search: None,
-            difficulty_rotation: None,
-            proxy: None,
-            proxy_version: None,
-            safety_cap: 600,
-            turn_limit: Some(150),
-            determinism: true,
-            wall_ms: 2000,
-            source: SourceRevision::default(),
-            command: vec![],
-            first_setup: GameSetup::all_ai(0),
-        };
-        let md = render_markdown(&meta, &s, &recs);
-        assert!(md.contains("## Faction goal progress"));
-        assert!(md.contains("| India | 3 | 2 | 66.7% | 80 |"), "{md}");
-        assert!(
-            md.contains("| Byzantium | 3 | 0 | 0.0% | - | - | - | - | - |"),
-            "{md}"
-        );
     }
 
     #[test]

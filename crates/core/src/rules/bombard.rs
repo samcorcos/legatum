@@ -96,8 +96,6 @@ fn destroy_city(state: &mut GameState, city: CityId, by: PlayerId, events: &mut 
         return;
     };
     let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
-    let prize = crate::objectives::prize_city(victim);
-    let walled = crate::objectives::walled_for_capture(state, victim, by);
     super::air::lose_city_aircraft(state, city, events);
     state.cities.remove(&city);
     for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {
@@ -118,8 +116,6 @@ fn destroy_city(state: &mut GameState, city: CityId, by: PlayerId, events: &mut 
         camp: None,
         ordered: false,
         bombed: true,
-        prize,
-        walled,
     });
 }
 

@@ -1,10 +1,10 @@
-//! The faction goal's one-time actions as the screens offer them: which action the viewer's faction has, the
+//! A people's great deed as the screens offer them: which action the viewer's faction has, the
 //! row that offers it, the confirm (a plate) that orders it, and a received broadcast's free technologies.
 //! Mirrors `app/src/goalActionModel.ts` (`goalActionState`, `goalDialogFor`, `goalDialogAvailable`,
 //! `goalDialogBlocker`, `goalDialogHeading`, `goalDialogButton`, `goalDialogOrder`, `goalRow`),
 //! `app/src/mobile/sheets/goalPlateText.ts` and the free-technology helpers of `app/src/goalActions.ts`
 //! (`freeTechTarget`, `pickState`, `togglePick`). Every rule and number comes from the core's view
-//! (`rules::actions::ActionsView`, `goals::spec`); this is only what the screens say about it.
+//! (`rules::actions::ActionsView`); this is only what the screens say about it.
 
 use crate::diplomacy::verb_for;
 use crate::founding::{empire_if_met, empire_of_player};
@@ -20,54 +20,40 @@ use serde::{Deserialize, Serialize};
 /// What a goal plate weighs (TS `GoalDialog`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GoalDialog {
-    Swarm,
-    Sakoku,
-    SakokuReopen,
     Broadcast,
     CallTheWild,
     RetireVeteran,
     Tomb,
     TombPause,
-    ScorchedEarth,
 }
 
-/// The empire actions a faction goal can have (TS `GoalKind`).
+/// The empire actions a great deed can have (TS `GoalKind`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GoalKind {
-    Swarm,
-    Sakoku,
     Broadcast,
     CallTheWild,
     Tomb,
-    ScorchedEarth,
 }
 
 impl GoalKind {
     /// The `Action` tag this kind's order carries.
     fn tag(self) -> &'static str {
         match self {
-            GoalKind::Swarm => "Swarm",
-            GoalKind::Sakoku => "Sakoku",
             GoalKind::Broadcast => "Broadcast",
             GoalKind::CallTheWild => "CallTheWild",
             GoalKind::Tomb => "Tomb",
-            GoalKind::ScorchedEarth => "ScorchedEarth",
         }
     }
 }
 
-/// The tag of an action (`"Swarm"`, `"RetireVeteran"`...), as the order's JSON names it.
+/// The tag of an action (`"Broadcast"`, `"RetireVeteran"`...), as the order's JSON names it.
 pub fn action_tag(action: &Action) -> &'static str {
     match action {
-        Action::Swarm => "Swarm",
-        Action::Sakoku { .. } => "Sakoku",
         Action::Tomb { .. } => "Tomb",
         Action::Broadcast => "Broadcast",
         Action::ChooseFreeTechs { .. } => "ChooseFreeTechs",
         Action::RetireVeteran { .. } => "RetireVeteran",
-        Action::PayAgeCard { .. } => "PayAgeCard",
         Action::CallTheWild => "CallTheWild",
-        Action::ScorchedEarth => "ScorchedEarth",
     }
 }
 
@@ -108,27 +94,17 @@ pub fn clear_retire(orders: &mut Vec<Order>, unit: UnitId) {
     );
 }
 
-/// The words of a goal (TS `FACTION_GOAL` and `SWARM_GOAL`, the parts the actions use).
+/// The words of a great deed (TS `FACTION_GOAL`, the parts the actions use).
 struct GoalWords {
     name: &'static str,
     action: Option<&'static str>,
 }
 
-fn goal_words(faction: Faction, kind: Option<GoalKind>) -> GoalWords {
-    if kind == Some(GoalKind::Swarm) {
-        return GoalWords {
-            name: "The New Fire",
-            action: Some("Kindle the New Fire"),
-        };
-    }
+fn goal_words(faction: Faction) -> GoalWords {
     match faction {
         Faction::Egypt => GoalWords {
             name: "The Royal Tomb",
             action: Some("Build the Royal Tomb"),
-        },
-        Faction::Aztecs => GoalWords {
-            name: "The New Fire",
-            action: Some("Kindle the New Fire"),
         },
         Faction::Celts => GoalWords {
             name: "Raise the Warbands",
@@ -142,30 +118,40 @@ fn goal_words(faction: Faction, kind: Option<GoalKind>) -> GoalWords {
             name: "Share the Learning",
             action: Some("Share the Learning"),
         },
-        Faction::Russia => GoalWords {
-            name: "Scorched Earth",
-            action: Some("Enact Scorched Earth"),
-        },
         _ => GoalWords {
-            name: "Faction goal",
+            name: "Great deed",
             action: None,
         },
     }
-}
-
-/// TS `factionGoalVp`.
-pub fn goal_vp(faction: Faction) -> u32 {
-    legatum_core::goals::spec(faction).vp
 }
 
 fn plural(n: i64, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
-/// TS `greatDeedOpen`: whether the people's own act can be ordered at all. In a missions game it
-/// can only while a mission under way asks for it.
+/// The mission under way that asks for the people's great deed (TS `deedMission`).
+fn deed_mission(view: &PlayerView) -> Option<&'static legatum_core::missions::Mission> {
+    let faction = view.faction_of(view.me);
+    view.missions
+        .iter()
+        .filter(|m| m.player == view.me && m.status == legatum_core::missions::Status::Active)
+        .filter_map(|m| legatum_core::missions::Slot::new(m.chapter, m.route))
+        .find(|s| s.has_great_deed(faction))
+        .map(|s| s.mission(faction))
+}
+
+/// TS `greatDeedOpen`: whether the great deed can be ordered at all: only while a mission under
+/// way asks for it.
 fn great_deed_open(view: &PlayerView) -> bool {
-    legatum_core::missions::great_deed_allowed(view, view.faction_of(view.me))
+    deed_mission(view).is_some()
+}
+
+/// TS `forMission`: what the great deed is for, by its mission's name.
+fn for_mission(view: &PlayerView) -> String {
+    match deed_mission(view) {
+        Some(m) => format!("Counts toward your mission: {}", m.name),
+        None => "Counts toward your mission".into(),
+    }
 }
 
 /// TS `goalActionState`: the viewer's empire action (the faction's), why it can't be ordered, and whether it is.
@@ -177,18 +163,12 @@ pub fn goal_action_state(
         return None;
     }
     let a = &view.actions;
-    let (kind, blocker) = if let Some(s) = &a.swarm {
-        (GoalKind::Swarm, s.blocker.clone())
-    } else if let Some(s) = &a.sakoku {
-        (GoalKind::Sakoku, s.blocker.clone())
-    } else if let Some(b) = &a.broadcast {
+    let (kind, blocker) = if let Some(b) = &a.broadcast {
         (GoalKind::Broadcast, b.blocker.clone())
     } else if let Some(w) = &a.wild {
         (GoalKind::CallTheWild, w.blocker.clone())
     } else if let Some(t) = &a.tomb {
         (GoalKind::Tomb, t.blocker.clone())
-    } else if let Some(s) = &a.scorched_earth {
-        (GoalKind::ScorchedEarth, s.blocker.clone())
     } else {
         return None;
     };
@@ -199,18 +179,12 @@ pub fn goal_action_state(
 /// TS `goalDialogFor`.
 pub fn goal_dialog_for(view: &PlayerView, kind: GoalKind) -> GoalDialog {
     match kind {
-        GoalKind::Swarm => GoalDialog::Swarm,
-        GoalKind::Sakoku if view.actions.sakoku.as_ref().is_some_and(|s| s.closed) => {
-            GoalDialog::SakokuReopen
-        }
-        GoalKind::Sakoku => GoalDialog::Sakoku,
         GoalKind::Broadcast => GoalDialog::Broadcast,
         GoalKind::CallTheWild => GoalDialog::CallTheWild,
         GoalKind::Tomb if view.actions.tomb.as_ref().is_some_and(|t| t.working) => {
             GoalDialog::TombPause
         }
         GoalKind::Tomb => GoalDialog::Tomb,
-        GoalKind::ScorchedEarth => GoalDialog::ScorchedEarth,
     }
 }
 
@@ -233,15 +207,11 @@ pub fn goal_dialog_available(view: &PlayerView, dialog: GoalDialog, unit: Option
     }
     let a = &view.actions;
     match dialog {
-        GoalDialog::Swarm => a.swarm.is_some(),
-        GoalDialog::Sakoku => a.sakoku.as_ref().is_some_and(|s| !s.closed),
-        GoalDialog::SakokuReopen => a.sakoku.as_ref().is_some_and(|s| s.closed),
         GoalDialog::Broadcast => a.broadcast.is_some(),
         GoalDialog::CallTheWild => a.wild.is_some(),
         GoalDialog::RetireVeteran => unit.is_some_and(|u| retire_entry(view, u).is_some()),
         GoalDialog::Tomb => a.tomb.as_ref().is_some_and(|t| !t.working),
         GoalDialog::TombPause => a.tomb.as_ref().is_some_and(|t| t.working),
-        GoalDialog::ScorchedEarth => a.scorched_earth.is_some(),
     }
 }
 
@@ -253,13 +223,9 @@ pub fn goal_dialog_blocker(
 ) -> Option<String> {
     let a = &view.actions;
     match dialog {
-        GoalDialog::Swarm => a.swarm.as_ref()?.blocker.clone(),
-        GoalDialog::Sakoku => a.sakoku.as_ref()?.blocker.clone(),
-        GoalDialog::SakokuReopen => None,
         GoalDialog::Broadcast => a.broadcast.as_ref()?.blocker.clone(),
         GoalDialog::CallTheWild => a.wild.as_ref()?.blocker.clone(),
         GoalDialog::Tomb | GoalDialog::TombPause => a.tomb.as_ref()?.blocker.clone(),
-        GoalDialog::ScorchedEarth => a.scorched_earth.as_ref()?.blocker.clone(),
         GoalDialog::RetireVeteran => retire_entry(view, unit?)?.blocker.clone(),
     }
 }
@@ -271,25 +237,9 @@ pub fn goal_dialog_heading(view: &PlayerView, dialog: GoalDialog) -> &'static st
         GoalDialog::Tomb if resume => "Resume the Royal Tomb?",
         GoalDialog::Tomb => "Build the Royal Tomb?",
         GoalDialog::TombPause => "Pause the Royal Tomb?",
-        GoalDialog::Swarm => "Kindle the New Fire?",
-        GoalDialog::ScorchedEarth => "Enact Scorched Earth?",
-        GoalDialog::Sakoku => "Close the country?",
-        GoalDialog::SakokuReopen => "Reopen the country?",
         GoalDialog::Broadcast => "Share the Learning?",
         GoalDialog::CallTheWild => "Raise the Warbands?",
         GoalDialog::RetireVeteran => "Retire this veteran?",
-    }
-}
-
-fn dialog_kind(dialog: GoalDialog) -> Option<GoalKind> {
-    match dialog {
-        GoalDialog::Swarm => Some(GoalKind::Swarm),
-        GoalDialog::Sakoku | GoalDialog::SakokuReopen => Some(GoalKind::Sakoku),
-        GoalDialog::Broadcast => Some(GoalKind::Broadcast),
-        GoalDialog::CallTheWild => Some(GoalKind::CallTheWild),
-        GoalDialog::Tomb | GoalDialog::TombPause => Some(GoalKind::Tomb),
-        GoalDialog::ScorchedEarth => Some(GoalKind::ScorchedEarth),
-        GoalDialog::RetireVeteran => None,
     }
 }
 
@@ -301,18 +251,8 @@ pub fn goal_dialog_button(view: &PlayerView, faction: Faction, dialog: GoalDialo
         GoalDialog::Tomb => "Build the Royal Tomb".into(),
         GoalDialog::TombPause => "Pause the Royal Tomb".into(),
         GoalDialog::RetireVeteran => "Retire this veteran".into(),
-        GoalDialog::Sakoku => "Close the country".into(),
-        GoalDialog::SakokuReopen => "Reopen the country".into(),
-        _ => goal_words(faction, dialog_kind(dialog))
-            .action
-            .unwrap_or_default()
-            .into(),
+        _ => goal_words(faction).action.unwrap_or_default().into(),
     }
-}
-
-/// TS `goalDialogScores`: pausing the tomb or reopening the country scores nothing.
-pub fn goal_dialog_scores(dialog: GoalDialog) -> bool {
-    !matches!(dialog, GoalDialog::TombPause | GoalDialog::SakokuReopen)
 }
 
 /// TS `goalDialogOrder`: the action the plate orders (the goal row's queued line is its trace, so no line is said).
@@ -321,10 +261,6 @@ pub fn goal_dialog_order(dialog: GoalDialog, unit: Option<UnitId>) -> Option<Act
         GoalDialog::RetireVeteran => Action::RetireVeteran { unit: unit? },
         GoalDialog::Tomb => Action::Tomb { build: true },
         GoalDialog::TombPause => Action::Tomb { build: false },
-        GoalDialog::Sakoku => Action::Sakoku { close: true },
-        GoalDialog::SakokuReopen => Action::Sakoku { close: false },
-        GoalDialog::Swarm => Action::Swarm,
-        GoalDialog::ScorchedEarth => Action::ScorchedEarth,
         GoalDialog::Broadcast => Action::Broadcast,
         GoalDialog::CallTheWild => Action::CallTheWild,
     })
@@ -351,11 +287,9 @@ pub enum GoalRow {
         dialog: GoalDialog,
         goal_name: String,
         label: String,
-        /// The ordered action in the present tense ("Kindling the New Fire"): the row's title once ordered.
+        /// The ordered action in the present tense ("Raising the Warbands"): the row's title once ordered.
         doing: String,
-        vp: u32,
-        scores: bool,
-        /// A standing switch, not a one-time action (pause or resume the Royal Tomb, reopen the country): it is
+        /// A standing switch, not a one-time action (pause or resume the Royal Tomb): it is
         /// offered from the game menu, not over the turn button.
         toggle: bool,
         /// Ordered this turn: a tap on its × cancels it.
@@ -364,10 +298,9 @@ pub enum GoalRow {
         why: Option<String>,
         progress: Option<String>,
     },
-    /// The goal's work stands somewhere (the Royal Tomb, built): whoever holds it scores.
+    /// The deed's work stands somewhere (the Royal Tomb, built), in a city that can change hands.
     Standing {
         goal_name: String,
-        vp: u32,
         held: bool,
         line: String,
         at: Hex,
@@ -375,7 +308,6 @@ pub enum GoalRow {
     /// Sparta: a veteran to retire (`unit`), or why none can be.
     Retire {
         goal_name: String,
-        vp: u32,
         unit: Option<UnitId>,
         again: bool,
         retired: u8,
@@ -401,7 +333,6 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
     if view.finished || !me.alive || !great_deed_open(view) {
         return None;
     }
-    let vp = goal_vp(me.faction);
     let Some((kind, blocker, ordered)) = goal_action_state(view, orders) else {
         let r = view.actions.retire.as_ref()?;
         let free: Vec<_> = r
@@ -444,8 +375,7 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
             Some("Build an Agoge and promote a veteran.".into())
         };
         return Some(GoalRow::Retire {
-            goal_name: goal_words(me.faction, None).name.into(),
-            vp,
+            goal_name: goal_words(me.faction).name.into(),
             unit: free.first().map(|v| v.unit),
             again: !retiring.is_empty(),
             retired: r.retired,
@@ -454,7 +384,7 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
             retiring,
         });
     };
-    let words = goal_words(me.faction, Some(kind));
+    let words = goal_words(me.faction);
     let tomb = view.actions.tomb.as_ref();
     if kind == GoalKind::Tomb
         && tomb.is_some_and(|t| t.tomb.is_some())
@@ -463,7 +393,6 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
         let held = standing.holder == view.me;
         return Some(GoalRow::Standing {
             goal_name: words.name.into(),
-            vp,
             held,
             at: standing.at,
             line: if held {
@@ -486,24 +415,17 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
             b
         }
     });
-    let sakoku_closed = view.actions.sakoku.as_ref().is_some_and(|s| s.closed);
     let label = match kind {
-        GoalKind::Sakoku if sakoku_closed => "Reopen the country".to_string(),
-        GoalKind::Sakoku => "Close the country".to_string(),
         GoalKind::Tomb if tomb.is_some_and(|t| t.working) => "Pause the Royal Tomb".into(),
         GoalKind::Tomb if tomb.is_some_and(|t| t.turns > 0) => "Resume the Royal Tomb".into(),
         _ => words.action.unwrap_or_default().into(),
     };
     let doing = match kind {
-        GoalKind::Swarm => "Kindling the New Fire",
-        GoalKind::Sakoku if sakoku_closed => "Reopening the country",
-        GoalKind::Sakoku => "Closing the country",
         GoalKind::Broadcast => "Sharing the Learning",
         GoalKind::CallTheWild => "Raising the Warbands",
         GoalKind::Tomb if tomb.is_some_and(|t| t.working) => "Pausing the Royal Tomb",
         GoalKind::Tomb if tomb.is_some_and(|t| t.turns > 0) => "Resuming the Royal Tomb",
         GoalKind::Tomb => "Building the Royal Tomb",
-        GoalKind::ScorchedEarth => "Enacting Scorched Earth",
     }
     .to_string();
     let dialog = goal_dialog_for(view, kind);
@@ -516,7 +438,6 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
                 format!("{} turns of work, not started", t.target)
             }
         }),
-        GoalKind::Sakoku => view.faction_goal.as_ref().map(|g| g.label.clone()),
         GoalKind::CallTheWild => view.actions.wild.as_ref().map(|w| {
             format!(
                 "{} of {} {} a wild camp in {} territory.",
@@ -530,34 +451,15 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
                 if w.cities == 1 { "its" } else { "their" }
             )
         }),
-        GoalKind::ScorchedEarth => view.actions.scorched_earth.as_ref().map(|s| {
-            format!(
-                "{} of {} standing tile improvements.",
-                s.standing, s.required
-            )
-        }),
         _ => None,
-    };
-    let why = match (&why, kind, view.actions.swarm.as_ref()) {
-        (Some(_), GoalKind::Swarm, Some(s)) => Some(format!(
-            "{} of {} population to spare: every city keeps 1.",
-            s.spare, s.population
-        )),
-        _ => why,
     };
     Some(GoalRow::Action {
         kind,
         dialog,
-        goal_name: if kind == GoalKind::Sakoku {
-            "Sakoku".into()
-        } else {
-            words.name.into()
-        },
+        goal_name: words.name.into(),
         label,
         doing,
-        vp,
-        scores: goal_dialog_scores(dialog),
-        toggle: matches!(dialog, GoalDialog::TombPause | GoalDialog::SakokuReopen)
+        toggle: dialog == GoalDialog::TombPause
             || (dialog == GoalDialog::Tomb && tomb.is_some_and(|t| t.turns > 0)),
         ordered,
         why,
@@ -610,26 +512,6 @@ fn unmet(view: &PlayerView, id: PlayerId) -> bool {
     })
 }
 
-/// TS `sakokuDiffusion`: the technologies researchable now that others already know, and the Science the
-/// diffusion discount saves on them.
-fn sakoku_diffusion(view: &PlayerView) -> (i64, i64) {
-    let (mut techs, mut science) = (0, 0);
-    for t in &view.research.available {
-        let saved: i64 = -t
-            .cost
-            .parts
-            .iter()
-            .filter(|(label, _)| label.starts_with("Tech diffusion"))
-            .map(|(_, n)| *n as i64)
-            .sum::<i64>();
-        if saved > 0 {
-            techs += 1;
-            science += saved;
-        }
-    }
-    (techs, science)
-}
-
 /// The plate for `dialog` (and, retiring, `unit`), or None when it has nothing left to order.
 pub fn goal_plate(
     view: &PlayerView,
@@ -642,98 +524,15 @@ pub fn goal_plate(
         return None;
     }
     let faction = me.faction;
-    let vp = goal_vp(faction);
     let a = &view.actions;
     let when = "It happens when the turn ends. You can cancel it until then.".to_string();
-    let kept = format!("+{vp} VP, kept for good");
     let own_cities = || {
         let mut c: Vec<_> = view.cities.iter().filter(|c| c.owner == view.me).collect();
         c.sort_by_key(|c| c.id);
         c
     };
-    let city_name = |id| {
-        view.cities
-            .iter()
-            .find(|c| c.id == id)
-            .map(|c| c.name.clone())
-    };
     let (gains, costs, notes, rows): (Vec<String>, Vec<String>, Vec<String>, Vec<PlateRow>) =
         match dialog {
-            GoalDialog::Swarm => {
-                let s = a.swarm.as_ref()?;
-                let rows: Vec<PlateRow> = s
-                    .cities
-                    .iter()
-                    .filter_map(|c| {
-                        let city = view.cities.iter().find(|x| x.id == c.city)?;
-                        Some(PlateRow {
-                            name: city.name.clone(),
-                            what: format!(
-                                "−{} population · {} → {}",
-                                c.lost, city.population, c.population
-                            ),
-                            tone: "cost",
-                        })
-                    })
-                    .collect();
-                let tiles: usize = s.cities.iter().map(|c| c.tiles.len()).sum();
-                let shrink = plural(rows.len() as i64, "city shrinks", "cities shrink");
-                let tiles = if tiles > 0 {
-                    format!(
-                        ", and {} to the map",
-                        plural(tiles as i64, "tile returns", "tiles return")
-                    )
-                } else {
-                    String::new()
-                };
-                (
-                    vec![kept],
-                    vec![
-                        format!(
-                            "Offer {} population, biggest cities first; every city keeps 1",
-                            s.population
-                        ),
-                        format!("{shrink}{tiles}"),
-                    ],
-                    vec![],
-                    rows,
-                )
-            }
-            GoalDialog::Sakoku => {
-                let (techs, science) = sakoku_diffusion(view);
-                let target = a.sakoku.as_ref().map_or(0, |s| s.target);
-                (
-                    vec![format!("+{vp} VP after {target} turns closed")],
-                    vec![
-                        "You can't declare war or join an Alliance".into(),
-                        if techs > 0 {
-                            format!(
-                                "Technologies others know stop getting cheaper: {} {science} more Science",
-                                plural(techs, "technology costs", "technologies cost")
-                            )
-                        } else {
-                            "Technologies others know stop getting cheaper for you".into()
-                        },
-                        "No foreign unit may enter your land at Peace".into(),
-                    ],
-                    vec![],
-                    vec![],
-                )
-            }
-            GoalDialog::SakokuReopen => {
-                let s = a.sakoku.as_ref()?;
-                let turns = plural(s.turns as i64, "closed turn", "closed turns");
-                (
-                    vec!["War, Alliances and tech diffusion again".into()],
-                    vec![if s.holding {
-                        format!("−{vp} VP now, and your {turns} are lost")
-                    } else {
-                        format!("Your {turns} are lost")
-                    }],
-                    vec![],
-                    vec![],
-                )
-            }
             GoalDialog::Broadcast => {
                 let b = a.broadcast.as_ref()?;
                 let receivers: Vec<PlayerId> = b
@@ -743,7 +542,7 @@ pub fn goal_plate(
                     .filter(|id| view.players.iter().any(|p| p.id == *id))
                     .collect();
                 (
-                    vec![kept],
+                    vec![for_mission(view)],
                     vec![format!(
                         "{} {} free",
                         plural(receivers.len() as i64, "rival learns", "rivals each learn"),
@@ -803,7 +602,7 @@ pub fn goal_plate(
                 );
                 (
                     vec![
-                        format!("+{vp} VP while every city has a camp"),
+                        for_mission(view),
                         "Barbarians don't attack the Celts".into(),
                     ],
                     costs,
@@ -814,7 +613,6 @@ pub fn goal_plate(
             GoalDialog::Tomb => {
                 let t = a.tomb.as_ref()?;
                 let left = t.target.saturating_sub(t.turns) as i64;
-                let site = t.site.and_then(city_name);
                 let cities = own_cities();
                 let mut notes = Vec::new();
                 if t.turns > 0 {
@@ -845,10 +643,7 @@ pub fn goal_plate(
                     })
                     .collect();
                 (
-                    vec![format!(
-                        "Once built: +{vp} VP while you hold {}",
-                        site.unwrap_or_else(|| "its city".into())
-                    )],
+                    vec![for_mission(view)],
                     vec![format!(
                         "{} building and growing for {}",
                         if cities.len() == 1 {
@@ -875,33 +670,6 @@ pub fn goal_plate(
                     vec![],
                 )
             }
-            GoalDialog::ScorchedEarth => {
-                let s = a.scorched_earth.as_ref()?;
-                let mut costs = vec![format!(
-                    "{} destroyed",
-                    plural(
-                        s.improvements as i64,
-                        "tile improvement",
-                        "tile improvements"
-                    )
-                )];
-                if s.strategic_deposits > 0 {
-                    costs.push(format!(
-                        "{} {} supply bonus until rebuilt",
-                        plural(
-                            s.strategic_deposits as i64,
-                            "strategic deposit loses",
-                            "strategic deposits lose"
-                        ),
-                        if s.strategic_deposits == 1 {
-                            "its"
-                        } else {
-                            "their"
-                        }
-                    ));
-                }
-                (vec![kept], costs, vec![], vec![])
-            }
             GoalDialog::RetireVeteran => {
                 let r = a.retire.as_ref()?;
                 let unit_id = unit?;
@@ -910,14 +678,14 @@ pub fn goal_plate(
                 let entry = retire_entry(view, unit_id);
                 let name = retiree.map_or("veteran", |u| unit_name(view, u.owner, u.kind));
                 let city = retiree.and_then(|u| view.cities.iter().find(|c| c.pos == u.pos));
-                let goal = goal_words(faction, None).name;
+                let goal = goal_words(faction).name;
                 let detail = entry.map_or(String::new(), |e| match city {
                     Some(c) => format!(" (level {}, in {})", e.level, c.name),
                     None => format!(" (level {})", e.level),
                 });
                 (
                     vec![if after >= r.target {
-                        format!("{kept}: the last veteran owed")
+                        format!("{}: the last veteran owed", for_mission(view))
                     } else {
                         format!("{after} of {} retired toward {goal}", r.target)
                     }],
@@ -927,10 +695,7 @@ pub fn goal_plate(
                 )
             }
         };
-    let kicker = match dialog {
-        GoalDialog::Sakoku | GoalDialog::SakokuReopen => "Sakoku".to_string(),
-        _ => goal_words(faction, dialog_kind(dialog)).name.to_string(),
-    };
+    let kicker = goal_words(faction).name.to_string();
     Some(GoalPlate {
         dialog,
         unit,

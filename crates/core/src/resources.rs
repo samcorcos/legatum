@@ -484,25 +484,17 @@ pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
 }
 
 /// Total strategic supply delivered across a supplier's active outgoing leases for one resource,
-/// capped at the supplier's own non-levied deposit supply (imports and synthetic supply are never
+/// capped at the supplier's own deposit supply (imports and synthetic supply are never
 /// exportable). Shared by [`effective_resource_transfers`] (where per-deal sequential caps sum to
 /// the same total) and client-side forecasts (`crates/client/src/plan.rs`).
 #[inline]
-pub fn capped_outgoing_exports(
-    exportable_deposits: i32,
-    committed_exports: i32,
-    levied: bool,
-) -> i32 {
-    if levied {
-        0
-    } else {
-        committed_exports.max(0).min(exportable_deposits.max(0))
-    }
+pub fn capped_outgoing_exports(exportable_deposits: i32, committed_exports: i32) -> i32 {
+    committed_exports.max(0).min(exportable_deposits.max(0))
 }
 
 /// Effective strategic resource supply transfers across active 30-turn leases in deterministic
 /// insertion order: `(from, to, resource, delivered, turns_left)`. Each supplier's total exports
-/// are capped at its own non-levied deposit supply so supply is never minted out of thin air and
+/// are capped at its own deposit supply so supply is never minted out of thin air and
 /// imported supply cannot be re-exported.
 pub fn effective_resource_transfers(
     state: &GameState,
@@ -564,7 +556,6 @@ fn resource_transfers_with_visible(
             || d.at_war(from.team, to.team)
             || !known_to(state.setup.rule_experiments, deal.resource, &from.techs)
             || !known_to(state.setup.rule_experiments, deal.resource, &to.techs)
-            || levied(state, deal.from, deal.resource)
             || !connected
         {
             continue;
@@ -613,7 +604,7 @@ fn resource_transfers_with_visible(
         let avail = remaining
             .get_mut(&(deal.from, deal.resource))
             .expect("active deal sender");
-        let mut delivered = capped_outgoing_exports(*avail, deal.amount, false);
+        let mut delivered = capped_outgoing_exports(*avail, deal.amount);
         *avail -= delivered;
         if viewer == Some(deal.to)
             && let Some(goods) = start.and_then(|s| s.goods(deal.from, deal.resource))
@@ -759,11 +750,8 @@ fn committed_leases(
     })
 }
 
-/// Own deposit supply of `resource` not yet committed to active outgoing leases (0 when levied).
+/// Own deposit supply of `resource` not yet committed to active outgoing leases.
 pub fn remaining_deposit_supply(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
-    if levied(state, p, resource) {
-        return 0;
-    }
     // Suspended contracts still claim their deposits on reconnection.
     let exported: i32 = committed_leases(state)
         .filter(|deal| deal.from == p && deal.resource == resource)
@@ -935,10 +923,6 @@ pub(crate) fn exportable_spare_all(
             if !known_strategic[idx][r as usize] {
                 continue;
             }
-            if levied(state, p.id, r) {
-                counts[r as usize] = 0;
-                continue;
-            }
             let dep = deposit_totals[idx][r as usize];
             let rem_dep = (dep - exported[idx][r as usize]).max(0);
             let sp =
@@ -994,8 +978,7 @@ pub fn public_spare_supply(
     out
 }
 
-/// Total supply of `resource` this empire has (own deposits plus active trade leases): nothing
-/// while a Levy holds the resource (`objectives::Levy`).
+/// Total supply of `resource` this empire has (own deposits plus active trade leases).
 pub fn supplied(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
     supply_for(state, p, resource, None)
 }
@@ -1006,19 +989,7 @@ pub(crate) fn supply_for(
     resource: Resource,
     viewer: Option<PlayerId>,
 ) -> i32 {
-    if levied(state, p, resource) {
-        return 0;
-    }
-    (supplied_ignoring_levy(state, p, resource) + net_transfer(state, p, resource, viewer)).max(0)
-}
-
-/// Whether a Levy in force holds `resource` for this empire.
-pub fn levied(state: &GameState, p: PlayerId, resource: Resource) -> bool {
-    state
-        .player(p)
-        .levy
-        .as_ref()
-        .is_some_and(|l| l.resources.contains(&resource))
+    (domestic_supply(state, p, resource) + net_transfer(state, p, resource, viewer)).max(0)
 }
 
 /// Compute Forge status from the selected supply snapshot. During turn resolution this must
@@ -1065,8 +1036,8 @@ fn synthetic_supply(
         * crate::industry::NITER_PER_PLANT
 }
 
-/// Domestic supply before the Levy. Only the deposit component is exportable.
-pub fn supplied_ignoring_levy(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
+/// Supply from the empire's own land and plants. Only the deposit component is exportable.
+pub fn domestic_supply(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
     deposits_only(state, p, resource)
         + synthetic_supply(state, p, resource, &state.player(p).supply)
 }
@@ -1241,7 +1212,7 @@ pub fn unit_need_in(
 
 /// Whether `unit` consumes raw `resource` under `rules` (directly, or indirectly via Munitions
 /// [`Niter` + `Coal`] or Machines [`Oil`] in `industry` mode). Used for raw supply accounting,
-/// `in_use`, `exportable_spare`, and Age-card Levies.
+/// `in_use` and `exportable_spare`.
 pub fn unit_uses_resource_in(
     rules: crate::experiments::RuleExperiments,
     unit: UnitKind,
@@ -1563,10 +1534,8 @@ impl ViewSupply {
         visible: Option<&crate::bitset::BitSet>,
     ) -> Self {
         let mut supply = Self::without_plants_with_visible(state, player, viewer, visible);
-        if !levied(state, player, Resource::Niter) {
-            supply.supplied[Resource::Niter as usize] +=
-                synthetic_supply(state, player, Resource::Niter, &state.player(player).supply);
-        }
+        supply.supplied[Resource::Niter as usize] +=
+            synthetic_supply(state, player, Resource::Niter, &state.player(player).supply);
         supply
     }
 
@@ -1636,12 +1605,6 @@ impl ViewSupply {
         }
         for count in &mut supplied_counts {
             *count = (*count).max(0);
-        }
-        // A Levy in force: the deposits and imports supply nothing (`supplied`).
-        if let Some(levy) = &p.levy {
-            for r in &levy.resources {
-                supplied_counts[*r as usize] = 0;
-            }
         }
         // Single pass over cities for building in_use and producing reservations.
         let rules = state.setup.rule_experiments;
@@ -1812,7 +1775,7 @@ pub fn idle_tiers_in(
 
 /// Whether `building` in `city` is currently working: the city is not in resistance, has
 /// `building`, and neither `building` nor any supplied tier below it (`idle_tier_in`) is idle.
-/// Single canonical check shared by `industry`, `objectives::levy_users`, and supply accounting.
+/// Single canonical check shared by `industry` and supply accounting.
 pub fn building_is_working(state: &GameState, city: &City, building: BuildingKind) -> bool {
     city.resistance == 0
         && !crate::provinces::buildings_dormant(state, city)
@@ -2226,11 +2189,8 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
             .count() as i32
             * crate::industry::MUNITIONS_PER_WORKS;
 
-        let niter_supply = if levied(state, p, Resource::Niter) {
-            0
-        } else {
-            base_niter_supply + synthetic_supply(state, p, Resource::Niter, &records)
-        };
+        let niter_supply =
+            base_niter_supply + synthetic_supply(state, p, Resource::Niter, &records);
 
         // Layer 2: Joint Niter + Munitions oldest-first allocation.
         {
@@ -2793,31 +2753,6 @@ pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
     )
 }
 
-/// While a Levy holds supply of `resource` (own deposits or a lease's imports), why there is none and
-/// until when ("the Levy takes all your Coal until turn 170."), in place of advice to find or improve
-/// a deposit. The same condition as the supply table's "Given up for the Levy" row.
-pub fn levy_text(state: &GameState, p: PlayerId, resource: Resource) -> Option<String> {
-    levy_text_for(state, p, resource, None)
-}
-
-pub(crate) fn levy_text_for(
-    state: &GameState,
-    p: PlayerId,
-    resource: Resource,
-    supply: Option<&ViewSupply>,
-) -> Option<String> {
-    let levy = state.player(p).levy.as_ref()?;
-    let before_levy = supplied_ignoring_levy(state, p, resource)
-        + net_transfer(state, p, resource, supply.and_then(|s| s.viewer));
-    (levied(state, p, resource) && before_levy > 0).then(|| {
-        format!(
-            "the Levy takes all your {} until turn {}.",
-            name(resource),
-            levy.until + 1
-        )
-    })
-}
-
 fn shortage_text(
     state: &GameState,
     p: PlayerId,
@@ -2830,14 +2765,11 @@ fn shortage_text(
     let supply =
         view_supply.map_or_else(|| supplied(state, p, resource), |s| s.supplied(p, resource));
     if supply == 0 {
-        if let Some(text) = levy_text_for(state, p, resource, view_supply) {
-            return format!("Needs 1 {r}: {text}");
-        }
         if let Some(text) = undelivered_clause(state, p, resource, view_supply) {
             return format!("Needs 1 {r}: {text}.");
         }
-        // Not levied, so deposits that leave no supply are leased out in full.
-        let leased = supplied_ignoring_levy(state, p, resource) > 0;
+        // Deposits that leave no supply are leased out in full.
+        let leased = domestic_supply(state, p, resource) > 0;
         let why = if leased {
             format!("all your {r} is leased out")
         } else {
@@ -3227,15 +3159,6 @@ pub(crate) fn supply_views_detail(
                         -amount,
                     );
                 }
-            }
-            // A Levy in force gives all of it up (`supplied`): the line says so and until when.
-            if let Some(levy) = player.levy.as_ref().filter(|_| levied(state, p, resource))
-                && supplied.total > 0
-            {
-                supplied.add(
-                    format!("Given up for the Levy until turn {}", levy.until + 1),
-                    -supplied.total,
-                );
             }
             let mut used = Breakdown::default();
             let mut units: BTreeMap<String, i32> = BTreeMap::new();

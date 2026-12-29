@@ -344,7 +344,7 @@ impl Planner<'_> {
                 v.index(h)
                     .is_some_and(|i| open[i] && field[i] != UNREACHABLE && free(h))
             };
-            // Opportunistic Colonia Victrix (+2 VP): if a level-3 veteran can reach a safe
+            // Opportunistic Colonia Victrix: if a level-3 veteran can reach a safe
             // border site within MAX_TRAVEL_TURNS, prefer it over an ordinary interior site.
             let colonia_pick = if is_colonia && !colonia_sites.is_empty() {
                 Some(u.pos)

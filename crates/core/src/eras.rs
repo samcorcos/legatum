@@ -364,6 +364,30 @@ pub fn era_of(state: &GameState, player: PlayerId) -> u8 {
     current_era(&state.player(player).techs)
 }
 
+/// The World Age `player` is in, 1-based (1 Ancient .. 9 Future): `era_of` + 1. It rises the turn
+/// the previous era's last technology lands (`Event::EraEntered`). Only ever rises.
+pub fn age_of(state: &GameState, player: PlayerId) -> u8 {
+    era_of(state, player) + 1
+}
+
+/// End of turn: open the World Ages the most advanced living empire has reached, for everyone
+/// (`GameState::world_age`).
+pub fn open_ages(state: &mut GameState, events: &mut Vec<crate::events::Event>) {
+    let newest = state
+        .players
+        .iter()
+        .filter(|p| p.alive)
+        .map(|p| age_of(state, p.id))
+        .max()
+        .unwrap_or(1);
+    for era in state.world_age + 1..=newest {
+        if let Some(first) = state.era_firsts.get(&(era - 1)) {
+            events.push(crate::events::Event::AgeBegan { era, first: *first });
+        }
+    }
+    state.world_age = state.world_age.max(newest);
+}
+
 impl GameState {
     /// This player's current era, 0 (Ancient) to `ERA_COUNT - 1` (Future).
     pub fn era_of(&self, player: PlayerId) -> u8 {

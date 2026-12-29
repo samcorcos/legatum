@@ -5,7 +5,7 @@
 //! the player may not know; what it remembers of a place out of sight is said to be old.
 
 use crate::city::{nile_yields, tile_yields, yields_words};
-use crate::diplomacy::{living_rival, unmet_team, verb_for, war_declaration};
+use crate::diplomacy::{living_rival, unmet_team, war_declaration};
 use crate::founding::empire_if_met as empire;
 use crate::intent::TapMode;
 use crate::map_tap::{MapTap, map_tap};
@@ -553,20 +553,19 @@ fn wonder_lines(view: &PlayerView, hex: Hex, tile: &TileView, wonder: Wonder) ->
 fn landmark_line(owner: Option<Faction>, landmark: &Landmark) -> String {
     let building = landmark.building;
     if !data::is_great_work(building) {
-        return "Whoever holds the tile gets its points. The tile itself gives nothing.".into();
+        return "The tile itself gives nothing.".into();
     }
     let stats = owner.map_or_else(
         || data::building_stats(building),
         |f| data::building_stats_for(f, building),
     );
     let gives = gains(stats.yields);
-    let vp = legatum_core::scoring::GREAT_WORK_VP;
-    let city = if gives.is_empty() {
-        String::new()
+    let gives = if gives.is_empty() {
+        "0 Production in Egypt".into()
     } else {
-        format!(", and its city gets {gives}")
+        gives
     };
-    format!("Its builder scores +{vp} VP while holding it{city}. The tile itself gives nothing.")
+    format!("Its city gets {gives}. The tile itself gives nothing.")
 }
 
 /// "Costs 2 moves · +3 defence" (TS `tilecard-row`).
@@ -706,13 +705,9 @@ pub fn tile_look(view: &PlayerView, hex: Hex, preview: bool) -> Option<TileLook>
                 about: vec![line(
                     Tone::Plain,
                     if data::is_great_work(l.building) {
-                        format!(
-                            "This wonder occupies its tile. Its builder scores +{} VP while holding it.",
-                            legatum_core::scoring::GREAT_WORK_VP
-                        )
+                        "This wonder occupies its tile."
                     } else {
-                        "This building occupies its tile. Its points belong to whoever holds the tile."
-                            .into()
+                        "This building occupies its tile."
                     },
                 )],
                 ..blank
@@ -917,13 +912,6 @@ impl GoalCity {
             GoalCity::Tomb => "Royal Tomb",
         }
     }
-
-    fn vp(self) -> u32 {
-        crate::goals::goal_vp(match self {
-            GoalCity::Colonia => Faction::Rome,
-            GoalCity::Tomb => Faction::Egypt,
-        })
-    }
 }
 
 fn goal_cities(view: &PlayerView) -> impl Iterator<Item = (GoalCity, &GoalCityView)> {
@@ -931,34 +919,14 @@ fn goal_cities(view: &PlayerView) -> impl Iterator<Item = (GoalCity, &GoalCityVi
     colonias.chain(view.royal_tombs.iter().map(|g| (GoalCity::Tomb, g)))
 }
 
-/// TS `goalCityLine`.
+/// TS `goalCityLine`: whose great deed stands here. It scores only through its mission.
 fn goal_city_line(view: &PlayerView, kind: GoalCity, g: &GoalCityView) -> String {
-    let vp = kind.vp();
     let whose = if g.of == view.me {
         "Your".to_string()
     } else {
         possessive_of(&empire(view, g.of))
     };
-    let what = cap(&format!("{whose} {}", kind.title()));
-    if g.holder == view.me {
-        return format!("{what}: you score {vp} VP while you hold it.");
-    }
-    if team_of(view, g.holder) == Some(view.team) {
-        return format!("{what}: your teammate scores {vp} VP while holding it.");
-    }
-    if team_of(view, g.holder).is_some_and(|t| crate::diplomacy::unmet_team(view, t)) {
-        return format!(
-            "{what}: the empire holding it scores {vp} VP. Take the city to take the points."
-        );
-    }
-    let name = empire(view, g.holder);
-    let (holder, scores) = (with_the(&name), verb_for(&name, "score"));
-    let take = if g.of == view.me {
-        "Retake the city to score them."
-    } else {
-        "Take the city to take the points."
-    };
-    format!("{what}: {holder} {scores} {vp} VP while holding it. {take}")
+    format!("{}.", cap(&format!("{whose} {}", kind.title())))
 }
 
 // ---- a city that is not yours ----

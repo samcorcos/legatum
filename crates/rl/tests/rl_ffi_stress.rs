@@ -1470,6 +1470,8 @@ fn two_city_empire_unique_imperial_diwan_joint_actions_validate_cleanly() {
         state.map.tiles[idx_b].owner = Some(p0);
         state.map.tiles[idx_b].city = Some(city_b);
 
+        // The Diwan is built only in the city of the mission that asks for it.
+        legatum_core::missions::fixture::begin_great_deed(&mut state, p0);
         for cid in [city_a, city_b] {
             let c = state.cities.get_mut(&cid).expect("city");
             c.producing = None;
@@ -1485,25 +1487,21 @@ fn two_city_empire_unique_imperial_diwan_joint_actions_validate_cleanly() {
             building: BuildingKind::ImperialDiwan,
         };
 
-        // Sanity check: both cities independently see buy bit = 1 and can buy Imperial Diwan.
+        // Sanity check: the mission's city can buy the Imperial Diwan.
         let masks = compute_action_masks(&state, p0);
         assert_eq!(masks.num_cities, 2);
         assert_eq!(masks.cities[0][7], 1, "with_masonry={with_masonry}");
-        assert_eq!(masks.cities[1][7], 1, "with_masonry={with_masonry}");
-        for (c0, c1, expected_city) in [(7, 0, city_a), (0, 7, city_b)] {
-            let mut single = PlayerAction::default();
-            single.cities[0] = c0;
-            single.cities[1] = c1;
-            let orders = decode_orders(&state, p0, &single);
-            assert!(
-                orders.contains(&Order::BuyItem {
-                    city: expected_city,
-                    item: diwan,
-                }),
-                "with_masonry={with_masonry} [{c0},{c1}] expected BuyItem(ImperialDiwan), got {orders:?}"
-            );
-            assert!(rules::validate_orders(&state, p0, &orders).is_empty());
-        }
+        let mut single = PlayerAction::default();
+        single.cities[0] = 7;
+        let orders = decode_orders(&state, p0, &single);
+        assert!(
+            orders.contains(&Order::BuyItem {
+                city: city_a,
+                item: diwan,
+            }),
+            "with_masonry={with_masonry} expected BuyItem(ImperialDiwan), got {orders:?}"
+        );
+        assert!(rules::validate_orders(&state, p0, &orders).is_empty());
 
         // Joint multi-city combinations: [7,7], [5,5], [5,7], [7,5] must all validate cleanly
         // and preserve the first city's Imperial Diwan order whenever city 0 chooses it.

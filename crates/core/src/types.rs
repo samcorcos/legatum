@@ -790,15 +790,8 @@ pub enum IndustryProject {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind")]
 pub enum VpSource {
-    /// The permanent point for completing a World Age's card (`era` is the Age, 1-based).
-    EraObjective { era: u8 },
     /// 1 VP while this empire holds a rival's original capital (`scoring::capitals_held`).
     CapitalTaken { capital: CityId },
-    /// The Great Work built by `of`, scored by the current holder of its tile.
-    GreatWork { of: PlayerId },
-    /// The faction goal of empire `of`. Usually scored by `of` itself; a held goal (a
-    /// capturable item) scores for whoever holds the item.
-    FactionGoal { of: PlayerId },
     /// A mission of the holder's own tree (`missions`).
     Mission { chapter: u8, route: u8 },
 }

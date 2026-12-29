@@ -199,9 +199,6 @@ pub(crate) fn determinize_with(
         let player = state.player_mut(p.id);
         player.alive = p.alive;
         player.faction_goal_done = p.faction_goal_done;
-        // Sakoku is public: a rollout must keep a closed country closed and counting.
-        player.sakoku_turns = p.sakoku_turns;
-        player.goal_rule = p.goal_rule;
     }
     for g in &view.great_works {
         if let Some(b) = g.completed {
@@ -367,7 +364,6 @@ pub(crate) fn determinize_with(
                     last_auto_pick: None,
                     auto_queued: None,
                     production_queue_notified: BTreeSet::new(),
-                    wonder_lost: None,
                     last_purchase_turn: None,
                     bought: None,
                     buildings: KindSet::new(),
@@ -1017,7 +1013,6 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         last_auto_pick: None,
         auto_queued: None,
         production_queue_notified: BTreeSet::new(),
-        wonder_lost: None,
         last_purchase_turn: None,
         bought: None,
         buildings,
@@ -1495,7 +1490,6 @@ mod tests {
         for (i, t) in v.tiles.iter_mut().enumerate() {
             t.visible = i % 24 < 15;
         }
-        v.rule_experiments.missions = true;
         v.players.iter_mut().find(|p| p.id == ENEMY).unwrap().cities = 2;
         v.missions.push(MissionView {
             player: ENEMY,

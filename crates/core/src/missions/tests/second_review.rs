@@ -5,9 +5,6 @@ use crate::view::player_view;
 const GRANARY: ProductionItem = ProductionItem::Building {
     building: BuildingKind::Granary,
 };
-const SPEARMAN: ProductionItem = ProductionItem::Unit {
-    unit: UnitKind::Spearman,
-};
 
 fn with(f: Faction, deed: impl Fn(&Deed) -> bool) -> Slot {
     Slot::all()
@@ -347,9 +344,6 @@ fn a_full_queue_still_takes_a_mission() {
     }
     // Without a mission fifty is the most, as in every game.
     assert_eq!(validate_orders(&s, P0, &[queue(&line)]).len(), 1);
-    s.setup.rule_experiments.missions = false;
-    s.cities.get_mut(&town).unwrap().production_queue = vec![SPEARMAN; 60];
-    assert_eq!(validate_orders(&s, P0, &[queue(&line)]).len(), 1);
 }
 
 /// FNV-1a over what a saved record depends on: which deeds each slot of each tree has, in order.
@@ -388,17 +382,7 @@ fn the_edition_changes_with_the_deeds() {
 #[test]
 fn only_a_game_of_these_trees_is_read() {
     let check = crate::validation::check_state;
-    let mut setup = crate::state::GameSetup::standard(7, [Faction::India, Faction::Rome]);
-    let plain = crate::new_game(&setup);
-    assert_eq!(plain.mission_edition, 0);
-    assert!(
-        serde_json::to_value(&plain)
-            .unwrap()
-            .get("mission_edition")
-            .is_none()
-    );
-    assert_eq!(check(&plain), Ok(()));
-    setup.rule_experiments.missions = true;
+    let setup = crate::state::GameSetup::standard(7, [Faction::India, Faction::Rome]);
     let s = crate::new_game(&setup);
     let json = serde_json::to_value(&s).unwrap();
     assert_eq!(json["mission_edition"], EDITION);

@@ -43,11 +43,11 @@ private extension NativeGame {
 /// (`crates/native/src/moments/plate_tests.rs` holds the coalition, the technologies and Switzerland to them).
 let momentSamplePages: [TourPage] = [
     TourPage("moment-vp", open: { await $0.showSample("""
-        {"id": 9001, "kind": "vp", "kicker": "VP scored", "title": "Tribute", "tone": "good",
+        {"id": 9001, "kind": "vp", "kicker": "VP scored", "title": "Capture Carthage", "tone": "good",
          "art": "terrain/eras/medieval-1920.jpg",
-         "lines": ["Classical Age card. You paid 320 Gold.", "Kept for good. Nobody can take it."],
-         "vp": {"have": 3, "target": 10, "fresh": 0, "gained": 1, "who": "You"},
-         "next": {"title": "Treatise", "text": "Medieval Age card · Ready to pay", "worth": "1 VP"},
+         "lines": ["You took an original capital.", "It counts only while you hold it."],
+         "vp": {"have": 3, "target": 10, "gained": 1, "who": "You"},
+         "next": {"title": "Take a rival’s original capital", "text": "Rival capitals · Nearest known: Sparta", "worth": "1 VP each"},
          "standings": [], "facts": [], "unlocks": [], "army": [], "primary": "Continue"}
         """) }, shown: { $0.snapshot != nil }),
     TourPage("moment-natural", open: { await $0.showSample("""

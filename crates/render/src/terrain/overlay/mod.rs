@@ -19,7 +19,7 @@
 //! level's size, at most a level step (about 1.4x) from the web's at the same camera. The banners' covers are
 //! `cityBanners`' at the level's zoom, every city placed (the web places those near the screen); they depend on the
 //! zoom alone. Not drawn: wonders' name labels (Georgia, which the app does not ship), the seals of works left
-//! unpainted, the Yam Relay Station's rhumb lines, badge and Sakoku's palisade, Egypt's Royal Tomb (its stages and
+//! unpainted, the Yam Relay Station's rhumb lines, badge, Egypt's Royal Tomb (its stages and
 //! finished painting), yields and every lens. Payoff-moment reveals and animations stay with the web.
 
 mod improvements;

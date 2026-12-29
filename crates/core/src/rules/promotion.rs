@@ -662,8 +662,6 @@ pub(crate) fn grant_xp(state: &mut GameState, awards: &[(UnitId, u32)], events: 
             let before_hp = u.hp;
             u.hp = (u.hp + PROMOTION_HEAL_HP * i32::from(levels_gained)).min(data::UNIT_HP);
             let healed = u.hp - before_hp;
-            let fight = &mut state.players[u.owner.0 as usize].fight;
-            fight.promotions = fight.promotions.saturating_add(u16::from(levels_gained));
             events.push(Event::UnitPromoted {
                 unit: u.id,
                 owner: u.owner,

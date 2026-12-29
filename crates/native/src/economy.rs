@@ -1,5 +1,5 @@
 //! The economy and empire orders of the native screens (`plans/native-client.md` Phase 2b): buying a city's build
-//! with Gold, city automation, the faction goal's one-time actions and a broadcast's free technologies, the
+//! with Gold, city automation, the great deed's one-time actions and a broadcast's free technologies, the
 //! research goal and the Science conversion after the last technology, and Byzantium's Buy a city.
 //!
 //! A child module of `session` (declared there with `#[path]`), so it reads the session's state without widening
@@ -33,7 +33,7 @@ use std::collections::BTreeMap;
 /// A page this module opens over the map.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EconomyPage {
-    /// The faction goal's plate.
+    /// The great deed's plate.
     Goal {
         dialog: GoalDialog,
         unit: Option<UnitId>,
@@ -78,7 +78,7 @@ pub enum EconomyRequest {
         city: CityId,
         on: bool,
     },
-    /// Open the faction goal's plate: `dialog` (the goal row's when left out), `unit` for a veteran to retire.
+    /// Open the great deed's plate: `dialog` (the goal row's when left out), `unit` for a veteran to retire.
     OpenGoal {
         #[serde(default)]
         dialog: Option<GoalDialog>,
@@ -136,7 +136,7 @@ pub struct TechArt {
 /// The economy's part of the snapshot.
 #[derive(Debug, Default, Serialize)]
 pub struct EconomySnapshot {
-    /// The faction goal's row (the foot's goal button), when the faction has an action.
+    /// The great deed's row (the foot's goal button), when the faction has an action.
     pub goal: Option<GoalRow>,
     /// The open goal plate.
     pub goal_plate: Option<GoalPlate>,
@@ -159,9 +159,9 @@ pub struct EconomySnapshot {
     pub city_buying: Vec<CityBuying>,
     /// The free technologies ordered this turn, by name.
     pub free_techs_ordered: Option<Vec<String>>,
-    /// The row over the turn button: the faction goal's one-time action to take.
+    /// The row over the turn button: the great deed's one-time action to take.
     pub strip: Option<StripRow>,
-    /// A standing switch of the faction goal (pause the Royal Tomb, reopen the country), offered from the game
+    /// A standing switch of the great deed (pause the Royal Tomb), offered from the game
     /// menu: its label.
     pub goal_menu: Option<String>,
 }
@@ -182,8 +182,6 @@ pub struct StripRow {
     pub title: String,
     /// A second, muted line (the goal's progress, or what a unit's order does and when).
     pub line: Option<String>,
-    /// What it scores, when it is an action to take.
-    pub vp: Option<u32>,
     /// A queued order (its mark is the ordered seal).
     pub queued: bool,
     /// The request a tap on the row sends (opens its page), if any.
@@ -200,7 +198,7 @@ pub struct StripRow {
     pub given: Vec<Order>,
 }
 
-/// "Kindling the New Fire" → "kindling the New Fire", for "Cancel kindling the New Fire".
+/// "Raising the Warbands" → "raising the Warbands", for "Cancel raising the Warbands".
 fn lower_first(text: &str) -> String {
     let mut chars = text.chars();
     chars
@@ -508,9 +506,7 @@ impl ClientSession {
                 action(&|a| {
                     !matches!(
                         a,
-                        Action::PayAgeCard { .. }
-                            | Action::ChooseFreeTechs { .. }
-                            | Action::RetireVeteran { .. }
+                        Action::ChooseFreeTechs { .. } | Action::RetireVeteran { .. }
                     )
                 }),
                 format!("Cancel {}", lower_first(doing)),
@@ -567,16 +563,6 @@ impl ClientSession {
                         vec![o.clone()],
                         format!("Cancel buying a tile in {place}"),
                     ));
-                }
-                // An Age card paid from its plate (`moments::pay_trace`): what it does until the turn ends.
-                Order::Action {
-                    action: Action::PayAgeCard { era, .. },
-                } => {
-                    let (title, line) = crate::moments::pay_trace(&self.view, *era);
-                    let mut row =
-                        queued_row(title, None, vec![o.clone()], "Cancel the payment".into());
-                    row.line = line;
-                    rows.push(row);
                 }
                 // A gift of Gold, to a teammate or a rival (`team.rs`): its own row, so it can be taken back here.
                 // Gifts to one empire fold into one row, whose × takes them all back.
@@ -798,14 +784,12 @@ impl ClientSession {
         })
     }
 
-    /// The row over the turn button: the faction goal's one-time action when it can be taken now. The orders given are
+    /// The row over the turn button: the great deed's one-time action when it can be taken now. The orders given are
     /// in This turn (`turn_list.rs`).
     fn strip(&self) -> Option<StripRow> {
         match goal_row(&self.view, &self.plan.orders) {
             Some(GoalRow::Action {
                 label,
-                vp,
-                scores: true,
                 toggle: false,
                 ordered: false,
                 why: None,
@@ -814,7 +798,6 @@ impl ClientSession {
             }) => Some(StripRow {
                 title: label,
                 line: progress,
-                vp: Some(vp),
                 open: Some(json!({ "m": "open_goal" })),
                 ..StripRow::default()
             }),
@@ -823,7 +806,6 @@ impl ClientSession {
                 again,
                 retired,
                 target,
-                vp,
                 ..
             }) => Some(StripRow {
                 title: if again {
@@ -832,7 +814,6 @@ impl ClientSession {
                     "Retire a veteran".into()
                 },
                 line: Some(format!("{retired} of {target} veterans retired")),
-                vp: Some(vp),
                 open: Some(json!({ "m": "open_goal", "unit": unit })),
                 ..StripRow::default()
             }),
@@ -840,17 +821,16 @@ impl ClientSession {
         }
     }
 
-    /// The faction goal's standing switch, offered from the game menu when it can be ordered now.
+    /// The great deed's standing switch, offered from the game menu when it can be ordered now.
     fn goal_menu(&self) -> Option<String> {
         match goal_row(&self.view, &self.plan.orders) {
             Some(GoalRow::Action {
                 label,
                 ordered: false,
                 why: None,
-                scores,
-                toggle,
+                toggle: true,
                 ..
-            }) if toggle || !scores => Some(label),
+            }) => Some(label),
             _ => None,
         }
     }
@@ -928,10 +908,10 @@ impl ClientSession {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{ClientSession, Snapshot, solo_setup};
+    use super::super::{ClientSession, Snapshot, edited, solo_setup};
     use legatum_client::goals::GoalRow;
     use legatum_core::orders::Action;
-    use legatum_core::{BuildingKind, Faction, GameState, Order, PlayerId, TechId};
+    use legatum_core::{BuildingKind, Faction, Order, PlayerId, TechId};
     use serde_json::{Value, json};
 
     fn session(faction: Faction) -> ClientSession {
@@ -941,18 +921,11 @@ mod tests {
         s
     }
 
-    /// The same game with its state edited (the test's setup: Gold, population, a veteran...).
-    fn edited(s: &mut ClientSession, edit: impl FnOnce(&mut GameState)) -> ClientSession {
-        let mut save: Value = serde_json::from_str(&s.game_save().unwrap()).unwrap();
-        let fields = save.as_object_mut().unwrap();
-        fields.remove("archive");
-        fields.remove("ai_opponent_memory");
-        let mut state = legatum_wasm::json::state_from_value(save, true).unwrap();
-        edit(&mut state);
-        let text = legatum_wasm::json::state_to_value(&state).to_string();
-        let mut s = ClientSession::load(&text).unwrap();
-        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
-        s
+    /// A game whose mission for the people's great deed is under way.
+    fn deed_session(faction: Faction) -> ClientSession {
+        edited(&mut session(faction), |st| {
+            legatum_core::missions::fixture::begin_great_deed(st, me());
+        })
     }
 
     fn call(s: &mut ClientSession, request: Value) -> Snapshot {
@@ -1003,49 +976,8 @@ mod tests {
     }
 
     #[test]
-    fn the_aztecs_kindle_the_new_fire_only_with_population_to_spare() {
-        let mut s = session(Faction::Aztecs);
-        let snap = call(&mut s, json!({ "m": "snapshot" }));
-        let Some(GoalRow::Action { why, label, .. }) = &snap.economy.goal else {
-            panic!("the Aztecs have the New Fire: {:?}", snap.economy.goal);
-        };
-        assert_eq!(label, "Kindle the New Fire");
-        assert!(
-            why.as_deref()
-                .is_some_and(|w| w.contains("population to spare"))
-        );
-        // Refused while it can't be ordered: the plate says why and nothing is ordered.
-        let snap = call(&mut s, json!({ "m": "open_goal" }));
-        assert!(snap.economy.goal_plate.unwrap().blocker.is_some());
-        let snap = call(&mut s, json!({ "m": "confirm_goal" }));
-        assert!(snap.notice.is_some() && actions(&snap).is_empty());
-
-        let mut s = edited(&mut s, |st| {
-            let capital = st.cities.values_mut().find(|c| c.owner == me()).unwrap();
-            capital.population = 40;
-        });
-        let snap = order_goal(&mut s, None);
-        assert_eq!(actions(&snap), [&Action::Swarm]);
-        let Some(GoalRow::Action {
-            ordered: true,
-            doing,
-            ..
-        }) = &snap.economy.goal
-        else {
-            panic!("{:?}", snap.economy.goal);
-        };
-        assert_eq!(doing, "Kindling the New Fire");
-        // Cancel, then order again and end the turn: the goal is done and the row goes.
-        let snap = call(&mut s, json!({ "m": "cancel_goal" }));
-        assert!(actions(&snap).is_empty());
-        order_goal(&mut s, None);
-        let snap = call(&mut s, json!({ "m": "end_turn" }));
-        assert!(snap.economy.goal.is_none(), "{:?}", snap.economy.goal);
-    }
-
-    #[test]
     fn egypt_builds_the_royal_tomb_then_can_pause_it() {
-        let mut s = session(Faction::Egypt);
+        let mut s = deed_session(Faction::Egypt);
         let snap = order_goal(&mut s, None);
         assert_eq!(actions(&snap), [&Action::Tomb { build: true }]);
         let snap = call(&mut s, json!({ "m": "end_turn" }));
@@ -1059,7 +991,7 @@ mod tests {
 
     #[test]
     fn athens_shares_the_learning_once() {
-        let mut s = session(Faction::Athens);
+        let mut s = deed_session(Faction::Athens);
         let snap = call(&mut s, json!({ "m": "open_goal" }));
         let plate = snap.economy.goal_plate.unwrap();
         assert_eq!(plate.heading, "Share the Learning?");
@@ -1078,7 +1010,7 @@ mod tests {
 
     #[test]
     fn sparta_retires_a_veteran_in_an_agoge_city() {
-        let mut s = session(Faction::Sparta);
+        let mut s = deed_session(Faction::Sparta);
         let snap = call(&mut s, json!({ "m": "snapshot" }));
         let Some(GoalRow::Retire {
             unit: None, why, ..
@@ -1131,38 +1063,11 @@ mod tests {
         );
     }
 
-    /// An Age card paid from its plate is an order given, whose × takes the payment back; over the turn button only the
-    /// faction goal's action shows.
-    #[test]
-    fn a_queued_age_card_payment_is_an_order_given() {
-        let mut s = session(Faction::Rome);
-        let pay = Order::Action {
-            action: Action::PayAgeCard {
-                era: 1,
-                units: Vec::new(),
-            },
-        };
-        s.plan.orders.push(pay.clone());
-        let snap = call(&mut s, json!({ "m": "snapshot" }));
-        assert_eq!(snap.economy.strip, None);
-        let rows = s.queued_traces();
-        assert_eq!(rows.len(), 1, "{rows:?}");
-        let row = &rows[0];
-        assert!(
-            row.queued && row.title.starts_with("Paying ") && row.title.ends_with(" at turn end"),
-            "{row:?}"
-        );
-        assert_eq!(row.cancel_label.as_deref(), Some("Cancel the payment"));
-        let snap = call(&mut s, row.cancel.clone().unwrap());
-        assert!(!snap.orders.contains(&pay));
-        assert!(s.queued_traces().is_empty());
-    }
-
     /// The goal's next action stays over the turn button while orders are given; each retiring veteran and the free
     /// technology is an order given, with its own cancel.
     #[test]
     fn each_retiring_veteran_has_its_own_cancel() {
-        let mut s = session(Faction::Sparta);
+        let mut s = deed_session(Faction::Sparta);
         let mut s = edited(&mut s, |st| {
             let capital = st.cities.values_mut().find(|c| c.owner == me()).unwrap();
             capital.buildings.insert(BuildingKind::Agoge);
@@ -1333,7 +1238,7 @@ mod tests {
 
     #[test]
     fn the_celts_raise_the_warbands_then_wait() {
-        let mut s = session(Faction::Celts);
+        let mut s = deed_session(Faction::Celts);
         let snap = order_goal(&mut s, None);
         assert_eq!(actions(&snap), [&Action::CallTheWild]);
         let snap = call(&mut s, json!({ "m": "end_turn" }));
@@ -1346,45 +1251,6 @@ mod tests {
                     || w.contains("already has a wild camp")),
             "{why:?}"
         );
-    }
-
-    #[test]
-    fn russia_enacts_scorched_earth_with_enough_improvements() {
-        let mut s = session(Faction::Russia);
-        let snap = call(&mut s, json!({ "m": "open_goal" }));
-        assert!(snap.economy.goal_plate.unwrap().blocker.is_some());
-        let mut s = edited(&mut s, |st| {
-            let mut n = 0;
-            for t in st.map.tiles.iter_mut() {
-                if n < legatum_core::goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS
-                    && t.city.is_none()
-                    && t.owner.is_none_or(|o| o == me())
-                {
-                    t.owner = Some(me());
-                    t.improved = true;
-                    n += 1;
-                }
-            }
-        });
-        let snap = order_goal(&mut s, None);
-        assert_eq!(actions(&snap), [&Action::ScorchedEarth]);
-        let snap = call(&mut s, json!({ "m": "end_turn" }));
-        assert!(snap.economy.goal.is_none());
-    }
-
-    #[test]
-    fn a_sakoku_empire_closes_the_country_then_can_reopen_it() {
-        let mut s = session(Faction::India);
-        let mut s = edited(&mut s, |st| {
-            st.players[0].goal_rule = Some(legatum_core::goals::GoalRule::Sakoku);
-        });
-        let snap = order_goal(&mut s, None);
-        assert_eq!(actions(&snap), [&Action::Sakoku { close: true }]);
-        let snap = call(&mut s, json!({ "m": "end_turn" }));
-        let Some(GoalRow::Action { label, .. }) = &snap.economy.goal else {
-            panic!("{:?}", snap.economy.goal);
-        };
-        assert_eq!(label, "Reopen the country");
     }
 
     #[test]

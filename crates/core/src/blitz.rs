@@ -17,7 +17,6 @@ pub const TECH_COST_PERCENT: u8 = 50;
 /// Write the Blitz rules into `rules`. Keep simulator pacing overrides.
 pub fn rules(rules: &mut RuleExperiments) {
     rules.score_victory = true;
-    rules.missions = true;
     if rules.start_settlers == 0 {
         rules.start_settlers = START_SETTLERS;
     }
@@ -46,7 +45,6 @@ mod tests {
         let mut blitz = standard.clone();
         blitz.blitz = true;
         let applied = apply(&blitz);
-        assert!(applied.rule_experiments.missions);
         assert_eq!(applied.turn_limit, Some(TURN_LIMIT));
         assert!(applied.rule_experiments.score_victory);
         assert_eq!(applied.rule_experiments.start_settlers, START_SETTLERS);

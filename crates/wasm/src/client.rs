@@ -171,12 +171,6 @@ enum Request {
         unit: UnitId,
         target: Hex,
     },
-    /// Every Age card with its pay rows, risk line, payment words and first picks, and the recommended card's era
-    /// (`legatum_client::age_cards`).
-    AgeCards {
-        #[serde(default)]
-        orders: Vec<Order>,
-    },
 }
 
 thread_local! {
@@ -468,23 +462,6 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
         } => json!(legatum_client::fight::alongside(
             view, &orders, unit, target
         )),
-        Request::AgeCards { orders } => {
-            use legatum_client::age_cards as ac;
-            let cards = ac::age_cards(view, &orders);
-            json!({
-                "cards": cards.iter().map(|c| json!({
-                    "card": c,
-                    "rows": ac::pay_rows(view, c),
-                    "vp": ac::vp_after(view, c),
-                    "risk": ac::risk_line(c),
-                    "words": ac::payment_words(c),
-                    "first": ac::first_veterans(c),
-                    "blocker": ac::pay_blocker(c, &ac::first_veterans(c)),
-                    "turns": ac::turns_to_score(view, c),
-                })).collect::<Vec<_>>(),
-                "recommended": ac::recommended_card(view, &cards).map(|c| c.era),
-            })
-        }
     };
     Ok(answer)
 }
@@ -587,23 +564,12 @@ mod tests {
             s.cities.get_mut(&cid).unwrap().name = name.into();
             cid
         };
-        let bern = found(&mut s, 0, 2, 2, "Bern");
-        let tithe = found(&mut s, 1, 7, 2, "Tithe Station");
+        let _bern = found(&mut s, 0, 2, 2, "Bern");
+        let _tithe = found(&mut s, 1, 7, 2, "Tithe Station");
         let _rome = found(&mut s, 2, 12, 2, "Rome");
         legatum_core::visibility::update_explored(&mut s);
 
-        let lost = |city: CityId, owner: u8, winner: u8| {
-            json!([[{
-                "type": "WonderRaceLost",
-                "city": city.0,
-                "owner": owner,
-                "winner": winner,
-                "building": "GreatLibrary",
-                "production": 30,
-                "gold": 15,
-                "active": true
-            }]])
-        };
+        let tomb = |player: u8| json!([[{ "type": "TombStarted", "player": player, "turns": 0 }]]);
 
         let run = |view: &PlayerView, req: Value| -> String {
             let raw = client_call(&serde_json::to_string(view).unwrap(), &req.to_string()).unwrap();
@@ -611,52 +577,36 @@ mod tests {
             parsed[0][0]["line"]["text"].as_str().unwrap().to_string()
         };
 
-        // Seated player_view preserves "You got ...".
-        let seated = player_view(&s, PlayerId(0));
-        let seated_text = run(
-            &seated,
-            json!({ "m": "report_lines", "before": null, "turns": lost(bern, 0, 2) }),
-        );
-        assert!(
-            seated_text
-                .contains(". You got 15 Gold back, half the 30 Production Bern had put into it."),
-            "{seated_text}"
-        );
+        let report = |view: &PlayerView, player: u8, watching: Option<bool>| {
+            let mut req = json!({ "m": "report_lines", "before": null, "turns": tomb(player) });
+            if let Some(watching) = watching {
+                req["watching"] = watching.into();
+            }
+            run(view, req)
+        };
+        const YOURS: &str = "You started the Royal Tomb";
 
-        // Seated player_view with explicit `watching: true` switches to third-person naming.
-        let explicit_text = run(
-            &seated,
-            json!({ "m": "report_lines", "before": null, "turns": lost(bern, 0, 2), "watching": true }),
-        );
+        // A seated player_view says "You started ...".
+        let seated = player_view(&s, PlayerId(0));
+        let seated_text = report(&seated, 0, None);
+        assert!(seated_text.starts_with(YOURS), "{seated_text}");
+
+        // With explicit `watching: true` it names the empire.
+        let explicit_text = report(&seated, 0, Some(true));
         assert!(
-            explicit_text.contains(
-                ". Switzerland got 15 Gold back, half the 30 Production Bern had put into it."
-            ),
+            explicit_text.starts_with("Switzerland is building its Royal Tomb"),
             "{explicit_text}"
         );
 
         // Real observer_view() (anchored on seat 0) and observer_view_for(1) work with no extra flag.
         for obs in [observer_view(&s), observer_view_for(&s, PlayerId(1))] {
-            let mongols_text = run(
-                &obs,
-                json!({ "m": "report_lines", "before": null, "turns": lost(tithe, 1, 2) }),
-            );
-            assert!(
-                mongols_text.contains(". The Mongols got 15 Gold back, half the 30 Production Tithe Station had put into it."),
-                "anchor={:?}: {mongols_text}",
-                obs.me
-            );
-            let swiss_text = run(
-                &obs,
-                json!({ "m": "report_lines", "before": null, "turns": lost(bern, 0, 2) }),
-            );
-            assert!(
-                swiss_text.contains(
-                    ". Switzerland got 15 Gold back, half the 30 Production Bern had put into it."
-                ),
-                "anchor={:?}: {swiss_text}",
-                obs.me
-            );
+            for (player, starts) in [
+                (0, "Switzerland is building its Royal Tomb"),
+                (1, "The Mongols "),
+            ] {
+                let text = report(&obs, player, None);
+                assert!(text.starts_with(starts), "anchor={:?}: {text}", obs.me);
+            }
         }
     }
 

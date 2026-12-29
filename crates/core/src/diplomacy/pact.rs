@@ -658,34 +658,10 @@ mod tests {
             let unit = spawn_unit(&mut state, owner, UnitKind::Settler, Hex::from_offset(x, 5));
             found_city(&mut state, unit, &mut Vec::new()).unwrap();
         }
-        give_vp(&mut state, LEADER, 2);
+        crate::missions::fixture::score(&mut state, LEADER, 2);
         let teams = state.teams();
         state.diplomacy.as_mut().unwrap().meet_all(&teams);
         state
-    }
-
-    /// VP that stays put: banked World Age cards (eras 2..7 score 1 VP each).
-    fn give_vp(state: &mut GameState, p: PlayerId, n: u32) {
-        let eras = &mut state.player_mut(p).eras;
-        let mut added = 0;
-        for era in 2..crate::objectives::TWO_VP_FROM_ERA {
-            if added >= n {
-                break;
-            }
-            if eras.get(&era).and_then(|r| r.scored).is_some() {
-                continue;
-            }
-            eras.insert(
-                era,
-                crate::objectives::EraRecord {
-                    entered: 1,
-                    base: Default::default(),
-                    scored: Some(crate::objectives::EraScore { turn: 1, slot: 0 }),
-                },
-            );
-            added += 1;
-        }
-        assert_eq!(added, n, "not enough 1-VP era slots for give_vp({n})");
     }
 
     fn team(p: PlayerId) -> TeamId {
@@ -726,13 +702,13 @@ mod tests {
         let mut state = race();
         assert_eq!(crate::scoring::team_vp(&state, team(LEADER)), 2);
         assert_eq!(pact_target(&state), Some(team(LEADER)));
-        give_vp(&mut state, A, 2);
+        crate::missions::fixture::score(&mut state, A, 2);
         assert_eq!(pact_target(&state), None, "a tie is a race, not a lead");
         // Close to winning is a target whatever the others hold; a tie there goes to the first
         // team, as on the race panel.
         state.setup.rule_experiments.vp_target = Some(4);
         assert_eq!(pact_target(&state), Some(team(LEADER)));
-        give_vp(&mut state, B, 3);
+        crate::missions::fixture::score(&mut state, B, 3);
         assert_eq!(pact_target(&state), Some(team(B)));
     }
 
@@ -925,7 +901,7 @@ mod tests {
     fn the_pact_dissolves_when_the_lead_is_gone_and_old_saves_are_unchanged() {
         let state = race();
         let (mut next, _) = turn(&state, &[join(A)]);
-        give_vp(&mut next, B, 2);
+        crate::missions::fixture::score(&mut next, B, 2);
         let (after, events) = turn(&next, &[]);
         assert!(after.diplomacy.as_ref().unwrap().pact.is_none());
         assert!(events.iter().any(|e| matches!(
@@ -1074,7 +1050,7 @@ mod tests {
     fn a_holder_is_the_target_before_a_team_with_more_raw_vp() {
         let mut state = race();
         state.setup.rule_experiments.vp_target = Some(4);
-        give_vp(&mut state, B, 3);
+        crate::missions::fixture::score(&mut state, B, 3);
         assert_eq!(pact_target(&state), Some(team(B)), "closest to winning");
         state.vp_holds.insert(team(LEADER), 1);
         assert_eq!(pact_target(&state), Some(team(LEADER)), "a live hold first");
