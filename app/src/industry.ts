@@ -20,9 +20,11 @@ const unitNeeds = rules.industry.unitNeeds as Record<UnitKind, SupplyKind[]>;
 export const unitIndustrySupplyKinds = (unit: UnitKind): readonly SupplyKind[] => unitNeeds[unit] ?? [];
 export const MUNITIONS_PER_WORKS = rules.industry.munitionsPerWorks;
 
+/** Show upgrades in the same order in material answers and in their raw ingredient answers. */
+export const INDUSTRY_UNITS_BY_ERA: readonly UnitKind[] = (rules.unitOrder as UnitKind[]).slice()
+  .sort((a, b) => rules.unitStats[a].eraTier - rules.unitStats[b].eraTier);
 const users = (good: ManufacturedGood): readonly UnitKind[] =>
-  (rules.unitOrder as UnitKind[]).filter((u) => unitIndustrySupplyKinds(u).includes(good))
-    .sort((a, b) => rules.unitStats[a].eraTier - rules.unitStats[b].eraTier);
+  INDUSTRY_UNITS_BY_ERA.filter((u) => unitIndustrySupplyKinds(u).includes(good));
 export const STEEL_UNITS = users('Steel');
 export const MUNITIONS_UNITS = users('Munitions');
 export const MACHINES_UNITS = users('Machines');
