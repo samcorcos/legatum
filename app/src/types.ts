@@ -1387,6 +1387,7 @@ export interface MissionCity {
  * history, rules) are the engine's static catalog, `missions/catalog.ts`.
  */
 export interface MissionView {
+  muster?: [number, string];
   player: PlayerId;
   /** 1 to 8: one for each World Age from the Classical. */
   chapter: number;

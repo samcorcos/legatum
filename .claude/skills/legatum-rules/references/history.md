@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 187 (2026-12-29).** Muster requires units from the empire’s current era or later. Mission edition 2 keeps a route without Muster in every pair (#4020).
+
 **Rules 186 (2026-12-29).** New Roadworks and Tambos can add a bypass between the owner's cities when all existing routes cross foreign territory (#3941, see `movement.md`). Road layout can change. Saves and tapes from earlier rules are refused.
 
 **Rules 184 (2026-12-28).** Industry (Beta) has its own technology tree (#3784). It adds Pike and Shot, Scientific Method, Automobile, Penicillin and Semiconductors, drops Military Engineering, Heavy Ordnance and Composite Armour, and puts every strategic resource on a different technology from the units that use it. Standard keeps its tree and plays as before; every empire now starts knowing the technologies its own tree leaves out, so their ids are in every save. See `research-and-eras.md`.

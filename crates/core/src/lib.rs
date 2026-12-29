@@ -189,7 +189,8 @@ pub mod rules;
 /// 184: Industry (Beta) has its own technology tree (#3784): new `TechId`s `PikeAndShot`, `ScientificMethod`, `Automobile`, `Penicillin` and `Semiconductors`, left out of Standard; `MilitaryEngineering`, `Rocketry` and `CompositeArmour` left out of Industry. Every empire starts knowing the technologies its tree leaves out (`eras::in_tree`), so their ids are in every save. Standard plays as before.
 /// 185: Industry (Beta) Oil-crisis diplomacy & atomic lease renewal (#3691): strategic resource leases with `turns_left <= 5` (`diplomacy::LEASE_RENEWAL_WINDOW`) during planning can be renewed atomically between the same supplier and buyer without requiring duplicate export capacity (`resources::renewable_exportable_spare`; during boundary settlement each renewal replaces the pair's expiring leases shortest-`turns_left`-first so concurrent acceptances keep ordinary spare and never over-commit, then once all deals in the pass settle any leftover `exportable_spare` restores replaced expiring leases longest-`turns_left`-first in settlement order), team-private `Event::ResourceLeaseExpiring` warns at 5 turns left when an actually-delivering lease's lapse (together with other leases ending within 5 turns) would leave demand short, and `DiplomacyView` carries `renewable_import_spare` / `renewable_export_credit` (omitted when empty).
 /// 186: New Roadworks can bypass foreign territory between their owner's cities (#3941).
-pub const RULES_VERSION: u32 = 186;
+/// 187: Muster counts only units of the empire’s current era or later (#4020).
+pub const RULES_VERSION: u32 = 187;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

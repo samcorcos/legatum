@@ -13,6 +13,8 @@ Current principles and decisions, one line each with date and who. The user's fu
 
 ## Principles the user holds
 
+- **Mission actions** (Sam, 2026-12-29, #4020, #4022). Obsolete unit purchases for VP are busywork. Require current-era or newer units. A people’s history should shape what the player actually does to score. Test whether the decisions alone give away the faction.
+
 - **Mission rewards** (Sam, 2026-12-29, #3968). Show what a prize helps the same city do later, when the player earns it. Sam suspects the new AI explains the low number of late missions finished. Leave pacing alone pending better evidence.
 - **Credible allies are a priority** (Sam, 2026-12-29, #3937). Coordinate with the diplomacy work there. Test whether helping against a common enemy is misread as a reason to break the alliance.
 

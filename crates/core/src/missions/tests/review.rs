@@ -136,6 +136,7 @@ fn a_cut_import_advises_no_soldier_that_needs_it() {
             TechId::IronWorking,
             TechId::Mathematics,
         ];
+        s.player_mut(p).techs.extend(crate::eras::era_techs(0));
         s.player_mut(p).techs.extend(techs);
     }
     s.map.get_mut(at(15, 6)).unwrap().resource = Some(Resource::Iron);
@@ -158,7 +159,8 @@ fn a_cut_import_advises_no_soldier_that_needs_it() {
             .find(|m| (m.chapter, m.route) == (x.chapter, x.route))
             .and_then(|m| m.cities.iter().find(|c| c.city == town)?.next);
         let Some(item @ ProductionItem::Unit { unit }) = next else {
-            panic!("{next:?}")
+            assert!(next.is_none());
+            return None;
         };
         let order = Order::SetProduction { city: town, item };
         assert!(rules::validate_orders(s, P0, &[order]).is_empty());

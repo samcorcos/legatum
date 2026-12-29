@@ -366,7 +366,7 @@ fn digest() -> u64 {
 }
 
 /// The trees of each edition, oldest first. Add a line for a new edition; never change an old one.
-const EDITIONS: [u64; 1] = [0x23e5_43c9_9dd3_d58c];
+const EDITIONS: [u64; 2] = [0x23e5_43c9_9dd3_d58c, 0xb57a_76f7_5826_3618];
 
 #[test]
 fn the_edition_changes_with_the_deeds() {

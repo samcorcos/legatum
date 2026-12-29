@@ -1240,6 +1240,7 @@ fn a_city_bought_for_a_conquest_mission_is_worth_more() {
         since: None,
         prize_given: false,
         prize_use: None,
+        muster: None,
         deeds: slot
             .mission(Faction::Byzantium)
             .deeds

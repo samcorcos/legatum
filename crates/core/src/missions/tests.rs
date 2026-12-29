@@ -30,7 +30,6 @@ fn always_open(m: &Mission) -> bool {
                 | Deed::Fortify(_)
                 | Deed::Road
                 | Deed::Garrison { .. }
-                | Deed::Muster { .. }
                 | Deed::Treasury(_)
                 | Deed::Work(..)
                 | Deed::Link(1 | 2)
@@ -453,24 +452,32 @@ fn the_first_age_asks_for_no_town_too_far_away() {
     }
 }
 
-/// Units of every later Age use its strategic resource, so each class must keep one that needs
-/// neither a resource nor a technology. Units never go out of date (`rules::cities::bank_is_stale`).
+/// A Muster can require scarce materials, so it never qualifies as the
+/// guaranteed route in `always_open`. Every class requested must still have
+/// a trainable kind for that people in each era, even in a late start.
 #[test]
-fn soldiers_can_be_mustered_without_a_strategic_resource() {
+fn muster_has_a_current_unit_in_every_era() {
     for f in Faction::ALL {
-        for (_, m) in deeds(f).filter(|(_, m)| always_open(m)) {
+        for (_, m) in deeds(f) {
             for d in m.deeds {
                 let Deed::Muster { class, .. } = *d else {
                     continue;
                 };
-                let free = UnitKind::ALL.into_iter().any(|unit| {
-                    data::unit_class(unit) == Some(class)
-                        && data::unit_stats_for(f, unit).requires.is_none()
-                        && crate::resources::unit_need(unit).is_none()
-                        && data::faction_unavailable_reason(ProductionItem::Unit { unit }, f)
-                            .is_none()
-                });
-                assert!(free, "{f:?} {}: no free {class:?} unit", m.name);
+                for era in crate::eras::FIRST_ERA..=crate::eras::LAST_ERA {
+                    assert!(
+                        UnitKind::ALL.into_iter().any(|unit| {
+                            qualifies_for_muster(unit, class, era)
+                                && data::unit_era_tier(unit) == era
+                                && data::faction_unavailable_reason(
+                                    ProductionItem::Unit { unit },
+                                    f,
+                                )
+                                .is_none()
+                        }),
+                        "{f:?} {}: no {class:?} in era {era}",
+                        m.name
+                    );
+                }
             }
         }
     }
