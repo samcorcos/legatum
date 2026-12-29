@@ -962,7 +962,7 @@ impl Board {
             let rises = |spot| flags::roof(&from, &houses, scale, spot).is_some_and(fresh);
             let poles = spots.into_iter().map(|spot| (spot, rises(spot)));
             self.flags.set(tile, poles.collect());
-            own.roofs = towns::roofs(&houses, lots, scale);
+            own.roofs = towns::roofs(&houses, lots, scale, &ground);
             let more: Vec<_> = towns::works(age(city), city.walls, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
