@@ -751,12 +751,12 @@ impl Board {
             let parts = came.map(|_| &fresh as &dyn Fn(usize) -> bool);
             let mesh =
                 (self.models).build(d, &name, &from, &houses, ring, size(city), &ground, parts);
-            own.roofs = towns::roofs(places, lots, &mesh);
             let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(city.walls));
             let spots = flags::spots(tile, &from, &houses, ringed, size(city), &mesh);
             let rises = |spot| flags::roof(&from, &houses, size(city), spot).is_some_and(fresh);
             let poles = spots.into_iter().map(|spot| (spot, rises(spot)));
             self.flags.set(tile, poles.collect());
+            own.roofs = towns::roofs(&houses, lots, &mesh);
             let more: Vec<_> = towns::works(age(city), city.walls, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
@@ -1721,7 +1721,7 @@ impl Board {
             self.ambient = self.ambient.max(8);
         }
         self.discs.send(d, q);
-        self.campfires.light(d, q, &self.fires);
+        self.campfires.light(d, q, &mut self.fires, &view);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));

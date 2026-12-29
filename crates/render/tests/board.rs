@@ -4089,11 +4089,10 @@ fn roof_fires_stay_behind_the_garrison() {
     let count = (SIZE[0] * SIZE[1]) as usize;
     let tiles = vec![("Desert", true, 0); count];
     let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
-    let mut board = bare_board(
-        &gpu,
-        &packet.to_string(),
-        shores(&vec![true; count], 4., [0; 4]),
-    );
+    let known: Vec<_> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let mut board = bare_board(&gpu, &packet.to_string(), (size, inland));
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);
     let hurt = |board: &mut Board, burnt: u8| {
@@ -4104,10 +4103,12 @@ fn roof_fires_stay_behind_the_garrison() {
     board
         .update_units(r#"[0,[{"id":1,"kind":"Spearman","color":[150,40,80,255]}]]"#)
         .unwrap();
-    gpu.install(
-        &mut board,
-        &["town-ancient-hamlet".into(), "unit-foot".into()],
-    );
+    let packs: Vec<_> = board
+        .packs_wanted()
+        .into_iter()
+        .filter(|p| p.starts_with("town-") || p == "unit-foot")
+        .collect();
+    gpu.install(&mut board, &packs);
     board
         .set_view([x, y - 6.], 2.4, 50., 0., [180., 120.])
         .unwrap();

@@ -53,14 +53,14 @@ struct Campfire {
         let up = normalize(transpose(board.view)[1].xyz);
         let smoke = i < 6u;
         let width = select(6.,14.,smoke);
-        let height = select(select(0.,11.,style.y > 1.5),39.,smoke);
+        let height = select(select(0.,10.+1.8*sin(own.x),style.y > 1.5),39.,smoke);
         let drift = select(0.,12.,smoke)*at.y*dot(across.xy,vec2(.966,-.259));
         let p = place.xyz+across*(at.x*width+drift)+up*(at.y*height-1.);
         return Campfire(board.view*vec4(p,1.),at,own);
     }
     if i < 6u {
-        let at = corner*2.-1.;
-        return Campfire(board.view*vec4(foot+vec3(at*GLOW,0.),1.),at,own);
+        let ground = corner*2.-1.;
+        return Campfire(board.view*vec4(foot+vec3(ground*GLOW,0.),1.),ground,own);
     }
     // They stand up, and lean back a little from a high eye, or nothing would show from straight above.
     let up = normalize(vec3(0.,0.,1.)+.8*normalize(transpose(board.view)[1].xyz));
@@ -72,8 +72,8 @@ fn roof_color(v: Campfire, pixel: f32) -> vec4f {
     let x = v.at.x;
     let h = v.at.y;
     let smoke = v.own.z < .5;
-    let t = board.seconds*select(2.5,.7,smoke);
-    let p = v.at*select(vec2(2.8,2.1),vec2(2.6,4.2),smoke)+vec2(v.own.x,-t);
+    let t = board.seconds*select(1.7,.7,smoke);
+    let p = v.at*select(vec2(3.6,2.3),vec2(2.6,4.2),smoke)+vec2(v.own.x,-t);
     let roll = speck(p);
     let grain = speck(p*2.35+vec2(4.,.45*t));
     let eddy = .66*roll+.34*grain-.5;
@@ -85,14 +85,17 @@ fn roof_color(v: Campfire, pixel: f32) -> vec4f {
         let ash = select(vec3(.13,.11,.09),vec3(.043,.032,.024),v.own.w > 1.5);
         return vec4(ash*(1.+eddy)*alpha,alpha);
     }
-    let spread = abs(x-.34*h*eddy-.13*h*h);
-    let heat = .82-spread-.99*h+eddy*(.55+1.4*h);
-    let soft = .05+.65*pixel;
-    let alpha = smoothstep(-soft,soft,heat)*(1.-smoothstep(.72,1.,h))*smoothstep(0.,.11,h);
-    let core = smoothstep(.02,.69,heat-.24*h);
-    let flame = mix(vec3(.86,.12,.018),vec3(1.,.84,.32),core);
-    let glow = max(0.,1.-length(vec2(x,1.8*h)));
-    return vec4(flame*alpha+vec3(.44,.105,.014)*glow*glow,alpha);
+    // The base rolls along the ridge. Torn tips curl downwind and lose colour into the smoke.
+    let curl = sin(8.*h-1.6*t+v.own.x);
+    let spread = abs(x-h*(.18*curl+.16*h+.48*eddy));
+    let heat = .73-spread-.96*h+eddy*(.68+1.25*h);
+    let soft = .13+.65*pixel;
+    let foot = smoothstep(0.,.19,h+.09*eddy-.12*spread);
+    let alpha = foot*smoothstep(-soft,soft,heat)*(.94-.48*h)*(1.-smoothstep(.68,1.,h));
+    let core = smoothstep(-.05,.58,heat-.12*h);
+    let flame = mix(vec3(.79,.24,.055),vec3(1.,.86,.42),core);
+    let glow = max(0.,1.-length(vec2(x,1.9*h)));
+    return vec4(flame*alpha+vec3(.39,.15,.025)*glow*glow*foot,alpha);
 }
 
 // The colour is already multiplied by how much it covers. The glow covers nothing and only adds its light.

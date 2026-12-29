@@ -854,6 +854,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   drawConstructionSites(ctx, view, toScreen, hexPx, w, h, dpr, moments?.hold.sites, fixedLandmarkBoxes, oldSites, new Set(activeSites.map((b) => b.city)), solidLandmarks);
   // Egypt's Royal Tomb, staged while the work is on, then standing beside its capital (tombLandmark.ts).
   drawTombs(ctx, view, toScreen, hexPx, w, h, dpr, fixedLandmarkBoxes, solidWorks);
+  // Until a town's model arrives, keep one still frame of smoke on its painting. Uncover the pieces over it too.
+  if (table && !isFar(hexPx)) for (const c of view.cities) {
+    if (solidTowns?.has(tileIndex(c.pos, view.width, view.height)) || !smoulderVisible(c, cityHp(c), cam, w, h)) continue;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawSiegeAmbient(ctx, S2(c.pos), 1 - cityHp(c) / c.max_hp, c.id * 97 + 5, 4000, hexPx);
+  }
   if (table && !isFar(hexPx) && inp.modeledUnits) uncoverPieces(ctx, view, cam, w, h, dpr, inp.modeledUnits, factionOf);
   // A town being founded or growing, walls going up, land changing hands: drawn into the land, under everything else.
   if (moments && momentView) drawMomentGround(ctx, moments.plan, moments.t, momentView);

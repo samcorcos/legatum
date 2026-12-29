@@ -120,20 +120,23 @@ pub fn ground(age: usize) -> u8 {
 /// Pick separated houses on either flank and at the back, away from the gate where the garrison stands.
 /// Sample the assembled mesh once, when the town is built. Damage changes never move the first fire.
 pub fn roofs(
-    places: &[super::plan::Place],
+    houses: &[(&str, super::plan::Place)],
     lots: &[Lot],
     mesh: &(Vec<super::pack::Corner>, Vec<u16>),
 ) -> Vec<[f32; 3]> {
     let mut roofs = Vec::new();
-    for [a, b] in [[-13., -2.], [13., -2.], [0., -13.]] {
-        let houses = places.iter().filter(|p| lots[p.lot].house).map(|p| p.at);
+    for [a, b] in [[-17., -2.], [17., -2.], [0., -13.]] {
+        let candidates = houses
+            .iter()
+            .filter(|(_, p)| lots[p.lot].roof)
+            .map(|(_, p)| p.at);
         let apart = |&[x, y]: &[f32; 2]| {
             roofs
                 .iter()
                 .all(|&[u, v, _]: &[f32; 3]| (x - u).hypot(y - v) > 7.)
         };
         let distance = |&[x, y]: &[f32; 2]| (x - a).hypot(y - b);
-        if let Some(at) = houses
+        if let Some(at) = candidates
             .filter(apart)
             .min_by(|p, q| distance(p).total_cmp(&distance(q)))
             && let Some(z) = super::flags::top(mesh, at)
@@ -218,6 +221,13 @@ mod tests {
         }
         assert_eq!(fires(&[], 4), [0; 2]);
         assert_eq!(fires(&roofs[..1], 4), fires(&roofs[..1], 2));
+    }
+
+    #[test]
+    fn the_hamlets_trees_are_not_roofs() {
+        let lots = crate::board::plan::lots(&read(&pack(look(0, 1)))).unwrap();
+        assert!(lots.iter().filter(|lot| lot.roof).count() >= 3);
+        assert!(lots.iter().any(|lot| !lot.roof));
     }
 
     #[test]

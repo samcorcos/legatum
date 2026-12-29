@@ -22,7 +22,9 @@ pub struct Lot {
     pub half: [f32; 2],
     /// How far from the middle its maker set it: a fountain or a column stood on the square.
     from: f32,
-    pub(super) house: bool,
+    house: bool,
+    #[serde(skip)]
+    pub(super) roof: bool,
     /// The furthest it goes each way with all it has, its bushes, fences and chimneys too. Among houses these mingle, but none
     /// may stick out through a town wall.
     #[serde(skip)]
@@ -38,6 +40,15 @@ pub fn lots(pack: &Pack) -> Result<Vec<Lot>, String> {
         // Near and far: the far mesh goes a little further here and there.
         let own = model.levels.iter().map(|l| &l.corners);
         let own = own.flat_map(|r| &pack.corners[r.start as usize..r.end as usize]);
+        // Some lots classed as houses for spacing are trees. Look for two walls' worth
+        // of upright corners above the ground before putting a fire on the roof.
+        let near = &model.levels[0].corners;
+        lot.roof = pack.corners[near.start as usize..near.end as usize]
+            .iter()
+            .filter(|c| c.position[2] > 0.5 && c.normal[2] == 0)
+            .take(8)
+            .count()
+            == 8;
         lot.reach = std::array::from_fn(|k| {
             let (sin, cos) = (k as f32 * TAU / 16.).sin_cos();
             let ground = own.clone().map(|c| [c.position[0], c.position[1]]);

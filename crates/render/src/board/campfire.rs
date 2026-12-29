@@ -116,7 +116,13 @@ impl Campfires {
         }
     }
 
-    pub fn light(&mut self, d: &Device, q: &Queue, fires: &[Fire]) {
+    pub fn light(&mut self, d: &Device, q: &Queue, fires: &mut [Fire], view: &crate::view::View) {
+        // The plumes blend without writing depth. Draw the more distant ones first, also on a turned board.
+        if fires.len() > 1 {
+            let ahead = view.matrix().row(3).truncate();
+            let depth = |fire: &Fire| ahead.dot(fire.middle.into());
+            fires.sort_unstable_by(|a, b| depth(b).total_cmp(&depth(a)));
+        }
         self.rows.set(d, q, fires);
     }
 

@@ -1,0 +1,7 @@
+## 2026-12-29: Keep a burning roof at its own depth
+
+- At Ajmer the page drew smoke and flames after the solid figures. The page could project a fire's foot correctly but had no way to tell which pixels belonged to the Spearman in front of it.
+- This replaces the shared dice and repaint boxes in the December 25 note on fires and ash. When a town is built, sample its roofs on the same mesh the flags use. The marks on the houses and the fire take their places from that one list. A plume faces the eye at its roof's depth, so the depth test hides the whole column behind nearer figures. Draw distant plumes first because translucent smoke reads depth without writing it.
+- Test the overlap on the graphics card. Draw the same view with and without damage, then repeat with the Spearman in front. Some of the pixels that lit up before must now keep the figure's colour.
+- A separate way to reproduce the Spearman's brown bands was to serve the earlier levy paint (01fca49ef) to the current mesh. Both images are 1536 by 1024, so the pack loaded. The old picture put the same misplaced stripes across his tunic, shield and base. With the versioned address from #3877 the browser requested the matching paint and his linen and shield were intact. This recreates the symptom, without establishing what was in the playtest browser's cache.
+- Check the same place without the guard. Several stands of trees in the Ancient hamlet count as houses for spacing. Looking for upright wall faces above ground keeps the fire off those trees.
