@@ -380,17 +380,7 @@ pub fn resolve_turn(
     crate::wonders::discover(&mut s, &mut events);
     // A coalition pact that is due launches now: its members' declarations join their orders.
     let launched = crate::diplomacy::pact::launch(&mut s, orders, &mut events);
-    let merged: BTreeMap<PlayerId, Vec<Order>>;
-    let orders = if launched.is_empty() {
-        orders
-    } else {
-        let mut all = orders.clone();
-        for (player, extra) in launched {
-            all.entry(player).or_default().extend(extra);
-        }
-        merged = all;
-        &merged
-    };
+    let orders = launched.as_ref().unwrap_or(orders);
     let orders = live_orders(&s, orders);
 
     visibility::remember_threats(&mut s);

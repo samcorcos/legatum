@@ -332,29 +332,28 @@ pub fn launch_due(
 /// Start of resolution: launch a pact that is due, and declare War for every member at Peace
 /// with the target (a launched pact's later joiners too). Each declaration is one of the
 /// member's first living player's orders, added after its own, and must pass the ordinary
-/// checks (a truce or an Alliance stops it). A team whose own orders already name the target
-/// keeps them instead. Returns the orders to add.
+/// checks (a truce or an Alliance stops it). A team that declares on the target itself, or accepts
+/// its offer, keeps that order instead. Any other order to the target (declining its offer, an
+/// offer of the member's own) gives way: a team has one diplomatic order per rival a turn, so
+/// a junk offer from the target would otherwise keep a member out of the War. Returns the turn's
+/// orders with the declarations in them, or None when there are none.
 pub fn launch(
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, Vec<Order>>,
     events: &mut Vec<Event>,
-) -> BTreeMap<PlayerId, Vec<Order>> {
-    let mut out: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+) -> Option<BTreeMap<PlayerId, Vec<Order>>> {
     if state.finished {
-        return out;
+        return None;
     }
-    let Some(d) = state.diplomacy.as_ref() else {
-        return out;
-    };
-    let Some(pact) = d.pact.clone() else {
-        return out;
-    };
+    let d = state.diplomacy.as_ref()?;
+    let pact = d.pact.clone()?;
     let standing = standing_members(state, d, &pact, orders);
     let attacked = attacked_now(state, &pact, orders);
     let reason = launch_reason(state, d, &pact, &standing, &attacked);
     if pact.launched.is_none() && reason.is_none() {
-        return out;
+        return None;
     }
+    let mut out = None;
     let declare = Order::DeclareWar {
         against: pact.target,
         breach: false,
@@ -364,10 +363,16 @@ pub fn launch(
             is_diplomatic(o) && other_team(state, member, o).is_ok_and(|t| t == pact.target)
         };
         // Already at War, attacked this turn (the target's own declaration starts that War), or
-        // its own orders already name the target: nothing to add.
+        // declaring or agreeing something with the target itself: nothing to add.
         if d.at_war(member, pact.target)
             || attacked.contains(&member)
-            || team_orders(state, orders, member, |_, o| names_target(o))
+            || team_orders(state, orders, member, |_, o| {
+                names_target(o)
+                    && matches!(
+                        o,
+                        Order::DeclareWar { .. } | Order::RespondToProposal { accept: true, .. }
+                    )
+            })
         {
             continue;
         }
@@ -375,13 +380,19 @@ pub fn launch(
             continue;
         };
         if check_order(state, player, &declare).is_ok() {
-            out.entry(player).or_default().push(declare.clone());
+            let all = out.get_or_insert_with(|| orders.clone());
+            for p in state.team_members(member) {
+                if let Some(own) = all.get_mut(&p) {
+                    own.retain(|o| !names_target(o));
+                }
+            }
+            all.entry(player).or_default().push(declare.clone());
         }
     }
     if let Some(reason) = reason {
         // Report a launch only when a War really follows: a declaration added, the target
         // declaring on a member, or a member already at War with it.
-        let war = !out.is_empty()
+        let war = out.is_some()
             || !attacked.is_empty()
             || pact.members.keys().any(|m| d.at_war(*m, pact.target));
         if !war {
@@ -1020,6 +1031,46 @@ mod tests {
                 ..
             }
         )));
+    }
+
+    /// The target can't keep a member out of the War by sending it an offer to decline (#4088).
+    #[test]
+    fn declining_the_targets_offer_does_not_block_the_declaration() {
+        let (mut next, _) = turn(&race(), &[join(A)]);
+        let treaty = |to| Order::ProposeTreaty {
+            to: team(to),
+            kind: TreatyKind::OpenBorders,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        next.setup.deals = true;
+        let (offered, _) = turn(&next, &[(LEADER, treaty(A))]);
+        let d = offered.diplomacy.as_ref().unwrap();
+        let proposal = d.proposals[0].id;
+        let mut held = offered.clone();
+        held.vp_holds.insert(team(LEADER), 1);
+        let reply = |accept| Order::RespondToProposal {
+            proposal,
+            accept,
+            explanation: None,
+        };
+        let at_war = |s: &GameState| s.diplomacy.as_ref().unwrap().at_war(team(A), team(LEADER));
+        for own in [reply(false), treaty(LEADER)] {
+            let (after, events) = turn(&held, &[(A, own.clone())]);
+            assert!(at_war(&after), "{own:?}");
+            let pact = after.diplomacy.as_ref().unwrap().pact.as_ref().unwrap();
+            assert!(pact.launched.is_some() && pact.members.contains_key(&team(A)));
+            assert!(
+                !events.iter().any(|e| matches!(
+                    e,
+                    Event::OrderFailed { .. } | Event::OrderSuperseded { .. }
+                ))
+            );
+        }
+        // Agreeing to the offer is the member's own choice, and stands.
+        assert!(!at_war(&turn(&held, &[(A, reply(true))]).0));
     }
 
     /// A valid Leave counts before the launch: the leaver gets no declaration, and the one
