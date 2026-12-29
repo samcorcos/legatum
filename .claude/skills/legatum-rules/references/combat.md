@@ -103,7 +103,9 @@ function decides what an attack on a hostile city's tile damages:
   the last defender on the tile with damage to spare, or lands after every defender there is
   already dead this stage, kills 1 population as if the city stood empty; the last population
   destroys the city as above. The city must be at 0 health before the stage: the strike that
-  empties its health bar never reaches its people, even with damage left over. `carried_damage` marks the spilling strikes in fight order (cities
+  empties its health bar never reaches its people, even with damage left over. The Walls bar
+  must also be empty when the strike lands. Recovered Walls leave the garrison exposed but
+  stop overkill from reaching the population. `carried_damage` marks the spilling strikes in fight order (cities
   whose garrison is struck directly are walked in a spill-only mode that changes no damage);
   `bombard::apply` counts them only if no military unit hostile to the striker is left on the
   tile once the stage's dead are removed. Cap: 1 population per strike, as for an empty city;
@@ -111,7 +113,7 @@ function decides what an attack on a hostile city's tile damages:
   part of `population_lost` that came this way. Forecast: `BattleForecast::spill`
   (`forecast_air_strike`; exact, combat has no roll; counts the strike alone). UI: the strike
   list says "Destroys the garrison · −1 population" / "Destroys the garrison and the city"
-  (`AirWing.tsx::strikeOutcome`), the forecast card adds a "This strike kills the garrison and…" line
+  (`forecastModel.ts::strikeOutcome`), the forecast card adds a "This strike kills the garrison and…" line
   (`forecastWarnings.ts::spillLine`), the turn report says "…to your air strikes spilling past
   its garrison" (or folds with `CityRazed` when the last population falls). AI: `ai/air.rs` values a spilling strike like a bombard (40, 90 for the last
   population), also for strikes after planned ones kill the garrison or leave damage to spare with them (`spill_population`; an exact kill is not a spill), never
@@ -373,7 +375,7 @@ assault reply (`CityAssaultForecast.reply`, after the city fire), plus this unit
 arrives the card says it shows the lone fight ("Until your share is known, this card shows this attack alone."), never a guessed
 split. An air strike Air Defence stops shows no Walls line, and the target picker lists a walled city's Walls
 apart from its health ("−40 Walls · −20 city health"; a certain result reads "Drops it to 0 health",
-`AirWing.tsx::strikeOutcome`). The
+`forecastModel.ts::strikeOutcome`). The
 city assault block shows the pooled hits and the part that carries to the garrison (`forecastWarnings.ts::assaultSummary`, "−N, M of it carried over"). The turn report
 (`app/src/format.ts::formatEvents`) gives one line per combined assault, named by place, and only
 that line says destroyed: "… was destroyed at Tessitura in a combined assault by your 3
