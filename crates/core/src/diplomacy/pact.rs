@@ -123,35 +123,9 @@ fn pact_target_with(
     state: &GameState,
     limited: Option<&crate::limited_wars::LimitedWars>,
 ) -> Option<TeamId> {
-    let teams: Vec<(TeamId, u32, u32)> = state
-        .teams()
-        .into_iter()
-        .filter(|t| state.team_alive(*t))
-        .map(|t| {
-            (
-                t,
-                crate::scoring::team_vp(state, t),
-                crate::scoring::team_target(state, t).max(1),
-            )
-        })
-        .collect();
-    // A team holding its target outranks every team that isn't (the longest hold first); then
-    // the fewest VP left to win, so a two-seat team's raw VP never outranks a solo holder.
-    let near = teams
-        .iter()
-        .filter(|(t, vp, goal)| {
-            state.vp_holds.contains_key(t)
-                || vp.saturating_add(crate::scoring::NEAR_VICTORY_VP) >= *goal
-        })
-        .min_by_key(|(t, vp, goal)| {
-            (
-                std::cmp::Reverse(state.vp_holds.get(t).copied().unwrap_or(0)),
-                goal.saturating_sub(*vp),
-                *t,
-            )
-        });
-    if let Some((t, _, _)) = near {
-        return Some(*t);
+    let teams = race(state);
+    if let Some(t) = nearest_to_victory(state, &teams) {
+        return Some(t);
     }
     if let Some(t) = crate::limited_wars::conquest_target_in(state, limited) {
         return Some(t);
@@ -168,10 +142,53 @@ fn pact_target_with(
     }
 }
 
+/// Each living team's VP and its target.
+fn race(state: &GameState) -> Vec<(TeamId, u32, u32)> {
+    let living = state.teams().into_iter().filter(|t| state.team_alive(*t));
+    living
+        .map(|t| {
+            (
+                t,
+                crate::scoring::team_vp(state, t),
+                crate::scoring::team_target(state, t).max(1),
+            )
+        })
+        .collect()
+}
+
+/// The team near victory that is the pact's target before any other.
+pub(crate) fn near_victory(state: &GameState) -> Option<TeamId> {
+    nearest_to_victory(state, &race(state))
+}
+
+fn nearest_to_victory(state: &GameState, teams: &[(TeamId, u32, u32)]) -> Option<TeamId> {
+    // A team holding its target outranks every team that isn't (the longest hold first); then
+    // the fewest VP left to win, so a two-seat team's raw VP never outranks a solo holder.
+    teams
+        .iter()
+        .filter(|(t, vp, goal)| {
+            state.vp_holds.contains_key(t)
+                || vp.saturating_add(crate::scoring::NEAR_VICTORY_VP) >= *goal
+        })
+        .min_by_key(|(t, vp, goal)| {
+            (
+                std::cmp::Reverse(state.vp_holds.get(t).copied().unwrap_or(0)),
+                goal.saturating_sub(*vp),
+                *t,
+            )
+        })
+        .map(|(t, _, _)| *t)
+}
+
 /// How much of `helper`'s army can reach `enemy`: 100 when one of its cities is within
 /// `FULL_REACH` tiles of one of `enemy`'s, falling to 0 at `NO_REACH`.
 pub fn reach_percent(state: &GameState, helper: TeamId, enemy: TeamId) -> i32 {
-    match city_distance(state, helper, enemy) {
+    reach_at(city_distance(state, helper, enemy))
+}
+
+/// `reach_percent` when the two nearest cities are this far apart.
+pub fn reach_at(distance: Option<i32>) -> i32 {
+    match distance {
         Some(d) if d <= FULL_REACH => 100,
         Some(d) if d < NO_REACH => 100 * (NO_REACH - d) / (NO_REACH - FULL_REACH),
         _ => 0,

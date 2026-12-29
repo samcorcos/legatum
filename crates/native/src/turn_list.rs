@@ -921,15 +921,17 @@ impl ClientSession {
                     ),
                 )
             }
-            Order::ProposeSettlement { to, cities } => empire(
+            Order::ProposeSettlement { to, cities, impose } => empire(
                 *to,
                 format!(
-                    "Offer Peace · {} · arrives turn {next}",
+                    "{} Peace · {} · {} turn {next}",
+                    if *impose { "Impose" } else { "Offer" },
                     match cities.len() {
                         0 => "no city changes hands".into(),
                         1 => "1 city changes hands".into(),
                         n => format!("{n} cities change hands"),
-                    }
+                    },
+                    if *impose { "from" } else { "arrives" },
                 ),
             ),
             Order::BreakTreaty { with, agreement } => empire(
