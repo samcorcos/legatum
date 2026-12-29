@@ -109,7 +109,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
           <div className="lobby-mode-list">
             {lobby.colonies && <div className="lobby-mode-row on"><div className="lobby-mode-copy">
               <span className="seg-label"><b>Colonies</b><span className="seg-tag">Beta</span></span>
-              <span className="lobby-mode-desc">Research Sailing and Banking to cross the eastern ocean.</span>
+              <span className="lobby-mode-desc">Research Sailing and Banking to cross the Ocean east of home.</span>
             </div></div>}
             {lobby.provinces && (
               <div className="lobby-mode-row on">
@@ -162,7 +162,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
                   <span className="seg-tag" data-testid="beta-tag-colonies">Beta</span>
                 </span>
                 <span className="lobby-mode-desc">
-                  {lobby.blitz ? 'Available in Standard games.' : 'Research Sailing and Banking to cross the eastern ocean. Settle rich deposits and defend your colonies. They manage their own production.'}
+                  {lobby.blitz ? 'Available in Standard games.' : 'Research Sailing and Banking to cross the Ocean east of home. Defend rich colonies that manage their own Production.'}
                 </span>
               </span>
             </label>

@@ -138,7 +138,7 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   if (military && (nearArmy || ahead)) return `${nearArmy ? 'A foreign military unit is near one of your cities' : 'A rival is ahead in research'}: ${label} unlocks ${military.label}.`;
   const resource = revealedByTech(tech, industry)[0];
   if (resource) return `${label} shows ${resource} on the map.`;
-  if (tech === view.research.ocean_tech) return `With Sailing and ${label}, send Settlers east across the ocean. Colonies manage their own production.`;
+  if (tech === view.research.ocean_tech) return `With Sailing and ${label}, cross the Ocean to the east. Found a city there and it manages its own Production.`;
   if (tech === EMBARK_TECH) return `${label} lets your land units cross Coast tiles.`;
   // Industry's two technologies with nothing to build say what they do.
   if (tech === 'ScientificMethod') return `${label} adds 10% Science in cities with a University.`;
@@ -631,7 +631,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   for (const d of [...decisions.filter(inHand), ...decisions.filter((d) => !inHand(d))]) {
     if (d.kind === 'city') {
       const city = ownCities(v).find((c) => c.id === d.id);
-      if (!city || skipped.includes(`city:${d.id}`)) continue;
+      if (!city || city.detail?.colony || skipped.includes(`city:${d.id}`)) continue;
       if (d.disposition) {
         const press = ctx.touch ? 'Tap' : 'Click';
         const steps: AdvisorStep[] = [

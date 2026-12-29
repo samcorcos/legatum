@@ -1299,7 +1299,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         turns={buildTurns} warning={productionWarning} options={d.resistance > 0 ? [] : [...listOptions.filter(o => o.item.kind === 'Building'), ...directImprovementOptions, ...terrainPlaceCards]} />}
       {d.colony ? <section className="cp-block" data-testid="colony-status">
         <b>Colony · Automatic development</b>
-        <p>Local production improves deposits for your empire and builds the town. Send troops to defend it. Normal city upkeep and Settler costs apply.</p>
+        <p>This colony improves deposits for your empire and chooses its own builds. Send military units to defend it.</p>
       </section> : <CityDispositionSection {...provinceProps} />}
       {!unannexedOutpost && !provinceManaged && !idleChoice && automationRow}
       {city.owner === view.me && based.length > 0 && <div className="city-hangar" aria-label={`City hangar: ${based.length} of ${hangarCap} slots used`} data-testid="city-hangar">

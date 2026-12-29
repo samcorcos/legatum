@@ -1253,7 +1253,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     && matches!(*tech, legatum_core::colonies::OCEAN_TECH | TechId::Sailing)
                     && ctx.after.can_cross_ocean(*player)
                 {
-                    unlocks.push("Ocean travel. Explore east to found self-managing colonies".into());
+                    unlocks.push("Ocean travel and self-managing colonies".into());
                 }
                 unlocks
             } else {

@@ -203,7 +203,9 @@ it('says who chooses the builds of an outpost or a province’s city, and never 
   c.view.cities = [...c.view.cities, outpost, member];
   expect(answer('production', { ...c, city: outpost })).toMatchObject({ text: ['Nicaea is an outpost. It builds nothing until you annex it.'] });
   expect(answer('production', { ...c, city: member })).toMatchObject({ text: [`${seat.name} chooses what Agra builds.`] });
-  for (const city of [outpost, member]) expect(answer('production', { ...c, city }).show).toBeUndefined();
+  const colony = { ...seat, detail: { ...seat.detail!, colony: true } };
+  expect(answer('production', { ...c, city: colony }).text).toEqual([`${seat.name} is a colony. It chooses its own builds.`]);
+  for (const city of [outpost, member, colony]) expect(answer('production', { ...c, city }).show).toBeUndefined();
 });
 
 it('stops counting an attacked city once you have opened it', () => {
