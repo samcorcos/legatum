@@ -488,7 +488,7 @@ impl<'a> Mason<'a> {
     }
 
     /// How often a building here would make way in a large town: 0 if no piece ever needs its ground. One on the next hex counts
-    /// for little.
+    /// for little, and one unit alone in the town, the usual garrison, for much.
     fn in_the_way(&self, p: &Place) -> f32 {
         if !self.site.room.wide() {
             return 0.;
@@ -496,7 +496,8 @@ impl<'a> Mason<'a> {
         let [own, beside] = super::Garrison::ever_takes()
             .each_ref()
             .map(|all| all.iter().filter(|t| p.under(t)).count() as f32);
-        own + 0.01 * beside
+        let alone = p.distance([0.; 2]) < super::WIDEST;
+        own + 0.01 * beside + if alone { 40. } else { 0. }
     }
 
     /// Places for the landmark of a large town: behind the garrison's, seen from the south, so that it hides nobody there. The
@@ -512,21 +513,52 @@ impl<'a> Mason<'a> {
         })
     }
 
+    /// Places all round a large town, for when the land behind it is closed: from its back to its front.
+    fn around(&self) -> impl Iterator<Item = [f32; 2]> {
+        let reach = self.site.room.reach;
+        (0..53).flat_map(move |k: usize| {
+            let off = 0.06 * k as f32;
+            let outs = (0..)
+                .map(|n| 18.6 + n as f32)
+                .take_while(move |&out| out < reach);
+            outs.flat_map(move |out| {
+                [off, -off].map(|off| {
+                    let side = -0.5 * PI + off;
+                    [out * side.cos(), out * side.sin()]
+                })
+            })
+        })
+    }
+
+    /// The best place for a landmark by what each costs, and what it gave besides. A cost of 1 is one piece it makes way for.
+    fn best<T>(&self, cost: impl Fn([f32; 2]) -> Option<(f32, T)>) -> Option<(f32, T)> {
+        let least = |a: &(f32, T), b: &(f32, T)| a.0.total_cmp(&b.0);
+        let behind = self.behind().filter_map(&cost).min_by(least);
+        if behind.as_ref().is_some_and(|best| best.0 < 1.) {
+            return behind;
+        }
+        let around = self.around().filter_map(&cost);
+        behind.into_iter().chain(around).min_by(least)
+    }
+
     /// The best of those for a building off these roads: where it makes way for the fewest pieces, then where no road may come.
     fn landmark(&self, lot: usize, roads: u8, but: Option<&Place>) -> Option<Place> {
         let half = self.lots[lot].half.map(|h| h * self.site.scale);
         // Its front looks to the square, more or less.
         let turn = 0.6 * (self.dice(28, 0) - 0.5);
         let turns = [0., 0.25, -0.25, 0.5, -0.5, 0.8, -0.8].map(|t| turn + t);
-        let all = (self.behind()).flat_map(|at| turns.map(|t| Place::new(lot, at, t, half)));
         let open = |p: &Place| {
             self.across(p) & roads == 0
                 && self.room(p)
                 && but.is_none_or(|other| !other.meets(p, APART))
         };
         let cost = |p: &Place| self.in_the_way(p) + if self.across(p) > 0 { 0.6 } else { 0. };
-        let all = all.filter(open).map(|p| (cost(&p), p));
-        all.min_by(|a, b| a.0.total_cmp(&b.0)).map(|b| b.1)
+        let at = |at: [f32; 2]| {
+            let all = turns.map(|t| Place::new(lot, at, t, half)).into_iter();
+            let all = all.filter(open).map(|p| (cost(&p), p));
+            all.min_by(|a, b| a.0.total_cmp(&b.0))
+        };
+        self.best(at).map(|b| b.1)
     }
 
     /// The furthest corners of all that belongs to a lot here.
@@ -1523,10 +1555,12 @@ mod tests {
                         let look = (towns::look(age, people), age, people);
                         let lots = town(look.0);
                         let mut made_way = 0;
-                        // With any side closed but the two behind it, where it stands.
-                        for (tile, roads, shut) in
-                            (0..24).flat_map(|t| [(t, 0, 0), (t, 0b1001, 0b1001), (t, 63, 0b1111)])
-                        {
+                        // With sides closed all round it, those behind it too. The last two tiles once lost theirs so.
+                        for (tile, roads, shut) in (0..24).chain([98, 107]).flat_map(|t| {
+                            let shut = [0, 0b1001, 0b1111, 0b11_0000, 0b1_1000, 0b10_0001];
+                            (shut.into_iter().zip([0, 0b1001, 63, 0, 0b11, 63]))
+                                .map(move |(shut, roads)| (t, roads, shut))
+                        }) {
                             let own = site(&lots, tile, look, roads, &|_| f32::MAX);
                             let own = if ringed { walled(look, own) } else { own };
                             let plan = of(
@@ -1547,9 +1581,14 @@ mod tests {
                             });
                             for who in all {
                                 let takes = who.takes();
+                                // Closed in behind, only one unit alone is sure to leave it: on foot in every age, and a
+                                // vehicle too in the late ones.
+                                let alone = who.units == 1 && who.air.is_none() && !who.gear;
+                                let sure = alone && (who.base < WIDEST || streets(&lots));
                                 assert!(
-                                    !takes.iter().any(|t| mark.under(t)),
-                                    "{look:?} {tile} {roads:b} {ringed}: {mark:?} {who:?}"
+                                    (shut & 0b11_0000 != 0 && !sure)
+                                        || !takes.iter().any(|t| mark.under(t)),
+                                    "{look:?} {tile} {roads:b} {shut:b} {ringed}: {mark:?} {who:?}"
                                 );
                                 let under = |p: &&Place| takes.iter().any(|t| p.under(t));
                                 made_way += plan.places.iter().filter(under).count();
