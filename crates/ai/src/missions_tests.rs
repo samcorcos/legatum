@@ -950,3 +950,127 @@ fn a_mission_with_everything_done_is_begun_and_kept() {
         p.orders
     );
 }
+
+#[test]
+fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
+    use legatum_core::{
+        GameSetup, Hex, PlayerId, Terrain, ViewDetail, game, missions::MissionRecord,
+        player_view_detail, public_view, rules::cities::found_city, state::Map, visibility,
+    };
+    use std::collections::{BTreeMap, BTreeSet};
+
+    // Pick a faction and mission slot with a Melee Muster deed so era-0 Spearman qualifies
+    // without strategic resources, techs, or buildings.
+    let (faction, slot, class) = Faction::ALL
+        .into_iter()
+        .find_map(|f| {
+            Slot::all().find_map(|s| {
+                s.mission(f).deeds.iter().find_map(|d| match *d {
+                    Deed::Muster {
+                        class: UnitClass::Melee,
+                        ..
+                    } => Some((f, s, UnitClass::Melee)),
+                    _ => None,
+                })
+            })
+        })
+        .expect("a faction has a Melee Muster mission");
+
+    let mut setup = GameSetup::all_ai(11);
+    setup.players.truncate(2);
+    setup.players[0].faction = faction;
+    let p0 = PlayerId(0);
+    let mut s = game::blank_game(&setup, Map::new(12, 12, Terrain::Grassland));
+    let center = Hex::from_offset(5, 5);
+    let settler = game::spawn_unit(&mut s, p0, UnitKind::Settler, center);
+    let city_id = found_city(&mut s, settler, &mut Vec::new()).expect("found city");
+    s.cities.get_mut(&city_id).unwrap().population = 4;
+    s.player_mut(p0).gold = 3000;
+
+    let mission = slot.mission(faction);
+    let counts = mission
+        .deeds
+        .iter()
+        .map(|d| match d {
+            Deed::Muster { .. } => 0,
+            _ => 999,
+        })
+        .collect();
+    let city_name = s.cities[&city_id].name.clone();
+    let started = s.turn;
+    s.player_mut(p0).missions.insert(
+        slot.key(),
+        MissionRecord {
+            city: city_id,
+            city_name,
+            started,
+            base_population: 4,
+            base_gold: 3000,
+            active: true,
+            done: None,
+            scoring: false,
+            counts,
+            ran: None,
+            auto: false,
+            taken: BTreeSet::new(),
+            gifts: BTreeMap::new(),
+            done_in: None,
+        },
+    );
+    visibility::update_explored(&mut s);
+
+    // With room around the city, Hard's mission planner builds a Muster unit from ViewDetail::Decisions.
+    let open_view = player_view_detail(&s, p0, &public_view(&s), ViewDetail::Decisions);
+    assert!(
+        matches!(build(&open_view), Some(Item::Unit { unit }) if data::unit_class(unit) == Some(class)),
+        "uncrowded city should start a Muster unit of class {class:?}, got {:?}",
+        build(&open_view)
+    );
+
+    // Crowd the city center and every adjacent tile with friendly military units.
+    for h in std::iter::once(center).chain(center.neighbors()) {
+        game::spawn_unit(&mut s, p0, UnitKind::Spearman, h);
+    }
+    let crowded_view = player_view_detail(&s, p0, &public_view(&s), ViewDetail::Decisions);
+    let city_detail = crowded_view
+        .cities
+        .iter()
+        .find(|c| c.id == city_id)
+        .and_then(|c| c.detail.as_ref())
+        .expect("own city detail");
+    assert!(
+        city_detail
+            .options
+            .iter()
+            .filter(
+                |o| matches!(o.item, Item::Unit { unit } if data::unit_class(unit) == Some(class))
+            )
+            .all(|o| o.no_room),
+        "ViewDetail::Decisions must flag no_room for Muster units in a crowded city"
+    );
+    assert_eq!(
+        build(&crowded_view),
+        None,
+        "Hard mission planner must not queue an unspawnable Muster unit in a crowded city"
+    );
+
+    // Sanity check: clearing `no_room` restores the Muster pick, proving `no_room` (not funding
+    // or another gate) is what stopped the build.
+    let mut unflagged = crowded_view.clone();
+    for o in &mut unflagged
+        .cities
+        .iter_mut()
+        .find(|c| c.id == city_id)
+        .unwrap()
+        .detail
+        .as_mut()
+        .unwrap()
+        .options
+    {
+        o.no_room = false;
+    }
+    assert!(
+        matches!(build(&unflagged), Some(Item::Unit { unit }) if data::unit_class(unit) == Some(class)),
+        "clearing no_room should re-enable the Muster unit pick"
+    );
+}

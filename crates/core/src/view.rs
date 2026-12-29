@@ -857,7 +857,7 @@ pub struct ProductionOption {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource_blocker: Option<String>,
     /// A unit with nowhere to stand, or an aircraft with no hangar slot, now: queued, it waits
-    /// (`economy::placement_blocker`). Only in a player's own view; an AI's decision view leaves it false.
+    /// (`economy::placement_blocker`). Present in both `Full` and `Decisions` views.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_room: bool,
     /// Military upkeep effect of building this unit now; None for civilians, buildings and
@@ -4912,7 +4912,7 @@ fn city_detail(
             yields: preview,
             supply_need,
             supply_needs,
-            no_room: full && economy::placement_blocker(state, c, item).is_some(),
+            no_room: !buy_cache.has_spawn_room(state, c, item),
             resource_blocker: (!is_producing
                 && (supply_need.is_some()
                     || (state.setup.rule_experiments.industry
@@ -6839,6 +6839,7 @@ pub(crate) mod tests {
             assert_eq!(do_.cost, fo.cost);
             assert_eq!(do_.buy_cost, fo.buy_cost);
             assert_eq!(do_.buy_block, fo.buy_block);
+            assert_eq!(do_.no_room, fo.no_room);
             assert_eq!(do_.yields.total, fo.yields.total);
             assert!(do_.yields.worked.is_empty());
         }
@@ -7000,6 +7001,128 @@ pub(crate) mod tests {
                 path,
                 Some(vec![Hex::new(0, 1), Hex::new(1, 1)]),
                 "road-marked Coast must cost 256 (egress_start={egress_start})"
+            );
+        }
+    }
+
+    #[test]
+    fn decisions_view_matches_full_on_no_room_for_crowded_city_and_full_hangar() {
+        for faction in [Faction::Athens, Faction::Inca] {
+            let mut setup = GameSetup::all_ai(7);
+            setup.players.truncate(2);
+            setup.players[0].faction = faction;
+            let mut s = crate::game::blank_game(&setup, Map::new(12, 12, Terrain::Grassland));
+            let center = Hex::from_offset(5, 5);
+            let settler = crate::game::spawn_unit(&mut s, P0, UnitKind::Settler, center);
+            let city_id = crate::rules::cities::found_city(&mut s, settler, &mut Vec::new())
+                .expect("found city");
+            {
+                let c = s.cities.get_mut(&city_id).unwrap();
+                c.population = 4;
+                c.buildings.insert(BuildingKind::Forge);
+                c.buildings.insert(BuildingKind::Factory);
+            }
+            s.player_mut(P0).techs.extend(TechId::ALL);
+            s.player_mut(P0).gold = 3000;
+            // Provide strategic resources so aircraft and modern units appear as options.
+            for (i, h) in center.neighbors().into_iter().enumerate() {
+                if let Some(t) = s.map.get_mut(h) {
+                    t.owner = Some(P0);
+                    t.city = Some(city_id);
+                    t.resource = match i {
+                        0 => Some(crate::Resource::Iron),
+                        1 => Some(crate::Resource::Oil),
+                        2 => Some(crate::Resource::Coal),
+                        3 => Some(crate::Resource::Niter),
+                        _ => None,
+                    };
+                }
+            }
+            visibility::update_explored(&mut s);
+
+            let assert_parity = |s: &GameState, label: &str| {
+                let pub_v = public_view(s);
+                let full = player_view_detail(s, P0, &pub_v, ViewDetail::Full);
+                let dec = player_view_detail(s, P0, &pub_v, ViewDetail::Decisions);
+                let city = &s.cities[&city_id];
+                let fc = full
+                    .cities
+                    .iter()
+                    .find(|c| c.id == city_id)
+                    .and_then(|c| c.detail.as_ref())
+                    .expect("full city detail");
+                let dc = dec
+                    .cities
+                    .iter()
+                    .find(|c| c.id == city_id)
+                    .and_then(|c| c.detail.as_ref())
+                    .expect("decisions city detail");
+                assert_eq!(dc.options.len(), fc.options.len(), "{label}");
+                for (do_, fo) in dc.options.iter().zip(fc.options.iter()) {
+                    assert_eq!(do_.item, fo.item, "{label}");
+                    let expected = economy::placement_blocker(s, city, do_.item).is_some();
+                    assert_eq!(fo.no_room, expected, "{label} full {:?}", do_.item);
+                    assert_eq!(do_.no_room, fo.no_room, "{label} decisions {:?}", do_.item);
+                }
+                dc.options.clone()
+            };
+
+            // Crowd military tiles only: military blocked, civilian and aircraft still have room.
+            for h in std::iter::once(center).chain(center.neighbors()) {
+                crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, h);
+            }
+            let opts = assert_parity(&s, &format!("{faction:?} military crowded"));
+            assert!(
+                opts.iter()
+                    .any(|o| matches!(o.item, ProductionItem::Unit { unit } if !data::is_aircraft(unit) && data::unit_stats(unit).military) && o.no_room),
+                "{faction:?}: military units must report no_room"
+            );
+            assert!(
+                opts.iter().any(|o| matches!(
+                    o.item,
+                    ProductionItem::Unit {
+                        unit: UnitKind::Settler
+                    }
+                ) && !o.no_room),
+                "{faction:?}: civilian unit must still have room"
+            );
+            assert!(
+                opts.iter().any(
+                    |o| matches!(o.item, ProductionItem::Unit { unit } if data::is_aircraft(unit))
+                        && !o.no_room
+                ),
+                "{faction:?}: aircraft must still have hangar room"
+            );
+
+            // Also crowd civilian tiles and fill the hangar.
+            for h in std::iter::once(center).chain(center.neighbors()) {
+                crate::game::spawn_unit(&mut s, P0, UnitKind::Settler, h);
+            }
+            let cap = data::air_base_cap(&s.player(P0).techs);
+            for _ in 0..cap {
+                crate::rules::air::base_new(&mut s, city_id, UnitKind::Fighter);
+            }
+            let opts = assert_parity(&s, &format!("{faction:?} all crowded"));
+            assert!(
+                opts.iter().any(|o| matches!(
+                    o.item,
+                    ProductionItem::Unit {
+                        unit: UnitKind::Settler
+                    }
+                ) && o.no_room),
+                "{faction:?}: civilian unit must report no_room"
+            );
+            assert!(
+                opts.iter().any(
+                    |o| matches!(o.item, ProductionItem::Unit { unit } if data::is_aircraft(unit))
+                        && o.no_room
+                ),
+                "{faction:?}: aircraft must report no_room when hangar is full"
+            );
+            assert!(
+                opts.iter()
+                    .any(|o| matches!(o.item, ProductionItem::Project { .. }) && !o.no_room),
+                "{faction:?}: non-unit options must never report no_room"
             );
         }
     }
