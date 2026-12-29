@@ -2,7 +2,9 @@
 
 User, 29 December 2026: "It's too much of a game flipper to capture Constantinople. One player can take it, and then suddenly they can double the number of cities. […] If I took three of their cities and then sacked Constantinople, then maybe those three cities become mine, but if there's four others, those just turn into barbarian encampments with maybe some number of additional units. It should be inconvenient to take down Constantinople. […] It just makes it such an obvious target. […] Let me know what you think the options are."
 
-**Decided (option A of issue 4123, the user's own suggestion; rules 198), in every game, not only Limited wars:** the conqueror keeps Constantinople and the Byzantine cities already in its hands. Every other Byzantine city becomes a barbarian camp and sends a raid at the conqueror. It replaces "taking the capital takes every Byzantine city" (2026-11-07, rules 66).
+He confirmed option A of issue 4123, his own suggestion, the same day: "let's go ahead and do this in every game and make sure you update the description in the player card as well and any other documentation that's required."
+
+**Decided (rules 198), in every game, not only Limited wars:** the conqueror keeps Constantinople and the Byzantine cities already in its hands. Every other Byzantine city becomes a barbarian camp and sends a raid at the conqueror. It replaces "taking the capital takes every Byzantine city" (2026-11-07, rules 66).
 
 - Byzantium still falls the same turn, even with a living teammate, and founding a city that turn does not save it. Losing the capital stays the price of Buy a city.
 - Each camp sends one ordinary raid (3 units, the town's garrison first) at the conqueror's nearest city. The issue proposed one raider per 2 population; the design review asked for the ordinary raid. It is a rule players already know, and it needs no number of its own.

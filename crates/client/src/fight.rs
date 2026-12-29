@@ -10,7 +10,7 @@
 //! victory hold (`holdSources.ts`).
 
 use crate::founding::empire_if_met;
-use crate::look::{kind_name, met_faction};
+use crate::look::{fallen_towns, kind_name, met_faction, towns_turn};
 use crate::marks::own_unit;
 use crate::path::PathStep;
 use crate::pickers::unit_name;
@@ -408,6 +408,23 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
 
 /// TS `lastCityWarning`: taking an empire's last city eliminates it, and its army turns barbarian.
 fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<String> {
+    // Byzantium's capital ends the empire whatever else it holds.
+    let towns = fallen_towns(view, city.id);
+    if towns > 0 {
+        let mine = |c: &&CityView| c.owner == view.me && c.occupied_from == Some(city.owner);
+        let keep = match view.cities.iter().filter(mine).count() {
+            _ if sacked => String::new(),
+            0 => "You keep it, but ".into(),
+            1 => "You keep it and the city you occupy, but ".into(),
+            n => format!("You keep it and the {n} cities you occupy, but "),
+        };
+        return Some(format!(
+            "Taking {} eliminates {}. {keep}{}.",
+            city.name,
+            with_the(&empire_if_met(view, city.owner)),
+            towns_turn(view, towns)
+        ));
+    }
     // Limited wars: a captured city is still its owner's, so only a sack takes a last one.
     let legally_theirs =
         |c: &CityView| c.id != city.id && c.occupied_from.unwrap_or(c.owner) == city.owner;

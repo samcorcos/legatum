@@ -57,7 +57,7 @@ function defenses(a: CityAlarm) {
   return walled ? { walled, now: a.walls, max: a.wallsMax, unit: a.wallsName ?? 'Walls' } : { walled, now: a.hp, max: a.maxHp, unit: 'health' };
 }
 
-const fullStory = (a: CityAlarm) => <>{a.forecast.text}. {whoLine(a)}<br />{a.forecast.detail}</>;
+const fullStory = (a: CityAlarm) => <>{a.forecast.text}. {whoLine(a)}<br />{a.stake && <>{a.stake}<br /></>}{a.forecast.detail}</>;
 
 /** A row's hover opens with the numbers the card shows. */
 function RowStory({ a }: { a: CityAlarm }) {
@@ -108,6 +108,7 @@ function SiegeCard({ a }: { a: CityAlarm }) {
       <Tip content={a.forecast.detail} className="siege-forecast-tip" placement="bottom">
         <span className="siege-forecast"><Icon name="ui-alert" size={14} className="ui-mark" />{a.forecast.text}</span>
       </Tip>
+      {a.stake && <span className="siege-stake" data-testid="siege-stake">{a.stake}</span>}
       <div className="siege-foot">
         <span className="siege-who">{whoLine(a)}</span>
         <button className="btn siege-go" onClick={go} aria-label={`Go to ${a.name}`}><span className="siege-go-full">Go to city</span><span className="siege-go-short">Go</span></button>

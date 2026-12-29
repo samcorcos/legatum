@@ -239,14 +239,14 @@ it('credits only the marked blow, and names the teammate who struck it', () => {
 it('folds Constantinople\u2019s summary into the scene and keeps its cities and the capital point', () => {
   const { view, after, rival, city, take, out } = fallScene();
   const fell = { type: 'CapitalFell' as const, player: rival.id, captor: view.me, capital: city, cities: [777] };
-  const razed = { type: 'CityRazed' as const, city: 777, from: rival.id, by: view.me, at: { q: 1, r: 1 }, decisive: true as const };
-  const told = momentsForTurn([take(view.me, false), fell, razed, out], view.me, view, after);
+  const razed = { type: 'CityRazed' as const, city: 777, from: rival.id, by: 255, at: { q: 1, r: 1 } };
+  const told = momentsForTurn([take(view.me), fell, razed, out], view.me, view, after);
   expect(told).toHaveLength(1);
-  expect(told[0]!.effect).toContain('fell with 1 more city');
+  expect(told[0]!.effect).toContain('fell · 1 other city turned barbarian');
   // City 777 was never seen: it is counted, not named or called yours.
-  expect(told[0]!.details[0]).toBe(`Cities taken: ${view.cities[0]!.name}, 1 you had not seen.`);
+  expect(told[0]!.details[0]).toBe('Turned barbarian: 1 you had not seen.');
   expect(told[0]!.keepDetails).toBe(true);
-  const unseen = momentsForTurn([{ ...razed, bombed: true }, out], view.me, view, after)[0]!;
+  const unseen = momentsForTurn([{ ...razed, by: view.me, bombed: true, decisive: true }, out], view.me, view, after)[0]!;
   expect(unseen.effect).toMatch(/^Destroyed the last city · /);
   const alone = momentsForTurn([take(view.me), { ...fell, cities: [] }, out], view.me, view, after);
   expect(alone).toHaveLength(1);

@@ -906,12 +906,12 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
     }
     case 'CapitalFell': {
       const n = e.cities.length;
-      const names = e.cities.map(city);
-      return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)} and with it every city of ${whom(ctx, e.player)}${n ? `: ${n} more ${n === 1 ? 'city' : 'cities'}` : ''}`, {
+      const fallen = e.player === ctx.me ? 'your empire' : whom(ctx, e.player);
+      return line('combat', `${who(ctx, e.captor)} took ${city(e.capital)} and ${fallen} fell${n ? `: ${n} other ${n === 1 ? 'city' : 'cities'} turned barbarian` : ''}`, {
         at: ctx.cityPos(e.capital), players: [e.player, e.captor], weight: 2, icon: 'emblem-captured',
         tone: mine(e.captor) ? 'good' : mine(e.player) ? 'bad' : 'neutral',
         // The rule names Byzantium, so it waits until this seat has met it (`capitalFallLine`).
-        details: [...(n ? [`Also taken: ${names.join(', ')}.`] : []), ...(ctx.unmetFaction?.('Byzantium') ? [] : ['Taking a Byzantine capital takes every Byzantine city.'])],
+        details: [...(n ? [`Turned barbarian: ${e.cities.map(city).join(', ')}.`] : []), ...(ctx.unmetFaction?.('Byzantium') ? [] : ['When Byzantium’s capital falls, every Byzantine city no rival holds becomes a barbarian camp.'])],
       });
     }
   }
@@ -2231,6 +2231,8 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
     if (e.type === 'EraEntered' && e.first && events.some((x) => x.type === 'AgeBegan' && x.era === e.era)) continue;
     // When bombardment destroys a city, CityRazed carries the loss in one line.
     if (e.type === 'CityBombarded' && events.some((x) => x.type === 'CityRazed' && x.bombed && x.city === e.city)) continue;
+    // The towns that turned barbarian with Constantinople are on its line.
+    if (e.type === 'CityRazed' && events.some((x) => x.type === 'CapitalFell' && x.cities.includes(e.city))) continue;
     // A support order that stood by a second quiet turn has one line, its stop.
     if (e.type === 'MoveBlocked' && e.toward && !e.reason.startsWith(MOVE_STOPPED_PREFIX) && ctx.ownCityAt?.(e.toward)
       && events.some((x) => x.type === 'MoveBlocked' && x.unit === e.unit && x.reason.startsWith(MOVE_STOPPED_PREFIX))) continue;

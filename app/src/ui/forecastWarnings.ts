@@ -6,6 +6,7 @@ import { attacksInMelee, costYield, itemName, pluralUnit, sameItem, wallLevelLab
 import { Game } from '../engineGame';
 import { effectiveProduction } from '../orders';
 import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
+import { capitalFallOf, townsTurn } from '../buyCity';
 import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
@@ -59,6 +60,13 @@ export function occupationLockShort(view: PlayerView, mover: UnitView | undefine
 /** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */
 export function lastCityWarning(view: PlayerView, city: CityView | undefined): string | null {
   if (!city || city.owner === view.me) return null;
+  // Byzantium's capital ends the empire whatever else it holds (core `buy_city::collapse`).
+  const towns = capitalFallOf(view, city.id)?.towns ?? 0;
+  if (towns) {
+    const occupied = view.cities.filter((c) => c.owner === view.me && c.occupied_from === city.owner).length;
+    const keep = celticSack(view, city, view.me) ? '' : `You keep it${occupied ? ` and the ${occupied === 1 ? 'city' : `${occupied} cities`} you occupy` : ''}, but `;
+    return `Taking ${city.name} eliminates ${unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : withThe(ownerName(view, city.owner))}. ${keep}${townsTurn(towns, barbariansSpareMe(view))}.`;
+  }
   // Limited wars: a captured city is still its owner's, so only a Celtic sack takes a last one, and an empire lives while it owns any city.
   if (view.diplomacy?.limited && (!celticSack(view, city, view.me) || city.occupied_from != null
     || view.cities.some((c) => c.id !== city.id && (c.occupied_from ?? c.owner) === city.owner))) return null;

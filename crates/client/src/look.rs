@@ -58,6 +58,39 @@ fn line(tone: Tone, text: impl Into<String>) -> LookLine {
     }
 }
 
+/// TS `capitalFallLine`, for a rival's or a teammate's Byzantine capital.
+fn capital_fall_line(view: &PlayerView, city: &CityView) -> String {
+    let towns = fallen_towns(view, city.id);
+    if team_of(view, city.owner) == Some(view.team) {
+        "Lose this city and Byzantium falls.".into()
+    } else if towns > 0 {
+        format!("Take it and Byzantium falls: {}.", towns_turn(view, towns))
+    } else {
+        "Take it and Byzantium falls.".into()
+    }
+}
+
+/// The cities that would become barbarian camps if this Byzantine capital fell; 0 for any other city.
+pub(crate) fn fallen_towns(view: &PlayerView, city: CityId) -> i32 {
+    (view.byzantine_capitals.iter())
+        .find(|f| f.capital == Some(city))
+        .map_or(0, |f| f.towns)
+}
+
+/// TS `townsTurn`.
+pub(crate) fn towns_turn(view: &PlayerView, n: i32) -> String {
+    let (what, raid) = if n == 1 {
+        ("other city becomes a barbarian camp", "raids")
+    } else {
+        ("other cities become barbarian camps", "raid")
+    };
+    if view.barbarians_spare_me() {
+        format!("{n} {what}")
+    } else {
+        format!("{n} {what} and {raid} you")
+    }
+}
+
 fn with_icon(icon: &'static str, tone: Tone, text: impl Into<String>) -> LookLine {
     LookLine {
         icon: Some(icon),
@@ -1440,7 +1473,7 @@ fn pressing_line(
         return say(with_icon(
             "capital",
             Tone::Plain,
-            "Take it and you take every Byzantine city.",
+            capital_fall_line(view, city),
         ));
     }
     if let Some((kind, g)) = goal_cities(view).find(|g| g.1.city == city.id) {

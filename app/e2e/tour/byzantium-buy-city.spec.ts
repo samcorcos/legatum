@@ -33,7 +33,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const fall = page.getByTestId('tile-capital-fall');
     await aim(page, await cityPos(page, fx.constantinople), fall);
-    await expect(fall).toContainText('Lose this city and you lose every city');
+    await expect(fall).toContainText('Lose this city and your empire falls');
     await shot(page, size, '02-byzantium-own-capital-tile-card');
     await selectThing(page, 'city', fx.pylos);
     await parkMouse(page);
@@ -64,7 +64,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const fall = page.getByTestId('tile-capital-fall');
     await aim(page, await cityPos(page, fx.constantinople), fall);
-    await expect(fall).toHaveText(/Take it and you take every Byzantine city\./);
+    await expect(fall).toHaveText(/Take it and Byzantium falls/);
     await shot(page, size, '09-rival-byzantine-capital-tile-card');
   });
 
@@ -126,7 +126,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByRole('option', { name: /^Byzantium / }).click();
     const sheet = page.getByRole('dialog', { name: 'Choose your empire' }).getByTestId('faction-sheet');
     await expect(sheet).toContainText('Buy a bordering rival city with Gold.');
-    await expect(sheet).toContainText('Lose your capital and you lose every city.');
+    await expect(sheet).toContainText('Lose your capital and your empire falls. Your other cities turn barbarian.');
     await parkMouse(page);
     await shot(page, size, '10-byzantium-faction-sheet');
   });

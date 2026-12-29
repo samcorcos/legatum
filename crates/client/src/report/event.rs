@@ -1116,15 +1116,19 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let more = if cities.is_empty() {
                 String::new()
             } else {
-                format!(": {}", count_more(cities.len()))
+                format!(": {} turned barbarian", count_other(cities.len()))
+            };
+            let fallen = if Some(*player) == ctx.me() {
+                "your empire".into()
+            } else {
+                ctx.whom(*player)
             };
             line(
                 Combat,
                 format!(
-                    "{} took {} and with it every city of {}{more}",
+                    "{} took {} and {fallen} fell{more}",
                     who(*captor),
-                    ctx.city(*capital),
-                    ctx.whom(*player)
+                    ctx.city(*capital)
                 ),
             )
             .at(ctx.city_pos(*capital))
@@ -2248,8 +2252,8 @@ fn turns_left(n: i32) -> String {
     format!("{n} {} left", if n == 1 { "turn" } else { "turns" })
 }
 
-fn count_more(n: usize) -> String {
-    format!("{n} more {}", if n == 1 { "city" } else { "cities" })
+fn count_other(n: usize) -> String {
+    format!("{n} other {}", if n == 1 { "city" } else { "cities" })
 }
 
 impl Ctx<'_> {

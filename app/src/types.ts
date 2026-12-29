@@ -1460,8 +1460,10 @@ export interface CityBuyView {
 /** A Byzantium's capital (core `buy_city::CapitalFallView`). */
 export interface CapitalFallView {
   player: PlayerId;
-  /** Take it and you take every Byzantine city. */
+  /** Whoever takes it ends the empire. */
   capital: CityId | null;
+  /** How many of its other cities would become barbarian camps now. Absent for none. */
+  towns?: number;
 }
 
 // ---- history.rs ----
@@ -1652,7 +1654,7 @@ export type Event =
   | { type: 'CallLapsed'; call: WarCall; effective_turn: number; reason: string }
   /** Byzantium bought a rival's city: `paid` Gold went to `seller` and `city` transferred to `buyer`. */
   | { type: 'CityBought'; city: CityId; buyer: PlayerId; seller: PlayerId; paid: number }
-  /** The fall of Constantinople: `captor` took Byzantium's capital and with it every city in `cities`. */
+  /** The fall of Constantinople: `captor` took Byzantium's capital and ended the empire; every city in `cities` turned barbarian (each also has its `CityRazed`). */
   | { type: 'CapitalFell'; player: PlayerId; captor: PlayerId; capital: CityId; cities: CityId[] }
   | { type: 'TreatyActivated'; relation: Relation }
   | { type: 'TreatyEnded'; treaty_id: number; a: TeamId; b: TeamId; effective_turn: number; reason: string }

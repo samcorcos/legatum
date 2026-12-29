@@ -5,6 +5,7 @@
 import { isUnseated } from './capitalMark';
 import { RULES } from './data';
 import { freeGold } from './deals';
+import { barbariansSpareMe } from './diplomacy';
 import { empireOfPlayer, unmetPlayer } from './empires';
 import { withThe } from './resources';
 import { thousands } from './score';
@@ -62,13 +63,20 @@ export function capitalFallOf(view: Partial<Pick<PlayerView, 'byzantine_capitals
   return (view.byzantine_capitals ?? []).find((fall) => fall.capital === city);
 }
 
+/** "3 other cities become barbarian camps and raid you": what the captor of a Byzantine capital gets besides the capital. */
+export const townsTurn = (n: number, spared: boolean): string => n === 1
+  ? `1 other city becomes a barbarian camp${spared ? '' : ' and raids you'}`
+  : `${n} other cities become barbarian camps${spared ? '' : ' and raid you'}`;
+
 /** The public line on a Byzantine capital, from the viewer's side: none until it has met Byzantium, which the line names. */
 export function capitalFallLine(view: Contacts & Pick<PlayerView, 'cities'> & Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: CityView | number): string | null {
   const fall = capitalFallOf(view, typeof city === 'number' ? city : city.id);
   if (!fall) return null;
-  if (isUnseated(view)) return 'Whoever takes it takes every Byzantine city.';
+  if (isUnseated(view)) return 'Whoever takes it ends Byzantium. Its other cities turn barbarian.';
   if (unmetPlayer(view, fall.player)) return null;
-  return fall.player === view.me ? 'Lose this city and you lose every city.' : 'Take it and you take every Byzantine city.';
+  if (fall.player === view.me) return 'Lose this city and your empire falls.';
+  if (view.players.find((p) => p.id === fall.player)?.team === view.team) return 'Lose this city and Byzantium falls.';
+  return `Take it and Byzantium falls${fall.towns ? `: ${townsTurn(fall.towns, barbariansSpareMe(view))}` : ''}.`;
 }
 
 /**

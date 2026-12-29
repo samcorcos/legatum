@@ -313,7 +313,7 @@ pub fn strips(
                 } if team(*to)
                     && !team(*from)
                     && !any(&|x| matches!(x, Event::CapitalTaken { capital, .. } if capital == id))
-                    && !any(&|x| matches!(x, Event::CapitalFell { capital, cities, .. } if capital == id || cities.contains(id))) =>
+                    && !any(&|x| matches!(x, Event::CapitalFell { capital, .. } if capital == id)) =>
                 {
                     let how = match seen(*id).is_some_and(|c| c.founder == Some(*to)) {
                         true => "Retaken",

@@ -616,7 +616,9 @@ pub fn moments(
             }
             // A capture of your city: one plate, naming the world wonders that went with it.
             Event::CityCaptured { city, from, to, .. } if *from == me && *to != me => {
-                if events.iter().any(|x| matches!(x, Event::CapitalFell { capital, cities, .. } if capital == city || cities.contains(city)))
+                if events
+                    .iter()
+                    .any(|x| matches!(x, Event::CapitalFell { capital, .. } if capital == city))
                 {
                     continue;
                 }
@@ -719,6 +721,12 @@ pub fn moments(
                 bombed,
                 ..
             } if *from == me && *by != me && !*ordered => {
+                // A town that turned barbarian with Constantinople is on that plate.
+                if events.iter().any(
+                    |x| matches!(x, Event::CapitalFell { cities, .. } if cities.contains(city)),
+                ) {
+                    continue;
+                }
                 let who = empire(after, *by);
                 let how = if *bombed {
                     format!("Bombarded to ruins by {who}.")
@@ -738,7 +746,7 @@ pub fn moments(
                 m.at = Some(*at);
                 out.push(m);
             }
-            // The fall of Constantinople: your capital, and every other city with it.
+            // The fall of Constantinople: your capital, and with it your empire.
             Event::CapitalFell {
                 player,
                 captor,
@@ -754,8 +762,7 @@ pub fn moments(
                 m.lines
                     .push(format!("Taken by {}.", empire(after, *captor)));
                 if !cities.is_empty() {
-                    m.lines
-                        .push("Every other city of yours fell with it.".into());
+                    m.lines.push("Your other cities turned barbarian.".into());
                 }
                 m.art = Some(era_art(world_era(after)));
                 m.at = city_pos(*capital);

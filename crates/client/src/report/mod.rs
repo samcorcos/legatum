@@ -514,6 +514,10 @@ fn folded(
         } => ctx
             .complete()
             .any(|x| matches!(x, Event::AgeBegan { era: a, .. } if a == era)),
+        // The towns that turned barbarian with Constantinople are on its line.
+        Event::CityRazed { city, .. } => ctx
+            .complete()
+            .any(|x| matches!(x, Event::CapitalFell { cities, .. } if cities.contains(city))),
         // When bombardment destroys a city, its destruction carries the loss.
         Event::CityBombarded { city, .. } => ctx
             .complete()

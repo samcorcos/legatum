@@ -337,7 +337,7 @@ function fallsIn(events: readonly Event[], viewer: PlayerId, team: ReadonlySet<P
     const actor = blow.type === 'CityCaptured' ? blow.to : blow.by;
     if (!team.has(actor)) return;
     // Constantinople took the rest with it: its summary is the same news.
-    const fell = events.findIndex((x) => x.type === 'CapitalFell' && x.player === e.player && x.captor === actor && (x.capital === blow.city || x.cities.includes(blow.city)));
+    const fell = events.findIndex((x) => x.type === 'CapitalFell' && x.player === e.player && x.captor === actor && x.capital === blow.city);
     folded.add(at);
     if (fell >= 0) folded.add(fell);
     falls.set(i, { blow, actor, capital: fell < 0 ? undefined : events[fell] as Fall['capital'] });
@@ -350,11 +350,12 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
   const cities = new Map([...(before?.cities ?? []), ...after.cities].map((c) => [c.id, c]));
   const cityName = (id: number) => cities.get(id)?.name ?? 'your city';
   // A rival's city can fall unseen: count those, never name one or call it yours.
-  const citiesTaken = (ids: readonly number[]) => {
+  const turnedBarbarian = (ids: readonly number[]) => {
     const names = ids.flatMap((id) => cities.get(id)?.name ?? []);
     const unseen = ids.length - names.length;
-    return `Cities taken: ${[...names, ...(unseen ? [`${unseen} you had not seen`] : [])].join(', ')}.`;
+    return `Turned barbarian: ${[...names, ...(unseen ? [`${unseen} you had not seen`] : [])].join(', ')}.`;
   };
+  const othersTurned = (n: number) => `${n} other ${n === 1 ? 'city' : 'cities'} turned barbarian`;
   const faction = (owner: PlayerId) => after.players.find((p) => p.id === owner)?.faction;
   const capital = (owner: number) => [...cities.values()].find((c) => c.owner === owner && c.is_capital)?.pos ?? null;
   const founded = new Map(after.players.map((p) => [p.id, before?.players.find((b) => b.id === p.id)?.cities ?? p.cities]));
@@ -607,7 +608,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         }
         break;
       }
-      // The fall of Constantinople: the capital and every other city of an empire taken at once.
+      // The fall of Constantinople: the captor keeps the capital, and the empire's other cities turn barbarian.
       case 'CapitalFell': {
         if (folded.has(i)) break;
         const extra = e.cities.length;
@@ -615,11 +616,10 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const loss = team.has(e.player) && !team.has(e.captor);
         if (!gain && !loss) break;
         const who = gain ? e.captor : e.player;
-        const transfer = gain ? ` with ${extra} more ${extra === 1 ? 'city' : 'cities'}` : ' with every other city of yours';
         push(i, who, { tier: 'major', at: cities.get(e.capital)?.pos ?? null, title: cityName(e.capital), kicker: gain ? 'The fall of Constantinople' : 'Constantinople has fallen',
-          effect: (gain ? `Taken from ${empire(e.player)}` : `Taken by ${empire(e.captor)}`) + (extra ? transfer : ''),
-          lore: gain ? 'One capital, the whole empire.' : 'With the capital, every city fell.',
-          details: extra ? [citiesTaken([e.capital, ...e.cities])] : [], deltas: [], loss: !gain, emblem: 'captured' });
+          effect: (gain ? `Taken from ${empire(e.player)}` : `Taken by ${empire(e.captor)}`) + (extra ? ` · ${othersTurned(extra)}` : ''),
+          lore: gain ? 'The empire ends with its capital.' : 'With the capital, the empire fell.',
+          details: extra ? [turnedBarbarian(e.cities)] : [], deltas: [], loss: !gain, emblem: 'captured' });
         break;
       }
       // Your team ended a rival's war: one scene, with the capture that did it told inside.
@@ -638,13 +638,13 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         out.push({ id: `${after.turn}:${i}:${player.id}`, eventIndex: i, tier: 'legendary', owner: player.id, faction: player.faction, partner: player.id !== viewer,
           at: null, eliminated: fallen, frame: fallen, noReward: true, kicker: 'An empire falls', title: `${You(player.id)} defeated ${empire(e.player)}`,
           effect: [
-            fell ? `${named(fell.capital) ?? 'The capital'} fell${others ? ` with ${others} more ${others === 1 ? 'city' : 'cities'}` : ''}` : `${verb} ${named(blow.city) ? `${named(blow.city)}, ` : ''}the last city`,
+            fell ? `${named(fell.capital) ?? 'The capital'} fell${others ? ` · ${othersTurned(others)}` : ''}` : `${verb} ${named(blow.city) ? `${named(blow.city)}, ` : ''}the last city`,
             ...(d?.resistance ? [`${fell && named(blow.city) ? `${named(blow.city)} makes` : 'Makes'} nothing for ${turnsWord(d.resistance)}`.replaceAll(' ', '\u00a0')] : []),
             ...(rebels ? [`${rebels} ${rebels === 1 ? 'unit' : 'units'} turned barbarian`.replaceAll(' ', '\u00a0')] : []),
           ].join(' · '),
           lore: '', deltas: [], keepDetails: true,
           details: [
-            ...(others ? [citiesTaken([fell!.capital, ...fell!.cities])] : []),
+            ...(others ? [turnedBarbarian(fell!.cities)] : []),
             ...(d?.buildings.length ? [`Buildings kept: ${d.buildings.map((b) => itemName({ kind: 'Building', building: b }, player.faction)).join(', ')}.`] : []),
             ...(blow.type === 'CityRazed' && blow.sack_gold !== undefined ? [`Gold taken: ${blow.sack_gold}.`] : []),
             ...(blow.type === 'CityRazed' && blow.camp ? ['A warband camp was raised among the ruins.'] : []),
@@ -654,8 +654,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       case 'CityCaptured': {
         // The held capital point has its own Tier A card for every viewer.
         if (events.some((x) => x.type === 'CapitalTaken' && x.capital === e.city) && team.has(e.to)) break;
-        // The fall of Constantinople is told once, by its own card, not once for each city it took.
-        if (events.some((x) => x.type === 'CapitalFell' && (x.capital === e.city || x.cities.includes(e.city)))) break;
+        // The fall of Constantinople is told once, by its own card.
+        if (events.some((x) => x.type === 'CapitalFell' && x.capital === e.city)) break;
         // A capture is a major moment for the taker; a loss is a sober card of the same weight.
         const city = after.cities.find((c) => c.id === e.city) ?? cities.get(e.city);
         const nameOf = (id: number) => isBarbarian(id) ? 'Barbarians' : empire(id);
@@ -714,6 +714,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       case 'CityRazed': {
         if (events.some((x) => x.type === 'CapitalTaken' && x.capital === e.city) && team.has(e.by)) break;
         if (folded.has(i)) break;
+        // A town that turned barbarian with Constantinople is on that card.
+        if (events.some((x) => x.type === 'CapitalFell' && (x.capital === e.city || x.cities.includes(e.city)))) break;
         const nameOf = (id: number) => isBarbarian(id) ? 'Barbarians' : empire(id);
         const at = cities.get(e.city)?.pos ?? e.at;
         if (team.has(e.by) && !team.has(e.from)) {
