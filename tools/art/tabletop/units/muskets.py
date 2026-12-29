@@ -500,13 +500,13 @@ class Musketman(Shooter):
     pouch = [-4.3, 2.2, 22.6], [-.8, .5, -.35], [.15, .8, -.6]
     LIES, CLEAR, SLIDE = ((-14.4, -9, .95), (.06, 1, 0.), (-1, .1, .25)), np.array([-4., 2.5, 3.5]), 2.2
 
-    def staff(self, gun, foot):
-        """The rest under the gun, one length throughout. Its foot stands where it is put, and the stock slides in the fork to allow that."""
+    def staff(self, gun, foot, along=FORK, slide=2.5):
+        """The rest under the gun, one length throughout. Its foot stands where it is put, and the stock slides in the fork, near `along`, to allow that."""
         foot = np.asarray(foot, float)
-        top = gun[:, 3] + gun[:, 1] * self.FORK + gun[:, 2] * (self.middle(self.FORK) - .72)
+        top = gun[:, 3] + gun[:, 1] * along + gun[:, 2] * (self.middle(along) - .72)
         way = top - foot
         b = way @ gun[:, 1]
-        top = top + gun[:, 1] * np.clip(np.sqrt(max(b * b - way @ way + self.STAFF ** 2, 0)) - b, -2.5, 2.5)
+        top = top + gun[:, 1] * np.clip(np.sqrt(max(b * b - way @ way + self.STAFF ** 2, 0)) - b, -slide, slide)
         return frame(top, unit(foot - top), gun[:, 0])
 
     def stand(self):
@@ -692,36 +692,42 @@ class Musketman(Shooter):
 
     LIFT, BESIDE = np.array([0, .8, .6]), (-.5, .08, -.86)
 
-    AIM = dict(hips=(0, 1.0, -.2), turn=(-1, 0, 0), spine=(-6, 0, 4))
-    plant = np.array([-1.6, 8.3, STONE])
+    # His weight goes forward onto the left leg and the rest. The rest stands on open stone, to the right of that boot: nearer, it is drawn across the boot when he faces the player.
+    AIM = dict(hips=(.3, 1.3, -.5), turn=(-2, 0, 0), spine=(-6, 0, 4))
+    PROP, plant = 15.2, np.array([-6.2, 7.0, STONE])
 
     def plan(self):
         J, aim = self.J, self.AIM
-        g = self.aimed(aim, seat=(1.1, 1.3, 2.0), way=(0, 1, -.03))
-        rest = self.gun
+        g = self.aimed(aim, seat=(.6, 1.3, 1.55), way=(0, 1, -.004))
+        rest, prop = self.gun, self.PROP
         low = frame([0, 0, 0], [.40, .66, .64], [-.15, 0, 1])
         low[:, 3] = rest[:, 3] + [.2, -.2, 1.2]
         # Halfway up the butt is in front of his arm, so that it comes to the shoulder from ahead and not through his side.
-        under = frame([-5.0, 4.4, 28.0], [.24, .95, .22], [-.1, -.1, 1])
+        under = frame([-4.9, 1.7, 28.0], [.24, .95, .22], [-.1, -.1, 1])
         rot, spot = self.keyed()
         gaze = self.ahead(-10, 0) + np.array([0, -16, 0])
         up = self.ahead(3)
         r, l = (J[f'lowerarm_{s}'] - J[f'upperarm_{s}'] for s in 'rl')
         return dict(
-            hips={0: (0, 0, 0), .08: (0, -.5, -.4), .24: aim['hips'], .53: aim['hips'], .72: (0, .2, -.1), 1: (0, 0, 0)},
+            hips={0: (0, 0, 0), .08: (-.2, -.7, -.4), .205: (.3, 1.2, -1.0), .28: aim['hips'], .53: aim['hips'], .62: (-.1, -.5, -.5), .74: (0, .2, -.1), 1: (0, 0, 0)},
             turn={0: (0, 0, 0), .24: aim['turn'], .55: aim['turn'], .8: (0, 0, 0), 1: (0, 0, 0)},
             spine={0: (0, 0, 0), .08: (3, 0, -5), .24: aim['spine'], .52: aim['spine'], .70: (-8, 0, -4), .86: (-5, 0, -2), 1: (0, 0, 0)},
             head={0: (0, 0, 0), .10: up, .25: gaze, .50: gaze, .66: np.add(up, (-16, 0, 0)), .82: np.add(up, (-16, 0, 0)), 1: (0, 0, 0)},
-            spot={0: spot(rest), .08: spot(rest) + [0, -.3, .5], .165: spot(under) + [0, 0, .2], .23: spot(g) + [0, .5, .3], .28: spot(g), .50: spot(g), .59: spot(under), .68: spot(low), .84: spot(low), 1: spot(rest)},
+            spot={0: spot(rest), .08: spot(rest) + [0, -.3, .5], .165: spot(under) + [0, 0, .2], .225: spot(g) + [0, .5, -.35], .28: spot(g), .50: spot(g), .59: spot(under), .68: spot(low), .84: spot(low), 1: spot(rest)},
             rot={0: rot(rest), .08: rot(rest), .165: rot(under), .25: rot(g), .50: rot(g), .59: rot(under), .68: rot(low), .84: rot(low), 1: rot(rest)},
-            right={0: (6.4, 95), .5: (6.4, 100), 1: (6.4, 95)}, left={0: (15.2, self.LEFT), .08: (15.2, self.LEFT), .22: (15.2, -140), .55: (15.2, -140), .72: (15.2, self.LEFT), 1: (15.2, self.LEFT)}, free={0: 0, 1: 0},
+            right={0: (6.4, 95), .5: (6.4, 100), 1: (6.4, 95)}, left={0: (15.2, self.LEFT), .07: (15.2, self.LEFT), .19: (prop - 3.3, -168), .55: (prop - 3.3, -168), .72: (15.2, self.LEFT), 1: (15.2, self.LEFT)}, free={0: 0, 1: 0},
             away={0: 0, .58: 0, .71: 1, .78: 1, .90: 0, 1: 0},
-            pole_r={0: r, .24: (-5, -1.6, -2.2), .52: (-5, -1.6, -2.2), .7: (-3, -4, -2), 1: r}, pole_l={0: l, .25: (2.5, 0, -5), .52: (2.5, 0, -5), 1: l},
+            pole_r={0: r, .24: (-5, -1.6, -2.2), .52: (-5, -1.6, -2.2), .7: (-3, -4, -2), 1: r}, pole_l={0: l, .22: (4, 0, -4.5), .54: (4, 0, -4.5), 1: l},
             lock={0: 0, .10: 0, .22: -28, .335: -28, .352: 34, .55: 34, .75: 0, 1: 0},
-            step={0: self.step, .08: self.step + [.2, 1, .8], .18: self.plant + [0, -1, .9], .24: self.plant, .53: self.plant, .58: self.plant + [-.3, -1.2, 1.7], .65: self.step + [.4, 2.4, 2.4], .72: self.step, 1: self.step})
+            fork={0: (self.FORK, 2.5), .07: (self.FORK, 2.5), .19: (prop, 1.2), .55: (prop, 1.2), .72: (self.FORK, 2.5), 1: (self.FORK, 2.5)},
+            step={0: self.step, .05: self.step + [-.2, .6, 1.2], .125: self.plant + [-.2, -.9, 2.6], .175: self.plant + [0, .1, 1.2], .20: self.plant, .54: self.plant, .60: self.plant + [0, -.4, 2.2],
+                  .665: self.step + [-.8, 1.6, 2.4], .72: self.step, 1: self.step})
 
     def extra(self, k, t, gun):
-        rest = self.staff(gun, k('step', t))
+        foot = k('step', t)
+        rest = self.staff(gun, foot, *map(float, k('fork', t)))
+        # What it lacks: in the air the foot gives way, on the ground the gun jumps a little in the fork.
+        rest[:, 3] += (foot - at(rest, [0, self.STAFF, 0])) * np.clip(1 - (foot[2] - STONE), 0, 1)
         return {'rest': rest}
 
     def rest_falls(self, t, gun):

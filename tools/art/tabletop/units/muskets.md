@@ -26,7 +26,8 @@
 - **How he fires:** plate 12, ["Fire"](https://commons.wikimedia.org/wiki/File:Aanwijzing_12_voor_het_hanteren_van_het_musket_-_Schiet_(Jacob_de_Gheyn,_1607).jpg), of de Gheyn's
   drill book of 1607. The musket lies level in the fork, the left hand holds the stock at the fork, the right elbow is up and the left leg forward.
   One difference, for the size of his base: on the plate the foot of the rest stands a little ahead of the fork. Here it stands behind it, since the stone ends
-  there. The rest keeps one length, 28.8 map units or about 134 cm, and the stock slides in the fork when it kicks.
+  there, on open stone to the right of his left boot, so that it isn't drawn across that boot when he faces the player. The rest keeps one length, 28.8 map units or
+  about 134 cm. He plants it, lets the gun settle, fires, and lifts gun and rest off together. At the kick the foot stays put, and the stock slides and hops a little in the fork.
 - **How he marches:** as on plate 13, ["Take off your musket and carry it beside your rest"](https://commons.wikimedia.org/wiki/File:Aanwijzing_13_voor_het_hanteren_van_het_musket_-_V_Musquet_afneemt_ende_neffens_u_furquet_draecht_(Jacob_de_Gheyn,_1607).jpg):
   the musket slants up across him, the left hand has stock and rest together, the right hand is at the lock, and the rest points down past the butt. On the plate
   the rest lies closer along the stock. For a long march plate 2 has the gun on the left shoulder. The map turns standing into marching along straight lines, and
