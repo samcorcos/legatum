@@ -120,6 +120,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {fireLine}</p>}
         {(() => {
           const mfg = unsuppliedManufacturedGood(unit);
+          if (unit.also_unsupplied && mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: short of {unsuppliedShortageName(unit)}.</p>;
           if (unit.unsupplied && mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: short of {unit.unsupplied} and {mfg} ({unsuppliedConverterHint(mfg)}). It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>;
           if (unit.unsupplied) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: you are short of {unit.unsupplied}. It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>;
           if (mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: no {mfg} supply — {unsuppliedConverterHint(mfg)}.</p>;

@@ -6,7 +6,7 @@
 import { AskNudge } from './ask/AskLink';
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
-import { MACHINES_RULE, MUNITIONS_RULE, RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
+import { MICROCHIPS_RULE, MACHINES_RULE, MUNITIONS_RULE, RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Faction, Hex, Order, OrderError, PlayerView, Resource, SupplyView } from '../types';
 
 import { placeName } from '../empires';
@@ -18,7 +18,7 @@ import { iconUrl, resourceArtUrl } from '../icons';
 import { Amounts } from './Amounts';
 import { useGame } from '../store';
 import { UNIT_STATS, industryUse, itemName, pluralUnit, sameItem, unitRequires } from '../data';
-import { MUNITIONS_PER_WORKS, ammoniaPlant, corridorCityName, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed, showIndustryChips, showMachinesChip, showMunitionsChip, showSteelChip, unitMachinesNeed, unitMunitionsNeed, unitSteelNeed } from '../industry';
+import { MICROCHIPS_PER_FAB, chipBatches, chipCommitments, industryBuildingRecipe, itemMicrochipsNeed, projectMicrochips, showMicrochipsChip, unitMicrochipsNeed, MUNITIONS_PER_WORKS, ammoniaPlant, corridorCityName, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed, showIndustryChips, showMachinesChip, showMunitionsChip, showSteelChip, unitMachinesNeed, unitMunitionsNeed, unitSteelNeed } from '../industry';
 import { blockerChip } from '../whereToBuild';
 import { liveResourceBlocker, pendingSupply } from './productionPurchases';
 import { undeliveredLines } from '../undelivered';
@@ -382,32 +382,19 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
         {idle > 0 && <span className="supply-idle neg">{idle} idle</span>}
       </Tip>;
     })}
-    {ind && <>
-      {showSteelChip(view) && <Tip key="Steel" rich content={ind.steel.tip} summary={ind.steel.summary}
-        className={`stat supply-stat supply-steel${ind.steel.short ? ' supply-short' : ''}`}>
-        <SupplyIcon resource="Steel" size={24} />
-        <span className="supply-name">Steel</span>
-        {ind.steel.short && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Short of Steel" />}
-        <b data-testid="supply-Steel" data-spare={ind.steel.spare} aria-label={`Steel: ${ind.steel.spare} spare of ${ind.steel.supply} supplied`}>{ind.steel.spare}/{ind.steel.supply}</b>
-        {ind.steel.idle > 0 && <span className="supply-idle neg">{ind.steel.idle} idle</span>}
-      </Tip>}
-      {showMunitionsChip(view) && <Tip key="Munitions" rich content={ind.munitions.tip} summary={ind.munitions.summary}
-        className={`stat supply-stat supply-munitions${ind.munitions.short ? ' supply-short' : ''}`}>
-        <SupplyIcon resource="Munitions" size={24} />
-        <span className="supply-name">Munitions</span>
-        {ind.munitions.short && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Short of Munitions" />}
-        <b data-testid="supply-Munitions" data-spare={ind.munitions.spare} aria-label={`Munitions: ${ind.munitions.spare} spare of ${ind.munitions.supply} supplied`}>{ind.munitions.spare}/{ind.munitions.supply}</b>
-        {ind.munitions.idle > 0 && <span className="supply-idle neg">{ind.munitions.idle} idle</span>}
-      </Tip>}
-      {showMachinesChip(view) && <Tip key="Machines" rich content={ind.machines.tip} summary={ind.machines.summary}
-        className={`stat supply-stat supply-machines${ind.machines.short ? ' supply-short' : ''}`}>
-        <SupplyIcon resource="Machines" size={24} />
-        <span className="supply-name">Machines</span>
-        {ind.machines.short && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Short of Machines" />}
-        <b data-testid="supply-Machines" data-spare={ind.machines.spare} aria-label={`Machines: ${ind.machines.spare} spare of ${ind.machines.supply} supplied`}>{ind.machines.spare}/{ind.machines.supply}</b>
-        {ind.machines.idle > 0 && <span className="supply-idle neg">{ind.machines.idle} idle</span>}
-      </Tip>}
-    </>}
+    {ind && ([
+      ['Steel', showSteelChip(view), ind.steel],
+      ['Munitions', showMunitionsChip(view), ind.munitions],
+      ['Machines', showMachinesChip(view), ind.machines],
+      ['Microchips', showMicrochipsChip(view), ind.microchips],
+    ] as const).map(([name, show, good]) => show && <Tip key={name} rich content={good.tip} summary={good.summary}
+      className={`stat supply-stat supply-${name.toLowerCase()}${good.short ? ' supply-short' : ''}`}>
+      <SupplyIcon resource={name} size={24} />
+      <span className="supply-name">{name}</span>
+      {good.short && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label={`Short of ${name}`} />}
+      <b data-testid={`supply-${name}`} data-spare={good.spare} aria-label={`${name}: ${good.spare} spare of ${good.supply} supplied`}>{good.spare}/{good.supply}</b>
+      {good.idle > 0 && <span className="supply-idle neg">{good.idle} idle</span>}
+    </Tip>)}
   </div>;
 }
 
@@ -446,9 +433,9 @@ function steelDirectUsedEntries(view: PlayerView): { users: UsedEntry[]; held: U
 }
 
 /** A bomber appears under both supplies. Only the missing allocation is marked idle. */
-function materialUsedEntries(view: PlayerView, material: 'Munitions' | 'Machines', maxIdle?: number): { users: UsedEntry[]; held: UsedEntry[] } {
-  const unitNeeds = material === 'Machines' ? unitMachinesNeed : unitMunitionsNeed;
-  const itemNeeds = material === 'Machines' ? itemMachinesNeed : itemMunitionsNeed;
+function materialUsedEntries(view: PlayerView, material: 'Munitions' | 'Machines' | 'Microchips', maxIdle?: number): { users: UsedEntry[]; held: UsedEntry[] } {
+  const unitNeeds = material === 'Microchips' ? unitMicrochipsNeed : material === 'Machines' ? unitMachinesNeed : unitMunitionsNeed;
+  const itemNeeds = material === 'Microchips' ? itemMicrochipsNeed : material === 'Machines' ? itemMachinesNeed : itemMunitionsNeed;
   const faction = viewerFaction(view);
   const byKind = new Map<string, { label: string; count: number; idle: number; targets: UsedEntry['targets'] }>();
   const add = (kind: Parameters<typeof itemName>[0] & { kind: 'Unit' }, id: number, targetKind: 'unit' | 'air', hex: Hex, idle: boolean) => {
@@ -462,7 +449,7 @@ function materialUsedEntries(view: PlayerView, material: 'Munitions' | 'Machines
   };
   for (const u of view.units) {
     if (u.owner !== view.me || !unitNeeds(u.kind)) continue;
-    const idle = u.unsupplied_manufactured === material || (material === 'Machines' && !u.unsupplied_manufactured && !u.unsupplied_siege_steel && Boolean(u.unsupplied_steel));
+    const idle = u.unsupplied_manufactured === material || u.also_unsupplied === material || (material === 'Machines' && !u.unsupplied_manufactured && !u.unsupplied_siege_steel && Boolean(u.unsupplied_steel));
     add({ kind: 'Unit', unit: u.kind }, u.id, 'unit', u.pos, idle);
   }
   for (const a of view.aircraft ?? []) {
@@ -495,14 +482,29 @@ function materialUsedEntries(view: PlayerView, material: 'Munitions' | 'Machines
   return { users, held };
 }
 
-/** Shared live Industry Steel, Munitions & Machines projection used by tips and chips. */
+/** Shared live Industry supply projection used by tips and chips. */
 function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]) {
   const iv = view.industry!;
   const pending = orders.length ? pendingSupply(view, orders, errors) : null;
   const oilView = (view.supply ?? []).find((s) => s.resource === 'Oil');
   const oilRevealed = Boolean(oilView?.revealed || view.research.known.includes('Combustion'));
   const oilAdded = pending?.supplyAdded.get('Oil') ?? 0;
-  const oilSupply = (oilView?.supplied.total ?? 0) + oilAdded;
+  const chips = projectMicrochips(iv, {
+    chips: pending?.microchipsDelta, deployed: pending?.deployedChipDelta, machines: pending?.machinesDelta,
+    steel: (pending?.steelDemandDelta ?? 0) - (pending?.steelSupplyDelta ?? 0),
+    factories: pending?.boughtFactoryCities.size, fabs: pending?.boughtChipFabCities.size,
+    oil: oilAdded, silicon: pending?.supplyAdded.get('Silicon'),
+  });
+  const chipIdle = Math.max(0, (iv.microchips_idle ?? 0) - (pending?.microchipsIdleFreed ?? 0));
+  const chipFreed = pending?.microchipsEntries.filter(e => e.count < 0).length ?? 0;
+  const activeBatches = chipBatches((iv.microchips_used ?? 0) - chipFreed - chipIdle);
+  const chipSupply = pending ? chips.supply : (iv.microchips_supply ?? chips.supply);
+  const chipSpare = Math.max(0, chipSupply - chips.committed);
+  const chipShort = chips.committed > chipSupply || chipIdle > 0;
+  const batchDelta = chipBatches(chips.committed) - chipBatches(chipCommitments(iv));
+  // A zero net supply is omitted on the wire, even if a deposit powers a Fab.
+  const oilBefore = iv.oil_available ?? ((oilView?.supplied.total ?? 0) - (iv.nuclear_fission ? 0 : chipBatches(chipCommitments(iv))));
+  const oilSupply = Math.max(0, oilBefore + oilAdded - (iv.nuclear_fission ? 0 : batchDelta));
   const niterView = (view.supply ?? []).find((s) => s.resource === 'Niter');
   const coalView = (view.supply ?? []).find((s) => s.resource === 'Coal');
   const niterRevealed = Boolean(niterView?.revealed || view.research.known.includes('Gunpowder'));
@@ -533,16 +535,21 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
       || pending.steelDemandDelta !== 0
       || oilAdded !== 0
       || pending.boughtFactoryCities.size > 0
+      || batchDelta !== 0
       || machinesDelta !== 0
     ),
   );
   const machinesNewCap = Math.min(factoryCount, steelForNewMachines, oilRevealed ? oilSupply : 0);
   const machinesSpareForNew = Math.max(0, machinesNewCap - machinesCommitted);
+  // Existing Machines keep seniority over idle Microchips and builds. Only covered
+  // batches compete with them for power. All committed batches limit new orders.
+  const oilForActive = oilBefore + oilAdded
+    + (iv.nuclear_fission ? 0 : chipBatches(chipCommitments(iv)) - activeBatches);
   const machinesCovered = Math.min(
     Math.max(0, iv.machines_used - machinesIdle - freedCoveredMachines),
     factoryCount,
     steelSupply,
-    oilRevealed ? oilSupply : 0,
+    oilRevealed ? Math.max(0, oilForActive) : 0,
   );
   const machinesSupply = machinesChanged
     ? Math.max(machinesNewCap, machinesCovered + machinesSpareForNew)
@@ -613,6 +620,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   return {
     iv,
     pending,
+    chips, chipSupply, chipSpare, chipIdle, chipShort,
     oilRevealed,
     oilSupply,
     niterRevealed,
@@ -826,6 +834,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
     machinesReconciled,
     machinesDeficit,
   } = projectedIndustry(view, orders, errors);
+  const batches = chipBatches(chipCommitments(view.industry!));
   const { users, held: rawHeld } = materialUsedEntries(view, 'Machines', machinesReconciled ? machinesDeficit : undefined);
   const held = pending?.replacedMachinesCities.size
     ? rawHeld.filter((e) => !e.targets.some((t) => t.kind === 'city' && pending.replacedMachinesCities.has(t.id)))
@@ -879,10 +888,11 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
     )}
     <div className="bd supply-used">
       <div className="bd-title">Units and aircraft using Machines</div>
+      {batches > 0 && <div className="bd-row"><span>Chip Fab batches</span><span>{batches}</span></div>}
       {users.map((e, i) => <UsedRow key={`${e.label}-${i}`} e={e} />)}
       {held.map((e, i) => <UsedRow key={`held-${e.label}-${i}`} e={e} className="supply-held" />)}
       {queued.map((e, i) => <UsedRow key={`queued-${e.label}-${i}`} e={e} className={e.count < 0 ? 'supply-freed' : 'supply-queued'} />)}
-      {users.length === 0 && held.length === 0 && queued.length === 0 && <div className="bd-row muted">No tanks, mechanised infantry or aircraft use Machines yet.</div>}
+      {users.length === 0 && held.length === 0 && queued.length === 0 && batches === 0 && <div className="bd-row muted">No tanks, mechanised infantry or aircraft use Machines yet.</div>}
     </div>
     {short
       ? <div className="bd-row neg supply-totals"><span>Needs {machinesUsed}, supplies {machinesSupply}</span><b>Short by {Math.max(1, machinesUsed - machinesSupply)}</b></div>
@@ -890,7 +900,34 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
   </div>;
 }
 
-/** Steel, Munitions & Machines chip models for both desktop TopBar/Strip and mobile SupplyRail. */
+export function MicrochipsTip({ view, orders = [], errors = [] }: { view: PlayerView; orders?: readonly Order[]; errors?: readonly OrderError[] }) {
+  const { iv, pending, chips, chipSupply, chipSpare, chipShort } = projectedIndustry(view, orders, errors);
+  const { users, held: rawHeld } = materialUsedEntries(view, 'Microchips');
+  const held = rawHeld.filter((e) => !e.targets.some((t) => t.kind === 'city' && pending?.replacedMicrochipsCities.has(t.id)));
+  const queued = pending?.microchipsEntries ?? [];
+  const fabs = new Set([...(iv.chip_fab_cities ?? []), ...(pending?.boughtChipFabCities ?? [])]);
+  return <div className="bd supply-tip" data-testid="microchips-tip">
+    <div className={`bd-title${chipShort ? ' supply-missing-title' : ''}`}>
+      {chipShort ? `Short of Microchips: needs ${chips.committed}, supplies ${chipSupply}` : `Microchips · ${chipSpare} spare of ${chipSupply}`}
+    </div>
+    <div className="bd-note">{industryUse('Microchips', view.research.known)}</div>
+    <div className="bd-note"><Amounts text={`Each Chip Fab makes a batch on demand. ${industryBuildingRecipe('ChipFab', undefined, true, iv.nuclear_fission)}`} /></div>
+    <div className="bd-note">{iv.nuclear_fission ? 'Nuclear Fission supplies the fab’s power. Machines still need Oil.' : 'Nuclear Fission removes the extra Oil cost. Machines still need Oil.'}</div>
+    {view.cities.filter((c) => fabs.has(c.id)).map((c) =>
+      <UsedRow key={c.id} e={{ label: `Chip Fab in ${c.name}`, count: MICROCHIPS_PER_FAB, targets: [{ kind: 'city', id: c.id, hex: c.pos }] }} />)}
+    {chips.blocker && <div className="bd-note" data-testid="microchips-bottleneck"><Amounts text={chips.blocker} /></div>}
+    <div className="bd supply-used">
+      <div className="bd-title">Units using Microchips</div>
+      {users.map((e, i) => <UsedRow key={i} e={e} />)}
+      {held.map((e, i) => <UsedRow key={`held-${i}`} e={e} className="supply-held" />)}
+      {queued.map((e, i) => <UsedRow key={`queued-${i}`} e={e} className={e.count < 0 ? 'supply-freed' : 'supply-queued'} />)}
+      {!chips.committed && <div className="bd-row muted">No Microchips in use.</div>}
+    </div>
+    <div className="bd-row bd-total"><span>Spare</span><span>{chipSpare}</span></div>
+  </div>;
+}
+
+/** Manufactured supply chip models for both desktop TopBar/Strip and mobile SupplyRail. */
 export function industryChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
   const {
     pending,
@@ -918,6 +955,7 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
     machinesCommitted,
     machinesIdle,
     existingMachinesShort,
+    chips, chipSupply, chipSpare, chipIdle, chipShort,
   } = projectedIndustry(view, orders, errors);
   const hasBlockedFor = (word: string) => view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => {
     if (pending && sameItem(o.item, pending.effectiveProducing.get(c.id) ?? null)) return false;
@@ -983,6 +1021,12 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
   return {
     steel: { used: steelCommitted, supply: steelSupply, spare: steelSpare, idle: steelIdle, short: steelAnyShort, summary: `${steelSummary} 1 Iron at a ${forge}. ${industryUse('Steel', view.research.known)} ${hint}`, tip: <SteelTip view={view} orders={orders} errors={errors} /> },
     munitions: { used: munitionsCommitted, supply: munitionsSupply, spare: munitionsSpare, idle: munitionsIdle, short: munitionsShort, summary: `${munitionsSummary} 1 Niter + 1 Coal at a Munitions Works. ${industryUse('Munitions', view.research.known)} ${hint}`, tip: <MunitionsTip view={view} orders={orders} errors={errors} /> },
+    microchips: {
+      used: chips.committed, supply: chipSupply, spare: chipSpare, idle: chipIdle,
+      short: chipShort || (!chipSpare && hasBlockedFor('Microchip')),
+      summary: `Microchips: ${chipSpare} of ${chipSupply} spare (${chips.committed} in use). ${MICROCHIPS_RULE} ${industryUse('Microchips', view.research.known)} ${hint}`,
+      tip: <MicrochipsTip view={view} orders={orders} errors={errors} />,
+    },
     machines: { used: machinesCommitted, supply: machinesSupply, spare: machinesSpare, idle: machinesIdle, short: machinesShort, summary: `${machinesSummary} ${MACHINES_RULE} ${industryUse('Machines', view.research.known)} ${hint}`, tip: <MachinesTip view={view} orders={orders} errors={errors} /> },
   };
 }

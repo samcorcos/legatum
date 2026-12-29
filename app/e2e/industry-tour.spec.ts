@@ -150,7 +150,26 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('supply-Machines')).toHaveCount(0);
     });
 
-    test('Research shows gunpowder and bomber supplies', async ({ page }) => {
+    test('Command search connects units and materials in both directions', async ({ page }) => {
+      await openSave(page, germanyIndustrySave);
+      await page.keyboard.press('Meta+k');
+      const search = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
+      const description = page.locator('.command-text');
+      for (const [query, expected, name] of [
+        ['Tank', /Uses 1 Machines.*1 Steel.*1 Oil/, 'tank'],
+        ['what units need munitions?', /Musketmen.*Rocket Artillery.*Bombers/, 'munitions'],
+        ['what units need chips?', /Rocket Artillery.*Jet Fighters.*Stealth Bombers/, 'chips'],
+        ['Jet Bomber', /Uses 1 Microchip.*1 Munitions/, 'jet'],
+      ] as const) {
+        await search.fill(query);
+        await expect(description).toContainText(expected);
+        await expect(description).toBeInViewport();
+        expect(await description.evaluate((box) => box.scrollHeight <= box.clientHeight), query).toBe(true);
+        await shot(page, `industry-lookup-${name}-${vp.name}`);
+      }
+    });
+
+    test('Research shows supplies from gunpowder through guided missiles', async ({ page }) => {
       await openSave(page, germanyIndustrySave);
       await page.getByRole('button', { name: /^Research/ }).click();
       await page.locator('.tree-node[data-tech="Machinery"]').click();
@@ -179,6 +198,23 @@ for (const vp of VIEWPORTS) {
       await expect(card).toContainText('1 Steel and 1 Oil');
       await expect(card).toContainText('1 Niter and 1 Coal');
       await shot(page, `industry-bomber-${vp.name}`);
+      await page.locator('.tree-node[data-tech="Semiconductors"]').click();
+      const inspector = page.locator('.tree-inspector');
+      await expect(inspector).toContainText('Reveals Silicon');
+      await expect(inspector).toContainText('Chip Fab');
+      await shot(page, `industry-fab-tech-${vp.name}`);
+      await page.locator('.tree-node[data-tech="NuclearFission"]').click();
+      await expect(inspector).toContainText('Machines still need Oil');
+      await page.locator('.tree-node[data-tech="JetEngines"]').click();
+      await expect(inspector.locator('.era-unlock').filter({ hasText: 'Jet Bomber' })).toContainText('Uses 1 Microchip · 1 Munitions');
+      await page.locator('.tree-node[data-tech="GuidedMissiles"]').click();
+      const rocket = inspector.locator('.era-unlock').filter({ hasText: 'Rocket Artillery' });
+      await expect(rocket).toContainText('Uses 1 Microchip · 1 Munitions');
+      await rocket.hover();
+      await expect(card).toContainText('Chip Fab');
+      await expect(card).toContainText('1 Silicon');
+      await expect(card).toContainText('1 Niter and 1 Coal');
+      await shot(page, `industry-rocket-${vp.name}`);
     });
 
     test('Machine-Age HUD, CityPanel Factory/corridor/Egypt, UnitPanel unsupplied_steel, and road-corridor map overlay', async ({ page }) => {
@@ -566,14 +602,16 @@ for (const vp of VIEWPORTS) {
       }, { tankId: staged.tankId, donorId: staged.donorId });
       expect(starvedId).toBe(950);
       await expect(page.getByTestId('supply-Machines')).toHaveText('0/1');
-      await expect(page.getByTestId('unit-unsupplied-steel')).toContainText('no Machines supply — Working Factories make Machines from Steel and Oil');
-      await expect(page.getByTestId('unit-strength-was')).toContainText('was 52: no Machines');
+      // gate-allow: the shared shortage formatter now inserts the material name.
+      const missingMachines = 'no Machines';
+      await expect(page.getByTestId('unit-unsupplied-steel')).toContainText(`${missingMachines} supply — Working Factories make Machines from Steel and Oil`);
+      await expect(page.getByTestId('unit-strength-was')).toContainText(`was 52: ${missingMachines}`);
       await shot(page, `industry-unit-unsupplied-${vp.name}`);
 
       await selectBomber(page, staged.donorId);
       const wing = page.getByTestId('air-wing');
       await expect(wing).toContainText('Uses 1 Machines · 1 Munitions');
-      await expect(wing.getByTestId('unit-unsupplied-steel')).toContainText('−25%: no Machines and Munitions supply');
+      await expect(wing.getByTestId('unit-unsupplied-steel')).toContainText(`−25%: ${missingMachines} and Munitions supply`);
       const supply = wing.locator('.up-stat-wide');
       const amounts = supply.locator('[data-amount]');
       await expect(amounts).toHaveCount(2);
@@ -582,6 +620,32 @@ for (const vp of VIEWPORTS) {
       await shot(page, `industry-hangar-${vp.name}`);
       await wing.getByRole('button', { name: 'Disband', exact: true }).hover();
       await expect(page.getByRole('tooltip')).toContainText('Frees a hangar slot, 1 Machines and 1 Munitions');
+    });
+
+    test('Microchips show shared capacity and the extra Oil in the supply bar', async ({ page }) => {
+      await openSave(page, germanyIndustrySave);
+      await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        const v = s.views![s.seat]!;
+        const city = v.cities.find((c) => c.owner === v.me)!;
+        const next: PlayerView = {
+          ...v,
+          research: { ...v.research, known: [...v.research.known, 'Semiconductors'] },
+          industry: {
+            ...v.industry!, steel_supply: 1, machines_supply: 1, oil_available: 2, silicon_available: 1,
+            factory_cities: [city.id], chip_fab_cities: [city.id], microchips_supply: 2,
+          },
+        };
+        s.set({ views: s.views!.map((old, i) => i === s.seat ? next : old) });
+      });
+      const chips = page.getByTestId('supply-Microchips');
+      await expect(chips).toHaveText('2/2');
+      await chips.click();
+      const tip = page.getByTestId('microchips-tip');
+      await expect(tip).toContainText('1 Machines + 1 Oil + 1 Silicon');
+      await expect(tip).toContainText('Nuclear Fission');
+      await expect(tip).toBeInViewport();
+      await shot(page, `industry-microchips-${vp.name}`);
     });
 
     test('the narrow desktop frame keeps aircraft stats and supplies inside the card', async ({ page }) => {

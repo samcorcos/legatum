@@ -184,10 +184,11 @@ export type BuildingKind =
   | 'KennedySpaceCenter'
   | 'FertilizerWorks'
   | 'HaberBoschPlant'
-  | 'MunitionsWorks';
+  | 'MunitionsWorks'
+  | 'ChipFab';
 
 /** One manufactured strategic material in Industry (Beta). */
-export type ManufacturedGood = 'Steel' | 'Munitions' | 'Machines';
+export type ManufacturedGood = 'Steel' | 'Munitions' | 'Machines' | 'Microchips';
 
 /** Unified direct strategic supply kind shown on build, unit, upgrade, and aircraft cards. */
 export type SupplyKind = Resource | ManufacturedGood;
@@ -242,6 +243,7 @@ export type TechId =
   | 'MechanisedWarfare'
   | 'CompositeArmour'
   | 'Semiconductors'
+  | 'NuclearFission'
   | 'GuidedMissiles'
   | 'JetEngines'
   | 'GreenRevolution'
@@ -462,6 +464,7 @@ export interface UnitView {
   unsupplied?: Resource | null;
   /** Industry (Beta) (#3691): manufactured good (Steel, Munitions, Machines) this unit is short of. */
   unsupplied_manufactured?: ManufacturedGood | null;
+  also_unsupplied?: ManufacturedGood | null;
   /** Industry (Beta) (#3691): true when this unit's optional Siege is short of Steel. */
   unsupplied_siege_steel?: boolean;
   /** Industry (Beta) (#3333): true whenever `unsupplied_manufactured` or `unsupplied_siege_steel` is set. */
@@ -1217,6 +1220,14 @@ export interface IndustryView {
   machines_used: number;
   machines_reserved?: number;
   machines_idle?: number;
+  microchips_supply?: number;
+  microchips_used?: number;
+  microchips_reserved?: number;
+  microchips_idle?: number;
+  chip_fab_cities?: CityId[];
+  building_chip_fab?: boolean;
+  silicon_available?: number;
+  nuclear_fission?: boolean;
   steel_for_machines?: number;
   oil_available?: number;
   forge_cities?: CityId[];
@@ -1715,6 +1726,7 @@ export type Event =
   | { type: 'MunitionsShortage'; player: PlayerId; idle: number; supplied: number; used: number }
   /** Industry (Beta) (#3691): Machines-using units and aircraft idle for lack of Machines. */
   | { type: 'MachinesShortage'; player: PlayerId; idle: number; supplied: number; used: number }
+  | { type: 'MicrochipsShortage'; player: PlayerId; idle: number; supplied: number; used: number }
   | { type: 'ResourceLeaseExpiring'; player: PlayerId; from: PlayerId; resource: Resource; amount: number; turns_left: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }

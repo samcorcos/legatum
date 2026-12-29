@@ -979,7 +979,7 @@ fn spots_deduplication_twin_suffix_and_surprise_war_strikes() {
 }
 
 #[test]
-fn air_upgrade_keeps_machines_and_adds_silicon_for_stealth() {
+fn bomber_upgrades_reuse_machines_for_microchips_and_keep_munitions() {
     let (mut view, _, _, id) = wing(None, RelationState::War);
     view.rule_experiments.industry = true;
     view.economy.gold = 500;
@@ -991,21 +991,48 @@ fn air_upgrade_keeps_machines_and_adds_silicon_for_stealth() {
         to: UnitKind::JetBomber,
         cost: 100,
     }];
+    assert!(
+        air_upgrades(&view, &plane, &[])[0]
+            .blocker
+            .as_deref()
+            .unwrap()
+            .contains("Microchip")
+    );
+    view.industry = Some(legatum_core::industry::IndustryView {
+        machines_used: 1,
+        steel_supply: 1,
+        factory_cities: vec![plane.city],
+        chip_fab_cities: vec![plane.city],
+        silicon_available: 1,
+        oil_available: 1,
+        ..Default::default()
+    });
+    assert!(
+        air_upgrades(&view, &plane, &[])[0]
+            .blocker
+            .as_deref()
+            .unwrap()
+            .contains("extra Oil")
+    );
+    view.industry.as_mut().unwrap().nuclear_fission = true;
     let row = |a: &legatum_core::view::AircraftView| air_upgrades(&view, a, &[]).remove(0);
     assert_eq!(row(&plane).blocker, None);
     assert_eq!(
         row(&plane).uses.as_deref(),
-        Some("Uses 1 Machines · 1 Munitions")
+        Some("Uses 1 Microchip · 1 Munitions")
     );
     plane.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Machines);
-    assert_eq!(row(&plane).blocker.as_deref(), Some("Requires Machines."));
+    plane.also_unsupplied = Some(legatum_core::ManufacturedGood::Munitions);
+    assert_eq!(row(&plane).blocker.as_deref(), Some("Requires Munitions."));
     plane.unsupplied_manufactured = None;
+    plane.also_unsupplied = None;
+    plane.kind = UnitKind::JetBomber;
     plane.upgrade_options[0].to = UnitKind::StealthBomber;
     assert_eq!(
         row(&plane).uses.as_deref(),
-        Some("Uses 1 Machines · 1 Munitions · 1 Silicon")
+        Some("Uses 1 Microchip · 1 Munitions")
     );
-    assert!(row(&plane).blocker.unwrap().contains("Silicon"));
+    assert_eq!(row(&plane).blocker, None);
 }
 
 #[test]

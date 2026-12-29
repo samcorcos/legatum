@@ -449,7 +449,7 @@ fn record_unit_shortage(
     kind: UnitKind,
     siege: bool,
     unsupplied: Option<legatum_core::resources::Resource>,
-    unsupplied_mfg: Option<legatum_core::industry::ManufacturedGood>,
+    unsupplied_mfg: [Option<legatum_core::industry::ManufacturedGood>; 2],
     unsupplied_siege_steel: bool,
     unsupplied_steel: bool,
 ) {
@@ -471,7 +471,7 @@ fn record_unit_shortage(
             });
         }
     }
-    if let Some(material) = unsupplied_mfg {
+    for material in unsupplied_mfg.into_iter().flatten() {
         ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
             user: SupplyUser::Unit { unit: id },
             material,
@@ -479,7 +479,8 @@ fn record_unit_shortage(
             idle: true,
             bottleneck: None,
         });
-    } else if unsupplied_steel && !unsupplied_siege_steel {
+    }
+    if unsupplied_mfg[0].is_none() && unsupplied_steel && !unsupplied_siege_steel {
         let material = legatum_core::industry::unit_manufactured_need(kind)
             .unwrap_or(legatum_core::industry::ManufacturedGood::Steel);
         ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
@@ -719,7 +720,7 @@ impl Arena {
                     u.kind,
                     u.siege,
                     u.unsupplied,
-                    u.unsupplied_manufactured,
+                    [u.unsupplied_manufactured, u.also_unsupplied],
                     u.unsupplied_siege_steel,
                     u.unsupplied_steel,
                 );
@@ -967,24 +968,10 @@ impl Arena {
                 a.kind,
                 false,
                 a.unsupplied,
-                a.unsupplied_manufactured,
+                [a.unsupplied_manufactured, a.also_unsupplied],
                 false,
                 a.unsupplied_steel,
             );
-            if let Some(material) = a.also_unsupplied {
-                record_unit_shortage(
-                    rules,
-                    &mut own_air_supply_records,
-                    &mut own_air_ind_supply,
-                    a.id,
-                    a.kind,
-                    false,
-                    None,
-                    Some(material),
-                    false,
-                    false,
-                );
-            }
             self.state.next_unit_id = self.state.next_unit_id.max(a.id.0 + 1);
             if !is_external_striker && !is_passive_held_guard {
                 own_planes.push(a.id);
@@ -11570,7 +11557,7 @@ mod tests {
     #[test]
     fn arena_imports_visible_combatant_rival_land_shortages_only() {
         use legatum_core::industry::{IndustrySupplyRecord, ManufacturedGood};
-        use legatum_core::resources::{self, Resource, SupplyUser};
+        use legatum_core::resources::{self, SupplyUser};
         use legatum_core::rules::battle;
         use legatum_core::{GameSetup, player_view};
 
@@ -11610,7 +11597,7 @@ mod tests {
         let mut marked_neutral = 0;
         for u in &mut view.units {
             if u.owner == PlayerId(1) {
-                u.unsupplied = (u.kind == UnitKind::CombatDrone).then_some(Resource::Silicon);
+                u.unsupplied = None;
                 u.unsupplied_manufactured = legatum_core::industry::unit_manufactured_need(u.kind);
                 u.unsupplied_steel = u.unsupplied_manufactured.is_some();
                 marked_rivals += 1;
@@ -11675,8 +11662,9 @@ mod tests {
 
         // Visible combatant rival land shortages imported deterministically into player(1).
         assert_eq!(
-            resources::unit_unsupplied(&arena.state, &arena.state.units[&foe_drone]),
-            Some(Resource::Silicon)
+            resources::unit_unsupplied_manufactured(&arena.state, &arena.state.units[&foe_drone])
+                .map(|(g, _)| g),
+            Some(ManufacturedGood::Microchips)
         );
         assert_eq!(
             resources::unit_unsupplied_manufactured(&arena.state, &arena.state.units[&foe_musket])
@@ -11721,8 +11709,9 @@ mod tests {
         scratch.player_mut(PlayerId(1)).industry_supply.clear();
         reset_arena_state(&mut scratch, &arena.state, 7);
         assert_eq!(
-            resources::unit_unsupplied(&scratch, &scratch.units[&foe_drone]),
-            Some(Resource::Silicon)
+            resources::unit_unsupplied_manufactured(&scratch, &scratch.units[&foe_drone])
+                .map(|(g, _)| g),
+            Some(ManufacturedGood::Microchips)
         );
         assert_eq!(
             resources::unit_unsupplied_manufactured(&scratch, &scratch.units[&foe_musket])
@@ -11865,8 +11854,7 @@ mod tests {
             assert_eq!(arena_plan.damage_to_attacker, real_plan.damage_to_attacker);
         }
 
-        // 2. AutonomousArmour under `rules.industry = true` with Silicon (unit_need_in satisfied)
-        //    and NO Oil -> short ONLY on `SupplyUser::Machines` Oil!
+        // 2. Autonomous Armour with Silicon but no Chip Fab lacks Microchips.
         {
             let mut setup = GameSetup::all_ai(93);
             setup.players.truncate(2);
@@ -11901,7 +11889,7 @@ mod tests {
             assert_eq!(resources::unit_unsupplied(&st, &st.units[&my_armour]), None);
             assert_eq!(
                 resources::unit_unsupplied_manufactured(&st, &st.units[&my_armour]).map(|(g, _)| g),
-                Some(legatum_core::ManufacturedGood::Machines)
+                Some(legatum_core::ManufacturedGood::Microchips)
             );
             legatum_core::visibility::update_explored(&mut st);
             let view = player_view(&st, PlayerId(0));
@@ -11920,7 +11908,7 @@ mod tests {
             );
             assert_eq!(
                 arena.state.player(PlayerId(0)).industry_supply[0].material,
-                legatum_core::ManufacturedGood::Machines
+                legatum_core::ManufacturedGood::Microchips
             );
             assert!(arena.state.player(PlayerId(0)).industry_supply[0].idle);
             let real_plan = battle::plan_fight(

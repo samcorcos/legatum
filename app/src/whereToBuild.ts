@@ -11,7 +11,7 @@ import { cityAfterOrders, unlockAfterTombOrder } from './tombForecast';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, Resource } from './types';
 
 /** Supply breakdown chip that a production refusal can open on the top bar. */
-export type SupplyChipKey = Resource | 'Steel' | 'Munitions' | 'Machines';
+export type SupplyChipKey = Resource | 'Steel' | 'Munitions' | 'Machines' | 'Microchips';
 
 /**
  * Buildings whose listed price is this much or more are worth comparing between
@@ -99,6 +99,7 @@ export function shortReason(blocker: string, need: ProductionOption['supply_need
   const idle = /^This city's (.+?) is idle \(no (.+?)\)/.exec(blocker);
   if (idle) return `Its ${idle[1]} is idle (no ${idle[2]})`;
   if (/^Needs a working Factory\b/.test(blocker)) return 'Needs a working Factory';
+  if (/\bMicrochips?\b/.test(blocker)) return 'Needs Microchips';
   if (/\bMachines\b/.test(blocker)) return 'Needs Machines';
   if (/\bMunitions\b/.test(blocker)) return 'Needs Munitions';
   if (/\bSteel\b/.test(blocker)) return 'Needs Steel';
@@ -114,6 +115,7 @@ export function blockerChip(blocker: string, need: ProductionOption['supply_need
   if (idle) return idle[1] as Resource;
   if (/^Needs a working Factory\b/.test(blocker)) return null;
   if (/^This Factory[’']s Steel\b/.test(blocker)) return 'Steel';
+  if (/\bMicrochips?\b/.test(blocker)) return 'Microchips';
   if (/\bMachines\b/.test(blocker)) return 'Machines';
   if (/\bMunitions\b/.test(blocker)) return 'Munitions';
   if (/\bSteel\b/.test(blocker)) return 'Steel';

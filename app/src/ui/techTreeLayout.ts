@@ -28,7 +28,7 @@ const ROWS: TechId[][] = [
   ['Rifling', 'Cannonry', 'MilitaryScience', 'Industrialization', 'Railways', 'SteamPower'],
   ['ReplaceableParts', 'Steel', 'Combustion', 'Flight', 'Electricity', 'AssemblyLine', 'Automobile'],
   ['MassMobilisation', 'Rocketry', 'ArmouredWarfare', 'AirPower', 'Electronics', 'Refrigeration', 'Penicillin'],
-  ['MechanisedWarfare', 'Semiconductors', 'GuidedMissiles', 'CompositeArmour', 'JetEngines', 'GreenRevolution'],
+  ['MechanisedWarfare', 'Semiconductors', 'GuidedMissiles', 'CompositeArmour', 'JetEngines', 'GreenRevolution', 'NuclearFission'],
   ['Robotics', 'AutonomousSystems', 'FusionPower', 'StealthTechnology', 'RecursiveAi'],
 ];
 export interface TreePosition { x: number; y: number; era: number; column: number }

@@ -2,9 +2,9 @@ import {
   ageName, BUILDING_KINDS, BUILDING_NAME, buildingRequires, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECH_ERA, TERRAIN_NAME,
   RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, isNoGoldPlayer, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, treeTechs, viewerMoveCost,
 } from '../data';
-import { INDUSTRY_UNITS_BY_ERA, MACHINES_UNITS, MUNITIONS_UNITS, STEEL_UNITS, isIndustryMode } from '../industry';
+import { INDUSTRY_UNITS_BY_ERA, MACHINES_UNITS, MICROCHIP_UNITS, MUNITIONS_UNITS, STEEL_UNITS, isIndustryMode } from '../industry';
 import { perkName, perkSummary } from '../promotion';
-import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitNeedIn, unitSupplyLine, unitUsesResourceIn } from '../resources';
+import { MACHINES_RULE, MICROCHIPS_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitNeedIn, unitSupplyLine, unitUsesResourceIn } from '../resources';
 import { missionTree } from '../missions/catalog';
 import { missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
@@ -17,7 +17,7 @@ import { benefitLine, techCardUnlocks } from './techCardUnlocks';
 import { YIELD_KEYS, YIELD_LABEL } from './yieldKeys';
 
 /** Their card's second line continues the first, so both are needed. */
-const TWO_LINES = new Set<string>(['FertilizerWorks', 'HaberBoschPlant', 'MunitionsWorks']);
+const TWO_LINES = new Set<string>(['FertilizerWorks', 'HaberBoschPlant', 'MunitionsWorks', 'ChipFab']);
 const sentence = (text: string) => /[.!?]$/.test(text) ? text : text + '.';
 
 /**
@@ -42,15 +42,19 @@ export function topics(s: State): Destination[] {
     .filter((it) => availableToPlayer(faction, it, industry)).map((it) => pluralUnit(itemName(it, faction))));
   const usedBy = (units: readonly UnitKind[]) => `Your ${unitNames(units)} each use 1`;
   if (industry) rows.push(
-    topic('Steel', 'Industry supply', 'forge foundry factory', [usedBy(STEEL_UNITS), STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')),
-    topic('Munitions', 'Industry supply', 'munitions works powder', [usedBy(MUNITIONS_UNITS), MUNITIONS_RULE], guide('cities', 'Steel, Munitions and Machines')),
-    topic('Machines', 'Industry supply', 'machine factory', [usedBy(MACHINES_UNITS), MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')));
+    topic('Steel', 'Industry supply', 'forge foundry factory', [usedBy(STEEL_UNITS), STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Munitions', 'Industry supply', 'munitions works powder', [usedBy(MUNITIONS_UNITS), MUNITIONS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Machines', 'Industry supply', 'machine factory', [usedBy(MACHINES_UNITS), MACHINES_RULE, MICROCHIPS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
+    topic('Microchips', 'Industry supply', 'chips microchip chip fab semiconductor', [usedBy(MICROCHIP_UNITS), MICROCHIPS_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')));
 
   for (const r of RESOURCES) {
     const direct = UNIT_KINDS.filter((u) => unitNeedIn(u, industry) === r);
     const indirect = industry ? INDUSTRY_UNITS_BY_ERA.filter((u) => unitUsesResourceIn(u, r, industry) && !direct.includes(u)) : [];
     const users = direct.length ? [usedBy(direct)] : [];
     if (indirect.length) users.push(`Your ${unitNames(indirect)} use ${r === 'Oil' ? 'Machines' : 'Munitions'} made with ${RESOURCE_INFO[r].name}`);
+    if (industry && (r === 'Silicon' || r === 'Oil' || r === 'Iron')) {
+      users.push(`Your ${unitNames(MICROCHIP_UNITS)} need Microchips`, MICROCHIPS_RULE);
+    }
     // Forges draw the Iron, so unit supply accounting stops before Steel and Machines.
     if (industry && r === 'Iron') users.push(
       `Iron makes Steel for your ${unitNames(STEEL_UNITS)}`,

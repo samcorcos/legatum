@@ -1,6 +1,7 @@
 // Upgrading your army from a list (the desktop's Army overview, ui/ArmyOverview.tsx, and the phone's Cities and Army
 // list, mobile/pages/EmpireListPage.tsx): each unit's and aircraft's upgrade, priced from the view with the same
 // reservations as the unit cards, and the guarded order that queues one. No JSX.
+import { isIndustryMode, upgradeIndustrySupplyNeeds } from './industry';
 import { aircraftStatus, unitStatus } from './armyStatus';
 import { isNoGoldPlayer, itemName, unitClass, unitEraTier } from './data';
 import { pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
@@ -26,11 +27,12 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
     const pending = pendingUnitOrder(orders, u.id);
     const order: Order = { type: 'UpgradeUnit', unit: u.id };
     const balance = spend.available(order);
-    const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions);
+    const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions, balance.microchips);
     const status = unitStatus(u, orders);
     const held = check ? check.heldBack : u.upgrade_held_back;
-    return { id: u.id, air: false, name: name(u.kind), class: unitClass(u.kind) ?? 'Civilian', era: unitEraTier(u.kind), hp: u.hp, status, heldBack: held ? `${name(held.to)} needs ${held.need}` : undefined,
-      offers: check ? [{ order, name: name(check.to), cost: check.cost, need: check.need,
+    const needs = check && isIndustryMode(view) ? upgradeIndustrySupplyNeeds(u.kind, check.to) : undefined;
+    return { id: u.id, air: false, name: name(u.kind), class: unitClass(u.kind) ?? 'Civilian', era: unitEraTier(u.kind), hp: u.hp, status, heldBack: held ? `${name(held.to)} needs ${held.supply_need ?? held.need}` : undefined,
+      offers: check ? [{ order, name: name(check.to), cost: check.cost, need: needs?.[0] ?? check.need, needs,
         blocker: pending ? 'Cancel the queued order in the unit card first.' : check.blocker ?? (check.cost === null ? 'Upgrade unavailable here.' : null) }] : [] };
   });
   const air = (view.aircraft ?? []).filter((u) => u.owner === view.me).map((u): ArmyUnitRow => {
@@ -39,7 +41,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
     return { id: u.id, air: true, name: name(u.kind), class: 'Air', era: unitEraTier(u.kind), hp: u.hp,
       status: aircraftStatus(u, orders),
       offers: (u.upgrade_options ?? []).map((option) => {
-        const { needs, added: need, reason } = airUpgradeSupply(view, u, option.to, spend.airMunitions);
+        const { needs, added: need, reason } = airUpgradeSupply(view, u, option.to, spend.airMunitions, spend.airChipBlocker);
         const spare = need ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - (balance.supply.get(need) ?? 0) : 1;
         return { order: { type: 'UpgradeAircraft', plane: u.id, to: option.via }, name: name(option.to), cost: noGold ? 0 : option.cost, need: needs[0], needs,
           blocker: pending ? 'Cancel the queued order in the aircraft card first.' : !noGold && balance.gold < option.cost ? `Needs ${thousands(option.cost)} Gold (${thousands(balance.gold)} available).` : reason ?? (spare <= 0 ? `Needs 1 spare ${need}.` : null) };

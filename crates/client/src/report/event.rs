@@ -1891,48 +1891,42 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::MunitionsShortage {
             player, idle, used, ..
-        } => {
-            if *idle == 0 && *used == 0 {
-                line(Economy, "No unit uses Munitions any more")
-                    .players([*player])
-                    .weight(0)
-                    .tone(Tone::Neutral)
-            } else if *idle == 0 {
-                line(Economy, "Munitions supply restored")
-                    .players([*player])
-                    .weight(if mine(*player) { 2 } else { 0 })
-                    .tone(ctx.tone_for(*player, true))
-            } else {
-                line(
-                    Economy,
-                    "Short of Munitions. Build a Munitions Works and secure Niter and Coal.",
-                )
-                .players([*player])
-                .weight(if mine(*player) { 2 } else { 0 })
-                .tone(ctx.tone_for(*player, false))
-            }
         }
-        Event::MachinesShortage {
+        | Event::MachinesShortage {
+            player, idle, used, ..
+        }
+        | Event::MicrochipsShortage {
             player, idle, used, ..
         } => {
+            let (good, advice) = match e {
+                Event::MunitionsShortage { .. } => (
+                    "Munitions",
+                    "Build a Munitions Works and secure Niter and Coal.",
+                ),
+                Event::MicrochipsShortage { .. } => (
+                    "Microchips",
+                    "Check your Chip Fabs, Machines, Silicon and Oil.",
+                ),
+                _ => (
+                    "Machines",
+                    "Build a working Factory and secure Steel and Oil.",
+                ),
+            };
             if *idle == 0 && *used == 0 {
-                line(Economy, "No unit uses Machines any more")
+                line(Economy, format!("No unit uses {good} any more"))
                     .players([*player])
                     .weight(0)
                     .tone(Tone::Neutral)
             } else if *idle == 0 {
-                line(Economy, "Machines supply restored")
+                line(Economy, format!("{good} supply restored"))
                     .players([*player])
                     .weight(if mine(*player) { 2 } else { 0 })
                     .tone(ctx.tone_for(*player, true))
             } else {
-                line(
-                    Economy,
-                    "Short of Machines. Build a working Factory and secure Steel and Oil.",
-                )
-                .players([*player])
-                .weight(if mine(*player) { 2 } else { 0 })
-                .tone(ctx.tone_for(*player, false))
+                line(Economy, format!("Short of {good}. {advice}"))
+                    .players([*player])
+                    .weight(if mine(*player) { 2 } else { 0 })
+                    .tone(ctx.tone_for(*player, false))
             }
         }
         Event::ResourceLeaseExpiring {

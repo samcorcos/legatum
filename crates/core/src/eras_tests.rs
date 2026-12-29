@@ -194,7 +194,68 @@ fn each_tree_leaves_out_exactly_the_techs_that_help_no_one_there() {
             .collect::<Vec<_>>()
     };
     assert_eq!(count(standard), [6, 6, 6, 5, 6, 6, 6, 5, 5]);
-    assert_eq!(count(industry), [6, 6, 6, 6, 6, 7, 6, 5, 5]);
+    assert_eq!(count(industry), [6, 6, 6, 6, 6, 7, 6, 6, 5]);
+}
+
+#[test]
+fn chip_fab_is_a_standalone_industry_unlock_at_population_eight() {
+    let item = ProductionItem::Building {
+        building: BuildingKind::ChipFab,
+    };
+    let mut s = game(&[0]);
+    let id = city(&mut s, 0, hex(2, 2), 8);
+    s.player_mut(P0).techs.insert(TechId::Semiconductors);
+    assert!(!economy::can_produce(&s, &s.cities[&id], item));
+    assert!(
+        crate::research::tech_unlocks(&s, P0)
+            .iter()
+            .all(|u| u.item != item)
+    );
+
+    s.setup.industry = true;
+    s.setup.rule_experiments.industry = true;
+    s.player_mut(P0).techs.remove(&TechId::Semiconductors);
+    assert_eq!(
+        economy::production_blocker(&s, &s.cities[&id], item, true).as_deref(),
+        Some("Requires Semiconductors")
+    );
+    let unlock = crate::research::tech_unlocks(&s, P0)
+        .into_iter()
+        .find(|u| u.item == item)
+        .unwrap();
+    assert_eq!(unlock.tech, TechId::Semiconductors);
+    assert_eq!(unlock.min_population, 8);
+    assert_eq!(unlock.predecessor, None);
+    assert_eq!(unlock.yields, Yields::ZERO);
+    assert_eq!(data::item_cost(item), 400);
+
+    s.player_mut(P0).techs.insert(TechId::Semiconductors);
+    s.cities.get_mut(&id).unwrap().population = 7;
+    assert!(!economy::can_produce(&s, &s.cities[&id], item));
+    s.cities.get_mut(&id).unwrap().population = 8;
+    assert!(economy::can_produce(&s, &s.cities[&id], item));
+    economy::install_building(s.cities.get_mut(&id).unwrap(), BuildingKind::ChipFab);
+    assert!(!economy::can_produce(&s, &s.cities[&id], item));
+}
+
+#[test]
+fn nuclear_fission_is_an_industry_branch_after_electronics() {
+    let [standard, industry] = both_trees();
+    let tech = TechId::NuclearFission;
+    let def = eras::tech_def(industry, tech);
+    assert_eq!((def.era, def.cost), (7, 900));
+    assert_eq!(def.prerequisites, &[TechId::Electronics]);
+    for target in [
+        TechId::Semiconductors,
+        TechId::GuidedMissiles,
+        TechId::JetEngines,
+    ] {
+        assert!(!all_needed(industry, target).contains(&tech));
+    }
+    for faction in Faction::ALL {
+        assert!(data::tech_skipped(standard, faction, tech));
+        assert!(!data::tech_skipped(industry, faction, tech));
+    }
 }
 
 /// Industry (Beta) (user, 2026-12-28, #3784): a strategic resource, or the building that makes a
@@ -246,6 +307,14 @@ fn supply_chain(
         SupplyKind::Machines => (
             &[BuildingKind::Forge, BuildingKind::Factory],
             &[Resource::Iron, Resource::Oil],
+        ),
+        SupplyKind::Microchips => (
+            &[
+                BuildingKind::Forge,
+                BuildingKind::Factory,
+                BuildingKind::ChipFab,
+            ],
+            &[Resource::Iron, Resource::Oil, Resource::Silicon],
         ),
     }
 }
@@ -2202,8 +2271,8 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
     assert!(late.is_empty(), "{late:#?}");
 }
 
-/// Scarcity can leave the Aztecs without contemporary gunpowder units because they
-/// have no mounted alternative. Pin both the era and how far back they have to look.
+/// Pin which shortages leave an empire without contemporary land units and the
+/// newest era it can still field.
 #[test]
 fn industry_land_unit_gaps_when_one_resource_is_missing() {
     use crate::industry::unit_supply_kinds;
@@ -2219,7 +2288,6 @@ fn industry_land_unit_gaps_when_one_resource_is_missing() {
             .any(|s| supply_chain(s).1.contains(&missing))
     };
 
-    let mut locked = Vec::new();
     for faction in Faction::ALL {
         let land_units: Vec<(u8, UnitKind)> = UnitKind::ALL
             .into_iter()
@@ -2250,20 +2318,20 @@ fn industry_land_unit_gaps_when_one_resource_is_missing() {
                     .map(|&(e, _)| e)
                     .max()
                     .unwrap();
-                // Through Modern, check the current era. In Future also allow Modern.
-                if newest < era.min(7) {
-                    locked.push((faction, era, missing, newest));
+                match (faction, era, missing) {
+                    // The Aztecs have no mounted alternative to gunpowder.
+                    (Faction::Aztecs, 3 | 4, Resource::Niter | Resource::Coal) => {
+                        assert_eq!(newest, 2)
+                    }
+                    // Machines and Microchips both need Iron and Oil. World War
+                    // Infantry and Artillery can still use Munitions.
+                    (_, 7 | 8, Resource::Iron | Resource::Oil) => assert_eq!(newest, 6),
+                    _ => assert!(
+                        newest >= era.min(7),
+                        "{faction:?} era {era} without {missing:?} falls back to {newest}"
+                    ),
                 }
             }
         }
     }
-    assert_eq!(
-        locked,
-        [
-            (Faction::Aztecs, 3, Resource::Niter, 2),
-            (Faction::Aztecs, 3, Resource::Coal, 2),
-            (Faction::Aztecs, 4, Resource::Niter, 2),
-            (Faction::Aztecs, 4, Resource::Coal, 2),
-        ]
-    );
 }

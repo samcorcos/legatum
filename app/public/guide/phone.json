@@ -444,7 +444,7 @@
     },
     {
      "k": "p",
-     "t": "The Ancient era has no resource requirements. Raw deposits feed converter buildings: Forges make Steel, Munitions Works make Munitions and Factories make Machines. Fertilizer Works use Niter."
+     "t": "The Ancient era has no resource requirements. Raw deposits feed converter buildings: Forges make Steel, Munitions Works make Munitions, Factories make Machines and Chip Fabs make Microchips. Fertilizer Works use Niter."
     },
     {
      "k": "row",
@@ -480,11 +480,11 @@
     },
     {
      "k": "row",
-     "t": "Modern · **Oil** · Mechanised Infantry, Main Battle Tanks and Jets use Machines. Jet Bombers and Rocket Artillery use Munitions · Combustion"
+     "t": "Modern · **Silicon** · Mechanised Infantry and Main Battle Tanks use Machines. Jets and Rocket Artillery use Microchips. Jet Bombers and Rocket Artillery also use Munitions · Semiconductors"
     },
     {
      "k": "row",
-     "t": "Future · **Silicon** · Combat Drones. Autonomous Armour and Stealth aircraft use Machines and Silicon. Stealth Bombers also use Munitions. Hunter-Killers use Machines · Semiconductors"
+     "t": "Future · **Silicon** · Combat Drones, Autonomous Armour and stealth aircraft use Microchips. Stealth Bombers also use Munitions. Hunter-Killers use Machines · Semiconductors"
     },
     {
      "k": "p",
@@ -520,11 +520,11 @@
     },
     {
      "k": "p",
-     "t": "Raw deposits feed converter buildings that supply Steel, Munitions and Machines. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
+     "t": "Raw deposits feed converter buildings that supply Steel, Munitions, Machines and Microchips. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
     },
     {
      "k": "p",
-     "t": "**Steel, Munitions and Machines.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Cuirassiers and Cavalry. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany)."
+     "t": "**Steel, Munitions, Machines and Microchips.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Cuirassiers and Cavalry. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany)."
     },
     {
      "k": "p",
@@ -532,7 +532,15 @@
     },
     {
      "k": "p",
-     "t": "A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Armour, Mechanised Infantry, Hunter-Killers and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. An aircraft upgrade keeps its Machines supply even at a base without a Factory. Future Autonomous Armour and Stealth aircraft also use 1 Silicon."
+     "t": "A **Factory** needs no Coal. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Early Tanks, Biplanes, Tanks, Fighters, Bombers, Mechanised Infantry, Main Battle Tanks and Hunter-Killers each use 1 Machines. Only cities with a working Factory can build or buy them. Aircraft can upgrade at any base."
+    },
+    {
+     "k": "p",
+     "t": "Semiconductors reveals Silicon and unlocks the **Chip Fab** (400 Production, population 8). Each Fab supplies up to two units anywhere in your empire. The first takes **1 Machines + 1 Oil + 1 Silicon → 2 Microchips**. The second needs no more inputs. Nuclear Fission removes the extra Oil cost. Machines still need Oil."
+    },
+    {
+     "k": "p",
+     "t": "Rocket Artillery, Jet Fighters, Jet Bombers, Autonomous Armour, Combat Drones, Stealth Fighters and Stealth Bombers each use 1 Microchip. Rocket Artillery and bombers also use 1 Munitions. A Bomber upgrading to a Jet Bomber keeps its Munitions. Its Chip Fab can use the Machines the Bomber frees."
     },
     {
      "k": "p",
@@ -644,7 +652,7 @@
     },
     {
      "k": "dd",
-     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 20% Production in every city. Egypt has no Production, so it gets none of these Production bonuses."
+     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Nuclear Fission lets Fabs run without extra Oil. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 20% Production in every city. Egypt has no Production, so it gets none of these Production bonuses."
     },
     {
      "k": "p",
@@ -958,7 +966,7 @@
     },
     {
      "k": "p",
-     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Each uses 1 Machines supply while it exists, including when waiting in a city's hangar. Every bomber also needs 1 Munitions. You need all its supplies to start building one. Missing one or more makes its strikes and interceptions 25% weaker until supply returns. You build aircraft like units, but they live in a city's hangar (2 per city). A city’s page lists its aircraft; tap one to open its air wing page. Under Strike it lists the targets in reach with what each strike would do, then Scout, Move to another city and Upgrade. Pick one, then tap the button at the bottom right. Choose on the map shows its range: tap a target for the forecast, then tap it again to strike. Any aircraft with a target in reach is a decision for the turn button. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you move them to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city."
+     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Biplanes, Fighters and Bombers use 1 Machines each. Jets use 1 Microchip each. Every bomber also needs 1 Munitions. Aircraft keep their supply while waiting in a city’s hangar. You need all its supplies to start building one. Missing one or more makes its strikes and interceptions 25% weaker until supply returns. You build aircraft like units, but they live in a city's hangar (2 per city). A city’s page lists its aircraft; tap one to open its air wing page. Under Strike it lists the targets in reach with what each strike would do, then Scout, Move to another city and Upgrade. Pick one, then tap the button at the bottom right. Choose on the map shows its range: tap a target for the forecast, then tap it again to strike. Any aircraft with a target in reach is a decision for the turn button. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you move them to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city."
     },
     {
      "k": "p",
@@ -994,7 +1002,7 @@
     },
     {
      "k": "p",
-     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Each uses 1 Silicon and 1 Machines. A Stealth Bomber also uses 1 Munitions. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn."
+     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Each keeps its 1 Microchip. A Stealth Bomber also keeps its 1 Munitions. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn."
     },
     {
      "k": "p",

@@ -7,7 +7,7 @@
 use legatum_core::data;
 use legatum_core::experiments::RuleExperiments;
 use legatum_core::improvements;
-use legatum_core::industry::MUNITIONS_PER_WORKS;
+use legatum_core::industry::{self, IndustryView, MUNITIONS_PER_WORKS};
 use legatum_core::orders::{Order, OrderError};
 use legatum_core::resources::{self, ERA_RESOURCES, Resource, SupplyView};
 use legatum_core::types::Breakdown;
@@ -62,7 +62,7 @@ pub fn resource_users_in(r: Resource, faction: Option<Faction>, industry: bool) 
             }
             Resource::Coal => "your Munitions Works (1 Niter + 1 Coal → 1 Munitions)",
             Resource::Oil => "your Factories (1 Steel + 1 Oil → 1 Machines)",
-            Resource::Silicon => "your Future drones, armour, and stealth aircraft",
+            Resource::Silicon => "your Chip Fabs",
             _ => return None,
         }
     } else {
@@ -103,12 +103,12 @@ pub fn resource_users_this_era_in(
             Resource::Oil => match era {
                 5 => "Early Tanks and Biplanes (via Machines)".into(),
                 6 => "Tanks, Fighters and Bombers (via Machines)".into(),
-                7 => "Mechanised Infantry, Main Battle Tanks and Jets (via Machines)".into(),
-                8 => "Hunter-Killers, Autonomous Armour and Stealth aircraft (via Machines)".into(),
+                7 => "Mechanised Infantry and Main Battle Tanks (via Machines), jets and Rocket Artillery (via Microchips)".into(),
+                8 => "Hunter-Killers (via Machines), drones, Autonomous Armour and Stealth aircraft (via Microchips)".into(),
                 _ => "Factories (1 Steel + 1 Oil → 1 Machines)".into(),
             },
             _ if ERA_RESOURCES[ERA_RESOURCES.len() - 1] == Some(r) => {
-                "Combat Drones, Autonomous Armour and Stealth aircraft".into()
+                "Chip Fabs for jets, Rocket Artillery, Combat Drones, Autonomous Armour and stealth aircraft".into()
             }
             _ => "bonus Gold on a worked Copper tile".into(),
         };
@@ -1059,6 +1059,10 @@ const MUNITIONS_WORKS_ITEM: ProductionItem = ProductionItem::Building {
     building: BuildingKind::MunitionsWorks,
 };
 
+const CHIP_FAB_ITEM: ProductionItem = ProductionItem::Building {
+    building: BuildingKind::ChipFab,
+};
+
 const FACTORY_ITEM: ProductionItem = ProductionItem::Building {
     building: BuildingKind::Factory,
 };
@@ -1087,13 +1091,64 @@ pub struct PendingSupply {
     pub steel_demand_delta: i32,
     pub munitions_delta: i32,
     pub machines_delta: i32,
+    pub microchips_delta: i32,
+    deployed_chip_delta: i32,
     pub bought_forge_cities: BTreeSet<CityId>,
     pub bought_munitions_works_cities: BTreeSet<CityId>,
+    pub bought_chip_fab_cities: BTreeSet<CityId>,
     pub bought_factory_cities: BTreeSet<CityId>,
     pub bought_plant_cities: BTreeSet<CityId>,
 }
 
+fn batch_delta(iv: &IndustryView, delta: i32) -> i32 {
+    let held = iv.microchips_used + iv.microchips_reserved;
+    industry::chip_batches(held + delta) - industry::chip_batches(held)
+}
+
+/// Existing Fab batches are already in the machine count. Only direct Machines
+/// compete with Fabs for supplies, so remove the batch delta before projecting.
+fn chip_inputs(
+    iv: &IndustryView,
+    chips: i32,
+    deployed_delta: i32,
+    machines: i32,
+    steel: i32,
+) -> industry::FabInputs {
+    let direct = machines - batch_delta(iv, chips);
+    let mut inputs = iv.fab_inputs(-direct);
+    // A queued build cannot inherit a disbanded unit's supply priority.
+    inputs.covered_chips = inputs
+        .covered_chips
+        .min(iv.microchips_used + deployed_delta);
+    inputs.steel -= steel;
+    inputs
+}
+
 impl PendingSupply {
+    pub(crate) fn chip_blocker(&self, view: &PlayerView, release_machine: i32) -> Option<String> {
+        let Some(iv) = &view.industry else {
+            return Some("Needs 1 Microchip from a Chip Fab.".into());
+        };
+        let mut inputs = chip_inputs(
+            iv,
+            self.microchips_delta,
+            self.deployed_chip_delta,
+            self.machines_delta - release_machine,
+            self.steel_demand_delta - self.steel_supply_delta,
+        );
+        inputs.fabs += self.bought_chip_fab_cities.len() as i32;
+        inputs.factories +=
+            self.bought_factory_cities.len() as i32 * industry::MACHINES_PER_FACTORY;
+        inputs.silicon += self
+            .added_supply
+            .get(&Resource::Silicon)
+            .copied()
+            .unwrap_or(0);
+        inputs.oil += self.added_supply.get(&Resource::Oil).copied().unwrap_or(0);
+        let needed = iv.microchips_used + iv.microchips_reserved + self.microchips_delta + 1;
+        (inputs.capacity() < needed).then(|| inputs.shortage_reason(needed))
+    }
+
     pub fn effective_view(&self, s: &SupplyView) -> SupplyView {
         let delta = self.net.get(&s.resource).copied().unwrap_or(0);
         let added = self.added_supply.get(&s.resource).copied().unwrap_or(0);
@@ -1137,6 +1192,7 @@ fn resolve_upgrade_plan(
     reserved_steel: i32,
     reserved_munitions: i32,
     reserved_machines: i32,
+    reserved_chips: i32,
 ) -> Option<ResolvedUpgradePlan> {
     let full = u.upgrade_full_plan.as_ref();
     let newest = full
@@ -1243,31 +1299,44 @@ fn resolve_upgrade_plan(
     let any_freed = reserved_steel < 0
         || reserved_munitions < 0
         || reserved_machines < 0
+        || reserved_chips < 0
         || reserved.values().any(|&v| v < 0);
     if u.upgrade_supply_blocker.is_some() && !any_freed {
         return Some(blocked(full.and(u.upgrade_to).unwrap_or(newest)));
     }
     let step_has_supply = |step_kind: UnitKind| -> bool {
         use legatum_core::industry::ManufacturedGood;
-        let old_good = industry
-            .then(|| legatum_core::industry::unit_manufactured_need(u.kind))
-            .flatten();
-        let new_good = industry
-            .then(|| legatum_core::industry::unit_manufactured_need(step_kind))
-            .flatten();
-        let siege_frees_steel = industry && u.siege && data::built_in_siege(step_kind);
-        let needs_steel =
-            new_good == Some(ManufacturedGood::Steel) && old_good != Some(ManufacturedGood::Steel);
-        let needs_munitions = new_good == Some(ManufacturedGood::Munitions)
-            && old_good != Some(ManufacturedGood::Munitions);
-        let needs_machine = new_good == Some(ManufacturedGood::Machines)
-            && old_good != Some(ManufacturedGood::Machines);
-        if industry
-            && old_good.is_some()
-            && new_good == old_good
-            && u.unsupplied_manufactured == old_good
+        let has =
+            |kind, good| industry && industry::unit_manufactured_needs(kind).any(|g| g == good);
+        let adds = |good| has(step_kind, good) && !has(u.kind, good);
+        let siege_frees_steel =
+            industry && u.siege && data::SIEGE_USES_IRON && data::built_in_siege(step_kind);
+        let steel_release =
+            i32::from(industry::unit_steel_need(u.kind)) + i32::from(siege_frees_steel);
+        let needs_steel = adds(ManufacturedGood::Steel);
+        let needs_munitions = adds(ManufacturedGood::Munitions);
+        let needs_machine = adds(ManufacturedGood::Machines);
+        if [u.unsupplied_manufactured, u.also_unsupplied]
+            .into_iter()
+            .flatten()
+            .any(|g| has(step_kind, g))
         {
             return false;
+        }
+        if adds(ManufacturedGood::Microchips) {
+            let Some(iv) = &view.industry else {
+                return false;
+            };
+            let inputs = chip_inputs(
+                iv,
+                reserved_chips,
+                reserved_chips,
+                reserved_machines - i32::from(industry::unit_machines_need(u.kind)),
+                reserved_steel - steel_release,
+            );
+            if inputs.capacity() <= iv.microchips_used + iv.microchips_reserved + reserved_chips {
+                return false;
+            }
         }
         if needs_steel && let Some(iv) = &view.industry {
             let steel_used_total = iv.steel_direct_used
@@ -1319,8 +1388,6 @@ fn resolve_upgrade_plan(
                         - iv.machines_used
                         - iv.machines_reserved
                         - reserved_machines;
-                    let steel_release = i32::from(old_good == Some(ManufacturedGood::Steel))
-                        + i32::from(siege_frees_steel);
                     let steel_spare = iv.steel_supply
                         - iv.steel_direct_used
                         - iv.steel_reserved
@@ -1424,6 +1491,19 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     let mut running_steel_demand: i32 = 0;
     let mut running_munitions_delta: i32 = 0;
     let mut running_machines_delta: i32 = 0;
+    let mut running_chips_delta = 0;
+    let adjust_chips =
+        |delta: i32, chips: &mut i32, machines: &mut i32, net: &mut BTreeMap<Resource, i32>| {
+            let Some(iv) = &view.industry else { return };
+            let batches = batch_delta(iv, *chips + delta) - batch_delta(iv, *chips);
+            *chips += delta;
+            if batches != 0 {
+                *machines += batches;
+                *net.entry(Resource::Silicon).or_default() += batches;
+                *net.entry(Resource::Oil).or_default() +=
+                    batches * industry::oil_per_batch(iv.nuclear_fission);
+            }
+        };
     let mut acted_pre: BTreeSet<UnitId> = BTreeSet::new();
     let mut disbanded_units: BTreeSet<UnitId> = BTreeSet::new();
     let viewer_alive = view
@@ -1471,6 +1551,14 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         if legatum_core::industry::unit_machines_need(u.kind) {
                             running_machines_delta -= 1;
                         }
+                        if industry::unit_microchips_need(u.kind) {
+                            adjust_chips(
+                                -1,
+                                &mut running_chips_delta,
+                                &mut running_machines_delta,
+                                &mut running_net,
+                            );
+                        }
                     }
                     if u.siege && data::SIEGE_USES_IRON {
                         if industry {
@@ -1493,6 +1581,14 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     if industry && legatum_core::industry::unit_machines_need(a.kind) {
                         running_machines_delta -= 1;
                     }
+                    if industry && industry::unit_microchips_need(a.kind) {
+                        adjust_chips(
+                            -1,
+                            &mut running_chips_delta,
+                            &mut running_machines_delta,
+                            &mut running_net,
+                        );
+                    }
                 }
             }
             Order::UpgradeUnit { unit } => {
@@ -1508,6 +1604,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         running_steel_demand,
                         running_munitions_delta,
                         running_machines_delta,
+                        running_chips_delta,
                     )
                 });
                 let cost = plan.as_ref().map_or_else(
@@ -1543,6 +1640,13 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                             let old_mach = legatum_core::industry::unit_machines_need(u.kind);
                             let new_mach = legatum_core::industry::unit_machines_need(p.to);
                             running_machines_delta += i32::from(new_mach) - i32::from(old_mach);
+                            adjust_chips(
+                                i32::from(industry::unit_microchips_need(p.to))
+                                    - i32::from(industry::unit_microchips_need(u.kind)),
+                                &mut running_chips_delta,
+                                &mut running_machines_delta,
+                                &mut running_net,
+                            );
                         }
                         if u.siege && data::SIEGE_USES_IRON && data::built_in_siege(p.to) {
                             if industry {
@@ -1593,6 +1697,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             _ => {}
         }
     }
+
+    out.deployed_chip_delta = running_chips_delta;
 
     // Quote Phase 1 (`BuyItem`, `BuyTile`) and Phase 2 (`UpgradeAircraft`) spend orders against
     // the treasury remaining after Phase 0.
@@ -1654,6 +1760,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     let mut running_added: BTreeMap<Resource, i32> = BTreeMap::new();
     let mut running_steel_delta: i32 = 0;
     let mut running_factories: BTreeSet<CityId> = BTreeSet::new();
+    let mut running_chip_fabs: BTreeSet<CityId> = BTreeSet::new();
     let mut running_munitions_works: BTreeSet<CityId> = BTreeSet::new();
     let mut running_diverted: BTreeSet<CityId> = BTreeSet::new();
     let mut running_buildings: BTreeMap<CityId, BTreeSet<BuildingKind>> = BTreeMap::new();
@@ -1729,6 +1836,13 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 .as_ref()
                 .map(|iv| iv.munitions_cities.contains(&c.id))
                 .unwrap_or_else(|| d.buildings.contains(&BuildingKind::MunitionsWorks));
+            if view
+                .industry
+                .as_ref()
+                .is_some_and(|iv| iv.chip_fab_cities.contains(&c.id))
+            {
+                running_chip_fabs.insert(c.id);
+            }
             if has_mw {
                 running_munitions_works.insert(c.id);
             }
@@ -1824,6 +1938,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
          run_steel_demand: &mut i32,
          run_munitions: &mut i32,
          run_machines: &mut i32,
+         run_chips: &mut i32,
          run_steel: &mut i32,
          run_factories: &BTreeSet<CityId>,
          run_diverted: &mut BTreeSet<CityId>,
@@ -1857,6 +1972,13 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 if next.is_some_and(legatum_core::industry::item_machines_need) {
                     *run_machines += 1;
                 }
+                adjust_chips(
+                    i32::from(next.is_some_and(industry::item_microchips_need))
+                        - i32::from(prev.is_some_and(industry::item_microchips_need)),
+                    run_chips,
+                    run_machines,
+                    run_net,
+                );
                 let has_built_plant =
                     has_building(run_buildings, city_id, BuildingKind::HaberBoschPlant);
                 if run_factories.contains(&city_id) && !has_built_plant {
@@ -1891,6 +2013,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     &mut running_steel_demand,
                     &mut running_munitions_delta,
                     &mut running_machines_delta,
+                    &mut running_chips_delta,
                     &mut running_steel_delta,
                     &running_factories,
                     &mut running_diverted,
@@ -1909,6 +2032,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     &mut running_steel_demand,
                     &mut running_munitions_delta,
                     &mut running_machines_delta,
+                    &mut running_chips_delta,
                     &mut running_steel_delta,
                     &running_factories,
                     &mut running_diverted,
@@ -1950,6 +2074,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     &mut running_steel_demand,
                     &mut running_munitions_delta,
                     &mut running_machines_delta,
+                    &mut running_chips_delta,
                     &mut running_steel_delta,
                     &running_factories,
                     &mut running_diverted,
@@ -2026,6 +2151,14 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     }
                     if legatum_core::industry::item_machines_need(*item) {
                         running_machines_delta += 1;
+                    }
+                    if industry::item_microchips_need(*item) {
+                        adjust_chips(
+                            1,
+                            &mut running_chips_delta,
+                            &mut running_machines_delta,
+                            &mut running_net,
+                        );
                     }
                 }
                 let had_plant_before = city_v.is_some_and(|c| {
@@ -2120,6 +2253,13 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     {
                         running_munitions_works.insert(c.id);
                     }
+                    if *item == CHIP_FAB_ITEM
+                        && d.resistance == 0
+                        && annexed
+                        && running_chip_fabs.insert(c.id)
+                    {
+                        out.bought_chip_fab_cities.insert(c.id);
+                    }
                     if *item == FACTORY_ITEM
                         && !running_factories.contains(&c.id)
                         && d.resistance == 0
@@ -2172,6 +2312,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                             &mut running_steel_demand,
                             &mut running_munitions_delta,
                             &mut running_machines_delta,
+                            &mut running_chips_delta,
                             &mut running_steel_delta,
                             &running_factories,
                             &mut running_diverted,
@@ -2350,6 +2491,33 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     }
                                 }
                             }
+                            if industry && industry::item_microchips_need(q) {
+                                let Some(iv) = &view.industry else {
+                                    return false;
+                                };
+                                let mut inputs = chip_inputs(
+                                    iv,
+                                    running_chips_delta,
+                                    out.deployed_chip_delta,
+                                    running_machines_delta,
+                                    running_steel_demand - running_steel_delta,
+                                );
+                                inputs.fabs = running_chip_fabs.len() as i32;
+                                inputs.factories += (running_factories.len() as i32
+                                    - iv.factory_cities.len() as i32)
+                                    * industry::MACHINES_PER_FACTORY;
+                                inputs.silicon +=
+                                    running_added.get(&Resource::Silicon).copied().unwrap_or(0);
+                                inputs.oil +=
+                                    running_added.get(&Resource::Oil).copied().unwrap_or(0);
+                                if inputs.capacity()
+                                    <= iv.microchips_used
+                                        + iv.microchips_reserved
+                                        + running_chips_delta
+                                {
+                                    return false;
+                                }
+                            }
                             if is_machines {
                                 let oil_view =
                                     view.supply.iter().find(|s| s.resource == Resource::Oil);
@@ -2413,6 +2581,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                 &mut running_steel_demand,
                                 &mut running_munitions_delta,
                                 &mut running_machines_delta,
+                                &mut running_chips_delta,
                                 &mut running_steel_delta,
                                 &running_factories,
                                 &mut running_diverted,
@@ -2425,6 +2594,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             _ => {}
         }
     }
+    out.microchips_delta = running_chips_delta;
     for c in &view.cities {
         if c.owner != view.me {
             continue;
@@ -2874,6 +3044,10 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     .iter()
                     .find(|o| to.is_none_or(|v| o.via == v));
                 if industry && let Some(opt) = option {
+                    out.microchips_delta += i32::from(industry::unit_microchips_need(opt.to))
+                        - i32::from(industry::unit_microchips_need(a.kind));
+                    out.machines_delta += i32::from(industry::unit_machines_need(opt.to))
+                        - i32::from(industry::unit_machines_need(a.kind));
                     out.munitions_delta +=
                         i32::from(legatum_core::industry::unit_munitions_need(opt.to))
                             - i32::from(legatum_core::industry::unit_munitions_need(a.kind));
@@ -2930,6 +3104,35 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             _ => {}
         }
     }
+    if let Some(iv) = &view.industry {
+        let batches = batch_delta(iv, out.microchips_delta);
+        out.machines_delta += batches;
+        if batches != 0 {
+            for (resource, count) in [
+                (Resource::Silicon, batches),
+                (
+                    Resource::Oil,
+                    batches * industry::oil_per_batch(iv.nuclear_fission),
+                ),
+            ] {
+                *out.net.entry(resource).or_default() += count;
+                if count > 0 {
+                    *out.queued.entry(resource).or_default() += count;
+                } else {
+                    *out.freed.entry(resource).or_default() -= count;
+                }
+                out.entries.push((
+                    resource,
+                    UsedEntry {
+                        label: "Chip Fabs".into(),
+                        count,
+                        targets: vec![],
+                        idle: None,
+                    },
+                ));
+            }
+        }
+    }
     if industry {
         for c in &view.cities {
             if c.owner != view.me {
@@ -2975,7 +3178,7 @@ fn blocker_blames_resource(blocker: &str, need: Option<Resource>, target: Resour
     {
         return rname(target) == res_name;
     }
-    if blocker.starts_with("Needs a working Factory") {
+    if blocker.starts_with("Needs a working Factory") || blocker.contains("Microchip") {
         return false;
     }
     if blocker
@@ -3359,6 +3562,84 @@ mod tests {
     }
 
     #[test]
+    fn upgrading_cavalry_can_move_its_steel_to_a_chip_fab() {
+        use crate::tests::{city, game_with, hex, unit, view_of};
+        use legatum_core::{PlayerId, diplomacy::RelationState, economy::install_building};
+        let mut state = game_with(
+            &[0, 1],
+            &[Faction::India, Faction::Rome],
+            RelationState::Peace,
+        );
+        state.setup.industry = true;
+        state.setup.rule_experiments.industry = true;
+        let me = PlayerId(0);
+        state.player_mut(me).techs.extend(TechId::ALL);
+        state.player_mut(me).gold = 5000;
+        let home = city(&mut state, 0, hex(2, 2));
+        city(&mut state, 1, hex(10, 8));
+        let cavalry = unit(&mut state, 0, UnitKind::Cavalry, hex(2, 2));
+        for building in [BuildingKind::Factory, BuildingKind::ChipFab] {
+            install_building(state.cities.get_mut(&home).unwrap(), building);
+        }
+        for (x, r) in [
+            (1, Resource::Iron),
+            (2, Resource::Oil),
+            (3, Resource::Silicon),
+        ] {
+            let tile = state.map.get_mut(hex(x, 3)).unwrap();
+            tile.owner = Some(me);
+            tile.city = Some(home);
+            tile.resource = Some(r);
+            tile.improved = true;
+        }
+        resources::update_supply(&mut state, &mut Vec::new());
+        let view = view_of(state, 0);
+        let unit = view.units.iter().find(|u| u.id == cavalry).unwrap();
+        assert_eq!(unit.upgrade_to, Some(UnitKind::AutonomousArmour));
+        assert_eq!(view.industry.as_ref().unwrap().steel_spare(), 0);
+        let pending = pending_supply(&view, &[Order::UpgradeUnit { unit: cavalry }], &[]);
+        assert_eq!(pending.steel_demand_delta, -1);
+        assert_eq!(pending.microchips_delta, 1);
+        assert_eq!(pending.machines_delta, 1);
+    }
+
+    #[test]
+    fn pending_rockets_and_drones_share_a_batch_but_only_rockets_use_munitions() {
+        use crate::tests::{city, game_with, hex, view_of};
+        use legatum_core::diplomacy::RelationState;
+        let mut state = game_with(
+            &[0, 1],
+            &[Faction::India, Faction::Rome],
+            RelationState::Peace,
+        );
+        state.setup.industry = true;
+        state.setup.rule_experiments.industry = true;
+        let first = city(&mut state, 0, hex(2, 2));
+        let other = city(&mut state, 0, hex(7, 4));
+        city(&mut state, 1, hex(10, 8));
+        let mut view = view_of(state, 0);
+        let start = |city, unit| Order::SetProduction {
+            city,
+            item: ProductionItem::Unit { unit },
+        };
+        let orders = [
+            start(first, UnitKind::RocketArtillery),
+            start(other, UnitKind::CombatDrone),
+        ];
+        for nuclear in [false, true] {
+            view.industry.as_mut().unwrap().nuclear_fission = nuclear;
+            let pending = pending_supply(&view, &orders, &[]);
+            assert_eq!(pending.microchips_delta, 2);
+            assert_eq!(pending.machines_delta, 1);
+            assert_eq!(pending.munitions_delta, 1);
+            for r in [Resource::Silicon, Resource::Niter, Resource::Coal] {
+                assert_eq!(pending.net[&r], 1);
+            }
+            assert_eq!(pending.net[&Resource::Oil], if nuclear { 1 } else { 2 });
+        }
+    }
+
+    #[test]
     fn industry_mode_supply_rules_match_engine_for_university_forge_and_infantry() {
         for industry in [true, false] {
             let mut setup =
@@ -3659,6 +3940,11 @@ mod tests {
         assert!(!blocker_blames_resource(
             "Needs a working Factory",
             Some(Resource::Oil),
+            Resource::Oil,
+        ));
+        assert!(!blocker_blames_resource(
+            "Needs 1 Microchip: Machines need 1 Oil.",
+            None,
             Resource::Oil,
         ));
         assert!(blocker_blames_resource(

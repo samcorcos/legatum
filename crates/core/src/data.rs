@@ -890,6 +890,7 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         FertilizerWorks => (220, Yields::ZERO, 0, Some(TechId::Industrialization)),
         HaberBoschPlant => (360, Yields::ZERO, 0, Some(TechId::MassMobilisation)),
         MunitionsWorks => (200, Yields::ZERO, 0, Some(TechId::Gunpowder)),
+        ChipFab => (400, Yields::ZERO, 0, Some(TechId::Semiconductors)),
         Mill => (200, Yields::new(3, 0, 0, 0), 0, Some(TechId::Feudalism)),
         // Forge
         Forge => (
@@ -1181,7 +1182,8 @@ pub fn tech_card_effect_list(
         Electricity => &[("+1 Science per University family", CityScience)],
         Currency | Writing | Industrialization | Electronics => &[],
         // Industry only (`industry_card_effects`).
-        PikeAndShot | ScientificMethod | Automobile | Penicillin | Semiconductors => &[],
+        PikeAndShot | ScientificMethod | Automobile | Penicillin | Semiconductors
+        | NuclearFission => &[],
     }
 }
 
@@ -1201,6 +1203,10 @@ fn industry_card_effects(tech: TechId) -> Option<&'static [(&'static str, CardEf
             ("Upgrade Gold costs −50%", Gold),
         ],
         ScientificMethod => &[("+10% Science in cities with a University", CityScience)],
+        NuclearFission => &[(
+            "Chip Fabs no longer need extra Oil. Machines still need Oil.",
+            Other,
+        )],
         ReplaceableParts => &[("Riflemen can upgrade to Trench Infantry", Other)],
         Combustion => &[("Oil Wells +1 Gold", Gold)],
         Automobile => &[("Cavalry can upgrade to Early Tanks", HorseUpgrade)],
@@ -1323,7 +1329,7 @@ pub fn production_items() -> impl Iterator<Item = ProductionItem> {
 
 /// Rule-aware immediate effects this faction can use, including Industry (Beta) changes
 /// (`SteamPower` on improved Iron deposits, `FusionPower` dropping the obsolete Coal/Oil waiver,
-/// and `StealthTechnology` citing Machines + Silicon).
+/// and `StealthTechnology` retaining the jets’ supply requirements).
 pub fn tech_card_effects_in(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
@@ -1348,11 +1354,7 @@ pub fn tech_card_effects_in(
             effects.retain(|line| !line.contains("Coal or Oil"));
         }
         TechId::StealthTechnology => {
-            for line in &mut effects {
-                if *line == "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil" {
-                    *line = "Stealth aircraft use 1 Machines and 1 Silicon each";
-                }
-            }
+            effects.retain(|line| !line.contains("Silicon"));
         }
         _ => {}
     }
@@ -1845,6 +1847,7 @@ pub fn available_to_faction_for(
             building: BuildingKind::FertilizerWorks
                 | BuildingKind::HaberBoschPlant
                 | BuildingKind::MunitionsWorks
+                | BuildingKind::ChipFab
         }
     ) {
         return rules.industry;
@@ -2082,6 +2085,7 @@ pub fn building_name(kind: BuildingKind) -> &'static str {
         BuildingKind::FertilizerWorks => "Fertilizer Works",
         BuildingKind::HaberBoschPlant => "Haber–Bosch Plant",
         BuildingKind::MunitionsWorks => "Munitions Works",
+        BuildingKind::ChipFab => "Chip Fab",
         BuildingKind::Supermarket => "Supermarket",
         BuildingKind::AirDefence => "Air Defence",
         BuildingKind::WallsOfConstantinople => "Walls of Constantinople",
@@ -2489,7 +2493,8 @@ pub fn faction_unavailable_reason(item: ProductionItem, faction: Faction) -> Opt
             building:
                 BuildingKind::FertilizerWorks
                 | BuildingKind::HaberBoschPlant
-                | BuildingKind::MunitionsWorks,
+                | BuildingKind::MunitionsWorks
+                | BuildingKind::ChipFab,
         } => "Requires Strategic Industry (Beta)".into(),
         ProductionItem::Building {
             building: BuildingKind::ImperialDiwan,
@@ -2584,8 +2589,7 @@ pub fn building_min_population(kind: BuildingKind) -> i32 {
         BuildingKind::Forge => 4,
         BuildingKind::MunitionsWorks => 4,
         BuildingKind::University => 5,
-        BuildingKind::ResearchLab => 8,
-        BuildingKind::StockExchange => 8,
+        BuildingKind::ResearchLab | BuildingKind::StockExchange | BuildingKind::ChipFab => 8,
         BuildingKind::Bank => 5,
         BuildingKind::Factory => 6,
         _ => 0,

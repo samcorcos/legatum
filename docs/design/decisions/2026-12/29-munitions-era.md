@@ -24,6 +24,17 @@ Each Bomber, Jet Bomber and Stealth Bomber needs one Machines and one Munitions.
 
 Allocate each material independently, oldest unit first. A Bomber short of Munitions keeps its Machines. Missing several supplies applies the 25% penalty once. A Biplane upgrading to a Bomber adds Munitions. Later bomber upgrades keep that allocation.
 
-## Microchips follow separately
+## Military Microchips
 
-Follow the [Microchips direction](28-microchips-direction.md) with one change to Rocket Artillery. It will keep its Munitions and add one Microchip. Jet and Stealth Bombers will replace Machines and any direct Silicon requirement with one Microchip and keep their Munitions.
+In Industry, Semiconductors reveals Silicon and unlocks the Chip Fab. An empire can put one Fab in each city with at least 8 population for 400 Production. A Fab supplies up to two units. While either slot is in use, the pair costs 1 Machines, 1 Silicon and 1 extra Oil. Nuclear Fission removes that extra Oil. The Factory still needs Oil to make Machines.
+
+| Units | Supply per unit |
+|---|---|
+| Biplane, Fighter | 1 Machines |
+| Bomber | 1 Machines + 1 Munitions |
+| Jet Fighter, Stealth Fighter, Combat Drone, Autonomous Armour | 1 Microchip |
+| Jet Bomber, Stealth Bomber, Rocket Artillery | 1 Microchip + 1 Munitions |
+
+A Bomber upgrading to a Jet Bomber keeps its Munitions. The Fab can use the Machines the aircraft releases in that same upgrade. The second chip from the same Fab needs no further inputs. The earlier bomber allocation above describes the transition in rules 193.
+
+The [Microchips direction](28-microchips-direction.md) also covers trade, civilian research and resource distribution. Those remain separate from this military supply change.

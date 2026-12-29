@@ -233,6 +233,7 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/(?:per Granary family|for each Granary and Mill)/, 'Every {Granary} you own adds more Food.'],
   [/(?:per Workshop family|for each Workshop, )/, 'Every {Workshop} you own adds more Production.'],
   [/^Factories \+2 Production$/, 'Each supplied Factory adds 2 Production.'],
+  [/^Chip Fabs no longer need extra Oil/, 'Every active Chip Fab frees 1 Oil. Each batch still needs 1 Machines and 1 Silicon.'],
   [/^Factories no longer need Coal$/, 'Fusion replaces Coal, so your Factories keep working without it, and the Coal they used is free for other things.'],
   [/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Fusion replaces fossil fuels for these buildings: Factories no longer use Coal, and Stock Exchanges and Research Labs no longer use Oil, freeing that supply for units and aircraft. Earlier building tiers still keep their Iron and Niter.'],
   [/^Pastures \+1 Production$/, 'Every Pasture and Ranch you work adds 1 Production: no orders.'],

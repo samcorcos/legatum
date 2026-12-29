@@ -84,6 +84,7 @@ fn building_slug(building: BuildingKind, faction: Faction) -> String {
     let building = match building {
         B::FertilizerWorks => return improvement_slug(ImprovementKind::Farm, true).into(),
         B::HaberBoschPlant => B::Factory,
+        B::ChipFab => B::Fab18,
         B::UpgradeWalls => B::Walls,
         other => other,
     };
@@ -225,6 +226,7 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
             return unlock("effect-recursiveai-map");
         }
         T::StealthTechnology => return unlock("effect-quantumcomputing"),
+        T::NuclearFission => return unlock("effect-fusionpower"),
         // Its Biplane line names no unit: it shows the Fighter, the default line.
         T::AirPower if starts("Each Biplane can upgrade") => {
             return unit_picture(UnitKind::Fighter, faction).art;

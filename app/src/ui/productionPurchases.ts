@@ -10,7 +10,7 @@ import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, BuildingKind, CityBuildFocus, CityView, Hex, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView, UnitKind, UnitView } from '../types';
 import { isStrategic, itemNeedsFor, RESOURCE_INFO, SUPPLY_PER_DEPOSIT, SUPPLY_PER_MINE, unitNeedFor, unitNeedsFor, type SupplyTarget } from '../resources';
-import { MUNITIONS_PER_WORKS, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed, unitMachinesNeed, unitManufacturedNeed, unitMunitionsNeed, unitSteelNeed } from '../industry';
+import { chipBatches, chipCommitments, itemMicrochipsNeed, projectMicrochips, unitMicrochipsNeed, MUNITIONS_PER_WORKS, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed, unitMachinesNeed, unitManufacturedNeed, unitMunitionsNeed, unitSteelNeed } from '../industry';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -107,7 +107,7 @@ export interface ResolvedUpgradePlan {
   freedNeeds: Resource[];
   need: Resource | null;
   blocker: string | null;
-  heldBack: { to: UnitKind; need: Resource; reason: string } | null;
+  heldBack: NonNullable<UnitView['upgrade_held_back']> | null;
 }
 
 export function resolveUpgradePlan(
@@ -117,6 +117,7 @@ export function resolveUpgradePlan(
   reservedMachines = 0,
   reservedSteel = 0,
   reservedMunitions = 0,
+  reservedMicrochips = 0,
 ): ResolvedUpgradePlan | null {
   const noGold = isNoGoldPlayer(view, unit.owner);
   const full = unit.upgrade_full_plan
@@ -165,7 +166,7 @@ export function resolveUpgradePlan(
     const newNeeds = unitNeedsFor(view, stepKind);
     return oldNeeds.filter((r) => !newNeeds.includes(r));
   };
-  let anyFreed = reservedMachines < 0 || reservedSteel < 0 || reservedMunitions < 0;
+  let anyFreed = reservedMachines < 0 || reservedSteel < 0 || reservedMunitions < 0 || reservedMicrochips < 0;
   if (!anyFreed) {
     for (const v of reserved.values()) {
       if (v < 0) { anyFreed = true; break; }
@@ -196,15 +197,16 @@ export function resolveUpgradePlan(
     const newGood = industry ? unitManufacturedNeed(stepKind) : null;
     const siegeFreesSteel = industry && Boolean(unit.siege) && builtInSiege(stepKind);
     const needsSteel = newGood === 'Steel' && oldGood !== 'Steel';
-    const needsMunitions = newGood === 'Munitions' && oldGood !== 'Munitions';
+    const needsMunitions = industry && unitMunitionsNeed(stepKind) && !unitMunitionsNeed(unit.kind);
+    const needsChip = newGood === 'Microchips' && oldGood !== 'Microchips';
     const needsMachine = newGood === 'Machines' && oldGood !== 'Machines';
-    if (industry && oldGood && newGood === oldGood) {
+    const keepsMunitions = oldGood === 'Munitions' && unitMunitionsNeed(stepKind);
+    if (industry && oldGood && (newGood === oldGood || keepsMunitions)) {
       // Matches core `industry::existing_material_covered`: same-material upgrades require the
       // unit's existing allocation to be non-idle AND the empire to hold >= 1 supply of the
       // material. Mid-turn Phase 0 disbands do NOT clear `industry_supply[i].idle`, so an
-      // unsupplied unit stays blocked on same-material upgrades, whereas cross-material
-      // upgrades (`newGood !== oldGood`) never check the old material's idle flag.
-      const mfgIdle = unit.unsupplied_manufactured === oldGood
+      // unsupplied unit stays blocked whenever its new form still needs the old material.
+      const mfgIdle = unit.unsupplied_manufactured === oldGood || unit.also_unsupplied === oldGood
         || (!unit.unsupplied_manufactured && Boolean(unit.unsupplied_steel) && !unit.unsupplied_siege_steel);
       const iv0 = view.industry;
       const missingEmpireSupply = Boolean(iv0) && (
@@ -216,14 +218,18 @@ export function resolveUpgradePlan(
           || (iv0!.coal_available ?? 0) < 1
           || (view.supply?.find((s) => s.resource === 'Niter')?.supplied.total ?? 0) < 1
         ))
+        || (oldGood === 'Microchips' && (iv0!.microchips_supply ?? 0) < 1)
         || (oldGood === 'Machines' && (
           !view.research?.known?.includes('Combustion')
           || (iv0!.factory_cities?.length ?? 0) < 1
-          || (iv0!.oil_available ?? 0) < 1
+          || iv0!.machines_supply < 1
           || iv0!.steel_supply < 1
         ))
       );
       if (mfgIdle || missingEmpireSupply) {
+        if (oldGood === 'Microchips') {
+          return { blocker: unit.upgrade_supply_blocker ?? 'Needs 1 Microchip: this unit is unsupplied.', missingNeed: null };
+        }
         if (oldGood === 'Steel') {
           return { blocker: unit.upgrade_supply_blocker ?? 'Needs 1 Steel: this unit is unsupplied.', missingNeed: null };
         }
@@ -234,6 +240,13 @@ export function resolveUpgradePlan(
       }
     }
     const iv = view.industry;
+    if (needsChip && iv) {
+      const { blocker } = projectMicrochips(iv, {
+        chips: reservedMicrochips, deployed: reservedMicrochips, machines: reservedMachines - Number(oldGood === 'Machines'),
+        steel: reservedSteel - Number(siegeFreesSteel) - Number(oldGood === 'Steel'),
+      });
+      if (blocker) return { blocker, missingNeed: 'Silicon' };
+    }
     if (needsSteel && iv) {
       const steelUsedTotal = (iv.steel_direct_used ?? 0)
         + (iv.steel_reserved ?? 0)
@@ -339,6 +352,8 @@ export function resolveUpgradePlan(
         const isMachinesShort = targetBlocker.blocker.includes('Machines');
         const heldBack = stepKind === unit.upgrade_to && unit.upgrade_held_back
           ? unit.upgrade_held_back
+          : industry && unitMicrochipsNeed(newest) && targetBlocker.blocker.includes('Microchip')
+            ? { to: newest, need: 'Silicon' as const, supply_need: 'Microchips' as const, reason: targetBlocker.blocker }
           : !isMachinesShort && targetBlocker.missingNeed
             ? { to: newest, need: targetBlocker.missingNeed, reason: targetBlocker.blocker }
             : null;
@@ -371,8 +386,9 @@ export function eligibleUpgradeTarget(
   reservedMachines = 0,
   reservedSteel = 0,
   reservedMunitions = 0,
+  reservedMicrochips = 0,
 ): UnitKind | null {
-  const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines, reservedSteel, reservedMunitions);
+  const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines, reservedSteel, reservedMunitions, reservedMicrochips);
   if (!plan || plan.blocker) return null;
   const tech = unitRequires(plan.to, isIndustryMode(view));
   if (tech && !view.research.known.includes(tech)) return null;
@@ -422,16 +438,29 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   let runningMunitionsDelta = 0;
   const bump = (map: Map<Resource, number>, r: Resource, n: number) => map.set(r, (map.get(r) ?? 0) + n);
 
+  let runningMicrochipsDelta = 0;
+  const startingChips = view.industry ? chipCommitments(view.industry) : 0;
+  const changeChips = (count: number) => {
+    const before = startingChips + runningMicrochipsDelta;
+    runningMicrochipsDelta += count;
+    const batches = chipBatches(before + count) - chipBatches(before);
+    if (!batches) return;
+    runningMachinesDelta += batches;
+    bump(runningNet, 'Silicon', batches);
+    bump(runningNet, 'Oil', batches * (view.industry?.nuclear_fission ? 1 : 2));
+  };
+
   // Replay Phase 0 unit actions (DisbandUnit, UpgradeUnit, UpgradeSiege) sequentially in list order
   // (core `rules/units.rs:638-660`), resolving each multi-step UpgradeUnit against prior disbands,
   // Gold spend, and supply/Steel/Munitions/Machines reservations.
   let remaining = view.economy?.gold ?? 0;
-  const entries: { order: SpendOrder; index: number; gold: number; supplies: Resource[]; addsMunitions?: boolean }[] = [];
+  const entries: { order: SpendOrder; index: number; gold: number; supplies: Resource[]; addsMunitions?: boolean; addsChip?: boolean }[] = [];
   const affordableSpend = new Set<number>();
   const resolvedUpgrades = new Map<number, ResolvedUpgradePlan>();
   const phase0NetBefore = new Map<number, Map<Resource, number>>();
   const phase0MachinesBefore = new Map<number, number>();
   const phase0SteelBefore = new Map<number, number>();
+  const phase0MicrochipsBefore = new Map<number, number>();
   const phase0MunitionsBefore = new Map<number, number>();
   const disbandedUnits = validDisbands(view, orders, errors);
   const appliedDisbands = new Set<number>();
@@ -456,6 +485,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
           for (const need of unitNeedsFor(view, u.kind)) bump(runningNet, need, -1);
           if (industry) {
             if (unitSteelNeed(u.kind)) runningSteelDemand -= 1;
+            if (unitMicrochipsNeed(u.kind)) changeChips(-1);
             if (unitMunitionsNeed(u.kind)) runningMunitionsDelta -= 1;
             if (unitMachinesNeed(u.kind)) runningMachinesDelta -= 1;
           }
@@ -469,15 +499,17 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
         const a = disbandedAirById.get(order.unit)!;
         for (const need of unitNeedsFor(view, a.kind)) bump(runningNet, need, -1);
         if (industry && unitMachinesNeed(a.kind)) runningMachinesDelta -= 1;
+        if (industry && unitMicrochipsNeed(a.kind)) changeChips(-1);
         if (industry && unitMunitionsNeed(a.kind)) runningMunitionsDelta -= 1;
       }
     } else if (order.type === 'UpgradeUnit') {
       phase0NetBefore.set(i, new Map(runningNet));
       phase0MachinesBefore.set(i, runningMachinesDelta);
       phase0SteelBefore.set(i, runningSteelDemand);
+      phase0MicrochipsBefore.set(i, runningMicrochipsDelta);
       phase0MunitionsBefore.set(i, runningMunitionsDelta);
       const u = units.find((x) => x.id === order.unit && x.owner === view.me);
-      const plan = u ? resolveUpgradePlan(u, view, runningNet, runningMachinesDelta, runningSteelDemand, runningMunitionsDelta) : null;
+      const plan = u ? resolveUpgradePlan(u, view, runningNet, runningMachinesDelta, runningSteelDemand, runningMunitionsDelta, runningMicrochipsDelta) : null;
       const gold = plan?.cost ?? u?.upgrade_breakdown?.total ?? u?.upgrade_cost ?? 0;
       const supplies = plan ? plan.addedNeeds : (u?.upgrade_need ? [u.upgrade_need] : []);
       if (gold <= remaining) {
@@ -490,6 +522,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
           for (const freedNeed of plan.freedNeeds) bump(runningNet, freedNeed, -1);
           if (industry && u.kind) {
             runningSteelDemand += (unitSteelNeed(plan.to) ? 1 : 0) - (unitSteelNeed(u.kind) ? 1 : 0);
+            changeChips(Number(unitMicrochipsNeed(plan.to)) - Number(unitMicrochipsNeed(u.kind)));
             runningMunitionsDelta += (unitMunitionsNeed(plan.to) ? 1 : 0) - (unitMunitionsNeed(u.kind) ? 1 : 0);
             runningMachinesDelta += (unitMachinesNeed(plan.to) ? 1 : 0) - (unitMachinesNeed(u.kind) ? 1 : 0);
           }
@@ -503,6 +536,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       phase0NetBefore.set(i, new Map(runningNet));
       phase0MachinesBefore.set(i, runningMachinesDelta);
       phase0SteelBefore.set(i, runningSteelDemand);
+      phase0MicrochipsBefore.set(i, runningMicrochipsDelta);
       phase0MunitionsBefore.set(i, runningMunitionsDelta);
       const gold = units.find((u) => u.id === order.unit)?.siege_offer?.price.total ?? 0;
       const supplies: Resource[] = SIEGE_USES_IRON && !industry ? ['Iron'] : [];
@@ -523,17 +557,19 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const phase0NetEnd = new Map(runningNet);
   const phase0MachinesEnd = runningMachinesDelta;
   const phase0SteelEnd = runningSteelDemand;
+  const phase0MicrochipsEnd = runningMicrochipsDelta;
   const phase0MunitionsEnd = runningMunitionsDelta;
 
   // Quote Phase 1 (`BuyItem`, `BuyTile`) and Phase 2 (`UpgradeAircraft`) spend orders against the
   // treasury remaining after Phase 0.
-  const quoteLate = (order: Extract<SpendOrder, { type: 'BuyItem' | 'BuyTile' | 'UpgradeAircraft' }>, index: number): { gold: number; supplies: Resource[]; addsMunitions?: boolean } => {
+  const quoteLate = (order: Extract<SpendOrder, { type: 'BuyItem' | 'BuyTile' | 'UpgradeAircraft' }>, index: number): { gold: number; supplies: Resource[]; addsMunitions?: boolean; addsChip?: boolean } => {
     if (order.type === 'UpgradeAircraft') {
       const plane = view.aircraft?.find((a) => a.id === order.plane);
       const option = plane?.upgrade_options?.find((o) => (order.to ? o.via === order.to : true));
       const oldNeeds = plane ? unitNeedsFor(view, plane.kind) : [];
       const newNeeds = option ? unitNeedsFor(view, option.to) : [];
       return { gold: option?.cost ?? plane?.upgrade_cost ?? 0, supplies: newNeeds.filter((r) => !oldNeeds.includes(r)),
+        addsChip: industry && !!plane && !!option && unitMicrochipsNeed(option.to) && !unitMicrochipsNeed(plane.kind),
         addsMunitions: industry && !!plane && !!option && unitMunitionsNeed(option.to) && !unitMunitionsNeed(plane.kind) };
     }
     if (order.type === 'BuyTile') return { gold: cities.find((c) => c.id === order.city)?.detail?.buyable_tiles.find((b) => hexEq(b.tile, order.tile))?.price ?? 0, supplies: [] };
@@ -588,7 +624,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const factoryIds = new Set(view.industry?.factory_cities ?? []);
   const munitionsIds = new Set(view.industry?.munitions_cities ?? []);
   const runningDiverted = new Set<number>();
-  const runningFactories = new Set<number>();
+  const runningFactories = new Set(factoryIds);
+  const runningChipFabs = new Set(view.industry?.chip_fab_cities ?? []);
   const runningMunitionsWorks = new Set(munitionsIds);
   const runningBuildings = new Map<number, Set<BuildingKind>>();
   const boughtBuildingsInCity = new Set<number>();
@@ -703,6 +740,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     if (industry) {
       if (prev && itemSteelNeed(prev)) runningSteelDemand -= 1;
       if (nextItem && itemSteelNeed(nextItem)) runningSteelDemand += 1;
+      changeChips(Number(!!nextItem && itemMicrochipsNeed(nextItem)) - Number(!!prev && itemMicrochipsNeed(prev)));
       if (prev && itemMunitionsNeed(prev)) runningMunitionsDelta -= 1;
       if (nextItem && itemMunitionsNeed(nextItem)) runningMunitionsDelta += 1;
       if (prev && itemMachinesNeed(prev)) runningMachinesDelta -= 1;
@@ -719,6 +757,16 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       }
     }
     effectiveProducing.set(cityId, nextItem);
+  };
+  const chipBlocker = (releaseMachines: number) => {
+    const iv = view.industry;
+    if (!iv) return null;
+    return projectMicrochips(iv, {
+      chips: runningMicrochipsDelta, deployed: phase0MicrochipsEnd, machines: runningMachinesDelta - releaseMachines,
+      steel: runningSteelDemand - runningSteelDelta,
+      factories: runningFactories.size - factoryIds.size, fabs: runningChipFabs.size - (iv.chip_fab_cities?.length ?? 0),
+      oil: runningAdded.get('Oil'), silicon: runningAdded.get('Silicon'),
+    }).blocker;
   };
   const canStartQueued = (c: CityView, item: ProductionItem): boolean => {
     const opt = c.detail?.options.find((o) => sameItem(o.item, item));
@@ -796,6 +844,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
         if (availSteel <= 0) return false;
       }
     }
+    if (industry && itemMicrochipsNeed(item) && chipBlocker(0)) return false;
     if (isMunitions) {
       const iv = view.industry;
       const niterView = view.supply?.find((e) => e.resource === 'Niter');
@@ -890,6 +939,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       }
       if (industry) {
         if (itemSteelNeed(o.item)) runningSteelDemand += 1;
+        if (itemMicrochipsNeed(o.item)) changeChips(1);
         if (itemMunitionsNeed(o.item)) runningMunitionsDelta += 1;
         if (itemMachinesNeed(o.item)) runningMachinesDelta += 1;
       }
@@ -925,6 +975,9 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       if (industry && c) {
         if (o.item.kind === 'Building' && o.item.building === 'Forge' && !hadForgeBefore && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
           runningSteelDelta += 1;
+        }
+        if (o.item.kind === 'Building' && o.item.building === 'ChipFab' && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
+          runningChipFabs.add(c.id);
         }
         if (o.item.kind === 'Building' && o.item.building === 'MunitionsWorks' && !runningMunitionsWorks.has(c.id) && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
           runningMunitionsWorks.add(c.id);
@@ -974,12 +1027,19 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   if (industry) {
     for (const entry of entries) {
       if (entry.order.type !== 'UpgradeAircraft') continue;
+      // Upgrading a propeller aircraft releases its Machines before allocating its Microchip.
+      if (entry.addsChip) {
+        runningMachinesDelta -= 1;
+        bump(runningNet, 'Oil', -1);
+        changeChips(1);
+      }
       if (entry.addsMunitions) runningMunitionsDelta += 1;
       for (const r of entry.supplies) bump(runningNet, r, 1);
     }
   }
   const airSpare = (r: Resource) => (view.supply?.find((row) => row.resource === r)?.spare ?? 0)
     + (runningAdded.get(r) ?? 0) - (runningNet.get(r) ?? 0);
+  const airChipBlocker = industry ? chipBlocker(1) : null;
   const airMunitions = industry ? Math.min(
     runningMunitionsWorks.size * MUNITIONS_PER_WORKS - (view.industry?.munitions_used ?? 0)
       - (view.industry?.munitions_reserved ?? 0) - runningMunitionsDelta,
@@ -1027,11 +1087,20 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   for (const [r, delta] of citySupplyDelta) {
     if (delta !== 0) bump(lateNet, r, delta);
   }
+  // Shared batches and the Machines freed by a propeller aircraft are already
+  // included in the running balances. Per-unit raw supply rows omit both.
+  if (industry && (runningMicrochipsDelta || phase0MicrochipsEnd || entries.some((e) => e.addsChip))) {
+    for (const resource of ['Oil', 'Silicon'] as const) {
+      const net = runningNet.get(resource) ?? 0;
+      supply.set(resource, net);
+      lateNet.set(resource, net - (phase0NetEnd.get(resource) ?? 0));
+    }
+  }
   const lateMachinesDelta = runningMachinesDelta - phase0MachinesEnd;
   const lateSteelDemand = runningSteelDemand - phase0SteelEnd;
   const lateMunitionsDelta = runningMunitionsDelta - phase0MunitionsEnd;
   /** Spendable if this action is added now; an already selected action gets its own reservation back. */
-  const available = (order: SpendOrder, index = orders.length): { gold: number; supply: Map<Resource, number>; machines: number; steel: number; munitions: number } => {
+  const available = (order: SpendOrder, index = orders.length): { gold: number; supply: Map<Resource, number>; machines: number; steel: number; munitions: number; microchips: number } => {
     const own = entries.find((entry) => entry.index === index && entry.order.type === order.type);
     if (order.type === 'UpgradeUnit' || order.type === 'UpgradeSiege') {
       if (own) {
@@ -1039,7 +1108,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
         const machines = industry ? (phase0MachinesBefore.get(own.index) ?? 0) : 0;
         const steel = industry ? (phase0SteelBefore.get(own.index) ?? 0) : 0;
         const munitions = industry ? (phase0MunitionsBefore.get(own.index) ?? 0) : 0;
-        return { gold: gold + own.gold, supply: held, machines, steel, munitions };
+        const microchips = phase0MicrochipsBefore.get(own.index) ?? 0;
+        return { gold: gold + own.gold, supply: held, machines, steel, munitions, microchips };
       }
       // Dispatching via `setUnitOrder` removes any existing unit action for `order.unit`, so
       // quote the actual replacement queue (excluding its own displaced disband/upgrade and
@@ -1066,7 +1136,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       const machines = industry ? phase0MachinesEnd + Math.max(0, lateMachinesDelta) : 0;
       const steel = industry ? phase0SteelEnd + Math.max(0, lateSteelDemand) + Math.max(0, -runningSteelDelta) : 0;
       const munitions = industry ? phase0MunitionsEnd + Math.max(0, lateMunitionsDelta) : 0;
-      return { gold, supply: held, machines, steel, munitions };
+      const microchips = Math.max(phase0MicrochipsEnd, runningMicrochipsDelta);
+      return { gold, supply: held, machines, steel, munitions, microchips };
     }
     const held = new Map(supply);
     let ownMachines = 0;
@@ -1084,15 +1155,16 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     const machines = industry ? runningMachinesDelta - ownMachines : 0;
     const steel = industry ? runningSteelDemand - ownSteel + Math.max(0, -runningSteelDelta) : 0;
     const munitions = industry ? runningMunitionsDelta - ownMunitions : 0;
-    return { gold: gold + (own?.gold ?? 0), supply: held, machines, steel, munitions };
+    const microchips = runningMicrochipsDelta - Number(!!own?.addsChip || (own?.order.type === 'BuyItem' && itemMicrochipsNeed(own.order.item)));
+    return { gold: gold + (own?.gold ?? 0), supply: held, machines, steel, munitions, microchips };
   };
-  return { gold, supply, entries, before, available, airMunitions, disbandedAircraft, released, effectiveProducing, citySupplyDelta, supplyAdded: runningAdded, supplyAddedParts, resolvedUpgrades };
+  return { gold, supply, entries, before, available, airMunitions, airChipBlocker, deployedChipDelta: phase0MicrochipsEnd, disbandedAircraft, released, effectiveProducing, citySupplyDelta, supplyAdded: runningAdded, supplyAddedParts, resolvedUpgrades };
 }
 
-/** One queued order this turn that commits (+1) or frees (−1) a unit of strategic supply. */
+/** One queued order or shared batch commitment. Positive amounts consume supply and negative amounts free it. */
 export interface PendingSupplyItem {
   resource: Resource;
-  delta: 1 | -1;
+  delta: number;
   label: string;
   targets: SupplyTarget[];
   /** True for a city production order (Build/Queue) started this turn. */
@@ -1142,6 +1214,13 @@ export interface PendingSupply {
   replacedMunitionsCities: Set<number>;
   /** Owned cities buying a working Munitions Works this turn. */
   boughtMunitionsWorksCities: Set<number>;
+  /** Shared Chip Fab batches, including the ones held by active builds. */
+  microchipsDelta: number;
+  deployedChipDelta: number;
+  microchipsIdleFreed: number;
+  microchipsEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[];
+  replacedMicrochipsCities: Set<number>;
+  boughtChipFabCities: Set<number>;
   /** Owned cities buying a working Factory this turn. */
   boughtFactoryCities: Set<number>;
   /** Owned cities buying a Haber–Bosch Plant this turn (immediately diverting Steel and producing Niter). */
@@ -1155,7 +1234,7 @@ export interface PendingSupply {
   /** Count of covered (non-idle) Machines allocations released this turn. */
   machinesCoveredFreed: number;
   /** Itemized breakdown rows for MachinesTip. */
-  machinesEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[];
+  machinesEntries: { label: string; count: number; targets: SupplyTarget[] }[];
   /** Owned cities whose start-of-turn Machines build was replaced or cleared this turn. */
   replacedMachinesCities: Set<number>;
   /** Adjust a start-of-turn SupplyView to reflect live spare supply left for decisions this turn. */
@@ -1199,13 +1278,17 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   const munitionsEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[] = [];
   const replacedMunitionsCities = new Set<number>();
   const boughtMunitionsWorksCities = new Set<number>();
+  let microchipsIdleFreed = 0;
+  const microchipsEntries: PendingSupply['microchipsEntries'] = [];
+  const replacedMicrochipsCities = new Set<number>();
+  const boughtChipFabCities = new Set<number>();
   const boughtFactoryCities = new Set<number>();
   const boughtPlantCities = new Set<number>();
   let machinesDelta = 0;
   let machinesQueued = 0;
   let machinesFreed = 0;
   let machinesCoveredFreed = 0;
-  const machinesEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[] = [];
+  const machinesEntries: { label: string; count: number; targets: SupplyTarget[] }[] = [];
   const replacedMachinesCities = new Set<number>();
   const add = (map: Map<Resource, number>, r: Resource, n: number) => map.set(r, (map.get(r) ?? 0) + n);
 
@@ -1261,6 +1344,13 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
           targets: [{ kind: 'city', id: c.id, hex: c.pos }],
         });
       }
+      if (startItem && itemMicrochipsNeed(startItem)) replacedMicrochipsCities.add(c.id);
+      if (endItem && itemMicrochipsNeed(endItem)) {
+        microchipsEntries.push({
+          label: `Queued: ${itemName(endItem, faction)} in ${c.name}`, count: 1,
+          targets: [{ kind: 'city', id: c.id, hex: c.pos }],
+        });
+      }
       if (startItem && itemMachinesNeed(startItem)) {
         replacedMachinesCities.add(c.id);
         machinesDelta -= 1;
@@ -1295,10 +1385,14 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         steelFreed += 1;
         steelEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
       }
+      if (unitMicrochipsNeed(u.kind)) {
+        if (u.unsupplied_manufactured === 'Microchips' || u.also_unsupplied === 'Microchips') microchipsIdleFreed += 1;
+        microchipsEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
+      }
       if (unitMunitionsNeed(u.kind)) {
         munitionsDelta -= 1;
         munitionsFreed += 1;
-        if (u.unsupplied_manufactured !== 'Munitions') munitionsCoveredFreed += 1;
+        if (u.unsupplied_manufactured !== 'Munitions' && u.also_unsupplied !== 'Munitions') munitionsCoveredFreed += 1;
         munitionsEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
       }
       if (unitMachinesNeed(u.kind)) {
@@ -1341,7 +1435,8 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   for (const a of spend.disbandedAircraft) {
     const needs = unitNeedsFor(view, a.kind);
     const usesMachines = industry && unitMachinesNeed(a.kind);
-    if (!needs.length && !usesMachines) continue;
+    const usesChips = industry && unitMicrochipsNeed(a.kind);
+    if (!needs.length && !usesMachines && !usesChips) continue;
     const hangar = cities.find((c) => c.id === a.city);
     const aName = itemName({ kind: 'Unit', unit: a.kind }, faction);
     const target: SupplyTarget[] = hangar ? [{ kind: 'air', id: a.id, hex: hangar.pos }] : [];
@@ -1350,6 +1445,10 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       add(net, need, -1);
       add(freed, need, 1);
       entries.push({ resource: need, delta: -1, label, targets: target });
+    }
+    if (usesChips) {
+      if (a.unsupplied_manufactured === 'Microchips' || a.also_unsupplied === 'Microchips') microchipsIdleFreed += 1;
+      microchipsEntries.push({ label, count: -1, targets: target });
     }
     if (industry && unitMunitionsNeed(a.kind)) {
       munitionsDelta -= 1;
@@ -1396,6 +1495,15 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
           steelFreed += 1;
           steelEntries.push({ label, count: -1, targets: target });
         }
+        if (unitMicrochipsNeed(to) && !unitMicrochipsNeed(u.kind)) {
+          microchipsEntries.push({ label, count: 1, targets: target });
+        }
+        if (unitMachinesNeed(u.kind) && !unitMachinesNeed(to)) {
+          machinesDelta -= 1;
+          machinesFreed += 1;
+          if (u.unsupplied_manufactured !== 'Machines') machinesCoveredFreed += 1;
+          machinesEntries.push({ label, count: -1, targets: target });
+        }
         const oldMun = unitMunitionsNeed(u.kind);
         const newMun = unitMunitionsNeed(to);
         if (newMun && !oldMun) {
@@ -1405,7 +1513,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         } else if (oldMun && !newMun) {
           munitionsDelta -= 1;
           munitionsFreed += 1;
-          if (u.unsupplied_manufactured !== 'Munitions') munitionsCoveredFreed += 1;
+          if (u.unsupplied_manufactured !== 'Munitions' && u.also_unsupplied !== 'Munitions') munitionsCoveredFreed += 1;
           munitionsEntries.push({ label, count: -1, targets: target });
         }
         if (unitMachinesNeed(to) && !unitMachinesNeed(u.kind)) {
@@ -1474,6 +1582,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
           steelQueued += 1;
           steelEntries.push({ label, count: 1, targets });
         }
+        if (itemMicrochipsNeed(order.item)) microchipsEntries.push({ label, count: 1, targets });
         if (itemMunitionsNeed(order.item)) {
           munitionsDelta += 1;
           munitionsQueued += 1;
@@ -1503,6 +1612,11 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
           boughtMunitionsWorksCities.add(c.id);
         }
       }
+      if (industry && order.item.kind === 'Building' && order.item.building === 'ChipFab' && c
+        && !view.industry?.chip_fab_cities?.includes(c.id) && !c.detail?.resistance
+        && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
+        boughtChipFabCities.add(c.id);
+      }
       if (industry && order.item.kind === 'Building' && order.item.building === 'Factory' && c) {
         const alreadyFactory = view.industry
           ? Boolean(view.industry.factory_cities?.includes(c.id))
@@ -1526,6 +1640,13 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       const pName = itemName({ kind: 'Unit', unit: plane.kind }, faction);
       const toName = option ? itemName({ kind: 'Unit', unit: option.to }, faction) : null;
       const label = toName ? `Upgrading ${pName} to ${toName}` : `Upgrading ${pName}`;
+      if (entry.addsChip) {
+        microchipsEntries.push({ label, count: 1, targets: target });
+        machinesDelta -= 1;
+        machinesFreed += 1;
+        if (plane.unsupplied_manufactured !== 'Machines') machinesCoveredFreed += 1;
+        machinesEntries.push({ label, count: -1, targets: target });
+      }
       if (entry.addsMunitions) {
         munitionsDelta += 1;
         munitionsQueued += 1;
@@ -1561,6 +1682,26 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       const startSteel = workingStart && !startDiverted ? 1 : 0;
       const endSteel = workingEnd && !endDiverted ? 1 : 0;
       steelSupplyDelta += endSteel - startSteel;
+    }
+  }
+
+  // Shared batches are charged once across builds, purchases, upgrades and disbands.
+  const microchipsDelta = microchipsEntries.reduce((n, e) => n + e.count, 0) - replacedMicrochipsCities.size;
+  if (view.industry && microchipsDelta) {
+    const start = chipCommitments(view.industry);
+    const batches = chipBatches(start + microchipsDelta) - chipBatches(start);
+    machinesDelta += batches;
+    machinesQueued += Math.max(0, batches);
+    machinesFreed += Math.max(0, -batches);
+    machinesCoveredFreed += Math.max(0, -batches);
+    if (batches) {
+      const label = 'Chip Fabs';
+      machinesEntries.push({ label, count: batches, targets: [] });
+      for (const [resource, delta] of [['Silicon', batches], ['Oil', batches * (view.industry.nuclear_fission ? 1 : 2)]] as const) {
+        add(net, resource, delta);
+        add(batches > 0 ? queued : freed, resource, Math.abs(delta));
+        entries.push({ resource, delta, label, targets: [] });
+      }
     }
   }
 
@@ -1602,6 +1743,12 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     munitionsEntries,
     replacedMunitionsCities,
     boughtMunitionsWorksCities,
+    microchipsDelta,
+    deployedChipDelta: spend.deployedChipDelta,
+    microchipsIdleFreed,
+    microchipsEntries,
+    replacedMicrochipsCities,
+    boughtChipFabCities,
     boughtFactoryCities,
     boughtPlantCities,
     machinesDelta,
@@ -1660,6 +1807,12 @@ function liveSupplyBlocker(
   const curItem = pending.effectiveProducing.get(city.id) ?? null;
   const hasBuiltPlant = Boolean(city.detail?.buildings?.includes('HaberBoschPlant'));
   const ownBuyCredit = mode.kind === 'buy' && mode.selectedOwnBuy ? 1 : 0;
+  const startChipCredit = mode.kind === 'build' && startItem && itemMicrochipsNeed(startItem) ? 1 : 0;
+  const curChipCredit = mode.kind === 'build' && curItem && itemMicrochipsNeed(curItem) ? 1 : 0;
+  const startingChips = view.industry ? chipCommitments(view.industry) : 0;
+  const startingBatchCredit = chipBatches(startingChips) - chipBatches(startingChips - startChipCredit);
+  const currentChips = startingChips + pending.microchipsDelta;
+  const releasedBatch = chipBatches(currentChips) - chipBatches(currentChips - curChipCredit);
 
   // Haber–Bosch Plant conversion check (core `industry::plant_check(state, city, replacing)`).
   if (industry && isPlant(option.item)) {
@@ -1676,6 +1829,7 @@ function liveSupplyBlocker(
       || pending.steelDemandDelta !== 0
       || pending.machinesDelta !== 0
       || startReleased !== curReleased
+      || startingBatchCredit !== releasedBatch
       || startDiverted !== curDiverted
       || ownBuyCredit > 0;
     if (!plantChanged) return baseBlocker;
@@ -1688,20 +1842,21 @@ function liveSupplyBlocker(
       + (iv.machines_reserved ?? 0)
       + pending.machinesDelta;
     const diverted = curDiverted ? 0 : 1;
-    if (projectedSteelSupply - diverted < projectedSteelCommitted - curReleased) {
+    if (projectedSteelSupply - diverted < projectedSteelCommitted - curReleased - releasedBatch) {
       return baseBlocker ?? PLANT_STEEL_BLOCKER;
     }
     return null;
   }
 
   const isSteel = industry && itemSteelNeed(option.item);
+  const isChip = industry && itemMicrochipsNeed(option.item);
   const isMunitions = industry && itemMunitionsNeed(option.item);
   const isMachines = industry && itemMachinesNeed(option.item);
   const needs = optionNeeds(view, option, option.item);
   // Under Industry, Munitions governs Niter+Coal jointly and Machines governs Steel+Oil jointly;
-  // non-Oil primary needs (Silicon) are checked independently, matching core.
+  // shared Chip Fab inputs are checked once per batch, independently of Munitions.
   const checkedNeeds = needs.filter((r) => !(isMachines && r === 'Oil') && !(isMunitions && (r === 'Niter' || r === 'Coal')));
-  if (!isSteel && !isMunitions && !isMachines && !checkedNeeds.length) return baseBlocker;
+  if (!isSteel && !isChip && !isMunitions && !isMachines && !checkedNeeds.length) return baseBlocker;
 
   const buildCreditFor = (need: Resource): number => {
     if (mode.kind === 'build') return itemNeedsFor(view, curItem).includes(need) ? 1 : 0;
@@ -1722,8 +1877,9 @@ function liveSupplyBlocker(
   const curNiterBuildCredit = mode.kind === 'build' && itemNeedsFor(view, curItem).includes('Niter') ? 1 : 0;
   const startCoalBuildCredit = mode.kind === 'build' && itemNeedsFor(view, startItem).includes('Coal') ? 1 : 0;
   const curCoalBuildCredit = mode.kind === 'build' && itemNeedsFor(view, curItem).includes('Coal') ? 1 : 0;
-  const startMachinesCredit = mode.kind === 'build' && startItem && itemMachinesNeed(startItem) ? 1 : 0;
-  const curMachinesCredit = mode.kind === 'build' && curItem && itemMachinesNeed(curItem) ? 1 : 0;
+  const startMachinesCredit = (mode.kind === 'build' && startItem && itemMachinesNeed(startItem) ? 1 : 0) + startingBatchCredit;
+  const directMachineCredit = mode.kind === 'build' && curItem && itemMachinesNeed(curItem) ? 1 : 0;
+  const curMachinesCredit = directMachineCredit + releasedBatch;
   const startSteelRelease = mode.kind === 'build' && isPlant(startItem) && !hasBuiltPlant ? 1 : 0;
   const curSteelRelease = mode.kind === 'build' && isPlant(curItem) && !hasBuiltPlant && !pending.boughtPlantCities.has(city.id) ? 1 : 0;
 
@@ -1748,8 +1904,11 @@ function liveSupplyBlocker(
     || (pending.net.get('Coal') ?? 0) !== 0
     || (pending.supplyAdded.get('Coal') ?? 0) !== 0
   );
-  const machinesChanged = isMachines && (
-    pending.machinesDelta !== 0
+  const machinesChanged = (isMachines || isChip) && (
+    pending.microchipsDelta !== 0
+    || startChipCredit !== curChipCredit
+    || (isChip && (pending.boughtChipFabCities.size > 0 || (pending.supplyAdded.get('Silicon') ?? 0) !== 0))
+    || pending.machinesDelta !== 0
     || pending.steelSupplyDelta !== 0
     || pending.steelDemandDelta !== 0
     || pending.boughtFactoryCities.size > 0
@@ -1781,6 +1940,18 @@ function liveSupplyBlocker(
         : 'No Steel to spare after your queued orders.';
     }
   }
+  if (isChip && view.industry) {
+    const iv = view.industry;
+    const chips = pending.microchipsDelta - curChipCredit - ownBuyCredit;
+    const batches = chipBatches(currentChips) - chipBatches(startingChips + chips);
+    const { blocker } = projectMicrochips(iv, {
+      chips, deployed: pending.deployedChipDelta, machines: pending.machinesDelta - directMachineCredit - batches,
+      steel: pending.steelDemandDelta - pending.steelSupplyDelta - curSteelRelease - curSteelCredit,
+      factories: pending.boughtFactoryCities.size, fabs: pending.boughtChipFabCities.size,
+      oil: pending.supplyAdded.get('Oil'), silicon: pending.supplyAdded.get('Silicon'),
+    });
+    if (blocker) return blocker;
+  }
   if (isMunitions && view.industry) {
     const iv = view.industry;
     const mwCap = ((iv.munitions_cities?.length ?? 0) + pending.boughtMunitionsWorksCities.size) * MUNITIONS_PER_WORKS;
@@ -1810,7 +1981,7 @@ function liveSupplyBlocker(
     }
     const oilDelta = pending.net.get('Oil') ?? 0;
     const oilAdded = pending.supplyAdded.get('Oil') ?? 0;
-    const availOil = (oilView?.spare ?? 0) + oilAdded - oilDelta + curMachinesCredit + ownBuyCredit;
+    const availOil = (oilView?.spare ?? 0) + oilAdded - oilDelta + curMachinesCredit + ownBuyCredit + (view.industry?.nuclear_fission ? 0 : releasedBatch);
     if (iv) {
       const baseFactories = iv.factory_cities?.length ?? 0;
       const factoryCap = baseFactories + pending.boughtFactoryCities.size;

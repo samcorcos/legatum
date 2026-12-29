@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 194 (2026-12-29).** Industry adds Chip Fabs at Semiconductors and Nuclear Fission in Modern (#3954). One batch supplies two military users. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery use Microchips. All bombers and Rocket Artillery also need Munitions. Standard skips Nuclear Fission. Earlier saves and tapes require their matching engine.
+
 **Rules 193 (2026-12-29).** Industry bombers need 1 Munitions alongside Machines (#3954). Each supply is allocated independently. Missing several still costs 25% strength once. Save shape unchanged.
 
 **Rules 192 (2026-12-29).** Industry reveals Coal at Machinery and unlocks Munitions Works at Gunpowder (#3954). Each Works supplies up to two gunpowder infantry or artillery units. Each unit uses one Niter and one Coal. See `economy-and-purchases.md`.

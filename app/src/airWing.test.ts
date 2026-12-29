@@ -659,22 +659,32 @@ describe('an aircraft upgrade, shared by the desktop card and the phone air wing
     expect(quote([])).toEqual([null, expect.stringContaining('Munitions')]);
   });
 
-  it('keeps a bomber’s Machines at zero spare and checks Silicon separately for Stealth', () => {
+  it('lets a bomber reuse its Machines for jets, then retain its Microchip and Munitions for stealth', () => {
     const { v, bomber } = wing();
-    v.industry = { steel_supply: 1, steel_used: 1, machines_supply: 1, machines_used: 1, factory_cities: [], active_corridors: [] };
+    v.industry = { steel_supply: 1, steel_used: 1, machines_supply: 1, machines_used: 1, factory_cities: [bomber.city],
+      chip_fab_cities: [bomber.city], silicon_available: 1, oil_available: 1, active_corridors: [] };
     v.economy.gold = 500;
     v.supply = [];
     const plane: AircraftView = { ...bomber, upgrade_options: [{ via: 'JetBomber', to: 'JetBomber', cost: 100 }] };
     const quote = () => airUpgrades(v, plane, { kind: 'ready' } as Parameters<typeof airUpgrades>[2], [], []).options[0]!;
-    expect(quote()).toMatchObject({ needs: ['Machines', 'Munitions'], blocker: null });
-    plane.unsupplied_manufactured = 'Machines';
-    expect(quote().blocker).toMatch(/^Requires Machines/);
+    expect(quote().blocker).toContain('extra Oil');
+    v.industry.nuclear_fission = true;
+    expect(quote()).toMatchObject({ needs: ['Microchips', 'Munitions'], blocker: null });
+    v.industry.silicon_available = 0;
+    expect(quote().blocker).toContain('Silicon');
+    v.industry.silicon_available = 1;
     plane.unsupplied_manufactured = 'Munitions';
     expect(quote().blocker).toMatch(/^Requires Munitions/);
-    plane.unsupplied_manufactured = null;
+    plane.kind = 'JetBomber';
     plane.upgrade_options![0]!.to = 'StealthBomber';
-    expect(quote().needs).toEqual(['Machines', 'Munitions', 'Silicon']);
-    expect(quote().blocker).toContain('Silicon');
+    v.industry.microchips_used = 2;
+    plane.unsupplied_manufactured = 'Microchips';
+    plane.also_unsupplied = 'Munitions';
+    expect(quote().blocker).toContain('Microchips');
+    plane.unsupplied_manufactured = null;
+    expect(quote().blocker).toContain('Munitions');
+    plane.also_unsupplied = null;
+    expect(quote()).toMatchObject({ needs: ['Microchips', 'Munitions'], blocker: null });
   });
 
   it('one row per line it can take, priced in Gold, with why it cannot be bought now', () => {

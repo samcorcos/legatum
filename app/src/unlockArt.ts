@@ -60,6 +60,7 @@ const REPLACEMENTS: Partial<Record<Faction, Partial<Record<BuildingKind, true>>>
 
 export function buildingArtSlug(building: BuildingKind, faction?: Faction): string {
   if (building === 'FertilizerWorks') return improvementArtSlug('Farm', true);
+  if (building === 'ChipFab') return buildingArtSlug('Fab18');
   if (building === 'HaberBoschPlant') return buildingArtSlug('Factory');
   if (building === 'UpgradeWalls') return buildingArtSlug('Walls', faction);
   const base = `building-${building.toLowerCase()}`;
@@ -104,6 +105,7 @@ const UNIT_BY_PLURAL: [RegExp, UnitKind][] = [
 export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string } | { unit: UnitKind } | null {
   if (label.startsWith('Shared Food bonus')) return { slug: 'project-food' };
   if (tech === 'RecursiveAi' && /reveal.*map/i.test(label)) return { slug: 'effect-recursiveai-map' };
+  if (tech === 'NuclearFission') return { slug: 'effect-fusionpower' };
   if (tech === 'StealthTechnology') {
     if (/^Jet Fighters can upgrade/.test(label)) return { unit: 'StealthFighter' };
     if (/^Jet Bombers can upgrade/.test(label)) return { unit: 'StealthBomber' };
