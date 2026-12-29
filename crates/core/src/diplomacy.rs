@@ -2777,18 +2777,52 @@ pub fn resolve_boundary(
     let checkpoint = (accepting_bundle || accepted_resource_deals >= 2).then(|| after.clone());
     let start = events.len();
     let mut blocked: BTreeMap<ProposalId, String> = BTreeMap::new();
-    while let Some((id, reason)) =
+    let mut reclaim_blocked: Vec<ProposalId> = Vec::new();
+    while let Some((id, reason, from_reclaim)) =
         resolve_boundary_pass(before, after, orders, pre_sale, events, &blocked)
     {
         // Reject one more indivisible bundle or invalidated intervening export on each retry.
         // Roll back *all* consequences, including payments, calls, treaty IDs and report events.
         assert!(blocked.insert(id, reason).is_none());
+        if from_reclaim {
+            reclaim_blocked.push(id);
+        }
         after.clone_from(
             checkpoint
                 .as_ref()
                 .expect("accepted commercial treaty or concurrent resource deals"),
         );
         events.truncate(start);
+    }
+    // Re-admit any reclaim-blocked export that now fits cleanly once earlier offending exports
+    // are removed (tried in settlement order, earliest first), so a valid renewal or smaller
+    // sale is never cancelled alongside a larger sale that caused the shortfall.
+    if !reclaim_blocked.is_empty() && blocked.len() >= 2 {
+        let base_checkpoint = checkpoint
+            .as_ref()
+            .expect("accepted commercial treaty or concurrent resource deals");
+        for id in reclaim_blocked.into_iter().rev() {
+            let Some(saved_reason) = blocked.remove(&id) else {
+                continue;
+            };
+            let mut trial_after = base_checkpoint.clone();
+            let mut trial_events = events[..start].to_vec();
+            if resolve_boundary_pass(
+                before,
+                &mut trial_after,
+                orders,
+                pre_sale,
+                &mut trial_events,
+                &blocked,
+            )
+            .is_none()
+            {
+                *after = trial_after;
+                *events = trial_events;
+            } else {
+                blocked.insert(id, saved_reason);
+            }
+        }
     }
 }
 
@@ -2818,7 +2852,7 @@ fn resolve_boundary_pass(
     pre_sale: Option<&GameState>,
     events: &mut Vec<Event>,
     blocked: &BTreeMap<ProposalId, String>,
-) -> Option<(ProposalId, String)> {
+) -> Option<(ProposalId, String, bool)> {
     let mut funding = pre_sale.cloned();
     let mut d = after.diplomacy.take()?;
     let mut bundles: Vec<Bundle> = Vec::new();
@@ -3098,7 +3132,7 @@ fn resolve_boundary_pass(
                 fund.diplomacy = Some(d.clone());
                 for bundle in bundles.iter().rev() {
                     if !crate::roads::commercial_connected(fund, bundle.proposer, bundle.accepter) {
-                        return Some((bundle.id, NO_TRADE_ROUTE.to_owned()));
+                        return Some((bundle.id, NO_TRADE_ROUTE.to_owned(), false));
                     }
                     if let Some(sale) = &bundle.food {
                         fund.diplomacy
@@ -3107,7 +3141,7 @@ fn resolve_boundary_pass(
                             .food_deals
                             .truncate(bundle.prior_sales);
                         if crate::food::exportable(fund, sale.from, sale.to) < sale.food_per_turn {
-                            return Some((bundle.id, FOOD_SHORTFALL.to_owned()));
+                            return Some((bundle.id, FOOD_SHORTFALL.to_owned(), false));
                         }
                     }
                 }
@@ -3605,7 +3639,7 @@ fn resolve_boundary_pass(
             &mut d,
             DiplomacyState::new(std::iter::empty()),
         ));
-        let mut invalidated: Option<(ProposalId, String)> = None;
+        let mut invalidated: Option<(ProposalId, String, bool)> = None;
         for (idx, exp) in resource_tracker.settled_exports.iter().enumerate().rev() {
             if resource_tracker
                 .reclaimed_from
@@ -3622,6 +3656,7 @@ fn resolve_boundary_pass(
                 invalidated = Some((
                     exp.id,
                     format!("{faction} could not supply {} {rname}", exp.amount),
+                    true,
                 ));
                 break;
             }
