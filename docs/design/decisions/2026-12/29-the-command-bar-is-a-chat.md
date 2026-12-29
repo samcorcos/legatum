@@ -10,4 +10,4 @@ User, 29 December 2026, after a new player asked “what are munitions for?” a
 - **An old yes is asked again, once.** It covered solo games and no chat. A no stays a no.
 - **A no covers what was said before it.** Questions asked while Claude is off, or answered with “No, keep questions here”, stay on this device even if the player turns Claude on later in the same chat.
 - **No player names.** Two empires of the same people are told apart as “Player 2”, in the facts and in the chat.
-- **No change to the Worker.** The chat travels as one more fact, so nothing waits on a deploy. An answer that fails the Worker's check is asked for once more before the player is told. Both tries count toward the daily limits.
+- **No change to the Worker.** The chat travels as one more fact, so nothing waits on a deploy. An answer that fails the Worker's check is asked for once more before the player is told: the same request, and only while the same player has the same game open and still allows it. Both tries count toward the daily limits.

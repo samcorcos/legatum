@@ -8,6 +8,7 @@ import { inNativeApp } from '../../platform/phone';
 import { localGet, localSet, safeRemoveItem } from '../../platform/storage';
 import { useGame, type State } from '../../store';
 import { topics } from '../commandTopics';
+import { chatOf } from './askState';
 import { QUESTIONS, buildingNow, type AskContext } from './questions';
 
 /** scripts/build-web.sh bakes the address in; other builds leave it empty, and typed questions stay on this device.
@@ -126,16 +127,21 @@ const troubleOf = (error: unknown, retryAfter: unknown) => {
 };
 
 /** Claude's answer, or why there is none. Null when the player no longer allows it. */
-export async function askClaude(question: string, c: AskContext, past: readonly Said[] = [], again = true): Promise<Reply | { trouble: string } | null> {
+export async function askClaude(question: string, c: AskContext, past: readonly Said[] = []): Promise<Reply | { trouble: string } | null> {
   if (!reread()) return null;
+  return post(requestFor(c, question, past), chatOf(useGame.getState()));
+}
+/** `again`: the player and game (`chatOf`) it may be sent once more for, the same request and never one made anew: another player's game may be open by then. */
+async function post(body: string, again: string | null): Promise<Reply | { trouble: string } | null> {
   try {
     const response = await fetch(`${ASK_URL}/v1/ask`, {
       method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(15_000),
-      headers: { 'Content-Type': 'application/json' }, body: requestFor(c, question, past),
+      headers: { 'Content-Type': 'application/json' }, body,
     });
     const r = await response.json() as Partial<Reply> & { error?: string; retry_after?: number };
     // The Worker refuses an answer that fails its check; the next one is nearly always sound.
-    if (r.error === 'answer' && again) return await askClaude(question, c, past, false);
+    const now = useGame.getState();
+    if (r.error === 'answer' && again === chatOf(now) && canAskClaude(now)) return reread() ? await post(body, null) : null;
     if (!response.ok) return { trouble: troubleOf(r.error, r.retry_after) };
     if (r.answer !== null && typeof r.answer !== 'string') return { trouble: NO_ANSWER };
     const ids = new Set(QUESTIONS.map((q) => q.id));

@@ -401,6 +401,34 @@ it('tries once more when an answer fails the check', async () => {
   await type('why am I poor?{Enter}');
   await waitFor(() => expect(status()).toContain('Second try.'));
   expect(fetched).toHaveBeenCalledTimes(2);
+  expect(fetched.mock.calls[1]![1].body).toBe(fetched.mock.calls[0]![1].body);
+});
+
+it.each([
+  ['another game is open', () => { cleanup(); useGame.setState({ sessionResets: useGame.getState().sessionResets + 1 }); }],
+  ['the other player has the screen', () => { cleanup(); useGame.setState({ seat: 1, humans: [0, 1], views: [useGame.getState().views![0]!, viewFromFixture(citiesFixture(), 1)] }); }],
+  ['a second player shares the screen', () => useGame.setState({ humans: [0, 1] })],
+  ['the player has said no', () => localStorage.setItem('legatum.askClaude', 'off')],
+])('does not try again once %s', async (_, change) => {
+  let answer!: (r: Response) => void;
+  fetched.mockImplementation(() => new Promise((r) => { answer = r; }));
+  start();
+  await type('why do I need mathematics?{Enter}');
+  act(change);
+  await act(async () => { answer(Response.json({ error: 'answer', why: 'unknown place' }, { status: 502 })); await new Promise((r) => setTimeout(r, 20)); });
+  expect(fetched).toHaveBeenCalledOnce();
+});
+
+it('sends the same request again a turn later in the same game', async () => {
+  let answer!: (r: Response) => void;
+  fetched.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+  const view = start();
+  await type('why am I poor?{Enter}');
+  act(() => useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] }));
+  await act(async () => { answer(Response.json({ error: 'answer', why: 'unknown place' }, { status: 502 })); });
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(fetched).toHaveBeenCalledTimes(2);
+  expect(fetched.mock.calls[1]![1].body).toBe(fetched.mock.calls[0]![1].body);
 });
 
 it('answers in an online game, where each player has their own device', async () => {
