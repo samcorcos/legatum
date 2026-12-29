@@ -99,13 +99,23 @@ describe('the phone: target tags and the forecast strip read the same model as t
     const city = addCity(v, 2, 'Geneva', { q: 8, r: 5 });
     city.occupation_lock = 2;
     v.players.find((p) => p.id === 2)!.cities = 2;
-    // The core sends `sack_gold` with a melee forecast only.
+    // The shot alone has no reward.
     const shot = fight({ defender_hp: 10, expected_damage_to_defender: 10 });
     const assault = { attacks: 2, city_hp: 10, city_hp_after: 0, can_capture: true, capture_chance: 100 } as CityAssaultForecast;
     const m = forecastModel(shot, true, v, archer, city.pos, [], assault);
     expect(m.headline.title).toBe('You will sack Geneva');
     expect(assaultText(m, v)!.capture).toBe('Geneva is sacked this turn.');
     expect(m.lockWarning).toBeNull();
+    const melee = addUnit(v, 0, 'Spearman', { q: 7, r: 5 });
+    const take = fight({ ranged: false, win_chance: 100, sack_gold: 240 });
+    const orders = [{ type: 'RangedAttack' as const, unit: archer.id, target: city.pos }];
+    expect(forecastModel(take, false, v, melee, city.pos, orders).sackGold).toBeUndefined();
+    expect(forecastModel(take, false, v, melee, city.pos, orders, assault).sackGold).toBeUndefined();
+    expect(forecastModel(take, false, v, melee, city.pos, []).sackGold).toBe(240);
+    const pool = { ...assault, sack_gold: 180 };
+    expect(forecastModel(take, false, v, melee, city.pos, orders, pool).sackGold).toBe(180);
+    const aimed = forecastModel(shot, true, v, archer, city.pos, [], pool);
+    expect(forecastStrip(shot, aimed, { ranged: true }).line).toBe('The city burns: +180 Gold.');
     // An original capital cannot burn.
     city.original_capital = true;
     expect(assaultText(forecastModel(shot, true, v, archer, city.pos, [], assault), v)!.capture).toBe('Geneva is captured this turn.');
@@ -131,7 +141,7 @@ describe('the phone: target tags and the forecast strip read the same model as t
     city.occupation_lock = 2;
     v.players.find((p) => p.id === 2)!.cities = 2;
     const capture = { attacks: 1, city_hp: 0, city_hp_after: 0, can_capture: true, capture_chance: 100 } as CityAssaultForecast;
-    const sackModel = forecastModel(take, false, v, spear, city.pos, [], capture);
+    const sackModel = forecastModel(take, false, v, spear, city.pos, [], { ...capture, sack_gold: 120 });
     const sacked = forecastStrip(take, sackModel, { ranged: false });
     expect(sacked.line).toBe('The city burns: +120 Gold.');
     expect(sacked.title).toBe('You will sack Geneva');
@@ -139,7 +149,7 @@ describe('the phone: target tags and the forecast strip read the same model as t
     expect(sackModel.lockWarning).toBeNull();
     // The sack's Gold switched off (rule experiment): the city still burns, for nothing.
     const bare = { ...take, sack_gold: 0 };
-    expect(forecastStrip(bare, forecastModel(bare, false, v, spear, city.pos, [], capture), { ranged: false }).line).toBe('The city burns.');
+    expect(forecastStrip(bare, forecastModel(bare, false, v, spear, city.pos, [], { ...capture, sack_gold: 0 }), { ranged: false }).line).toBe('The city burns.');
     const held = { ...take, sack_gold: undefined };
     const heldModel = forecastModel(held, false, v, spear, city.pos, [], capture);
     expect(forecastStrip(held, heldModel, { ranged: false })).toMatchObject({ line: null, title: 'You will capture Geneva' });

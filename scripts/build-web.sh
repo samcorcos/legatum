@@ -15,7 +15,7 @@
 # answer in the command bar, and _headers lets the page connect to it. Unset, the bar gives its written answers only.
 # LEGATUM_FEEDBACK_URL (optional) is the feedback Worker (infra/feedback): when set, the game offers Send feedback.
 # Usage: scripts/build-web.sh [--skip-wasm]     --skip-wasm reuses an engine already in app/src/wasm-pkg
-# LEGATUM_WEB_MAP=1 adds the optional 3D map (Settings > Map view), building it unless --skip-wasm (then run
+# LEGATUM_WEB_MAP=1 adds the 3D map (Settings > Map view), building it unless --skip-wasm (then run
 # scripts/build-map-web.sh first). By default the site holds none of it.
 # LEGATUM_SITE_URL overrides the public address used in the link-preview tags (default: app/package.json homepage).
 # LEGATUM_CARRY_ASSETS_FROM (the production deploy sets it to the live site) keeps the live site's earlier files in

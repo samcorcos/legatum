@@ -117,6 +117,15 @@ describe('ForecastCard', () => {
     const forecast = charge(horse, addUnit(v, 2, 'Spearman', at(target.q + 1, target.r)));
     render(<ForecastCard forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
     expect(byTestId('capture-city-upkeep').textContent).toBe('If you take it, upkeep rises 7 Gold a turn (your 7th city).');
+    v.players.find((p) => p.id === v.me)!.faction = 'Celts';
+    for (const Card of [ForecastSummary, ForecastCard]) {
+      v.rule_experiments = {};
+      render(<Card forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
+      expect(container.querySelector('[data-testid="capture-city-upkeep"]')).toBeNull();
+      v.rule_experiments = { faction_rules_off: ['celts_no_keep'] };
+      render(<Card forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
+      expect(byTestId('capture-city-upkeep').textContent).toContain('upkeep rises');
+    }
     v.added_city_upkeep = 0;
     render(<ForecastCard forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
     expect(container.querySelector('[data-testid="capture-city-upkeep"]')).toBeNull();
@@ -158,9 +167,9 @@ describe('ForecastCard', () => {
     const { v, horse, target } = await scene();
     v.players.find((p) => p.id === v.me)!.faction = 'Celts';
     const city = addCity(v, 2, 'Nara', target);
-    const forecast = { ...charge(horse, addUnit(v, 2, 'Spearman', at(target.q + 1, target.r))), sack_gold: 180 };
+    const forecast = { ...charge(horse, addUnit(v, 2, 'Spearman', at(target.q + 1, target.r))), win_chance: 0, sack_gold: 180 };
     render(<ForecastCard forecast={forecast} ranged={false} view={v} unit={horse} target={city.pos} />);
-    expect(byTestId('forecast-sack').textContent).toBe('It burns: +180 Gold (60 for each population).');
+    expect(byTestId('forecast-sack').textContent).toBe('If you take the city, it burns for +180 Gold (60 per population).');
   });
   it('puts a severe aftermath directly under the header and states the fortification assumption', async () => {
     const { v, horse, archer, target } = await scene();

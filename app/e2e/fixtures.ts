@@ -28,6 +28,11 @@ export const skipPeopleIntro = () => {
 
 };
 
+/** Tests about anything but the 3D map play on the 2D one: a site built with 3D opens in it, and most test machines have no graphics card. */
+export const flatMap = () => {
+  try { if (localStorage.getItem('legatum.map-view.v1') === null) localStorage.setItem('legatum.map-view.v1', '2d'); } catch { /* storage is blocked */ }
+};
+
 /**
  * Mid-game fixtures leave other empires unmet, so their first resolved turn meets them and opens the first-contact
  * plate (celebrate/MeetingTakeover.tsx), which waits for Continue. A test about anything else has it closed at once,
@@ -121,6 +126,7 @@ export const soloAutosaves = () => {
 export async function soloContext(browser: Browser, options: BrowserContextOptions = {}): Promise<BrowserContext> {
   const context = await browser.newContext(options);
   await context.addInitScript(skipPeopleIntro);
+  await context.addInitScript(flatMap);
   await context.addInitScript(soloAutosaves);
   await context.addInitScript(closeMeetingPlates);
   await context.addInitScript(closePromotionCards);
@@ -232,6 +238,7 @@ export const test = testWithFailingRequests.extend<Fixtures>({
       });
     }
     await context.addInitScript(skipPeopleIntro);
+    await context.addInitScript(flatMap);
     if (saves === 'solo') await context.addInitScript(soloAutosaves);
     if (meetings === 'close') await context.addInitScript(closeMeetingPlates);
     if (promotions === 'close') await context.addInitScript(closePromotionCards);
@@ -243,6 +250,7 @@ export const test = testWithFailingRequests.extend<Fixtures>({
     const context = await browser.newContext({ baseURL, viewport });
     watchErrors(context);
     await context.addInitScript(skipPeopleIntro);
+    await context.addInitScript(flatMap);
     try {
       await use(await context.newPage());
     } finally {
