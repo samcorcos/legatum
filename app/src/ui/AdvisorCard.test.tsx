@@ -1126,7 +1126,7 @@ it('stays at the free edge when the centre would dodge a city into a panel (#389
     render(<div className="game"><div className="leader-ribbon" /><div className="age-cards" /><div className="minimap" /><Advisor /></div>);
     const card = screen.getByTestId('advisor');
     for (let i = 0; i < 5; i++) {
-      expect(card.getBoundingClientRect()).toMatchObject({ left: 16, top: 138 });
+      expect(card.getBoundingClientRect()).toMatchObject({ left: 16, top: 174 });
       expect(frames.length).toBeGreaterThan(0);
       act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
     }

@@ -293,10 +293,11 @@ for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { 
       enabled: true, seen: [], practice: { endTurn: 3 },
     })));
     const card = await openBuild(page);
-    await page.locator('.city-panel').getByRole('button', { name: 'Build Granary', exact: true }).click();
     await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
-      s.editOrders((orders) => [...orders, { type: 'SetResearch', tech: v.research.available[0].tech },
+      const city = v.cities.find((c) => c.owner === v.me)!.id;
+      s.editOrders((orders) => [...orders, { type: 'SetProduction', city, item: { kind: 'Building', building: 'Granary' } },
+        { type: 'SetResearch', tech: v.research.available[0].tech },
         ...v.units.filter((u) => u.owner === v.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))]);
       s.select(null);
     });
@@ -310,7 +311,7 @@ for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { 
     await expect(input).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(input).toBeHidden();
-    await expect(card).not.toHaveAttribute('data-advisor-id', 'commandBar');
+    await expect(card).toBeHidden();
   });
   test('a tile the advisor names is never left under a side panel', async ({ page }) => {
     const card = await openBuild(page), tileRing = page.locator('[data-testid="advisor-ring"].map-target');
@@ -419,7 +420,7 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
         continue;
       }
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();
-      if (height === 600 && width < 960) await expect(why).toBeVisible();
+      await expect(why).toBeVisible();
       await expect(card.locator('.advisor-step')).toContainText('Press L to open the Turn report.');
       await page.waitForTimeout(400);
       const sample = () => card.evaluate((el) => {
@@ -433,7 +434,8 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       });
       const first = await sample();
       expect(first.covered).toEqual([]);
-      if (first.strip) expect(first.h).toBeLessThanOrEqual(64);
+      expect(first.strip).toBe(true);
+      expect(first.h).toBeLessThanOrEqual(64);
       if (kind === 'unit' && width <= 800 && height === 600) {
         for (let i = 0; i < 4; i++) {
           await page.waitForTimeout(250);
@@ -484,15 +486,15 @@ async function openPromotion(page: Page, width: number) {
 
 for (const width of [720, 900]) test(`the dock shows the whole promotion and leaves later scrolling alone at ${width}`, async ({ page }) => {
   const card = await openPromotion(page, width);
-  const why = card.getByRole('button', { name: 'Why?' });
-  await why.click();
-  await expect(card).not.toHaveClass(/dock-foot/);
-  await why.click();
-  await expect(card).toHaveClass(/dock-foot/);
   const body = page.locator('.unit-panel-body');
   await body.evaluate((el) => { el.scrollTop = 0; });
   await page.waitForTimeout(700);
   expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect(card).toHaveClass(/dock-foot/);
+  const why = card.getByRole('button', { name: 'Why?' });
+  await why.click();
+  await expect(card).not.toHaveClass(/dock-foot/);
+  await why.click();
   await expect(card).toHaveClass(/dock-foot/);
 });
 

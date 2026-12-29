@@ -1139,7 +1139,10 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
             const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
             const strip = new DOMRect(column.left, bottom - 64, column.width, 64);
             const outside = panelElements.filter((e) => e !== panel).map((e) => e.getBoundingClientRect());
-            if ((relaxedCities || cardCovers(panels, full)) && !cardCovers(outside, strip)) {
+            const needsStrip = relaxedCities || cardCovers(panels, full);
+            // A card held during a pan can still need the city retry at rest. Decide again then.
+            if (panning && !needsStrip) decided.current = '';
+            if (needsStrip && !cardCovers(outside, strip)) {
               setFoot({ key: layout, rect: strip, expanded: false });
             }
           }
