@@ -938,8 +938,13 @@ fn a_mission_with_everything_done_is_begun_and_kept() {
     );
 }
 
-fn gift_view(need: i32) -> PlayerView {
-    let mut v = fixture(|d| matches!(d, Deed::Gift(_)));
+fn egypt_gift(index: usize, need: i32) -> PlayerView {
+    let gift = |d| matches!(d, Deed::Gift(_));
+    let slot = Slot::all()
+        .filter(|s| s.mission(Faction::Egypt).deeds.iter().copied().any(gift))
+        .nth(index)
+        .unwrap();
+    let mut v = mission_fixture(Faction::Egypt, slot, gift);
     v.missions[0]
         .deeds
         .iter_mut()
@@ -952,7 +957,7 @@ fn gift_view(need: i32) -> PlayerView {
 #[test]
 fn gift_savings_survive_quiet_turns_without_blocking_payment() {
     use crate::Brain;
-    let mut v = gift_view(10);
+    let mut v = egypt_gift(0, 10);
     v.economy.gold_per_turn.total = 2;
     let mut brain = crate::fixture::brain(&v, 42, AiDifficulty::Hard);
     for gold in [2, 4, 6, 8, 10] {
@@ -981,7 +986,7 @@ fn gift_savings_survive_quiet_turns_without_blocking_payment() {
 #[test]
 fn gift_waits_for_spare_and_releases_defence_money_like_treasury() {
     use crate::operation::{Operation, OperationKind};
-    let mut v = gift_view(100);
+    let mut v = egypt_gift(0, 100);
     v.economy.gold = 110;
     v.economy.gold_per_turn.total = 5;
     let mut p = hard(&v);
@@ -1016,7 +1021,7 @@ fn gift_waits_for_spare_and_releases_defence_money_like_treasury() {
 #[test]
 fn failed_gift_retries_with_a_legal_partner_and_visible_net_progress() {
     use legatum_core::diplomacy::{Relation, RelationState};
-    let mut v = gift_view(100);
+    let mut v = egypt_gift(0, 100);
     v.economy.gold = 100;
     assert_eq!(hard(&v).plan_coalition_gift(&[TeamId(2)]), None);
     assert_eq!(
@@ -1066,25 +1071,13 @@ fn failed_gift_retries_with_a_legal_partner_and_visible_net_progress() {
 
 #[test]
 fn shared_gift_pays_the_larger_remainder_once_and_requires_missions() {
-    let gift = |d| matches!(d, Deed::Gift(_));
-    let mut slots =
-        Slot::all().filter(|s| s.mission(Faction::Egypt).deeds.iter().copied().any(gift));
-    let mut v = mission_fixture(Faction::Egypt, slots.next().unwrap(), gift);
-    v.missions[0]
-        .deeds
-        .iter_mut()
-        .find(|d| !d.done)
-        .unwrap()
-        .need = 40;
-    let mut second = mission_fixture(Faction::Egypt, slots.next().unwrap(), gift)
-        .missions
-        .remove(0);
+    let mut v = egypt_gift(0, 40);
+    let mut second = egypt_gift(1, 60).missions.remove(0);
     let mut city = v.cities[0].clone();
     city.id = CityId(3);
     city.pos = off(8, 3);
     v.cities.push(city);
     second.city = Some(CityId(3));
-    second.deeds.iter_mut().find(|d| !d.done).unwrap().need = 60;
     v.missions.push(second);
     v.economy.gold = 60;
     let mut p = hard(&v);
