@@ -24,7 +24,7 @@ pub struct Lot {
     from: f32,
     house: bool,
     #[serde(skip)]
-    pub(super) roof: bool,
+    pub(super) roof: Option<[f32; 3]>,
     /// The furthest it goes each way with all it has, its bushes, fences and chimneys too. Among houses these mingle, but none
     /// may stick out through a town wall.
     #[serde(skip)]
@@ -40,15 +40,21 @@ pub fn lots(pack: &Pack) -> Result<Vec<Lot>, String> {
         // Near and far: the far mesh goes a little further here and there.
         let own = model.levels.iter().map(|l| &l.corners);
         let own = own.flat_map(|r| &pack.corners[r.start as usize..r.end as usize]);
-        // Some lots classed as houses for spacing are trees. Look for two walls' worth
-        // of upright corners above the ground before putting a fire on the roof.
+        // A lot can include a garden or even be just trees. Find the ridge from the
+        // highest straight walls, once per model. The centre of the lot may be a yard.
         let near = &model.levels[0].corners;
-        lot.roof = pack.corners[near.start as usize..near.end as usize]
+        let walls = pack.corners[near.start as usize..near.end as usize]
             .iter()
             .filter(|c| c.position[2] > 0.5 && c.normal[2] == 0)
-            .take(8)
-            .count()
-            == 8;
+            .map(|c| c.position);
+        if walls.clone().take(8).count() == 8
+            && let Some([a, b, high]) = walls.clone().max_by(|a, b| a[2].total_cmp(&b[2]))
+            && high > 2.
+        {
+            let ridge = walls.filter(|&[x, y, z]| z > high - 0.15 && (x - a).hypot(y - b) < 7.);
+            let [x, y, n] = ridge.fold([0.; 3], |[u, v, n], [x, y, _]| [u + x, v + y, n + 1.]);
+            lot.roof = Some([x / n, y / n, high]);
+        }
         lot.reach = std::array::from_fn(|k| {
             let (sin, cos) = (k as f32 * TAU / 16.).sin_cos();
             let ground = own.clone().map(|c| [c.position[0], c.position[1]]);

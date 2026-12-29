@@ -118,30 +118,27 @@ pub fn ground(age: usize) -> u8 {
 }
 
 /// Pick separated houses on either flank and at the back, away from the gate where the garrison stands.
-/// Sample the assembled mesh once, when the town is built. Damage changes never move the first fire.
-pub fn roofs(
-    houses: &[(&str, super::plan::Place)],
-    lots: &[Lot],
-    mesh: &(Vec<super::pack::Corner>, Vec<u16>),
-) -> Vec<[f32; 3]> {
+/// Use the same positions and scale as the houses. Damage changes never move the first fire.
+pub fn roofs(houses: &[(&str, super::plan::Place)], lots: &[Lot], scale: f32) -> Vec<[f32; 3]> {
+    let candidates = houses.iter().filter_map(|(_, p)| {
+        let [a, b, z] = lots[p.lot].roof?;
+        let [x, y] = p.over([a, b], scale);
+        Some([x, y, z * scale])
+    });
     let mut roofs = Vec::new();
     for [a, b] in [[-17., -2.], [17., -2.], [0., -13.]] {
-        let candidates = houses
-            .iter()
-            .filter(|(_, p)| lots[p.lot].roof)
-            .map(|(_, p)| p.at);
-        let apart = |&[x, y]: &[f32; 2]| {
+        let apart = |&[x, y, _]: &[f32; 3]| {
             roofs
                 .iter()
                 .all(|&[u, v, _]: &[f32; 3]| (x - u).hypot(y - v) > 7.)
         };
-        let distance = |&[x, y]: &[f32; 2]| (x - a).hypot(y - b);
+        let distance = |&[x, y, _]: &[f32; 3]| (x - a).hypot(y - b);
         if let Some(at) = candidates
+            .clone()
             .filter(apart)
             .min_by(|p, q| distance(p).total_cmp(&distance(q)))
-            && let Some(z) = super::flags::top(mesh, at)
         {
-            roofs.push([at[0], at[1], z]);
+            roofs.push(at);
         }
     }
     roofs
@@ -226,8 +223,8 @@ mod tests {
     #[test]
     fn the_hamlets_trees_are_not_roofs() {
         let lots = crate::board::plan::lots(&read(&pack(look(0, 1)))).unwrap();
-        assert!(lots.iter().filter(|lot| lot.roof).count() >= 3);
-        assert!(lots.iter().any(|lot| !lot.roof));
+        assert!(lots.iter().filter(|lot| lot.roof.is_some()).count() >= 3);
+        assert!(lots.iter().any(|lot| lot.roof.is_none()));
     }
 
     #[test]
