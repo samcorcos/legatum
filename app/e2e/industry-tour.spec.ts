@@ -91,8 +91,7 @@ for (const vp of VIEWPORTS) {
       await expect(summary).toBeVisible();
       await summary.click();
 
-      await expect(page.getByTestId('industry-toggle')).toHaveCount(0);
-      await expect(page.getByTestId('industry-beta')).toHaveCount(0);
+      await expect(page.locator('.lobby-advanced')).not.toContainText('Industry');
       await expect(page.getByTestId('beta-toggle-provinces')).toBeVisible();
 
       // Ensure zero horizontal overflow in Advanced settings card.
