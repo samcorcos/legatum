@@ -140,7 +140,7 @@ fn every_point_is_told_and_counts_up() {
         capital: view.cities[0].id,
         name: "Rome".into(),
     };
-    let out = moments(&before, &view, &[capital.clone()]);
+    let out = moments(&before, &view, std::slice::from_ref(&capital));
     let told: Vec<_> = out
         .iter()
         .map(|m| {

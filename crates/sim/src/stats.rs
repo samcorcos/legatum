@@ -564,32 +564,32 @@ pub fn summarize(records: &[GameRecord]) -> Summary {
             let f = s.by_faction.entry(p.faction).or_default();
             f.seats += 1;
             f.wins += won as u32;
-            if let Some(t) = &r.telemetry {
-                if let Some(g) = t.goal_cities.get(&p.id) {
-                    let c = s.goal_cities.entry(p.faction).or_default();
-                    let turns = goal_city_turns.entry(p.faction).or_default();
-                    c.seats += 1;
-                    if let Some(turn) = g.established_turn {
-                        c.established += 1;
-                        turns[0].push(turn);
-                    }
-                    c.scored += u32::from(g.first_scored_turn.is_some());
-                    c.held_at_end += u32::from(g.held_at_end);
-                    c.rival_holds_at_end += u32::from(g.rival_holds_at_end);
-                    c.changed_hands += u32::from(g.holder_changes > 0 || g.rival_held_turns > 0);
-                    if let Some(turn) = g.founder_turn {
-                        c.founder_seats += 1;
-                        turns[1].push(turn);
-                    }
-                    c.founder_turns += u64::from(g.founder_turns);
-                    c.no_site_turns += u64::from(g.no_site_turns);
-                    if let Some(turn) = g.work_started_turn {
-                        c.work_seats += 1;
-                        turns[2].push(turn);
-                    }
-                    c.work_turns += u64::from(g.work_turns);
-                    c.work_pauses += u64::from(g.work_pauses);
+            if let Some(t) = &r.telemetry
+                && let Some(g) = t.goal_cities.get(&p.id)
+            {
+                let c = s.goal_cities.entry(p.faction).or_default();
+                let turns = goal_city_turns.entry(p.faction).or_default();
+                c.seats += 1;
+                if let Some(turn) = g.established_turn {
+                    c.established += 1;
+                    turns[0].push(turn);
                 }
+                c.scored += u32::from(g.first_scored_turn.is_some());
+                c.held_at_end += u32::from(g.held_at_end);
+                c.rival_holds_at_end += u32::from(g.rival_holds_at_end);
+                c.changed_hands += u32::from(g.holder_changes > 0 || g.rival_held_turns > 0);
+                if let Some(turn) = g.founder_turn {
+                    c.founder_seats += 1;
+                    turns[1].push(turn);
+                }
+                c.founder_turns += u64::from(g.founder_turns);
+                c.no_site_turns += u64::from(g.no_site_turns);
+                if let Some(turn) = g.work_started_turn {
+                    c.work_seats += 1;
+                    turns[2].push(turn);
+                }
+                c.work_turns += u64::from(g.work_turns);
+                c.work_pauses += u64::from(g.work_pauses);
             }
             let b = s.by_brain.entry(p.brain.clone()).or_default();
             b.seats += 1;
