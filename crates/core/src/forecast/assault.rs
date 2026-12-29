@@ -106,6 +106,9 @@ pub struct CityAssaultForecast {
     pub capture_chance: u32,
     /// A melee attack is among the pooled ones, so a fallen city can be taken.
     pub can_capture: bool,
+    /// Bombardment kills the last population, leaving nothing to capture.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub city_destroyed: bool,
     /// Gold if melee takes the city after ranged fire. Omitted if no city remains to sack.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sack_gold: Option<i32>,
@@ -277,6 +280,7 @@ fn run(
     let mut city = target.hp;
     let mut walls = target.walls_hp;
     let mut population = target.population;
+    let mut held = 0;
     let mut g = defenders.garrison;
     let mut sup: Vec<i32> = defenders.supporters.iter().map(|(_, hp)| *hp).collect();
     let (mut captured, mut carried_total, mut reply) = (false, 0, 0);
@@ -316,8 +320,12 @@ fn run(
         for (i, h) in &stage {
             // As in battle::apply, a garrison shields for the whole volley. Ground shots
             // at a city already empty before the stage are held until after melee.
-            if ranged && city == 0 && !garrison_alive_before && (city_before > 0 || h.air) {
-                population -= crate::rules::bombard::POPULATION_PER_HIT;
+            if ranged && city == 0 && !garrison_alive_before {
+                if city_before > 0 || h.air {
+                    population -= crate::rules::bombard::POPULATION_PER_HIT;
+                } else {
+                    held += crate::rules::bombard::POPULATION_PER_HIT;
+                }
             }
             let direct_g = defenders
                 .garrison
@@ -384,6 +392,9 @@ fn run(
             }
             shares[*i].3 += dealt_past;
         }
+        if population <= 0 {
+            break;
+        }
         if ranged {
             continue;
         }
@@ -435,6 +446,9 @@ fn run(
             reply = share_of(primary);
         }
         captured = falls && stage.iter().any(|(i, h)| h.hp > share_of(*i));
+    }
+    if !captured {
+        population -= held;
     }
     Outcome {
         population,
@@ -608,6 +622,7 @@ pub fn forecast_city_assault_supported(
         reply: out.reply,
         capture_chance: percent(out.captured),
         can_capture,
+        city_destroyed: out.population <= 0,
         sack_gold: if can_capture {
             super::sack_gold(view, city, out.population)
         } else {

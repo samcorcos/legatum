@@ -12,7 +12,7 @@ import { cityFireStatus } from './format';
 import { defenderAt, exactOdds, damage } from './combat';
 import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
-import { assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
+import { CITY_DESTROYED, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
 export function forecastTargetName(view: PlayerView, target: Hex): string | null {
@@ -187,13 +187,15 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     || (y.forecast.attacker_strength.total === x.forecast.attacker_strength.total && y.unit < x.unit) ? y : x);
   const reply = damage(strongest.forecast.defender_strength.total, strongest.forecast.attacker_strength.total, 100);
   // null: the shared share is not known yet (the city's pooled assault has not arrived), so the card shows the lone fight.
+  const destroyed = !!assault?.city_destroyed;
   const sharedCounter: number | null = combinedMe ? combinedMe.damage_to_attacker
+    : destroyed ? assault?.reply ?? 0
     : attackers === 1 ? fullCounter
     : city ? assault?.reply ?? null
     : Math.trunc(reply / attackers) + (strongest.unit === unit.id ? reply % attackers : 0);
   const shared = combinedMe
     ? attackers > 1 || combinedMe.damage_to_attacker !== fullCounter || preContactDamage > 0 || killedBeforeContact || skippedAfterLethal
-    : attackers > 1 && sharedCounter !== null;
+    : destroyed || (attackers > 1 && sharedCounter !== null);
   // An air strike met by a visible Air Defence does not land (core forecast::AirDefenceForecast).
   const intercept = f.air_defence ?? null;
   // At a city the headline chance is the one that matters: capturing it this turn, from core's pooled assault.
@@ -314,7 +316,9 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? 'bad'
     : youLose > dealt ? 'bad' : dealt > youLose ? 'good' : 'even';
   // The card opens with what happens, in words (user, 2026-11-25: a new player read "Risky, 0% / 0%" and had no idea what it meant).
-  const headline: ForecastHeadline = killedBeforeContact
+  const headline: ForecastHeadline = destroyed && city
+    ? { ...baseHeadline, kind: 'survive', title: `Destroys ${city.name}`, tone: 'even' }
+    : killedBeforeContact
     ? {
         kind: 'loss',
         tone: 'bad',
@@ -418,8 +422,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     // The words say "sack".
     sacked, sackGold, takenNow,
     // A city you founded comes home with its full population when you retake it (#2105).
-    home: !!city && homecoming(city, unit, ranged),
-    homeLine: city ? homecomingLine(city, unit, ranged) : null,
+    home: !destroyed && !!city && homecoming(city, unit, ranged),
+    homeLine: !destroyed && city ? homecomingLine(city, unit, ranged) : null,
     fortify: fortified > 0 && unfortified !== null && defUnit
       ? { bonus: fortified, win: unfortified, shoots: defUnit.ranged > 0 }
       : null,
@@ -552,6 +556,7 @@ export interface TargetTag { text: string; tone: 'kill' | 'hit' | 'loss' | 'stop
 
 export function targetTag(f: BattleForecast, m: ReturnType<typeof forecastModel> | null): TargetTag {
   // Rules 141: nothing defends it, so a hit takes population, and the last one (or an empty camp) is destroyed.
+  if (m?.assault?.city_destroyed) return { text: '✕', tone: 'kill' };
   if (f.bombard) return f.bombard.camp || f.bombard.destroys ? { text: '✕', tone: 'kill' } : { text: `−${f.bombard.population_lost}`, tone: 'hit' };
   const lost = (m ? m.loss : f.loss_chance) >= 100;
   if (f.air_defence) return { text: f.air_defence_teammate ? 'Stopped?' : 'Stopped', tone: lost && !f.air_defence_teammate ? 'loss' : 'stopped' };
@@ -610,10 +615,10 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
   const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
   return {
-    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: airDefence ?? sack ?? home ?? m.peak, verb,
+    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: m.assault?.city_destroyed ? CITY_DESTROYED : airDefence ?? sack ?? home ?? m.peak, verb,
     you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null },
     // A unit the attack destroys is lost; a city keeps its tile at 0 health (or is captured: the title says which).
-    them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls },
+    them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !!m.assault?.city_destroyed || (!cityHeld && m.win >= 100), walls },
     strength: [m.strengths.you.total, m.strengths.them.total],
   };
 }

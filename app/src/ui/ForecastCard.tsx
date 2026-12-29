@@ -321,7 +321,7 @@ export function ForecastCard({
       {rule('visible') && <div className="forecast-foot forecast-note">{rule('visible')}</div>}
       {/* With the whole-fight block the card already says whether the city is captured; the capture rules fold away (they scroll open when wanted). */}
       {city && !m.assault && rule('capture') && <div className={`forecast-foot${ranged || !attacksInMelee(unit.kind) ? '' : ' forecast-note'}`}>{rule('capture')}</div>}
-      {opens && city && m.assault && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>{m.sacked ? 'How sacking works' : 'How capture works'}</summary><span className="forecast-strike-math">{rule('capture')}</span></details>}
+      {opens && city && m.assault && !m.assault.city_destroyed && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>{m.sacked ? 'How sacking works' : 'How capture works'}</summary><span className="forecast-strike-math">{rule('capture')}</span></details>}
       {rule('pursuit') && <div className="forecast-foot forecast-pursuit forecast-note">{rule('pursuit')}</div>}
     </div>
   );
@@ -371,9 +371,9 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {m.aftermath && <div className={`forecast-summary-shield forecast-aftermath${m.aftermath.severe ? ' severe' : ''}`} data-testid="forecast-aftermath" data-risk={m.aftermath.risk}>{m.aftermath.line}</div>}
       {m.fortify && <div className="forecast-summary-shield forecast-fortify" data-testid="forecast-fortify">This assumes the {m.defName} stays fortified (+{m.fortify.bonus} strength).</div>}
       {m.city && m.assault && <div className={`forecast-summary-shield forecast-assault-capture ${assaultText(m, view, homecoming(m.city, unit, ranged))!.captureTone}`} data-testid="forecast-assault">{assaultText(m, view, homecoming(m.city, unit, ranged))!.capture}</div>}
-      {m.city && !ranged && attacksInMelee(unit.kind) && <CaptureHold view={view} city={m.city} />}
-      {m.city && homecomingLine(m.city, unit, ranged, capturedNow(m)) && <div className="forecast-vp" data-testid="forecast-homecoming">{homecomingLine(m.city, unit, ranged, capturedNow(m))}</div>}
-      {m.city && !ranged && attacksInMelee(unit.kind) && m.city.owner !== unit.owner && !m.sacked && captureUpkeepForecast(view) && <div className="forecast-summary-shield" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view)!} /></div>}
+      {m.city && !m.assault?.city_destroyed && !m.sacked && !ranged && attacksInMelee(unit.kind) && <CaptureHold view={view} city={m.city} />}
+      {m.city && m.home && homecomingLine(m.city, unit, ranged, capturedNow(m)) && <div className="forecast-vp" data-testid="forecast-homecoming">{homecomingLine(m.city, unit, ranged, capturedNow(m))}</div>}
+      {m.city && !m.assault?.city_destroyed && !ranged && attacksInMelee(unit.kind) && m.city.owner !== unit.owner && !m.sacked && captureUpkeepForecast(view) && <div className="forecast-summary-shield" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view)!} /></div>}
       {m.lockWarning && <div className="forecast-summary-shield" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
       {m.rebelWarning && <div className="forecast-summary-shield" data-testid="forecast-last-city">{m.rebelWarning}</div>}
       {m.city && !m.assault && f.garrison && <div className="forecast-summary-shield">{garrisonHeadline(f, view, m.city.name, ranged, unitClass(unit.kind as UnitKind) === 'Air', m.sacked)}</div>}

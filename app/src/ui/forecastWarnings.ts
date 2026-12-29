@@ -217,6 +217,8 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
   return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it ${sacks ? 'sacks' : 'captures'} the city.`;
 }
 
+export const CITY_DESTROYED = 'Kills its last population. Nothing is captured.';
+
 /** One line of the combined card: a thing that takes damage, its HP before and after (all numbers come from core's `CityAssaultForecast`). */
 export interface AssaultRow { key: 'city' | 'garrison'; label: string; hp: number; after: number; note?: string }
 
@@ -251,7 +253,10 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     : a.city_hp_after > 0 ? `${cityName} keeps ${a.city_hp_after} health` : '';
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
-  if (!a.can_capture) {
+  if (a.city_destroyed) {
+    capture = CITY_DESTROYED;
+    captureTone = 'plain';
+  } else if (!a.can_capture) {
     capture = `A shot cannot ${sacked ? 'sack' : 'capture'} a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {

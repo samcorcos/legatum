@@ -900,6 +900,7 @@ pub fn fight_card(
     };
 
     let assault = assault.filter(|_| city.is_some());
+    let destroyed = assault.is_some_and(|a| a.city_destroyed);
     let mates = match assault {
         Some(a) if !ranged => a
             .shares
@@ -910,7 +911,7 @@ pub fn fight_card(
     };
     let full_counter = fire.map_or(f.expected_damage_to_attacker, |x| x.attack);
     let counter = match assault {
-        Some(a) if mates > 0 => a.reply,
+        Some(a) if mates > 0 || destroyed => a.reply,
         _ => full_counter,
     };
     let win = match assault {
@@ -937,7 +938,7 @@ pub fn fight_card(
         _ => "destroy it",
     };
     let taken = fire.map_or(0, |x| x.fire) + counter;
-    let loss = if mates > 0 {
+    let loss = if mates > 0 || destroyed {
         if taken >= f.attacker_hp { 100 } else { 0 }
     } else {
         fire.map_or(f.loss_chance, |x| x.loss.max(0) as u32)
@@ -948,7 +949,7 @@ pub fn fight_card(
     };
     let dealt = fire.map_or(f.expected_damage_to_defender, |x| x.dealt + x.walls);
     let hp_after = match &fire {
-        Some(x) if mates == 0 => x.hp_after,
+        Some(x) if mates == 0 && !destroyed => x.hp_after,
         _ => (f.attacker_hp - taken).max(0),
     };
     let garrison_after = assault.and_then(|a| {
@@ -983,7 +984,7 @@ pub fn fight_card(
                 && c.founder != Some(unit.owner)
                 && !c.original_capital
         });
-    let head = headline(&Ends {
+    let mut head = headline(&Ends {
         win: win >= 100,
         loss: loss >= 100,
         win_label,
@@ -998,6 +999,11 @@ pub fn fight_card(
         walls: walls_word,
         garrison_hit: city.is_some() && defender.is_some(),
     });
+    if let Some(c) = city.filter(|_| destroyed) {
+        head.mark = Mark::Survive;
+        head.title = format!("Destroys {}", c.name);
+        head.tone = Tone::Even;
+    }
     let lost = head.mark == Mark::Loss;
 
     // What the strip warns of: an empire's end, the occupation lock, then losing the unit (which the title may say).
@@ -1016,7 +1022,7 @@ pub fn fight_card(
         None if mates > 0 && loss > 0 => Some(format!(
             "Your {label} will be destroyed: it loses {counter} health to the counterattack."
         )),
-        None if mates == 0 && !ranged && f.loss_chance > 0 => {
+        None if mates == 0 && !ranged && loss > 0 => {
             Some(format!("Your {label} will be destroyed."))
         }
         _ => None,
@@ -1035,7 +1041,8 @@ pub fn fight_card(
         .or_else(|| risk.clone())
         .or_else(|| (others > 0).then(|| "These numbers are for this attack alone.".into()));
 
-    let homecoming = !ranged
+    let homecoming = !destroyed
+        && !ranged
         && charges
         && city.is_some_and(|c| c.owner != unit.owner && c.founder == Some(unit.owner));
     let home_line = city.filter(|_| homecoming).map(|c| {
@@ -1050,7 +1057,9 @@ pub fn fight_card(
     };
     let peak = (!ranged && view.can_attack_peak(unit.owner, unit.kind, target))
         .then_some("Your unit stays beside the Mountain even if it wins.");
+    const DESTROYED: &str = "Kills its last population. Nothing is captured.";
     let line = match (city, sack_gold) {
+        _ if destroyed => Some(DESTROYED.into()),
         _ if peak.is_some() => peak.map(String::from),
         (Some(_), Some(gold)) if taken_now => Some(if gold > 0 {
             format!("The city burns: +{gold} Gold.")
@@ -1100,7 +1109,7 @@ pub fn fight_card(
             split: Vec::new(),
         });
     }
-    let them_lost = held.is_none() && win >= 100;
+    let them_lost = destroyed || (held.is_none() && win >= 100);
     // Walls that take the whole hit leave the city's own health as it was: that row says nothing.
     if !(walls_bar.is_some() && walls_loss > 0 && def_after == f.defender_hp) {
         health.push(Health {
@@ -1163,7 +1172,12 @@ pub fn fight_card(
             _ => None,
         };
         let falls = if sacked { "sacked" } else { "captured" };
-        let ends = if !a.can_capture {
+        let ends = if destroyed {
+            Said {
+                text: DESTROYED.into(),
+                tone: Tone::Plain,
+            }
+        } else if !a.can_capture {
             // That a shot takes no city is among the rules below.
             Said {
                 text: match (left, &garrison) {
@@ -1241,7 +1255,7 @@ pub fn fight_card(
             icon,
         })
     };
-    if let Some(c) = city {
+    if let Some(c) = city.filter(|_| !destroyed) {
         if !ranged && capture_scores(view, c) {
             note(
                 "capital-vp",
@@ -1359,7 +1373,7 @@ pub fn fight_card(
         {
             note("walls", text, tone, "ui-siege");
         }
-        if c.hp > 0 && c.hp < c.max_hp && dealt > 0 && !captured_now {
+        if c.hp > 0 && c.hp < c.max_hp && dealt > 0 && !captured_now && !destroyed {
             note(
                 "city-heal",
                 format!(
@@ -1481,18 +1495,23 @@ pub fn fight_card(
             ),
             _ => {}
         }
-        rules.push(match (ranged, charges) {
-            (_, false) if sacked => "Only a melee unit can sack this city.".into(),
-            (_, true) if sacked => {
-                "To sack this city, your unit must survive and clear every enemy unit in it.".into()
-            }
-            (true, true) => "A shot can't take a city. Charge it to capture it.".into(),
-            (_, false) => {
-                "Ranged units can't capture cities; move a melee unit in to take it.".into()
-            }
-            _ => "To capture the city, your unit must survive and clear every enemy unit in it."
-                .to_string(),
-        });
+        if !destroyed {
+            rules.push(match (ranged, charges) {
+                (_, false) if sacked => "Only a melee unit can sack this city.".into(),
+                (_, true) if sacked => {
+                    "To sack this city, your unit must survive and clear every enemy unit in it."
+                        .into()
+                }
+                (true, true) => "A shot can't take a city. Charge it to capture it.".into(),
+                (_, false) => {
+                    "Ranged units can't capture cities; move a melee unit in to take it.".into()
+                }
+                _ => {
+                    "To capture the city, your unit must survive and clear every enemy unit in it."
+                        .to_string()
+                }
+            });
+        }
     }
     if let Some(text) = risk {
         note("risk", text, Tone::Bad, "ui-alert");
