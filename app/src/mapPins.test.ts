@@ -51,10 +51,12 @@ describe('kept pins', () => {
 
   it('keeps every pin while the browser refuses to save', () => {
     editPins('a:0', () => [{ q: 1, r: 1 }]);
-    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    const real = localStorage;
+    vi.stubGlobal('localStorage', { getItem: (k: string) => real.getItem(k), setItem: () => { throw new Error('full'); } });
     editPins('a:0', (pins) => [...pins, { q: 5, r: 5 }]);
     editPins('a:0', (pins) => [...pins, { q: 9, r: 9 }]);
-    write.mockRestore();
+    expect(JSON.parse(localStorage.getItem(SLOT)!)['a:0']).toHaveLength(1);
+    vi.unstubAllGlobals();
     // Another tab's change must not wipe pins only this page has.
     window.dispatchEvent(new StorageEvent('storage', { key: SLOT }));
     expect(pinsOf(usePins.getState().games, 'a:0')).toHaveLength(3);
