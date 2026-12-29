@@ -1922,7 +1922,7 @@ pub struct PlayerView {
     /// empire whose work is on. Public, like the work and its count: rivals see the city to watch.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tomb_sites: Vec<GoalCityView>,
-    /// The viewer's goods on the roads this turn, for the 3D map (`caravans`). Only in the `Full` view.
+    /// Own deliveries and passing traffic in sight, for the 3D map (`caravans`). Only in the `Full` view.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caravans: Vec<crate::caravans::Caravan>,
     /// Your team's aircraft, each in one city's hangar (`rules::air`); nobody else's are visible.
@@ -2950,6 +2950,8 @@ pub struct PublicView {
     /// Per-team `visible_tiles` computed once in a single batched pass and shared across all seats
     /// viewing this fixed state.
     visible_by_team: Arc<std::sync::OnceLock<BTreeMap<TeamId, crate::bitset::BitSet>>>,
+    /// Display only. The unfiltered pictures never leave the engine.
+    traffic: Arc<std::sync::OnceLock<crate::caravans::Traffic>>,
     /// Viewer-independent diplomacy facts (`coalition`, `pact_target`, near-victory teams,
     /// resource transfers, and exportable spare supply) computed once per fixed state.
     diplomacy_shared: Arc<std::sync::OnceLock<crate::diplomacy::PublicDiplomacy>>,
@@ -3085,6 +3087,7 @@ pub fn public_view(state: &GameState) -> PublicView {
         tomb_sites: crate::goals::tomb_sites(state),
         byzantine_capitals: crate::buy_city::capital_views(state),
         visible_by_team: Default::default(),
+        traffic: Default::default(),
         diplomacy_shared: Default::default(),
         player_incomes: Arc::new(incomes),
         wonders: Arc::new(
@@ -3300,6 +3303,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
         tomb_sites: crate::goals::tomb_sites(state),
         byzantine_capitals: crate::buy_city::capital_views(state),
         visible_by_team: Default::default(),
+        traffic: Default::default(),
         diplomacy_shared: Default::default(),
         player_incomes: Default::default(),
         wonders: Default::default(),
@@ -4016,6 +4020,7 @@ fn build_player_view(
         tomb_sites,
         byzantine_capitals,
         visible_by_team: _,
+        traffic,
         diplomacy_shared,
         player_incomes: _,
         wonders: _,
@@ -4193,10 +4198,16 @@ fn build_player_view(
         Some(visible),
     );
     let caravans = if full && state.map.has_roads() {
-        let leases = &diplomacy.effective_resource_transfers;
-        let trades = crate::caravans::trades(me, food_legs, leases);
-        let sight = crate::roads::CommercialSight::with_visible(state, me, visible.clone());
-        crate::caravans::caravans(state, me, &sight, &food, &trades, &known_cities)
+        traffic
+            .get_or_init(|| {
+                let trades =
+                    crate::caravans::trades(me, food_legs, &diplomacy.effective_resource_transfers);
+                let sight = crate::roads::CommercialSight::with_visible(state, me, visible.clone());
+                let own =
+                    crate::caravans::caravans(state, me, &sight, &food, &trades, &known_cities);
+                crate::caravans::Traffic::new(given, visible_map, me, own)
+            })
+            .visible(me, |i| visible.get(i))
     } else {
         Vec::new()
     };
@@ -4380,7 +4391,11 @@ pub fn observer_view(state: &GameState) -> PlayerView {
 /// as met. `view.me` and `view.team` stay bound to `perspective` so an eliminated non-zero seat
 /// keeps its own identity instead of looking like seat 0.
 pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView {
-    let mut view = player_view(state, perspective);
+    let public = public_view(state);
+    let mut view = player_view_with(state, perspective, &public);
+    if let Some(traffic) = public.traffic.get() {
+        view.caravans = traffic.visible(perspective, |_| true);
+    }
     if !state.finished && !state.history.is_empty() {
         view.history = Some(state.history.during_play(|_| true));
     }
