@@ -106,6 +106,8 @@ export interface AssaultShare {
   walls: number;
   city_hp: number;
   defenders?: number;
+  /** Population killed by this hit. Omitted at zero or on older hosts. */
+  population?: number;
   /** The city's Air Defence stops this strike: it deals nothing. */
   intercepted?: boolean;
 }

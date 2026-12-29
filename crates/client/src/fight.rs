@@ -909,9 +909,10 @@ pub fn fight_card(
             .count(),
         _ => 0,
     };
+    let pooled_reply = mates > 0 || destroyed;
     let full_counter = fire.map_or(f.expected_damage_to_attacker, |x| x.attack);
     let counter = match assault {
-        Some(a) if mates > 0 || destroyed => a.reply,
+        Some(a) if pooled_reply => a.reply,
         _ => full_counter,
     };
     let win = match assault {
@@ -938,7 +939,7 @@ pub fn fight_card(
         _ => "destroy it",
     };
     let taken = fire.map_or(0, |x| x.fire) + counter;
-    let loss = if mates > 0 || destroyed {
+    let loss = if pooled_reply {
         if taken >= f.attacker_hp { 100 } else { 0 }
     } else {
         fire.map_or(f.loss_chance, |x| x.loss.max(0) as u32)
@@ -949,7 +950,7 @@ pub fn fight_card(
     };
     let dealt = fire.map_or(f.expected_damage_to_defender, |x| x.dealt + x.walls);
     let hp_after = match &fire {
-        Some(x) if mates == 0 && !destroyed => x.hp_after,
+        Some(x) if !pooled_reply => x.hp_after,
         _ => (f.attacker_hp - taken).max(0),
     };
     let garrison_after = assault.and_then(|a| {
@@ -1016,7 +1017,7 @@ pub fn fight_card(
         .and_then(|c| c.occupation_lock.map(|by| (c, by)));
     let risk = match &fire {
         _ if lost => None,
-        Some(x) if (mates > 0 && loss > 0) || (mates == 0 && x.can_die) => Some(format!(
+        Some(x) if (pooled_reply && loss > 0) || (!pooled_reply && x.can_die) => Some(format!(
             "Your {label} will be destroyed (city fire included)."
         )),
         None if mates > 0 && loss > 0 => Some(format!(
@@ -1519,7 +1520,7 @@ pub fn fight_card(
     if let Some(text) = fortify_line(f, defender, &def_name, win, &fire) {
         note("fortify", text, Tone::Plain, "fortify");
     }
-    if !ranged {
+    if !ranged && !destroyed {
         rules.push(if rides_off {
             format!(
                 "If it rides away, your {label} stops where it is and needs orders. If it stays, your {label} attacks once."

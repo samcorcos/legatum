@@ -1213,6 +1213,7 @@ fn pooled_city_shared_counterattack_and_city_fire_health_split() {
                 walls: 0,
                 city_hp: 25,
                 defenders: 0,
+                population: 0,
                 intercepted: false,
             },
             legatum_core::forecast::AssaultShare {
@@ -1223,6 +1224,7 @@ fn pooled_city_shared_counterattack_and_city_fire_health_split() {
                 walls: 0,
                 city_hp: 25,
                 defenders: 0,
+                population: 0,
                 intercepted: false,
             },
         ],

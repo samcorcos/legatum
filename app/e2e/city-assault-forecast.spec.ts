@@ -150,7 +150,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     const card = page.locator('.forecast');
     await expect(page.getByTestId('forecast-headline')).toHaveText(`Destroys ${destruction.city.name}`);
     await expect(page.getByTestId('forecast-assault-capture')).toHaveText('Kills its last population. Nothing is captured.');
-    await expect(card).not.toContainText(/takes the city|stops its|sack|cannot capture|is not captured/i);
+    await expect(page.getByTestId('forecast-assault-shares')).toContainText('−1 population');
+    await expect(card).not.toContainText(/Not needed[^·]*Archer|takes the city|stops its|sack|cannot capture|is not captured|attacks once/i);
     await expectNothingCut(card);
     await page.screenshot({ path: path.join(shots, `destruction-${width}.png`) });
   });

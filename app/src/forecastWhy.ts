@@ -138,7 +138,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   // With the whole-fight block the capture rule is still there to open, even when the spill destroys the unit.
   // A strike Air Defence stops reaches nothing, so how to take the city is beside the point (#2539). A "may" strike keeps it.
   if (city && !m.assault?.city_destroyed && (m.assault || !f.spill?.destroys) && !(f.air_defence && !f.air_defence_teammate)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged, sacks) });
-  if (!o.ranged) {
+  if (!o.ranged && !m.assault?.city_destroyed) {
     rules.push({ key: 'pursuit', text: outrider ? `If it rides away, your ${m.unitLabel} stops where it is and needs orders. If it stays, your ${m.unitLabel} attacks once.`
       : `Your ${m.unitLabel} attacks once, then needs orders.${!city && m.defUnit ? ` If the ${m.defName} moves, your ${m.unitLabel} follows if it can.` : ''}` });
     rules.push({ key: 'visible', text: 'A unit that moves in may defend instead. It gets no terrain or Fortify bonus.' });

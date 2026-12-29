@@ -10,7 +10,7 @@ import { forecastWhy } from './forecastWhy';
 import { distance } from './hex';
 import { atWar } from './diplomacy';
 import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, PlayerView, UnitView } from './types';
-import { bombardText, occupationLockShort } from './ui/forecastWarnings';
+import { bombardText, cityFireOutcome, occupationLockShort } from './ui/forecastWarnings';
 import { assaultFixture, destructionFixture } from './test/assaultFixture';
 import { coreFixture } from './test/coreFixture';
 import { spawnUnit } from './test/fixtureEngine';
@@ -112,6 +112,9 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
         const a = client.assault(0, id, city.pos, mode, assaultAlongside(view, id, city.pos, orders))!;
         const card = phone(call(view, unit, city.pos, f, a));
         expect(card).toEqual(web(f, ranged, view, unit, city.pos, a, []));
+        if (outcome !== 'held') {
+          expect(a.shares!.filter((x) => x.population).map((x) => x.unit)).toEqual([shots[1].unit]);
+        }
         if (outcome === 'held') {
           expect(card.result).toMatchObject({ text: expect.stringContaining('is not captured this turn') });
         } else if (outcome === 'captured') {
@@ -126,6 +129,27 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
         }
       }
     }
+  });
+
+  it('keeps city fire but drops the lethal counterattack when the volley destroys the city', () => {
+    const { fixture, open, city, shots } = destructionFixture();
+    city.buildings = ['Walls'];
+    city.wallsLevel = 1;
+    fixture.units.find((u) => u.id === open.first)!.hp = 35;
+    // Leave one health on the Walls so the city fires and the first Archer breaks through.
+    client.load(coreFixture(fixture).replace('"walls_level":1,"hp":5', '"walls_level":1,"walls_damage":99,"hp":5'));
+    const view = client.view(0);
+    const unit = view.units.find((u) => u.id === open.first)!;
+    const f = client.forecast(0, unit.id, city.pos, 'Melee')!;
+    const fire = cityFireOutcome(f, 'India', unit.kind)!;
+    expect(fire.canDie).toBe(true);
+    expect(fire.fire).toBeLessThan(unit.hp);
+    const a = client.assault(0, unit.id, city.pos, 'Melee', assaultAlongside(view, unit.id, city.pos, shots))!;
+    expect(a.city_destroyed).toBe(true);
+    const card = phone(call(view, unit, city.pos, f, a));
+    expect(card).toEqual(web(f, false, view, unit, city.pos, a, []));
+    expect(card.warn).toBeNull();
+    expect(card.you?.after).toBe(unit.hp - fire.fire);
   });
 
   it('uses the post-volley Celtic reward for either land selection, including held shots', () => {

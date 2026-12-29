@@ -284,7 +284,7 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
   const behind = a.garrison ? 'the garrison' : 'the defenders';
   const captured = a.can_capture && a.capture_chance >= 100;
   const melee = (x: AssaultShare) => !x.ranged && !x.air;
-  const dealt = (x: AssaultShare) => x.walls + x.city_hp + (x.defenders ?? 0) > 0;
+  const dealt = (x: AssaultShare) => x.walls + x.city_hp + (x.defenders ?? 0) + (x.population ?? 0) > 0;
   // The unit that walks in: the first melee attack left with nothing to hit, else the first melee attack.
   const taker = !captured ? undefined : shares.find((x) => melee(x) && !dealt(x)) ?? shares.find(melee);
   const ordered = [...shares.filter((x) => !melee(x)), ...shares.filter(melee)];
@@ -297,6 +297,7 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
       x.walls > 0 ? `−${x.walls} ${walls}` : null,
       x.city_hp > 0 ? `−${x.city_hp} city health` : null,
       (x.defenders ?? 0) > 0 ? `−${x.defenders} health to ${behind}` : null,
+      x.population ? `−${x.population} population` : null,
       x === taker ? 'takes the city' : null,
     ].filter((p): p is string => p !== null);
     lines.push(`${label(x)}: ${parts.join(', ')}`);

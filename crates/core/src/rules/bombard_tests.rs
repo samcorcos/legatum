@@ -405,6 +405,17 @@ fn check_assault(
     let bombed = events
         .iter()
         .any(|e| matches!(e, Event::CityRazed {city, bombed: true, ..} if *city == c));
+    let lost: i32 = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::CityBombarded {
+                city,
+                population_lost,
+                ..
+            } if *city == c => Some(*population_lost),
+            _ => None,
+        })
+        .sum();
     let melee = orders.iter().any(|o| matches!(o, Order::MoveUnit { .. }));
     let queue: Vec<_> = orders
         .iter()
@@ -428,6 +439,15 @@ fn check_assault(
         assert_eq!(f.sack_gold, expected, "{orders:?} selected {a:?}: {f:?}");
         assert_eq!(f.shares[0].unit, a.unit);
         assert_eq!(f.can_capture, melee);
+        assert_eq!(
+            f.shares.iter().map(|x| x.population).sum::<u32>(),
+            lost as u32
+        );
+        assert!(
+            f.shares
+                .iter()
+                .all(|x| x.population == 0 || (x.ranged && !x.intercepted))
+        );
         assert_eq!(f.city_destroyed, bombed, "{orders:?} selected {a:?}: {f:?}");
         assert_eq!(
             f.capture_chance,
@@ -652,9 +672,13 @@ fn pooled_destruction_ignores_hidden_fighters_reinforcements_and_orders() {
         .id;
     crate::rules::air::base_new(&mut s, rear, UnitKind::Fighter);
     let reserve = unit(&mut s, 1, UnitKind::Horseman, hex(11, 4));
+    let forward = city(&mut s, 1, hex(9, 4), 1);
     let before = forecast(&s);
+    let orders = two(strikes(&planes, at), vec![]);
+    assert!(!crate::resolve_turn(&s, &orders).0.cities.contains_key(&c));
     let public = crate::view::player_view(&s, PlayerId(0));
-    s.aircraft.last_mut().unwrap().city = c;
+    assert!(public.air_sightings.is_empty());
+    s.aircraft.last_mut().unwrap().city = forward;
     s.units.get_mut(&reserve).unwrap().pos = hex(10, 4);
     goto(&mut s, reserve, at);
     assert!(
@@ -668,4 +692,5 @@ fn pooled_destruction_ignores_hidden_fighters_reinforcements_and_orders() {
             == serde_json::to_string(&crate::view::player_view(&s, PlayerId(0))).unwrap()
     );
     assert_eq!(before, forecast(&s));
+    assert!(crate::resolve_turn(&s, &orders).0.cities.contains_key(&c));
 }
