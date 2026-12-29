@@ -701,6 +701,7 @@ mod tests {
         // Rules 194: Military Microchips, Chip Fab and Nuclear Fission (#3954).
         // Rules 195: Limited wars (Beta, #4041): new diplomacy fields, omitted when empty.
         // Rules 196: Mission prizes count for supply the turn they arrive; score history in Blitz (#4056, #2235).
+        // Rules 197: No building over an idle tier; pact declarations replace junk diplomacy (#3967, #4088).
         // Rules 198: Imposed Peace (Limited wars beta, #4124): one flag, omitted when false.
         assert_eq!(legatum_core::RULES_VERSION, 198);
         let mut setup = GameSetup::all_ai(3);

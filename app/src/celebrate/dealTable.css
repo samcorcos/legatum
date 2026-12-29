@@ -80,4 +80,3 @@
   .dt-main .pt-people { display: none; }
   .pt-terms-main.dt-main { grid-template-columns: minmax(0, 1fr); }
 }
-.dt-ask-city { justify-self: start; align-self: flex-start; }

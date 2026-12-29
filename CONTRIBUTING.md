@@ -111,6 +111,7 @@ Run what your change touches, and everything before you open a pull request:
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+cargo clippy -p legatum-render --all-targets --features landscape -- -D warnings
 cargo test --workspace --release                # engine, AI, sim, WASM bindings and online host
 tools/ci/render_3d_tests.sh                     # the 3D map, if you changed crates/render (needs a graphics chip)
 scripts/build-wasm.sh && cd app && npm ci && npx playwright install chromium && npm test && npm run build
@@ -120,7 +121,8 @@ scripts/build-wasm.sh && cd app && npm ci && npx playwright install chromium && 
 `crates/sim/examples`), which takes a long time on a cold build. While iterating,
 `cargo test --workspace --release --lib --bins --tests` runs the same tests without building them.
 
-These are the commands CI runs (`.github/workflows/ci.yml`). Browser end-to-end tests (Playwright) are
+These are the checks to run locally before a pull request. Hosted CI (`.github/workflows/ci.yml`) covers the same ground, split
+across jobs, and skips the jobs a change can't affect. Browser end-to-end tests (Playwright) are
 described in [app/README.md](app/README.md#browser-end-to-end-tests). CI runs a smoke subset on every pull request (the `e2e-smoke` job); the full suite runs nightly on `master`.
 
 Positions in `scenarios/` are AI measurement fixtures, including the stable `scenarios/lab/` cuts from

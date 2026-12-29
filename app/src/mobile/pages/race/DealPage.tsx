@@ -7,7 +7,7 @@
 // offer` sits beside it. When they would take less than you put on the
 // table, or pay you, a quiet `Use their price` sits beside it. The draft, the answer and the forecasts are
 // `dealDraft.ts`, shared with the desktop plate.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { resourceArtUrl } from '../../../icons';
 import { clampDealGold, DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS, type DealForecast } from '../../../deals';
@@ -23,7 +23,7 @@ import { Icon } from '../../../ui/index';
 import { PageNav, Portrait, TreatyMark } from './parts';
 import { SettlementPage } from './SettlementPage';
 import { answerWindow, askFront, settlementFront, warFront } from '../../../limitedWars';
-import { useAsking } from '../../shared';
+import { useGame } from '../../../store';
 
 /** What would it take? and Use their price put Offer deal under the finger that tapped them: it ignores taps for this long after. */
 const SWAP_GUARD_MS = 400;
@@ -39,10 +39,11 @@ type DealPageProps = {
 /** Limited wars: while a city is occupied, Peace is about cities, on its own page. */
 export function DealPage(props: DealPageProps) {
   const front = settlementFront(props.view, props.team, props.offer);
-  const [asking, setAsking] = useAsking(props.team);
-  const open = props.offer ? undefined : askFront(props.view, props.team);
+  // With no city occupied you may still ask for one. The page opens there on a demand already queued.
+  const [asking, setAsking] = useState(() => { const s = useGame.getState(); return (s.orders[s.seat] ?? []).some((o) => o.type === 'ProposeSettlement' && o.to === props.team && o.cities.length > 0); });
+  const open = askFront(props.view, props.team);
   if (front) return <SettlementPage view={props.view} front={front} offer={props.offer} onClose={props.onClose} />;
-  return open && asking ? <SettlementPage view={props.view} front={open} onClose={props.onClose} onBack={() => setAsking(false)} />
+  return open && asking ? <SettlementPage view={props.view} front={open} offer={props.offer} onClose={props.onClose} onBack={() => setAsking(false)} />
     : <TermsPage {...props} ask={open && (() => setAsking(true))} />;
 }
 

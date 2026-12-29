@@ -500,7 +500,7 @@
     },
     {
      "k": "p",
-     "t": "Supply is counted at the end of every turn. When your buildings and units need more than your deposits supply, the newest go idle until supply returns. An idle building stops yielding. Until it works again, its city can’t start an upgrade of it that needs a resource. An idle unit fights 25% weaker. Losing a deposit, or having it taken, can idle your army. Winning one can set it right."
+     "t": "Supply is counted at the end of every turn. When your buildings and units need more than your deposits supply, the newest go idle until supply returns. An idle building stops yielding. You can’t start or buy an upgrade while the building is idle. If the upgrade is already underway, you can keep building it or finish it with Gold. An idle unit fights 25% weaker. Losing a deposit, or having it taken, can idle your army. Winning one can set it right."
     },
     {
      "k": "p",

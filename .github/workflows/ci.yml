@@ -33,6 +33,7 @@ jobs:
   changes:
     # Docs-only changes (Markdown outside crates/ and app/) skip the builds and tests. Everything else runs them all.
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
     outputs:
       code: ${{ steps.diff.outputs.code }}
       art: ${{ steps.diff.outputs.art }}
@@ -89,6 +90,7 @@ jobs:
     # engine invariants. Uses a full clone so git diff/show never depend on lazy network blob fetches.
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -109,6 +111,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -126,6 +129,9 @@ jobs:
       - name: Rust lint
         # --all-targets also compiles every example, so the test builds can skip the ones without tests.
         run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Rust lint (3D map)
+        # The 3D map sits behind the `landscape` feature, which the workspace lint leaves off.
+        run: cargo clippy -p legatum-render --all-targets --features landscape -- -D warnings
       - name: Doctests
         # nextest does not run doctests.
         run: cargo test --workspace --doc
@@ -135,6 +141,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
     env:
       # Job-level so Swatinem/rust-cache hashes RUSTFLAGS into the cache key; a step-only env misses
       # linker changes and serves stale dependency caches that Cargo immediately recompiles from scratch.
@@ -203,6 +210,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     env:
       LEGATUM_CI_PROFILE: 1
       LEGATUM_WASM_NO_OPT: 1
@@ -255,6 +263,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     env:
       LEGATUM_CI_PROFILE: 1
       LEGATUM_WASM_NO_OPT: 1
@@ -321,6 +330,7 @@ jobs:
   app-test:
     needs: wasm-engine
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -353,6 +363,7 @@ jobs:
     needs: [changes, wasm-engine]
     if: needs.changes.outputs.art == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -379,6 +390,7 @@ jobs:
   app-build:
     needs: wasm-engine
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -406,6 +418,7 @@ jobs:
     # online host and join, turn flow, label contrast. The full Playwright suite runs nightly (e2e-nightly.yml).
     needs: [wasm-engine, wasm-map]
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -589,6 +602,7 @@ jobs:
     if: always()
     needs: [changes, gates, lint, rust-test, render-3d, wasm-engine, wasm-map, app-test, art-distinct, app-build, e2e-smoke, map-3d]
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
     steps:
       - run: |
           echo '${{ toJSON(needs) }}'

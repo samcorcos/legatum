@@ -44,9 +44,35 @@ impl AllianceExplanation {
 /// Alliance.
 pub const ALLIANCE_ACQUAINTANCE_TURNS: u32 = 15;
 
+/// Turns after an Alliance ends in Peace (whether via voluntary `BreakTreaty(Security)` or
+/// forced dissolution via `end_warring_alliances`) before the AI will offer or accept a new
+/// Alliance with the same partner (unless a living third party is actively on a Victory Hold and
+/// `other` is fighting or opposing it).
+pub const ALLIANCE_EXIT_HYSTERESIS_TURNS: u32 = 5;
+
 /// Whether we have known the other teams long enough to offer an Alliance.
 pub fn alliance_acquainted(view: &PlayerView) -> bool {
     view.turn > ALLIANCE_ACQUAINTANCE_TURNS
+}
+
+/// Whether `view.team` and `other` had an Alliance end in Peace within
+/// `ALLIANCE_EXIT_HYSTERESIS_TURNS` turns (covering both voluntary `BreakTreaty(Security)` exits
+/// and forced dissolutions via `end_warring_alliances`), detected purely from
+/// `PlayerView::diplomacy.relations`:
+/// - Initial turn-1 Peace has `effective_turn == 1` (never caught).
+/// - Post-war Peace sets `guarantee_until == effective_turn + PEACE_TRUCE_TURNS` (never caught).
+/// - Ending an Alliance sets `state = Peace` and `effective_turn = end_turn (> 1)` without
+///   setting a fresh Peace truce, so `guarantee_until < effective_turn + PEACE_TRUCE_TURNS`.
+pub(crate) fn recently_exited_alliance(view: &PlayerView, other: TeamId) -> bool {
+    view.diplomacy.relations.iter().any(|r| {
+        r.between(view.team, other)
+            && r.state == RelationState::Peace
+            && r.effective_turn > 1
+            && view.turn.saturating_sub(r.effective_turn) < ALLIANCE_EXIT_HYSTERESIS_TURNS
+            && r.guarantee_until
+                < r.effective_turn
+                    .saturating_add(legatum_core::diplomacy::PEACE_TRUCE_TURNS)
+    })
 }
 
 /// An active betrayal record: `by` broke an Alliance with `against`.
@@ -633,7 +659,7 @@ impl Planner<'_> {
     /// Public city counts plus a recent declared war identify a locally expanding
     /// aggressor before VP alone reaches the global coalition threshold. This is
     /// an inference of conquest risk, not knowledge of fogged captures or armies.
-    fn containment_target(&self) -> Option<TeamId> {
+    pub(crate) fn containment_target(&self) -> Option<TeamId> {
         if !self.hard_defense() {
             return None;
         }
@@ -741,6 +767,100 @@ impl Planner<'_> {
             .max()
     }
 
+    /// Whether an Alliance with `with` whose original `coalition_target` (`old`) has lapsed
+    /// should roll over onto a new living third-party threat `s` instead of auto-dissolving.
+    fn coalition_rollover_available(
+        &self,
+        with: TeamId,
+        old: TeamId,
+        target: Option<TeamId>,
+    ) -> bool {
+        let v = self.view();
+        let alive = |team: TeamId| v.players.iter().any(|p| p.team == team && p.alive);
+        if target == Some(v.team)
+            || target == Some(with)
+            || v.diplomacy.pact.as_ref().is_some_and(|p| p.target == with)
+        {
+            return false;
+        }
+        let public_coalition = coalition_target(v);
+        let top_threat = self.top_threat_team();
+        let pact_target = v.diplomacy.pact.as_ref().map(|p| p.target);
+        let max_living_pressure = v
+            .standings
+            .iter()
+            .filter(|st| alive(st.team))
+            .map(|st| coalition_pressure(v, st.team))
+            .max()
+            .unwrap_or(0);
+        v.standings.iter().any(|st| {
+            let s = st.team;
+            if s == v.team || s == with || s == old || !alive(s) {
+                return false;
+            }
+            let is_threat = target == Some(s)
+                || public_coalition == Some(s)
+                || top_threat == Some(s)
+                || pact_target == Some(s)
+                || crate::hold::rival_hold_of(v, s).is_some()
+                || (coalition_pressure(v, s) >= 60
+                    && coalition_pressure(v, s) == max_living_pressure);
+            if !is_threat {
+                return false;
+            }
+            let allied_to_s = v.diplomacy.relations.iter().any(|r| {
+                r.state == RelationState::Alliance && (r.between(v.team, s) || r.between(with, s))
+            });
+            if allied_to_s {
+                return false;
+            }
+            if v.teams_at_war(v.team, s) && v.teams_at_war(with, s) {
+                return true;
+            }
+            // Require concrete opposition or reach from each side: already fighting `s`, OR
+            // an actual reachable path for us (`reachable_war_target`) and positive helper reach
+            // for our partner (`helper_reach_percent > 0`). Mere contact or army strength without
+            // reach must never preserve an idle Alliance.
+            let we_can_oppose = v.teams_at_war(v.team, s) || self.reachable_war_target(s);
+            let partner_can_oppose =
+                v.teams_at_war(with, s) || self.helper_reach_percent(with, s) > 0;
+            we_can_oppose && partner_can_oppose
+        })
+    }
+
+    /// Whether the 5-turn post-Alliance-end hysteresis blocks offering, accepting, or quoting a
+    /// new Alliance with `other`. Escapes immediately only when a living third party is actively
+    /// on a Victory Hold and `other` is fighting or opposing that holder.
+    pub(crate) fn alliance_exit_hysteresis_blocks(&self, other: TeamId) -> bool {
+        let v = self.view();
+        if !recently_exited_alliance(v, other) {
+            return false;
+        }
+        let hold_emergency = v.standings.iter().any(|s| {
+            let holder = s.team;
+            if holder == v.team
+                || holder == other
+                || crate::hold::rival_hold_of(v, holder).is_none()
+            {
+                return false;
+            }
+            let other_allied_to_holder = v
+                .diplomacy
+                .relations
+                .iter()
+                .any(|r| r.state == RelationState::Alliance && r.between(other, holder));
+            if other_allied_to_holder {
+                return false;
+            }
+            v.teams_at_war(other, holder)
+                || v.diplomacy
+                    .pact
+                    .as_ref()
+                    .is_some_and(|p| p.target == holder && p.members.contains(&other))
+        });
+        !hold_emergency
+    }
+
     pub(crate) fn diplomatic_action_legal(&self, order: &Order) -> bool {
         if matches!(order, Order::ProposeTreaty { to, .. } if would_counter(self.view(), *to)) {
             return false;
@@ -764,6 +884,30 @@ impl Planner<'_> {
         self.response_base_score(other, kind, order, budget, oath_target, None)
     }
 
+    /// Hard Alliance vetoes shared by `treaty_score_with_veto` and Sparta's Iron Guard
+    /// expedition shortcut, preserving public refusal precedence (`BrokenPact`, `NearVictory`)
+    /// ahead of the private 5-turn post-Alliance-end hysteresis veto.
+    fn alliance_hard_veto(&self, other: TeamId) -> Result<(), crate::deals::TreatyVeto> {
+        use crate::deals::{DealRefusalReason, TreatyVeto};
+        let v = self.view();
+        if betrayed(v, other, v.team) {
+            return Err(TreatyVeto::Public(DealRefusalReason::BrokenPact));
+        }
+        let shared_leader = self.shared_leader_war(other);
+        let near_winner = progress(v, other) >= (self.decisions.ally_offer_progress as u32)
+            && shared_leader.is_none_or(|lead| {
+                lead < progress(v, other) + 10
+                    || progress(v, other) >= (self.decisions.ally_progress_limit as u32)
+            });
+        if near_winner {
+            return Err(TreatyVeto::Public(DealRefusalReason::NearVictory));
+        }
+        if self.alliance_exit_hysteresis_blocks(other) {
+            return Err(TreatyVeto::Private);
+        }
+        Ok(())
+    }
+
     fn response_base_score(
         &self,
         other: TeamId,
@@ -776,6 +920,9 @@ impl Planner<'_> {
         if (oath_target == Some(other) && kind == TreatyKind::Alliance)
             || (kind == TreatyKind::Peace && !self.wants_peace(other))
         {
+            if kind == TreatyKind::Alliance {
+                self.alliance_hard_veto(other)?;
+            }
             let score = -100;
             if let Some(details) = explanation {
                 details
@@ -1072,19 +1219,26 @@ impl Planner<'_> {
                                 && r.state == RelationState::Alliance
                                 && r.security.as_ref().is_some_and(|t| {
                                     t.coalition_target.is_some_and(|old| {
-                                        !alive(old)
-                                                // A conqueror is still a reason to stand
-                                                // together when its VP dip (threat.rs).
+                                        target == Some(v.team)
+                                            || target == Some(with)
+                                            || ((!alive(old)
+                                                // A conqueror or active pact target is still a
+                                                // reason to stand together when its VP dips.
                                                 || (coalition_pressure(v, old) < 60
-                                                    && self.top_threat_team() != Some(old))
+                                                    && self.top_threat_team() != Some(old)
+                                                    && v.diplomacy
+                                                        .pact
+                                                        .as_ref()
+                                                        .is_none_or(|p| p.target != old))
                                                 || v.standings.iter().any(|s| {
                                                     s.team != old
                                                         && alive(s.team)
                                                         && coalition_pressure(v, s.team)
                                                             > coalition_pressure(v, old)
-                                                })
-                                                || target == Some(v.team)
-                                                || target == Some(with)
+                                                }))
+                                                && !self.coalition_rollover_available(
+                                                    with, old, target,
+                                                ))
                                     })
                                 })
                         })) =>
@@ -1814,7 +1968,7 @@ impl Planner<'_> {
         budget: &TreatyBudget,
         explanation: Option<&mut AllianceExplanation>,
     ) -> Result<i32, crate::deals::TreatyVeto> {
-        use crate::deals::{DealRefusalReason, TreatyVeto};
+        use crate::deals::TreatyVeto;
         // Deals (rules 61, 107): Open Borders and standalone Trade (`deals.rs`).
         if kind == TreatyKind::OpenBorders {
             return self.open_borders_score_with_veto(other);
@@ -1940,19 +2094,7 @@ impl Planner<'_> {
                     && v.economy.bankruptcy.is_none()
                     && v.economy.gold + TREATY_RUNWAY_TURNS * v.economy.gold_per_turn.total.min(0)
                         >= 0;
-                // A partner past 60% is still a fair ally against a leader ten points further
-                // ahead, until the partner itself is near winning (the leave threshold).
-                let near_winner = progress(v, other) >= (self.decisions.ally_offer_progress as u32)
-                    && shared_leader.is_none_or(|lead| {
-                        lead < progress(v, other) + 10
-                            || progress(v, other) >= (self.decisions.ally_progress_limit as u32)
-                    });
-                if betrayed(v, other, v.team) {
-                    return Err(TreatyVeto::Public(DealRefusalReason::BrokenPact));
-                }
-                if near_winner {
-                    return Err(TreatyVeto::Public(DealRefusalReason::NearVictory));
-                }
+                self.alliance_hard_veto(other)?;
                 if !affordable && !fundable {
                     return Err(TreatyVeto::Private);
                 }

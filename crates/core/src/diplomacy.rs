@@ -2369,6 +2369,26 @@ pub fn surprise_war(r: &Relation, turn: u32) -> bool {
     r.state == RelationState::Peace && turn >= r.guarantee_until
 }
 
+/// Whether `order` takes `team`'s one ordinary order to `other` this turn (an ally's call has a
+/// slot of its own).
+fn ordinary_order_to(state: &GameState, team: TeamId, other: TeamId, order: &Order) -> bool {
+    is_diplomatic(order)
+        && order_slot(state, team, order).is_ok_and(|s| s.other == other && s.call.is_none())
+}
+
+/// The ordinary order that will count for `team` toward `other`, as `chosen_orders` picks it.
+fn chosen_order_to<'a>(
+    state: &GameState,
+    orders: &BTreeMap<PlayerId, &'a [Order]>,
+    team: TeamId,
+    other: TeamId,
+) -> Option<(PlayerId, &'a Order)> {
+    (orders.iter())
+        .filter(|(p, _)| state.team_of(**p) == team)
+        .flat_map(|(p, os)| os.iter().map(|o| (*p, o)))
+        .find(|(_, o)| ordinary_order_to(state, team, other, o))
+}
+
 /// The winning diplomatic order for each team and slot, as `resolve_boundary` picks
 /// it: lower PlayerId first, then submission order.
 fn chosen_orders(

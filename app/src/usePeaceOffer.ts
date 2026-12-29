@@ -63,7 +63,7 @@ export function markPeaceOfferSeen(offerId: number): void {
 /** Explicit arbitration between manual `diplomacyTakeover` requests and automatic incoming Peace offers. */
 export type PeaceTalksScreen =
   | { kind: 'idle' }
-  | { kind: 'deal'; team: TeamId; /** Their open offer to you: the table answers it. */ offer?: PeaceProposal; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialFood?: number; initialResources?: ResourceTerm[] }
+  | { kind: 'deal'; team: TeamId; /** Their open offer to you: the table answers it. */ offer?: PeaceProposal; /** Limited wars: ask for a city though none is occupied. */ cities?: boolean; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialFood?: number; initialResources?: ResourceTerm[] }
   | { kind: 'war'; team: TeamId }
   | { kind: 'offer'; proposal: PeaceProposal; source: 'manual' | 'automatic' }
   | { kind: 'call'; call: WarCall };
@@ -181,7 +181,7 @@ export function usePeaceOffer(storyHolds: boolean): {
   const screen: PeaceTalksScreen = (() => {
     if (!view || view.finished) return { kind: 'idle' };
     if (request?.mode === 'deal') {
-      return { kind: 'deal', team: request.team, offer: incomingOffers(view).find((p) => proposalCounterparty(view, p, view.team) === request.team), initialKind: request.kind, initialGold: request.gold, initialGpt: request.gpt, initialFood: request.food, initialResources: request.resources };
+      return { kind: 'deal', team: request.team, offer: incomingOffers(view).find((p) => proposalCounterparty(view, p, view.team) === request.team), cities: request.cities, initialKind: request.kind, initialGold: request.gold, initialGpt: request.gpt, initialFood: request.food, initialResources: request.resources };
     }
     if (request?.mode === 'war') return { kind: 'war', team: request.team };
     if (request?.mode === 'offer') {

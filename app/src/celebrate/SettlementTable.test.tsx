@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { DealPage } from '../mobile/pages/race/DealPage';
 import { useGame } from '../store';
-import type { ClaimView, PlayerView, WarFront } from '../types';
+import type { ClaimView, PeaceProposal, PlayerView, WarFront } from '../types';
 import { PeaceTalks } from './PeaceTalks';
 
 let container: HTMLDivElement, root: Root, view: PlayerView;
@@ -82,4 +82,18 @@ it.each(shells)('%s: has no such button with nothing to ask for', (_, open) => {
   war({});
   open();
   expect(tid('deal-ask-city')).toBeNull();
+});
+
+it('phone: answers a plain Peace offer with a demand for a city', () => {
+  view.diplomacy.deals = true;
+  war({ cities: [city(13, 2, 2)] });
+  const offer = { id: 9, from: 1, to: 0, proposer: 1, kind: 'Peace', consents: [1], gold: 0, gpt: 0, expires_turn: 5 } as unknown as PeaceProposal;
+  view.diplomacy.proposals = [offer];
+  act(() => root.render(<DealPage view={view} team={1} kind="Peace" offer={offer} onClose={() => {}} />));
+  act(() => tid('deal-ask-city').click());
+  expect(tid('settlement-propose').disabled).toBe(true);
+  act(() => tid('settle-13').querySelector('button')!.click());
+  expect(tid('settlement-propose').textContent).toBe('Send counter-offer');
+  act(() => tid('settlement-propose').click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [13] }]);
 });
