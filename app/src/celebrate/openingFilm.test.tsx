@@ -64,16 +64,18 @@ it('fetches the film once from the setup screen, and not when it would not play'
   expect(films()[0]!.hasAttribute('src')).toBe(false);
 });
 
-it('resolves openingFilmReady immediately when no film is warming, or once canplaythrough fires', async () => {
-  await expect(openingFilmReady()).resolves.toBeUndefined();
+it('resolves openingFilmReady true immediately when no film is warming, on canplaythrough, and false on timeout', async () => {
+  await expect(openingFilmReady()).resolves.toBe(true);
   const made = vi.spyOn(document, 'createElement');
   warmOpeningFilm();
   const video = made.mock.results.map((r) => r.value as HTMLElement).find((e): e is HTMLVideoElement => e.tagName === 'VIDEO')!;
-  let resolved = false;
-  const p = openingFilmReady(undefined, 60_000).then(() => { resolved = true; });
+  let result: boolean | undefined;
+  const p = openingFilmReady(undefined, 60_000).then((ok) => { result = ok; });
   await Promise.resolve();
-  expect(resolved).toBe(false);
+  expect(result).toBeUndefined();
   video.dispatchEvent(new Event('canplaythrough'));
   await p;
-  expect(resolved).toBe(true);
+  expect(result).toBe(true);
+  // Timeout skips warm-up so a slow connection never competes with the film.
+  await expect(openingFilmReady(undefined, 1)).resolves.toBe(false);
 });

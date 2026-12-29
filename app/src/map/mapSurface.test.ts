@@ -776,19 +776,29 @@ it('lays each painted ground once, tundra when this seat first knows some, and a
   next.dispose();
 });
 
-it('warmMapSurface waits for the film, pre-compiles shaders once via createRenderPipelineAsync, aborts cleanly, and never throws', async () => {
+it('warmMapSurface waits for the film, pre-compiles 6 explicit-layout shaders once via createRenderPipelineAsync, aborts cleanly, and skips on film timeout', async () => {
   activation();
   resetMapSurfaceWarmForTest();
+  const createBindGroupLayout = vi.fn((d: unknown) => d);
+  const createPipelineLayout = vi.fn((d: unknown) => d);
   const createShaderModule = vi.fn(() => ({}));
   const createRenderPipelineAsync = vi.fn(async () => ({}));
   const pushErrorScope = vi.fn();
   const popErrorScope = vi.fn(async () => null);
   const destroy = vi.fn();
-  const requestDevice = vi.fn(async () => ({ createShaderModule, createRenderPipelineAsync, pushErrorScope, popErrorScope, destroy }));
+  const requestDevice = vi.fn(async () => ({
+    createBindGroupLayout,
+    createPipelineLayout,
+    createShaderModule,
+    createRenderPipelineAsync,
+    pushErrorScope,
+    popErrorScope,
+    destroy,
+  }));
   vi.stubGlobal('navigator', { gpu: { requestAdapter: vi.fn(async () => ({ requestDevice })) } });
 
-  let releaseFilm!: () => void;
-  const filmWait = new Promise<void>((r) => { releaseFilm = r; });
+  let releaseFilm!: (ok: boolean) => void;
+  const filmWait = new Promise<boolean>((r) => { releaseFilm = r; });
   const init = vi.fn(async () => {});
   const shaderSources = vi.fn(() => ['// ground', '// models']);
   const load = vi.fn(async () => ({ default: init, open_map: vi.fn(), shader_sources: shaderSources }));
@@ -798,25 +808,31 @@ it('warmMapSurface waits for the film, pre-compiles shaders once via createRende
   const cancelled = new AbortController();
   const abortedRun = warmMapSurface(cancelled.signal, { idleMs: 0, waitFilm: () => filmWait, runtime });
   cancelled.abort();
-  releaseFilm();
+  releaseFilm(true);
   await abortedRun;
   expect(load).not.toHaveBeenCalled();
   expect(createRenderPipelineAsync).not.toHaveBeenCalled();
 
-  // Completing warm-up initializes WASM and compiles the 5 heavy pipelines once; a second call is a no-op.
-  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => {}, runtime });
-  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => {}, runtime });
+  // Skipping when the opening film times out avoids competing on a slow connection (#3502).
+  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => false, runtime });
+  expect(load).not.toHaveBeenCalled();
+
+  // Completing warm-up initializes WASM and compiles all 6 explicit-layout pipelines once; a second call is a no-op.
+  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
+  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   expect(load).toHaveBeenCalledTimes(1);
   expect(init).toHaveBeenCalledTimes(1);
-  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(5);
+  expect(createBindGroupLayout).toHaveBeenCalledTimes(6);
+  expect(createPipelineLayout).toHaveBeenCalledTimes(3);
+  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(6);
   expect(destroy).toHaveBeenCalledTimes(1);
 
   // Validation failures during speculative warm-up are isolated and do not latch warmed state.
   resetMapSurfaceWarmForTest();
   popErrorScope.mockResolvedValueOnce({ message: 'invalid shader' } as never);
-  await expect(warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => {}, runtime })).resolves.toBeUndefined();
+  await expect(warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime })).resolves.toBeUndefined();
   expect(destroy).toHaveBeenCalledTimes(2);
   // Because the prior attempt saw a validation error, a subsequent call retries.
-  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => {}, runtime });
+  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   expect(destroy).toHaveBeenCalledTimes(3);
 });

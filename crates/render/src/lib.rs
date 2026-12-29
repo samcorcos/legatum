@@ -27,7 +27,7 @@ pub mod work;
 pub mod yields;
 
 #[cfg(feature = "landscape")]
-pub use board::{Board, BoardBuilder};
+pub use board::Board;
 pub use camera::Camera;
 pub use chunks::Chunks;
 pub use effects::Effects;

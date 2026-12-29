@@ -5,11 +5,8 @@ pub mod guard;
 #[cfg(target_arch = "wasm32")]
 mod wasm {
     use legatum_render::{Board, View};
-    use std::cell::RefCell;
     use std::collections::BTreeMap;
-    use std::rc::Rc;
     use std::sync::Arc;
-    use wasm_bindgen::JsCast;
     use wasm_bindgen::prelude::*;
     use wgpu::{CurrentSurfaceTexture, Device, Queue, Surface, SurfaceConfiguration};
 
@@ -44,50 +41,10 @@ mod wasm {
         pending: PendingFrames,
     }
 
-    /// Yield control back to the browser event loop so animations and input stay responsive
-    /// between shader compilation steps. Uses `requestAnimationFrame` when visible and falls
-    /// back to `setTimeout(0)` when hidden so background tabs never stall.
-    async fn yield_frame() {
-        let promise = js_sys::Promise::new(&mut |resolve, _reject| {
-            let Some(window) = web_sys::window() else {
-                let _ = resolve.call0(&JsValue::UNDEFINED);
-                return;
-            };
-            let hidden = window.document().is_some_and(|d| d.hidden());
-            type FrameCb = Rc<RefCell<Option<Closure<dyn FnMut()>>>>;
-            let slot: FrameCb = Rc::new(RefCell::new(None));
-            let held = slot.clone();
-            let done = resolve.clone();
-            let cb = Closure::once(move || {
-                let _ = done.call0(&JsValue::UNDEFINED);
-                held.borrow_mut().take();
-            });
-            let func = cb.as_ref().unchecked_ref::<js_sys::Function>();
-            let scheduled = if hidden {
-                window
-                    .set_timeout_with_callback_and_timeout_and_arguments_0(func, 0)
-                    .is_ok()
-            } else {
-                window.request_animation_frame(func).is_ok()
-            };
-            if scheduled {
-                *slot.borrow_mut() = Some(cb);
-            } else {
-                let _ = resolve.call0(&JsValue::UNDEFINED);
-            }
-        });
-        let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
-    }
-
-    fn is_aborted(aborted: Option<&js_sys::Function>) -> bool {
-        aborted.is_some_and(|f| f.call0(&JsValue::UNDEFINED).is_ok_and(|v| v.is_truthy()))
-    }
-
     #[wasm_bindgen]
     pub async fn open_map(
         canvas: web_sys::HtmlCanvasElement,
         lost: js_sys::Function,
-        aborted: Option<js_sys::Function>,
     ) -> Result<WebMap, JsValue> {
         let (raw_w, raw_h) = (canvas.width(), canvas.height());
         let instance =
@@ -103,16 +60,10 @@ mod wasm {
             })
             .await
             .map_err(|e| e.to_string())?;
-        if is_aborted(aborted.as_ref()) {
-            return Err("Aborted".into());
-        }
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor::default())
             .await
             .map_err(|e| e.to_string())?;
-        if is_aborted(aborted.as_ref()) {
-            return Err("Aborted".into());
-        }
         let (w, h) = clamp_initial_surface(raw_w, raw_h, device.limits().max_texture_dimension_2d);
         let mut config = surface
             .get_default_config(&adapter, w, h)
@@ -128,14 +79,7 @@ mod wasm {
             let _ = lost.call1(&JsValue::UNDEFINED, &"The graphics device was lost".into());
         });
         surface.configure(&device, &config);
-        let mut builder = Board::builder(&device, config.format);
-        while !builder.step(&device) {
-            yield_frame().await;
-            if is_aborted(aborted.as_ref()) {
-                return Err("Aborted".into());
-            }
-        }
-        let board = builder.finish(&device);
+        let board = Board::new(&device, config.format);
         Ok(WebMap {
             device,
             queue,

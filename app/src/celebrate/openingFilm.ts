@@ -42,28 +42,32 @@ export function warmOpeningFilm(): void {
 }
 
 /**
- * Resolves once any warming opening film has buffered enough to play smoothly (or failed / finished / timed out),
- * so speculative background work like 3D shader warm-up never steals bandwidth from the film stream (#3502, #4086).
+ * Resolves `true` once any warming opening film has buffered enough to play smoothly (or no film is warming),
+ * or `false` on abort / timeout so speculative background work like 3D shader warm-up never steals bandwidth
+ * from a slow film stream (#3502, #4086).
  */
-export function openingFilmReady(signal?: AbortSignal, maxWaitMs = 4000): Promise<void> {
-  if (signal?.aborted || !film || film.readyState >= 4) return Promise.resolve();
+export function openingFilmReady(signal?: AbortSignal, maxWaitMs = 4000): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  if (!film || film.readyState >= 4) return Promise.resolve(true);
   const target = film;
   return new Promise((resolve) => {
     let settled = false;
-    const done = () => {
+    const finish = (ready: boolean) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      target.removeEventListener('canplaythrough', done);
-      target.removeEventListener('error', done);
-      signal?.removeEventListener('abort', done);
+      target.removeEventListener('canplaythrough', onReady);
+      target.removeEventListener('error', onReady);
+      signal?.removeEventListener('abort', onSkip);
       offFinish();
-      resolve();
+      resolve(ready);
     };
-    const offFinish = onMomentFilmFinished(done);
-    const timer = setTimeout(done, maxWaitMs);
-    target.addEventListener('canplaythrough', done, { once: true });
-    target.addEventListener('error', done, { once: true });
-    signal?.addEventListener('abort', done, { once: true });
+    const onReady = () => finish(true);
+    const onSkip = () => finish(false);
+    const offFinish = onMomentFilmFinished(onReady);
+    const timer = setTimeout(onSkip, maxWaitMs);
+    target.addEventListener('canplaythrough', onReady, { once: true });
+    target.addEventListener('error', onReady, { once: true });
+    signal?.addEventListener('abort', onSkip, { once: true });
   });
 }
