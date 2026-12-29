@@ -1,7 +1,7 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, pluralUnit, resourceRevealedBy } from './data';
-import { formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds, unitDirectRawNeed, unitMachinesNeed, unitMunitionsNeed } from './industry';
+import { formatSupplyNeeds, isIndustryMode, unitDirectRawNeed, unitIndustrySupplyKinds, unitMachinesNeed, unitMunitionsNeed } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { empireIfMet, PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
 import { possessiveName } from './plural';
@@ -99,20 +99,19 @@ export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 
 /** The supply a unit uses while it exists in standard rules (Pikeman: Iron). */
 export const unitNeed = (u: UnitKind): Resource | null => UNIT_NEEDS[u] ?? null;
 
-/** Supply for a new unit. An upgrade can keep the old unit’s supply. */
-export function unitSupplyLine(unit: UnitKind, faction: Faction, industry: boolean): string | null {
+/** The unit draws only the named supply. Its detailed card also traces how to make it. */
+export function unitSupplyLine(unit: UnitKind, faction: Faction, industry: boolean, details?: { canBuy: boolean }): string | null {
   if (!industry) {
     const raw = unitNeed(unit);
     return raw && needText(raw);
   }
   const needs = unitIndustrySupplyKinds(unit);
   const uses = formatSupplyNeeds(needs);
-  switch (needs[0]) {
-    case 'Machines': return `${uses}. Build or buy in a city with a working Factory (1 Steel + 1 Oil)`;
-    case 'Munitions': return `${uses} (1 Niter + 1 Coal at a Munitions Works)`;
-    case 'Steel': return `${uses} (1 Iron at a ${itemName({ kind: 'Building', building: 'Forge' }, faction)})`;
-    default: return uses;
-  }
+  if (!uses || !details) return uses;
+  if (needs.includes('Machines')) return `${uses}. ${details.canBuy ? 'Build or buy' : 'Build'} in a city with a working Factory, which combines 1 Steel and 1 Oil.`;
+  if (needs.includes('Munitions')) return `${uses}. ${MUNITIONS_RULE}`;
+  if (needs.includes('Steel')) return `${uses}. Each working ${itemName({ kind: 'Building', building: 'Forge' }, faction)} turns 1 Iron into 1 Steel.`;
+  return uses;
 }
 
 /** Rule-aware direct raw strategic supply need (`core::resources::unit_need_in`). */

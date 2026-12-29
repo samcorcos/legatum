@@ -154,9 +154,20 @@ describe('a tech card states a unit once', () => {
     const view = { unlocks: [unlockOf(tech, 'Tank', 'India')] } as ResearchView;
     for (const industry of [false, true]) {
       const row = techCardUnlocks(view, tech, 'India', industry).find((u) => u.label === 'Tank')!;
-      expect(row.supply).toMatch(industry ? /Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/ : /^Uses 1 Oil$/);
-      expect(unlockHover(row, 'India', false, industry)).toMatchObject({ rule: row.supply });
+      expect(row.supply).toBe(industry ? 'Uses 1 Machines' : 'Uses 1 Oil');
+      expect(unlockHover(row, 'India', false, industry)).toMatchObject({ supply: industry ? expect.stringMatching(/Uses 1 Machines.*working Factory.*1 Steel.*1 Oil/) : row.supply });
     }
+  });
+
+  it('keeps both supplies apart from the aircraft’s own rule', () => {
+    const tech = 'StealthTechnology';
+    const view = { unlocks: [unlockOf(tech, 'StealthFighter', 'India')] } as ResearchView;
+    const row = techCardUnlocks(view, tech, 'India', true).find((u) => u.label === 'Stealth Fighter')!;
+    expect(row.supply).toBe('Uses 1 Machines · 1 Silicon');
+    expect(row.notes.join(' ')).not.toContain('Silicon');
+    expect(unlockHover(row, 'India', false, true)).toMatchObject({
+      supply: expect.stringContaining(row.supply!), rule: expect.any(String),
+    });
   });
 
   it('puts the Stealth aircraft reach, guard, intercept, Silicon and upgrade path on their rows', () => {

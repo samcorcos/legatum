@@ -42,6 +42,7 @@ export interface UnitHover {
   era: string;
   flavour: string;
   matchup: UnitMatchup | null;
+  supply: string | null;
   /** The unit's own rule line when it is no part of the triangle (siege, air, scout, settler). */
   rule: string | null;
   stats: HoverStat[];
@@ -146,7 +147,6 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction, indu
     stats.push({ id: 'moves', label: 'Moves', value: moves, from, delta: from === undefined || from === moves ? null : { text: `${moves > from ? '+' : '−'}${Math.abs(moves - from)}`, tone: moves > from ? 'good' : 'bad' } });
   }
   const triangle = cls === 'Melee' || cls === 'Ranged' || cls === 'Mounted';
-  const supply = entry.locked ? null : unitSupplyLine(unit, faction, industry);
   const rule = bow ? KESHIG_SHOT_LIMIT : !cls || !triangle ? UNIT_STATS[unit].blurb : null;
   return {
     type: 'unit', kind: unit, name,
@@ -154,7 +154,8 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction, indu
     era: eraName(unitEraTier(unit)),
     flavour: PIECE_LORE[name] ?? UNIT_LORE[unit],
     matchup: unitMatchup(cls, bow, unitEraTier(unit) >= RULES.triangleEndsAtEraTier),
-    rule: supply ? [supply, rule].filter(Boolean).join(' · ') : rule,
+    supply: entry.locked ? null : unitSupplyLine(unit, faction, industry, { canBuy: u?.buy_cost != null }),
+    rule,
     stats,
     replaces: prevKind ? { kind: prevKind, name: itemName({ kind: 'Unit', unit: prevKind }, faction) } : null,
     upgradeCost: u?.upgrade_cost ?? null,
