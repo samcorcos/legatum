@@ -1103,14 +1103,14 @@ it('stays at the free edge when the centre would dodge a city into a panel (#389
   setMapProjector(({ q }) => cities[q]?.point ?? null);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this.matches('.leader-ribbon')) return new DOMRect(407, 76, 297, 86);
-    if (this.matches('.age-cards')) return new DOMRect(455, 414, 249, 178);
+    if (this.matches('.ms-side')) return new DOMRect(455, 414, 249, 178);
     if (this.matches('.minimap')) return new DOMRect(16, 76, 100, 50);
     if (this.matches('.advisor-card')) return new DOMRect((parseFloat(this.style.left) || 360) - 140, parseFloat(this.style.top) || 76, 280, 151);
     return new DOMRect();
   });
   try {
     useGame.setState({ views: [{ ...view, cities }] });
-    render(<div className="game"><div className="leader-ribbon" /><div className="age-cards" /><div className="minimap" /><Advisor /></div>);
+    render(<div className="game"><div className="leader-ribbon" /><div className="ms-side" /><div className="minimap" /><Advisor /></div>);
     const card = screen.getByTestId('advisor');
     for (let i = 0; i < 5; i++) {
       expect(card.getBoundingClientRect()).toMatchObject({ left: 16, top: 174 });

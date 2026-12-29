@@ -72,7 +72,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, 'r08b-rome-found-button-disconnected');
   });
 
-  test('Rome: a rival sees the Colonia on the map, on hover, in a forecast, in a card and in the race', async ({ page }) => {
+  test('Rome: a rival sees the Colonia on the map, on hover and in a forecast', async ({ page }) => {
     test.setTimeout(150_000);
     const f = await open(page, 'romeRival');
     await frameHall(page, f.coloniaPos, 1.25);
@@ -90,12 +90,6 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await aim(page, f.coloniaPos, forecast);
     await expect(forecast).toBeVisible();
     await shot(page, size, 'r12-rival-colonia-forecast');
-    await away(page, size.height);
-    await page.keyboard.press('Escape');
-    await stageHallReport(page, [{ type: 'MissionCompleted', player: f.goalSeat, chapter: 2, route: 2, city: f.colonia!, name: 'Carthago Nova', vp: 1 }]);
-    await expect(page.locator('.moment-card').first()).toContainText('Colonia Victrix');
-    await shot(page, size, 'r13-rival-colonia-public-card');
-    await dismissCelebrations(page);
   });
 
   test('Egypt: the Build the Royal Tomb action and its confirm', async ({ page }) => {

@@ -357,6 +357,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         setup.fixture.players[0].faction = faction;
         setup.fixture.players[0].gold = 100_000;
         setup.fixture.players[0].techs = [...TECHS];
+        beginWonder(setup.fixture, 0, setup.own);
         await loadFixture(p, coreFixture(setup.fixture), 2);
         await p.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
         await selectThing(p, 'city', setup.own);
@@ -365,7 +366,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         const first = works.locator('.production-choice[data-item^="w:"]').first();
         await first.scrollIntoViewIfNeeded();
         await expect(works.locator('.hint')).toHaveCount(1);
-        await expect(works.locator('.hint')).toContainText('Wonders are built with Production only');
+        await expect(works.locator('.hint')).toContainText('Your mission here asks for one.');
         await expect(first.locator('.prod-buy-why')).toHaveCount(0);
         await expect(first.locator('.btn-buy')).toHaveCount(0);
         await p.mouse.move(5, size.height / 2);
