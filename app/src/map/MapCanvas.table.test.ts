@@ -10,6 +10,7 @@ import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
 import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld } from './camera';
+import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
 import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
@@ -1175,6 +1176,34 @@ it('still submits a 3D frame when a selected Settler hover changes its TablePage
   expect(present).toHaveBeenCalledTimes(1);
 });
 
+it('keeps 2D Settler hover repaints clipped to hoverClipBoxes instead of forcing full flat-map paints', () => {
+  act(() => {
+    useCombatFx.setState({ enabled: false });
+    window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '2d' }));
+  });
+  const [view] = useGame.getState().views!;
+  const settlerView: PlayerView = {
+    ...view,
+    units: view.units.map((u) => u.id === own.id ? { ...u, kind: 'Settler', military: false } : u),
+  };
+  act(() => useGame.setState({ views: [settlerView] }));
+  rest();
+  const clip = vi.spyOn(map.getContext('2d')!, 'clip');
+  vi.mocked(draw).mockClear();
+
+  const a = hook().toScreen({ q: 7, r: 9 }), b = hook().toScreen({ q: 7, r: 10 });
+  press('pointermove', a.x, a.y);
+  frame();
+  expect(clip).toHaveBeenCalledTimes(1);
+  press('pointermove', b.x, b.y);
+  frame();
+  expect(clip).toHaveBeenCalledTimes(2);
+  act(() => { map.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); });
+  frame();
+  expect(clip).toHaveBeenCalledTimes(3);
+  expect(vi.mocked(draw)).toHaveBeenCalledTimes(3);
+});
+
 it('attributes 3D surface frame reasons across load, camera, turn, idle, and hover', () => {
   expect(classifySurfaceReason({ load: true, turn: true, camera: true, anim: true, hover: true, idle: true })).toBe('load');
   expect(classifySurfaceReason({ load: false, turn: true, camera: true, anim: false, hover: false, idle: false })).toBe('turn');
@@ -1214,4 +1243,32 @@ it('attributes 3D surface frame reasons across load, camera, turn, idle, and hov
   frame();
   expect(perf.surfaceReasons.turn).toBe(1);
   expect(perf.surfaceFrames).toBe(1);
+
+  // City shimmer focus: after the focus glide rests, hover during shimmer and the settle frame stay full-frame under `anim`, then hover returns to overlay-only.
+  rest();
+  const present = vi.spyOn(surface, 'draw');
+  act(() => useGame.setState({ focus: { hex: town, seq: 99, shimmer: true } }));
+  frame();
+  // Let the focus glide finish and VIEW_RESTS_MS elapse while shimmer (2600 ms) is still live.
+  now += 400; frame();
+  now += 250; frame();
+  now += 250; frame();
+  perf.reset();
+  present.mockClear();
+  const a = hook().toScreen({ q: 7, r: 9 }), b = hook().toScreen({ q: 7, r: 10 });
+  press('pointermove', a.x, a.y);
+  now += 100;
+  frame();
+  expect(present).toHaveBeenCalledTimes(1);
+  expect(perf.surfaceReasons.anim).toBe(1);
+  // Settle frame after shimmer expires still runs full-frame (`motionEnding`) and clears shimmer.
+  now += CITY_SHIMMER_MS;
+  frame();
+  expect(present).toHaveBeenCalledTimes(2);
+  expect(perf.surfaceReasons.anim).toBe(2);
+  // Once settled, plain hover returns to overlay-only with zero 3D submissions.
+  present.mockClear();
+  press('pointermove', b.x, b.y);
+  frame();
+  expect(present).not.toHaveBeenCalled();
 });

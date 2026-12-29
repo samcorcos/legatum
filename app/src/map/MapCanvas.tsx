@@ -930,7 +930,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
   const hoverOnly = hoverOnlyChange(frame.current, nextFrame);
-  const settlerMoved = hoverOnly && settlerFoundTile(frame.current.view, frame.current.selUnit, frame.current.pendingMarks, frame.current.pathInfo?.steps)
+  const settlerMoved = hoverOnly && !!cam.current.table && settlerFoundTile(frame.current.view, frame.current.selUnit, frame.current.pendingMarks, frame.current.pathInfo?.steps)
     !== settlerFoundTile(nextFrame.view, nextFrame.selUnit, nextFrame.pendingMarks, nextFrame.pathInfo?.steps);
   if (hoverOnly && !settlerMoved) hoverDirty.current = true;
   else if (frameChanged(frame.current, nextFrame)) {
@@ -1606,7 +1606,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const viewMoves = onTable && t - movedAt < VIEW_RESTS_MS;
       if (labelsWait && !viewMoves) dirty.current = true;
       const hoverMoved = hoverDirty.current && !dirty.current;
-      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !ribbonLive && !shimmerLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
+      if (!dirty.current && !hoverMoved && !fullMotion && !motionEnding && !pulse && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
         // the whole map for every stage cost a slow machine more than the painting did.
         if (!terrainWaiting || !stepTerrain()) return;
@@ -1629,7 +1629,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         : standing.current !== null && standing.current.view === f.view && !camChanged;
       const overlayOnly = boardReady && !recording3d && !surfaceTick && !(spriteIdleActive && idleTick)
         && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean)
-        && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !shimmerLive && !celebrating
+        && !dirty.current && !fullMotion && !motionEnding
         && (!pulse || !!lastRing || tableFullOverlay)
         && (!(siegePulse || smoulderTick) || lastAmbient.length > 0 || tableFullOverlay);
       // On the leaned 3D table, hover marks, routes and order-confirm ripples have no flat 2D clip box:
@@ -1815,7 +1815,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           load: wasLoad || !standing.current,
           turn: !!standing.current && standing.current.view !== f.view,
           camera: camChanged || viewMoves,
-          anim: animating || motionEnding || celebrating || cueLive || arrowLive || pingLive || ribbonLive || shimmerLive,
+          anim: fullMotion || motionEnding,
           hover: wasHover,
           idle: surfaceTick,
         });
