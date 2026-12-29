@@ -231,6 +231,8 @@ const GOLD_PER_POINT: i32 = 10;
 const FRESH_PEACE_CAP_GRACE_PERCENT: i32 = 10;
 const FRESH_PEACE_CAP_GRACE_MIN: i32 = 2;
 const FRESH_PEACE_SCORE_GRACE: i32 = 5;
+/// Turns since our last recorded attack on an enemy within which that war front is still active.
+const QUIET_WAR_FIGHT_WINDOW: u32 = 5;
 /// AI discount rate for 30-turn Gold per turn relative to lump-sum Gold: 80%.
 /// With `GPT_DEAL_TURNS == 30`, 1 GPT over 30 turns is valued at `24` lump-sum Gold.
 pub const GPT_DISCOUNT_PERCENT: i32 = 80;
@@ -531,15 +533,161 @@ impl Planner<'_> {
         self.no_gold() || self.team_has_no_gold(other)
     }
 
+    /// Whether one of our own cities is genuinely about to fall to `enemy`: at <=50% HP (or
+    /// Constantinople Walls <=60% on Hard) with `enemy`'s military units beside it (distance <=2,
+    /// or <=3 when Byzantine Walls are failing) outweighing our local defense. Stricter than
+    /// `endangered_by` so a coalition target cannot farm Peace tribute with a token probe.
+    pub(crate) fn city_falling_to(&self, enemy: TeamId) -> bool {
+        let v = self.view();
+        if !v.teams_at_war(v.team, enemy) {
+            return false;
+        }
+        self.ctx.own_cities.iter().any(|c| {
+            let riders = self.byz_capital_riders(c) > 0;
+            let byz_walls_failing = riders
+                && self.difficulty == legatum_core::AiDifficulty::Hard
+                && c.walls_max_hp > 0
+                && c.walls_hp * 5 <= c.walls_max_hp * 3;
+            let radius = if byz_walls_failing { 3 } else { 2 };
+            (c.hp * 2 <= c.max_hp || byz_walls_failing)
+                && self
+                    .ctx
+                    .enemy_units
+                    .iter()
+                    .filter(|e| {
+                        e.military
+                            && !e.owner.is_barbarian()
+                            && v.team_of(e.owner) == enemy
+                            && e.pos.distance(c.pos) <= radius
+                    })
+                    .map(|e| crate::analysis::threat_power(v, e))
+                    .sum::<i32>()
+                    > self.local_defense(c)
+        })
+    }
+
+    /// Whether we refuse to pay Gold or GPT for Peace to `other` because `other` is the public
+    /// coalition pact target (`v.diplomacy.pact`) and none of our cities is about to fall to it.
+    pub(crate) fn refuses_pact_target_tribute(&self, other: TeamId) -> bool {
+        self.view()
+            .diplomacy
+            .pact
+            .as_ref()
+            .is_some_and(|p| p.target == other)
+            && !self.city_falling_to(other)
+    }
+
+    /// Whether the war front with `other` is quiet from `PlayerView` (and our own recent combat
+    /// log): no visible military (non-Scout) units within 5 hexes of either side's cities, no
+    /// damaged own city or `endangered_by(other)`, and no recent attacks against `other`.
+    pub(crate) fn quiet_war_front(&self, other: TeamId) -> bool {
+        self.quiet_war_front_inner(other, false)
+    }
+
+    fn quiet_war_front_inner(&self, other: TeamId, include_remembered_home: bool) -> bool {
+        let v = self.view();
+        let Some(war) = v
+            .diplomacy
+            .relations
+            .iter()
+            .find(|r| r.between(v.team, other) && r.state == RelationState::War)
+        else {
+            return false;
+        };
+        let other_conflict_possible = self.active_war_teams().iter().any(|&t| t != other)
+            || v.diplomacy.relations.iter().any(|r| {
+                (r.a == v.team || r.b == v.team)
+                    && !r.between(v.team, other)
+                    && r.state == RelationState::Peace
+                    && r.version >= 2
+                    && v.turn.saturating_sub(r.effective_turn) <= 8
+            });
+        let damaged_own_city = self.ctx.own_cities.iter().any(|c| {
+            (c.hp < c.max_hp || c.walls_hp < c.walls_max_hp)
+                && (!other_conflict_possible
+                    || self.ctx.enemy_units.iter().any(|u| {
+                        u.military
+                            && u.kind != UnitKind::Scout
+                            && !u.owner.is_barbarian()
+                            && v.team_of(u.owner) == other
+                            && u.pos.distance(c.pos) <= 8
+                    }))
+        });
+        if self.endangered_by(other) || damaged_own_city {
+            return false;
+        }
+        if self
+            .campaigns
+            .plan
+            .war_fights
+            .get(&other)
+            .is_some_and(|&turn| {
+                turn >= war.effective_turn && v.turn.saturating_sub(turn) <= QUIET_WAR_FIGHT_WINDOW
+            })
+        {
+            return false;
+        }
+        let enemy_near_home = self.ctx.enemy_units.iter().any(|u| {
+            u.military
+                && u.kind != UnitKind::Scout
+                && !u.owner.is_barbarian()
+                && v.team_of(u.owner) == other
+                && v.cities.iter().any(|c| {
+                    !c.owner.is_barbarian()
+                        && v.team_of(c.owner) == v.team
+                        && u.pos.distance(c.pos) <= 5
+                })
+        });
+        if enemy_near_home {
+            return false;
+        }
+        if include_remembered_home {
+            let remembered_near_home = self.ctx.remembered_threats.iter().any(|o| {
+                !o.owner.is_barbarian()
+                    && o.kind != UnitKind::Scout
+                    && legatum_core::data::unit_stats(o.kind).military
+                    && v.team_of(o.owner) == other
+                    && o.seen_turn + 1 >= v.turn
+                    && !self.ctx.enemy_units.iter().any(|u| u.id == o.unit)
+                    && v.cities.iter().any(|c| {
+                        !c.owner.is_barbarian()
+                            && v.team_of(c.owner) == v.team
+                            && o.pos.distance(c.pos) <= 5
+                    })
+            });
+            if remembered_near_home {
+                return false;
+            }
+        }
+        let ours_near_them = v.cities.iter().any(|c| {
+            !c.owner.is_barbarian()
+                && v.team_of(c.owner) == other
+                && v.units.iter().any(|u| {
+                    !u.owner.is_barbarian()
+                        && v.team_of(u.owner) == v.team
+                        && u.military
+                        && u.kind != UnitKind::Scout
+                        && u.pos.distance(c.pos) <= 5
+                })
+        });
+        !ours_near_them
+    }
+
     /// The `(gold, gold_per_turn)` terms to put in our own offer of `kind` to `to`: positive pays,
     /// negative asks.
     pub(crate) fn offer_terms(&self, to: TeamId, kind: TreatyKind) -> (i32, i32) {
         if !self.deals_on() || kind != TreatyKind::Peace || self.no_gold_between(to) {
             return (0, 0);
         }
+        if self.quiet_war_front(to) {
+            return (0, 0);
+        }
         if self.winning_war(to) {
             (-self.tribute(to), 0)
         } else if self.losing_war(to) {
+            if self.refuses_pact_target_tribute(to) {
+                return (0, 0);
+            }
             let gold = self.truce_offer();
             if gold > 0 || !self.has_trade_route(to) {
                 (gold, 0)
@@ -1252,7 +1400,8 @@ impl Planner<'_> {
                 if gpt_pays_us < 0 && -gpt_pays_us > self.available_gpt() {
                     return Ok(-100);
                 }
-                let price = self.tribute(other);
+                let quiet = self.quiet_war_front_inner(other, fresh_peace_reply);
+                let price = if quiet { 0 } else { self.tribute(other) };
                 let win_pad = if fresh_peace_reply {
                     (price / 20).max(FRESH_PEACE_CAP_GRACE_MIN)
                 } else {
@@ -1263,6 +1412,9 @@ impl Planner<'_> {
                 }
                 let asks_us = pays_us < 0 || lump_pays_us < 0 || gpt_pays_us < 0;
                 if asks_us {
+                    if quiet || self.refuses_pact_target_tribute(other) {
+                        return Ok(-100);
+                    }
                     let lump_cost = (-lump_pays_us).max(0);
                     let gpt_cost = (-gpt_pays_us).max(0);
                     let base_cap = self.truce_cap();
@@ -2292,8 +2444,10 @@ impl Planner<'_> {
                 .unwrap_or(0)
                 .saturating_add(1),
         );
-        let (budget, earlier_decisions, _) =
-            self.prepare_and_answer_incoming(Some((std::cmp::Reverse(first_score), synthetic_id)));
+        let (budget, earlier_decisions, _) = self.prepare_and_answer_incoming(
+            Some((std::cmp::Reverse(first_score), synthetic_id)),
+            None,
+        );
         let response_index = self.orders.len() + earlier_decisions.len();
         if crate::difficulty::order_lapses(self.difficulty, self.seed, v, response_index) {
             return DealSuggestion::NoAnswer;
@@ -2403,7 +2557,28 @@ mod tests {
     };
 
     /// Two empires at War since turn 1, 500 Gold each, deals on; our army `ours`, theirs 100.
+    /// Places a front-line Spearman when one side has a clear army advantage (`ours != 100`) so
+    /// active-front tribute and truce-cap tests exercise live war fronts; quiet-front tests use
+    /// `quiet_war_view`.
     fn war_view(ours: i32) -> PlayerView {
+        let s = war_state(ours, true);
+        let mut v = player_view(&s, PlayerId(0));
+        for p in v.players.iter_mut() {
+            p.army = if p.id == PlayerId(0) { ours } else { 100 };
+        }
+        v
+    }
+
+    fn quiet_war_view(ours: i32) -> PlayerView {
+        let s = war_state(ours, false);
+        let mut v = player_view(&s, PlayerId(0));
+        for p in v.players.iter_mut() {
+            p.army = if p.id == PlayerId(0) { ours } else { 100 };
+        }
+        v
+    }
+
+    fn war_state(ours: i32, active_front: bool) -> GameState {
         let mut setup = GameSetup::all_ai(44);
         setup.width = 28;
         setup.height = 20;
@@ -2413,6 +2588,25 @@ mod tests {
         for (player, pos) in [(0, Hex::from_offset(4, 6)), (1, Hex::from_offset(24, 15))] {
             let settler = spawn_unit(&mut s, PlayerId(player), UnitKind::Settler, pos);
             rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        if active_front {
+            if ours > 100 {
+                // Our vanguard approaches their city: active front without endangering our home.
+                spawn_unit(
+                    &mut s,
+                    PlayerId(0),
+                    UnitKind::Spearman,
+                    Hex::from_offset(22, 15),
+                );
+            } else if ours < 100 {
+                // Their vanguard approaches our city: active front.
+                spawn_unit(
+                    &mut s,
+                    PlayerId(1),
+                    UnitKind::Spearman,
+                    Hex::from_offset(6, 6),
+                );
+            }
         }
         visibility::update_explored(&mut s);
         let teams = s.teams();
@@ -2424,11 +2618,7 @@ mod tests {
             p.gold = 500;
         }
         s.turn = 50;
-        let mut v = player_view(&s, PlayerId(0));
-        for p in v.players.iter_mut() {
-            p.army = if p.id == PlayerId(0) { ours } else { 100 };
-        }
-        v
+        s
     }
 
     fn peace_from_enemy(gold: i32) -> PeaceProposal {
@@ -2901,8 +3091,20 @@ mod tests {
         use legatum_core::AiDifficulty;
 
         let mut s = three_player_state(true);
-        // Give enemies stronger armies so AI (player 0) is losing both wars.
-        for _ in 0..3 {
+        // Give enemies stronger armies and an active presence near P0's city so AI is losing both active fronts.
+        spawn_unit(
+            &mut s,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(6, 6),
+        );
+        spawn_unit(
+            &mut s,
+            PlayerId(2),
+            UnitKind::Spearman,
+            Hex::from_offset(6, 7),
+        );
+        for _ in 0..2 {
             spawn_unit(
                 &mut s,
                 PlayerId(1),
@@ -3273,11 +3475,23 @@ mod tests {
         }
         s.turn = 25;
         let p0 = PlayerId(0);
+        let front_pos = [
+            Hex::from_offset(12, 10),
+            Hex::from_offset(16, 10),
+            Hex::from_offset(14, 12),
+            Hex::from_offset(14, 8),
+        ];
         for i in 1..5 {
             let enemy = PlayerId(i as u8);
-            // Each enemy has a stronger army so P0 is losing every war.
-            for k in 0..4 {
-                spawn_unit(&mut s, enemy, UnitKind::Spearman, Hex::from_offset(i, k));
+            // Each enemy has a stronger army and a visible unit near P0's city (active front).
+            spawn_unit(&mut s, enemy, UnitKind::Spearman, front_pos[i - 1]);
+            for k in 0..3 {
+                spawn_unit(
+                    &mut s,
+                    enemy,
+                    UnitKind::Spearman,
+                    Hex::from_offset(i as i32, k),
+                );
             }
         }
         let teams = s.teams();
@@ -6642,6 +6856,474 @@ mod tests {
                 .any(|r| r.starts_with("Deal terms force refusal")),
             "genuine -100 total must not be mislabeled as forced refusal: {:?}",
             exp_gen.reasons
+        );
+    }
+
+    #[test]
+    fn never_pays_pact_target_for_peace_unless_city_falling() {
+        let enemy = TeamId(1);
+        let mut v = war_view(40); // active losing war with P1 Spearman at (6, 6)
+        v.diplomacy.commercial_partners.push(PlayerId(1));
+        v.economy.gold = 500;
+        v.economy.gold_per_turn.total = 20;
+        v.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: enemy,
+            members: vec![TeamId(0)],
+            launched: Some(40),
+            strength: 40,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+
+        // 1. Even on an active losing war (and even when endangered_by is true on a healthy city),
+        //    AI never pays Gold or GPT to pact.target.
+        let mut p = planner(&v);
+        assert!(p.losing_war(enemy));
+        assert!(!p.quiet_war_front(enemy));
+        assert!(!p.city_falling_to(enemy));
+        assert_eq!(p.offer_terms(enemy, TreatyKind::Peace), (0, 0));
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy(-50), enemy, Some(20)),
+            Some(-100),
+            "must refuse lump-sum Gold tribute to pact.target"
+        );
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy_with_gpt(0, -2), enemy, Some(20)),
+            Some(-100),
+            "must refuse GPT tribute to pact.target"
+        );
+        assert_eq!(
+            p.deal_response_score(&peace_from_enemy(0), enemy, Some(20)),
+            Some(20),
+            "free Peace with pact.target is still evaluated on base score"
+        );
+        assert_eq!(
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            },
+            "suggest_deal_gold must never quote negative Gold to pact.target"
+        );
+        assert_eq!(
+            p.suggest_deal_gold(enemy, TreatyKind::Peace, -2, 500, 500),
+            DealSuggestion::Refused { reason: None },
+            "demanding GPT from us for pact.target returns generic refusal (Pillar 5)"
+        );
+
+        // Also check 0-cash GPT offer_terms returns (0, 0) against pact.target.
+        let mut v_no_cash = v.clone();
+        v_no_cash.economy.gold = 0;
+        assert_eq!(
+            planner(&v_no_cash).offer_terms(enemy, TreatyKind::Peace),
+            (0, 0)
+        );
+
+        // 2. Pragmatic two-front war where secondary rival is pact.target: still refuses to pay.
+        let mut s3 = three_player_state(true);
+        spawn_unit(
+            &mut s3,
+            PlayerId(1),
+            UnitKind::Spearman,
+            Hex::from_offset(6, 6),
+        );
+        visibility::update_explored(&mut s3);
+        let mut v3 = player_view(&s3, PlayerId(0));
+        for pl in &mut v3.players {
+            pl.army = 100;
+        }
+        v3.economy.gold = 600;
+        v3.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: TeamId(1),
+            members: Vec::new(),
+            launched: None,
+            strength: 0,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        let mut p3 = planner(&v3);
+        p3.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(p3.pragmatic_two_front_tribute_ok(TeamId(1), 50, 0));
+        assert_eq!(
+            p3.deal_response_score(&peace_from_enemy(-50), TeamId(1), Some(20)),
+            Some(-100),
+            "pragmatic_two_front_tribute_ok must not pay pact.target"
+        );
+
+        // 3. A third party sieging our low-HP city does NOT unlock paying pact.target (Team 1).
+        let mut s3_siege = three_player_state(true);
+        spawn_unit(
+            &mut s3_siege,
+            PlayerId(2),
+            UnitKind::Spearman,
+            Hex::from_offset(5, 6),
+        );
+        for c in s3_siege
+            .cities
+            .values_mut()
+            .filter(|c| c.owner == PlayerId(0))
+        {
+            c.hp = 50;
+        }
+        visibility::update_explored(&mut s3_siege);
+        let mut v3_siege = player_view(&s3_siege, PlayerId(0));
+        v3_siege.players[0].army = 40;
+        v3_siege.players[1].army = 100;
+        v3_siege.diplomacy.pact = v3.diplomacy.pact.clone();
+        let p3_siege = planner(&v3_siege);
+        assert!(p3_siege.collapsing());
+        assert!(!p3_siege.city_falling_to(TeamId(1)));
+        assert_eq!(
+            p3_siege.offer_terms(TeamId(1), TreatyKind::Peace),
+            (0, 0),
+            "collapse caused by a third party must not make us pay pact.target"
+        );
+        assert_eq!(
+            p3_siege.deal_response_score(&peace_from_enemy(-50), TeamId(1), Some(20)),
+            Some(-100)
+        );
+
+        // 4. Escape hatch: our city is at <=50% HP with pact.target's unit adjacent -> allowed to pay.
+        let mut v_falling = v.clone();
+        for c in v_falling
+            .cities
+            .iter_mut()
+            .filter(|c| c.owner == PlayerId(0))
+        {
+            c.hp = c.max_hp / 2;
+        }
+        let p_falling = planner(&v_falling);
+        assert!(p_falling.city_falling_to(enemy));
+        assert!(
+            p_falling.offer_terms(enemy, TreatyKind::Peace).0 > 0,
+            "when our city is about to fall to pact.target, AI may offer truce Gold"
+        );
+        assert!(
+            p_falling
+                .deal_response_score(&peace_from_enemy(-50), enemy, Some(20))
+                .is_some_and(|s| s >= 0),
+            "when our city is about to fall to pact.target, AI may accept reasonable tribute"
+        );
+    }
+
+    #[test]
+    fn quiet_war_front_is_free_for_both_winner_and_loser() {
+        let enemy = TeamId(1);
+
+        // 1. Quiet loser: offers (0, 0), refuses to pay even small Gold/GPT, accepts 0g Peace.
+        let mut v_lose = quiet_war_view(40);
+        v_lose.diplomacy.commercial_partners.push(PlayerId(1));
+        v_lose.economy.gold_per_turn.total = 20;
+        let mut p_lose = planner(&v_lose);
+        assert!(p_lose.losing_war(enemy));
+        assert!(p_lose.quiet_war_front(enemy));
+        assert_eq!(p_lose.offer_terms(enemy, TreatyKind::Peace), (0, 0));
+        assert_eq!(
+            p_lose.deal_response_score(&peace_from_enemy(-20), enemy, Some(20)),
+            Some(-100)
+        );
+        assert_eq!(
+            p_lose.deal_response_score(&peace_from_enemy_with_gpt(0, -1), enemy, Some(20)),
+            Some(-100)
+        );
+        assert_eq!(
+            p_lose.deal_response_score(&peace_from_enemy(0), enemy, Some(20)),
+            Some(20)
+        );
+        assert_eq!(
+            p_lose.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            }
+        );
+
+        // 2. Quiet two-front secondary rival: pragmatic_two_front_tribute_ok must NOT pay on a quiet front.
+        let s3 = three_player_state(true);
+        let mut v3 = player_view(&s3, PlayerId(0));
+        for pl in &mut v3.players {
+            pl.army = 100;
+        }
+        v3.economy.gold = 600;
+        let mut p3 = planner(&v3);
+        p3.difficulty = legatum_core::AiDifficulty::Hard;
+        assert!(p3.quiet_war_front(TeamId(1)));
+        assert!(p3.pragmatic_two_front_tribute_ok(TeamId(1), 50, 0));
+        assert_eq!(
+            p3.deal_response_score(&peace_from_enemy(-50), TeamId(1), Some(20)),
+            Some(-100),
+            "quiet two-front secondary rival must not extract tribute"
+        );
+        assert_eq!(
+            p3.deal_response_score(&peace_from_enemy(0), TeamId(1), Some(20)),
+            Some(20)
+        );
+
+        // 3. Quiet winner: offers (0, 0) and accepts 0g Peace instead of deadlocking with -100!
+        let mut v_win = quiet_war_view(200);
+        v_win.players[0].faction = Faction::India;
+        let mut p_win = Planner::new(
+            &v_win,
+            Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        p_win.plan_routing = true;
+        p_win.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Peace { with: enemy },
+            start_turn: v_win.turn - 5,
+            review_turn: v_win.turn + 5,
+            reserve: 0,
+            value: 0,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        assert!(p_win.winning_war(enemy));
+        assert!(p_win.quiet_war_front(enemy));
+        assert_eq!(p_win.offer_terms(enemy, TreatyKind::Peace), (0, 0));
+        assert_eq!(
+            p_win.deal_response_score(&peace_from_enemy(0), enemy, Some(10)),
+            Some(10),
+            "quiet winner must accept 0g Peace rather than returning -100"
+        );
+        assert_eq!(
+            p_win.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: 0,
+                affordable: true,
+            }
+        );
+
+        // 4. Scouts near cities do NOT break quiet_war_front.
+        let mut s_scout = war_state(40, false);
+        spawn_unit(
+            &mut s_scout,
+            PlayerId(1),
+            UnitKind::Scout,
+            Hex::from_offset(6, 6),
+        );
+        spawn_unit(
+            &mut s_scout,
+            PlayerId(0),
+            UnitKind::Scout,
+            Hex::from_offset(22, 15),
+        );
+        visibility::update_explored(&mut s_scout);
+        let v_scout = player_view(&s_scout, PlayerId(0));
+        assert!(
+            planner(&v_scout).quiet_war_front(enemy),
+            "Scouts near cities must not make a war front active"
+        );
+
+        // 5. Active triggers: damaged own city or recent recorded war_fight break quiet_war_front.
+        let mut v_dmg = quiet_war_view(40);
+        v_dmg.cities[0].hp = v_dmg.cities[0].max_hp - 10;
+        assert!(!planner(&v_dmg).quiet_war_front(enemy));
+
+        let v_fight = quiet_war_view(40);
+        let mut p_fight = planner(&v_fight);
+        p_fight
+            .campaigns
+            .plan
+            .war_fights
+            .insert(enemy, v_fight.turn - 2);
+        assert!(!p_fight.quiet_war_front(enemy));
+    }
+
+    #[test]
+    fn peace_quote_monotonicity_across_full_range_and_2239_retreat() {
+        let enemy = TeamId(1);
+        let check_monotone = |label: &str, v: &PlayerView, gpt: i32, force_peace_plan: bool| {
+            let make_p = || {
+                let mut p = planner(v);
+                if force_peace_plan {
+                    p.plan_routing = true;
+                    p.campaigns.plan.active = Some(crate::plan::Plan {
+                        kind: crate::plan::PlanKind::Peace { with: enemy },
+                        start_turn: v.turn.saturating_sub(5),
+                        review_turn: v.turn + 5,
+                        reserve: 0,
+                        value: 0,
+                        terms: Vec::new(),
+                        breach: false,
+                        misses: 0,
+                    });
+                }
+                p
+            };
+            let mut p_quote = make_p();
+            let suggestion = p_quote.suggest_deal_gold(
+                enemy,
+                TreatyKind::Peace,
+                gpt,
+                MAX_DEAL_GOLD,
+                MAX_DEAL_GOLD,
+            );
+            let p_eval = make_p();
+            let probe = Order::ProposeTreaty {
+                to: enemy,
+                kind: TreatyKind::Peace,
+                gold: 0,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+            };
+            let base = p_eval.response_base_score_with_veto(
+                enemy,
+                TreatyKind::Peace,
+                &probe,
+                &TreatyBudget::of(v),
+                p_eval.sparta_expedition_target(),
+            );
+            let accepts = |g: i32| {
+                let prop = peace_from_enemy_with_gpt(g, gpt);
+                p_eval
+                    .deal_response_with_veto(&prop, enemy, base, None)
+                    .is_ok_and(|s| s >= 0)
+            };
+            let mut first_accept: Option<i32> = None;
+            let mut prev = false;
+            for g in -MAX_DEAL_GOLD..=MAX_DEAL_GOLD {
+                let ok = accepts(g);
+                assert!(
+                    !(prev && !ok),
+                    "{label} (gpt={gpt}): non-monotone flip true -> false at gold={g}"
+                );
+                if ok && first_accept.is_none() {
+                    first_accept = Some(g);
+                }
+                prev = ok;
+            }
+            match (first_accept, suggestion) {
+                (Some(expected), DealSuggestion::Accepted { gold, .. }) => {
+                    assert_eq!(gold, expected, "{label} (gpt={gpt}): quote mismatch");
+                }
+                (None, DealSuggestion::Refused { .. }) => {}
+                (expected, got) => {
+                    panic!("{label} (gpt={gpt}): expected first_accept={expected:?}, got {got:?}");
+                }
+            }
+        };
+
+        let mut v_active_lose = war_view(40);
+        v_active_lose
+            .diplomacy
+            .commercial_partners
+            .push(PlayerId(1));
+        v_active_lose.economy.gold_per_turn.total = 20;
+
+        let mut v_active_win = war_view(200);
+        v_active_win.diplomacy.commercial_partners.push(PlayerId(1));
+        v_active_win.economy.gold_per_turn.total = 20;
+
+        let mut v_quiet_lose = quiet_war_view(40);
+        v_quiet_lose.diplomacy.commercial_partners.push(PlayerId(1));
+        v_quiet_lose.economy.gold_per_turn.total = 20;
+
+        let mut v_quiet_win = quiet_war_view(200);
+        v_quiet_win.diplomacy.commercial_partners.push(PlayerId(1));
+        v_quiet_win.economy.gold_per_turn.total = 20;
+
+        let mut v_pact_lose = v_active_lose.clone();
+        v_pact_lose.diplomacy.pact = Some(legatum_core::diplomacy::pact::PactView {
+            target: enemy,
+            members: vec![TeamId(0)],
+            launched: Some(40),
+            strength: 40,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+
+        for gpt in [-2, 0, 2] {
+            check_monotone("active_lose", &v_active_lose, gpt, false);
+            check_monotone("active_win", &v_active_win, gpt, true);
+            check_monotone("quiet_lose", &v_quiet_lose, gpt, false);
+            check_monotone("quiet_win", &v_quiet_win, gpt, true);
+            check_monotone("pact_lose", &v_pact_lose, gpt, false);
+        }
+
+        // #2239 1-turn retreat quote-then-answer test:
+        // Turn 25: P1 has a visible Spearman 4 tiles from P0's city (seen by P0's Scout, outside
+        // P0's city sight radius). P0 is losing and quotes -165 Gold.
+        let mut s_t25 = war_state(40, false);
+        s_t25.turn = 25;
+        let threat_pos = Hex::from_offset(8, 6); // distance 4 from P0 city at (4, 6)
+        spawn_unit(
+            &mut s_t25,
+            PlayerId(0),
+            UnitKind::Scout,
+            Hex::from_offset(7, 6),
+        );
+        let enemy_u = spawn_unit(&mut s_t25, PlayerId(1), UnitKind::Spearman, threat_pos);
+        visibility::update_explored(&mut s_t25);
+        let mut v_t25 = player_view(&s_t25, PlayerId(0));
+        v_t25.players[0].army = 40;
+        v_t25.players[1].army = 100;
+        let mut p_t25 = planner(&v_t25);
+        assert!(!p_t25.quiet_war_front(enemy));
+        assert_eq!(
+            p_t25.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500),
+            DealSuggestion::Accepted {
+                gold: -165,
+                affordable: true,
+            },
+            "Turn 25 active front quotes full truce_cap (-165)"
+        );
+
+        // Turn 26: enemy sent the quoted -165 Peace on T25 and stepped its Spearman into fog
+        // (and our Scout left, so `threat_pos` is now non-visible with a 1-turn ThreatObservation).
+        let mut v_t26 = quiet_war_view(40);
+        v_t26.turn = 26;
+        assert!(
+            v_t26.tile(threat_pos).is_some_and(|t| !t.visible),
+            "threat_pos at distance 4 must be in fog on Turn 26"
+        );
+        v_t26
+            .observed_threats
+            .push(legatum_core::state::ThreatObservation {
+                unit: enemy_u,
+                owner: PlayerId(1),
+                kind: UnitKind::Spearman,
+                pos: threat_pos,
+                seen_turn: 25,
+            });
+        let p_t26 = planner(&v_t26);
+        let mut fresh_offer = peace_from_enemy(-165);
+        fresh_offer.created_turn = 25;
+        fresh_offer.respond_by = 26;
+        assert!(
+            p_t26
+                .deal_response_score(&fresh_offer, enemy, Some(20))
+                .is_some_and(|s| s >= 0),
+            "fresh T25->T26 Peace offer must honour 1-turn remembered threat and accept quoted -165"
+        );
+
+        // Same-turn probe (created_turn == 26) or 2-turn stale observation must treat front as quiet.
+        let mut same_turn = fresh_offer.clone();
+        same_turn.created_turn = 26;
+        assert_eq!(
+            p_t26.deal_response_score(&same_turn, enemy, Some(20)),
+            Some(-100),
+            "same-turn probe must not use remembered threats to accept tribute"
+        );
+        v_t26.observed_threats[0].seen_turn = 24;
+        assert_eq!(
+            planner(&v_t26).deal_response_score(&fresh_offer, enemy, Some(20)),
+            Some(-100),
+            "2-turn stale threat must treat front as quiet and refuse tribute"
         );
     }
 }

@@ -1252,7 +1252,7 @@ impl ScriptedBrain {
         copy.campaigns = starting_campaigns;
         let mut p = copy.planner_through_plan(&affordable, false);
         // Offers already waiting are answered first.
-        p.prepare_and_answer_incoming(None);
+        p.prepare_and_answer_incoming(None, None);
         p.settlement_answer(offer, offer.from)
     }
 
