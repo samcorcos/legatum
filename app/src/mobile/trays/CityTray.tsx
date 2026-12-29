@@ -13,6 +13,7 @@ import { itemKey, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { undoNotice } from '../../notice';
 import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
+import { isOccupied } from '../../limitedWars';
 import { foodEaten, isUnannexedOutpost, outpostGarrisoned, pendingDispositionOrder, withoutCityDisposition } from '../../provinces';
 import { razeOffered, razeStep } from '../../razeOrders';
 import { missionAt, wonderToChoose } from '../../missions/model';
@@ -127,7 +128,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const automated = !!cityAutomationFocus(city.id, view, orders);
   const now = cityNow({ view, city, orders, errors }, automated);
   const occupied = cityOccupiedLine(view, city);
-  const unannexed = Boolean(view.rule_experiments?.provinces) && isUnannexedOutpost(city);
+  const unannexed = (Boolean(view.rule_experiments?.provinces) || isOccupied(city)) && isUnannexedOutpost(city);
   const disp = city.detail?.disposition ?? 'Annexed';
   const pendingDisp = unannexed ? pendingDispositionOrder(orders, city.id) : undefined;
   const garrisoned = unannexed && disp === 'Occupied' ? outpostGarrisoned(view, city) : false;

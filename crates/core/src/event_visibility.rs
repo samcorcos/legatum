@@ -217,6 +217,32 @@ pub fn visible_events(
                     }
                     return Some(VisibleEvent::Complete(told));
                 }
+                // A settlement names each city only to its parties and to whoever knows the city.
+                Event::WarSettled {
+                    ceded,
+                    returned,
+                    forced,
+                } => {
+                    let told = |rows: &[crate::limited_wars::SettledCity]| -> Vec<_> {
+                        rows.iter()
+                            .filter(|r| {
+                                known_cities.contains(&r.city)
+                                    || [r.legal, r.holder, r.to]
+                                        .iter()
+                                        .any(|p| teammates.contains(p))
+                            })
+                            .cloned()
+                            .collect()
+                    };
+                    let (ceded, returned) = (told(ceded), told(returned));
+                    return (!ceded.is_empty() || !returned.is_empty()).then_some(
+                        VisibleEvent::Complete(Event::WarSettled {
+                            ceded,
+                            returned,
+                            forced: *forced,
+                        }),
+                    );
+                }
                 _ => {}
             }
             let visible = match event {
@@ -230,7 +256,9 @@ pub fn visible_events(
                 | Event::BordersClosed { .. }
                 | Event::TreatyBreached { .. }
                 | Event::AllianceBetrayed { .. }
-                | Event::Coalition { .. } => true,
+                | Event::Coalition { .. }
+                | Event::WarWearied { .. } => true,
+                Event::WarSettled { .. } => unreachable!("told above"),
                 Event::TreatyPayment { player, .. } => teammates.contains(player),
                 // Gold between two empires (a gift or a deal) is private to their teams.
                 Event::GoldGiven { from, to, .. } => {

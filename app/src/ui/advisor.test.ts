@@ -246,6 +246,12 @@ describe('one decision at a time', () => {
       steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: { kind: 'control', name: 'diplomacy', value: undefined } }],
       current: 0, acknowledge: true,
     });
+    // Limited wars: the first occupation says whose the city is, and points at the Peace that settles it.
+    view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
+    const occupied = advisorSuggestion(ctx(), seen, []);
+    expect(occupied?.why).toBe(`You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot.`);
+    expect(occupied?.steps[0]!.instruction).toBe(`Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`);
+    delete view.diplomacy.limited;
     expect(advisorSuggestion(ctx(), [...seen, 'garrisonLock'], [])?.id).not.toBe('garrisonLock');
     expect(advisorSuggestion({ ...ctx(), techOpen: true }, seen, [])?.id).not.toBe('garrisonLock');
     expect(advisorSuggestion(ctx([], { kind: 'unit', id: unit.id }), seen, [])?.id).not.toBe('garrisonLock');

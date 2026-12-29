@@ -20,4 +20,7 @@ it('stays hidden while the next city is free', () => {
 it('says the capture cost applies only if the city is taken', () => {
   expect(captureUpkeepForecast(view(6, 7))).toBe('If you take it, upkeep rises 7 Gold a turn (your 7th city).');
   expect(captureUpkeepForecast(view(5, 0))).toBeNull();
+  const limited = view(6, 7), [first, ...rest] = limited.cities;
+  const occupied = { ...limited, rule_experiments: { limited_wars: true }, cities: [{ ...first!, occupied_from: 1 }, ...rest] } as PlayerView;
+  expect(captureUpkeepForecast(occupied)).toBe('If you keep it, upkeep rises 7 Gold a turn (your 6th city).');
 });

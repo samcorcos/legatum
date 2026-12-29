@@ -1,11 +1,15 @@
 import { env as workerEnv } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import worker, { RULES, type Env } from "../src/index";
-import { MODEL, check, type Reply } from "../src/model";
-import { SECTIONS, SYSTEM } from "../src/prompt";
+import guide from "../../../app/public/guide/phone.json";
+import { SITE } from "../src/guide";
+import worker, { type Env } from "../src/index";
+import { MODEL, check as checkWith, type Ask, type Reply } from "../src/model";
+import { sectionsOf, systemFor } from "../src/prompt";
 import { right, set } from "./questionSet";
 
 const env = { ...(workerEnv as unknown as Env), ANTHROPIC_API_KEY: "test-key" };
+const SECTIONS = sectionsOf(guide), SYSTEM = systemFor(SECTIONS), RULES = 183;
+const check = (reply: Reply, facts: Ask["facts"]) => checkWith(reply, facts, SECTIONS);
 const ORIGIN = "https://playlegatum.com";
 const facts = [
   { id: "siege", question: "What units are good for attacking cities?", text: "Land units with Siege. It uses 1 Iron and the unit’s turn.", can_show: true },
@@ -14,8 +18,15 @@ const facts = [
 const good: Reply = { answer: "Units with Siege. It uses 1 Iron.", sources: ["siege"], show: "siege", next: ["gold", "made-up"] };
 
 let sent: { url: string; body: any }[] = [];
-const model = (reply: unknown, stop_reason = "end_turn") => vi.stubGlobal("fetch", async (url: any, init: any) => {
+// The live site: the builds `versions.json` names, one for each read (the last one stays), and every file read.
+let builds: { id: string; rules: number }[] = [], read: string[] = [], file: unknown = guide;
+const claude = (answer: (request: Request) => Promise<Response>) => vi.stubGlobal("fetch", async (url: any, init: any) => {
   const request = new Request(url, init);
+  if (!request.url.startsWith(SITE)) return answer(request);
+  read.push(request.url.slice(SITE.length + 1));
+  return Response.json(read.at(-1) === "versions.json" ? { builds: [builds.length > 1 ? builds.shift() : builds[0]] } : file);
+});
+const model = (reply: unknown, stop_reason = "end_turn") => claude(async (request) => {
   sent.push({ url: request.url, body: await request.json() });
   return Response.json({ id: "m", type: "message", role: "assistant", model: MODEL, stop_reason, stop_sequence: null,
     content: [{ type: "text", text: typeof reply === "string" ? reply : JSON.stringify(reply) }], usage: { input_tokens: 1, output_tokens: 1 } });
@@ -25,7 +36,7 @@ const post = (body: unknown, { origin = ORIGIN, ip = `203.0.${++caller}.1`, e = 
   method: "POST", headers: { Origin: origin, "CF-Connecting-IP": ip }, body: typeof body === "string" ? body : JSON.stringify({ rules: RULES, ...(body as object) }),
 }), e);
 
-beforeEach(() => { sent = []; model(good); });
+beforeEach(() => { sent = []; read = []; file = guide; builds = [{ id: "a", rules: RULES }]; model(good); });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("asking", () => {
@@ -48,7 +59,7 @@ describe("asking", () => {
     expect((await post({ question: "q", facts })).status).toBe(502);
     model("{");
     expect((await post({ question: "q", facts })).status).toBe(502);
-    vi.stubGlobal("fetch", async () => new Response("no", { status: 500 }));
+    claude(async () => new Response("no", { status: 500 }));
     const r = await post({ question: "secret words", facts });
     expect(r.status).toBe(503);
     expect(await r.text()).not.toContain("secret");
@@ -65,14 +76,14 @@ describe("asking", () => {
     ["failed", 400, "invalid_request_error", "messages: bad"],
     ["failed", 404, "not_found_error", "model: claude-haiku"],
   ])("says %s for a %i %s", async (error, status, type, message) => {
-    vi.stubGlobal("fetch", async () => Response.json({ type: "error", error: { type, message } }, { status }));
+    claude(async () => Response.json({ type: "error", error: { type, message } }, { status }));
     const r = await post({ question: "secret words", facts });
     expect(r.status).toBe(error === "failed" ? 502 : 503);
     expect(await r.json()).toEqual({ error });
   });
 
   it("knows a reached spending limit by its code, whatever the words", async () => {
-    vi.stubGlobal("fetch", async () => Response.json({ type: "error", error: { type: "rate_limit_error", message: "Try later.", details: { error_code: "enforced_spend_limit_reached" } } }, { status: 429 }));
+    claude(async () => Response.json({ type: "error", error: { type: "rate_limit_error", message: "Try later.", details: { error_code: "enforced_spend_limit_reached" } } }, { status: 429 }));
     expect(await (await post({ question: "q", facts })).json()).toEqual({ error: "credit" });
   });
 
@@ -86,7 +97,7 @@ describe("asking", () => {
   });
 
   it("says busy when Claude can't be reached", async () => {
-    vi.stubGlobal("fetch", async () => { throw new TypeError("network"); });
+    claude(async () => { throw new TypeError("network"); });
     expect(await (await post({ question: "q", facts })).json()).toEqual({ error: "busy" });
   });
 
@@ -105,6 +116,29 @@ describe("asking", () => {
     for (let i = 0; i < 41; i++) expect((await post({ rules: i ? RULES - 1 : undefined, question: "q", facts }, { ip, e })).status).toBe(409);
     expect(sent).toEqual([]);
     expect((await post({ question: "q", facts }, { ip, e })).status).toBe(200);
+  });
+
+  it("reads the Guide again when the site changes, and only then", async () => {
+    const ask = async (rules: number) => (await post({ rules, question: "q", facts })).status;
+    builds = [{ id: "b", rules: RULES + 1 }];
+    file = { chapters: [{ id: "new", label: "New rules", blocks: [{ k: "p", t: "Siege is free." }] }] };
+    expect(await ask(RULES + 1)).toBe(200);
+    expect(sent[0]!.body.system[0].text).toContain("Siege is free.");
+    expect(await ask(RULES)).toBe(409);
+    expect(await ask(RULES + 1)).toBe(200);
+    expect(read).toEqual(["versions.json", "guide/phone.json", "versions.json", "versions.json", "versions.json"]);
+  });
+
+  it("asks and counts nothing when the site changes under it or can't be read", async () => {
+    const e = { ...env, MAX_QUESTIONS_PER_DAY: "1000" }, ip = "198.51.100.55";
+    builds = [{ id: "c", rules: RULES }, { id: "d", rules: RULES + 1 }];
+    const r = await post({ question: "q", facts }, { ip, e });
+    expect([r.status, await r.json()]).toEqual([503, { error: "guide" }]);
+    file = { chapters: [] };
+    for (let i = 0; i < 41; i++) expect((await post({ rules: RULES + 1, question: "q", facts }, { ip, e })).status).toBe(503);
+    expect(sent).toEqual([]);
+    file = guide;
+    expect((await post({ rules: RULES + 1, question: "q", facts }, { ip, e })).status).toBe(200);
   });
 
   it("stops at the day's limits, for one address and for everyone", async () => {

@@ -802,7 +802,7 @@ def poses():
     clips = PARTS["clips"]
     still = np.tile(np.eye(3, 4), (1, len(BONES), 1, 1))
     assert np.abs(moves.still() - still).max() < 1e-9
-    return np.concatenate([still, moves.march(clips["march"]["count"]), moves.strike(clips["strike"]["count"], clips["strike"]["hit"]), moves.fall(clips["fall"]["path"], clips["fall"]["count"])])
+    return np.concatenate([still, moves.march(clips["march"]["count"]), moves.strike(clips["strike"]["count"], clips["strike"]["hit"]), moves.fall(clips["fall"]["count"])])
 
 
 FAINT = 0.13

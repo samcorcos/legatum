@@ -201,6 +201,11 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   MissionCompleted: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), city: p.city(), name: p.chance() ? 'Tver' : '', vp: p.of([1, 2, 3]), ...(p.chance() ? { again: true } : { prize: p.of([{ kind: 'Gold', amount: 1300 }, undefined]) }) }),
   MissionLost: (p) => ({ player: p.player(), chapter: p.of([1, 2, 5, 8]), route: p.of([1, 2]), name: p.chance() ? 'Tver' : '', vp: p.of([0, 2, 3]) }),
   WonderDiscovered: (p) => ({ owner: p.player(), at: p.tile(), wonder: p.of(WONDERS), ...(p.chance() ? { gold: 50, science: 0 } : { gold: 0, science: 40 }) }),
+  WarSettled: (p) => {
+    const row = (home: boolean) => { const legal = p.player(), holder = p.player(); return { city: p.city(), name: p.of(['Bern', 'Lyon', 'Nantes']), legal, holder, to: home ? legal : holder }; };
+    return { ceded: [row(false), ...(p.chance() ? [row(false)] : [])], returned: p.chance() ? [row(true)] : [], forced: p.chance() };
+  },
+  WarWearied: (p) => { const [a, b] = p.pair(); return { a, b, tired: p.of([a, b]), ends_turn: 42 }; },
   TreatyActivated: (p) => ({ relation: p.relation('Alliance') }),
   TreatyEnded: (p) => {
     const [a, b] = p.pair();

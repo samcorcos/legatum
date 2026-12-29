@@ -30,7 +30,7 @@ export function AnswerRow({ id, view, forecastView, orders, current }: {
   const ending = p && offerEnding(view, forecastView.diplomacy.queued, p);
   const ended = ending ? `${endingText(ending, empireTitle(view, team), plannedByTeammate(forecastView, ending))}. You don’t need to reply.` : outlook?.ended ? outlook.line : null;
   const lapses = !!accepting && !!ended;
-  const name = counter && !reply ? `${treatyLabel(counter.kind)} counter-offer to ${withThe(empireTitle(view, team))}`
+  const name = counter && !reply ? `${treatyLabel(counter.type === 'ProposeTreaty' ? counter.kind : 'Peace')} counter-offer to ${withThe(empireTitle(view, team))}`
     : call ? queuedCallText(!!accepting, call, view) : `${accepting ? 'Accept' : 'Decline'} ${treatyName(p!)}`;
   const cancel = () => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, queued!)));
   return <article className="diplomacy-item answer-row" data-testid="answer-row" aria-labelledby={`offer-${id}`} style={{ ['--empire' as string]: playerInk(empireMembers(view, team)[0]?.id) }}>

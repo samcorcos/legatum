@@ -102,7 +102,7 @@ pub(super) fn next_item(
     let c = state
         .cities
         .get(&r.city)
-        .filter(|c| c.owner == p && c.resistance == 0 && !c.razing)?;
+        .filter(|c| crate::limited_wars::owns(state, p, c) && c.resistance == 0 && !c.razing)?;
     let owed = |project: bool| {
         mission.deeds.iter().enumerate().filter(move |(i, d)| {
             by_project(state.player(p).faction, **d) == project
@@ -220,7 +220,10 @@ pub(super) fn take_up(
 /// was reached on an earlier turn, a project there is the player's own.
 pub(super) fn project_city(state: &GameState, p: PlayerId, slot: Slot) -> Option<CityId> {
     let r = record(state, p, slot).filter(|r| r.active && r.auto)?;
-    let c = state.cities.get(&r.city).filter(|c| c.owner == p)?;
+    let c = state
+        .cities
+        .get(&r.city)
+        .filter(|c| crate::limited_wars::owns(state, p, c))?;
     let faction = state.player(p).faction;
     slot.mission(faction)
         .deeds
@@ -264,7 +267,10 @@ pub(super) fn tend(state: &mut GameState, running: &BTreeSet<CityId>, events: &m
         .flat_map(|p| Slot::all().filter_map(move |s| Some((p, s, p.missions.get(&s.key())?))))
         .filter(|(_, _, r)| r.active && r.auto)
         .filter_map(|(p, _, r)| {
-            let c = state.cities.get(&r.city).filter(|c| c.owner == p.id)?;
+            let c = state
+                .cities
+                .get(&r.city)
+                .filter(|c| crate::limited_wars::owns(state, p.id, c))?;
             let project = running.contains(&c.id);
             (project || c.producing.is_none()).then_some((r.city, project))
         })

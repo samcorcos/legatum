@@ -8,6 +8,7 @@ import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy
 import { distance, hexAt } from './hex';
 import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
+import { settlementFront } from './limitedWars';
 import { STRATEGIC_RESOURCES } from './resources';
 import { thousands } from './score';
 import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
@@ -50,6 +51,8 @@ export interface TradeRow {
   canQuickOffer: boolean;
   /** True when the player can jump to the empire's deal builder to negotiate manually. */
   canOpenDeal: boolean;
+  /** Limited wars: this Peace opens the peace table, which settles cities instead of a price. */
+  settlesCities?: boolean;
   replaces: string | null;
   joinWar: string | null;
   /** Gold a turn you would pay while it lasts (an Alliance's upkeep); absent when there is none. */
@@ -254,12 +257,12 @@ export function buildQuickTradeRows(
       ? orders.find((o) => sameDiplomaticAction(o, action.order))
       : undefined;
 
-    if (queuedOrder && queuedOrder.type === 'ProposeTreaty') {
+    if (queuedOrder?.type === 'ProposeTreaty' || queuedOrder?.type === 'ProposeSettlement') {
       return {
         team,
         relation,
         status: 'queued',
-        gold: queuedOrder.gold ?? 0,
+        gold: queuedOrder.type === 'ProposeTreaty' ? queuedOrder.gold ?? 0 : 0,
         reason: null,
         action,
         queuedOrder,
@@ -283,6 +286,14 @@ export function buildQuickTradeRows(
         canOpenDeal: false,
         replaces: null,
         joinWar: null,
+      };
+    }
+
+    // Limited wars: this Peace is about cities, so there is no Gold price to quote.
+    if (kind === 'Peace' && settlementFront(view, team)) {
+      return {
+        team, relation, action, status: 'unavailable', gold: null, reason: 'Choose who keeps each city.', settlesCities: true, queuedOrder: undefined,
+        canQuickOffer: false, canOpenDeal: !view.finished, replaces: null, joinWar: null,
       };
     }
 

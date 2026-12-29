@@ -117,17 +117,18 @@ pub fn is_pending_disposition(state: &GameState, city: &City) -> bool {
 /// owner-garrison-only deposits & roads, and no military basing/upgrade services.
 #[inline]
 pub fn is_unannexed_outpost(state: &GameState, city: &City) -> bool {
-    enabled(state) && city.disposition != CityDisposition::Annexed
+    (enabled(state) && city.disposition != CityDisposition::Annexed)
+        || crate::limited_wars::is_occupied(state, city)
 }
 
 /// Whether `pos` lies inside an own unannexed (`Pending` or `Occupied`) outpost or its territory.
 pub fn in_unannexed_outpost_territory(state: &GameState, player: PlayerId, pos: Hex) -> bool {
-    if !enabled(state) {
+    if !enabled(state) && !crate::limited_wars::enabled(state) {
         return false;
     }
     if state
         .city_at(pos)
-        .is_some_and(|c| c.owner == player && c.disposition != CityDisposition::Annexed)
+        .is_some_and(|c| c.owner == player && is_unannexed_outpost(state, c))
     {
         return true;
     }
@@ -136,7 +137,7 @@ pub fn in_unannexed_outpost_territory(state: &GameState, player: PlayerId, pos: 
         .get(pos)
         .and_then(|t| t.city)
         .and_then(|cid| state.cities.get(&cid))
-        .is_some_and(|c| c.owner == player && c.disposition != CityDisposition::Annexed)
+        .is_some_and(|c| c.owner == player && is_unannexed_outpost(state, c))
 }
 
 /// Whether buildings in `city` are dormant and consume 0 strategic supply.
@@ -167,12 +168,16 @@ pub fn outpost_deposits_suppressed(
 /// Whether a tile belonging to `tile_city` has its strategic deposit supply suppressed because
 /// its owning city is an ungarrisoned `Occupied` or `Pending` outpost.
 pub fn deposit_suppressed_by_occupation(state: &GameState, tile_city: Option<CityId>) -> bool {
-    if !enabled(state) {
+    if !enabled(state) && !crate::limited_wars::enabled(state) {
         return false;
     }
     let Some(city) = tile_city.and_then(|cid| state.cities.get(&cid)) else {
         return false;
     };
+    // An occupied city's deposits supply nobody, garrison or not.
+    if crate::limited_wars::is_occupied(state, city) {
+        return true;
+    }
     if city.disposition == CityDisposition::Annexed {
         return false;
     }
@@ -182,7 +187,8 @@ pub fn deposit_suppressed_by_occupation(state: &GameState, tile_city: Option<Cit
 /// Whether `city`'s Roadworks / Tambos actively project road links. An `Occupied` or `Pending`
 /// outpost projects roads only while its owner's military unit garrisons it.
 pub fn road_hub_active(state: &GameState, city: &City) -> bool {
-    !is_unannexed_outpost(state, city) || city_garrisoned(state, city)
+    !is_unannexed_outpost(state, city)
+        || (!crate::limited_wars::is_occupied(state, city) && city_garrisoned(state, city))
 }
 
 /// Ordinary buildings eligible for a provincial Seat's paid Pattern blueprint.
@@ -305,6 +311,7 @@ pub fn governing_seat(state: &GameState, city: &City) -> Option<CityId> {
         || city.province_seat
         || city.disposition != CityDisposition::Annexed
         || city.razing
+        || crate::limited_wars::is_occupied(state, city)
     {
         return None;
     }
@@ -408,6 +415,7 @@ pub fn on_feudalism_learned(state: &mut GameState, player: PlayerId, events: &mu
             !c.province_seat
                 && !state.overseas(c.pos)
                 && !c.razing
+                && !crate::limited_wars::is_occupied(state, c)
                 && c.resistance == 0
                 && c.disposition == CityDisposition::Annexed
                 && data::has_building(&c.buildings, BuildingKind::Roadworks)
@@ -464,6 +472,9 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                         "{} needs {rw_name} to become a provincial Seat",
                         c.name
                     ));
+                }
+                if crate::limited_wars::is_occupied(state, c) {
+                    return Err(crate::limited_wars::occupied_refusal(&c.name));
                 }
                 if c.disposition != CityDisposition::Annexed {
                     return Err(format!(

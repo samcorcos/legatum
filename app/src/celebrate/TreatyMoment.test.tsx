@@ -102,6 +102,9 @@ it('reduced motion stands the card still', async () => {
   expect(card.querySelector('[data-testid=moment-treaty-upkeep]')!.textContent).toBe(`Upkeep −${cities} Gold a turn`);
   const after = { ...view(), diplomacy: { ...view().diplomacy, upkeep_waivers: [[1, 2]] as [number, number][] } };
   expect(treatyMoment(useGame.getState().report!.events[0], 0, 0, after)!.treaty!.upkeep).toBe(0); // "No upkeep for now"
+  // A city only occupied (Limited wars) is not one to pay for.
+  const held = { ...view(), cities: [...view().cities, { ...view().cities.find((c) => c.owner === 0)!, id: 990, occupied_from: 1 }] };
+  expect(treatyMoment(useGame.getState().report!.events[0], 0, 0, held)!.treaty!.upkeep).toBe(cities);
   // The Inca use no Gold, so they pay no upkeep.
   const inca = { ...view(), players: view().players.map((p) => (p.id === 0 ? { ...p, faction: 'Inca' as const } : p)) };
   expect(treatyMoment(useGame.getState().report!.events[0], 0, 0, inca)!.treaty!.upkeep).toBeUndefined();

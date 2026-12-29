@@ -1878,8 +1878,7 @@ pub fn explore_ruin(state: &mut GameState, unit: UnitId, events: &mut Vec<Event>
     // The reward is fixed per ruin at map generation: it depends only on the game seed and the
     // ruin's tile, never on the turn or on which unit steps in (rules 103). It stays hidden.
     let roll = ruin_roll(state.setup.seed, pos);
-    let nearest_city = state
-        .cities_of(owner)
+    let nearest_city = crate::limited_wars::owned_cities(state, owner)
         .filter(|c| c.population < crate::validation::MAX_POPULATION)
         .min_by_key(|c| (c.pos.distance(pos), c.id))
         .map(|c| c.id);
@@ -2056,7 +2055,17 @@ pub fn check_elimination(state: &mut GameState, events: &mut Vec<Event>) {
         if !state.players[i].alive {
             continue;
         }
-        if state.cities_of(p).next().is_none() {
+        // Limited wars: an empire lives while it owns a city by law, held or not.
+        let fallen = if crate::limited_wars::enabled(state) {
+            !state
+                .cities
+                .values()
+                .any(|c| crate::limited_wars::legal_owner(state, c) == p)
+        } else {
+            state.cities_of(p).next().is_none()
+        };
+        if fallen {
+            crate::limited_wars::release_occupations(state, p, events);
             state.player_mut(p).alive = false;
             let rebels = super::barbarians::raise_rebels(state, p).len() as u32;
             state.units.retain(|_, u| u.owner != p);

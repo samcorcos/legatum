@@ -599,7 +599,12 @@ impl Planner<'_> {
     /// home sue: in the Horde scenario that escape let India and the Celts sign Peace with the
     /// Mongols and freed the horde (Byzantine cities held 3.12 with this gate, 2.39 with it).
     pub(crate) fn runaway_refuses_peace(&self, against: TeamId) -> bool {
-        self.runaway_has(1, against) && !self.collapsing()
+        self.runaway_leads(against) && !self.collapsing()
+    }
+
+    /// Bit 1: `against` is the runaway, before the escape above.
+    pub(crate) fn runaway_leads(&self, against: TeamId) -> bool {
+        self.runaway_has(1, against)
     }
 
     /// Bit 1: what an Alliance with `other` is worth against the runaway: nothing unless
@@ -632,6 +637,17 @@ impl Planner<'_> {
     pub(crate) fn coalition_pledge(&self) -> Option<Order> {
         let v = self.view();
         let pact = v.diplomacy.pact.as_ref()?;
+        // Limited wars: a neighbour of a conqueror knows who is next, at every difficulty.
+        if pact.conquest.is_some()
+            && !pact.members.contains(&v.team)
+            && pact.join_blocked.is_none()
+            && pact.neighbour
+        {
+            return Some(Order::Coalition {
+                against: pact.target,
+                join: true,
+            });
+        }
         if self.difficulty != AiDifficulty::Hard
             || pact.members.contains(&v.team)
             || pact.join_blocked.is_some()
@@ -1780,6 +1796,7 @@ mod tests {
                     consents: Vec::new(),
                     needs: vec![me],
                     required_teams: vec![third, me],
+                    settlement: None,
                 });
             for accept in [true, false] {
                 v.diplomacy.actions.push(DiplomaticAction {
@@ -1892,6 +1909,7 @@ mod tests {
                 consents: Vec::new(),
                 needs: vec![me],
                 required_teams: vec![third, me],
+                settlement: None,
             });
         for accept in [true, false] {
             v.diplomacy.actions.push(DiplomaticAction {

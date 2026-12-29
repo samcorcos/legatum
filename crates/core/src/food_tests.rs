@@ -310,6 +310,7 @@ fn pending_and_queued_peace_food_compete_with_trade() {
     let from = s.team_of(A);
     let to = s.team_of(C);
     s.diplomacy.as_mut().unwrap().proposals.push(PeaceProposal {
+        settlement: None,
         explanation: None,
         id: ProposalId(1),
         kind: TreatyKind::Peace,

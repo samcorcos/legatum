@@ -96,6 +96,8 @@ fn destroy_city(state: &mut GameState, city: CityId, by: PlayerId, events: &mut 
         return;
     };
     let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
+    crate::limited_wars::note_hangar(state, city, by);
+    crate::limited_wars::note_destroyed(state, city, by);
     super::air::lose_city_aircraft(state, city, events);
     state.cities.remove(&city);
     for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {

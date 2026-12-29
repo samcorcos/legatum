@@ -1024,6 +1024,7 @@ fn a_teammates_queued_war_ends_the_offer_a_guest_was_asked_about() {
             .find(|r| (r.a, r.b) == (us, them))
             .unwrap();
         d.proposals.push(PeaceProposal {
+            settlement: None,
             explanation: None,
             id: ProposalId(901),
             kind: TreatyKind::OpenBorders,

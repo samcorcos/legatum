@@ -4,12 +4,12 @@
  * back: known sources only, and no number that its sources do not hold. Anything else is an error, and the page shows
  * its own written answer instead. Questions and answers are never stored or logged.
  */
-import { saveVersion as RULES } from "../../../app/src/rules.generated.json";
 import { originAllowed } from "../../games/src/index";
 import { Quota, capFrom, clientIp } from "../../games/src/quota";
+import { liveGuide } from "./guide.ts";
 import { Ask, askModel, check, troubleOf } from "./model.ts";
 
-export { Quota, RULES };
+export { Quota };
 
 export interface Env {
   QUOTA: DurableObjectNamespace<Quota>;
@@ -19,8 +19,8 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
 }
 
-export const MAX_BODY_BYTES = 16 * 1024;
-export const QUESTIONS_PER_ADDRESS = 40;
+const MAX_BODY_BYTES = 16 * 1024;
+const QUESTIONS_PER_ADDRESS = 40;
 const DEFAULT_QUESTIONS_PER_DAY = 300;
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}): Response =>
@@ -33,16 +33,18 @@ async function ask(request: Request, env: Env): Promise<Response> {
   if (bytes.byteLength > MAX_BODY_BYTES) return json({ error: "too large" }, 413);
   let body: unknown;
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return json({ error: "body must be JSON" }, 400); }
-  // An older build, kept so that a saved game can be finished, has other rules than the Guide this Worker holds.
   const { rules, ...question } = Object(body) as Record<string, unknown>;
-  if (rules !== RULES) return json({ error: "rules" }, 409);
   const parsed = Ask.safeParse(question);
   if (!parsed.success) return json({ error: "bad question" }, 422);
+  const guide = await liveGuide().catch(() => null);
+  if (!guide) return json({ error: "guide" }, 503);
+  // An older build, kept so that a saved game can be finished, has other rules than the live Guide.
+  if (rules !== guide.rules) return json({ error: "rules" }, 409);
   const taken = await env.QUOTA.getByName("quota").take(
     clientIp(request), QUESTIONS_PER_ADDRESS, Date.now(), capFrom(env.MAX_QUESTIONS_PER_DAY, DEFAULT_QUESTIONS_PER_DAY));
   if (!taken.ok) return json({ error: "today", retry_after: taken.retryAfter }, 429, { "Retry-After": String(taken.retryAfter) });
   try {
-    const checked = check(await askModel(env.ANTHROPIC_API_KEY, parsed.data), parsed.data.facts);
+    const checked = check(await askModel(env.ANTHROPIC_API_KEY, parsed.data, guide.sections), parsed.data.facts, guide.sections);
     return typeof checked === "string" ? json({ error: "answer", why: checked }, 502) : json(checked);
   } catch (e) {
     // Not logged: the SDK's error can hold the request.

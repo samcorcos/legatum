@@ -233,6 +233,7 @@ pub fn proposal(
     respond_by: u32,
 ) -> legatum_core::diplomacy::PeaceProposal {
     legatum_core::diplomacy::PeaceProposal {
+        settlement: None,
         explanation: None,
         id: legatum_core::diplomacy::ProposalId(id),
         kind,

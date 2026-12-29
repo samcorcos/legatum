@@ -233,6 +233,7 @@ fn doing(
     if d.disposition == legatum_core::CityDisposition::Occupied {
         return match pending_disposition(&plan.orders, city.id) {
             Some(choice) => simple(disp_choice(choice), false),
+            None if city.occupied_from.is_some() => simple("Occupied", false),
             None => simple("Outpost", false),
         };
     }

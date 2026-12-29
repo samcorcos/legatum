@@ -2,7 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
-import { SECTIONS, SYSTEM } from "./prompt.ts";
+import { systemFor, type Section } from "./prompt.ts";
 
 export const MODEL = "claude-haiku-5-5";
 
@@ -26,14 +26,14 @@ export type Reply = z.infer<typeof Reply>;
 const numbers = (text: string) => (text.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => n.replace(/,/g, ""));
 
 /** The reply as the page may show it, or why it may not. */
-export function check(reply: Reply, facts: Ask["facts"]): { answer: string | null; show: string | null; next: string[] } | string {
+export function check(reply: Reply, facts: Ask["facts"], sections: Section[]): { answer: string | null; show: string | null; next: string[] } | string {
   const ids = new Set(facts.map((f) => f.id));
   const next = [...new Set(reply.next)].filter((id) => ids.has(id)).slice(0, 3);
   const answer = reply.answer?.trim();
   if (!answer) return { answer: null, show: null, next };
   if (answer.length > 700) return "too long";
   if (/https?:|www\.|<\/?[a-z]|\]\(|\*\*|^\s*[-#]/im.test(answer)) return "not plain text";
-  const sources = reply.sources.map((id) => facts.find((f) => f.id === id)?.text ?? SECTIONS.find((s) => s.id === id)?.text);
+  const sources = reply.sources.map((id) => facts.find((f) => f.id === id)?.text ?? sections.find((s) => s.id === id)?.text);
   if (!sources.length || sources.includes(undefined)) return "unknown source";
   // Its own game's numbers may stand in any answer: the model often uses a fact and lists only the Guide.
   const known = new Set([...facts.map((f) => f.text), ...sources].flatMap((s) => numbers(s!)));
@@ -53,15 +53,15 @@ export function troubleOf(e: unknown): Trouble {
   return e.status === undefined || e.status === 429 || e.status >= 500 ? "busy" : "failed";
 }
 
-export async function askModel(apiKey: string, { question, facts }: Ask): Promise<Reply> {
+export async function askModel(apiKey: string, { question, facts }: Ask, sections: Section[]): Promise<Reply> {
   // Claude can write only ids that exist. The reply is still read as a plain `Reply`, and `check` judges it.
-  const id = z.enum([...facts, ...SECTIONS].map((s) => s.id)), fact = z.enum(facts.map((f) => f.id));
+  const id = z.enum([...facts, ...sections].map((s) => s.id)), fact = z.enum(facts.map((f) => f.id));
   const { schema } = zodOutputFormat(Reply.extend({ sources: z.array(id), show: fact.nullable(), next: z.array(fact) }));
   const client = new Anthropic({ apiKey, timeout: 12_000, maxRetries: 0 });
   const message = await client.messages.parse({
     model: MODEL,
     max_tokens: 2048,
-    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+    system: [{ type: "text", text: systemFor(sections), cache_control: { type: "ephemeral" } }],
     messages: [{ role: "user", content: `Facts from the player's game:\n${JSON.stringify(facts)}\n\nThe player's question:\n${JSON.stringify(question)}` }],
     output_config: { effort: "low", format: { ...zodOutputFormat(Reply), schema } },
   });

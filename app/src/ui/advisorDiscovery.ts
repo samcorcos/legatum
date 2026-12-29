@@ -8,7 +8,8 @@ import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../dea
 import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
 import { withThe } from '../resources';
-import { coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
+import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
+import { settlementFront } from '../limitedWars';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
@@ -50,7 +51,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.length > 1) used.add('productionQueue');
     if ((order.type === 'SetProduction' && !automaticCities.has(order.city) && order.item.kind === 'Improvement')
       || (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.some((item) => item.kind === 'Improvement'))) used.add('tileImprovements');
-    if (order.type === 'DeclareWar' || order.type === 'ProposeTreaty' || order.type === 'RespondToProposal'
+    if (order.type === 'DeclareWar' || order.type === 'ProposeTreaty' || order.type === 'ProposeSettlement' || order.type === 'RespondToProposal'
       || order.type === 'WithdrawProposal' || order.type === 'BreakTreaty' || order.type === 'GiveGold') used.add('diplomacy');
     if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0 || (order.food_per_turn ?? 0) !== 0))
       || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
@@ -94,7 +95,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length > 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
-        `${people} are pulling ahead. Declare War and join: it declares War on them, offers an Alliance to others already fighting them, and joins the coalition.`,
+        `${pactAgainst(v, rival.team)?.conquest != null ? coalitionLine(v, rival) : `${people} are pulling ahead.`} Declare War and join: it declares War on them, offers an Alliance to others already fighting them, and joins the coalition.`,
         [{ instruction: ctx.touch ? `Open the Victory race, then tap ${DECLARE_AND_JOIN}.` : `Click ${DECLARE_AND_JOIN} under their row in the Victory race.`, target: control('coalition') }], 0);
     }
     // Nobody to ally with yet: Join the coalition is a pledge to the pact (rules 97), shown while you may still join.
@@ -104,7 +105,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length === 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
-        `${people} are pulling ahead. Joining is free; members declare War on them together once their army points near them match theirs.`,
+        `${pact.conquest != null ? coalitionLine(v, rival) : `${people} are pulling ahead.`} Joining is free; members declare War on them together once their army points near them match theirs.`,
         [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
     }
   }
@@ -321,6 +322,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         `Choose Trade, then + Food a turn to offer surplus Food for ${FOOD_DEAL_TURNS} turns. Deliveries pause if the road is cut.`, steps, 0);
       const why = !roadTo(v, dealRival) && !peaceOnly
         ? 'You can offer a treaty without a road. Trade needs a road that avoids enemy territory.'
+        : peaceOnly && settlementFront(v, dealRival) ? 'Offer Peace and choose who keeps each city.'
         : noGold
         ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade strategic resources in Diplomacy.')
         : canQuote

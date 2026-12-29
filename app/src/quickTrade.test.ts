@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ROAD_REQUIRED } from './deals';
 import { aiDealTargetForTerms, buildQuickTradeRows, buildResourceTradeRows, buyableResources, canQuoteDeal, dealPrice } from './quickTrade';
 import type { Order, PlayerView, TreatyKind } from './types';
+import { priceSummary } from './ui/dealQuotes';
 
 function makeView(gold = 100): PlayerView {
   return {
@@ -48,6 +49,21 @@ it('prices Food against a connected AI teammate and keeps a fallback for diploma
   expect(aiDealTargetForTerms(view, 1, [])?.id).toBe(2);
   view.diplomacy.commercial_partners = [];
   expect(aiDealTargetForTerms(view, 1, [])?.id).toBe(1);
+});
+
+it('Limited wars: quotes no Gold for a Peace that settles occupied cities', () => {
+  const view = makeView();
+  view.diplomacy.relations[0].state = 'War';
+  view.diplomacy.actions = [{ order: { type: 'ProposeTreaty', to: 1, kind: 'Peace' }, effective_turn: 11, cost: 0, blocked_reason: null }] as never;
+  const client = { suggestDealGold: () => ({ acceptable: true, gold: -42, affordable: true }) };
+  const row = () => buildQuickTradeRows(view, [], client, 'buy', 'Peace').find((r) => r.team === 1)!;
+  expect(row()).toMatchObject({ status: 'willing', gold: -42 });
+  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: 1, cities: [{ city: 9, name: 'Bern', legal: 1, holder: 0, points: 1 }] }] } as never;
+  expect(row()).toMatchObject({ status: 'unavailable', gold: null, reason: 'Choose who keeps each city.', canOpenDeal: true });
+  expect(priceSummary(row()).headline).toBe('Settles cities');
+  expect(priceSummary({ ...row(), settlesCities: undefined, reason: ROAD_REQUIRED }).headline).toBe('Not now');
+  const sent = { type: 'ProposeSettlement', to: 1, cities: [9] } as never;
+  expect(buildQuickTradeRows(view, [sent], client, 'buy', 'Peace').find((r) => r.team === 1)).toMatchObject({ status: 'queued', queuedOrder: sent });
 });
 
 it('asks the connected teammate for paid Alliance and Open Borders prices', () => {

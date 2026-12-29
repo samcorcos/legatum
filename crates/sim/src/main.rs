@@ -100,6 +100,9 @@ struct Cli {
     /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     provinces: bool,
+    /// Enable Limited wars (#4041): occupation until Peace, conquest backlash and war weariness.
+    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    limited_wars: bool,
     /// Diplomatic deals (`GameSetup::deals`) are on by default, as in the app. This flag is kept for
     /// older commands and conflicts with `--proxy-start war`.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
@@ -644,7 +647,7 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
     })
 }
 
-fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
+fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
     let lobby = lobby_options(cli)?;
     if cli.all_factions
         && (lobby.players != runner::CENSUS_SEATS
@@ -724,6 +727,9 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     if cli.provinces {
         rule_experiments.provinces = true;
     }
+    if cli.limited_wars {
+        rule_experiments.limited_wars = true;
+    }
     // The legacy all-war start has no diplomacy, so it runs without deals.
     let deals = cli.proxy_start != Some(proxy_benchmark::ProxyStart::War);
     if cli.deals && !deals {
@@ -732,17 +738,6 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
                 .into(),
         );
     }
-    let label = sanitize(&cli.label);
-    let started_secs = clock::unix_secs();
-    let started_at = clock::timestamp(started_secs);
-    let source = stats::SourceRevision::current();
-    let archive = cli
-        .archive
-        .then(|| {
-            legatum_archive::archive_root(cli.archive_dir.clone())
-                .and_then(legatum_archive::Archive::open)
-        })
-        .transpose()?;
     let opts = RunOpts {
         lobby,
         barbarians: cli.barbarians.unwrap_or(cli.proxy.is_none()),
@@ -796,6 +791,22 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         determinism: cli.determinism,
     };
     runner::validate_search_schedule(&opts, games)?;
+    Ok((opts, games))
+}
+
+fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
+    let (opts, games) = build_run_opts(cli)?;
+    let label = sanitize(&cli.label);
+    let started_secs = clock::unix_secs();
+    let started_at = clock::timestamp(started_secs);
+    let source = stats::SourceRevision::current();
+    let archive = cli
+        .archive
+        .then(|| {
+            legatum_archive::archive_root(cli.archive_dir.clone())
+                .and_then(legatum_archive::Archive::open)
+        })
+        .transpose()?;
     if let Some(dir) = &cli.tape_out {
         fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     }
@@ -999,7 +1010,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         "proxy_metric_definitions": proxy_benchmark::DEFINITIONS,
         "ai_analysis": analysis,
         "diversity_classifier_version": legatum_sim::diversity::CLASSIFIER_VERSION,
-        "ai_params": { "params": params, "opponent": opponent },
+        "ai_params": { "params": opts.tuning.params, "opponent": opts.tuning.opponent },
     });
     fs::write(
         &json_path,
@@ -2174,5 +2185,60 @@ mod tests {
         assert!(m_md_text.contains("Diplomatic deals (`GameSetup::deals`): on."));
         assert!(!m_md_text.contains("--deals"));
         let _ = fs::remove_dir_all(&plain_dir);
+    }
+
+    #[test]
+    fn repin_script_explicit_setup_matches_determinism_fixtures() {
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let script = fs::read_to_string(manifest_dir.join("../../tools/sim/repin.sh"))
+            .expect("read tools/sim/repin.sh");
+        let after = script
+            .split_once("tapes=(")
+            .expect("tools/sim/repin.sh defines tapes=(...)")
+            .1;
+        let body = after
+            .split_once(')')
+            .expect("tools/sim/repin.sh closes tapes=(...)")
+            .0;
+        let mut argv = vec!["legatum-sim".to_owned()];
+        for token in body.split_whitespace() {
+            let unquoted = token.trim_matches('"');
+            let value = match unquoted {
+                "$threads" => "1",
+                "$fixtures" => "crates/sim/tests/fixtures",
+                other => other,
+            };
+            argv.push(value.to_owned());
+        }
+        let cli = Cli::try_parse_from(&argv).expect("repin.sh tapes args parse");
+        assert_eq!(cli.games, 3);
+        assert_eq!(cli.seed, u64::MAX - 2);
+        assert_eq!(cli.turn_limit, Some(40));
+        assert_eq!(cli.brain, BrainMode::Mixed);
+        assert_eq!(cli.players, 8);
+        assert_eq!(cli.map_size, lobby::MapSize::Medium);
+        assert_eq!(cli.difficulty, legatum_core::AiDifficulty::Normal);
+        assert_eq!(cli.barbarians, Some(true));
+        assert!(cli.industry, "repin.sh must pass --industry explicitly");
+        assert!(cli.deals, "repin.sh must pass --deals explicitly");
+
+        let (opts, games) = build_run_opts(&cli).expect("repin.sh options validate");
+        assert_eq!(games, 3);
+
+        let fixtures_dir = manifest_dir.join("tests/fixtures");
+        let fixtures = [
+            (u64::MAX - 2, "game-00000-seed-18446744073709551613.json"),
+            (u64::MAX - 1, "game-00001-seed-18446744073709551614.json"),
+            (u64::MAX, "game-00002-seed-18446744073709551615.json"),
+        ];
+        for (index, (seed, file)) in fixtures.into_iter().enumerate() {
+            let raw = fs::read_to_string(fixtures_dir.join(file)).expect("read fixture tape");
+            let tape = legatum_wasm::tape::Tape::from_json(&raw).expect("fixture tape parses");
+            let setup = runner::setup_for_game(seed, index, &opts);
+            assert_eq!(
+                setup, tape.setup,
+                "tools/sim/repin.sh setup drifted from committed fixture for seed {seed}"
+            );
+        }
     }
 }

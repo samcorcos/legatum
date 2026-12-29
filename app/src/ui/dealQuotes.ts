@@ -381,6 +381,7 @@ export function priceSummary(row: TradeRow): { tone: 'gain' | 'cost' | 'free' | 
   if (row.status === 'no_quotes' && row.reason === ASKING_FOR_PRICE) return { tone: 'muted', headline: ASKING_FOR_PRICE };
   if (row.status === 'no_quotes' && row.reason === NO_HOST_REPLY) return { tone: 'muted', headline: 'No price yet', detail: NO_HOST_REPLY };
   if (row.status === 'no_quotes') return { tone: 'muted', headline: 'No price', detail: row.reason ?? undefined };
+  if (row.settlesCities) return { tone: 'muted', headline: 'Settles cities', detail: row.reason ?? undefined };
   return { tone: 'muted', headline: 'Not now', detail: row.reason ?? undefined };
 }
 

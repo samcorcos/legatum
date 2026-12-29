@@ -48,3 +48,7 @@ Regenerate that sheet with
 `python3 docs/design/construction/regenerate-stages-sheet.py` after changing a
 Great Library PNG. Structural changes between stages are intentional; movement
 of the site or footprint is not.
+
+**Wall footings, edge colour (2026-12-29, #4054):** `tools/art/wall-edge-despill.py` removed leftover
+magenta key colour from the partly transparent edge pixels of `constantinople-walls-stage1` and
+`renaissance-walls-stage1`, then resized their 128 and 64 px files. Alpha and solid paint are unchanged.

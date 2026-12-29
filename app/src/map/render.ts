@@ -9,7 +9,7 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 import { noteMapDraw } from '../frameTelemetry';
 import { noteGameMapDrawn } from '../perfTelemetry';
 import type { CityPlan } from './orderMarks';
-import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
 import { isWaterTerrain, itemIcon, itemName, sameItem, unitClass } from '../data';
@@ -82,7 +82,9 @@ import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { contactPlace } from './unitPoses';
 import { townLook, type TownLook } from './cityOrigin';
+import { occupiedLand } from './occupied';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -552,6 +554,8 @@ interface ViewRenderCache {
   ruinTiles: { index: number; visible: boolean; x: number; y: number }[];
   wonderUnits: UnitView[];
   unworkedClaims: Set<number>;
+  /** Limited wars: land held by an army that doesn't own it. */
+  occupied: { legal: PlayerId; tiles: Set<number> }[];
   byTile: Map<string, TileUnitStack>;
   unitsByRow: UnitView[];
   unitsAtTile: Map<number, number>;
@@ -647,6 +651,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
     ruinTiles,
     wonderUnits,
     unworkedClaims: unworkedClaimIndexes(view, W, H),
+    occupied: occupiedLand(view, W, H),
     byTile,
     unitsByRow,
     unitsAtTile,
@@ -1661,10 +1666,23 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         return { x: p.x, y: p.y + (far ? CITY_DROP : cityDrawDrop()) * z };
       },
       muzzle: (s) => {
-        const posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter), u = table && posed && (view.units.find((x) => x.id === s.shooter) ?? inp.ghosts?.find((g) => g.unit.id === s.shooter)?.unit);
-        // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
-        // Engines and drones are not in the unit's own hands.
-        if (!u || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs') return null;
+        if (!table) return null;
+        let u: UnitView | undefined, posed: (Pt & { home?: number }) | undefined;
+        if ('attacker' in s) {
+          if (s.attacker === null || !inp.modeledUnits) return null;
+          const live = view.units.find((x) => x.id === s.attacker) ?? inp.ghosts?.find((g) => g.unit.id === s.attacker)?.unit;
+          if (live && !inp.modeledUnits.has(s.attacker)) return null;
+          u = live ?? inp.fx!.plan.ghosts.get(s.attacker);
+          if (!u || !live && inp.paintedUnits?.has(s.attacker)) return null;
+          posed = contactPlace(view, inp.fx!.plan, s) ?? undefined;
+        } else {
+          // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
+          // Engines and drones are not in the unit's own hands.
+          if (s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs') return null;
+          posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter);
+          u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.ghosts?.find((g) => g.unit.id === s.shooter)?.unit);
+        }
+        if (!u || !posed) return null;
         const at = table.board.stand(cam, w, h, posed), start = shotStart(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start);
         return { ...worldToScreen(cam, w, h, tip.x, tip.y, start.high), tail: start.tail };
       },
@@ -1910,6 +1928,38 @@ function drawLandMarks(ctx: CanvasRenderingContext2D, inp: RenderInput, z: numbe
   if (inp.air?.rings.length) {
     drawAirRings(ctx, inp.air, W, H, inp.seatColor, px);
     airLabels?.();
+  }
+
+  // Limited wars: occupied land keeps the occupier's tint, under bold stripes in the colour of the empire it belongs to.
+  for (const { legal, tiles } of vc.occupied) {
+    const theirs = mapPlayerColor(legal);
+    ctx.save();
+    ctx.beginPath();
+    for (const i of tiles) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE);
+    ctx.clip();
+    ctx.strokeStyle = rgba(theirs, 0.55);
+    ctx.lineWidth = HEX_SIZE * 0.16;
+    ctx.beginPath();
+    // One set of lines for the whole map, so stripes run unbroken from tile to tile.
+    const step = HEX_SIZE * 0.5;
+    for (const i of tiles) {
+      const cx = centerX(i, W), cy = centerY(i, W), r = HEX_SIZE;
+      const from = Math.ceil((cx + cy - 2 * r) / step), to = Math.floor((cx + cy + 2 * r) / step);
+      for (let k = from; k <= to; k++) {
+        const sum = k * step;
+        ctx.moveTo(sum - (cy + r), cy + r);
+        ctx.lineTo(sum - (cy - r), cy - r);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.beginPath();
+    tracePolylines(ctx, boundary(tiles, (i) => tiles.has(i), W, H, HEX_SIZE * 0.95));
+    ctx.strokeStyle = rgba(theirs, 0.95);
+    ctx.lineWidth = 2 * px;
+    ctx.setLineDash([6 * px, 4 * px]);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
 
   // Population is territory: tiles an own city has claimed beyond its work radius are owned but

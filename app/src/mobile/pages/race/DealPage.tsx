@@ -21,6 +21,8 @@ import { treatyDefinition } from '../../../treaties';
 import type { Faction, PeaceProposal, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from '../../../types';
 import { Icon } from '../../../ui/index';
 import { PageNav, Portrait, TreatyMark } from './parts';
+import { SettlementPage } from './SettlementPage';
+import { answerWindow, settlementFront, warFront } from '../../../limitedWars';
 
 /** What would it take? and Use their price put Offer deal under the finger that tapped them: it ignores taps for this long after. */
 const SWAP_GUARD_MS = 400;
@@ -28,11 +30,18 @@ const SWAP_GUARD_MS = 400;
 /** The first `n` sentences of a definition: the phone shows the rule, the Guide the rest. */
 export const firstSentences = (text: string, n = 2) => text.split(/(?<=[.!?])\s+/).slice(0, n).join(' ');
 
-export function DealPage({ view, team, kind, gold, gpt, resources, offer: theirs, onClose }: {
+type DealPageProps = {
   view: PlayerView; team: TeamId; kind?: TreatyKind | null; gold?: number; gpt?: number; resources?: ResourceTerm[];
   /** Their open offer to you: the page opens on its terms, and sending changed ones is a counter-offer that ends it. */
   offer?: PeaceProposal; onClose: (sent: boolean) => void;
-}) {
+};
+/** Limited wars: while a city is occupied, Peace is about cities, on its own page. */
+export function DealPage(props: DealPageProps) {
+  const front = settlementFront(props.view, props.team, props.offer);
+  return front ? <SettlementPage view={props.view} front={front} offer={props.offer} onClose={props.onClose} /> : <TermsPage {...props} />;
+}
+
+function TermsPage({ view, team, kind, gold, gpt, resources, offer: theirs, onClose }: DealPageProps) {
   const d = useDealDraft(view, team, { kind, gold, gpt, resources, offer: theirs });
   const name = dealName(view, team);
   const they = dealSubject(view, team);
@@ -71,9 +80,10 @@ export function DealPage({ view, team, kind, gold, gpt, resources, offer: theirs
   const doomed = short || d.answer === 'no' || d.bestIsTheirs;
   const errors = [...new Set(d.forecasts.flatMap((f) => f.error ?? []))].slice(0, 2);
   const sent = d.action && !d.blocked && !unchanged;
+  const front = d.kind === 'Peace' ? warFront(view, team) : undefined;
   // What a screen reader hears on Offer deal: why it is quiet or greyed, then when it is sent and answered.
   const hint = [d.blocked ?? (doomed ? shortText ?? [d.verdict?.strong, d.verdict?.text].filter(Boolean).join(' ') : null),
-    sent && `Sent when you end the turn; ${name} answer within 3 turns. If they accept, it can start on turn ${d.action!.effective_turn}.`].filter(Boolean).join(' ');
+    sent && `Sent when you end the turn${front ? `. ${answerWindow(front, name)}` : `; ${name} answer within 3 turns.`} If they accept, it can start on turn ${d.action!.effective_turn}.`].filter(Boolean).join(' ');
   const definition = d.kind ? treatyDefinition(d.kind) : null;
   // A Peace says only what it ends, and that your other wars go on (the Guide names them).
   const peaceNote = d.action ? new Set(agreeLines(d.action, view).map((t) => t.text)) : new Set<string>();

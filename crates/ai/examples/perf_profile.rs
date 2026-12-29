@@ -129,6 +129,9 @@ fn encode(order: &Order) -> Vec<i32> {
         | Order::UpgradeAircraft { .. } => {
             panic!("numeric profiling tape does not encode air orders")
         }
+        Order::ProposeSettlement { .. } => {
+            panic!("numeric profiling tape does not encode settlements")
+        }
         Order::PursueMission { .. }
         | Order::SetProvinceSeat { .. }
         | Order::SetProvinceProgramme { .. }

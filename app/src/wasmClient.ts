@@ -81,6 +81,7 @@ interface WasmGame {
   training_game_id?(): string;
   suggest_deal_gold?(from: number, to: number, kind: string, goldPerTurn?: number): string;
   suggest_trade_gold?(from: number, to: number, kind: string, goldPerTurn?: number, resourcesJson?: string, foodPerTurn?: number): string;
+  settlement_answer?(from: number, to: number, citiesJson: string): string;
   free?(): void;
 }
 
@@ -674,6 +675,10 @@ export class WasmClient implements GameClient, TrainingEngine {
       return { acceptable: false, gold: 0, affordable: false };
     }
     return JSON.parse(this.g.suggest_deal_gold(from, to, kind, goldPerTurn)) as DealSuggestion;
+  }
+
+  settlementAnswer(from: number, to: number, cities: readonly number[]): boolean | null {
+    return JSON.parse(this.g.settlement_answer?.(from, to, JSON.stringify(cities)) ?? 'null') as boolean | null;
   }
 
   suggestTradeGold(

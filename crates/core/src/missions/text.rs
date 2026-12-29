@@ -17,7 +17,10 @@ pub(super) fn prize_use(
     let Prize::Building { building } = source.mission(faction).prize else {
         return None;
     };
-    let city = state.cities.get(&city).filter(|c| c.owner == p)?;
+    let city = state
+        .cities
+        .get(&city)
+        .filter(|c| crate::limited_wars::owns(state, p, c))?;
     let (mission, other) = Slot::all()
         .filter(|s| s.chapter > source.chapter)
         .filter_map(|s| {

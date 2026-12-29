@@ -1878,6 +1878,7 @@ mod tests {
             .into();
         let pid = ProposalId(77);
         dv.diplomacy.proposals.push(PeaceProposal {
+            settlement: None,
             explanation: None,
             id: pid,
             kind: TreatyKind::Peace,
@@ -1982,6 +1983,7 @@ mod tests {
             .into();
         let pid = ProposalId(88);
         dv.diplomacy.proposals.push(PeaceProposal {
+            settlement: None,
             explanation: None,
             id: pid,
             kind: TreatyKind::Peace,

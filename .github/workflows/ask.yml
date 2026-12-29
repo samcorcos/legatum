@@ -1,14 +1,15 @@
 name: Typed questions
 
 # The command bar's typed-questions Worker (infra/ask): tests on every change, deploy from master. It shares the daily
-# counter in infra/games and bundles the Guide. The Anthropic key is a Worker secret set by hand (infra/ask/README.md).
+# counter in infra/games. The Anthropic key is a Worker secret set by hand (infra/ask/README.md).
 # Nothing deploys until the repository variable LEGATUM_ASK_DEPLOY is `on`, set after the checks in that README.
 on:
   push:
     branches: [master]
-    paths: ['infra/ask/**', 'infra/games/src/**', 'app/public/guide/phone.json', 'app/src/rules.generated.json', '.github/workflows/ask.yml']
+    # Not the Guide or the rules version: the Worker reads those from the live site.
+    paths: ['infra/ask/**', 'infra/games/src/**', '.github/workflows/ask.yml']
   pull_request:
-    paths: ['infra/ask/**', 'infra/games/src/**', 'app/public/guide/phone.json', 'app/src/rules.generated.json', '.github/workflows/ask.yml']
+    paths: ['infra/ask/**', 'infra/games/src/**', 'app/public/guide/phone.json', '.github/workflows/ask.yml']
   workflow_dispatch:
 
 permissions:

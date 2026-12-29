@@ -1067,7 +1067,7 @@ fn rite_site(state: &GameState, p: PlayerId, city: &City, taken: &[Hex]) -> Opti
 pub fn rite_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, Hex)> {
     let mut taken = Vec::new();
     let mut plan = Vec::new();
-    for city in state.cities_of(p) {
+    for city in crate::limited_wars::owned_cities(state, p) {
         if has_camp(state, city.id) {
             continue;
         }
@@ -1146,8 +1146,7 @@ pub fn sack_camp_site(state: &GameState, p: PlayerId, site: Hex) -> Option<Hex> 
         .iter()
         .flat_map(|b| b.camps.iter().map(|c| c.pos))
         .collect();
-    let campless: BTreeSet<CityId> = state
-        .cities_of(p)
+    let campless: BTreeSet<CityId> = crate::limited_wars::owned_cities(state, p)
         .filter(|c| {
             !camps
                 .iter()

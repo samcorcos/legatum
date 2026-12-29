@@ -619,6 +619,12 @@ describe('feature discovery', () => {
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({ id: 'coalition', acknowledge: true, steps: [{ target: { kind: 'control', name: 'coalition' } }] });
     expect(advice!.steps[0].instruction).toBe('Click Declare War and join under their row in the Victory race.');
+    expect(advice!.why).toContain('are pulling ahead.');
+    // Limited wars: a pact over conquests gives that reason instead.
+    view.diplomacy.pact = { ...pact, conquest: 4 };
+    view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
+    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('4 conquests in 20 turns. Declare War and join:');
+    view.diplomacy.pact = pact;
     // Not when the lead is under 3 VP, nor once seen, nor once joined.
     view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 4 : 2 }));
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
@@ -649,7 +655,11 @@ describe('feature discovery', () => {
     view.diplomacy.pact = pact;
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({ id: 'coalition', steps: [{ target: { kind: 'control', name: 'coalition' } }] });
-    expect(advice!.why).toContain('Joining is free;');
+    expect(advice!.why).toContain('are pulling ahead. Joining is free;');
+    view.diplomacy.pact = { ...pact, conquest: 4 };
+    view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
+    expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('4 conquests in 20 turns. Joining is free;');
+    view.diplomacy.pact = pact;
     // Not once a pledge is queued (and the pledge counts as using the feature), once a member, or when joining is blocked.
     ctx.orders = [{ type: 'Coalition', against: leader, join: true }];
     expect(discoveriesUsed(ctx.orders)).toContain('coalition');
@@ -806,6 +816,13 @@ describe('feature discovery', () => {
     expect(peaceAdvice!.steps).toHaveLength(1);
     expect(peaceAdvice!.why).toContain('Offer Peace');
     expect(peaceAdvice!.why).toContain('If you can pay their price, What would it take? fills it in.');
+    // Limited wars: while a city is occupied, that Peace is about cities.
+    const tired = { total: 0, turns: 0, units: 0, cities: 0 };
+    const settling = (holder: number) => discoverySuggestion({ ...ctx, canSuggestDeal: true, view: { ...peaceOnlyView, diplomacy: { ...peaceOnlyView.diplomacy,
+      limited: { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: tired, theirs: tired, cities: [{ city: 9, name: 'Bern', legal: rival.id, holder, points: 1 }] }] } } } }, afterDiplomacy, [], {})!;
+    expect(settling(view.me).why).toContain('Offer Peace and choose who keeps each city.');
+    expect(settling(rival.id).why).not.toContain('who keeps each city');
+    expect(discoveriesUsed([{ type: 'ProposeSettlement', to: rival.team, cities: [] }])).toContain('diplomacy');
     const peaceTouchAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {});
     expect(peaceTouchAdvice!.steps[0].instruction).toContain('Tap');
     expect(peaceTouchAdvice!.steps[0].instruction).toContain('Make a deal');

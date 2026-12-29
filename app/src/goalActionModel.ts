@@ -7,6 +7,7 @@ import { GREAT_DEED, greatDeed, itemName } from './data';
 import { empireIfMet } from './empires';
 import { pendingAction, pendingRetire, retireEntry, setAction } from './goalActions';
 import { tombBlockerPhrase } from './goalCities';
+import { isOccupied } from './limitedWars';
 import { clearUnitOrder } from './orders';
 import { empireHolds } from './resources';
 import type { GoalCityView, Hex, Order, PlayerView, UnitId } from './types';
@@ -93,6 +94,13 @@ export function goalDialogOrder(view: PlayerView, dialog: GoalDialog, unit: Unit
   return { message, edit: (o) => setAction(o, { action: dialog }) };
 }
 
+/** Egypt's standing tomb: whether it counts, and who has it. One in a city your army only occupies waits for a Peace. */
+export function standingTomb(view: PlayerView, tomb: GoalCityView): { held: boolean; line: string } {
+  if (tomb.holder !== view.me) return { held: false, line: `${empireHolds([empireIfMet(view, tomb.holder)])} it in ${tomb.name}. Retake the city.` };
+  const occupied = view.cities.some((c) => c.id === tomb.city && isOccupied(c));
+  return { held: !occupied, line: occupied ? `${tomb.name} is occupied: keep it in a Peace first.` : `It stands in ${tomb.name}` };
+}
+
 /** The row that offers the action: what it is, whether it can be taken, and its progress. */
 export type GoalRow =
   | { type: 'action'; kind: GoalKind; dialog: Exclude<GoalDialog, 'RetireVeteran'>; icon: string; goalName: string; label: string; ordered: boolean; why: string | null; progress: string | null }
@@ -116,9 +124,7 @@ export function goalRow(view: PlayerView, orders: readonly Order[]): GoalRow | n
   const tomb = view.actions?.tomb, wild = view.actions?.wild;
   const standing: GoalCityView | undefined = st.kind === 'Tomb' && tomb?.tomb != null ? (view.royal_tombs ?? []).find((g) => g.of === view.me) : undefined;
   if (standing) {
-    const held = standing.holder === view.me;
-    return { type: 'standing', icon: goal.icon, goalName: goal.name, held, at: standing.at,
-      line: held ? `It stands in ${standing.name}` : `${empireHolds([empireIfMet(view, standing.holder)])} it in ${standing.name}. Retake the city.` };
+    return { type: 'standing', icon: goal.icon, goalName: goal.name, at: standing.at, ...standingTomb(view, standing) };
   }
   const why = st.blocker && !st.ordered ? (st.kind === 'Tomb' ? tombBlockerPhrase(st.blocker) : st.blocker) : null;
   const label = st.kind === 'Tomb' && tomb?.working ? 'Pause the Royal Tomb' : st.kind === 'Tomb' && (tomb?.turns ?? 0) > 0 ? 'Resume the Royal Tomb' : goal.action ?? '';

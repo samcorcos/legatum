@@ -20,6 +20,8 @@ export interface CapitalMark {
   scored: 'you' | 'teammate' | null;
   /** You or a teammate hold it now, so you cannot capture it until a rival takes it. */
   heldByTeam: boolean;
+  /** Limited wars: an army occupies it, so nobody scores it until Peace gives it an owner. */
+  occupied?: true;
 }
 
 type MarkView = Pick<PlayerView, 'me' | 'team' | 'players'>;
@@ -31,7 +33,7 @@ export const unseated = (view: PlayerView): PlayerView => ({ ...view, me: NOBODY
 /** Whether a view was made by `unseated`: its reader only watches. */
 export const isUnseated = (view: { me?: PlayerId }): boolean => view.me === NOBODY;
 
-type MarkCity = Pick<CityView, 'id' | 'owner' | 'original_capital' | 'original_capital_of'>;
+type MarkCity = Pick<CityView, 'id' | 'owner' | 'original_capital' | 'original_capital_of' | 'occupied_from'>;
 
 /** The mark for a city, or null when it is not an original capital (a replacement capital gets none). */
 export function capitalMark(view: MarkView, city: MarkCity): CapitalMark | null {
@@ -44,7 +46,7 @@ export function capitalMark(view: MarkView, city: MarkCity): CapitalMark | null 
   const me = view.players.find((p) => p.id === view.me);
   const scored = me && took(me) ? 'you' : view.players.some((p) => p.team === view.team && took(p)) ? 'teammate' : null;
   const heldByTeam = view.players.find((p) => p.id === city.owner)?.team === view.team;
-  return { founder, ink: playerInk(founder), own, teammate, scored, heldByTeam };
+  return { founder, ink: playerInk(founder), own, teammate, scored, heldByTeam, ...(city.occupied_from != null && { occupied: true as const }) };
 }
 
 /** "Switzerland's", "Mongols'". */
@@ -58,6 +60,7 @@ const founderName = (view: NameView & { me?: PlayerId }, id: PlayerId): string =
 
 /** The one plain line every surface prints for a mark. */
 export function capitalLine(view: NameView & { me?: PlayerId }, mark: CapitalMark): string {
+  if (mark.occupied) return `${mark.own ? 'Your' : possessive(founderName(view, mark.founder).replace(/^an /, 'An '))} original capital. A captor that keeps it at Peace scores 1 VP.`;
   if (mark.own) return 'Your original capital. A rival scores 1 VP while it holds it.';
   const empire = founderName(view, mark.founder).replace(/^an /, 'An ');
   if (mark.teammate) return `Your teammate's original capital (${empire}). A rival scores 1 VP while it holds it.`;

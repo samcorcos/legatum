@@ -28,7 +28,8 @@ import { freeGold } from '../deals';
 import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { isScoreGame, scoreTurnLimit, thousands } from '../score';
-import { foodEaten, isProvinceManagedMember } from '../provinces';
+import { isOccupied, settlementFront } from '../limitedWars';
+import { foodEaten, isProvinceManagedMember, isUnannexedOutpost } from '../provinces';
 import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, wonderToChoose } from '../missions/model';
 
 /** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
@@ -77,7 +78,7 @@ interface Tip { key: string; kind: TipKind; title: string; why: string; detail?:
 
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 // Province members can switch to manual builds. Colonies never can.
-const buildCities = (v: PlayerView) => ownCities(v).filter((c) => !c.detail?.colony);
+const buildCities = (v: PlayerView) => ownCities(v).filter((c) => !c.detail?.colony && !isOccupied(c));
 const rivalTeam = (v: PlayerView, owner: number) => v.players.find((p) => p.id === owner)?.team !== v.team;
 const nearest = <T extends { pos: Hex }>(items: T[], at: Hex) => [...items].sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
 const click = (touch: boolean) => (touch ? 'Tap' : 'Click');
@@ -440,7 +441,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
         steps: [{ instruction: fixClause('Iron', !!iron && suppliesAny(iron), faction), target: null }] };
     }
   }
-  const home = outside && nearest(cities, outside.pos);
+  const home = outside && nearest(cities.filter((c) => !(v.diplomacy.limited && (isOccupied(c) || isUnannexedOutpost(c)))), outside.pos);
   if (outside && home) {
     const name = itemName({ kind: 'Unit', unit: outside.kind }, faction);
     return { key, kind: 'siege', title: 'Equip Siege at home',
@@ -742,7 +743,7 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[],
 
 /** Already talking to `team` this turn: an order queued to it, or an offer either way still open. */
 const talking = (v: PlayerView, orders: readonly Order[], team: TeamId) =>
-  orders.some((o) => (o.type === 'ProposeTreaty' && o.to === team) || (o.type === 'DeclareWar' && o.against === team)
+  orders.some((o) => ((o.type === 'ProposeTreaty' || o.type === 'ProposeSettlement') && o.to === team) || (o.type === 'DeclareWar' && o.against === team)
     || (o.type === 'GiveGold' && v.players.find((p) => p.id === o.to)?.team === team))
   || (v.diplomacy?.proposals ?? []).some((p) => (p.from === v.team && p.to === team) || (p.from === team && p.to === v.team));
 /** The race leader other than your team, once it holds half its VP target (the public VP track). An empire you
@@ -790,20 +791,21 @@ const thenAct = (act: string) => act.charAt(0).toLowerCase() + act.slice(1).repl
 
 /** The Hard plan offers Peace to an empire you are at War with (core `diplomacy`; AI `wants_peace`). */
 function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null, shell: ShellPage = null, dealPrice: DealPrice = unknownPrice): Tip | null {
-  const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.kind === 'Peace'
-    && relationWith(v, o.to)?.state === 'War' && !talking(v, orders, o.to) && dealPrice(o.to, 'Peace') !== 'refused');
+  const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }> => (o.type === 'ProposeSettlement' || (o.type === 'ProposeTreaty' && o.kind === 'Peace'))
+    && relationWith(v, o.to)?.state === 'War' && !talking(v, orders, o.to) && (!!settlementFront(v, o.to) || dealPrice(o.to, 'Peace') !== 'refused'));
   if (!offer) return null;
-  const name = withThe(empireTitle(v, offer.to));
+  const name = withThe(empireTitle(v, offer.to)), limited = !!settlementFront(v, offer.to);
   const theirs = teamArmy(v, offer.to), mine = teamArmy(v, v.team);
   const leader = raceLeader(v);
-  const gold = goldAsked(dealPrice(offer.to, 'Peace'));
+  // Limited wars: this Peace settles cities, not Gold, so its table has neither treaties to pick nor a price to ask.
+  const gold = limited ? 0 : goldAsked(dealPrice(offer.to, 'Peace'));
   const costs = gold ? `costs ${thousands(gold)} Gold and ` : '';
   const why = theirs > mine
     ? `Army points: ${thousands(theirs)} for ${headNameIfMet(v, offer.to)}, ${thousands(mine)} for you. ${gold ? `For ${thousands(gold)} Gold, they stop attacking and you can rebuild.` : "They can't attack you at Peace, so you can rebuild."}`
     : leader && leader.team !== offer.to && relationWith(v, leader.team)?.state !== 'Alliance'
       ? `${leads(v, leader)} Peace with ${name} ${costs}frees your army to stop ${withThe(empireTitle(v, leader.team))}.`
       : `Peace with ${name} ${costs}frees your army for other work.`;
-  const act = dealAct(touch, 'Peace', gold);
+  const act = limited ? `${click(touch)} Make a deal, choose who keeps each city, then ${click(touch).toLowerCase()} Offer Peace.` : dealAct(touch, 'Peace', gold);
   return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why,
     ...diplomacySteps(touch, offer.to, name, 'Peace with', thenAct(act), shell,
       { instruction: act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
