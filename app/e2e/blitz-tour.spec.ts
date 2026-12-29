@@ -197,16 +197,6 @@ for (const vp of VIEWPORTS) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
       }
 
-      // An engine from before scores were kept each turn: a stand-in series that ends on each empire's real score.
-      await page.evaluate(() => {
-        const s = (window as unknown as GameWindow).legatum.getState();
-        s.set({ views: s.views!.map((v) => (v.history!.empires.some((e) => e.score?.length) ? v : { ...v, history: { ...v.history!,
-          empires: v.history!.empires.map((e, id) => {
-            const end = v.players.find((p) => p.id === id)!.score!.reduce((sum, [, , points]) => sum + points, 0), last = e.vp.length - 1;
-            return { ...e, score: e.vp.map((_, i) => Math.round((end * (0.1 + 0.9 * (i / last) ** (1 + id / 4))) / 10) * 10) };
-          }) } })) });
-      });
-
       // The report ranks empires by the score that decided the game, and draws no VP target.
       await dialog.getByRole('button', { name: /game report/i }).click();
       const numbers = async (cells: string) => (await page.locator(cells).allInnerTexts()).map((t) => Number(t.replace(/\D/g, '')));
