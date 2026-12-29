@@ -116,7 +116,10 @@ it('a malformed list cannot settle a deletion after reload', async () => {
   expect((await reload()).getAccountSnapshot().deletion?.kind).toBe('uncertain');
 });
 
-it.each([false, true])('a late refusal after a list 401 preserves only earlier doubt (%s)', async earlier => {
+it.each([
+  [401, false], [401, true],
+  [403, false], [403, true],
+] as const)('a late %i after a list 401 preserves only earlier doubt (%s)', async (status, earlier) => {
   const store = await reload();
   if (earlier) {
     request.mockRejectedValueOnce(new Error('offline'));
@@ -127,12 +130,13 @@ it.each([false, true])('a late refusal after a list 401 preserves only earlier d
   const pending = store.deleteAccount();
   await store.refreshCloudSaves();
   expect(store.getAccountSnapshot().deletion?.kind).toBe('notice');
-  finish(reply(403));
+  finish(reply(status));
   await pending;
+  expect(store.getAccountSnapshot().deletion?.kind).toBe(earlier ? 'notice' : undefined);
   expect((await reload()).getAccountSnapshot().deletion?.kind).toBe(earlier ? 'notice' : undefined);
 });
 
-it.each([200, 403])('a late %i leaves a later sign-in’s notice intact even for the same account', async status => {
+it.each([200, 401, 403])('a late %i leaves a later sign-in’s notice intact even for the same account', async status => {
   const store = await reload();
   let finish!: (response: Response) => void;
   request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));

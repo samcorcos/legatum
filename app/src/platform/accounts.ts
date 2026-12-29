@@ -877,7 +877,7 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     }
     if (!still) {
       // A refused first attempt settles only the doubt it introduced.
-      if (ownNotice && !previous && resp.status >= 400 && resp.status < 500 && resp.status !== 401) setDeletion();
+      if (ownNotice && !previous && resp.status >= 400 && resp.status < 500) setDeletion();
       return { ok: false, error: 'Your session changed.' };
     }
     if (resp.status === 401) {
