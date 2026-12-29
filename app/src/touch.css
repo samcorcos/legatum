@@ -76,7 +76,8 @@
   :where(span.tip-trigger) { display: inline-block; }
   :root .touch-only { display: block; }
   :root .mouse-only { display: none; }
-  /* Include explanations, disclosures, disabled controls and native selectors. */
+  /* Reserve the connection tip's touch target before TopBar measures it. Tip adds data-tip-static after mounting. */
+  .topbar .net,
   :root :is(button, select, input:not([type='checkbox']):not([type='radio']), summary, a[href], [data-tip-static='true']) {
     min-width: 44px;
     min-height: 44px;
