@@ -1,5 +1,7 @@
 # Payoff moments on the map
 
+> **Historical design artifact (October–November 2026).** This note documents the map-effects implementation and review clips from when contested crowns and standalone faction-goal wonders were active. Contested crowns and standalone faction goals were retired when missions became the standard game ([2026-12-28 decision](../decisions/2026-12/28-missions-are-the-standard-game.md)); the underlying map-effect architecture (`momentFx.ts`, `constructionSites.ts`, `landmarks.ts`) remains live, adapted to current scoring.
+
 The user (2026-10-24): "all payoff / investment / building / conquering etc moments should have a rewarding animation." The code is `app/src/map/momentFx.ts` (the plan, one per resolved turn, a pure function of time) and `momentFxDraw.ts` (the drawing), on the combat animation's layer. Everything follows "Map animations" (On or Off; Off shows the new state at once) and `prefers-reduced-motion`, and nothing blocks input. Clips are real turns from the designer's 8.9.6 game, filmed frame by frame at 60 fps (`app/e2e/media/moments-fx.media.ts`, on the cloud box).
 
 ## What ships

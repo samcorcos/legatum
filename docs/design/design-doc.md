@@ -1,10 +1,10 @@
 # Legatum — Design Doc
 
-Started 2026-09-26. Moved here from the former Claude Doc on 2026-12-15 (issue 1907); this file and `decisions/` are now the design source of truth. Some body sections predate later decisions (for example the Mac-first platform line and the Resources and eras section): where they conflict, the newer decision in `decisions/` and the `legatum-*` skills win. Private details (names, family, machines, spending) were removed on import.
+Started 2026-09-26. Moved here from the former Claude Doc on 2026-12-15 (issue 1907); this file and `decisions/` are the design source of truth. Where anything here conflicts with a newer decision in `decisions/` or the live rules references in `.claude/skills/legatum-*`, the newer decision and rules references win. Private details (names, family, machines, spending) were removed on import.
 
 ## Vision and pillars
 
-A historical 4X on a hex map with real peoples (no sci-fi or fantasy, decided 2026-10-10), built to feel familiar to Civ 6 players, for two humans on a permanent team plus 6 AI empires, played in one long sitting (3–6 hours), where the late game is as fun as the opening.
+A historical 4X on a hex map with real peoples (no sci-fi or fantasy, decided 2026-10-10), built to feel familiar to Civ 6 players, with configurable seats and optional permanent teams, where the late game is as fun as the opening.
 
 Every design decision is tested against these pillars:
 
@@ -18,7 +18,7 @@ Every design decision is tested against these pillars:
 8. **Nobody waits.** All players submit orders at once, then everything resolves together, like Diplomacy.
 9. **Strategic diversity, no dominant strategy.** Every viable strategy (rush, wide, defensive expand, economic, diplomatic) has a real counter, rock-paper-scissors style, so the best plan depends on your faction, the map, your neighbours and what opponents are doing, and players adapt instead of repeating one recipe. Expansion is the core loop: staying small ("tall") is deliberately not a viable strategy. The measure: in the simulations, winning strategies stay varied (winner-archetype entropy) and no archetype beats every other in the matchup matrix. AI tuning must not converge on one meta.
 
-Target: 8 empires per game (2 humans + 6 AIs), Mac first, Windows and Linux from the same build (since superseded: the game is a web app). Personal project, built so a commercial release stays possible.
+**Platform and seats:** Web first (static web app; installed desktop and iPhone apps wrap the same build and play offline; see [ARCHITECTURE.md](../../ARCHITECTURE.md)). The design target is two humans on a permanent team plus 6 AI empires, played in 3–6 hours; solo (defaulting to five AI opponents on a Standard map; Blitz defaults to four empires on a Small map) and other seat counts (2–8) are supported. Personal project, built so a commercial release stays possible.
 
 ### What makes the next era worth playing?
 
@@ -41,54 +41,44 @@ These are out by default. A feature comes back only if playtests show the game f
 | District placement puzzles | Spreadsheet-style adjacency optimization | Agreed |
 | Amenities | A second happiness system on top of the first | Agreed |
 | Loyalty | Adds city-flipping bookkeeping instead of direct conquest and occupation | Agreed |
-| Shared ally planning UI | Teammates sit side by side | Agreed |
-| Worker / builder units | Moving workers to improve tiles is pure chores | Proposed |
-| Hand-routed trade units | Replaced by automatic trade between connected systems | Proposed |
-| Hand-moving every late-game warship | Replaced by fleets on fronts (see War) | Proposed |
+| Shared ally planning UI | Teammates coordinate directly (with optional map pings) | Agreed |
+| Worker / builder units | Moving workers to improve tiles is pure chores; cities build improvements directly | Agreed |
+| Hand-routed trade units | Replaced by automatic Food sharing over connected roads and diplomatic deals | Agreed |
+| Separate naval fleets | Land units embark across Coast once Sailing is researched (and across Ocean in the Colonies beta with Sailing and Banking) instead of adding a parallel naval layer | Agreed |
 
 ## Setting and factions
 
-We write our own setting, which keeps a commercial release open. Warhammer 40k and non-commercial Creative Commons settings (Eclipse Phase, etc.) are excluded.
+**Setting:** real historical peoples grounded in history across nine eras from the Ancient Age to the Future Age (decided 2026-10-10; no sci-fi or fantasy).
 
-**Premise:** Legatum is a colony world of the Astrarchy, an interstellar empire that has just collapsed. The relays to the stars went dark and no one is coming back. The factions left behind race to become the Astrarchy's rightful heir on the world it left them. Ruins of its technology dot the map, which gives exploration its hook.
+**Roster (13 historical peoples):** Switzerland, India, Byzantium, Germany, Celts, Mongols, Sparta, Athens, Aztecs, Egypt, Rome, Russia, and Inca (Russia and Inca ship with the Beta tag). Full faction designs, histories and validation checklists live in [`.claude/skills/legatum-factions/SKILL.md`](../../.claude/skills/legatum-factions/SKILL.md) and [`.claude/skills/legatum-rules/references/factions.md`](../../.claude/skills/legatum-rules/references/factions.md).
 
-**Who the factions are:** mostly human lineages that diverged over centuries of isolation, plus one or two truly alien peoples. Like Dune or Sid Meier's Alpha Centauri, they are recognizable but play completely differently. Their strangeness comes from technology, not magic: neural linking, machine uploads, gene sculpting.
+**How factions are designed:** TI4-style asymmetry with compensating drawbacks, grounded in each people's historical story. Every people gets:
 
-**How factions are designed:** mechanics first, then lore that makes them feel inevitable. Each faction gets:
+- One or more core rules it bends that nobody else can
+- A special unit, and for most peoples a special building (a unique building for every people remains a long-term goal)
+- A 16-mission historical tree (for most peoples including a signature great deed; see Victory)
+- A real, load-bearing drawback that pays for its signature strength
 
-- One rule it bends that nobody else can
-- One unique ship or structure
-- One mission tree from its own history (see Victory)
-- One real weakness
-
-**Faction count:** 3 for the prototype, to prove asymmetry works. 8 for the full game, one per seat. Until then, AIs may share factions.
-
-**Balance target:** in AI-vs-AI simulation tournaments, no faction wins more than about 20% or less than about 6% of its seats (fair is 12.5%). Inside that band, distinctiveness beats evenness.
-
-**Draft prototype factions** (placeholders to test the idea):
-
-| Faction | Rule it bends | Victory goal | Weakness |
-| --- | --- | --- | --- |
-| The Tollkeepers (merchant guild) | Own the Astrarchy's old transit network and earn income when anyone uses it | Size of trade network | Weak armies; relies on buying protection |
-| The Choir (hive mind) | No unrest from empire size | Cities linked into the Signal | Cities beyond relay-tower range go dormant |
-| The Remnant (the Astrarchy's garrison descendants) | Can reactivate ancient ruins for tech jumps | Reclaim the Astrarchy's old capitals | Few starting cities; everyone's natural target |
+**Balance target:** in AI-vs-AI simulations, the best faction wins at most 1.5× as often as the worst (pillar 7). Inside that band, distinctiveness beats evenness.
 
 ## Map and core loop
 
-The map is one alien planet on a hex grid, as in Civ 6: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers and Astrarchy ruins. Art is strategy-map style: flat hexes, simple icons, no 3D.
+The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
 
-**Familiar from Civ 6:** hex tiles, cities that claim nearby tiles and push their borders out, tile yields, a tech tree, fog of war. **Deliberately different:** no builder units, no district puzzles, and cities visibly grow on their own.
+**Presentation:** the **3D tabletop map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for phones, installed apps, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
+
+**Familiar from Civ 6:** hex tiles, cities that claim nearby tiles and push their borders out, tile yields, a tech tree, fog of war. **Deliberately different:** no builder units, no district puzzles, and cities visibly grow on their own across eras.
 
 The core loop, which every mechanic must serve:
 
-1. **Explore:** scouts reveal land, ruins and anomalies. This is the part of Civ and Stellaris that already feels great, so we protect it.
+1. **Explore:** scouts and land military units reveal terrain, ancient ruins, natural wonders and barbarian camps.
 2. **Expand:** settlers found cities. Cities claim tiles as they grow.
-3. **Build:** cities grow and get buildings. Growth shows on the map, so empires visibly develop (the SimCity feeling).
+3. **Build:** cities grow and construct buildings, tile improvements and wonders. Growth shows on the map as empires develop across eras.
 4. **Compete:** finish missions, fight wars, make deals, score victory points.
 
-**Proposed yields (5), kept close to Civ 6:** Food, Production, Gold and Science as in Civ, plus Influence, which replaces both Culture and Faith and pays for borders and diplomacy. Each must earn its place in playtests.
+**Yields (4):** Food, Production, Gold and Science (borders expand through population and tile purchases, and diplomacy uses Gold and treaties). Strategic deposits (Iron, Horses, Niter, Coal, Oil, Silicon) and Industry manufacturing chains (Steel, Munitions, Machines, Microchips) gate military and industrial power.
 
-**Proposed scale:** 48 × 32 hexes on one connected continent for 8 empires, with game speeds that set the average pace, from Quick (about 150 turns) to Marathon (about 900); Standard averages about 300 turns, like Civ 6. There is no turn limit unless the host sets one (tuned by simulation). With simultaneous turns, Quick fits a 3–6 hour session; Standard is a longer campaign. The victory-point target sets the actual length.
+**Map sizes and pace:** Small (40 × 26, 2–4 empires, default 4), Standard (48 × 32, 5–8 empires, default 6), and Large (60 × 40, 8 empires). Standard games play until victory with a 500-turn fallback limit (`DEFAULT_TURN_LIMIT`); **Blitz** is a 40-turn mode decided on score ([2026-12-18 decision](decisions/2026-12/18-blitz-mode.md)). There are no Quick or Marathon speeds.
 
 ## Core tradeoffs
 
@@ -98,74 +88,66 @@ Every system exists to force one of these choices. A mechanic that doesn't sharp
 | --- | --- | --- |
 | War vs peace | Land, cities, strategic leverage | Lost trade, broken promises, upkeep, resistance, coalitions against the leader; with sticky alliances, *when* to break is itself the decision |
 | Where production goes | Growth, economy, science, military or wonders | Every turn, each city picks one |
-| Wide vs tall | More cities, land and resources | Rising settler costs, upkeep, distance penalties, harder to defend |
-| Now vs later | Buy now, research the quick payoff, pursue an ambition early | Saving compounds; long techs open better options; reaching early makes you a target |
+| Now vs later | Buy now, research the quick payoff, pursue a mission early | Saving compounds; deeper techs open better options; leading early makes you a target |
 | Security vs greed | Garrisons and walls keep what you have | Every defender is growth not built; simultaneous turns force guessing |
-| Cooperation vs competition | Teammates specialize; allies trade | Allies are still rivals for victory |
+| Cooperation vs competition | Teammates specialize; allies trade | Allies outside your team are still rivals for victory |
 
-Factions tilt these tradeoffs (Tollkeepers make peace pay more, Oathbound make war cheaper), so the same choices look different from each seat. Every choice shows its cost through forecasts and breakdowns.
+Factions tilt these tradeoffs (for example, Switzerland and Byzantium make Gold and peace pay differently, while Sparta, the Mongols and Rome tilt heavily toward early war), so the same choices look different from each seat. Every choice shows its cost through forecasts and breakdowns.
 
 **Tech tree:** see [`.claude/skills/legatum-rules/references/research-and-eras.md`](../../.claude/skills/legatum-rules/references/research-and-eras.md) for the live nine-era tree and [Principles of Economy](principles-of-economy.md) for the enduring economic philosophy.
 
 ## Simultaneous turns
 
-Every player, human or AI, plans at the same time. When everyone locks in, the turn resolves all at once, like Diplomacy. Nobody waits for anyone else's turn.
+Every player, human or AI, plans at the same time. When everyone locks in (or the host's optional planning timer expires), the turn resolves all at once, like Diplomacy. Nobody waits for anyone else's turn.
 
-**Resolution order (fixed, so results are predictable):**
+**Resolution order (`crates/core/src/rules/mod.rs::resolve_turn`):**
 
-1. Movement
-2. Combat
-3. Colonization and claims
-4. Production and growth
-5. Research
-6. Victory-point scoring
+1. Due coalition pacts launch and surprise declarations of war at plain Peace take effect.
+2. Barbarian planning, unit orders, city orders (including mission starts and moves), one-time empire actions and Gold gifts.
+3. Ranged attacks, including aircraft strikes and city-strike bombardment.
+4. Movement rounds with melee combat (looping until nobody advances; moving onto a hostile unit or city is the attack, and meeting engagements resolve simultaneously), followed by barbarian camp clearing.
+5. Pillaging and city founding.
+6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), resting heal and fortification, and Heal-order wake-ups.
+7. City production, growth, Gold income and upkeep, research, borders, roads and strategic supply.
+8. Scoring and victory checks, the diplomacy boundary (treaties, calls to arms, Peace, coalition pledges and pact upkeep; under the Limited wars beta, diplomacy and city settlement run just before scoring), and turn advance.
 
-**Collision rules**, based on Diplomacy:
+Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/references/turn-and-orders.md`](../../.claude/skills/legatum-rules/references/turn-and-orders.md).
 
-- Enemy fleets entering the same hex fight there.
-- Two enemy fleets trying to swap hexes meet in the middle and fight.
-- Two players colonizing the same system on the same turn: the stronger claim (Influence spent) wins, and the loser gets a refund.
+**Resolution playback and reports:** after each turn, movement, fight playback, map effects and a structured turn report show what happened, in order, and why. Results should never feel arbitrary.
 
-**Resolution replay:** after each turn, a short replay and a written report show what happened, in order, and why. Results should never feel arbitrary.
-
-**Setup options:** an optional turn timer. Permanent teams: allies share vision, can't declare war on each other, and share a victory.
+**Setup options:** an optional multiplayer planning timer, pause/resume in online games, and permanent teams (teammates share vision, cannot declare war on each other, and share a victory).
 
 ## Delegation curve
 
-The late game should feel like a growing company's CEO handing off work, one piece at a time, so the job changes without ever feeling like a new job.
+The late game should feel like a growing company's CEO handing off routine work one piece at a time, so the job scales without turning into a jarring phase change.
 
-- **Autopilot everywhere, from turn 1, off by default.** Every planet, region and fleet can be delegated with a focus: growth, industry, science or defense.
-- **The game suggests delegation as things pile up.** For example: "You have 6 mining colonies. Hand them to a governor with an industry focus?" New and minor items get suggested first.
-- **Governors explain themselves.** "Built a shipyard at Vesta because your fleet is below the region's threat level." You can override anything.
-- **An inbox, not chores.** Governors escalate only decisions above a threshold you set: war, big spending, choices between focuses.
-- **One brain.** Governors use the same AI as opponents, so better opponent AI also means better automation.
+- **City automation (`SetCityAutomation`):** any city can be handed to an economic planner (`crates/ai/src/economic_automation.rs::choose`, separate from Hard's war and victory priorities) that picks its buildings, tile improvements and projects. It never trains units, places World Wonders or spends Gold; it is off by default, overridable at any time, and leaves a city alone while the city is working on a mission.
+- **Auto-explore (`Automation::Explore`):** Scouts and land military units can explore automatically, routing around visible or remembered armies and barbarian camps and resting to heal when hurt.
+- **Optional Provinces (Beta):** opt-in rule (`RuleExperiments::provinces`) where Provincial Seats run standing build programmes for member cities and conquered cities choose Annex, Occupy, or Raze.
+- **Player Campaigns removed:** handing a group of land units to the AI to take a city was removed on 2026-12-28 ([decision](decisions/2026-12/28-player-campaigns-removed.md)).
 
 **Success measure:** in playtests, the number of actions a human takes per turn at turn 150 is at most 1.5× the number at turn 20.
 
 ## War
 
-War is about strategy, not moving pieces around. The model combines Stellaris (army composition decides fights) with Hearts of Iron (fronts and objectives), which works well on land because terrain creates real front lines.
+War is fought directly on the hex map under simultaneous turns, where positioning, terrain, logistics and diplomacy decide campaigns rather than automated fronts or AI-run generals (Player Campaigns were removed on 2026-12-28; see [decision](decisions/2026-12/28-player-campaigns-removed.md)).
 
-- **Army templates:** you design army compositions (which unit types, in what mix) and build to them. Quality comes from tech, experience and the general.
-- **Fronts and objectives:** assign armies to a front or target city with a posture: hold, advance or all-out assault. The army plans its own moves.
-- **Auto-resolved battles:** composition vs composition, adjusted for terrain (rivers, mountains, forests, fortifications), supply, general and tech. Every battle gets a report explaining why it went the way it did.
-- **Supply is the strategy layer:** armies far from friendly territory lose strength each turn. Mountain passes, river crossings and encirclement actually matter.
-- **Battle forecast before committing:** win chance and expected losses (see Legibility).
-
-In the early game you still move scouts and individual units by hand, just like Civ 6, which is part of the exploration fun. Fronts take over as armies multiply, following the delegation curve.
-
-**Open:** how much direct control to keep in the late game. We'll learn that in playtests.
+- **Terrain and fortifications matter:** Hills, Forest, Rivers, Mountains, Walls and Siege equipment shape choke points and assaults.
+- **Combined arms across eras:** melee, ranged, mounted, Siege, and late-game air power (Fighters, Bombers and Air Defence) counter one another.
+- **Strategic supply chains:** Industry manufacturing chains (Steel, Munitions, Machines, Microchips) and contestable resource tiles tie military capacity to territory and roads.
+- **Battle forecasts before committing:** expected damage, losses and city capture odds are computed by the core engine before you submit orders (see Legibility).
+- **Diplomacy and coalitions:** sticky alliances, occupation locks and balance-of-power coalitions shape when wars open and how they settle ([Principles of Diplomacy](principles-of-diplomacy.md)).
 
 ## Victory and anti-snowball
 
-A team wins by reaching its victory-point target (10 VP for each member) and holding it for ten turns. Points count live on a public track, so everyone always knows the race.
+A team wins immediately by being the **last team standing** or the **sole team still holding an original capital of its own** (every rival's original capital has fallen), or by reaching its **victory-point target** (10 VP for each member) and holding it for ten turns (`crates/core/src/scoring.rs`). If nobody wins before the turn limit (500 turns by default), the highest VP wins; in **Blitz**, the highest score after turn 40 wins. Points count live on a public track, so everyone always knows the race.
 
 | Point source | How it works |
 | --- | --- |
 | Missions | Every people has a tree of 16, drawn from its own history: two for each Age from the Classical to the Future, 1 VP each. Finishing either one opens the next Age's pair. Missions up to the Renaissance are kept for good. From the Industrial Age on they score only while their city is held, so rivals always have somewhere to march |
 | Captured capitals | 1 VP for each rival original capital while it is held |
 
-Missions have been the standard way to score since 2026-12-28 ([decision](decisions/2026-12/28-missions-are-the-standard-game.md)). They replaced contested titles, Age cards, faction goals and VP for world wonders. How trees are written: [missions/README.md](missions/README.md).
+Missions have been the standard way to score since 2026-12-28 ([decision](decisions/2026-12/28-missions-are-the-standard-game.md)). They replaced contested titles, Age cards, standalone faction goals and VP for world wonders. How trees are written: [missions/README.md](missions/README.md).
 
 Enduring scoring philosophy lives in [Principles of Victory](principles-of-victory.md).
 
@@ -176,61 +158,45 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
-**Setup options:** map size, permanent teams, AI level and Blitz (a 40-turn game decided on score).
+**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Limited wars, Colonies) and Blitz (a 40-turn game decided on score).
 
 ## AI plan
 
-The AI is split into two parts: code that lists every legal option and forecasts each one, and a swappable brain that picks. We start simple and escalate only when simulations show we need to.
+The AI operates strictly on each seat's fogged `PlayerView` with zero hidden resource bonuses. Full AI architecture lives in [ARCHITECTURE.md](../../ARCHITECTURE.md#ai-layers):
 
-**The rules layer (always code):** generates legal orders and computes facts for each, such as a battle's win chance, the yield change or the threat nearby. It is the same forecasting that humans see in the interface.
-
-**Brains, in order of escalation:**
-
-1. **Scripted rules with knobs.** How much to value economy vs military, how cautious to be, when a war is winnable. Fast to build and easy to debug.
-2. **Knobs tuned by simulation.** Thousands of AI-vs-AI games automatically search for the knob settings that win most often.
-3. **A learned model, only if step 2 stalls or proves exploitable.** Either Laya (open, runs locally on a Mac, can be fine-tuned on our game) or a small custom network trained on self-play. Whichever wins in tournaments ships.
-
-**Hunting exploits:** adversarial AIs whose only goal is finding cheap tricks against the main AI. When they find one, we fix it before a player does.
-
-**Difficulty:** each brain gets a chess-style Elo rating from tournaments. Easier levels make noisier decisions and look ahead less. No level gets hidden resource bonuses.
-
-**Diplomacy personality** (explaining grievances, negotiating in words) could use a language model later. It is not needed for the first versions.
+- **Deterministic scripted brains (`crates/ai`):** Easy, Normal and Hard scale decision knobs, strategic planning and combat discipline without altering rules or yields.
+- **Seeded tactical search:** human-facing Hard seats wrap the scripted brain in `SearchBrain` (`SearchConfig::live_hard()`), keeping every game deterministically replayable.
+- **Simulation tuning and benchmarks:** `legatum-sim` runs thousands of headless AI-vs-AI games to measure faction balance, strategy diversity and regressions against human-proxy and benchmark suites.
+- **Offline RL research:** `crates/rl` exposes a fog-isolated C ABI environment for self-play research separate from the shipping brains.
 
 ## Legibility
 
 A new player should never make an obviously bad decision because the game hid the consequences. The fix for Civ VI's plugin problem is built in.
 
-- **Every number breaks down on hover.** "+14 Science = 8 base + 4 lab + 2 from the Choir trade deal."
-- **Every choice shows its forecast,** both now and several turns out, computed by running the real simulation, not by a hand-written estimate.
-- **Battle forecasts** before you commit a fleet: win chance and expected losses.
-- **An optional advisor** flags clearly bad moves and says why, in one line.
+- **Every number breaks down on hover.** "+11 Science = 2 Capital + 2 Citizens + 3 Library + 4 University."
+- **Every choice shows its forecast,** computed by running the real simulation, not by a hand-written estimate.
+- **Battle forecasts** before you commit an attack: expected damage, losses and city capture odds.
+- **An optional advisor** flags clearly bad moves and teaches optional controls in one line without issuing orders.
 - **Turn reports** explain what happened and why (see Simultaneous turns).
 
 ## Technical architecture
 
-The heart of the game is a Rust simulation core: game state + everyone's orders + a random seed produce the next state, identically on every machine. It has no graphics code. Everything else is built around it.
+The heart of the game is a deterministic Rust simulation core (`crates/core`, integer math only, no I/O): game state + everyone's orders + a random seed produce the next state identically on every platform. Everything else is a thin host around it; see [ARCHITECTURE.md](../../ARCHITECTURE.md) for the full crate graph and data flow.
 
 | Component | Built with | What it does |
 | --- | --- | --- |
-| Simulation core | Rust, integer math only | All game rules. Deterministic, so every machine computes the same turn |
-| Web app | TypeScript UI, 2D hex renderer, the engine as WASM | Screens, tooltips and the strategy map, in the browser. The iPhone app (Capacitor) and the desktop app for Windows, macOS and Linux (Electron, for Steam and other stores) wrap the same build today and play offline; the iPhone app also runs the engine as native code, and apps may hold more native code where a platform needs it (2026-12-20) |
-| Headless simulation runner | Rust command-line tool | Runs thousands of AI-vs-AI games in parallel across all CPU cores and logs results |
-| Training bridge | Python bindings (PyO3) | Lets Python training code (PyTorch, Laya) drive the game directly, if we reach AI step 3 |
-| Multiplayer | Lockstep order exchange | Only orders cross the network. One machine hosts on the LAN; later a small relay server for internet play, with no redesign |
+| Simulation core (`crates/core`) | Rust, integer math only | All game rules, views, forecasts and scoring. Deterministic across native and WASM |
+| Web app & installed wrappers (`app/`, `crates/wasm`, `crates/map-web`, `crates/native`, `crates/render`) | TypeScript/React UI, WebGPU 3D tabletop map (default on desktop/tablet), permanent 2D Strategy View canvas, WASM engine | Runs in the browser as a static web app; Electron desktop and Capacitor iPhone wrappers pack the same build for offline play, with the iPhone app linking `crates/native` and `crates/render` |
+| Headless runner & analysis (`crates/sim`, `crates/archive`, `crates/analysis`) | Rust CLI and libraries | Runs parallel AI-vs-AI simulations, determinism pin checks, recordings and diagnostics |
+| Offline RL environment (`crates/rl`) | Rust (`rlib` + `cdylib` C ABI) | Fog-isolated tensor environment for self-play research |
+| Online multiplayer (`crates/wasm/src/host`, `infra/relay`) | Browser-hosted authoritative `Session` over Cloudflare Worker WebSocket relay | Players send orders to the host's tab and receive per-seat fogged views; the relay parses no game state |
 
-**Determinism test:** the same seed and orders must produce an identical state fingerprint on every platform. It runs automatically on every change, because a mismatch would break multiplayer.
+**Determinism test:** the same seed and orders must produce an identical state fingerprint on every platform, verified automatically across native and WASM tapes on every change.
 
-## Open questions
+## Open design tracks
 
-
-
-- [ ] Final title (working title: Legatum)
-- [ ] Final yield set (5 proposed)
-- [x] Map size and turn count (Civ 6 Standard and about 200 turns proposed)
-- [ ] Navies and oceans: how much do they matter?
-- [ ] Points per title, and whether all titles are worth the same
-- [ ] How much direct war control remains in the late game
+Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Provinces, Limited wars, and Colonies betas, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
 
 ## Economy, resources and eras
 
-Enduring economic philosophy lives in [Principles of Economy](principles-of-economy.md). Live resource, manufacturing, supply, and technology rules live in [`.claude/skills/legatum-rules/references/economy-and-purchases.md`](../../.claude/skills/legatum-rules/references/economy-and-purchases.md) and [`.claude/skills/legatum-rules/references/research-and-eras.md`](../../.claude/skills/legatum-rules/references/research-and-eras.md). (The older sci-fi "Astrarchy / Relay Cores / Eurekas / capped stockpile" draft that stood here was superseded by historical eras and Industry.)
+Enduring economic philosophy lives in [Principles of Economy](principles-of-economy.md). Live resource, manufacturing, supply, and technology rules live in [`.claude/skills/legatum-rules/references/economy-and-purchases.md`](../../.claude/skills/legatum-rules/references/economy-and-purchases.md) and [`.claude/skills/legatum-rules/references/research-and-eras.md`](../../.claude/skills/legatum-rules/references/research-and-eras.md).

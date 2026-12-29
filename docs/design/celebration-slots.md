@@ -64,7 +64,4 @@ wherever a spot fits it, clear of the measured cards, report and controls; if th
 that adjustment. Reduced motion uses static rays, a fixed ruin mark/reveal boundary, the Scout
 at its real neighbor, and static counter deltas. No camera or counter flight is animated in that mode.
 
-`app/e2e/celebrate.spec.ts` checks both looks at 390, 430, 1024 and 1440 px, tests card/text
-bounds throughout arrival, captures every visible tier, and checks real first-turn
-ruin feedback, report deferral, interruption and reduced motion. These browser specs
-must be run by the reviewer: this worktree's sandbox cannot launch browsers.
+`app/e2e/celebrate.spec.ts` checks the atlas look across `1000 × 600`, `1024 × 900`, and `1440 × 900` viewports: it captures every visible tier (`minor`, `notable`, `major`, `legendary`), verifies End Turn stays clickable and the three-card cap / `+N more` report handoff work, tests card/text bounds throughout arrival against the VP race and open panels (`1024` and `1440` px), checks report deferral and legendary city-tile clearance (`1440` px), audits compact contrast (`1000 × 600`), verifies real first-turn ruin feedback and reduced motion, and checks cleared barbarian camp cards, the barbarian raid film and looted-city card, leader-ribbon clearance in an 8-empire game, moment vignettes, reward emblems, and the own-tech unlock card.

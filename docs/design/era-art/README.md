@@ -1,18 +1,22 @@
 # Era takeover key art
 
-Seven era-generic full-screen paintings for the approved era overhaul. These shared scenes celebrate human progress and are intentionally not faction-specific. They are wired into the era-up takeover (`app/src/celebrate/EraUpTakeover.tsx`, `eraArt.ts`), which loads the two JPEG derivatives below (`<era>-1280.jpg`, `<era>-1920.jpg`, quality 84, about 0.5 and 0.9 MB) through `srcset`, so the bundle does not carry the 3.5 MB PNG masters twice. The 720 × 1280 phone crops stay unused (phone is not a target).
+> **Historical art-drop note (October 2026).** This document recorded the original seven-era takeover art set and the October 2026 takeover copy (when eras listed three era objectives and a crown race). The live game now spans nine eras (adding Machine and Contemporary art in `app/src/assets/eras/`) and scores via mission trees and captured original capitals ([2026-12-28 decision](../decisions/2026-12/28-missions-are-the-standard-game.md)).
 
-Each master is 1920 × 1080. The 1280 × 720 image is a landscape derivative; the 720 × 1280 portrait file is a focal-aligned 9:16 crop composed for a phone takeover. Each master has a neighboring .prompt.txt with the complete generation prompt. The series uses a refined oil-paint technique, visible brushwork, satin glazes, subtle atlas-like shadow hatching, and parchment-compatible pigments.
+Era-generic full-screen paintings for the era takeover. These shared scenes celebrate human progress and are intentionally not faction-specific. They are wired into the era-up takeover (`app/src/celebrate/EraUpTakeover.tsx`, `eraArt.ts`), which loads the two JPEG derivatives below (`<era>-1280.jpg`, `<era>-1920.jpg`, quality 84, about 0.3–1.0 MB) through `srcset`. The original 3.5 MB PNG masters, 720 × 1280 phone crops, and contact sheet (`era-key-art.png`) are no longer kept in the repository.
 
-| Era | 1920 × 1080 master | 1280 × 720 | 720 × 1280 phone crop | Prompt |
-|---|---|---|---|---|
-| Ancient | [ancient.png](../../../app/src/assets/eras/ancient.png) | [ancient-1280.png](../../../app/src/assets/eras/ancient-1280.png) | [ancient-portrait.png](../../../app/src/assets/eras/ancient-portrait.png) | [ancient.prompt.txt](../../../app/src/assets/eras/ancient.prompt.txt) |
-| Classical | [classical.png](../../../app/src/assets/eras/classical.png) | [classical-1280.png](../../../app/src/assets/eras/classical-1280.png) | [classical-portrait.png](../../../app/src/assets/eras/classical-portrait.png) | [classical.prompt.txt](../../../app/src/assets/eras/classical.prompt.txt) |
-| Medieval | [medieval.png](../../../app/src/assets/eras/medieval.png) | [medieval-1280.png](../../../app/src/assets/eras/medieval-1280.png) | [medieval-portrait.png](../../../app/src/assets/eras/medieval-portrait.png) | [medieval.prompt.txt](../../../app/src/assets/eras/medieval.prompt.txt) |
-| Renaissance | [renaissance.png](../../../app/src/assets/eras/renaissance.png) | [renaissance-1280.png](../../../app/src/assets/eras/renaissance-1280.png) | [renaissance-portrait.png](../../../app/src/assets/eras/renaissance-portrait.png) | [renaissance.prompt.txt](../../../app/src/assets/eras/renaissance.prompt.txt) |
-| Industrial | [industrial.png](../../../app/src/assets/eras/industrial.png) | [industrial-1280.png](../../../app/src/assets/eras/industrial-1280.png) | [industrial-portrait.png](../../../app/src/assets/eras/industrial-portrait.png) | [industrial.prompt.txt](../../../app/src/assets/eras/industrial.prompt.txt) |
-| Modern | [modern.png](../../../app/src/assets/eras/modern.png) | [modern-1280.png](../../../app/src/assets/eras/modern-1280.png) | [modern-portrait.png](../../../app/src/assets/eras/modern-portrait.png) | [modern.prompt.txt](../../../app/src/assets/eras/modern.prompt.txt) |
-| Future | [future.png](../../../app/src/assets/eras/future.png) | [future-1280.png](../../../app/src/assets/eras/future-1280.png) | [future-portrait.png](../../../app/src/assets/eras/future-portrait.png) | [future.prompt.txt](../../../app/src/assets/eras/future.prompt.txt) |
+Each checked-in painting has a 1920 × 1080 JPEG, a 1280 × 720 landscape JPEG, and a neighboring prompt file. The series uses a refined oil-paint technique, visible brushwork, satin glazes, subtle atlas-like shadow hatching, and parchment-compatible pigments.
+
+| Era | 1920 × 1080 JPEG | 1280 × 720 JPEG | Prompt |
+|---|---|---|---|
+| Ancient | [ancient-1920.jpg](../../../app/src/assets/eras/ancient-1920.jpg) | [ancient-1280.jpg](../../../app/src/assets/eras/ancient-1280.jpg) | [ancient.prompt.txt](../../../app/src/assets/eras/ancient.prompt.txt) |
+| Classical | [classical-1920.jpg](../../../app/src/assets/eras/classical-1920.jpg) | [classical-1280.jpg](../../../app/src/assets/eras/classical-1280.jpg) | [classical.prompt.txt](../../../app/src/assets/eras/classical.prompt.txt) |
+| Medieval | [medieval-1920.jpg](../../../app/src/assets/eras/medieval-1920.jpg) | [medieval-1280.jpg](../../../app/src/assets/eras/medieval-1280.jpg) | [medieval.prompt.txt](../../../app/src/assets/eras/medieval.prompt.txt) |
+| Renaissance | [renaissance-1920.jpg](../../../app/src/assets/eras/renaissance-1920.jpg) | [renaissance-1280.jpg](../../../app/src/assets/eras/renaissance-1280.jpg) | [renaissance.prompt.txt](../../../app/src/assets/eras/renaissance.prompt.txt) |
+| Industrial | [industrial-1920.jpg](../../../app/src/assets/eras/industrial-1920.jpg) | [industrial-1280.jpg](../../../app/src/assets/eras/industrial-1280.jpg) | [industrial.prompt.txt](../../../app/src/assets/eras/industrial.prompt.txt) |
+| Machine | [machine-1920.jpg](../../../app/src/assets/eras/machine-1920.jpg) | [machine-1280.jpg](../../../app/src/assets/eras/machine-1280.jpg) | [machine.art-pass-2.prompt.txt](../../../app/src/assets/eras/machine.art-pass-2.prompt.txt) |
+| Modern | [modern-1920.jpg](../../../app/src/assets/eras/modern-1920.jpg) | [modern-1280.jpg](../../../app/src/assets/eras/modern-1280.jpg) | [modern.prompt.txt](../../../app/src/assets/eras/modern.prompt.txt) |
+| Contemporary | [contemporary-1920.jpg](../../../app/src/assets/eras/contemporary-1920.jpg) | [contemporary-1280.jpg](../../../app/src/assets/eras/contemporary-1280.jpg) | [contemporary.art-pass-2.prompt.txt](../../../app/src/assets/eras/contemporary.art-pass-2.prompt.txt) |
+| Future | [future-1920.jpg](../../../app/src/assets/eras/future-1920.jpg) | [future-1280.jpg](../../../app/src/assets/eras/future-1280.jpg) | [future.prompt.txt](../../../app/src/assets/eras/future.prompt.txt) |
 
 ## Prompts
 
@@ -62,9 +66,9 @@ Full prompt: [future.prompt.txt](../../../app/src/assets/eras/future.prompt.txt)
 
 ## Contact sheet
 
-![Seven era takeover paintings in a vertically stacked phone-friendly contact sheet](era-key-art.png)
+The original stacked phone contact sheet (`era-key-art.png`) is no longer stored in the repository; inspect the live JPEGs in the table above.
 
 
 ## In the game
 
-The takeover at 1000 × 600 and 1440 × 900, and the board repainted by era, are in [`in-game/`](in-game/) (written by `app/e2e/era-takeover.spec.ts`). The takeover covers the screen with the era's painting, a short animation (under 3 s; none under reduced motion), then what changes: new units and buildings, the era's three objectives, the crown race and how your cities now look. Return, Esc or Continue closes it at any moment.
+The takeover at 1000 × 600 and 1440 × 900, and the board repainted by era, are in [`in-game/`](in-game/) (captured by `app/e2e/era-takeover.spec.ts` during the October 2026 art pass). At that time the takeover listed new units and buildings, the era's three objectives, the crown race and how cities now looked; under current rules, eras open new mission pairs rather than three era objectives or a crown race. Return, Esc or Continue closes it at any moment.

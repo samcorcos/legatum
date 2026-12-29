@@ -1,21 +1,23 @@
 # Right sidebar design review
 
+> **Historical review artifact (October 2026).** This review note captures an October 2026 sidebar redesign from when three crown medallions, era objectives, and standalone faction goals were live UI. Contested crowns, era objectives, and standalone faction goals were retired when missions became the standard game ([2026-12-28 decision](../decisions/2026-12/28-missions-are-the-standard-game.md)), and the review screenshot directories referenced below (`before/`, `after/`, `expanded/`) are no longer stored in the repository.
+
 One column holds the race, this turn's action, and the minimap. The soonest hold countdown is the headline. With no hold, the headline is your standing. Coalition and desertion share a disclosure; How You Win shows one objective and opens the full score ledger. Three crown medallions show their holders, with the existing rule cards on hover or keyboard focus. The faction goal is one line, with its rule and action behind that line.
 
 The top bar now opens the score ledger without repeating the points and countdown. Standings, other holds, unclaimed points, and diplomacy sit behind All empires. City alarms, orders, and turn reviews sit behind Turn details. The existing next-decision logic still determines the primary button.
 
 The column has one capped scroll area. Its headline sticks while the details scroll; the next action, Ready anyway, and minimap stay outside that scroll area. There is no height-fitting observer or nested standings scroll. The left selection area is reserved for the separate unit/city panel work.
 
-## Screenshot pairs
+## Screenshot pairs (no longer stored in the repository)
 
 | State | 1000 × 600 | 1440 × 900 |
 | --- | --- | --- |
-| Early, turn 20 | [Before](before/early-1000x600.png) · [After](after/early-1000x600.png) | [Before](before/early-1440x900.png) · [After](after/early-1440x900.png) |
-| Mid, turn 117 | [Before](before/mid-1000x600.png) · [After](after/mid-1000x600.png) | [Before](before/mid-1440x900.png) · [After](after/mid-1440x900.png) |
-| Late, you hold 10 VP; coalition and desertion | [Before](before/holding-1000x600.png) · [After](after/holding-1000x600.png) | [Before](before/holding-1440x900.png) · [After](after/holding-1440x900.png) |
-| Late, a rival holds 10 VP | [Before](before/rival-1000x600.png) · [After](after/rival-1000x600.png) | [Before](before/rival-1440x900.png) · [After](after/rival-1440x900.png) |
+| Early, turn 20 | `before/early-1000x600.png` · `after/early-1000x600.png` | `before/early-1440x900.png` · `after/early-1440x900.png` |
+| Mid, turn 117 | `before/mid-1000x600.png` · `after/mid-1000x600.png` | `before/mid-1440x900.png` · `after/mid-1440x900.png` |
+| Late, you hold 10 VP; coalition and desertion | `before/holding-1000x600.png` · `after/holding-1000x600.png` | `before/holding-1440x900.png` · `after/holding-1440x900.png` |
+| Late, a rival holds 10 VP | `before/rival-1000x600.png` · `after/rival-1000x600.png` | `before/rival-1440x900.png` · `after/rival-1440x900.png` |
 
-[Expanded states](expanded/) capture the column with disclosures open after the wheel and keyboard reachability checks, with the headline and action still visible. The outline shows keyboard focus on the scroll region.
+Expanded states (`expanded/`, no longer stored in the repository) captured the column with disclosures open after the wheel and keyboard reachability checks, with the headline and action still visible. The outline showed keyboard focus on the scroll region.
 
 ## Provenance and reproduction
 
