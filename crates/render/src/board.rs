@@ -276,10 +276,10 @@ impl Garrison {
         all
     }
 
-    /// All the ground that anybody in a large town may ever take, and all that those on the hexes round it may. What many of them
-    /// need is there as often.
-    fn ever_takes() -> &'static [Vec<plan::Taken>; 2] {
-        static ALL: LazyLock<[Vec<plan::Taken>; 2]> = LazyLock::new(|| {
+    /// All the ground that anybody in a large town may ever take, and all that those on the hexes round it may, each with how
+    /// many of them need it.
+    fn ever_takes() -> &'static [Vec<(plan::Taken, f32)>; 2] {
+        static ALL: LazyLock<[Vec<(plan::Taken, f32)>; 2]> = LazyLock::new(|| {
             let airs = [None, Some(AIR_WIDE)];
             let all = (0..3).flat_map(|units| airs.map(|air| (units, air)));
             let all = all.flat_map(|(units, air)| {
@@ -297,12 +297,19 @@ impl Garrison {
                 })
             };
             let all: Vec<_> = all.filter(|g| g.units > 0 || g.air.is_some()).collect();
-            [
-                all.iter().flat_map(|g| g.takes()).collect(),
-                (all.iter().filter(|g| g.air.is_none()))
-                    .flat_map(|g| beside(*g))
-                    .collect(),
-            ]
+            let own: Vec<_> = all.iter().flat_map(|g| g.takes()).collect();
+            let land = all.iter().filter(|g| g.air.is_none());
+            let beside: Vec<_> = land.flat_map(|g| beside(*g)).collect();
+            [own, beside].map(|all| {
+                let mut each: Vec<(plan::Taken, f32)> = vec![];
+                for taken in all {
+                    match each.iter_mut().find(|(t, _)| *t == taken) {
+                        Some((_, times)) => *times += 1.,
+                        None => each.push((taken, 1.)),
+                    }
+                }
+                each
+            })
         });
         &ALL
     }

@@ -39,6 +39,7 @@ import { battleSoundCues } from '../feel/battleSound';
 import { useSettleInspector } from './settleInspector';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
 import { addPin, pinBlocked, removePin } from '../mapPins';
+import { CITY_SHIMMER_MS, cityShimmer } from './cityShimmer';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, replayCues, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
@@ -883,6 +884,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     cues: null as { list: MapCue[]; start: number } | null,
     arrow: null as { from: Hex | null; to: Hex; start: number } | null,
     pings: livePings,
+    focus,
     cityPins,
     anim,
     seat,
@@ -891,7 +893,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -944,6 +946,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Center on focus requests; a `clear` request (a turn report line) settles on the nearest tile position no panel covers.
   // On the 3D table, switching animations on or off ends a glide under way, and otherwise leaves the view where the player has it.
   const focused = useRef<typeof focus>(null);
+  // The shimmer on the city a mission's button leads to: which request it answers, and when it was first drawn.
+  const shimmer = useRef({ seq: 0, at: -Infinity });
   useEffect(() => {
     if (!focus || (cam.current.table && focused.current === focus)) return;
     focused.current = focus;
@@ -1532,10 +1536,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           ribbonUnfurl.set(id, unfurlAt(t - at));
         }
       }
+      const shimmerSeq = f.focus?.shimmer ? f.focus.seq : 0;
+      if (shimmerSeq !== shimmer.current.seq) shimmer.current = { seq: shimmerSeq, at: shimmerSeq ? t : -Infinity };
+      const shimmerMs = t - shimmer.current.at, shimmerLive = shimmerMs < CITY_SHIMMER_MS;
       const celebrating = !still && !!f.celebration.active && t - celebStarted < EFFECT_MS + 50;
       // One full unclipped frame after any full-frame animation/effect ends so movement reach
       // (suppressed while unitPos.size > 0) and cleared overlays repaint across the whole map.
-      const fullMotion = animating || celebrating || cueLive || arrowLive || pingLive || ribbonLive;
+      const fullMotion = animating || celebrating || cueLive || arrowLive || pingLive || ribbonLive || shimmerLive;
       const motionEnding = fullMotionEnding(hadFullMotion, fullMotion);
       hadFullMotion = fullMotion;
       const siegePulse = !still && f.siege.size > 0 && t - lastPulse > 33;
@@ -1559,7 +1566,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // A mark that lies on the leaned table has no box of its own to repaint.
       if (onTable && (hoverDirty.current || orderConfirmLive || confirmClean)) dirty.current = true;
       const hoverMoved = hoverDirty.current && !dirty.current;
-      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
+      if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !ribbonLive && !shimmerLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
         // the whole map for every stage cost a slow machine more than the painting did.
         if (!terrainWaiting || !stepTerrain()) return;
@@ -1577,7 +1584,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // Water and visible solid pieces share one slow tick. A clipped repaint leaves the GPU picture alone.
       const surfaceTick = idleTick && tableIdle;
       const selectedAir = f.selection?.kind === 'air' ? f.selection.id : null;
-      const pulseOnly = (!standing.current || standing.current.view === f.view) && !recording3d && !surfaceTick && !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating
+      const pulseOnly = (!standing.current || standing.current.view === f.view) && !recording3d && !surfaceTick && !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !shimmerLive && !celebrating
         && (!pulse || !!lastRing) && (!(siegePulse || smoulderTick) || lastAmbient.length > 0);
       const drawT = pulseOnly ? lastFullT : t;
       if (!pulseOnly) lastFullT = t;
@@ -1711,6 +1718,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         tombOrder: f.tombOrder,
         cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay, plan ? (hex) => cueLeave(plan, hex) : undefined) : [],
         pings: pingMarks,
+        shimmer: shimmerLive ? { hex: f.focus!.hex, look: cityShimmer(shimmerMs, still) } : null,
         cityPins: f.cityPins,
         ribbonUnfurl,
         reportArrow: (drawnArrow.current = f.arrow ? arrowAt(f.arrow, t - f.arrow.start) : null),
