@@ -35,7 +35,7 @@ export function SettlementTable({ view, front, offer, close, back }: { view: Pla
           {offer && !d.impose && <p className="dt-note">{d.unchanged ? 'Change a city to make a counter-offer.' : 'Sending a counter-offer ends their offer.'}</p>}
           <div className="pt-actions">
             <button ref={cancel} className="btn quiet" onClick={back ?? close}>{back ? 'Back' : 'Cancel'}</button>
-            <button className={`btn ${d.answer === 'no' ? 'quiet' : 'primary'}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>{d.impose ? 'Impose Peace' : offer ? 'Send counter-offer' : 'Offer Peace'}</button>
+            <button className={`btn ${d.answer === 'no' && !d.impose ? 'quiet' : 'primary'}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>{d.impose ? 'Impose Peace' : offer ? 'Send counter-offer' : 'Offer Peace'}</button>
           </div>
           {d.impose && !d.blocked && <p className="pt-deal-window">{IMPOSE_WHEN}</p>}
           {d.action && !d.blocked && !d.impose && <p className="pt-deal-window">Sent when you end the turn. {answerWindow(front, them)}</p>}

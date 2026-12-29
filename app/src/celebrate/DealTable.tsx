@@ -232,7 +232,7 @@ function TermsTable({ view, team, initialKind, initialGold = 0, initialGpt = 0, 
           {shared.length > 0 && <p id="dt-kinds-why" className="dt-kinds-why" data-testid="deal-kinds-why">{shared.map((r) => r.text).join(' ')}</p>}
         </div>
 
-        {ask && kind === 'Peace' && <button type="button" className="dt-add-btn" data-testid="deal-ask-city" onClick={ask}>+ Ask for a city</button>}
+        {ask && kind === 'Peace' && <button type="button" className="dt-add-btn dt-ask-city" data-testid="deal-ask-city" onClick={ask}>+ Ask for a city</button>}
 
         {deals ? <div className="dt-sides">
           <Side {...d.sides.ours} crest={<EmpireMark view={view} team={view.team} size={25} />} title="You give" testId="deal-you-give" goldSync={goldSync} onInvalidChange={onInvalidChange} />

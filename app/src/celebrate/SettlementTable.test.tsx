@@ -49,6 +49,15 @@ it.each(shells)('%s: imposes Peace on the cities you occupy, whatever the offer 
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10], impose: true }]);
 });
 
+it.each(shells)('%s: gives a long list back at once', (_, open) => {
+  war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 2, 0)] });
+  open();
+  act(() => tid('settle-all').click());
+  act(() => tid('settle-11').querySelector('button')!.click());
+  act(() => tid('settlement-propose').click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [11], impose: true }]);
+});
+
 it.each(shells)('%s: tells the beaten side, whose own offer stays an ordinary one', (_, open) => {
   war({ imposed_on: true, cities: [city(12, 0, 2)] });
   open();
