@@ -7,12 +7,12 @@ import { empireTitle } from '../empires';
 import { upperFirst } from '../plural';
 import { withThe } from '../resources';
 import type { PeaceProposal, PlayerView, WarFront } from '../types';
-import { settlementVerdict, SettlementTerms } from '../ui/SettlementTerms';
+import { IMPOSE_WHEN, settlementVerdict, SettlementTerms } from '../ui/SettlementTerms';
 import { keepNameTogether } from '../ui/nameWrap';
 import { Verdict } from './DealTable';
 import { armyLine, People, Plate, Top } from './PeaceTalks';
 
-export function SettlementTable({ view, front, offer, close }: { view: PlayerView; front: WarFront; offer?: PeaceProposal; close(): void }) {
+export function SettlementTable({ view, front, offer, close, back }: { view: PlayerView; front: WarFront; offer?: PeaceProposal; close(): void; /** Opened from the deal table to ask for a city. */ back?(): void }) {
   const team = front.enemy;
   const d = useSettlementDraft(view, front, offer);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -26,18 +26,19 @@ export function SettlementTable({ view, front, offer, close }: { view: PlayerVie
       <People view={view} team={view.team} own />
       <section className="pt-deal-card dt-card" aria-label={`Peace with ${them}`} data-testid="settlement-table">
         <div className="dt-scroll">
-          <div className="pt-deal-head dt-head"><h1>{offer ? 'Your counter-offer to' : 'Peace with'} {keepNameTogether(them)}</h1></div>
-          <SettlementTerms view={view} draft={d} name={upperFirst(them)} />
+          <div className="pt-deal-head dt-head"><h1>{d.impose ? 'Impose Peace on' : offer ? 'Your counter-offer to' : 'Peace with'} {keepNameTogether(them)}</h1></div>
+          <SettlementTerms view={view} draft={d} name={upperFirst(them)} asking={!!back} />
         </div>
         <footer className="pt-deal-foot dt-foot">
           <Verdict verdict={verdict} retry={() => {}} />
           {d.blocked && <p className="pt-blocked">{d.blocked}</p>}
-          {offer && <p className="dt-note">{d.unchanged ? 'Change a city to make a counter-offer.' : 'Sending a counter-offer ends their offer.'}</p>}
+          {offer && !d.impose && <p className="dt-note">{d.unchanged ? 'Change a city to make a counter-offer.' : 'Sending a counter-offer ends their offer.'}</p>}
           <div className="pt-actions">
-            <button ref={cancel} className="btn quiet" onClick={close}>Cancel</button>
-            <button className={`btn ${d.answer === 'no' ? 'quiet' : 'primary'}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>{offer ? 'Send counter-offer' : 'Offer Peace'}</button>
+            <button ref={cancel} className="btn quiet" onClick={back ?? close}>{back ? 'Back' : 'Cancel'}</button>
+            <button className={`btn ${d.answer === 'no' ? 'quiet' : 'primary'}`} data-testid="settlement-propose" disabled={!!d.blocked || d.unchanged} onClick={send}>{d.impose ? 'Impose Peace' : offer ? 'Send counter-offer' : 'Offer Peace'}</button>
           </div>
-          {d.action && !d.blocked && <p className="pt-deal-window">Sent when you end the turn. {answerWindow(front, them)}</p>}
+          {d.impose && !d.blocked && <p className="pt-deal-window">{IMPOSE_WHEN}</p>}
+          {d.action && !d.blocked && !d.impose && <p className="pt-deal-window">Sent when you end the turn. {answerWindow(front, them)}</p>}
         </footer>
       </section>
       <People view={view} team={team} />

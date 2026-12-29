@@ -79,7 +79,7 @@ export function recentOfferOutcomes(view: PlayerView, reports: readonly { events
 function queuedNoun(view: PlayerView, order: Order): string {
   switch (order.type) {
     case 'ProposeTreaty': return `your ${treatyLabel(order.kind)} offer`;
-    case 'ProposeSettlement': return 'your Peace offer';
+    case 'ProposeSettlement': return order.impose ? 'imposing Peace' : 'your Peace offer';
     case 'DeclareWar': return 'your declaration of War';
     case 'BreakTreaty': return order.agreement === 'OpenBorders' ? 'closing the borders' : 'leaving the Alliance';
     case 'RespondToProposal': {

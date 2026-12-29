@@ -18,6 +18,8 @@ export interface SettlementDraft {
   blocked: string | null;
   /** The table shows their open offer exactly: there is nothing new to send. */
   unchanged: boolean;
+  /** They have no free city: these terms need no signature. */
+  impose: boolean;
   propose(): boolean;
 }
 
@@ -25,10 +27,12 @@ export interface SettlementDraft {
 export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: PeaceProposal): SettlementDraft {
   const client = useGame((s) => s.client);
   const queued = useGame((s) => (s.orders[s.seat] ?? []).find((o): o is Extract<Order, { type: 'ProposeSettlement' }> => o.type === 'ProposeSettlement' && o.to === front.enemy));
-  const all = front.cities ?? [];
+  const impose = !!front.impose;
+  // An imposed Peace keeps only cities your team occupies.
+  const all = (front.cities ?? []).filter((c) => !impose || c.holder !== c.legal);
   const theirs = offer?.settlement?.cities;
   const [cities, setCities] = useState<CityId[]>(() => queued?.cities
-    ?? (theirs ? theirs.filter((id) => all.some((c) => c.city === id)) : all.filter((c) => c.kept).map((c) => c.city)));
+    ?? (impose ? all.filter((c) => ours(view, c.holder)).map((c) => c.city) : theirs ? theirs.filter((id) => all.some((c) => c.city === id)) : all.filter((c) => c.kept).map((c) => c.city)));
   const held = all.filter((c) => c.holder !== c.legal && ours(view, c.holder));
   const lost = all.filter((c) => c.holder !== c.legal && !ours(view, c.holder));
   const others = all.filter((c) => c.holder === c.legal);
@@ -40,15 +44,15 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
     const says = client?.settlementAnswer?.(view.me, lead.id, cities);
     return says == null ? 'unknown' : says ? 'yes' : 'no';
   }, [client, view, lead?.id, key]);
-  const blocked = view.finished ? 'The game is over' : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
-  const unchanged = !!theirs && [...theirs].sort((a, b) => a - b).join(',') === key;
+  const blocked = view.finished ? 'The game is over' : impose ? null : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
+  const unchanged = !impose && !!theirs && [...theirs].sort((a, b) => a - b).join(',') === key;
   return {
-    front, held, lost, others, cities, answer, action, blocked, unchanged,
+    front, held, lost, others, cities, answer, action, blocked, unchanged, impose,
     toggle: (city) => setCities((now) => (now.includes(city) ? now.filter((c) => c !== city) : [...now, city])),
-    backlash: backlash(view, front, cities),
+    backlash: backlash(view, front, cities, impose ? 'at_signing' : 'at_answer'),
     propose: () => {
       if (blocked || unchanged) return false;
-      const order: Order = { type: 'ProposeSettlement', to: front.enemy, cities: [...cities].sort((a, b) => a - b) };
+      const order: Order = { type: 'ProposeSettlement', to: front.enemy, cities: [...cities].sort((a, b) => a - b), ...(impose && { impose }) };
       useGame.getState().editOrders((orders) => queueDiplomacy(orders, order, view));
       return true;
     },

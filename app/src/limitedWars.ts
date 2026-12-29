@@ -1,7 +1,9 @@
 // Limited wars (Beta, core `limited_wars`): what a Peace settles, in words. Shared by the desktop
 // peace table, the phone's, and every surface that reads an offer. Pure: the browser tests import it without a bundler.
 import type { ForYou } from './diplomacyTerms';
-import { empireMembers, headNameIfMet, headNamesIfMet } from './empires';
+import { relationWith } from './diplomacy';
+import { itemName } from './data';
+import { empireMembers, headNameIfMet, headNamesIfMet, unmetTeam } from './empires';
 import { possessiveName, upperFirst } from './plural';
 import type { CityId, CityView, ClaimView, LimitedWarsView, PeaceProposal, PlayerView, TeamId, WarFront, Weariness } from './types';
 
@@ -43,14 +45,25 @@ export function backlash(view: PlayerView, front: WarFront, cities: readonly Cit
   });
 }
 
-/** "Your conquests: 1 → 3. At 3, neighbours may unite against you: the Celts and Rome." */
+/** A neighbour who could join, and what stands in its way: "Rome (truce until turn 57)". */
+function joinerText(view: PlayerView, joiner: TeamId, target: TeamId): string {
+  const name = joiner === view.team ? 'you' : headNameIfMet(view, joiner);
+  const r = relationWith(view, target, joiner);
+  if (r?.state === 'War') return `${name} (already at War)`;
+  return r?.state === 'Peace' && r.guarantee_until > view.turn + 1 ? `${name} (truce until turn ${r.guarantee_until})` : name;
+}
+
+/** "Your conquests: 1 → 3. Neighbours in reach may unite against you: the Celts and Rome (already at War)." */
 export function backlashText(view: PlayerView, b: Backlash): string {
   const mine = b.team === view.team;
   const whose = mine ? 'Your conquests' : `${possessiveName(upperFirst(headNameIfMet(view, b.team)))} conquests`;
   const them = mine ? 'you' : 'them';
-  const names = headNamesIfMet(view, b.joiners, 'you');
+  const met = b.joiners.filter((t) => !unmetTeam(view, t));
+  const names = [...met.map((t) => joinerText(view, t, b.team)), ...headNamesIfMet(view, b.joiners.filter((t) => !met.includes(t)))];
+  const first = limitedWars(view)?.first_target;
+  const sooner = first != null && first !== b.team ? ` They turn on ${first === view.team ? 'you' : headNameIfMet(view, first)} first: near victory.` : '';
   const risk = b.after < b.target ? `Neighbours may unite against ${them} at ${b.target}.`
-    : names.length ? `Neighbours may unite against ${them}: ${list(names)}.` : `Neighbours would unite against ${them}, but none can reach ${them}.`;
+    : names.length ? `Neighbours in reach may unite against ${them}: ${list(names)}.${sooner}` : `Neighbours would unite against ${them}, but none can reach ${them}.`;
   return `${whose}: ${b.before} → ${b.after}. ${risk}`;
 }
 
@@ -130,13 +143,27 @@ export function warWearinessLine(view: PlayerView, front: WarFront): string {
   return `War weariness: you ${front.mine.total}, they ${front.theirs.total} of 100.${gold > 0 && front.mine.total > 0 ? ` Your wars cost ${gold}% of your cities’ Gold.` : ''}`;
 }
 
+/** You can end the War on your terms, or they on yours; null for any other War. */
+export function imposeText(view: PlayerView, front: WarFront): string | null {
+  if (front.impose) return 'All their cities are occupied. You can impose Peace: they can’t refuse.';
+  if (!front.imposed_on) return null;
+  const back = weakestHeld(view).map(({ city, by }) => `${city.name} (${by ? `${itemName({ kind: 'Unit', unit: by.kind }, view.players.find((p) => p.id === by.owner)?.faction)}, ${by.hp} health` : 'garrison unseen'})`);
+  return `Every city you own is occupied, so ${headNameIfMet(view, front.enemy)} may impose Peace this turn. You can’t refuse. Win back any one to stop it: ${list(back)}.`;
+}
+/** Your team's occupied cities with the unit you can see holding each, the easiest to win back first. */
+function weakestHeld(view: PlayerView) {
+  return view.cities.filter((c) => c.occupied_from != null && ours(view, c.occupied_from)).map((city) => ({
+    city, by: view.units.find((u) => u.owner === city.owner && u.pos.q === city.pos.q && u.pos.r === city.pos.r),
+  })).sort((a, b) => (a.by?.hp ?? 999) - (b.by?.hp ?? 999) || a.city.id - b.city.id).slice(0, 3);
+}
+
 /** Limited wars: an empire's own lines in the Diplomacy panel: its War with you, and the conquests its neighbours count. */
 export function limitedWarLines(view: PlayerView, team: TeamId): string[] {
   const limited = limitedWars(view);
   if (!limited) return [];
   const front = warFront(view, team), points = conquestPoints(view, team);
   return [
-    ...(front ? [warWearinessLine(view, front), noDealText(view, front)] : []),
+    ...(front ? [imposeText(view, front), warWearinessLine(view, front), noDealText(view, front)].filter((l) => l !== null) : []),
     ...(points > 0 ? [`Conquests in the last ${limited.memory} turns: ${points}. At ${limited.target}, neighbours may unite against them.`] : []),
   ];
 }

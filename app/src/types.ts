@@ -959,7 +959,7 @@ export interface PeaceProposal {
 /** Limited wars (Beta): one city a settlement covers (core `limited_wars::Claim`). */
 export interface SettlementClaim { city: CityId; legal: PlayerId; holder: PlayerId }
 /** The city terms of a Peace offer: `cities` change owner, every other claimed city goes home (core `limited_wars::Settlement`). */
-export interface Settlement { cities: CityId[]; claims: SettlementClaim[] }
+export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean }
 /** One side's weariness of a War, by cause; `total` is capped at 100 (core `limited_wars::Weariness`). */
 export interface Weariness { total: number; turns: number; units: number; cities: number; /** Every city it owns is occupied. */ overrun?: boolean }
 export interface ClaimView extends SettlementClaim {
@@ -984,6 +984,8 @@ export interface WarFront {
   cities?: ClaimView[];
   /** Teams that could unite against the viewer, and against the enemy. */
   joiners?: TeamId[]; enemy_joiners?: TeamId[];
+  /** The viewer may impose Peace now, and the enemy may on the viewer, as far as the viewer can tell. */
+  impose?: boolean; imposed_on?: boolean;
 }
 /** Limited wars (Beta): core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
@@ -991,6 +993,8 @@ export interface LimitedWarsView {
   conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number }[];
   /** Points at which the neighbours may unite, and the turns a conquest is remembered. */
   target: number; memory: number;
+  /** The team near victory: its neighbours turn on it before any conqueror. */
+  first_target?: TeamId | null;
   wars?: WarFront[];
   /** Percent of the viewer's city Gold lost to weariness. */
   gold_percent: number;
@@ -1535,7 +1539,7 @@ export type Order =
   /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
   | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; food_per_turn?: number; resources?: ResourceTerm[] }
   /** Limited wars (Beta): Peace naming the cities that change owner. */
-  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[] }
+  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[]; impose?: boolean }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
