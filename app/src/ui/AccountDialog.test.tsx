@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
+import * as accounts from '../platform/accounts';
 import { getAccountSession, getAccountSnapshot, refreshCloudSaves, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 import { useGame } from '../store';
@@ -239,6 +240,36 @@ describe('AccountDialog', () => {
     localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'f'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
     resetAccountStateForTest();
   };
+
+  it('counts clipped games until the last row is fully visible', async () => {
+    signIn();
+    const saves = Array.from({ length: 6 }, (_, i) => ({
+      campaignId: `camp-${i}`, turn: 20 - i, faction: 'Athens', savedAt: '2026-12-13T12:00:00.000Z',
+    }));
+    globalThis.fetch = vi.fn(async () => Response.json({ saves })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(host.querySelectorAll('.account-save-row')).toHaveLength(6));
+    const list = host.querySelector<HTMLElement>('.account-saves-list')!;
+    const hint = () => host.querySelector('.account-games-below')?.textContent;
+    // happy-dom has no layout. The fourth row crosses the edge by six pixels.
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 234));
+    list.querySelectorAll('.account-save-row').forEach((row, i) => {
+      vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, i * 60 - list.scrollTop, 400, 60));
+    });
+    const scroll = (top: number) => act(() => {
+      list.scrollTop = top;
+      list.dispatchEvent(new Event('scroll'));
+    });
+    scroll(0);
+    expect(hint()).toContain('3 more games below');
+    scroll(120);
+    expect(hint()).toContain('1 more game below');
+    await act(async () => button('Delete account').click());
+    expect(list.scrollTop).toBe(120);
+    await act(async () => button('Cancel').click());
+    scroll(126);
+    expect(hint()).toBe('');
+  });
 
   it('removes a synced game only on a second click', async () => {
     signIn();
@@ -638,6 +669,28 @@ describe('AccountDialog', () => {
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
     await settled(() => expect(host.textContent).toContain('Tap Refresh to try again.'));
     expect(host.textContent).not.toContain('Click');
+  });
+
+  it('checks for a second waiting game after explicitly syncing the first', async () => {
+    signIn();
+    const first = { id: 'local:7', campaign: 'local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', text: '{}' };
+    const lookup = vi.spyOn(accounts, 'findImportableLocalSave').mockResolvedValue(first);
+    const save = { ...synced(7), campaignId: first.campaign, revision: 1 };
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+      Response.json(init?.method === 'PUT' ? { save } : { saves: [] })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(status()).toBe('1 game not synced'));
+    expect(offered()).toContain('Turn 7 on this device');
+    let answer!: (record: typeof first) => void;
+    const next = new Promise<typeof first>((resolve) => { answer = resolve; });
+    lookup.mockReturnValue(next);
+    await act(async () => button('Sync').click());
+    await settled(() => expect(offered()).toBeUndefined());
+    expect(getAccountSnapshot().syncState).toBe('synced');
+    expect(status()).toBe('Syncing…');
+    await act(async () => answer({ ...first, campaign: 'older', id: 'older:9', turn: 9 }));
+    await settled(() => expect(offered()).toContain('Turn 9 on this device'));
+    expect(status()).toBe('1 game not synced');
   });
 
   it('guards Escape, Done, and conflicting mutations while importing a local save', async () => {

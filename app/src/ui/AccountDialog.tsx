@@ -19,8 +19,22 @@ import type { SaveFile } from '../store';
 import { Icon } from './index';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useModalDialog } from './useModalDialog';
+import { useRowsBelow } from './useRowsBelow';
 import './EndTurnConfirmation.css';
 import './AccountDialog.css';
+
+function SyncedGames({ children }: { children: React.ReactNode }) {
+  const list = useRef<HTMLDivElement>(null);
+  const below = useRowsBelow(list, '.account-save-row');
+  return (
+    <>
+      <div ref={list} className="account-saves-list" data-testid="cloud-saves-list">{children}</div>
+      <div className="account-games-below">
+        {below > 0 && `${below} more ${below === 1 ? 'game' : 'games'} below ↓`}
+      </div>
+    </>
+  );
+}
 
 export function AccountDialog({
   onClose,
@@ -189,7 +203,7 @@ export function AccountDialog({
 
           {listLine && <p className="account-save-sub account-empty">{listLine}</p>}
           {cloudSaves.length > 0 && (
-            <div className="account-saves-list" data-testid="cloud-saves-list">
+            <SyncedGames>
               {cloudSaves.map((s) => {
                 const armed = remove.armed === s.campaignId;
                 const resumingThis = phase.kind === 'resumingSave' && phase.campaignId === s.campaignId;
@@ -224,7 +238,7 @@ export function AccountDialog({
                   </div>
                 </div>;
               })}
-            </div>
+            </SyncedGames>
           )}
 
           {visibleImportable && (

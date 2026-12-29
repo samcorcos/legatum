@@ -1062,6 +1062,13 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
             "Games seat the cyclic rosters of eight over every faction (`--all-factions`), \
              one roster per eight games, turned one seat per game, so every faction plays \
              every seat equally often"
+        } else if meta
+            .command
+            .iter()
+            .any(|arg| arg == "--random-all-factions")
+        {
+            "Games draw distinct factions uniformly at random without replacement from all \
+             factions (`--random-all-factions`) using each game's seed"
         } else {
             "Seat factions follow the recorded command below; with no faction option, \
              the seeded default draws distinct factions from the original nine"
@@ -1098,7 +1105,12 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         }
     }
     if let Some(proxy) = &s.proxy {
-        o += &crate::proxy_benchmark::render(proxy, meta.proxy);
+        let players = meta.first_setup.players.len();
+        let random_roster = meta
+            .command
+            .iter()
+            .any(|arg| arg == "--random-all-factions");
+        o += &crate::proxy_benchmark::render(proxy, meta.proxy, players, random_roster);
     }
     if meta.strategy_matchups {
         o += "Strategy tournament: 10 unordered pairs, two mirrored eight-seat games per pair. Game i uses seed first_seed + floor(i/2), wrapping in u64; pair floor(i/2) modulo 10, in Strategy::ALL order. Alternating seats use each bias; the second game swaps every seat, holding map and faction assignment fixed. These are free-for-all games, not two allied teams.\n\n";
@@ -1114,9 +1126,28 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         o += &format!("| {} | {n} | {} |\n", k.label(), pct(*n, s.games));
     }
 
-    o += "\n## Win rate by faction\n\nPer seat: wins / seats of that faction. \
-          With 8 single-empire teams, an even game is 12.5% per seat.\n\n\
-          | Faction | Seats | Wins | Win rate |\n| --- | --- | --- | --- |\n";
+    let seats = meta.first_setup.players.len();
+    let distinct_teams = meta
+        .first_setup
+        .players
+        .iter()
+        .map(|p| p.team)
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    let even_note = if seats > 0 && distinct_teams == seats {
+        format!(
+            " With {seats} single-empire teams, an even game is {:.1}% per seat.",
+            100.0 / seats as f64
+        )
+    } else if distinct_teams > 0 {
+        format!(" With {seats} seats across {distinct_teams} teams.")
+    } else {
+        String::new()
+    };
+    o += &format!(
+        "\n## Win rate by faction\n\nPer seat: wins / seats of that faction.{even_note}\n\n\
+         | Faction | Seats | Wins | Win rate |\n| --- | --- | --- | --- |\n"
+    );
     for (f, w) in &s.by_faction {
         o += &format!(
             "| {f:?} | {} | {} | {:.1}% |\n",
@@ -1878,5 +1909,57 @@ mod tests {
             mirrored_md.contains("[Easy, Normal, Hard][(1 - s + 1) % 3]"),
             "{mirrored_md}"
         );
+    }
+
+    #[test]
+    fn faction_win_rate_header_derives_even_share_from_lobby_and_guards_teams() {
+        let mut setup_6p = GameSetup::all_ai(1);
+        setup_6p.players.truncate(6);
+        let mut meta = RunMeta {
+            label: "t".into(),
+            date: "2026-12-29".into(),
+            started_at: "2026-12-29T00:00:00Z".into(),
+            games: 1,
+            first_seed: "1".into(),
+            threads: 1,
+            brain: "scripted".into(),
+            strategies: vec![],
+            strategy_matchups: false,
+            all_factions: false,
+            deals: false,
+            rival_search: None,
+            difficulty_rotation: None,
+            proxy: None,
+            proxy_version: None,
+            safety_cap: 1,
+            turn_limit: None,
+            determinism: false,
+            wall_ms: 10,
+            source: SourceRevision::default(),
+            command: vec![],
+            first_setup: setup_6p,
+        };
+        let recs = vec![game(0, Some(0), Outcome::Conquest, 10)];
+        let md_6p = render_markdown(&meta, &summarize(&recs), &recs);
+        assert!(
+            md_6p.contains("With 6 single-empire teams, an even game is 16.7% per seat."),
+            "{md_6p}"
+        );
+        assert!(!md_6p.contains("12.5%"));
+
+        // Non-solo teams (4 seats across 2 teams) must not claim single-empire teams or 25.0%.
+        let mut setup_teamed = GameSetup::all_ai(1);
+        setup_teamed.players.truncate(4);
+        setup_teamed.players[0].team = legatum_core::TeamId(0);
+        setup_teamed.players[1].team = legatum_core::TeamId(0);
+        setup_teamed.players[2].team = legatum_core::TeamId(1);
+        setup_teamed.players[3].team = legatum_core::TeamId(1);
+        meta.first_setup = setup_teamed;
+        let md_teamed = render_markdown(&meta, &summarize(&recs), &recs);
+        assert!(
+            md_teamed.contains("With 4 seats across 2 teams."),
+            "{md_teamed}"
+        );
+        assert!(!md_teamed.contains("single-empire teams"));
     }
 }

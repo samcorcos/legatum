@@ -387,7 +387,7 @@ test.describe('benefit ledger across eras', () => {
 });
 
 for (const size of SIZES) {
-  test(`Industry (Beta) shows its own tree at ${size.width}x${size.height}`, async ({ page }) => {
+  test(`Industry shows its technology tree at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
     await load(page, KNOWN, true);
     const tree = page.getByTestId('tech-tree');

@@ -330,6 +330,8 @@ export interface State {
   /** Map clicks pin tiles for future cities, over the Settle shading (mapPins.ts; the Pins button, or N). */
   pinMode: boolean;
   reportOpen: boolean;
+  /** A player asked for this report while a story card or fight was holding it back. */
+  heldReportRequest?: { report: TurnReport; seat: Seat };
   reportFocus?: EventCategory;
   /** Seats that have dismissed the latest report's alarm screen (each local seat sees its own). */
   alarmSeen: Seat[];
@@ -691,6 +693,7 @@ export function resetTransientOverlays(): Partial<State> {
     ...mapToolFields({ kind: 'idle' }),
     reportOpen: false,
     reportArrow: null,
+    heldReportRequest: undefined,
     reportFocus: undefined,
     techOpen: false,
     techFocus: null,
@@ -1731,6 +1734,7 @@ export const useGame = create<State>((set, get) => {
       alarmStep: {},
       holdReopen: null,
       reportFocus: undefined,
+      heldReportRequest: undefined,
       eliminationTurns,
       eliminationRanks,
       ...emptySeats(next.length),
@@ -3708,6 +3712,11 @@ export function stepReport(delta: -1 | 1): void {
   const next = s.reportHistory[i + delta];
   if (i < 0 || !next) return;
   s.set({ reportTurn: next === s.report ? null : next.turn, reportFocus: undefined, reportArrow: null });
+}
+
+// A request behind a story belongs to one report and one viewer until the story ends.
+export function hasHeldReportRequest(s: State): boolean {
+  return s.reportOpen && s.heldReportRequest?.report === s.report && s.heldReportRequest.seat === s.seat;
 }
 
 /** The "Last turn" control and the L key: open the latest report, or close it if it's showing. */

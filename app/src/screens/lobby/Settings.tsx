@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { gameLine, INDUSTRY_DESCRIPTION, offeredLevels, PROVINCES_DESCRIPTION, setBlitz, setIndustry, setProvinces, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { gameLine, offeredLevels, PROVINCES_DESCRIPTION, setBlitz, setProvinces, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
 
@@ -62,11 +62,10 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   const change = onChange ? (p: Partial<Lobby>) => onChange({ ...lobby, ...p }) : undefined;
   const timerText = (seconds: number) => seconds === 0 ? 'Unlimited' : seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds === 60 ? '' : 's'}`;
   const advancedSummary = [
-    lobby.industry && !lobby.blitz ? 'Industry on' : null,
     lobby.provinces && !lobby.blitz ? 'Provinces on' : null,
     lobby.liveFeedback ? 'Live game feedback on' : null,
   ].filter(Boolean).join(' · ');
-  const anyOptionalOn = !lobby.blitz && Boolean(lobby.industry || lobby.provinces);
+  const anyOptionalOn = !lobby.blitz && Boolean(lobby.provinces);
   return (
     <>
     <section className="lobby-card">
@@ -104,17 +103,9 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
       )}
       {anyAi && levelOf(lobby) === 'Training' && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO.Training}</div>}
       {!onChange && anyOptionalOn && (
-        <div className="lobby-field" data-testid={lobby.industry ? 'industry-readonly' : 'optional-rules-readonly'}>
+        <div className="lobby-field" data-testid="optional-rules-readonly">
           <div className="lbl">Optional rules</div>
           <div className="lobby-mode-list">
-            {lobby.industry && (
-              <div className="lobby-mode-row on">
-                <div className="lobby-mode-copy">
-                  <span className="seg-label"><b>Industry</b><span className="seg-tag" data-testid="industry-beta">Beta</span></span>
-                  <span className="lobby-mode-desc">{INDUSTRY_DESCRIPTION}</span>
-                </div>
-              </div>
-            )}
             {lobby.provinces && (
               <div className="lobby-mode-row on">
                 <div className="lobby-mode-copy">
@@ -136,24 +127,6 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         <div className="lobby-field" data-testid="beta-rules">
           <div className="lbl">Optional rules</div>
           <div className="lobby-mode-list">
-            <label className={`lobby-mode-row${lobby.industry && !lobby.blitz ? ' on' : ''}${lobby.blitz ? ' disabled' : ''}`}>
-              <input
-                type="checkbox"
-                checked={Boolean(lobby.industry && !lobby.blitz)}
-                disabled={Boolean(lobby.blitz)}
-                data-testid="industry-toggle"
-                onChange={(e) => onChange(setIndustry(lobby, e.target.checked))}
-              />
-              <span className="lobby-mode-copy">
-                <span className="seg-label">
-                  <b>Industry</b>
-                  <span className="seg-tag" data-testid="industry-beta">Beta</span>
-                </span>
-                <span className="lobby-mode-desc">
-                  {lobby.blitz ? 'Available in Standard games.' : INDUSTRY_DESCRIPTION}
-                </span>
-              </span>
-            </label>
             <label className={`lobby-mode-row${lobby.provinces && !lobby.blitz ? ' on' : ''}${lobby.blitz ? ' disabled' : ''}`} data-testid="beta-toggle-provinces">
               <input
                 type="checkbox"

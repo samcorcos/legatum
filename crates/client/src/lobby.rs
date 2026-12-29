@@ -171,9 +171,6 @@ pub struct Lobby {
     /// What picking Blitz set, so picking Standard again undoes it only if unchanged since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blitz_applied: Option<BlitzApplied>,
-    /// Industry (Beta): contested Coal/Oil fields, Steel & Machines supply, and road corridors.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub industry: bool,
     /// Provinces & Outposts (Beta) opt-in rule experiment (#3333).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
@@ -238,7 +235,6 @@ pub fn new_lobby_with_search(
         observer: false,
         blitz: false,
         blitz_applied: None,
-        industry: false,
         provinces: false,
     };
     let humans = if mode == LobbyMode::Host { 2 } else { 1 };
@@ -461,8 +457,6 @@ pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
     if on {
         let mut blitz = l.clone();
         blitz.blitz = true;
-        // Industry (Beta) rules are Standard-game experiments (docs/design/decisions/2026-12/26-industry-beta-direction.md).
-        blitz.industry = false;
         blitz.provinces = false;
         let mut next = set_map_size(&blitz, MapSizeId::Small);
         next.blitz_applied = Some(BlitzApplied {
@@ -482,17 +476,6 @@ pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
     } else {
         off
     }
-}
-
-/// Toggle Industry (Beta) mode (Standard games only; disabled under Blitz).
-pub fn set_industry(l: &Lobby, on: bool) -> Lobby {
-    let want = on && !l.blitz;
-    if want == l.industry {
-        return l.clone();
-    }
-    let mut next = l.clone();
-    next.industry = want;
-    next
 }
 
 /// Toggle Provinces & Outposts (Beta). Standard games only; enabling while Blitz is active is ignored.
@@ -784,7 +767,7 @@ pub fn build_setup_with(
     setup.barbarians = true;
     setup.deals = true;
     setup.blitz = l.blitz;
-    setup.industry = l.industry && !l.blitz;
+    setup.industry = true;
     setup.rule_experiments.provinces = !l.blitz && l.provinces;
     setup.rule_experiments.missions = true;
     Ok(setup)
@@ -966,9 +949,6 @@ pub enum Change {
     SetBlitz {
         on: bool,
     },
-    SetIndustry {
-        on: bool,
-    },
     SetProvinces {
         on: bool,
     },
@@ -1015,7 +995,6 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
         Change::SetDifficulty { level, search } => set_difficulty_with_search(l, level, search),
         Change::SetMapSize { size } => set_map_size(l, size),
         Change::SetBlitz { on } => set_blitz(l, on),
-        Change::SetIndustry { on } => set_industry(l, on),
         Change::SetProvinces { on } => set_provinces(l, on),
         Change::SetSeed { seed } => {
             let mut next = l.clone();
@@ -1472,42 +1451,38 @@ mod tests {
     }
 
     #[test]
-    fn industry_toggle_is_standard_only_and_sets_setup_flag() {
-        let base = solo();
-        assert!(!base.industry);
-        assert!(!build_setup(&base).unwrap().industry);
-
-        let on = set_industry(&base, true);
-        assert!(on.industry);
-        assert!(build_setup(&on).unwrap().industry);
-
-        // Enabling Blitz clears Industry, and Industry stays off while Blitz is active.
-        let blitz = set_blitz(&on, true);
-        assert!(blitz.blitz && !blitz.industry);
-        assert!(!set_industry(&blitz, true).industry);
-        assert!(!build_setup(&blitz).unwrap().industry);
+    fn industry_is_standard_even_in_old_lobbies_and_spectator_games() {
+        let mut old = serde_json::to_value(solo()).unwrap();
+        old["industry"] = false.into();
+        let mut lobby: Lobby = serde_json::from_value(old).unwrap();
+        assert!(build_setup(&lobby).unwrap().industry);
+        for slot in &mut lobby.slots {
+            slot.kind = SlotKind::Ai;
+        }
+        assert!(build_setup(&lobby).unwrap().industry);
     }
 
     #[test]
-    fn beta_rules_are_standard_only_and_cleared_in_blitz() {
+    fn blitz_clears_provinces_but_keeps_industry() {
         let base = solo();
-        let all = set_provinces(&set_industry(&base, true), true);
-        assert!(all.industry && all.provinces);
+        let all = set_provinces(&base, true);
+        assert!(all.provinces);
         let std_setup = build_setup(&all).unwrap();
         assert!(std_setup.industry);
         assert!(std_setup.rule_experiments.provinces);
         assert!(std_setup.rule_experiments.missions);
 
         let resized = set_map_size(&all, MapSizeId::Large);
-        assert!(resized.industry && resized.provinces);
+        assert!(resized.provinces);
 
         let blitz = set_blitz(&all, true);
-        assert!(blitz.blitz && !blitz.industry && !blitz.provinces);
-        let tried = set_provinces(&set_industry(&blitz, true), true);
-        assert!(!tried.industry && !tried.provinces);
+        assert!(blitz.blitz && !blitz.provinces);
+        let tried = set_provinces(&blitz, true);
+        assert!(!tried.provinces);
         let blitz_setup = build_setup(&tried).unwrap();
         assert!(blitz_setup.blitz);
-        assert!(!blitz_setup.industry);
+        assert!(blitz_setup.industry);
+        assert!(build_setup(&set_blitz(&blitz, false)).unwrap().industry);
         assert!(!blitz_setup.rule_experiments.provinces);
         assert!(blitz_setup.rule_experiments.missions);
     }
