@@ -4915,6 +4915,8 @@ fn city_detail(
             no_room: !buy_cache.has_spawn_room(state, c, item),
             resource_blocker: (!is_producing
                 && (supply_need.is_some()
+                    || matches!(item, ProductionItem::Building { building }
+                        if data::building_predecessor(building).is_some())
                     || (state.setup.rule_experiments.industry
                         && (crate::industry::item_steel_need(item)
                             || crate::industry::item_munitions_need(item)

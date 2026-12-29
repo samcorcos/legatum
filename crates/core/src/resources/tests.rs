@@ -1259,3 +1259,90 @@ fn exportable_spare_all_and_supply_views_detail_match_full_paths() {
         assert!(sv.held.is_empty());
     }
 }
+
+/// Nobody builds or buys capacity ahead of its supply (#3967): a tier over an idle one is refused
+/// both ways, in the same words, in both rule sets and with Fusion Power.
+#[test]
+fn an_idle_tier_can_be_neither_built_over_nor_bought_over() {
+    for (industry, fusion) in [(false, false), (false, true), (true, false), (true, true)] {
+        for (base, lower, upper) in [
+            (BuildingKind::Workshop, FORGE, FACTORY),
+            (
+                BuildingKind::Library,
+                BuildingKind::University,
+                BuildingKind::ResearchLab,
+            ),
+            (
+                BuildingKind::Market,
+                BuildingKind::Bank,
+                BuildingKind::StockExchange,
+            ),
+        ] {
+            let (mut s, id, iron) = iron_game();
+            s.setup.industry = industry;
+            s.setup = crate::industry::apply(&s.setup);
+            s.player_mut(P0).techs.extend(TechId::ALL);
+            if !fusion {
+                s.player_mut(P0).techs.remove(&TechId::FusionPower);
+            }
+            s.player_mut(P0).gold = 100_000;
+            s.cities.get_mut(&id).unwrap().population = 20;
+            for b in [base, lower] {
+                give(&mut s, id, b);
+            }
+            // Every deposit the upper tier could need, but none for the tier below it.
+            s.map.get_mut(iron).unwrap().resource = None;
+            let rules = s.setup.rule_experiments;
+            let lower_need = building_need_in(rules, s.player(P0), lower);
+            let upper_need = building_need_in(rules, s.player(P0), upper);
+            if let Some(r) = upper_need.filter(|r| Some(*r) != lower_need) {
+                let t = s.map.get_mut(iron).unwrap();
+                t.resource = Some(r);
+                t.improved = true;
+            }
+            update_supply(&mut s, &mut Vec::new());
+            let item = ProductionItem::Building { building: upper };
+            let case = format!("{upper:?} industry={industry} fusion={fusion}");
+            let start = start_blocker(&s, &s.cities[&id], item);
+            let buy = crate::economy::buy_blocker(&s, &s.cities[&id], item);
+            let shown = player_view(&s, P0).cities[0]
+                .detail
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .find(|o| o.item == item)
+                .and_then(|o| o.resource_blocker.clone());
+            let Some(r) = lower_need else {
+                // Without a supplied tier below there is nothing to be idle.
+                assert!(!start.unwrap_or_default().contains("is idle"), "{case}");
+                continue;
+            };
+            let idle = format!("is idle (no {})", name(r));
+            assert!(
+                start.as_ref().is_some_and(|x| x.contains(&idle)),
+                "{case}: {start:?}"
+            );
+            assert_eq!(buy, start, "{case}");
+            assert_eq!(shown, start, "{case}");
+            let gold = s.player(P0).gold;
+            let order = Order::BuyItem { city: id, item };
+            assert_eq!(
+                validate_orders(&s, P0, std::slice::from_ref(&order)).len(),
+                1
+            );
+            let (next, _) = resolve_turn(&s, &orders(P0, vec![order]));
+            let (idle_turn, _) = resolve_turn(&s, &BTreeMap::new());
+            assert!(!next.cities[&id].buildings.contains(&upper), "{case}");
+            assert_eq!(
+                next.player(P0).gold,
+                idle_turn.player(P0).gold,
+                "{case} {gold}"
+            );
+            // The build already under way can still be finished with Gold.
+            s.cities.get_mut(&id).unwrap().producing = Some(item);
+            let buy = crate::economy::buy_blocker(&s, &s.cities[&id], item);
+            assert!(!buy.unwrap_or_default().contains("is idle"), "{case}");
+        }
+    }
+}

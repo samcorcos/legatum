@@ -104,9 +104,10 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   for the city orders). Aircraft upgrades are paid later, in the ranged phase, in aircraft-id order, so they are
   checked last, against the Gold and supply the unit upgrades and city orders of the same list leave, each valid one
   applied before the next (`air::validate_orders` takes that projected state from
-  `cities::validate_city_orders_projected`; the order list's order does not matter for who is refused). A building upgrade that needs a resource also needs every supplied tier below it working in that city:
-  Factory on Forge, Research Lab on University, Stock Exchange on Bank (`resources.rs::start_check_with_supply`, `idle_tier`;
-  Fusion Power removes the upgrade's own need, and with it this refusal). Buying checks spare supply only (`buy_check_with_supply`). Wording
+  `cities::validate_city_orders_projected`; the order list's order does not matter for who is refused). **No capacity ahead of supply** (rules 197, #3967): a building can be neither started nor
+  bought over an idle tier in that city, whatever it needs itself: Factory on Forge, Research Lab on University, Stock Exchange on Bank
+  (`resources.rs::idle_lower_tier`, used by `start_check_with_supply` and `buy_check_with_supply`; also in Industry and after Fusion Power).
+  A build already in progress runs on, and can be bought, if the tier below goes idle. Wording
   (`shortage_text`): "No Iron to spare: all 6 of your Iron are in use. 1 is held for the Forge being built in
   Bern. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."; no deposit: "Needs 1
   Iron: you have none yet. Bring an Iron deposit inside your borders." (no Mine: it adds supply only on a deposit).

@@ -4,16 +4,17 @@
 //! whoever touched 8 of 10 VP was dogpiled until the tie moved again. With
 //! a tie at the top no longer a coalition target, the same game ends (turn 408 when fixed).
 //!
-//! Since the AI routes around its own occupation-locked cities (#2104), 910030 itself ends in
-//! a VP tie at the 500-turn limit (a draw, not a stall). The test now plays its neighbour
-//! 910036, the slowest of 910031-910036 in the same rotation (an outright win on turn 429), and
-//! still requires a winner.
+//! The test now plays 910044. With missions scoring, games in this rotation all run to the
+//! 500-turn limit, and about two in five end there in a VP tie: a draw, not a stall (16 of seeds
+//! 910020-910059 before rules 197 and 19 after). 910030 and 910036, played here before, are such
+//! draws or one point from it. 910044 has a sole leader 3 or more VP clear on both rules
+//! (`docs/learnings/2026-12/29-coalition-stall-test-was-a-vp-tie.md`).
 use legatum_core::{Faction, GameSetup, TeamId};
 use legatum_wasm::session::{BrainKind, Session};
 
 #[test]
 fn held_out_coalition_stall_seed_finishes() {
-    let mut setup = GameSetup::all_ai(910036);
+    let mut setup = GameSetup::all_ai(910044);
     setup.turn_limit = None;
     for (seat, p) in setup.players.iter_mut().enumerate() {
         p.faction = Faction::ALL[(seat + 4) % 8];
