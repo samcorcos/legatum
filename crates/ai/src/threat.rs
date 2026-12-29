@@ -678,11 +678,18 @@ impl ThreatTracker {
                 .filter(|p| p.alive && p.team != view.team)
             {
                 let record = self.records.get(&p.id).cloned().unwrap_or_default();
-                let recent_captures = record
+                let limited_conquests = view
+                    .diplomacy
+                    .limited
+                    .as_ref()
+                    .and_then(|l| l.conquests.iter().find(|c| c.team == p.team))
+                    .map_or(0, |c| c.points.max(0) as u32);
+                let recent_captures = (record
                     .captures
                     .iter()
                     .filter(|t| view.turn.saturating_sub(**t) <= recent)
-                    .count() as u32;
+                    .count() as u32)
+                    .max(limited_conquests);
                 let captures = record.captures.len() as u32;
                 let eliminations = record.eliminations.len() as u32;
                 let assessed = rivals.get(&p.id);

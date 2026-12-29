@@ -44,9 +44,9 @@ mod intel;
 mod missions;
 pub mod opponents;
 pub use diplomacy::{
-    ALLIANCE_ACQUAINTANCE_TURNS, PeaceDiagnosis, TREATY_HELD_PENALTY, TreatyBudget, TreatyCost,
-    alliance_acquainted, alliance_opportunity, alliance_security, nearest_known, offer_slot_open,
-    treaty_cost, treaty_reach,
+    ALLIANCE_ACQUAINTANCE_TURNS, AllianceDiagnosis, PeaceDiagnosis, TREATY_HELD_PENALTY,
+    TreatyBudget, TreatyCost, alliance_acquainted, alliance_opportunity, alliance_security,
+    nearest_known, offer_slot_open, treaty_cost, treaty_reach,
 };
 pub use exploration::{EXPLORE_MIN_HP, explore_step};
 mod conquest;

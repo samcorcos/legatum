@@ -162,6 +162,30 @@ const TREATY_GOLD_PER_POINT: i32 = 10;
 /// Turns of any Gold deficit after upkeep that the treasury must cover.
 const TREATY_RUNWAY_TURNS: i32 = 20;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AllianceDiagnosis {
+    pub score: Option<i32>,
+    pub veto: Option<&'static str>,
+    pub core_blocked: Option<String>,
+    pub terms: Vec<(&'static str, i32)>,
+    pub at_war_with_other: bool,
+    pub already_allied: bool,
+    pub met: bool,
+    pub acquainted: bool,
+    pub recently_refused: bool,
+    pub me_at_war_tyrant: bool,
+    pub other_at_war_tyrant: bool,
+    pub me_allied_tyrant: bool,
+    pub other_allied_tyrant: bool,
+    pub me_reach_tyrant: i32,
+    pub other_reach_tyrant: i32,
+    pub me_wariness_tyrant: i32,
+    pub other_wariness_tyrant: i32,
+    pub diplomatic_target: Option<TeamId>,
+    pub top_threat: Option<TeamId>,
+    pub runaway_read: Option<(TeamId, i32)>,
+}
+
 /// Diagnostics (`ScriptedBrain::peace_diagnosis`): how this AI would answer a Peace with one
 /// enemy this turn, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -584,7 +608,9 @@ impl Planner<'_> {
             .filter(|p| p.alive && p.team != v.team && p.team != other)
             .map(|p| p.team)
             .any(|t| {
-                v.teams_at_war(v.team, t) && v.teams_at_war(other, t) && strength(v, t) >= ours
+                v.teams_at_war(other, t)
+                    && strength(v, t) >= ours
+                    && (v.teams_at_war(v.team, t) || self.tyrant_threat(v.team, t) >= 40)
             });
         gene * i32::from(shared)
     }
@@ -602,13 +628,27 @@ impl Planner<'_> {
         if !v.teams_at_war(v.team, enemy) {
             return None;
         }
+        // Do not settle a war with an empire that is itself a rising Limited Wars conqueror
+        // or the biggest tyrant on the board.
+        let enemy_conq = v
+            .diplomacy
+            .limited
+            .as_ref()
+            .and_then(|l| l.conquests.iter().find(|c| c.team == enemy))
+            .map_or(0, |c| c.points);
+        if enemy_conq >= 2 {
+            return None;
+        }
+        let enemy_threat = self.tyrant_threat(v.team, enemy);
         let allied_with = |t: TeamId| {
             v.diplomacy
                 .relations
                 .iter()
                 .any(|r| r.between(enemy, t) && r.state == RelationState::Alliance)
         };
-        let pull = self.rival_leader_pull_where(enemy, |t| !allied_with(t));
+        let pull = self.rival_leader_pull_where(enemy, |t| {
+            !allied_with(t) && (enemy_threat < 40 || self.tyrant_threat(v.team, t) > enemy_threat)
+        });
         (pull > 0).then_some(gene * pull / 20)
     }
 
@@ -625,6 +665,14 @@ impl Planner<'_> {
             return Some(team);
         }
         let v = self.view();
+        // Limited wars: a public 3-conquest coalition target within reach is a containment target.
+        if let Some(pact) = v.diplomacy.pact.as_ref()
+            && pact.conquest.is_some()
+            && pact.target != v.team
+            && (pact.neighbour || self.helper_reach_percent(v.team, pact.target) > 0)
+        {
+            return Some(pact.target);
+        }
         let own_members = v.players.iter().filter(|p| p.team == v.team).count().max(1) as u32;
         let own_cities: u32 = v
             .players
@@ -994,30 +1042,55 @@ impl Planner<'_> {
                     && a.cost == 0
                     && (progress(v, with) >= (self.decisions.ally_progress_limit as u32)
                         || v.economy.bankruptcy.is_some()
-                        || self.containment_target() == Some(with)
+                        || (self.containment_target() == Some(with)
+                            && !self.shared_tyrant_threat(with).is_some_and(|(t, st)| {
+                                st >= 30
+                                    && coalition_target(v) != Some(with)
+                                    && v.diplomacy.pact.as_ref().is_none_or(|p| p.target != with)
+                                    && self.tyrant_threat(v.team, t)
+                                        > self.tyrant_threat(v.team, with)
+                            }))
                         || oath_target == Some(with)
-                        || (!self.endangered() && self.alliance_war_opportunity(with))
+                        || (!self.endangered()
+                            && self
+                                .shared_tyrant_threat(with)
+                                .is_none_or(|(_, st)| st < 25)
+                            && target.is_none_or(|l| l == v.team || l == with)
+                            && self.alliance_war_opportunity(with))
                         || v.diplomacy.relations.iter().any(|r| {
                             r.between(v.team, with)
                                 && r.state == RelationState::Alliance
                                 && r.security.as_ref().is_some_and(|t| {
                                     t.coalition_target.is_some_and(|old| {
-                                        !alive(old)
-                                                // A conqueror is still a reason to stand
-                                                // together when its VP dip (threat.rs).
-                                                || (coalition_pressure(v, old) < 60
-                                                    && self.top_threat_team() != Some(old))
-                                                || v.standings.iter().any(|s| {
-                                                    s.team != old
-                                                        && alive(s.team)
-                                                        && coalition_pressure(v, s.team)
-                                                            > coalition_pressure(v, old)
-                                                })
-                                                || target == Some(v.team)
-                                                || target == Some(with)
+                                        let still_shared_war =
+                                            alive(old)
+                                                && v.teams_at_war(v.team, old)
+                                                && v.teams_at_war(with, old);
+                                        let still_other_target = target
+                                            .is_some_and(|l| l != v.team && l != with);
+                                        let still_tyrant_need = self
+                                            .shared_tyrant_threat(with)
+                                            .is_some_and(|(_, st)| st >= 15);
+                                        target == Some(v.team)
+                                            || target == Some(with)
+                                            || (!still_shared_war
+                                                && !still_other_target
+                                                && !still_tyrant_need
+                                                && (!alive(old)
+                                                    // A conqueror is still a reason to stand
+                                                    // together when its VP dip (threat.rs).
+                                                    || (coalition_pressure(v, old) < 60
+                                                        && self.top_threat_team() != Some(old))
+                                                    || v.standings.iter().any(|s| {
+                                                        s.team != old
+                                                            && alive(s.team)
+                                                            && coalition_pressure(v, s.team)
+                                                                > coalition_pressure(v, old)
+                                                    })))
                                     })
                                 })
-                        })) =>
+                        })
+                        || self.tyrant_alliance_lapsed(with)) =>
                 {
                     decisions.push(a.order.clone());
                     handled.insert(with);
@@ -1392,6 +1465,71 @@ impl Planner<'_> {
         self.orders.extend(decisions);
     }
 
+    /// Principle 6: once a shared threat has passed (no shared active war, not endangered,
+    /// no active coalition/top threat, shared tyrant threat below 15, and alliance past its
+    /// protected window by at least 5 turns), loosen a free-exit Alliance whose underlying
+    /// peacetime pair value (without bloc-size distortion) is deeply negative (<= -20),
+    /// ensuring clean loosening with zero immediate re-sign flicker.
+    fn tyrant_alliance_lapsed(&self, with: TeamId) -> bool {
+        if self.difficulty != legatum_core::AiDifficulty::Hard
+            || self.endangered()
+            || self.wants_friends()
+        {
+            return false;
+        }
+        let v = self.view();
+        let long_enough = v.diplomacy.relations.iter().any(|r| {
+            r.between(v.team, with)
+                && r.state == RelationState::Alliance
+                && v.turn.saturating_sub(r.effective_turn)
+                    >= legatum_core::diplomacy::ALLIANCE_PROTECTED_TURNS + 5
+        });
+        if !long_enough {
+            return false;
+        }
+        let shares_war = v.standings.iter().any(|s| {
+            s.team != v.team
+                && s.team != with
+                && v.players.iter().any(|p| p.team == s.team && p.alive)
+                && v.teams_at_war(v.team, s.team)
+                && v.teams_at_war(with, s.team)
+        });
+        if shares_war
+            || self
+                .shared_tyrant_threat(with)
+                .is_some_and(|(_, st)| st >= 15)
+            || self.runaway_bloc_value(with) > 5
+            || self.runaway_alliance_value(with) > 0
+        {
+            return false;
+        }
+        // Keep the alliance if a formal coalition target or shared top threat still exists.
+        if self
+            .diplomatic_target()
+            .is_some_and(|l| l != v.team && l != with)
+            || self
+                .top_threat_team()
+                .is_some_and(|t| t != v.team && t != with)
+        {
+            return false;
+        }
+        let distance = nearest_known(v, with);
+        let (ours, theirs) = (strength(v, v.team), strength(v, with));
+        let security = alliance_security(ours, theirs, distance)
+            * (100 - self.decisions.ally_exit_discount_percent)
+            / 100;
+        let opportunity = alliance_opportunity(self.knobs.aggression, ours, theirs, distance);
+        let vision = self.decisions.ally_vision_cost * self.ctx.own_cities.len() as i32 / 2;
+        let passage = self.decisions.ally_passage_cost * treaty_reach(distance) / 100;
+        // Upkeep is already deducted from `v.economy.gold_per_turn.total` while the Alliance is
+        // active; do not call `treaty_cost` (which subtracts upkeep a second time and can add a
+        // spurious +50 deficit penalty that vanishes on exit and causes immediate re-sign flicker).
+        let upkeep_pen = TREATY_COST_HORIZON * treaty_upkeep(v, TreatyKind::Alliance, with)
+            / TREATY_GOLD_PER_POINT;
+        let pair_value = -10 + security - opportunity - vision - passage - upkeep_pen;
+        pair_value <= -25
+    }
+
     /// After the protected window, leave an Alliance when a reachable campaign's
     /// territorial and victory value exceeds the security that Alliance buys us.
     /// The ordinary war legality and force check still apply on the following turn.
@@ -1569,11 +1707,12 @@ impl Planner<'_> {
             .filter(alive)
             .collect();
         let merged: Vec<TeamId> = merged.into_iter().collect();
-        // Gene `runaway_coalition` bit 4: a bloc of teams all within reach of the runaway is free.
-        if self.runaway_bloc_waives_size(&merged) {
+        let base = self.decisions.bloc_size_penalty * (merged.len() as i32 - 2).max(0);
+        if base == 0 {
             return 0;
         }
-        self.decisions.bloc_size_penalty * (merged.len() as i32 - 2).max(0)
+        let discount = self.coalition_size_discount(&merged, other);
+        base * (100 - discount) / 100
     }
 
     /// How much of an ally's help the war it would join can really give us, in percent: all of
@@ -1745,7 +1884,10 @@ impl Planner<'_> {
             || (kind == TreatyKind::Alliance
                 && self
                     .conquest_city()
-                    .is_some_and(|c| self.view().team_of(c.owner) == other))
+                    .is_some_and(|c| self.view().team_of(c.owner) == other)
+                && self
+                    .shared_tyrant_threat(other)
+                    .is_none_or(|(_, st)| st < 40))
         {
             return Err(TreatyVeto::Private);
         }
@@ -1776,7 +1918,16 @@ impl Planner<'_> {
             return Err(TreatyVeto::Private);
         }
         if kind == TreatyKind::Alliance && self.containment_target() == Some(other) {
-            return Err(TreatyVeto::Private);
+            let v = self.view();
+            let bigger_tyrant = self.shared_tyrant_threat(other).is_some_and(|(t, st)| {
+                st >= 45
+                    && coalition_target(v) != Some(other)
+                    && v.diplomacy.pact.as_ref().is_none_or(|p| p.target != other)
+                    && self.tyrant_threat(v.team, t) > self.tyrant_threat(v.team, other)
+            });
+            if !bigger_tyrant {
+                return Err(TreatyVeto::Private);
+            }
         }
         let v = self.view();
         if self.strategy == Some(crate::Strategy::Rush) {
@@ -1835,8 +1986,13 @@ impl Planner<'_> {
                 // Against a shared leader, the leader's win can outweigh the upkeep deficit
                 // while we remain solvent.
                 let shared_leader = self.shared_leader_war(other);
+                let active_tyrant_war = self
+                    .shared_tyrant_threat(other)
+                    .is_some_and(|(t, st)| {
+                        st >= 50 && (v.teams_at_war(v.team, t) || v.teams_at_war(other, t))
+                    });
                 let affordable = cost.affordable
-                    || (shared_leader.is_some()
+                    || ((shared_leader.is_some() || active_tyrant_war)
                         && cost.treasury >= 0
                         && v.economy.bankruptcy.is_none());
                 // If the new Alliance's upkeep alone breaks our 20-turn runway while we are
@@ -1922,6 +2078,10 @@ impl Planner<'_> {
                         self.runaway_bloc_value(other),
                     ),
                     (
+                        "Ally against a runaway leader",
+                        self.runaway_alliance_value(other),
+                    ),
+                    (
                         "Shared vision",
                         -self.decisions.ally_vision_cost * self.ctx.own_cities.len() as i32 / 2,
                     ),
@@ -1939,10 +2099,6 @@ impl Planner<'_> {
                         -TREATY_HELD_PENALTY * budget.held,
                     ),
                     ("Alliance size", -self.bloc_size_cost(other)),
-                    (
-                        "Ally against a runaway leader",
-                        self.runaway_alliance_value(other),
-                    ),
                     ("Unprepared for war", -warning.min(100) * unready),
                 ];
                 if let Some(details) = explanation {
@@ -2080,6 +2236,17 @@ impl Planner<'_> {
                 *t != v.team && crate::threat::hollow_bonus_from(v, *t, self.hollow_floor(*t)) > 0
             })
             .collect::<Vec<_>>();
+        let tyrant_pull = v
+            .players
+            .iter()
+            .filter(|p| p.alive && candidate(p.team))
+            .map(|p| p.team)
+            .filter_map(|t| {
+                let st = self.tyrant_threat(v.team, t);
+                (st >= 40).then(|| (st - 20).clamp(10, 20))
+            })
+            .max()
+            .unwrap_or(0);
         [self.strict_leader(30), self.diplomatic_target()]
             .into_iter()
             .flatten()
@@ -2089,8 +2256,137 @@ impl Planner<'_> {
                 Some(d) if d <= 12 => 20,
                 _ => 10,
             })
+            .chain(std::iter::once(tyrant_pull))
             .max()
             .unwrap_or(0)
+    }
+
+    pub(crate) fn alliance_diagnosis(
+        &self,
+        other: TeamId,
+        tyrant: Option<TeamId>,
+    ) -> AllianceDiagnosis {
+        use crate::deals::{DealRefusalReason, TreatyVeto};
+        let v = self.view();
+        let order = Order::ProposeTreaty {
+            to: other,
+            kind: TreatyKind::Alliance,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let at_war_with_other = v.teams_at_war(v.team, other);
+        let already_allied = v
+            .diplomacy
+            .relations
+            .iter()
+            .any(|r| r.between(v.team, other) && r.state == RelationState::Alliance);
+        let met = v.diplomacy.met.contains(&other);
+        let acquainted = alliance_acquainted(v);
+        let recently_refused = recently_refused(v, other, TreatyKind::Alliance);
+        let core_blocked = v
+            .diplomacy
+            .actions
+            .iter()
+            .find(|a| legatum_core::diplomacy::same_action(&a.order, &order))
+            .and_then(|a| a.blocked_reason.clone());
+        let budget = TreatyBudget::of(v);
+        let mut exp = AllianceExplanation::default();
+        let res = self.treaty_score_with_veto(
+            other,
+            TreatyKind::Alliance,
+            &order,
+            &budget,
+            Some(&mut exp),
+        );
+        let (score, veto) = match res {
+            Ok(s) => (Some(s), None),
+            Err(TreatyVeto::Public(DealRefusalReason::BrokenPact)) => (None, Some("broken_pact")),
+            Err(TreatyVeto::Public(DealRefusalReason::NearVictory)) => (None, Some("near_victory")),
+            Err(TreatyVeto::NeedsUpkeepFunding { base_score, .. }) => {
+                (Some(base_score), Some("needs_upkeep_funding"))
+            }
+            Err(_) => {
+                let why = if self.sparta_expedition_target() == Some(other) {
+                    "oath_target"
+                } else if self
+                    .conquest_city()
+                    .is_some_and(|c| v.team_of(c.owner) == other)
+                {
+                    "conquest_city"
+                } else if self.strike_against(other).is_some() {
+                    "winning_strike"
+                } else if self.containment_target() == Some(other) {
+                    "containment_target"
+                } else if self.strategy == Some(crate::Strategy::Rush)
+                    && v.turn <= self.decisions.rush_window_turn as u32
+                    && v.cities.iter().any(|c| {
+                        v.team_of(c.owner) == other
+                            && self
+                                .ctx
+                                .own_cities
+                                .iter()
+                                .any(|h| h.pos.distance(c.pos) <= 14)
+                    })
+                {
+                    "rush_window"
+                } else {
+                    "unaffordable_or_bankrupt"
+                };
+                (None, Some(why))
+            }
+        };
+        let (
+            me_at_war_tyrant,
+            other_at_war_tyrant,
+            me_allied_tyrant,
+            other_allied_tyrant,
+            me_reach_tyrant,
+            other_reach_tyrant,
+            me_wariness_tyrant,
+            other_wariness_tyrant,
+        ) = match tyrant {
+            Some(t) => (
+                v.teams_at_war(v.team, t),
+                v.teams_at_war(other, t),
+                v.diplomacy
+                    .relations
+                    .iter()
+                    .any(|r| r.between(v.team, t) && r.state == RelationState::Alliance),
+                v.diplomacy
+                    .relations
+                    .iter()
+                    .any(|r| r.between(other, t) && r.state == RelationState::Alliance),
+                self.helper_reach_percent(v.team, t),
+                self.helper_reach_percent(other, t),
+                self.wariness(v.team, t),
+                self.wariness(other, t),
+            ),
+            None => (false, false, false, false, 0, 0, 0, 0),
+        };
+        AllianceDiagnosis {
+            score,
+            veto,
+            core_blocked,
+            terms: exp.terms,
+            at_war_with_other,
+            already_allied,
+            met,
+            acquainted,
+            recently_refused,
+            me_at_war_tyrant,
+            other_at_war_tyrant,
+            me_allied_tyrant,
+            other_allied_tyrant,
+            me_reach_tyrant,
+            other_reach_tyrant,
+            me_wariness_tyrant,
+            other_wariness_tyrant,
+            diplomatic_target: self.diplomatic_target(),
+            top_threat: self.top_threat_team(),
+            runaway_read: self.runaway_read().map(|r| (r.team, r.score)),
+        }
     }
 
     pub(crate) fn peace_diagnosis(&self, against: TeamId) -> PeaceDiagnosis {
@@ -2862,6 +3158,17 @@ impl Planner<'_> {
         }
         // Hard's plan decides: it ends every war except the one it fights (`plan.rs`).
         if let Some(plan) = self.routed_plan() {
+            // A serious third-party tyrant or runaway overrides a stale routed side-war
+            // campaign when we have no winning strike or immediate counterattack on `against`.
+            if plan.kind.war_target() == Some(against)
+                && self.settle_pull(against).is_some_and(|p| p >= 20)
+                && self.diplomatic_target() != Some(against)
+                && self.tyrant_threat(self.view().team, against) < 40
+                && self.strike_against(against).is_none()
+                && !self.counterattack_on_damaged_city(against)
+            {
+                return (true, "settle to face the leader");
+            }
             // Gene `peace_own_danger`: toward the enemy the plan fights, pressure from a third
             // war is no reason for this Peace (it would not remove that pressure).
             if self.decisions.peace_own_danger > 0

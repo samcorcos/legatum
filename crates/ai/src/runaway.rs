@@ -38,8 +38,6 @@ pub(crate) const ALL_IN_RADIUS: i32 = 20;
 pub(crate) const FRONT_TURNS: u32 = 15;
 /// Turns after an operation ends before another second front starts.
 const FRONT_COOLDOWN: u32 = 5;
-/// Score weight of the share of the runaway's army an Alliance can bring against it.
-const ALLY_SLOW_WEIGHT: i32 = 50;
 
 /// The public read of a runaway leader.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,6 +96,55 @@ thread_local! {
     static FORCE_DRAWS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// Smooth public tyranny and runaway threat score (0..=100) from public deeds and leads alone:
+/// recent conquests (including Limited Wars conquest points), eliminations, declared wars,
+/// VP lead or Victory Hold, army lead, economy lead, and city lead, weighted by reach.
+/// Every deed or lead raises the score smoothly so no empire can park safely just under a line.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tyrant_threat_score(
+    conquests: u32,
+    eliminations: u32,
+    wars_declared: u32,
+    vp_lead_observer: i32,
+    vp_lead_next: i32,
+    target_progress: i32,
+    hold: bool,
+    army_percent: i32,
+    economy_percent: i32,
+    city_lead: i32,
+    near: i32,
+) -> i32 {
+    let conq = [0, 6, 18, 32, 44, 54][conquests.min(5) as usize];
+    let deeds = conq
+        + (eliminations.min(2) as i32 * 20)
+        + (wars_declared.saturating_sub(1).min(3) as i32 * 8);
+    let vp_term = if hold {
+        65
+    } else {
+        let lead_urgency = if vp_lead_next > 0 {
+            ((target_progress - 45).max(0) * 3 / 5).min(27)
+        } else {
+            0
+        };
+        (6 * vp_lead_next.max(0) + 3 * (vp_lead_observer - 1).max(0) + lead_urgency).clamp(0, 52)
+    };
+    let leads = vp_term
+        + ((army_percent - 110) / 5).clamp(0, 28)
+        + ((economy_percent - 140) / 8).clamp(0, 18)
+        + (5 * (city_lead - 1).max(0)).clamp(0, 20);
+    let raw = deeds + leads;
+    if raw <= 0 {
+        return 0;
+    }
+    let global_floor = if hold || vp_lead_next >= 3 || (vp_lead_next > 0 && target_progress >= 70) {
+        45
+    } else {
+        20
+    };
+    let scale = global_floor + near.clamp(0, 100) * (100 - global_floor) / 100;
+    (raw * scale / 100).clamp(0, 100)
+}
+
 /// The wariness arithmetic (see `Planner::wariness`): recent captures, eliminations, the
 /// target's army as a percent of the observer's, its VP lead and its nearness (0 to 100).
 pub(crate) fn wariness_score(
@@ -120,14 +167,15 @@ impl Planner<'_> {
     /// city, or a recent public capture on that front. This opens a second front before
     /// a funded siege exists, provided no enemy army is threatening our own cities.
     pub(crate) fn busy_leader_front(&self, target: TeamId) -> bool {
+        let runaway_or_tyrant = self.runaway_read().is_some_and(|r| {
+            r.members.contains(&target)
+                && (r.recent_captures > 0
+                    || r.eliminations > 0
+                    || r.vp_lead >= 3
+                    || r.economy_percent > 0)
+        }) || self.tyrant_threat(self.view().team, target) >= 45;
         if self.difficulty != AiDifficulty::Hard
-            || self.runaway_read().is_none_or(|r| {
-                !r.members.contains(&target)
-                    || (r.recent_captures == 0
-                        && r.eliminations == 0
-                        && r.vp_lead < 3
-                        && r.economy_percent == 0)
-            })
+            || !runaway_or_tyrant
             || self
                 .top_threat_team()
                 .is_some_and(|threat| threat != target)
@@ -587,13 +635,6 @@ impl Planner<'_> {
         self.runaway_gene(bit) && self.runaway().is_some_and(|r| r.members.contains(&against))
     }
 
-    fn runaway_team(&self, bit: i32) -> Option<TeamId> {
-        if !self.runaway_gene(bit) {
-            return None;
-        }
-        self.runaway().map(|r| r.team)
-    }
-
     /// Bit 1: no Peace with the runaway while it runs away, unless one of our cities is about
     /// to fall (`collapsing`). Stricter than the other Peace gates, which let any endangered
     /// home sue: in the Horde scenario that escape let India and the Celts sign Peace with the
@@ -607,27 +648,67 @@ impl Planner<'_> {
         self.runaway_has(1, against)
     }
 
-    /// Bit 1: what an Alliance with `other` is worth against the runaway: nothing unless
-    /// `other` is at war with it; then 15 plus up to `ALLY_SLOW_WEIGHT` for the share of the
-    /// runaway's public army the pair can bring (each side's army by its reach to the runaway's
-    /// cities, `helper_reach_percent`).
+    /// Bit 1: what an Alliance with `other` is worth against a runaway or tyrant that `other`
+    /// is already fighting. Smooth and deterministic on public tyranny/runaway signals: 0 unless
+    /// `other` is at war with the threat, neither side is allied to it, `other` is not about to
+    /// win, and we are at war with or can reach the threat.
     pub(crate) fn runaway_alliance_value(&self, other: TeamId) -> i32 {
-        let Some(leader) = self.runaway_team(1) else {
+        if !self.runaway_gene(1) {
             return 0;
-        };
+        }
         let v = self.view();
-        if other == leader
-            || !v.teams_at_war(other, leader)
-            || (!v.teams_at_war(v.team, leader)
-                && !self.reachable_war_force(leader)
-                && !self.busy_leader_front(leader))
+        if self.diplomatic_target() == Some(other)
+            || crate::hold::rival_hold_of(v, other).is_some()
         {
             return 0;
         }
-        let brought = army(v, v.team) * self.helper_reach_percent(v.team, leader) / 100
-            + army(v, other) * self.helper_reach_percent(other, leader) / 100;
+        let allied_with = |a: TeamId, b: TeamId| {
+            v.diplomacy.relations.iter().any(|r| {
+                r.between(a, b) && r.state == legatum_core::diplomacy::RelationState::Alliance
+            })
+        };
+        let read_leader = self.runaway_read();
+        let best = v
+            .players
+            .iter()
+            .filter(|p| p.alive && p.team != v.team && p.team != other)
+            .map(|p| p.team)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .filter(|&leader| {
+                v.teams_at_war(other, leader)
+                    && !allied_with(v.team, leader)
+                    && !allied_with(other, leader)
+                    && (v.teams_at_war(v.team, leader)
+                        || self.helper_reach_percent(v.team, leader) > 0)
+            })
+            .filter_map(|leader| {
+                let mut t_score = self.tyrant_threat(v.team, leader);
+                if let Some(ref r) = read_leader
+                    && r.team == leader
+                {
+                    t_score = t_score.max(r.score.min(100));
+                }
+                (t_score > 0).then_some((t_score, leader))
+            })
+            .max_by_key(|&(t_score, leader)| (t_score, std::cmp::Reverse(leader)));
+        let Some((t_score, leader)) = best else {
+            return 0;
+        };
+        let reach_me = if v.teams_at_war(v.team, leader) {
+            100
+        } else {
+            self.helper_reach_percent(v.team, leader)
+        };
+        let reach_other = if v.teams_at_war(other, leader) {
+            100
+        } else {
+            self.helper_reach_percent(other, leader)
+        };
+        let brought = army(v, v.team) * reach_me / 100 + army(v, other) * reach_other / 100;
         let slow = (brought * 100 / army(v, leader).max(1)).clamp(0, 100);
-        15 + slow * ALLY_SLOW_WEIGHT / 100
+        let raw = 15 + slow * 35 / 100;
+        raw * (t_score * 2).min(100) / 100
     }
 
     /// Coalition pact (rules 97, gene `coalition_pact`): pledge to the pact against the race
@@ -660,6 +741,149 @@ impl Planner<'_> {
             against: pact.target,
             join: true,
         })
+    }
+
+    /// Smooth public tyranny & runaway threat of `target` as seen by `observer` (0..=100),
+    /// using only public `PlayerView` facts (deeds + leads). Zero when `observer` is `target`,
+    /// either is eliminated, or `observer` is allied to `target`.
+    pub(crate) fn tyrant_threat(&self, observer: TeamId, target: TeamId) -> i32 {
+        let v = self.view();
+        if observer == target || !alive(v, observer) || !alive(v, target) {
+            return 0;
+        }
+        if v.diplomacy.relations.iter().any(|r| {
+            r.between(observer, target)
+                && r.state == legatum_core::diplomacy::RelationState::Alliance
+        }) {
+            return 0;
+        }
+        let (captures, eliminations, tracked_wars) = self.opponents.map_or((0, 0, 0), |m| {
+            m.threats
+                .scores
+                .values()
+                .filter(|t| v.team_of(t.rival) == target)
+                .fold((0u32, 0u32, 0u32), |(c, e, w), t| {
+                    (c + t.recent_captures, e + t.eliminations, w + t.wars_declared)
+                })
+        });
+        let limited_conq = v
+            .diplomacy
+            .limited
+            .as_ref()
+            .and_then(|l| l.conquests.iter().find(|c| c.team == target))
+            .map_or(0, |c| c.points.max(0) as u32);
+        let live_declared = v
+            .diplomacy
+            .relations
+            .iter()
+            .filter(|r| {
+                r.state == legatum_core::diplomacy::RelationState::War && r.declarers == [target]
+            })
+            .count() as u32;
+        let conquests = captures.max(limited_conq);
+        let wars_declared = tracked_wars.max(live_declared);
+
+        let vp = |t: TeamId| {
+            v.standings
+                .iter()
+                .find(|s| s.team == t)
+                .map_or(0, |s| s.vp as i32)
+        };
+        let target_vp = vp(target);
+        let best_other_vp = v
+            .standings
+            .iter()
+            .filter(|s| s.team != target && alive(v, s.team))
+            .map(|s| s.vp as i32)
+            .max()
+            .unwrap_or(0);
+        let target_progress = v
+            .standings
+            .iter()
+            .find(|s| s.team == target)
+            .map_or(0, |s| (100 * s.vp / s.target.max(1)) as i32);
+        let hold = crate::hold::rival_hold_of(v, target).is_some();
+
+        let team_econ = |t: TeamId| -> i32 {
+            v.players
+                .iter()
+                .filter(|p| p.alive && p.team == t)
+                .map(|p| p.economy.max(0))
+                .sum()
+        };
+        let team_cities = |t: TeamId| -> i32 {
+            v.players
+                .iter()
+                .filter(|p| p.alive && p.team == t)
+                .map(|p| p.cities as i32)
+                .sum()
+        };
+        let army_percent = army(v, target) * 100 / army(v, observer).max(1);
+        let economy_percent = team_econ(target) * 100 / team_econ(observer).max(1);
+        let city_lead = team_cities(target) - team_cities(observer);
+        let near = if v.teams_at_war(observer, target) {
+            100
+        } else {
+            self.helper_reach_percent(observer, target)
+        };
+        tyrant_threat_score(
+            conquests,
+            eliminations,
+            wars_declared,
+            target_vp - vp(observer),
+            target_vp - best_other_vp,
+            target_progress,
+            hold,
+            army_percent,
+            economy_percent,
+            city_lead,
+            near,
+        )
+    }
+
+    /// Strongest shared living third-party tyrant/runaway threat between `v.team` and `other`,
+    /// returning `(threat_team, shared_threat_0_to_100)`.
+    /// Respects every anti-exploit guardrail: 0 when `other` is about to win, when either side
+    /// is allied to `threat`, or when either side can do nothing about `threat` (no war and
+    /// zero reach, or unarmed partner).
+    pub(crate) fn shared_tyrant_threat(&self, other: TeamId) -> Option<(TeamId, i32)> {
+        if self.difficulty != AiDifficulty::Hard {
+            return None;
+        }
+        let v = self.view();
+        if other == v.team
+            || !alive(v, other)
+            || self.diplomatic_target() == Some(other)
+            || crate::hold::rival_hold_of(v, other).is_some()
+        {
+            return None;
+        }
+        let allied_with = |a: TeamId, b: TeamId| {
+            v.diplomacy.relations.iter().any(|r| {
+                r.between(a, b) && r.state == legatum_core::diplomacy::RelationState::Alliance
+            })
+        };
+        v.players
+            .iter()
+            .filter(|p| p.alive && p.team != v.team && p.team != other)
+            .map(|p| p.team)
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .filter_map(|t| {
+                if allied_with(v.team, t) || allied_with(other, t) {
+                    return None;
+                }
+                let me_can_act =
+                    v.teams_at_war(v.team, t) || self.helper_reach_percent(v.team, t) > 0;
+                let other_can_act = v.teams_at_war(other, t)
+                    || (self.helper_reach_percent(other, t) > 0 && army(v, other) > 0);
+                if !me_can_act || !other_can_act {
+                    return None;
+                }
+                let shared = self.tyrant_threat(v.team, t).min(self.tyrant_threat(other, t));
+                (shared > 0).then_some((t, shared))
+            })
+            .max_by_key(|&(t, shared)| (shared, std::cmp::Reverse(t)))
     }
 
     /// Wariness (gene `runaway_coalition` bit 4; the designer, 2026-11-08): how much `observer`
@@ -747,19 +971,37 @@ impl Planner<'_> {
         (r.range(0, 99) as i32) < percent
     }
 
-    /// Bit 4 (a standing bloc before any war): what an Alliance with `other` is worth against
-    /// the empire we are both wary of: the weaker of the two wariness scores, the share of that
-    /// empire's army the pair can bring, and 10 for a partner next door. On the legacy path the
-    /// choice to seek or accept it is a seeded draw at the weaker wariness as a percent; on the
-    /// relaxed peaceful defensive-bloc path (`defensive_bloc >= 2`, both acquainted teams at
-    /// `RelationState::Peace` with the threat), the draw is replaced by a smooth deterministic
-    /// ramp `(4 * strength_w).min(100) / 100`. The Alliance is the pact: the threat attacks one
-    /// member and the Alliance brings the rest in at once.
+    /// Bit 4 (anti-tyrant / anti-runaway coalition): what an Alliance with `other` is worth
+    /// against the shared threat we both face. Under `defensive_bloc >= 2` (default Hard),
+    /// rises smoothly and deterministically with `shared_tyrant_threat` across both Peace and
+    /// War — able to outweigh ordinary dislike against a serious tyrant or runaway while
+    /// returning 0 for near-winners, allies of the tyrant, or distant/unarmed partners.
     pub(crate) fn runaway_bloc_value(&self, other: TeamId) -> i32 {
         if !self.runaway_gene(4) {
             return 0;
         }
         let v = self.view();
+        if self.decisions.defensive_bloc >= 2 && crate::diplomacy::alliance_acquainted(v) {
+            let Some((threat, shared_t)) = self.shared_tyrant_threat(other) else {
+                return 0;
+            };
+            let reach_me = if v.teams_at_war(v.team, threat) {
+                100
+            } else {
+                self.helper_reach_percent(v.team, threat)
+            };
+            let reach_other = if v.teams_at_war(other, threat) {
+                100
+            } else {
+                self.helper_reach_percent(other, threat)
+            };
+            let brought = army(v, v.team) * reach_me / 100 + army(v, other) * reach_other / 100;
+            let slow = (brought * 100 / army(v, threat).max(1)).clamp(0, 100);
+            let near = nearest_known(v, other).is_some_and(|d| d <= 8);
+            let raw = shared_t * 65 / 100 + slow * 30 / 100 + 10 * i32::from(near);
+            let ramp = (shared_t * shared_t / 16).min(100);
+            return raw * ramp / 100;
+        }
         let Some((threat, strength_w)) = self.bloc_threat(other) else {
             return 0;
         };
@@ -812,9 +1054,6 @@ impl Planner<'_> {
             + slow * 30 / 100
             + 10 * i32::from(near)
             + fall_warning.min(50) / 2;
-        if relaxed_peaceful && self.decisions.defensive_bloc >= 2 {
-            return raw * (4 * strength_w).min(100) / 100;
-        }
         if !self.wary_draw(1, u64::from(other.0) << 8 | u64::from(threat.0), strength_w) {
             return 0;
         }
@@ -835,8 +1074,38 @@ impl Planner<'_> {
             .max_by_key(|(t, w)| (*w, std::cmp::Reverse(*t)))
     }
 
-    /// Bit 4: the bloc-size cost is waived for a bloc whose every member is wary of the same
-    /// empire (no guard against many members: the designer, 2026-11-08, "dogpiles are fine").
+    /// Bit 4: smooth deterministic discount (0..=100%) on `bloc_size_cost` for a coalition
+    /// united against a shared tyrant or runaway. Prevents `-60`/`-120` bloc-size cliffs from
+    /// killing 3+ empire anti-tyrant alliances while keeping ordinary peacetime megablocs costly.
+    pub(crate) fn coalition_size_discount(&self, merged: &[TeamId], other: TeamId) -> i32 {
+        if !self.runaway_gene(4) || merged.len() <= 2 {
+            return 0;
+        }
+        let v = self.view();
+        let Some((threat, shared_t)) = self.shared_tyrant_threat(other) else {
+            return 0;
+        };
+        if merged.contains(&threat) {
+            return 0;
+        }
+        let any_allied_to_threat = merged.iter().any(|&m| {
+            v.diplomacy.relations.iter().any(|r| {
+                r.between(m, threat)
+                    && r.state == legatum_core::diplomacy::RelationState::Alliance
+            })
+        });
+        if any_allied_to_threat {
+            return 0;
+        }
+        if merged.len() == 3 {
+            ((shared_t - 20) * 100 / 20).clamp(0, 100)
+        } else {
+            ((shared_t - 30) * 100 / 20).clamp(0, 100)
+        }
+    }
+
+    /// Bit 4: whether the bloc-size cost is waived for a bloc wary of the same empire.
+    #[cfg(test)]
     pub(crate) fn runaway_bloc_waives_size(&self, merged: &[TeamId]) -> bool {
         if !self.runaway_gene(4) {
             return false;
@@ -911,18 +1180,26 @@ impl Planner<'_> {
             })
     }
 
-    /// Bit 1: joining a war on the runaway (an ally's call to arms, or the war an Alliance
-    /// brings) is worth this much more.
+    /// Bit 1: joining a war on a runaway or tyrant (an ally's call to arms, or a defensive
+    /// war an Alliance brings) scales smoothly with public threat when we are at war or can
+    /// reach it, plus the exposed-flank bonus when the threat is visibly busy elsewhere.
     pub(crate) fn runaway_join_bonus(&self, enemy: TeamId) -> i32 {
-        if self.runaway_has(1, enemy)
-            && (self.view().teams_at_war(self.view().team, enemy)
-                || self.reachable_war_force(enemy)
-                || self.busy_leader_front(enemy))
-        {
-            40 + 80 * i32::from(self.busy_leader_front(enemy))
-        } else {
-            0
+        if !self.runaway_gene(1) {
+            return 0;
         }
+        let v = self.view();
+        let busy = self.busy_leader_front(enemy);
+        if !(v.teams_at_war(v.team, enemy) || self.reachable_war_target(enemy) || busy) {
+            return 0;
+        }
+        let mut threat = self.tyrant_threat(v.team, enemy);
+        if self.runaway_read().is_some_and(|r| r.team == enemy) {
+            threat = threat.max(50);
+        }
+        if threat <= 0 {
+            return 0;
+        }
+        (threat * 4 / 5).min(60) + 80 * i32::from(busy)
     }
 
     /// Bit 2: start a second-front operation on the runaway when its main army is committed
@@ -987,13 +1264,42 @@ impl Planner<'_> {
 
     /// `second_front_target` with the gate that refused it (diagnostics).
     pub(crate) fn second_front_why(&self) -> Result<(TeamId, CityId), &'static str> {
+        let v = self.view();
         let runaway = self.runaway();
         let coalition = self.coalition_enemy();
-        let leaders = runaway
+        let mut leaders: Vec<TeamId> = runaway
             .as_ref()
             .map(|r| r.members.clone())
-            .or_else(|| coalition.map(|t| vec![t]))
-            .ok_or("no runaway")?;
+            .unwrap_or_default();
+        if let Some(c) = coalition
+            && !leaders.contains(&c)
+        {
+            leaders.push(c);
+        }
+        // Also strike a clear public tyrant or pact target when we or an ally already fight it.
+        if self.runaway_gene(2) {
+            let mut extra: Vec<(i32, TeamId)> = v
+                .players
+                .iter()
+                .filter(|p| p.alive && p.team != v.team)
+                .map(|p| p.team)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .filter(|&t| !leaders.contains(&t))
+                .filter_map(|t| {
+                    let st = self.tyrant_threat(v.team, t);
+                    let is_pact = v.diplomacy.pact.as_ref().is_some_and(|p| p.target == t);
+                    (st >= 50 || is_pact).then_some((st, t))
+                })
+                .collect();
+            extra.sort_by_key(|&(st, t)| (std::cmp::Reverse(st), t));
+            for (_, t) in extra {
+                leaders.push(t);
+            }
+        }
+        if leaders.is_empty() {
+            return Err("no runaway");
+        }
         let mut last = "no weak city in reach";
         for leader in leaders {
             match self.second_front_against(leader, coalition) {
