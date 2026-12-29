@@ -488,11 +488,11 @@
     },
     {
      "k": "p",
-     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can supply, and pays the sum of each step’s Gold price. A unit that upgrades switches to the final unit’s resource: it gives back the old one and needs 1 spare of the new one. With Iron but no Niter, a Phalangite upgrades to the Pikeman, not the Musketman. A higher building keeps the needs of the ones below it, so a Factory city uses Iron for its Forge and Coal for the Factory."
+     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can supply, and pays the sum of each step’s Gold price. Upgrades keep any supply the new unit still needs and free the rest. With Iron but no Niter, a Phalangite can advance only as far as a Pikeman. A higher building keeps the needs of the ones below it, so a Factory city uses Iron for its Forge and Coal for the Factory."
     },
     {
      "k": "p",
-     "t": "Iron Working reveals Iron on the map. Each later resource appears when you learn its technology: Gunpowder (Niter), Industrialization (Coal), Combustion (Oil) and Autonomous Systems (Silicon). A technology whose units or buildings use a resource comes after the technology that reveals it. Once revealed, each deposit inside your borders supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits supply twice as much: 4, or 6 improved. The improvement also adds its tile's yield. Nothing is stored: supply is what your deposits give you right now."
+     "t": "Iron Working reveals Iron on the map. Later deposits appear with Gunpowder (Niter), Industrialization (Coal), Combustion (Oil) and Autonomous Systems (Silicon). Once revealed, each deposit inside your borders supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits supply twice as much: 4, or 6 improved. The improvement also adds its tile's yield. Nothing is stored: supply is what your deposits give you right now."
     },
     {
      "k": "p",
@@ -524,7 +524,15 @@
     },
     {
      "k": "p",
-     "t": "**Steel, Munitions and Machines.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Arquebusiers, Cuirassiers, Field Cannons, Cavalry, Howitzers and Artillery. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany). At Industrialization, a **Munitions Works** (200 Production, population 4) converts **1 Niter + 1 Coal → 1 Munitions** on demand for Riflemen, Trench Infantry, Infantry and Rocket Artillery. A **Factory** needs no Coal in Industry. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Armour, Mechanised Infantry, Hunter-Killers and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age’s indirect-fire technology is called **Indirect Fire** in Industry mode."
+     "t": "**Steel, Munitions and Machines.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Cuirassiers and Cavalry. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany)."
+    },
+    {
+     "k": "p",
+     "t": "Machinery reveals Coal, the fuel for your Munitions Works. Gunpowder reveals Niter and unlocks the **Munitions Works** (200 Production, population 4). Each Works supplies up to 2 Munitions on demand at **1 Niter + 1 Coal → 1 Munitions**. Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery and Rocket Artillery each use 1 Munitions."
+    },
+    {
+     "k": "p",
+     "t": "A **Factory** needs no Coal in Industry. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Armour, Mechanised Infantry, Hunter-Killers and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age’s indirect-fire technology is called **Indirect Fire** in Industry mode."
     },
     {
      "k": "p",
