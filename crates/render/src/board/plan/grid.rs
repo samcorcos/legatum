@@ -8,7 +8,7 @@ const STEP: [f32; 2] = [11.6, 9.];
 const FULL: [f32; 2] = [4.8, 3.5];
 const HALF: [f32; 2] = [2.4, 3.5];
 const QUARTER: [f32; 2] = [2.4, 1.75];
-/// Where the landmark of a large city stands from the middle of its hex: clear of the open middle and of every road.
+/// Where the landmark of a large city stands from the middle of its hex: clear of the garrison's place and of every road.
 const CENTRE: f32 = 18.6;
 /// The same in a small town, whose hall gives way to a road there.
 const HALL: f32 = 6.;
@@ -208,7 +208,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     let peaks: Vec<_> = peaks.collect();
     let peak = (peaks.get((town.dice(30, 13) * peaks.len() as f32) as usize)).copied();
     let high = peak.map_or(0., |l| lots[l].high);
-    // The towers stand behind the open middle, seen from the south, so that they hide nobody there. Where the landmark has no
+    // The towers stand behind the garrison's place, seen from the south, so that they hide nobody there. Where the landmark has no
     // room on one side, for the water or the Walls, it stands on the next.
     let first = (4. * town.dice(30, 1)) as usize;
     let sides = (0..4).map(|k| {

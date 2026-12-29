@@ -237,13 +237,12 @@ struct Garrison {
 }
 
 impl Garrison {
-    /// The ground it takes, past the open middle.
+    /// The ground it takes: the middle of the town, and whatever it needs past that.
     fn takes(&self) -> Vec<plan::Taken> {
         let [x, y] = PAIR;
         let mut all = match (self.units, self.air) {
             (0, _) => vec![],
-            (1, None) if self.base > plan::PARADE => vec![plan::Taken([0.; 2], self.base)],
-            (1, None) => vec![],
+            (1, None) => vec![plan::Taken([0.; 2], self.base)],
             (1, Some(_)) => vec![plan::Taken([-x, -y], self.base)],
             _ => vec![
                 plan::Taken(PAIR, self.base),
@@ -257,6 +256,9 @@ impl Garrison {
                 _ => AIR_BEHIND,
             };
             all.push(plan::Taken(at, air));
+        }
+        if !all.is_empty() {
+            all.push(plan::Taken([0.; 2], plan::PARADE));
         }
         if self.gear {
             let alone = self.units < 2 && self.air.is_none();
@@ -1468,7 +1470,7 @@ impl Board {
 
     /// Where a piece posed at a place stands. A garrison steps out to the side of its town that faces the viewer, so
     /// neither hides the other, and walks back as it leaves. Two stand beside each other there. A town that goes past its own hex
-    /// keeps its middle open for them instead, or they would stand in the next hex. The page hangs its badge and ring there.
+    /// has its middle make way for them instead, or they would stand in the next hex. The page hangs its badge and ring there.
     pub fn stand(&self, at: [f32; 2]) -> [f32; 2] {
         let posed = self.poses.iter().find(|p| p.at == at);
         posed.map_or_else(|| self.place(at), |p| self.feet(p))
@@ -3610,9 +3612,10 @@ mod tests {
                 );
                 assert_eq!(stand(&[]), (all, true), "it has left");
             }
-            // One in the middle, who needs no more than the open place there, changes nothing.
-            assert_eq!(stand(&[row(1., 40, [x, y])]), (all, false));
+            // Houses fill the middle of the town, and make way for one who stands there.
+            assert_eq!(stand(&[row(1., 40, [x, y])]), (all - one, true));
         }
+        assert_eq!(stand(&[]), (all, true), "it has left the middle");
         // On a hex further off nobody takes any of it, nor does a body that is gone.
         assert_eq!(stand(&[row(0., 42, geom::center(6, 4))]), (all, false));
         let mut gone = row(0., 41, geom::center(5, 4));

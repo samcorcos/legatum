@@ -188,7 +188,7 @@ pub struct Plan {
     /// The streets of beaten earth between the houses.
     lanes: Vec<Vec<[f32; 2]>>,
     pub walls: Option<Walls>,
-    /// Whether it keeps its middle open, as a large town does.
+    /// Whether its garrison stands in its middle, as a large town's does: the ground there is trodden.
     parade: bool,
 }
 
@@ -264,8 +264,11 @@ const APART: f32 = 0.45;
 const BANK: f32 = 1.6;
 /// How far from the end of its room a town without Walls stops.
 const EDGE: f32 = 1.;
-/// The open place in the middle of its hex that a large town keeps for its garrison. A small one's stands outside.
+/// The place in the middle of its hex where a large town's garrison stands. Only low houses stand there, and they make way when it
+/// comes. A small town's garrison stands outside.
 pub const PARADE: f32 = 11.5;
+/// A building lower than this may stand on that place.
+const LOW: f32 = 5.2;
 
 fn turned([x, y]: [f32; 2], turn: f32) -> [f32; 2] {
     let (sin, cos) = turn.sin_cos();
@@ -456,7 +459,8 @@ impl<'a> Mason<'a> {
         rnd(self.site.tile as i64, n as i64, 940 + salt) as f32
     }
 
-    /// Whether a lot can stand here: on dry ground, inside the town's room or its Walls, and off the open middle of a large town.
+    /// Whether a lot can stand here: on dry ground, inside the town's room or its Walls, and, unless it is low, off the middle of a
+    /// large town.
     fn room(&self, p: &Place) -> bool {
         let site = self.site;
         // Quick to tell for most.
@@ -475,7 +479,9 @@ impl<'a> Mason<'a> {
         let built = |&(at, far): &([f32; 2], f32)| p.distance(at) < far;
         within
             && !(self.lots[p.lot].house && self.greens.iter().any(built))
-            && (!site.room.wide() || p.distance([0.; 2]) > PARADE)
+            && (!site.room.wide()
+                || p.distance([0.; 2]) > PARADE
+                || self.lots[p.lot].high * site.scale < LOW)
             && (p.corners(0.).iter().chain([&p.at])).all(|&c| (site.room.dry)(c) > BANK)
     }
 
