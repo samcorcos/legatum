@@ -816,6 +816,7 @@ fn each_volley_uses_one_strength_snapshot() {
     use crate::Order;
     use crate::rules::test_support::{city, game, hex, unit};
     let mut s = game(&[0, 1]);
+    s.players[0].gold = 100; // Keep upkeep from disbanding one of the four attackers.
     city(&mut s, 0, hex(1, 1), 2);
     let to = hex(5, 4);
     let c = city(&mut s, 1, to, 3);

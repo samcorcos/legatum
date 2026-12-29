@@ -135,8 +135,8 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
 
   it.each([
     // Starting HP, population, health after the turn. At one population the city is destroyed.
-    [35, 1, 4], [5, 1, 0],
-    [29, 2, 0], [33, 2, 2], [57, 2, 28], [61, 2, 32],
+    [35, 1, 6], [5, 1, 0],
+    [29, 2, 0], [33, 2, 2], [57, 2, 28], [61, 2, 33],
   ])('counts only city fire against a %i HP Spearman after shots empty a population %i city', async (hp, population, remaining) => {
     const { fixture, open, city, shots } = destructionFixture();
     city.population = population;
@@ -178,6 +178,26 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
       if (population === 2) expect(text.includes('will be destroyed')).toBe(lost);
     }
     if (population === 1) expect(card.warn).toEqual(lost ? expect.stringContaining('will be destroyed (city fire included)') : null);
+  });
+
+  it('uses the wounded city’s reply even with a single melee attacker', () => {
+    const { fixture, open, city, shots } = destructionFixture();
+    Object.assign(city, { hp: 45, population: 3 });
+    fixture.units.find((u) => u.id === open.first)!.hp = 25;
+    client.load(coreFixture(fixture));
+    const view = client.view(0);
+    const unit = view.units.find((u) => u.id === open.first)!;
+    const f = client.forecast(0, unit.id, city.pos, 'Melee')!;
+    const orders = [shots[0], { type: 'MoveUnit' as const, unit: unit.id, to: city.pos }];
+    const a = client.assault(0, unit.id, city.pos, 'Melee', assaultAlongside(view, unit.id, city.pos, orders))!;
+    expect(a).toMatchObject({ reply: 24, capture_chance: 100 });
+    client.endTurn({ 0: orders, 1: [], 2: [] });
+    expect(client.view(0).units.find((u) => u.id === unit.id)?.hp).toBe(1);
+    for (const card of [phone(call(view, unit, city.pos, f, a)), web(f, false, view, unit, city.pos, a, [])]) {
+      expect(card.you).toMatchObject({ after: 1, lost: false });
+      expect(card.title).not.toContain('destroyed');
+      expect(card.warn ?? '').not.toContain('destroyed');
+    }
   });
 
   it('uses the post-volley Celtic reward for either land selection, including held shots', () => {
