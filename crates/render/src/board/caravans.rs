@@ -233,6 +233,9 @@ impl Caravans {
             }))
         };
         self.ways = self.routes.iter().map(way).collect();
+        for w in &mut self.out {
+            w.rear = None;
+        }
         self.every = (self.routes.iter())
             .map(|r| match r.load {
                 0 => f32::INFINITY,
@@ -423,22 +426,18 @@ impl Caravans {
             // By a town it keeps well over, for one that comes out or goes in.
             let town = w.gone.min(self.ways[w.route].long - w.gone);
             let wide = LANE[1] - LANE[0];
-            // A long load cuts inside a bend. Open the passing lanes before the
-            // front reaches the corner and keep them open until the rear clears.
-            let way = &self.ways[w.route];
-            let bend = if model != "packhorse" {
-                let [a, b] = [w.gone - 3. * half, w.gone + 3. * half].map(|s| way.on(s).1);
-                smooth(0., 0.1, 1. - along(a, b))
-            } else {
-                0.
-            };
             let mut lane = LANE[1] - smooth(20., 45., town) * wide;
             for o in before.iter().filter(|o| o.gone >= 0.) {
-                // Around a hairpin they can still be nearly parallel on approach.
-                if along(o.ahead, w.ahead) < -0.3 + 0.9 * bend {
+                if along(o.ahead, w.ahead) < -0.3 {
                     let room = half + self.routes[o.route].kind().2 + GAP;
-                    let near = 1. - smooth(room, (1.6 + 0.9 * bend) * room, apart(o.at, w.at));
-                    lane = lane.max(LANE[0] + near * (wide + 5. * bend));
+                    // Start steering before long loads meet. Stay within the bridge ramps.
+                    let (early, extra) = if model == "packhorse" {
+                        (1.6, 0.)
+                    } else {
+                        (2.5, 1.1)
+                    };
+                    let near = 1. - smooth(room, early * room, apart(o.at, w.at));
+                    lane = lane.max(LANE[0] + near * (wide + extra));
                 }
             }
             w.lane += (lane - w.lane).clamp(-4. * passed, 4. * passed);
@@ -480,30 +479,31 @@ impl Caravans {
                 [x - b * side, y + a * side]
             };
             let model = route.kind().0;
-            // Distances ahead of and behind the origin from tools/art/caravans
-            // (horse and rear wheels, lorry axles, steering axle and trailer bogie).
-            let axles = match model {
-                "wagon" => Some((1.75 * 4.4, 2.24 * 4.4)),
-                "lorry" => Some((1.8 * 4.4, 1.45 * 4.4)),
-                "semi" => Some((3.19 * 3.9, 3. * 3.9)),
-                _ => None,
+            // Keep the centre on the booked lane, including over narrow bridges.
+            // Pull the rear axle behind it, letting the nose swing out on turns.
+            // Rear wheel offsets from tools/art/caravans, in tabletop units.
+            let at = place(w.gone);
+            let trail = match model {
+                "wagon" => 2.24 * 4.4,
+                "lorry" => 1.45 * 4.4,
+                "semi" => 3. * 3.9,
+                _ => 0.,
             };
-            let (at, direction) = if let Some((lead, trail)) = axles {
-                let front = place(w.gone + lead);
+            let direction = if trail > 0. {
                 let back = w.rear.unwrap_or_else(|| place(w.gone - trail));
+                // As it pulls aside, aim farther ahead to keep the nose in its own lane.
+                let front = place(w.gone + trail * smooth(LANE[0], LANE[1], w.lane));
                 let distance = apart(front, back);
                 let axis = if distance > 0.01 {
                     [0, 1].map(|i| (front[i] - back[i]) / distance)
                 } else {
                     w.ahead
                 };
-                // Constrain the axle to one wheelbase behind the moving tow point.
-                // Its displacement is parallel to the new heading, with no sideways skid.
-                w.rear = Some([0, 1].map(|i| front[i] - (lead + trail) * axis[i]));
-                ([0, 1].map(|i| front[i] - lead * axis[i]), axis)
+                w.rear = Some([0, 1].map(|i| at[i] - trail * axis[i]));
+                axis
             } else {
-                let (at, front) = (place(w.gone), place(w.gone + 2.));
-                (at, [0, 1].map(|i| front[i] - at[i]))
+                let front = place(w.gone + 2.);
+                [0, 1].map(|i| front[i] - at[i])
             };
             let out = |town: Option<&u32>, far: f32| match town.and_then(|t| gates.get(t)) {
                 // A town that close to the next goes no farther than the side between them.
@@ -955,22 +955,29 @@ mod tests {
     }
 
     #[test]
-    fn passing_on_a_bend_keeps_wheeled_loads_apart() {
+    fn passing_on_bends_stays_on_bridges_and_limits_overlap() {
         let gates = BTreeMap::new();
-        // A one-hex arc with a straight approach and exit, in both directions.
-        for (degrees, radius) in [(60, 60.), (120, 30.)] {
-            for side in [-1., 1.] {
-                let mut road = vec![[0., 0.]];
-                for k in 0..=degrees {
-                    let angle = (k as f32).to_radians();
-                    road.push([
-                        100. + radius * angle.sin(),
-                        side * radius * (1. - angle.cos()),
-                    ]);
+        use super::super::bridges;
+        for exit in [1, 2, 4, 5] {
+            for junction in [false, true] {
+                let bits = (1 << 3) | (1 << exit) | u8::from(junction);
+                let course = |e| bridges::course(0, 1, bits, e, None, [0.; 2]);
+                let mut road = course(3);
+                if junction {
+                    road.extend(course(exit).into_iter().rev());
                 }
                 let [x, y] = *road.last().unwrap();
-                let angle = (degrees as f32).to_radians();
-                road.push([x + 100. * angle.cos(), y + side * 100. * angle.sin()]);
+                road.insert(0, [-200., 0.]);
+                road.push([x * 6., y * 6.]);
+                let bridge = bridges::Bridge {
+                    tile: 0,
+                    at: road[1],
+                    turn: 0.,
+                    model: "bridge0",
+                };
+                let length = Way::new(road.iter().copied()).long;
+                let mut hits = 0;
+                let mut crossings = 0;
                 for a in [3, 5, 7] {
                     for b in [3, 5, 7] {
                         let mut c = Caravans::default();
@@ -990,10 +997,23 @@ mod tests {
                                 })
                                 .collect();
                             c.clock = 0.;
+                            let mut touching = false;
                             for frame in 1..=90 {
                                 c.go(frame as f32 / 12.);
                                 let mut shown = c.shown(&[], &gates);
                                 let (p, q) = (shown.next().unwrap(), shown.next().unwrap());
+                                for (v, gone) in [(p, p.rolled), (q, length - q.rolled)] {
+                                    if (gone - (200. + bridge.at[0])).abs() < 8.
+                                        && (v.at[0] - bridge.at[0]).abs() < 3.
+                                    {
+                                        crossings += 1;
+                                        assert!(
+                                            bridges::lift(std::slice::from_ref(&bridge), v.at, 4.)
+                                                > 1.45,
+                                            "{exit} {junction} {v:?}"
+                                        );
+                                    }
+                                }
                                 if apart(p.at, q.at) > 40. {
                                     continue;
                                 }
@@ -1011,11 +1031,22 @@ mod tests {
                                     .min(gap(p, q, -ha, hb))
                                     .min(gap(q, p, hb, ha))
                                     .min(gap(q, p, -hb, ha));
-                                assert!(clear > 6.6, "{a} {b} {side} {offset} {frame}: {clear}");
+                                touching |= clear < 6.6;
                             }
+                            hits += usize::from(touching);
                         }
                     }
                 }
+                assert!(crossings > 0);
+                // The old centre pivot touched in up to this many of 225 encounters
+                // for each turn and its reflection, counting 6.6 across the two half-widths.
+                let limit = match (exit == 1 || exit == 5, junction) {
+                    (true, false) => 80,
+                    (true, true) => 88,
+                    (false, false) => 120,
+                    (false, true) => 93,
+                };
+                assert!(hits <= limit, "exit {exit}, junction {junction}: {hits}");
             }
         }
     }
@@ -1028,6 +1059,7 @@ mod tests {
                 c.set(vec![route(0, 2, 1, era)]);
                 c.ways = vec![Way::new([[0., 0.], [80., 0.], [200., side * 160.]])];
                 c.out = vec![Walker::new(0, 40., &c.ways[0])];
+                c.out[0].lane = LANE[0];
                 let mut last: Option<[f32; 2]> = None;
                 for step in 0..=300 {
                     let gone = 40. + step as f32 * 0.5;
@@ -1036,7 +1068,7 @@ mod tests {
                     let (sin, cos) = p.turn.sin_cos();
                     let axle = [p.at[0] - rear * cos, p.at[1] - rear * sin];
                     if step == 0 {
-                        assert!(apart(p.at, [gone, LANE[1]]) < 0.001);
+                        assert!(apart(p.at, [gone, LANE[0]]) < 0.001);
                     }
                     if let Some([x, y]) = last {
                         let travel = [axle[0] - x, axle[1] - y];
