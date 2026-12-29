@@ -353,8 +353,10 @@ fn run(
         let garrison_alive_before = g.is_some_and(|hp| hp > 0);
         // A fallen city's garrison takes the whole stage directly, even if the
         // Walls of Constantinople have recovered while the city stayed at zero.
-        let city_at_front = combat::city_tile_defender(city_before, garrison_alive_before)
-            == combat::CityTileDefender::City;
+        // In movement the first relief unit steps into empty ruins as the garrison.
+        let defended = garrison_alive_before || (!ranged && sup.iter().any(|hp| *hp > 0));
+        let city_at_front =
+            combat::city_tile_defender(city_before, defended) == combat::CityTileDefender::City;
         let supporters_before: Vec<bool> = sup.iter().map(|hp| *hp > 0).collect();
         // Hit by hit, in order: the city's HP absorbs first; what gets past it (all of a hit on
         // the garrison or on an emptied city) is shared evenly among the living defenders, the
@@ -371,7 +373,7 @@ fn run(
                 }
             }
             // Movement occupies empty ruins without striking the Walls.
-            if !ranged && city_before == 0 && !garrison_alive_before && sup.is_empty() {
+            if !ranged && city_before == 0 && !defended {
                 continue;
             }
             let direct_g = garrison_alive_before
@@ -429,6 +431,7 @@ fn run(
             if h.air
                 && city_before == 0
                 && garrison_alive_before
+                && walls <= 0
                 && overkill
                 && g.is_some_and(|hp| hp <= 0)
                 && sup.iter().all(|hp| *hp <= 0)
@@ -441,9 +444,10 @@ fn run(
             break;
         }
         if ranged {
-            // Resolution plans all melee hits from one new snapshot, after the volley
-            // and city fire. Held shots have not landed and intercepted strikes are absent.
-            if stage.len() > held.len() && stage.len() < hits.len() {
+            // Melee and any held shots use the city left by the volley. A bomber
+            // can reduce its population before the held shots hit recovered Walls.
+            let landed = stage.len() - held.len();
+            if landed > 0 && landed < hits.len() {
                 let mut projected = target.clone();
                 projected.hp = city;
                 projected.population = population;
@@ -467,17 +471,20 @@ fn run(
                     .map(|(u, hp)| wounded(u, *hp))
                     .collect();
                 let backers: Vec<_> = units.iter().collect();
-                for h in hits.iter_mut().filter(|h| !h.ranged) {
+                for (i, h) in hits.iter_mut().enumerate() {
+                    if h.ranged && !held.contains(&i) {
+                        continue;
+                    }
                     let u = view
                         .units
                         .iter()
                         .find(|u| u.id == h.unit)
-                        .expect("visible melee attacker");
+                        .expect("visible ground attacker");
                     *h = hit_for(
                         view,
                         &projected,
                         &wounded(u, h.hp),
-                        false,
+                        h.ranged,
                         guard.as_ref(),
                         &backers,
                     );
@@ -534,7 +541,7 @@ fn run(
         }
         captured = falls && stage.iter().any(|(i, h)| h.hp > share_of(*i));
     }
-    if !captured {
+    if !captured && population > 0 {
         for i in held {
             let h = &hits[i];
             let hit = combat::city_hit(walls, 0, h.city_damage(), h.percent);
