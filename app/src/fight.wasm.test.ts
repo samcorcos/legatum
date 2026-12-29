@@ -3,6 +3,8 @@
 // and with your other units' attacks on the same city.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { attacksInMelee, unitClass } from './data';
 import { forecastModel, forecastStrip, targetTag, type PartnerForecast } from './forecastModel';
@@ -131,7 +133,7 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     }
   });
 
-  it.each([35, 5])('counts only city fire against a %i HP Spearman when the volley destroys the city', (hp) => {
+  it.each([35, 5])('counts only city fire against a %i HP Spearman when the volley destroys the city', async (hp) => {
     const { fixture, open, city, shots } = destructionFixture();
     city.buildings = ['Walls'];
     city.wallsLevel = 1;
@@ -148,9 +150,20 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     const a = client.assault(0, unit.id, city.pos, 'Melee', assaultAlongside(view, unit.id, city.pos, shots))!;
     expect(a.city_destroyed).toBe(true);
     const card = phone(call(view, unit, city.pos, f, a));
-    expect(card).toEqual(web(f, false, view, unit, city.pos, a, []));
+    const browser = web(f, false, view, unit, city.pos, a, []);
+    expect(card).toEqual(browser);
+    const after = lost ? null : hp - fire.fire;
+    for (const result of [card, browser]) {
+      expect(result.health[0]).toMatchObject({ hp, after });
+      expect(result.you).toMatchObject({ lost, after: after ?? 0 });
+    }
+    const { ForecastCard, ForecastSummary } = await import('./ui/ForecastCard');
+    const props = { forecast: f, ranged: false, view, unit, target: city.pos, assault: a };
+    for (const component of [ForecastCard, ForecastSummary]) {
+      const text = renderToStaticMarkup(createElement(component, props)).replace(/<[^>]*>/g, '');
+      expect(text).toContain(`${hp} → ${after ?? 'lost'}`);
+    }
     expect(card.warn).toEqual(lost ? expect.stringContaining('will be destroyed (city fire included)') : null);
-    expect(card.you).toMatchObject({ lost, after: Math.max(0, hp - fire.fire) });
   });
 
   it('uses the post-volley Celtic reward for either land selection, including held shots', () => {

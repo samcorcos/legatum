@@ -266,7 +266,7 @@ export function ForecastCard({
           after={m.hpAfter}
           fire={split?.fire}
           attack={split?.attack}
-          lost={m.headline.kind === 'loss'}
+          lost={m.loss >= 100}
         />
         <div className="forecast-vs">vs</div>
         <Side
@@ -358,7 +358,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
     <div className="forecast-summary" data-testid="forecast-summary" data-verdict={m.verdict}>
       <div className="forecast-summary-line">
         <b className={`forecast-summary-verdict ${m.tone}`}>{m.headline.title}</b>
-        <span>Your <RankMark level={unit.level ?? 0} faction={view.players.find((p) => p.id === unit.owner)?.faction} compact /> {m.unitLabel}: health <b>{m.headline.kind === 'loss' ? `${f.attacker_hp} → lost` : m.hpAfter === f.attacker_hp ? f.attacker_hp : `${f.attacker_hp} → ${m.hpAfter}`}</b></span>
+        <span>Your <RankMark level={unit.level ?? 0} faction={view.players.find((p) => p.id === unit.owner)?.faction} compact /> {m.unitLabel}: health <b>{m.loss >= 100 ? `${f.attacker_hp} → lost` : m.hpAfter === f.attacker_hp ? f.attacker_hp : `${f.attacker_hp} → ${m.hpAfter}`}</b></span>
         {!m.interceptedWithCombined && (
           <span><RankMark level={m.defUnit?.level ?? 0} faction={factionIfMet(view, m.defOwner)} compact />{m.defName}: health <b>{m.wallsTakeAll || m.defAfter === f.defender_hp ? f.defender_hp : `${f.defender_hp} → ${m.defAfter}`}</b></span>
         )}

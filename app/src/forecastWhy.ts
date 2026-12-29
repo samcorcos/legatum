@@ -187,7 +187,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const { notes, rules } = forecastLines(f, m, view, unit, target, o);
 
   // Health on each side; a city's Walls first, which take the hit before its health (rules 62).
-  const lost = m.headline.kind === 'loss';
+  const lost = m.loss >= 100;
   // The parts sum to the loss above them, as on the desktop card: the counterattack is your share of it (#2682).
   const split = healthSplit(f, m);
   const youSplit = split ? [{ label: 'City fire', value: split.fire }, { label: 'Counterattack', value: split.attack }].filter((s) => s.value > 0) : [];

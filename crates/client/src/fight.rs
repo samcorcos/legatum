@@ -1005,7 +1005,7 @@ pub fn fight_card(
         head.title = format!("Destroys {}", c.name);
         head.tone = Tone::Even;
     }
-    let lost = head.mark == Mark::Loss;
+    let lost = loss >= 100;
 
     // What the strip warns of: an empire's end, the occupation lock, then losing the unit (which the title may say).
     let taking = assault.is_some_and(|a| a.can_capture && a.capture_chance > 0);
@@ -1016,7 +1016,7 @@ pub fn fight_card(
         .filter(|c| taking && last_city.is_none() && !sacked && unit.military && c.pos != unit.pos)
         .and_then(|c| c.occupation_lock.map(|by| (c, by)));
     let risk = match &fire {
-        _ if lost => None,
+        _ if head.mark == Mark::Loss => None,
         Some(x) if (pooled_reply && loss > 0) || (!pooled_reply && x.can_die) => Some(format!(
             "Your {label} will be destroyed (city fire included)."
         )),
@@ -1557,7 +1557,7 @@ pub fn fight_card(
             hp: f.attacker_hp,
             after: if lost { 0 } else { hp_after },
             max: data::UNIT_HP,
-            lost: loss >= 100,
+            lost,
             walls: None,
             unit: Some((unit.kind, my_faction)),
             barbarian: false,
