@@ -60,7 +60,7 @@ OUTSIDE_FENCE = re.compile(
     r"|vite[^/]*\.ts|playwright[^/]*\.ts|wrangler\.toml|requirements[^/]*\.txt|pyproject\.toml)$"
     r"|(^|/)[^/]*([Rr]elay|[Ss]ocket|[Uu]pload|[Tt]elemetry)[^/]*$")
 DESIGN = "legatum-design-reviewer"
-OUTSIDE = frozenset()  # identity() result for an outside PR: no agent family authored it
+OUTSIDE = frozenset()  # identity() result for an outside PR; declared_families() still names its contributors
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -509,7 +509,7 @@ def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None
             fenced = []
         comments = api.comments(number)
         reasons = evaluate(comments, sha, declared_families(pr), required,
-                           needs_human=bool(fenced) or (authors is not None and "human" in authors))
+                           needs_human=bool(fenced) or "author:human" in labels)
         if authors is None:
             reasons.insert(0, "Unclear authorship: use a <family>/<task> branch with an author:<family> label per "
                               "contributor, or add author:human for a person's work")

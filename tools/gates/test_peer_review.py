@@ -310,6 +310,10 @@ class EvaluationTests(unittest.TestCase):
                 self.assertFalse(self.run_labelled([human], branch, labels))
                 self.assertFalse(self.run_labelled([comment(reviewer)], branch, labels))
                 self.assertEqual(self.run_labelled([comment(reviewer), human], branch, labels), passes)
+        # The label asks for the maintainer on a fork too, whatever paths it touches.
+        design = comment("claude", f"peer: PASS\n{gate.DESIGN}: PASS")
+        for rows, passes in [([design], False), ([design, human], True)]:
+            self.assertEqual(self.run_labelled(rows, "task", ["author:human"], "outside/fork"), passes)
 
     def test_outside_pr_excludes_every_declared_contributor(self):
         approvals = f"peer: PASS\n{gate.DESIGN}: PASS"
