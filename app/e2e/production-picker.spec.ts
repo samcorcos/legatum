@@ -318,3 +318,17 @@ test('Strategic Industry shows all five Farms and the cost of ammonia in the cit
   await panel.locator('[data-item="b:FertilizerWorks"] button.prod').click();
   expect(await productionOrders(page)).toMatchObject([{ type: 'SetProductionQueue', queue: [{ building: 'FertilizerWorks' }] }]);
 });
+
+test('Queue after Forge explains the Factory population gate before submission', async ({ page }) => {
+  const panel = await openCity(page, c => Object.assign(c, {
+    population: 4, buildings: ['Workshop'], producing: null, prod: 0, productionQueue: [],
+  }), 2, f => { f.players[0].techs = TECHS.slice(0, TECHS.indexOf('Industrialization') + 1); });
+  const button = panel.getByRole('button', { name: 'Queue Factory after Forge' });
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  await expect(panel.locator('.upgrade-reason').filter({ hasText: 'Factory' }).first()).toContainText('Requires population 6');
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await button.hover();
+  await button.click({ force: true });
+  expect(await productionOrders(page)).toEqual([]);
+});

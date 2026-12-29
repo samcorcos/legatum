@@ -17,6 +17,36 @@ use crate::types::*;
 use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Validate and install one queue entry for the next entry's prerequisite checks.
+/// Only the actual head pays start costs, checked separately on the original city.
+pub(crate) fn project_queue_item(
+    state: &GameState,
+    projected: &mut City,
+    item: ProductionItem,
+    continuing: bool,
+) -> Option<String> {
+    if let Some(reason) = economy::production_blocker(state, projected, item, !continuing) {
+        return Some(reason);
+    }
+    match item {
+        // Each queued Upgrade Walls counts toward the +50% cap, so a plan can hold
+        // the city's remaining stacks (Walls first when they are not built yet).
+        ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        } => {
+            if projected.walls_upgrades < data::MAX_WALL_UPGRADES {
+                projected.walls_upgrades += 1;
+            }
+            projected.walls_damage = 0;
+        }
+        ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
+            economy::install_building(projected, building);
+        }
+        _ => {}
+    }
+    None
+}
+
 /// Production stored with an empty production plan stops accumulating here.
 pub const IDLE_PRODUCTION_CAP: i32 = 60;
 
@@ -258,9 +288,7 @@ fn check_order(
             let mut wonder_tiles = BTreeSet::new();
             for (index, item) in queue.iter().copied().enumerate() {
                 let continuing = index == 0 && c.producing == Some(item);
-                if let Some(reason) =
-                    economy::production_blocker(state, &projected, item, !continuing)
-                {
+                if let Some(reason) = project_queue_item(state, &mut projected, item, continuing) {
                     return Err(format!(
                         "Queue item {}: {} cannot produce {}: {reason}",
                         index + 1,
@@ -294,23 +322,6 @@ fn check_order(
                     && !wonder_tiles.insert(tile)
                 {
                     return Err("A wonder tile can only be queued once".into());
-                }
-                match item {
-                    // Each queued Upgrade Walls counts toward the +50% cap, so a plan can hold
-                    // the city's remaining stacks (Walls first when they are not built yet).
-                    ProductionItem::Building {
-                        building: BuildingKind::UpgradeWalls,
-                    } => {
-                        if projected.walls_upgrades < data::MAX_WALL_UPGRADES {
-                            projected.walls_upgrades += 1;
-                        }
-                        projected.walls_damage = 0;
-                    }
-                    ProductionItem::Building { building }
-                    | ProductionItem::Wonder { building, .. } => {
-                        economy::install_building(&mut projected, building);
-                    }
-                    _ => {}
                 }
             }
         }

@@ -873,6 +873,55 @@ pub struct ProductionOption {
     pub consumes_population: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueueBlocker {
+    pub item: ProductionItem,
+    pub reason: String,
+}
+
+fn prerequisite(c: &City, item: ProductionItem) -> Option<BuildingKind> {
+    match item {
+        ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        } if c.wall_tier() == 0 => Some(BuildingKind::Walls),
+        ProductionItem::Building {
+            building: BuildingKind::FertilizerWorks,
+        } if !c.buildings.has_building(BuildingKind::Mill) => Some(BuildingKind::Mill),
+        ProductionItem::Building {
+            building: BuildingKind::HaberBoschPlant,
+        } if !c.buildings.has_building(BuildingKind::Factory) => Some(BuildingKind::Factory),
+        ProductionItem::Building { building } => crate::data::building_predecessor(building)
+            .filter(|previous| !c.buildings.has_building(*previous)),
+        _ => None,
+    }
+}
+
+/// Check the same missing chain the picker appends, including otherwise hidden
+/// requirements after each predecessor. Pending orders decide which item starts now.
+fn upgrade_blocker(state: &GameState, c: &City, item: ProductionItem) -> Option<QueueBlocker> {
+    let mut building = prerequisite(c, item)?;
+    let mut chain = vec![item];
+    loop {
+        let parent = ProductionItem::Building { building };
+        chain.push(parent);
+        let Some(next) = prerequisite(c, parent) else {
+            break;
+        };
+        building = next;
+    }
+    let mut projected = c.clone();
+    projected.production_queue.clear();
+    projected.producing = None;
+    for item in chain.into_iter().rev() {
+        if let Some(reason) =
+            crate::rules::cities::project_queue_item(state, &mut projected, item, false)
+        {
+            return Some(QueueBlocker { item, reason });
+        }
+    }
+    None
+}
+
 /// A researched item the city can't choose now, and why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnavailableOption {
@@ -883,6 +932,8 @@ pub struct UnavailableOption {
     /// infer upgrade paths from the wording of `reason`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prerequisite_building: Option<BuildingKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue_blocker: Option<QueueBlocker>,
     /// Progress banked for this item, waiting until the city can build it again.
     pub production_banked: i32,
 }
@@ -5221,23 +5272,11 @@ fn city_detail(
             Some(UnavailableOption {
                 item,
                 cost: economy::city_production_cost(state, c, item),
-                prerequisite_building: match item {
-                    ProductionItem::Building {
-                        building: BuildingKind::UpgradeWalls,
-                    } if c.wall_tier() == 0 => Some(BuildingKind::Walls),
-                    ProductionItem::Building {
-                        building: BuildingKind::FertilizerWorks,
-                    } if !c.buildings.has_building(BuildingKind::Mill) => Some(BuildingKind::Mill),
-                    ProductionItem::Building {
-                        building: BuildingKind::HaberBoschPlant,
-                    } if !c.buildings.has_building(BuildingKind::Factory) => {
-                        Some(BuildingKind::Factory)
-                    }
-                    ProductionItem::Building { building } => {
-                        crate::data::building_predecessor(building)
-                            .filter(|previous| !c.buildings.has_building(*previous))
-                    }
-                    _ => None,
+                prerequisite_building: prerequisite(c, item),
+                queue_blocker: if full {
+                    upgrade_blocker(state, c, item)
+                } else {
+                    None
                 },
                 reason,
                 production_banked: c.banked(item),

@@ -1896,3 +1896,21 @@ it('scopes razeConfirm and placementReturnScroll by city.id so switching cities 
   expect(panelB.scrollTop).not.toBe(240);
 });
 
+
+it('checks supply for an upgrade chain only when its first missing building starts now', async () => {
+  const { city, view } = await renderCity('Switzerland');
+  const granary = city.detail!.options.find(o => o.item.kind === 'Building' && o.item.building === 'Granary')!;
+  granary.resource_blocker = 'Needs 1 Iron';
+  const mill = { kind: 'Building', building: 'Mill' } as const;
+  city.detail!.unavailable.push({ item: mill, cost: 180, reason: 'Requires Granary', prerequisite_building: 'Granary', production_banked: 0 });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  const action = () => container.querySelector<HTMLButtonElement>('.upgrade-queue')!;
+  expect(action().getAttribute('aria-disabled')).toBe('true');
+  act(() => action().click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+  act(() => container.querySelector<HTMLButtonElement>('[data-item="u:Spearman"] button.prod')!.click());
+  expect(action().getAttribute('aria-disabled')).toBeNull();
+  act(() => action().click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id,
+    queue: [{ kind: 'Unit', unit: 'Spearman' }, granary.item, mill] }]);
+});
