@@ -526,7 +526,7 @@ for (const vp of VIEWPORTS) {
       }, { tankId: staged.tankId, donorId: staged.donorId });
       expect(starvedId).toBe(950);
       await expect(page.getByTestId('supply-Machines')).toHaveText('0/1');
-      await expect(page.getByTestId('unit-unsupplied-steel')).toContainText('no Machines supply — needs a working Factory, Steel and Oil');
+      await expect(page.getByTestId('unit-unsupplied-steel')).toContainText('no Machines supply — Factories make Machines from Steel and Oil');
       await expect(page.getByTestId('unit-strength-was')).toContainText('was 52: no Machines');
       await shot(page, `industry-unit-unsupplied-${vp.name}`);
     });
