@@ -823,6 +823,7 @@ fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missio
         city_name: None,
         since: Some(1),
         prize_given: false,
+        muster: None,
         prize_use: None,
         // Every deed is open, so no single one finishes the mission.
         deeds: slot

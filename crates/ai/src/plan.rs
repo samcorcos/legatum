@@ -267,6 +267,7 @@ mod late_capture_value_tests {
                 city_name: None,
                 since: None,
                 prize_given: false,
+                muster: None,
                 prize_use: None,
                 deeds: vec![],
                 stand_in: None,
