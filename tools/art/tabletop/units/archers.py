@@ -707,16 +707,17 @@ def drawn_out(man, name, rows, first):
 
 
 # How he carries the bow on the march, in degrees and map units: the grip's turn about z, how far the bow tips ahead and how much more it does
-# with each swing of the arm, and its lean to his left; the palm from his left shoulder (out, ahead, up), its swing ahead and its lift; and the elbow's side.
-HANGS = (-6, -48, 5, -10), (1.9, 2.3, -9.0), (1.7, .25), (.5, -1, -.1)
+# with each swing of the arm, its lean to his left, and how late in the step the wrist follows; the palm from his left shoulder (out, ahead, up),
+# its swing ahead, its lift at both ends and how much higher it is in front, as the elbow bends; and the elbow's side.
+HANGS = (-6, -48, 5, -10, 0), (1.9, 2.3, -9.0), (1.7, .25, 0), (.5, -1, -.1)
 # The Archer's stands in his fist, his elbow bent. A bow that hangs at 45 degrees points down the player's line of sight, and shrinks to a stub.
-CARRY = {'archer': ((-4, -13, 2, 3), (4.4, 6.4, -7.), (1.5, .4), (.3, -1, -.3))}
+CARRY = {'archer': ((-13, -13, 2.9, -1, .6), (5.6, 8.4, -6.5), (1.2, .7, .3), (.3, -1, -.4))}
 
 
 def walk(man, name, rows, J):
     """The legs and hips he had. His chest turns against his hips, the bow is in his left hand and his right arm swings."""
     out, n = [], len(rows)
-    (yaw, pitch, more, cant), (aside, ahead, up), (swing, lift), side = CARRY.get(name, HANGS)
+    (yaw, pitch, more, cant, wrist), (aside, ahead, up), (swing, lift, bend), side = CARRY.get(name, HANGS)
     lead = np.array([at(r[B['foot_l']], J['foot_l'])[1] - at(r[B['foot_r']], J['foot_r'])[1] for r in rows])
     first = np.fft.rfft(lead)[1]
     for i, row in enumerate(rows):
@@ -731,12 +732,12 @@ def walk(man, name, rows, J):
         m['Head'] = about(row[6, :, :3], J['Head'], at(m['neck_01'], J['Head']))
         chest = m['spine_03']
         way = chest[:, :3] @ turned(np.radians(90) * Z)  # Ahead of his chest is y, and his left is x.
-        bow = turned(np.radians(yaw) * Z) @ turned(np.radians(pitch - more * late) * X) @ turned(np.radians(cant) * Y)
+        bow = turned(np.radians(yaw) * Z) @ turned(np.radians(pitch - more * np.cos(2 * np.pi * i / n + np.angle(first) - .35 - wrist)) * X) @ turned(np.radians(cant) * Y)
         hand = turned(np.radians(-6) * Z) @ turned(np.radians(-58 + 16 * late) * X) @ turned(np.radians(8) * Y)
         left, right = at(chest, J['upperarm_l']), at(chest, J['upperarm_r'])
         # From each shoulder to the palm: out, ahead and up.
         ours = np.eye(3) if name in CARRY else way  # A bow that stands keeps to the way he goes. With his chest it would swing into his thigh.
-        palm = left + ours @ (aside, ahead - swing * late, up + lift * late ** 2) - man.palm
+        palm = left + ours @ (aside, ahead - swing * late, up + lift * late ** 2 - bend * late) - man.palm
         grip = man.palm + palm + bow @ (man.grip - man.palm) - man.grip
         nock = right + way @ (-1.6, 3.3 + 2.8 * late, -10.6 + .9 * late ** 2) - man.nock
         k = dict(grip=grip, bow=np.degrees(vector(bow)), hand=nock, turn=np.degrees(vector(hand)), held=0., pole_l=ours @ side, pole_r=way @ (-.5, -1, -.1))
