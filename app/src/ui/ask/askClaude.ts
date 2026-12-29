@@ -37,8 +37,8 @@ export const useAskClaude = create<{ allowed: boolean | null; allow(on: boolean)
 const reread = () => { useAskClaude.setState({ allowed: saved() }); return useAskClaude.getState().allowed === true; };
 globalThis.addEventListener?.('storage', (e) => { if (e.key === KEY || e.key === null) reread(); });
 
-/** Each player on their own device, online or not: what is sent is only what that player can see. */
-export const canAskClaude = (s: Pick<State, 'humans'>) => ASK_URL !== '' && s.humans.length === 1;
+/** Each player on their own device, online or not: what is sent is only what that player can see. A game that ended or that the player was taken out of has no view. */
+export const canAskClaude = (s: Pick<State, 'humans' | 'views' | 'seat'>) => ASK_URL !== '' && s.humans.length === 1 && !!s.views?.[s.seat];
 
 /** `can_show`: the Worker refuses a whole answer that points at a fact without it, so facts with no place of their own have it too: the page drops a `show` it has no place for. */
 export interface Fact { id: string; question: string; text: string; can_show: boolean }

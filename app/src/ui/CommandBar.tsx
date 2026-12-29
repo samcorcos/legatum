@@ -1,6 +1,6 @@
 import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys';
-import { isReadOnlyObserver, useGame } from '../store';
+import { isReadOnlyObserver, useGame, type State } from '../store';
 import { useAdvisor } from './advisorModel';
 import { actions, type MenuAction } from './commandActions';
 import { asksWhatIs, destinations, mustPick, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
@@ -12,7 +12,6 @@ import { useModalDialog } from './useModalDialog';
 import { askClaude, canAskClaude, MAX_QUESTION, unnamed, useAskClaude, type Said } from './ask/askClaude';
 import { ASK_EVENT, chatOf, NO_CHAT, show, useAsk, useChat, type Chat } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
-import type { PlayerView } from '../types';
 import './commandBar.css';
 
 const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover, [role="alertdialog"]';
@@ -21,8 +20,8 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
   const [seat, setSeat] = useState<string | null>(null);
   // The question a link asked for the player, if one opened the bar.
   const [ask, setAsk] = useState<string | null>(null);
-  // The turn and Ready belong to it: a bar left open over a new turn closes, or its Enter would answer the wrong one.
-  const available = useGame((s) => !s.busy && !s.place && !!s.views?.[s.seat] && !s.views[s.seat]?.finished && !isReadOnlyObserver(s) ? [s.seat, s.views[s.seat]!.turn, !!s.ready[s.seat]].join() : null);
+  // The game, turn and Ready belong to it: a bar left open over a new turn closes, or its Enter would answer the wrong one.
+  const available = useGame((s) => !s.busy && !s.place && !!s.views?.[s.seat] && !s.views[s.seat]?.finished && !isReadOnlyObserver(s) ? [chatOf(s), s.views[s.seat]!.turn, !!s.ready[s.seat]].join() : null);
   const close = () => setSeat(null);
   const openOn = (id: unknown) => {
     if (available === null || document.querySelector(blockers)) return;
@@ -50,6 +49,7 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
   return { open: available !== null ? open : null, visible: seat !== null && seat === available, close, ask };
 }
 
+const turnOf = (s: State) => `${chatOf(s)}/${s.views?.[s.seat]?.turn}`;
 /** The seat's own view, as the questions read it. */
 function useAskContext(): AskContext | null {
   const view = useGame((s) => s.views?.[s.seat]);
@@ -87,8 +87,8 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const [offered, setOffered] = useState(false);
   // The bar opens on its list; a chat left earlier in this game is one row away.
   const [talking, setTalking] = useState(false);
-  // A question waiting for the player's yes to Claude, and the view it was asked in.
-  const [consent, setConsent] = useState<{ text: string; view: PlayerView } | null>(null);
+  // A question waiting for the player's yes to Claude, and the game and turn it was asked in.
+  const [consent, setConsent] = useState<{ text: string; at: string } | null>(null);
   const claude = useAskClaude();
   const state = useGame();
   const chat = useChat((c) => c.of === chatOf(state) ? c : NO_CHAT);
@@ -139,10 +139,10 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   };
   /** Back to the list. The chat is kept; a reply still on its way joins it. */
   const leave = () => { setTalking(false); setConsent(null); setPicked(null); };
-  /** The game may have changed since the row was drawn: still one Claude may answer in, and still this turn. */
-  const current = (view: PlayerView) => { const s = useGame.getState(); return canAskClaude(s) && s.views?.[s.seat]?.turn === view.turn; };
+  /** The game may have changed since the row was drawn: still the same one, still this turn, and Claude may answer in it. */
+  const current = (at: string) => { const s = useGame.getState(); return canAskClaude(s) && turnOf(s) === at; };
   const send = async (text: string) => {
-    if (!current(context!.view)) return leave();
+    if (!current(turnOf(state))) return leave();
     const typed = { text }, { past, of } = next({ typed });
     const reply = await askClaude(text, context!, past);
     // Another question, game or player has taken its place.
@@ -176,14 +176,14 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const toClaude = context && query.trim() && canFollow && (chatting || isQuestion(query) || !named.length)
     ? [row(`Ask “${query.trim()}”`, 'Claude', () => {
       if (claude.allowed) return void send(query);
-      setQuery(''); setPicked(null); setConsent({ text: query, view: context.view });
+      setQuery(''); setPicked(null); setConsent({ text: query, at: turnOf(state) });
     })] : [];
   const unanswered = query.trim() ? !found.length && !typed.length && !toClaude.length : !!typedAsk && !waits && !answer;
-  const stale = !!consent && (consent.view.turn !== context?.view.turn || !canAskClaude(state));
+  const stale = !!consent && !current(consent.at);
   useEffect(() => { if (stale) leave(); }, [stale]);
   const matches: Destination[] = consent ? [
     row('Yes, turn on and ask', '', () => {
-      if (!current(consent.view)) return leave();
+      if (!current(consent.at)) return leave();
       claude.allow(true); void send(consent.text);
     }),
     row('No, keep questions here', '', () => {

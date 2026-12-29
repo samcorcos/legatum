@@ -15,7 +15,7 @@ export const useAsk = create<{ production: ProductionFacts | null; ring: Advisor
  */
 export interface Chat { of: string; past: Said[]; asked: string | null; typed: { text: string; reply?: Reply | null; trouble?: string } | null; kept?: boolean }
 export const NO_CHAT: Chat = { of: '', past: [], asked: null, typed: null, kept: false };
-/** One player's chat in one game: two who share the screen never read each other's. */
+/** One player in one game, for the chat, the open bar and what may be sent: a game loaded or joined again counts as another, even at the same turn. */
 export const chatOf = (s: Pick<State, 'sessionResets' | 'seat'>) => `${s.sessionResets}/${s.seat}`;
 export const useChat = create<Chat>(() => NO_CHAT);
 export const ASK_EVENT = 'legatum:ask';

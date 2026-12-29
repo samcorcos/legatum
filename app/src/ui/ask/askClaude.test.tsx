@@ -5,10 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_ASK_URL', 'https://ask.example/'); });
 import rules from '../../rules.generated.json';
-import { useGame } from '../../store';
+import { resetSessionUi, useGame } from '../../store';
 import { citiesFixture } from '../../test/citiesFixture';
 import { viewFromFixture } from '../../test/fixtureEngine';
-import { CommandBar } from '../CommandBar';
+import { CommandBar, useCommandBar } from '../CommandBar';
 import { MAX_BYTES, requestFor, useAskClaude } from './askClaude';
 import { chatOf, NO_CHAT, useChat } from './askState';
 import { AskSettings } from './AskSettings';
@@ -112,6 +112,25 @@ it.each([['gets a second player', { humans: [0, 1] }], ['moves to another turn',
     expect(useAskClaude.getState().allowed).toBeNull();
     expect(fetched).not.toHaveBeenCalled();
   });
+
+it.each(['a question waiting for a yes', 'words not yet sent'])('drops %s when another game takes this one’s place at the same turn', async (what) => {
+  const waiting = what.includes('yes');
+  choose(waiting ? null : true);
+  const view = start();
+  cleanup();
+  function Bar() { const bar = useCommandBar(vi.fn()); return bar.visible ? <CommandBar close={bar.close} places={{ menu: openMenu, sidebar: vi.fn() }} /> : null; }
+  render(<Bar />);
+  await userEvent.keyboard('{Control>}k{/Control}');
+  await type('why did my private troops lose?' + (waiting ? '{Enter}' : ''));
+  const send = screen.getByRole('option', { name: waiting ? /^Yes/ : /Claude/ });
+  // The press lands on the row drawn before the change, then on whatever is left.
+  act(() => { useGame.setState({ ...resetSessionUi(), views: [{ ...view }] }); send.click(); });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await userEvent.keyboard('{Control>}k{/Control}{Enter}');
+  expect(document.body.textContent).not.toContain('private troops');
+  expect(fetched).not.toHaveBeenCalled();
+  expect(useAskClaude.getState().allowed).toBe(waiting ? null : true);
+});
 
 it('does not send from a row drawn before a second player shared the screen', async () => {
   start();
@@ -407,6 +426,8 @@ it('tries once more when an answer fails the check', async () => {
 it.each([
   ['another game is open', () => { cleanup(); useGame.setState({ sessionResets: useGame.getState().sessionResets + 1 }); }],
   ['the other player has the screen', () => { cleanup(); useGame.setState({ seat: 1, humans: [0, 1], views: [useGame.getState().views![0]!, viewFromFixture(citiesFixture(), 1)] }); }],
+  ['the host has removed the player', () => { cleanup(); useGame.setState({ client: null, views: null, screen: 'join', busy: null }); }],
+  ['the online game has ended', () => { cleanup(); useGame.setState({ client: null, views: null, screen: 'title', busy: null }); }],
   ['a second player shares the screen', () => useGame.setState({ humans: [0, 1] })],
   ['the player has said no', () => localStorage.setItem('legatum.askClaude', 'off')],
 ])('does not try again once %s', async (_, change) => {
