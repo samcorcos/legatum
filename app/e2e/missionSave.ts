@@ -27,6 +27,13 @@ export function missionSave({ faction = 'Russia', deals = false, missions = LATE
   const setup = game.indexOf('"setup":{');
   // The edition of the trees (`missions::EDITION`): a missions game without it is refused.
   game = `${game.slice(0, setup)}"mission_edition":1,"setup":{"deals":${deals},"rule_experiments":{"missions":true},${game.slice(setup + 9).replace('"faction":"Switzerland"', `"faction":"${faction}"`)}`;
+  // The only road goes to the Mongols. Put them at Peace so Trade is available in the deals fixture.
+  if (deals) {
+    const start = game.indexOf('{"a":0,"b":6,');
+    if (start < 0) throw new Error('Expected the Mongol relation in the late save');
+    const relation = objectAt(game, start);
+    game = game.replace(relation, JSON.stringify({ ...JSON.parse(relation), state: 'Peace', declarers: [], war_id: null }));
+  }
   // The empires, in seat order: yours is the first, India the third.
   let at = game.indexOf('"players":[{') + '"players":['.length;
   for (let seat = 0; seat < 3; seat++) {
