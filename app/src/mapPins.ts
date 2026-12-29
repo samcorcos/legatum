@@ -32,18 +32,17 @@ if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
   if (e.key === MEMORY || e.key === null) usePins.setState({ games: read() ?? {} });
 });
 
+/** The browser refused the last write, so only this page has the current pins. */
+let unsaved = false;
+
 /** Changes one game's pins. The change is made to the browser's copy, which another tab may have added to. */
 export function editPins(key: string, edit: (pins: Hex[]) => Hex[]): void {
-  const { [key]: old = NO_PINS, ...others } = read() ?? usePins.getState().games;
+  const { [key]: old = NO_PINS, ...others } = (!unsaved && read()) || usePins.getState().games;
   const pins = edit(old).slice(-MAX_PINS);
   const games = Object.fromEntries([...Object.entries(others).slice(1 - MAX_GAMES), ...(pins.length ? [[key, pins] as const] : [])]);
   usePins.setState({ games });
-  try { localStorage.setItem(MEMORY, JSON.stringify(games)); } catch { /* Storage is off or full: the pins last until the page closes. */ }
+  try { localStorage.setItem(MEMORY, JSON.stringify(games)); unsaved = false; } catch { unsaved = true; }
 }
-
-/** Pins a tile, or takes its pin off. */
-export const togglePin = (key: string, hex: Hex): void =>
-  editPins(key, (pins) => pins.some((p) => hexEq(p, hex)) ? pins.filter((p) => !hexEq(p, hex)) : [...pins, hex]);
 
 export const pinsOf = (games: PinsByGame, key: string | null): Hex[] => (key && games[key]) || NO_PINS;
 
@@ -59,3 +58,9 @@ export function pinTooClose(view: PlayerView, pins: readonly Hex[], hex: Hex): H
   const gap = minCityGap(view.players.find((p) => p.id === view.me)?.faction ?? 'Athens');
   return pins.find((p) => !hexEq(p, hex) && distance(p, hex) <= gap);
 }
+
+/** Pins a tile, unless a pin another tab has just added stands too close. */
+export const addPin = (view: PlayerView, key: string, hex: Hex): void =>
+  editPins(key, (pins) => pins.some((p) => hexEq(p, hex)) || pinTooClose(view, openPins(view, pins), hex) ? pins : [...pins, hex]);
+
+export const removePin = (key: string, hex: Hex): void => editPins(key, (pins) => pins.filter((p) => !hexEq(p, hex)));

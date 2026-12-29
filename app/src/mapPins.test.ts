@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import { coopVsAiSetup } from './gameSetup';
 import { hexEq } from './hex';
-import { editPins, openPins, pinBlocked, pinTooClose, pinsOf, togglePin, usePins } from './mapPins';
+import { addPin, editPins, openPins, pinBlocked, pinTooClose, pinsOf, removePin, usePins } from './mapPins';
 import { pinKey, useGame } from './store';
 import { useMapLens } from './map/useMapLens';
 import type { PlayerView } from './types';
@@ -37,14 +37,27 @@ describe('kept pins', () => {
     expect(JSON.parse(localStorage.getItem(SLOT)!)).toEqual({ 'b:0': [{ q: 3, r: 4 }] });
   });
 
-  it('adds to what another tab saved, and shows it', () => {
-    togglePin('a:0', { q: 1, r: 1 });
+  it('takes a pin off what another tab saved, and shows that tab\'s pins', () => {
+    editPins('a:0', () => [{ q: 1, r: 1 }]);
     localStorage.setItem(SLOT, JSON.stringify({ 'a:0': [{ q: 1, r: 1 }, { q: 5, r: 5 }] }));
-    togglePin('a:0', { q: 9, r: 9 });
-    expect(pinsOf(usePins.getState().games, 'a:0')).toEqual([{ q: 1, r: 1 }, { q: 5, r: 5 }, { q: 9, r: 9 }]);
-    localStorage.setItem(SLOT, JSON.stringify({ 'a:0': [{ q: 5, r: 5 }] }));
-    window.dispatchEvent(new StorageEvent('storage', { key: SLOT }));
+    removePin('a:0', { q: 1, r: 1 });
+    // Taken off already: a second click from a stale tab must not put it back.
+    removePin('a:0', { q: 1, r: 1 });
     expect(pinsOf(usePins.getState().games, 'a:0')).toEqual([{ q: 5, r: 5 }]);
+    localStorage.setItem(SLOT, JSON.stringify({ 'a:0': [{ q: 7, r: 7 }] }));
+    window.dispatchEvent(new StorageEvent('storage', { key: SLOT }));
+    expect(pinsOf(usePins.getState().games, 'a:0')).toEqual([{ q: 7, r: 7 }]);
+  });
+
+  it('keeps every pin while the browser refuses to save', () => {
+    editPins('a:0', () => [{ q: 1, r: 1 }]);
+    const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    editPins('a:0', (pins) => [...pins, { q: 5, r: 5 }]);
+    editPins('a:0', (pins) => [...pins, { q: 9, r: 9 }]);
+    write.mockRestore();
+    expect(pinsOf(usePins.getState().games, 'a:0')).toHaveLength(3);
+    editPins('a:0', (pins) => pins);
+    expect(JSON.parse(localStorage.getItem(SLOT)!)['a:0']).toHaveLength(3);
   });
 
   it('remembers the last 32 games', () => {
@@ -64,6 +77,17 @@ describe('kept pins', () => {
 });
 
 describe('pins on a real map', () => {
+  it('adds a pin only where it still fits the pins another tab saved', async () => {
+    await start();
+    const far = { q: 100, r: 100 };
+    localStorage.setItem(SLOT, JSON.stringify({ k: [far] }));
+    addPin(view(), 'k', { q: 101, r: 100 });
+    addPin(view(), 'k', far);
+    expect(pinsOf(usePins.getState().games, 'k')).toEqual([far]);
+    addPin(view(), 'k', { q: 120, r: 100 });
+    expect(pinsOf(usePins.getState().games, 'k')).toHaveLength(2);
+  });
+
   it('drops a pin once a city stands there, and marks one that can no longer take a city', async () => {
     await start();
     const v = view(), city = v.cities[0].pos, beside = { q: city.q + 1, r: city.r };

@@ -37,7 +37,7 @@ import { useLandSound } from './useLandSound';
 import { battleSoundCues } from '../feel/battleSound';
 import { useSettleInspector } from './settleInspector';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
-import { pinBlocked, togglePin } from '../mapPins';
+import { addPin, pinBlocked, removePin } from '../mapPins';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, replayCues, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
@@ -2134,8 +2134,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   /** While pinning, a click pins the tile for a city or takes its pin off. False for a tile that can't take one. */
   const pinClick = (hex: Hex): boolean => {
-    if (!mapLens.key || !(pinAt(hex) || siteAt(hex))) return false;
-    togglePin(mapLens.key, hex);
+    if (!view || !mapLens.key) return false;
+    if (pinAt(hex)) removePin(mapLens.key, hex);
+    else if (siteAt(hex)) addPin(view, mapLens.key, hex);
+    else return false;
     return true;
   };
 

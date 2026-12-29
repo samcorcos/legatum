@@ -1169,8 +1169,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     else drawBanner(ctx, look, spec, p.x, p.y - hexPx * BANNER_BOTTOM, Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2, dpr, 0.85);
   }
 
-  if (inp.cityPins?.length) drawCityPins(ctx, inp.cityPins, (h) => vc.byTile.has(`${h.q},${h.r}`), S2, hexPx);
-
   // Units. Sharing a tile, they fan out side by side (military right, civilian left) so both
   // tokens read; three or more also carry a count badge.
   const airUnit = shownPlane(inp);
@@ -1420,6 +1418,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const open = inp.ribbonUnfurl?.get(r.id) ?? 1;
     if (open > 0) drawVeteranName(ctx, layout, open);
   }
+
+  if (inp.cityPins?.length) drawCityPins(ctx, inp.cityPins, (h) => vc.byTile.has(`${h.q},${h.r}`), S2, hexPx);
 
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
   if (inp.pings?.length) drawPings(ctx, inp.pings, S2, hexPx, S.tone.vellum, !!inp.reducedMotion);
