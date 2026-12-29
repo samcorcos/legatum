@@ -424,7 +424,8 @@ fn pack_derived_texture_dimensions_are_validated_before_upload() {
 #[test]
 fn pose_unit_sanitization_drops_nan_extreme_headings_and_caps_count() {
     let valid_row = [
-        0.0f32, 5.0, 120.0, 80.0, 1.5, 0.5, 1.0, 10.0, 20.0, 15.0, 1.0, 125.0, 85.0, 0.1, -0.1,
+        0.0f32, 5.0, 120.0, 80.0, 1.5, 0.5, 1.0, 10.0, 20.0, 15.0, 1.0, 125.0, 85.0, 120.0, 80.0,
+        0.1, -0.1,
     ];
     let nan_row = [
         1.0,
@@ -438,6 +439,8 @@ fn pose_unit_sanitization_drops_nan_extreme_headings_and_caps_count() {
         0.0,
         0.0,
         1.0,
+        0.0,
+        0.0,
         0.0,
         0.0,
         0.0,
@@ -460,9 +463,11 @@ fn pose_unit_sanitization_drops_nan_extreme_headings_and_caps_count() {
         0.0,
         0.0,
         0.0,
+        0.0,
+        0.0,
     ];
     let extreme_pos_row = [
-        3.0, 5.0, 1e20, 80.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+        3.0, 5.0, 1e20, 80.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
     ];
 
     let mut input = Vec::new();

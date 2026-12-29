@@ -80,7 +80,8 @@ import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawT
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces, weaponSpot } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, townBox, townCore, townReach, townTower, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces, weaponSpot } from './tableMarks';
+import { townLook, type TownLook } from './cityOrigin';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -690,6 +691,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const canCacheBanners = !held?.size && !moments?.hold.unscored.size;
   const spriteEpoch = `${fontEpoch()}|${iconEpoch()}`;
   const solidTowns = table ? inp.modeledCities : undefined, solidWorks = table ? inp.modeledImprovements : undefined, solidLandmarks = table ? inp.modeledLandmarks : undefined;
+  // As the board has them. A plate may name another owner for a while (`bannerView`), whose age may not be this one's.
+  const looks = new Map(solidTowns && view.cities.filter((c) => solidTowns.has(tileIndex(c.pos, view.width, view.height))).map((c) => [c.id, townLook(view, c)] as const));
   // On the table, what plates and medallions step aside for.
   const plane = table ? shownPlane(inp, true) : null, planeAlarm = !!plane && view.cities.some((c) => siege.has(c.id) && hexEq(c.pos, plane.pos));
   const pieces = table && !isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, inp.selectedUnit ?? plane?.id, plane) : [];
@@ -704,7 +707,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
     const flags = table && isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, null, plane, planeAlarm).map((p) => p.badge) : [];
     const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder, flags, !!inp.viewMoves);
-    if (table && !isFar(hexPx)) platesSlide = platesOnTable(banners, bannerView, cam, w, h, dpr, look, solidTowns, siege, [...pieces, ...wonderBoxes(view, cam, w, h)], inp.panels, builtBoxes(view, cam, w, h, solidLandmarks ?? new Set()), !!inp.viewMoves, inp.reducedMotion ? null : inp.time);
+    if (table && !isFar(hexPx)) platesSlide = platesOnTable(banners, bannerView, cam, w, h, dpr, look, looks, siege, [...pieces, ...wonderBoxes(view, cam, w, h)], inp.panels, builtBoxes(view, cam, w, h, solidLandmarks ?? new Set()), !!inp.viewMoves, inp.reducedMotion ? null : inp.time);
     // What labels, badges and medallions keep clear of: the banners as drawn this frame (screen px).
     const bannerCovers = banners.map((b) => b.cover);
     const liftCovers = banners.filter((b) => !b.far).map((b) => b.cover);
@@ -770,7 +773,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const era = Math.max(0, (view.players.find((p) => p.id === c.owner)?.era ?? 1) - 1);
       const placement = placeCity(era, cityTier(c.population), Boolean(baseRing), blocked, c.id);
       const ring = baseRing ? cityRing(view, c, placement.tier) : null;
-      return { population: c.population, owner: c.owner, ring, placement };
+      return { population: c.population, owner: c.owner, ring, placement, reach: looks.has(id) ? townReach(looks.get(id)!) : undefined };
     },
     unitAt: (id) => { const u = view.units.find((x) => x.id === id); return u ? inp.unitPos.get(id) ?? hexToPixel(u.pos, HEX_SIZE) : null; },
     ...(table ? {
@@ -895,7 +898,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // A natural wonder's bonus, on its tile: above the lens tint and yield icons, under units and banners (folded or as its pill).
   if (table && wonderSpots.game !== gameOf(view)) wonderSpots = { game: gameOf(view), spots: new Map() };
   // On the 3D table the towns are smaller than their paintings, and a town beside a wonder is common.
-  const wonderTowns = table ? view.cities.map((c) => townCore(cam, w, h, c.pos, solidTowns?.has(tileIndex(c.pos, view.width, view.height)) ? cityTier(c.population) : null)) : [], wonderCovers = table ? bannerCovers : mapCovers;
+  const wonderTowns = table ? view.cities.flatMap((c) => { const as = looks.get(c.id) ?? null, houses = townCore(cam, w, h, c.pos, as), tower = townTower(cam, w, h, c.pos, as, houses); return tower ? [houses, tower] : [houses]; }) : [], wonderCovers = table ? bannerCovers : mapCovers;
   const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, inp.compass ? [...wonderCovers, inp.compass] : wonderCovers, tokenCovers, folded, table && wonderSpots.spots, moves, wonderTowns);
 
   // World transform for vector overlays.
@@ -2292,19 +2295,19 @@ let wonderSpots = { game: '', spots: new Map<number, BadgeSpot>() };
 /** Which side of its seal each city's name stands on, zoomed out on the 3D table, so that none changes over while the view moves. */
 let farNames = { game: '', spots: new Map<number, number | null>() };
 
-function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, solid: ReadonlySet<number> | undefined, siege: ReadonlyMap<number, SiegeLevel>, pieces: readonly PieceBox[], panels: readonly Rect[] = [], built: readonly Rect[], moves: boolean, now: number | null): boolean {
+function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, looks: ReadonlyMap<number, TownLook>, siege: ReadonlyMap<number, SiegeLevel>, pieces: readonly PieceBox[], panels: readonly Rect[] = [], built: readonly Rect[], moves: boolean, now: number | null): boolean {
   // The alarm round a city under attack needs room too.
   const edge = (id: number) => siege.has(id) ? 9 : 0;
   const matters = ({ c, spec }: (typeof items)[number]) => siege.has(c.id) ? 2 : c.owner === view.me || spec.selected ? 1 : 0;
   const names = new Map<number, BannerSpec[]>();
   const rooms = items.map((item) => {
     const { c, spec, cover, meters, x, y, fs } = item;
-    const size = solid?.has(tileIndex(c.pos, view.width, view.height)) ? cityTier(c.population) : null, bare = !meters.length && !(c.visible && barHurt(c, c.hp)), must = matters(item) > 0 || !bare, calm = c.owner === view.me && !siege.has(c.id) && !spec.selected && !c.razing && !(c.visible && barHurt(c, c.hp));
+    const as = looks.get(c.id) ?? null, town = townBox(cam, w, h, c.pos, as), bare = !meters.length && !(c.visible && barHurt(c, c.hp)), must = matters(item) > 0 || !bare, calm = c.owner === view.me && !siege.has(c.id) && !spec.selected && !c.razing && !(c.visible && barHurt(c, c.hp));
     const whole = { w: cover.w + 2 * edge(c.id), h: cover.h + 2 * edge(c.id) };
     const name = { ...spec, pop: null, wallUpgrades: 0 };
     const smaller = must && !calm ? [] : [...(calm && meters.length ? [spec] : []), ...(spec.pop !== null || spec.wallUpgrades ? [name] : []), { ...name, name: [...spec.name][0]!, capital: null, goal: null }];
     names.set(c.id, [spec, ...smaller]);
-    return { id: c.id, pos: c.pos, town: townBox(cam, w, h, c.pos, size), forms: [whole, ...smaller.map((s) => { const r = bannerRect(look, s, x, y, fs, dpr); return { w: r.w, h: r.h }; })], must, asks: siege.has(c.id) || spec.selected || meters.some((m) => m.bad), alarm: siege.has(c.id), rank: matters(item) };
+    return { id: c.id, pos: c.pos, town, tower: townTower(cam, w, h, c.pos, as, town), forms: [whole, ...smaller.map((s) => { const r = bannerRect(look, s, x, y, fs, dpr); return { w: r.w, h: r.h }; })], must, asks: siege.has(c.id) || spec.selected || meters.some((m) => m.bad), alarm: siege.has(c.id), rank: matters(item) };
   });
   // The ones that matter first, then the nearest, so in a crowd it is a far city that goes without.
   rooms.sort((a, b) => Number(b.must) - Number(a.must) || b.rank - a.rank || Math.round(b.town.y - a.town.y) || a.id - b.id);
@@ -2312,12 +2315,12 @@ function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, 
   if (tablePlates.game !== game) tablePlates = { game, view: '', sides: new Map(), slides: new Map() };
   const { sides, slides } = tablePlates, placed = placePlates(rooms, pieces, sides, panels, moves ? 'moves' : tablePlates.view === at ? 'still' : 'rests', built);
   tablePlates.view = moves ? '' : at;
-  const towns = new Map(rooms.map((r) => [r.id, r.town]));
+  const towns = new Map(rooms.map((r) => [r.id, r]));
   items.splice(0, items.length, ...items.filter((item) => placed.has(item.c.id)));
   for (const id of slides.keys()) if (!placed.has(id)) slides.delete(id);
   let slide = false;
   for (const item of items) {
-    const at = placed.get(item.c.id)!, off = slidePlate(slides, item.c.id, sides.get(item.c.id)!, towns.get(item.c.id)!, at, now), from = { ...item.cover };
+    const at = placed.get(item.c.id)!, off = slidePlate(slides, item.c.id, sides.get(item.c.id)!, towns.get(item.c.id)!.town, at, now), from = { ...item.cover };
     if (at.form) {
       item.spec = names.get(item.c.id)![at.form]!;
       item.meters = [];
@@ -2335,7 +2338,8 @@ function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, 
     item.y += dy;
     item.off = { x: x - from.x - dx, y: y - from.y - dy };
     item.cover = { ...from, x, y };
-    item.stem = plateStem(towns.get(item.c.id)!, at, pieces.filter((p) => hexEq(p.pos, item.c.pos)).map((p) => p.rect));
+    const { town, tower } = towns.get(item.c.id)!;
+    item.stem = plateStem(town, at, [...pieces.filter((p) => hexEq(p.pos, item.c.pos)).map((p) => p.rect), ...(tower ? [tower] : [])]);
   }
   return slide;
 }

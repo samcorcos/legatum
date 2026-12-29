@@ -2,7 +2,6 @@
 // The look is the atlas's (legatum-art): engraved arrows and trails, painted smoke and dust, and vellum for a flash.
 // Soft washes, fire and stone are pre-rendered, so a late-game turn with dozens of fights stays cheap.
 // Zoomed out (the far tier) the combat playback keeps only its strongest marks.
-import { HEX_SIZE } from './grid';
 import { ARC, CAPTURE_MS, INTERCEPT_BURSTS, INTERCEPT_LABEL_MS, LOOT_MS, interceptEnd, interceptImpacts, interceptPoses, rnd, type AirPose, type CombatPlan, type Craft, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt } from './combatFx';
 import { FONTS } from './sprites';
 import { UNIT_NAME } from '../data';
@@ -483,9 +482,23 @@ export function interceptBad(x: FxIntercept): boolean {
   return !x.dogfight && x.strikerMine && !x.fighterMine;
 }
 
-/** How far above the meeting the Fighter flies while it is on the striker's tail (hexes). */
-function fighterRise(x: FxIntercept): number {
-  return Math.max(0, ...[x.tMeet, x.tOut].map((t) => (x.meet.y - (interceptPoses(x, t).fighter?.y ?? x.meet.y)) / HEX_SIZE));
+/** The point the tracers and the caption see, including the painted fallback while a pack loads. */
+export function visibleAirAt(p: AirPose | null, v: FxView, plane?: ReturnType<NonNullable<FxView['plane']>>): Pt | null {
+  return plane && plane.share <= 0 ? null : plane?.solid ? plane.at : p && airAt(p, v);
+}
+
+/** Fix the row for the whole exchange. A fighter alone already includes its offset from the striker. */
+function slipMeeting(x: FxIntercept, v: FxView, ground: Pt) {
+  const paintedY = ground.y - v.hexPx * AIR_HEIGHT;
+  const away = !v.plane && x.base.x > x.meet.x ? -1 : 1;
+  if (v.far) return { airY: ground.y, rise: 0, away };
+  const at = (which: 'striker' | 'fighter', t: number) =>
+    x[which] && visibleAirAt(interceptPoses(x, t)[which], v, v.plane?.(x, which, t));
+  const striker = at('striker', x.tMeet), fighter = at('fighter', x.tMeet);
+  const airY = striker?.y ?? fighter?.y ?? paintedY;
+  const rise = Math.max(0, airY - (fighter?.y ?? airY), airY - (at('fighter', x.tOut)?.y ?? airY));
+  // On the table the base can be out of sight. Break ties away from the visible fighter instead.
+  return { airY, rise, away: v.plane && fighter && fighter.x > ground.x ? -1 : away };
 }
 
 /** Where the slip may stand, first choice first: hexes aside from the meeting, on the side away from the Fighter's city, and up from its usual height. */
@@ -512,17 +525,21 @@ function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
     const b = box(spot);
     return { x: b.x - centre.x, y: b.y - centre.y };
   };
-  if (kept?.hexPx === v.hexPx && kept.far === v.far) {
+  // A table camera can rotate or load a solid pack without moving the meeting.
+  if (!v.plane && kept?.hexPx === v.hexPx && kept.far === v.far) {
     const p = offset(kept.spot);
     if (Math.abs(p.x - kept.offset.x) < 0.5 && Math.abs(p.y - kept.offset.y) < 0.5) return kept.spot;
   }
   const flying: { box: Box; alpha: number }[] = [];
   if (!v.far) for (let dt = 0; dt < INTERCEPT_LABEL_MS; dt += 100) {
-    const { striker, fighter } = interceptPoses(x, x.tMeet + dt);
-    for (const [craft, p] of [[x.striker, striker], [x.fighter, fighter]] as const) {
+    const t = x.tMeet + dt, poses = interceptPoses(x, t);
+    for (const which of ['striker', 'fighter'] as const) {
+      const craft = x[which], p = poses[which];
       if (!craft || !p) continue;
-      const at = airAt(p, v), r = AIR_SPAN[craft] * v.hexPx * 0.42;
-      flying.push({ box: { x: at.x - r, y: at.y - r, w: 2 * r, h: 2 * r }, alpha: p.alpha });
+      const plane = v.plane?.(x, which, t), at = visibleAirAt(p, v, plane);
+      if (!at) continue;
+      const r = AIR_SPAN[craft] * v.hexPx * 0.42;
+      flying.push({ box: { x: at.x - r, y: at.y - r, w: 2 * r, h: 2 * r }, alpha: p.alpha * (plane?.share ?? 1) });
     }
   }
   const over = (spot: Pt) => {
@@ -557,10 +574,8 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   const alpha = inA * Math.min(1, (INTERCEPT_LABEL_MS - dt) / 450);
   const size = Math.round(Math.max(14, Math.min(22, R * 0.5)));
   const sub = Math.max(12, Math.round(size * 0.68));
-  // Beside the meeting, first on the side away from the Fighter's city: the Fighter flies home past the other.
-  const away = x.meet.x >= x.base.x ? 1 : -1;
-  // And above them both: a Fighter on the striker's upper flank flies over the meeting.
-  const over = Math.max(1.45, fighterRise(x) + 0.65 + size / R);
+  const { airY, rise, away } = slipMeeting(x, v, c);
+  const over = v.far ? 1.1 * R : Math.max(1.45 * R, rise + 0.65 * R + size);
   const caption = interceptCaption(x);
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -576,13 +591,12 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   // Fit the final two lines and the 5px entrance lift before scoring overlaps. An offscreen fight
   // still travels off the map with its caption, instead of leaving a label stuck to the edge.
   const height = size * 1.12 + sub * 1.15;
-  // The aircraft can still be in sight when the meeting's ground hex is below the screen.
-  const airY = v.far ? c.y : c.y - R * AIR_HEIGHT;
   const box = (spot: Pt): Box => {
     const left = c.x + away * R * spot.x - most / 2;
-    const top = c.y - R * ((v.far ? 1.1 : AIR_HEIGHT + over) + spot.y) - size * 0.9;
+    const top = airY - over - R * spot.y - size * 0.9;
     return {
       x: Math.max(Math.min(0, c.x), Math.min(Math.max(v.w, c.x) - most, left)),
+      // The aircraft can still be in sight when the meeting's ground hex is below the screen.
       y: Math.max(SLIP_LIFT + Math.min(0, c.y), Math.min(Math.max(v.h, airY) - height, top)),
       w: most, h: height,
     };

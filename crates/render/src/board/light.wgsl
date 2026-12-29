@@ -8,6 +8,8 @@ struct Board {
     reach: vec4f,
     // Where the page's marks lie: left, top, width and height. Nothing when the width is 0.
     marks: vec4f,
+    // The balls round the pieces that tall towns make way for (windows.wgsl).
+    windows: array<vec4f,64>,
 }
 @group(0) @binding(0) var<uniform> board: Board;
 @group(0) @binding(1) var dark: texture_depth_2d;

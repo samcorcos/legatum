@@ -5,6 +5,7 @@ use super::idle::{self, Idle};
 use super::march::{self, Gait};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
 use super::plan::Place;
+use super::towns::WALLS;
 use super::walls::Walls;
 use std::collections::BTreeMap;
 use wgpu::{
@@ -38,7 +39,8 @@ pub struct Stand {
     /// What grows has the wind here instead (`wind::give`), and a land work how far its parts are (`works::moved`).
     pub blend: [u8; 4],
     /// How much higher it lies for each unit east and south of its foot, for a boat on the swell (`afloat::ride`), for an
-    /// aircraft that banks (`flight::Air`) and for what leans (`lean::give`).
+    /// aircraft that banks (`flight::Air`) and for what leans (`lean::give`). A town of tall buildings has its windows here
+    /// instead (`windows::Windows::of`).
     pub tip: [i16; 2],
 }
 
@@ -138,6 +140,8 @@ pub struct Models {
     halve: RenderPipeline,
     /// Still, then bending, each for the eye and for the sun.
     pipes: [[RenderPipeline; 2]; 2],
+    /// Still, for the eye, with windows.
+    town: RenderPipeline,
     /// Bending and half there, for the eye.
     fading: RenderPipeline,
     packs: Vec<Loaded>,
@@ -148,7 +152,8 @@ pub struct Models {
 #[derive(Default)]
 pub struct Crowd {
     lists: BTreeMap<(bool, usize, u32), (Level, Vec<Stand>)>,
-    draws: Vec<(bool, usize, Level, std::ops::Range<u32>)>,
+    /// And whether it has windows.
+    draws: Vec<(bool, usize, Level, std::ops::Range<u32>, bool)>,
     rows: Rows,
 }
 
@@ -191,8 +196,14 @@ impl Crowd {
             if !list.is_empty() {
                 let from = all.len() as u32;
                 all.extend(list);
-                self.draws
-                    .push((*fades, *pack, level.clone(), from..all.len() as u32));
+                let windows = list.iter().any(|s| s.tip != [0; 2]);
+                self.draws.push((
+                    *fades,
+                    *pack,
+                    level.clone(),
+                    from..all.len() as u32,
+                    windows,
+                ));
             }
         }
         self.rows.set(d, q, &all);
@@ -228,6 +239,7 @@ impl Models {
         );
         let parts = [
             include_str!("light.wgsl"),
+            include_str!("windows.wgsl"),
             include_str!("ground.wgsl"),
             include_str!("water.wgsl"),
             include_str!("wind.wgsl"),
@@ -258,7 +270,7 @@ impl Models {
         );
         let still = [corners.clone(), stands.clone()];
         let bending = [corners, stands, holds];
-        let pipe = |vertex, into: Into, buffers| {
+        let pipe = |vertex, fragment: &'static str, into: Into, buffers| {
             let sun = into == Into::Sun;
             let draw = Draw {
                 module: &module,
@@ -269,7 +281,7 @@ impl Models {
                     &layout,
                 ],
                 vertex,
-                fragment: (!sun).then_some("solid_color"),
+                fragment: (!sun).then_some(fragment),
                 buffers,
                 strip: false,
             };
@@ -278,15 +290,16 @@ impl Models {
         Self {
             pipes: [
                 [
-                    pipe("still", Into::Picture, &still),
-                    pipe("still_sun", Into::Sun, &still),
+                    pipe("still", "solid_color", Into::Picture, &still),
+                    pipe("still_sun", "", Into::Sun, &still),
                 ],
                 [
-                    pipe("bending", Into::Picture, &bending),
-                    pipe("bending_sun", Into::Sun, &bending),
+                    pipe("bending", "solid_color", Into::Picture, &bending),
+                    pipe("bending_sun", "", Into::Sun, &bending),
                 ],
             ],
-            fading: pipe("bending", Into::Fading, &bending),
+            town: pipe("still", "town_color", Into::Picture, &still),
+            fading: pipe("bending", "solid_color", Into::Fading, &bending),
             halve: halver.pipeline(d, TextureFormat::Rgba8UnormSrgb),
             halver,
             layout,
@@ -447,9 +460,9 @@ impl Models {
 
     /// Put a town together as one model named [`TOWN`] in a pack `name` of its own, so that it draws at one stroke however many
     /// houses it has. It keeps the sheet of `from`, the pack its lots and the pieces of its Walls come from. Its measures are
-    /// the map's. It gives back the corners and indices of the nearest level. `ground` is how high the land lies at a place from
-    /// the middle, against the middle itself. While a town settles, `fresh` says which of its houses are new: they are then a
-    /// second model, [`FRESH`], and the rest is [`KEPT`].
+    /// the map's, and its houses stand `scale` times as large as their models. It gives back the corners and indices of the
+    /// nearest level. `ground` is how high the land lies at a place from the middle, against the middle itself. While a town
+    /// settles, `fresh` says which of its houses are new: they are then a second model, [`FRESH`], and the rest is [`KEPT`].
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         &mut self,
@@ -471,7 +484,10 @@ impl Models {
         let mut parts: [Vec<Level>; 2] = Default::default();
         for level in 0..2 {
             let first = [corners.len(), indices.len()];
-            let mut put = |model: &str, stand: &dyn Fn(&[Corner]) -> Vec<Corner>| {
+            let mut put = |model: &str,
+                           large: f32,
+                           stand: &dyn Fn(&[Corner]) -> Vec<Corner>,
+                           foot: &dyn Fn([f32; 2]) -> f32| {
                 let start = indices.len();
                 let Some(model) = pack.models.get(model) else {
                     return start;
@@ -480,7 +496,7 @@ impl Models {
                 let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
                 let base = (corners.len() - first[0]) as u16;
                 let mut stood = stand(&pack.corners[part(&own.corners)]);
-                reach_down(&mut stood, scale, ground);
+                reach_down(&mut stood, large, ground, foot);
                 corners.extend(stood);
                 indices.extend(pack.indices[part(&own.indices)].iter().map(|&i| i + base));
                 start
@@ -488,12 +504,17 @@ impl Models {
             // Where the indices of each house begin, and at last those of the Walls.
             let mut starts = vec![];
             for (model, place) in houses {
-                starts.push(put(model, &|own| place.stand(own, scale)));
+                // It stands level, as high as the land under it goes, or a garden would lie half under a slope.
+                let under = place.corners(0.).into_iter().chain([place.at]);
+                let foot = under.map(ground).fold(0., f32::max);
+                starts.push(put(model, scale, &|own| place.stand(own, scale), &|_| foot));
             }
-            starts.push(put("", &|_| vec![]));
+            starts.push(put("", scale, &|_| vec![], &|_| 0.));
             if let Some((walls, pieces)) = &walls {
                 for &(model, side) in pieces {
-                    put(model, &|own| walls.bend(side, own));
+                    put(model, WALLS, &|own| walls.bend(side, own), &|at| {
+                        ground(at).max(0.)
+                    });
                 }
             }
             let own = Level {
@@ -583,14 +604,19 @@ impl Models {
     }
 
     pub fn draw(&self, pass: &mut RenderPass, crowd: &Crowd, sun: bool, ground: &[BindGroup; 2]) {
-        self.draw_those(pass, crowd, ground, false, |bends| {
-            &self.pipes[usize::from(bends)][usize::from(sun)]
+        self.draw_those(pass, crowd, ground, false, |bends, windows| {
+            // The sun sees every town whole.
+            if windows && !sun && !bends {
+                &self.town
+            } else {
+                &self.pipes[usize::from(bends)][usize::from(sun)]
+            }
         });
     }
 
     /// Those half there, once everything they may cover is drawn.
     pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
-        self.draw_those(pass, crowd, ground, true, |_| &self.fading);
+        self.draw_those(pass, crowd, ground, true, |_, _| &self.fading);
     }
 
     fn draw_those<'a>(
@@ -599,7 +625,7 @@ impl Models {
         crowd: &Crowd,
         ground: &[BindGroup; 2],
         fading: bool,
-        pipe: impl Fn(bool) -> &'a RenderPipeline,
+        pipe: impl Fn(bool, bool) -> &'a RenderPipeline,
     ) {
         let Some(rows) = crowd
             .rows
@@ -611,9 +637,10 @@ impl Models {
         pass.set_bind_group(1, &ground[0], &[]);
         pass.set_bind_group(2, &ground[1], &[]);
         pass.set_vertex_buffer(1, rows.slice(..));
-        for (_, pack, level, stands) in crowd.draws.iter().filter(|d| d.0 == fading) {
+        for (_, pack, level, stands, windows) in crowd.draws.iter().filter(|d| d.0 == fading) {
             let p = &self.packs[*pack];
-            pass.set_pipeline(pipe(p.holds.is_some()));
+            // A boat tips by the numbers that are a town's windows.
+            pass.set_pipeline(pipe(p.holds.is_some(), *windows));
             pass.set_bind_group(3, &p.group, &[]);
             pass.set_vertex_buffer(0, p.corners.slice(..));
             if let Some(holds) = &p.holds {
@@ -639,13 +666,21 @@ fn apart(clips: &BTreeMap<String, Clip>, rows: u32) -> bool {
     spans.iter().all(|s| s.0 < s.1 && s.1 <= rows) && spans.windows(2).all(|s| s[0].1 <= s[1].0)
 }
 
-/// A town stands as high as its middle, and the land falls away to a river or down the side of a hill. There the feet of its
-/// houses and Walls go down to it, so that none hangs in the air.
-pub(super) fn reach_down(stood: &mut [Corner], scale: f32, ground: &dyn Fn([f32; 2]) -> f32) {
+/// A town stands as high as its middle, or higher where the land round it rises: `stands` says how much. Where the land falls
+/// away, to a river or down the side of a hill, the feet of its houses and Walls go down to it, so that none hangs in the air.
+pub(super) fn reach_down(
+    stood: &mut [Corner],
+    scale: f32,
+    ground: &dyn Fn([f32; 2]) -> f32,
+    stands: &dyn Fn([f32; 2]) -> f32,
+) {
     for c in stood {
         let [x, y, z] = &mut c.position;
-        if *z < FOOT * scale {
-            *z += ground([*x, *y]).min(0.);
+        let up = stands([*x, *y]);
+        let foot = *z < FOOT * scale;
+        *z += up;
+        if foot {
+            *z += (ground([*x, *y]) - up).min(0.);
         }
     }
 }
@@ -661,8 +696,13 @@ mod tests {
             ..bytemuck::Zeroable::zeroed()
         };
         let mut wall = [at(5., 0.04), at(5., 2.), at(-5., 0.04), at(-5., 2.)];
-        reach_down(&mut wall, 1.32, &|[x, _]| -0.3 * x);
+        let slope = |[x, _]: [f32; 2]| -0.3 * x;
+        reach_down(&mut wall, 1.1, &slope, &|_| 0.);
         assert_eq!(wall.map(|c| c.position[2]), [0.04 - 1.5, 2., 0.04, 2.]);
+        // A wall climbs with the land.
+        let mut wall = [at(5., 0.04), at(5., 2.), at(-5., 0.04), at(-5., 2.)];
+        reach_down(&mut wall, 1.1, &slope, &|at| slope(at).max(0.));
+        assert_eq!(wall.map(|c| c.position[2]), [0.04 - 1.5, 2., 1.54, 3.5]);
     }
 
     /// A town built anew keeps its number and its first index, but not how many follow.

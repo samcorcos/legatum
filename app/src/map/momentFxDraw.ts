@@ -49,8 +49,8 @@ export interface MomentView {
   landmarkBoxes?: ReadonlyMap<number, LandmarkBox>;
   /** The wonders that stand on the 3D table, finished or being built, by tile. */
   solidLandmarks?: ReadonlySet<number>;
-  /** A city's population now, its owner, the wall ring it stands in (a `cityArt` stem: finished Walls or footings), and its terrain-cache placement offset/scale. */
-  city(id: number): { population: number; owner: number; ring?: string | null; placement?: CityPlacement } | null;
+  /** A city's population now, its owner, the wall ring it stands in (a `cityArt` stem: finished Walls or footings), its terrain-cache placement offset/scale, and how far it goes from its middle if it stands solid on the 3D table. */
+  city(id: number): { population: number; owner: number; ring?: string | null; placement?: CityPlacement; reach?: number } | null;
 }
 
 const clamp01 = (k: number) => Math.max(0, Math.min(1, k));
@@ -469,17 +469,18 @@ export function wallGlintBox(
   return townBox(v.toScreen(p ? { x: w.x + p.dx, y: w.y + p.dy } : w), v.zoom, scale, cityDrawDrop());
 }
 
-// The solid ring in map units: the middle of the wall from the town's, half its width, and its height.
-const SOLID_RING = 20.2, SOLID_HALF = 0.4, SOLID_HIGH = 2.2;
+// The solid ring: how far its wall stands from the town's middle on the whole, as a share of the town's reach (it has six uneven corners, 0.69 to 0.76
+// over every size and age), or in map units round a painted town. Then half the width of the wall and its height, in map units.
+const SOLID_RING = 0.74, PAINTED_RING = 20.2, SOLID_HALF = 0.4, SOLID_HIGH = 2.2;
 
 /** The same band of light on the 3D table's ring: the outer face of the near wall, and the top of the far one above the roofs. */
-function drawSolidWalls(ctx: CanvasRenderingContext2D, x: FxWalls, k: number, v: MomentView) {
-  const w = worldOf(x.at), middle = v.toScreen(w), low: Pt[] = [], high: Pt[] = [];
+function drawSolidWalls(ctx: CanvasRenderingContext2D, x: FxWalls, k: number, v: MomentView, reach: number | undefined) {
+  const ring = reach ? SOLID_RING * reach : PAINTED_RING, w = worldOf(x.at), middle = v.toScreen(w), low: Pt[] = [], high: Pt[] = [];
   for (let i = 0; i < 72; i++) {
     const a = Math.PI * i / 36, at = (r: number, rise: number) => v.toScreen({ x: w.x + Math.cos(a) * r, y: w.y + Math.sin(a) * r }, rise);
-    const near = at(SOLID_RING, 0).y > middle.y ? 1 : -1;
-    low.push(at(SOLID_RING + SOLID_HALF * near, near > 0 ? 0 : SOLID_HIGH * 0.6));
-    high.push(at(SOLID_RING - SOLID_HALF * near, SOLID_HIGH));
+    const near = at(ring, 0).y > middle.y ? 1 : -1;
+    low.push(at(ring + SOLID_HALF * near, near > 0 ? 0 : SOLID_HIGH * 0.6));
+    high.push(at(ring - SOLID_HALF * near, SOLID_HIGH));
   }
   const left = Math.min(...low.map((p) => p.x)), wide = Math.max(...low.map((p) => p.x)) - left;
   const mid = left + wide * easeInOut(k), light = ctx.createLinearGradient(mid - wide * 0.12, 0, mid + wide * 0.12, 0);
@@ -509,7 +510,7 @@ function drawWalls(ctx: CanvasRenderingContext2D, x: FxWalls, t: number, v: Mome
   if (dt < 0 || dt > WALLS_MS || v.far) return;
   const city = v.city(x.city);
   if (!city?.ring) return;
-  if (v.table) { drawSolidWalls(ctx, x, dt / WALLS_MS, v); return; }
+  if (v.table) { drawSolidWalls(ctx, x, dt / WALLS_MS, v, city.reach); return; }
   const box = wallGlintBox(x.at, city, x.city, v);
   const ring = wallImage(city.ring, spriteSize(box.s * v.dpr));
   if (!ring) return;

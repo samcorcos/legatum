@@ -140,7 +140,12 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await expect(page.locator('.research-chip b')).toHaveText('Choose a technology');
     await expect.poll(() => topBarProblems(page)).toEqual([]);
     await expect.poll(() => researchTruncated(page)).toBe(false);
+    // A shortage marks Iron with an alert, never a lone name among the icons.
+    await expect(page.locator('.supply-iron .supply-alert')).toBeVisible();
+    const visibleNames = page.locator('.topbar .supply-name:visible');
+    expect([0, 4]).toContain(await visibleNames.count());
     if (size.width === 1000) {
+      await expect(visibleNames).toHaveCount(0);
       expect(await page.getByTestId('supply-Iron').evaluate((el) => getComputedStyle(el).fontSize)).toBe('0px');
       await page.locator('.supply-iron').hover();
       await expect(page.locator('.tip-summary').filter({ hasText: 'Iron: needs 12, supplies 10, so 2 buildings or units are idle. Click to see what uses it.' })).toBeVisible();
@@ -201,7 +206,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     }
     // At 1440 the resource names and research label survive even with the warning showing.
     if (size.width === 1440) {
-      await expect(page.locator('.topbar .supply-name').first()).toBeVisible();
+      await expect(visibleNames).toHaveCount(4);
       await expect(page.locator('.topbar .research-label')).toBeVisible();
     }
     expect(errors).toEqual([]);

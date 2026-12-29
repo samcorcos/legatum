@@ -8,6 +8,8 @@ use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat
 
 #[path = "board/settling.rs"]
 mod settling;
+#[path = "board/skyline.rs"]
+mod skyline;
 
 struct Gpu {
     device: Device,
@@ -1016,7 +1018,7 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
             })
             .unwrap();
         let pose = [
-            0., tile, x, y, 0., 0., 2., 0.46, 1., rolled, 0., x, y, 0., 0.,
+            0., tile, x, y, 0., 0., 2., 0.46, 1., rolled, 0., x, y, x, y, 0., 0.,
         ];
         assert_eq!(board.pose_units(&pose), [1]);
         gpu.picture(&mut board, [256, 256])
@@ -1134,6 +1136,8 @@ fn a_belt_stays_where_it_stopped_through_a_shot_and_a_fall() {
             0.,
             x,
             y,
+            x,
+            y,
             0.,
             0.,
         ];
@@ -1240,6 +1244,8 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
             1.,
             rolled,
             0.,
+            x,
+            y,
             x,
             y,
             lean,
@@ -1373,6 +1379,8 @@ fn a_declared_track_runs_by_the_ground_under_it() {
             0.,
             x,
             y,
+            x,
+            y,
             0.,
             0.,
         ];
@@ -1447,6 +1455,8 @@ fn a_declared_foot_never_breathes() {
                     1.,
                     0.,
                     0.,
+                    x,
+                    y,
                     x,
                     y,
                     0.,
@@ -2061,6 +2071,8 @@ fn giving(
             0.,
             x,
             y,
+            x,
+            y,
             lean,
             0.,
         ];
@@ -2210,6 +2222,8 @@ fn an_aircraft_in_the_air_fades_over_the_land() {
             gone,
             x,
             y,
+            x,
+            y,
             0.,
             0.,
         ];
@@ -2253,7 +2267,7 @@ fn a_struck_boat_rolls_as_far_with_the_swell_as_without() {
                 .unwrap();
             let (home, clip, hexes) = (home as f32, 0., 1.);
             let row = [
-                0., home, x, y, 0., 0., clip, 0., hexes, 0., 0., x, y, lean, 0.,
+                0., home, x, y, 0., 0., clip, 0., hexes, 0., 0., x, y, x, y, lean, 0.,
             ];
             assert_eq!(board.pose_units(&row).len(), 1);
             gpu.picture_at(&mut board, [320, 240], seconds)
@@ -2314,6 +2328,8 @@ fn a_boat_rides_the_swell_only_in_sight() {
             0.,
             x,
             y,
+            x,
+            y,
             0.,
             0.,
         ];
@@ -2365,6 +2381,8 @@ fn a_boat_rides_the_swell_only_in_sight() {
         1.,
         0.,
         0.,
+        x,
+        y,
         x,
         y,
         0.,
@@ -3556,7 +3574,10 @@ fn water_moves_at_the_wonders_somebody_built() {
             // Just past where it stops, the paint could still show it. Something else may have the map drawn again.
             let (far, asked) = look(0.28, 3.);
             assert_eq!(asked, 0, "{what} too far off");
-            assert!(far == look(0.28, 7.).0, "{what} moves too far off");
+            let later = look(0.28, 7.).0;
+            let (a, b) = (far.pixels(), later.pixels());
+            let apart: Vec<_> = a.zip(b).filter(|(a, b)| a != b).take(4).collect();
+            assert!(apart.is_empty(), "{what} moves too far off: {apart:?}");
         }
     }
 }
@@ -4648,6 +4669,8 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
                 0.,
                 0.,
                 0.,
+                mx,
+                my,
                 0.,
                 0.,
             ]);
@@ -4815,6 +4838,10 @@ fn mineral_deposit_stills() {
                 0.,
                 0.,
                 0.,
+                0.,
+                0.,
+                mx,
+                my,
                 0.,
                 0.,
             ]);
