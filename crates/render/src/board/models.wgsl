@@ -55,19 +55,18 @@ struct Stand {
     // buildings, its windows (`windows::Windows::of`).
     @location(12) tip: vec2f,
 }
+// Kept to six locations: with seven or more, Intel Gen12 (UHD 770) draws occasional triangles nondeterministically
+// across identical frames.
 struct Solid {
     @builtin(position) clip: vec4f,
     @location(0) p: vec3f,
     @location(1) n: vec4f,
     @location(2) uv: vec2f,
     @location(3) extra: vec4f,
-    @location(4) @interpolate(flat) owner: vec3f,
-    @location(5) @interpolate(flat) tint: vec4f,
-    // The middle of what it stands on, and its fires.
-    @location(6) @interpolate(flat) foot: vec3f,
-    @location(7) @interpolate(flat) fires: u32,
-    // Where a town's windows begin, and how many it has.
-    @location(8) @interpolate(flat) windows: vec2u,
+    // The middle of what it stands on, then the wind's pale-leaf factor (`ruffled`).
+    @location(4) @interpolate(flat) foot: vec4f,
+    // Flat per-instance fields packed into one slot: owner rgb (unorm8x4), tint (unorm8x4), fires, and town windows (u16x2).
+    @location(5) @interpolate(flat) packed: vec4u,
 }
 fn turned(p: vec3f, a: f32) -> vec3f {
     let c = cos(a);
@@ -189,7 +188,8 @@ fn bent_simply(h: Hold, s: Stand) -> mat3x4f {
 }
 fn placed(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+turned(p*s.at.w,s.turn); }
 fn solid(w: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
-    return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u,vec2u(0u));
+    let packed = vec4u(pack4x8unorm(vec4(s.owner.rgb,0.)),pack4x8unorm(s.tint),0u,0u);
+    return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,vec4(s.at.xyz,1.),packed);
 }
 // How deep in the fog of war a place on a tree or a prop is. Seen from the side, what stands up out of it is clear,
 // but on land just found it comes out with its ground. Now, then at rest, as `fogs_on`.
@@ -211,14 +211,16 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
 @vertex fn still(c: Corner, s: Stand) -> Solid {
     let p = worked(vec4(c.p,1.),c,s);
     var v = solid(blown(placed(p,s),s.at.xyz,s.blend),worked(vec4(c.n.xyz,0.),c,s),c,s);
-    v.tint = vec4(v.tint.rgb*ruffled(s.at.xy,s.blend),v.tint.w);
+    v.foot.w = ruffled(s.at.xy,s.blend);
     v.extra.z = max(v.extra.z,s.owner.w);
-    v.fires = s.rows.x|(s.rows.y<<16u);
-    v.windows = vec2u(s.tip*32767.+.5);
+    let fires = s.rows.x|(s.rows.y<<16u);
+    let win = vec2u(max(s.tip*32767.+.5,vec2(0.)));
+    v.packed.z = fires;
+    v.packed.w = win.x|(win.y<<16u);
     if driven_off(c,s) { v.clip = vec4(0.,0.,2.,1.); }
-    if v.fires == TREE || v.fires == PROP {
+    if fires == TREE || fires == PROP {
         // What is lost in the fog goes back from the eye, so that it cuts no hole in a wonder that stands there.
-        let gone = 30.*smoothstep(.8,1.,fogs_on_growth(v.p,v.foot).x);
+        let gone = 30.*smoothstep(.8,1.,fogs_on_growth(v.p,v.foot.xyz).x);
         v.clip = board.view*vec4(v.p+normalize(v.p-board.eye)*gone,1.);
     }
     return v;
@@ -247,7 +249,7 @@ fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.
 fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
-    v.tint = vec4(vec3(128./255.),s.tint.w);
+    v.packed.y = pack4x8unorm(vec4(vec3(128./255.),s.tint.w));
     return v;
 }
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
@@ -353,32 +355,37 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     return own*(1.+wet*(.4*light+.75*(1.-own.g)*smoothstep(.16,.42,light)));
 }
 fn coloured(v: Solid) -> vec4f {
+    let owner = unpack4x8unorm(v.packed.x).rgb;
+    let raw_tint = unpack4x8unorm(v.packed.y);
+    let tint = vec4(raw_tint.rgb*v.foot.w,raw_tint.w);
+    let fires = v.packed.z;
+    let foot = v.foot.xyz;
     var n = normalize(v.n.xyz);
     let own = textureSample(paint,repeated,v.uv);
     let through = max(v.extra.z,v.extra.w*(1.-own.a));
     var c = own.rgb;
-    c = mix(c,c*pow(v.owner,vec3(2.2)),v.extra.x)*v.tint.rgb*1.9921875;
+    c = mix(c,c*pow(owner,vec3(2.2)),v.extra.x)*tint.rgb*1.9921875;
     var fire = vec3(0.);
-    if v.fires == WATER {
-        let wet = water_paint(v.uv,v.extra.x > .75,v.tint.w > .5,1./(v.clip.w*board.reach.w));
+    if fires == WATER {
+        let wet = water_paint(v.uv,v.extra.x > .75,tint.w > .5,1./(v.clip.w*board.reach.w));
         c = select(own.rgb,wet,v.extra.x > .25);
-    } else if (v.fires&65535u) == BASIN {
+    } else if (fires&65535u) == BASIN {
         c = own.rgb;
-        if v.fires != BASIN { c = stirred(c,v.extra.x*255.,v.p,1./(v.clip.w*board.reach.w)); }
-    } else if v.fires == GIFTS {
-        if v.tint.w > .5 { fire = gilt(v.extra.y,v.p-v.foot,v.foot,c); }
-    } else if (v.fires&0xffffu) == CAMP {
-        let turn = f32((v.fires>>16u)&7u)*1.0471976;
-        fire = camp_light(v.p-v.foot,n,c,turn,camp_luck(v.foot.xy))*f32(v.fires>>19u)/255.;
-    } else if v.fires != 0u && v.fires != TREE && v.fires != PLOT && v.fires != PROP {
-        let black = charred(v.fires,v.p-v.foot);
+        if fires != BASIN { c = stirred(c,v.extra.x*255.,v.p,1./(v.clip.w*board.reach.w)); }
+    } else if fires == GIFTS {
+        if tint.w > .5 { fire = gilt(v.extra.y,v.p-foot,foot,c); }
+    } else if (fires&0xffffu) == CAMP {
+        let turn = f32((fires>>16u)&7u)*1.0471976;
+        fire = camp_light(v.p-foot,n,c,turn,camp_luck(foot.xy))*f32(fires>>19u)/255.;
+    } else if fires != 0u && fires != TREE && fires != PLOT && fires != PROP {
+        let black = charred(fires,v.p-foot);
         // Soot is grey, whatever it lies on.
-        let soot = mix(vec3(dot(c,vec3(.3,.6,.1))),c,select(1.,.45,(v.fires&7u) == PILLAGED));
-        if v.tint.w > .5 { fire = firelight(v.fires,v.p-v.foot,n,c,black); }
+        let soot = mix(vec3(dot(c,vec3(.3,.6,.1))),c,select(1.,.45,(fires&7u) == PILLAGED));
+        if tint.w > .5 { fire = firelight(fires,v.p-foot,n,c,black); }
         c = mix(c,soot*.09+vec3(.006,.005,.0045),black);
-        if (v.fires&7u) == PILLAGED { c = mix(c,vec3(dot(c,vec3(.3,.6,.1))),.45); }
+        if (fires&7u) == PILLAGED { c = mix(c,vec3(dot(c,vec3(.3,.6,.1))),.45); }
     }
-    if v.tint.w < .5 { c = washed(c); }
+    if tint.w < .5 { c = washed(c); }
     if through > .002 {
         // The land's paint is already as this seat sees it.
         let land = stored(v.p.xy,level_step(0,v),level_step(1,v));
@@ -387,14 +394,14 @@ fn coloured(v: Solid) -> vec4f {
     }
     let shade = lit(c,n,v.p,v.clip.xy,mix(.86,.32,v.extra.y),mix(.03,.05,v.extra.y),max(v.n.w,0.));
     // A wood hides the marks on its ground, so its crowns take them, each where the eye would find it below.
-    let mark = marks_at(mix(v.p.xy,board.eye.xy,(v.p.z-v.foot.z)/(v.p.z-board.eye.z)))*f32(v.fires == TREE);
+    let mark = marks_at(mix(v.p.xy,board.eye.xy,(v.p.z-foot.z)/(v.p.z-board.eye.z)))*f32(fires == TREE);
     // The fog's edge takes trees and props too, or a wood seen from above would end in the outline of its hexes. Seen from the side
     // their crowns stand out of it: pale ones would show against the wood behind them.
     var veil = vec2(0.);
-    if v.fires == TREE || v.fires == PROP { veil = fogs_on_growth(v.p,v.foot); }
-    if v.fires == PLOT { veil = vec2(fog_on_plot(v.p-v.foot,v.p.xy)); }
+    if fires == TREE || fires == PROP { veil = fogs_on_growth(v.p,foot); }
+    if fires == PLOT { veil = vec2(fog_on_plot(v.p-foot,v.p.xy)); }
     let color = shade+fire*(1.-shade);
-    if v.fires == 0u && v.tint.w > .5 && v.tint.w < 1. { return vec4(color,(v.tint.w*255.-128.)/127.); }
+    if fires == 0u && tint.w > .5 && tint.w < 1. { return vec4(color,(tint.w*255.-128.)/127.); }
     if veil.x == 0. { return vec4(mark.rgb+color*(1.-mark.a),1.); }
     // What fog lies there only while land just found comes out of it goes under the mark, and what stays goes over it.
     let away = fog(v.p);
@@ -407,6 +414,7 @@ fn coloured(v: Solid) -> vec4f {
 @fragment fn town_color(v: Solid) -> @location(0) vec4f {
     // Painted first: the paint is read by how it runs on from pixel to pixel, which one that is left out may not tell.
     let color = coloured(v);
-    if window(v.p,v.foot.z,v.windows) > dither(v.clip.xy) { discard; }
+    let win = vec2u(v.packed.w&65535u,v.packed.w>>16u);
+    if window(v.p,v.foot.z,win) > dither(v.clip.xy) { discard; }
     return color;
 }
