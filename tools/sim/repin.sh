@@ -15,7 +15,9 @@ fixtures=crates/sim/tests/fixtures
 threads="${LEGATUM_REPIN_THREADS:-6}"
 profile="${LEGATUM_REPIN_PROFILE:-release}"
 
+# Explicit fixture setup matching crates/sim/tests/determinism.rs::check_fixture.
 tapes=(--games 3 --seed 18446744073709551613 --turn-limit 40 --brain mixed
+  --players 8 --map-size medium --difficulty normal --barbarians true --industry --deals
   --threads "$threads" --label determinism-fixtures --tape-out "$fixtures" --out-dir target/fixture-reports)
 
 if [ "$profile" = release ]; then
