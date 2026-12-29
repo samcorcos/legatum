@@ -138,7 +138,9 @@ struct Walker {
     ahead: [f32; 2],
     /// How far right of the road's middle it keeps.
     lane: f32,
-    /// Last rear axle centre, in board coordinates. A turn pulls it along the chassis.
+    /// Only advance the steering reference when time passes. Drawing twice at
+    /// the same instant must never feed the first draw back into the second.
+    previous_rear: Option<[f32; 2]>,
     rear: Option<[f32; 2]>,
 }
 
@@ -234,6 +236,7 @@ impl Caravans {
         };
         self.ways = self.routes.iter().map(way).collect();
         for w in &mut self.out {
+            w.previous_rear = None;
             w.rear = None;
         }
         self.every = (self.routes.iter())
@@ -441,6 +444,7 @@ impl Caravans {
                 }
             }
             w.lane += (lane - w.lane).clamp(-4. * passed, 4. * passed);
+            w.previous_rear = w.rear;
             w.gone += passed * speed;
         }
         self.out.retain(|w| w.gone < self.ways[w.route].long);
@@ -490,7 +494,7 @@ impl Caravans {
                 _ => 0.,
             };
             let direction = if trail > 0. {
-                let back = w.rear.unwrap_or_else(|| place(w.gone - trail));
+                let back = w.previous_rear.unwrap_or_else(|| place(w.gone - trail));
                 // As it pulls aside, aim farther ahead to keep the nose in its own lane.
                 let front = place(w.gone + trail * smooth(LANE[0], LANE[1], w.lane));
                 let distance = apart(front, back);
@@ -534,6 +538,7 @@ impl Walker {
             at,
             ahead,
             lane: LANE[1],
+            previous_rear: None,
             rear: None,
         }
     }
@@ -1052,18 +1057,34 @@ mod tests {
     }
 
     #[test]
+    fn drawing_a_paused_turn_twice_does_not_steer_again() {
+        let gates = BTreeMap::new();
+        for era in [3, 5, 7] {
+            let mut c = Caravans::default();
+            c.set(vec![route(0, 2, 1, era)]);
+            c.ways = vec![Way::new([[0., 0.], [80., 0.], [140., 80.]])];
+            c.out = vec![Walker::new(0, 80., &c.ways[0])];
+            let first = c.shown(&[], &gates).next().unwrap();
+            c.go(0.);
+            assert_eq!(c.shown(&[], &gates).next(), Some(first));
+        }
+    }
+
+    #[test]
     fn rear_wheels_roll_in_the_direction_of_the_load_through_both_turns() {
         for (era, rear) in [(3, 9.856), (5, 6.38), (7, 11.7)] {
             for side in [-1., 1.] {
                 let mut c = Caravans::default();
                 c.set(vec![route(0, 2, 1, era)]);
                 c.ways = vec![Way::new([[0., 0.], [80., 0.], [200., side * 160.]])];
-                c.out = vec![Walker::new(0, 40., &c.ways[0])];
+                c.out = vec![Walker::new(0, 50., &c.ways[0])];
                 c.out[0].lane = LANE[0];
+                c.next.fill(1e6);
+                let speed = c.routes[0].kind().1;
                 let mut last: Option<[f32; 2]> = None;
                 for step in 0..=300 {
-                    let gone = 40. + step as f32 * 0.5;
-                    c.out[0].gone = gone;
+                    let gone = 50. + step as f32 * 0.5;
+                    c.go((gone - 50.) / speed);
                     let p = c.shown(&[], &BTreeMap::new()).next().unwrap();
                     let (sin, cos) = p.turn.sin_cos();
                     let axle = [p.at[0] - rear * cos, p.at[1] - rear * sin];
