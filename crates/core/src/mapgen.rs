@@ -636,7 +636,7 @@ fn spread_humans(starts: &mut [Hex], setup: &GameSetup, pairs: &[(usize, usize)]
 
 /// Reassign only already-picked start locations so factions with mechanic-backed terrain or
 /// frontier needs prefer their best matching site (India, Rome, Mongols).
-/// Keeps the search's quality and ally-spacing guarantees after every seat swap, so this pass
+/// Preserves start quality, teammate proximity and rival human spacing, so this pass
 /// can never cause map generation to fail.
 fn assign_faction_starts(map: &Map, starts: &mut [Hex], setup: &GameSetup, options: StartOptions) {
     use crate::types::Faction;
@@ -743,7 +743,8 @@ struct StartCandidate {
     tie: u64,
 }
 
-/// Search narrow quality bands, highest first. Within a band, bounded backtracking preserves
+/// Search narrow quality bands, highest first. Rival humans keep the widest gap across
+/// feasible bands at the same production floor. Within a band, bounded backtracking preserves
 /// space for later seats instead of permanently giving the first seat the best inland tile.
 /// The static band leaves room for the entire rival-distance bonus, so every accepted layout
 /// meets the final score bound, even when the seats belong to different-sized teams.

@@ -287,3 +287,20 @@ fn rival_humans_on_teams_keep_their_allies_nearby() {
         check_quality(&map, &starts, &s);
     }
 }
+
+#[test]
+fn human_duels_compare_quality_bands_even_without_ai_seats() {
+    // With no AI seats to swap, taking the first feasible band can leave rivals
+    // just seven hexes apart. This sample checks spacing, not a universal floor.
+    for seed in 0..10 {
+        let mut s = setup(seed, 40, 26, 2);
+        s.players[1].is_human = true;
+        let (map, starts) = generate(&s);
+        check_quality(&map, &starts, &s);
+        let gap = starts[0].distance(starts[1]);
+        assert!(
+            gap >= 20,
+            "seed {seed}: rival capitals only {gap} hexes apart"
+        );
+    }
+}
