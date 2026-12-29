@@ -971,6 +971,20 @@ impl Arena {
                 false,
                 a.unsupplied_steel,
             );
+            if let Some(material) = a.also_unsupplied {
+                record_unit_shortage(
+                    rules,
+                    &mut own_air_supply_records,
+                    &mut own_air_ind_supply,
+                    a.id,
+                    a.kind,
+                    false,
+                    None,
+                    Some(material),
+                    false,
+                    false,
+                );
+            }
             self.state.next_unit_id = self.state.next_unit_id.max(a.id.0 + 1);
             if !is_external_striker && !is_passive_held_guard {
                 own_planes.push(a.id);
@@ -11947,12 +11961,15 @@ mod tests {
                     tile.owner = Some(PlayerId(0));
                     tile.resource = Some(Resource::Oil);
                 }
-                if with_factory {
-                    for (pos, res) in [(off(3, 5), Resource::Iron), (off(3, 7), Resource::Coal)] {
-                        let tile = map.get_mut(pos).unwrap();
-                        tile.owner = Some(PlayerId(0));
-                        tile.resource = Some(res);
-                    }
+                // Keep Munitions supplied on both sides of the comparison. Only Machines vary.
+                for (pos, res) in [
+                    (off(3, 5), Resource::Iron),
+                    (off(3, 7), Resource::Coal),
+                    (off(4, 6), Resource::Niter),
+                ] {
+                    let tile = map.get_mut(pos).unwrap();
+                    tile.owner = Some(PlayerId(0));
+                    tile.resource = Some(res);
                 }
                 for (pos, res) in [(off(12, 6), Resource::Niter), (off(12, 7), Resource::Coal)] {
                     let tile = map.get_mut(pos).unwrap();
@@ -11973,6 +11990,14 @@ mod tests {
                 st.player_mut(PlayerId(1)).techs.insert(TechId::Gunpowder);
                 st.player_mut(PlayerId(1)).techs.insert(TechId::Machinery);
                 let my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
+                st.player_mut(PlayerId(0))
+                    .techs
+                    .extend([TechId::Gunpowder, TechId::Machinery]);
+                st.cities
+                    .get_mut(&my_city)
+                    .unwrap()
+                    .buildings
+                    .insert(legatum_core::BuildingKind::MunitionsWorks);
                 if with_factory {
                     st.cities
                         .get_mut(&my_city)

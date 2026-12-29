@@ -1209,9 +1209,12 @@ pub struct AircraftView {
     /// The supply missing at its base; an unsupplied plane strikes and intercepts at a penalty.
     #[serde(default)]
     pub unsupplied: Option<crate::resources::Resource>,
-    /// Industry (Beta) (#3691): manufactured good (`Machines`) this aircraft is short of.
+    /// Industry (Beta) (#3691): first missing manufactured good for the combat breakdown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unsupplied_manufactured: Option<crate::industry::ManufacturedGood>,
+    /// Second shortage for a bomber missing both Machines and Munitions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub also_unsupplied: Option<crate::industry::ManufacturedGood>,
     /// Industry (Beta) (#3333): true whenever `unsupplied_manufactured` is set.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unsupplied_steel: bool,
@@ -1247,6 +1250,8 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
         .iter()
         .filter_map(|a| {
             let owner = state.cities.get(&a.city)?.owner;
+            let mut shortages = crate::resources::aircraft_shortages(state, a).map(|(m, _)| m);
+            let missing = shortages.next();
             (state.team_of(owner) == team).then_some(AircraftView {
                 id: a.id,
                 owner,
@@ -1287,11 +1292,9 @@ pub fn aircraft_views(state: &GameState, team: TeamId) -> Vec<AircraftView> {
                     .collect(),
 
                 unsupplied: crate::resources::aircraft_unsupplied(state, a),
-                unsupplied_manufactured: crate::resources::aircraft_unsupplied_manufactured(
-                    state, a,
-                )
-                .map(|(m, _)| m),
-                unsupplied_steel: crate::resources::aircraft_unsupplied_steel(state, a),
+                unsupplied_manufactured: missing,
+                also_unsupplied: shortages.next(),
+                unsupplied_steel: missing.is_some(),
                 resting_heal: crate::rules::air::resting_heal(state, a),
             })
         })

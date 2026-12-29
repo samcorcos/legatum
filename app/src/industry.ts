@@ -66,7 +66,7 @@ export function upgradeIndustrySupplyNeeds(from: UnitKind, to: UnitKind): Supply
   return unitIndustrySupplyKinds(to).filter((k) => !have.has(k));
 }
 
-/** Format one or two direct supply kinds as "Uses 1 Machines" or "Uses 1 Machines · 1 Silicon". */
+/** Format direct supply kinds as "Uses 1 Machines" or "Uses 1 Machines · 1 Silicon". */
 export function formatSupplyNeeds(needs: readonly SupplyKind[]): string | null {
   if (!needs.length) return null;
   return `Uses ${needs.map((k) => `1 ${k}`).join(' · ')}`;
@@ -225,8 +225,9 @@ export function unsuppliedConverterHint(good: ManufacturedGood): string {
 }
 
 /** Combined shortage label ("Silicon and Machines", "Machines", "Iron", or null) for unit/aircraft stat tooltips. */
-export function unsuppliedShortageName(u: { unsupplied?: Resource | null; unsupplied_manufactured?: ManufacturedGood | null; unsupplied_siege_steel?: boolean; unsupplied_steel?: boolean }): string | null {
+export function unsuppliedShortageName(u: { unsupplied?: Resource | null; also_unsupplied?: ManufacturedGood | null; unsupplied_manufactured?: ManufacturedGood | null; unsupplied_siege_steel?: boolean; unsupplied_steel?: boolean }): string | null {
   const mfg = unsuppliedManufacturedGood(u);
+  if (u.also_unsupplied && mfg) return [u.unsupplied, mfg, u.also_unsupplied].filter(Boolean).join(' and ');
   if (u.unsupplied && mfg) return `${u.unsupplied} and ${mfg}`;
   return u.unsupplied ?? mfg;
 }

@@ -111,22 +111,50 @@ pub(crate) fn spare(view: &PlayerView) -> BTreeMap<Resource, i32> {
     view.supply.iter().map(|s| (s.resource, s.spare)).collect()
 }
 
-/// The supply an aircraft's upgrade newly takes: the resource of the form it becomes (the newest
-/// researched form on the chosen line, `AircraftView::upgrade_options`) when it differs from the
-/// one the aircraft already uses. `None` when it takes nothing new or cannot upgrade.
-pub(crate) fn aircraft_upgrade_need(
-    plane: &legatum_core::view::AircraftView,
-    via: Option<legatum_core::UnitKind>,
-) -> Option<Resource> {
-    let option = match via {
-        Some(via) => plane.upgrade_options.iter().find(|o| o.via == via),
-        None => plane.upgrade_options.first(),
-    }?;
-    let need = resources::unit_need(option.to);
-    if need == resources::unit_need(plane.kind) {
-        None
-    } else {
-        need
+/// Aircraft resolve after city spending. Keep Works capacity separate from the raw inputs.
+pub(crate) struct AirBudget {
+    raw: BTreeMap<Resource, i32>,
+    works: i32,
+}
+
+impl AirBudget {
+    pub(crate) fn after(view: &PlayerView, orders: &[Order]) -> Self {
+        budget(view, orders).1
+    }
+
+    pub(crate) fn spare_munitions(&self) -> i32 {
+        self.works
+            .min(self.raw.get(&Resource::Coal).copied().unwrap_or(0))
+            .min(self.raw.get(&Resource::Niter).copied().unwrap_or(0))
+            .max(0)
+    }
+
+    pub(crate) fn reserve(
+        &mut self,
+        view: &PlayerView,
+        from: legatum_core::UnitKind,
+        to: legatum_core::UnitKind,
+    ) -> bool {
+        let rules = view.rule_experiments;
+        let need = resources::unit_upgrade_need_for(rules, from, to);
+        let adds_munitions = rules.industry
+            && legatum_core::industry::unit_munitions_need(to)
+            && !legatum_core::industry::unit_munitions_need(from);
+        if (adds_munitions && self.spare_munitions() == 0)
+            || need.is_some_and(|r| self.raw.get(&r).copied().unwrap_or(0) <= 0)
+        {
+            return false;
+        }
+        if adds_munitions {
+            self.works -= 1;
+            for r in [Resource::Niter, Resource::Coal] {
+                *self.raw.entry(r).or_default() -= 1;
+            }
+        }
+        if let Some(r) = need {
+            *self.raw.entry(r).or_default() -= 1;
+        }
+        true
     }
 }
 
@@ -148,7 +176,7 @@ pub(crate) fn within_budget(view: &PlayerView, orders: Vec<Order>) -> Vec<Order>
 
 /// Spare supply per resource once `orders` (trimmed by [`within_budget`]) have taken theirs.
 pub(crate) fn spare_after(view: &PlayerView, orders: &[Order]) -> BTreeMap<Resource, i32> {
-    budget(view, orders).1
+    budget(view, orders).1.raw
 }
 
 /// Spare per-resource supply and spare `Machines` once `orders` (trimmed by [`within_budget`])
@@ -158,7 +186,7 @@ pub(crate) fn spare_after_with_machines(
     orders: &[Order],
 ) -> (BTreeMap<Resource, i32>, i32) {
     let (_, spare, machines) = budget(view, orders);
-    (spare, machines)
+    (spare.raw, machines)
 }
 
 /// Team slot used by an ordinary diplomatic order for first-order-per-pair precedence.
@@ -237,7 +265,7 @@ fn immediate_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<legatum_core:
 }
 
 /// Which orders fit the spare supply, and what is left after them (see [`within_budget`]).
-fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource, i32>, i32) {
+fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, AirBudget, i32) {
     let mut spare = spare(view);
     // Surprise War declarations resolve before upgrades, purchases, and production, cancelling
     // active strategic resource leases (both imports and exports) with the target and any
@@ -540,17 +568,23 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         })
         .collect();
     upgrades.sort();
+    let mut air = AirBudget {
+        raw: spare,
+        works: munitions_works_spare,
+    };
     for (plane, via, i) in upgrades {
-        let need = view
-            .aircraft
-            .iter()
-            .find(|a| a.id == plane)
-            .and_then(|a| aircraft_upgrade_need(a, via));
-        keep[i] = take(&mut spare, need);
+        if let Some(a) = view.aircraft.iter().find(|a| a.id == plane)
+            && let Some(opt) = a
+                .upgrade_options
+                .iter()
+                .find(|o| via.is_none_or(|v| o.via == v))
+        {
+            keep[i] = !(industry && a.unsupplied_steel) && air.reserve(view, a.kind, opt.to);
+        }
     }
     (
         keep,
-        spare,
+        air,
         machines_oil_spare.min(factory_spare).min(steel_spare),
     )
 }
@@ -689,6 +723,35 @@ mod tests {
             vec![upgrade(30)]
         );
         assert_eq!(spare_after(&view, &[upgrade(30)])[&Resource::Silicon], 0);
+
+        view.rule_experiments.industry = true;
+        view.industry = Some(legatum_core::industry::IndustryView {
+            munitions_cities: vec![legatum_core::CityId(1)],
+            munitions_used: 1,
+            ..Default::default()
+        });
+        for a in &mut view.aircraft {
+            a.upgrade_options[0].via = UnitKind::Bomber;
+            a.upgrade_options[0].to = UnitKind::StealthBomber;
+        }
+        for r in [Resource::Coal, Resource::Niter] {
+            let mut row = view.supply[0].clone();
+            row.resource = r;
+            row.spare = 2;
+            view.supply.push(row);
+        }
+        view.supply[0].spare = 2;
+        assert_eq!(
+            within_budget(&view, vec![upgrade(31), upgrade(30)]),
+            vec![upgrade(30)]
+        );
+        let left = spare_after(&view, &[upgrade(30), upgrade(31)]);
+        for r in [Resource::Coal, Resource::Niter, Resource::Silicon] {
+            assert_eq!(left[&r], 1);
+        }
+        view.supply[1].spare = 0;
+        assert!(within_budget(&view, vec![upgrade(30)]).is_empty());
+        assert_eq!(spare_after(&view, &[upgrade(30)])[&Resource::Silicon], 2);
     }
 
     #[test]

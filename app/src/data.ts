@@ -916,7 +916,7 @@ export function industryUse(good: ManufacturedGood, known: readonly TechId[]): s
   }
   switch (good) {
     case 'Steel': return 'Each Crossbowman needs 1 Steel. Factories use Steel to make Machines.';
-    case 'Munitions': return 'Musketmen through Infantry and Arquebusiers through Rocket Artillery each need 1 Munitions.';
+    case 'Munitions': return 'Musketmen through Infantry and Arquebusiers through Rocket Artillery each need 1 Munitions. So does every bomber.';
     case 'Machines': return 'Tanks and aircraft each need 1 Machines supply.';
   }
 }

@@ -12887,7 +12887,8 @@
         "Machines"
       ],
       "Bomber": [
-        "Machines"
+        "Machines",
+        "Munitions"
       ],
       "Cataphract": [],
       "Cavalry": [
@@ -12923,7 +12924,8 @@
         "Munitions"
       ],
       "JetBomber": [
-        "Machines"
+        "Machines",
+        "Munitions"
       ],
       "JetFighter": [
         "Machines"
@@ -12953,6 +12955,7 @@
       "Spearman": [],
       "StealthBomber": [
         "Machines",
+        "Munitions",
         "Silicon"
       ],
       "StealthFighter": [
@@ -13770,7 +13773,7 @@
   "romeBarbarianBonusPercent": 50,
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
-  "saveVersion": 193,
+  "saveVersion": 194,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

@@ -445,38 +445,10 @@ function steelDirectUsedEntries(view: PlayerView): { users: UsedEntry[]; held: U
   return { users, held };
 }
 
-/** Active Munitions users grouped by kind for the Munitions breakdown tooltip. */
-function munitionsUsedEntries(view: PlayerView): { users: UsedEntry[]; held: UsedEntry[] } {
-  const faction = viewerFaction(view);
-  const byKind = new Map<string, { label: string; count: number; idle: number; targets: UsedEntry['targets'] }>();
-  for (const u of view.units) {
-    if (u.owner !== view.me || !unitMunitionsNeed(u.kind)) continue;
-    const single = itemName({ kind: 'Unit', unit: u.kind }, faction);
-    const idle = u.unsupplied_manufactured === 'Munitions';
-    const cur = byKind.get(single) ?? { label: single, count: 0, idle: 0, targets: [] };
-    cur.count += 1;
-    if (idle) { cur.idle += 1; cur.targets.unshift({ kind: 'unit', id: u.id, hex: u.pos }); }
-    else cur.targets.push({ kind: 'unit', id: u.id, hex: u.pos });
-    byKind.set(single, cur);
-  }
-  const users: UsedEntry[] = [...byKind.values()].map((g) => ({
-    label: g.count === 1 ? g.label : pluralUnit(g.label),
-    count: g.count,
-    idle: g.idle,
-    targets: g.targets,
-  }));
-  const held: UsedEntry[] = view.cities
-    .filter((c) => c.owner === view.me && c.detail?.producing && itemMunitionsNeed(c.detail.producing))
-    .map((c) => ({
-      label: `Saved for the ${itemName(c.detail!.producing!, faction)} in ${c.name}`,
-      count: 1,
-      targets: [{ kind: 'city' as const, id: c.id, hex: c.pos }],
-    }));
-  return { users, held };
-}
-
-/** Active Machines units & aircraft grouped by kind for the Machines breakdown tooltip. */
-function machinesUsedEntries(view: PlayerView, maxIdle?: number): { users: UsedEntry[]; held: UsedEntry[] } {
+/** A bomber appears under both supplies. Only the missing allocation is marked idle. */
+function materialUsedEntries(view: PlayerView, material: 'Munitions' | 'Machines', maxIdle?: number): { users: UsedEntry[]; held: UsedEntry[] } {
+  const unitNeeds = material === 'Machines' ? unitMachinesNeed : unitMunitionsNeed;
+  const itemNeeds = material === 'Machines' ? itemMachinesNeed : itemMunitionsNeed;
   const faction = viewerFaction(view);
   const byKind = new Map<string, { label: string; count: number; idle: number; targets: UsedEntry['targets'] }>();
   const add = (kind: Parameters<typeof itemName>[0] & { kind: 'Unit' }, id: number, targetKind: 'unit' | 'air', hex: Hex, idle: boolean) => {
@@ -489,15 +461,15 @@ function machinesUsedEntries(view: PlayerView, maxIdle?: number): { users: UsedE
     byKind.set(single, cur);
   };
   for (const u of view.units) {
-    if (u.owner !== view.me || !unitMachinesNeed(u.kind)) continue;
-    const idle = u.unsupplied_manufactured === 'Machines' || (!u.unsupplied_manufactured && !u.unsupplied_siege_steel && Boolean(u.unsupplied_steel));
+    if (u.owner !== view.me || !unitNeeds(u.kind)) continue;
+    const idle = u.unsupplied_manufactured === material || (material === 'Machines' && !u.unsupplied_manufactured && !u.unsupplied_siege_steel && Boolean(u.unsupplied_steel));
     add({ kind: 'Unit', unit: u.kind }, u.id, 'unit', u.pos, idle);
   }
   for (const a of view.aircraft ?? []) {
-    if (a.owner !== view.me || !unitMachinesNeed(a.kind)) continue;
+    if (a.owner !== view.me || !unitNeeds(a.kind)) continue;
     const hangar = view.cities.find((c) => c.id === a.city);
     if (!hangar) continue;
-    add({ kind: 'Unit', unit: a.kind }, a.id, 'air', hangar.pos, a.unsupplied_manufactured === 'Machines' || Boolean(a.unsupplied_steel));
+    add({ kind: 'Unit', unit: a.kind }, a.id, 'air', hangar.pos, a.unsupplied_manufactured === material || a.also_unsupplied === material || (material === 'Machines' && !a.unsupplied_manufactured && Boolean(a.unsupplied_steel)));
   }
   let remainingIdle = maxIdle;
   const users: UsedEntry[] = [...byKind.values()].map((g) => {
@@ -514,7 +486,7 @@ function machinesUsedEntries(view: PlayerView, maxIdle?: number): { users: UsedE
     };
   });
   const held: UsedEntry[] = view.cities
-    .filter((c) => c.owner === view.me && c.detail?.producing && itemMachinesNeed(c.detail.producing))
+    .filter((c) => c.owner === view.me && c.detail?.producing && itemNeeds(c.detail.producing))
     .map((c) => ({
       label: `Saved for the ${itemName(c.detail!.producing!, faction)} in ${c.name}`,
       count: 1,
@@ -630,7 +602,7 @@ function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: r
   const steelIdle = iv.steel_idle ?? 0;
   const anyMachinesUnsupplied = machinesIdle > 0
     || view.units.some((u) => u.owner === view.me && (u.unsupplied_manufactured === 'Machines' || (!u.unsupplied_manufactured && !u.unsupplied_siege_steel && u.unsupplied_steel && unitMachinesNeed(u.kind))))
-    || (view.aircraft ?? []).some((a) => a.owner === view.me && Boolean(a.unsupplied_steel || a.unsupplied_manufactured === 'Machines'));
+    || (view.aircraft ?? []).some((a) => a.owner === view.me && Boolean(a.unsupplied_manufactured === 'Machines' || (!a.unsupplied_manufactured && a.unsupplied_steel)));
   const steelReconciled = Boolean(pending && (pending.steelSupplyDelta !== 0 || freedSteel > 0 || freedMachines > 0));
   const munitionsReconciled = Boolean(pending && (pending.boughtMunitionsWorksCities.size > 0 || niterAdded !== 0 || coalAdded !== 0 || directNiterDelta !== 0 || freedMunitions > 0));
   const machinesReconciled = Boolean(pending && (pending.steelSupplyDelta !== 0 || oilAdded !== 0 || freedMachines > 0 || pending.boughtFactoryCities.size > 0));
@@ -768,7 +740,7 @@ export function MunitionsTip({ view, orders = [], errors = [] }: { view: PlayerV
     munitionsSpare,
     munitionsShort: short,
   } = projectedIndustry(view, orders, errors);
-  const { users, held: rawHeld } = munitionsUsedEntries(view);
+  const { users, held: rawHeld } = materialUsedEntries(view, 'Munitions');
   const held = pending?.replacedMunitionsCities.size
     ? rawHeld.filter((e) => !e.targets.some((t) => t.kind === 'city' && pending.replacedMunitionsCities.has(t.id)))
     : rawHeld;
@@ -854,7 +826,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
     machinesReconciled,
     machinesDeficit,
   } = projectedIndustry(view, orders, errors);
-  const { users, held: rawHeld } = machinesUsedEntries(view, machinesReconciled ? machinesDeficit : undefined);
+  const { users, held: rawHeld } = materialUsedEntries(view, 'Machines', machinesReconciled ? machinesDeficit : undefined);
   const held = pending?.replacedMachinesCities.size
     ? rawHeld.filter((e) => !e.targets.some((t) => t.kind === 'city' && pending.replacedMachinesCities.has(t.id)))
     : rawHeld;

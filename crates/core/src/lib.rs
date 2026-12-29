@@ -196,8 +196,9 @@ pub mod rules;
 /// 190: Spread rival human capitals in generated games (#3994).
 /// 191: Missions are the only scoring besides rival capitals (#3872). World Age cards, the faction goals as VP, the New Fire, Scorched Earth and Sakoku goals, wonder VP and wonder races are removed, with their orders, events, view and save fields, and so are the `missions` and `objective-scale` experiments. `GameState::world_age` replaces `Player::eras`. The great deeds the mission trees ask for keep their rules. A game with missions plays as before.
 /// 192: Industry (#3954) reveals Coal at Machinery. Gunpowder unlocks Munitions Works, each supplying up to two gunpowder infantry or artillery units at one Niter and one Coal apiece.
-/// 193: Limited wars (Beta, #4041, `RuleExperiments::limited_wars`, off by default): a captured city is occupied until a Peace settles who owns it (`Order::ProposeSettlement`, `PeaceProposal::settlement`, `Event::WarSettled`), War weariness costs Gold and ends long Wars (`Event::WarWearied`), and recent conquests make a team the coalition pact's target. Save shape gains `DiplomacyState::limited`, omitted when empty; games without the beta play as in 192.
-pub const RULES_VERSION: u32 = 193;
+/// 193: Industry bombers require Munitions alongside Machines (#3954).
+/// 194: Limited wars (Beta, #4041, `RuleExperiments::limited_wars`, off by default): a captured city is occupied until a Peace settles who owns it (`Order::ProposeSettlement`, `PeaceProposal::settlement`, `Event::WarSettled`), War weariness costs Gold and ends long Wars (`Event::WarWearied`), and recent conquests make a team the coalition pact's target. Save shape gains `DiplomacyState::limited`, omitted when empty; games without the beta play as in 193.
+pub const RULES_VERSION: u32 = 194;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

@@ -845,39 +845,59 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
         return Vec::new();
     }
     let gold = view.economy.gold - gold_spent(view, orders, plane.id);
-    let raw = |kind| legatum_core::resources::unit_need_in(view.rule_experiments, kind);
-    let supply = raw(plane.kind);
+    let rules = view.rule_experiments;
+    let pending = crate::supply::pending_supply(view, orders, &[]);
+    let spare = |r| {
+        view.supply
+            .iter()
+            .find(|s| s.resource == r)
+            .map_or(0, |s| s.spare)
+            + pending.added_supply.get(&r).copied().unwrap_or(0)
+            - pending.net.get(&r).copied().unwrap_or(0)
+    };
     plane
         .upgrade_options
         .iter()
         .map(|option| {
-            let machines = view.rule_experiments.industry
-                && legatum_core::industry::unit_machines_need(option.to);
-            let need = raw(option.to).filter(|n| Some(*n) != supply);
-            let spare = need.map(|n| {
-                view.supply
-                    .iter()
-                    .find(|s| s.resource == n)
-                    .map_or(0, |s| s.spare)
-            });
-            let need_name = need.map(|n| legatum_core::resources::name(n).to_string());
+            use legatum_core::industry::{self, SupplyKind};
+            use legatum_core::resources::Resource;
+            let kinds = industry::unit_supply_kinds(rules, option.to);
+            let added = industry::upgrade_supply_needs(rules, plane.kind, option.to);
+            let need_name = added.first().map(|n| n.name().to_string());
+            let missing = plane
+                .unsupplied_manufactured
+                .filter(|&good| kinds.contains(&SupplyKind::from_manufactured(good)));
+            let lacks_munitions = added.contains(&SupplyKind::Munitions)
+                && (view.industry.as_ref().is_none_or(|iv| {
+                    (iv.munitions_cities.len() + pending.bought_munitions_works_cities.len()) as i32
+                        * industry::MUNITIONS_PER_WORKS
+                        - iv.munitions_used
+                        - iv.munitions_reserved
+                        - pending.munitions_delta
+                        <= 0
+                }) || spare(Resource::Coal) <= 0
+                    || spare(Resource::Niter) <= 0);
             let blocker = if gold < option.cost {
                 Some(format!(
                     "Not enough Gold: the upgrade costs {} and you have {}.",
                     option.cost,
                     gold.max(0)
                 ))
-            } else if machines
-                && plane.unsupplied_manufactured == Some(legatum_core::ManufacturedGood::Machines)
-            {
-                Some("Requires Machines.".into())
-            } else if spare.is_some_and(|s| s <= 0) {
-                Some(format!(
-                    "Needs 1 spare {} supply, and you have none.",
-                    need_name.as_deref().unwrap_or("")
-                ))
+            } else if let Some(good) = missing {
+                Some(format!("Requires {}.", good.name()))
+            } else if lacks_munitions {
+                Some("Needs 1 spare Munitions from a Munitions Works with Niter and Coal.".into())
             } else {
-                None
+                added
+                    .iter()
+                    .filter_map(|k| k.as_resource())
+                    .find(|&r| spare(r) <= 0)
+                    .map(|r| {
+                        format!(
+                            "Needs 1 spare {} supply, and you have none.",
+                            legatum_core::resources::name(r)
+                        )
+                    })
             };
             UpgradeRow {
                 via: option.via,
@@ -886,11 +906,16 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
                 cost: option.cost,
                 effect: upgrade_effect(option.to),
                 need: need_name,
-                uses: match (machines, raw(option.to).map(legatum_core::resources::name)) {
-                    (true, Some(name)) => Some(format!("Uses 1 Machines · 1 {name}")),
-                    (true, None) => Some("Uses 1 Machines".into()),
-                    (false, raw) => raw.map(|name| format!("Uses 1 {name}")),
-                },
+                uses: (!kinds.is_empty()).then(|| {
+                    format!(
+                        "Uses {}",
+                        kinds
+                            .iter()
+                            .map(|k| format!("1 {}", k.name()))
+                            .collect::<Vec<_>>()
+                            .join(" · ")
+                    )
+                }),
                 blocker,
             }
         })

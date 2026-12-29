@@ -160,7 +160,7 @@ it('explains map resources, reveals, supply and idle buildings and units (G11)',
   expect(rows[0][3]).toBe('—');
   expect(rows[1][3]).toBe('Iron Working');
   expect(rows[5][2]).toContain('Biplanes');
-  expect(rows[6][2]).toContain('Fighters and Bombers use Machines');
+  expect(rows[6][2]).toContain('Tanks and Fighters use Machines. Infantry and Artillery use Munitions. Bombers use both');
   expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Each uses 1 Machines supply while it exists');
   expect(cities).toContain('Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks');
   expect(cities).toContain('Upgrades keep any supply the new unit still needs and free the rest.');

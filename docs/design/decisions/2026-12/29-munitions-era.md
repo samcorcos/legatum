@@ -18,8 +18,12 @@ Each Works can supply up to two units. Each consumes one Niter and one Coal whil
 
 The Aztecs have no mounted alternative. Without either input their newest land unit in the Renaissance and Industrial eras can be Medieval. Trade, conquest and older units remain available. Record the precise gaps in the era test so a new one gets reviewed.
 
-## Later steps
+## Bomber supply
 
-Keep the [Microchips direction](28-microchips-direction.md) with one change to Rocket Artillery. It will keep its Munitions and add one Microchip. This replaces the one-material rule. The proposed bomber line also needs Munitions alongside Machines for Bombers or Microchips for Jet and Stealth Bombers. Fighters use only their era's material. Tanks stay on Machines so a shortage of Coal leaves an empire with Oil an offensive option.
+Each Bomber, Jet Bomber and Stealth Bomber needs one Machines and one Munitions. Stealth Bombers also keep their existing Silicon requirement until the Chip Fab arrives. Fighters keep their current supplies. Tanks stay on Machines so an empire short of Niter can still attack with armour.
 
-These later changes require separate supply and upgrade checks. Until they land the current aircraft and Future requirements remain in effect.
+Allocate each material independently, oldest unit first. A Bomber short of Munitions keeps its Machines. Missing several supplies applies the 25% penalty once. A Biplane upgrading to a Bomber adds Munitions. Later bomber upgrades keep that allocation.
+
+## Microchips follow separately
+
+Follow the [Microchips direction](28-microchips-direction.md) with one change to Rocket Artillery. It will keep its Munitions and add one Microchip. Jet and Stealth Bombers will replace Machines and any direct Silicon requirement with one Microchip and keep their Munitions.

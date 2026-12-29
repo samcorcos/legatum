@@ -13,7 +13,7 @@ import { isRazingFinalTurn } from './razeLosses';
 import type { AirPick, AircraftView, BattleForecast, Breakdown, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
 import { upperFirst } from './plural';
-import { isIndustryMode, unitIndustrySupplyKinds } from './industry';
+import { isIndustryMode, unitIndustrySupplyKinds, unitMunitionsNeed } from './industry';
 import { unitNeedFor, withThe } from './resources';
 import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 
@@ -473,13 +473,15 @@ export function upgradeEffect(to: UnitKind): string {
   }
 }
 
-export function airUpgradeSupply(view: PlayerView, plane: AircraftView, to: UnitKind) {
+export function airUpgradeSupply(view: PlayerView, plane: AircraftView, to: UnitKind, airMunitions: number) {
   const need = unitNeedFor(view, to);
   const needs = isIndustryMode(view) ? unitIndustrySupplyKinds(to) : need ? [need] : [];
   // The engine reports this plane's allocation. A supplied bomber keeps it even at zero spare.
-  const missing = needs.includes('Machines') && plane.unsupplied_manufactured === 'Machines';
-  return { needs, added: need !== unitNeedFor(view, plane.kind) ? need : null,
-    reason: missing ? 'Requires Machines. See the resource bar for supply.' : null };
+  const missing = plane.unsupplied_manufactured;
+  const addsMunitions = needs.includes('Munitions') && !unitMunitionsNeed(plane.kind);
+  const reason = missing && needs.includes(missing) ? `Requires ${missing}. See the resource bar for supply.`
+    : addsMunitions && airMunitions <= 0 ? 'Needs 1 spare Munitions from a Munitions Works with Niter and Coal.' : null;
+  return { needs, added: need !== unitNeedFor(view, plane.kind) ? need : null, reason };
 }
 
 /**
@@ -491,7 +493,7 @@ export function airUpgrades(view: PlayerView, plane: AircraftView, state: AirSta
   const spend = pendingSpend(view, orders, errors as Parameters<typeof pendingSpend>[2]);
   const before = spend.available({ type: 'UpgradeAircraft', plane: plane.id });
   const options = state.kind === 'ordered' ? [] : (plane.upgrade_options ?? []).map((option) => {
-    const { needs, added: need, reason } = airUpgradeSupply(view, plane, option.to);
+    const { needs, added: need, reason } = airUpgradeSupply(view, plane, option.to, spend.airMunitions);
     const spare = need
       ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) + (spend.released.get(need) ?? 0) - (before.supply.get(need) ?? 0) : 1;
     const blocker = before.gold < option.cost ? `Not enough Gold: the upgrade costs ${option.cost} and ${goldOnHand(before.gold, view)}.`

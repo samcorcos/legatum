@@ -254,8 +254,10 @@ pub(crate) fn determinize_with(
                 }
             }
             for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
-                if let Some(mat) = legatum_core::industry::unit_manufactured_need(a.kind) {
-                    let idle = a.unsupplied_manufactured == Some(mat) || a.unsupplied_steel;
+                for mat in legatum_core::industry::unit_manufactured_needs(a.kind) {
+                    let idle = a.unsupplied_manufactured == Some(mat)
+                        || a.also_unsupplied == Some(mat)
+                        || (a.unsupplied_manufactured.is_none() && a.unsupplied_steel);
                     ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
                         user: legatum_core::resources::SupplyUser::Unit { unit: a.id },
                         material: mat,
