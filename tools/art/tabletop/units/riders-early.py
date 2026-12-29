@@ -1687,7 +1687,7 @@ def thrown(row, t, on):
 
 
 ELBOW = (1, .4, .4)
-FLUNG = (.36, (-2, -3, 5)), (.55, (0, -5, 5)), (.66, (4.4, -5, 3.4))  # The Horseman's left hand in the fall, from its standing place, by the chest.
+FLUNG = (.24, (3, 3, 11)), (.36, (1.5, 1.5, 10)), (.46, (1, 4.5, 8.5)), (.56, (1.7, .5, 6.5)), (.66, (3.8, -4.3, 3.8))  # The Horseman's left hand in the fall, from its standing place, by the chest.
 CREST = -.25, .4, -1.5  # Where it leaves the reins on the horse's neck, from the same place.
 FARTHER = {'horseman': (-7, -3, 0)}  # The shield on his back is to stay clear of the horse's head.
 SHIELD = (-2.5, -8.5, 8)  # Where the Knight's shield hand ends up from its standing place, by the chest.
@@ -1718,9 +1718,11 @@ def fall(rig, t):
         row['weapon'] = gone
     if 'faces' in rig.J:  # The shield arm goes up past his head, clear of the horse, and the shield comes down flat over it.
         reach_l = c([(0, (0, 0, 0)), (.12, (0, .5, 1)), (.36, (.6, .5, 4)), (.62, SHIELD), (1, SHIELD)], t)
-    if rig.kind == 'horseman':  # That arm swings in front of him: outside, it would sweep through the horse's neck.
+    if rig.kind == 'horseman':  # That arm flies up past his head: beside him it would sweep through the horse's neck.
         reach_l = c([(0, (0, 0, 0)), (.12, (0, .5, 1)), *FLUNG, (.78, (5.2, -5.6, 2.6)), (1, (5.2, -5.6, 2.6))], t)
     elbow = np.array(POLES[rig.kind][1])
+    if rig.kind == 'horseman':
+        elbow = c([(0, elbow), (.12, elbow), (.3, norm((1, .2, -3))), (.5, norm((1.1, -2, -3.4))), (.72, elbow), (1, elbow)], t)
     if rig.knight:  # As the arm goes up, the elbow goes out: it would flip if it went on pointing down.
         elbow = c([(0, elbow), (.1, elbow), (.42, ELBOW), (1, ELBOW)], t)
     row.left(R.at(chest, rig.J['l.grip'] + reach_l), chest[:, :3] @ elbow)
