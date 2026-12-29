@@ -41,9 +41,10 @@ test('choosing a city in one game never holds the map in the next', async ({ pag
   await expect(page.getByTestId('mission-picker')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await choose();
-  // A game without missions: a city on the map opens as it always has.
+  // In a save with no missions begun, the tree stays available and the map is free.
   await swap(readSaveFile('p892-race-panel-t203.current.legatum.gz'));
-  await expect(page.getByTestId('open-missions')).toHaveCount(0);
+  await expect(page.getByTestId('open-missions')).toBeVisible();
+  await expect(page.getByTestId('mission-picker')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.evaluate((id) => {
     const s = (window as unknown as { legatum: { getState(): { views: { cities: { id: number; pos: object }[] }[]; seat: number; select(x: null): void; jumpTo(p: object): void } } }).legatum.getState();
