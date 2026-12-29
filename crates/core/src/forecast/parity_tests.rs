@@ -743,6 +743,7 @@ fn melee_uses_the_city_and_garrison_left_by_the_volley() {
         (45, 0, 23, 0, 24),
         (45, 0, 24, 0, 24),
         (45, 0, 25, 0, 24),
+        (1, 1, 100, 0, 0), // The volley empties the city and kills its garrison before melee.
         (0, 41, 31, 0, 28),
         (0, 35, 28, 0, 28),
         (0, 35, 29, 0, 28),
@@ -777,6 +778,11 @@ fn melee_uses_the_city_and_garrison_left_by_the_volley() {
             Order::MoveUnit { unit: spear, to },
         ];
         assert!(crate::rules::validate_orders(&s, P0, &orders).is_empty());
+        if guard == 1 {
+            let volley = [(P0, orders[..1].to_vec())].into();
+            let (shot, _) = crate::rules::test_support::resolve_units(&s, &volley);
+            assert!(!shot.units.contains_key(&g.unwrap()));
+        }
         let (next, _) = crate::resolve_turn(&s, &[(P0, orders)].into());
         let after = next.units.get(&spear).map_or(0, |u| u.hp);
         assert_eq!(
