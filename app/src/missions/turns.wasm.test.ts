@@ -1,11 +1,16 @@
 // Missions through real engine turns, in a late save: what the app shows from the click is what the engine then does.
 import { describe, expect, it } from 'vitest';
-import { missionSave } from '../../e2e/missionSave';
+import { key, LATE, missionSave } from '../../e2e/missionSave';
+import { cityRows } from '../citiesOverview';
+import { cityPlansFor } from '../map/orderMarks';
 import { sameItem } from '../data';
 import { setProductionQueue } from '../orders';
+import { RemoteClient } from '../remote';
+import { FakeSocket } from '../test/fakeSocket';
 import { FixtureClient } from '../test/fixtureEngine';
-import type { PlayerView } from '../types';
-import { beginIn, stopIn } from './plan';
+import type { Order, PlayerView } from '../types';
+import { cityAfterMission } from './model';
+import { beginIn, isWonderRelease, stopIn, withoutMission, withoutOrderAt } from './plan';
 
 describe('through real turns', () => {
   const game = () => { const c = new FixtureClient(); c.load((JSON.parse(missionSave()) as { game: string }).game); return c; };
@@ -19,6 +24,68 @@ describe('through real turns', () => {
     throw new Error('no mission of the save can begin in a busy city');
   };
   const at = (v: PlayerView, s: { chapter: number; route: number }) => v.missions!.find((m) => m.player === v.me && m.chapter === s.chapter && m.route === s.route)!;
+
+  const canalGame = () => {
+    const client = new FixtureClient();
+    const save = missionSave({ faction: 'Mongols', missions: { [key(2, 1)]: LATE[key(2, 1)]! } });
+    client.load(JSON.parse(save).game);
+    return client;
+  };
+  it('a guest can place the wonder from the host view without advancing a turn', () => {
+    const host = canalGame(), socket = new FakeSocket('ws://host/ws');
+    const guest = new RemoteClient(0, 'Guest', socket.url, () => socket);
+    guest.connect();
+    try {
+      socket.open();
+      socket.push({ type: 'welcome', seat: 0, game_id: 'canal', orders: [] });
+      socket.push({ type: 'view', view: host.view(0) });
+      const view = guest.view(), slot = { chapter: 3, route: 1 };
+      const id = at(view, slot).cities!.find((c) => !c.blocker && c.wonders?.length)!.city;
+      const orders = beginIn([], view, slot, id);
+      const city = cityAfterMission(view, view.cities.find((c) => c.id === id)!, orders);
+      const item = city.detail!.options.find((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal')!.item;
+      guest.syncOrders(setProductionQueue(orders, id, [item]));
+      guest.setReady(true);
+      const sent = socket.sent.find((m) => m.type === 'orders')!.orders as Order[];
+      expect(host.validate(0, sent)).toEqual([]);
+      host.endTurn({ 0: sent });
+      expect(cityOf(host.view(0), id).producing).toEqual(item);
+    } finally { guest.disconnect(); }
+  });
+
+  it('places the Grand Canal on the turn its mission begins, including after a move', () => {
+    const client = canalGame();
+    const v = client.view(0), slot = { chapter: 3, route: 1 };
+    const [a, b] = at(v, slot).cities!.filter((c) => !c.blocker && c.wonders?.length);
+    const choose = (view: PlayerView, id: number) => {
+      const orders = beginIn([], view, slot, id);
+      const city = view.cities.find((c) => c.id === id)!;
+      const options = cityAfterMission(view, city, orders).detail!.options;
+      const item = options.find((o) => o.item.kind === 'Wonder' && o.item.building === 'GrandCanal')!.item;
+      let picked = setProductionQueue(orders, id, [item]);
+      const row = cityRows(view, picked).find((c) => c.id === id)!;
+      expect(row.build?.cost).toBe(400);
+      expect(row.build?.turns).toBeGreaterThan(0);
+      expect(cityPlansFor(view, picked).get(id)?.city.detail?.options.some((o) => sameItem(o.item, item))).toBe(true);
+      if (id === b!.city) {
+        const release = picked.findIndex((o) => isWonderRelease(picked, view, o));
+        expect(release).toBeGreaterThan(0);
+        expect(client.validate(0, withoutOrderAt(picked, view, release))).toEqual([]);
+        const unit = cityOf(view, a!.city).options.find((o) => o.item.kind === 'Unit' && !o.resource_blocker)!.item;
+        picked = setProductionQueue(picked, a!.city, [unit]);
+        expect(client.validate(0, picked)).toEqual([]);
+        const edit = picked.findIndex((o) => o.type === 'SetProductionQueue' && o.city === a!.city);
+        expect(isWonderRelease(picked, view, picked[edit]!)).toBe(false);
+        picked = withoutOrderAt(picked, view, edit);
+      }
+      expect(client.validate(0, picked)).toEqual([]);
+      expect(client.validate(0, withoutMission(JSON.parse(JSON.stringify(picked)), view, slot))).toEqual([]);
+      client.endTurn({ 0: picked });
+      expect(cityOf(client.view(0), id).producing).toEqual(item);
+    };
+    choose(v, a!.city);
+    choose(client.view(0), b!.city);
+  });
 
   it('what the city shows from the click is what the engine then does', () => {
     const c = game(), v = c.view(0), p = pick(v), orders = beginIn([], v, p.slot, p.city);

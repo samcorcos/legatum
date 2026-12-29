@@ -43,6 +43,7 @@ type Host = Window & {
     redraw(): void;
     toScreen(h: Hex): { x: number; y: number };
     banners: { city: number; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[];
+    readonly visibleCamera: { x: number; y: number; zoom: number };
     camera: { x: number; y: number; zoom: number; table?: { lean: number; turn: number } };
   };
   loseMapDevice?: () => void;
@@ -662,8 +663,11 @@ test.describe('optional Rust map surface', () => {
     await page.mouse.move(840, 480, { steps: 10 });
     await page.mouse.up();
     await expect.poll(center).not.toBe(initial);
-    await expect.poll(async () => { const x = await center(); await page.waitForTimeout(100); return x === await center(); }).toBe(true);
     const before = await snapshot(page);
+    // Loss restores the last frame shown. The final drag request can sit unchanged behind a busy GPU.
+    const { x, y, zoom: scale } = before.camera;
+    await expect.poll(() => page.evaluate(() => (window as unknown as Host).legatumMap.visibleCamera))
+      .toEqual({ x, y, zoom: scale });
     await page.evaluate(() => (window as unknown as Host).loseMapDevice!());
     await expect(map(page)).toHaveAttribute('data-map-status', 'failed');
     await mode(page, '2d');

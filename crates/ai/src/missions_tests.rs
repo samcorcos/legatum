@@ -84,6 +84,7 @@ fn choose_one_city_only_and_ignore_the_disabled_tree() {
     m.status = Status::Available;
     m.city = None;
     m.cities.push(MissionCity {
+        wonders: Vec::new(),
         next: None,
         city: CityId(1),
         blocker: None,
@@ -124,6 +125,7 @@ fn completed_route_releases_its_city_for_the_cheapest_remaining_work() {
             p.have = if city == CityId(3) { 9 } else { 0 };
         }
         m.cities.push(MissionCity {
+            wonders: Vec::new(),
             next: None,
             city,
             blocker: None,
@@ -426,6 +428,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
         m.city = None;
         for id in [1, 3] {
             m.cities.push(MissionCity {
+                wonders: Vec::new(),
                 next: None,
                 city: CityId(id),
                 blocker: (id == 3 && i == 1).then(|| "wrong site".into()),
@@ -459,6 +462,7 @@ fn moves_a_doomed_project_to_a_safe_host() {
     v.units[0].pos = off(4, 3);
     let m = &mut v.missions[0];
     m.cities.push(MissionCity {
+        wonders: Vec::new(),
         next: None,
         city: CityId(3),
         blocker: None,
@@ -598,6 +602,7 @@ fn offer(v: &mut PlayerView, chapter: u8, route: u8, have: i32) {
         .iter()
         .filter(|c| c.owner == ME)
         .map(|c| MissionCity {
+            wonders: Vec::new(),
             next: None,
             city: c.id,
             blocker: None,
@@ -920,6 +925,7 @@ fn a_mission_with_everything_done_is_begun_and_kept() {
     let mut offered = base.clone();
     (offered.status, offered.city, offered.since) = (Status::Available, None, None);
     offered.cities = vec![MissionCity {
+        wonders: Vec::new(),
         next: None,
         city: CityId(1),
         blocker: None,

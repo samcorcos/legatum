@@ -45,7 +45,7 @@ import { captureBounty } from '../foreignCity';
 import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { plannedGrowth } from '../citiesOverview';
 import { blockerChip, shortReason } from '../whereToBuild';
-import { cityAfterTombOrder, yieldsAfterTombOrder } from '../tombForecast';
+import { cityAfterOrders, yieldsAfterTombOrder } from '../tombForecast';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
 import { industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, progressText, siteOption, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
@@ -97,7 +97,7 @@ const NO_ORDERS: Order[] = [];
 
 export function CityPanel({ city: standing, view }: { city: CityView; view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
-  const city = useMemo(() => cityAfterTombOrder(view, standing, orders), [view, standing, orders]);
+  const city = useMemo(() => cityAfterOrders(view, standing, orders), [view, standing, orders]);
   const [razeConfirmCity, setRazeConfirmCity] = useState<number | null>(null);
   const razeConfirm = razeConfirmCity === city.id;
   const razeButton = useFocusBack();
@@ -992,16 +992,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     return choice;
   };
 
-  const queueUpgrade = (node: BuildingLineNode, ancestors: ProductionItem[]) => {
-    const upgrade = node.entry.unavailable;
-    if (!upgrade) return null;
-    const parentItem = [...ancestors].reverse().find((item) => item.kind === 'Building' && item.building === upgrade.prerequisite_building);
-    if (!parentItem) return null;
-    const parentName = itemName(parentItem, faction);
-    const path = [...ancestors, upgrade.item];
-    const missing = missingForQueue(path, d?.buildings ?? [], queue, wallsUpgradesLeft);
+  const queueUpgrade = (upgrade: UnavailableOption, parentName: string, missing: ProductionItem[]) => {
     const next = [...queue, ...missing];
-    if (next.length === queue.length) return;
     changeQueue(next);
     setNotice(null);
     setFlash({ city: city.id, key: itemKey(upgrade.item), label: `Queued after ${parentName}` });
@@ -1017,14 +1009,29 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const parentName = itemName(parent, faction);
     const path = [...ancestors, locked.item];
     const missing = missingForQueue(path, d?.buildings ?? [], queue, wallsUpgradesLeft);
+    const head = !queue.length && missing[0] ? listOptions.find(o => sameItem(o.item, missing[0]!)) : undefined;
+    // Core projects the standing head as continuing. Moving it in a pending plan
+    // makes it a new start, subject to the same refusal as its Build button.
+    const restart = sameItem(path[0], d?.producing) && !sameItem(queue[0] ?? missing[0], d?.producing)
+      ? listUnavailable.find(u => sameItem(u.item, path[0])) : undefined;
+    const blocked = head?.resource_blocker ? { item: head.item, reason: head.resource_blocker } : restart ?? locked.queue_blocker;
+    const full = queue.length + missing.length > 50;
+    const reason = missing.length && !full && blocked ? `${itemName(blocked.item, faction)} · ${blocked.reason}` : null;
+    const action = <button className="upgrade-queue" disabled={view.finished || !missing.length || full}
+      aria-disabled={reason ? true : undefined} aria-label={`Queue ${name} after ${parentName}`} title={full ? QUEUE_FULL : undefined}
+      onClick={() => { if (!reason) queueUpgrade(locked, parentName, missing); }}>
+      {!missing.length ? 'Already in the queue' : full ? 'Queue full' : `+ Queue after ${parentName}`}
+    </button>;
     return <div className="upgrade-branch" key={itemKey(locked.item)}>
       <div className="upgrade-line">
         <Tip as="span" className="upgrade-detail" placement="right" summary={`${name} · ${costInFactionYield(faction ?? 'India', locked.cost)} ${costYield(faction ?? 'India')}`} content={<><p><Amounts text={`${descriptionOf(locked.item, faction)} ${whyUnavailable(locked).full}`} /></p><WhereToBuildLine item={locked.item} /></>}>
           <ItemArt item={locked.item} faction={owner?.faction} size={14} />
           <span>Leads to: {name} <span style={{ whiteSpace: 'nowrap' }}>({costInFactionYield(faction ?? 'India', locked.cost)} <YieldIcon k={costYield(faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} />)</span></span>
         </Tip>
-        <button className="upgrade-queue" disabled={view.finished || missing.length === 0 || queue.length + missing.length > 50} aria-label={`Queue ${name} after ${parentName}`} title={queue.length + missing.length > 50 ? QUEUE_FULL : undefined} onClick={() => queueUpgrade(node, ancestors)}>{missing.length === 0 ? 'Already in the queue' : queue.length + missing.length > 50 ? 'Queue full' : `+ Queue after ${parentName}`}</button>
+        {reason ? <Tip content={reason} placement="top">{action}</Tip> : action}
       </div>
+      {reason && <div className="upgrade-reason"><Amounts text={head?.resource_blocker
+        ? `${itemName(head.item, faction)} · ${shortReason(head.resource_blocker, head.supply_need)}` : reason} /></div>}
       {node.upgrades.length > 0 && <div className="upgrade-children">{node.upgrades.map((child) => renderUpgradeBranch(child, path))}</div>}
     </div>;
   }

@@ -6,7 +6,7 @@ import { isAircraft } from '../../airText';
 import { bearing } from '../../empires';
 import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, isWallsWork, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { plannedGrowth } from '../../citiesOverview';
-import { cityAfterTombOrder } from '../../tombForecast';
+import { cityAfterOrders } from '../../tombForecast';
 import { projectRate } from '../../cityProgress';
 import { tombOnAfterOrders } from '../../goalCities';
 import { tileIndex } from '../../hex';
@@ -19,7 +19,7 @@ import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { industryForecast, isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
-import { missionsOn, missionTag, missionThen, missionWork } from '../../missions/model';
+import { cityAfterMission, missionsOn, missionTag, missionThen, missionWork } from '../../missions/model';
 import { liveResourceBlocker, pendingSupply } from '../../ui/productionPurchases';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
@@ -151,7 +151,7 @@ export function itemLabel(view: PlayerView, city: CityView, item: ProductionItem
 /** The build cards in the tray's order: the advisor's pick, what is being made, what can start, what waits for supply,
  * then what is not available yet. Built and never-available items are left out (the city page has the rest). */
 export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
-  const { view, city, orders, errors } = ctx;
+  const { view, orders, errors } = ctx, city = cityAfterMission(view, ctx.city, orders);
   const d = city.detail;
   if (!d) return [];
   const faction = factionOf(view, city.owner);
@@ -319,7 +319,7 @@ export interface CityNow {
 
 /** What is being made, how far along, and the queue after it (the old panel's Now producing and Next in queue). */
 export function cityNow(ctx: CityCtx, automated = false): CityNow {
-  const { view, orders } = ctx, city = cityAfterTombOrder(view, ctx.city, orders);
+  const { view, orders } = ctx, city = cityAfterOrders(view, ctx.city, orders);
   const d = city.detail!;
   const faction = factionOf(view, city.owner);
   const list = [...orders];

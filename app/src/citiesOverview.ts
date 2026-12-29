@@ -11,7 +11,7 @@ import { cityAutomationFocus } from './automation';
 import { foodTakenBy, tombOnAfterOrders } from './goalCities';
 import { foodEaten, isProvinceManagedMember, isUnannexedOutpost, pendingDispositionOrder, provinceWillScheduleBuild } from './provinces';
 import { razeStep } from './razeOrders';
-import { cityAfterTombOrder } from './tombForecast';
+import { cityAfterOrders } from './tombForecast';
 import type { CityBuildFocus, CityDisposition, CityDispositionChoice, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
 
 export type CitySortKey = 'name' | 'population' | 'food' | 'production' | 'gold' | 'science' | 'defence' | 'build';
@@ -96,7 +96,7 @@ function fortName(city: CityView, faction: Faction | undefined): string | null {
  *  its surplus Food while it isn't growing. A build chosen this turn changes the worked tiles, so its preview yields
  *  stand in. */
 export function plannedGrowth(view: PlayerView, standing: CityView, orders: readonly Order[]) {
-  const city = cityAfterTombOrder(view, standing, orders);
+  const city = cityAfterOrders(view, standing, orders);
   const d = city.detail!;
   const list = [...orders];
   const producing = effectiveProduction(list, city.id, d.producing);

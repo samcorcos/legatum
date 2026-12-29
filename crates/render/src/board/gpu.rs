@@ -235,6 +235,25 @@ pub struct Draw<'a> {
 
 impl Draw<'_> {
     pub fn pipeline(&self, d: &Device, into: Into) -> RenderPipeline {
+        self.build_pipeline(d, into, None)
+    }
+
+    /// Like [`Self::pipeline`], with hardware back-face culling using `front_face`.
+    pub fn pipeline_culled(
+        &self,
+        d: &Device,
+        into: Into,
+        front_face: wgpu::FrontFace,
+    ) -> RenderPipeline {
+        self.build_pipeline(d, into, Some(front_face))
+    }
+
+    fn build_pipeline(
+        &self,
+        d: &Device,
+        into: Into,
+        front_face: Option<wgpu::FrontFace>,
+    ) -> RenderPipeline {
         let groups: Vec<_> = self.groups.iter().map(|g| Some(*g)).collect();
         let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(self.vertex),
@@ -274,6 +293,8 @@ impl Draw<'_> {
             },
             primitive: wgpu::PrimitiveState {
                 topology,
+                front_face: front_face.unwrap_or_default(),
+                cull_mode: front_face.map(|_| wgpu::Face::Back),
                 ..Default::default()
             },
             depth_stencil: (!matches!(into, Into::Flat(_) | Into::Two(_))).then(|| {

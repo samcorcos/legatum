@@ -1,7 +1,7 @@
 // The map's tile pickers:
 // placing a wonder or buying a tile from the city panel, an aircraft's strike, recon or rebase target, and a city's
 // improvable tiles. Each hook returns what to draw and the tile card's words; `pickerClick` acts on a click.
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from '../types';
 import type { GameClient } from '../client';
 import { IDLE_AIR, useGame } from '../store';
@@ -14,7 +14,7 @@ import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates 
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { heldProgress, siteOption } from '../ui/productionChoices';
 import { tilePurchasePreview } from '../ui/productionPurchases';
-import { savingWarning } from '../missions/model';
+import { cityAfterMission, savingWarning } from '../missions/model';
 import { useMissionsUi } from '../missions/state';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
@@ -76,10 +76,11 @@ type Place = ReturnType<typeof useGame.getState>['place'];
 /** The tiles a placement offers (a wonder's site, a terrain improvement's tile, or a tile to buy, with its price), for the selected city. */
 export function placeSitesFor(view: PlayerView | null, selection: Selection, place: Place, orders: Order[] | undefined, orderErrors: OrderErrors | undefined) {
   if (!place || selection?.kind !== 'city' || selection.id !== place.city || !view || view.finished) return null;
-  const d = view.cities.find((c) => c.id === place.city && c.owner === view.me)?.detail;
+  const own = view.cities.find((c) => c.id === place.city && c.owner === view.me);
+  const d = own && cityAfterMission(view, own, orders ?? []).detail;
   if (!d) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
-  const own = view.cities.find((c) => c.id === place.city);
+
   if (place.intent === 'tile') {
     // Buying a tile: every buyable tile is lit with its price; the ones the treasury cannot pay are dimmer.
     const preview = own ? tilePurchasePreview(own, view, orders ?? [], orderErrors ?? []) : null;
@@ -122,6 +123,9 @@ export function placeOverlayFor(sites: PlaceSites, place: Place, hover: Hex | nu
 export function usePlacePicker(view: PlayerView | null, selection: Selection, orders: Order[] | undefined, orderErrors: OrderErrors | undefined, hover: Hex | null | undefined) {
   const place = useGame((s) => s.place);
   const placeSites = useMemo(() => placeSitesFor(view, selection, place, orders, orderErrors), [place, selection, view, orders, orderErrors]);
+  useEffect(() => {
+    if (place?.building && view && !placeSites?.sites.length && useGame.getState().place === place) useGame.getState().set({ place: null });
+  }, [place, placeSites, view]);
   const placeHover = placeHoverOf(placeSites, place, hover);
   const placeOverlay: PlaceOverlay | null = useMemo(() => placeOverlayFor(placeSites, place, hover), [placeSites, placeHover, place?.preview]); // eslint-disable-line react-hooks/exhaustive-deps
   // Buying a tile: an affordable lit tile says what a click does; an unaffordable one is refused in place, in red, on the tile card.
@@ -226,7 +230,7 @@ export function pickerClick(h: Hex, shell = false): boolean {
       // cursor) says why; on the phone the aim tray does, with its Confirm off.
       if (own && tag) return previewFirst ? mark() : true;
     } else if (!v.finished && own && s.place.improvement ? improvementSites(own, s.orders[s.seat] ?? [], s.place.improvement).some((o) => o.item.kind === 'Improvement' && hexEq(o.item.tile, h))
-      : !v.finished && own?.detail?.options.some((o) => o.item.kind === 'Wonder' && o.item.building === s.place!.building && hexEq(o.item.tile, h))) {
+      : !v.finished && own && cityAfterMission(v, own, s.orders[s.seat] ?? []).detail?.options.some((o) => o.item.kind === 'Wonder' && o.item.building === s.place!.building && hexEq(o.item.tile, h))) {
       if (previewFirst) return mark();
       s.set({ place: { ...s.place, pick: h } });
       feel.select();

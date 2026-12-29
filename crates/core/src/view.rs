@@ -873,6 +873,56 @@ pub struct ProductionOption {
     pub consumes_population: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueueBlocker {
+    pub item: ProductionItem,
+    pub reason: String,
+}
+
+fn prerequisite(c: &City, item: ProductionItem) -> Option<BuildingKind> {
+    match item {
+        ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        } if c.wall_tier() == 0 => Some(BuildingKind::Walls),
+        ProductionItem::Building {
+            building: BuildingKind::FertilizerWorks,
+        } if !c.buildings.has_building(BuildingKind::Mill) => Some(BuildingKind::Mill),
+        ProductionItem::Building {
+            building: BuildingKind::HaberBoschPlant,
+        } if !c.buildings.has_building(BuildingKind::Factory) => Some(BuildingKind::Factory),
+        ProductionItem::Building { building } => crate::data::building_predecessor(building)
+            .filter(|previous| !c.buildings.has_building(*previous)),
+        _ => None,
+    }
+}
+
+/// Check the same missing chain the picker appends, including otherwise hidden
+/// requirements after each predecessor. Pending orders decide which item starts now.
+fn upgrade_blocker(state: &GameState, c: &City, item: ProductionItem) -> Option<QueueBlocker> {
+    let mut building = prerequisite(c, item)?;
+    let mut chain = vec![item];
+    loop {
+        let parent = ProductionItem::Building { building };
+        chain.push(parent);
+        let Some(next) = prerequisite(c, parent) else {
+            break;
+        };
+        building = next;
+    }
+    let mut projected = c.clone();
+    projected.production_queue.clear();
+    projected.producing = None;
+    for (index, item) in chain.into_iter().rev().enumerate() {
+        let continuing = index == 0 && c.producing == Some(item);
+        if let Some(reason) =
+            crate::rules::cities::project_queue_item(state, &mut projected, item, continuing)
+        {
+            return Some(QueueBlocker { item, reason });
+        }
+    }
+    None
+}
+
 /// A researched item the city can't choose now, and why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnavailableOption {
@@ -883,6 +933,8 @@ pub struct UnavailableOption {
     /// infer upgrade paths from the wording of `reason`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prerequisite_building: Option<BuildingKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue_blocker: Option<QueueBlocker>,
     /// Progress banked for this item, waiting until the city can build it again.
     pub production_banked: i32,
 }
@@ -3434,10 +3486,11 @@ pub enum ViewDetail {
     ///   `TechEffects::growth`;
     /// - `EconomyView::upkeep_breakdown`, `ResearchView::schedule`,
     ///   `PlayerView::objective_accounting`, and `DiplomacyView::exploration`;
-    /// - build options' `buy_quote` and `upkeep` previews, and `CityDetail::population_unlocks`;
+    /// - build options' `buy_quote` and `upkeep` previews, `CityDetail::population_unlocks` and `UnavailableOption::queue_blocker`;
     /// - `UnitView::name`, `record`, `resting_heal`, `upgrade_steps`, `upgrade_held_back`, and `upgrade_full_plan`;
     /// - the words of blocks the AI only checks for (`ProductionOption::buy_blocker` and
-    ///   `resource_blocker`, `UnavailableOption::reason`, `UnitView::upgrade_supply_blocker`,
+    ///   `resource_blocker`, `UnavailableOption::reason`,
+    ///   `UnitView::upgrade_supply_blocker`,
     ///   and `SiegeOffer::blocker`): set
     ///   exactly when a full view sets them, but empty, so nothing is formatted;
     /// - `CityDetail::next_claim`, `CityDetail::buyable_tiles`, and `buy_tile_blocker` (the AI
@@ -3848,6 +3901,19 @@ fn build_player_view(
         })
     });
 
+    let mut missions = crate::missions::views(state, me, visible);
+    let mut wonder_mission = missions.iter_mut().find(|m| {
+        full && m.player == me
+            && !m.cities.is_empty()
+            && (crate::missions::Slot {
+                chapter: m.chapter,
+                route: m.route,
+            })
+            .mission(player.faction)
+            .deeds
+            .iter()
+            .any(|d| matches!(d, crate::missions::Deed::Wonder(_)))
+    });
     let mut cities: Vec<CityView> = state
         .cities
         .values()
@@ -3886,6 +3952,7 @@ fn build_player_view(
             let city_detail_view = if vis && c.owner == me {
                 if let Some(forecasts) = forecasts.as_mut() {
                     Some(city_detail(
+                        wonder_mission.as_deref_mut(),
                         state,
                         c,
                         all_territories
@@ -4262,7 +4329,7 @@ fn build_player_view(
             state, me, cache,
         )),
         faction_goal: crate::goals::view(state, me),
-        missions: crate::missions::views(state, me, visible),
+        missions,
         actions: crate::rules::actions::view(state, me),
         courier_halls,
         imperial_diwans,
@@ -4482,6 +4549,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                 c.pos,
                 true,
                 Some(city_detail(
+                    None,
                     state,
                     c,
                     territory.remove(&c.id).unwrap_or_default(),
@@ -4807,6 +4875,7 @@ fn worded(
 
 #[allow(clippy::too_many_arguments)]
 fn city_detail(
+    mission: Option<&mut crate::missions::MissionView>,
     state: &GameState,
     c: &City,
     territory: Vec<Hex>,
@@ -4982,7 +5051,26 @@ fn city_detail(
     let has_banked = !c.production_banked.is_empty();
     let owner_player = state.player(c.owner);
     let mut options = Vec::with_capacity(48);
-    let mut push_option = |item: ProductionItem| {
+    let site = |tile| {
+        state.map.get(tile).map(|t| WonderPreview {
+            tile,
+            lost: {
+                let mut lost = economy::owner_tile_yields(state, c.owner, t, None);
+                if state.setup.rule_experiments.industry
+                    && crate::resources::building_is_working(
+                        state,
+                        c,
+                        BuildingKind::FertilizerWorks,
+                    )
+                    && economy::fertilizer_farms(state, c).contains(&tile)
+                {
+                    lost.food += economy::FOOD_PER_FERTILIZED_FARM;
+                }
+                lost
+            },
+        })
+    };
+    let mut option = |item: ProductionItem| {
         let cost = economy::city_production_cost(state, c, item);
         let egypt = crate::rules::cities::egypt_building(state, c, item);
         let is_producing = c.producing == Some(item);
@@ -5049,7 +5137,7 @@ fn city_detail(
         } else {
             Vec::new()
         };
-        options.push(ProductionOption {
+        ProductionOption {
             item,
             fertilizer_food: works
                 .then_some(farms.len() as i32 * economy::FOOD_PER_FERTILIZED_FARM),
@@ -5123,31 +5211,15 @@ fn city_detail(
                 _ => None,
             },
             wonder: match item {
-                ProductionItem::Wonder { tile, .. } => state.map.get(tile).map(|t| WonderPreview {
-                    tile,
-                    lost: {
-                        let mut lost = economy::owner_tile_yields(state, c.owner, t, None);
-                        if state.setup.rule_experiments.industry
-                            && crate::resources::building_is_working(
-                                state,
-                                c,
-                                BuildingKind::FertilizerWorks,
-                            )
-                            && economy::fertilizer_farms(state, c).contains(&tile)
-                        {
-                            lost.food += economy::FOOD_PER_FERTILIZED_FARM;
-                        }
-                        lost
-                    },
-                }),
+                ProductionItem::Wonder { tile, .. } => site(tile),
                 _ => None,
             },
             consumes_population: economy::consumes_population(state, c.owner, item),
-        });
+        }
     };
     for &(item, blocked) in &checked_items {
         if !blocked {
-            push_option(item);
+            options.push(option(item));
         }
     }
     for item in crate::improvements::candidates(state, c) {
@@ -5155,15 +5227,53 @@ fn city_detail(
             && economy::production_check_at_era::<economy::Blocked>(state, c, item, true, era)
                 .is_none()
         {
-            push_option(item);
+            options.push(option(item));
         }
     }
     for b in BuildingKind::ALL {
         if crate::landmarks::is_landmark(b)
-            && economy::wonder_building_allowed_at_era(state, c, b, true, era)
+            && economy::wonder_building_allowed_at_era(state, c, b, None, era)
         {
             for item in crate::landmarks::candidates(state, c, b) {
-                push_option(item);
+                options.push(option(item));
+            }
+        }
+    }
+    if let Some(m) = mission
+        && let Some(host) = m
+            .cities
+            .iter_mut()
+            .find(|h| h.city == c.id && !h.deeds.is_empty())
+    {
+        let slot = crate::missions::Slot {
+            chapter: m.chapter,
+            route: m.route,
+        };
+        let from = m
+            .city
+            .filter(|_| m.status == crate::missions::Status::Active);
+        for b in BuildingKind::ALL {
+            if data::is_great_work(b)
+                && economy::wonder_building_allowed_at_era(state, c, b, Some((slot, from)), era)
+            {
+                // Progress belongs to the exact tile. Share only consecutive fresh sites
+                // so the picker keeps map order and each resumed build has its own forecast.
+                let sites = crate::landmarks::candidates(state, c, b);
+                let fresh =
+                    |item: &ProductionItem| c.producing != Some(*item) && c.banked(*item) == 0;
+                for group in sites.chunk_by(|a, b| fresh(a) && fresh(b)) {
+                    host.wonders.push(crate::missions::MissionWonder {
+                        option: option(group[0]),
+                        other_sites: group[1..]
+                            .iter()
+                            .copied()
+                            .filter_map(|item| match item {
+                                ProductionItem::Wonder { tile, .. } => site(tile),
+                                _ => None,
+                            })
+                            .collect(),
+                    });
+                }
             }
         }
     }
@@ -5221,23 +5331,11 @@ fn city_detail(
             Some(UnavailableOption {
                 item,
                 cost: economy::city_production_cost(state, c, item),
-                prerequisite_building: match item {
-                    ProductionItem::Building {
-                        building: BuildingKind::UpgradeWalls,
-                    } if c.wall_tier() == 0 => Some(BuildingKind::Walls),
-                    ProductionItem::Building {
-                        building: BuildingKind::FertilizerWorks,
-                    } if !c.buildings.has_building(BuildingKind::Mill) => Some(BuildingKind::Mill),
-                    ProductionItem::Building {
-                        building: BuildingKind::HaberBoschPlant,
-                    } if !c.buildings.has_building(BuildingKind::Factory) => {
-                        Some(BuildingKind::Factory)
-                    }
-                    ProductionItem::Building { building } => {
-                        crate::data::building_predecessor(building)
-                            .filter(|previous| !c.buildings.has_building(*previous))
-                    }
-                    _ => None,
+                prerequisite_building: prerequisite(c, item),
+                queue_blocker: if full {
+                    upgrade_blocker(state, c, item)
+                } else {
+                    None
                 },
                 reason,
                 production_banked: c.banked(item),
