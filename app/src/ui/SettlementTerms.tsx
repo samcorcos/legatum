@@ -27,9 +27,9 @@ function Tired({ who, w }: { who: string; w: Weariness }) {
   </div>;
 }
 
-export function SettlementTerms({ view, draft: d, name }: { view: PlayerView; draft: SettlementDraft; name: string }) {
+export function SettlementTerms({ view, draft: d, name, asking = false }: { view: PlayerView; draft: SettlementDraft; name: string; asking?: boolean }) {
   // Asking for a city your army never took is the greedy option: folded until one is asked for.
-  const [more, setMore] = useState(d.others.some((c) => d.cities.includes(c.city)));
+  const [more, setMore] = useState(asking || d.others.some((c) => d.cities.includes(c.city)));
   const on = (c: ClaimView) => d.cities.includes(c.city);
   const points = (c: ClaimView) => (c.points > 1 ? `Original capital: counts as ${c.points} conquests` : undefined);
   return <div className="st-terms" data-testid="settlement-terms">
@@ -39,7 +39,7 @@ export function SettlementTerms({ view, draft: d, name }: { view: PlayerView; dr
       <ul>{d.lost.map((c) => <Row key={c.city} c={c} on={on(c)} keep="Let them keep" back="Get back" note={points(c)} toggle={d.toggle} />)}</ul></section>}
     {d.held.length + d.lost.length === 0 && <p className="st-note">{d.cities.length === 0 ? 'Neither side occupies a city: Peace changes no borders.' : 'Neither side occupies a city.'}</p>}
     {d.others.length > 0 && <section aria-label="Cities you may ask for">
-      {more ? <><h3>Ask for more</h3>
+      {more ? <><h3>{d.held.length + d.lost.length ? 'Ask for more' : 'Ask for a city'}</h3>
         <p className="st-note">Your army doesn’t hold these. Each counts as 2 conquests.</p>
         <ul>{d.others.map((c) => <Row key={c.city} c={c} on={on(c)} keep="Demand" back="Leave" toggle={d.toggle} />)}</ul></>
         : <button type="button" className="st-more" data-testid="settle-more" onClick={() => setMore(true)}>+ Ask for more cities</button>}
