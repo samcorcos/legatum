@@ -276,9 +276,10 @@ pub fn spots(
         clear.then_some([x, y, z])
     };
     let near_first = |places: &mut dyn Iterator<Item = [f32; 2]>| {
-        let mut clear: Vec<_> = places.filter_map(stands).collect();
-        clear.sort_by_key(|p| p[1] < -BACK);
-        clear.into_iter()
+        // Keep ties in roof or tower order. Scan the mesh only as far as the poles need.
+        let mut places: Vec<_> = places.collect();
+        places.sort_by_key(|p| p[1] < -BACK);
+        places.into_iter().filter_map(stands)
     };
     let mut roofs = near_first(&mut roofs);
     let mut all: Vec<_> = roofs.next().into_iter().collect();
