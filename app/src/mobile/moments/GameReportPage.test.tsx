@@ -8,6 +8,7 @@ import { postGame } from '../../postgame';
 import { useGame } from '../../store';
 import { FixtureClient } from '../../test/fixtureEngine';
 import { scoreGame } from '../../test/scoreGameFixture';
+import { setSeatFactions } from '../../theme';
 import type { PlayerView } from '../../types';
 import { GameReportPage } from './GameReportPage';
 
@@ -18,6 +19,8 @@ beforeEach(async () => {
   const client = new FixtureClient();
   await client.newGame(coopVsAiSetup('42', [{ name: 'Ada', faction: 'India' }]));
   base = client.view(0);
+  // Each seat its own colour: the lines are told apart by it.
+  setSeatFactions(base.players.map((p) => p.faction));
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
 });
