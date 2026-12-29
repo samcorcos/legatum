@@ -323,7 +323,7 @@ function meetingsOf(everyone: readonly Member[], plan: CombatPlan, allied: Allie
       out.push({ keeps: yields === a ? b : a, yields, from, to: Math.min(to, gone), clash: first?.clash, stands: !moves(yields), heading: { x: along.x / far, y: along.y / far } });
     }
   }
-  return out.sort((p, q) => p.from - q.from);
+  return out.sort((p, q) => p.from - q.from || p.to - q.to || p.yields.unit.id - q.yields.unit.id || p.keeps.unit.id - q.keeps.unit.id);
 }
 /** Where a unit is at `t` by its road and its lunges, before its place in the hex. The blows it takes hardly move it beside a partner (`TIGHT`). */
 function onRoad({ unit: u }: Member, plan: CombatPlan, t: number): Pt {
@@ -360,7 +360,7 @@ function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied
   // Whoever else is in one of their hexes has a say in the places there.
   const hexes = new Set(crowd.flatMap(m => [...groundOf(m, plan)]));
   const there = meetings.length ? everyone.filter(m => [...groundOf(m, plan)].some(key => hexes.has(key))) : [];
-  const slots = new Map<number, Map<number, number>>(), ways = new Map<Group, Way[]>(), solving = new Set<Group>(), temp = new Map<Group, Way[]>();
+  const slots = new Map<number, Map<number, number>>(), ways = new Map<Group, Way[]>();
   const slotsNow = (k: number) => { let now = slots.get(k); if (!now) slots.set(k, now = slotsAt(there, plan, k * SAMPLE_MS, allied)); return now; };
   /** Where one stands at every sample of a meeting. A piece slides from one place in its hex to another, as `pose` lets it. */
   const follow = (m: Member, first: number, count: number) => {
@@ -388,20 +388,31 @@ function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied
     }
     return by;
   };
-  const wayOf = (g: Group): { way: Way[]; cyclic: boolean } => {
-    const known = ways.get(g) ?? temp.get(g);
-    if (known) return { way: known, cyclic: !ways.has(g) };
-    if (solving.has(g)) return { way: [], cyclic: true };
-    solving.add(g);
-    let cyclic = false;
+  const padOf = (g: Group) => ({ first: Math.floor(Math.max(0, g.from - YIELD_MS) / SAMPLE_MS), last: Math.ceil((g.to + REJOIN_MS) / SAMPLE_MS) });
+  const depsOf = (g: Group) => {
+    const { first, last } = padOf(g), tMin = first * SAMPLE_MS, tMax = last * SAMPLE_MS;
+    const keepers = [...new Set(g.list.map(m => m.keeps))], out: Group[] = [];
+    for (const k of keepers) for (const h of groups.get(k) ?? []) {
+      if (h !== g && tMax > h.from - YIELD_MS - SAMPLE_MS && tMin < h.to + REJOIN_MS + SAMPLE_MS) out.push(h);
+    }
+    return out;
+  };
+  const offsetKnown = (m: Member, t: number): Pt => {
+    const out = { x: 0, y: 0 };
+    for (const g of groups.get(m) ?? []) if (t > g.from - YIELD_MS - SAMPLE_MS && t < g.to + REJOIN_MS + SAMPLE_MS) {
+      const way = ways.get(g);
+      if (way) for (const w of way) { const by = most(w.needs, t); out.x += w.x * by; out.y += w.y * by; }
+    }
+    return out;
+  };
+  const solve = (g: Group): Way[] => {
     const { yields, list, from, to, stands } = g;
-    const padFirst = Math.floor(Math.max(0, from - YIELD_MS) / SAMPLE_MS), padLast = Math.ceil((to + REJOIN_MS) / SAMPLE_MS);
+    const { first: padFirst, last: padLast } = padOf(g);
     const activeStart = Math.floor(from / SAMPLE_MS) - padFirst, activeEnd = Math.ceil(to / SAMPLE_MS) - padFirst, count = padLast - padFirst + 1;
     const b = follow(yields, padFirst, count), keepers = [...new Set(list.map(m => m.keeps))];
-    // Follow every keeper with its own giving-way displacement already applied (e.g. a partner stepping aside for an attack).
+    // Follow every keeper with its already-resolved giving-way displacement applied.
     const tracks = keepers.map(k => follow(k, padFirst, count).map((p, s) => {
-      const off = offsetOf(k, (padFirst + s) * SAMPLE_MS);
-      cyclic ||= off.cyclic;
+      const off = offsetKnown(k, (padFirst + s) * SAMPLE_MS);
       return { x: p.x + off.x, y: p.y + off.y };
     }));
     const w = list[0]!.heading, c = list.length === 1 ? list[0]!.clash : undefined, back: Way['needs'] = [];
@@ -449,22 +460,48 @@ function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied
       const worst = Math.max(0, ...needs.map(n => n.by));
       if (pen < leastPen - 1e-3 || Math.abs(pen - leastPen) <= 1e-3 && worst < least - 1e-6) { leastPen = pen; least = worst; best = { x, y, needs }; }
     }
-    const way = [best, { x: -w.x, y: -w.y, needs: back }];
-    solving.delete(g);
-    if (solving.size === 0) { ways.set(g, way); temp.clear(); }
-    else (cyclic ? temp : ways).set(g, way);
-    return { way, cyclic };
+    return [best, { x: -w.x, y: -w.y, needs: back }];
   };
-  const offsetOf = (m: Member, t: number): Pt & { cyclic: boolean } => {
-    const out = { x: 0, y: 0, cyclic: false };
+  /** Resolve `root` and every dependency reachable from it in topological SCC order, breaking cycles canonically so results never depend on which frame or unit is requested first. */
+  const ensure = (root: Group) => {
+    if (ways.has(root)) return;
+    const index = new Map<Group, number>(), low = new Map<Group, number>(), onStack = new Set<Group>(), stack: Group[] = [];
+    let next = 0;
+    const visit = (g: Group) => {
+      const idx = next++;
+      index.set(g, idx); low.set(g, idx);
+      stack.push(g); onStack.add(g);
+      for (const h of depsOf(g)) {
+        if (ways.has(h)) continue;
+        if (!index.has(h)) {
+          visit(h);
+          low.set(g, Math.min(low.get(g)!, low.get(h)!));
+        } else if (onStack.has(h)) {
+          low.set(g, Math.min(low.get(g)!, index.get(h)!));
+        }
+      }
+      if (low.get(g) === idx) {
+        const comp: Group[] = [];
+        for (;;) {
+          const w = stack.pop()!;
+          onStack.delete(w);
+          comp.push(w);
+          if (w === g) break;
+        }
+        comp.sort((a, b) => a.from - b.from || a.to - b.to || a.yields.unit.id - b.yields.unit.id);
+        for (const w of comp) ways.set(w, solve(w));
+      }
+    };
+    visit(root);
+  };
+  const at = (m: Member, t: number): Pt => {
+    const out = { x: 0, y: 0 };
     for (const g of groups.get(m) ?? []) if (t > g.from - YIELD_MS - SAMPLE_MS && t < g.to + REJOIN_MS + SAMPLE_MS) {
-      const res = wayOf(g);
-      out.cyclic ||= res.cyclic;
-      for (const w of res.way) { const by = most(w.needs, t); out.x += w.x * by; out.y += w.y * by; }
+      ensure(g);
+      for (const w of ways.get(g)!) { const by = most(w.needs, t); out.x += w.x * by; out.y += w.y * by; }
     }
     return out;
   };
-  const at = (m: Member, t: number): Pt => { const { x, y } = offsetOf(m, t); return { x, y }; };
   return { at };
 }
 
@@ -476,7 +513,7 @@ const alliedOf = (view: PlayerView): Allied => {
 const slotOffset = (m: Member, plan: CombatPlan, t: number, slot: number | undefined, towns: ReadonlySet<string>): Pt =>
   slot === undefined ? { x: 0, y: 0 } : (towns.has(hexKey(whereabouts(m, plan, t))) ? townStack : pieceOffset)(slot);
 
-interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: [Map<FxClash, (Pt & { home: number }) | null>, Map<FxClash, (Pt & { home: number }) | null>] }
+interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: Map<number | null, [Map<FxClash, (Pt & { home: number }) | null>, Map<FxClash, (Pt & { home: number }) | null>]> }
 const fightCache = new WeakMap<PlayerView, WeakMap<CombatPlan, Map<number | null, FightContext>>>();
 function fightContext(view: PlayerView, plan: CombatPlan, plane: UnitView | null): FightContext {
   let byPlan = fightCache.get(view);
@@ -488,7 +525,7 @@ function fightContext(view: PlayerView, plan: CombatPlan, plane: UnitView | null
   if (!ctx) {
     const all = members(view, plan, plane), allied = alliedOf(view), towns = new Set(view.cities.map(c => hexKey(c.pos)));
     const small = new Set(view.cities.filter(c => c.visible && c.population < WIDE_FROM).map(c => hexKey(c.pos)));
-    byPlane.set(key, ctx = { all, allied, towns, small, giving: givingWay(all, plan, allied, towns), rooms: new Map(), places: [new Map(), new Map()] });
+    byPlane.set(key, ctx = { all, allied, towns, small, giving: givingWay(all, plan, allied, towns), rooms: new Map(), places: new Map() });
   }
   return ctx;
 }
@@ -537,10 +574,16 @@ function finishPlace(base: ReturnType<typeof locateMember>, slip: Pt, member: Me
 }
 
 /** Residual slide-into-place offset at `t` after a recent stack change, matching `pose`'s `SLIP_MS` ease. */
-function slipAt(member: Member, plan: CombatPlan, t: number, all: readonly Member[], allied: Allied, towns: ReadonlySet<string>): Pt {
-  const hexes = groundOf(member, plan), near = all.filter(m => m === member || [...groundOf(m, plan)].some(k => hexes.has(k)));
+function slipAt(member: Member, view: PlayerView, plan: CombatPlan, t: number, all: readonly Member[], allied: Allied, towns: ReadonlySet<string>, airUnit: UnitView | null): Pt {
+  const hexes = groundOf(member, plan);
+  const air = airUnit && footing(view, airUnit.pos) >= 0 && hexes.has(hexKey(airUnit.pos)) ? { unit: airUnit } : null;
+  const near = all.filter(m => (!air || m.unit.id !== air.unit.id) && (m === member || [...groundOf(m, plan)].some(k => hexes.has(k))));
+  const nearWithAir = air ? [...near, air] : near;
   const dt = SAMPLE_MS / 2, start = Math.max(0, t - SLIP_MS * 6);
-  const offsetAt = (at: number) => slotOffset(member, plan, at, slotsAt(near, plan, at, allied).get(member.unit.id), towns);
+  const offsetAt = (at: number) => {
+    const group = air && shownPlane({ view, selectedAir: air.unit.id, fx: { plan, t: at } } as RenderInput, true) ? nearWithAir : near;
+    return slotOffset(member, plan, at, slotsAt(group, plan, at, allied).get(member.unit.id), towns);
+  };
   let cur = offsetAt(start), prev = start;
   for (let ts = start + dt; ; ts += dt) {
     const now = Math.min(t, ts), keep = Math.exp(-(now - prev) / SLIP_MS), to = offsetAt(now);
@@ -557,7 +600,12 @@ function slipAt(member: Member, plan: CombatPlan, t: number, all: readonly Membe
 export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, clash: FxClash): (Pt & { home: number }) | null {
   const { view } = input, plan = input.fx?.plan;
   if (!plan || clash.attacker == null || plan.seat !== view.me || plan.turn !== view.turn) return null;
-  const ctx = fightContext(view, plan, shownPlane({ ...input, fx: { plan, t: clash.t } } as RenderInput, true)), cache = ctx.places[Number(!!input.reducedMotion)]!;
+  const ctx = fightContext(view, plan, shownPlane({ ...input, fx: { plan, t: clash.t } } as RenderInput, true));
+  const airUnit = shownPlane({ view, selectedAir: input.selectedAir } as RenderInput, true);
+  const airKey = airUnit?.id ?? null;
+  let pair = ctx.places.get(airKey);
+  if (!pair) ctx.places.set(airKey, pair = [new Map(), new Map()]);
+  const cache = pair[Number(!!input.reducedMotion)]!;
   if (cache.has(clash)) return cache.get(clash)!;
   const member = ctx.all.find(m => m.unit.id === clash.attacker);
   if (!member || member.death !== undefined && clash.t >= member.death + DEATH_MS) { cache.set(clash, null); return null; }
@@ -565,7 +613,7 @@ export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedA
   const base = locateMember(member, view, plan, t, slotsAt(ctx.all, plan, t, ctx.allied), ctx.towns, unitPiece(view, member.unit), waitsOf(plan), {
     unitPos: steps?.length ? stepPos(steps, Math.min(t, member.death ?? t)) : undefined, unitShift: fxUnits(plan, t).shift.get(member.unit.id),
   });
-  const slip = input.reducedMotion ? { x: 0, y: 0 } : slipAt(member, plan, t, ctx.all, ctx.allied, ctx.towns);
+  const slip = input.reducedMotion ? { x: 0, y: 0 } : slipAt(member, view, plan, t, ctx.all, ctx.allied, ctx.towns, airUnit);
   const { x, y, home } = finishPlace(base, slip, member, view, plan, t, ctx.all, ctx.allied, ctx.small, ctx.giving, ctx.rooms, beatsOf(plan).get(member.unit.id) ?? []);
   const place = { x, y, home };
   cache.set(clash, place);

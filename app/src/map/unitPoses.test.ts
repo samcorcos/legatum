@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { aircraftAsUnit } from '../airWing';
 import { hexAt, hexToPixel } from '../hex';
 import type { UnitView } from '../types';
-import { DEATH_MS, fxUnits, world, type CombatPlan } from './combatFx';
+import { buildCombatPlan, DEATH_MS, fxUnits, world, type CombatPlan } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
 import type { RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
@@ -957,4 +957,90 @@ it('keeps two legal passers through one hex apart from each other and from the u
     }
   }
   expect(worst.slice(0, 20), `${worst.length} failures`).toEqual([]);
+});
+
+it('resolves cyclic giving-way groups deterministically regardless of which frame is sought first', () => {
+  const step = (tiles: number[], t0: number, stepMs: number) => ({ t0, t1: t0 + stepMs * (tiles.length - 1) - stepMs * 0.06, path: tiles.map(pt), from: pt(tiles[0]!), to: pt(tiles.at(-1)!) });
+  const p = bare({
+    stepMs: 200,
+    moves: new Map([[30, [step([48, 17], 1500, 200)]], [1, [step([17, 48], 1900, 200)]]]),
+    clashes: [{ ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(34), t: 2000, stepMs: 200, lunge: true }],
+  });
+  const setup = (v: RenderInput['view']) => {
+    v.units = [unit(1, 'Horseman', 0, 48), settler(30, 0, 17), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)];
+  };
+  const fA = frame(p, 0, setup), fB = frame(p, 0, setup);
+  // Prime equivalent views at different frames, then discard both posers.
+  player().show(fA.at(1400));
+  player().show(fB.at(2040));
+  const pA = player(), pB = player();
+  const ids = [1, 30, 5, 9];
+  for (let t = 1400; t <= 2600; t += 16) {
+    const rA = pA.show(fA.at(t), 16), rB = pB.show(fB.at(t), 16);
+    for (const id of ids) {
+      expect(apart(rA.get(id)!, rB.get(id)!), `unit ${id} at ${t} ms`).toBeLessThan(1e-6);
+    }
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const a = ids[i]!, b = ids[j]!;
+      expect(apart(rA.get(a)!, rA.get(b)!), `${a}-${b} clearance at ${t} ms`).toBeGreaterThan(15);
+    }
+  }
+});
+
+it('matches continuous 60 Hz pose at contact when a selected bomber returns just before the garrison lunges', () => {
+  const baseView = frame(plan(), 0, v => {
+    v.team = 0;
+    v.players = [{ id: 0, team: 0, faction: 'Switzerland', era: 7 }, { id: 1, team: 1, faction: 'Mongols', era: 7 }] as never;
+    v.cities = [{ id: 70, pos: hex(33), owner: 0, visible: true, population: 10 }] as never;
+    v.aircraft = [{ id: 7, kind: 'Bomber', owner: 0, city: 70, hp: 100 }] as never;
+    v.units = [unit(5, 'Musketman', 0, 33), unit(6, 'Rifleman', 1, 34)];
+  }).view;
+  const events = [
+    { type: 'Battle', attacker: 7, attacker_owner: 0, attacker_at: hex(33), at: hex(34), ranged: true, air_strike: true, meeting: false,
+      defender: { kind: 'Unit', unit: 6, owner: 1, unit_kind: 'Rifleman' },
+      damage_to_attacker: 0, damage_to_defender: 20, attacker_hp_after: 100, defender_hp_after: 80,
+      attacker_strength: { total: 60, parts: [] }, defender_strength: { total: 40, parts: [] } },
+    { type: 'Battle', attacker: 5, attacker_owner: 0, attacker_at: hex(33), at: hex(34), ranged: false, air_strike: false, meeting: false,
+      defender: { kind: 'Unit', unit: 6, owner: 1, unit_kind: 'Rifleman' },
+      damage_to_attacker: 10, damage_to_defender: 20, attacker_hp_after: 90, defender_hp_after: 60,
+      attacker_strength: { total: 40, parts: [] }, defender_strength: { total: 40, parts: [] } },
+  ] as never;
+  const p = buildCombatPlan(events, baseView, baseView, { queue: true })!;
+  expect(p.clashes).toHaveLength(1);
+  const clash = p.clashes[0]!;
+  const at = (time: number, selectedAir: number | null = 7) => {
+    const fx = fxUnits(p, time);
+    return { view: baseView, cam: { zoom: 2 }, fx: { plan: p, t: time }, selectedAir,
+      unitPos: fx.pos, unitShift: fx.shift, ghosts: fx.ghosts } as unknown as RenderInput;
+  };
+  const run = player(), dt = 1000 / 60;
+  let prev = 0;
+  for (let t = 0; t < clash.t; t += dt) { run.show(at(t), t === 0 ? 0 : dt); prev = t; }
+  const atClash = at(clash.t), posed = run.show(atClash, clash.t - prev).get(5)!;
+  const contact = contactPlace(atClash, clash)!;
+  expect(Math.hypot(contact.x - posed.x, contact.y - posed.y)).toBeLessThan(0.5);
+  // Reduced motion snaps immediately with no residual ease.
+  const still = Object.assign(at(clash.t), { reducedMotion: true });
+  const posedStill = one(still, 5)!, contactStill = contactPlace(still, clash)!;
+  expect(Math.hypot(contactStill.x - posedStill.x, contactStill.y - posedStill.y)).toBeLessThan(0.01);
+  // Reverse transition: selected bomber takes off shortly before contact (airborne at clash.t), and querying with selectedAir=null first must not pollute the selectedAir=7 cache.
+  const takeoff = bare({
+    clashes: [{ ...clash, t: 1050 }],
+    shots: [{ ...plan().shots[0]!, kind: 'bombs', craft: 'Bomber', shooter: 7, owner: 0, from: pt(33), to: pt(34), launch: 1450, flight: 400 }],
+  });
+  const atTakeoff = (time: number, selectedAir: number | null) => {
+    const fx = fxUnits(takeoff, time);
+    return { view: baseView, cam: { zoom: 2 }, fx: { plan: takeoff, t: time }, selectedAir,
+      unitPos: fx.pos, unitShift: fx.shift, ghosts: fx.ghosts } as unknown as RenderInput;
+  };
+  const takeClash = takeoff.clashes[0]!;
+  // Prime cache with selectedAir=null at clash.t (where bomber 7 is also airborne).
+  const noAirPlace = contactPlace(atTakeoff(takeClash.t, null), takeClash)!;
+  const runTakeoff = player();
+  let prevT = 0;
+  for (let t = 0; t < takeClash.t; t += dt) { runTakeoff.show(atTakeoff(t, 7), t === 0 ? 0 : dt); prevT = t; }
+  const atTakeClash = atTakeoff(takeClash.t, 7), posedTake = runTakeoff.show(atTakeClash, takeClash.t - prevT).get(5)!;
+  const contactTake = contactPlace(atTakeClash, takeClash)!;
+  expect(Math.hypot(contactTake.x - posedTake.x, contactTake.y - posedTake.y)).toBeLessThan(0.5);
+  expect(Math.hypot(contactTake.x - noAirPlace.x, contactTake.y - noAirPlace.y)).toBeGreaterThan(2);
 });
