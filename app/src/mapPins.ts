@@ -27,13 +27,13 @@ function read(): PinsByGame | null {
 
 export const usePins = create<{ games: PinsByGame }>(() => ({ games: read() ?? {} }));
 
-// The same game open in another tab: its pins show here too.
-if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
-  if (e.key === MEMORY || e.key === null) usePins.setState({ games: read() ?? {} });
-});
-
 /** The browser refused the last write, so only this page has the current pins. */
 let unsaved = false;
+
+// The same game open in another tab: its pins show here too, unless this page holds pins it could not save.
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
+  if (!unsaved && (e.key === MEMORY || e.key === null)) usePins.setState({ games: read() ?? {} });
+});
 
 /** Changes one game's pins. The change is made to the browser's copy, which another tab may have added to. */
 export function editPins(key: string, edit: (pins: Hex[]) => Hex[]): void {

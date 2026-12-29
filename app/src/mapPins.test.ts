@@ -55,6 +55,8 @@ describe('kept pins', () => {
     editPins('a:0', (pins) => [...pins, { q: 5, r: 5 }]);
     editPins('a:0', (pins) => [...pins, { q: 9, r: 9 }]);
     write.mockRestore();
+    // Another tab's change must not wipe pins only this page has.
+    window.dispatchEvent(new StorageEvent('storage', { key: SLOT }));
     expect(pinsOf(usePins.getState().games, 'a:0')).toHaveLength(3);
     editPins('a:0', (pins) => pins);
     expect(JSON.parse(localStorage.getItem(SLOT)!)['a:0']).toHaveLength(3);
