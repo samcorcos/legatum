@@ -240,7 +240,7 @@ impl Room<'_> {
             .fold(self.reach - less, f32::min)
     }
 
-    fn wide(&self) -> bool {
+    pub fn wide(&self) -> bool {
         wide(self.reach)
     }
 }
@@ -269,6 +269,8 @@ const EDGE: f32 = 1.;
 pub const PARADE: f32 = 11.5;
 /// A building lower than this may stand on that place.
 const LOW: f32 = 5.2;
+/// How many places behind it a landmark tries, outward and across.
+const BEHIND: [usize; 2] = [34, 21];
 
 fn turned([x, y]: [f32; 2], turn: f32) -> [f32; 2] {
     let (sin, cos) = turn.sin_cos();
@@ -485,6 +487,47 @@ impl<'a> Mason<'a> {
             && (p.corners(0.).iter().chain([&p.at])).all(|&c| (site.room.dry)(c) > BANK)
     }
 
+    /// How often a building here would make way in a large town: 0 if no piece ever needs its ground. One on the next hex counts
+    /// for little.
+    fn in_the_way(&self, p: &Place) -> f32 {
+        if !self.site.room.wide() {
+            return 0.;
+        }
+        let [own, beside] = super::Garrison::ever_takes()
+            .each_ref()
+            .map(|all| all.iter().filter(|t| p.under(t)).count() as f32);
+        own + 0.01 * beside
+    }
+
+    /// Places for the landmark of a large town: behind the garrison's, seen from the south, so that it hides nobody there. The
+    /// nearest come first, to the left and the right in turn.
+    fn behind(&self) -> impl Iterator<Item = [f32; 2]> {
+        let first = (4. * self.dice(30, 1)) as usize;
+        (0..BEHIND[0] * BEHIND[1]).map(move |k| {
+            let (out, k) = (k / BEHIND[1], k % BEHIND[1]);
+            let (out, off) = (18.6 + 0.5 * out as f32, 0.06 * k.div_ceil(2) as f32);
+            let side = -0.5 * PI + if (k + first) % 2 == 0 { off } else { -off };
+            [out * side.cos(), out * side.sin()]
+        })
+    }
+
+    /// The best of those for a building off these roads: where it makes way for the fewest pieces, then where no road may come.
+    fn landmark(&self, lot: usize, roads: u8, but: Option<&Place>) -> Option<Place> {
+        let half = self.lots[lot].half.map(|h| h * self.site.scale);
+        // Its front looks to the square, more or less.
+        let turn = 0.6 * (self.dice(28, 0) - 0.5);
+        let turns = [0., 0.25, -0.25, 0.5, -0.5, 0.8, -0.8].map(|t| turn + t);
+        let all = (self.behind()).flat_map(|at| turns.map(|t| Place::new(lot, at, t, half)));
+        let open = |p: &Place| {
+            self.across(p) & roads == 0
+                && self.room(p)
+                && but.is_none_or(|other| !other.meets(p, APART))
+        };
+        let cost = |p: &Place| self.in_the_way(p) + if self.across(p) > 0 { 0.6 } else { 0. };
+        let all = all.filter(open).map(|p| (cost(&p), p));
+        all.min_by(|a, b| a.0.total_cmp(&b.0)).map(|b| b.1)
+    }
+
     /// The furthest corners of all that belongs to a lot here.
     fn reach(&self, p: &Place) -> [[f32; 2]; 16] {
         self.lots[p.lot].reach.map(|c| {
@@ -568,9 +611,10 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     let chosen = &filled(lots, chosen, site)[..];
     let reach = site.room.reach;
     let mut town = Mason::new(lots, site);
-    let edge = [0, 1].map(|n| town.dice(23, n) * TAU);
     if site.room.wide() {
-        town.edge = Some(edge);
+        // No bay lies behind its middle, where its greatest building stands, and no green.
+        let mut edges = (0..99).map(|n| [0, 1].map(|k| town.dice(23, 2 * n + k) * TAU));
+        town.edge = edges.find(|&edge| bays([0., -1.], edge) > 0.93);
         // One to three, so that no large town is one even spread of roofs.
         let green = |n: usize| {
             let (a, far) = (
@@ -578,7 +622,9 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
                 reach * (0.5 + 0.35 * town.dice(25, n)),
             );
             let green = [far * a.cos(), far * a.sin()];
-            (green, 3.5 + 3.5 * town.dice(26, n))
+            let wide = 3.5 + 3.5 * town.dice(26, n);
+            let behind = green[0].hypot(green[1] + 28.) < wide + 7.;
+            (green.map(|v| if behind { -v } else { v }), wide)
         };
         town.greens = (0..1 + (3. * town.dice(27, 0)) as usize)
             .map(green)
@@ -613,9 +659,26 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
             lanes.push(beside.iter().map(|[a, b]| [a + x, b + y]).collect());
         }
     }
-    let lanes: Vec<Vec<[f32; 2]>> = (lanes.iter())
+    let mut lanes: Vec<Vec<[f32; 2]>> = (lanes.iter())
         .map(|way| way.iter().map(|[x, y]| [x + sx, y + sy]).collect())
         .collect();
+    // The landmark of a large town takes its place before anything else, and one for when a road comes through that. Streets end
+    // at both.
+    let greatest = chosen.iter().copied().filter(|&l| lots[l].house);
+    let greatest = greatest.max_by(|&a, &b| area(a).total_cmp(&area(b)).then(b.cmp(&a)));
+    let greatest = greatest.filter(|_| site.room.wide());
+    let mark = greatest.and_then(|lot| town.landmark(lot, 0, None));
+    let spare = mark.filter(|p| town.across(p) > 0).and_then(|p| {
+        let next = |roads| town.landmark(p.lot, roads, Some(&p));
+        next(ALL).or_else(|| next(town.across(&p)))
+    });
+    for place in mark.iter().chain(&spare) {
+        for way in &mut lanes {
+            let parts = way.split(|&at| place.distance(at) < 2. * LANE);
+            *way = parts.max_by_key(|part| part.len()).unwrap().to_vec();
+        }
+        lanes.retain(|way| way.len() > 1);
+    }
 
     let mut order: Vec<usize> = chosen.to_vec();
     order.sort_by(|&a, &b| {
@@ -753,7 +816,14 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         let clear = || safe().or_else(|| seek(town, place.lot, run, &ways(3.)));
         (run > 0).then(clear).flatten()
     };
-    for (nth, &lot) in houses[..great].iter().enumerate() {
+    // A large town's landmark has its place already.
+    if let Some(place) = mark {
+        let mut own = vec![place];
+        own.extend(spare);
+        town.places.extend(&own);
+        spots.push(own);
+    }
+    for (nth, &lot) in houses[..great].iter().enumerate().skip(spots.len()) {
         let place = seek(&town, lot, ALL, &free).or_else(|| seek(&town, lot, 0, &ways(9.)));
         town.places.extend(place);
         let mut own: Vec<Place> = place.into_iter().collect();
@@ -1234,8 +1304,8 @@ mod tests {
                         });
                         assert!(inside, "{look:?} {tile} {roads:b} {p:?}");
                     }
-                    // The houses near, then far. The most here: 21,317 in an Ancient town and 7629 in a Medieval metropolis.
-                    for (level, most) in [(0, 22_000), (1, 8000)] {
+                    // The houses near, then far. The most here: 23,797 in a Renaissance city and 7790 in a Medieval metropolis.
+                    for (level, most) in [(0, 24_000), (1, 8000)] {
                         let count = |names: &mut dyn Iterator<Item = &str>| {
                             let levels = names.map(|n| &pack.models[n].levels);
                             levels
@@ -1404,5 +1474,85 @@ mod tests {
             }
         }
         assert!(feet > 300 && deepest < -1., "{feet} feet, {deepest}");
+    }
+
+    /// A skyline keeps its landmark whoever comes and goes, and the houses under a piece make way.
+    #[test]
+    fn the_landmark_of_a_large_town_never_makes_way() {
+        use crate::board::{AIR_WIDE, Garrison, WIDEST};
+        let base = |name: &str| {
+            let of = Pack::read(&pack::files(name)).unwrap().manifest;
+            of["base"]["radius"].as_f64().unwrap() as f32
+        };
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/tabletop");
+        let names = std::fs::read_dir(folder).unwrap();
+        let names = names.map(|f| f.unwrap().file_name().into_string().unwrap());
+        let widest = (names.filter(|n| n.starts_with("unit-"))).map(|n| base(&n));
+        assert_eq!(widest.fold(0., f32::max), WIDEST);
+        for name in [
+            "unit-biplane",
+            "unit-bomber",
+            "unit-jet-bomber",
+            "unit-drones",
+        ] {
+            assert!(base(name) <= AIR_WIDE);
+        }
+        let mut all = Vec::new();
+        for (units, air) in [(0, true), (1, false), (1, true), (2, false), (2, true)] {
+            for (base, gear) in [(10.9, false), (10.9, true), (WIDEST, false), (WIDEST, true)] {
+                let air = air.then_some(AIR_WIDE);
+                all.push(Garrison {
+                    units,
+                    base,
+                    air,
+                    gear,
+                });
+            }
+        }
+        let all = &all;
+        std::thread::scope(|threads| {
+            for age in 0..9 {
+                threads.spawn(move || {
+                    for (people, ringed) in [(8, false), (13, false), (8, true), (13, true)] {
+                        let look = (towns::look(age, people), age, people);
+                        let lots = town(look.0);
+                        let mut made_way = 0;
+                        // With any side closed but the two behind it, where it stands.
+                        for (tile, roads, shut) in
+                            (0..24).flat_map(|t| [(t, 0, 0), (t, 0b1001, 0b1001), (t, 63, 0b1111)])
+                        {
+                            let own = site(&lots, tile, look, roads, &|_| f32::MAX);
+                            let own = if ringed { walled(look, own) } else { own };
+                            let plan = of(
+                                &lots,
+                                look,
+                                &Site {
+                                    room: Room { shut, ..own.room },
+                                    ..own
+                                },
+                            );
+                            let landmark = |p: &&Place| match lots[p.lot].kind {
+                                Some(kind) => kind == Kind::Peak,
+                                None => Some(p.lot) == greatest(&lots, look),
+                            };
+                            let mark = plan.places.iter().find(landmark);
+                            let mark = mark.unwrap_or_else(|| {
+                                panic!("{look:?} {tile} {roads:b} {ringed}: none")
+                            });
+                            for who in all {
+                                let takes = who.takes();
+                                assert!(
+                                    !takes.iter().any(|t| mark.under(t)),
+                                    "{look:?} {tile} {roads:b} {ringed}: {mark:?} {who:?}"
+                                );
+                                let under = |p: &&Place| takes.iter().any(|t| p.under(t));
+                                made_way += plan.places.iter().filter(under).count();
+                            }
+                        }
+                        assert!(made_way > 24 * all.len(), "{look:?} {ringed}: {made_way}");
+                    }
+                });
+            }
+        });
     }
 }

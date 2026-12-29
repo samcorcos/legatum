@@ -70,6 +70,12 @@ impl Walls {
         let draw = |n: usize, wild: f32| Walls {
             corners: std::array::from_fn(|k| {
                 let a = FRAC_PI_6 + k as f32 * FRAC_PI_3;
+                // The landmark of a large town stands in the corner behind its middle, so that one keeps its room.
+                let wild = match k {
+                    4 if dry.wide() => 0.,
+                    3 | 5 if dry.wide() => 0.4 * wild,
+                    _ => wild,
+                };
                 let a = a + wild * 0.5 * (dice(k + 6 * n, 950) - 0.5);
                 let share = 1. - wild * (1. - least) * dice(k + 6 * n, 951);
                 along(a).map(|v| v * share * most(a))
