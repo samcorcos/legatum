@@ -1,3 +1,4 @@
+import { AskNudge, facesWalls } from './ask/AskLink';
 import { recordLine } from '../battleRecord';
 import { possessiveName } from '../plural';
 import { unseated } from '../capitalMark';
@@ -78,7 +79,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   const rangedAction = (primary: boolean) => (
     <Action label="Ranged Attack" primary={primary} disabled={closed || onWater} reason={closed ? "Leave closed foreign territory before attacking" : onWater ? "Embarked units cannot make ranged attacks" : undefined} hotkey="R" active={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode} tip={bow ? `Shoot a target ${unit.range === 1 ? 'next to' : `within ${unit.range} tiles of`} this ${fromLabel}, from where it stands: no return fire, and it never moves. A shot cannot take a city. Right-click the target instead to charge it. One order a turn.` : `Pick a target within ${unit.range} tiles. Only if the unit doesn't move this turn.`} />);
   return (
-    <div className="panel unit-panel refined-unit-panel paper-grain" style={{ ['--pc' as string]: col }}>
+    <div className="panel unit-panel refined-unit-panel paper-grain" data-unit-kind={unit.kind} style={{ ['--pc' as string]: col }}>
       <div className="up-head">
         <UnitBadge unit={unit} faction={madeBy} />
         <div className="up-title">
@@ -166,6 +167,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           <span data-testid="strength-key">Map: <b className={onlyBarbarianStrength ? undefined : 'bad'}>▲</b> stronger · <b className={onlyBarbarianStrength ? undefined : 'good'}>▼</b> weaker{barbarianStrengthKey && ' · barbarians don\'t attack you'}</span>
         </Tip>}
       </div>
+      <AskNudge id="siege" when={mine && facesWalls(view, unit)} />
       {mine && !over && (
         <div className="actions">
           {primaryImprovement && improvements}

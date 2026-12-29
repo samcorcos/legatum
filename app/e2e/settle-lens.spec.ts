@@ -418,7 +418,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await openGame(page, game, { turn: 12, names: ['Player'] });
       for (let i = 0; i < 4 && await page.locator('.moment-card:not(.losses-card)').first().isVisible(); i++) await page.keyboard.press('Escape');
       await showMapOptions(page);
-      await expect(page.locator('.lens-bar button')).toHaveText(['Default', 'Settle', 'YieldsY']);
+      await expect(page.locator('.lens-bar button')).toHaveText(['Default', 'Settle', 'YieldsY', 'PinsN']);
       await expect(overlayBox(page, 'Yields')).not.toBeChecked();
       await overlayBox(page, 'Yields').click();
       await expect(overlayBox(page, 'Yields')).toHaveAttribute('title', /One icon per point/);

@@ -253,7 +253,7 @@ pub struct Session {
     pub outcomes: legatum_ai::training::OutcomeTracker,
     /// Online: the Hard brain playing a human seat while its player is away (`stand_in_orders`).
     /// Never saved; the seat stays human in the setup and the save.
-    stand_ins: BTreeMap<PlayerId, legatum_ai::ScriptedBrain>,
+    stand_ins: BTreeMap<PlayerId, Box<dyn Brain>>,
     /// Optional opt-in `SearchConfig` override for non-training Hard AI seats (used by real-WASM
     /// challenger latency benchmarking and explicit headless `fast_hard()` sessions; `None` =
     /// default live Hard `SearchConfig::live_hard()`).
@@ -494,14 +494,14 @@ impl Session {
             return Vec::new();
         }
         let brain = self.stand_ins.entry(player).or_insert_with(|| {
-            legatum_ai::ScriptedBrain::with_difficulty(
+            Box::new(ScriptedBrain::with_difficulty(
                 state.player(player).faction,
                 brain_seed(state.setup.seed, player) ^ 0x5354_414e_445f_494e,
                 player,
                 AiDifficulty::Hard,
-            )
+            ))
         });
-        let mut orders = brain.orders(&legatum_core::player_view(state, player));
+        let mut orders = brain.orders(&legatum_core::ai_view(state, player));
         orders.retain(stand_in_may_order);
         orders
     }
@@ -1032,6 +1032,18 @@ impl Session {
         Ok(())
     }
 
+    /// End the game now, at the players' request ("End game"). Its archive closes as abandoned, so
+    /// nobody counts it as a draw.
+    pub fn end_early(&mut self) -> Result<(), String> {
+        self.state.end_early()?;
+        self.invalidate_state_hash();
+        self.ai_plan = AiPlanState::Idle;
+        if let Some(history) = &mut self.history {
+            history.stop("abandoned");
+        }
+        Ok(())
+    }
+
     pub fn save_json(&self) -> String {
         let mut value = crate::json::state_to_value(&self.state);
         if let Some(history) = &self.history {
@@ -1092,7 +1104,15 @@ impl Session {
             // continued turns advance the state hash past the finalized archive's last turn.
             let frozen_at_victory =
                 session.state.continued_after_victory && history.metadata.finished_at.is_some();
-            if (!frozen_at_victory && hash != session.state.hash().to_string())
+            // Ending a game early changes the state after its last recorded turn: check that turn's.
+            let recorded = if session.state.ended_early() {
+                let mut state = session.state.clone();
+                state.finished = false;
+                state.hash()
+            } else {
+                session.state.hash()
+            };
+            if (!frozen_at_victory && hash != recorded.to_string())
                 || history.tape.setup != session.state.setup
             {
                 return Err("saved archive does not match game state".into());
@@ -1106,6 +1126,68 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// Notes, for each view it is handed, whether the charts' record came with it.
+    struct HistorySpy(Arc<Mutex<Vec<bool>>>);
+
+    impl Brain for HistorySpy {
+        fn plan(&mut self, view: &legatum_core::PlayerView) -> Vec<Order> {
+            self.0.lock().unwrap().push(view.history.is_some());
+            Vec::new()
+        }
+        fn suggest_deal_gold_with_food(
+            &self,
+            view: &legatum_core::PlayerView,
+            _: legatum_core::TeamId,
+            _: legatum_core::diplomacy::TreatyKind,
+            _: i32,
+            _: &[legatum_core::diplomacy::ResourceTerm],
+            _: i32,
+            _: i32,
+            _: i32,
+        ) -> legatum_ai::DealSuggestion {
+            self.0.lock().unwrap().push(view.history.is_some());
+            legatum_ai::DealSuggestion::Unavailable
+        }
+    }
+
+    #[test]
+    fn players_get_the_charts_and_no_brain_does() {
+        let mut setup = GameSetup::standard(
+            7,
+            [
+                legatum_core::Faction::Athens,
+                legatum_core::Faction::Byzantium,
+            ],
+        );
+        setup.deals = true;
+        let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+        let (me, ai) = (PlayerId(0), PlayerId(2));
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let spy = || Box::new(HistorySpy(seen.clone()));
+        session.state = legatum_core::resolve_turn(&session.state, &OrderMap::new()).0;
+        let mut full = legatum_core::player_view(&session.state, me);
+        assert!(full.history.take().is_some());
+        // Only the record is gone: a brain reads everything else as before.
+        assert_eq!(legatum_core::ai_view(&session.state, me), full);
+
+        // An AI seat's turn, a deal it prices for a player, and an absent player's stand-in.
+        session.brains.get_mut(&ai).unwrap().1 = spy();
+        session.stand_ins.insert(me, spy());
+        session.plan_seats(&OrderMap::new(), 1);
+        crate::suggest_deal_with_resources(
+            &session,
+            me,
+            ai,
+            legatum_core::diplomacy::TreatyKind::OpenBorders,
+            0,
+            &[],
+            0,
+        );
+        session.stand_in_orders(me);
+        assert_eq!(*seen.lock().unwrap(), [false; 3]);
+    }
 
     #[test]
     fn a_stand_in_never_orders_war_or_treaties() {

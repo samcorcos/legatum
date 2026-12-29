@@ -5,10 +5,12 @@
 import { useMemo, useState } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { feel } from '../../feel';
-import { growthMetrics, METRICS, seriesOf, type Metric, type PostGame } from '../../postgame';
+import { growthMetrics, liveCharts, METRICS, seriesOf, type Metric, type PostGame } from '../../postgame';
+import { endTurn } from '../../gameOutcome';
 import type { PlayerId, PlayerView } from '../../types';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
+import './moments.css';
 
 type Part = 'summary' | 'time' | 'battles';
 const PARTS: { id: Part; label: string }[] = [{ id: 'summary', label: 'Summary' }, { id: 'time', label: 'Over time' }, { id: 'battles', label: 'Battles' }];
@@ -35,7 +37,7 @@ export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { vi
     </div>
     {/* A new part starts at its top. */}
     <div key={part} className="m-gr-body" role="tabpanel" aria-label={PARTS.find((p) => p.id === part)!.label}>
-      {part === 'summary' ? <Summary pg={pg} /> : part === 'time' ? <OverTime pg={pg} view={view} /> : <Battles pg={pg} />}
+      {part === 'summary' ? <Summary pg={pg} endedOn={view.ended_early ? endTurn(view) : null} /> : part === 'time' ? <OverTime pg={pg} view={view} /> : <Battles pg={pg} />}
     </div>
     <footer className="m-gr-dock">
       <button type="button" className="m-plate-link" onClick={() => { feel.select(); onMap(); }}>View the map</button>
@@ -44,10 +46,34 @@ export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { vi
   </section>;
 }
 
-function Summary({ pg }: { pg: PostGame }) {
+type LivePart = 'time' | 'wars';
+const LIVE_PARTS: { id: LivePart; label: string }[] = [{ id: 'time', label: 'Over time' }, { id: 'wars', label: 'Wars' }];
+
+/** The charts during play, over the Victory race page: the report's own Over time, and each empire's wars and cities taken. */
+export function ChartsPage({ view, neutral, onBack }: { view: PlayerView; neutral: boolean; onBack(): void }) {
+  const pg = useMemo(() => liveCharts(view, { neutral }), [view, neutral]);
+  const [part, setPart] = useState<LivePart>('time');
+  if (!pg) return null;
+  return <section className="m-plate m-report m-charts" role="dialog" aria-modal="true" aria-label="Charts" data-testid="charts-page" data-game-overlay data-ready>
+    <header className="m-gr-nav">
+      <button type="button" className="m-gr-back" aria-label="Back to the Victory race" onClick={() => { feel.select(); onBack(); }}><Icon name="ui-chevron-down" size={18} /></button>
+      <h1>Charts</h1>
+    </header>
+    <div className="m-seg" role="tablist">
+      {LIVE_PARTS.map((p) => <button key={p.id} type="button" role="tab" aria-selected={part === p.id} className={part === p.id ? 'on' : undefined} data-part={p.id} onClick={() => { feel.select(); setPart(p.id); }}>{p.label}</button>)}
+    </div>
+    <div key={part} className="m-gr-body" role="tabpanel" aria-label={LIVE_PARTS.find((p) => p.id === part)!.label}>
+      {part === 'time' ? <OverTime pg={pg} view={view} /> : <Tallies pg={pg} empty="No wars have been fought yet." />}
+    </div>
+  </section>;
+}
+
+/** `endedOn`: the turn the players ended the game themselves, so the standings are not a result. */
+function Summary({ pg, endedOn }: { pg: PostGame; endedOn: number | null }) {
   const final = new Map(pg.stats.map((r) => [r.empire.id, pg.scored ? r.score : r.vp]));
   const story = pg.story;
   return <>
+    {endedOn !== null && <p className="m-gr-key">Game ended on turn {endedOn}</p>}
     <ol className="m-gr-rows" aria-label="Final standings" data-testid="report-standings">
       {pg.empires.map((e) => <li key={e.id} className={`${e.mine ? 'mine' : ''}${e.alive ? '' : ' fallen'}`}>
         <Portrait faction={e.faction} size={36} />
@@ -70,7 +96,10 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
   const [metric, setMetric] = useState<Metric>('vp');
   const [focus, setFocus] = useState<PlayerId | null>(null);
   const h = view.history!;
-  const lines = pg.empires.map((e) => ({ e, values: seriesOf(h, metric, e.id) }));
+  const live = !view.finished;
+  // An empire you have not met has no line but its VP, and no row: one line counts them.
+  const lines = pg.empires.filter((e) => !e.unmet || metric === 'vp').map((e) => ({ e, values: seriesOf(h, metric, e.id) }));
+  const unmet = pg.empires.filter((e) => e.unmet).length;
   const W = 360, H = 200, pad = 4;
   const turns = Math.max(1, pg.lastTurn - pg.firstTurn);
   const target = metric === 'vp' ? pg.target : null;
@@ -93,24 +122,26 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
         {lines.filter((l) => !l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={focus !== null && focus !== l.e.id ? 'dim' : undefined} />)}
         {lines.filter((l) => l.e.mine).sort((a, b) => Number(a.e.id === view.me) - Number(b.e.id === view.me)).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={`mine${focus !== null && focus !== l.e.id ? ' dim' : ''}`} />)}
       </svg>
-      <figcaption><span>Turn {pg.firstTurn}</span><span>{target ? `VP each turn · target ${target}` : `${metric === 'vp' && pg.decidedOnScore ? 'The score decided the game. ' : ''}${METRICS[metric].note}`}</span><span>Turn {pg.lastTurn}</span></figcaption>
+      <figcaption><span>Turn {pg.firstTurn}</span><span>{target ? `VP each turn · target ${target}` : `${metric === 'vp' && pg.decidedOnScore && !live ? 'The score decided the game. ' : ''}${METRICS[metric].note}`}</span><span>Turn {pg.lastTurn}</span></figcaption>
     </figure>
-    <ol className="m-gr-rows compact" aria-label="At the end">
-      {[...lines].sort((a, b) => final(b.values) - final(a.values)).map((l) => <li key={l.e.id} className={l.e.mine ? 'mine' : undefined}>
+    <ol className="m-gr-rows compact" aria-label={live ? 'Now' : 'At the end'}>
+      {lines.filter((l) => !l.e.unmet).sort((a, b) => final(b.values) - final(a.values)).map((l) => <li key={l.e.id} className={l.e.mine ? 'mine' : undefined}>
         <button type="button" aria-pressed={focus === l.e.id} onClick={() => setFocus(focus === l.e.id ? null : l.e.id)}>
           <i style={{ background: l.e.ink }} /><p><b>{l.e.label}</b></p><b className="m-gr-val">{fmt(final(l.values))}</b>
         </button>
       </li>)}
     </ol>
+    {unmet > 0 && <p className="m-gr-key">{unmet === 1 ? '1 empire' : `${unmet} empires`} not met yet</p>}
   </>;
 }
 
-/** The wars and the cities taken, in order, and each empire's tally of them. */
-function Battles({ pg }: { pg: PostGame }) {
+/** Each empire's wars, and the cities it took and lost. `empty`: what to say when nobody fought. */
+function Tallies({ pg, empty }: { pg: PostGame; empty?: string }) {
   const fought = pg.stats.filter((r) => r.wars || r.captured || r.lost);
+  if (!fought.length) return empty ? <p className="m-plate-lines">{empty}</p> : null;
   return <>
-    {fought.length > 0 && <p className="m-gr-key"><Icon name="ui-tally-battle" size={14} /> wars · <Icon name="ui-tally-city" size={14} /> cities taken and lost</p>}
-    {fought.length > 0 && <ol className="m-gr-rows compact" aria-label="Wars and cities" data-testid="report-battles">
+    <p className="m-gr-key"><Icon name="ui-tally-battle" size={14} /> wars · <Icon name="ui-tally-city" size={14} /> cities taken and lost</p>
+    <ol className="m-gr-rows compact" aria-label="Wars and cities" data-testid="report-battles">
       {fought.map((r) => <li key={r.empire.id} className={r.empire.mine ? 'mine' : undefined}>
         <Portrait faction={r.empire.faction} size={28} /><p><b>{r.empire.label}</b></p>
         <span className="m-gr-tally" aria-label={`${r.wars} wars, ${r.captured} cities taken, ${r.lost} lost`}>
@@ -118,7 +149,14 @@ function Battles({ pg }: { pg: PostGame }) {
           {(r.captured > 0 || r.lost > 0) && <span><Icon name="ui-tally-city" size={14} />{r.captured > 0 && <span className="m-pos">+{r.captured}</span>}{r.lost > 0 && <span className="m-neg">−{r.lost}</span>}</span>}
         </span>
       </li>)}
-    </ol>}
+    </ol>
+  </>;
+}
+
+/** The wars and the cities taken, in order, and each empire's tally of them. */
+function Battles({ pg }: { pg: PostGame }) {
+  return <>
+    <Tallies pg={pg} />
     {pg.markers.length > 0 ? <ul className="m-gr-rows story" data-testid="report-markers">
       {pg.markers.map((m, i) => <li key={i} className={m.mine ? 'mine' : undefined}><Icon name={m.lane === 'war' ? 'ui-tally-battle' : 'ui-tally-city'} size={20} />
         <p>{m.text.replace(/^Turn \d+: /, '')}</p><span className="m-mut">Turn {m.turn}</span></li>)}

@@ -3,7 +3,7 @@
 
 export type MenuRowId =
   | 'pause' | 'settings' | 'liveFeedback' | 'account' | 'ask' | 'guide' | 'feedback' | 'research' | 'cities' | 'earlier' | 'save' | 'saveHosted' | 'listed' | 'more'
-  | 'exit' | 'leave' | 'end';
+  | 'exit' | 'leave' | 'end' | 'close';
 /** Rows that sit under the quiet More row: rarely used, still one tap away. */
 export type MoreRowId = 'load' | 'history';
 /** The older dialogs a row opens (increment 8 rebuilds them as pages). */
@@ -15,6 +15,8 @@ export interface MenuContext {
   kind: 'wasm' | 'remote' | undefined;
   /** This device hosts the online game. */
   hostHere: boolean;
+  /** The game is over: there is nothing left to end. */
+  finished?: boolean;
   turn: number | undefined;
   /** Watching every empire at once: no Cities of your own, and Research is reached from here. */
   godView: boolean;
@@ -54,7 +56,9 @@ export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[]
   if (!local && c.hostHere) rows.push('saveHosted');
   if (!local && c.hostHere && c.listed) rows.push('listed');
   if (more.length || c.hash) rows.push('more');
-  rows.push(local ? 'exit' : c.hostHere ? 'end' : 'leave');
+  // A host leaves by ending the game for everyone; once it is over, by closing it.
+  if (local && !c.watching && !c.finished) rows.push('end');
+  rows.push(local ? 'exit' : !c.hostHere ? 'leave' : c.finished ? 'close' : 'end');
   return { rows, more };
 }
 

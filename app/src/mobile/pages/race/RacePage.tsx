@@ -15,7 +15,9 @@ import { callHeadline, queuedCallText } from '../../../diplomacyTerms';
 import { TRADE_TREATIES, type TradeRow } from '../../../quickTrade';
 import { holdHeadline, holdWhen, holdWords, rowIsPlural, rowRelation } from '../../../raceView';
 import { coalitionLine, coalitionTarget } from '../../../rivalWin';
-import { isReadOnlyObserver, useGame } from '../../../store';
+import { hasCharts } from '../../../postgame';
+import { isGodView, isReadOnlyObserver, useGame } from '../../../store';
+import { ChartsPage } from '../../moments/GameReportPage';
 import type { Order, PlayerView, TeamId, TreatyKind } from '../../../types';
 import { HOLD_TURNS } from '../../../victoryHold';
 import { buildVpModel, type VpEmpire, type VpModel, type VpRow } from '../../../vpModel';
@@ -63,9 +65,12 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
   const missions = missionsOn(view) && !watching;
   const current: RaceTab = (tab === 'deals' && !showDeals) || (tab === 'missions' && !missions) ? 'race' : tab;
   const [ledgerAt, setLedgerAt] = useState(0);
+  const [charts, setCharts] = useState(false);
+  const godView = useGame(isGodView);
   const target = mine?.target ?? model.rows[0]?.target ?? 10;
   return <section className="m-rpage" role="dialog" aria-label="Victory race" data-testid="race-page" data-game-overlay="" data-dismissible="victory">
-    <PageNav title="Victory race" onBack={onClose} backLabel={under ? `Back to ${under}` : 'Close the Victory race'} />
+    <PageNav title="Victory race" onBack={onClose} backLabel={under ? `Back to ${under}` : 'Close the Victory race'}
+      side={!view.finished && hasCharts(view) && <button type="button" className="m-link" data-testid="race-charts" onClick={() => { setCharts(true); feel.select(); }}>Charts</button>} />
     <div className="m-vr-body">
       {current === 'missions' ? null : isScoreGame(view)
         ? <p className="m-vr-lede">Each VP adds <b>{RULES.blitz.score.Vp}</b> to {watching ? 'an empire’s' : 'your'} score.</p>
@@ -81,6 +86,7 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
       {current === 'deals' && <QuickDeals view={view} onAnswer={onAnswer} />}
     </div>
     {current === 'race' && <RaceDock view={view} />}
+    {charts && !view.finished && <ChartsPage view={view} neutral={godView} onBack={() => setCharts(false)} />}
   </section>;
 }
 

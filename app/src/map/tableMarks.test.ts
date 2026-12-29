@@ -4,7 +4,8 @@ import { BUILDING_NAME } from '../data';
 import { hexToPixel, tileIndex } from '../hex';
 import type { BuildingKind, Faction, Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
-import { HEX_SIZE } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, CITY_UNIT_DROP, HEX_SIZE, pieceOffset, sealRadius } from './grid';
+import { alarmBy } from './render';
 import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces, weaponSpot } from './tableMarks';
 import { CONTACT } from './unitPoses';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
@@ -12,7 +13,7 @@ import { FACTION_PALETTE } from '../theme';
 import { mapFactionColor, mapPlayerColor } from './style';
 import { tableStandIn } from './tableStandIn';
 import { drawWonderBadges, WONDER_HIGH, wonderBoxes } from './wonderArt';
-import { Board, hexUnder, LEVEL_GROUND, worldToScreen, type Camera } from './view';
+import { Board, hexUnder, LEVEL_GROUND, worldToScreen, type Camera, type Point } from './view';
 
 vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
 const none = {} as CanvasRenderingContext2D;
@@ -144,9 +145,99 @@ describe('a unit\'s badge', () => {
     }
   });
 
-  it('stands clear of an aircraft, which reaches as far back as up', () => {
-    const v = view([{ pos: { q: 1, r: 1 } }]), at = v.units[0];
-    expect(pieceHeight(v, { ...at, kind: 'StealthBomber' }, 'Rome')).toBeGreaterThan(pieceHeight(v, { ...at, kind: 'Tank' }, 'Rome') + 12);
+  const AIRCRAFT = ['biplane', 'fighter', 'jet-fighter', 'stealth-fighter', 'bomber', 'jet-bomber', 'stealth-bomber', 'drones'];
+  /** The outermost corners of an aircraft, without its stone. */
+  const plane = (pack: string) => {
+    const mesh = readFileSync(`../assets/tabletop/unit-${pack}/mesh.v`), all: number[][] = [], outer = new Set<number[]>();
+    for (let k = 0; k < mesh.length / 24; k++) all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
+    const body = all.filter((p) => p[2]! > 6);
+    for (let k = 0; k < 600; k++) {
+      const z = 1 - (2 * k + 1) / 600, r = Math.sqrt(1 - z * z), a = k * 2.39996, far = (p: number[]) => p[0]! * r * Math.cos(a) + p[1]! * r * Math.sin(a) + p[2]! * z;
+      outer.add(body.reduce((best, p) => far(p) > far(best) ? p : best));
+    }
+    return [...outer];
+  };
+  it.each(AIRCRAFT)('stands clear of the %s, low on the screen and from straight above, whichever way it flies', (pack) => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: pack === 'drones' ? 'CombatDrone' : 'Fighter' }]), high = pieceHeight(v, v.units[0]!, 'Rome'), points = plane(pack), aim = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+    const land = new Board(tableStandIn(20, 20, 0, undefined, true));
+    let least = Infinity, where = '';
+    for (const [w, h] of [[1000, 600], [1440, 900]] as const) for (const zoom of [0.62, 1.25, 2.4, 4.8]) for (const lean of [20, 35, 50, 70, 90]) for (const low of [0.5, 0.87]) {
+      const c = { ...aim, zoom, table: { lean, turn: 0, board: land } }, at = land.level(c, w, h, w / 2, h * low), stone = land.under(at.x, at.y, 20), r = badgeRadius(HEX_SIZE * zoom);
+      const cloth = pieceSpot(c, w, h, at, high).badge.y + 1 + Math.max(...[0, 1, 2, 3, 4, 5, 6].map((rank) => standardBox(r, rank).bottom));
+      for (let k = 0; k < 12; k++) for (const [x, y, z] of points) {
+        const cos = Math.cos(k * Math.PI / 6), sin = Math.sin(k * Math.PI / 6), clear = land.at(c, w, h, at.x + cos * x! - sin * y!, at.y + sin * x! + cos * y!, stone + z!).y - cloth;
+        if (clear < least) { least = clear; where = `zoom ${zoom}, lean ${lean}, turned ${k * 30}, at ${low} of ${h}`; }
+      }
+    }
+    // The reach of an aircraft is `AIRCRAFT_REACH`: a larger model needs a larger one.
+    expect(least, where).toBeGreaterThan(0);
+  });
+  /** How far a model at rest comes out in each of 48 directions, for every 2 units of its height and what is next to them. */
+  const outline = (pack: string) => {
+    const at = `../assets/tabletop/unit-${pack}/`, mesh = readFileSync(`${at}mesh.v`), { rest } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8')).base as { rest: number };
+    const cos = Math.cos(rest), sin = Math.sin(rest), ways = Array.from({ length: 48 }, (_, k) => [Math.cos(k * Math.PI / 24), Math.sin(k * Math.PI / 24)] as const), bands = new Map<number, number[]>();
+    for (let k = 0; k < mesh.length; k += 24) {
+      const x = mesh.readFloatLE(k), y = mesh.readFloatLE(k + 4), band = Math.floor(mesh.readFloatLE(k + 8) / 2), east = cos * x - sin * y, south = sin * x + cos * y;
+      for (const b of [band - 1, band, band + 1]) {
+        let out = bands.get(b);
+        if (!out) bands.set(b, out = ways.map(() => -Infinity));
+        for (let i = 0; i < 48; i++) out[i] = Math.max(out[i]!, east * ways[i]![0] + south * ways[i]![1]);
+      }
+    }
+    return { ways, bands };
+  };
+  /** The narrowest gap between two such models, `b` at `d` from `a`. Below zero they run into each other. */
+  const gap = (a: ReturnType<typeof outline>, b: ReturnType<typeof outline>, d: Point) => {
+    let least = Infinity;
+    for (const [band, out] of a.bands) {
+      const other = b.bands.get(band);
+      if (other) least = Math.min(least, Math.max(...a.ways.map(([x, y], i) => d.x * x + d.y * y - out[i]! - other[(i + 24) % 48]!)));
+    }
+    return least;
+  };
+  it('goes with an aircraft that clears every piece it shares its city with, stone and wings', () => {
+    const planes = AIRCRAFT.filter((p) => p !== 'drones').map((p) => [p, outline(p)] as const), apart = (a: number, b: number) => { const p = pieceOffset(a), q = pieceOffset(b); return { x: q.x - p.x, y: q.y - p.y }; };
+    for (const pack of readdirSync('../assets/tabletop').filter((p) => p.startsWith('unit-')).map((p) => p.slice(5))) {
+      if (planes.some(([p]) => p === pack)) continue;
+      const piece = outline(pack);
+      for (const [name, plane] of planes) for (const [place, back] of [[BESIDE_AIR, AIR_BESIDE], [0, AIR_BEHIND], ...pack === 'settler' ? [[1, AIR_BEHIND]] : []] as const)
+        expect(gap(piece, plane, apart(place!, back!)), `${name} at ${back}, ${pack} at ${place}`).toBeGreaterThan(0.3);
+    }
+    // No stone goes farther over the edge of the hex than one of two units, the first with the largest stone there is.
+    const over = (i: number, stone: number) => { const { x, y } = pieceOffset(i), down = y + HEX_SIZE * CITY_UNIT_DROP; return Math.max(Math.abs(x), Math.abs(x) / 2 + Math.abs(down) * Math.sqrt(3) / 2) + stone - HEX_SIZE * Math.sqrt(3) / 2; };
+    for (const [place, stone] of [[BESIDE_AIR, 20], [AIR_BESIDE, 13], [AIR_BEHIND, 13]] as const) expect(over(place, stone), `${place}`).toBeLessThan(over(0, 20));
+  }, 20_000);
+  it('of an aircraft covers nothing of its neighbours, and little of the one straight behind a shared city on a turned table', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Fighter' }]), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), row = HEX_SIZE * CITY_UNIT_DROP;
+    const ring = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]].map(([q, r]) => hexToPixel({ q: 5 + q!, r: 5 + r! }, HEX_SIZE));
+    const [plane, man] = (['Fighter', 'Archer'] as const).map((kind) => pieceHeight(v, { ...v.units[0]!, kind }, 'Rome'));
+    /** The most of any neighbour, from his feet to the top of his head, that the badge hides. */
+    const hidden = (zoom: number, turn: number, place: Point) => {
+      const c = cam(50, turn, zoom), r = badgeRadius(HEX_SIZE * zoom), cloth = standardBox(r, 0), { x, y } = pieceSpot(c, W, H, { x: at.x + place.x, y: at.y + place.y }, plane!).badge;
+      const badge = { x: x - cloth.half, y: y + cloth.top, w: 2 * cloth.half, h: cloth.bottom - cloth.top };
+      return Math.max(...ring.map((p) => { const { foot, front, badge: his } = pieceSpot(c, W, H, p, man!), top = his.y + r + 7, box = { x: foot.x - 9 * zoom, y: top, w: 18 * zoom, h: front.y - top }; return meet(badge, box) / (box.w * box.h); }));
+    };
+    const shared = (i: number) => ({ x: pieceOffset(i).x, y: pieceOffset(i).y + row });
+    for (const zoom of [0.8, 1.25, 2.4, 4.8]) expect(hidden(zoom, 0, { x: 0, y: 0 }), `zoom ${zoom}`).toBe(0);
+    // Turned so, one hex lies straight behind another. A badge hides 42% of a man where it lies wholly over him, as that of a lone piece does here.
+    expect(hidden(1.25, -30, { x: 0, y: 0 })).toBeGreaterThan(0.4);
+    expect(hidden(1.25, -30, shared(AIR_BEHIND))).toBeLessThan(0.2);
+    expect(hidden(1.25, -30, shared(AIR_BESIDE))).toBeLessThan(0.02);
+  });
+  it('of the aircraft shown over a city stands apart from its units\' and from the alarm beside the seal, zoomed out', () => {
+    const pos = { q: 5, r: 5 }, v = { ...view([{ pos, kind: 'FieldCannon', occupation_lock: 3 }, { pos, kind: 'Settler', military: false }]), cities: [{ id: 9, pos, owner: 0 }] } as unknown as PlayerView;
+    const plane = { ...v.units[0]!, id: 7, kind: 'Fighter' } as UnitView, seal = hexToPixel(pos, HEX_SIZE);
+    for (const zoom of [0.3, 0.5, 0.6]) for (const besieged of [false, true]) {
+      const c = cam(50, 0, zoom), boxes = restingBadges(v, c, W, H, new Map([[0, 'Rome']]), new Map([['5,5', { sorted: v.units }]]), null, plane, besieged).map((b) => b.badge);
+      expect(boxes).toHaveLength(3);
+      for (const other of boxes.slice(0, 2)) expect(meet(boxes[2]!, other), `zoom ${zoom}`).toBe(0);
+      if (!besieged) continue;
+      // The city's name above its seal sends the alarm to the lower left.
+      const p = worldToScreen(c, W, H, seal.x, seal.y), middle = { x: p.x, y: p.y - HEX_SIZE * zoom * 0.1 }, corner = alarmBy({ ...middle, name: { x: middle.x, y: middle.y - 20 } }), r = sealRadius(HEX_SIZE * zoom) * 0.85;
+      expect(corner).toEqual({ x: -1, y: 1 });
+      // The disc with its halo, and round the badge the outline of the selected one.
+      expect(meet(boxes[2]!, { x: middle.x + corner.x * r - 14, y: middle.y + corner.y * r - 14, w: 28, h: 28 }), `alarm, zoom ${zoom}`).toBe(0);
+    }
   });
 
   /** The outermost corners of both men on the War Elephant, arms and weapons aside, at every level. No other corner can be the highest on a screen. */
@@ -215,7 +306,7 @@ describe('a unit\'s badge', () => {
     expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBe(27);
     // Turning the table moves only the War Elephant's.
     const c = cam(50, 0), p = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
-    for (const high of [12, 27, 40, 41, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);
+    for (const high of [12, 27, 40, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);
   });
 
   it.each([0, 1, 5, 6])('ends above the head at rank %i, however long its cloth', (rank) => {

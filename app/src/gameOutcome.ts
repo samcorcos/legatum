@@ -45,10 +45,17 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
   return `${name} had the most VP at the turn limit.`;
 }
 
+/** A game the players ended themselves; it may have been won before "One more turn". */
+function endedReason(winner: TeamTrack | null, neutral: boolean): string {
+  if (!winner) return 'The game was ended before anyone won.';
+  if (neutral || !winner.isMine) return `${upperFirst(withThe(winner.label))} won this game, then play went on.`;
+  return `${winner.members.length > 1 ? 'Your team' : 'You'} won this game, then played on.`;
+}
+
 export type OutcomeTone = 'victory' | 'lost' | 'fallen' | 'draw';
 
 export interface Outcome {
-  /** "Victory", "Defeat", "Draw", or in an observer game "Sparta wins". */
+  /** "Victory", "Defeat", "Draw", "Game ended", or in an observer game "Sparta wins". */
   title: string;
   /** The ribbon over the hero: the winner's name, "Victor: Sparta", "Fallen" or "No victor". */
   ribbon: string;
@@ -105,11 +112,13 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
   const ribbon = defeated ? 'Fallen'
     : observer ? (winner ? 'Game complete' : 'No victor')
     : winner ? (won ? heroTitle : `Victor: ${heroTitle}`) : 'No victor';
+  const ended = !defeated && !!view.ended_early;
   const title = defeated ? 'Defeat'
+    : ended ? 'Game ended'
     : observer ? (draw ? 'Draw' : winner ? `${upperFirst(withThe(heroTitle))} ${pluralName(heroTitle) ? 'win' : 'wins'}` : 'Game over')
     : won ? 'Victory' : draw ? 'Draw' : 'Defeat';
-  const reason = defeated ? null : winner ? winReason(winner, tracks, holdTurns, gameWon, observer, view.turn_limit, isScoreGame(view)) : 'No team prevailed.';
-  const tone: OutcomeTone = defeated ? 'fallen' : observer ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
+  const reason = defeated ? null : ended ? endedReason(winner, observer) : winner ? winReason(winner, tracks, holdTurns, gameWon, observer, view.turn_limit, isScoreGame(view)) : 'No team prevailed.';
+  const tone: OutcomeTone = defeated ? 'fallen' : ended ? 'draw' : observer ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
   // A loss says where you finished and by how much, so a close defeat reads as a story.
   const you = mine && mine.members.length > 1 ? 'Your team' : 'You';
   const myScore = scores && mine ? scores.find((r) => r.team === mine.team) : undefined;

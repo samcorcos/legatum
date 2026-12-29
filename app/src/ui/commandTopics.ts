@@ -2,13 +2,15 @@ import {
   ageName, BUILDING_KINDS, BUILDING_NAME, buildingRequires, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECH_ERA, TERRAIN_NAME,
   RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, treeTechs, viewerMoveCost,
 } from '../data';
+import { MACHINES_UNITS, MUNITIONS_UNITS, STEEL_UNITS } from '../industry';
 import { perkName, perkSummary } from '../promotion';
 import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
 import { missionTree } from '../missions/catalog';
 import { missionsOn, missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
+import { andList } from '../rivalWin';
 import type { State } from '../store';
-import type { ProductionItem, TechId, Terrain, VeteranPerk } from '../types';
+import type { ProductionItem, TechId, Terrain, UnitKind, VeteranPerk } from '../types';
 import type { Destination } from './commandDestinations';
 import { useGuide, type GuideSection } from './guideState';
 import { benefitLine, techCardUnlocks } from './techCardUnlocks';
@@ -35,10 +37,13 @@ export function topics(s: State): Destination[] {
   const researched = (id: TechId | null) => !!id && research.catalog.some((t) => t.tech === id);
   const rows: Destination[] = [];
 
+  /** What a supply is for comes before how it is made: that is what players ask. */
+  const usedBy = (units: readonly UnitKind[]) => 'Your ' + andList(units.map((unit) => ({ kind: 'Unit', unit }) as const)
+    .filter((it) => availableToPlayer(faction, it, industry)).map((it) => pluralUnit(itemName(it, faction)))) + ' each use 1';
   if (industry) rows.push(
-    topic('Steel', 'Industry supply', 'forge foundry factory', [STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')),
-    topic('Munitions', 'Industry supply', 'munitions works powder', [MUNITIONS_RULE], guide('cities', 'Steel, Munitions and Machines')),
-    topic('Machines', 'Industry supply', 'machine factory', [MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')));
+    topic('Steel', 'Industry supply', 'forge foundry factory', [usedBy(STEEL_UNITS), STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')),
+    topic('Munitions', 'Industry supply', 'munitions works powder', [usedBy(MUNITIONS_UNITS), MUNITIONS_RULE], guide('cities', 'Steel, Munitions and Machines')),
+    topic('Machines', 'Industry supply', 'machine factory', [usedBy(MACHINES_UNITS), MACHINES_RULE], guide('cities', 'Steel, Munitions and Machines')));
 
   for (const r of RESOURCES) rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
     [...resourceBenefitLines(r, research.known, faction, false, undefined, industry),

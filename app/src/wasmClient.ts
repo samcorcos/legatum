@@ -65,6 +65,7 @@ interface WasmGame {
   player_city_fire_on_unit?(player: number, unit: number): string;
   end_turn(humanOrdersJson: string): string;
   continue_after_victory?(): void;
+  end_early?(): void;
   plan_ahead?(): number;
   save(): string;
   hash(): string;
@@ -945,6 +946,13 @@ export class WasmClient implements GameClient, TrainingEngine {
     }
     g.continue_after_victory();
     this.mutateMainAhead(g, 'Continued after victory', true);
+  }
+
+  endEarly(): void {
+    const g = this.g;
+    if (typeof g.end_early !== 'function') throw new Error('This engine build cannot end a game early.');
+    g.end_early();
+    this.mutateMainAhead(g, 'Game ended', true);
   }
 
   load(json: string): void {
