@@ -917,6 +917,22 @@ it('draws the flat map in the same frame the renderer fails, and never asks it a
   expect(asked).not.toHaveBeenCalled();
 });
 
+it('falls back to the last shown pan when the device is lost before the final drag frame', () => {
+  press('pointerdown', 600, 400);
+  press('pointermove', 708, 427);
+  frame();
+  const { x, y, zoom } = hook().camera;
+  vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  press('pointermove', 720, 430);
+  press('pointerup', 720, 430);
+  rest();
+  expect(hook().camera.x).not.toBe(x);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  act(() => { vi.mocked(createMapSurface).mock.lastCall![1]('lost'); });
+  expect(map.dataset.mapMode).toBe('2d');
+  expect(hook().camera).toMatchObject({ x, y, zoom });
+});
+
 it.each(['toggle', 'device loss'] as const)('repaints 2D banners and clears 3D hit targets immediately on %s without waiting for rAF', (reason) => {
   const city = useGame.getState().views![0]!.cities[0]!;
   const rect3d = { x: 655, y: 375, w: 129, h: 25 };
