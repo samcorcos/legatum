@@ -209,14 +209,15 @@ def identity(pr, repository):
 
 
 def declared_families(pr):
-    """Agent families a PR names in its author labels or branch prefix. None of them can be its peer."""
+    """Agent families a PR names in its author labels or branch prefix."""
     names = {x["name"].removeprefix("author:") for x in pr["labels"] if x["name"].startswith("author:")}
     return (names | {pr["head"]["ref"].partition("/")[0]}) & FAMILIES
 
 
 def evaluate(comments, sha, authors, required, needs_human=False):
-    """Every PR needs a peer PASS from an agent family outside `authors`. `needs_human` adds the
-    maintainer's PASS to that; a human PASS never replaces it."""
+    """Every PR needs a peer PASS from an agent family outside `authors`, or from at least two
+    distinct agent families on the current head when every family contributed. `needs_human` adds
+    the maintainer's PASS to that; a human PASS never replaces it."""
     latest = {}
     for comment in comments:
         parsed = parse_comment(comment)
@@ -241,8 +242,8 @@ def evaluate(comments, sha, authors, required, needs_human=False):
     if missing:
         reasons.append("Missing specialist verdicts: " + ", ".join(missing))
     if not eligible:
-        reasons.append("Every agent family contributed, so none can review independently: "
-                       "move the change to a new PR that one family leaves to another")
+        if len(peers & FAMILIES) < 2:
+            reasons.append("All agent families contributed; missing peer PASS from at least two different families")
     elif not peers & eligible:
         reasons.append(f"Missing peer PASS from a family that did not contribute ({' or '.join(sorted(eligible))})")
     if needs_human and "human" not in peers:

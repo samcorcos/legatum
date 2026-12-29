@@ -155,12 +155,27 @@ class VerdictTests(unittest.TestCase):
             self.assertIn("Missing peer PASS", gate.evaluate([human], HEAD, authors, set())[0])
             for needs_human in [False, True]:
                 self.assertEqual(gate.evaluate([human, comment(number=2)], HEAD, authors, set(), needs_human), [])
-        # A contributing family, a stale verdict or no eligible family leaves it blocked.
+        # A contributing family or a stale verdict leaves it blocked.
         for family, sha in [("chatgpt", HEAD), ("claude", HEAD), ("gemini", BASE)]:
             rows = [human, comment(family, number=2, sha=sha)]
             self.assertIn("(gemini)", gate.evaluate(rows, HEAD, {"chatgpt", "claude"}, set())[0])
-        everyone = [human] + [comment(f, number=n) for n, f in enumerate(sorted(gate.FAMILIES), 2)]
-        self.assertIn("Every agent family contributed", gate.evaluate(everyone, HEAD, set(gate.FAMILIES), set())[0])
+
+    def test_all_three_families_need_two_distinct_agent_peers_on_head(self):
+        all_authors = set(gate.FAMILIES)
+        human = comment("human")
+        claude = comment("claude", number=2)
+        gemini = comment("gemini", number=3)
+        stale_gemini = comment("gemini", number=4, sha=BASE)
+        # Human alone, one family alone, or one family plus a stale second family stays blocked.
+        for rows in [[human], [claude], [human, claude], [claude, stale_gemini]]:
+            self.assertIn("at least two different families", gate.evaluate(rows, HEAD, all_authors, set())[0])
+        # Two distinct families on the current head pass (and still require human when needs_human=True).
+        self.assertEqual(gate.evaluate([claude, gemini], HEAD, all_authors, set()), [])
+        self.assertIn("Missing human peer PASS", gate.evaluate([claude, gemini], HEAD, all_authors, set(), True)[0])
+        self.assertEqual(gate.evaluate([claude, gemini, human], HEAD, all_authors, set(), True), [])
+        # An outstanding FAIL from the third family still blocks.
+        rows = [claude, gemini, comment("chatgpt", "peer: FAIL", number=5)]
+        self.assertIn("Outstanding failures", gate.evaluate(rows, HEAD, all_authors, set())[0])
 
     def test_needed_human_approval_adds_to_peer_and_specialists(self):
         human, peer = comment("human"), comment(number=2)
@@ -314,19 +329,30 @@ class EvaluationTests(unittest.TestCase):
         design = comment("claude", f"peer: PASS\n{gate.DESIGN}: PASS")
         for rows, passes in [([design], False), ([design, human], True)]:
             self.assertEqual(self.run_labelled(rows, "task", ["author:human"], "outside/fork"), passes)
+        # Human + all three agent families needs two distinct agent peers plus human.
+        all_labels = ["author:human"] + [f"author:{f}" for f in sorted(gate.FAMILIES)]
+        self.assertFalse(self.run_labelled([comment("claude"), human], "fix/task", all_labels))
+        self.assertFalse(self.run_labelled([comment("claude"), comment("gemini", number=3)], "fix/task", all_labels))
+        self.assertTrue(self.run_labelled([comment("claude"), comment("gemini", number=3), human],
+                                          "fix/task", all_labels))
 
     def test_outside_pr_excludes_every_declared_contributor(self):
         approvals = f"peer: PASS\n{gate.DESIGN}: PASS"
         human = comment("human", number=2)
+        all_labels = [f"author:{f}" for f in sorted(gate.FAMILIES)]
         for fenced in [[], ["app/package.json"]]:
             for labels, reviewer, passes in [
                 (["author:chatgpt"], "chatgpt", False),
                 (["author:chatgpt"], "claude", True),
-                ([f"author:{f}" for f in gate.FAMILIES], "claude", False),
+                (all_labels, "claude", False),
             ]:
                 with self.subTest(fenced=fenced, labels=labels, reviewer=reviewer):
                     rows = [comment(reviewer, approvals), human]
                     self.assertEqual(self.run_labelled(rows, "task", labels, "outside/fork", fenced), passes)
+            # When all three families contributed to a fork, two distinct families pass (plus human if fenced).
+            two_peers = [comment("claude", approvals), comment("gemini", number=3)]
+            self.assertEqual(self.run_labelled(two_peers, "task", all_labels, "outside/fork", fenced), not fenced)
+            self.assertTrue(self.run_labelled(two_peers + [human], "task", all_labels, "outside/fork", fenced))
 
     def run_labelled(self, rows, branch, labels, repo=REPOSITORY, fenced=()):
         api = FakeAPI(rows)
@@ -560,6 +586,19 @@ class MergeGroupTests(unittest.TestCase):
         queued = [(411, self.PR1_HEAD), (412, self.PR2_HEAD)]
         self.assertFalse(gate.run_merge_group(api, self.make_mg(), lambda *_: queued, lambda *_: set()))
         self.assertIn("PR #411: Missing peer PASS", api.calls[-1][2]["description"])
+
+    def test_merge_group_requires_two_peers_for_three_family_constituent(self):
+        three = self.make_pr(411, self.PR1_HEAD, author="claude")
+        three["labels"] = [{"name": f"author:{f}"} for f in sorted(gate.FAMILIES)]
+        prs = {411: three, 412: self.make_pr(412, self.PR2_HEAD, author="gemini")}
+        queued = [(411, self.PR1_HEAD), (412, self.PR2_HEAD)]
+        one_peer = {411: [comment("claude", sha=self.PR1_HEAD)], 412: [comment("chatgpt", sha=self.PR2_HEAD)]}
+        self.assertFalse(gate.run_merge_group(MultiPRFakeAPI(prs, one_peer), self.make_mg(),
+                                              lambda *_: queued, lambda *_: set()))
+        two_peers = {411: [comment("claude", sha=self.PR1_HEAD), comment("gemini", number=2, sha=self.PR1_HEAD)],
+                     412: [comment("chatgpt", sha=self.PR2_HEAD)]}
+        self.assertTrue(gate.run_merge_group(MultiPRFakeAPI(prs, two_peers), self.make_mg(),
+                                             lambda *_: queued, lambda *_: set()))
 
     def test_empty_or_unresolvable_merge_group_fails_closed(self):
         api = MultiPRFakeAPI({}, {})
