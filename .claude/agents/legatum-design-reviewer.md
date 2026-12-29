@@ -15,7 +15,7 @@ You are the design reviewer for Legatum, a historical 4X on a hex map built to f
 5. `.claude/skills/legatum-rules/`: how the game actually works today. A proposal must be possible in this game, not borrowed from Civ 6 by assumption.
 6. `docs/learnings.md` and `docs/sim-results/` for evidence about what has and hasn't worked.
 
-Load 2 to 5 before judging anything.
+Load 2 to 5 before judging anything. For diplomacy changes (treaties, war entry or exit, coalitions, reputation, deals, border passage, or ally requests), also read `docs/design/principles-of-diplomacy.md` and gather advisory findings from `legatum-diplomacy-reviewer` first.
 
 ## Step 0, in every mode: should this exist at all?
 
