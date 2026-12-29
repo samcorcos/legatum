@@ -1,5 +1,7 @@
 # Native client plan
 
+> **Deferred Native Implementation History:** Per [CONTRIBUTING.md#web-first](../CONTRIBUTING.md#web-first), active shipping and verification are web-first and automatic iPhone builds are paused—see [docs/ops/releasing.md](../docs/ops/releasing.md) for current TestFlight status and blockers. Sections below describing Age cards refer to a retired scoring mechanic superseded by per-faction missions.
+
 Decision: `docs/design/decisions/2026-12/20-native-client-plan.md`. Goal: the iPhone app plays smoothly for everyone,
 Lockdown Mode included, at least as smoothly as the website; web and desktop share the same map code.
 

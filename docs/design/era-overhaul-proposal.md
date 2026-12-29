@@ -1,5 +1,7 @@
 # Era and research overhaul: proposal (draft, 2026-10-10)
 
+> **Historical / Superseded Proposal (October 2026):** Retained for historical reference only. The live game has since moved past this draft (now nine eras with Industry as the default tech tree, and per-faction missions instead of crowns/titles); see [.claude/skills/legatum-rules/references/index.md](../../.claude/skills/legatum-rules/references/index.md) for current rules.
+
 > **The user's decisions on 2026-10-10 supersede parts of this draft. The live doc is (a private document, not published) Seven eras ending in a living Future era (drones, humanoid robots, fusion, quantum computing, recursive AI). Era length is set from the measured war cycle at both speeds. The team target is 20. No navy. Crowns, era objectives and escalating overreach are approved.
 
 Draft from the lead for the user's review. Nothing here is decided until the user picks it. Decisions then go to the design doc's decisions log and the `legatum-design` skill. Standard speed unless marked; Quick is half. Every number marked "start" is a tuning knob, not a measured value.

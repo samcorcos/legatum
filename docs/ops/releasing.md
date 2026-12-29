@@ -1,7 +1,7 @@
 # Releasing Legatum
 
-One thing reaches players: the web build ("Play in your browser") at https://playlegatum.com (a custom domain on the Cloudflare Pages project `legatum-game`; https://legatum-game.pages.dev serves the same deploy and stays, because a browser keeps saves per address and games begun there live there), with the
-online lobby's relay (`infra/relay`) beside it. Both are deployed by GitHub Actions from this repository. No secret value is written here or anywhere in the repository; secrets live
+The continuously deployed public release is the web build ("Play in your browser") at https://playlegatum.com (a custom domain on the Cloudflare Pages project `legatum-game`; https://legatum-game.pages.dev serves the same deploy and stays, because a browser keeps saves per address and games begun there live there), with the
+online lobby's relay (`infra/relay`) beside it. Separate packaged shells—the manual iPhone TestFlight build and the unsigned desktop app builds (Windows, macOS, Linux)—wrap the same web bundle and are described in their own sections below. All release workflows run via GitHub Actions from this repository. No secret value is written here or anywhere in the repository; secrets live
 only in the repository's Actions settings (Settings → Secrets and variables → Actions).
 
 ## The web build (Cloudflare Pages)

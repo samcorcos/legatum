@@ -1,5 +1,7 @@
 # Mobile (in the browser)
 
+> **Historical Plan:** This early browser-phone plan is retained for historical reference. Current platform policy is web-first ([CONTRIBUTING.md#web-first](../CONTRIBUTING.md#web-first)), and deferred native iPhone implementation history lives in [plans/native-client.md](native-client.md) and [docs/ops/releasing.md](../docs/ops/releasing.md).
+
 Goal: play Legatum on a phone or tablet in its browser, solo against AIs or in an online game, with the same engine
 and rules as everywhere else. The web build is the only way players get the game: the desktop and iOS apps were
 dropped on 2026-11-22. Testers can also install it on an iPhone from TestFlight, as the same web build inside a

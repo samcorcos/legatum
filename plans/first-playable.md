@@ -1,5 +1,7 @@
 # First playable: engineering spec
 
+> **Historical / Completed Milestone:** All 13 stories in [first-playable.prd.json](first-playable.prd.json) passed. This spec is retained for historical reference only; its original sci-fi terminology, hot-seat flow, and early rules contracts have been superseded by the live rules reference ([.claude/skills/legatum-rules/references/index.md](../.claude/skills/legatum-rules/references/index.md)) and [ARCHITECTURE.md](../ARCHITECTURE.md).
+
 The contract every piece of the first playable is built against. Design intent lives in the design doc (see CLAUDE.md); this file holds the concrete rules, numbers and interfaces for this milestone. Numbers are starting values for simulation tuning, not final balance. Revised after an independent review by gpt-6-astra (`.reviews/astra-spec-review.md`, 2026-09-26).
 
 **Done means:** two humans on one computer play a full game in the browser against 6 scripted AIs: explore, found cities, grow, research, fight, and race on a live victory-point track, with simultaneous turns, save/resume and autosave.

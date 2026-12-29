@@ -1,5 +1,7 @@
 # Backlog
 
+> **Historical / Retired Queue:** This Astra runner queue is retired and retained for historical reference only. Active work, triage, and coordination now live in GitHub Issues under [docs/ops/multi-agent.md](../docs/ops/multi-agent.md).
+
 > 2026-11-22: the desktop (Tauri) app, the native `legatum-server` and LAN play were dropped; the game is web-only. Rows below that mention them are history. Online play: plans/online-play.md.
 
 **Balance philosophy (user, 2026-09-26):** asymmetry over balance, TI4 not Eclipse. Keep factions bold and even lopsided; balance only prevents a faction that dominates (>~20% of its seats) or never matters (<~6%). Never homogenize factions to even out win rates.

@@ -2,9 +2,10 @@
 
 2026-11-21: two players should click **Multiplayer**, see hosted games in a lobby, click one and play. The game
 list is the main way to join; a host can also share an invite link (2026-11-27). Players need no Terminal, LAN setup
-or firewall changes. 2026-11-22: the game is a web app
-(the desktop app was dropped), so the host's game runs **in the host's browser tab**, in the WASM engine; the
-cloud only lists games and passes messages. There is no game server program anymore.
+or firewall changes. 2026-11-22: when the original native Tauri desktop app and `legatum-server` were dropped,
+online hosting moved **into the host's browser tab**, in the WASM engine; the cloud only lists games and passes
+messages, and there is no game server program anymore. (A thin offline Electron desktop shell wrapping the same
+web build returned later—see [docs/design/decisions/2026-12/19-desktop-app-returns.md](../docs/design/decisions/2026-12/19-desktop-app-returns.md)—and keeps the same in-page WASM host.)
 
 This file is the contract between the parts. `plans/lan-protocol.md` stays the contract for the game protocol
 itself (the messages between a player's UI and the host), which did not change.
