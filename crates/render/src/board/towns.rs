@@ -113,6 +113,8 @@ pub fn chosen(lots: &[Lot], age: usize, population: u32) -> Vec<usize> {
     (0..lots.len())
         .filter(|&k| ["town", swap, edge].contains(&lots[k].part.as_str()))
         .filter(|&k| lots[k].kind != Some(Kind::Peak) || lots[k].model.starts_with(&peak))
+        // The smallest Ancient town has no temple yet.
+        .filter(|&k| size(population) > 0 || lots[k].model != "temple")
         .collect()
 }
 
