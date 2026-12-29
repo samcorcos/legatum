@@ -235,10 +235,7 @@ struct Ctx<'a> {
 impl<'a> Ctx<'a> {
     /// The turn's events seen whole.
     fn complete(&self) -> impl Iterator<Item = &'a Event> {
-        self.events.iter().filter_map(|e| match e {
-            VisibleEvent::Complete(e) => Some(e),
-            VisibleEvent::Spatial(_) => None,
-        })
+        self.events.iter().filter_map(VisibleEvent::as_event)
     }
 
     /// The views, the later first.
@@ -484,7 +481,7 @@ pub fn format_events_watching(
             }
         } else if let Some(b) = block(e) {
             Some(event::blocked_line(&ctx, &b))
-        } else if let VisibleEvent::Complete(e) = e {
+        } else if let Some(e) = e.as_event() {
             event::event_line(&ctx, i, e).map(|l| match icon::event_icon(&ctx, e) {
                 Some(icon) => ReportLine { icon, ..l },
                 None => l,
@@ -518,7 +515,7 @@ fn folded(
                 .filter_map(block)
                 .any(|x| x.unit == b.unit && x.reason.starts_with(MOVE_STOPPED_PREFIX));
     }
-    let VisibleEvent::Complete(e) = e else {
+    let Some(e) = e.as_event() else {
         return false;
     };
     match e {

@@ -7,7 +7,7 @@ import { FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
 import { MAX_PLAYERS } from '../../gameSetup';
 import { leaderPortraitUrl } from '../../brand/ornaments';
-import { addSlot, INDUSTRY_DESCRIPTION, LEVEL_LABEL, levelOf, lockedFor, mapSizeLabel, MAP_SIZES, MISSIONS_DESCRIPTION, offeredLevels, PROVINCES_DESCRIPTION, setDifficulty, setIndustry, setMapSize, setMissions, setProvinces, setSlot, type Lobby, type MapSizeId, type Slot, type SlotKind } from '../../lobby';
+import { addSlot, INDUSTRY_DESCRIPTION, LEVEL_LABEL, levelOf, lockedFor, mapSizeLabel, MAP_SIZES, offeredLevels, PROVINCES_DESCRIPTION, setDifficulty, setIndustry, setMapSize, setProvinces, setSlot, type Lobby, type MapSizeId, type Slot, type SlotKind } from '../../lobby';
 import { useLobbyFlow } from '../../lobbyFlow';
 import { teamLabels } from '../../lobbySeats';
 import { hostedJoinCode, hostedRoomId } from '../../net/hosting';
@@ -29,7 +29,7 @@ const timerText = (s: number) => s === 0 ? 'no turn timer' : s < 60 ? `${s} s tu
 const timerShort = (s: number) => s === 0 ? 'Off' : s < 60 ? `${s} s` : `${s / 60} min`;
 /** The room's settings in one line: "Standard map · Hard AI · no turn timer". */
 const settingsLine = (l: Lobby) => {
-  const beta = [l.industry ? 'Industry' : null, l.provinces ? 'Provinces' : null, l.missions ? 'Missions' : null].filter(Boolean);
+  const beta = [l.industry ? 'Industry' : null, l.provinces ? 'Provinces' : null].filter(Boolean);
   return `${beta.length ? `${beta.join(' + ')} (Beta) · ` : ''}${mapSizeLabel(l.mapSize)} map · ${LEVEL_LABEL[levelOf(l)]} AI · ${timerText(l.turnTimerSeconds ?? 0)}`;
 };
 const people = (s: Slot) => s.faction === 'Random' ? 'Random people' : FACTION_INFO[s.faction].name;
@@ -59,7 +59,7 @@ export function HostRoom() {
     </Page>;
   }
   if (picking !== null) {
-    return <PeopleRoster value={lobby.slots[picking]!.faction} seat={{ title: picking === 0 ? 'Your people' : 'Choose an empire', own: picking === 0, locked: lockedFor(lobby.slots[picking]!), missions: lobby.missions && !lobby.blitz }}
+    return <PeopleRoster value={lobby.slots[picking]!.faction} seat={{ title: picking === 0 ? 'Your people' : 'Choose an empire', own: picking === 0, locked: lockedFor(lobby.slots[picking]!) }}
       onPick={(faction) => { setLobby(setSlot(lobby, picking, { faction })); setPicking(null); }} onClose={() => setPicking(null)} />;
   }
   const label = teamLabels(lobby);
@@ -205,13 +205,6 @@ function SettingsSheet({ lobby, onChange, onClose }: { lobby: Lobby; onChange: (
         testid="room-provinces"
         onChange={(on) => onChange(setProvinces(lobby, on))}
       /></li>
-      <li><SwitchRow
-        label={<>Mission trees <span className="m-seg-tag" data-testid="beta-tag-missions">Beta</span></>}
-        sub={MISSIONS_DESCRIPTION}
-        on={Boolean(lobby.missions)}
-        testid="room-missions"
-        onChange={(on) => onChange(setMissions(lobby, on))}
-      /></li>
     </ul>
     <div className="m-sec">Only for you</div>
     <LiveFeedbackOption lobby={lobby} onChange={onChange} />
@@ -262,7 +255,7 @@ export function GuestRoom() {
   const lobby = lobbyFromStaging(staging);
   const me = mySeat !== null ? staging.occupants[mySeat] : null;
   if (picking && mySeat !== null && me) {
-    return <PeopleRoster value={me.faction} seat={{ title: 'Your people', own: true, locked: lockedFor({ kind: 'human' }), missions: lobby.missions && !lobby.blitz }}
+    return <PeopleRoster value={me.faction} seat={{ title: 'Your people', own: true, locked: lockedFor({ kind: 'human' }) }}
       onPick={(faction) => { g().updateStagingSeat({ faction }); setPicking(false); }} onClose={() => setPicking(false)} />;
   }
   const label = teamLabels(lobby);

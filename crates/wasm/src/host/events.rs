@@ -214,4 +214,67 @@ mod alliance_visibility {
             assert!(!json.contains("ProposalAccepted"));
         }
     }
+
+    /// The mark on the blow that ended a rival reaches an online player's report and survives the wire (#3700).
+    #[test]
+    fn an_online_turn_carries_the_decisive_mark_to_both_credited_seats_only() {
+        use crate::host::protocol::{ServerMessage, TurnReport};
+        use legatum_core::Event;
+        let mut s = new_game(&GameSetup::all_ai(15));
+        // Two players on one team, as in online co-op.
+        s.player_mut(PlayerId(1)).team = s.player(PlayerId(0)).team;
+        let city = s
+            .cities
+            .keys()
+            .next()
+            .copied()
+            .unwrap_or(legatum_core::CityId(1));
+        let us = PlayerId(0);
+        let rival = |not: &[PlayerId]| {
+            s.players
+                .iter()
+                .find(|p| p.team != s.player(us).team && !not.contains(&p.id))
+                .unwrap()
+                .id
+        };
+        let fallen = rival(&[]);
+        let events = [
+            Event::CityCaptured {
+                city,
+                from: fallen,
+                to: us,
+                bounty: None,
+                walled: false,
+            },
+            Event::PlayerEliminated {
+                player: fallen,
+                rebels: 0,
+            },
+        ];
+        let wire = |p| {
+            let view = player_view(&s, p);
+            let message = serde_json::to_string(&ServerMessage::Turn(TurnReport {
+                turn: 2,
+                events: visible_events(&events, &view, &view),
+                hash: "0".into(),
+                finished: false,
+                winner: None,
+            }))
+            .unwrap();
+            let raw: serde_json::Value = serde_json::from_str(&message).unwrap();
+            serde_json::from_value::<Vec<VisibleEvent>>(raw["events"].clone()).unwrap()
+        };
+        for p in [us, PlayerId(1)] {
+            let ours = wire(p);
+            assert!(matches!(ours[0], VisibleEvent::Decisive(_)));
+            assert!(matches!(ours[1], VisibleEvent::Complete(_)));
+        }
+        for p in [fallen, rival(&[fallen])] {
+            assert!(
+                !serde_json::to_string(&wire(p))
+                    .unwrap()
+                    .contains("decisive")
+            );
+        }
+    }
 }

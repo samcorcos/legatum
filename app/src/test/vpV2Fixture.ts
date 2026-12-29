@@ -81,7 +81,9 @@ export interface V2Options {
 
 export function withV2(base: PlayerView, o: V2Options = {}): PlayerView {
   const view = structuredClone(base);
-  view.rule_experiments = { ...view.rule_experiments, ...((o.lead || o.rivalLead) ? { decadence_slope: 45 } : {}), ...o.rules };
+  // Age cards belong to games saved before missions became the only scoring.
+  delete view.missions;
+  view.rule_experiments = { ...view.rule_experiments, missions: undefined, ...((o.lead || o.rivalLead) ? { decadence_slope: 45 } : {}), ...o.rules };
   const era = o.era ?? 2, scored = o.scored ?? [];
   const rival = view.players.find((p) => p.team !== view.team && p.alive)!;
   const others = view.players.filter((p) => p.alive && p.id !== view.me);

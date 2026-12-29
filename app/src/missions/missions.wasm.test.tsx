@@ -30,7 +30,7 @@ import { CityPanel } from '../ui/CityPanel';
 import { QUESTIONS } from '../ui/ask/questions';
 import { productionAdvice } from '../ui/productionAdvice';
 import { GuideContent } from '../ui/GuideContent';
-import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
+import { FactionSheetView } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
@@ -409,12 +409,9 @@ describe('what missions replace', () => {
     expect(said.length).toBeGreaterThan(70);
     for (const line of said) expect(line).not.toMatch(/\bVP\b|\bpoints?\b|to score/);
   });
-  it('a people’s sheet names its mission tree in place of its goal when the game being set up has missions', () => {
-    const sheet = (on: boolean) => renderToStaticMarkup(<MissionsSetup.Provider value={on}><FactionSheetView faction="Russia" sheetId="s" /></MissionsSetup.Provider>);
-    const title = missionTrees()!.get('Russia')!.title;
-    expect(sheet(true)).toContain(title);
-    expect(sheet(true)).not.toContain('fs-goal-location');
-    expect(sheet(false)).not.toContain(title);
+  it('a people’s sheet names its mission tree', () => {
+    const sheet = renderToStaticMarkup(<FactionSheetView faction="Russia" sheetId="s" />);
+    expect(sheet).toContain(missionTrees()!.get('Russia')!.title);
   });
   it('no Age card, no goal VP and no goal point is on offer', () => {
     expect(ageCards(view)).toEqual([]);

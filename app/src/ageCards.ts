@@ -216,7 +216,7 @@ export function activeAgePayment(player: PlayerPublic | undefined, era: number) 
 
 /** Every Age begun so far as a card for the viewer, oldest Age first. `orders` and `errors` mark a payment ordered this turn. */
 export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []): AgeCard[] {
-  // Mission trees (Beta): missions score in place of the Age cards.
+  // Missions score in place of the Age cards.
   if (missionsOn(view)) return [];
   const me = view.players.find((p) => p.id === view.me);
   const queued = pendingAgePayment(orders, errors);

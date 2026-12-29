@@ -447,7 +447,7 @@ describe('one decision at a time', () => {
     const { view, ctx } = await opening();
     expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])?.steps[0]?.instruction).toMatch(/^Tap /);
     view.turn = 2;
-    expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open it.', key: 'L' });
+    expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open the Turn report.', key: 'L' });
     expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome'], [])?.steps[0]).toEqual({ instruction: 'Tap This Turn, then Turn report.', key: undefined, target: null });
     // The shell's turn medallion names the row; under Research (a page) the tip waits.
     expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe('Tap Turn 2, then Last turn.');

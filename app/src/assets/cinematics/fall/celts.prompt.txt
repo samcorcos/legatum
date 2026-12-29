@@ -1,0 +1,20 @@
+# Empire fall cinematic: celts (#3700)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s trimmed to 5.0s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-28
+# Delivery: https://cinematics.playlegatum.com/fall/celts/c3fd921ea71f7c62605fb37120fda6c6893ccb6b908b1e198fb6b6532aeebfc2.mp4
+# SHA-256: c3fd921ea71f7c62605fb37120fda6c6893ccb6b908b1e198fb6b6532aeebfc2
+# Bytes: 4670485
+# Format: 1920x1080, 24 fps, 5.000 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action historical cinema, single uninterrupted continuous sweeping aerial crane shot, zero cuts, zero text, zero watermarks, zero letterboxing. Triumphant golden morning sunlight breaks through thinning wisps of pale smoke and valley mist over a monumental Iron Age Celtic hilltop oppidum fortress with massive dry-stone and timber ramparts, thatched timber roundhouses, and ancient standing stones crowning an emerald highland ridge above sweeping pine-clad valleys. The great carved oak fortress gates stand wide open in stillness as a weathered forest-green and ochre banner slowly lowers down a rough-hewn timber pole beside the gatehouse, while a flock of white birds bursts upward across the sunlit ridge into the bright open sky. Sweeping, celebratory, definitive sense of a long war finally won and peace returning, with zero soldiers, zero modern objects, zero readable letters. Natural ambient audio only: crisp highland wind over heather and timber eaves, fluttering bird wings, distant birdsong. No music, no voices, no speech.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+# Trimmed cleanly at 5.0 s before a late-frame banner detachment at 5.5 s.
+ffmpeg -y -t 5.0 -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=4.25:d=0.75" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=4.25:d=0.75" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart celts.mp4

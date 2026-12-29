@@ -1,7 +1,7 @@
 // What a people's roster tile and card say: one place for the words, read by the phone's roster and card
 // (PeopleRoster.tsx, FactionPager.tsx) and written out for the native iPhone app (peopleCardExport.test.ts).
 // Every rule line comes from factionSheets.ts and data.ts.
-import { FACTIONS, FACTION_GOAL, FACTION_INFO, factionGoalAsk, factionGoalVp } from '../../data';
+import { FACTIONS, FACTION_INFO } from '../../data';
 import { FACTION_SHEETS } from '../../factionSheets';
 import type { FactionChoice } from '../../lobby';
 
@@ -27,7 +27,6 @@ export interface PeopleCard {
   note: string | null;
   strengths: string[];
   price: string | null;
-  goal: { name: string; terms: string } | null;
   /** The filled button for the player's own seat, and for any other. */
   play: string;
   choose: string;
@@ -38,7 +37,7 @@ export function peopleCard(f: FactionChoice): PeopleCard {
   if (f === 'Random') {
     return {
       id: f, name: 'Random people', identity: 'A surprise', motto: null, beta: false,
-      note: 'Any people except a beta one, chosen when the game begins.', strengths: [], price: null, goal: null,
+      note: 'Any people except a beta one, chosen when the game begins.', strengths: [], price: null,
       play: 'Play a random people', choose: 'Choose a random people',
     };
   }
@@ -49,7 +48,6 @@ export function peopleCard(f: FactionChoice): PeopleCard {
     id: f, name, identity: sheet.identity, motto: `“${motto}”`, beta: sheet.beta === true, note: null,
     strengths: pairs.flatMap((p) => p.strength ? [p.strength] : []).slice(0, 2),
     price: pairs.find((p) => p.price)?.price ?? null,
-    goal: factionGoalVp(f) > 0 ? { name: FACTION_GOAL[f].name, terms: factionGoalAsk(f) } : null,
     play: `Play as ${name}`, choose: `Choose ${name}`,
   };
 }

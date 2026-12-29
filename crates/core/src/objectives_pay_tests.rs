@@ -1374,6 +1374,7 @@ fn payments_are_public() {
         crate::event_visibility::visible_events(events, &before, &now)
             .into_iter()
             .filter_map(|v| match v {
+                crate::event_visibility::VisibleEvent::Decisive(d) => Some(d.event),
                 crate::event_visibility::VisibleEvent::Complete(e) => Some(e),
                 crate::event_visibility::VisibleEvent::Spatial(_) => None,
             })
