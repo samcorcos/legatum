@@ -828,8 +828,8 @@ def quantised(w):
     return np.concatenate([np.where(s > 0, who, 0), s], 1).astype('u1')
 
 
-def write(name, folder, man, sheet, levels, base, clips, turn=0., bones=21, quality=90):
-    """`levels` are lists of meshes. `clips` are (name, rows, what the list says of it)."""
+def write(name, folder, man, sheet, levels, base, clips, turn=0., bones=21, quality=90, gait=None):
+    """`levels` are lists of meshes. `clips` are (name, rows, what the list says of it). `gait` says how he walks (`march::Gait`)."""
     files, rows, corners, indices = {k: b'' for k in ('mesh.v', 'mesh.i', 'skin.v')}, [], 0, 0
     for meshes in levels:
         n = sum(len(m.v) for m in meshes)
@@ -852,6 +852,8 @@ def write(name, folder, man, sheet, levels, base, clips, turn=0., bones=21, qual
     out = {'base': base | {'rest': turn}, 'bones': bones, 'clips': listed, 'format': 1, 'poses': len(poses),
            'models': {name: {'high': round(float(p[:, 2].max()), 3), 'levels': rows, 'radius': round(float(np.hypot(p[:, 0], p[:, 1]).max()), 3)}},
            'paint': {'quality': quality, 'size': SHEET.tolist()}, 'sha256': {k: hashlib.sha256(d).hexdigest() for k, d in files.items()}}
+    if gait:
+        out['gait'] = gait
     files['manifest.json'] = (json.dumps(out, sort_keys=True) + '\n').encode()
     for k, d in files.items():
         (folder / k).write_bytes(d)
