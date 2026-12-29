@@ -262,7 +262,7 @@ pub enum Order {
     BuyCity {
         city: CityId,
     },
-    /// Mission trees (Beta, `missions`): begin a mission in one of your cities, move it to another
+    /// Mission trees (`missions`): begin a mission in one of your cities, move it to another
     /// (it starts over), or stop it (`city: None`). Free, and counted from this turn.
     PursueMission {
         chapter: u8,

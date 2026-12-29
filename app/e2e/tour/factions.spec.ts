@@ -5,7 +5,7 @@ import { test, expect, soloContext } from '../fixtures';
 import { disableHints } from '../autosave';
 import { endPlanning } from '../turnActions';
 import { openRivals } from '../rivalsDrawer';
-import { FACTION_INFO, TECHS } from '../../src/data';
+import { FACTION_INFO, RULES, TECHS } from '../../src/data';
 import { contextFromViews, formatEvents } from '../../src/format';
 import { coreFixture } from '../../src/test/coreFixture';
 import { wallsFixture } from '../../src/test/wallsFixture';
@@ -180,7 +180,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await endPlanning(p3);
       await expect(p3.getByTestId('turn-number')).toHaveText('92');
       const known = await p3.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat].research.known.length; });
-      expect(known).toBe(6); // three known plus all three free picks: Masonry, Writing and Iron Working are open
+      // Three known plus all three free picks (Masonry, Writing and Iron Working are open), and the ones only Industry has.
+      expect(known).toBe(6 + RULES.techsLeftOut.length);
       // All three granted picks were spent at once, so nothing is still owed.
       await expect(p3.getByTestId('free-techs-prompt')).toHaveCount(0);
     } finally { await rival.close(); }
@@ -440,7 +441,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const sheet = page.getByRole('dialog', { name: 'Choose your empire' }).getByTestId('faction-sheet');
     await expect(sheet).toContainText('Flower Wars');
     await expect(sheet).toContainText('train horse-mounted units.');
-    await expect(sheet).toContainText('Offer 30 population');
+    await expect(sheet).toContainText('Missions');
     expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await shot(page, size, '01-faction-sheet');
   });

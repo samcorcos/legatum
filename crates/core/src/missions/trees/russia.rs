@@ -6,7 +6,7 @@ use crate::types::UnitKind::{
 
 pub(super) const TREE: Tree = Tree {
     title: "The gathering of the lands",
-    ambition: "Every regiment you raise is a family that will not till the frontier. Who will live there?",
+    ambition: "Every unit you raise is a family that will not till the frontier. Who will live there?",
     missions: [
         [
             Mission {

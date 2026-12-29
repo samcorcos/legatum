@@ -140,6 +140,8 @@ merges and schedules cannot trigger it. Web releases proceed independently.
 
 - For an unsigned check, select the branch and leave both **upload** and **screens_of** unset.
 - For Simulator pictures, follow [the native tour instructions](../../mobile/README.md#screenshots-of-the-native-screens).
+- **Do not upload a build until #3901 is done.** Every new game plays missions (#3872), and the native app has no screen to
+  begin one, so iPhone players could not score through them.
 - For an explicitly requested TestFlight release, select `master`, leave **screens_of** blank and check
   **upload**. The optional version defaults to the version in `app/package.json`. Check the release notes
   and confirm the intended commit before dispatch.

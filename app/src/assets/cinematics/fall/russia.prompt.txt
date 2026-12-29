@@ -1,0 +1,20 @@
+# Empire fall cinematic: russia (#3700)
+# HELD BACK 2026-12-29, not in manifest.json: modern apartment blocks stand behind the walls. The still card shows until a new cut passes art review.
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-28
+# Delivery: https://cinematics.playlegatum.com/fall/russia/ca1cd96d81a4f402f3e3f90892e18e8325b0a2a994616c9d3551bbbdb86214e8.mp4
+# SHA-256: ca1cd96d81a4f402f3e3f90892e18e8325b0a2a994616c9d3551bbbdb86214e8
+# Bytes: 5999670
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action historical cinema, single uninterrupted continuous sweeping aerial crane shot, zero cuts, zero text, zero watermarks, zero letterboxing. Triumphant golden winter-morning sunlight breaks through thinning wisps of pale smoke over a monumental Russian red-brick kremlin fortress with swallowtail battlements, a towering spire gatehouse, and gleaming golden onion-domed cathedrals overlooking a wide snow-dusted river and silver birch forests. The massive iron-bound timber kremlin gates stand wide open in stillness as a plain weathered forest-green and gold cloth banner slowly lowers down the gatehouse flagpole, while a flock of white doves bursts upward past the sunlit golden domes into the crisp blue sky. Sweeping, celebratory, definitive sense of a long war finally won and peace returning, with zero soldiers, zero modern objects, zero readable letters. Natural ambient audio only: deep resonant distant bronze cathedral bell tolling once, fluttering dove wings, crisp winter breeze. No music, no voices, no speech.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart russia.mp4

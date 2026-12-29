@@ -1,0 +1,19 @@
+# Empire fall cinematic: germany (#3700)
+# Model: Google Flow (`Omni 1.2 Flash`, Text-to-Video, 16:9, 8s, 720p Original -> Lanczos 1920x1080)
+# Date: 2026-12-28
+# Delivery: https://cinematics.playlegatum.com/fall/germany/5e3262acf894de28d6a990d3307440896e3e078e9a07b0e8b7d94bd4d1d3bcd4.mp4
+# SHA-256: 5e3262acf894de28d6a990d3307440896e3e078e9a07b0e8b7d94bd4d1d3bcd4
+# Bytes: 5792206
+# Format: 1920x1080, 24 fps, 8.043 s, H.264 CRF 20 yuv420p + AAC 96k +faststart
+
+## Prompt
+Full-frame 16:9 edge-to-edge live-action historical cinema, single uninterrupted continuous sweeping aerial crane shot, zero cuts, zero text, zero watermarks, zero letterboxing. Triumphant golden morning sunlight breaks through thinning wisps of pale smoke over a monumental German imperial stone castle, slate-roofed timbered guild town, and soaring twin Gothic cathedral spires overlooking a wide sunlit river valley lined with wooded hills and terraced vineyards. The massive arched stone fortress gates stand wide open in stillness as a plain weathered charcoal-and-gold striped banner slowly lowers down the central keep flagpole, while a flock of white doves bursts upward past the sunlit stone battlements into the bright open sky. Sweeping, celebratory, definitive sense of a long war finally won and peace returning, with zero soldiers, zero emblems, zero modern objects, zero readable letters. Natural ambient audio only: deep resonant distant bronze cathedral bell tolling once, fluttering dove wings, gentle valley breeze. No music, no voices, no speech.
+
+## Final Cut Command
+# Source: Google Flow Omni 1.2 Flash 720p Original, Lanczos-scaled to 1920x1080.
+ffmpeg -y -i raw_720p.mp4 \
+  -vf "scale=1920:1080:flags=lanczos,setsar=1,fps=24,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=7.23:d=0.7" \
+  -af "afade=t=in:st=0:d=0.35,afade=t=out:st=7.23:d=0.7" \
+  -c:v libx264 -preset slow -crf 20 -pix_fmt yuv420p \
+  -c:a aac -b:a 96k -ar 48000 -ac 2 \
+  -movflags +faststart germany.mp4

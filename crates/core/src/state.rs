@@ -1222,7 +1222,7 @@ pub struct Player {
     /// VP v2: each era this empire has entered, from the second on (`objectives`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub eras: BTreeMap<u8, crate::objectives::EraRecord>,
-    /// Mission trees (Beta): the missions this empire has begun, by `missions::Slot::key`.
+    /// Mission trees: the missions this empire has begun, by `missions::Slot::key`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub missions: BTreeMap<u8, crate::missions::MissionRecord>,
     /// Permanently chosen on completion; captured buildings never populate this field.

@@ -653,21 +653,57 @@ fn check_auto_fire(state: &GameState, u: &crate::state::Unit, enabled: bool) -> 
     Ok(())
 }
 
+/// Separate lazy `order_check_view` slots for plain relations and projected surprise-war
+/// relations so order-list permutations can never cross-contaminate checks (for example,
+/// `SetAutomation` always reads `plain` while `MoveUnitPath` reads `at_war`).
+#[derive(Default)]
+pub(crate) struct OrderCheckViews {
+    plain: Option<PlayerView>,
+    at_war: Option<PlayerView>,
+}
+
+impl OrderCheckViews {
+    fn plain(&mut self, state: &GameState, player: PlayerId) -> &PlayerView {
+        self.plain
+            .get_or_insert_with(|| crate::view::order_check_view(state, player))
+    }
+
+    fn at_war(
+        &mut self,
+        state: &GameState,
+        player: PlayerId,
+        at_war_now: &[TeamId],
+    ) -> &PlayerView {
+        if at_war_now.is_empty() {
+            return self.plain(state, player);
+        }
+        if self.at_war.is_none() {
+            let mut projected = self.plain(state, player).clone();
+            crate::forecast::project_wars_on_view(&mut projected, at_war_now);
+            self.at_war = Some(projected);
+        }
+        self.at_war.as_ref().expect("initialized above")
+    }
+}
+
 /// Validation for one unit-action order. `acted` tracks units already ordered in this list,
 /// `gold` the treasury left after earlier upgrades in the list, and `projected` the lazy
 /// post-order state reflecting earlier accepted upgrades, Siege purchases, and disbands in list
-/// order (matching `resolve_units`). `declared` holds the teams this list validly declares War on.
+/// order (matching `resolve_units`). `declared` holds the teams this list validly declares War on
+/// (including delayed Alliance breaches), while `at_war_now` holds the surprise-war targets and
+/// direct defensive allies that enter War immediately at the start of resolution.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn validate_unit_order(
     state: &GameState,
     player: PlayerId,
     order: &Order,
     declared: &BTreeSet<TeamId>,
+    at_war_now: &[TeamId],
     acted: &mut BTreeSet<UnitId>,
     gold: &mut i32,
     projected: &mut Option<GameState>,
     vision: &mut Option<BitSet>,
-    view: &mut Option<PlayerView>,
+    views: &mut OrderCheckViews,
 ) -> Result<(), String> {
     let id = order_unit(order).expect("unit order");
     if matches!(order, Order::DisbandUnit { .. })
@@ -711,11 +747,11 @@ pub(crate) fn validate_unit_order(
     }
     match order {
         Order::MoveUnitPath { to, path, .. } => {
-            let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
-            check_declared_path(view, u.kind, u.pos, *to, path, |team| {
+            let path_view = views.at_war(state, player, at_war_now);
+            check_declared_path(path_view, u.kind, u.pos, *to, path, |team| {
                 declared.contains(&team)
             })?;
-            allied_city_destination(view, player, *to)
+            allied_city_destination(path_view, player, *to)
         }
         Order::SetAutomation {
             automation,
@@ -723,22 +759,31 @@ pub(crate) fn validate_unit_order(
             stop_reason,
             ..
         } => {
-            let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
-            check_automation(view, id, *automation, path, *stop_reason)
+            let plain = views.plain(state, player);
+            check_automation(plain, id, *automation, path, *stop_reason)
         }
         Order::SetAutoFire { enabled, .. } => check_auto_fire(state, u, *enabled),
         Order::MoveUnit { to, .. } => {
-            let view = view.get_or_insert_with(|| crate::view::order_check_view(state, player));
-            check_known_move(view, u.kind, u.pos, *to).or_else(|err| {
+            let plain_result = check_known_move(views.plain(state, player), u.kind, u.pos, *to);
+            plain_result.or_else(|err| {
                 if declared.is_empty() {
                     return Err(err);
                 }
-                // Check the route with the borders that apply when War starts.
-                let at_war = with_declarations(view, |team| declared.contains(&team));
-                check_known_move(&at_war, u.kind, u.pos, *to)
-                    .map_err(|_| shelter_notice(&at_war, *to).map_or(err, String::from))
+                // Check the route with the borders that apply when War starts: projected
+                // surprise-war entrants plus any delayed declarations (e.g. Alliance breach).
+                let projected = views.at_war(state, player, at_war_now);
+                let mut extra_declared = None;
+                let check_view = if declared.iter().all(|t| at_war_now.contains(t)) {
+                    projected
+                } else {
+                    extra_declared.insert(with_declarations(projected, |team| {
+                        declared.contains(&team)
+                    }))
+                };
+                check_known_move(check_view, u.kind, u.pos, *to)
+                    .map_err(|_| shelter_notice(check_view, *to).map_or(err, String::from))
             })?;
-            allied_city_destination(view, player, *to)
+            allied_city_destination(views.plain(state, player), player, *to)
         }
         Order::FoundCity { .. }
             if u.kind != UnitKind::Settler

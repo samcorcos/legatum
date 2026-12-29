@@ -1899,8 +1899,8 @@ pub struct PlayerView {
     /// a Live or Held goal always has one. Rivals' progress is private.
     #[serde(default)]
     pub faction_goal: Option<crate::goals::FactionGoalView>,
-    /// Mission trees (Beta): all 12 of your own, and what every other empire has begun or done
-    /// (`missions::views`). Empty with the beta off.
+    /// Mission trees: all 16 of your own, and what every other empire has begun or done
+    /// (`missions::views`). Empty in a game without missions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missions: Vec<crate::missions::MissionView>,
     /// The viewer's one-time actions and pending free technologies (`rules::actions`).

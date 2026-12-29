@@ -1,4 +1,4 @@
-// A missions game (Mission trees, #3430) made from a checked-in late save: the beta switched on, the human's people
+// A missions game (Mission trees, #3430) made from a checked-in late save: missions switched on, the human's people
 // changed, and some missions already begun or done. The game's JSON holds u64 words a JavaScript number would round, so
 // its text is edited in place and never re-serialized.
 import type { Page } from '@playwright/test';

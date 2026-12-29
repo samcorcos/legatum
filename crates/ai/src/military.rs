@@ -4697,6 +4697,7 @@ impl Planner<'_> {
             if muster.is_some() && (planned_march || self.conquest_city().is_some()) {
                 let spot = (3..=6).find_map(|radius| self.campaign_staging_spot(u, target, radius));
                 if let Some(to) = spot {
+                    self.mustering.insert(u.id);
                     self.go_to(u, to);
                 }
                 continue;
@@ -4779,6 +4780,17 @@ impl Planner<'_> {
         }
     }
 
+    pub(crate) fn free_spawn_tiles(&self, center: Hex) -> impl Iterator<Item = Hex> + '_ {
+        std::iter::once(center)
+            .chain(center.neighbors())
+            .filter(move |h| {
+                self.view()
+                    .tile(*h)
+                    .is_some_and(|t| t.terrain.and_then(|terrain| terrain.move_cost()).is_some())
+                    && self.free_tile_for_any(*h)
+            })
+    }
+
     /// Everything left rests near home (healing and fortifying).
     fn rest(&mut self, army: &[&UnitView]) {
         for u in self.free(army) {
@@ -4792,14 +4804,7 @@ impl Planner<'_> {
             // empire couldn't buy the Army title for 600 turns because its idle army filled
             // every city's ring).
             if self.hard_defense() && u.pos.distance(city.pos) == 1 {
-                let free = std::iter::once(city.pos)
-                    .chain(city.pos.neighbors())
-                    .filter(|h| {
-                        self.view().tile(*h).is_some_and(|t| {
-                            t.terrain.and_then(|terrain| terrain.move_cost()).is_some()
-                        }) && self.free_tile_for_any(*h)
-                    })
-                    .count();
+                let free = self.free_spawn_tiles(city.pos).count();
                 if free < 2
                     && let Some(to) = city
                         .pos

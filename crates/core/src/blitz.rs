@@ -14,10 +14,10 @@ pub const START_SETTLERS: u8 = 3;
 /// price crossed three or four, and units went out of date before they reached a fight.
 pub const TECH_COST_PERCENT: u8 = 50;
 
-/// Write the Blitz rules into `rules`. Keep simulator pacing overrides. Mission trees are Standard-only.
+/// Write the Blitz rules into `rules`. Keep simulator pacing overrides. Whether it plays missions is
+/// the setup's own: new games turn them on, and an older recording replays without them.
 pub fn rules(rules: &mut RuleExperiments) {
     rules.score_victory = true;
-    rules.missions = false;
     if rules.start_settlers == 0 {
         rules.start_settlers = START_SETTLERS;
     }
@@ -45,9 +45,11 @@ mod tests {
         assert_eq!(apply(&standard), standard);
         let mut blitz = standard.clone();
         blitz.blitz = true;
-        blitz.rule_experiments.missions = true;
         let applied = apply(&blitz);
+        // An older Blitz recording has no missions, and replays without them.
         assert!(!applied.rule_experiments.missions);
+        blitz.rule_experiments.missions = true;
+        assert!(apply(&blitz).rule_experiments.missions);
         assert_eq!(applied.turn_limit, Some(TURN_LIMIT));
         assert!(applied.rule_experiments.score_victory);
         assert_eq!(applied.rule_experiments.start_settlers, START_SETTLERS);
