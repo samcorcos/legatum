@@ -711,7 +711,7 @@ def drawn_out(man, name, rows, first):
 # its swing ahead, its lift at both ends and how much higher it is in front, as the elbow bends; and the elbow's side.
 HANGS = (-6, -48, 5, -10, 0), (1.9, 2.3, -9.0), (1.7, .25, 0), (.5, -1, -.1)
 # The Archer's stands in his fist ahead of him, turned out so the string clears his forearm. A bow that hangs at 45 degrees points down the player's line of sight, and shrinks to a stub.
-CARRY = {'archer': ((-45, -7, 1.9, -11, 1.1), (.7, 11.2, -5.6), (.9, .7, .6), (.8, -1, .1))}
+CARRY = {'archer': ((-45, -5, 1.9, -11, 1.1), (.7, 11.2, -5.6), (.9, .7, .6), (.8, -1, .1))}
 
 
 def walk(man, name, rows, J):
