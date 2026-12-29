@@ -4,7 +4,10 @@ User, 29 December 2026, after a new player asked “what are munitions for?” a
 
 - **Follow-ups.** The answer stays on show while the player types, and what they type next goes to Claude with the chat so far, whether the last answer was Claude's or a written one. In a chat Claude's row comes first, even for a place's name: the player is talking, not looking for a screen. Backspace in an empty field goes back to the list.
 - **It outlasts the bar, not the game.** The bar closes with the turn. **Back to your chat** is its first row when it opens again. A new question from the list starts a new chat. Nothing is saved.
-- **Online games too.** This replaces “single player only”: people learn the game together, each on their own computer. Each player gives their own yes, and what is sent is only what that player can see. Two players sharing one screen still get only the written answers.
+- **Online games too.** This replaces “single player only”: people learn the game together, each on their own computer. Each player gives their own yes, and what is sent is only what that player can see. Two players sharing one screen still get only the written answers, and neither sees the other's chat.
 - **It knows more of the game.** Claude also gets the player's cities, what they build, the units by type, whether Industry is on, and the card of each thing the question names.
-- **Without Claude** the bar must still answer. “What are munitions for?” now finds Munitions, and says first what uses it, then how it is made.
+- **Without Claude** the bar must still answer. “What are munitions for?” is answered in the bar from the card's own words, on a phone too: first what uses Munitions, then how they are made. With Claude on, the next question goes on from there. The name alone (“munitions”) still opens its place in the Guide.
+- **An old yes is asked again, once.** It covered solo games and no chat. A no stays a no.
+- **A no covers what was said before it.** Questions asked while Claude is off, or answered with “No, keep questions here”, stay on this device even if the player turns Claude on later in the same chat.
+- **No player names.** Two empires of the same people are told apart as “Player 2”, in the facts and in the chat.
 - **No change to the Worker.** The chat travels as one more fact, so nothing waits on a deploy. An answer that fails the Worker's check is asked for once more before the player is told. Both tries count toward the daily limits.

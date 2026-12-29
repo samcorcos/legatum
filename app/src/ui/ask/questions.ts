@@ -86,6 +86,11 @@ function building(c: AskContext, city: CityView, pending: ReturnType<typeof pend
   const o = options.find((x) => sameItem(x.item, item));
   return sameItem(item, producing) || (o && !o.no_room && !liveResourceBlocker(c.view, city, o, pending)) ? o : undefined;
 }
+/** The same for any city, one that takes no new builds included: its current build can go on. */
+export function buildingNow(c: AskContext, city: CityView): ProductionItem | null {
+  const { producing } = city.detail!;
+  return sameItem(effectiveProduction(accepted(c), city.id, producing), producing) ? producing : building(c, city, pendingSupply(c.view, c.orders, c.errors))?.item ?? null;
+}
 /** The city's builds that could start now, by this turn's supply. The first in its queue has no card to point at. */
 function startable(c: AskContext, city: CityView, pending = pendingSupply(c.view, c.orders, c.errors)): ProductionOption[] {
   if (noBuilds(c, city)) return [];

@@ -61,12 +61,45 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
   });
 
+  test('“what are munitions for?” starts a chat', async ({ page }) => {
+    test.setTimeout(150_000);
+    let sent = '';
+    await page.route(url + '/**', async (route) => {
+      sent = route.request().postData() ?? '';
+      await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, json: {
+        answer: 'Build a Munitions Works in a city.', show: null, next: [] } });
+    });
+    await page.addInitScript(() => localStorage.setItem('legatum.askClaude', 'chat'));
+    const game = improvementCity();
+    Object.assign(game.setup, { industry: true, rule_experiments: { ...game.setup.rule_experiments, industry: true } });
+    await loadFixture(page, coreFixture(game), 12);
+    await dismissCelebrations(page);
+    if (phone) {
+      await page.getByTestId('menu-medallion').click();
+      await page.getByTestId('menu-ask').click();
+    } else await page.keyboard.press('Control+k');
+    const bar = page.locator('dialog.command-bar'), input = bar.getByRole('combobox'), status = bar.getByRole('status');
+    await input.fill('what are munitions for?');
+    await expect(bar.getByRole('option').first()).toContainText('Munitions');
+    await page.screenshot({ path: `test-results/claude-munitions-typed-${width}.png` });
+    await input.press('Enter');
+    await expect(status).toContainText('each use 1');
+    expect(sent).toBe('');
+    await page.screenshot({ path: `test-results/claude-munitions-${width}.png` });
+    await input.fill('how do I get them?');
+    await input.press('Enter');
+    await expect(status).toContainText('Build a Munitions Works in a city.');
+    expect(sent).toContain('Player: what are munitions for?');
+    await expect(bar.getByRole('heading', { name: 'how do I get them?' })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `test-results/claude-munitions-follow-${width}.png` });
+  });
+
   testWithFailingRequests('says why there is no answer, with the written one if it is close', async ({ page }) => {
     test.setTimeout(150_000);
     let error: object = { error: 'answer', why: 'too long' };
     await page.route(url + '/**', (route) => route.fulfill({ status: 502, json: error,
       headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } }));
-    await page.addInitScript(() => localStorage.setItem('legatum.askClaude', 'on'));
+    await page.addInitScript(() => localStorage.setItem('legatum.askClaude', 'chat'));
     await loadFixture(page, coreFixture(improvementCity()), 12);
     await dismissCelebrations(page);
     if (phone) {
@@ -110,7 +143,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await expect(page.getByText('including city names, units and Gold')).toBeVisible();
     await control.click();
     await page.screenshot({ path: `test-results/claude-settings-${width}.png` });
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('legatum.askClaude'))).toBe('on');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('legatum.askClaude'))).toBe('chat');
     const other = await context.newPage();
     await other.goto('/');
     await other.evaluate(() => localStorage.setItem('legatum.askClaude', 'off'));

@@ -9,8 +9,8 @@ import { useGame } from '../../store';
 import { citiesFixture } from '../../test/citiesFixture';
 import { viewFromFixture } from '../../test/fixtureEngine';
 import { CommandBar } from '../CommandBar';
-import { useAskClaude } from './askClaude';
-import { NO_CHAT, useChat } from './askState';
+import { MAX_BYTES, requestFor, useAskClaude } from './askClaude';
+import { chatOf, NO_CHAT, useChat } from './askState';
 import { AskSettings } from './AskSettings';
 import { SettingsPage } from '../../mobile/pages/SettingsPage';
 
@@ -26,7 +26,7 @@ const start = (change = {}) => {
 };
 /** The choice as saved by an earlier visit. */
 const choose = (allowed: boolean | null) => {
-  if (allowed === null) localStorage.removeItem('legatum.askClaude'); else localStorage.setItem('legatum.askClaude', allowed ? 'on' : 'off');
+  if (allowed === null) localStorage.removeItem('legatum.askClaude'); else localStorage.setItem('legatum.askClaude', allowed ? 'chat' : 'off');
   useAskClaude.setState({ allowed });
 };
 const type = (text: string) => userEvent.type(screen.getByRole('combobox'), text);
@@ -51,7 +51,7 @@ it('asks before anything is sent, and Enter alone is not a yes', async () => {
   await userEvent.click(screen.getByRole('option', { name: /Yes/ }));
   await waitFor(() => expect(status()).toContain('Units with Siege.'));
   expect(status()).toContain('Answered by Claude');
-  expect(localStorage.getItem('legatum.askClaude')).toBe('on');
+  expect(localStorage.getItem('legatum.askClaude')).toBe('chat');
   expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Show me the Victory race', 'How do I get more Gold?Ask']);
 });
 
@@ -373,7 +373,7 @@ it('is one row away when the bar opens again, but a new question there starts a 
 });
 
 it('keeps a long chat within the server’s limits', async () => {
-  useChat.setState({ game: useGame.getInitialState().sessionResets, asked: 'win', typed: null,
+  useChat.setState({ of: chatOf({ sessionResets: useGame.getInitialState().sessionResets, seat: 0 }), asked: 'win', typed: null,
     past: Array.from({ length: 30 }, (_, i) => ({ question: 'q'.repeat(200) + i, answer: 'a'.repeat(700), claude: true })) });
   start({ sessionResets: useGame.getInitialState().sessionResets });
   await userEvent.click(screen.getByRole('option', { name: 'Back to your chat' }));
@@ -432,7 +432,7 @@ it('follows a choice made in another tab', () => {
 });
 
 it('a no that full storage refuses still ends the saved yes', () => {
-  let kept: string | null = 'on';
+  let kept: string | null = 'chat';
   vi.stubGlobal('localStorage', { getItem: () => kept, setItem: () => { throw new DOMException('', 'QuotaExceededError'); }, removeItem: () => { kept = null; } });
   useAskClaude.getState().allow(false);
   vi.unstubAllGlobals();
@@ -444,7 +444,149 @@ it('says what is sent beside the switch, on a computer and a phone', () => {
   for (const screenOf of [<AskSettings />, <SettingsPage onClose={vi.fn()} onAccount={vi.fn()} />]) {
     const { container } = render(screenOf);
     expect(container.textContent).toContain('Let Claude answer typed questions');
-    expect(container.textContent).toContain('Anthropic gets your typed questions, the chat so far and game facts, including city names');
+    expect(container.textContent).toContain('In solo and online games, Anthropic gets your typed questions, the chat so far and game facts, including city names');
     cleanup();
   }
+});
+
+/** As kept once Claude is back on, from Settings. */
+const on = () => act(() => { useAskClaude.getState().allow(true); });
+
+it('never sends a question the player said no to, even in a later chat', async () => {
+  choose(null);
+  start();
+  await userEvent.click(screen.getByRole('option', { name: /^How do I get more Gold/ }));
+  await type('why is my gold for munitions private?{Enter}');
+  await userEvent.click(screen.getByRole('option', { name: /^No/ }));
+  on();
+  await type('and why?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(status()).toContain('private');
+  expect(fetched.mock.calls[0]![1].body).not.toMatch(/private|"chat"|thinga/);
+  await type('go on{Enter}');
+  await waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
+  expect(fact(1, 'chat')).toBe('Player: and why?\nYou: Units with Siege.');
+});
+
+it('never sends what was asked while Claude was off, or refused in another tab', async () => {
+  choose(false);
+  start();
+  await type('what is a granary?{Enter}');
+  expect(status()).toContain('granary');
+  on();
+  await type('and why?');
+  localStorage.setItem('legatum.askClaude', 'off');
+  await userEvent.keyboard('{Enter}');
+  await waitFor(() => expect(status()).not.toContain('Thinking'));
+  expect(fetched).not.toHaveBeenCalled();
+  on();
+  await type('go on{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(fact(0, 'chat')).toBeUndefined();
+  expect(fetched.mock.calls[0]![1].body).not.toMatch(/granary\?|and why/);
+});
+
+it('keeps each player’s chat from the other on a shared screen', async () => {
+  const view = viewFromFixture(citiesFixture(), 0);
+  start({ humans: [0, 1], views: [view, viewFromFixture(citiesFixture(), 1)], orders: [[], []], errors: [[], []], ready: [false, false] });
+  await userEvent.click(screen.getByRole('option', { name: /^How do I get more Gold/ }));
+  expect(status()).toContain('Gold');
+  act(() => useGame.setState({ seat: 1 }));
+  expect(status()).toBe('');
+  expect(screen.queryByRole('option', { name: 'Back to your chat' })).toBeNull();
+});
+
+it('gives no order when Claude goes and an order moves up into its place', async () => {
+  const pressed = vi.fn(), card = document.createElement('div');
+  card.className = 'unit-panel';
+  card.innerHTML = '<button>Fortify</button>';
+  card.addEventListener('click', pressed);
+  document.body.append(card);
+  start();
+  await userEvent.click(screen.getByRole('option', { name: /^How do I get more Gold/ }));
+  await type('fortify');
+  expect(screen.getAllByRole('option')[0]!.textContent).toBe('Ask “fortify”Claude');
+  off();
+  expect(screen.getAllByRole('option')[0]!.textContent).toMatch(/^Fortify/);
+  expect(screen.queryByRole('option', { selected: true })).toBeNull();
+  await userEvent.keyboard('{Enter}');
+  expect(pressed).not.toHaveBeenCalled();
+  // Picked, it is meant.
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(pressed).toHaveBeenCalledOnce();
+  card.remove();
+});
+
+const industry = () => ({ views: [{ ...viewFromFixture(citiesFixture(), 0), industry: {} as never }] });
+it('answers “what are munitions for?” in the bar, and Claude can go on from it', async () => {
+  start(industry());
+  await type('what are munitions for?{Enter}');
+  expect(status()).toMatch(/what are munitions for\?.*Riflemen.*each use 1/);
+  expect(fetched).not.toHaveBeenCalled();
+  expect(screen.getByPlaceholderText('Ask a follow-up')).toBeTruthy();
+  await type('how do I get them?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(fact(0, 'chat')).toMatch(/^Player: what are munitions for\?\nYou: Your .*Riflemen/);
+  expect(sent(0).facts.some((f) => f.question.startsWith('What is Munitions'))).toBe(true);
+});
+
+it.each([['off', false], ['on', true]])('explains it on a phone too, with Claude %s', async (_, allowed) => {
+  choose(allowed);
+  useGame.setState({ ...useGame.getInitialState(), ...industry(), seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
+  render(<CommandBar close={vi.fn()} />);
+  await type('what are munitions for?{Enter}');
+  expect(status()).toMatch(/Riflemen.*each use 1/);
+  expect(status()).not.toContain('don’t know');
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it('asks again after a yes to solo games only, and keeps an old no', async () => {
+  localStorage.setItem('legatum.askClaude', 'on');
+  act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude' })); });
+  expect(useAskClaude.getState().allowed).toBeNull();
+  start({ net: {} as never });
+  await type('why am I poor?{Enter}');
+  expect(status()).toContain('in solo and online games');
+  expect(fetched).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('option', { name: /^Yes/ }));
+  await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+  await type('and now?{Enter}');
+  await waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
+});
+
+it('tells two empires of one people apart without a player’s name, in the facts and the chat', async () => {
+  const view = viewFromFixture(citiesFixture(), 0), mine = view.players.find((p) => p.id === view.me)!;
+  const at = { ...view, players: view.players.map((p) => ({ ...p, faction: mine.faction, name: 'SENTINEL' + p.id })),
+    diplomacy: { ...view.diplomacy, relations: view.diplomacy.relations.map((r) => ({ ...r, state: 'War' as const })) } };
+  start({ views: [at] });
+  await type('declare war');
+  await userEvent.click(screen.getByRole('option', { name: /^How do I declare War/ }));
+  expect(status()).toContain('SENTINEL');
+  await type('who is that?{Enter}');
+  await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+  expect(fact(0, 'war')).toMatch(/at War with .* · Player \d/);
+  expect(fact(0, 'chat')).toMatch(/at War with .* · Player \d/);
+  expect(fetched.mock.calls[0]![1].body).not.toContain('SENTINEL');
+});
+
+it.each([['Chinese', '城'], ['control characters', '\u001f'], ['quotes', '"'], ['emoji', '🏰'], ['plain letters', 'q']])('fits the server’s limit in bytes with %s', (_, sign) => {
+  const view = viewFromFixture(citiesFixture(), 0), own = view.cities.find((c) => c.owner === view.me)!;
+  const cities = Array.from({ length: 45 }, (_, i) => ({ ...own, id: 5000 + i, name: sign.repeat(20) }));
+  const c = { view: { ...view, cities }, orders: [], errors: [], city: cities[0] };
+  useGame.setState({ ...useGame.getInitialState(), views: [c.view], seat: 0 });
+  const past = Array.from({ length: 4 }, () => ({ question: sign.repeat(200 / sign.length), answer: sign.repeat(280), claude: true }));
+  const text = requestFor(c, 'granaries spearmen archers walls ' + sign.repeat(80), past);
+  expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(MAX_BYTES);
+  const { facts } = JSON.parse(text) as { facts: { id: string; text: string }[] };
+  expect(facts.length).toBeLessThanOrEqual(20);
+  for (const id of ['game', 'empire', 'chat', 'siege', 'next']) expect(facts.find((f) => f.id === id)!.text.length).toBeGreaterThan(20);
+  expect(text).not.toMatch(/\\ud[89a-f]/i);
+});
+
+it('tells Claude what a city builds after this turn’s orders', async () => {
+  const view = viewFromFixture(citiesFixture(), 0), city = view.cities.find((c) => c.name === 'Bern')!;
+  const order = { type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Spearman' } } as never;
+  start({ views: [view], orders: [[order]] });
+  await type('why am I poor?{Enter}');
+  expect(fact(0, 'empire')).toMatch(/Bern \(population \d+, building Spearman|building Spearmen/);
 });

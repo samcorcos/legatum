@@ -8,7 +8,7 @@ import { inNativeApp } from '../../platform/phone';
 import { localGet, localSet, safeRemoveItem } from '../../platform/storage';
 import { useGame, type State } from '../../store';
 import { topics } from '../commandTopics';
-import { QUESTIONS, type AskContext } from './questions';
+import { QUESTIONS, buildingNow, type AskContext } from './questions';
 
 /** scripts/build-web.sh bakes the address in; other builds leave it empty, and typed questions stay on this device.
  *  The installed apps never have it: only the website can be switched off with one deploy. */
@@ -17,14 +17,16 @@ const KEY = 'legatum.askClaude';
 export const MAX_QUESTION = 200;
 
 /** What a switch that turns this on says about it, on a computer and a phone. */
-export const ASK_NOTE = 'Anthropic gets your typed questions, the chat so far and game facts, including city names, units and Gold. Leave out private details.';
+export const ASK_NOTE = 'In solo and online games, Anthropic gets your typed questions, the chat so far and game facts, including city names, units and Gold. Leave out private details.';
 
-const saved = (): boolean | null => ({ on: true, off: false })[localGet(KEY) ?? ''] ?? null;
+/** An `on` was a yes to solo games only, without the chat: it no longer counts, so those players are asked once more. */
+const YES = 'chat';
+const saved = (): boolean | null => ({ [YES]: true, off: false } as Record<string, boolean>)[localGet(KEY) ?? ''] ?? null;
 /** `allowed`: null until the player has chosen. It says what is saved, so a choice that could not be saved is never shown as made. */
 export const useAskClaude = create<{ allowed: boolean | null; allow(on: boolean): void }>((set) => ({
   allowed: saved(),
   allow: (on) => {
-    localSet(KEY, on ? 'on' : 'off');
+    localSet(KEY, on ? YES : 'off');
     // Full storage may refuse the no but still let the old yes go.
     if (!on && saved()) safeRemoveItem('local', KEY);
     set({ allowed: saved() });
@@ -40,10 +42,15 @@ export const canAskClaude = (s: Pick<State, 'humans'>) => ASK_URL !== '' && s.hu
 /** `can_show`: the Worker refuses a whole answer that points at a fact without it, so facts with no place of their own have it too: the page drops a `show` it has no place for. */
 export interface Fact { id: string; question: string; text: string; can_show: boolean }
 
-/** One question of the chat with its answer, Claude's or a written one. */
-export interface Said { question: string; answer: string; claude: boolean }
+/** One question of the chat with its answer, Claude's or a written one. `told`: the answer without players' names, if it may hold one. `kept`: asked while the player had said no to Claude, so it is never sent. */
+export interface Said { question: string; answer: string; told?: string; claude: boolean; kept?: boolean }
 
-const clip = (text: string, most: number) => text.length > most ? text.slice(0, most - 1) + '…' : text;
+/** The same game with no name a player typed for themselves: two empires of one people are told apart by seat. */
+export const unnamed = (c: AskContext): AskContext => ({ ...c, view: { ...c.view, players: c.view.players.map((p) => ({ ...p, name: `Player ${p.id + 1}` })) } });
+
+/** A cut can fall inside an emoji, which leaves half a character at that end. */
+const whole = (text: string) => text.replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/g, '');
+const clip = (text: string, most: number) => text.length > most ? whole(text.slice(0, most - 1)) + '…' : text;
 const plain = (text: string) => ` ${(text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').match(/[\p{L}\p{N}]+/gu) ?? []).join(' ')} `;
 
 /** The cards of the things these words name: "what are munitions for" sends the bar's own lines on Munitions. */
@@ -55,9 +62,12 @@ function named(texts: string[]): Fact[] {
     ({ id: 'thing' + 'abcd'[i], question: clip(`What is ${r.label} (${r.detail})?`, 120), text: clip(r.text!.join(' '), 700), can_show: true }));
 }
 
-function empire({ view: v }: AskContext, faction: Parameters<typeof itemName>[1]): string {
-  const cities = v.cities.filter((city) => city.owner === v.me && city.detail).map((city) =>
-    `${city.name} (population ${city.population}, building ${city.detail!.producing ? itemName(city.detail!.producing, faction) : 'nothing'})`);
+function empire(c: AskContext, faction: Parameters<typeof itemName>[1]): string {
+  const v = c.view;
+  const cities = v.cities.filter((city) => city.owner === v.me && city.detail).map((city) => {
+    const item = buildingNow(c, city);
+    return `${city.name} (population ${city.population}, building ${item ? itemName(item, faction) : 'nothing'})`;
+  });
   const units = new Map<string, number>();
   for (const u of [...v.units, ...(v.aircraft ?? [])]) if (u.owner === v.me) {
     const kind = itemName({ kind: 'Unit', unit: u.kind }, faction);
@@ -67,7 +77,8 @@ function empire({ view: v }: AskContext, faction: Parameters<typeof itemName>[1]
 }
 
 /** What Claude is told: where the game stands, the bar's written answers, the things the question names and the chat so far. All of it is on this player's screen already. */
-export function factsFor(c: AskContext, question: string, past: readonly Said[]): Fact[] {
+export function factsFor(shown: AskContext, question: string, chat: readonly Said[]): Fact[] {
+  const c = unnamed(shown), past = chat.filter((p) => !p.kept);
   const { view: v } = c, faction = v.players.find((p) => p.id === v.me)?.faction;
   const known = v.research.known.filter((t) => !v.research.skipped?.includes(t)).map((t) => TECH_NAME[t]).join(', ');
   return [
@@ -77,8 +88,24 @@ export function factsFor(c: AskContext, question: string, past: readonly Said[])
     ...named([question, past.at(-1)?.question ?? '']),
     // A fact like the others, so the Worker needs nothing new. The end of a long chat is what a follow-up is about.
     ...(past.length ? [{ id: 'chat', question: 'What have we said so far? The new question may follow on from this.',
-      text: past.slice(-4).map((p) => `Player: ${p.question}\nYou: ${p.answer}`).join('\n').slice(-2000), can_show: true }] : []),
+      text: whole(past.slice(-4).map((p) => `Player: ${p.question}\nYou: ${p.told ?? p.answer}`).join('\n').slice(-2000)), can_show: true }] : []),
   ];
+}
+
+/** The Worker refuses a longer request (infra/ask/src). */
+export const MAX_BYTES = 16 * 1024;
+const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+/** The request as sent. Letters outside English take up to 3 bytes and some signs 6, so what the player has, the cards and the chat are cut, the longest first, until it fits. */
+export function requestFor(c: AskContext, question: string, past: readonly Said[]): string {
+  const body = { rules: RULES_VERSION, question: whole(question.trim().slice(0, MAX_QUESTION)), facts: factsFor(c, question, past) };
+  while (bytes(body) > MAX_BYTES) {
+    const extra = body.facts.filter((f) => /^(empire|chat|thing.)$/.test(f.id) && f.text.length > 40);
+    const longest = (extra.length ? extra : body.facts).reduce((a, b) => bytes(b.text) > bytes(a.text) ? b : a);
+    const keep = Math.floor(longest.text.length * 0.8);
+    // The end of the chat is what the question follows on from.
+    longest.text = longest.id === 'chat' ? whole(longest.text.slice(-keep)) : clip(longest.text, keep);
+  }
+  return JSON.stringify(body);
 }
 
 export interface Reply { answer: string | null; show: string | null; next: string[] }
@@ -104,7 +131,7 @@ export async function askClaude(question: string, c: AskContext, past: readonly 
   try {
     const response = await fetch(`${ASK_URL}/v1/ask`, {
       method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(15_000),
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules: RULES_VERSION, question: question.trim().slice(0, MAX_QUESTION), facts: factsFor(c, question, past) }),
+      headers: { 'Content-Type': 'application/json' }, body: requestFor(c, question, past),
     });
     const r = await response.json() as Partial<Reply> & { error?: string; retry_after?: number };
     // The Worker refuses an answer that fails its check; the next one is nearly always sound.

@@ -7,9 +7,10 @@ import { asksWhatIs, destinations, mustPick, searchDestinations, type Destinatio
 import { Amounts } from './Amounts';
 import { AskRing } from './ask/AskRing';
 import { useSettingRows } from './commandSettings';
+import { topics } from './commandTopics';
 import { useModalDialog } from './useModalDialog';
-import { askClaude, canAskClaude, MAX_QUESTION, useAskClaude, type Said } from './ask/askClaude';
-import { ASK_EVENT, NO_CHAT, show, useAsk, useChat, type Chat } from './ask/askState';
+import { askClaude, canAskClaude, MAX_QUESTION, unnamed, useAskClaude, type Said } from './ask/askClaude';
+import { ASK_EVENT, chatOf, NO_CHAT, show, useAsk, useChat, type Chat } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
 import type { PlayerView } from '../types';
 import './commandBar.css';
@@ -82,14 +83,16 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const [query, setQuery] = useState('');
   // The row the player moved to. Rows come and go under it (the Guide arrives, another tab turns Claude off), and Enter must not take another.
   const [picked, setPicked] = useState<string | null>(null);
+  // Claude's row could be the default when the words were typed. Once it can't, Enter must not take what moves up into its place.
+  const [offered, setOffered] = useState(false);
   // The bar opens on its list; a chat left earlier in this game is one row away.
   const [talking, setTalking] = useState(false);
   // A question waiting for the player's yes to Claude, and the view it was asked in.
   const [consent, setConsent] = useState<{ text: string; view: PlayerView } | null>(null);
   const claude = useAskClaude();
   const state = useGame();
-  const kept = useChat((c) => c.game === state.sessionResets ? c : NO_CHAT);
-  const { past, asked, typed: typedAsk } = talking ? kept : NO_CHAT;
+  const chat = useChat((c) => c.of === chatOf(state) ? c : NO_CHAT);
+  const { past, asked, typed: typedAsk, kept } = talking ? chat : NO_CHAT;
   const context = useAskContext();
   const menu = places?.menu, sidebar = places?.sidebar;
   const rows = useMemo(() => menu && sidebar ? destinations(state, menu, sidebar) : [], [state, menu, sidebar]);
@@ -111,6 +114,9 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const all = useMemo(() => [
     ...rows.map((r) => r.detail === 'Guide' ? { ...guide?.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
     ...doing, ...(guide ?? []).filter((g) => g.detail !== 'Guide'), ...settings], [rows, doing, guide, switches]);
+  /** The thing a question asks about by name, in its card's own words. A phone, which has no places, still explains it. */
+  const things = useMemo(() => (places ? all : topics(state)).filter((r) => r.topic), [all, state.views?.[state.seat], !places]);
+  const cardOf = (words: string) => searchDestinations(things, words).find((r) => asksWhatIs(words, r));
   const questions = (ids: string[]): Destination[] => ids.flatMap((id) => QUESTIONS.filter((q) => q.id === id)).map((q) => ({
     label: q.ask(context!), detail: 'Ask', aliases: '', stays: true, go: () => {
       // The city's own panel holds the forecast this answer reads.
@@ -121,11 +127,12 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   /** The question on show with its answer, once it has one. */
   const said = (): Said[] => {
     const text = answer?.text.join(' '), of = typedAsk?.text.trim() ?? question?.ask(context!);
-    return [...past, ...(text && of ? [{ question: of, answer: text, claude: !!reply }] : [])];
+    const told = reply || !question ? undefined : question.answer(unnamed(context!)).text.join(' ');
+    return [...past, ...(text && of ? [{ question: of, answer: text, told, claude: !!reply, kept }] : [])];
   };
   /** The next question of the chat, or the first of a new one. */
   const next = (change: Partial<Chat>) => {
-    const chat: Chat = { ...NO_CHAT, game: state.sessionResets, past: talking ? said() : [], ...change };
+    const chat: Chat = { ...NO_CHAT, of: chatOf(state), past: talking ? said() : [], kept: claude.allowed === false, ...change };
     useChat.setState(chat);
     setTalking(true); setConsent(null); setPicked(null); setQuery('');
     return chat;
@@ -136,21 +143,24 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const current = (view: PlayerView) => { const s = useGame.getState(); return canAskClaude(s) && s.views?.[s.seat]?.turn === view.turn; };
   const send = async (text: string) => {
     if (!current(context!.view)) return leave();
-    const typed = { text }, { past, game } = next({ typed });
+    const typed = { text }, { past, of } = next({ typed });
     const reply = await askClaude(text, context!, past);
-    // Another question, or another game, has taken its place.
-    if (useChat.getState().typed !== typed || useGame.getState().sessionResets !== game) return;
-    useChat.setState({ typed: reply && 'trouble' in reply ? { text, reply: null, trouble: reply.trouble } : { text, reply } });
+    // Another question, game or player has taken its place.
+    if (useChat.getState().typed !== typed || chatOf(useGame.getState()) !== of) return;
+    useChat.setState({ typed: reply && 'trouble' in reply ? { text, reply: null, trouble: reply.trouble } : { text, reply }, kept: !reply });
   };
   const row = (label: string, detail: string, go: () => void): Destination => ({ label, detail, aliases: '', stays: true, go });
   const reply = typedAsk?.reply;
-  // Claude couldn't answer: the written answer closest to the words, if there is one.
-  const question = context && QUESTIONS.find((q) => q.id === (reply === null ? matchQuestions(typedAsk!.text)[0] : asked));
+  // Not Claude's to answer, or it couldn't: the card of the thing asked about, else the written answer closest to the words.
+  const card = context && reply === null ? cardOf(typedAsk!.text) : undefined;
+  const question = card ? undefined : context && QUESTIONS.find((q) => q.id === (reply === null ? matchQuestions(typedAsk!.text)[0] : asked));
   const answer: Answer | undefined = reply?.answer
-    ? { text: [reply.answer], show: QUESTIONS.find((q) => q.id === reply.show)?.answer(context!).show, next: reply.next } : question?.answer(context!);
-  const found = useMemo(() => searchDestinations(places ? all : [], query), [all, query, !places]);
+    ? { text: [reply.answer], show: QUESTIONS.find((q) => q.id === reply.show)?.answer(context!).show, next: reply.next } : card ? { text: card.text!, show: { label: 'Show me', go: card.go }, next: [] } : question?.answer(context!);
+  const found = useMemo(() => places ? searchDestinations(all, query) : query.trim() ? [cardOf(query)].flatMap((r) => r ?? []) : [], [all, things, query, !places]);
   // A Guide paragraph that only mentions the words comes after everything named by them.
-  const named = found.filter((r) => !r.mention), mentions = found.filter((r) => r.mention);
+  // Asked in a question, a thing is explained here, and the chat can go on from it. By its name alone it is a place to go.
+  const named = found.filter((r) => !r.mention).map((r) => r.topic && r.text && (!places || isQuestion(query)) && asksWhatIs(query, r)
+    ? { ...r, stays: true, go: () => { next({ typed: { text: query, reply: null } }); } } : r), mentions = found.filter((r) => r.mention);
   const typed = context && query.trim() ? questions(matchQuestions(query)) : [];
   // A phone's forecast lives on the city page, over the tray: open it, as an advisor step that needs it does.
   const waiting = asked === 'production' && !places && !context?.production;
@@ -176,18 +186,21 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
       if (!current(consent.view)) return leave();
       claude.allow(true); void send(consent.text);
     }),
-    row('No, keep questions here', '', () => { claude.allow(false); next({ typed: { text: consent.text, reply: null } }); })]
+    row('No, keep questions here', '', () => {
+      claude.allow(false);
+      next({ past: (talking ? said() : []).map((p) => ({ ...p, kept: true })), typed: { text: consent.text, reply: null }, kept: true });
+    })]
     : waits ? []
     : answer && !query.trim() ? [
     ...(answer.show ? [{ label: answer.show.label, detail: '', aliases: '', go: () => show(answer.show!) }] : []), ...questions(answer.next)]
     : !context ? found
-    : !query.trim() || unanswered ? [...(!chatting && !unanswered && (kept.asked || kept.typed) ? [row('Back to your chat', '', () => { setTalking(true); setPicked(null); })] : []), ...questions(suggested(context)), ...(unanswered ? [] : found)]
+    : !query.trim() || unanswered ? [...(!chatting && !unanswered && (chat.asked || chat.typed) ? [row('Back to your chat', '', () => { setTalking(true); setPicked(null); })] : []), ...questions(suggested(context)), ...(unanswered ? [] : found)]
     // A named thing asked for by name comes first; Claude comes before a Guide paragraph that only mentions the words.
     : chatting || isQuestion(query) && !asksWhatIs(query, named[0]) ? [...toClaude, ...typed, ...named, ...mentions] : [...named, ...toClaude, ...typed, ...mentions];
   // Without the Guide, a word it explains looks unknown: that is no reason to send it.
   const unsure = !!places && !guide && !isQuestion(query) && matches[0] === toClaude[0];
   // Questions offered in place of an answer are not one, and a yes must be meant: Enter takes one only once it is picked.
-  const mustChoose = unanswered || !!consent || unsure || mustPick(query, matches);
+  const mustChoose = unanswered || !!consent || offered && !canFollow && !!query.trim() || unsure || mustPick(query, matches);
   const ids = idsOf(matches);
   const active = picked !== null ? ids.indexOf(picked) : mustChoose ? -1 : Math.min(0, matches.length - 1);
   const pick = (at: number) => setPicked(ids[at] ?? null);
@@ -217,7 +230,7 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
       <input ref={input} role="combobox" aria-label={places ? 'Ask a question, or find anything in the game' : 'Ask a question'} aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
         placeholder={chatting && canFollow ? 'Ask a follow-up' : places ? 'Ask a question, or find or do anything' : 'Ask a question'} value={query} autoComplete="off" spellCheck={false}
-        maxLength={MAX_QUESTION} onChange={(e) => { setQuery(e.target.value); setPicked(null); if (consent || !canFollow) leave(); }}
+        maxLength={MAX_QUESTION} onChange={(e) => { setQuery(e.target.value); setPicked(null); setOffered(canFollow); if (consent || !canFollow) leave(); }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) choose(matches[active]); }
@@ -233,7 +246,7 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
       {!consent && past.length > 0 && <div className="command-past" aria-live="off">{past.map((p, i) => <div key={i}>
         <h3 className="command-typed">{p.question}</h3><p><Amounts text={p.answer} /></p>{p.claude && BY_CLAUDE}</div>)}</div>}
       {consent ? <><h3 className="command-typed">{consent.text.trim()}</h3>
-        <p>Send this and future typed questions to Claude, an AI made by Anthropic? They include the chat so far and facts from your game, such as city names, units and Gold.</p>
+        <p>Send this and future typed questions to Claude, an AI made by Anthropic, in solo and online games? They include the chat so far and facts from your game, such as city names, units and Gold.</p>
         <p>Leave out private details. You can change this in Settings.</p></>
         : (chatting || unanswered) && <div ref={newest}>
           {typedAsk && <h3 className="command-typed">{typedAsk.text.trim()}</h3>}
