@@ -424,8 +424,8 @@ export interface State {
   skipFights(): void;
   /** Replays the last turn's engagement at `at` on its own; false when there is none to replay (or animations are off). */
   replayFight(at: Hex): boolean;
-  /** Camera jump requests (the map watches this). `clear` also moves the tile out from under the panels (the report). */
-  focus: { hex: Hex; seq: number; clear?: boolean } | null;
+  /** Camera jump requests (the map watches this). `clear` also moves the tile out from under the panels (the report); `shimmer` picks out the city there once (map/cityShimmer.ts). */
+  focus: { hex: Hex; seq: number; clear?: boolean; shimmer?: boolean } | null;
   busy: string | null;
   /** Training mode: this turn's battle search, while it runs (`training.ts`). */
   training: TrainingUi | null;
@@ -548,7 +548,7 @@ export interface State {
   endTurnWithoutOrders(): void;
   resolveToEnd(): void;
   stopResolving(): void;
-  jumpTo(hex: Hex, clear?: boolean): void;
+  jumpTo(hex: Hex, clear?: boolean, shimmer?: boolean): void;
   /** Show a finished technology's unlock card again (from the turn report). */
   reopenUnlock(tech: TechId): void;
   /** Show an era-up takeover again (from the turn report). */
@@ -3399,7 +3399,7 @@ export const useGame = create<State>((set, get) => {
     },
     stopResolving,
 
-    jumpTo: (hex, clear) => set({ focus: { hex, seq: ++focusSeq, ...(clear ? { clear } : {}) } }),
+    jumpTo: (hex, clear, shimmer) => set({ focus: { hex, seq: ++focusSeq, ...(clear ? { clear } : {}), ...(shimmer ? { shimmer } : {}) } }),
 
     skipFights: () => {
       const a = get().anim;

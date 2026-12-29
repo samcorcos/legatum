@@ -72,6 +72,7 @@ import { drawLandmarks, drawLandmarkSeals, LANDMARK_REF_ZOOM, landmarkBoxes, lan
 import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
 import { CONSTRUCTION_ANIMATION, buildPhases, repairedWallsHp } from './momentFx';
+import { drawShimmerBanner, drawShimmerTile, type ShimmerLook } from './cityShimmer';
 import { drawPingGhost, drawPings, type PingMark } from './pingDraw';
 import { drawCityPins, type CityPin, type PinHit } from './pinDraw';
 import { drawMarchDust, drawMomentFx, drawMomentGround, drawRevealed, revealAt, type MomentView } from './momentFxDraw';
@@ -264,6 +265,8 @@ export interface RenderInput {
   reportArrow?: ReportArrow | null;
   /** Teammates' map pings (teamPing.ts), with each ring's age for its pulse. */
   pings?: PingMark[];
+  /** The city a mission's button led to, picked out once (cityShimmer.ts). */
+  shimmer?: { hex: Hex; look: ShimmerLook | null } | null;
   /** The player's own pins for future cities (mapPins.ts). */
   cityPins?: readonly CityPin[];
   /** Name ribbons unfurling (ribbonUnfurl.ts): unit id to how far open (0 closed, 1 open); absent means open. */
@@ -1502,6 +1505,16 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       }
       ctx.restore();
     }
+  }
+  if (inp.shimmer?.look) {
+    const { hex, look } = inp.shimmer, wp = hxCenter(hex), p = worldToScreen(cam, w, h, wp.x, wp.y);
+    const banner = banners.find((b) => !b.far && b.c.pos.q === hex.q && b.c.pos.r === hex.r)?.cover;
+    const span = Math.max(hexPx, (banner?.w ?? 0) / 2);
+    ctx.save();
+    if (table) layFlat(ctx, cam, w, h, wp.x, wp.y);
+    drawShimmerTile(ctx, look, p.x, p.y, hexPx, span);
+    ctx.restore();
+    if (banner) drawShimmerBanner(ctx, look, p.x, span, banner);
   }
   for (const paint of badgesOnTop) paint();
   for (const m of tableStrengthMarks) {
