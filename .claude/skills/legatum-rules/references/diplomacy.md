@@ -323,6 +323,14 @@ says whether it is on.
     `GiveGold`, and draws the target's allies in; a breach or other boundary declaration does not block that turn's
     gift, nor does a declaration that core drops because an earlier diplomatic order to the same team took that
     team's one slot (`chosen_orders`) (#1454).
+  - **Mission gifts** (Hard, `crates/ai/src/deals.rs::plan_coalition_gift`): an unfinished Gift deed replaces
+    the five-turn rhythm and usual amount. Hard tries to pay the largest remaining Gift balance in one transfer,
+    even if only 1 Gold remains. It can choose the weakest eligible rival without a shared war. It rules out
+    enemies, teams it will fight before gifts resolve, its diplomatic target and active invasion targets.
+    It needs positive income after commitments, no bankruptcy and a legal recipient. While any city is exposed
+    or a Defend operation is active, it neither sends nor saves for Gift. Otherwise, if it cannot pay above
+    its reserves, it sets aside at most the balance owed plus its ordinary reserve. Each turn it checks the
+    remaining deed progress again, including the effect of failed or returned gifts.
   - **Moneyless Inca deal legality (`no_gold_rules`, #1406 / PR #1408, 2026-12-10):** for outgoing team treaties,
     `offer_terms` returns `(0, 0)` and `plan_trade_offers` skips Gold/GPT strategic-resource buy and sell offers whenever
     the AI proposer itself (`no_gold`) or any living member of the target team (`team_has_no_gold`) uses no Gold, matching
