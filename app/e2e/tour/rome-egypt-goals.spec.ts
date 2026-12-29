@@ -4,7 +4,7 @@
 import { test, expect, soloContext } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { goalCitiesFixture, type GoalCityMode } from '../../src/test/goalCitiesFixture';
-import { SIZES, aim, dismissCelebrations, frameHall, hexPoint, ledgerGoal, loadFixture, meetEveryone, parkMouse, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
+import { SIZES, aim, dismissCelebrations, frameHall, hexPoint, ledgerGoal, loadFixture, meetEveryone, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
 import type { Browser, Page } from '@playwright/test';
 
 test.describe.configure({ mode: 'parallel' });
@@ -28,6 +28,14 @@ async function withMode(browser: Browser, baseURL: string | undefined, size: { w
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
+  // The compact bar can put Gold where the logo was. Park beyond the menu instead.
+  async function parkPointer(page: Page) {
+    await page.mouse.move(size.width - 1, 1);
+    // Catch a pending hover too, before the tooltip's show delay expires.
+    await expect(page.locator('.tip-trigger:hover')).toHaveCount(0);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+  }
+
   test('Rome: the goal row before, ready and held', async ({ page, browser, baseURL }) => {
     test.setTimeout(150_000);
     await open(page, 'romeBefore');
@@ -35,7 +43,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(row).toHaveAttribute('data-colonia-state', 'before');
     await expect(row).toContainText('level 2 of 3');
     await row.scrollIntoViewIfNeeded();
-    await parkMouse(page);
+    await parkPointer(page);
     await shot(page, size, 'r01-rome-row-before');
     for (const [mode, state, name] of [['romeReady', 'ready', 'r02-rome-row-ready'], ['romeHeld', 'held', 'r03-rome-row-held'], ['romeLost', 'lost', 'r04-rome-row-lost']] as const) {
       const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
@@ -45,7 +53,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         const r = p.locator('[data-goal-action="Colonia"]');
         await expect(r).toHaveAttribute('data-colonia-state', state);
         await r.scrollIntoViewIfNeeded();
-        await parkMouse(p);
+        await parkPointer(p);
         await shot(p, size, name);
       } finally { await context.close(); }
     }
@@ -60,7 +68,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ selection: null }));
     await expect(cta).toContainText('Veteran ready: Colonia Victrix');
     await expect(cta).toContainText('Select the veteran');
-    await parkMouse(page);
+    await parkPointer(page);
     await shot(page, size, 'r05-rome-level3-announcement');
     await selectThing(page, 'unit', f.veteran!);
     // Selecting a founder turns the Settle lens on; open its legend.
@@ -68,7 +76,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     if (!await settle.isVisible()) await page.getByRole('button', { name: /^Lens: Settle/ }).click();
     await expect(settle).toBeChecked();
     await expect(page.getByText(/Gilt ring/).first()).toBeVisible();
-    await parkMouse(page);
+    await parkPointer(page);
     const preview = page.locator('.settlement-card');
     await expect(preview).toHaveCount(0);
     await shot(page, size, 'r06-rome-settle-lens-rings');
@@ -77,13 +85,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.mouse.move(spot.x, spot.y);
     await expect(preview.getByText(/Founding here makes your Colonia Victrix/)).toBeVisible();
     await shot(page, size, 'r07-rome-site-hover-card');
-    await parkMouse(page);
+    await parkPointer(page);
     const closeLens = page.getByRole('button', { name: 'Close map options' });
     if (await closeLens.isVisible()) await closeLens.click();
     const found = page.getByRole('button', { name: /Found Colonia Victrix/ });
     await expect(found).toBeVisible();
     await found.scrollIntoViewIfNeeded();
-    await parkMouse(page);
+    await parkPointer(page);
     await expect(preview).toHaveCount(0);
     await shot(page, size, 'r08-rome-found-button');
     // Once an online connection is over it stays, unfilled: the banner's Rejoin is the one filled button. Staged in the store.
@@ -93,11 +101,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       const client = Object.create(s.client!, { kind: { value: 'remote' } }) as typeof s.client;
       store.setState({ client, net: { status: { is_local: false, seats: [] } as unknown as NonNullable<typeof s.net>['status'], mySeat: s.seat, seats: [], conn: 'closed', closedReason: null, credentialRejected: false } });
     });
-    const banner = page.getByTestId('closed-banner');
-    await expect(banner).toBeVisible();
-    // At 1000px the disconnected top bar puts the Gold tooltip under parkMouse's position.
-    await banner.getByText('You are disconnected from the game.').hover();
-    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await expect(page.getByTestId('closed-banner')).toBeVisible();
+    await parkPointer(page);
     await expect(found).toBeVisible();
     await expect(found).not.toHaveClass(/primary/);
     await expect(preview).toHaveCount(0);
@@ -122,7 +127,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await aim(page, f.coloniaPos, forecast);
     await expect(forecast).toContainText('Colonia Victrix');
     await shot(page, size, 'r12-rival-colonia-forecast');
-    await parkMouse(page);
+    await parkPointer(page);
     await page.keyboard.press('Escape');
     await stageHallReport(page, [{ type: 'FactionGoalCompleted', player: f.goalSeat, faction: 'Rome', vp: 2 }]);
     await expect(page.locator('.moment-card').first()).toContainText('Colonia Victrix');
@@ -137,7 +142,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await open(page, 'egyptIdle');
     const row = page.locator('[data-goal-action="Tomb"]');
     await row.scrollIntoViewIfNeeded();
-    await parkMouse(page);
+    await parkPointer(page);
     await shot(page, size, 'e01-egypt-tomb-action');
     await row.locator('.goal-action-btn').click();
     const dialog = page.locator('dialog[data-goal-dialog="Tomb"][open]');
@@ -152,11 +157,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const row = page.locator('[data-goal-action="Tomb"]');
     await expect(row).toContainText('6/15');
     await row.scrollIntoViewIfNeeded();
-    await parkMouse(page);
+    await parkPointer(page);
     await shot(page, size, 'e03-egypt-work-topbar-sidebar');
     await selectThing(page, 'city', f.b);
     await expect(page.locator('.city-panel')).toContainText('Royal Tomb');
-    await parkMouse(page);
+    await parkPointer(page);
     await shot(page, size, 'e04-egypt-work-city-panel');
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ selection: null, citiesOpen: true }));
     await expect(page.getByTestId('cities-tomb')).toBeVisible();
@@ -181,7 +186,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const chip = rivals.getByTestId('tomb-chip').and(rivals.locator('[data-owner="' + f.goalSeat + '"]'));
     await chip.scrollIntoViewIfNeeded();
     await expect(chip).toHaveText('6/15');
-    await parkMouse(page);
+    await parkPointer(page);
     await shot(page, size, 'e08-rival-tomb-work-race');
     const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
     try {
@@ -197,7 +202,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await p.mouse.move(spot.x, spot.y);
       await expect(p.locator('.tilecard')).toContainText('Royal Tomb');
       await shot(p, size, 'e11-rival-tomb-hover');
-      await parkMouse(p);
+      await parkPointer(p);
       // Egypt's goal line in the Score ledger: the standing tomb scores.
       await expect((await ledgerGoal(p, { name: 'Royal Tomb' })).locator('.sl-goal-state')).toHaveClass(/done/);
       await shot(p, size, 'e12-rival-tomb-race-row');
@@ -229,7 +234,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         await expect(settle).toBeChecked();
         if (mode === 'romeNoSite') await expect(p.getByTestId('settle-colonia-none')).toContainText('No site you know founds your Colonia Victrix');
         else await expect(p.getByTestId('settle-colonia-key')).toBeVisible();
-        await parkMouse(p);
+        await parkPointer(p);
         await shot(p, size, name);
       });
     }
@@ -263,7 +268,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
         const row = p.locator('[data-goal-action="Tomb"]');
         await expect(row).toBeVisible();
         await row.scrollIntoViewIfNeeded();
-        await parkMouse(p);
+        await parkPointer(p);
         await shot(p, size, name);
       });
     }
@@ -287,7 +292,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     for (const [faction, name] of [['Rome', 'g01-sheet-rome'], ['Egypt', 'g02-sheet-egypt']] as const) {
       await page.getByRole('option', { name: faction }).click();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
-      await parkMouse(page);
+      await parkPointer(page);
       await shot(page, size, name);
     }
     await page.keyboard.press('Escape');
@@ -299,7 +304,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       const p = guide.locator('.guide-page p', { hasText: lead });
       await p.scrollIntoViewIfNeeded();
       await expect(p).toBeVisible();
-      await parkMouse(page);
+      await parkPointer(page);
       await shot(page, size, name);
     }
   });
