@@ -322,10 +322,13 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
 
   function shot(s: FxShot) {
     const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
+    const plane = s.kind === 'bombs' ? v.plane?.(s, 'striker', t) : undefined, solid = !!plane?.solid;
+    // Bombs let go out of this seat's sight fall unseen, and the others all the way, wherever the aircraft goes meanwhile.
+    const release = plane && v.plane?.(s, 'striker', s.launch), dropped = solid && release?.at, unseen = !!release && release.share <= 0;
     if (v.far) {
       // From the weapon, also where the piece stands beside the middle of its hex.
       const held = v.muzzle?.(s), out = held ?? { x: a.x, y: a.y - hp * 0.5 };
-      flying(s, out, b, held);
+      if (!unseen && (!solid || dropped)) flying(s, dropped || out, b, held);
       if (GUNPOWDER.has(s.kind)) speck('smoke', s.seed + 9, s.launch, 800, { x: out.x + (b.x - out.x) * 0.12, y: out.y + (b.y - out.y) * 0.12 + hp * 0.14 }, 3, 0.34, 0.2, 0.85);
       wave(on, s.seed, s.launch + s.flight, b, thick, s.hit && BURSTS.has(s.kind));
       return;
@@ -392,10 +395,11 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         continue;
       }
       if (s.kind === 'bombs') {
+        if (unseen) continue;
         // Bombs fall from the aircraft overhead, tipping nose down.
-        const drop = hp * AIR_HEIGHT * (1 - k * k), near = 0.35 + 0.65 * k;
+        const near = 0.35 + 0.65 * k, over = dropped || { x: end.x, y: end.y - hp * AIR_HEIGHT };
         stamp(softShadow(), end.x + hp * 0.5 * (1 - k), end.y, hp * 0.12 * (1.5 - 0.5 * k), hp * 0.06 * (1.5 - 0.5 * k), 0.55 * near);
-        turned(shellSprite('bombs'), end.x, end.y - drop, mark * 0.19, 0.5 + 1.0 * Math.min(1, k * 1.3), sx < 0);
+        turned(shellSprite('bombs'), over.x + (end.x - over.x) * k, over.y + (end.y - over.y) * k * k, mark * (solid ? 0.11 : 0.19), 0.5 + 1.0 * Math.min(1, k * 1.3), sx < 0);
         continue;
       }
       // At the very moment of launch there is no way behind it to point along: out of a raised bow it points the way it is about to go.
@@ -430,7 +434,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         }
       }
     }
-    if (s.kind === 'bombs') drawAircraft(ctx, s, t, b, hp, airShade);
+    if (s.kind === 'bombs' && !solid) drawAircraft(ctx, s, t, b, hp, airShade, plane?.share);
     if (volley) {
       // Nothing burns where an arrow strikes: a jolt of dust off the piece itself, or chips off a wall.
       const t0 = s.launch + s.flight;
@@ -513,17 +517,21 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   }
 
   function intercept(x: FxIntercept) {
-    if (v.far) { const m = v.toScreen(x.meet); speck('soot', x.seed, x.tMeet, 700, m, 3, 0.38, 0.35, 0.8); drawInterceptLabel(ctx, x, t, v); return; }
-    const now = interceptPoses(x, t);
+    /** Whether this seat saw them meet: its smoke far out and its caption tell where that was. */
+    const met = (['striker', 'fighter'] as const).some((which) => x[which] && (v.plane?.(x, which, x.tMeet).share ?? 1) > 0);
+    if (v.far) { if (!met) return; const m = v.toScreen(x.meet); speck('soot', x.seed, x.tMeet, 700, m, 3, 0.38, 0.35, 0.8); drawInterceptLabel(ctx, x, t, v); return; }
+    const now = interceptPoses(x, t), planes = { striker: v.plane?.(x, 'striker', t), fighter: v.plane?.(x, 'fighter', t) };
+    /** Where one is on screen, if this seat sees it there. */
+    const spot = (which: 'striker' | 'fighter') => { const own = planes[which], p = now[which]; return own && own.share <= 0 ? null : own?.solid ? own.at : p && airAt(p, v); };
+    const sAir = spot('striker'), fAir = spot('fighter');
     drawTrail(ctx, x, 'striker', t, v, x.seed);
     if (x.fighter) drawTrail(ctx, x, 'fighter', t, v, x.seed + 50);
     for (const [i, b] of INTERCEPT_BURSTS.entries()) {
       const t0 = x.tMeet + b;
-      if (t < t0 || t > t0 + 400 || !now.striker) continue;
-      const sAir = airAt(now.striker, v);
+      if (t < t0 || t > t0 + 400 || !sAir) continue;
       if (x.fighter) {
-        if (!now.fighter) continue;
-        const fAir = airAt(now.fighter, v), nose = { x: fAir.x + Math.cos(now.fighter.ang) * hp * 0.3, y: fAir.y + Math.sin(now.fighter.ang) * hp * 0.3 };
+        if (!now.fighter || !fAir) continue;
+        const nose = { x: fAir.x + Math.cos(now.fighter.ang) * hp * 0.3, y: fAir.y + Math.sin(now.fighter.ang) * hp * 0.3 };
         tracers(nose, sAir, t0, x.seed + i * 11);
         if (x.fighterHit && i > 0) { tracers(sAir, fAir, t0 + 120, x.seed + i * 13); glow(t0 + 290, fAir.x, fAir.y, hp * 0.12); }
       } else {
@@ -538,14 +546,19 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       }
       if (x.strikerHit && i > 0) glow(t0 + 170, sAir.x, sAir.y, hp * 0.13);
     }
-    if (x.fighter && now.fighter) drawPlane(ctx, x.fighter, now.fighter, v, airShade);
-    if (now.striker) drawPlane(ctx, x.striker, now.striker, v, airShade);
-    for (const [k, im] of interceptImpacts(x).entries()) {
-      const g = v.toScreen(im.at);
-      burst(x.seed + k, im.t, v.ground(im.at), g.x, g.y, 1, true, 1, STILL);
-      air('soot', x.seed + 70 + k, im.t, 1800, g.x, g.y - hp * 0.05, 7, 0.08, 0.3, 0.12, 1.5, 0.85, { x: 0.2, y: 0 });
+    for (const which of ['fighter', 'striker'] as const) {
+      const pose = now[which], own = planes[which], craft = x[which];
+      if (craft && pose && !own?.solid) drawPlane(ctx, craft, own ? { ...pose, alpha: pose.alpha * own.share } : pose, v, airShade);
     }
-    drawInterceptLabel(ctx, x, t, v);
+    for (const [k, im] of interceptImpacts(x).entries()) {
+      // Who comes down out of this seat's sight burns there unseen too.
+      const seen = v.plane?.(x, im.which, im.t - 1).share ?? 1;
+      if (seen <= 0) continue;
+      const g = v.toScreen(im.at);
+      burst(x.seed + k, im.t, v.ground(im.at), g.x, g.y, 1, true, seen, STILL);
+      air('soot', x.seed + 70 + k, im.t, 1800, g.x, g.y - hp * 0.05, 7, 0.08, 0.3, 0.12, 1.5, 0.85 * seen, { x: 0.2, y: 0 });
+    }
+    if (met) drawInterceptLabel(ctx, x, t, v);
   }
 
   /** Short streaks of light from one aircraft (or the ground) to another. */

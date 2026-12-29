@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { currentCampaign, hostedSaveText, isGodView, isReadOnlyObserver, needsOnlineHost, opensWatched, saveFile, useGame, type SaveFile } from '../store';
 import { factionName } from '../data';
 import { listAutosaves } from '../platform/autosaveStore';
+import { EndGameDialog } from './EndGameDialog';
 import { EarlierTurnDialog } from './EarlierTurnDialog';
 import { openGuide } from './guideState';
 import { ReplaceGameDialog } from './ReplaceGameDialog';
@@ -155,6 +156,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
   const leaveOnline = useGame((s) => s.leaveOnline);
   const hostHere = useGame((s) => !!s.net?.status.is_local);
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
+  const finished = useGame((s) => !!s.views?.[s.seat]?.finished);
   // God view hides the top bar's Research slot (and T), so the menu is its way into the read-only tree.
   const godView = useGame(isGodView);
   const watching = useGame((s) => s.observer.active);
@@ -201,11 +203,12 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
   if (feedbackOffered) actions.push({ id: 'feedback', label: `Turn ${liveFeedbackEnabled ? 'off' : 'on'} live game feedback`,
     aliases: 'voice microphone speak', run: toggleFeedback });
   if (canSendFeedback()) actions.push({ id: 'sendFeedback', label: 'Send feedback…', aliases: 'give us feedback suggestion suggest idea improve report bug problem issue github contact', run: () => setOpenDialog('feedback') });
-  const leaving = 'exit quit leave main menu title new game restart surrender resign concede';
-  actions.push(kind !== 'remote' ? { id: 'exit', label: 'Exit to title', aliases: leaving, run: () => goto('title') }
-    : hostHere ? { id: 'exit', label: 'End the game for everyone', aliases: leaving, run: () => {
-      if (window.confirm('End this game for everyone? Other players go back to the title, and the game cannot be resumed.')) leaveOnline();
-    } } : { id: 'exit', label: 'Leave the game (free this seat)', aliases: leaving, run: leaveOnline });
+  const leaving = 'exit quit leave main menu title new game restart';
+  // A host leaves by ending the game for everyone; once it is over, by closing it.
+  if (!finished && (kind !== 'remote' ? !watching : hostHere)) actions.push({ id: 'end', label: kind === 'remote' ? 'End the game for everyone…' : 'End game…',
+    aliases: (kind === 'remote' ? leaving : '') + ' finish stop retire surrender resign concede charts statistics report', run: () => setOpenDialog('endGame') });
+  if (kind !== 'remote') actions.push({ id: 'exit', label: 'Exit to title', aliases: leaving, run: () => goto('title') });
+  else if (!hostHere || finished) actions.push(hostHere ? { id: 'exit', label: 'Close the game', aliases: leaving, run: leaveOnline } : { id: 'exit', label: 'Leave the game (free this seat)', aliases: leaving, run: leaveOnline });
   const item = (id: MenuAction['id']) => {
     const action = actions.find((a) => a.id === id);
     return action && <button onClick={openWindow(action.run)}>{action.label}</button>;
@@ -283,6 +286,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
           {canSendFeedback() && <button onClick={openDialogFromMenu('feedback')}>Send feedback…</button>}
           {godView && <button onClick={openWindow(() => set({ techOpen: true }))}>Research</button>}
           <hr />
+          {item('end')}
           {item('exit')}
           <div className="menu-foot">
             {kind !== 'remote'
@@ -310,6 +314,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
           </details>
         </div>
       )}
+      {openDialog === 'endGame' && !finished && <EndGameDialog everyone={kind === 'remote'} onCancel={() => setOpenDialog('none')} onEnd={() => { setOpenDialog('none'); useGame.getState().endGame(); }} />}
       {openDialog === 'settings' && <SettingsDialog onClose={() => setOpenDialog('none')} />}
       {openDialog === 'account' && <AccountDialog onClose={() => setOpenDialog('none')} />}
       {openDialog === 'feedback' && <FeedbackDialog onClose={() => setOpenDialog('none')} />}

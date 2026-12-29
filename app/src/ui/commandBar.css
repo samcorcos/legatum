@@ -31,6 +31,7 @@
 .command-bar .command-answer :is(h3, p) { padding: 0; margin: 0; color: var(--ink); line-height: 1.5; }
 .command-bar .command-answer :is(h3, p) + p { margin-top: 8px; }
 .command-bar .command-answer :is(h3, p) + h3 { margin-top: 14px; }
+.command-past > div { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
 /* A long question gives way to what is said about it. */
 .command-bar .command-typed { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .command-bar .command-answer .command-by { font-size: 13px; color: var(--ink-2); }

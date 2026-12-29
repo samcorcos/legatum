@@ -1,5 +1,5 @@
-//! The game report: the finished game's recorded history (`PlayerView::history`, present only once a game is over)
-//! for both the web report (desktop and phone) and the native iPhone report. Every number is one the core recorded:
+//! The game report: the game's recorded history (`PlayerView::history`: whole once a game is over, and
+//! `GameHistory::during_play` for the charts until then) for both the web report (desktop and phone) and the native iPhone report. Every number is one the core recorded:
 //! this file only picks, sorts, counts and words them.
 
 use crate::deals::thousands;
@@ -925,9 +925,11 @@ fn decided_on_score(input: &InputRef<'_>) -> bool {
                     Chronicle::Won { reason, .. } => {
                         Some(reason.contains(" has the highest score ("))
                     }
+                    Chronicle::Drawn { .. } => Some(true),
                     _ => None,
                 })
-                .unwrap_or(true))
+                // Neither won nor drawn: the players ended it before the score was final.
+                .unwrap_or(false))
 }
 
 fn stat_row(e: &Empire, input: &InputRef<'_>) -> StatRow {

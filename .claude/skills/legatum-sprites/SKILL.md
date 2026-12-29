@@ -41,7 +41,7 @@ Legatum's 63 unit variants are not all bipedal RPG heroes. Tailor the prompt and
 - **Bipedal infantry** (e.g., `spearman`): standard treadmill walk (`12–34` frame loop search at 24 fps), shield/weapon shift idle, forward thrust + recovery attack.
 - **Mounted cavalry / quadrupeds** (e.g., `keshig`, `knight`, `war-elephant`): steady canter/trot in place with a **wider loop window** (`16–44` frames at 24 fps) so the search does not lock onto a half-stride or 1.5-stride hitch; aim bows/lances strictly along the facing direction.
 - **Crewed wheeled artillery & siege** (e.g., `field-cannon`, `artillery`, `howitzer`): slow carriage roll / crew step for `move` (avoid fast spinning spokes, which smear in I2V); crew ready stance for `idle`; **gun recoil + muzzle puff + rammer/crew reset** for `attack`.
-- **Armoured vehicles, ships & aircraft** (`tank`, `transport-hull`, fighters/bombers): subtle hull/turret/tread/wake motion; aircraft keep their existing top-down plan sprites (`airPlanImage` in `app/src/unitArt.ts`) during air strikes.
+- **Armoured vehicles, ships & aircraft** (`tank`, `transport-hull`, fighters/bombers): subtle hull/turret/tread/wake motion; aircraft keep their existing top-down plan sprites (`airPlanImage` in `app/src/unitArt.ts`) during air strikes on the 2D map, and on the 3D map while a pack is missing (there the solid model flies, `app/src/map/airFlights.ts`).
 
 ### 5. Canvas integration & performance rules
 - **Zero-cost fallback:** Static `-256.png` miniatures stay intact. When `useCombatFx()` is off, `prefers-reduced-motion` is set, or a unit has no spritesheet yet, draw the static miniature.

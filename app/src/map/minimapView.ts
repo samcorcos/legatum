@@ -1,6 +1,7 @@
 // Minimap data and drawing. Everything comes from the viewer's PlayerView and is filtered again
 // here, so the minimap can never show more than the viewer knows (pillar 6): unexplored tiles stay
 // blank, remembered tiles are dimmed, and foreign units only show on tiles in sight right now.
+import type { WorldBounds } from './gestures';
 import { capitalMark } from '../capitalMark';
 import { goalCities } from '../goalCities';
 import type { Hex, PlayerId, PlayerView, Terrain, UnitKind } from '../types';
@@ -94,11 +95,15 @@ export interface MinimapLayout {
  * Fit the map into a box of at most `maxW` x `maxH` CSS px, keeping its aspect ratio. The world
  * rectangle is the tile area (half a hex of margin), not the camera's padded bounds.
  */
-export function minimapLayout(view: Pick<PlayerView, 'width' | 'height'>, maxW: number, maxH: number): MinimapLayout {
+export function minimapLayout(view: Pick<PlayerView, 'width' | 'height'>, maxW: number, maxH: number, frame?: WorldBounds): MinimapLayout {
   const b = worldBounds(view as PlayerView);
   const ww = b.maxX - b.minX, wh = b.maxY - b.minY;
   const scale = Math.min(maxW / ww, maxH / wh);
-  return { scale, minX: b.minX, minY: b.minY, w: Math.round(ww * scale), h: Math.round(wh * scale) };
+  const w = Math.round(ww * scale), h = Math.round(wh * scale);
+  // Preserve the panel dimensions and the exact replay/export transform.
+  if (!frame) return { scale, minX: b.minX, minY: b.minY, w, h };
+  const fit = Math.min(w / (frame.maxX - frame.minX), h / (frame.maxY - frame.minY));
+  return { scale: fit, w, h, minX: (frame.minX + frame.maxX - w / fit) / 2, minY: (frame.minY + frame.maxY - h / fit) / 2 };
 }
 
 export function worldToMini(l: MinimapLayout, x: number, y: number) {
@@ -348,7 +353,11 @@ export function drawMinimapOverlay(
     }
   }
   for (const pg of pings ?? []) {
-    const p = at(pg.hex);
+    // Project distant pings onto the rim without rescaling the map for one turn.
+    const { x, y } = at(pg.hex);
+    const dx = x - l.w / 2, dy = y - l.h / 2;
+    const by = Math.max(1, Math.abs(dx) / Math.max(1, l.w / 2 - 9), Math.abs(dy) / Math.max(1, l.h / 2 - 9));
+    const p = { x: l.w / 2 + dx / by, y: l.h / 2 + dy / by };
     const ring = (stroke: string, width: number) => {
       ctx.beginPath();
       ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);

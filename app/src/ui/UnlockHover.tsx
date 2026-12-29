@@ -251,8 +251,8 @@ function BuildingBody({ h, faction, icon, art, item }: { h: BuildingHover; facti
     {h.piece && <PieceVsBlock comparison={h.piece} />}
     <div className="uc-gives" data-testid="uc-gives">
       <div className="uc-vs">What it gives</div>
-      <p className="uc-gives-line">{h.yields.length > 0 ? <YieldAmounts yields={Object.fromEntries(h.yields)} /> : <Amounts text={h.rule} />}{h.yields.length > 0 && h.cityStrength > 0 ? `, +${h.cityStrength} city strength` : ''}</p>
-      <p className="uc-why" data-testid="uc-why"><b>Why build it:</b> {h.why}</p>
+      {(h.yields.length > 0 || h.rule) && <p className="uc-gives-line">{h.yields.length > 0 ? <YieldAmounts yields={Object.fromEntries(h.yields)} /> : <Amounts text={h.rule} />}{h.yields.length > 0 && h.cityStrength > 0 ? `, +${h.cityStrength} city strength` : ''}</p>}
+      <p className="uc-why" data-testid="uc-why"><b>Why build it:</b> <Amounts text={h.why} /></p>
     </div>
     {item && !h.locked && <WhereToBuildLine item={item} />}
     {h.locked ? <div className="uc-foot"><span className="uc-locked" data-testid="uc-locked">{h.locked}</span></div> : <div className="uc-foot">

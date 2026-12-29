@@ -13,7 +13,7 @@
 use crate::session::OrderMap;
 use legatum_core::diplomacy::TreatyKind;
 use legatum_core::{
-    GameState, Order, PlayerId, ProductionItem, UnitKind, player_view, rules::is_military,
+    GameState, Order, PlayerId, ProductionItem, UnitKind, ai_view, rules::is_military,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -74,7 +74,7 @@ pub fn apply(orders: &mut OrderMap, state: &GameState, rusher: &Rusher) {
     }
 
     // Declare the scripted wars.
-    let view = player_view(state, me);
+    let view = ai_view(state, me);
     for w in &rusher.wars {
         if (w.against.0 as usize) >= state.players.len()
             || state.turn < w.turn

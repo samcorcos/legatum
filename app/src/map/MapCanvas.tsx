@@ -13,6 +13,7 @@ import { pieceRise } from './tableMarks';
 import { visibleTimeout } from './visibleTimeout';
 import { attacksInMelee } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { knownBounds } from './knownBounds';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, Order, PlayerView, UnitView } from '../types';
 import { distance, hexEq, hexToPixel, tileIndex, within } from '../hex';
@@ -37,6 +38,7 @@ import { useLandSound } from './useLandSound';
 import { battleSoundCues } from '../feel/battleSound';
 import { useSettleInspector } from './settleInspector';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
+import { addPin, pinBlocked, removePin } from '../mapPins';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, replayCues, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
@@ -200,6 +202,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const bannerHits = useRef<ReturnType<typeof draw>['bannerHits']>([]);
   const liftedHits = useRef<ReturnType<typeof draw>['liftedHits']>([]);
   const unitHits = useRef<ReturnType<typeof draw>['unitHits']>([]);
+  const pinHits = useRef<ReturnType<typeof draw>['pinHits']>([]);
   const playedFrom = useRef<PlayerView | undefined>(undefined);
   const cam = useRef<Camera>({ x: 0, y: 0, zoom: 0.9 });
   // How the 3D table stands belongs to the view: a look at the 2D map and back keeps it, as it keeps the place and the zoom.
@@ -278,7 +281,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (tok) cameraDriver.cancelIf(tok);
     clearPointerGesture();
   };
-  const [hover, setHover] = useState<Hover | null>(null);
+  const [pointed, setHover] = useState<Hover | null>(null);
   // Where the mouse last was on the map: a move of the camera puts another tile under it without a pointer event.
   const mouseAt = useRef<Point>({ x: 0, y: 0 });
   const [dragTarget, setDragTarget] = useState<Hex | null>(null);
@@ -299,7 +302,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     previewTap.current = nextTap;
     useMapTouch.setState({ tapPreview: nextPreview, touchInfo: nextInfo });
   };
-  const tileHoverReady = useHoverReady(hover?.hex);
   const inspectorRef = useRef<HTMLElement>(null);
 
   const views = useGame((s) => s.views);
@@ -391,6 +393,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const paintNow = useRef<(() => void) | null>(null);
   const recordingGround = useRef<(() => void) | null>(null);
   const retired3d = useRef(false);
+  // Passive pointing must not trace the edge of the board through the fog.
+  const hover = pointed && view?.tiles[tileIndex(pointed.hex, view.width, view.height)]?.explored ? pointed : null;
+  const tileHoverReady = useHoverReady(hover?.hex);
   const viewer = view?.me;
   // Omniscient and player zero can share the same seat and PlayerView.me.
   const perspective = useGame(s => s.observer.active ? 'observe:' + s.observer.perspective
@@ -602,6 +607,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       bannerHits.current = [];
       liftedHits.current = [];
       unitHits.current = [];
+      pinHits.current = [];
       // On seat or match replacement, even the transparent marks belong to
       // the previous player. Wipe them before the browser can composite again.
       for (const target of [canvas, flights]) {
@@ -644,11 +650,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     return retirePreview(view, ownSel, retireWeighing);
   }, [swarmOpen, wildOpen, retireWeighing, view, ownSel]);
   const mapLens = useMapLens(view, ownSel, seat, orders);
-  const { lens, overlays, scoreUnit, siteAt, lensTiles, overlayTiles } = mapLens;
+  const { lens, overlays, scoreUnit, siteAt, lensTiles, overlayTiles, pinning, pins, pinAt } = mapLens;
+  const cityPins = useMemo(() => view ? pins.map((hex) => ({ hex, blocked: pinBlocked(view, hex) })) : [], [view, pins]);
+  // Ping and Pins both take the next map click, so neither shows what a selected unit would do there.
+  const marking = pingMode || pinning;
   const { inspectedSite, blockedSiteNote } = useSettleCard(view, mapLens, touchInfo?.hex ?? (tileHoverReady ? hover?.hex : null), hover?.hex);
   // Desktop: the Settle site card stands beside the inspected hex (settleInspector.ts); the draw loop re-places it as the camera moves.
   const placeInspector = useSettleInspector({ phone, hex: touchInfo?.hex ?? null, open: !!inspectedSite, inspectorRef, wrapRef, toScreen: (h) => toScreen(h), zoom: () => cam.current.zoom });
-  const preview = useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget, shell });
+  const preview = useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode: marking, hover, dragTarget, shell });
   const { activePreview, aim, intent, previewTarget, reachFrom, previewDoomed, pathInfo, pathAttack } = preview;
   useEffect(() => {
     if (!inspectRequest) return;
@@ -730,6 +739,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
     return next;
   }, [view, orders, orderErrors]);
+  const bounds = useMemo(() => drawnView && knownBounds(drawnView, readOnly, livePings), [drawnView, readOnly, livePings]);
+  const navigation = useRef(bounds);
+  navigation.current = bounds;
   const confirmTargets = useMemo(
     () => (view ? queuedConfirmTargets(orders, orderErrors, (h) => !!enemyAt(view, h)) : []),
     [view, orders, orderErrors],
@@ -822,19 +834,19 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Tile pickers: a city's improvable tiles, placing a wonder or buying a tile, an aircraft's target.
   const improveOverlay = useImproveOverlay(view, selection, orders);
   const { placeOverlay, placeNote, placeRefusal, placeLost } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
-  const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
+  const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, marking);
 
   // The phone shell: tags on what the selected unit (or an aircraft aiming a strike) can hit, worked out once per
   // selection and order change (map/targetTags.ts); and the attack a tap aimed goes to the shell's forecast strip.
   const airPick = useGame((s) => s.air);
   const targetTags = useMemo((): DrawnTag[] | null => {
-    if (!shell || !client || !view || pingMode || view.finished) return null;
+    if (!shell || !client || !view || marking || view.finished) return null;
     // A War declared this turn opens before the attacks resolve, so its targets are tagged too (#2099).
     const w = warForecast(client, view, orders ?? [], orderErrors);
     const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(w.view, selection.id, orders, w.forecast, w.assault)
       : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast, w.assault, mode === 'ranged') : [];
     return tags.length ? tags : null;
-  }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, orderErrors, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, orderErrors, mode, marking, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Everything the draw loop reads, kept in a ref so the loop never re-subscribes.
   const frame = useRef({
@@ -872,6 +884,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     cues: null as { list: MapCue[]; start: number } | null,
     arrow: null as { from: Hex | null; to: Hex; start: number } | null,
     pings: livePings,
+    cityPins,
     anim,
     seat,
     reducedMotion,
@@ -879,7 +892,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -1266,6 +1279,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       hexAt: (x: number, y: number) => targetAtScreen(x, y),
       /** The 3D table's unit badges as last drawn. */
       get unitBadges() { return unitHits.current; },
+      /** The city pins as last drawn. */
+      get cityPins() { return pinHits.current; },
       /** While a turn plays back on the 3D table: this seat's view before it, which the board may still show. */
       get playedFrom() { return playedFrom.current; },
       /** Frame timing: { frames, drawMs, maxMs, workMs } since the last reset(). */
@@ -1340,11 +1355,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Panel rects are updated when panels mount, resize, or toggle rather than polled on an interval.
   const placeCompass = () => {
     const el = compassRef.current;
-    const v = frame.current.view;
-    if (!el || !v) return;
+    const bounds = navigation.current;
+    if (!el || !bounds) return;
     // The phone shell's Turn medallion and notices hold the corner: the rose may step up past them a short way (#2131).
     const shell = !!el.closest('.game')?.querySelector('.m-shell');
-    const { x, y, covered } = compassPlace(worldBounds(v), visibleCamera(), size.current.w, size.current.h, [...panels.current, ...labels.current], undefined, shell ? COMPASS_CLIMB : 0);
+    const { x, y, covered } = compassPlace(bounds, visibleCamera(), size.current.w, size.current.h, [...panels.current, ...labels.current], undefined, shell ? COMPASS_CLIMB : 0);
     const rose = visibleCamera().table && !compassCovered(x, y, panels.current) ? { x: x - COMPASS_R, y: y - COMPASS_R, w: 2 * COMPASS_R, h: 2 * COMPASS_R } : undefined, was = compassFace.current;
     if (taken.current.panels !== panelFaces.current || rose?.x !== was?.x || rose?.y !== was?.y) {
       compassFace.current = rose;
@@ -1588,7 +1603,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       lastHoverBoxes = hoverNow;
       hoverDirty.current = false;
       dirty.current = false;
-      clampCamera(cam.current, worldBounds(f.view), size.current);
+      if (navigation.current) clampCamera(cam.current, navigation.current, size.current);
       let unitPos = new Map<number, { x: number; y: number }>();
       let unitShift: Map<number, { x: number; y: number }> | undefined;
       let unitMotion: Map<number, FxUnitMotion> | undefined;
@@ -1699,6 +1714,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         tombOrder: f.tombOrder,
         cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay, plan ? (hex) => cueLeave(plan, hex) : undefined) : [],
         pings: pingMarks,
+        cityPins: f.cityPins,
         ribbonUnfurl,
         reportArrow: (drawnArrow.current = f.arrow ? arrowAt(f.arrow, t - f.arrow.start) : null),
         celebration: !still && f.celebration.active && t >= celebStarted ? { moment: f.celebration.active, elapsed: t - celebStarted, reduced: still, targets: celebrationTargets.current } : undefined,
@@ -1743,7 +1759,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods, ruinsOnTheirWay } = input;
         standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods, ruinsOnTheirWay } : null;
       } else if (underlay) Object.assign(input, standing.current);
-      const { pending, platesSlide, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
+      const { pending, platesSlide, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, pinHits: seenPins, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
       if (!pulseOnly) {
         if (!underlay) retired3d.current = false;
         const inspecting = underlay && cam.current.zoom > MAX_ZOOM;
@@ -1789,6 +1805,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       bannerHits.current = hits ?? [];
       liftedHits.current = lifted ?? [];
       unitHits.current = badges ?? [];
+      pinHits.current = seenPins ?? [];
       const c = cam.current;
       const camMoved = movedSince(c);
       platesWait = viewMoves;
@@ -1969,6 +1986,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // above its own hex) wins first, then the hex underneath (except while picking a tile or a plane's target).
   // City title banners are full pass-through so overhanging banners never capture clicks, orders, or hover.
   const targetAtScreen = (sx: number, sy: number): Hex => {
+    // While pinning, a pin's own picture means its tile, wherever the tilted table stands it.
+    const pin = useGame.getState().pinMode && pinHits.current.findLast(({ rect: r }) => sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h);
+    if (pin) return pin.hex;
     if (pickerOpen()) return hexAtScreen(sx, sy);
     return badgeAt(sx, sy)?.hex ?? liftedHits.current.findLast(({ rect: r }) => sx >= r.x && sx <= r.x + r.w && sy >= r.y && sy <= r.y + r.h)?.hex
       ?? hexAtScreen(sx, sy);
@@ -1984,7 +2004,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // What the mouse is over. While a unit can be ordered, the card and the route are those of the order a right-click would give.
   const hoverAtScreen = (sx: number, sy: number): Hex => {
     const s = useGame.getState();
-    return selectedOwnUnit() && s.mode !== 'ranged' && !s.pingMode ? orderAtScreen(sx, sy) : targetAtScreen(sx, sy);
+    return selectedOwnUnit() && s.mode !== 'ranged' && !s.pingMode && !s.pinMode ? orderAtScreen(sx, sy) : targetAtScreen(sx, sy);
   };
   // Another unit selected under a mouse that lies still may get another order there.
   useEffect(() => {
@@ -1992,7 +2012,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const hex = h && hoverAtScreen(mouseAt.current.x, mouseAt.current.y);
       return hex && !hexEq(h.hex, hex) ? { hex } : h;
     });
-  }, [selection?.kind, selection?.id, mode, pingMode]);
+  }, [selection?.kind, selection?.id, mode, marking]);
 
   const local = (e: { clientX: number; clientY: number }) => {
     const r = canvasRef.current!.getBoundingClientRect();
@@ -2094,6 +2114,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
     // Placing a wonder or buying a tile, an aircraft's target, a selected city's improvable tile.
     if (pickerClick(h, shell)) return;
+    if (!v.tiles[tileIndex(h, v.width, v.height)]?.explored) return;
     const here = v.units.filter((u) => hexEq(u.pos, h));
     const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
     // Cycle: selectable own units on the tile, then the city (a foreign city's card before its garrison), then other units.
@@ -2126,6 +2147,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     moveSelected(order.target);
   };
 
+  /** While pinning, a click pins the tile for a city or takes its pin off. False for a tile that can't take one. */
+  const pinClick = (hex: Hex): boolean => {
+    if (!view || !mapLens.key) return false;
+    if (pinAt(hex)) removePin(mapLens.key, hex);
+    else if (siteAt(hex)) addPin(view, mapLens.key, hex);
+    else return false;
+    return true;
+  };
+
   const touchHex = (point: Point, context: boolean) => {
     // The phone shell: tapping the same spot again confirms the preview even after the map glided under the finger.
     const again = !context && shell && tapPreview && retapsPreview(previewTap.current, point, cam.current);
@@ -2133,6 +2163,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const s = useGame.getState();
     const v = s.views?.[s.seat];
     if (!v || s.busy || tileIndex(hex, v.width, v.height) < 0) { resetTouch(); return; }
+    if (pinning && !context) {
+      const pinned = pinClick(hex);
+      if (pinned) feel.select();
+      // A tile that can't take a pin says why.
+      setTouch(pinned ? null : { hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
+      return;
+    }
     const unit = selectedOwnUnit();
     // Touch selects another own unit, but an empty own city remains a move destination.
     const selectsUnit = pointerIntent(v, unit, hex, s.mode) === 'select'
@@ -2221,7 +2258,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       moveSelected(hexAtScreen(intent.point.x, intent.point.y));
     } else if (intent.kind === 'mouse') {
       const hex = (mode === 'move' && ownSel ? orderAtScreen : targetAtScreen)(intent.point.x, intent.point.y);
-      if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
+      if (pinning) {
+        resetTouch();
+        pinClick(hex);
+      } else if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
         setTouch({ hex, context: false, placement: phone || intent.point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       } else {
         resetTouch();
@@ -2272,7 +2312,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     e.currentTarget.setPointerCapture(e.pointerId);
     const u = selectedOwnUnit();
     stepGesture({ type: 'down', id: e.pointerId, point, kind: lastPointerType.current, button: e.button,
-      pathDrag: e.button === 0 && !!u && hexEq(u.pos, badgeAt(point.x, point.y)?.hex ?? hexAtScreen(point.x, point.y)) && useGame.getState().mode === 'normal' });
+      pathDrag: e.button === 0 && !pinning && !!u && hexEq(u.pos, badgeAt(point.x, point.y)?.hex ?? hexAtScreen(point.x, point.y)) && useGame.getState().mode === 'normal' });
     if (holdTimer.current) {
       clearTimeout(holdTimer.current);
       holdTimer.current = null;
@@ -2292,7 +2332,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const updateMouseHover = (point: Point) => {
     mouseAt.current = point;
     const h = hoverAtScreen(point.x, point.y);
-    if (!hover || !hexEq(hover.hex, h)) setHover({ hex: h });
+    if (!pointed || !hexEq(pointed.hex, h)) setHover({ hex: h });
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -2345,6 +2385,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
     secondaryContextMenu.current = 'idle';
     resetTouch();
+    // Pinning plans cities: no click on the map gives an order until it ends.
+    if (pinning) return;
     const p = local(e);
     // Shift+right-click adds a stop to the route; a plain right-click plans the whole route.
     if (e.shiftKey) addWaypointSelected(orderAtScreen(p.x, p.y));
@@ -2434,7 +2476,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         data-game-map
         data-overlay-slot="map-viewport"
         aria-label={MAP_ARIA_LABEL}
-        className={`map-canvas ${pingMode ? 'is-pinging' : ''} ${aim === 'ranged' ? 'is-ranged' : ''} ${intent === 'select' ? 'is-select' : ''} ${intent === 'peaceful' ? 'is-peaceful' : ''}`}
+        className={`map-canvas ${marking ? 'is-pinging' : ''} ${aim === 'ranged' ? 'is-ranged' : ''} ${intent === 'select' ? 'is-select' : ''} ${intent === 'peaceful' ? 'is-peaceful' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         // Safari/WKWebView can deliver a mouse move without a matching pointer move.
@@ -2456,7 +2498,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       <MapLensBar view={view} ownSel={ownSel} lens={mapLens} phone={phone} desk={desk} onInspect={() => setHover(null)} />
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady}
-        inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} canPing={canPing}
+        inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} pinClick={pinning && hover ? (pinAt(hover.hex) ? 'remove' : 'add') : undefined} canPing={canPing}
         placeNote={placeNote} placeRefusal={placeRefusal} placeLost={placeLost} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
         clickHex={clickHex} confirmOrder={confirmOrder} />
     </div>

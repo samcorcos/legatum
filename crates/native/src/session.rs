@@ -3496,7 +3496,9 @@ impl ClientSession {
         {
             return;
         }
-        let view = self.view.clone();
+        let mut view = self.view.clone();
+        // The advisor plans without the charts, as an AI empire does.
+        view.history = None;
         let faction = view.faction_of(view.me);
         let brain = self
             .advisor_brain

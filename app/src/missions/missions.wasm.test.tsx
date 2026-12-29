@@ -630,6 +630,50 @@ describe('the screens', () => {
   beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; host = document.body.appendChild(document.createElement('div')); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); useMissionsUi.setState({ picking: null, city: null, slot: null, player: null }); });
 
+  it('offers a gift to a known ally, respects free Gold and never exposes excluded recipients', async () => {
+    const tree = missionTree('Switzerland')!, m = tree.missions.find((t) => t.gift !== undefined)!;
+    const base = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(20, 100)) }] });
+    const ally = view.players.find((p) => p.team !== view.team)!;
+    const v: PlayerView = { ...holding(base, 35), players: [{ ...view.players[0]!, faction: 'Switzerland' }, ally],
+      diplomacy: { ...view.diplomacy, deals: true, met: [ally.team], relations: view.diplomacy.relations.map((r) => ({ ...r, state: 'Alliance' })) } };
+    const card = (game: PlayerView, orders: Order[] = [], mine = true) =>
+      show(<MissionCardBody view={game} node={missionNode(game, 0, m, orders)} tree={tree} mine={mine} orders={orders} />);
+    const choices = () => host.querySelector<HTMLSelectElement>('.ms-gift select');
+    await card(v);
+    expect(choices()?.options.length).toBe(2);
+    expect(host.textContent).toContain('80 Gold to go');
+    await act(async () => { choices()!.selectedIndex = 1; choices()!.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(host.querySelector('input')?.value).toBe('35');
+    await card(v, [{ type: 'DeclareWar', against: ally.team }]);
+    expect(choices()).toBeNull();
+    expect(host.textContent).toContain('War');
+    // A surprise war against another team brings this otherwise eligible recipient in as a defender.
+    const war = { type: 'DeclareWar', against: 99 } as const;
+    const defending: PlayerView = { ...v, diplomacy: { ...v.diplomacy, actions: [
+      { order: war, effective_turn: v.turn, cost: 0, blocked_reason: null, new_wars: [{ team: ally.team, enemy: v.team }] },
+    ] } };
+    await card(defending, [war]);
+    expect(choices()).toBeNull();
+    await card(defending);
+    expect(choices()?.options.length).toBe(2);
+    await card({ ...v, diplomacy: { ...v.diplomacy, met: [] } });
+    expect(host.textContent).toContain('Meet another team first');
+    expect(choices()).toBeNull();
+    await card({ ...v, players: [v.players[0]!, { ...ally, team: v.team }] });
+    expect(choices()).toBeNull();
+    for (const id of [v.me, ally.id]) {
+      await card({ ...v, players: v.players.map((p) => p.id === id ? { ...p, faction: 'Inca' } : p) });
+      expect(choices()).toBeNull();
+      expect(host.textContent).toMatch(/use[s]? Gold/);
+    }
+    await card(v, [], false);
+    expect(choices()).toBeNull();
+    await card({ ...v, finished: true });
+    expect(choices()).toBeNull();
+    await card({ ...v, missions: v.missions!.map((x) => ({ ...x, deeds: x.deeds?.map(() => deed(100, 100)) })) });
+    expect(host.querySelector('.ms-gift')).toBeNull();
+  });
+
   it('the card reads the live need, not the number in the rule', async () => {
     const v = stand({ '1.1': ['active', { city: home, deeds: text(1, 1).deeds.map(() => deed(1, 77)) }] });
     await show(<MissionCardBody view={v} node={missionNode(v, 0, text(1, 1))} tree={missionTree('Russia')!} mine />);

@@ -72,3 +72,16 @@ describe('where you finished', () => {
     expect(finish([5, 20], [12, 10], [2, 10])).toBe('You finished 2nd.');
   });
 });
+
+describe('a game the players ended themselves', () => {
+  const tracks = [track(0, true), track(1), track(2)];
+  const ended = (winner: number | null, observer = false) => outcomeFor({ ...view(winner as number), ended_early: true } as PlayerView, tracks,
+    { myId: observer ? null : 0, defeated: false, observer, holdTurns: 10 });
+  it('is neither won, lost nor drawn', () => {
+    expect(ended(null)).toMatchObject({ title: 'Game ended', tone: 'draw', reason: 'The game was ended before anyone won.', finish: null });
+  });
+  it('says who had won it before One more turn', () => {
+    expect(ended(0)).toMatchObject({ title: 'Game ended', reason: 'You won this game, then played on.' });
+    expect(ended(1).reason).toBe('The Aztecs won this game, then play went on.');
+  });
+});

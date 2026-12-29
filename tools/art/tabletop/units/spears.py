@@ -327,7 +327,7 @@ def round_shield(level, sheet, radius, tall=1., paint=None, iron=BRONZE, size=(2
 
 
 LEVY = dict(hip=(-.3, -.2, 22.7), hips=(0, 0, -8), chest=(-1, -1, -12), head=(-4, 0, 10), fl=(4.1, 1.7, 0), fr=(-3.8, -1.4, 0), tl=(24, 0), tr=(-34, 0),
-            grip=(-9.3, 3.9, 28.2), point=(-.035, -.02, 1), er=(-.75, -.75, -.7), left=(9.6, 4.4, 23.2), face=(.45, .9, .06), rise=(.05, 0, 1), el=(.7, -.9, -.3))
+            grip=(-9.3, 3.9, 28.2), point=(-.035, -.02, 1), er=(-.75, -.75, -.7), left=(5.8, 4.8, 26.2), face=(.55, .85, .06), rise=(.05, 0, 1), el=(.7, -.9, -.3))
 
 
 def levy_clips(man):
@@ -338,9 +338,9 @@ def levy_clips(man):
               (.35, dict(hip=(.6, 2.6, 21.2), hips=(9, 2, 14), chest=(20, 3, 30), head=(8, 0, 4), fl=(3.6, 4.6, 0), fr=(-3.4, -1.6, 0), tr=(-40, 24), tl=(12, 0), grip=(-3.8, 11.8, 27.2), er=(-1, .2, .3), left=(9.8, 1.6, 25.4), face=(.7, .7, .05), **level)),
               (.44, dict(hip=(.7, 2.9, 21.1), hips=(10, 2, 15), chest=(22, 3, 32), head=(8, 0, 4), fl=(3.6, 4.6, 0), tr=(-40, 26), tl=(12, 0), fr=(-3.4, -1.6, 0), grip=(-3.4, 12.2, 27.), er=(-1, .2, .3), left=(10., 1.2, 25.2), face=(.74, .66, .05), **level)),
               (.6, dict(hip=(-.2, .3, 22.1), hips=(0, 0, -10), chest=(2, 0, -14), head=(2, 0, 4), fl=(3.7, 2.4, 0), tl=(18, 0), tr=(-36, 4), grip=(-8.4, 2.4, 26.4), er=(-1, -.3, .1), left=(7.8, 7.2, 25.6), face=(.3, .95, .06), point=(.1, 1, .16))),
-              (.78, dict(hip=(-.5, -.6, 22.5), chest=(-3, -1, -20), grip=(-9.4, 3.2, 27.8), point=(-.02, .32, .95), left=(9., 5.4, 24.2), face=(.4, .92, .06))),
+              (.78, dict(hip=(-.5, -.6, 22.5), chest=(-3, -1, -20), grip=(-9.4, 3.2, 27.8), point=(-.02, .32, .95), left=(6.2, 5.6, 26.2), face=(.48, .88, .06))),
               (1, {})]
-    return [('march', man.clip(*march(LEVY, dict(grip=(-9.3, 3.8, 29.3)))), LOOP), ('strike', man.clip(strike, 61, 21), BLOW), ('fall', man.clip(falls(man, LEVY), 40, 21), DROP)]
+    return [('march', man.clip(*march(LEVY, dict(grip=(-9.3, 3.8, 29.3), left=(5.8, 5.8, 26.2)))), LOOP), ('strike', man.clip(strike, 61, 21), BLOW), ('fall', man.clip(falls(man, LEVY), 40, 21), DROP)]
 
 
 # --- What soldiers wear ---------------------------------------------------------------------
