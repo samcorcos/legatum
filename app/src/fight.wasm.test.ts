@@ -133,8 +133,13 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     }
   });
 
-  it.each([35, 5])('counts only city fire against a %i HP Spearman when the volley destroys the city', async (hp) => {
+  it.each([
+    // Starting HP, population, health after the turn. At one population the city is destroyed.
+    [35, 1, 4], [5, 1, 0],
+    [29, 2, 0], [33, 2, 2], [57, 2, 28], [61, 2, 32],
+  ])('counts only city fire against a %i HP Spearman after shots empty a population %i city', async (hp, population, remaining) => {
     const { fixture, open, city, shots } = destructionFixture();
+    city.population = population;
     city.buildings = ['Walls'];
     city.wallsLevel = 1;
     fixture.units.find((u) => u.id === open.first)!.hp = hp;
@@ -144,17 +149,25 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     const unit = view.units.find((u) => u.id === open.first)!;
     const f = client.forecast(0, unit.id, city.pos, 'Melee')!;
     const fire = cityFireOutcome(f, 'India', unit.kind)!;
-    expect(fire.canDie).toBe(true);
-    const lost = hp === 5;
+    if (hp < 61) expect(fire.canDie).toBe(true);
+    const lost = remaining === 0;
     expect(fire.fire >= hp).toBe(lost);
     const a = client.assault(0, unit.id, city.pos, 'Melee', assaultAlongside(view, unit.id, city.pos, shots))!;
-    expect(a.city_destroyed).toBe(true);
+    expect(!!a.city_destroyed).toBe(population === 1);
+    expect(a.reply).toBe(0);
+    const capture = population === 2 && !lost;
+    expect(a.capture_chance).toBe(capture ? 100 : 0);
+    client.endTurn({ 0: [...shots, { type: 'MoveUnit', unit: unit.id, to: city.pos }], 1: [], 2: [] });
+    const next = client.view(0);
+    expect(next.units.find((u) => u.id === unit.id)?.hp ?? 0).toBe(remaining);
+    expect(next.cities.find((c) => c.id === city.id)?.owner === 0).toBe(capture);
     const card = phone(call(view, unit, city.pos, f, a));
     const browser = web(f, false, view, unit, city.pos, a, []);
     expect(card).toEqual(browser);
-    const after = lost ? null : hp - fire.fire;
+    const after = lost ? null : remaining;
     for (const result of [card, browser]) {
       expect(result.health[0]).toMatchObject({ hp, after });
+      expect([result.title, result.warn].join(' ').includes('will be destroyed')).toBe(lost);
       expect(result.you).toMatchObject({ lost, after: after ?? 0 });
     }
     const { ForecastCard, ForecastSummary } = await import('./ui/ForecastCard');
@@ -162,8 +175,9 @@ describe.skipIf(!available)('the iPhone forecast card says what the web phone sa
     for (const component of [ForecastCard, ForecastSummary]) {
       const text = renderToStaticMarkup(createElement(component, props)).replace(/<[^>]*>/g, '');
       expect(text).toContain(`${hp} → ${after ?? 'lost'}`);
+      if (population === 2) expect(text.includes('will be destroyed')).toBe(lost);
     }
-    expect(card.warn).toEqual(lost ? expect.stringContaining('will be destroyed (city fire included)') : null);
+    if (population === 1) expect(card.warn).toEqual(lost ? expect.stringContaining('will be destroyed (city fire included)') : null);
   });
 
   it('uses the post-volley Celtic reward for either land selection, including held shots', () => {
