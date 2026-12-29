@@ -1306,6 +1306,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       /** The phone shell's target tags as last built (map/targetTags.ts): each target's hex, text and tone, or null. */
       get targetTags() { return frame.current.targetTags; },
       camera: cam.current,
+      /** The last frame shown can trail a drag while the GPU queue is full. */
+      get visibleCamera() { const { x, y, zoom } = visibleCamera(); return { x, y, zoom }; },
       redraw: () => (dirty.current = true),
       /** Dev switch for the territory border look (`current`, `a`, `b`, `c`); also `?borders=` in the URL. */
       setBorderVariant: (v: BorderVariant) => { setBorderVariant(v); dirty.current = true; },

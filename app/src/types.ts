@@ -553,6 +553,7 @@ export interface UnavailableOption {
   reason: string;
   /** Missing in-city building predecessor, provided by core when this is an upgrade path. */
   prerequisite_building?: BuildingKind | null;
+  queue_blocker?: { item: ProductionItem; reason: string } | null;
   production_banked: number;
 }
 

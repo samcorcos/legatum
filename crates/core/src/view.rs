@@ -872,6 +872,56 @@ pub struct ProductionOption {
     pub consumes_population: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueueBlocker {
+    pub item: ProductionItem,
+    pub reason: String,
+}
+
+fn prerequisite(c: &City, item: ProductionItem) -> Option<BuildingKind> {
+    match item {
+        ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        } if c.wall_tier() == 0 => Some(BuildingKind::Walls),
+        ProductionItem::Building {
+            building: BuildingKind::FertilizerWorks,
+        } if !c.buildings.has_building(BuildingKind::Mill) => Some(BuildingKind::Mill),
+        ProductionItem::Building {
+            building: BuildingKind::HaberBoschPlant,
+        } if !c.buildings.has_building(BuildingKind::Factory) => Some(BuildingKind::Factory),
+        ProductionItem::Building { building } => crate::data::building_predecessor(building)
+            .filter(|previous| !c.buildings.has_building(*previous)),
+        _ => None,
+    }
+}
+
+/// Check the same missing chain the picker appends, including otherwise hidden
+/// requirements after each predecessor. Pending orders decide which item starts now.
+fn upgrade_blocker(state: &GameState, c: &City, item: ProductionItem) -> Option<QueueBlocker> {
+    let mut building = prerequisite(c, item)?;
+    let mut chain = vec![item];
+    loop {
+        let parent = ProductionItem::Building { building };
+        chain.push(parent);
+        let Some(next) = prerequisite(c, parent) else {
+            break;
+        };
+        building = next;
+    }
+    let mut projected = c.clone();
+    projected.production_queue.clear();
+    projected.producing = None;
+    for (index, item) in chain.into_iter().rev().enumerate() {
+        let continuing = index == 0 && c.producing == Some(item);
+        if let Some(reason) =
+            crate::rules::cities::project_queue_item(state, &mut projected, item, continuing)
+        {
+            return Some(QueueBlocker { item, reason });
+        }
+    }
+    None
+}
+
 /// A researched item the city can't choose now, and why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnavailableOption {
@@ -882,6 +932,8 @@ pub struct UnavailableOption {
     /// infer upgrade paths from the wording of `reason`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prerequisite_building: Option<BuildingKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue_blocker: Option<QueueBlocker>,
     /// Progress banked for this item, waiting until the city can build it again.
     pub production_banked: i32,
 }
@@ -3151,10 +3203,12 @@ pub enum ViewDetail {
     ///   `TechEffects::growth`;
     /// - `EconomyView::upkeep_breakdown`, `ResearchView::schedule`,
     ///   and `DiplomacyView::exploration`;
-    /// - build options' `buy_quote` and `upkeep` previews, and `CityDetail::population_unlocks`;
+    /// - build options' `buy_quote` and `upkeep` previews, `CityDetail::population_unlocks`
+    ///   and `UnavailableOption::queue_blocker`;
     /// - `UnitView::name`, `record`, `resting_heal`, `upgrade_steps`, `upgrade_held_back`, and `upgrade_full_plan`;
     /// - the words of blocks the AI only checks for (`ProductionOption::buy_blocker` and
-    ///   `resource_blocker`, `UnavailableOption::reason`, `UnitView::upgrade_supply_blocker`,
+    ///   `resource_blocker`, `UnavailableOption::reason`,
+    ///   `UnitView::upgrade_supply_blocker`,
     ///   and `SiegeOffer::blocker`): set
     ///   exactly when a full view sets them, but empty, so nothing is formatted;
     /// - `CityDetail::next_claim`, `CityDetail::buyable_tiles`, and `buy_tile_blocker` (the AI
@@ -4949,23 +5003,11 @@ fn city_detail(
             Some(UnavailableOption {
                 item,
                 cost: economy::city_production_cost(state, c, item),
-                prerequisite_building: match item {
-                    ProductionItem::Building {
-                        building: BuildingKind::UpgradeWalls,
-                    } if c.wall_tier() == 0 => Some(BuildingKind::Walls),
-                    ProductionItem::Building {
-                        building: BuildingKind::FertilizerWorks,
-                    } if !c.buildings.has_building(BuildingKind::Mill) => Some(BuildingKind::Mill),
-                    ProductionItem::Building {
-                        building: BuildingKind::HaberBoschPlant,
-                    } if !c.buildings.has_building(BuildingKind::Factory) => {
-                        Some(BuildingKind::Factory)
-                    }
-                    ProductionItem::Building { building } => {
-                        crate::data::building_predecessor(building)
-                            .filter(|previous| !c.buildings.has_building(*previous))
-                    }
-                    _ => None,
+                prerequisite_building: prerequisite(c, item),
+                queue_blocker: if full {
+                    upgrade_blocker(state, c, item)
+                } else {
+                    None
                 },
                 reason,
                 production_banked: c.banked(item),
