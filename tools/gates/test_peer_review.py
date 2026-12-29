@@ -48,14 +48,12 @@ class FakeAPI:
         if path.startswith("/pulls/"):
             self.pr_reads += 1
             return copy.deepcopy(self.refreshed_pr if self.pr_reads > 1 and self.refreshed_pr is not None else self.initial)
-        if path == "/check-runs":
-            return {"id": 123}
+        if method == "POST" and path.startswith("/statuses/"):
+            return {}
         if path.startswith("/issues/"):
             page = int(path.rsplit("=", 1)[1])
             rows = self.refreshed_comments if self.pr_reads > 1 and self.refreshed_comments is not None else self.initial_comments
             return copy.deepcopy(rows[(page - 1) * 100:page * 100])
-        if method == "PATCH":
-            return {}
         raise AssertionError((method, path))
 
 
@@ -170,10 +168,28 @@ class VerdictTests(unittest.TestCase):
 class EvaluationTests(unittest.TestCase):
     def run_gate(self, api, classifier=None):
         result = gate.run(api, 381, classifier or (lambda *_: set()))
-        self.assertEqual(api.calls[1][2]["status"], "in_progress")
-        self.assertEqual(api.calls[1][2]["head_sha"], HEAD)
-        self.assertEqual(api.calls[-1][2]["conclusion"], "success" if result else "failure")
+        self.assertEqual(api.calls[1][2]["state"], "pending")
+        self.assertEqual(api.calls[1][:2], ("POST", f"/statuses/{HEAD}"))
+        self.assertEqual(api.calls[-1][:2], api.calls[1][:2])
+        self.assertEqual(api.calls[-1][2]["state"], "success" if result else "failure")
         return result
+
+    def test_status_payload_and_full_run_log(self):
+        api = FakeAPI()
+        with patch.dict(os.environ, GITHUB_RUN_ID="1234"), patch("builtins.print") as log:
+            self.assertFalse(self.run_gate(api, lambda *_: {"a" * 200}))
+        for _, _, data in (api.calls[1], api.calls[-1]):
+            self.assertEqual(data["context"], "peer-review")
+            self.assertEqual(data["target_url"], f"https://github.com/{REPOSITORY}/actions/runs/1234")
+            self.assertLessEqual(len(data["description"]), 140)
+            self.assertNotIn("\n", data["description"])
+        self.assertIn("a" * 200, log.call_args.args[0])
+
+    def test_interruption_leaves_only_pending(self):
+        api = FakeAPI()
+        with patch.object(api, "comments", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            gate.run(api, 381, lambda *_: set())
+        self.assertEqual([data["state"] for method, _, data in api.calls if method == "POST"], ["pending"])
 
     def test_paginated_success(self):
         rows = [{**comment(number=i), "body": "Ordinary discussion"} for i in range(1, 101)] + [comment(number=101)]
@@ -206,17 +222,17 @@ class EvaluationTests(unittest.TestCase):
         api = FakeAPI()
         with self.assertRaisesRegex(RuntimeError, "git diff failed"):
             gate.run(api, 381, broken)
-        self.assertEqual(api.calls[-1][2]["conclusion"], "failure")
+        self.assertEqual(api.calls[-1][2]["state"], "error")
         self.assertFalse(self.run_gate(FakeAPI(), lambda *_: {DOCS}))
 
-    def test_comments_read_failure_completes_check_as_failure(self):
+    def test_comments_read_failure_reports_error(self):
         api = FakeAPI()
         with patch.object(api, "comments", side_effect=RuntimeError("GitHub unavailable")):
             with self.assertRaisesRegex(RuntimeError, "GitHub unavailable"):
                 gate.run(api, 381, lambda *_: set())
-        self.assertEqual(api.calls[-1][2]["conclusion"], "failure")
+        self.assertEqual(api.calls[-1][2]["state"], "error")
 
-    def test_closed_pr_skips_post_and_concurrent_closure_cancels(self):
+    def test_closed_pr_skips_post_and_concurrent_closure_blocks(self):
         api = FakeAPI()
         api.initial["state"] = "closed"
         self.assertIsNone(gate.run(api, 381))
@@ -226,7 +242,7 @@ class EvaluationTests(unittest.TestCase):
             closed["state"] = "closed"
             api = FakeAPI(rows, refreshed_pr=closed)
             self.assertFalse(gate.run(api, 381, lambda *_: set()))
-            self.assertEqual(api.calls[-1][2]["conclusion"], "cancelled")
+            self.assertEqual(api.calls[-1][2]["state"], "error")
 
     def test_main_waiting_is_success_but_operational_failure_raises(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -238,7 +254,7 @@ class EvaluationTests(unittest.TestCase):
             api.initial["draft"] = True
             with patch.dict(os.environ, env), patch.object(gate, "GitHub", return_value=api):
                 self.assertEqual(gate.main(), 0)
-            self.assertEqual(api.calls[-1][2]["conclusion"], "failure")
+            self.assertEqual(api.calls[-1][2]["state"], "failure")
             api = FakeAPI()
             run = gate.run
             with patch.dict(os.environ, env), patch.object(gate, "GitHub", return_value=api), \
@@ -246,15 +262,16 @@ class EvaluationTests(unittest.TestCase):
                     patch.object(gate, "run", side_effect=lambda api, number: run(api, number, lambda *_: set())):
                 with self.assertRaisesRegex(RuntimeError, "API unavailable"):
                     gate.main()
-            self.assertEqual(api.calls[-1][2]["conclusion"], "failure")
+            self.assertEqual(api.calls[-1][2]["state"], "error")
 
     def test_human_only_route_and_noncanonical_approval(self):
         fenced = lambda *_: ["app/package.json"]
         for body in [comment()["body"], "Example:\n" + comment("human")["body"], comment("human", sha=BASE)["body"]]:
             api = FakeAPI([{**comment(), "body": body}])
             api.initial["head"]["repo"]["full_name"] = "outside/fork"
-            self.assertFalse(gate.run(api, 381, lambda *_: set(), fenced))
-            self.assertIn("maintainer-only paths: app/package.json", api.calls[-1][2]["output"]["summary"])
+            with patch("builtins.print") as log:
+                self.assertFalse(gate.run(api, 381, lambda *_: set(), fenced))
+            self.assertIn("maintainer-only paths: app/package.json", log.call_args.args[0])
         api = FakeAPI([comment("human", f"peer: PASS\n{DOCS}: PASS\n{gate.DESIGN}: PASS")])
         api.initial["head"]["repo"]["full_name"] = "outside/fork"
         self.assertTrue(gate.run(api, 381, lambda *_: {DOCS}, fenced))
@@ -264,7 +281,7 @@ class EvaluationTests(unittest.TestCase):
         api = FakeAPI([comment("claude", f"peer: PASS\n{DOCS}: PASS")])
         api.initial["head"]["repo"]["full_name"] = "outside/fork"
         self.assertFalse(gate.run(api, 381, lambda *_: {DOCS}, lambda *_: []))
-        self.assertIn(gate.DESIGN, api.calls[-1][2]["output"]["summary"])
+        self.assertIn(gate.DESIGN, api.calls[-1][2]["description"])
         for family in ["claude", "chatgpt", "gemini", "human"]:
             api = FakeAPI([comment(family, both)])
             api.initial["head"]["repo"]["full_name"] = "outside/fork"
@@ -371,8 +388,8 @@ class MultiPRFakeAPI:
         if path.startswith("/pulls/"):
             number = int(path.split("/")[2])
             return copy.deepcopy(self.prs[number])
-        if path == "/check-runs":
-            return {"id": 456}
+        if method == "POST" and path.startswith("/statuses/"):
+            return {}
         if path.startswith("/issues/"):
             number = int(path.split("/")[2])
             page = int(path.rsplit("=", 1)[1])
@@ -381,8 +398,6 @@ class MultiPRFakeAPI:
         if path.startswith("/commits/") and "/pulls" in path:
             sha = path.split("/")[2]
             return copy.deepcopy(self.commit_pulls.get(sha, []))
-        if method == "PATCH":
-            return {}
         raise AssertionError((method, path))
 
 
@@ -428,10 +443,24 @@ class MergeGroupTests(unittest.TestCase):
                     classify=lambda *_: {DOCS},
                 )
                 self.assertTrue(ok)
-                self.assertEqual(api.calls[0][1], "/check-runs")
-                self.assertEqual(api.calls[0][2]["head_sha"], self.MG_HEAD)
-                self.assertEqual(api.calls[0][2]["status"], "in_progress")
-                self.assertEqual(api.calls[-1][2]["conclusion"], "success")
+                self.assertEqual(api.calls[0][:2], ("POST", f"/statuses/{self.MG_HEAD}"))
+                self.assertEqual(api.calls[-1][:2], api.calls[0][:2])
+                self.assertEqual(api.calls[0][2]["state"], "pending")
+                self.assertEqual(api.calls[-1][2]["state"], "success")
+
+    def test_first_approval_revoked_while_classifying_second_pr(self):
+        queued = [(412, self.PR2_HEAD), (411, self.PR1_HEAD)]
+        api = MultiPRFakeAPI({n: self.make_pr(n, sha) for n, sha in queued},
+                             {n: [comment(sha=sha)] for n, sha in queued})
+
+        def classify(pr, number):
+            if number == 411:
+                api.comments_by_pr[412].clear()
+            return set()
+
+        self.assertFalse(gate.run_merge_group(api, self.make_mg(), lambda *_: queued, classify))
+        self.assertEqual(api.calls[-1][2]["state"], "failure")
+        self.assertIn("#412", api.calls[-1][2]["description"])
 
     def test_multi_pr_merge_group_fails_naming_failing_pr(self):
         cases = [
@@ -462,20 +491,20 @@ class MergeGroupTests(unittest.TestCase):
                     classify=lambda *_: {DOCS},
                 )
                 self.assertFalse(ok)
-                self.assertEqual(api.calls[-1][2]["conclusion"], "failure")
-                self.assertIn("PR #411", api.calls[-1][2]["output"]["summary"])
+                self.assertEqual(api.calls[-1][2]["state"], "failure")
+                self.assertIn("PR #411", api.calls[-1][2]["description"])
 
     def test_empty_or_unresolvable_merge_group_fails_closed(self):
         api = MultiPRFakeAPI({}, {})
         with self.assertRaisesRegex(ValueError, "zero pull requests"):
             gate.run_merge_group(api, self.make_mg(), resolve_prs=lambda *_: [])
-        self.assertEqual(api.calls[-1][2]["conclusion"], "failure")
+        self.assertEqual(api.calls[-1][2]["state"], "error")
 
         api = MultiPRFakeAPI({}, {})
         bad_mg = self.make_mg(head_ref="refs/heads/feature/not-a-queue")
         with self.assertRaisesRegex(ValueError, "Invalid merge_group head_ref"):
             gate.run_merge_group(api, bad_mg, resolve_prs=lambda *_: [(412, self.PR2_HEAD)])
-        self.assertEqual(api.calls[-1][2]["conclusion"], "failure")
+        self.assertEqual(api.calls[-1][2]["state"], "error")
 
     def test_real_git_merge_group_prs_resolution_and_validation(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -567,7 +596,7 @@ class MergeGroupTests(unittest.TestCase):
                     patch.object(gate, "run_merge_group",
                                  side_effect=lambda a, mg: run_mg(a, mg, resolve_prs=lambda *_: [(412, self.PR2_HEAD)], classify=lambda *_: set())):
                 self.assertEqual(gate.main(), 0)
-            self.assertEqual(api.calls[-1][2]["conclusion"], "success")
+            self.assertEqual(api.calls[-1][2]["state"], "success")
 
 
 class DependabotCarveoutTests(unittest.TestCase):

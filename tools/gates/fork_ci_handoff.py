@@ -36,7 +36,7 @@ POS_INT = re.compile(r"[1-9][0-9]{0,18}\Z")
 CI_APPROVAL = re.compile(r"Legatum ci-approval: ([0-9a-f]{40})(?: run=([1-9][0-9]{0,18}))?\Z")
 TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 MAINTAINER = "samcorcos"
-PEER_REVIEW_CHECK = "peer-review"
+PEER_REVIEW_CONTEXT = "peer-review"
 CI_WORKFLOW = "ci.yml"
 
 
@@ -116,14 +116,19 @@ class GitHub:
             raise ValueError("Invalid workflow runs response")
         return data["workflow_runs"]
 
-    def check_runs(self, sha, check_name):
+    def statuses(self, sha):
         if not SHA.fullmatch(sha):
             raise ValueError("Invalid commit SHA")
-        encoded = quote(check_name, safe="")
-        data = self.request("GET", f"/commits/{sha}/check-runs?check_name={encoded}&per_page=100")
-        if not isinstance(data, dict) or not isinstance(data.get("check_runs"), list):
-            raise ValueError("Invalid check-runs response")
-        return data["check_runs"]
+        # GitHub lists newest first. Stop at the first matching context, even
+        # when it is pending or red and an older success exists.
+        for page in range(1, 101):
+            rows = self.request("GET", f"/commits/{sha}/statuses?per_page=100&page={page}")
+            if not isinstance(rows, list):
+                raise ValueError("Invalid statuses response")
+            yield from rows
+            if len(rows) < 100:
+                return
+        raise RuntimeError("Status pagination exceeded its bound")
 
     def remove_label(self, number, label):
         encoded = quote(label, safe="")
@@ -225,15 +230,10 @@ def has_active_ci_approval_handoff(comments, repository, head_sha, run_id):
 
 
 def peer_review_passed(api, head_sha):
-    runs = [
-        run
-        for run in api.check_runs(head_sha, PEER_REVIEW_CHECK)
-        if isinstance(run, dict) and run.get("name") == PEER_REVIEW_CHECK
-    ]
-    if not runs:
-        return False
-    latest = max(runs, key=lambda run: int(run.get("id", 0)))
-    return latest.get("status") == "completed" and latest.get("conclusion") == "success"
+    for row in api.statuses(head_sha):
+        if row["context"].lower() == PEER_REVIEW_CONTEXT:
+            return row["state"] == "success"
+    return False
 
 
 def is_latest_ci_run(api, head_sha, head_repo, run_id, run_attempt, action):
@@ -382,6 +382,9 @@ def handle_event(api, event, env_run_id=None, env_run_attempt=None):
             if not has_active_ci_approval_handoff(live_comments, api.repository, head_sha, run_id):
                 continue
         if not is_latest_ci_run(api, head_sha, head_repo, run_id, run_attempt, action):
+            continue
+
+        if peer_review_passed(api, head_sha):
             continue
 
         taken = []
