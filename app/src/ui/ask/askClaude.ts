@@ -8,7 +8,7 @@ import { inNativeApp } from '../../platform/phone';
 import { localGet, localSet, safeRemoveItem } from '../../platform/storage';
 import { useGame, type State } from '../../store';
 import { topics } from '../commandTopics';
-import { chatOf } from './askState';
+import { chatOf, useChat } from './askState';
 import { QUESTIONS, buildingNow, type AskContext } from './questions';
 
 /** scripts/build-web.sh bakes the address in; other builds leave it empty, and typed questions stay on this device.
@@ -34,8 +34,17 @@ export const useAskClaude = create<{ allowed: boolean | null; allow(on: boolean)
   },
 }));
 /** The saved choice, read again: another tab, or cleared site data, may have taken the yes back. */
-const reread = () => { useAskClaude.setState({ allowed: saved() }); return useAskClaude.getState().allowed === true; };
-globalThis.addEventListener?.('storage', (e) => { if (e.key === KEY || e.key === null) reread(); });
+export const choiceNow = () => { useAskClaude.setState({ allowed: saved() }); return useAskClaude.getState().allowed; };
+const reread = () => choiceNow() === true;
+globalThis.addEventListener?.('storage', (e) => {
+  if (e.key !== KEY && e.key !== null) return;
+  // A no counts even if a yes has followed it by the time this tab hears.
+  if (e.newValue === 'off') useAskClaude.setState({ allowed: false });
+  reread();
+});
+/** What was said before the player turned Claude off, by any way, is never sent (`Said.kept`), whatever they choose later. */
+export const keep = (past: readonly Said[]) => past.map((p) => ({ ...p, kept: true }));
+useAskClaude.subscribe(({ allowed }) => { if (allowed === false) useChat.setState((c) => ({ past: keep(c.past), kept: true })); });
 
 /** Each player on their own device, online or not: what is sent is only what that player can see. A game that ended or that the player was taken out of has no view. */
 export const canAskClaude = (s: Pick<State, 'humans' | 'views' | 'seat'>) => ASK_URL !== '' && s.humans.length === 1 && !!s.views?.[s.seat];
@@ -43,7 +52,7 @@ export const canAskClaude = (s: Pick<State, 'humans' | 'views' | 'seat'>) => ASK
 /** `can_show`: the Worker refuses a whole answer that points at a fact without it, so facts with no place of their own have it too: the page drops a `show` it has no place for. */
 export interface Fact { id: string; question: string; text: string; can_show: boolean }
 
-/** One question of the chat with its answer, Claude's or a written one. `told`: the answer without players' names, if it may hold one. `kept`: asked while the player had said no to Claude, so it is never sent. */
+/** One question of the chat with its answer, Claude's or a written one. `told`: the answer without players' names, if it may hold one. `kept`: asked before or while the player had Claude off, so it is never sent. */
 export interface Said { question: string; answer: string; told?: string; claude: boolean; kept?: boolean }
 
 /** The same game with no name a player typed for themselves: two empires of one people are told apart by seat. */

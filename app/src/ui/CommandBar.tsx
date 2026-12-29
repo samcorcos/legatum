@@ -9,7 +9,7 @@ import { AskRing } from './ask/AskRing';
 import { useSettingRows } from './commandSettings';
 import { topics } from './commandTopics';
 import { useModalDialog } from './useModalDialog';
-import { askClaude, canAskClaude, MAX_QUESTION, unnamed, useAskClaude, type Said } from './ask/askClaude';
+import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, useAskClaude, type Said } from './ask/askClaude';
 import { ASK_EVENT, chatOf, NO_CHAT, show, useAsk, useChat, type Chat } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
 import './commandBar.css';
@@ -83,8 +83,9 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const [query, setQuery] = useState('');
   // The row the player moved to. Rows come and go under it (the Guide arrives, another tab turns Claude off), and Enter must not take another.
   const [picked, setPicked] = useState<string | null>(null);
-  // Claude's row could be the default when the words were typed. Once it can't, Enter must not take what moves up into its place.
-  const [offered, setOffered] = useState(false);
+  // The player's choice about Claude, and whether it could answer, when the words were typed. If either changes under them, another row
+  // is first and Enter must not take it unpicked. Words begun while it was off stay so.
+  const [draft, setDraft] = useState<{ allowed: boolean | null; can: boolean }>({ allowed: null, can: false });
   // The bar opens on its list; a chat left earlier in this game is one row away.
   const [talking, setTalking] = useState(false);
   // A question waiting for the player's yes to Claude, and the game and turn it was asked in.
@@ -132,7 +133,8 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   };
   /** The next question of the chat, or the first of a new one. */
   const next = (change: Partial<Chat>) => {
-    const chat: Chat = { ...NO_CHAT, of: chatOf(state), past: talking ? said() : [], kept: claude.allowed === false, ...change };
+    const off = choiceNow() === false, past = talking ? said() : [];
+    const chat: Chat = { ...NO_CHAT, of: chatOf(state), past: off ? keep(past) : past, kept: off || !!query.trim() && draft.allowed === false, ...change };
     useChat.setState(chat);
     setTalking(true); setConsent(null); setPicked(null); setQuery('');
     return chat;
@@ -143,11 +145,11 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const current = (at: string) => { const s = useGame.getState(); return canAskClaude(s) && turnOf(s) === at; };
   const send = async (text: string) => {
     if (!current(turnOf(state))) return leave();
-    const typed = { text }, { past, of } = next({ typed });
+    const typed = { text }, { past, of } = next({ typed, kept: false });
     const reply = await askClaude(text, context!, past);
     // Another question, game or player has taken its place.
     if (useChat.getState().typed !== typed || chatOf(useGame.getState()) !== of) return;
-    useChat.setState({ typed: reply && 'trouble' in reply ? { text, reply: null, trouble: reply.trouble } : { text, reply }, kept: !reply });
+    useChat.setState((c) => ({ typed: reply && 'trouble' in reply ? { text, reply: null, trouble: reply.trouble } : { text, reply }, kept: c.kept || !reply }));
   };
   const row = (label: string, detail: string, go: () => void): Destination => ({ label, detail, aliases: '', stays: true, go });
   const reply = typedAsk?.reply;
@@ -188,7 +190,7 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
     }),
     row('No, keep questions here', '', () => {
       claude.allow(false);
-      next({ past: (talking ? said() : []).map((p) => ({ ...p, kept: true })), typed: { text: consent.text, reply: null }, kept: true });
+      next({ past: keep(talking ? said() : []), typed: { text: consent.text, reply: null }, kept: true });
     })]
     : waits ? []
     : answer && !query.trim() ? [
@@ -200,7 +202,7 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   // Without the Guide, a word it explains looks unknown: that is no reason to send it.
   const unsure = !!places && !guide && !isQuestion(query) && matches[0] === toClaude[0];
   // Questions offered in place of an answer are not one, and a yes must be meant: Enter takes one only once it is picked.
-  const mustChoose = unanswered || !!consent || offered && !canFollow && !!query.trim() || unsure || mustPick(query, matches);
+  const mustChoose = unanswered || !!consent || !!query.trim() && (draft.allowed !== claude.allowed || draft.can !== canAskClaude(state)) || unsure || mustPick(query, matches);
   const ids = idsOf(matches);
   const active = picked !== null ? ids.indexOf(picked) : mustChoose ? -1 : Math.min(0, matches.length - 1);
   const pick = (at: number) => setPicked(ids[at] ?? null);
@@ -230,7 +232,12 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
       <input ref={input} role="combobox" aria-label={places ? 'Ask a question, or find anything in the game' : 'Ask a question'} aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
         placeholder={chatting && canFollow ? 'Ask a follow-up' : places ? 'Ask a question, or find or do anything' : 'Ask a question'} value={query} autoComplete="off" spellCheck={false}
-        maxLength={MAX_QUESTION} onChange={(e) => { setQuery(e.target.value); setPicked(null); setOffered(canFollow); if (consent || !canFollow) leave(); }}
+        maxLength={MAX_QUESTION} onChange={(e) => {
+          const allowed = choiceNow(), can = canAskClaude(state);
+          setDraft({ allowed: query && draft.allowed === false ? false : allowed, can });
+          setQuery(e.target.value); setPicked(null);
+          if (consent || allowed === false || !can) leave();
+        }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) choose(matches[active]); }

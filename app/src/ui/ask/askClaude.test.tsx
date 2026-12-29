@@ -535,6 +535,65 @@ it('never sends what was asked while Claude was off, or refused in another tab',
   expect(fetched.mock.calls[0]![1].body).not.toMatch(/granary\?|and why/);
 });
 
+/** The saved choice as another tab leaves it, before this one hears of it. */
+const elsewhere = (choice: 'chat' | 'off') => localStorage.setItem('legatum.askClaude', choice);
+const heard = (newValue: string) => act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude', newValue })); });
+
+it('keeps a card’s answer private when another tab turned Claude off just before', async () => {
+  start();
+  await type('what is a granary?');
+  elsewhere('off');
+  await userEvent.keyboard('{Enter}');
+  heard('off');
+  expect(status()).toContain('granary');
+  on();
+  await type('and why?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  await type('go on{Enter}');
+  await waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
+  for (const call of [0, 1]) expect(fetched.mock.calls[call]![1].body).not.toMatch(/granary\?/);
+  expect(sent(0).facts.some((f) => f.id === 'thinga')).toBe(false);
+});
+
+it.each([['is heard at once', true], ['is not heard yet', false]])('does not send words typed while Claude was off when a yes elsewhere %s', async (_, known) => {
+  choose(false);
+  start();
+  await type('how do my private units heal?');
+  elsewhere('chat');
+  if (known) heard('chat');
+  await userEvent.keyboard('{Enter}');
+  expect(fetched).not.toHaveBeenCalled();
+  if (!known) {
+    // Answered here, so the next question goes without it.
+    expect(status()).toContain('Leave the unit alone');
+    await type('and now?{Enter}');
+    await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+    expect(fetched.mock.calls[0]![1].body).not.toContain('private');
+    return;
+  }
+  // Typing on doesn't make them words for Claude, but picking its row does.
+  await type(' or not{Enter}');
+  expect(fetched).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('option', { name: /Claude/ }));
+  await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+});
+
+it('keeps what was asked under no choice yet once Claude is turned off, however that is done', async () => {
+  for (const turnOff of [() => { useAskClaude.getState().allow(false); }, () => { elsewhere('off'); heard('off'); }, () => { elsewhere('chat'); heard('off'); }]) {
+    choose(null);
+    fetched.mockClear();
+    useChat.setState(NO_CHAT, true);
+    start();
+    await type('what is a granary?{Enter}');
+    act(turnOff);
+    on();
+    await type('and why?{Enter}');
+    await waitFor(() => expect(status()).toContain('Units with Siege.'));
+    expect(fact(0, 'chat')).toBeUndefined();
+    cleanup();
+  }
+});
+
 it('keeps each player’s chat from the other on a shared screen', async () => {
   const view = viewFromFixture(citiesFixture(), 0);
   start({ humans: [0, 1], views: [view, viewFromFixture(citiesFixture(), 1)], orders: [[], []], errors: [[], []], ready: [false, false] });
