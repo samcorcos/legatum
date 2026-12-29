@@ -131,7 +131,13 @@ pub(crate) fn determinize_with(
             tile.wonder = t.wonder;
             tile.owner = t.owner;
             if t.resource.is_some()
-                || legatum_core::resources::visible_resource(tile, true, &my_techs).is_some()
+                || legatum_core::resources::visible_resource(
+                    view.rule_experiments,
+                    tile,
+                    true,
+                    &my_techs,
+                )
+                .is_some()
             {
                 tile.resource = t.resource;
             }

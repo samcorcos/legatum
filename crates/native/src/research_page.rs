@@ -208,11 +208,11 @@ fn queue_through(view: &PlayerView, queue: &[TechId], tech: TechId) -> Vec<TechI
     let mut have = known_set(view);
     have.extend(queue.iter().copied());
     let mut out = queue.to_vec();
-    let mut needed = research_path(&have, tech);
+    let mut needed = research_path(view.rule_experiments, &have, tech);
     while let Some(at) = needed
         .iter()
         .enumerate()
-        .filter(|(_, t)| researchable_with(&have, **t))
+        .filter(|(_, t)| researchable_with(view.rule_experiments, &have, **t))
         .min_by_key(|(_, t)| {
             let place = view.research.catalog.iter().position(|o| o.tech == **t);
             (option(view, **t).map(|o| (o.era, o.cost.total)), place)
@@ -231,7 +231,7 @@ fn legal(view: &PlayerView, queue: impl IntoIterator<Item = TechId>) -> Vec<Tech
     let mut have = known_set(view);
     let mut kept = Vec::new();
     for tech in queue {
-        if researchable_with(&have, tech) {
+        if researchable_with(view.rule_experiments, &have, tech) {
             have.insert(tech);
             kept.push(tech);
         }
@@ -486,7 +486,7 @@ fn unlock_note(u: &TechUnlock, faction: Faction) -> Option<String> {
 /// Everything `tech` gives, the most worth wanting first.
 pub(super) fn gifts(view: &PlayerView, tech: TechId) -> Vec<Gift> {
     let faction = view.faction_of(view.me);
-    benefits(&view.research.unlocks, tech, faction)
+    benefits(view.rule_experiments, &view.research.unlocks, tech, faction)
         .into_iter()
         .map(|b| {
             let mut notes: Vec<String> = match b.unlock {
@@ -645,7 +645,7 @@ fn heading_for(view: &PlayerView, orders: &[Order], queue: &[TechId]) -> Option<
         return None;
     }
     let goal = research_goal(view, orders)?;
-    let path = research_path(&known_set(view), goal);
+    let path = research_path(view.rule_experiments, &known_set(view), goal);
     let first = *path.first()?;
     let fills = "The queue fills when the turn ends.";
     let rules = view.rule_experiments;

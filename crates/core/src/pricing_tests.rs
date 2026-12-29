@@ -177,8 +177,11 @@ fn every_buildable_buys_at_its_faction_percent_of_the_production_cost() {
 fn research_cost_is_the_discounted_listed_cost_and_the_breakdown_sums_to_it() {
     let mut s = test_game(&[(Faction::Byzantium, 0), (Faction::India, 1)]);
     s.player_mut(P1).techs.extend(TechId::ALL);
-    for tech in TechId::ALL {
-        let listed = data::tech_stats(tech).cost;
+    for tech in TechId::ALL
+        .into_iter()
+        .filter(|t| crate::eras::in_tree(Default::default(), *t))
+    {
+        let listed = data::tech_stats(s.setup.rule_experiments, tech).cost;
         let cost = economy::tech_cost(&s, P0, tech);
         assert_eq!(cost.total, listed * 90 / 100, "{tech:?}");
         assert_eq!(cost.parts[0], ("Listed cost".into(), listed));
@@ -194,8 +197,11 @@ fn experimental_research_percent_applies_after_diffusion() {
     let mut s = test_game(&[(Faction::India, 0), (Faction::Byzantium, 1)]);
     found(&mut s, P0, at(3, 3));
     s.player_mut(P1).techs.extend(TechId::ALL);
-    for tech in TechId::ALL {
-        let diffused = data::tech_stats(tech).cost * 90 / 100;
+    for tech in TechId::ALL
+        .into_iter()
+        .filter(|t| crate::eras::in_tree(Default::default(), *t))
+    {
+        let diffused = data::tech_stats(s.setup.rule_experiments, tech).cost * 90 / 100;
         s.setup.rule_experiments.tech_cost_percent = None;
         assert_eq!(economy::tech_cost(&s, P0, tech).total, diffused);
         s.setup.rule_experiments.tech_cost_percent = Some(100);

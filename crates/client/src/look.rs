@@ -301,8 +301,8 @@ fn gains(y: Yields) -> String {
 pub fn resource_benefit_lines(view: &PlayerView, r: Resource) -> Vec<String> {
     let me = my_faction(view);
     let strategic = resources::is_strategic(r);
-    let revealed_by = resources::stats(r).revealed_by;
-    let gain = improvements::resource_yields(r, |t| {
+    let revealed_by = resources::revealed_by(view.rule_experiments, r);
+    let gain = improvements::resource_yields(view.rule_experiments, r, |t| {
         view.research.known.contains(&t) || Some(t) == revealed_by
     });
     let gain = me.map_or(gain, |f| nile_yields(view, f, gain));

@@ -3,7 +3,7 @@
 .d-shell { display: contents; --d-strip: 32px; --d-console: 104px; --d-mini: 172px; --d-turn: 196px; --d-rail: 284px; }
 .d-shell button { font-family: inherit; color: inherit; cursor: pointer; }
 .d-shell button:disabled { cursor: default; }
-.d-shell button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.d-shell button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
 .d-link { padding: 0; border: 0; background: none; font: 600 11px/1.2 var(--sans); color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .d-link:hover:not(:disabled) { color: var(--accent); }
 .d-link .kbd { margin-left: 3px; }
@@ -68,7 +68,8 @@
 .d-more:hover { border-color: var(--ink); color: var(--ink); }
 .d-quiet { margin: 0; font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
 .d-tools { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-.d-turnbox { width: var(--d-turn); flex: none; display: flex; flex-direction: column; background: var(--primary-bg); }
+.d-turnbox { --focus-ring: var(--primary-ink); width: var(--d-turn); flex: none; display: flex; flex-direction: column; background: var(--primary-bg); }
+.d-shell .d-turnbox button:focus-visible { outline-offset: -3px; }
 .d-turnbox.waiting { background: var(--ink-2); }
 /* The connection is down, so nothing here can be pressed: the paper fill the phone's disabled plaque has. */
 .d-turnbox.off { background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--rule-2); --primary-ink: var(--ink-2); --primary-sub: var(--ink-2); --primary-rule: var(--rule-2); }

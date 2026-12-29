@@ -783,7 +783,7 @@ fn project_pre_city_unit_orders(
                 let existing_covered = u.unsupplied != Some(Resource::Oil) && !u.unsupplied_steel;
                 let plan = legatum_core::rules::units::supplied_upgrade_plan_for(
                     faction,
-                    view.rule_experiments.faction_rules_off,
+                    view.rule_experiments,
                     known_techs,
                     u.kind,
                     |to| {
@@ -2269,9 +2269,9 @@ fn sim_tile_potential(
         } else {
             Yields::ZERO
         };
-        let resource_y = t
-            .resource
-            .map_or(Yields::ZERO, |r| improvements::resource_yields(r, knows));
+        let resource_y = t.resource.map_or(Yields::ZERO, |r| {
+            improvements::resource_yields(view.rule_experiments, r, knows)
+        });
         terrain_y + river_y + resource_y
     };
     if no_gold {
@@ -2340,7 +2340,7 @@ fn sim_city_tile_totals(
         && !edits.new_landmarks.contains(&c.pos)
         && let Some(r) = tile.resource
     {
-        total += improvements::resource_yields(r, knows);
+        total += improvements::resource_yields(view.rule_experiments, r, knows);
     }
 
     for &h in &sim.territory {
@@ -2365,7 +2365,7 @@ fn sim_city_tile_totals(
         if let Some(&(kind, is_res)) = edits.improved_tiles.get(&h) {
             if is_res {
                 if let Some(r) = tile.resource {
-                    total += improvements::resource_yields(r, knows);
+                    total += improvements::resource_yields(view.rule_experiments, r, knows);
                 }
             } else {
                 total += improvements::terrain_yields(kind, knows);
@@ -2377,7 +2377,7 @@ fn sim_city_tile_totals(
             if let Some(r) = tile.resource
                 && imp.kind == improvements::kind_for(r)
             {
-                total += improvements::resource_yields(r, knows);
+                total += improvements::resource_yields(view.rule_experiments, r, knows);
             } else {
                 total += improvements::terrain_yields(imp.kind, knows);
             }
@@ -2556,7 +2556,10 @@ fn hidden_tile_yield_bounds(
     {
         let mut best = Yields::ZERO;
         for &r in newly_revealed {
-            best = yields_max(best, improvements::resource_yields(r, knows));
+            best = yields_max(
+                best,
+                improvements::resource_yields(view.rule_experiments, r, knows),
+            );
         }
         max_delta += best;
     }
@@ -2594,7 +2597,7 @@ fn hidden_tile_yield_bounds(
         let mut best = Yields::ZERO;
         for &r in newly_revealed {
             if improvements::kind_for(r) == kind {
-                let res_y = improvements::resource_yields(r, knows);
+                let res_y = improvements::resource_yields(view.rule_experiments, r, knows);
                 best = yields_max(
                     best,
                     Yields::new(
@@ -2653,14 +2656,17 @@ fn hidden_tile_yield_bounds(
                 if let Some(r) = tile.resource
                     && improvements::kind_for(r) == kind
                 {
-                    y += improvements::resource_yields(r, knows);
+                    y += improvements::resource_yields(view.rule_experiments, r, knows);
                 } else {
                     let base_imp = improvements::terrain_yields(kind, knows);
                     let mut best = base_imp;
                     if allow_hidden && tile.resource.is_none() {
                         for &r in newly_revealed {
                             if improvements::kind_for(r) == kind {
-                                best = yields_max(best, improvements::resource_yields(r, knows));
+                                best = yields_max(
+                                    best,
+                                    improvements::resource_yields(view.rule_experiments, r, knows),
+                                );
                             }
                         }
                     }
@@ -3092,8 +3098,10 @@ fn sim_next_release(
         .collect();
     let keep_value = |h: Hex| {
         let strategic = view.tile(h).is_some_and(|t| {
-            t.resource
-                .is_some_and(|r| resources::is_strategic(r) && resources::known_to(r, known_techs))
+            t.resource.is_some_and(|r| {
+                resources::is_strategic(r)
+                    && resources::known_to(view.rule_experiments, r, known_techs)
+            })
         });
         economy::tile_score(
             sim_tile_potential(view, h, faction, known_techs, edits),
@@ -3139,7 +3147,8 @@ fn sim_next_claim_in_ring(
         tile_is_unowned_view(view, claimed_tiles, edits, x)
             && view.tile(x).is_some_and(|t| {
                 t.resource.is_some_and(|r| {
-                    resources::is_strategic(r) && resources::known_to(r, known_techs)
+                    resources::is_strategic(r)
+                        && resources::known_to(view.rule_experiments, r, known_techs)
                 })
             })
     };
@@ -3605,7 +3614,7 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
         let has_landmark = t.landmark.is_some() || self.edits.new_landmarks.contains(&tile);
         let known_resource = t
             .resource
-            .filter(|r| resources::known_to(*r, self.known_techs));
+            .filter(|r| resources::known_to(self.view.rule_experiments, *r, self.known_techs));
         let (improved, pillaged, terrain_improvement) =
             if let Some(&(k, is_res)) = self.edits.improved_tiles.get(&tile) {
                 (true, false, (!is_res).then_some(k))
@@ -5433,7 +5442,7 @@ fn raze_forecast_single_pass(
                 for &tech in techs {
                     let first_time = known_techs.insert(tech);
                     for r in Resource::STRATEGIC {
-                        if resources::known_to(r, &known_techs) {
+                        if resources::known_to(view.rule_experiments, r, &known_techs) {
                             supply.revealed[r as usize] = true;
                         }
                     }
@@ -6038,7 +6047,7 @@ fn raze_forecast_single_pass(
             };
             let Some((to, _, price)) = legatum_core::rules::units::upgrade_plan_for(
                 faction,
-                view.rule_experiments.faction_rules_off,
+                view.rule_experiments,
                 &known_techs,
                 old_kind,
                 via,
@@ -6116,7 +6125,8 @@ fn raze_forecast_single_pass(
     let newly_revealed: Vec<Resource> = Resource::STRATEGIC
         .into_iter()
         .filter(|&r| {
-            !resources::known_to(r, &initial_known_techs) && resources::known_to(r, &known_techs)
+            !resources::known_to(view.rule_experiments, r, &initial_known_techs)
+                && resources::known_to(view.rule_experiments, r, &known_techs)
         })
         .collect();
 
@@ -6288,7 +6298,7 @@ fn raze_forecast_single_pass(
                         let known_res = view
                             .tile(tile)
                             .and_then(|t| t.resource)
-                            .filter(|r| resources::known(*r, knows));
+                            .filter(|r| resources::known(view.rule_experiments, *r, knows));
                         !improvements::gives_nothing_for(
                             view.rule_experiments,
                             faction,
@@ -6329,7 +6339,9 @@ fn raze_forecast_single_pass(
                         if !owned_by_me || !sim.territory.contains(&h) {
                             continue;
                         }
-                        let known_res = t.resource.filter(|r| resources::known(*r, knows));
+                        let known_res = t
+                            .resource
+                            .filter(|r| resources::known(view.rule_experiments, *r, knows));
                         let Some(kind) = known_res
                             .map(improvements::kind_for)
                             .or_else(|| t.terrain.and_then(improvements::terrain_kind))

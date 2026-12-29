@@ -2,7 +2,7 @@
 import { WONDERS, WONDER_INFO } from '../wonders';
 import { perkName } from '../promotion';
 import { beforeEach, expect, it } from 'vitest';
-import { BUILDING_KINDS, FACTIONS, FACTION_INFO, RULES, IMPROVEMENT_KINDS, TECHS, TECH_NAME, TERRAIN_NAME, UNIT_KINDS, availableToPlayer, itemName } from '../data';
+import { BUILDING_KINDS, FACTIONS, FACTION_INFO, RULES, IMPROVEMENT_KINDS, TECHS, TECH_NAME, TERRAIN_NAME, UNIT_KINDS, availableToPlayer, itemName, treeTechs } from '../data';
 import { RESOURCES, RESOURCE_INFO } from '../resources';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
@@ -41,6 +41,14 @@ it('finds and explains every named thing in the rules', () => {
     ...(Object.keys(RULES.promotion.perks) as VeteranPerk[]).map(perkName),
   ];
   expect(names.filter((name) => !explained(name))).toEqual([]);
+});
+
+it('lists only the technologies of this game’s own tree', () => {
+  const listed = () => new Set(rows.filter((r) => r.detail?.startsWith('Technology · ')).map((r) => r.label)).size;
+  load();
+  expect(listed()).toBe(TECHS.length);
+  load(true);
+  expect(listed()).toBe(treeTechs(true).length);
 });
 
 it('explains Steel: the technology, and with Industry the supply first', () => {

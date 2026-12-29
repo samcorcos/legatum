@@ -322,11 +322,11 @@ class Figure:
             m[b] = about(whole, J[b], J[b] + np.asarray(key.get("shift", (0, 0, 0)), float) if b == "pelvis" else at(m[PARENT[b]], J[b]))
         return m
 
-    def grip(self, s, q, d, chest):
-        """Where a hand goes that holds a shaft at q along d: its wrist turns towards its own arm."""
-        q0, d0, w0, aim, _ = self.hold[s]
+    def grip(self, s, q, d, chest, aim=(0, 0, 0)):
+        """Where a hand goes that holds a shaft at q along d: its wrist turns towards its own arm, moved by `aim`."""
+        q0, d0, w0, own, _ = self.hold[s]
         d = unit(d)
-        w = perp(at(chest, self.K[f"upperarm_{s}"]) + chest[:, :3] @ aim - q, d)
+        w = perp(at(chest, self.K[f"upperarm_{s}"]) + chest[:, :3] @ (own + np.asarray(aim, float)) - q, d)
         turn = np.stack([d, w, np.cross(d, w)], 1) @ np.stack([d0, w0, np.cross(d0, w0)], 1).T
         return about(turn, q0, q)
 
@@ -467,11 +467,11 @@ class Figure:
         far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
         return self.grid(patch, np.array(rows), hang, paint, size, p[:, None], gloss, vs=far / far[-1] if vs is None else vs)
 
-    def shell(self, patch, rows, many, paint, hang=None, gloss=0, power=2.25, shape=None, vs=None, size=None, half=None, lift=None, drop=4.2):
+    def shell(self, patch, rows, many, paint, hang=None, gloss=0, power=2.25, shape=None, vs=None, size=None, half=None, lift=None, drop=4.2, slit=False, double=False):
         """A trunk round the spine from rows of (height, half width, ahead, behind). Column 0 is his back, the middle his front.
-        It goes wholly with his thighs from `drop` below his hips."""
+        It goes wholly with his thighs from `drop` below his hips. With `slit` it begins and ends at his front, and each edge there goes with its own leg."""
         rows = np.asarray(rows, float)
-        a = round_(many) if half is None else np.linspace(-half, half, many + 1)
+        a = np.linspace(0, 2 * np.pi, many + 1) if slit else round_(many) if half is None else np.linspace(-half, half, many + 1)
         c, s = np.cos(a), np.sin(a)
         bulge = (np.abs(c) ** power + np.abs(s) ** power) ** (-1 / power)
         mid, side, ahead = self.spine(rows[:, 0])
@@ -486,7 +486,11 @@ class Figure:
         if lift is not None:
             P = lift(P)
         shares = self.upright(P, drop=drop) if hang is None else hang
-        return self.grid(patch, P, shares, paint, size, mid[:, None], gloss, vs=vs)
+        if slit:
+            own, both = step(c, 0, 0.8), shares[..., B["thigh_l"]] + shares[..., B["thigh_r"]]
+            left = shares[..., B["thigh_l"]] * (1 - own) + both * own * (a < np.pi)
+            shares[..., B["thigh_l"]], shares[..., B["thigh_r"]] = left, both - left
+        return self.grid(patch, P, shares, paint, size, mid[:, None], gloss, vs=vs, double=double)
 
     def spine(self, z):
         """The middle of the trunk at a height, and which way is left and ahead there."""
@@ -603,8 +607,10 @@ class Figure:
             rows.append(o + np.multiply.outer(x, side) + np.multiply.outer(y, ahead) + np.multiply.outer(h, up))
         return self.grid(patch, np.array(rows), hang, paint, size, None if vs is None else None, gloss, vs=vs)
 
-    def keep(self, level, wanted, change=None, move=None, hang=None):
-        """Keep some of the old pack's joined pieces with their own paint: those for whose box and bone `wanted` says yes."""
+    def keep(self, level, wanted, change=None, move=None, hang=None, anew=None):
+        """Keep some of the old pack's joined pieces with their own paint: those for whose box and bone `wanted` says yes.
+        `anew` is (patch, unwrap, paint, size): one smooth skin with new paint, where `unwrap` gives the place on it for each old place.
+        What lies wholly on the paint's own edge is left out."""
         v, h, f = self.levels[level]
         p = v["p"].astype(float)
         g = np.unique(p.round(4), axis=0, return_inverse=True)[1].ravel()
@@ -626,8 +632,23 @@ class Figure:
             shares[:] = 0
             shares[:, hang] = 1
         q, n = p[who], unit(v["n"][who] / 127)
+        if anew is not None:
+            patch, unwrap, paint, size = anew
+            q, first, g = np.unique(q.round(4), axis=0, return_index=True, return_inverse=True)
+            smooth = np.zeros((len(q), 3))
+            np.add.at(smooth, g.ravel(), n)
+            n, shares, t, uv = unit(smooth), shares[first], g.ravel()[t], unwrap(q)
+            t = t[~((uv[t, 0] <= 0) | (uv[t, 0] >= 1)).all(1)]
+            t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
+            self.patches.setdefault(patch, dict(size=size, paint=paint, shade=None))
         if move is not None:
             q, n = q @ move[:, :3].T + move[:, 3], n @ move[:, :3].T
+        if anew is not None:
+            shares[:] = 0
+            shares[:, hang] = 1
+            who, t = np.unique(t, return_inverse=True)
+            self.parts.append(Part(patch, q[who], n[who], uv[who], shares[who], t.reshape(-1, 3), 0))
+            return
         part = Part(None, q, n, v["uv"][who] / 65535, shares, t, v["extra"][who, 1], owner=v["extra"][who, 0])
         part.open = v["open"][who] / 127
         part.stone = hang is None and shares[:, 0].min() > 0.99

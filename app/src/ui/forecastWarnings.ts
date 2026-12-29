@@ -561,7 +561,6 @@ export function homecomingLine(city: { name: string; owner: number; founder?: nu
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */
 export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false, sacks = false): string {
   if (sacks) {
-    if (shot && attacksInMelee(unit.kind)) return "Charge to sack this city. A shot won't do it.";
     return attacksInMelee(unit.kind) ? 'To sack this city, your unit must survive and clear every enemy unit in it.'
       : "Only a melee unit can sack this city.";
   }

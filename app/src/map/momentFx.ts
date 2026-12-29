@@ -13,7 +13,8 @@
 // before it: `holdAt` says what the terrain cache and the banners hold back (a town not yet founded, a tile not yet
 // claimed, a banner not yet flipped), so the old state never flashes and the new one arrives with its animation.
 import type { BuildingKind, Event, Hex, PlayerView, ProductionItem, Resource } from '../types';
-import { RESOURCE_INFO, STRATEGIC_RESOURCES } from '../resources';
+import { isIndustryMode } from '../industry';
+import { revealedByTech } from '../resources';
 import { distance, hexEq, hexToPixel, tileIndex } from '../hex';
 import { isGreatWork } from '../data';
 import { HEX_SIZE } from './grid';
@@ -234,7 +235,7 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
   }
 
   const learned = new Set(events.filter((e): e is Extract<Event, { type: 'TechResearched' }> => e.type === 'TechResearched' && e.player === after.me).map((e) => e.tech));
-  const revealed = STRATEGIC_RESOURCES.filter((r) => RESOURCE_INFO[r].revealedBy && learned.has(RESOURCE_INFO[r].revealedBy!));
+  const revealed = [...learned].flatMap((tech) => revealedByTech(tech, isIndustryMode(after)));
   const reveals: FxResourceReveal[] = [];
   if (revealed.length) after.tiles.forEach((tile, index) => {
     if (!tile.explored || !tile.resource || !revealed.includes(tile.resource) || before.tiles[index]?.resource === tile.resource) return;

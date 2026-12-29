@@ -8,20 +8,21 @@ use legatum_core::bitset::BitSet;
 use legatum_core::data;
 use legatum_core::diplomacy::{self, TreatyKind};
 use legatum_core::economy;
+use legatum_core::eras;
 use legatum_core::hex::Hex;
 use legatum_core::orders::Order;
 use legatum_core::resources::{self, Resource};
 use legatum_core::rules;
 use legatum_core::state::{City, GameState, Player, Unit};
 use legatum_core::types::{
-    BuildingKind, CityId, IndustryProject, PlayerId, ProductionItem, TeamId, TechId, UnitKind,
+    BuildingKind, CityId, IndustryProject, PlayerId, ProductionItem, TeamId, UnitKind,
 };
 use legatum_core::visibility;
 
-/// Number of technologies in the Research head (`TechId::ALL.len()`).
+/// Number of technologies in the Research head (`eras::standard_techs`: every game here is a
+/// Standard game, so the head keeps its size and order when Industry gains a technology).
 pub const RESEARCH_ACTIONS: usize = 51;
 
-const _: () = assert!(TechId::ALL.len() == RESEARCH_ACTIONS);
 /// Maximum own cities controlled by the City Economy head.
 pub const MAX_CITIES: usize = 16;
 /// Number of macro choices per city in the City Economy head:
@@ -170,7 +171,7 @@ pub fn research_mask(state: &GameState, player: PlayerId) -> [u8; RESEARCH_ACTIO
     if (player.0 as usize) >= state.players.len() || !state.player(player).alive {
         return mask;
     }
-    for (i, &tech) in TechId::ALL.iter().enumerate() {
+    for (i, tech) in eras::standard_techs().enumerate() {
         if economy::tech_available(state, player, tech) {
             mask[i] = 1;
         }
@@ -270,7 +271,7 @@ fn start_supply_ok(
     {
         return false;
     }
-    if !resources::known_to(need, &p.techs) {
+    if !resources::known_to(state.setup.rule_experiments, need, &p.techs) {
         return false;
     }
     let ok = tracker.spare_for_city(state, city.owner, need, Some(city)) >= 1;
@@ -305,7 +306,7 @@ fn buy_supply_ok(
     let Some(need) = resources::item_need_for(p, item) else {
         return true;
     };
-    if !resources::known_to(need, &p.techs) {
+    if !resources::known_to(state.setup.rule_experiments, need, &p.techs) {
         return false;
     }
     let except = (city.producing == Some(item)).then_some(city);
@@ -788,11 +789,12 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
     let mut orders = Vec::new();
 
     // 1. Research head
-    if action.research >= 0 && (action.research as usize) < RESEARCH_ACTIONS {
-        let tech = TechId::ALL[action.research as usize];
-        if economy::tech_available(state, player, tech) && p.researching != Some(tech) {
-            orders.push(Order::SetResearch { tech });
-        }
+    if let Ok(index) = usize::try_from(action.research)
+        && let Some(tech) = eras::standard_techs().nth(index)
+        && economy::tech_available(state, player, tech)
+        && p.researching != Some(tech)
+    {
+        orders.push(Order::SetResearch { tech });
     }
 
     // 2. City Economy head

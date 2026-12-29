@@ -27,7 +27,11 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             researching: None,
             research_queue: Vec::new(),
             research_goal: None,
-            techs: Default::default(),
+            // The technologies this mode's tree leaves out (`eras::in_tree`).
+            techs: TechId::ALL
+                .into_iter()
+                .filter(|t| !crate::eras::in_tree(setup.rule_experiments, *t))
+                .collect(),
             explored: BitSet::new(map.len()),
             tile_memory: vec![None; map.len()],
             observed_threats: Vec::new(),

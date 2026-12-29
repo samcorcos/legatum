@@ -188,7 +188,12 @@ impl Planner<'_> {
             return false;
         }
         let mut needed = KindSet::new();
-        crate::investment::prerequisites(tech, &self.view().research.known, &mut needed);
+        crate::investment::prerequisites(
+            self.view().rule_experiments,
+            tech,
+            &self.view().research.known,
+            &mut needed,
+        );
         needed.insert(tech);
         if let Some(opt) = self
             .view()

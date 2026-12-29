@@ -7,6 +7,8 @@ import type { MState } from './fixtureState';
 // loading, WASM save strings stay opaque on every round trip.
 // Fixtures use the current core save version.
 export function coreFixture(s: MState): string {
+  // Every empire starts knowing the technologies its game's tree leaves out (core `data::skipped_techs`).
+  const leftOut = (s.setup as { rule_experiments?: { industry?: boolean } }).rule_experiments?.industry ? RULES.industry.techsLeftOut : RULES.techsLeftOut;
   return JSON.stringify({
     save_version: RULES.saveVersion,
     ...(s.barbarians ? { barbarians: s.barbarians } : {}),
@@ -37,7 +39,7 @@ export function coreFixture(s: MState): string {
       });
       return {
         id: p.id, name: p.name, faction: p.faction, team: p.team, is_human: p.isHuman, alive: p.alive,
-        gold: p.gold, science_stored: p.science, researching: p.research, research_queue: p.research_queue, techs: p.techs,
+        gold: p.gold, science_stored: p.science, researching: p.research, research_queue: p.research_queue, techs: [...new Set([...p.techs, ...leftOut])],
         explored: { len: s.terrain.length, words }, tile_memory, ruins_explored: 0,
         settlers_trained: p.settlersTrained, military_purchases: p.militaryPurchases ?? 0, science_history: p.scienceHistory,
         ...(p.eras ? { eras: p.eras } : {}), faction_goal_done: p.factionGoalDone,

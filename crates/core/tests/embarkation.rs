@@ -83,7 +83,8 @@ fn real_seed_1_one_hex_coastal_bypass_and_currency_timing() {
 
     // 2. Research Currency: completes at end of turn, AFTER movement -> still not active during that turn.
     s.player_mut(P0).researching = Some(TechId::Sailing);
-    s.player_mut(P0).science_stored = eras::tech_def(TechId::Sailing).cost - 1;
+    s.player_mut(P0).science_stored =
+        eras::tech_def(s.setup.rule_experiments, TechId::Sailing).cost - 1;
     assert!(
         !validate_orders(&s, P0, &[Order::MoveUnit { unit: u, to: coast }]).is_empty(),
         "Currency not yet complete before turn resolution"

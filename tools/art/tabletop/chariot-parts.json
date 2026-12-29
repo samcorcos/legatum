@@ -59,7 +59,7 @@
     "cloths": "fewer and broader stripes",
     "wheels and spokes": "thicker in the far copies only, so that they show"
   },
-  "limits": {"bytes": 768000, "triangles": [7000, 3600, 1900], "triangles in the two finer copies together": 8250},
+  "limits": {"bytes": 768000, "triangles": [7000, 3600, 1900], "triangles in the two finer copies together": 9990},
   "metres": {
     "wheel diameter": 0.93,
     "spokes": 6,

@@ -8,7 +8,7 @@ import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { PlayerView, TechId } from '../types';
 import { effectiveResearchQueue } from '../orders';
-import { legalQueue } from './eraResearch';
+import { legalQueue, researchCatalog } from './eraResearch';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -42,7 +42,7 @@ it('always opens one full-screen tree, even with an old era-view preference', as
   const v = await game(); render(createElement(TechPanel));
   expect(container.querySelector('dialog.research-takeover')).not.toBeNull();
   expect(container.querySelector('.research-mode')).toBeNull();
-  expect(container.querySelectorAll('.tree-node')).toHaveLength(v.research.catalog.length);
+  expect(container.querySelectorAll('.tree-node')).toHaveLength(researchCatalog(v.research).length);
   expect(container.querySelector('.tree-inspector .benefit-ledger')).not.toBeNull();
 });
 it('a click queues the technology at once, Civ-style, and numbers it', async () => {
@@ -58,7 +58,7 @@ it('a click queues the technology at once, Civ-style, and numbers it', async () 
 });
 it('lists every benefit on the card, with no "+n more" summary', async () => {
   const v = await game(); render(createElement(TechPanel));
-  for (const t of v.research.catalog) {
+  for (const t of researchCatalog(v.research)) {
     const card = node(t.tech);
     expect(card.textContent).not.toMatch(/more benefit/);
   }
@@ -210,7 +210,7 @@ it('keeps the finished tree under the Science choice, with nothing left to resea
   const v = await game(); v.research.known = v.research.catalog.map((t) => t.tech); v.research.queue = [];
   render(createElement(TechPanel));
   expect(container.querySelector('.science-conversion')).not.toBeNull();
-  expect(container.querySelectorAll('.tree-node')).toHaveLength(v.research.catalog.length);
+  expect(container.querySelectorAll('.tree-node')).toHaveLength(researchCatalog(v.research).length);
   expect(container.querySelector('[data-testid="tree-status"]')!.textContent).toBe('Click a technology to see what it gives.');
   expect(container.querySelector('.tree-note')!.textContent).not.toMatch(/switch path|queue/);
   // The details open on a technology at the head of the era the tree opens on, so its name stays in view.

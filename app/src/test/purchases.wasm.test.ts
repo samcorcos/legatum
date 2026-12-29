@@ -415,7 +415,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
         ]);
         const { queue: left, known } = core.view(player.id).research;
         expect(left, `player ${player.id}`).toEqual(player.id === 0 ? queue.slice(i + 1) : []);
-        expect([...known].sort(), `player ${player.id}`).toEqual(player.id === 0 ? queue.slice(0, i + 1).sort() : []);
+        expect(known.filter((t) => TECHS.includes(t)).sort(), `player ${player.id}`).toEqual(player.id === 0 ? queue.slice(0, i + 1).sort() : []);
       }
       expect(refusal(['BronzeWorking'])).toHaveLength(1);
       core.load(core.save());

@@ -12,6 +12,7 @@
 
 use crate::data;
 use crate::events::Event;
+use crate::experiments::RuleExperiments;
 use crate::goals::thousands;
 use crate::resources::Resource;
 use crate::rng::{Rng, purpose};
@@ -189,10 +190,13 @@ fn share_count(card_era: u8, pay_era: u8) -> u16 {
     }
 }
 
-/// The Age's dearest technologies at list price: two for a 1 VP card, three for a 2 VP card.
-fn treatise_science(card_era: u8, pay_era: u8) -> u32 {
-    let mut costs: Vec<i32> = crate::eras::TECHS
-        .iter()
+/// The Age's dearest technologies in this game's tree, at list price: two for a 1 VP card, three
+/// for a 2 VP card.
+fn treatise_science(rules: RuleExperiments, card_era: u8, pay_era: u8) -> u32 {
+    let mut costs: Vec<i32> = TechId::ALL
+        .into_iter()
+        .filter(|t| crate::eras::in_tree(rules, *t))
+        .map(|t| crate::eras::tech_def(rules, t))
         .filter(|t| t.era + 1 == pay_era)
         .map(|t| t.cost)
         .collect();
@@ -223,10 +227,11 @@ impl Objective {
     }
 
     /// What the card of Age `card_era` costs when paid in Age `pay_era` (never earlier than its
-    /// own Age). `scale` is the `objective-scale` percent; it scales Gold and Science only.
-    pub fn price(self, card_era: u8, pay_era: u8, scale: u16) -> Price {
+    /// own Age). The `objective-scale` percent scales Gold and Science only.
+    pub fn price(self, card_era: u8, pay_era: u8, rules: RuleExperiments) -> Price {
         let pay_era = pay_era.clamp(card_era.max(2), data::era_count().max(2));
         let two = card_vp(card_era) == 2;
+        let scale = rules.objective_scale_percent();
         let scaled = |n: u32| (n * u32::from(scale) + 50) / 100;
         match self {
             Objective::Tribute => {
@@ -240,7 +245,7 @@ impl Objective {
                 }
             }
             Objective::Treatise => Price::Science {
-                amount: scaled(treatise_science(card_era, pay_era)),
+                amount: scaled(treatise_science(rules, card_era, pay_era)),
             },
             Objective::Triumph => Price::Veterans {
                 units: share_count(card_era, pay_era),
@@ -266,8 +271,8 @@ impl Objective {
     }
 
     /// The card's rule as printed for Age `card_era` when paid in Age `pay_era`.
-    pub fn text(self, card_era: u8, pay_era: u8, scale: u16) -> String {
-        self.printed(&self.price(card_era, pay_era, scale))
+    pub fn text(self, card_era: u8, pay_era: u8, rules: RuleExperiments) -> String {
+        self.printed(&self.price(card_era, pay_era, rules))
     }
 
     /// The card's rule for this price, as players read it: "Tribute: pay 1,400 Gold".
@@ -569,15 +574,15 @@ pub fn price_now(state: &GameState, era: u8) -> Option<(Objective, Price)> {
         return None;
     }
     let card = card_of(&state.setup, era)?;
-    let scale = state.setup.rule_experiments.objective_scale_percent();
-    Some((card, card.price(era, revealed_era(state), scale)))
+    let rules = state.setup.rule_experiments;
+    Some((card, card.price(era, revealed_era(state), rules)))
 }
 
 /// The card's printed rule at today's price.
 pub fn text_now(state: &GameState, era: u8) -> Option<String> {
     let card = card_of(&state.setup, era)?;
-    let scale = state.setup.rule_experiments.objective_scale_percent();
-    Some(card.text(era, revealed_era(state), scale))
+    let rules = state.setup.rule_experiments;
+    Some(card.text(era, revealed_era(state), rules))
 }
 
 /// `price` as an empire of `faction` under `faction_rules_off` pays it: the Inca, who have no

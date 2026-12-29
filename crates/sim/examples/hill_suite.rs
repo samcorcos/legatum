@@ -1745,7 +1745,7 @@ fn oil_trace_line(state: &GameState, seat: PlayerId, orders: &[Order]) -> Value 
         .filter(|(i, t)| {
             t.resource == Some(oil)
                 && t.owner != Some(seat)
-                && resources::known_to(oil, &player.techs)
+                && resources::known_to(state.setup.rule_experiments, oil, &player.techs)
                 && state
                     .cities_of(seat)
                     .any(|c| c.pos.distance(state.map.hex_at(*i)) <= 3)

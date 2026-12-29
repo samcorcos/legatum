@@ -5,9 +5,9 @@
 //! `app/src/nativeArt.test.ts` keeps it equal to the web's.
 
 use legatum_core::data::{
-    building_name_for, is_great_work, tech_card_effects_for, unit_name, unit_name_for,
+    building_name_for, is_great_work, tech_card_effects_in, unit_name, unit_name_for,
 };
-use legatum_core::experiments::EGYPT_NILE_BUILD_PERCENT;
+use legatum_core::experiments::{EGYPT_NILE_BUILD_PERCENT, RuleExperiments};
 use legatum_core::research::TechUnlock;
 use legatum_core::resources::{self, Resource};
 use legatum_core::rules::barbarians::{MELEE_LINE, RANGED_LINE};
@@ -240,6 +240,7 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
         ("Fishing Boats upgrade", I::FishingBoats, true),
         ("Mines upgrade", I::Mine, true),
         ("Quarries upgrade", I::Quarry, true),
+        ("Improved Iron deposits", I::Mine, false),
         ("Pastures +1", I::Pasture, false),
     ];
     if let Some((_, i, upgraded)) = by_words.iter().find(|(words, ..)| starts(words)) {
@@ -247,6 +248,9 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
     }
     if label.ends_with("free of upkeep") {
         return unlock("project-gold");
+    }
+    if starts("Upgrade Gold") {
+        return unlock("effect-militaryengineering");
     }
     match tech {
         T::Education => return unlock("project-science"),
@@ -286,7 +290,7 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
         T::Philosophy => building(B::GreatLibrary),
         T::CodeOfLaws => unlock("effect-codeoflaws-claim"),
         // Owed a painting (`OWED` in `app/src/unlockArt.test.ts`).
-        T::ReplaceableParts | T::Flight | T::MassMobilisation => None,
+        T::ReplaceableParts | T::Flight | T::MassMobilisation | T::Penicillin => None,
         other => unlock(format_args!("effect-{}", lower(other))),
     }
 }
@@ -423,7 +427,12 @@ fn short_line(label: &str) -> String {
 
 /// `techCardUnlocks`: what `tech` gives `faction`, the most worth wanting first. An upgrade to a unit the same card
 /// unlocks is part of that unit's line.
-pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benefit<'_>> {
+pub(crate) fn benefits(
+    rules: RuleExperiments,
+    unlocks: &[TechUnlock],
+    tech: TechId,
+    faction: Faction,
+) -> Vec<Benefit<'_>> {
     let items: Vec<&TechUnlock> = unlocks.iter().filter(|u| u.tech == tech).collect();
     let mut out: Vec<Benefit> = items
         .iter()
@@ -443,7 +452,7 @@ pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -
             notes: Vec::new(),
         })
         .collect();
-    for label in tech_card_effects_for(faction, tech) {
+    for label in tech_card_effects_in(rules, faction, tech) {
         let label = &card_words(label, faction);
         if let Some((unit, notes)) = upgrade_notes(label, faction)
             && let Some(row) = out.iter_mut().find(|b| {
@@ -483,7 +492,7 @@ pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -
         });
     }
     for r in Resource::ALL {
-        if resources::is_strategic(r) && resources::stats(r).revealed_by == Some(tech) {
+        if resources::is_strategic(r) && resources::revealed_by(rules, r) == Some(tech) {
             let twice = (faction == Faction::Germany && r == Resource::Iron)
                 .then_some("your deposits supply twice as much");
             let label = format!("Reveals {} on the map", resources::name(r));
@@ -519,7 +528,12 @@ pub fn large(picture: Picture) -> Picture {
 /// A technology's picture (its first benefit with a painting, `lead` in `ResearchPage.tsx`) and its headline (its
 /// first benefit), from the view's unlocks.
 pub fn tech_art(view: &PlayerView, tech: TechId) -> (Picture, Option<String>) {
-    let list = benefits(&view.research.unlocks, tech, view.faction_of(view.me));
+    let list = benefits(
+        view.rule_experiments,
+        &view.research.unlocks,
+        tech,
+        view.faction_of(view.me),
+    );
     let picture = Picture {
         art: list.iter().find_map(|b| b.art.clone()),
         // The web's mark for a technology with nothing painted.
@@ -641,10 +655,11 @@ mod tests {
                     .filter(|u| u.tech == tech)
                     .map(|u| json!({ "item": u.item, "name": u.name }))
                     .collect();
-                let rows: Vec<Value> = benefits(&view.research.unlocks, tech, faction)
-                    .into_iter()
-                    .map(|b| json!([b.line, b.art, b.notes]))
-                    .collect();
+                let rows: Vec<Value> =
+                    benefits(view.rule_experiments, &view.research.unlocks, tech, faction)
+                        .into_iter()
+                        .map(|b| json!([b.line, b.art, b.notes]))
+                        .collect();
                 add(
                     &mut tech_rows,
                     faction,
@@ -746,7 +761,7 @@ mod tests {
             for tech in TechId::ALL {
                 let view = s.player_view();
                 drawn.extend(
-                    benefits(&view.research.unlocks, tech, faction)
+                    benefits(view.rule_experiments, &view.research.unlocks, tech, faction)
                         .into_iter()
                         .filter_map(|b| b.art),
                 );

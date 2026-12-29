@@ -212,7 +212,7 @@ struct GameResult {
 }
 
 fn tech_index(tech: TechId) -> Option<usize> {
-    TechId::ALL.iter().position(|&t| t == tech)
+    legatum_core::eras::standard_techs().position(|t| t == tech)
 }
 
 fn classify_production_item(state: &GameState, player: PlayerId, item: ProductionItem) -> i32 {
@@ -924,7 +924,9 @@ mod tests {
             .iter()
             .position(|&m| m != 0)
             .expect("turn 1 should have legal research");
-        let legal_tech = TechId::ALL[legal_tech_idx];
+        let legal_tech = legatum_core::eras::standard_techs()
+            .nth(legal_tech_idx)
+            .expect("a technology per research action");
 
         let city = state.cities_of(pid).next().expect("player 0 capital");
         let unit = state.units_of(pid).next().expect("player 0 starting unit");

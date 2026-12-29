@@ -1,5 +1,5 @@
 import type { GameClient } from '../client';
-import { BUILDING_STATS, buildingFamily, builtInSiege, FACTION_INFO, greatWorkRequirement, isNoGoldPlayer, itemKey, itemName, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS } from '../data';
+import { BUILDING_STATS, buildingFamily, builtInSiege, FACTION_INFO, greatWorkRequirement, isNoGoldPlayer, itemKey, itemName, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
 import { isAircraft } from '../airText';
 import { isBarbarian } from '../barbarians';
 import { atWar, canEnter } from '../diplomacy';
@@ -376,7 +376,7 @@ export function eligibleUpgradeTarget(
 ): UnitKind | null {
   const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines, reservedSteel, reservedMunitions);
   if (!plan || plan.blocker) return null;
-  const tech = UNIT_STATS[plan.to].requires;
+  const tech = unitRequires(plan.to, isIndustryMode(view));
   if (tech && !view.research.known.includes(tech)) return null;
   const noGold = isNoGoldPlayer(view, unit.owner);
   const inUnannexedOutpost = view.cities.some(
