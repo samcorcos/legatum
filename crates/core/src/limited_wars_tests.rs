@@ -1501,35 +1501,40 @@ fn a_pact_ends_as_the_conquest_is_forgotten() {
 }
 
 #[test]
-fn a_celtic_friend_forecasts_a_rescue_not_a_sack() {
-    let factions = [Faction::Celts, Faction::Germany, Faction::Athens];
-    let mut w = world_with(true, factions);
-    let team = w.s.players[0].team;
-    w.s.player_mut(C).team = team;
-    let town = add_city(&mut w.s, C, Hex::from_offset(8, 14), 4);
-    take(&mut w.s, town, B);
-    w.s.units.clear();
-    w.s.cities.get_mut(&town).unwrap().hp = 0;
-    let at = w.s.cities[&town].pos;
-    let near: Vec<Hex> = at.neighbors().into_iter().take(2).collect();
-    let one = spawn_unit(&mut w.s, A, UnitKind::Tank, near[0]);
-    let two = spawn_unit(&mut w.s, A, UnitKind::Tank, near[1]);
-    let read = |s: &GameState| {
-        let v = player_view(s, A);
+fn the_celts_free_a_city_unless_at_war_with_its_owner() {
+    // Whose city it is: a teammate's, an empire's at Peace, an enemy's.
+    for (friend, enemy) in [(true, false), (false, false), (false, true)] {
+        let factions = [Faction::Celts, Faction::Germany, Faction::Athens];
+        let mut w = world_with(true, factions);
+        if friend {
+            let team = w.s.players[0].team;
+            w.s.player_mut(C).team = team;
+        }
+        if enemy {
+            war(&mut w.s, A, C);
+        }
+        war(&mut w.s, B, C);
+        let town = add_city(&mut w.s, C, Hex::from_offset(8, 14), 4);
+        take(&mut w.s, town, B);
+        w.s.cities.get_mut(&town).unwrap().hp = 0;
+        let at = w.s.cities[&town].pos;
+        for u in w.s.units.values_mut() {
+            u.hp = 4;
+        }
+        let near: Vec<Hex> = at.neighbors().into_iter().take(2).collect();
+        let one = spawn_unit(&mut w.s, A, UnitKind::Tank, near[0]);
+        let two = spawn_unit(&mut w.s, A, UnitKind::Tank, near[1]);
+        let v = player_view(&w.s, A);
+        let mode = crate::AttackMode::Melee;
+        let hits = [crate::forecast::AlongsideAttack { unit: two, mode }];
         let single = crate::forecast_attack(&v, one, at).unwrap().sack_gold;
-        let hits = [crate::forecast::AlongsideAttack {
-            unit: two,
-            mode: crate::AttackMode::Melee,
-        }];
-        let pooled =
-            crate::forecast::forecast_city_assault(&v, one, at, crate::AttackMode::Melee, &hits)
-                .unwrap()
-                .sack_gold;
-        (single, pooled)
-    };
-    assert_eq!(read(&w.s), (None, None));
-    // Anyone else's city, and it burns.
-    w.s.cities.get_mut(&town).unwrap().occupied_from = None;
-    let (single, pooled) = read(&w.s);
-    assert!(single.is_some() && pooled.is_some());
+        let pooled = crate::forecast::forecast_city_assault(&v, one, at, mode, &hits);
+        let pooled = pooled.unwrap().sack_gold;
+        assert_eq!((single.is_some(), pooled.is_some()), (enemy, enemy));
+        let (s, events) = turn(&w.s, &[(A, Order::MoveUnit { unit: one, to: at })]);
+        let owner = s.cities.get(&town).map(|c| (c.owner, c.occupied_from));
+        assert_eq!(owner, (!enemy).then_some((C, None)), "{events:?}");
+        let points = limited_wars::conquest_points(&s, s.team_of(A));
+        assert_eq!(points, i32::from(enemy));
+    }
 }

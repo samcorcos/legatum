@@ -416,3 +416,39 @@ fn a_tired_side_signs_any_peace_that_asks_nothing_and_the_quote_says_so() {
     }
     assert!(signed >= 27, "{signed}");
 }
+
+#[test]
+fn a_refused_or_ignored_settlement_is_not_sent_again_at_once() {
+    for refused in [true, false] {
+        let World { mut s, b } = world(true);
+        s.player_mut(B).is_human = true;
+        take(&mut s, b[1], A);
+        s.diplomacy.as_mut().unwrap().limited.tolls[0].since = 24;
+        let offer = |s: &GameState| -> Vec<Order> {
+            let mut o = brain(s, A, AiDifficulty::Hard).orders(&player_view(s, A));
+            o.retain(|o| matches!(o, Order::ProposeSettlement { .. }));
+            o
+        };
+        let first = offer(&s);
+        assert_eq!(first.len(), 1);
+        s = resolve_turn(&s, &[(A, first)].into()).0;
+        let sent = s.diplomacy.as_ref().unwrap().proposals[0].id;
+        while !s.diplomacy.as_ref().unwrap().proposals.is_empty() {
+            let no = Order::RespondToProposal {
+                proposal: sent,
+                accept: false,
+                explanation: None,
+            };
+            let answer = if refused { vec![no] } else { Vec::new() };
+            s = resolve_turn(&s, &[(B, answer)].into()).0;
+        }
+        let retry = s.diplomacy.as_ref().unwrap().peace_cooldowns[0].retry_turn;
+        while s.turn < retry
+            && !limited_wars::counting_down(s.diplomacy.as_ref().unwrap(), TeamId(0), TeamId(1))
+        {
+            assert!(offer(&s).is_empty(), "refused {refused}, turn {}", s.turn);
+            s = resolve_turn(&s, &Default::default()).0;
+        }
+        assert_eq!(offer(&s).len(), 1, "refused {refused}, turn {}", s.turn);
+    }
+}

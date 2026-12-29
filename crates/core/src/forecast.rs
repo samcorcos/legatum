@@ -729,9 +729,10 @@ pub fn forecast_attack_mode_quiet(
     forecast_attack_mode_inner::<false>(view, attacker, target, mode)
 }
 
-/// Limited wars: taking `city` sends it home whole, to its legal owner on the viewer's team.
+/// Limited wars: taking `city` sends it home whole, to a legal owner the viewer is not at War
+/// with (`limited_wars::liberates`).
 pub fn returns_home(view: &PlayerView, city: &crate::view::CityView) -> bool {
-    (city.occupied_from).is_some_and(|legal| view.team_of(legal) == view.team)
+    (city.occupied_from).is_some_and(|legal| !view.at_war(view.me, legal))
 }
 
 /// Whether taking `city` burns it: the viewer's Celtic sack (`battle::capture_city`).

@@ -57,6 +57,14 @@ fn betrayed(view: &PlayerView, by: TeamId, against: TeamId) -> bool {
         .any(|b| b.by == by && b.against == against)
 }
 
+/// Whether `to` refused our last `kind` offer, or let it lapse, too recently to ask again.
+pub(crate) fn recently_refused(view: &PlayerView, to: TeamId, kind: TreatyKind) -> bool {
+    view.diplomacy
+        .peace_cooldowns
+        .iter()
+        .any(|c| c.from == view.team && c.to == to && c.kind == kind && view.turn < c.retry_turn)
+}
+
 /// Offers to a team with a human player are staggered so at most one new AI offer reaches
 /// it per turn. AI empires plan independently from the same public state, so each alive
 /// AI-controlled team gets its own turn slot (turn mod count, in team order).
@@ -1027,9 +1035,7 @@ impl Planner<'_> {
                     {
                         continue;
                     }
-                    if v.diplomacy.peace_cooldowns.iter().any(|c| {
-                        c.from == v.team && c.to == to && c.kind == kind && v.turn < c.retry_turn
-                    }) {
+                    if recently_refused(v, to, kind) {
                         continue;
                     }
                     if kind == TreatyKind::Peace && !self.wants_peace(to) {

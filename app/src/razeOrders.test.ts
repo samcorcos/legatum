@@ -30,7 +30,7 @@ describe('the raze toggle', () => {
 });
 
 describe('a Celtic capture', () => {
-  const view = (faction: string) => ({ me: 1, players: [{ id: 1, team: 1, faction }, { id: 2, team: 2, faction: 'Sparta' }] }) as unknown as PlayerView;
+  const view = (faction: string, state = 'War') => ({ me: 1, team: 1, diplomacy: { relations: [{ a: 1, b: 2, state }] }, players: [{ id: 1, team: 1, faction }, { id: 2, team: 2, faction: 'Sparta' }] }) as unknown as PlayerView;
   const city = (o: Partial<CityView> = {}) => ({ owner: 2, population: 5, original_capital: false, founder: 2, ...o }) as CityView;
 
   it('burns a rival city for 60 Gold per population, but keeps an original capital', () => {
@@ -42,8 +42,9 @@ describe('a Celtic capture', () => {
     expect(celticCapture(view('Sparta'), city())).toBeNull();
     expect(celticCapture(view('Celts'), city({ owner: 1 }))).toBeNull();
     expect(celticCapture(view('Celts'), city({ founder: 1 }))).toBeNull();
-    // Limited wars: one taken back for its owner's team goes home whole.
+    // Limited wars: one freed for an owner you are not at War with goes home whole.
     expect(celticCapture(view('Celts'), city({ occupied_from: 1 }))).toBeNull();
+    expect(celticCapture(view('Celts', 'Peace'), city({ occupied_from: 2 }))).toBeNull();
     expect(celticCapture(view('Celts'), city({ occupied_from: 2 }))).toMatchObject({ burns: true });
   });
 });

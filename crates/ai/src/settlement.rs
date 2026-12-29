@@ -328,6 +328,7 @@ impl Planner<'_> {
             .iter()
             .any(|p| v.diplomacy.counterparty(p, v.team) == enemy)
             || !crate::diplomacy::offer_slot_open(v, enemy)
+            || crate::diplomacy::recently_refused(v, enemy, TreatyKind::Peace)
             || !v.diplomacy.actions.iter().any(|a| {
                 a.blocked_reason.is_none()
                     && matches!(a.order, Order::ProposeTreaty { to, kind: TreatyKind::Peace, .. } if to == enemy)

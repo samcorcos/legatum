@@ -181,12 +181,13 @@ pub fn occupied_refusal(city: &str) -> String {
     format!("{city} is occupied: keep it in a Peace first")
 }
 
-/// Whether `captor` takes `city` back for its legal owner's team.
+/// Whether `captor` frees `city` for a legal owner it is not at War with: its own team, or an
+/// empire at Peace, which gets the city back at the end of the turn.
 pub(crate) fn liberates(state: &GameState, city: CityId, captor: PlayerId) -> bool {
     state
         .cities
         .get(&city)
-        .is_some_and(|c| is_occupied(state, c) && state.same_team(legal_owner(state, c), captor))
+        .is_some_and(|c| is_occupied(state, c) && !state.at_war(legal_owner(state, c), captor))
 }
 
 fn index(team: TeamId, a: TeamId) -> usize {
