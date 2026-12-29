@@ -53,8 +53,7 @@ pub struct AssaultSupporter {
 }
 
 /// One attack's part in the combined assault (#2106): what it takes off the Walls bar, the city's
-/// health and the defenders behind them, in fight order, the ranged stage (air strikes included)
-/// before the melee round.
+/// health and the defenders behind them. Shares stay in display order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssaultShare {
     /// The unit, or the aircraft striking from its hangar.
@@ -167,6 +166,15 @@ struct Hit {
     /// Per supporter (in `Defenders::supporters` order): this attack's strength against it and
     /// its defence against this attack, class bonuses included.
     vs_supporters: Vec<(i32, i32)>,
+}
+
+impl Hit {
+    fn city_damage(&self) -> i32 {
+        combat::damage_to_city_hp(
+            self.city_percent,
+            combat::damage(self.to_city, self.city_defense, ROLL_MIN),
+        )
+    }
 }
 
 struct Defenders<'a> {
@@ -337,9 +345,16 @@ fn run(
                     )
                 }
             });
+        } else {
+            // Movement plans melee in unit-id order. Only sort the indexed hits, not the card.
+            stage.sort_by_key(|(_, h)| h.unit);
         }
         let city_before = city;
         let garrison_alive_before = g.is_some_and(|hp| hp > 0);
+        // A fallen city's garrison takes the whole stage directly, even if the
+        // Walls of Constantinople have recovered while the city stayed at zero.
+        let city_at_front = combat::city_tile_defender(city_before, garrison_alive_before)
+            == combat::CityTileDefender::City;
         let supporters_before: Vec<bool> = sup.iter().map(|hp| *hp > 0).collect();
         // Hit by hit, in order: the city's HP absorbs first; what gets past it (all of a hit on
         // the garrison or on an emptied city) is shared evenly among the living defenders, the
@@ -352,13 +367,17 @@ fn run(
                     shares[*i].bombard(&mut population);
                 } else {
                     held.push(*i);
+                    continue;
                 }
+            }
+            // Movement occupies empty ruins without striking the Walls.
+            if !ranged && city_before == 0 && !garrison_alive_before && sup.is_empty() {
+                continue;
             }
             let direct_g = garrison_alive_before
                 .then(|| combat::damage(h.to_garrison, h.garrison_defense, ROLL_MIN));
-            let to_city = || combat::damage(h.to_city, h.city_defense, ROLL_MIN);
-            let (base, past, empties) = if city > 0 || walls > 0 {
-                let d = combat::damage_to_city_hp(h.city_percent, to_city());
+            let (base, past, empties) = if city_at_front && (city > 0 || walls > 0) {
+                let d = h.city_damage();
                 // The Walls bar first, then the city's HP (`combat::city_hit`).
                 let hit = combat::city_hit(walls, city, d, h.percent);
                 walls -= hit.walls;
@@ -369,7 +388,7 @@ fn run(
             } else if let Some(d) = direct_g {
                 (d, d, false)
             } else {
-                let d = to_city();
+                let d = combat::damage(h.to_city, h.city_defense, ROLL_MIN);
                 (d, d, false)
             };
             if past <= 0 || base <= 0 {
@@ -517,6 +536,10 @@ fn run(
     }
     if !captured {
         for i in held {
+            let h = &hits[i];
+            let hit = combat::city_hit(walls, 0, h.city_damage(), h.percent);
+            walls -= hit.walls;
+            shares[i].walls = hit.walls;
             shares[i].bombard(&mut population);
         }
     }
