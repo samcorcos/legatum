@@ -16,7 +16,7 @@ Every design decision is tested against these pillars:
 6. **Opponents play well.** Harder AI means better decisions, never resource cheats.
 7. **Factions are truly different.** TI4-style asymmetry with compensating drawbacks: each faction leans hard into its own play style, and a weakness elsewhere pays for its signature strength, pushing it further into that style (TI4, StarCraft). Balance adds or deepens drawbacks and makes weak identities pay off, never sanding factions toward sameness (the Eclipse trap). The measure: the best faction wins at most 1.5x as often as the worst.
 8. **Nobody waits.** All players submit orders at once, then everything resolves together, like Diplomacy.
-9. **Strategic diversity, no dominant strategy.** Every strategy (rush, wide, tall, turtle, economic, diplomatic) has a real counter, rock-paper-scissors style, so the best plan depends on your faction, the map, your neighbours and what opponents are doing, and players adapt instead of repeating one recipe. The measure: in the simulations, winning strategies stay varied (winner-archetype entropy) and no archetype beats every other in the matchup matrix. AI tuning must not converge on one meta.
+9. **Strategic diversity, no dominant strategy.** Every viable strategy (rush, wide, defensive expand, economic, diplomatic) has a real counter, rock-paper-scissors style, so the best plan depends on your faction, the map, your neighbours and what opponents are doing, and players adapt instead of repeating one recipe. Expansion is the core loop: staying small ("tall") is deliberately not a viable strategy. The measure: in the simulations, winning strategies stay varied (winner-archetype entropy) and no archetype beats every other in the matchup matrix. AI tuning must not converge on one meta.
 
 Target: 8 empires per game (2 humans + 6 AIs), Mac first, Windows and Linux from the same build (since superseded: the game is a web app). Personal project, built so a commercial release stays possible.
 
@@ -105,7 +105,7 @@ Every system exists to force one of these choices. A mechanic that doesn't sharp
 
 Factions tilt these tradeoffs (Tollkeepers make peace pay more, Oathbound make war cheaper), so the same choices look different from each seat. Every choice shows its cost through forecasts and breakdowns.
 
-**Tech tree:** the current 9-tech stub becomes a branching tree of about 30–40 techs designed around these tradeoffs, with a few big, mutually exclusive choices per era in place of Civ's policy cards.
+**Tech tree:** see [`.claude/skills/legatum-rules/references/research-and-eras.md`](../../.claude/skills/legatum-rules/references/research-and-eras.md) for the live nine-era tree and [Principles of Economy](principles-of-economy.md) for the enduring economic philosophy.
 
 ## Simultaneous turns
 
@@ -231,48 +231,6 @@ The heart of the game is a Rust simulation core: game state + everyone's orders 
 - [ ] Points per title, and whether all titles are worth the same
 - [ ] How much direct war control remains in the late game
 
-## Resources and eras
+## Economy, resources and eras
 
-After the relays went dark, the Astrarchy machines on Legatum stopped working. The colonists rebuild human industry in fast-forward from what the planet gives them, and each era is named for its defining material. The last era is when an industrial society can make sense of Astrarchy technology again. Ruins are shortcuts: exploring one grants a Eureka.
-
-| Era | Signature material | Typical first entry (Quick; Standard ×2) | What the era is about |
-| --- | --- | --- | --- |
-| 1 Age of Muscle | Horses (Iron revealed late) | Turn 1 | Farming, herding, stone and bronze, first riders |
-| 2 Iron Age | Iron | Turns 25–35 | Troopers, administration, trade law |
-| 3 Steam Age | Coal, Relay Cores | Turns 55–70 | Factories, artillery, restarting Astrarchy power |
-| 4 Oil Age | Oil | Turns 85–100 | Tanks, assembly lines, federated markets |
-| 5 Age of Inheritance | Aluminum, Relay Cores | Turns 115–130 | Computation, powered armor, Legacy Integration |
-
-**Resources (16).**
-
-- **Bonus, visible from the start:** Wheat, Cattle, Fish, Deer, Stone and Copper. The three root techs each add +1 to two of them, doing the builder's job by research.
-- **Luxury, visible from the start:** Wine, Silk, Spices and Crystals. Each distinct luxury gives +1 Influence in up to 4 cities; duplicates are for trade.
-- **Strategic, hidden until their tech reveals them:** Horses, Iron, Coal, Oil, Aluminum and Relay Cores.
-
-**Exploitation is automatic.** A resource is in use once it is inside your borders and you know its revealing tech. Its tile yield applies when the tile is worked. The map draws the mine, pasture or derrick, and the turn report announces it.
-
-**Strategic model (Gathering Storm).**
-
-- Each source adds +2 per turn to a stockpile capped at 30.
-- Key units cost some up front (e.g. Trooper 10 Iron, Siege Engine 10 Coal), and Oil units burn 1 Oil per turn.
-- Costs and caps scale with speed; income doesn't.
-- Every start is guaranteed a Horses and an Iron 3–5 hexes out.
-- Coal, Oil and Aluminum are scarce and sit in the borderlands between rivals. Relay Cores sit in the map centre.
-
-**Counters (pillar 10):** claim a deposit first, blockade it with a unit on the tile, capture the owning city, or use substitutes.
-
-**Tech tree:** 38 techs (the current 32 plus Animal Husbandry, Mining, Horseback Riding, Refining, Combustion and Electronics).
-
-- 4 roots; the longest chain is 8.
-- Costs rise about 1.6× per era.
-- Civ 6 Eurekas are worth 40% of a tech and are mostly tied to resources.
-- The top bar shows your era.
-
-**Delivery**, each increment a playtest build:
-
-1. Iron on the map: 6 resources, Iron and Coal gating Troopers and Siege Engines, stockpiles, icons, a resources lens.
-2. The tree tells the story: eras, chained prerequisites, Eurekas.
-3. Competition over resources: the full set, luxuries, Riders and Tanks, blockades, resource diplomacy.
-4. AI that fights over resources, then balance.
-
-The full proposal, with Civ research and sources, was kept in private notes.
+Enduring economic philosophy lives in [Principles of Economy](principles-of-economy.md). Live resource, manufacturing, supply, and technology rules live in [`.claude/skills/legatum-rules/references/economy-and-purchases.md`](../../.claude/skills/legatum-rules/references/economy-and-purchases.md) and [`.claude/skills/legatum-rules/references/research-and-eras.md`](../../.claude/skills/legatum-rules/references/research-and-eras.md). (The older sci-fi "Astrarchy / Relay Cores / Eurekas / capped stockpile" draft that stood here was superseded by historical eras and Industry.)
