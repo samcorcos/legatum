@@ -80,7 +80,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const spot = await hexPoint(page, f.coloniaPos);
     await page.mouse.move(spot.x - 3, spot.y - 3);
     await page.mouse.move(spot.x, spot.y);
-    await expect(page.getByText(/Founding here makes your Colonia Victrix/).first()).toBeVisible();
+    const preview = page.locator('.settlement-card');
+    await expect(preview.getByText(/Founding here makes your Colonia Victrix/)).toBeVisible();
     await shot(page, size, 'r07-rome-site-hover-card');
     await away(page, size.height);
     const closeLens = page.getByRole('button', { name: 'Close map options' });
@@ -97,9 +98,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       const client = Object.create(s.client!, { kind: { value: 'remote' } }) as typeof s.client;
       store.setState({ client, net: { status: { is_local: false, seats: [] } as unknown as NonNullable<typeof s.net>['status'], mySeat: s.seat, seats: [], conn: 'closed', closedReason: null, credentialRejected: false } });
     });
-    await expect(page.getByTestId('closed-banner')).toBeVisible();
+    const banner = page.getByTestId('closed-banner');
+    await expect(banner).toBeVisible();
     await expect(found).toBeVisible();
     await expect(found).not.toHaveClass(/primary/);
+    // The banner shifts the sidebar, leaving the old parking spot over the Settle map.
+    await banner.getByRole('button', { name: 'Rejoin' }).hover();
+    await expect(preview).toHaveCount(0);
     await shot(page, size, 'r08b-rome-found-button-disconnected');
   });
 
