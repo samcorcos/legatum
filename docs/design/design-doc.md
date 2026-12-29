@@ -119,18 +119,18 @@ Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/r
 
 ## Delegation curve
 
-The late game should feel like a growing company's CEO handing off routine work one piece at a time, so the job scales without turning into a jarring phase change.
+Enduring philosophy for scaling decisions, automation, and advice lives in [Principles of Empire Management](principles-of-empire-management.md). The late game should feel like a growing company's CEO handing off routine work one piece at a time, so the job scales without turning into a jarring phase change.
 
 - **City automation (`SetCityAutomation`):** any city can be handed to an economic planner (`crates/ai/src/economic_automation.rs::choose`, separate from Hard's war and victory priorities) that picks its buildings, tile improvements and projects. It never trains units, places World Wonders or spends Gold; it is off by default, overridable at any time, and leaves a city alone while the city is working on a mission.
 - **Auto-explore (`Automation::Explore`):** Scouts and land military units can explore automatically, routing around visible or remembered armies and barbarian camps and resting to heal when hurt.
 - **Optional Provinces (Beta):** opt-in rule (`RuleExperiments::provinces`) where Provincial Seats run standing build programmes for member cities and conquered cities choose Annex, Occupy, or Raze.
-- **Player Campaigns removed:** handing a group of land units to the AI to take a city was removed on 2026-12-28 ([decision](decisions/2026-12/28-player-campaigns-removed.md)).
+- **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)).
 
 **Success measure:** in playtests, the number of actions a human takes per turn at turn 150 is at most 1.5× the number at turn 20.
 
 ## War
 
-War is fought directly on the hex map under simultaneous turns, where positioning, terrain, logistics and diplomacy decide campaigns rather than automated fronts or AI-run generals (Player Campaigns were removed on 2026-12-28; see [decision](decisions/2026-12/28-player-campaigns-removed.md)).
+War is fought directly on the hex map under simultaneous turns, where positioning, terrain, logistics and diplomacy decide campaigns (the previous Player Campaigns iteration was removed on 2026-12-28; see [decision](decisions/2026-12/28-player-campaigns-removed.md) and [Principles of Empire Management](principles-of-empire-management.md)).
 
 - **Terrain and fortifications matter:** Hills, Forest, Rivers, Mountains, Walls and Siege equipment shape choke points and assaults.
 - **Combined arms across eras:** melee, ranged, mounted, Siege, and late-game air power (Fighters, Bombers and Air Defence) counter one another.
