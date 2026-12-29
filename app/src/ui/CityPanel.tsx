@@ -1010,7 +1010,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const path = [...ancestors, locked.item];
     const missing = missingForQueue(path, d?.buildings ?? [], queue, wallsUpgradesLeft);
     const head = !queue.length && missing[0] ? listOptions.find(o => sameItem(o.item, missing[0]!)) : undefined;
-    const blocked = head?.resource_blocker ? { item: head.item, reason: head.resource_blocker } : locked.queue_blocker;
+    // Core projects the standing head as continuing. Moving it in a pending plan
+    // makes it a new start, subject to the same refusal as its Build button.
+    const restart = sameItem(path[0], d?.producing) && !sameItem(queue[0], d?.producing)
+      ? listUnavailable.find(u => sameItem(u.item, path[0])) : undefined;
+    const blocked = head?.resource_blocker ? { item: head.item, reason: head.resource_blocker } : restart ?? locked.queue_blocker;
     const full = queue.length + missing.length > 50;
     const reason = missing.length && !full && blocked ? `${itemName(blocked.item, faction)} · ${blocked.reason}` : null;
     const action = <button className="upgrade-queue" disabled={view.finished || !missing.length || full}
@@ -1026,7 +1030,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         </Tip>
         {reason ? <Tip content={reason} placement="top">{action}</Tip> : action}
       </div>
-      {reason && <div className="upgrade-reason">{reason}</div>}
+      {reason && <div className="upgrade-reason"><Amounts text={head?.resource_blocker
+        ? `${itemName(head.item, faction)} · ${shortReason(head.resource_blocker, head.supply_need)}` : reason} /></div>}
       {node.upgrades.length > 0 && <div className="upgrade-children">{node.upgrades.map((child) => renderUpgradeBranch(child, path))}</div>}
     </div>;
   }

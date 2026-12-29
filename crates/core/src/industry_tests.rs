@@ -2287,6 +2287,17 @@ mod nitrogen {
         c.buildings.remove(&Granary);
         check(&s, &[Granary, Mill, FertilizerWorks], None);
         check(&s, &[Walls, UpgradeWalls], None);
+        install(&mut s, FIELDS, Forge);
+        let c = s.cities.get_mut(&FIELDS).unwrap();
+        c.producing = Some(item(Factory));
+        c.population = 5;
+        check(&s, &[Factory, HaberBoschPlant], None);
+        let mut idle = s.clone();
+        idle.map.get_mut(Hex::from_offset(3, 4)).unwrap().resource = None;
+        resources::update_supply(&mut idle, &mut vec![]);
+        check(&idle, &[Factory, HaberBoschPlant], Some(HaberBoschPlant));
+        s.cities.get_mut(&FIELDS).unwrap().producing = None;
+        check(&s, &[Factory, HaberBoschPlant], Some(Factory));
         install(&mut s, FIELDS, Workshop);
         s.setup.industry = false;
         s.setup.rule_experiments.industry = false;

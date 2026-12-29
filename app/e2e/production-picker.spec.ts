@@ -326,9 +326,17 @@ test('Queue after Forge explains the Factory population gate before submission',
   const button = panel.getByRole('button', { name: 'Queue Factory after Forge' });
   await expect(button).toHaveAttribute('aria-disabled', 'true');
   await expect(panel.locator('.upgrade-reason').filter({ hasText: 'Factory' }).first()).toContainText('Requires population 6');
+  await button.scrollIntoViewIfNeeded();
+  await page.keyboard.press('Tab');
   await button.focus();
+  const tip = page.getByRole('tooltip').filter({ hasText: 'Requires population 6' });
+  await expect(tip).toBeVisible();
   await page.keyboard.press('Enter');
+  await button.blur();
+  await page.mouse.move(1, 1);
+  await expect(tip).toBeHidden();
   await button.hover();
+  await expect(tip).toBeVisible();
   await button.click({ force: true });
   expect(await productionOrders(page)).toEqual([]);
 });

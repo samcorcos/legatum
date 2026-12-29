@@ -912,9 +912,10 @@ fn upgrade_blocker(state: &GameState, c: &City, item: ProductionItem) -> Option<
     let mut projected = c.clone();
     projected.production_queue.clear();
     projected.producing = None;
-    for item in chain.into_iter().rev() {
+    for (index, item) in chain.into_iter().rev().enumerate() {
+        let continuing = index == 0 && c.producing == Some(item);
         if let Some(reason) =
-            crate::rules::cities::project_queue_item(state, &mut projected, item, false)
+            crate::rules::cities::project_queue_item(state, &mut projected, item, continuing)
         {
             return Some(QueueBlocker { item, reason });
         }
@@ -3485,10 +3486,11 @@ pub enum ViewDetail {
     ///   `TechEffects::growth`;
     /// - `EconomyView::upkeep_breakdown`, `ResearchView::schedule`,
     ///   `PlayerView::objective_accounting`, and `DiplomacyView::exploration`;
-    /// - build options' `buy_quote` and `upkeep` previews, and `CityDetail::population_unlocks`;
+    /// - build options' `buy_quote` and `upkeep` previews, `CityDetail::population_unlocks` and `UnavailableOption::queue_blocker`;
     /// - `UnitView::name`, `record`, `resting_heal`, `upgrade_steps`, `upgrade_held_back`, and `upgrade_full_plan`;
     /// - the words of blocks the AI only checks for (`ProductionOption::buy_blocker` and
-    ///   `resource_blocker`, `UnavailableOption::reason`, `UnitView::upgrade_supply_blocker`,
+    ///   `resource_blocker`, `UnavailableOption::reason`,
+    ///   `UnitView::upgrade_supply_blocker`,
     ///   and `SiegeOffer::blocker`): set
     ///   exactly when a full view sets them, but empty, so nothing is formatted;
     /// - `CityDetail::next_claim`, `CityDetail::buyable_tiles`, and `buy_tile_blocker` (the AI

@@ -1914,3 +1914,26 @@ it('checks supply for an upgrade chain only when its first missing building star
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: city.id,
     queue: [{ kind: 'Unit', unit: 'Spearman' }, granary.item, mill] }]);
 });
+
+it('names the blocked ancestor and rechecks it when a continuing build is moved', async () => {
+  const { city, view } = await renderCity('India', 0, 3);
+  const forge = { kind: 'Building', building: 'Forge' } as const;
+  const factory = { kind: 'Building', building: 'Factory' } as const;
+  const reason = 'Requires population 4 (currently 3)';
+  const detail = city.detail!;
+  detail.unavailable.push(
+    { item: forge, cost: 320, reason, production_banked: 0 },
+    { item: factory, cost: 440, reason: 'Requires Forge', prerequisite_building: 'Forge', production_banked: 0,
+      queue_blocker: { item: forge, reason } });
+  const button = () => container.querySelector<HTMLButtonElement>('[aria-label="Queue Factory after Forge"]')!;
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Forge · Requires population 4');
+  act(() => button().click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+  detail.producing = forge;
+  detail.unavailable.at(-1)!.queue_blocker = { item: factory, reason: 'Requires population 6 (currently 3)' };
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Factory · Requires population 6');
+  act(() => container.querySelector<HTMLButtonElement>('[data-item="u:Spearman"] button.prod')!.click());
+  expect(container.querySelector('.upgrade-reason')!.textContent).toContain('Forge · Requires population 4');
+});
