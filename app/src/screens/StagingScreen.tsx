@@ -2,6 +2,7 @@
 // faction in that seat's own row, Ready up from the dock, and wait for the host to start.
 import { useEffect, useState } from 'react';
 import { warmOpeningFilm } from '../celebrate/openingFilm';
+import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { Icon } from '../ui/bits';
 import { JoinCodeField } from '../ui/JoinCodeField';
@@ -21,7 +22,13 @@ export type StagingUiPhase =
   | { kind: 'leaving'; seat: number; ready: boolean; allReady: boolean };
 
 export function StagingScreen() {
-  useEffect(warmOpeningFilm, []);
+  useEffect(() => {
+    warmOpeningFilm();
+    if (import.meta.env.VITE_LEGATUM_MAP_PREVIEW !== '1' || !useMapDisplay.getState().enabled) return;
+    const ctrl = new AbortController();
+    void import('../map/mapSurface').then((m) => m.warmMapSurface(ctrl.signal)).catch(() => {});
+    return () => ctrl.abort();
+  }, []);
   const staging = useGame((s) => s.staging);
   const mySeat = useGame((s) => s.stagingSeat);
   const connected = useGame((s) => s.stagingConnected);

@@ -225,15 +225,19 @@ pub const KEPT: &str = "kept";
 pub const FRESH: &str = "fresh";
 
 pub struct Models {
+    light: BindGroupLayout,
+    blind: BindGroupLayout,
+    ground: [BindGroupLayout; 2],
     layout: BindGroupLayout,
-    halver: Halver,
-    halve: RenderPipeline,
+    halver: Option<Halver>,
+    halve: Option<RenderPipeline>,
+    module: Option<wgpu::ShaderModule>,
     /// Still, bending, then bending by its poses alone, each for the eye and for the sun.
-    pipes: [[RenderPipeline; 2]; 3],
+    pipes: [[Option<RenderPipeline>; 2]; 3],
     /// Still, for the eye, with windows.
-    town: RenderPipeline,
+    town: Option<RenderPipeline>,
     /// Bending and half there, for the eye.
-    fading: RenderPipeline,
+    fading: Option<RenderPipeline>,
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -334,6 +338,19 @@ fn buffer(d: &Device, name: &str, contents: &[u8], usage: BufferUsages) -> Buffe
     })
 }
 
+/// Combined WGSL source for the models shader module, shared with async pipeline pre-compilation.
+pub fn wgsl() -> String {
+    [
+        include_str!("light.wgsl"),
+        include_str!("windows.wgsl"),
+        include_str!("ground_shared.wgsl"),
+        include_str!("wind.wgsl"),
+        include_str!("campfire.wgsl"),
+        include_str!("models.wgsl"),
+    ]
+    .join("\n")
+}
+
 impl Models {
     pub fn new(
         d: &Device,
@@ -341,7 +358,6 @@ impl Models {
         blind: &BindGroupLayout,
         ground: &[BindGroupLayout; 2],
     ) -> Self {
-        let halver = Halver::new(d);
         let numbers = TextureSampleType::Float { filterable: false };
         let layout = gpu::layout(
             d,
@@ -350,17 +366,42 @@ impl Models {
                 gpu::texture(numbers, TextureViewDimension::D2, false),
             ],
         );
-        let parts = [
-            include_str!("light.wgsl"),
-            include_str!("windows.wgsl"),
-            include_str!("ground.wgsl"),
-            include_str!("water.wgsl"),
-            include_str!("wind.wgsl"),
-            include_str!("crops.wgsl"),
-            include_str!("campfire.wgsl"),
-            include_str!("models.wgsl"),
-        ];
-        let module = gpu::module(d, "models", &parts);
+        Self {
+            light: light.clone(),
+            blind: blind.clone(),
+            ground: [ground[0].clone(), ground[1].clone()],
+            layout,
+            halver: None,
+            halve: None,
+            module: None,
+            pipes: Default::default(),
+            town: None,
+            fading: None,
+            packs: Vec::new(),
+            names: BTreeMap::new(),
+        }
+    }
+
+    fn ensure_halve(&mut self, d: &Device) -> (&Halver, &RenderPipeline) {
+        let halver = self.halver.get_or_insert_with(|| Halver::new(d));
+        let halve = self
+            .halve
+            .get_or_insert_with(|| halver.pipeline(d, TextureFormat::Rgba8UnormSrgb));
+        (halver, halve)
+    }
+
+    fn build_pipe(
+        &mut self,
+        d: &Device,
+        vertex: &'static str,
+        fragment: &'static str,
+        into: Into,
+        bending: bool,
+    ) -> RenderPipeline {
+        let module = self.module.get_or_insert_with(|| {
+            let code = wgsl();
+            gpu::module(d, "models", &[&code])
+        });
         let corner =
             vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Unorm16x2, 3 => Unorm8x4];
         let hold = vertex_attr_array![4 => Uint8x4, 5 => Unorm8x4];
@@ -382,46 +423,65 @@ impl Models {
             &stand[..],
         );
         let still = [corners.clone(), stands.clone()];
-        let bending = [corners, stands, holds];
-        let pipe = |vertex, fragment: &'static str, into: Into, buffers| {
-            let sun = into == Into::Sun;
-            let draw = Draw {
-                module: &module,
-                groups: &[
-                    if sun { blind } else { light },
-                    &ground[0],
-                    &ground[1],
-                    &layout,
-                ],
-                vertex,
-                fragment: (!sun).then_some(fragment),
-                buffers,
-                strip: false,
-            };
-            draw.pipeline(d, into)
-        };
-        Self {
-            pipes: [
-                [
-                    pipe("still", "solid_color", Into::Picture, &still),
-                    pipe("still_sun", "", Into::Sun, &still),
-                ],
-                [
-                    pipe("bending", "solid_color", Into::Picture, &bending),
-                    pipe("bending_sun", "", Into::Sun, &bending),
-                ],
-                [
-                    pipe("bending_simply", "solid_color", Into::Picture, &bending),
-                    pipe("bending_simply_sun", "", Into::Sun, &bending),
-                ],
+        let bent = [corners, stands, holds];
+        let buffers: &[wgpu::VertexBufferLayout] = if bending { &bent } else { &still };
+        let sun = into == Into::Sun;
+        let draw = Draw {
+            module,
+            groups: &[
+                if sun { &self.blind } else { &self.light },
+                &self.ground[0],
+                &self.ground[1],
+                &self.layout,
             ],
-            town: pipe("still", "town_color", Into::Picture, &still),
-            fading: pipe("bending", "solid_color", Into::Fading, &bending),
-            halve: halver.pipeline(d, TextureFormat::Rgba8UnormSrgb),
-            halver,
-            layout,
-            packs: Vec::new(),
-            names: BTreeMap::new(),
+            vertex,
+            fragment: (!sun).then_some(fragment),
+            buffers,
+            strip: false,
+        };
+        draw.pipeline(d, into)
+    }
+
+    fn ensure_pipe(&mut self, d: &Device, way: usize, sun: bool) {
+        let slot = usize::from(sun);
+        if self.pipes[way][slot].is_some() {
+            return;
+        }
+        let (vertex, fragment, into, bending) = match (way, sun) {
+            (0, false) => ("still", "solid_color", Into::Picture, false),
+            (0, true) => ("still_sun", "", Into::Sun, false),
+            (1, false) => ("bending", "solid_color", Into::Picture, true),
+            (1, true) => ("bending_sun", "", Into::Sun, true),
+            (_, false) => ("bending_simply", "solid_color", Into::Picture, true),
+            (_, true) => ("bending_simply_sun", "", Into::Sun, true),
+        };
+        let built = self.build_pipe(d, vertex, fragment, into, bending);
+        self.pipes[way][slot] = Some(built);
+    }
+
+    /// Build only the pipelines actually needed by the current frame's crowds.
+    pub fn prepare(&mut self, d: &Device, crowds: &[Crowd; 2]) {
+        for (sun_idx, crowd) in crowds.iter().enumerate() {
+            let sun = sun_idx == 1;
+            for &(fading, pack, _, _, windows) in &crowd.draws {
+                if fading {
+                    if !sun && self.fading.is_none() {
+                        let built =
+                            self.build_pipe(d, "bending", "solid_color", Into::Fading, true);
+                        self.fading = Some(built);
+                    }
+                    continue;
+                }
+                let way = self.packs[pack].way();
+                if windows && !sun && way == 0 {
+                    if self.town.is_none() {
+                        let built = self.build_pipe(d, "still", "town_color", Into::Picture, false);
+                        self.town = Some(built);
+                    }
+                } else {
+                    self.ensure_pipe(d, way, sun);
+                }
+            }
         }
     }
 
@@ -460,8 +520,8 @@ impl Models {
         pictures("paint.webp", [w, h], paint.as_image_copy())
             .map_err(|e| format!("{name}: {e}"))?;
         let mut encoder = d.create_command_encoder(&Default::default());
-        self.halver
-            .run(d, &mut encoder, &self.halve, &paint, 0, None);
+        let (halver, halve) = self.ensure_halve(d);
+        halver.run(d, &mut encoder, halve, &paint, 0, None);
         q.submit([encoder.finish()]);
         let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
         let mut across = 3;
@@ -683,16 +743,20 @@ impl Models {
         self.draw_those(pass, crowd, ground, false, |way, windows| {
             // The sun sees every town whole.
             if windows && !sun && way == 0 {
-                &self.town
+                self.town.as_ref().expect("Models::prepare before draw")
             } else {
-                &self.pipes[way][usize::from(sun)]
+                self.pipes[way][usize::from(sun)]
+                    .as_ref()
+                    .expect("Models::prepare before draw")
             }
         });
     }
 
     /// Those half there, once everything they may cover is drawn.
     pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
-        self.draw_those(pass, crowd, ground, true, |_, _| &self.fading);
+        self.draw_those(pass, crowd, ground, true, |_, _| {
+            self.fading.as_ref().expect("Models::prepare before draw")
+        });
     }
 
     fn draw_those<'a>(

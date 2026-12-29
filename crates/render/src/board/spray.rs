@@ -124,19 +124,28 @@ fn puffs(&(wonder, middle, pixels): &Falls, seconds: f32) -> impl Iterator<Item 
 }
 
 pub struct Spray {
-    pipe: RenderPipeline,
+    layout: wgpu::PipelineLayout,
+    pipe: Option<RenderPipeline>,
     rows: gpu::Rows,
 }
 
 impl Spray {
     pub fn new(d: &Device, light: &BindGroupLayout) -> Self {
-        let parts = [include_str!("light.wgsl"), include_str!("spray.wgsl")];
-        let module = gpu::module(d, "spray", &parts);
         let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("spray"),
             bind_group_layouts: &[Some(light)],
             immediate_size: 0,
         });
+        Self {
+            layout,
+            pipe: None,
+            rows: Default::default(),
+        }
+    }
+
+    fn build_pipe(d: &Device, layout: &wgpu::PipelineLayout) -> RenderPipeline {
+        let parts = [include_str!("light.wgsl"), include_str!("spray.wgsl")];
+        let module = gpu::module(d, "spray", &parts);
         let rows = VertexBufferLayout {
             array_stride: size_of::<Puff>() as u64,
             step_mode: VertexStepMode::Instance,
@@ -147,9 +156,9 @@ impl Spray {
             blend: Some(BlendState::ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::ALL,
         };
-        let pipe = d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("spray"),
-            layout: Some(&layout),
+            layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: &module,
                 entry_point: Some("spray"),
@@ -180,11 +189,7 @@ impl Spray {
             }),
             multiview_mask: None,
             cache: None,
-        });
-        Self {
-            pipe,
-            rows: Default::default(),
-        }
+        })
     }
 
     /// Set out the spray of every waterfall in view.
@@ -194,12 +199,17 @@ impl Spray {
             .filter(|p| p.shown > 0.01)
             .collect();
         self.rows.set(d, q, &rows);
+        if !rows.is_empty() && self.pipe.is_none() {
+            self.pipe = Some(Self::build_pipe(d, &self.layout));
+        }
     }
 
     /// Over everything solid.
     pub fn draw(&self, pass: &mut RenderPass) {
-        let Some(rows) = self.rows.get() else { return };
-        pass.set_pipeline(&self.pipe);
+        let (Some(rows), Some(pipe)) = (self.rows.get(), self.pipe.as_ref()) else {
+            return;
+        };
+        pass.set_pipeline(pipe);
         pass.set_vertex_buffer(0, rows.slice(..));
         pass.draw(0..4, 0..self.rows.count);
     }

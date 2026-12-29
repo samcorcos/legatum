@@ -62,7 +62,7 @@ use wgpu::{
 /// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
 type Way = (u8, [f32; 2]);
 
-/// The middle tone of the fog of war (`fog` in ground.wgsl), past the end of its floor.
+/// The middle tone of the fog of war (`fog` in ground_shared.wgsl), past the end of its floor.
 const FOG: Color = Color {
     r: 0.85,
     g: 0.81,
@@ -509,7 +509,7 @@ impl Board {
             models: Models::new(d, &lit, &blind, &ground.layouts),
             fish: fish::Fish::new(d, &lit, &ground.layouts),
             flags: flags::Flags::new(d, &lit),
-            afloat: afloat::Afloat::new(d, &lit, &ground.layouts),
+            afloat: afloat::Afloat::new(&lit, &ground.layouts),
             ground,
             finish: finish::Finish::new(d, &lit, format),
             spray: spray::Spray::new(d, &lit),
@@ -569,6 +569,17 @@ impl Board {
             shown: Default::default(),
             crowds: Default::default(),
         }
+    }
+
+    /// Exact combined `[ground, models, casters, halve, finish]` WGSL sources for off-thread WebGPU async pre-compilation.
+    pub fn heavy_shader_sources() -> [String; 5] {
+        [
+            ground::wgsl(),
+            models::wgsl(),
+            light::casters_wgsl(),
+            gpu::halve_wgsl(),
+            finish::wgsl(),
+        ]
     }
 
     fn size(&self) -> [i32; 2] {
@@ -2218,6 +2229,7 @@ impl Board {
         let Some(groups) = &self.ground.groups else {
             return;
         };
+        self.models.prepare(d, &self.crowds);
         let targets = self.finish.targets(d, size);
         for sun in [true, false] {
             let color = wgpu::RenderPassColorAttachment {

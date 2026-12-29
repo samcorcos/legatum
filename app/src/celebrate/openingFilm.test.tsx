@@ -8,7 +8,7 @@ import type { PlayerView } from '../types';
 import { filmUrl } from './filmManifest';
 import { currentFilmScope } from './filmScope';
 import { finishMomentFilm, resetMomentFilms } from './momentFilms';
-import { useOpeningFilmUp, warmOpeningFilm } from './openingFilm';
+import { openingFilmReady, useOpeningFilmUp, warmOpeningFilm } from './openingFilm';
 
 let root: Root, up: boolean;
 const Probe = () => { up = useOpeningFilmUp(); return null; };
@@ -62,4 +62,23 @@ it('fetches the film once from the setup screen, and not when it would not play'
   expect(films()[0]!.src).toBe(filmUrl('opening'));
   finishMomentFilm('opening');
   expect(films()[0]!.hasAttribute('src')).toBe(false);
+});
+
+it('resolves openingFilmReady true immediately when no film is warming, on canplaythrough, and false on timeout', async () => {
+  await expect(openingFilmReady()).resolves.toBe(true);
+  const made = vi.spyOn(document, 'createElement');
+  warmOpeningFilm();
+  const video = made.mock.results.map((r) => r.value as HTMLElement).find((e): e is HTMLVideoElement => e.tagName === 'VIDEO')!;
+  let result: boolean | undefined;
+  const p = openingFilmReady(undefined, 60_000).then((ok) => { result = ok; });
+  await Promise.resolve();
+  expect(result).toBeUndefined();
+  video.dispatchEvent(new Event('canplaythrough'));
+  await p;
+  expect(result).toBe(true);
+  // Timeout skips warm-up so a slow connection never competes with the film.
+  await expect(openingFilmReady(undefined, 1)).resolves.toBe(false);
+  // A film that already failed before openingFilmReady() runs resolves immediately instead of timing out.
+  Object.defineProperty(video, 'error', { value: { code: 2 }, configurable: true });
+  await expect(openingFilmReady(undefined, 60_000)).resolves.toBe(true);
 });

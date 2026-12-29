@@ -90,6 +90,18 @@ mod wasm {
         })
     }
 
+    /// Return `[groundWgsl, modelsWgsl, castersWgsl, halveWgsl, finishWgsl]` so the browser can
+    /// pre-compile startup pipelines off the GPU compositor thread via `GPUDevice.createRenderPipelineAsync()`
+    /// before `open_map` runs synchronous `wgpu` pipeline creation (#4086).
+    #[wasm_bindgen]
+    pub fn shader_sources() -> js_sys::Array {
+        let out = js_sys::Array::new();
+        for source in Board::heavy_shader_sources() {
+            out.push(&JsValue::from_str(&source));
+        }
+        out
+    }
+
     /// A canvas as a picture to copy, and its size.
     fn picture(
         canvas: web_sys::HtmlCanvasElement,

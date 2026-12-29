@@ -2,7 +2,7 @@ import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DIRECTIONS, hexAt, hexToPixel, neighbor, tileIndex } from '../hex';
-import { createMapSurface } from './mapSurface';
+import { createMapSurface, resetMapSurfaceWarmForTest, warmMapSurface } from './mapSurface';
 import type { RenderInput } from './render';
 import { NORMAL } from './stance';
 import { tableStandIn } from './tableStandIn';
@@ -774,4 +774,65 @@ it('lays each painted ground once, tundra when this seat first knows some, and a
   next.draw(frame(next, found));
   expect(laid()).toEqual(['Desert', 'Grassland', 'Plains', 'Tundra']);
   next.dispose();
+});
+
+it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shaders once via createRenderPipelineAsync, aborts cleanly, and skips on film timeout', async () => {
+  activation();
+  resetMapSurfaceWarmForTest();
+  const createBindGroupLayout = vi.fn((d: unknown) => d);
+  const createPipelineLayout = vi.fn((d: unknown) => d);
+  const createShaderModule = vi.fn(() => ({}));
+  const createRenderPipelineAsync = vi.fn(async () => ({}));
+  const pushErrorScope = vi.fn();
+  const popErrorScope = vi.fn(async () => null);
+  const destroy = vi.fn();
+  const requestDevice = vi.fn(async () => ({
+    createBindGroupLayout,
+    createPipelineLayout,
+    createShaderModule,
+    createRenderPipelineAsync,
+    pushErrorScope,
+    popErrorScope,
+    destroy,
+  }));
+  vi.stubGlobal('navigator', { gpu: { requestAdapter: vi.fn(async () => ({ requestDevice })) } });
+
+  let releaseFilm!: (ok: boolean) => void;
+  const filmWait = new Promise<boolean>((r) => { releaseFilm = r; });
+  const init = vi.fn(async () => {});
+  const shaderSources = vi.fn(() => ['// ground', '// models', '// casters', '// halve', '// finish']);
+  const load = vi.fn(async () => ({ default: init, open_map: vi.fn(), shader_sources: shaderSources }));
+  const runtime = { load, wasm: './assets/legatum_map_bg-1.wasm' };
+
+  // Aborting before the film finishes skips loading WASM and shaders entirely.
+  const cancelled = new AbortController();
+  const abortedRun = warmMapSurface(cancelled.signal, { idleMs: 0, waitFilm: () => filmWait, runtime });
+  cancelled.abort();
+  releaseFilm(true);
+  await abortedRun;
+  expect(load).not.toHaveBeenCalled();
+  expect(createRenderPipelineAsync).not.toHaveBeenCalled();
+
+  // Skipping when the opening film times out avoids competing on a slow connection (#3502).
+  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => false, runtime });
+  expect(load).not.toHaveBeenCalled();
+
+  // Completing warm-up initializes WASM and compiles all 19 explicit-layout startup pipelines once; a second call is a no-op.
+  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
+  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(init).toHaveBeenCalledTimes(1);
+  expect(createBindGroupLayout).toHaveBeenCalledTimes(9);
+  expect(createPipelineLayout).toHaveBeenCalledTimes(7);
+  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(19);
+  expect(destroy).toHaveBeenCalledTimes(1);
+
+  // Validation failures during speculative warm-up are isolated and do not latch warmed state.
+  resetMapSurfaceWarmForTest();
+  popErrorScope.mockResolvedValueOnce({ message: 'invalid shader' } as never);
+  await expect(warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime })).resolves.toBeUndefined();
+  expect(destroy).toHaveBeenCalledTimes(2);
+  // Because the prior attempt saw a validation error, a subsequent call retries.
+  await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
+  expect(destroy).toHaveBeenCalledTimes(3);
 });

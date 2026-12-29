@@ -4,6 +4,7 @@
 // sent to the server, and network players take the open seats and Ready up before the host starts.
 import { useEffect, type ReactNode } from 'react';
 import { warmOpeningFilm } from '../celebrate/openingFilm';
+import { useMapDisplay } from '../platform/mapDisplay';
 import { ReplaceGameDialog } from '../ui/ReplaceGameDialog';
 import { factionColor } from '../theme';
 import { Tip } from '../ui/Tip';
@@ -28,7 +29,13 @@ const TITLES: Record<LobbyMode, string> = { solo: 'Single Player', host: 'Game r
 export function LobbyScreen() {
   const { mode, phase, lobby, setLobby, shown, staging, room, blockers, busy, error, back, start, replacing, confirmReplace, cancelReplace } = useLobbyFlow();
 
-  useEffect(warmOpeningFilm, []);
+  useEffect(() => {
+    warmOpeningFilm();
+    if (import.meta.env.VITE_LEGATUM_MAP_PREVIEW !== '1' || !useMapDisplay.getState().enabled) return;
+    const ctrl = new AbortController();
+    void import('../map/mapSurface').then((m) => m.warmMapSurface(ctrl.signal)).catch(() => {});
+    return () => ctrl.abort();
+  }, []);
 
   if (phase.kind === 'restoring' || !lobby || !shown) {
     return (

@@ -1,44 +1,21 @@
-// The board's ground, after light.wgsl. Its paint is worked out once into stored pages (`paint_page`) and only read and
-// lit in a frame (`ground_color`). The paintings are the painted map's own, laid
+// The board's ground, after light.wgsl and ground_shared.wgsl. Its paint is worked out once into stored pages
+// (`paint_page`) and only read and lit in a frame (`ground_color`). The paintings are the painted map's own, laid
 // where that map has them. The host sends the shores and rivers.
 @group(1) @binding(0) var heights: texture_2d<f32>;
 @group(1) @binding(1) var lay: texture_2d<f32>;
-// A hex: 0 unknown, 1 remembered or 2 in sight, with `BURNT` where its work was pillaged, `EDGE` beside land the seat does
-// not know or the end of the map, and `BARE_SEA` on water where nothing stands. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
-// field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1, and 512 times
-// how much of it has yet to come out of the fog (`LATE` in unveil.rs). Its roads, a bit for each edge
-// from the east clockwise, with `TOWN` and `WALLED`, and 256 times its yard: which way its land work is turned, from 1, and
-// eight times the work's layer in `yards`. For a town, its place among the towns' own layers, from 1.
-@group(1) @binding(2) var hexes: texture_2d<u32>;
-// Distance inland, distance inside a river's bank, share of shallow sea, half that river's width.
-@group(1) @binding(3) var shore: texture_2d<f32>;
-@group(1) @binding(4) var clamped: sampler;
 @group(1) @binding(5) var grounds: texture_2d_array<f32>;
-@group(1) @binding(6) var repeated: sampler;
 @group(1) @binding(7) var wonders: texture_2d_array<f32>;
 // The ground round each kind of land work, facing north, and under each town: how far off the work or the nearest house
 // stands, and how dark the earth is.
 @group(1) @binding(8) var yards: texture_2d_array<f32>;
-@group(2) @binding(0) var store: texture_2d_array<f32>;
-// Where a page lies in the store, one square a page and one block of them a fineness.
-@group(2) @binding(1) var ready: texture_2d<u32>;
-@group(2) @binding(2) var marks: texture_2d<f32>;
 // Which blocks of the marks have a line in them or half a block away.
 @group(2) @binding(3) var lines: texture_2d<f32>;
 
-const ACROSS = 62.35383;
-const DOWN = 54.;
 const MARGIN = 48.;
-const LEAD = 64.;
-const FINEST = 10.;
-const LEVELS = 5;
-const NONE = 255u;
 const WOOD = 1u;
 const HILLS = 2u;
 const PEAKS = 3u;
 const BURNT = 4u;
-const EDGE = 8u;
-const BARE_SEA = 16u;
 const TOWN = 64u;
 const WALLED = 128u;
 // How much ground a town's map covers (`works::TOWN`).
@@ -55,13 +32,7 @@ const BAY = 7u;
 const REEF = 8u;
 
 // ---- where things are
-fn middle(t: vec2i) -> vec2f { return vec2((f32(t.x)+.5*f32(t.y&1))*ACROSS,f32(t.y)*DOWN); }
 fn wonder_of(hex: vec4u) -> u32 { return (hex.z>>4u)&31u; }
-fn late(hex: vec4u) -> f32 { return f32(hex.z>>9u)/127.; }
-fn hex_at(t: vec2i) -> vec4u {
-    let on = all(t >= vec2(0)) && all(t < vec2i(textureDimensions(hexes)));
-    return select(vec4(0u,NONE,0u,0u),textureLoad(hexes,max(t,vec2(0)),0),on);
-}
 fn height_at(p: vec2f) -> f32 {
     return textureSampleLevel(heights,clamped,(p+MARGIN)/vec2f(textureDimensions(heights)),0.).x;
 }
@@ -80,63 +51,12 @@ fn rim_height(at: vec2f, hex: vec2f) -> f32 {
     }
     return height_at(at+hex);
 }
-struct Near { hex: vec4u, at: vec2i, second: vec4u, apart: f32 }
-// The nearest known hex, the next one, and how far the place lies from the line between them.
-fn near(p: vec2f) -> Near {
-    let row = i32(floor(p.y/DOWN));
-    var out: Near;
-    var one = 1e9;
-    var two = 1e9;
-    for (var r = row; r <= row+1; r++) {
-        let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
-        for (var c = col; c <= col+1; c++) {
-            let hex = hex_at(vec2(c,r));
-            if hex.x == 0u { continue; }
-            let d = distance(p,middle(vec2(c,r)));
-            if d < one { two = one; out.second = out.hex; one = d; out.hex = hex; out.at = vec2(c,r); }
-            else if d < two { two = d; out.second = hex; }
-        }
-    }
-    if two > 1e8 { out.second = out.hex; }
-    out.apart = (two*two-one*one)/(2.*ACROSS);
-    return out;
-}
 
 // ---- noise
-fn seeds(q: vec2f) -> vec4f {
-    let ij = vec2u(vec2i(floor(q)));
-    let a = vec4u(ij.x)+vec4u(0,1,0,1);
-    let b = vec4u(ij.y)+vec4u(0,0,1,1);
-    var h = a*374761393u+b*668265263u;
-    h = (h^(h>>vec4u(13)))*1274126177u;
-    return vec4f(h^(h>>vec4u(16)))/4294967296.-.5;
-}
-// Smooth noise that fades out before it is finer than a texel. `scale` is texels to a map unit.
-fn grain(p: vec2f, frequency: f32, scale: f32) -> f32 {
-    let q = p*frequency;
-    let c = seeds(q);
-    let f = fract(q);
-    let t = f*f*(3.-2.*f);
-    let n = mix(c.xz,c.yw,t.x);
-    return mix(n.x,n.y,t.y)*smoothstep(.58,1.85,scale/frequency);
-}
-// Its height and its two slopes.
-fn raw_swell(q: vec2f) -> vec3f {
-    let h = seeds(q);
-    let f = fract(q);
-    let t = f*f*(3.-2.*f);
-    let pair = mix(h.xz,h.yw,t.x);
-    return vec3(mix(pair.x,pair.y,t.y),(pair.y-pair.x)*(6.*f.y*(1.-f.y)),mix(h.y-h.x,h.w-h.z,t.y)*(6.*f.x*(1.-f.x)));
-}
 fn swell_at(q: vec2f, pixels: f32) -> vec3f {
     return raw_swell(q)*smoothstep(vec2(.86,1.74),vec2(2.41,4.28),vec2(pixels)).xyy;
 }
 // ---- the paint
-struct Shore { inland: f32, inside: f32, shallow: f32, half_width: f32 }
-fn shore_at(p: vec2f) -> Shore {
-    let s = 255.*textureSampleLevel(shore,clamped,(p+vec2(31.176915,36.))/(2.*vec2f(textureDimensions(shore))),0.);
-    return Shore((s.x-128.)/8.,(s.y-128.)/16.,s.z/255.,s.w/32.);
-}
 // A painting, `units` of the map across, read as fine as this page is.
 fn painting(p: vec2f, units: f32, layer: i32, scale: f32) -> vec4f {
     let e = 1./(units*scale);
@@ -955,85 +875,6 @@ fn page_paint(v: Sheet) -> Painted {
 }
 @fragment fn paint_page(v: Sheet) -> @location(0) vec4f { return page_paint(v).paint; }
 
-// ---- fog of war
-// It lies over all the player does not know. Its colour comes from the line of sight alone, as if painted on two flat
-// sheets, so it is one unbroken fog over whatever land, skirt or floor it hides, and tells nothing of them.
-fn cloud(at: vec2f, pixels: f32) -> f32 {
-    let bent = at+90.*vec2(raw_swell(at*.0061).x,raw_swell(at.yx*.0057+31.).x);
-    var p = bent;
-    var sum = 0.;
-    var share = 1.;
-    var each = .0052;
-    for (var i = 0; i < 5; i++) {
-        sum += share*raw_swell(p*each).x*smoothstep(.7,2.5,pixels/each);
-        p = vec2(.8*p.x-.6*p.y,.6*p.x+.8*p.y)+vec2(71.,-43.);
-        each *= 2.07;
-        share *= .5;
-    }
-    return sum;
-}
-fn fog(p: vec3f) -> vec3f {
-    let ray = p-board.eye;
-    let far = length(ray);
-    let down = max(-ray.z/far,.02);
-    // The low sheet lies on the land and the high one drifts across it as the view turns.
-    let away = vec2(board.eye.z,max(board.eye.z-34.,1.))/down;
-    let pixels = board.reach.w*down/away;
-    let low = cloud(board.eye.xy+ray.xy/far*away.x,pixels.x);
-    let high = cloud((board.eye.xy+ray.xy/far*away.y)*.8+vec2(517.,263.),pixels.y/.8);
-    // From far off it is calmer, so that the land stands out.
-    let light = clamp(.5+(.62*low+.42*high)*mix(.5,1.,smoothstep(.3,1.2,pixels.x)),0.,1.);
-    return mix(vec3(.745,.700,.605),vec3(.950,.925,.855),light);
-}
-// How deep the fog lies at a place, by how much of what lies round it is unknown: the hexes with their middles near by, the
-// nearer the more. That share is a third where three hexes meet round a corner of known land and more along its sides, so
-// all the fog lies there and past them. Further in its lines run smooth, and do not follow the hexes. On land it stops
-// short, to leave clear what stands there and what the page marks. Bare sea has little to hide, and shows every bay in
-// the line: there it looks further round, and lies deeper and smoother.
-fn fog_on(p: vec2f, n: Near) -> f32 { return fogs_on(p,n).x; }
-// The same now, while land just found still comes out of it, and then how deep it rests once that is done.
-fn fogs_on(p: vec2f, n: Near) -> vec2f {
-    if n.hex.x == 0u { return vec2(1.); }
-    if (n.hex.x&EDGE) == 0u { return vec2(0.); }
-    let row = i32(round(p.y/DOWN));
-    // On land, then on bare sea.
-    var hidden = vec2f(0.);
-    var unknown = vec2f(0.);
-    var all = vec2f(0.);
-    // Now, then at rest.
-    var water = vec2f(0.);
-    for (var r = row-1; r <= row+1; r++) {
-        let col = i32(round(p.x/ACROSS-.5*f32(r&1)));
-        for (var c = col-1; c <= col+1; c++) {
-            let off = p-middle(vec2(c,r));
-            let near_by = max(1.-dot(off,off)/vec2(3136.,4900.),vec2(0.));
-            let share = near_by*near_by*near_by;
-            let hex = hex_at(vec2(c,r));
-            all += share;
-            // Land just found is still partly unknown.
-            let dark = select(late(hex),1.,hex.x == 0u);
-            hidden += dark*share;
-            if hex.x == 0u { unknown += share; }
-            if (hex.x&BARE_SEA) != 0u { water += vec2(1.-dark,1.)*share.y; }
-        }
-    }
-    let ragged = clamp(.5+2.*raw_swell(p*.027).x+1.3*raw_swell(p*.075+9.).x,0.,1.);
-    let thin = mix(vec2(.1,.13),vec2(.05,.035),ragged);
-    let full = mix(vec2(.325),vec2(.26,.15),ragged);
-    let now = smoothstep(thin,full,hidden/all);
-    let rest = smoothstep(thin,full,unknown/all);
-    // On the first frame of a find nothing round a place may be clear yet.
-    let sea = smoothstep(vec2(.3),vec2(.8),water/max(all.y-vec2(hidden.y,unknown.y),vec2(.0001)));
-    return mix(vec2(now.x,rest.x),vec2(now.y,rest.y),sea);
-}
-// The same on the plain plot of a wonder on unknown land, `at` from its middle. It ends in fog all round.
-fn fog_on_plot(at: vec3f, p: vec2f) -> f32 {
-    let far = max(abs(at.x),max(abs(dot(at.xy,vec2(.5,.8660254))),abs(dot(at.xy,vec2(.5,-.8660254)))));
-    let deep = 31.176915-far;
-    // What is built on it stands out of the fog.
-    return (1.-smoothstep(0.,13.+12.*raw_swell(p*.055).x,deep))*(1.-smoothstep(.3,2.,at.z));
-}
-
 // ---- in every frame
 // The hex's middle goes along flat, and has to: with none but blended values, a busy graphics chip gives the pixels on the
 // edges of triangles slightly other values from some hex onward, so one and the same board makes two pictures.
@@ -1053,13 +894,6 @@ struct Ground {
 }
 @vertex fn ground_sun(@location(0) at: vec2f, @location(1) hex: vec2f) -> @builtin(position) vec4f {
     return board.sun_view*vec4(at+hex,rim_height(at,hex),1.);
-}
-// The page's own marks over the lit ground, in the page's own colours.
-fn marks_at(p: vec2f) -> vec4f {
-    if board.marks.z == 0. { return vec4(0.); }
-    let uv = (p-board.marks.xy)/board.marks.zw;
-    let m = textureSample(marks,clamped,uv);
-    return select(m,vec4(0.),any(uv < vec2(0.)) || any(uv > vec2(1.)));
 }
 // A line of the page's that this ground hides from the eye, such as a border behind a ridge: it shows through, fainter.
 // What lies hidden is wherever the line of sight comes out of the ground or goes into it again. Ground seen nearly edge
@@ -1112,34 +946,6 @@ fn hidden_line(p: vec3f) -> vec4f {
         if here.a > line.a { line = here; }
     }
     return line;
-}
-// Where the stored paint of a place lies: at the right fineness, or the next that is painted here. `scale` is its
-// texels to a unit, or 0 where nothing is painted.
-struct Kept { at: vec2f, layer: u32, scale: f32 }
-fn kept_at(p: vec2f, dx: vec2f, dy: vec2f) -> Kept {
-    let a = length(dx);
-    let b = length(dy);
-    let foot = max(min(a,b),max(a,b)/8.);
-    let size = vec2i(textureDimensions(ready))/vec2(1,LEVELS);
-    var place = vec4u(0u);
-    var at = vec2f(0.);
-    var scale = FINEST;
-    for (var level = clamp(i32(floor(log2(FINEST*foot)+.02)),0,LEVELS-1); level < LEVELS; level++) {
-        scale = FINEST/f32(1u<<u32(level));
-        let q = vec2i(floor((p+LEAD)*scale/240.));
-        place = textureLoad(ready,clamp(q,vec2(0),size-1)+vec2(0,level*size.y),0);
-        // In 256ths of a texel, as fine as the chip blends: with more, the same place would be rounded otherwise in every page of
-        // the store.
-        if place.w == 1u { at = vec2f(place.xy)*256.+8.+round(256.*((p+LEAD)*scale-vec2f(q)*240.))/256.; break; }
-    }
-    return Kept(at,place.z,scale*f32(place.w));
-}
-// The stored paint at a place, as `painted` gives it.
-fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f { return paint_of(kept_at(p,dx,dy),dx,dy); }
-fn paint_of(kept: Kept, dx: vec2f, dy: vec2f) -> vec4f {
-    if kept.scale == 0. { return vec4(.45,.47,.35,0.); }
-    let whole = vec2f(textureDimensions(store).xy);
-    return textureSampleGrad(store,repeated,kept.at/whole,kept.layer,dx*kept.scale/whole,dy*kept.scale/whole);
 }
 // How the lie of soft land takes the light. People read a shape as lit from above. The sun stands still over the board, so in
 // some turned views it shines from below on the screen, and a hill's bright near side and dark far side would look like a pit. There

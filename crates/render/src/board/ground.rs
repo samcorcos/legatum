@@ -36,6 +36,7 @@ struct Mesh {
 pub struct Ground {
     halver: Halver,
     halve: RenderPipeline,
+    halve_srgb: Option<RenderPipeline>,
     find_lines: RenderPipeline,
     pub layouts: [BindGroupLayout; 2],
     heights: Texture,
@@ -134,6 +135,19 @@ impl Mesh {
     }
 }
 
+/// Combined WGSL source for the ground shader module, shared with async pipeline pre-compilation.
+pub fn wgsl() -> String {
+    [
+        include_str!("light.wgsl"),
+        include_str!("ground_shared.wgsl"),
+        include_str!("ground.wgsl"),
+        include_str!("water.wgsl"),
+        include_str!("wind.wgsl"),
+        include_str!("crops.wgsl"),
+    ]
+    .join("\n")
+}
+
 impl Ground {
     pub fn new(d: &Device, light: &BindGroupLayout, blind: &BindGroupLayout) -> Self {
         use TextureViewDimension::{D2, D2Array};
@@ -175,14 +189,8 @@ impl Ground {
             ),
         ];
         let crops = Crops::new(d, SHEET, PAGE_LEVELS);
-        let parts = [
-            include_str!("light.wgsl"),
-            include_str!("ground.wgsl"),
-            include_str!("water.wgsl"),
-            include_str!("wind.wgsl"),
-            include_str!("crops.wgsl"),
-        ];
-        let module = gpu::module(d, "ground", &parts);
+        let code = wgsl();
+        let module = gpu::module(d, "ground", &[&code]);
         let row = |array_stride, step_mode, attributes| wgpu::VertexBufferLayout {
             array_stride,
             step_mode,
@@ -252,6 +260,7 @@ impl Ground {
         };
         Self {
             halve: halver.pipeline(d, plain),
+            halve_srgb: None,
             find_lines: halver.draws(d, "lines", TextureFormat::R8Unorm),
             halver,
             heights: small("heights", TextureFormat::R16Float),
@@ -411,10 +420,12 @@ impl Ground {
             },
             ..self.grounds.as_image_copy()
         });
-        let halve = self.halver.pipeline(d, TextureFormat::Rgba8UnormSrgb);
+        let halve = self
+            .halve_srgb
+            .get_or_insert_with(|| self.halver.pipeline(d, TextureFormat::Rgba8UnormSrgb));
         let mut encoder = d.create_command_encoder(&Default::default());
         self.halver
-            .run(d, &mut encoder, &halve, &self.grounds, layer, None);
+            .run(d, &mut encoder, halve, &self.grounds, layer, None);
         q.submit([encoder.finish()]);
         Ok(())
     }
@@ -440,11 +451,12 @@ impl Ground {
             };
             pictures(name, [side, side], to)?;
         }
-        let halve = self.halver.pipeline(d, format);
+        let halve = self
+            .halve_srgb
+            .get_or_insert_with(|| self.halver.pipeline(d, format));
         let mut encoder = d.create_command_encoder(&Default::default());
         for layer in 0..count {
-            self.halver
-                .run(d, &mut encoder, &halve, &paint, layer, None);
+            self.halver.run(d, &mut encoder, halve, &paint, layer, None);
         }
         q.submit([encoder.finish()]);
         (self.wonders, self.groups) = (paint, None);

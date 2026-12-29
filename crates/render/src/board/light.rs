@@ -71,6 +71,10 @@ impl Sun {
     }
 }
 
+pub fn casters_wgsl() -> String {
+    [include_str!("light.wgsl"), include_str!("casters.wgsl")].join("\n")
+}
+
 /// How high the things stand that the sun sees, and how far round a shadow's reach (casters.wgsl).
 pub struct Casters {
     pipes: [RenderPipeline; 2],
@@ -100,8 +104,8 @@ impl Casters {
             min_filter: wgpu::FilterMode::Nearest,
             ..Default::default()
         });
-        let parts = [include_str!("light.wgsl"), include_str!("casters.wgsl")];
-        let module = gpu::module(d, "casters", &parts);
+        let code = casters_wgsl();
+        let module = gpu::module(d, "casters", &[&code]);
         let pipe = |fragment| {
             let draw = Draw {
                 module: &module,

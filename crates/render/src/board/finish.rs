@@ -8,6 +8,10 @@ use wgpu::{
 
 const SHADE: TextureFormat = TextureFormat::Rg16Float;
 
+pub fn wgsl() -> String {
+    [include_str!("light.wgsl"), include_str!("finish.wgsl")].join("\n")
+}
+
 pub struct Finish {
     layout: BindGroupLayout,
     soft: wgpu::Sampler,
@@ -34,8 +38,8 @@ impl Finish {
             gpu::FILTERING,
         ];
         let layout = gpu::layout(d, &types);
-        let parts = [include_str!("light.wgsl"), include_str!("finish.wgsl")];
-        let module = gpu::module(d, "finish", &parts);
+        let code = wgsl();
+        let module = gpu::module(d, "finish", &[&code]);
         let pipe = |fragment, format| {
             let draw = Draw {
                 module: &module,

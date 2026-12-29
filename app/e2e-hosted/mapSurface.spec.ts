@@ -1233,6 +1233,161 @@ test.describe('optional Rust map surface', () => {
     expect(errors).toEqual([]);
   });
 
+  test('async pre-compiled pipeline descriptors match what open_map and the first draws create', async ({ page, baseURL }) => {
+    const { errors } = await watch(page, baseURL!);
+    await page.addInitScript(() => {
+      type BglEntry = {
+        binding: number;
+        visibility: number;
+        buffer?: { type?: string; hasDynamicOffset?: boolean; minBindingSize?: number };
+        texture?: { sampleType?: string; viewDimension?: string; multisampled?: boolean };
+        sampler?: { type?: string };
+      };
+      type PipeDesc = {
+        layout: unknown;
+        vertex: {
+          entryPoint?: string;
+          buffers?: Array<{
+            arrayStride: number;
+            stepMode?: string;
+            attributes: Array<{ shaderLocation: number; offset: number; format: string }>;
+          } | null>;
+        };
+        primitive?: { topology?: string; frontFace?: string; cullMode?: string };
+        depthStencil?: { format: string; depthWriteEnabled?: boolean; depthCompare?: string };
+        multisample?: { count?: number };
+        fragment?: {
+          entryPoint?: string;
+          targets: Array<{ format: string; blend?: unknown; writeMask?: number } | null>;
+        };
+      };
+      const proto = (window as unknown as {
+        GPUDevice: {
+          prototype: {
+            createBindGroupLayout(d: { entries: Iterable<BglEntry> }): object;
+            createPipelineLayout(d: { bindGroupLayouts: Iterable<object | null> }): object;
+            createRenderPipelineAsync(d: PipeDesc): Promise<unknown>;
+            createRenderPipeline(d: PipeDesc): unknown;
+          };
+        };
+      }).GPUDevice.prototype;
+
+      const bgls = new WeakMap<object, unknown[]>();
+      const pls = new WeakMap<object, unknown[]>();
+      const normEntry = (e: BglEntry) => {
+        const out: Record<string, unknown> = { binding: e.binding, visibility: e.visibility };
+        if (e.buffer) out.buffer = { type: e.buffer.type ?? 'uniform', hasDynamicOffset: !!e.buffer.hasDynamicOffset, minBindingSize: e.buffer.minBindingSize ?? 0 };
+        if (e.texture) out.texture = { sampleType: e.texture.sampleType ?? 'float', viewDimension: e.texture.viewDimension ?? '2d', multisampled: !!e.texture.multisampled };
+        if (e.sampler) out.sampler = { type: e.sampler.type ?? 'filtering' };
+        return out;
+      };
+      const normPipe = (d: PipeDesc) => {
+        const baseKey = `${d.vertex.entryPoint ?? ''}/${d.fragment?.entryPoint ?? ''}`;
+        const targetFormats = d.fragment ? [...d.fragment.targets].map(t => t?.format ?? 'none').join(',') : '';
+        // `whole/halve` is built for both `rgba8unorm` and `rgba8unorm-srgb`; keep both entries distinct.
+        const key = baseKey === 'whole/halve' ? `${baseKey}:${targetFormats}` : baseKey;
+        return {
+          key,
+          layout: d.layout === 'auto' ? 'auto' : (pls.get(d.layout as object) ?? 'unknown'),
+          buffers: [...(d.vertex.buffers ?? [])].map(b => b && ({
+            arrayStride: b.arrayStride,
+            stepMode: b.stepMode ?? 'vertex',
+            attributes: [...b.attributes].map(a => ({ shaderLocation: a.shaderLocation, offset: a.offset, format: a.format }))
+              .sort((x, y) => x.shaderLocation - y.shaderLocation),
+          })),
+          primitive: {
+            topology: d.primitive?.topology ?? 'triangle-list',
+            frontFace: d.primitive?.frontFace ?? 'ccw',
+            cullMode: d.primitive?.cullMode ?? 'none',
+          },
+          depthStencil: d.depthStencil ? {
+            format: d.depthStencil.format,
+            depthWriteEnabled: !!d.depthStencil.depthWriteEnabled,
+            depthCompare: d.depthStencil.depthCompare ?? 'always',
+          } : null,
+          multisample: { count: d.multisample?.count ?? 1 },
+          targets: d.fragment ? [...d.fragment.targets].map(t => t && ({
+            format: t.format,
+            blend: t.blend ?? null,
+            writeMask: t.writeMask ?? 0xf,
+          })) : null,
+        };
+      };
+
+      const recorded = { asyncPipes: {} as Record<string, ReturnType<typeof normPipe>>, syncPipes: {} as Record<string, ReturnType<typeof normPipe>> };
+      (window as unknown as { __pipeAudit: typeof recorded }).__pipeAudit = recorded;
+
+      const origBgl = proto.createBindGroupLayout;
+      proto.createBindGroupLayout = function (d) {
+        const res = origBgl.call(this, d);
+        bgls.set(res, [...d.entries].map(normEntry).sort((a, b) => (a.binding as number) - (b.binding as number)));
+        return res;
+      };
+      const origPl = proto.createPipelineLayout;
+      proto.createPipelineLayout = function (d) {
+        const res = origPl.call(this, d);
+        pls.set(res, [...d.bindGroupLayouts].map(g => (g ? bgls.get(g) ?? 'unknown' : null)));
+        return res;
+      };
+      const origAsync = proto.createRenderPipelineAsync;
+      proto.createRenderPipelineAsync = function (d) {
+        const n = normPipe(d);
+        recorded.asyncPipes[n.key] = n;
+        return origAsync.call(this, d);
+      };
+      const origSync = proto.createRenderPipeline;
+      proto.createRenderPipeline = function (d) {
+        const n = normPipe(d);
+        recorded.syncPipes[n.key] = n;
+        return origSync.call(this, d);
+      };
+    });
+
+    await generated(page, true);
+    await mode(page, '3d');
+    // Wait until turn-1 model packs finish installing and drawing so still + bending_simply are created.
+    await expect(page.locator('.map-starting:not(.map-stopped)')).toHaveCount(0, { timeout: 30_000 });
+
+    const audit = await page.evaluate(() => (window as unknown as {
+      __pipeAudit: { asyncPipes: Record<string, Record<string, unknown>>; syncPipes: Record<string, Record<string, unknown>> };
+    }).__pipeAudit);
+
+    const expectedAsync = [
+      'page/paint_page',
+      'page/paint_page_and_crops',
+      'ground/ground_color',
+      'ground_sun/',
+      'skirt/veil_color',
+      'floor_of_fog/veil_color',
+      'still/solid_color',
+      'still_sun/',
+      'still/town_color',
+      'bending_simply/solid_color',
+      'bending_simply_sun/',
+      'whole/gathered',
+      'whole/spread',
+      'whole/halve:rgba8unorm',
+      'whole/halve:rgba8unorm-srgb',
+      'whole/lines',
+      'whole/contact',
+      'whole/calm',
+      'whole/laid',
+    ];
+    expect(Object.keys(audit.asyncPipes).sort()).toEqual([...expectedAsync].sort());
+    for (const key of expectedAsync) {
+      expect(audit.asyncPipes[key]!.layout, `${key} must use an explicit layout`).not.toBe('auto');
+      expect(audit.asyncPipes[key]!.layout, `${key} layout resolved`).not.toBe('unknown');
+    }
+    const mustHitOnTurn1 = expectedAsync.filter(k => k !== 'still/town_color');
+    for (const key of mustHitOnTurn1) {
+      expect(audit.syncPipes[key], `${key} created on turn 1`).toBeDefined();
+      expect(audit.asyncPipes[key], `${key} pre-compiled descriptor matches live wgpu descriptor`).toEqual(audit.syncPipes[key]);
+    }
+    // `still/town_color` only draws for tall late-era towns, but shares the exact layout, buffers, depth, MSAA and targets of `still/solid_color`.
+    expect({ ...audit.asyncPipes['still/town_color'], key: '' }).toEqual({ ...audit.syncPipes['still/solid_color'], key: '' });
+    expect(errors).toEqual([]);
+  });
+
   transition('a turn that moves the fog lands while the GPU is held', async (page, swap, kept) => {
     await holdable(page);
     await generated(page, true);
