@@ -114,7 +114,7 @@ pub fn dismiss_guards(state: &mut GameState, events: &mut Vec<crate::Event>) {
     let guards: Vec<(UnitId, bool, Option<UnitId>)> = state
         .units
         .values()
-        .filter(|u| !u.owner.is_barbarian())
+        .filter(|u| !u.owner.is_barbarian() && super::is_military(u.kind))
         .filter_map(|u| {
             let c = state.cities.get(&state.map.get(u.pos)?.city?)?;
             if c.pos != u.pos || state.same_team(c.owner, u.owner) {
@@ -132,7 +132,7 @@ pub fn dismiss_guards(state: &mut GameState, events: &mut Vec<crate::Event>) {
                 .find(|r| {
                     r.goto == Some(c.pos)
                         && r.pos.distance(c.pos) == 1
-                        && super::is_military(r.kind) == super::is_military(u.kind)
+                        && super::is_military(r.kind)
                         && state.same_team(r.owner, c.owner)
                 })
                 .map(|r| r.id);
