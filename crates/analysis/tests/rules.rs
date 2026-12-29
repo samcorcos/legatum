@@ -342,6 +342,7 @@ fn settler_evidence_says_whether_it_moved_or_sat_parked() {
     let mut guest = fixture();
     let team = guest.player(PlayerId(0)).team;
     guest.player_mut(PlayerId(1)).team = team;
+    guest.setup.players[1].team = team;
     let other = guest
         .cities
         .values()
