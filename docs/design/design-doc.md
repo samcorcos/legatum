@@ -20,6 +20,20 @@ Every design decision is tested against these pillars:
 
 **Platform and seats:** Web first (static web app; installed desktop and iPhone apps wrap the same build and play offline; see [ARCHITECTURE.md](../../ARCHITECTURE.md)). The design target is two humans on a permanent team plus 6 AI empires, played in 3–6 hours; solo (defaulting to five AI opponents on a Standard map; Blitz defaults to four empires on a Small map) and other seat counts (2–8) are supported. Personal project, built so a commercial release stays possible.
 
+## Principles charters
+
+Maintainer-owned, enduring philosophy for each major vertical lives here. When the game contradicts a principle, fix the game.
+
+| Charter | Read it when changing |
+| --- | --- |
+| [Principles of Design](principles-of-design.md) | Art, map readability, screens, forecasts, rules text |
+| [Principles of Diplomacy](principles-of-diplomacy.md) | Treaties, alliances, coalitions, reputation, starting or ending wars |
+| [Principles of Economy](principles-of-economy.md) | Resources, production, industry chains, trade, growth |
+| [Principles of Empire Management](principles-of-empire-management.md) | Turn size, scaling decisions, automation, delegation, advice |
+| [Principles of Factions](principles-of-factions.md) | A people's broken rules, drawbacks, asymmetry, balance |
+| [Principles of Victory](principles-of-victory.md) | Missions, scoring, victory conditions, pacing |
+| [Principles of Warfare](principles-of-warfare.md) | One-on-one combat, unit counters, terrain, defences, occupation |
+
 ### What makes the next era worth playing?
 
 Let the outputs of one era become the inputs to the next. Give players a reason to imagine what they could do with what they just built. Victory principles live in [Principles of Victory](principles-of-victory.md); see [the Russia playtest and two questions for evaluating a goal](decisions/2026-12/27-investment-and-victory.md).
@@ -52,12 +66,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 **Roster (13 historical peoples):** Switzerland, India, Byzantium, Germany, Celts, Mongols, Sparta, Athens, Aztecs, Egypt, Rome, Russia, and Inca (Russia and Inca ship with the Beta tag). Full faction designs, histories and validation checklists live in [`.claude/skills/legatum-factions/SKILL.md`](../../.claude/skills/legatum-factions/SKILL.md) and [`.claude/skills/legatum-rules/references/factions.md`](../../.claude/skills/legatum-rules/references/factions.md).
 
-**How factions are designed:** TI4-style asymmetry with compensating drawbacks, grounded in each people's historical story. Every people gets:
-
-- One or more core rules it bends that nobody else can
-- A special unit, and for most peoples a special building (a unique building for every people remains a long-term goal)
-- A 16-mission historical tree (for most peoples including a signature great deed; see Victory)
-- A real, load-bearing drawback that pays for its signature strength
+**How factions are designed:** enduring asymmetry and balance philosophy lives in [Principles of Factions](principles-of-factions.md). Every people gets a special unit, for most peoples a special building (a unique building for every people remains a long-term goal), and a 16-mission historical tree (for most peoples including a signature great deed; see Victory).
 
 **Balance target:** in AI-vs-AI simulations, the best faction wins at most 1.5× as often as the worst (pillar 7). Inside that band, distinctiveness beats evenness.
 
@@ -130,12 +139,12 @@ Enduring philosophy for scaling decisions, automation, and advice lives in [Prin
 
 ## War
 
-War is fought directly on the hex map under simultaneous turns, where positioning, terrain, logistics and diplomacy decide campaigns (the previous Player Campaigns iteration was removed on 2026-12-28; see [decision](decisions/2026-12/28-player-campaigns-removed.md) and [Principles of Empire Management](principles-of-empire-management.md)).
+Enduring combat and campaign philosophy lives in [Principles of Warfare](principles-of-warfare.md). War is fought directly on the hex map under simultaneous turns, where positioning, terrain, unit counters, occupation, and diplomacy decide campaigns (the previous Player Campaigns iteration was removed on 2026-12-28; see [decision](decisions/2026-12/28-player-campaigns-removed.md) and [Principles of Empire Management](principles-of-empire-management.md)).
 
 - **Terrain and fortifications matter:** Hills, Forest, Rivers, Mountains, Walls and Siege equipment shape choke points and assaults.
 - **Combined arms across eras:** melee, ranged, mounted, Siege, and late-game air power (Fighters, Bombers and Air Defence) counter one another.
 - **Strategic supply chains:** Industry manufacturing chains (Steel, Munitions, Machines, Microchips) and contestable resource tiles tie military capacity to territory and roads.
-- **Battle forecasts before committing:** expected damage, losses and city capture odds are computed by the core engine before you submit orders (see Legibility).
+- **Battle forecasts before committing:** exact damage, losses and city capture outcomes are computed by the core engine before you submit orders (see Legibility).
 - **Diplomacy and coalitions:** sticky alliances, occupation locks and balance-of-power coalitions shape when wars open and how they settle ([Principles of Diplomacy](principles-of-diplomacy.md)).
 
 ## Victory and anti-snowball
@@ -171,11 +180,11 @@ The AI operates strictly on each seat's fogged `PlayerView` with zero hidden res
 
 ## Legibility
 
-A new player should never make an obviously bad decision because the game hid the consequences. The fix for Civ VI's plugin problem is built in.
+Enduring visual, readability, forecast, and UI philosophy lives in [Principles of Design](principles-of-design.md). A new player should never make an obviously bad decision because the game hid the consequences. The fix for Civ VI's plugin problem is built in.
 
 - **Every number breaks down on hover.** "+11 Science = 2 Capital + 2 Citizens + 3 Library + 4 University."
 - **Every choice shows its forecast,** computed by running the real simulation, not by a hand-written estimate.
-- **Battle forecasts** before you commit an attack: expected damage, losses and city capture odds.
+- **Battle forecasts** before you commit an attack: exact damage, losses and city capture outcomes.
 - **An optional advisor** flags clearly bad moves and teaches optional controls in one line without issuing orders.
 - **Turn reports** explain what happened and why (see Simultaneous turns).
 

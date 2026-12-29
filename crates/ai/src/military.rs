@@ -317,6 +317,8 @@ impl Planner<'_> {
         if raid == 0 {
             self.raid_enemy_resources(&army);
         }
+        self.pass("allied_second_front_pin");
+        self.allied_second_front_pin(&army);
         self.pass("collect_ruins");
         self.collect_ruins(&army, None);
         self.pass("commit_idle_defenders");

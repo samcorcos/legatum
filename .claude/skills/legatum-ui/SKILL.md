@@ -4,6 +4,9 @@ description: This skill should be used when designing, building or reviewing any
 ---
 
 # Legatum UI preferences
+
+Enduring visual, readability, forecast, and plain-text philosophy lives in [Principles of Design](../../../docs/design/principles-of-design.md). This skill holds the living UI rules, screens, command-bar specs, and review checks.
+
 - Players plan wars from both directions (Sam, 2026-12-29, #3946). Show a unit’s supply on its command bar and research cards before it can be built. Answer “what units need Munitions?” with the unit names, even before the first Munitions Works opens.
 - The advisor should feel like an experienced friend sitting beside the player. Explain the current position, offer a next step and let the player ask follow-up questions and make the decision (Sam, 2026-12-27, #3447).
 - Questions about the game have one home, the command bar (user, 2026-12-28; `docs/design/decisions/2026-12/28-ask-in-the-command-bar.md`). Add a question to `app/src/ui/ask/questions.ts`. A panel may offer one of them as a link (`AskLink.tsx`; user, 2026-12-28, `28-question-links.md`): the question in full, only when what is happening makes it useful, at most one to a panel, hidden with the advisor's tips. The city's link is the exception: production, tips or not; with tips on, defence instead when an enemy is near and it has no Walls. It opens the bar on the written answer at once, with no pretend thinking. An answer gives the rule, then what it means in this game now (the player's own unit, city, technology or price), then Show me, then follow-ups. It never gives an order. A question that names a thing (“what are munitions for?”) is answered there from its card, and the player can type a follow-up (user, 2026-12-29, `29-the-command-bar-is-a-chat.md`).
