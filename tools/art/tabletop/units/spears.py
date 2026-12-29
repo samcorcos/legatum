@@ -343,7 +343,7 @@ def levy_clips(man):
               (.6, dict(hip=(-.2, .3, 22.1), hips=(0, 0, -10), chest=(2, 0, -14), head=(2, 0, 4), fl=(3.7, 2.4, 0), tl=(18, 0), tr=(-36, 4), grip=(-8.4, 2.4, 26.4), er=(-1, -.3, .1), left=(7.8, 7.2, 25.6), face=(.3, .95, .06), point=(.1, 1, .16))),
               (.78, dict(hip=(-.5, -.6, 22.5), chest=(-3, -1, -20), grip=(-9.4, 3.2, 27.8), point=(-.02, .32, .95), left=(6.2, 5.6, 26.2), face=(.48, .88, .06))),
               (1, {})]
-    return [('march', man.clip(*march(LEVY, dict(grip=(-9.3, 3.8, 29.3), left=(5.8, 5.8, 26.2)))), LOOP), ('strike', man.clip(strike, 61, 21), BLOW), ('fall', man.clip(falls(man, LEVY), 40, 21), DROP)]
+    return [('march', man.clip(*stride(LEVY, dict(grip=(-9.3, 3.8, 29.3), left=(5.8, 5.8, 26.2)))), LOOP), ('strike', man.clip(strike, 61, 21), BLOW), ('fall', man.clip(falls(man, LEVY), 40, 21), DROP)]
 
 
 # --- What soldiers wear ---------------------------------------------------------------------
@@ -1481,6 +1481,51 @@ def march(stance, more, bones=21, count=48, sway=1.):
     return keys, count, bones, True
 
 
+# How the renderer moves him (`march::Gait`): one step to a hex, his left foot first, and never both feet off the stone.
+STEPS = {'cycles': .5, 'feet': [{'bones': [10, 11, 12], 'lift': .0625, 'swing': .5}, {'bones': [16, 17, 18], 'lift': .5625, 'swing': .5}]}
+HEEL, TOE = 2.5, 1.9  # How far his sole reaches behind his ankle, and ahead of the ball of his foot.
+# A leg's turn, from the lift (0) to the landing (1): the way the foot goes from its place at rest, the height of the lowest point of its sole, and how far
+# its heel is up. His feet stand one ahead of the other, so each has its own way to go.
+SWING = {'l': [(0, 0, 0, 0), (.19, -1.4, .7, 22), (.34, -2.1, 2.2, 30), (.5, .2, 3., 6), (.66, 2.5, 2.4, -10), (.84, 1.3, .85, -5), (1, 0, 0, 0)],
+         'r': [(0, 0, 0, 0), (.18, -.5, .5, 30), (.35, 1.3, 2.2, 28), (.52, 4.9, 2.9, 4), (.66, 4.7, 2.5, -12), (.82, 2.6, .9, -9), (1, 0, 0, 0)]}
+
+
+# At the middle of a step: how far his seat tucks under, his free hip drops and comes ahead, his chest leans over the leg he stands on and turns
+# against his hips (degrees), then how far his hips go ahead and over that leg.
+WEIGHT = dict(tuck=5., drop=4.5, reach=7., over=6.5, against=12., ahead=.4, across=.6)
+
+
+def stride(stance, more, bones=21, count=32):
+    """A march whose feet stand (`STEPS`). The stone carries him, so the foot he stands on keeps its place, and the other knee and
+    foot come past it. His hips turn about the hip he stands on, which leaves no gap there, and are square again as the weight goes over."""
+    base, keys, w = stance | more, [], WEIGHT
+    ways = {s: np.array(v, float) for s, v in SWING.items()}
+    for i in range(33):
+        t = i / 32
+        k = dict(more)
+        q = ((t - .0625) % 1) * 2  # 0 to 1 while his left leg swings, then 1 to 2 for his right.
+        s, side, q = ('l', 1, q) if q < 1 else ('r', -1, q - 1)
+        y, z, up = F.curve(ways[s][:, 0], ways[s][:, 1:], q)
+        off = np.sin(np.pi * q) ** 2
+        a = np.radians(up)
+        z += TOE * np.sin(a) if a > 0 else -(F.BALL + HEEL) * np.sin(a)
+        x, y0, _ = base['f' + s]
+        k['f' + s], k['t' + s] = (x, y0 + y, z), (base['t' + s][0] * (1 - .6 * off), up)
+        drive = np.sin(np.pi * q) * np.sin(np.pi * (q - .12))  # The knee comes up and through.
+        a, b, c = base['hips']
+        k['hips'] = hips = (a - w['tuck'] * off, b + w['drop'] * side * off, c - w['reach'] * side * drive)
+        # The hip he stands on stays where it is but for a little give.
+        hold = np.array([-side * F.HIP, 0, 0])
+        k['hip'] = tuple(np.array(base['hip']) + F.facing(*base['hips']) @ hold - F.facing(*hips) @ hold + [-side * w['across'] * off, w['ahead'] * off, .3 * off])
+        a, b, c = base['chest']
+        k['chest'] = (a + 5, b - w['over'] * side * off, c + w['against'] * side * drive)
+        k['grip'] = tuple(np.array(base['grip']) + [-.3 * side * off, 1.4 * side * drive, .5 * off])
+        k['left'] = tuple(np.array(base['left']) + [-.4 * side * off, -1.2 * side * drive, .45 * off])
+        k['point'] = tuple(np.array(base['point'], float) + [0, .06 * side * drive, 0])
+        keys.append((t, k))
+    return keys, count, bones, True
+
+
 def falls(man, stance, spear=(-13., -5., 3.4), cloak=False, el=(1, -.3, -1)):
     """Struck: his chest is thrown back and round, a knee gives way, he goes down on his seat and then his back. The weapon
     comes down level at his right side, clear of his legs, and leaves his hand."""
@@ -1527,7 +1572,7 @@ def build(name, folder):
     if bones > F.CLOAK:
         man.wear(levels[0])
     levels = [[s, *m] for s, m in zip(stones, levels)]
-    return F.write(name, folder, man, sheet, levels, base, clips(man), turn, bones)
+    return F.write(name, folder, man, sheet, levels, base, clips(man), turn, bones, gait=STEPS if name == 'foot' else None)
 
 
 def main():
