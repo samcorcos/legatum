@@ -1,6 +1,6 @@
 ## 2026-12-29: Make a 3D figure's coarser copies lighter by first dropping what nobody sees (Refs #3745)
 
-- **About a tenth of the Barbarian Spearman's middle copy was never seen**: 248 of 2,373 triangles, in 13 poses from 24 sides. It was the face
+- **About a tenth of the Barbarian Spearman's middle copy was never seen**: 248 of 2,373 triangles, in 15 poses from 24 sides. It was the face
   under the hood, shins inside boots, the top of the pelt's lining, and the inner lip of the belt. To find such parts, sample each triangle, keep a
   depth picture for every pose and side, and count the samples that show.
 - **Then drop steps smaller than a pixel**: the shield's rim profile, the thickness of cheek plates, a brim's underside, a straight shaft's middle
