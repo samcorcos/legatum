@@ -19,6 +19,9 @@ const big = assaultFixture(true);
 const BOMBERS = [900, 901];
 const bigSave = coreFixture(big.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901')
   .replace(/^\{/, `{"aircraft":${JSON.stringify(BOMBERS.map((id) => ({ id, kind: 'Bomber', city: big.own, hp: 100 })))},`);
+// The default city can itself be Thessalonica. Make the short case explicit.
+const short = assaultFixture();
+short.fixture.cities.find((c) => c.id === short.open.city)!.name = 'Rome';
 // A long city name (#2167) must stay whole at the head of its column, and so must the garrison's beside its "from the hit that emptied the city" note. The same city at 0 health
 // is the fight against its garrison alone.
 const long = assaultFixture();
@@ -29,6 +32,10 @@ const fallenSave = coreFixture(long.fixture);
 const sack = assaultFixture(true);
 Object.assign(sack.fixture.cities.find((c) => c.id === sack.walled.city)!, { buildings: [], wallsLevel: 0, hp: 5 });
 const sackSave = coreFixture(sack.fixture);
+// Set the faction in the save so the pooled Gold comes from the engine.
+sack.fixture.players[0].faction = sack.fixture.setup.players[0].faction = 'Celts';
+sack.fixture.cities.find((c) => c.id === sack.walled.city)!.originalCapital = false;
+const celticSave = coreFixture(sack.fixture);
 const siege = assaultFixture();
 siege.fixture.units.find((u) => u.id === siege.walled.first)!.siege = true;
 siege.fixture.players[0].techs.push('Mathematics');
@@ -36,6 +43,13 @@ const siegeSave = coreFixture(siege.fixture);
 const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS) : path.resolve('../.progress/art/assault');
 
 test.beforeEach(async ({ page }, info) => {
+  const save = info.title.includes('short city name') ? coreFixture(short.fixture)
+    : info.title.startsWith('five attacks') ? (info.title.includes('Celtic sack') ? celticSave : sackSave) : null;
+  if (save) {
+    test.setTimeout(120_000);
+    await mkdir(shots, { recursive: true });
+    return openGame(page, save, { turn: 2, names: ['Explorer'], timeout: 60_000 });
+  }
   // The WASM engine boots slowly on a loaded machine.
   test.setTimeout(120_000);
   await openGame(page, info.title.includes('Siege line') ? siegeSave : info.title.includes('every attack') ? bigSave : info.title.includes('Celtic sack') ? sackSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], timeout: 60_000 });
@@ -260,6 +274,74 @@ async function hoverAtX(page: Page, c: Case, x: number) {
   await hoverAssault(page, c);
 }
 
+async function expectPanelCover(page: Page, x: number, limit: number) {
+  await expect.poll(() => page.evaluate(() => {
+    const a = document.querySelector('.forecast')!.getBoundingClientRect(), u = document.querySelector('.unit-panel')!.getBoundingClientRect();
+    return Math.max(0, Math.min(a.right, u.right) - Math.max(a.left, u.left)) * Math.max(0, Math.min(a.bottom, u.bottom) - Math.max(a.top, u.top)) / (u.width * u.height);
+  }), { message: `share of the unit's card covered with the city at x=${x}` }).toBeLessThanOrEqual(limit);
+}
+
+async function expectFullAssault(page: Page, name: string) {
+  const card = page.locator('.forecast');
+  await page.screenshot({ path: path.join(shots, name + '.png') });
+  await expectNothingCut(card);
+  await expect(card.locator('.fside-str:visible')).toHaveCount(2);
+  await expect(card.locator('.forecast-note:visible')).toContainText(['A unit that moves in', 'attacks once']);
+}
+
+for (const name of ['short city name', 'long city name']) {
+  test(`two Spearmen at an unwalled city with a ${name} keep both notes`, async ({ page }) => {
+    const c = fx.open;
+    await page.setViewportSize({ width: 1280, height: 761 });
+    await page.evaluate((c) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders((o) => [...o, { type: 'MoveUnit', unit: c.second, to: c.pos }]);
+      s.select({ kind: 'unit', id: c.first }, true);
+    }, c);
+    await revealDone(page);
+    for (const height of [761, 800, 840, 880, 760]) {
+      await page.setViewportSize({ width: 1280, height });
+      await hoverAtX(page, c, 600);
+      await expect(page.getByTestId('forecast-assault')).toContainText('2 attacks this turn');
+      await expect(page.getByTestId('forecast-headline')).toContainText(name === 'short city name' ? 'Rome' : 'Thessalonica');
+      if (height === 760) {
+        await expectNothingCut(page.locator('.forecast'));
+        await expect(page.locator('.forecast-note:visible')).toHaveCount(0);
+      } else {
+        await expect(page.locator('.forecast')).toHaveCSS('width', '320px');
+        await expectFullAssault(page, `pair-${name}-${height}`);
+      }
+    }
+    if (name === 'long city name') {
+      await page.setViewportSize({ width: 1000, height: 800 });
+      for (const [x, limit] of [[600, 0], [700, 0.17]] as const) {
+        await hoverAtX(page, c, x);
+        await expectPanelCover(page, x, limit);
+        await expectFullAssault(page, `panel-${x}`);
+      }
+    }
+  });
+}
+
+for (const outcome of ['capture', 'Celtic sack']) {
+  test(`five attacks at an unwalled city fit at 761px: ${outcome}`, async ({ page }) => {
+    const c = sack.walled;
+    await page.setViewportSize({ width: 1280, height: 761 });
+    await page.evaluate((c) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders((o) => [...o, ...[c.second, ...c.more].map((unit) => ({ type: 'MoveUnit' as const, unit, to: c.pos })),
+        { type: 'RangedAttack', unit: c.archer, target: c.pos }]);
+      s.select({ kind: 'unit', id: c.first }, true);
+    }, c);
+    await revealDone(page);
+    await hoverAtX(page, c, 600);
+    await expectFullAssault(page, `five-${outcome}`);
+    await expect(page.getByTestId('forecast-assault')).toContainText('5 attacks this turn');
+    if (outcome === 'Celtic sack') await expect(page.getByTestId('forecast-sack')).toContainText('+180 Gold');
+    else await expect(page.getByTestId('forecast-headline')).toHaveText('You will capture Berea');
+  });
+}
+
 // The whole fight at a city near the unit's card (#2539): when the forecast can't clear that card at its own width, it goes
 // narrow and covers less of it. The camera puts the city at several places; before, the worst covered over half. The limit is a
 // quarter even when Alpine Redoubt wraps above its figures (previously 27% with the city at x=640).
@@ -276,10 +358,7 @@ for (const [label, kind, faction, limit] of [['unwalled', 'open', null, 0.25], [
     for (const x of [600, 640, 660, 720]) {
       await hoverAtX(page, c, x);
       await expect(page.getByTestId('forecast-assault')).toContainText('2 attacks this turn');
-      await expect.poll(() => page.evaluate(() => {
-        const a = document.querySelector('.forecast')!.getBoundingClientRect(), u = document.querySelector('.unit-panel')!.getBoundingClientRect();
-        return Math.max(0, Math.min(a.right, u.right) - Math.max(a.left, u.left)) * Math.max(0, Math.min(a.bottom, u.bottom) - Math.max(a.top, u.top)) / (u.width * u.height);
-      }), { message: `share of the unit's card covered with the city at x=${x}` }).toBeLessThanOrEqual(limit);
+      await expectPanelCover(page, x, limit);
       const card = page.locator('.forecast');
       await expectNothingCut(card);
       await expect(card.locator('.fside-str:visible')).toHaveCount(2);
