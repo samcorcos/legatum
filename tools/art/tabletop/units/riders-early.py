@@ -897,6 +897,8 @@ FACE = [(-.6, -2.2, 2.4, .7, 1.0, 1.1, .7), (.1, -.25, 4.2, 1.0, 1.5, 1.62, 1.0)
 POLL, DOWN, OUT = np.array([1.05, 16.75, 32.75]), np.array([0, .53, -.848]), np.array([0, .848, .53])
 ACROSS = (0, .02, .13, .32, .6, .88, 1)  # How deep each of those stands, from the face's middle line to the jaw's.
 
+REIN_ROOM = (.32, .4, .5)  # How far the reins lie from the horse's neck, by copy.
+
 
 class Muzzle:
     """The Horseman's horse's head as a skin round its long bone, with the paint that goes on it."""
@@ -1198,6 +1200,48 @@ def tied(level, box):
     return out
 
 
+def bridled(horse, muzzle, arm, level, box):
+    """The Horseman's reins: two straps from the horse's mouth, close along its neck and through his fist. The neck's own bones carry
+    them, so they bend with it; the hand has only the last of them, and may slide on it as he breathes."""
+    out = []
+    skin_, share = np.concatenate([m.v['p'].astype(float) for m in horse]), np.concatenate([carried(m) for m in horse])
+    grip, axis = arm.grip, arm.axis
+    for s in (1, -1):
+        aside = arm.palm * .09 * s
+        bit = [muzzle.at(8.0, .64, 1.34 * s), muzzle.at(8.15, .62, .7 * s)]
+        y = np.linspace(7.2, bit[0][1] - .5, 60)
+        top = grip + 1.25 * axis
+        z = top[2] + (bit[0][2] - top[2]) * ((y - top[1]) / (bit[0][1] - top[1])) - .5 * np.sin(np.pi * (y - y[0]) / (y[-1] - y[0]))
+        x = np.array([max(outside(horse, a, b + d, s) or 0 for d in (-.3, 0, .3)) for a, b in zip(y, z)])
+        x = np.array([x[np.abs(y - k) < (1.1, 1.3, 1.8)[level]].max() for k in y]) + REIN_ROOM[level]
+        x = np.convolve(np.pad(x, 6, 'edge'), np.ones(13) / 13, 'valid')
+        way = np.concatenate([[grip - 1.3 * axis + aside, grip + aside, grip + .95 * axis + aside, top + aside * 2 + [0, .35, -.05]], np.stack([x * s, y, z], 1), bit])
+        keep = [0, 1, 2, 3, *(4 + np.linspace(0, 59, (9, 7, 5)[level]).round().astype(int)), len(way) - 2, len(way) - 1]
+        way = way[keep]
+        held = []
+        for k, p in enumerate(way):
+            far = np.linalg.norm(skin_ - p, axis=1)
+            near = np.exp(-(far - far.min()) / .5)
+            w = (share * near[:, None]).sum(0) / near.sum()
+            t = float(ease(p[1], 6.4, 10.5)) if k > 3 else 0
+            if k >= len(way) - 2:
+                t, w = 1, np.array([0, 0, 0, 1.])
+            held.append([(31, 1 - t), *((b, t * w[b]) for b in (1, 2, 3))])
+        side = np.where(np.arange(len(way))[:, None] < 4, arm.d, [0, .4, 1.])
+        out.append(tube(way, [((.25, .11), (.27, .13), (.36, .24))[level]] * len(way), (4, 4, 3)[level], box, held, side[0]))
+    return out
+
+
+def carried(m):
+    """How much of each corner the barrel, the neck and the head carry."""
+    w = np.zeros((len(m.h), 4))
+    for k in range(4):
+        b = m.h[:, k]
+        ok = b < 4
+        w[np.where(ok)[0], b[ok]] += m.h[ok, 4 + k] / 255.
+    return w / np.maximum(w.sum(1), 1e-6)[:, None]
+
+
 def dress_horseman(sheet, levels, line):
     """A plain tunic with short sleeves, a tied belt, a strap for the shield on his back, bare arms, a spear and the reins."""
     right = Arm(False, (-3.6, -1.85, 35.5), held_at(line, 36.6), line[1], (-.5, -.5, -1), 5.3, 4.9, .34)
@@ -1255,15 +1299,9 @@ def dress_horseman(sheet, levels, line):
             if level and bones(m) <= HORSE and (len(bones(m)) > 3 or bones(m) == {1} and size(m)[1] > 4):
                 on = np.isin(K.main_bone(m.h), (1, 2))[:, None]
                 m.v['p'] -= on * (.17, .3)[level - 1] * m.v['n'][:, :3] / 127
-        parts += [muzzle.skin(level, box['horse']), *muzzle.ears(level, box['ear']), *muzzle.forelock(level, box['lock'])]
-        for m in parts:  # The old reins end at the old bit.
-            if bones(m) == {3, 31} or bones(m) == {31, 3}:
-                p = m.v['p'].astype(float)
-                x = np.sign(p[p[:, 1].argmax(), 0] - 1.2)
-                end = muzzle.at(8.1, .64, x * 1.1)
-                m.v['p'] = p + ease(p[:, 1], 9, 18)[:, None] * (end - p[p[:, 1] > p[:, 1].max() - .5].mean(0))
-                if x > 0:  # The left one ran through the neck; it goes round it.
-                    m.v['p'][:, 0] += 1.0 * ease(p[:, 1], 5.8, 9) * ease(-p[:, 1], -18.6, -16)
+        horse = [parts[i], muzzle.skin(level, box['horse'])]
+        drop(parts, lambda m: 31 in bones(m))  # The old reins and their loop.
+        parts += [horse[1], *muzzle.ears(level, box['ear']), *muzzle.forelock(level, box['lock']), *bridled(horse, muzzle, left, level, box['sling'])]
         n = range(11) if level == 0 else (0, 1, 2, 4, 5, 6, 8, 10) if level == 1 else (0, 2, 4, 6, 8, 10)
         parts.append(trunk(level, [rows[i] for i in n], box['trunk'], 30.2, 32.6, (18, 19, 20), (18, 12, 8)))
         ring = [(-.2 + 3.55 * np.sin(a), -1.65 + 2.66 * np.cos(a)) for a in np.linspace(-np.pi, np.pi, (15, 11, 8)[level])]
@@ -1649,6 +1687,8 @@ def thrown(row, t, on):
 
 
 ELBOW = (1, .4, .4)
+FLUNG = (.36, (-2, -3, 5)), (.55, (0, -5, 5)), (.66, (4.4, -5, 3.4))  # The Horseman's left hand in the fall, from its standing place, by the chest.
+CREST = -.25, .4, -1.5  # Where it leaves the reins on the horse's neck, from the same place.
 FARTHER = {'horseman': (-7, -3, 0)}  # The shield on his back is to stay clear of the horse's head.
 SHIELD = (-2.5, -8.5, 8)  # Where the Knight's shield hand ends up from its standing place, by the chest.
 
@@ -1678,6 +1718,8 @@ def fall(rig, t):
         row['weapon'] = gone
     if 'faces' in rig.J:  # The shield arm goes up past his head, clear of the horse, and the shield comes down flat over it.
         reach_l = c([(0, (0, 0, 0)), (.12, (0, .5, 1)), (.36, (.6, .5, 4)), (.62, SHIELD), (1, SHIELD)], t)
+    if rig.kind == 'horseman':  # That arm swings in front of him: outside, it would sweep through the horse's neck.
+        reach_l = c([(0, (0, 0, 0)), (.12, (0, .5, 1)), *FLUNG, (.78, (5.2, -5.6, 2.6)), (1, (5.2, -5.6, 2.6))], t)
     elbow = np.array(POLES[rig.kind][1])
     if rig.knight:  # As the arm goes up, the elbow goes out: it would flip if it went on pointing down.
         elbow = c([(0, elbow), (.1, elbow), (.42, ELBOW), (1, ELBOW)], t)
@@ -1688,7 +1730,11 @@ def fall(rig, t):
         now, up = (norm(v - way * (way @ v)) for v in (m[:, :3] @ rig.J['faces'], UP))
         angle = np.arctan2(way @ np.cross(now, up), now @ up)
         row['l.fore'] = R.about(R.turned(way * angle * R.smooth(t, .3, .62)) @ m[:, :3], end, R.at(m, end))
-    row.reins(R.smooth(t, .1, .3))
+    drop = R.smooth(t, .1, .3)
+    row.reins(drop)
+    if rig.kind == 'horseman':  # They come to rest on the crest of its neck.
+        hand, crest = R.at(row['l.fore'], rig.J['l.grip']), R.at(row['neck'], rig.J['l.grip'] + CREST)
+        row['reins'] = R.about(row['neck'][:, :3], rig.J['l.grip'], hand * (1 - drop) + crest * drop)
     return row.m
 
 
