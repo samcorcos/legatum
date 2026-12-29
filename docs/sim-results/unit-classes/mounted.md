@@ -93,7 +93,7 @@ Use (attacks made before the Modern era, `Event::Battle`; units lost, `Event::Un
 
 | Class | Attacks on units before / after | Attacks on cities before / after | Lost before / after |
 |---|---|---|---|
-| Melee | 10,435 / 9,347 | 3,200 / 3,203 | 9,960 / 7,377 |
+| Melee | 10,435 / 9,347 | 3,200 / 3,203 | 7,840 / 7,377 |
 | Ranged | 23,648 / 22,179 | 3,915 / 3,463 | 5,076 / 5,093 |
 | Mounted | 2,984 / 8,056 | 774 / 1,942 | 2,228 / 3,580 |
 

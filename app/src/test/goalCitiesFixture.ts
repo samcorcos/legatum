@@ -79,7 +79,6 @@ export function goalCitiesFixture(mode: GoalCityMode) {
     V!.population = 3;
     if (holder !== g) { V!.owner = holder; for (let i = 0; i < f.owner.length; i++) if (f.tileCity[i] === V!.id) f.owner[i] = holder; }
   }
-  if (!colonia && mode !== 'tombRival' && mode !== 'egyptHeld' && mode !== 'tombLost') beginGreatDeed(f, g);
   if (mode === 'egyptWork' || mode === 'egyptRival') { P.tombWork = true; P.tombTurns = 6; }
   if (mode === 'egyptPaused' || mode === 'egyptRivalPaused') { P.tombWork = false; P.tombTurns = 6; }
   if (mode === 'tombRival' || mode === 'egyptHeld') { P.tombCity = A.id; P.factionGoalDone = true; }
@@ -88,6 +87,7 @@ export function goalCitiesFixture(mode: GoalCityMode) {
     A.owner = o; A.isCapital = false; B.isCapital = true;
     for (let i = 0; i < f.owner.length; i++) if (f.tileCity[i] === A.id) f.owner[i] = o;
   }
+  if (!colonia) beginGreatDeed(f, g);
   // Rome's veteran: level 2 on its home land, or level 3 on the Colonia's site (or off it).
   let veteran: number | undefined;
   if (mode === 'romeBefore' || mode === 'romeReady' || mode === 'romeNoSite' || mode === 'romeOffRing') {

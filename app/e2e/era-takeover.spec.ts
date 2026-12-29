@@ -112,7 +112,7 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     await expect(chapter).toHaveCount(0);
     await expect(page.getByTestId('report-panel')).toBeVisible().catch(() => undefined);
     // Its line shows the card again.
-    await page.getByRole('button', { name: 'Show card' }).first().click();
+    await page.locator('.rline', { hasText: /Classical/ }).getByRole('button', { name: 'Show card' }).first().click();
     await expect(takeover(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(takeover(page)).toHaveCount(0);

@@ -101,7 +101,7 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
   const picture = (page: Page, name: string) => shot(page, size as unknown as Parameters<typeof shot>[1], name);
 
   for (const { kind, treaty, save, seat, turn, later, to } of [
-    { kind: 'peace', treaty: 'Peace', save: 'p892-race-panel-t203', seat: 2, turn: 203, later: 0, to: 7 },
+    { kind: 'peace', treaty: 'Peace', save: 'p892-race-panel-t203', seat: 0, turn: 203, later: 0, to: 6 },
     { kind: 'ally', treaty: 'Alliance', save: 'sidebar-mid-t119', seat: 2, turn: 119, later: 0, to: 5 },
   ] as const) test(`${treaty}: from the tip to the queued offer`, async ({ page }) => {
     test.setTimeout(180_000);
@@ -154,12 +154,12 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
 
   test('a Peace they want Gold for: the tip names the price, and What would it take? fills it in', async ({ page }) => {
     test.setTimeout(180_000);
-    await open(page, phone, 'p892-race-panel-t203', 0, 204, 'peace', { later: 1, deals: true });
+    await open(page, phone, 'p892-race-panel-t203', 0, 203, 'peace', { deals: true });
     const card = tipCard(page, 'peace:6');
     const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
     await expect(card.or(urgent).first()).toBeVisible();
     if (await urgent.count()) await (phone ? urgent.tap() : urgent.click());
-    // The price follows the AI's moves in the turn just played, so it is read from the tip; the queued offer must pay it.
+    // The price is read from the tip; the queued offer must pay it.
     const priced = /For ([\d,]+) Gold, they stop attacking and you can rebuild\./;
     await expect(card).toContainText(priced);
     const price = Number(priced.exec((await card.textContent())!)![1].replace(/,/g, ''));
@@ -265,6 +265,7 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     const build = page.locator(phone ? `[data-testid="build-cards"] [data-item^="w:${building}:"]` : `.city-panel .cp-great-works [data-item^="w:${building}:"] button`).first();
     await build.scrollIntoViewIfNeeded();
     await (phone ? build.tap() : build.click());
+    if (phone) await page.getByTestId('build-now').tap();
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().place?.building ?? null)).toBe(building);
     await picture(page, 'wonder-2-tile');
   });

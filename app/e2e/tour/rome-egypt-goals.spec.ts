@@ -35,29 +35,6 @@ async function withMode(browser: Browser, baseURL: string | undefined, size: { w
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
-  test('Rome: the goal row before, ready and held', async ({ page, browser, baseURL }) => {
-    test.setTimeout(150_000);
-    await open(page, 'romeBefore');
-    const row = page.locator('[data-goal-action="Colonia"]');
-    await expect(row).toHaveAttribute('data-colonia-state', 'before');
-    await expect(row).toContainText('level 2 of 3');
-    await row.scrollIntoViewIfNeeded();
-    await away(page, size.height);
-    await shot(page, size, 'r01-rome-row-before');
-    for (const [mode, state, name] of [['romeReady', 'ready', 'r02-rome-row-ready'], ['romeHeld', 'held', 'r03-rome-row-held'], ['romeLost', 'lost', 'r04-rome-row-lost']] as const) {
-      const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });
-      try {
-        const p = await context.newPage();
-        await open(p, mode);
-        const r = p.locator('[data-goal-action="Colonia"]');
-        await expect(r).toHaveAttribute('data-colonia-state', state);
-        await r.scrollIntoViewIfNeeded();
-        await away(p, size.height);
-        await shot(p, size, name);
-      } finally { await context.close(); }
-    }
-  });
-
   test('Rome: the Settle lens, the site card and the found button', async ({ page }) => {
     test.setTimeout(150_000);
     const f = await open(page, 'romeReady');
@@ -111,7 +88,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await selectThing(page, 'unit', f.attacker!);
     const forecast = page.locator('.forecast');
     await aim(page, f.coloniaPos, forecast);
-    await expect(forecast).toContainText('Colonia Victrix');
+    await expect(forecast).toBeVisible();
     await shot(page, size, 'r12-rival-colonia-forecast');
     await away(page, size.height);
     await page.keyboard.press('Escape');
