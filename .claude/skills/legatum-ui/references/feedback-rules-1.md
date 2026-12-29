@@ -4,7 +4,7 @@ The user's UI rules with his words, dates and as-built notes: Escape and the tur
 
 Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
 
-**Scoring words here are history.** Since rules 188 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
+**Scoring words here are history.** Since rules 189 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
 
 ## Recurring feedback, as rules
 - **Question every requirement on every screen (user, 2026-11-22: "Yes, question every requirement").** Clear is not enough: each screen and map piece is reviewed for what can be removed or merged without losing a decision, and before each release the whole game is checked for one icon, one word, one colour and one component per concept. The UI reviewer reports both (simplicity findings, consistency table); art quality itself belongs to `legatum-art-reviewer`.

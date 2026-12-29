@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 188 (2026-12-29).** Missions and rival first capitals are the only scoring (#3872). Removed: World Age cards (`objectives.rs`, `Order::PayAgeCard`, Levy, Treatise, food Tribute), faction goals as a score, the held VP of and the one-in-the-world race for world wonders, and the goals no mission uses (New Fire, Scorched Earth, Sakoku). The great deeds missions ask for stay. `RuleExperiments::missions` is gone: every game has mission trees, and a save from before them no longer loads in the app. A missions game plays as it did under rules 186, except that Normal and Easy AI empires no longer hold back Gold for Age cards. Entries below describe the old scoring as it was. See `victory-and-scoring.md`, `missions.md`.
+**Rules 189 (2026-12-29).** Missions and rival first capitals are the only scoring (#3872). Removed: World Age cards (`objectives.rs`, `Order::PayAgeCard`, Levy, Treatise, food Tribute), faction goals as a score, the held VP of and the one-in-the-world race for world wonders, and the goals no mission uses (New Fire, Scorched Earth, Sakoku). The great deeds missions ask for stay. `RuleExperiments::missions` is gone: every game has mission trees, and a save from before them no longer loads in the app. A missions game plays as it did under rules 186, except that Normal and Easy AI empires no longer hold back Gold for Age cards. Entries below describe the old scoring as it was. See `victory-and-scoring.md`, `missions.md`.
+
+**Rules 188 (2026-12-29).** In Industry, supplied aircraft can upgrade at a base without a Factory (#3988).
 
 **Rules 187 (2026-12-29).** Colonies beta (#4035) adds optional eastern land, Sailing plus Banking ocean travel and permanently automated settlements.
 

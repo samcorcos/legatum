@@ -10,7 +10,7 @@ determinism tests. The runner pin tests read that file and name the command when
 a digest differs. Keep `pins.json` outside this directory: replay import and the
 WASM checker treat every JSON file here as a tape.
 
-## Rules 188: missions and rival capitals are the only scoring (2026-12-28)
+## Rules 189: missions and rival capitals are the only scoring (2026-12-28)
 
 `tools/sim/repin.sh` regenerated the three mixed-AI tapes, every fixed-order replay hash and the runner
 digests in `pins.json`. Every state hash moves because the Age-card, faction-goal and wonder-race fields

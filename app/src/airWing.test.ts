@@ -641,6 +641,22 @@ describe('airRestingHeal', () => {
 });
 
 describe('an aircraft upgrade, shared by the desktop card and the phone air wing page (issue 2142)', () => {
+  it('keeps a bomber’s Machines at zero spare and checks Silicon separately for Stealth', () => {
+    const { v, bomber } = wing();
+    v.industry = { steel_supply: 1, steel_used: 1, machines_supply: 1, machines_used: 1, factory_cities: [], active_corridors: [] };
+    v.economy.gold = 500;
+    v.supply = [];
+    const plane: AircraftView = { ...bomber, upgrade_options: [{ via: 'JetBomber', to: 'JetBomber', cost: 100 }] };
+    const quote = () => airUpgrades(v, plane, { kind: 'ready' } as Parameters<typeof airUpgrades>[2], [], []).options[0]!;
+    expect(quote()).toMatchObject({ needs: ['Machines'], blocker: null });
+    plane.unsupplied_manufactured = 'Machines';
+    expect(quote().blocker).toMatch(/^Requires Machines/);
+    plane.unsupplied_manufactured = null;
+    plane.upgrade_options![0]!.to = 'StealthBomber';
+    expect(quote().needs).toEqual(['Machines', 'Silicon']);
+    expect(quote().blocker).toContain('Silicon');
+  });
+
   it('one row per line it can take, priced in Gold, with why it cannot be bought now', () => {
     const { v, bomber } = wing();
     v.economy.gold = 100;

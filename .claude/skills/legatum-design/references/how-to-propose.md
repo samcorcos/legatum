@@ -4,7 +4,7 @@ The proposal template and the lead's and user's decisions logged under it: build
 
 Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
 
-**Scoring words here are history.** Since rules 188 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
+**Scoring words here are history.** Since rules 189 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
 
 ## How to propose
 Use a short template: broken rule, flavour-linked constraint, path to 10 VP, visible counter. State the feasibility check result from `legatum-rules`. Offer a recommendation, not a menu. When the user pushes back, update this skill (principles or rejected list) in the same turn.

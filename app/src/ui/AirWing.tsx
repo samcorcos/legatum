@@ -194,10 +194,10 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <h3><Star size={10} /> Improve <span /></h3>
           {upgrades.length > 1 && <p className="act-reason improve-reason">Choose one: Fighter or Bomber. The upgrade cannot be undone.</p>}
           {upgrades.map((u) => <div key={u.via}>
-            <ImproveRow label={`Upgrade to ${u.name}`} effect={upgradeEffect(u.to)} icon="ui-trend-up" cost={u.cost} resource={u.need ?? undefined}
+            <ImproveRow label={`Upgrade to ${u.name}`} effect={upgradeEffect(u.to)} icon="ui-trend-up" cost={u.cost} resources={u.needs}
               primary={false} active={false} blocked={view.finished || !!u.blocker} reasonId={u.blocker ? `upgrade-why-${plane.id}-${u.via}` : undefined}
               onClick={() => order({ type: 'UpgradeAircraft', plane: plane.id, ...(upgrades.length > 1 ? { to: u.via } : {}) })}
-              tip={<>{u.need && <p>A {u.name} uses 1 {u.need} supply while it exists.</p>}<p>Treasury: <Amounts text={`${thousands(goldBefore)} Gold → ${thousands(goldBefore - u.cost)} Gold`} />.</p></>} />
+              tip={<>{u.needs.length > 0 && <p>Requires {u.needs.join(' and ')}.</p>}<p>Treasury: <Amounts text={`${thousands(goldBefore)} Gold → ${thousands(goldBefore - u.cost)} Gold`} />.</p></>} />
             {u.blocker && <p className="act-reason improve-reason" id={`upgrade-why-${plane.id}-${u.via}`}>{u.blocker}</p>}
           </div>)}
         </section>}

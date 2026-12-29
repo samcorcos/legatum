@@ -481,7 +481,47 @@ export function terrainLanded(): boolean {
 }
 
 // ---- performance probe (read by tests and the perf script via window.legatumMap.perf) ----
-export const perf = { frames: 0, partialFrames: 0, drawMs: 0, maxMs: 0, workMs: 0, buildMs: 0, updateMs: 0, measureFrames: false, fxFrames: 0, fxMs: 0, fxMaxMs: 0, momentFrames: 0, momentMs: 0, momentMaxMs: 0, reset() { this.frames = 0; this.partialFrames = 0; this.drawMs = 0; this.maxMs = 0; this.workMs = 0; this.fxFrames = 0; this.fxMs = 0; this.fxMaxMs = 0; this.momentFrames = 0; this.momentMs = 0; this.momentMaxMs = 0; } };
+export type SurfaceFrameReason = 'camera' | 'hover' | 'idle' | 'anim' | 'turn' | 'load' | 'other';
+const emptySurfaceReasons = (): Record<SurfaceFrameReason, number> => ({
+  camera: 0, hover: 0, idle: 0, anim: 0, turn: 0, load: 0, other: 0,
+});
+export const perf = {
+  frames: 0,
+  partialFrames: 0,
+  overlayOnlyFrames: 0,
+  surfaceFrames: 0,
+  surfaceDeferred: 0,
+  surfaceReasons: emptySurfaceReasons(),
+  drawMs: 0,
+  maxMs: 0,
+  workMs: 0,
+  buildMs: 0,
+  updateMs: 0,
+  measureFrames: false,
+  fxFrames: 0,
+  fxMs: 0,
+  fxMaxMs: 0,
+  momentFrames: 0,
+  momentMs: 0,
+  momentMaxMs: 0,
+  reset() {
+    this.frames = 0;
+    this.partialFrames = 0;
+    this.overlayOnlyFrames = 0;
+    this.surfaceFrames = 0;
+    this.surfaceDeferred = 0;
+    this.surfaceReasons = emptySurfaceReasons();
+    this.drawMs = 0;
+    this.maxMs = 0;
+    this.workMs = 0;
+    this.fxFrames = 0;
+    this.fxMs = 0;
+    this.fxMaxMs = 0;
+    this.momentFrames = 0;
+    this.momentMs = 0;
+    this.momentMaxMs = 0;
+  },
+};
 
 // ---- movement reach for the selected unit ----
 

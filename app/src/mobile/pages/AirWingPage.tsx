@@ -184,7 +184,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
           </ul>
         </>}
         {upgrades.length > 1 && upgradeOrbs.length > 0 && <p className="m-air-status">Choose one: {upgrades.map((u) => u.name).join(' or ')}. The upgrade cannot be undone.</p>}
-        {upgradeOrbs.length > 0 && <p className="m-air-status">{upgrades.filter((u) => !u.blocker).map((u) => `${u.name}: ${upgradeEffect(u.to)}.`).join(' ')}</p>}
+        {upgradeOrbs.length > 0 && <p className="m-air-status">{upgrades.filter((u) => !u.blocker).map((u) => `${u.name}: ${upgradeEffect(u.to)}.${u.needs.includes('Machines') ? ` Requires ${u.needs.join(' and ')}.` : ''}`).join(' ')}</p>}
         <p className="m-unit-rules" data-testid="air-rules">{rules.join(' ')}</p>
         {orbs.length > 0 && <div className="m-orbs m-unit-orbs" data-advisor-actions data-testid="air-page-orders">
           {orbs.map((o) => <OrbButton key={o.key} o={o} finished={view.finished} />)}

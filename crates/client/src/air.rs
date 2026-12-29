@@ -845,12 +845,15 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
         return Vec::new();
     }
     let gold = view.economy.gold - gold_spent(view, orders, plane.id);
-    let supply = legatum_core::resources::unit_need(plane.kind);
+    let raw = |kind| legatum_core::resources::unit_need_in(view.rule_experiments, kind);
+    let supply = raw(plane.kind);
     plane
         .upgrade_options
         .iter()
         .map(|option| {
-            let need = legatum_core::resources::unit_need(option.to).filter(|n| Some(*n) != supply);
+            let machines = view.rule_experiments.industry
+                && legatum_core::industry::unit_machines_need(option.to);
+            let need = raw(option.to).filter(|n| Some(*n) != supply);
             let spare = need.map(|n| {
                 view.supply
                     .iter()
@@ -864,6 +867,10 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
                     option.cost,
                     gold.max(0)
                 ))
+            } else if machines
+                && plane.unsupplied_manufactured == Some(legatum_core::ManufacturedGood::Machines)
+            {
+                Some("Requires Machines.".into())
             } else if spare.is_some_and(|s| s <= 0) {
                 Some(format!(
                     "Needs 1 spare {} supply, and you have none.",
@@ -879,8 +886,11 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
                 cost: option.cost,
                 effect: upgrade_effect(option.to),
                 need: need_name,
-                uses: legatum_core::resources::unit_need(option.to)
-                    .map(|n| format!("Uses 1 {}", legatum_core::resources::name(n))),
+                uses: match (machines, raw(option.to).map(legatum_core::resources::name)) {
+                    (true, Some(name)) => Some(format!("Uses 1 Machines · 1 {name}")),
+                    (true, None) => Some("Uses 1 Machines".into()),
+                    (false, raw) => raw.map(|name| format!("Uses 1 {name}")),
+                },
                 blocker,
             }
         })

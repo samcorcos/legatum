@@ -4,7 +4,7 @@ The 2026-10-31 decision page, 2026-11-01 rows, the conquest-snowball proposals, 
 
 Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current rules are in SKILL.md; where this file disagrees with SKILL.md, SKILL.md wins.
 
-**Scoring words here are history.** Since rules 188 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
+**Scoring words here are history.** Since rules 189 (2026-12-29) missions and rivals' first capitals are the only VP. Era objectives, Age cards, faction goals as a score, VP and races for wonders (Great Works), crowns and Sakoku no longer exist; read an entry about them for its reasoning, not as a rule.
 
 ## Decided 2026-10-31 (decision page and follow-ups; rows in the design doc log)
 - **No rule freeze** before the AI checkpoint ("i can't promise you a rule freeze... we keep discovering more issues").

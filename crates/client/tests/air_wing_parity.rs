@@ -979,6 +979,33 @@ fn spots_deduplication_twin_suffix_and_surprise_war_strikes() {
 }
 
 #[test]
+fn air_upgrade_keeps_machines_and_adds_silicon_for_stealth() {
+    let (mut view, _, _, id) = wing(None, RelationState::War);
+    view.rule_experiments.industry = true;
+    view.economy.gold = 500;
+    view.supply.clear();
+    let mut plane = aircraft_view(&view, id).clone();
+    plane.kind = UnitKind::Bomber;
+    plane.upgrade_options = vec![AircraftUpgradeOption {
+        via: UnitKind::JetBomber,
+        to: UnitKind::JetBomber,
+        cost: 100,
+    }];
+    let row = |a: &legatum_core::view::AircraftView| air_upgrades(&view, a, &[]).remove(0);
+    assert_eq!(row(&plane).blocker, None);
+    assert_eq!(row(&plane).uses.as_deref(), Some("Uses 1 Machines"));
+    plane.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Machines);
+    assert_eq!(row(&plane).blocker.as_deref(), Some("Requires Machines."));
+    plane.unsupplied_manufactured = None;
+    plane.upgrade_options[0].to = UnitKind::StealthBomber;
+    assert_eq!(
+        row(&plane).uses.as_deref(),
+        Some("Uses 1 Machines · 1 Silicon")
+    );
+    assert!(row(&plane).blocker.unwrap().contains("Silicon"));
+}
+
+#[test]
 fn air_upgrades_gold_and_supply_blockers_and_strike_outcomes() {
     let (mut vp, _, _, bp) = wing(None, RelationState::War);
     vp.economy.gold = 100;

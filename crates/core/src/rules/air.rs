@@ -363,15 +363,9 @@ fn validate_upgrade(
         ));
     }
     let rules = state.setup.rule_experiments;
-    let (aircraft, city) = own_plane(state, player, plane)?;
+    let (aircraft, _) = own_plane(state, player, plane)?;
+    // The hangar assembles new planes locally, but an upgrade keeps the plane's empire supply.
     if rules.industry && crate::industry::unit_machines_need(to) {
-        if let Some(reason) = crate::industry::factory_blocker(state, city, to) {
-            return Err(format!(
-                "Upgrading to {}: {}",
-                data::unit_name(to),
-                super::units::lowercase_first(reason)
-            ));
-        }
         if !crate::industry::unit_machines_need(aircraft.kind) {
             if let Some(reason) =
                 crate::industry::machines_shortage::<String>(state, player, None, 0, 0, supply)

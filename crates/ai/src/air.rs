@@ -977,8 +977,7 @@ fn hold_or_upgrade(
     let (to, cost) = (option.to, option.cost);
     if view.rule_experiments.industry && legatum_core::industry::unit_machines_need(to) {
         let ind = view.industry.as_ref()?;
-        if !ind.factory_cities.contains(&plane.city)
-            || ind.machines_supply < 1
+        if ind.machines_supply < 1
             || plane.unsupplied == Some(legatum_core::resources::Resource::Oil)
             || plane.unsupplied_steel
         {
@@ -1241,6 +1240,29 @@ mod tests {
             to,
             cost,
         }];
+    }
+
+    #[test]
+    fn air_upgrade_uses_machines_away_from_factory() {
+        let mut view = ViewBuilder::new(24, 16)
+            .city(1, ME, off(5, 8), 3)
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
+        view.rule_experiments.industry = true;
+        view.industry = Some(legatum_core::industry::IndustryView {
+            machines_supply: 1,
+            machines_used: 1,
+            factory_cities: vec![legatum_core::CityId(2)],
+            ..Default::default()
+        });
+        let mut plane = view.aircraft[0].clone();
+        upgradable(&mut plane, UnitKind::JetBomber, 140);
+        let upgrade = |a: &legatum_core::view::AircraftView| {
+            hold_or_upgrade(&view, a, 500, 0, 0, None, false, false)
+        };
+        assert!(upgrade(&plane).is_some());
+        plane.unsupplied_steel = true;
+        assert!(upgrade(&plane).is_none());
     }
 
     /// A supply row with `spare` of `resource` free.

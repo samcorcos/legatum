@@ -92,7 +92,7 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('1 VP');
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+30 Gold in all.');
   // Nothing else to lose: the city is named once, with no list. Return keeps the city.
-  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain(`Raze ${city.name}? It loses 1 population a turn and is destroyed in 3 turns.`);
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain(`Raze ${city.name}? Growth stops. It loses 1 population a turn and is destroyed in 3 turns.`);
   expect(document.activeElement).toBe(container.querySelector('[data-testid="raze-keep"]'));
   // Keep it, and Escape, give the keyboard back to Raze city rather than dropping it on the page.
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="raze-keep"]')!.click());

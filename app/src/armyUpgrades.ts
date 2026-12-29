@@ -4,15 +4,15 @@
 import { aircraftStatus, unitStatus } from './armyStatus';
 import { isNoGoldPlayer, itemName, unitClass, unitEraTier } from './data';
 import { pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
-import { unitNeed } from './resources';
+import { airUpgradeSupply } from './airWing';
 import { useGame } from './store';
 import { thousands } from './score';
-import type { Order, OrderError, PlayerView, Resource } from './types';
+import type { Order, OrderError, PlayerView, SupplyKind } from './types';
 import { pendingSpend } from './ui/productionPurchases';
 import { upgradeCheck } from './ui/UnitImprovements';
 
 /** One upgrade a unit or aircraft can take now, at its price, or why not. */
-export type ArmyOffer = { order: Order; name: string; cost: number | null; need?: Resource | null; blocker: string | null };
+export type ArmyOffer = { order: Order; name: string; cost: number | null; need?: SupplyKind | null; needs?: SupplyKind[]; blocker: string | null };
 /** One unit or aircraft of yours with what it can upgrade to. */
 export type ArmyUnitRow = { id: number; air: boolean; name: string; class: string; era: number; hp: number; status: string; heldBack?: string; offers: ArmyOffer[] };
 
@@ -39,10 +39,10 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
     return { id: u.id, air: true, name: name(u.kind), class: 'Air', era: unitEraTier(u.kind), hp: u.hp,
       status: aircraftStatus(u, orders),
       offers: (u.upgrade_options ?? []).map((option) => {
-        const need = unitNeed(option.to);
-        const spare = need && need !== unitNeed(u.kind) ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - (balance.supply.get(need) ?? 0) : 1;
-        return { order: { type: 'UpgradeAircraft', plane: u.id, to: option.via }, name: name(option.to), cost: noGold ? 0 : option.cost, need,
-          blocker: pending ? 'Cancel the queued order in the aircraft card first.' : !noGold && balance.gold < option.cost ? `Needs ${thousands(option.cost)} Gold (${thousands(balance.gold)} available).` : spare <= 0 ? `Needs 1 spare ${need}.` : null };
+        const { needs, added: need, reason } = airUpgradeSupply(view, u, option.to);
+        const spare = need ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - (balance.supply.get(need) ?? 0) : 1;
+        return { order: { type: 'UpgradeAircraft', plane: u.id, to: option.via }, name: name(option.to), cost: noGold ? 0 : option.cost, need: needs[0], needs,
+          blocker: pending ? 'Cancel the queued order in the aircraft card first.' : !noGold && balance.gold < option.cost ? `Needs ${thousands(option.cost)} Gold (${thousands(balance.gold)} available).` : reason ?? (spare <= 0 ? `Needs 1 spare ${need}.` : null) };
       }) };
   });
   return [...ground, ...air];

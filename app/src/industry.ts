@@ -197,7 +197,7 @@ export function showMunitionsChip(view: Pick<PlayerView, 'industry' | 'cities' |
   );
 }
 
-/** Independent progressive reveal for the Machines header chip (appears once a Factory is built/building with Combustion, or Machines supply/demand exists). */
+/** Independent progressive reveal for the Machines header chip (show the recipe at Combustion, or earlier for existing demand). */
 export function showMachinesChip(view: Pick<PlayerView, 'industry' | 'cities' | 'me' | 'research'>): boolean {
   const iv = view.industry;
   if (!iv) return false;
@@ -209,10 +209,9 @@ export function showMachinesChip(view: Pick<PlayerView, 'industry' | 'cities' | 
     iv.machines_used > 0 ||
     (iv.machines_reserved ?? 0) > 0 ||
     (iv.machines_idle ?? 0) > 0 ||
-    (hasCombustion && ((iv.factory_cities?.length ?? 0) > 0 || Boolean(iv.building_factory))) ||
+    hasCombustion ||
     ownCities.some(
       (c) =>
-        (hasCombustion && c.detail?.buildings.includes('Factory')) ||
         c.detail?.options.some((o) => itemMachinesNeed(o.item) || Boolean(o.resource_blocker?.includes('Machines'))),
     )
   );
@@ -264,7 +263,7 @@ export function unsuppliedConverterHint(good: ManufacturedGood): string {
   switch (good) {
     case 'Steel': return 'needs a working Forge and Iron';
     case 'Munitions': return 'needs a working Munitions Works, Niter and Coal';
-    case 'Machines': return 'needs a working Factory, Steel and Oil';
+    case 'Machines': return 'Working Factories make Machines from Steel and Oil';
   }
 }
 
