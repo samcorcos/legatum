@@ -418,6 +418,10 @@ pub struct DiplomacyState {
     /// other's land at Peace (`GameState::passage_allowed`).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub open_borders: BTreeSet<(TeamId, TeamId)>,
+    /// Units standing where another empire's borders grew over open land around them. They never
+    /// walked in, so they don't hold up their owner's War (`units_inside`) until they move.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub grown_over: BTreeSet<crate::UnitId>,
     /// Active Gold-per-turn obligations from signed deals, in deterministic insertion order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gpt_deals: Vec<ActiveGptDeal>,
@@ -441,6 +445,9 @@ pub struct DiplomacyState {
     pub(crate) deal_start: Option<std::sync::Arc<crate::deal_start::DealStart>>,
 }
 
+/// Why an accepted Alliance fell through: it starts a War one side can't begin yet
+/// (`units_inside`).
+const ALLIANCE_WAR_WAITS: &str = "This Alliance would start a War that can't begin yet";
 /// Why a pending offer ended: one of the two teams declared War on the other.
 pub const WAR_ENDS_OFFERS: &str = "War was declared";
 /// Why an offer ended when the empire it was made to sent its own terms instead (rules 178).
@@ -485,6 +492,7 @@ impl DiplomacyState {
             contacts: Some(BTreeSet::new()),
             calls: Vec::new(),
             open_borders: BTreeSet::new(),
+            grown_over: BTreeSet::new(),
             gpt_deals: Vec::new(),
             food_deals: Vec::new(),
             resource_deals: Vec::new(),
@@ -919,7 +927,165 @@ pub fn allied_teams(state: &GameState, team: TeamId) -> Vec<TeamId> {
     })
 }
 
+/// The teams `order` puts `team` at War with by its own choice: the target of a declaration or
+/// of an accepted call with the defenders who join it at once, or the enemies a new ally brings.
+/// Automatic defence of an existing ally is nobody's order, so it never appears here.
+fn chosen_enemies(
+    state: &GameState,
+    d: &DiplomacyState,
+    team: TeamId,
+    order: &Order,
+) -> Vec<TeamId> {
+    let alive = |t| state.team_alive(t);
+    let war = |target, breach| {
+        let (joins, _) = d.declare_wars(alive, team, target, breach);
+        std::iter::once(target)
+            .chain(joins.into_iter().map(|w| w.team))
+            .collect()
+    };
+    let alliance = |a, b| {
+        let (joins, _) = d.alliance_wars(alive, a, b);
+        joins
+            .into_iter()
+            .filter(|w| w.team == team)
+            .map(|w| w.enemy)
+            .collect()
+    };
+    match order {
+        Order::DeclareWar { against, breach } => war(*against, *breach),
+        Order::ProposeTreaty {
+            to,
+            kind: TreatyKind::Alliance,
+            ..
+        } => alliance(team, *to),
+        Order::RespondToProposal {
+            proposal,
+            accept: true,
+            ..
+        } => {
+            if let Some(call) = d.call(*proposal) {
+                war(call.target, false)
+            } else {
+                d.proposals
+                    .iter()
+                    .find(|p| p.id == *proposal && p.kind == TreatyKind::Alliance)
+                    .map_or_else(Vec::new, |p| alliance(p.from, p.to))
+            }
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// The one check behind "you can't declare War while you have units in their territory": every
+/// unit of `team`, civilians and teammates' units included, that stands in land of a team
+/// `order` would put it at War with. It reads only the team's own units and the ground under
+/// them, so its answer never tells the team anything it can't see.
+pub fn units_inside(
+    state: &GameState,
+    d: &DiplomacyState,
+    team: TeamId,
+    order: &Order,
+) -> Vec<crate::UnitId> {
+    let enemies = chosen_enemies(state, d, team, order);
+    if enemies.is_empty() {
+        return Vec::new();
+    }
+    state
+        .units
+        .values()
+        .filter(|u| {
+            !u.owner.is_barbarian()
+                && state.team_of(u.owner) == team
+                && !d.grown_over.contains(&u.id)
+                && land_team(state, u.pos).is_some_and(|t| enemies.contains(&t))
+        })
+        .map(|u| u.id)
+        .collect()
+}
+
+fn land_team(state: &GameState, at: crate::Hex) -> Option<TeamId> {
+    let owner = state.map.get(at)?.owner?;
+    (!owner.is_barbarian()).then(|| state.team_of(owner))
+}
+
+/// Why `player` can't give `order` yet because of `units_inside`, in the player's words.
+fn units_inside_refusal(
+    state: &GameState,
+    d: &DiplomacyState,
+    player: PlayerId,
+    order: &Order,
+) -> Option<String> {
+    let team = state.team_of(player);
+    let units = units_inside(state, d, team, order);
+    let first = units.first()?;
+    let target = match order {
+        Order::DeclareWar { against, .. } => Some(*against),
+        Order::RespondToProposal { proposal, .. } => d.call(*proposal).map(|c| c.target),
+        _ => None,
+    };
+    let lands = |id: &crate::UnitId| land_team(state, state.units[id].pos);
+    let act = match order {
+        Order::DeclareWar { .. } => "declare War",
+        _ if target.is_some() => "join this War",
+        _ => "sign this Alliance",
+    };
+    let who = if units.iter().any(|id| state.units[id].owner == player) {
+        "you have"
+    } else {
+        "your teammate has"
+    };
+    if target.is_some() && units.iter().any(|id| lands(id) == target) {
+        return Some(format!(
+            "You can't {act} while {who} units in their territory"
+        ));
+    }
+    let other = empire_label_seen(state, d, &[team], lands(first)?);
+    let why = if target.is_some() {
+        "would defend them"
+    } else {
+        "would be your enemy"
+    };
+    Some(format!(
+        "You can't {act} while {who} units in {} territory: {other} {why}",
+        possessive_of(&other)
+    ))
+}
+
+/// Keep `DiplomacyState::grown_over` true after a turn: a unit joins it when open land it stands
+/// on became another team's this turn, and leaves it once it moves or the land is no longer
+/// foreign. Safe to repeat in one turn.
+pub(crate) fn mark_grown_over(before: &GameState, after: &mut GameState) {
+    let Some(mut d) = after.diplomacy.take() else {
+        return;
+    };
+    let was = std::mem::take(&mut d.grown_over);
+    for u in after.units.values().filter(|u| !u.owner.is_barbarian()) {
+        if !land_team(after, u.pos).is_some_and(|t| t != after.team_of(u.owner)) {
+            continue;
+        }
+        let claimed_now = before.map.get(u.pos).is_some_and(|t| t.owner.is_none());
+        let stayed = before.units.get(&u.id).is_some_and(|b| b.pos == u.pos);
+        if claimed_now || (stayed && was.contains(&u.id)) {
+            d.grown_over.insert(u.id);
+        }
+    }
+    after.diplomacy = Some(d);
+}
+
 pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result<(), String> {
+    check_terms(state, player, order)?;
+    match state
+        .diplomacy
+        .as_ref()
+        .and_then(|d| units_inside_refusal(state, d, player, order))
+    {
+        Some(reason) => Err(reason),
+        None => Ok(()),
+    }
+}
+
+/// `check_order` without the units inside (`units_inside`): only what every empire may know.
+fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(), String> {
     let d = state
         .diplomacy
         .as_ref()
@@ -1501,6 +1667,14 @@ fn is_zero(n: &i32) -> bool {
     *n == 0
 }
 
+/// An order your team can't give until these units leave the land they stand in
+/// (`units_inside`): your own and your teammates', never anyone else's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnitsInside {
+    pub order: Order,
+    pub units: Vec<crate::UnitId>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QueuedDiplomaticOrder {
     pub player: PlayerId,
@@ -1621,6 +1795,9 @@ pub struct DiplomacyView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
     pub actions: Vec<DiplomaticAction>,
+    /// The actions blocked only by your team's units in the wrong land, and those units.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub units_inside: Vec<UnitsInside>,
 }
 
 impl DiplomacyView {
@@ -1683,6 +1860,7 @@ pub(crate) fn tactical_view(state: &GameState) -> DiplomacyView {
         renewable_export_credit: BTreeMap::new(),
         deals: false,
         actions: Vec::new(),
+        units_inside: Vec::new(),
     }
 }
 
@@ -1869,6 +2047,7 @@ pub(crate) fn view_detail_with_public(
             renewable_export_credit: BTreeMap::new(),
             deals: false,
             actions: Vec::new(),
+            units_inside: Vec::new(),
         };
     };
     let proposals: Vec<_> = d
@@ -1953,6 +2132,7 @@ pub(crate) fn view_detail_with_public(
         }
     }
     let effective = state.turn + 1;
+    let mut inside = Vec::new();
     let actions = orders
         .into_iter()
         .map(|order| {
@@ -1976,6 +2156,15 @@ pub(crate) fn view_detail_with_public(
             } else {
                 check_order(given, me, &order).err()
             };
+            if let Some(given_d) = given.diplomacy.as_ref()
+                && blocked_reason.is_some()
+                && blocked_reason == units_inside_refusal(given, given_d, me, &order)
+            {
+                inside.push(UnitsInside {
+                    units: units_inside(given, given_d, team, &order),
+                    order: order.clone(),
+                });
+            }
             let cost = order_cost(state, d, team, &order, effective);
             let (new_wars, calls, also_agree) = action_effects(state, d, team, &order);
             let upkeep = signed_kind(d, &order)
@@ -2286,6 +2475,7 @@ pub(crate) fn view_detail_with_public(
         renewable_export_credit,
         deals: state.setup.deals,
         actions,
+        units_inside: inside,
     }
 }
 
@@ -2746,6 +2936,7 @@ pub fn resolve_boundary(
     pre_sale: Option<&GameState>,
     events: &mut Vec<Event>,
 ) {
+    mark_grown_over(before, after);
     let Some(d) = after.diplomacy.as_ref() else {
         return;
     };
@@ -2984,6 +3175,15 @@ fn resolve_boundary_pass(
         else {
             continue;
         };
+        // This War starts after the turn's movement, so a unit that walked in as a friend counts.
+        if let Some(reason) = units_inside_refusal(after, &exit_relations, *player, o) {
+            failed_exits.insert((*team, *other));
+            events.push(Event::OrderFailed {
+                player: *player,
+                reason,
+            });
+            continue;
+        }
         let treaty = relation.security.clone().expect("alliance terms");
         let cost = leave_cost(relation, effective_turn);
         let betrayal = betrays(&exit_relations, *team, o, effective_turn);
@@ -3204,6 +3404,14 @@ fn resolve_boundary_pass(
                 ..
             } => {
                 if let Some(i) = d.calls.iter().position(|c| c.id == proposal) {
+                    // Units that walked in this turn hold up the answer; the call stays open for
+                    // the rest of its window.
+                    if call_void_reason(after, &d, &d.calls[i]).is_none()
+                        && let Some(reason) = units_inside_refusal(after, &d, player, &order)
+                    {
+                        events.push(Event::OrderFailed { player, reason });
+                        continue;
+                    }
                     let call = d.calls.remove(i);
                     let blocked = call_void_reason(after, &d, &call)
                         .or_else(|| call_join_blocked(after, &d, &call, effective_turn));
@@ -3271,7 +3479,15 @@ fn resolve_boundary_pass(
                 } else if !after.player(p.proposer).alive {
                     Some(format!("{} was eliminated", after.player(p.proposer).name))
                 } else if p.kind == TreatyKind::Alliance {
-                    check_alliance(&d, after, p.from, p.to, effective_turn, None).err()
+                    check_alliance(&d, after, p.from, p.to, effective_turn, None)
+                        .err()
+                        .or_else(|| {
+                            // Both sides read this reason: it doesn't say whose units, or where.
+                            [p.from, p.to]
+                                .into_iter()
+                                .any(|t| !units_inside(after, &d, t, &order).is_empty())
+                                .then(|| ALLIANCE_WAR_WAITS.to_string())
+                        })
                 } else if p.kind == TreatyKind::OpenBorders || p.kind == TreatyKind::Trade {
                     check_kind_in(&d, r, p.kind).err()
                 } else {

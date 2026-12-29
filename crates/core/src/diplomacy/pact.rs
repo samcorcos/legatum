@@ -240,12 +240,15 @@ fn team_orders(
 
 /// The members who really stand in the pact this turn: not leaving it with a valid order, and
 /// either already at War with the target or able to declare War on it now (a truce, a Peace
-/// guarantee or an Alliance with the target keeps a member out of the count and the launch).
+/// guarantee or an Alliance with the target keeps a member out of the count and the launch, and
+/// so do its units inside the target's land). `sees` says whose units the reader may know of:
+/// a view must not tell the others that a member's units are inside.
 fn standing_members(
     state: &GameState,
     d: &DiplomacyState,
     pact: &CoalitionPact,
     orders: &BTreeMap<PlayerId, Vec<Order>>,
+    sees: impl Fn(TeamId) -> bool,
 ) -> Vec<TeamId> {
     let declare = Order::DeclareWar {
         against: pact.target,
@@ -262,7 +265,13 @@ fn standing_members(
         })
         .filter(|m| {
             d.at_war(*m, pact.target)
-                || lead_player(state, *m).is_some_and(|p| check_order(state, p, &declare).is_ok())
+                || lead_player(state, *m).is_some_and(|p| {
+                    if sees(*m) {
+                        check_order(state, p, &declare).is_ok()
+                    } else {
+                        check_terms(state, p, &declare).is_ok()
+                    }
+                })
         })
         .collect()
 }
@@ -325,7 +334,7 @@ pub fn launch_due(
     pact: &CoalitionPact,
 ) -> Option<LaunchReason> {
     let none = BTreeMap::new();
-    let standing = standing_members(state, d, pact, &none);
+    let standing = standing_members(state, d, pact, &none, |_| true);
     launch_reason(state, d, pact, &standing, &[])
 }
 
@@ -349,7 +358,7 @@ pub fn launch(
     let Some(pact) = d.pact.clone() else {
         return out;
     };
-    let standing = standing_members(state, d, &pact, orders);
+    let standing = standing_members(state, d, &pact, orders, |_| true);
     let attacked = attacked_now(state, &pact, orders);
     let reason = launch_reason(state, d, &pact, &standing, &attacked);
     if pact.launched.is_none() && reason.is_none() {
@@ -633,7 +642,7 @@ pub(crate) fn view_with_target(
         check_pledge(state, me, pact.target, true).err()
     };
     // Only members who could join a launch count (`standing_members`).
-    let standing = standing_members(state, d, &pact, &BTreeMap::new());
+    let standing = standing_members(state, d, &pact, &BTreeMap::new(), |m| m == team);
     let parts = if pact.launched.is_some() {
         Vec::new()
     } else {

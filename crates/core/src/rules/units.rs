@@ -736,6 +736,8 @@ pub(crate) fn validate_unit_order(
         .city_at(u.pos)
         .filter(|c| state.allied(c.owner, u.owner))
         && !matches!(order, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if *to != u.pos)
+        // The last resort for a unit that can't walk out (`diplomacy::units_inside`).
+        && !matches!(order, Order::DisbandUnit { .. })
     {
         return Err(format!(
             "{} is in allied city {}; it must move out this turn",
