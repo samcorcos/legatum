@@ -571,9 +571,15 @@ impl Board {
         }
     }
 
-    /// Exact combined `[ground, models]` WGSL sources for off-thread WebGPU async pre-compilation.
-    pub fn heavy_shader_sources() -> [String; 2] {
-        [ground::wgsl(), models::wgsl()]
+    /// Exact combined `[ground, models, casters, halve, finish]` WGSL sources for off-thread WebGPU async pre-compilation.
+    pub fn heavy_shader_sources() -> [String; 5] {
+        [
+            ground::wgsl(),
+            models::wgsl(),
+            light::casters_wgsl(),
+            gpu::halve_wgsl(),
+            finish::wgsl(),
+        ]
     }
 
     fn size(&self) -> [i32; 2] {

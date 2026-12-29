@@ -8,6 +8,10 @@ use wgpu::{
 
 const SHADE: TextureFormat = TextureFormat::Rg16Float;
 
+pub fn wgsl() -> String {
+    [include_str!("light.wgsl"), include_str!("finish.wgsl")].join("\n")
+}
+
 pub struct Finish {
     layout: BindGroupLayout,
     soft: wgpu::Sampler,

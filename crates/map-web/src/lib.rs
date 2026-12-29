@@ -90,15 +90,15 @@ mod wasm {
         })
     }
 
-    /// Return `[groundWgsl, modelsWgsl]` so the browser can pre-compile the heaviest pipelines
-    /// off the GPU compositor thread via `GPUDevice.createRenderPipelineAsync()` before `open_map`
-    /// runs synchronous `wgpu` pipeline creation (#4086).
+    /// Return `[groundWgsl, modelsWgsl, castersWgsl, halveWgsl, finishWgsl]` so the browser can
+    /// pre-compile startup pipelines off the GPU compositor thread via `GPUDevice.createRenderPipelineAsync()`
+    /// before `open_map` runs synchronous `wgpu` pipeline creation (#4086).
     #[wasm_bindgen]
     pub fn shader_sources() -> js_sys::Array {
-        let [ground, models] = Board::heavy_shader_sources();
         let out = js_sys::Array::new();
-        out.push(&JsValue::from_str(&ground));
-        out.push(&JsValue::from_str(&models));
+        for source in Board::heavy_shader_sources() {
+            out.push(&JsValue::from_str(&source));
+        }
         out
     }
 

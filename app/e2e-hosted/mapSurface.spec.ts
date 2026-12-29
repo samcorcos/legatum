@@ -1281,32 +1281,38 @@ test.describe('optional Rust map surface', () => {
         if (e.sampler) out.sampler = { type: e.sampler.type ?? 'filtering' };
         return out;
       };
-      const normPipe = (d: PipeDesc) => ({
-        key: `${d.vertex.entryPoint ?? ''}/${d.fragment?.entryPoint ?? ''}`,
-        layout: d.layout === 'auto' ? 'auto' : (pls.get(d.layout as object) ?? 'unknown'),
-        buffers: [...(d.vertex.buffers ?? [])].map(b => b && ({
-          arrayStride: b.arrayStride,
-          stepMode: b.stepMode ?? 'vertex',
-          attributes: [...b.attributes].map(a => ({ shaderLocation: a.shaderLocation, offset: a.offset, format: a.format }))
-            .sort((x, y) => x.shaderLocation - y.shaderLocation),
-        })),
-        primitive: {
-          topology: d.primitive?.topology ?? 'triangle-list',
-          frontFace: d.primitive?.frontFace ?? 'ccw',
-          cullMode: d.primitive?.cullMode ?? 'none',
-        },
-        depthStencil: d.depthStencil ? {
-          format: d.depthStencil.format,
-          depthWriteEnabled: !!d.depthStencil.depthWriteEnabled,
-          depthCompare: d.depthStencil.depthCompare ?? 'always',
-        } : null,
-        multisample: { count: d.multisample?.count ?? 1 },
-        targets: d.fragment ? [...d.fragment.targets].map(t => t && ({
-          format: t.format,
-          blend: t.blend ?? null,
-          writeMask: t.writeMask ?? 0xf,
-        })) : null,
-      });
+      const normPipe = (d: PipeDesc) => {
+        const baseKey = `${d.vertex.entryPoint ?? ''}/${d.fragment?.entryPoint ?? ''}`;
+        const targetFormats = d.fragment ? [...d.fragment.targets].map(t => t?.format ?? 'none').join(',') : '';
+        // `whole/halve` is built for both `rgba8unorm` and `rgba8unorm-srgb`; keep both entries distinct.
+        const key = baseKey === 'whole/halve' ? `${baseKey}:${targetFormats}` : baseKey;
+        return {
+          key,
+          layout: d.layout === 'auto' ? 'auto' : (pls.get(d.layout as object) ?? 'unknown'),
+          buffers: [...(d.vertex.buffers ?? [])].map(b => b && ({
+            arrayStride: b.arrayStride,
+            stepMode: b.stepMode ?? 'vertex',
+            attributes: [...b.attributes].map(a => ({ shaderLocation: a.shaderLocation, offset: a.offset, format: a.format }))
+              .sort((x, y) => x.shaderLocation - y.shaderLocation),
+          })),
+          primitive: {
+            topology: d.primitive?.topology ?? 'triangle-list',
+            frontFace: d.primitive?.frontFace ?? 'ccw',
+            cullMode: d.primitive?.cullMode ?? 'none',
+          },
+          depthStencil: d.depthStencil ? {
+            format: d.depthStencil.format,
+            depthWriteEnabled: !!d.depthStencil.depthWriteEnabled,
+            depthCompare: d.depthStencil.depthCompare ?? 'always',
+          } : null,
+          multisample: { count: d.multisample?.count ?? 1 },
+          targets: d.fragment ? [...d.fragment.targets].map(t => t && ({
+            format: t.format,
+            blend: t.blend ?? null,
+            writeMask: t.writeMask ?? 0xf,
+          })) : null,
+        };
+      };
 
       const recorded = { asyncPipes: {} as Record<string, ReturnType<typeof normPipe>>, syncPipes: {} as Record<string, ReturnType<typeof normPipe>> };
       (window as unknown as { __pipeAudit: typeof recorded }).__pipeAudit = recorded;
@@ -1350,26 +1356,35 @@ test.describe('optional Rust map surface', () => {
       'page/paint_page',
       'page/paint_page_and_crops',
       'ground/ground_color',
+      'ground_sun/',
+      'skirt/veil_color',
+      'floor_of_fog/veil_color',
       'still/solid_color',
+      'still_sun/',
       'still/town_color',
       'bending_simply/solid_color',
+      'bending_simply_sun/',
+      'whole/gathered',
+      'whole/spread',
+      'whole/halve:rgba8unorm',
+      'whole/halve:rgba8unorm-srgb',
+      'whole/lines',
+      'whole/contact',
+      'whole/calm',
+      'whole/laid',
     ];
     expect(Object.keys(audit.asyncPipes).sort()).toEqual([...expectedAsync].sort());
     for (const key of expectedAsync) {
       expect(audit.asyncPipes[key]!.layout, `${key} must use an explicit layout`).not.toBe('auto');
       expect(audit.asyncPipes[key]!.layout, `${key} layout resolved`).not.toBe('unknown');
     }
-    const mustHitOnTurn1 = [
-      'page/paint_page',
-      'page/paint_page_and_crops',
-      'ground/ground_color',
-      'still/solid_color',
-      'bending_simply/solid_color',
-    ];
+    const mustHitOnTurn1 = expectedAsync.filter(k => k !== 'still/town_color');
     for (const key of mustHitOnTurn1) {
       expect(audit.syncPipes[key], `${key} created on turn 1`).toBeDefined();
       expect(audit.asyncPipes[key], `${key} pre-compiled descriptor matches live wgpu descriptor`).toEqual(audit.syncPipes[key]);
     }
+    // `still/town_color` only draws for tall late-era towns, but shares the exact layout, buffers, depth, MSAA and targets of `still/solid_color`.
+    expect({ ...audit.asyncPipes['still/town_color'], key: '' }).toEqual({ ...audit.syncPipes['still/solid_color'], key: '' });
     expect(errors).toEqual([]);
   });
 

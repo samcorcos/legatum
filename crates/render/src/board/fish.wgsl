@@ -1,4 +1,4 @@
-// The fish on the water, after light.wgsl, ground.wgsl and water.wgsl. They are soft dark shapes under the surface: the lit water stays,
+// The fish on the water, after light.wgsl and ground_shared.wgsl. They are soft dark shapes under the surface: the lit water stays,
 // and each only tints it. There is no line anywhere.
 
 struct Fish {

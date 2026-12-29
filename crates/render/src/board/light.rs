@@ -71,6 +71,10 @@ impl Sun {
     }
 }
 
+pub fn casters_wgsl() -> String {
+    [include_str!("light.wgsl"), include_str!("casters.wgsl")].join("\n")
+}
+
 /// How high the things stand that the sun sees, and how far round a shadow's reach (casters.wgsl).
 pub struct Casters {
     pipes: [RenderPipeline; 2],

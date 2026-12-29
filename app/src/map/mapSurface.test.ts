@@ -776,7 +776,7 @@ it('lays each painted ground once, tundra when this seat first knows some, and a
   next.dispose();
 });
 
-it('warmMapSurface waits for the film, pre-compiles 6 explicit-layout shaders once via createRenderPipelineAsync, aborts cleanly, and skips on film timeout', async () => {
+it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shaders once via createRenderPipelineAsync, aborts cleanly, and skips on film timeout', async () => {
   activation();
   resetMapSurfaceWarmForTest();
   const createBindGroupLayout = vi.fn((d: unknown) => d);
@@ -800,7 +800,7 @@ it('warmMapSurface waits for the film, pre-compiles 6 explicit-layout shaders on
   let releaseFilm!: (ok: boolean) => void;
   const filmWait = new Promise<boolean>((r) => { releaseFilm = r; });
   const init = vi.fn(async () => {});
-  const shaderSources = vi.fn(() => ['// ground', '// models']);
+  const shaderSources = vi.fn(() => ['// ground', '// models', '// casters', '// halve', '// finish']);
   const load = vi.fn(async () => ({ default: init, open_map: vi.fn(), shader_sources: shaderSources }));
   const runtime = { load, wasm: './assets/legatum_map_bg-1.wasm' };
 
@@ -817,14 +817,14 @@ it('warmMapSurface waits for the film, pre-compiles 6 explicit-layout shaders on
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => false, runtime });
   expect(load).not.toHaveBeenCalled();
 
-  // Completing warm-up initializes WASM and compiles all 6 explicit-layout pipelines once; a second call is a no-op.
+  // Completing warm-up initializes WASM and compiles all 19 explicit-layout startup pipelines once; a second call is a no-op.
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   expect(load).toHaveBeenCalledTimes(1);
   expect(init).toHaveBeenCalledTimes(1);
-  expect(createBindGroupLayout).toHaveBeenCalledTimes(6);
-  expect(createPipelineLayout).toHaveBeenCalledTimes(3);
-  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(6);
+  expect(createBindGroupLayout).toHaveBeenCalledTimes(9);
+  expect(createPipelineLayout).toHaveBeenCalledTimes(7);
+  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(19);
   expect(destroy).toHaveBeenCalledTimes(1);
 
   // Validation failures during speculative warm-up are isolated and do not latch warmed state.

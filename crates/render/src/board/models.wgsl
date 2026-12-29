@@ -1,4 +1,4 @@
-// Everything solid that stands on the board, after light.wgsl and ground.wgsl.
+// Everything solid that stands on the board, after light.wgsl and ground_shared.wgsl.
 @group(3) @binding(0) var paint: texture_2d<f32>;
 // A row for each pose, three texels a bone.
 @group(3) @binding(1) var poses: texture_2d<f32>;

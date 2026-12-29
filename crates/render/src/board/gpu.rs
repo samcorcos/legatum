@@ -326,6 +326,10 @@ impl Draw<'_> {
     }
 }
 
+pub fn halve_wgsl() -> String {
+    include_str!("halve.wgsl").into()
+}
+
 /// Fills a texture's lower levels, each the average of the four texels above it.
 pub struct Halver {
     module: ShaderModule,

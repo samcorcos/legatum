@@ -217,14 +217,16 @@ type GpuLike = {
       destroy(): void;
     }>;
   } | null>;
+  getPreferredCanvasFormat?(): string;
 };
 
 /**
- * Compile the heaviest ground + models pipelines via `GPUDevice.createRenderPipelineAsync()` using
- * explicit bind group / pipeline layouts matching `crates/render/src/board/` (`gpu::DEPTH` = `depth24plus`,
- * `gpu::PICTURE` = `rgba8unorm`, 4x MSAA, VERTEX|FRAGMENT visibility) so Chrome/Dawn compiles Metal/DXIL/SPIR-V
- * on its background worker pool and reuses the compiled binaries when `wgpu` runs synchronous
- * `create_render_pipeline` (#4086). Errors are isolated in a validation scope and never affect the game device.
+ * Compile every `Board::new` pipeline plus Turn-1 model/town pipelines via
+ * `GPUDevice.createRenderPipelineAsync()` using explicit bind group / pipeline layouts matching
+ * `crates/render/src/board/` (`gpu::DEPTH` = `depth24plus`, `gpu::PICTURE` = `rgba8unorm`, 4x MSAA,
+ * VERTEX|FRAGMENT visibility) so Chrome/Dawn compiles Metal/DXIL/SPIR-V on its background worker
+ * pool and reuses the compiled binaries when `wgpu` runs synchronous `create_render_pipeline` (#4086).
+ * Errors are isolated in a validation scope and never affect the game device.
  */
 function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
   if (shadersWarmed || !renderer.shader_sources) return Promise.resolve();
@@ -232,8 +234,9 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
   const gpu = (navigator as { gpu?: GpuLike }).gpu;
   if (!gpu?.requestAdapter) return Promise.resolve();
   const sources = renderer.shader_sources();
-  if (sources.length < 2) return Promise.resolve();
-  const [groundCode, modelsCode] = sources;
+  if (sources.length < 5) return Promise.resolve();
+  const [groundCode, modelsCode, castersCode, halveCode, finishCode] = sources;
+  const screenFormat = (gpu.getPreferredCanvasFormat?.() ?? 'bgra8unorm').replace(/-srgb$/, '');
   const run = (async () => {
     const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' });
     if (!adapter?.requestDevice) return;
@@ -263,22 +266,42 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
         f2d,
         filtering,
       ]);
-      // `board/ground.rs::GroundBuilder::new` (`layouts[0]`, `layouts[1]`).
+      // `board/ground.rs::Ground::new` (`layouts[0]`, `layouts[1]`).
       const g0 = bgl([f2d, f2d, u2d, f2d, filtering, f2dArray, filtering, f2dArray, f2dArray]);
       const g1 = bgl([f2dArray, u2d, f2d, f2d]);
-      // `board/crops.rs::Crops::new` and `board/models.rs::Models::new`.
+      // `board/crops.rs::Crops::new`, `board/models.rs::Models::new`, `light.rs::Casters::new`,
+      // `gpu.rs::Halver::new`, and `finish.rs::Finish::new`.
       const crops = bgl([f2dArray]);
       const modelBind = bgl([
         f2d,
         { texture: { sampleType: 'unfilterable-float', viewDimension: '2d', multisampled: false } },
       ]);
+      const castersBind = bgl([
+        { texture: { sampleType: 'depth', viewDimension: '2d', multisampled: false } },
+        f2d,
+        { sampler: { type: 'non-filtering' } },
+      ]);
+      const halveBind = bgl([f2d]);
+      const finishBind = bgl([
+        { texture: { sampleType: 'depth', viewDimension: '2d', multisampled: true } },
+        f2d,
+        f2d,
+        filtering,
+      ]);
 
       const pageLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0] });
       const groundLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, g0, g1, crops] });
       const modelsLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, g0, g1, modelBind] });
+      const modelsSunLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0, g1, modelBind] });
+      const castersLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, castersBind] });
+      const halveLayout = device.createPipelineLayout({ bindGroupLayouts: [halveBind] });
+      const finishLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, finishBind] });
 
       const ground = device.createShaderModule({ code: groundCode! });
       const models = device.createShaderModule({ code: modelsCode! });
+      const casters = device.createShaderModule({ code: castersCode! });
+      const halve = device.createShaderModule({ code: halveCode! });
+      const finish = device.createShaderModule({ code: finishCode! });
       const pageBufs = [{
         arrayStride: 32,
         stepMode: 'instance',
@@ -290,6 +313,9 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       const hexBufs = [
         { arrayStride: 8, stepMode: 'vertex', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] },
         { arrayStride: 8, stepMode: 'instance', attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x2' }] },
+      ];
+      const edgeBufs = [
+        { arrayStride: 12, stepMode: 'instance', attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x3' }] },
       ];
       const cornerBuf = {
         arrayStride: 24,
@@ -326,6 +352,14 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       const pictureDepth = { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'less-equal' };
       const pictureMsaa = { count: 4 };
       const pictureTarget = [{ format: 'rgba8unorm' }];
+      const flat = (layout: unknown, module: unknown, entryPoint: string, format: string) =>
+        device.createRenderPipelineAsync({
+          layout,
+          vertex: { module, entryPoint: 'whole', buffers: [] },
+          primitive: { topology: 'triangle-list' },
+          multisample: { count: 1 },
+          fragment: { module, entryPoint, targets: [{ format }] },
+        });
       await Promise.all([
         device.createRenderPipelineAsync({
           layout: pageLayout,
@@ -348,12 +382,42 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           fragment: { module: ground, entryPoint: 'ground_color', targets: pictureTarget },
         }),
         device.createRenderPipelineAsync({
+          layout: pageLayout,
+          vertex: { module: ground, entryPoint: 'ground_sun', buffers: hexBufs },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: pictureDepth,
+          multisample: { count: 1 },
+        }),
+        device.createRenderPipelineAsync({
+          layout: groundLayout,
+          vertex: { module: ground, entryPoint: 'skirt', buffers: edgeBufs },
+          primitive: { topology: 'triangle-strip' },
+          depthStencil: pictureDepth,
+          multisample: pictureMsaa,
+          fragment: { module: ground, entryPoint: 'veil_color', targets: pictureTarget },
+        }),
+        device.createRenderPipelineAsync({
+          layout: groundLayout,
+          vertex: { module: ground, entryPoint: 'floor_of_fog', buffers: [] },
+          primitive: { topology: 'triangle-strip' },
+          depthStencil: pictureDepth,
+          multisample: pictureMsaa,
+          fragment: { module: ground, entryPoint: 'veil_color', targets: pictureTarget },
+        }),
+        device.createRenderPipelineAsync({
           layout: modelsLayout,
           vertex: { module: models, entryPoint: 'still', buffers: [cornerBuf, standBuf] },
           primitive: { topology: 'triangle-list' },
           depthStencil: pictureDepth,
           multisample: pictureMsaa,
           fragment: { module: models, entryPoint: 'solid_color', targets: pictureTarget },
+        }),
+        device.createRenderPipelineAsync({
+          layout: modelsSunLayout,
+          vertex: { module: models, entryPoint: 'still_sun', buffers: [cornerBuf, standBuf] },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: pictureDepth,
+          multisample: { count: 1 },
         }),
         device.createRenderPipelineAsync({
           layout: modelsLayout,
@@ -371,6 +435,21 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           multisample: pictureMsaa,
           fragment: { module: models, entryPoint: 'solid_color', targets: pictureTarget },
         }),
+        device.createRenderPipelineAsync({
+          layout: modelsSunLayout,
+          vertex: { module: models, entryPoint: 'bending_simply_sun', buffers: [cornerBuf, standBuf, holdBuf] },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: pictureDepth,
+          multisample: { count: 1 },
+        }),
+        flat(castersLayout, casters, 'gathered', 'rg16float'),
+        flat(castersLayout, casters, 'spread', 'rg16float'),
+        flat(halveLayout, halve, 'halve', 'rgba8unorm'),
+        flat(halveLayout, halve, 'halve', 'rgba8unorm-srgb'),
+        flat(halveLayout, halve, 'lines', 'r8unorm'),
+        flat(finishLayout, finish, 'contact', 'rg16float'),
+        flat(finishLayout, finish, 'calm', 'rg16float'),
+        flat(finishLayout, finish, 'laid', screenFormat),
       ]);
       const err = await device.popErrorScope();
       if (!err) shadersWarmed = true;
