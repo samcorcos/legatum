@@ -5,7 +5,7 @@
 .wonder-history summary { cursor: pointer; color: var(--accent); padding: 8px 0; }
 .wonder-history a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule-2); text-underline-offset: 3px; overflow-wrap: anywhere; }
 .wonder-history a:hover { text-decoration-color: currentColor; }
-.wonder-history summary:focus-visible, .wonder-history a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wonder-history summary:focus-visible, .wonder-history a:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 3px; }
 .wonder-history ul { padding-left: 20px; }
 .moment-lane:has(.moment-world-wonder) { z-index: 80; }
 .world-wonder-backdrop { position: fixed; inset: 0; background: #100e0a99; pointer-events: auto; }
@@ -19,4 +19,4 @@
 }
 
 .moment-world-wonder [data-wonder-history].btn { font-size: 13px; text-transform: none; letter-spacing: normal; color: var(--accent); }
-.moment-world-wonder [data-wonder-history].btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.moment-world-wonder [data-wonder-history].btn:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 3px; }

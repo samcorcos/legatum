@@ -342,7 +342,9 @@ fn check_order(
             let rules = state.setup.rule_experiments;
             return Err(if p.techs.contains(&tech) {
                 format!("{} is already researched", data::tech_name_in(rules, tech))
-            } else if let Some(blocker) = crate::eras::research_blocker(&p.techs, tech) {
+            } else if let Some(blocker) =
+                crate::eras::research_blocker(state.setup.rule_experiments, &p.techs, tech)
+            {
                 crate::eras::blocker_message_in(rules, tech, &blocker, false)
             } else {
                 format!(
@@ -364,7 +366,9 @@ fn check_order(
                         "{name} appears more than once in the research queue"
                     ));
                 }
-                if let Some(blocker) = crate::eras::queue_blocker(&p.techs, techs, i) {
+                if let Some(blocker) =
+                    crate::eras::queue_blocker(state.setup.rule_experiments, &p.techs, techs, i)
+                {
                     return Err(crate::eras::blocker_message_in(
                         rules, *tech, &blocker, true,
                     ));
@@ -2694,6 +2698,7 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
 
 /// Keeps a plan legal after a completed technology updates the known set.
 fn normalize_research(state: &mut GameState, id: PlayerId) {
+    let rules = state.setup.rule_experiments;
     let player = state.player_mut(id);
     let techs = player.techs.clone();
     let mut seen = BTreeSet::new();
@@ -2704,7 +2709,7 @@ fn normalize_research(state: &mut GameState, id: PlayerId) {
     // `techs` plus the legal entries ahead of it, dropping broken entries and their dependents.
     let mut ahead = techs.clone();
     player.research_queue.retain(|t| {
-        if crate::eras::researchable_with(&ahead, *t) {
+        if crate::eras::researchable_with(rules, &ahead, *t) {
             ahead.insert(*t);
             true
         } else {
@@ -2713,7 +2718,7 @@ fn normalize_research(state: &mut GameState, id: PlayerId) {
     });
     if player
         .researching
-        .is_some_and(|t| !crate::eras::researchable_with(&techs, t))
+        .is_some_and(|t| !crate::eras::researchable_with(rules, &techs, t))
     {
         player.researching = player.research_queue.first().copied();
     }
@@ -2734,7 +2739,7 @@ pub fn follow_research_goal(state: &mut GameState, id: PlayerId) {
     if !state.player(id).research_queue.is_empty() {
         return;
     }
-    let queue = crate::eras::research_path(&techs, goal);
+    let queue = crate::eras::research_path(state.setup.rule_experiments, &techs, goal);
     let player = state.player_mut(id);
     player.researching = queue.first().copied();
     player.research_queue = queue;
@@ -2899,7 +2904,11 @@ pub fn next_release(state: &GameState, city: &City) -> Option<Hex> {
         let t = state.map.get(h).expect("held tile on map");
         let strategic = t.resource.is_some_and(|r| {
             crate::resources::is_strategic(r)
-                && crate::resources::known_to(r, &state.player(city.owner).techs)
+                && crate::resources::known_to(
+                    state.setup.rule_experiments,
+                    r,
+                    &state.player(city.owner).techs,
+                )
         });
         economy::tile_score(
             economy::owner_tile_potential(state, city.owner, t),

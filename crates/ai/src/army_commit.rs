@@ -56,6 +56,7 @@ impl Planner<'_> {
                 .iter()
                 .copied()
                 .filter(|t| legatum_core::eras::era_of_tech(*t) == era)
+                .filter(|t| legatum_core::eras::in_tree(v.rule_experiments, *t))
                 .map(|t| self.tech_value(t))
                 .max()
                 .unwrap_or(0)

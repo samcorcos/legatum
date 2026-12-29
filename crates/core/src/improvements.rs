@@ -93,8 +93,15 @@ pub fn terrain_unlock_tech(kind: ImprovementKind) -> Option<TechId> {
 
 /// The improvement kind applicable to `tile` given `knows`: the known resource's improvement,
 /// or the terrain's non-resource improvement when no known resource sits on the tile.
-pub fn kind_for_tile(tile: &Tile, knows: impl Fn(TechId) -> bool) -> Option<ImprovementKind> {
-    if let Some(r) = tile.resource.filter(|r| resources::known(*r, &knows)) {
+pub fn kind_for_tile(
+    rules: crate::experiments::RuleExperiments,
+    tile: &Tile,
+    knows: impl Fn(TechId) -> bool,
+) -> Option<ImprovementKind> {
+    if let Some(r) = tile
+        .resource
+        .filter(|r| resources::known(rules, *r, &knows))
+    {
         Some(kind_for(r))
     } else {
         terrain_kind(tile.terrain)
@@ -124,7 +131,9 @@ pub fn tile_kind_with(
     }
     if let Some(owner) = tile.owner {
         let techs = &state.player(owner).techs;
-        kind_for_tile(tile, |tech| techs.contains(&tech))
+        kind_for_tile(state.setup.rule_experiments, tile, |tech| {
+            techs.contains(&tech)
+        })
     } else {
         tile.resource
             .map(kind_for)
@@ -250,8 +259,12 @@ pub fn production_bonus_tech(resource: Resource) -> Option<TechId> {
 }
 
 /// What an improved resource adds to its tile for an owner with this knowledge.
-pub fn resource_yields(resource: Resource, knows: impl Fn(TechId) -> bool) -> Yields {
-    if !resources::known(resource, &knows) {
+pub fn resource_yields(
+    rules: crate::experiments::RuleExperiments,
+    resource: Resource,
+    knows: impl Fn(TechId) -> bool,
+) -> Yields {
+    if !resources::known(rules, resource, &knows) {
         return Yields::ZERO;
     }
     let mut y = resources::stats(resource).bonus;
@@ -297,13 +310,17 @@ pub fn is_repair_kind(state: &GameState, tile: Hex, kind: ImprovementKind) -> bo
 /// When a mismatched terrain improvement sits on a revealed resource (e.g. a Farm on Oil), the
 /// tile keeps paying its terrain improvement yield until the resource improvement is built over it.
 pub fn tile_improvement_yields(
+    rules: crate::experiments::RuleExperiments,
     tile: &Tile,
     centre: bool,
     knows: impl Fn(TechId) -> bool,
 ) -> Yields {
-    if let Some(r) = tile.resource.filter(|r| resources::known(*r, &knows)) {
+    if let Some(r) = tile
+        .resource
+        .filter(|r| resources::known(rules, *r, &knows))
+    {
         if centre || (has_resource_improvement(tile, r) && !tile.pillaged) {
-            return resource_yields(r, knows);
+            return resource_yields(rules, r, knows);
         }
         if !centre
             && tile.improved
@@ -358,7 +375,7 @@ pub fn check<R: economy::Reason>(
     let player = state.player(city.owner);
     let known_resource = t
         .resource
-        .filter(|r| resources::known_to(*r, &player.techs));
+        .filter(|r| resources::known_to(state.setup.rule_experiments, *r, &player.techs));
     tile_improvement_check(
         t.terrain,
         known_resource,
@@ -457,7 +474,7 @@ pub fn gives_nothing_for(
         return false;
     }
     let mut y = match resource {
-        Some(r) => resource_yields(r, knows),
+        Some(r) => resource_yields(rules, r, knows),
         None => terrain_yields(improvement, knows),
     };
     if no_production {
@@ -483,7 +500,7 @@ pub fn gives_nothing(state: &GameState, owner: PlayerId, item: ProductionItem) -
         .map
         .get(tile)
         .and_then(|t| t.resource)
-        .filter(|r| resources::known(*r, knows));
+        .filter(|r| resources::known(state.setup.rule_experiments, *r, knows));
     gives_nothing_for(
         state.setup.rule_experiments,
         player.faction,
@@ -508,7 +525,7 @@ pub fn candidates(state: &GameState, city: &City) -> Vec<ProductionItem> {
         if tile.owner != Some(city.owner) {
             continue;
         }
-        let Some(kind) = kind_for_tile(tile, knows) else {
+        let Some(kind) = kind_for_tile(state.setup.rule_experiments, tile, knows) else {
             continue;
         };
         if check::<economy::Blocked>(state, city, kind, h).is_none() {
@@ -528,9 +545,9 @@ pub fn candidates(state: &GameState, city: &City) -> Vec<ProductionItem> {
 pub fn complete_kind(state: &mut GameState, tile: Hex, kind: ImprovementKind) {
     let is_resource = state.map.get(tile).is_some_and(|t| {
         t.resource.is_some_and(|r| {
-            let known = t
-                .owner
-                .is_none_or(|o| resources::known_to(r, &state.player(o).techs));
+            let known = t.owner.is_none_or(|o| {
+                resources::known_to(state.setup.rule_experiments, r, &state.player(o).techs)
+            });
             known && kind_for(r) == kind
         })
     });
@@ -546,7 +563,9 @@ pub fn complete(state: &mut GameState, tile: Hex) {
     let kind = state.map.get(tile).and_then(|t| {
         if let Some(owner) = t.owner {
             let techs = &state.player(owner).techs;
-            kind_for_tile(t, |tech| techs.contains(&tech))
+            kind_for_tile(state.setup.rule_experiments, t, |tech| {
+                techs.contains(&tech)
+            })
         } else {
             t.resource.map(kind_for).or_else(|| terrain_kind(t.terrain))
         }

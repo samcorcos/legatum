@@ -42,6 +42,7 @@ pub(crate) fn is_military_tech(tech: TechId) -> bool {
             | Machinery
             | Chivalry
             | Gunpowder
+            | PikeAndShot
             | Metallurgy
             | MilitaryEngineering
             | Rifling
@@ -49,6 +50,7 @@ pub(crate) fn is_military_tech(tech: TechId) -> bool {
             | Cannonry
             | ReplaceableParts
             | Combustion
+            | Automobile
             | Steel
             | Flight
             | Robotics
@@ -57,11 +59,11 @@ pub(crate) fn is_military_tech(tech: TechId) -> bool {
 }
 
 /// Whether the technology reveals a strategic resource (Iron Working, Gunpowder, Industrialization,
-/// Combustion, Autonomous Systems).
-fn reveals_resource(tech: TechId) -> bool {
+/// Combustion, and Autonomous Systems or in Industry Semiconductors).
+fn reveals_resource(rules: legatum_core::experiments::RuleExperiments, tech: TechId) -> bool {
     legatum_core::resources::Resource::STRATEGIC
         .into_iter()
-        .any(|r| legatum_core::resources::stats(r).revealed_by == Some(tech))
+        .any(|r| legatum_core::resources::revealed_by(rules, r) == Some(tech))
 }
 
 /// The technologies that grow the economy or science, wanted first while at peace.
@@ -77,6 +79,7 @@ fn is_growth_tech(tech: TechId) -> bool {
             | CropRotation
             | Banking
             | PrintingPress
+            | ScientificMethod
             | Industrialization
             | Electricity
             | Refrigeration
@@ -223,7 +226,9 @@ impl Planner<'_> {
                 Row {
                     tech: o.tech,
                     military_first: signals.urgent
-                        && (military || air_urgent || reveals_resource(o.tech)),
+                        && (military
+                            || air_urgent
+                            || reveals_resource(self.view().rule_experiments, o.tech)),
                     cost: o.cost.total,
                     score,
                 }
@@ -310,6 +315,8 @@ impl Planner<'_> {
                     scale(if has_flight { bonus * 3 } else { bonus * 2 })
                 }
                 TechId::JetEngines if has_oil => scale(bonus * 2),
+                // Industry: Semiconductors stands before Jet Engines.
+                TechId::Semiconductors if has_oil && has_flight => scale(bonus * 2),
                 TechId::StealthTechnology if has_silicon => scale(bonus * 2),
                 // Once Flight + Oil are held, clear remaining Era 4 foundation techs blocking
                 // AirPower ahead of optional Era 5 detours.
@@ -371,15 +378,20 @@ impl Planner<'_> {
 
     /// Fixed per technology and seat, so a re-evaluation never flips equal technologies.
     fn stable_jitter(&self, tech: TechId) -> i32 {
-        // Keep existing jitter keys when inserting technologies into earlier eras.
-        let key = match tech {
-            TechId::Sailing => 49,
-            TechId::Refrigeration => 50,
-            _ => {
-                tech as u64
-                    - u64::from(tech > TechId::Sailing)
-                    - u64::from(tech > TechId::Refrigeration)
-            }
+        // Keep existing jitter keys when inserting technologies into earlier eras: these take the
+        // next free key, in the order they were added, and the rest count without them.
+        const INSERTED: [TechId; 7] = [
+            TechId::Sailing,
+            TechId::Refrigeration,
+            TechId::PikeAndShot,
+            TechId::ScientificMethod,
+            TechId::Automobile,
+            TechId::Penicillin,
+            TechId::Semiconductors,
+        ];
+        let key = match INSERTED.iter().position(|t| *t == tech) {
+            Some(i) => 49 + i as u64,
+            None => tech as u64 - INSERTED.iter().filter(|t| **t < tech).count() as u64,
         };
         let mut r = legatum_core::rng::Rng::derive(
             self.seed,
@@ -486,7 +498,7 @@ impl Planner<'_> {
     /// Gene `reveal_tech_bonus`: the technology that reveals a strategic resource is worth more,
     /// until the empire knows it, because every deposit decision waits on it.
     fn reveal_tech_value(&self, tech: TechId) -> i32 {
-        if reveals_resource(tech) {
+        if reveals_resource(self.view().rule_experiments, tech) {
             self.decisions.reveal_tech_bonus
         } else {
             0
@@ -658,7 +670,14 @@ impl Planner<'_> {
         // The opening foundation (food, production, a Library) before the rest of the Ancient
         // era, for an empire that follows no committed strategy.
         let foundation = if self.strategy.is_none()
-            && self.view().research.known.len() < 6
+            && self
+                .view()
+                .research
+                .known
+                .iter()
+                .filter(|t| legatum_core::eras::in_tree(self.view().rule_experiments, **t))
+                .count()
+                < 6
             && matches!(
                 tech,
                 TechId::Irrigation | TechId::BronzeWorking | TechId::Writing
@@ -796,10 +815,14 @@ impl Planner<'_> {
                 }
                 TechId::Education => 80 + k.science * 2,
                 TechId::PrintingPress => 80 + k.science * 2 + k.economy / 2,
+                TechId::ScientificMethod => 60 + k.science * 2,
                 TechId::CropRotation => {
                     70 + k.economy + 60 * stalled_growth.min(3) + self.decisions.crop_tech_bonus
                 }
-                TechId::Gunpowder => 60 + k.military + if arms_race { 120 } else { 0 },
+                // In Industry Gunpowder only reveals Niter; its units come with Pike and Shot.
+                TechId::Gunpowder | TechId::PikeAndShot => {
+                    60 + k.military + if arms_race { 120 } else { 0 }
+                }
                 TechId::MilitaryEngineering => {
                     20 + k.military / 2 + if threatened { 120 } else { 0 }
                 }
@@ -889,6 +912,7 @@ impl Planner<'_> {
                 TechId::Refrigeration => 35 + k.economy / 2 + 20 * stalled_growth.min(3),
                 // The Supermarket, the Food line's third building.
                 TechId::GreenRevolution => 70 + k.economy + 60 * stalled_growth.min(3),
+                TechId::Semiconductors => 40 + k.economy / 2 + k.science / 2,
                 TechId::FusionPower => 100 + k.economy + self.ctx.own_cities.len() as i32 * 12,
                 TechId::StealthTechnology => {
                     40 + k.military
@@ -917,8 +941,10 @@ impl Planner<'_> {
                 | TechId::ReplaceableParts
                 | TechId::Rifling
                 | TechId::Cannonry
+                | TechId::Automobile
                 | TechId::Steel
                 | TechId::Flight
+                | TechId::Penicillin
                 | TechId::MassMobilisation
                 | TechId::Rocketry
                 | TechId::ArmouredWarfare
@@ -1175,7 +1201,8 @@ mod tests {
         let queue = queue_of(&p);
         // A threatened empire's first tier is the unit and defence technologies plus the one
         // that reveals the era's resource: units need the deposits.
-        let first_tier = |t: &TechId| is_military_tech(*t) || reveals_resource(*t);
+        let first_tier =
+            |t: &TechId| is_military_tech(*t) || reveals_resource(p.view().rule_experiments, *t);
         let military_first = queue.iter().take_while(|t| first_tier(t)).count();
         let quiet_first = quiet.iter().take_while(|t| first_tier(t)).count();
         assert!(military_first >= quiet_first, "{quiet:?} vs {queue:?}");

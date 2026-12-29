@@ -275,7 +275,7 @@ impl ClientSession {
                 .refusal(Order::UpgradeUnit { unit: unit.id })
                 .map(|why| plain_reason(&why))
                 .or_else(|| {
-                    let tech = legatum_core::data::unit_stats(to).requires?;
+                    let tech = legatum_core::data::unit_requires(view.rule_experiments, to)?;
                     (!view.research.known.contains(&tech)).then(|| {
                         format!(
                             "Needs {}.",

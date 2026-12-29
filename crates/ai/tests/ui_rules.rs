@@ -5,6 +5,7 @@
 use legatum_core::{
     BuildingKind, Faction, ImprovementKind, Resource, TechId, Terrain, UnitKind, data,
     diplomacy::{ALLIANCE_PROTECTED_TURNS, BETRAYAL_TURNS, PEACE_TRUCE_TURNS, TreatyKind},
+    experiments::RuleExperiments,
     goals, resources,
     rules::promotion,
 };
@@ -20,6 +21,82 @@ fn ui_units() -> impl Iterator<Item = UnitKind> {
     UnitKind::ALL
         .into_iter()
         .filter(|u| *u != UnitKind::HeirToTheThrone)
+}
+
+/// The technologies this mode's tree leaves out (`eras::in_tree`).
+fn left_out(rules: RuleExperiments) -> Vec<TechId> {
+    TechId::ALL
+        .into_iter()
+        .filter(|tech| !legatum_core::eras::in_tree(rules, *tech))
+        .collect()
+}
+
+/// Only what Industry (Beta) changes in the technology tree, so the app reads Standard's tables
+/// for everything else (#3784).
+fn industry_tree() -> Value {
+    let standard = RuleExperiments::default();
+    let industry = RuleExperiments {
+        industry: true,
+        ..standard
+    };
+    let changed = |of: &dyn Fn(RuleExperiments) -> Value| {
+        let now = of(industry);
+        (now != of(standard)).then_some(now)
+    };
+    let per_faction = |of: &dyn Fn(RuleExperiments, Faction, TechId) -> Value| {
+        Faction::ALL
+            .into_iter()
+            .map(|faction| {
+                let techs = TechId::ALL
+                    .into_iter()
+                    .filter_map(|tech| {
+                        changed(&|rules| of(rules, faction, tech))
+                            .map(|value| (format!("{tech:?}"), value))
+                    })
+                    .collect::<BTreeMap<_, _>>();
+                (format!("{faction:?}"), techs)
+            })
+            .collect::<BTreeMap<_, _>>()
+    };
+    let techs = TechId::ALL
+        .into_iter()
+        .filter_map(|tech| {
+            changed(&|rules| {
+                let def = legatum_core::eras::tech_def(rules, tech);
+                json!({ "cost": def.cost, "prerequisites": def.prerequisites })
+            })
+            .map(|value| (format!("{tech:?}"), value))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let requires = ui_units()
+        .filter_map(|unit| {
+            changed(&|rules| json!(data::unit_requires(rules, unit)))
+                .map(|value| (format!("{unit:?}"), value))
+        })
+        .chain(BuildingKind::ALL.into_iter().filter_map(|building| {
+            changed(&|rules| json!(data::building_requires(rules, building)))
+                .map(|value| (format!("{building:?}"), value))
+        }))
+        .collect::<BTreeMap<_, _>>();
+    let revealed_by = Resource::ALL
+        .into_iter()
+        .filter_map(|resource| {
+            changed(&|rules| json!(resources::revealed_by(rules, resource)))
+                .map(|value| (format!("{resource:?}"), value))
+        })
+        .collect::<BTreeMap<_, _>>();
+    json!({
+        "techsLeftOut": left_out(industry),
+        "techs": techs,
+        "requires": requires,
+        "revealedBy": revealed_by,
+        "techCardEffects": per_faction(&|rules, faction, tech| {
+            json!(data::tech_card_effects_in(rules, faction, tech))
+        }),
+        "techBenefit": per_faction(&|rules, faction, tech| {
+            json!(data::tech_has_benefit(rules, faction, tech))
+        }),
+    })
 }
 
 #[test]
@@ -137,7 +214,7 @@ fn ui_rules_match_core() {
     let techs = TechId::ALL
         .into_iter()
         .map(|tech| {
-            let def = legatum_core::eras::tech_def(tech);
+            let def = legatum_core::eras::tech_def(Default::default(), tech);
             (
                 format!("{tech:?}"),
                 json!({
@@ -149,6 +226,7 @@ fn ui_rules_match_core() {
             )
         })
         .collect::<BTreeMap<_, _>>();
+    let industry = industry_tree();
     let yields_json = |y: legatum_core::Yields| {
         json!({
             "food": y.food,
@@ -420,6 +498,8 @@ fn ui_rules_match_core() {
         "railwayMoves": data::RAILWAY_MOVES,
         "techOrder": TechId::ALL.iter().map(|t| format!("{t:?}")).collect::<Vec<_>>(),
         "techs": techs,
+        "techsLeftOut": left_out(Default::default()),
+        "industry": industry,
         "buildingNames": building_names,
         "buildingStats": building_stats,
         "factionBuildingStats": faction_building_stats,

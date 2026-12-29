@@ -669,7 +669,7 @@ pub fn score_improvement_candidate(
     let is_strategic = known_res.is_some_and(resources::is_strategic);
     let is_bonus = known_res.is_some_and(|r| !resources::is_strategic(r));
     let mut gain = match known_res.filter(|r| improvements::kind_for(*r) == improvement) {
-        Some(r) => improvements::resource_yields(r, knows),
+        Some(r) => improvements::resource_yields(rules, r, knows),
         None => improvements::terrain_yields(improvement, knows),
     };
     if no_production {
@@ -735,7 +735,9 @@ fn best_improvement(
             };
             let t = state.map.get(tile)?;
             let is_repair = improvements::is_repair_kind(state, tile, improvement);
-            let known_res = t.resource.filter(|r| resources::known(*r, knows));
+            let known_res = t
+                .resource
+                .filter(|r| resources::known(state.setup.rule_experiments, *r, knows));
             let key = score_improvement_candidate(
                 rules,
                 faction,

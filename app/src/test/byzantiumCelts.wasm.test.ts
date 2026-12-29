@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CityYields, Event, Faction, Order } from '../types';
-import { unitStatsFor } from '../data';
+import { TECHS, unitStatsFor } from '../data';
 import { distance, fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
@@ -146,7 +146,7 @@ describe.skipIf(!available)('Byzantium and Celts core behavior', () => {
       const { events, razed, core } = sack(s);
       expect(razed).not.toHaveProperty('tech');
       expect(events.some((e) => e.type === 'TechResearched')).toBe(false);
-      expect(core.view(0).research.known).toEqual(['Irrigation']);
+      expect(core.view(0).research.known.filter((t) => TECHS.includes(t))).toEqual(['Irrigation']);
     });
 
     it('carries off exactly 60 Gold per population, whatever the victim holds', () => {

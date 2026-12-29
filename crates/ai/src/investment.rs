@@ -14,9 +14,14 @@ pub(crate) struct WorkPlan {
 
 /// `tech` and every unknown technology required before it (direct prerequisites and rolling
 /// two-era foundations), added to `missing`.
-pub(crate) fn prerequisites(tech: TechId, known: &[TechId], missing: &mut KindSet<TechId>) {
+pub(crate) fn prerequisites(
+    rules: legatum_core::experiments::RuleExperiments,
+    tech: TechId,
+    known: &[TechId],
+    missing: &mut KindSet<TechId>,
+) {
     let known_set: KindSet<TechId> = known.iter().copied().collect();
-    missing.extend(legatum_core::eras::research_path(&known_set, tech));
+    missing.extend(legatum_core::eras::research_path(rules, &known_set, tech));
 }
 
 /// Earliest completion of each prerequisite at today's science, retaining overflow and
@@ -29,10 +34,18 @@ pub(crate) fn research_schedule(
     let mut have: KindSet<TechId> = r.known.iter().copied().collect();
     let mut pending = BTreeSet::new();
     for &t in required {
-        pending.extend(legatum_core::eras::research_path(&have, t));
+        pending.extend(legatum_core::eras::research_path(
+            ctx.view.rule_experiments,
+            &have,
+            t,
+        ));
     }
     if let Some(current) = r.current {
-        pending.extend(legatum_core::eras::research_path(&have, current));
+        pending.extend(legatum_core::eras::research_path(
+            ctx.view.rule_experiments,
+            &have,
+            current,
+        ));
     }
     let mut ready = std::collections::BTreeMap::new();
     let mut spent = 0;
@@ -41,19 +54,20 @@ pub(crate) fn research_schedule(
     while !pending.is_empty() {
         let next = r
             .current
-            .filter(|t| pending.contains(t) && legatum_core::eras::researchable_with(&have, *t))
+            .filter(|t| {
+                pending.contains(t)
+                    && legatum_core::eras::researchable_with(ctx.view.rule_experiments, &have, *t)
+            })
             .or_else(|| {
-                pending
-                    .iter()
-                    .copied()
-                    .find(|t| legatum_core::eras::researchable_with(&have, *t))
+                pending.iter().copied().find(|t| {
+                    legatum_core::eras::researchable_with(ctx.view.rule_experiments, &have, *t)
+                })
             })
             .expect("acyclic technology tree");
-        spent += r
-            .catalog
-            .iter()
-            .find(|o| o.tech == next)
-            .map_or(data::tech_stats(next).cost, |o| o.cost.total);
+        spent += r.catalog.iter().find(|o| o.tech == next).map_or(
+            data::tech_stats(ctx.view.rule_experiments, next).cost,
+            |o| o.cost.total,
+        );
         turn = (turn + 1).max(((spent - r.progress).max(0) + rate - 1) / rate);
         ready.insert(next, turn);
         have.insert(next);
@@ -131,7 +145,8 @@ pub(crate) fn commissioned_plan(
         let count = requirement.map_or(1, |(_, count)| count);
         let mut research = KindSet::new();
         prerequisites(
-            data::item_requires(item)?,
+            view.rule_experiments,
+            data::item_requires_for_rules(view.rule_experiments, item)?,
             &view.research.known,
             &mut research,
         );
@@ -139,16 +154,20 @@ pub(crate) fn commissioned_plan(
         let mut next = requirement.map(|(required, _)| required);
         while let Some(b) = next {
             chain.push(b);
-            if let Some(t) = data::building_stats(b).requires {
-                prerequisites(t, &view.research.known, &mut research);
+            if let Some(t) = data::building_requires(view.rule_experiments, b) {
+                prerequisites(
+                    view.rule_experiments,
+                    t,
+                    &view.research.known,
+                    &mut research,
+                );
             }
             next = data::building_predecessor(b);
         }
         chain.reverse();
         let schedule = research_schedule(ctx, &research);
         let tech_ready = |b| {
-            data::building_stats(b)
-                .requires
+            data::building_requires(view.rule_experiments, b)
                 .and_then(|t| schedule.get(&t))
                 .copied()
                 .unwrap_or(0)
@@ -446,7 +465,7 @@ mod tests {
         let mut missing = KindSet::new();
         // Mathematics requires Irrigation, Writing and Iron Working (which needs Bronze Working);
         // the rolling two-era foundation adds nothing for a Classical technology.
-        prerequisites(TechId::Mathematics, &[], &mut missing);
+        prerequisites(Default::default(), TechId::Mathematics, &[], &mut missing);
         let schedule = research_schedule(&Ctx::new(&v), &missing);
         assert_eq!(schedule[&TechId::Irrigation], 1);
         assert_eq!(schedule.len(), 5);

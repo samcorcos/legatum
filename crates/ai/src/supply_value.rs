@@ -211,7 +211,7 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
             .contains(&legatum_core::TechId::FusionPower)
             || !resources::fusion_waives(*building)
     }) {
-        let tech = data::building_stats(building).requires;
+        let tech = data::building_requires(view.rule_experiments, building);
         let known = tech.is_none_or(|t| view.research.known.contains(&t));
         let soon = known
             || tech.is_some_and(|t| {
@@ -257,7 +257,7 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
         .filter(|u| u.owner == view.me && u.upgrade_need == Some(resource))
         .filter_map(|u| {
             let to = data::unit_stats(u.kind).upgrades_to?;
-            let tech = data::unit_stats(to).requires;
+            let tech = data::unit_requires(view.rule_experiments, to);
             tech.is_none_or(|t| view.research.known.contains(&t))
                 .then(|| (strength_premium_milli(faction, u.kind, to) / 1000).max(1))
         })

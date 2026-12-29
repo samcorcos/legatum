@@ -80,7 +80,7 @@ impl Planner<'_> {
                 .filter_map(|item| data::item_requires_for_rules(rules, item))
                 .chain(named)
             {
-                crate::investment::prerequisites(tech, known, &mut techs);
+                crate::investment::prerequisites(rules, tech, known, &mut techs);
             }
             techs
         })

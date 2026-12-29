@@ -109,7 +109,11 @@ fn a_card_is_worth_one_vp_until_the_modern_era_and_two_from_then_on() {
 
 #[test]
 fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
-    let gold = |card_era: u8, pay_era: u8| match Objective::Tribute.price(card_era, pay_era, 100) {
+    let gold = |card_era: u8, pay_era: u8| match Objective::Tribute.price(
+        card_era,
+        pay_era,
+        Default::default(),
+    ) {
         Price::Gold { amount } => amount,
         other => panic!("{other:?}"),
     };
@@ -126,15 +130,18 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
     // Never cheaper than in the card's own Age, whatever Age is asked for.
     assert_eq!(gold(4, 2), gold(4, 4));
 
-    let count =
-        |card: Objective, card_era: u8, pay_era: u8| match card.price(card_era, pay_era, 100) {
-            Price::Veterans { units, level } => {
-                assert_eq!(level, TRIUMPH_LEVEL);
-                units
-            }
-            Price::People { cities } => cities,
-            other => panic!("{other:?}"),
-        };
+    let count = |card: Objective, card_era: u8, pay_era: u8| match card.price(
+        card_era,
+        pay_era,
+        Default::default(),
+    ) {
+        Price::Veterans { units, level } => {
+            assert_eq!(level, TRIUMPH_LEVEL);
+            units
+        }
+        Price::People { cities } => cities,
+        other => panic!("{other:?}"),
+    };
     for card in [Objective::Triumph, Objective::Emigration] {
         let one: Vec<u16> = (2..=9).map(|pay| count(card, 2, pay)).collect();
         assert_eq!(one, [1, 1, 2, 2, 2, 2, 2, 2], "{card:?}");
@@ -143,15 +150,18 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
     }
 
     // A Treatise costs the pay Age's two dearest technologies (three for a 2 VP card).
-    let science =
-        |card_era: u8, pay_era: u8| match Objective::Treatise.price(card_era, pay_era, 100) {
-            Price::Science { amount } => amount,
-            other => panic!("{other:?}"),
-        };
+    let science = |card_era: u8, pay_era: u8| match Objective::Treatise.price(
+        card_era,
+        pay_era,
+        Default::default(),
+    ) {
+        Price::Science { amount } => amount,
+        other => panic!("{other:?}"),
+    };
     for pay in 2..=9u8 {
         let mut costs: Vec<i32> = crate::eras::TECHS
             .iter()
-            .filter(|t| t.era + 1 == pay)
+            .filter(|t| t.era + 1 == pay && crate::eras::in_tree(Default::default(), t.id))
             .map(|t| t.cost)
             .collect();
         costs.sort_unstable();
@@ -172,37 +182,46 @@ fn the_price_is_the_price_of_the_age_in_which_the_card_is_paid() {
 
     // A Levy takes the pay Age's resource; a 2 VP Levy takes every strategic resource.
     assert_eq!(
-        Objective::Levy.price(2, 2, 100),
+        Objective::Levy.price(2, 2, Default::default()),
         Price::Supply {
             resources: vec![Resource::Iron],
             turns: LEVY_TURNS
         }
     );
     assert_eq!(
-        Objective::Levy.price(2, 4, 100),
+        Objective::Levy.price(2, 4, Default::default()),
         Price::Supply {
             resources: vec![Resource::Niter],
             turns: LEVY_TURNS
         }
     );
     assert_eq!(
-        Objective::Levy.price(6, 6, 100),
+        Objective::Levy.price(6, 6, Default::default()),
         Price::Supply {
             resources: vec![Resource::Oil],
             turns: LEVY_TURNS
         }
     );
     assert_eq!(
-        Objective::Levy.price(8, 8, 100),
+        Objective::Levy.price(8, 8, Default::default()),
         Price::Supply {
             resources: Resource::STRATEGIC.to_vec(),
             turns: LEVY_TURNS
         }
     );
     for card in [Objective::Breach, Objective::HumbleTheMighty] {
-        assert_eq!(card.price(5, 9, 100), Price::Captures { cities: 1 });
-        assert_eq!(card.price(7, 9, 100), Price::Captures { cities: 1 });
-        assert_eq!(card.price(8, 8, 100), Price::Captures { cities: 2 });
+        assert_eq!(
+            card.price(5, 9, Default::default()),
+            Price::Captures { cities: 1 }
+        );
+        assert_eq!(
+            card.price(7, 9, Default::default()),
+            Price::Captures { cities: 1 }
+        );
+        assert_eq!(
+            card.price(8, 8, Default::default()),
+            Price::Captures { cities: 2 }
+        );
     }
 }
 

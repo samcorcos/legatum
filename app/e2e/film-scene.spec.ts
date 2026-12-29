@@ -1,5 +1,5 @@
 // Films in the real app, played from the films host: a first unit's scene and the captions on the others (#3773).
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './devServer';
 
 test.use({ launchOptions: { executablePath: process.env.LEGATUM_CHROMIUM } });
@@ -7,6 +7,15 @@ const inject = (page: Page, options: Record<string, unknown>) => page.evaluate(a
   const path = '/e2e/cinematicFixture.ts';
   await (await import(/* @vite-ignore */ path)).inject({ muted: true, ...o });
 }, options);
+
+// In landscape, film controls float over moving frames. Unit scenes redefine --ink to a light color.
+async function expectFilmFocus(button: Locator) {
+  await expect(button).toBeFocused();
+  await expect(button).toHaveCSS('outline-color', 'rgb(243, 234, 214)');
+  await expect(button).toHaveCSS('outline-style', 'solid');
+  await expect(button).toHaveCSS('outline-offset', '2px');
+  await expect(button).toHaveCSS('box-shadow', 'rgb(43, 36, 25) 0px 0px 0px 6px');
+}
 
 // A first unit's film and card are one scene (#3773): the longest words, a wide picture and a short film at every shape.
 for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 844, height: 390 }]) {
@@ -25,6 +34,12 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
         await expect(film.getByRole('heading', { name, exact: true })).toBeVisible();
         const go = film.getByRole('button', { name: /^Continue/ });
         await expect(go).toBeFocused();
+        if (viewport.width > viewport.height) {
+          await page.keyboard.press('Tab');
+          await expectFilmFocus(film.getByRole('button', { name: 'How to Play' }));
+          await page.keyboard.press('Shift+Tab');
+          await expectFilmFocus(go);
+        }
         const buttons = (await film.locator('.et-cine-acts').boundingBox())!;
         const frame = (await film.locator('video').boundingBox())!;
         for (const part of await film.locator('.et-cine-pic, .et-cine-kicker, .et-cine-title, .et-cine-line, .et-cine-stats').all()) {
@@ -64,6 +79,10 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
         await expect(film.locator('.et-cine-title')).toHaveText(title);
         await expect(film.locator('.et-cine-kicker')).toHaveText(kicker);
         await expect.poll(() => film.locator('video').evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 25_000 }).toBeGreaterThan(2);
+        if (viewport.width > viewport.height) {
+          await page.keyboard.press('Tab');
+          await expectFilmFocus(film.getByRole('button', { name: /^Skip/ }));
+        }
         const cap = (await film.locator('.et-cine-words').boundingBox())!, skip = (await film.getByRole('button', { name: /^Skip/ }).boundingBox())!;
         expect(cap.x).toBeGreaterThanOrEqual(0);
         if (viewport.height > viewport.width) expect(cap.y + cap.height).toBeLessThanOrEqual(skip.y);

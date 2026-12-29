@@ -552,7 +552,12 @@ fn a_full_turn_leaves_the_technology_to_the_report() {
     );
     // A row says its first benefit as the Research page does, then how many more this people can have.
     for (row, tech) in all[0].unlocks.iter().zip(techs) {
-        let gives = crate::art::benefits(&view.research.unlocks, tech, Faction::Egypt);
+        let gives = crate::art::benefits(
+            view.rule_experiments,
+            &view.research.unlocks,
+            tech,
+            Faction::Egypt,
+        );
         let can: Vec<_> = gives
             .iter()
             .filter(|b| b.unlock.is_none_or(|u| u.locked_note.is_none()))

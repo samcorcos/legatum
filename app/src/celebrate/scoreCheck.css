@@ -85,7 +85,7 @@
   .sc-body:has(.sc-coach) { gap: 6px; }
 }
 
-/* The primary's focus ring is gilt on a takeover, never the default red that reads as a warning. */
+/* The primary's focus ring is gilt on a takeover, like the other gold details. */
 .score-check [data-primary-action]:focus-visible, .score-check [data-primary-action]:focus { outline: 2px solid var(--gilt, #c9a24a); outline-offset: 3px; }
 
 /* The advisor's lesson on reading the sheet (first score checks, advisor on): a parchment note beside Continue. */

@@ -54,7 +54,7 @@ pub(super) fn techs_moment(view: &PlayerView, techs: &[TechId]) -> Option<Moment
 
 /// What `tech` gives this people, without what they cannot build.
 fn buildable(view: &PlayerView, tech: TechId, faction: Faction) -> Vec<Benefit<'_>> {
-    benefits(&view.research.unlocks, tech, faction)
+    benefits(view.rule_experiments, &view.research.unlocks, tech, faction)
         .into_iter()
         .filter(|b| b.unlock.is_none_or(|u| u.locked_note.is_none()))
         .collect()
@@ -157,7 +157,7 @@ fn unlocks(view: &PlayerView, tech: TechId, faction: Faction) -> Vec<MomentUnloc
         Some((_, _, cost, _)) => format!("{cost} {paid_in}"),
         None => format!("{} {paid_in}", u.cost),
     };
-    benefits(&view.research.unlocks, tech, faction)
+    benefits(view.rule_experiments, &view.research.unlocks, tech, faction)
         .into_iter()
         .map(|b| MomentUnlock {
             picture: picture(&b, faction),
@@ -213,7 +213,7 @@ pub(super) fn tech_moment(view: &PlayerView, tech: TechId) -> Moment {
     }
     m.art = Some(era_art(world_era(view)));
     // The first row that can be built, as on the web; a rule has nothing to stand there.
-    m.figure = benefits(&r.unlocks, tech, faction)
+    m.figure = benefits(view.rule_experiments, &r.unlocks, tech, faction)
         .iter()
         .find_map(|b| b.unlock)
         .and_then(|u| MomentFigure::of(&u.item, faction));

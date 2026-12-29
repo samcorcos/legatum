@@ -6,6 +6,8 @@
 .m-rows:empty { display: none; }
 
 /* A seat: the portrait, the name in bold and its status; Ready in good, Away in the accent. */
+/* Seat names can run to 24 letters without a space, including in confirmations. */
+.m-seat .m-row-text, .m-foot-why { overflow-wrap: anywhere; }
 .m-seat .m-portrait { width: 40px; height: 40px; }
 .m-seat-status { display: inline-flex; align-items: center; gap: 3px; color: var(--ink-2); font-weight: 600; }
 .m-seat-status.ready { color: var(--good); }
@@ -45,7 +47,6 @@
 
 /* Who is away, on the supply rail: a plaque with a hollow dot (not connected); a tap opens This turn's seat rows. */
 .m-extras .m-away { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 600; cursor: pointer; white-space: nowrap; }
-.m-extras .m-away { max-width: calc(100vw - 24px); }
 .m-away-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .m-away-dot { flex: none; }
 .m-away::before { content: ''; position: absolute; inset: -6px -2px; }

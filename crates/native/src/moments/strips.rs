@@ -340,7 +340,7 @@ pub fn strips(
                 Event::ResourcesRevealed {
                     player, resource, ..
                 } if mine(*player)
-                    && any(&|x| matches!(x, Event::TechResearched { player: p, tech } if p == player && resources::stats(*resource).revealed_by == Some(*tech)))
+                    && any(&|x| matches!(x, Event::TechResearched { player: p, tech } if p == player && resources::revealed_by(after.rule_experiments, *resource) == Some(*tech)))
                     && !all[..i].iter().flatten().any(|x| matches!(x, Event::ResourcesRevealed { player: p, resource: r, .. } if p == player && r == resource)) =>
                 {
                     let (near, inside, first) = deposits(after, *resource);

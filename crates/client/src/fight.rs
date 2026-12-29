@@ -1463,9 +1463,8 @@ pub fn fight_card(
             _ => {}
         }
         rules.push(match (ranged, charges) {
-            (true, true) if sacked => "Charge to sack this city. A shot won't do it.".into(),
             (_, false) if sacked => "Only a melee unit can sack this city.".into(),
-            (false, true) if sacked => {
+            (_, true) if sacked => {
                 "To sack this city, your unit must survive and clear every enemy unit in it.".into()
             }
             (true, true) => "A shot can't take a city. Charge it to capture it.".into(),

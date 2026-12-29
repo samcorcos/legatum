@@ -33,6 +33,7 @@
 //! technologies; nothing assumes five. Nothing else needs to change: the gate, costs,
 //! the AI and the research screen read this table.
 
+use crate::experiments::RuleExperiments;
 use crate::kind_set::KindSet;
 use crate::state::{GameState, Player};
 use crate::types::*;
@@ -59,6 +60,7 @@ pub fn era_name(era: u8) -> &'static str {
 }
 
 /// One technology. Costs are Science (`economy::tech_cost` applies diffusion).
+#[derive(Clone, Copy)]
 pub struct TechDef {
     pub id: TechId,
     pub name: &'static str,
@@ -84,8 +86,22 @@ const fn t(
     }
 }
 
-/// Every technology in `TechId` order (`TECHS[tech as usize]`). Five or six per era; the Future
-/// rows at the bottom are the living part (see the module note on updating them).
+/// A row only Industry (Beta) plays (`INDUSTRY_ONLY`), so the README's count of Standard's
+/// technologies leaves it out (`tools/gates/public-claims.py` counts the `t` rows).
+const fn industry(
+    id: TechId,
+    name: &'static str,
+    era: u8,
+    cost: i32,
+    prerequisites: &'static [TechId],
+) -> TechDef {
+    t(id, name, era, cost, prerequisites)
+}
+
+/// Every technology in `TechId` order (`TECHS[tech as usize]`), as Standard plays them; the Future
+/// rows at the bottom are the living part (see the module note on updating them). The `industry`
+/// rows give nothing in Standard, so every Standard empire starts knowing them
+/// (`data::skipped_techs`). Industry (Beta) changes some rows: `INDUSTRY_TECHS`.
 #[rustfmt::skip]
 pub static TECHS: [TechDef; TechId::ALL.len()] = {
     use TechId::*;
@@ -114,11 +130,13 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         // Renaissance
         // Upgrade lines run in order (user, 2026-12-16, #1996): Pikeman -> Musketman, pike and shot before massed muskets.
         t(Gunpowder, "Gunpowder", 3, 216, &[Machinery, IronWorking, Feudalism]),
+        industry(PikeAndShot, "Pike and Shot", 3, 204, &[Gunpowder]),
         // Knight -> Cuirassier: armoured horse before the cuirassier.
         t(Metallurgy, "Metallurgy", 3, 224, &[IronWorking, Machinery, Gunpowder, Chivalry]),
         t(MilitaryEngineering, "Military Engineering", 3, 230, &[Engineering, Gunpowder]),
         t(Banking, "Banking", 3, 238, &[Currency, CodeOfLaws, Gunpowder]),
         t(PrintingPress, "Printing Press", 3, 248, &[Writing, Machinery, Education]),
+        industry(ScientificMethod, "Scientific Method", 3, 220, &[PrintingPress]),
         // Industrial
         t(Rifling, "Rifling", 4, 344, &[Gunpowder, Metallurgy, Industrialization]),
         t(MilitaryScience, "Military Science", 4, 352, &[Gunpowder, Chivalry, Industrialization]),
@@ -130,6 +148,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(ReplaceableParts, "Replaceable Parts", 5, 480, &[Industrialization, Rifling, Combustion]),
         // Cavalry -> Early Tank: the tank replaced the cavalry charge.
         t(Combustion, "Combustion", 5, 490, &[Industrialization, MilitaryScience]),
+        industry(Automobile, "Automobile", 5, 468, &[Combustion, MilitaryScience]),
         // Field Cannon -> Howitzer: steel barrels refined the field gun.
         t(Steel, "Steel", 5, 500, &[Metallurgy, Industrialization, Combustion, Cannonry]),
         t(AssemblyLine, "Assembly Line", 5, 510, &[ReplaceableParts]),
@@ -142,6 +161,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(ArmouredWarfare, "Armoured Warfare", 6, 720, &[Combustion, Steel]),
         t(AirPower, "Air Power", 6, 740, &[Flight]),
         t(Electronics, "Electronics", 6, 760, &[Electricity]),
+        industry(Penicillin, "Penicillin", 6, 700, &[ScientificMethod, Electricity]),
         t(Refrigeration, "Refrigeration", 6, 720, &[Electricity, Railways]),
         // Modern (5 techs, 1950 to 2010; ~1.40x per-tech step from World War, rules 116, #1061).
         t(MechanisedWarfare, "Mechanised Warfare", 7, 960, &[ArmouredWarfare, MassMobilisation]),
@@ -149,6 +169,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(GuidedMissiles, "Guided Missiles", 7, 1010, &[Rocketry, Electronics]),
         t(JetEngines, "Jet Engines", 7, 1035, &[Flight, AirPower]),
         t(GreenRevolution, "Green Revolution", 7, 1060, &[CropRotation, Combustion, Education]),
+        industry(Semiconductors, "Semiconductors", 7, 860, &[Electronics]),
         // Future: the living era. Update here (see the module note). (~1.42x per-tech step from
         // Modern, rules 116, #1061).
         // Main Battle Tank -> Autonomous Armour: the crewless tank follows the composite-armoured one.
@@ -160,26 +181,85 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
     ]
 };
 
+/// The rows Industry (Beta) plays differently (#3784): `(technology, cost, prerequisites)`. The
+/// Standard technologies that Industry leaves out (Military Engineering, Heavy Ordnance,
+/// Composite Armour) give nothing there, so every Industry empire starts knowing them.
+#[rustfmt::skip]
+const INDUSTRY_CHANGES: &[(TechId, i32, &[TechId])] = {
+    use TechId::*;
+    &[
+        (Gunpowder, 200, &[Machinery, IronWorking, Feudalism]),
+        (Metallurgy, 208, &[IronWorking, Machinery, Gunpowder, Chivalry]),
+        (Banking, 212, &[Currency, CodeOfLaws, Gunpowder]),
+        (PrintingPress, 216, &[Writing, Machinery, Education]),
+        (Rifling, 344, &[PikeAndShot, Metallurgy, Industrialization]),
+        (Cannonry, 356, &[PikeAndShot, Mathematics, Industrialization]),
+        (Railways, 376, &[SteamPower]),
+        (ReplaceableParts, 455, &[Industrialization, Rifling, Combustion]),
+        (Combustion, 460, &[Industrialization, MilitaryScience]),
+        (Steel, 474, &[Metallurgy, Industrialization, Combustion, Cannonry]),
+        (AssemblyLine, 480, &[ReplaceableParts]),
+        (Flight, 488, &[Combustion, Engineering]),
+        (Electricity, 495, &[Industrialization, Education, Combustion]),
+        // Howitzer (Indirect Fire) -> Artillery.
+        (MassMobilisation, 680, &[ReplaceableParts, MilitaryScience, Steel]),
+        (ArmouredWarfare, 720, &[Automobile, Steel]),
+        (MechanisedWarfare, 940, &[ArmouredWarfare, MassMobilisation]),
+        // Artillery -> Rocket Artillery.
+        (GuidedMissiles, 880, &[MassMobilisation, Semiconductors]),
+        (JetEngines, 900, &[Flight, AirPower, Semiconductors]),
+        (GreenRevolution, 920, &[CropRotation, Combustion, Education]),
+        (AutonomousSystems, 1350, &[MechanisedWarfare, GuidedMissiles, Semiconductors]),
+        (StealthTechnology, 1470, &[JetEngines, AutonomousSystems]),
+    ]
+};
+
+/// Every technology as Industry (Beta) plays it: `TECHS` with `INDUSTRY_CHANGES`.
+static INDUSTRY_TECHS: [TechDef; TechId::ALL.len()] = {
+    let mut techs = TECHS;
+    let mut i = 0;
+    while i < INDUSTRY_CHANGES.len() {
+        let (tech, cost, prerequisites) = INDUSTRY_CHANGES[i];
+        techs[tech as usize].cost = cost;
+        techs[tech as usize].prerequisites = prerequisites;
+        i += 1;
+    }
+    techs
+};
+
 /// Rules 104 split four crowded technologies: each new one took unlocks from the older one beside
 /// Technologies split out of an earlier parent technology whose unlocks they inherited:
 /// `(introduced_in_rules, old, new)` (rules 104 four-way card splits, plus rules 111
 /// `Currency -> Sailing` Coast embarkation). Used only by tooling reads of recorded historical
 /// positions (`grant_split_techs_for_version` / `grant_split_techs`).
-pub const SPLIT_TECHS: [(u32, TechId, TechId); 5] = [
+pub const SPLIT_TECHS: [(u32, TechId, TechId); 10] = [
     (104, TechId::IronWorking, TechId::Horsemanship),
     (104, TechId::Machinery, TechId::Guilds),
     (104, TechId::Railways, TechId::SteamPower),
     (104, TechId::ReplaceableParts, TechId::AssemblyLine),
     (111, TechId::Currency, TechId::Sailing),
+    // Rules 184 (#3784), Industry (Beta) only; Standard empires start knowing all five.
+    (184, TechId::Gunpowder, TechId::PikeAndShot),
+    (184, TechId::PrintingPress, TechId::ScientificMethod),
+    (184, TechId::Combustion, TechId::Automobile),
+    (184, TechId::MassMobilisation, TechId::Penicillin),
+    (184, TechId::AutonomousSystems, TechId::Semiconductors),
 ];
 
 /// For a position recorded before a split's introducing rules version: an empire that knew the
 /// old technology also knows the new one, so it keeps every unlock and bonus it had without
 /// contaminating newer positions that chose not to research an earlier split. Never used on a
 /// live game. When `save_version` is `None` (bare unversioned audit states), all splits apply.
+///
+/// Every empire then also knows the technologies its game's tree leaves out (`in_tree`). One its
+/// faction merely skips (`data::skipped_techs`) stays as the position recorded it.
 pub fn grant_split_techs_for_version(state: &mut GameState, save_version: Option<u64>) {
+    let rules = state.setup.rule_experiments;
     for player in &mut state.players {
         let mut granted = false;
+        for tech in TechId::ALL.into_iter().filter(|t| !in_tree(rules, *t)) {
+            granted |= player.techs.insert(tech);
+        }
         for (introduced_in, old, new) in SPLIT_TECHS {
             if save_version.is_none_or(|n| n < u64::from(introduced_in))
                 && player.techs.contains(&old)
@@ -201,15 +281,59 @@ pub fn grant_split_techs(state: &mut GameState) {
     grant_split_techs_for_version(state, None);
 }
 
-pub fn tech_def(tech: TechId) -> &'static TechDef {
-    let def = &TECHS[tech as usize];
+/// The technology as this game's rules play it (name and era never differ).
+pub fn tech_def(rules: RuleExperiments, tech: TechId) -> &'static TechDef {
+    let table = if rules.industry {
+        &INDUSTRY_TECHS
+    } else {
+        &TECHS
+    };
+    let def = &table[tech as usize];
     debug_assert_eq!(def.id, tech, "TECHS must follow TechId order");
     def
 }
 
+/// Technologies only Industry (Beta) plays, and technologies only Standard plays (#3784). They give
+/// nothing in the other mode, so every empire there starts knowing them (`data::skipped_techs`).
+const INDUSTRY_ONLY: [TechId; 5] = [
+    TechId::PikeAndShot,
+    TechId::ScientificMethod,
+    TechId::Automobile,
+    TechId::Penicillin,
+    TechId::Semiconductors,
+];
+const STANDARD_ONLY: [TechId; 3] = [
+    TechId::MilitaryEngineering,
+    TechId::Rocketry,
+    TechId::CompositeArmour,
+];
+
+/// Whether this game's technology tree has `tech` at all.
+pub fn in_tree(rules: RuleExperiments, tech: TechId) -> bool {
+    if rules.industry {
+        !STANDARD_ONLY.contains(&tech)
+    } else {
+        !INDUSTRY_ONLY.contains(&tech)
+    }
+}
+
+/// Standard's technologies in `TechId` order: the fixed order the learning tools index
+/// (`legatum_rl`), so a technology only Industry (Beta) plays never moves them.
+pub fn standard_techs() -> impl Iterator<Item = TechId> {
+    TechId::ALL
+        .into_iter()
+        .filter(|tech| !INDUSTRY_ONLY.contains(tech))
+}
+
+/// How many technologies of this game's tree are known: what scores, graphs and reports count, so
+/// the ones the tree leaves out (known from the start) never show up in a number.
+pub fn known_count(rules: RuleExperiments, known: &KindSet<TechId>) -> usize {
+    known.iter().filter(|tech| in_tree(rules, **tech)).count()
+}
+
 /// The era (0-based) a technology belongs to.
 pub fn era_of_tech(tech: TechId) -> u8 {
-    tech_def(tech).era
+    TECHS[tech as usize].era
 }
 
 /// The technologies of one era, in table order.
@@ -301,9 +425,9 @@ pub fn draw_same_turn_firsts(state: &mut GameState, events: &mut [crate::events:
     }
 }
 
-/// Direct prerequisite technologies for `tech`, from the single-source-of-truth `TECHS` table.
-pub fn prerequisites(tech: TechId) -> &'static [TechId] {
-    tech_def(tech).prerequisites
+/// Direct prerequisite technologies for `tech` under this game's rules.
+pub fn prerequisites(rules: RuleExperiments, tech: TechId) -> &'static [TechId] {
+    tech_def(rules, tech).prerequisites
 }
 
 /// Zero-based era `E - 2` whose technologies (along with all earlier eras) must be complete
@@ -313,8 +437,12 @@ pub fn foundation_era(tech: TechId) -> Option<u8> {
 }
 
 /// Direct prerequisites of `tech` that are not yet in `known`, in declaration order.
-pub fn missing_prerequisites(known: &KindSet<TechId>, tech: TechId) -> Vec<TechId> {
-    prerequisites(tech)
+pub fn missing_prerequisites(
+    rules: RuleExperiments,
+    known: &KindSet<TechId>,
+    tech: TechId,
+) -> Vec<TechId> {
+    prerequisites(rules, tech)
         .iter()
         .copied()
         .filter(|p| !known.contains(p))
@@ -358,8 +486,12 @@ pub enum ResearchBlocker {
 
 /// Reason an unknown `tech` cannot be researched given `known`, or `None` when all direct
 /// prerequisites and the rolling two-era foundation are met.
-pub fn research_blocker(known: &KindSet<TechId>, tech: TechId) -> Option<ResearchBlocker> {
-    let missing_prereqs = missing_prerequisites(known, tech);
+pub fn research_blocker(
+    rules: RuleExperiments,
+    known: &KindSet<TechId>,
+    tech: TechId,
+) -> Option<ResearchBlocker> {
+    let missing_prereqs = missing_prerequisites(rules, known, tech);
     if !missing_prereqs.is_empty() {
         return Some(ResearchBlocker::MissingPrerequisites(missing_prereqs));
     }
@@ -379,21 +511,22 @@ pub fn research_blocker(known: &KindSet<TechId>, tech: TechId) -> Option<Researc
 
 /// Whether an empire knowing `known` may research `tech` now: unknown, all direct prerequisites
 /// known, and the rolling two-era foundation (`E - 2` and earlier) complete.
-pub fn researchable_with(known: &KindSet<TechId>, tech: TechId) -> bool {
+pub fn researchable_with(rules: RuleExperiments, known: &KindSet<TechId>, tech: TechId) -> bool {
     !known.contains(&tech)
-        && prerequisites(tech).iter().all(|p| known.contains(p))
+        && prerequisites(rules, tech).iter().all(|p| known.contains(p))
         && foundation_met(known, tech)
 }
 
 /// Whether the empire may research `tech` now under the common prerequisite + rolling-foundation
 /// rule.
-pub fn researchable(p: &Player, tech: TechId) -> bool {
-    researchable_with(&p.techs, tech)
+pub fn researchable(rules: RuleExperiments, p: &Player, tech: TechId) -> bool {
+    researchable_with(rules, &p.techs, tech)
 }
 
 /// Reason `queue[index]` is illegal at its place in `queue` (given `known` plus provisionally
 /// learning `queue[..index]`), or `None` when it is legal.
 pub fn queue_blocker(
+    rules: RuleExperiments,
     known: &KindSet<TechId>,
     queue: &[TechId],
     index: usize,
@@ -401,18 +534,28 @@ pub fn queue_blocker(
     let tech = queue[index];
     let mut ahead = known.clone();
     ahead.extend(queue[..index].iter().copied());
-    research_blocker(&ahead, tech)
+    research_blocker(rules, &ahead, tech)
 }
 
 /// Deterministic topological path of unknown technologies required to research `target`
 /// (including `target` itself at the end): visits missing older-era foundations in table order,
 /// then direct prerequisites in declaration order, never repeating a technology. Empty when
 /// `target` is already known.
-pub fn research_path(known: &KindSet<TechId>, target: TechId) -> Vec<TechId> {
+pub fn research_path(
+    rules: RuleExperiments,
+    known: &KindSet<TechId>,
+    target: TechId,
+) -> Vec<TechId> {
     let mut have = known.clone();
     let mut path = Vec::new();
     let mut done_era: i32 = -1;
-    fn visit(tech: TechId, have: &mut KindSet<TechId>, done_era: &mut i32, path: &mut Vec<TechId>) {
+    fn visit(
+        rules: RuleExperiments,
+        tech: TechId,
+        have: &mut KindSet<TechId>,
+        done_era: &mut i32,
+        path: &mut Vec<TechId>,
+    ) {
         if have.contains(&tech) {
             return;
         }
@@ -420,17 +563,17 @@ pub fn research_path(known: &KindSet<TechId>, target: TechId) -> Vec<TechId> {
             && i32::from(max_era) > *done_era
         {
             for def in TECHS.iter().take_while(|d| d.era <= max_era) {
-                visit(def.id, have, done_era, path);
+                visit(rules, def.id, have, done_era, path);
             }
             *done_era = (*done_era).max(i32::from(max_era));
         }
-        for &prereq in prerequisites(tech) {
-            visit(prereq, have, done_era, path);
+        for &prereq in prerequisites(rules, tech) {
+            visit(rules, prereq, have, done_era, path);
         }
         have.insert(tech);
         path.push(tech);
     }
-    visit(target, &mut have, &mut done_era, &mut path);
+    visit(rules, target, &mut have, &mut done_era, &mut path);
     path
 }
 
@@ -524,25 +667,34 @@ pub fn learn(
 mod tests {
     use super::*;
 
-    fn naive_research_path(known: &KindSet<TechId>, target: TechId) -> Vec<TechId> {
+    fn naive_research_path(
+        rules: RuleExperiments,
+        known: &KindSet<TechId>,
+        target: TechId,
+    ) -> Vec<TechId> {
         let mut have = known.clone();
         let mut path = Vec::new();
-        fn visit(tech: TechId, have: &mut KindSet<TechId>, path: &mut Vec<TechId>) {
+        fn visit(
+            rules: RuleExperiments,
+            tech: TechId,
+            have: &mut KindSet<TechId>,
+            path: &mut Vec<TechId>,
+        ) {
             if have.contains(&tech) {
                 return;
             }
             if let Some(max_era) = foundation_era(tech) {
                 for def in TECHS.iter().take_while(|d| d.era <= max_era) {
-                    visit(def.id, have, path);
+                    visit(rules, def.id, have, path);
                 }
             }
-            for &prereq in prerequisites(tech) {
-                visit(prereq, have, path);
+            for &prereq in prerequisites(rules, tech) {
+                visit(rules, prereq, have, path);
             }
             have.insert(tech);
             path.push(tech);
         }
-        visit(target, &mut have, &mut path);
+        visit(rules, target, &mut have, &mut path);
         path
     }
 
@@ -555,11 +707,19 @@ mod tests {
                 partial.insert(def.id);
             }
         }
-        for known in [&empty, &partial] {
+        let standard = RuleExperiments::default();
+        let industry = RuleExperiments {
+            industry: true,
+            ..standard
+        };
+        for (rules, known) in [standard, industry]
+            .into_iter()
+            .flat_map(|rules| [(rules, &empty), (rules, &partial)])
+        {
             for def in TECHS.iter() {
                 assert_eq!(
-                    research_path(known, def.id),
-                    naive_research_path(known, def.id),
+                    research_path(rules, known, def.id),
+                    naive_research_path(rules, known, def.id),
                     "mismatch for {:?}",
                     def.id
                 );
