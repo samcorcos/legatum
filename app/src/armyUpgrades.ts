@@ -12,7 +12,7 @@ import { pendingSpend } from './ui/productionPurchases';
 import { upgradeCheck } from './ui/UnitImprovements';
 
 /** One upgrade a unit or aircraft can take now, at its price, or why not. */
-export type ArmyOffer = { order: Order; name: string; cost: number | null; need?: SupplyKind | null; needs?: SupplyKind[]; blocker: string | null };
+export type ArmyOffer = { order: Order; name: string; cost: number | null; need?: SupplyKind | null; needs?: readonly SupplyKind[]; blocker: string | null };
 /** One unit or aircraft of yours with what it can upgrade to. */
 export type ArmyUnitRow = { id: number; air: boolean; name: string; class: string; era: number; hp: number; status: string; heldBack?: string; offers: ArmyOffer[] };
 
