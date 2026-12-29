@@ -2,7 +2,7 @@ import { useAdvisorQuotes } from './dealQuotes';
 import { keepTurns } from '../format';
 import { warForecast } from '../map/targetTags';
 import { canQuoteDeal, dealPrice } from '../quickTrade';
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useLossesShown } from '../celebrate/LossesCard';
@@ -556,7 +556,27 @@ export function garrisonCardCity(suggestionId: string, view: PlayerView | undefi
   return unit ? view.cities.find((c) => c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) ?? null : null;
 }
 
-export function AdvisorRing({ target, still, placed, onTargetKind }: { target: AdvisorTarget; still: boolean; placed?: boolean; onTargetKind?: (kind: TargetAnchorKind) => void }) {
+// The ring checks the centre. A promotion can pass that check while its effect is below the fold.
+// Reveal the whole control once, after the dock and its scroll hint have taken their space.
+function revealDockControl(el: HTMLElement, area: HTMLElement): boolean {
+  const box = area.getBoundingClientRect();
+  const header = area.querySelector('.cp-head');
+  const top = header && !header.contains(el) ? header.getBoundingClientRect().bottom : box.top + area.clientTop;
+  const bottom = box.top + area.clientTop + area.clientHeight;
+  const rect = el.getBoundingClientRect();
+  if (rect.height > bottom - top) return false;
+  if (rect.top < top || rect.bottom > bottom) {
+    area.scrollTop += rect.top < top ? Math.floor(rect.top - top) : Math.ceil(rect.bottom - bottom);
+  }
+  const visible = el.getBoundingClientRect();
+  return visible.top >= top - 1 && visible.bottom <= bottom + 1;
+}
+
+export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflow }: {
+  target: AdvisorTarget; still: boolean; placed?: boolean;
+  onTargetKind?: (kind: TargetAnchorKind) => void;
+  onDockOverflow?: () => void;
+}) {
   const [rect, setRect] = useState<ReturnType<typeof targetRect>>(null);
   // Switching wounded units can keep the same Heal target while replacing the keyed phone sheet.
   const sheetSelection = useGame((s) => target?.kind === 'control' && SHEET_CONTROLS.has(target.name)
@@ -628,6 +648,13 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
         releaseSheet = expandForAdvisor();
         if (releaseSheet) afterExpand = requestAnimationFrame(bringIntoView);
       }
+      if (onDockOverflow && el) {
+        const area = el.closest<HTMLElement>('.unit-panel-body, .city-panel');
+        if (area) {
+          if (!revealDockControl(el, area)) onDockOverflow();
+          return;
+        }
+      }
       // A tree node, or a build card in a phone's sheet, can sit cut off at the edge of its own scroll area while still inside the window.
       const box = el?.closest('.tree-scroll, .m-bcards, .m-sheet-body')?.getBoundingClientRect();
       const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right);
@@ -642,7 +669,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       scrolls.forEach((t) => window.clearTimeout(t));
       marked?.removeAttribute('data-advisor-target');
     };
-  }, [sheetSelection, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
+  }, [sheetSelection, onDockOverflow, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
   return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${rect.onFill ? ' advisor-ring--on-fill' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
@@ -853,6 +880,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   // Measure the full card once per layout. Measuring the strip as a new candidate would
   // immediately make the collision disappear and alternate between the two layouts.
   const [foot, setFoot] = useState<{ key: string; rect: PlacementBox; expanded: boolean } | null>(null);
+  const showFullCard = useCallback(() => setFoot(null), []);
   const decided = useRef('');
   const compact = foot && !foot.expanded && placementMode === 'desktop';
   const committedPlacement = useRef<AdvisorPlacement>(placement);
@@ -1126,7 +1154,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const effectiveAnchorKind = liveAnchorKind ?? targetAnchorKind(resolvedStepTarget);
   const content = <>
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
-    <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={placing && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind} />
+    <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={placing && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind}
+      onDockOverflow={compact && step?.target?.kind === 'control' ? showFullCard : undefined} />
     <aside ref={card} className={`advisor-card${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>

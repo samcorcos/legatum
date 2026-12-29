@@ -284,7 +284,7 @@ for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { 
   if (size.width === 720) test('a click reaches the highlighted build inside the shortened dock', async ({ page }) => {
     const card = await openBuild(page);
     const build = page.locator('.city-panel').getByRole('button', { name: 'Build Granary', exact: true });
-    await expect(build).toBeInViewport();
+    await expect(build).toBeInViewport({ ratio: 1 });
     await build.click();
     await expect(card).not.toHaveAttribute('data-advisor-id', /^city:/);
   });
@@ -376,6 +376,7 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       }
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();
       if (height === 600 && width < 960) await expect(why).toBeVisible();
+      await expect(card.locator('.advisor-step')).toContainText('Press L to open the Turn report.');
       await page.waitForTimeout(400);
       const sample = () => card.evaluate((el) => {
         const r = el.getBoundingClientRect();
@@ -420,4 +421,23 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
   await expect(why).toHaveCount(0);
   await expect(page.getByTestId('advisor-ring')).toBeVisible();
   await expect(page.getByTestId('turn-number')).toHaveText('117');
+});
+
+for (const width of [720, 900]) test(`the dock shows the whole promotion and leaves later scrolling alone at ${width}`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 600 });
+  await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', {
+    waitTurn: 117, hints: true, seenHints: ['welcome', 'report', 'howToWin'],
+  });
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id: 82 }, true));
+  const card = page.getByTestId('advisor'), picker = page.getByTestId('veteran-promotion-picker');
+  await expect(card).toHaveAttribute('data-advisor-control', 'promote');
+  await expect(card).toHaveClass(/dock-foot/);
+  await expect(page.getByTestId('advisor-ring')).toBeVisible();
+  // Before the reveal only the names fit. Check the effects too, above the scroll hint.
+  await expect(picker).toBeInViewport({ ratio: 1 });
+  const body = page.locator('.unit-panel-body');
+  await body.evaluate((el) => { el.scrollTop = 0; });
+  await page.waitForTimeout(700);
+  expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+  await expect(card).toHaveClass(/dock-foot/);
 });

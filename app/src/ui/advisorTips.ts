@@ -677,7 +677,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
     why: `You have ${thousands(gold)} Gold. Spend it on a unit, building or tile instead of saving it.`,
     ...cityBuildSteps(v, touch, selection, orders, phone, shell, city, { instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
-      { instruction: 'Buy what it needs most.', target: null }) };
+      { instruction: 'Buy what the city needs most.', target: null }) };
 }
 
 /**
