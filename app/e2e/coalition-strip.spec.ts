@@ -140,8 +140,8 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-war-plate-waiver.png` });
 });
 
-test('already at War, the strip says a shared waiver once, until every Alliance is offered', async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 600 });
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`already at War, the strip says a shared waiver once, until every Alliance is offered at ${width}x${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
   await open(page);
   const { leader, custom, fresh } = await stageNear(page);
   await page.evaluate(({ leader, allies }) => {
@@ -157,9 +157,12 @@ test('already at War, the strip says a shared waiver once, until every Alliance 
   // The waiver gives the later price once, so no offer repeats it in red.
   await expect(strip.locator('.rival-waiver')).toContainText(/Later, each Alliance costs \d+ Gold a turn\.$/);
   await expect(strip.locator('.rival-cost')).toHaveCount(0);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-top.png` });
-  await strip.locator('.rival-waiver').scrollIntoViewIfNeeded();
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-waiver.png` });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-strip-top.png` });
+  const footer = page.getByTestId('leader-ribbon-popover').locator('.rivals-foot');
+  const note = strip.locator('.rival-waiver');
+  await expect(note).toBeInViewport({ ratio: 1 });
+  expect(await note.evaluate((el) => el.getBoundingClientRect().bottom))
+    .toBeLessThanOrEqual(await footer.evaluate((el) => el.getBoundingClientRect().top));
   await strip.locator('.rival-offer button').first().click();
   await expect(strip.locator('.rival-waiver')).toHaveCount(1);
   // The near-victory alarm offers the same Alliances: the headline alone says how close the rival is, and a queued offer
@@ -172,35 +175,38 @@ test('already at War, the strip says a shared waiver once, until every Alliance 
   expect(tops).toHaveLength(2);
   if (tops[0]!.x !== tops[1]!.x) expect(tops[0]!.y).toBe(tops[1]!.y);
   await page.waitForTimeout(800); // let the alarm's entrance finish before the shot
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-near-alarm.png` });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-near-alarm.png` });
   await page.keyboard.press('Escape');
   await expect(alarm).toHaveCount(0);
   await strip.locator('.rival-offer button').nth(1).click();
   await expect(strip.locator('.rival-cost, .rival-waiver')).toHaveCount(0);
 });
 
-test('already at War, one waived Alliance offer says no upkeep for now and never a price it then denies', async ({ page }) => {
+for (const mixed of [false, true]) test(`already at War, one waived Alliance offer${mixed ? ' beside a paid offer' : ''} says no upkeep for now`, async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
   await open(page);
   const { leader, custom, fresh } = await stageNear(page);
-  await page.evaluate(({ leader, ally, other }) => {
+  await page.evaluate(({ leader, ally, other, mixed }) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
     const v: PlayerView = structuredClone(s.views![s.seat]!);
     v.diplomacy.relations = v.diplomacy.relations.map((r) => ((r.a === leader && r.b === v.team) || (r.a === v.team && r.b === leader) ? { ...r, state: 'War' as const } : r));
-    // Only one of the leader's enemies can be offered an Alliance.
-    v.diplomacy.actions = v.diplomacy.actions.filter((a) => !(a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === other));
+    if (!mixed) v.diplomacy.actions = v.diplomacy.actions.filter((a) => !(a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === other));
     v.diplomacy.upkeep_waivers = [[ally, leader]];
     s.set({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
-  }, { leader, ally: custom, other: fresh });
+  }, { leader, ally: custom, other: fresh, mixed });
   await openRivals(page);
   const strip = page.getByTestId('coalition-strip');
-  await expect(strip.locator('.rival-offer')).toHaveCount(1);
+  await expect(strip.locator('.rival-offer')).toHaveCount(mixed ? 2 : 1);
   await expect(strip.locator('.rival-waiver')).toHaveText(/^No upkeep for now: one of you is at War with .+\. Later, the Alliance costs \d+ Gold a turn\.$/);
-  await expect(strip.locator('.rival-cost')).toHaveCount(0);
+  await expect(strip.locator('.rival-cost')).toHaveCount(mixed ? 1 : 0);
+  if (mixed) {
+    await expect(strip.locator('.rival-offer:has(.rival-waiver) .rival-cost')).toHaveCount(0);
+    await expect(strip.locator('.rival-cost')).toContainText(/Gold a turn/);
+  }
   await expect(strip).not.toContainText('none for now');
   // Centred, so the panel's fixed Diplomacy foot doesn't cover it in the picture.
   await strip.locator('.rival-waiver').evaluate((note) => note.scrollIntoView({ block: 'center' }));
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-one-waiver.png` });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-${mixed ? 'mixed' : 'one'}-waiver.png` });
 });
 
 test('joining from the near-victory alarm keeps an Alliance offer you already set', async ({ page }) => {
