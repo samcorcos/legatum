@@ -425,6 +425,20 @@ describe('moments', () => {
     expect(heldMoment(m)).toBe(true);
     expect(m!.vp).toMatchObject({ amount: 1, name: text(1, 1).name, keep: 'Kept for good. Nobody can take it.', mission: { faction: 'Russia', text: { history: text(1, 1).history } } });
   });
+  it('shows a later use only alongside the building the player actually received', () => {
+    const hint = 'A use for this building';
+    const after = stand({ '4.1': ['scored', { city: home, prize_use: hint }] });
+    const prize = text(4, 1).prize;
+    const card = (extra: object, before: PlayerView | null = view) =>
+      momentsForTurn([done({ chapter: 4, prize, ...extra })], 0, before, after)[0]?.vp?.mission?.prize;
+    expect(card({})?.rule).toBe(hint);
+    expect(card({}, null)?.rule).toBe(hint);
+    for (const kind of ['Gold', 'Food']) expect(card({ prize: { kind, amount: 80 } })).toMatchObject({ name: `80 ${kind}`, rule: '' });
+    expect(card({ again: true })?.rule).toBe('');
+    expect(card({ prize: undefined })).toBeUndefined();
+    expect(card({ city: home + 1 })?.rule).toBe('');
+    expect(card({ player: 1 })?.rule).not.toBe(hint);
+  });
   it('a lost one is a card that does not wait', () => {
     const [m] = momentsForTurn([{ type: 'MissionLost', player: 0, chapter: 4, route: 1, name: 'Moscow', vp: 1 }], 0, null, view);
     expect(heldMoment(m)).toBe(false);

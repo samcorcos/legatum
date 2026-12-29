@@ -1458,6 +1458,9 @@ pub struct MissionView {
     /// A rival's that is under way does not say.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prize_given: bool,
+    /// The use of this building in a later mission. Show only with an actual building payout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prize_use: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deeds: Vec<DeedProgress>,
     /// What its city builds next for it, by itself. Your own missions only.
@@ -1520,6 +1523,9 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                     }
                 }),
                 prize_given: r.is_some_and(|r| r.done.is_some() && (ours || !r.active)),
+                prize_use: r
+                    .filter(|r| own && r.scoring && r.done == state.turn.checked_sub(1))
+                    .and_then(|r| text::prize_use(state, me, slot, r.city, visible)),
                 next: r
                     .filter(|r| own && r.active && r.auto)
                     .and_then(|r| auto::next_item(state, q.id, r, mission, Some(visible), &[])),

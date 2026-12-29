@@ -13,6 +13,9 @@ Current principles and decisions, one line each with date and who. The user's fu
 
 ## Principles the user holds
 
+- **Mission rewards** (Sam, 2026-12-29, #3968). Show what a prize helps the same city do later, when the player earns it. Sam suspects the new AI explains the low number of late missions finished. Leave pacing alone pending better evidence.
+- **Credible allies are a priority** (Sam, 2026-12-29, #3937). Coordinate with the diplomacy work there. Test whether helping against a common enemy is misread as a reason to break the alliance.
+
 - **Carry investment across eras.** What does this era produce that the next one will need? What new ambition does it suggest? (Sam, 2026-12-27, #3333)
 - **Victory should feel like the culmination of what you built.** Give players strategically inconvenient ambitions. Ask why they want the result beyond VP and what they would do differently to earn it. Watch for arbitrary sacrifices and automatic scoring. [Russia playtest and pursuit test](../../../docs/design/decisions/2026-12/27-investment-and-victory.md) (Sam, 2026-12-27, #3430)
 

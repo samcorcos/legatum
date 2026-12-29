@@ -381,3 +381,84 @@ fn a_project_counts_only_the_turns_it_ran() {
     }
     assert_ne!(s.cities[&town].producing, Some(food));
 }
+
+#[test]
+fn the_factory_points_to_a_later_mission_only_while_the_town_fits() {
+    let (mut s, _, town) = human(Faction::Russia);
+    let source = slot(4, 1);
+    let target = slot(6, 1);
+    finish(&mut s, source, town);
+    s.turn = 2;
+    award(&mut s, P0, town, source.mission(Faction::Russia).prize);
+    s.cities.get_mut(&town).unwrap().population = 10;
+    explore_all(&mut s);
+    let hint = |s: &GameState, p| {
+        player_view(s, p)
+            .missions
+            .into_iter()
+            .find_map(|m| m.prize_use)
+    };
+    assert_eq!(status(&s, P0, target), Status::Locked);
+    assert_eq!(
+        hint(&s, P0).unwrap(),
+        "You have the Factory for “Move the factories east”. Start at population 10 or less."
+    );
+    crate::roads::connect(&mut s.map, at(4, 4), &[at(12, 4)]);
+    assert!(hint(&s, P0).unwrap().contains("Factory and road"));
+    assert_eq!(hint(&s, P0), hint(&with_hidden(&s, P1, at(8, 4)), P0));
+    assert_eq!(hint(&s, P1), None);
+    s.cities.get_mut(&town).unwrap().population = 11;
+    assert_eq!(hint(&s, P0), None);
+    s.cities.get_mut(&town).unwrap().population = 10;
+    s.turn += 1;
+    assert_eq!(hint(&s, P0), None);
+    s.turn -= 1;
+    begin(&mut s, target, town);
+    assert_eq!(hint(&s, P0), None);
+    finish(&mut s, target, town);
+    assert_eq!(hint(&s, P0), None);
+}
+
+#[test]
+fn prizes_need_the_exact_building_in_the_same_city() {
+    let (mut s, capital, _) = human(Faction::Aztecs);
+    s.turn = 2;
+    finish(&mut s, slot(6, 1), capital);
+    // The later Research Lab needs a distant city, never this capital.
+    let hint = |s: &GameState| {
+        player_view(s, P0)
+            .missions
+            .into_iter()
+            .find_map(|m| m.prize_use)
+    };
+    assert_eq!(hint(&s), None);
+    let (mut s, _, town) = human(Faction::Switzerland);
+    s.turn = 2;
+    finish(&mut s, slot(3, 2), town);
+    award(
+        &mut s,
+        P0,
+        town,
+        Prize::Building {
+            building: BuildingKind::Bank,
+        },
+    );
+    assert!(hint(&s).unwrap().contains("Bank for “Mint the franc”"));
+}
+
+#[test]
+fn building_prizes_used_in_later_chapters() {
+    let mut links = 0;
+    for faction in Faction::ALL {
+        for (source, mission) in deeds(faction) {
+            if let Prize::Building { building } = mission.prize {
+                links += deeds(faction)
+                    .filter(|(s, m)| {
+                        s.chapter > source.chapter && m.deeds.contains(&Deed::Build(building))
+                    })
+                    .count();
+            }
+        }
+    }
+    assert_eq!(links, 31, "recheck the prize links when editing a tree");
+}

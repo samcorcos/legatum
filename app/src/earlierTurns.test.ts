@@ -36,6 +36,9 @@ it('reads a sign-in code, a sync state and a synced game the same way on both la
   expect(settingsSyncLine('synced', true)).toBe('1 game not synced');
   expect(settingsSyncLine('syncing', true)).toBe('Syncing…');
   expect(settingsSyncLine('offline', true)).toBe('Offline');
+  expect(settingsSyncLine('offline', false, true)).toBe('Offline');
+  expect(settingsSyncLine('refused', false, true)).toBe('Could not refresh');
+  expect(settingsSyncLine('unsent', false, true)).toBe('Could not sync');
   // "Offline" only when the server was not reached. When it answered with an error, the labels say what the Account page says.
   expect(shownSync({ syncState: 'offline', lastList: 'unreached', answered: false })).toBe('offline');
   expect(shownSync({ syncState: 'offline', lastList: 'refused', answered: false })).toBe('offline');

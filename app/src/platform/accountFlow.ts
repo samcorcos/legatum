@@ -9,6 +9,7 @@ import {
   deleteCloudSave,
   findImportableLocalSave,
   getAccountSession,
+  getAccountSnapshot,
   importLocalSaveToAccount,
   refreshCloudSaves,
   requestSignInCode,
@@ -58,27 +59,27 @@ export function shownSync({ answered, lastList, syncState }: Pick<AccountSnapsho
 }
 
 /** How syncing is going. `waiting`: a game on this device is in no account yet, so "Synced" would be false. */
-export function syncStatusLabel(sync: ShownSync, waiting = false): string {
+export function syncStatusLabel(sync: ShownSync, waiting = false, checking = false): string {
   if (sync === 'refused') return 'Could not refresh';
   if (sync === 'unsent') return 'Could not sync';
   if (sync === 'offline') return 'Offline';
   // Idle is the moment before the first answer: nothing is known to be synced yet.
-  if (sync !== 'synced') return 'Syncing…';
+  if (checking || sync !== 'synced') return 'Syncing…';
   return waiting ? '1 game not synced' : 'Synced';
 }
 
 /** The same on Settings' Account row, where a game that is kept says so in words. */
-export function settingsSyncLine(sync: ShownSync, waiting: boolean): string {
-  const status = syncStatusLabel(sync === 'idle' ? 'synced' : sync, waiting);
+export function settingsSyncLine(sync: ShownSync, waiting: boolean, checking = false): string {
+  const status = syncStatusLabel(sync === 'idle' ? 'synced' : sync, waiting, checking);
   return status === 'Synced' ? 'Your games are kept across devices' : status;
 }
 
 /** The same on the Account page itself, which also says when the list there could not be refreshed. */
-export function accountStatusLabel(account: Pick<AccountSnapshot, 'answered' | 'lastList' | 'loadingSaves' | 'syncState'>, waiting: boolean): string {
+export function accountStatusLabel(account: Pick<AccountSnapshot, 'answered' | 'lastList' | 'loadingSaves' | 'syncState'> & { checkingLocal?: boolean }, waiting: boolean): string {
   if (account.loadingSaves) return 'Syncing…';
   const sync = shownSync(account);
   // A game the server did not take is the worse news, and what the menus say: it wins over a list that is only old.
-  return syncStatusLabel(refreshFailed(account) && sync !== 'offline' && sync !== 'unsent' ? 'refused' : sync, waiting);
+  return syncStatusLabel(refreshFailed(account) && sync !== 'offline' && sync !== 'unsent' ? 'refused' : sync, waiting, account.checkingLocal);
 }
 
 /** Whether that label is bad news, and so red: the words and the colour follow the same state. */
@@ -121,40 +122,29 @@ export const SYNC_FAILED = 'Could not sync this game right now. Try again in a m
 /** The game on this device that the signed-in account does not have, for the Account page to offer and Settings to count. */
 export function useUnsyncedGame() {
   const { session, syncState, loadingSaves, cloudSaves } = useAccount();
-  const [found, setFound] = useState<{ accountId: string; record: AutosaveRecord } | null>(null);
-  const account = session?.account.id ?? null;
+  // Check on entry and after successful syncs. A failed Sync must keep the offer and its retry button.
+  const list = syncState === 'synced' && !loadingSaves ? cloudSaves : null;
+  const [found, setFound] = useState<{ session: AccountSession; list: typeof list; record: AutosaveRecord | null } | null>(null);
+  const current = found?.session === session ? found : null;
+  const checking = !!session && (!current || (list !== null && list !== current.list));
 
   useEffect(() => {
-    if (!account) {
+    if (!session) {
       setFound(null);
       return;
     }
+    if (!checking) return;
     let live = true;
     void findImportableLocalSave().then((record) => {
-      if (live) setFound(record ? { accountId: account, record } : null);
+      if (live) setFound({ session, list, record });
     });
     return () => { live = false; };
-  }, [account]);
+  }, [session, list, checking]);
 
-  // Looked for again once syncing succeeds, and after each refresh or removal: an upload can learn that this device's
-  // game was removed from the account, and a refresh or a × can settle the game offered here.
-  // Not here while syncing fails, so a game whose Sync failed keeps its button: then a removal looks for itself (removeSave).
-  const synced = syncState === 'synced' && !loadingSaves;
-  useEffect(() => {
-    if (!account || !synced) return;
-    let live = true;
-    void findImportableLocalSave().then((record) => {
-      if (live) setFound(record ? { accountId: account, record } : null);
-    });
-    return () => { live = false; };
-  }, [account, synced, cloudSaves]);
-
-  // Scope synchronously to the active account so sign-out or account switches never flash a stale save.
-  const game = account && found?.accountId === account ? found.record : null;
   const setGame = (record: AutosaveRecord | null) => {
-    setFound(record && account ? { accountId: account, record } : null);
+    setFound(session ? { session, list, record } : null);
   };
-  return [game, setGame] as const;
+  return { game: current?.record ?? null, setGame, checking };
 }
 
 /** A busy button is disabled, and a finished step's field goes: either way the browser drops the keyboard's focus.
@@ -235,7 +225,7 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   }));
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [importable, setImportable] = useUnsyncedGame();
+  const { game: importable, setGame: setImportable, checking: checkingLocal } = useUnsyncedGame();
   // Synchronous session-bound lock + generation token so conflicting async mutations are mutually excluded,
   // external session loss releases the lock immediately, and stale completions never clobber a new flow.
   const activeAction = useRef<ActiveAction | null>(null);
@@ -452,7 +442,8 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     }
     // Which game here is in no account can change with a removal, and the page only looks again by itself while
     // syncing works. Only a removal looks here: after a failed Sync the game keeps its button.
-    if (!ok) return;
+    const { syncState, loadingSaves } = getAccountSnapshot();
+    if (!ok || (syncState === 'synced' && !loadingSaves)) return;
     const unsynced = await findImportableLocalSave();
     if (getAccountSession() === startedSession && (unsynced || importable?.campaign === id)) setImportable(unsynced);
   };
@@ -511,6 +502,7 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     devCode,
     busy,
     resumingId,
+    checkingLocal,
     importable: session ? importable : null,
     importing,
     error,

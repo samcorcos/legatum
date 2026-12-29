@@ -36,6 +36,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
         city_name: None,
         since: Some(12),
         prize_given: false,
+        prize_use: None,
         deeds: s
             .mission(f)
             .deeds
@@ -645,6 +646,7 @@ fn the_first_of_a_pair_is_worth_more_than_a_leftover() {
         city_name: None,
         since: None,
         prize_given: true,
+        prize_use: None,
         deeds: vec![],
         stand_in: None,
         next: None,

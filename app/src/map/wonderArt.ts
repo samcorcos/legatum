@@ -6,7 +6,7 @@ import { ATLAS } from './style';
 import { centerX, centerY, HEX_SIZE, isFar } from './grid';
 import { hexAt, neighbors, tileIndex } from '../hex';
 import { clusterShift, YIELD_FILL } from './yieldIcons';
-import { drawPlateStem, type PieceBox } from './tableMarks';
+import { drawPlateStem } from './tableMarks';
 import { LEVEL_GROUND, worldToScreen, type Camera } from './view';
 
 const images = new Map<Wonder, HTMLImageElement>();
@@ -198,20 +198,16 @@ function hexBoxes(view: PlayerView, cam: Camera, w: number, h: number, tile: num
 }
 const offScreen = (r: Cover, w: number, h: number) => r.x + r.w < -200 || r.x > w + 200 || r.y + r.h < -200 || r.y > h + 200;
 
-/** Each built wonder that stands `solid` in view on the 3D table, for the towns' plates to leave in sight where they can. */
-export const builtBoxes = (view: PlayerView, cam: Camera, w: number, h: number, solid: ReadonlySet<number>): Cover[] =>
-  [...solid].map((tile) => hexBoxes(view, cam, w, h, tile)).filter((b) => !offScreen(b.rect, w, h)).map((b) => b.picture);
-
-/** Each natural wonder in view on the 3D table, and its badge, for the towns' plates to keep clear of. */
-export function wonderBoxes(view: PlayerView, cam: Camera, w: number, h: number): PieceBox[] {
+/** Natural wonder pictures and badges for nearby labels to avoid. */
+export function wonderBoxes(view: PlayerView, cam: Camera, w: number, h: number): Cover[] {
   const { width, height } = wonderBadgeLayout(HEX_SIZE * cam.zoom);
   return view.tiles.flatMap((t, i) => {
     if (!t.explored || !t.wonder) return [];
     const { rect, picture } = hexBoxes(view, cam, w, h, i);
     if (offScreen(rect, w, h)) return [];
-    const pos = hexAt(i, view.width), middle = worldToScreen(cam, w, h, centerX(i, view.width), centerY(i, view.width));
+    const middle = worldToScreen(cam, w, h, centerX(i, view.width), centerY(i, view.width));
     const slots = tableBadgeSlots(view, cam, w, h, i, middle.y, height), label = { x: middle.x - width / 2, y: middle.y + (slots.manned ? slots.under : slots.over) - height / 2, w: width, h: height };
-    return [{ pos, badge: picture, rect }, { pos, badge: label, rect: label }];
+    return [picture, label];
   });
 }
 
