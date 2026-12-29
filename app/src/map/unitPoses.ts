@@ -103,7 +103,8 @@ function beatsOf(plan: CombatPlan): Map<number, Beat[]> {
     strike(c.attacker, c.t, c.from, c.to);
     if (c.hit) hit(c.defender, c.t, c.from, c.to, c.mounted || c.armour ? 7 : 5);
   }
-  for (const list of beats.values()) list.sort((a, b) => a.at - b.at);
+  // Of two at the same moment, the blow it deals goes before the one it takes.
+  for (const list of beats.values()) list.sort((a, b) => a.at - b.at || Number(a.clip === Clip.Strike) - Number(b.clip === Clip.Strike));
   beatLists.set(plan, beats);
   return beats;
 }
@@ -201,6 +202,15 @@ function shareOf(s: FxStep, wait: Wait | undefined, t: number): number {
   if (!wait) return eased(s, t);
   const edge = edgeOf(s);
   return t < wait.until ? Math.min(eased(s, t), edge) : edge + (1 - edge) * smooth((t - wait.until) / (wait.end - wait.until));
+}
+
+/** Whether something takes over from blow `i` before its clip has run: a later blow, its own strike, its death, or a wait at a body.
+ *  The board can't blend one clip into another, so the clip would break off in the middle of a pose. */
+function cutShort(beats: readonly Beat[], i: number, death: number | undefined, steps: readonly FxStep[] | undefined, waits: ReadonlyMap<FxStep, Wait> | null | undefined): boolean {
+  const b = beats[i]!;
+  return death !== undefined && death < b.to
+    || beats.some((o, k) => k > i && (o.clip === Clip.Strike ? starts(o, steps) : o.at) < b.to)
+    || !!steps?.some(s => { const wait = waits?.get(s); return wait && wait.until < b.to && wait.end > b.at; });
 }
 
 /** Everyone this view, or the fight on screen, may show, and the selected aircraft over its city. */
@@ -595,7 +605,8 @@ export function unitPoser() {
         m.gear = { x: rest.x + ((m.gear?.x ?? 0) - rest.x) * lag, y: rest.y + ((m.gear?.y ?? 0) - rest.y) * lag };
 
         // A blow on its way interrupts nothing until it lands.
-        const running = [...beats?.get(u.id) ?? []].reverse().filter(b => t >= starts(b, steps) && (t < b.to || fallen));
+        const own = beats?.get(u.id) ?? [];
+        const running = [...own].reverse().filter(b => t >= starts(b, steps) && (t < b.to || fallen));
         const beat = running.find(b => b.clip === Clip.Strike || t >= b.at) ?? running[0];
         const fighting = beat && !(wait && t >= wait.until);
         let clip = Clip.Rest, progress = 0, total = 0, fade = 0;
@@ -629,9 +640,9 @@ export function unitPoser() {
           clip = Clip.Strike;
           progress = t < beat.at ? CONTACT * (t - beat.from) / Math.max(1, beat.at - beat.from) : CONTACT + (1 - CONTACT) * (t - beat.at) / (beat.to - beat.at);
         } else if (fighting) {
-          // He faces the blow before it lands.
+          // He faces the blow before it lands. One he has no time to recover from only shoves and tips him.
           clip = Clip.Hit;
-          progress = Math.max(0, (t - beat.at) / (beat.to - beat.at));
+          progress = cutShort(own, own.indexOf(beat), death, steps, waits) ? 0 : Math.max(0, (t - beat.at) / (beat.to - beat.at));
         }
         if (fallen) {
           const k = (t - death) / DEATH_MS;
@@ -655,7 +666,7 @@ export function unitPoser() {
         settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
         next.set(u.id, m);
 
-        const back = shoved(beats?.get(u.id) ?? [], t, death, b => {
+        const back = shoved(own, t, death, b => {
           let room = rooms.get(b);
           if (room === undefined) rooms.set(b, room = (MACHINES.has(u.kind) ? HEAVY : 1) * roomFor(b, u, shown!.members, view, fx!.plan, allied));
           return room;
@@ -665,7 +676,7 @@ export function unitPoser() {
         // Before a small town the board sets out the places anew, and makes room there itself (`Board::feet`).
         if (small.has(here)) { const c = world(pixelToHex(middle.x, middle.y, HEX_SIZE)), k = smooth((span(c, m.at) - 16) / 15); way.x *= k; way.y *= k; }
         const place = { x: at.x + m.slip.x + back.x + way.x, y: at.y + m.slip.y + back.y + way.y };
-        const lean = leaning(beats?.get(u.id) ?? [], t, death, u.kind as UnitKind);
+        const lean = leaning(own, t, death, u.kind as UnitKind);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, place.x, place.y, m.facing, smooth(m.turn),
           clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
