@@ -1021,15 +1021,7 @@ impl Planner<'_> {
                 city,
             });
         }
-        // Diplomacy already deducted any planned gift. Save only between
-        // payments, and recompute from visible progress if a transfer fails.
-        if self.mission_need(|d| matches!(d, Deed::Treasury(_))) > 0
-            || (self.mission_need(|d| matches!(d, Deed::Gift(_))) > 0
-                && !self
-                    .orders
-                    .iter()
-                    .any(|o| matches!(o, Order::GiveGold { .. })))
-        {
+        if self.mission_need(|d| matches!(d, Deed::Treasury(_))) > 0 {
             self.age_card_savings = v.economy.gold;
             // Keep later upgrades and air purchases from consuming the accumulated treasury on
             // quiet turns. Under siege the emergency passes may spend what we earn, not the

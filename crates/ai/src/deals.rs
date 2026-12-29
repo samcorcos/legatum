@@ -1580,9 +1580,7 @@ impl Planner<'_> {
         let off = v.rule_experiments.faction_rules_off;
         let spare = self.gold_left - self.gold_reserve();
         let amount = if gift > 0 {
-            // Diplomacy runs before purchases. Leave the whole balance available
-            // for defence until we can finish the deed in one payment.
-            if spare < gift || self.mission_defence_needed() {
+            if self.mission_defence_needed() {
                 return None;
             }
             gift
@@ -1623,6 +1621,14 @@ impl Planner<'_> {
             })
             .map(|p| p.id)
             .min()?;
+        // Save only when affordability alone prevents a legal payment. Other
+        // commitments may reduce spare, but must not inflate the Gift budget.
+        if gift > 0 && spare < gift {
+            let hold = self.gold_left.min(gift + self.ordinary_gold_reserve());
+            self.age_card_savings = self.age_card_savings.max(hold);
+            self.allocation.gold_floor = self.allocation.gold_floor.max(hold);
+            return None;
+        }
         self.gold_left -= amount;
         Some(Order::GiveGold { to, amount })
     }

@@ -984,7 +984,7 @@ fn gift_savings_survive_quiet_turns_without_blocking_payment() {
 }
 
 #[test]
-fn gift_waits_for_spare_and_releases_defence_money_like_treasury() {
+fn gift_caps_savings_and_releases_them_for_defence() {
     use crate::operation::{Operation, OperationKind};
     let mut v = egypt_gift(0, 100);
     v.economy.gold = 110;
@@ -993,7 +993,7 @@ fn gift_waits_for_spare_and_releases_defence_money_like_treasury() {
     p.allocation.gold_floor = 11;
     assert_eq!(p.plan_coalition_gift(&[]), None);
     p.choose_missions();
-    assert_eq!((p.age_card_savings, p.allocation.gold_floor), (110, 110));
+    assert_eq!((p.age_card_savings, p.allocation.gold_floor), (100, 100));
 
     let mut p = hard(&v);
     p.decisions.operations = 1;
@@ -1008,7 +1008,7 @@ fn gift_waits_for_spare_and_releases_defence_money_like_treasury() {
     ));
     assert_eq!(p.plan_coalition_gift(&[]), None);
     p.choose_missions();
-    assert_eq!(p.allocation.gold_floor, 105);
+    assert_eq!((p.age_card_savings, p.allocation.gold_floor), (0, 0));
 
     v.cities[0].is_capital = true;
     let mut p = hard(&v);
@@ -1047,7 +1047,7 @@ fn failed_gift_retries_with_a_legal_partner_and_visible_net_progress() {
     let mut p = hard(&v);
     assert_eq!(p.plan_coalition_gift(&[]), None);
     p.choose_missions();
-    assert_eq!(p.allocation.gold_floor, 100);
+    assert_eq!((p.age_card_savings, p.allocation.gold_floor), (0, 0));
     v.diplomacy.met.push(TeamId(3));
     let to = legatum_core::PlayerId(3);
     assert_eq!(
@@ -1099,4 +1099,86 @@ fn shared_gift_pays_the_larger_remainder_once_and_requires_missions() {
     let off = hard(&v).plan_coalition_gift(&[]);
     v.missions.clear();
     assert_eq!(off, hard(&v).plan_coalition_gift(&[]));
+}
+
+#[test]
+fn gift_purchases_survive_ineligible_payments_and_a_besieged_town() {
+    use crate::Brain;
+    use legatum_core::diplomacy::{Relation, RelationState};
+    for (income, partner, siege) in [
+        (10, true, false),
+        (0, true, false),
+        (-5, true, false),
+        (10, false, false),
+        (10, true, true),
+    ] {
+        let mut v = egypt_gift(0, 100);
+        v.economy.gold = 900;
+        v.economy.gold_per_turn.total = income;
+        let mut board = ViewBuilder::new(18, 10)
+            .faction(Faction::Egypt)
+            .city_with_detail(1, ME, off(3, 3), 5)
+            .city_with_detail(3, ME, off(10, 3), 5)
+            .city(2, ENEMY, off(15, 3), 4);
+        if siege {
+            board = board.unit(3, ENEMY, UnitKind::Spearman, off(11, 3)).unit(
+                4,
+                ENEMY,
+                UnitKind::Archer,
+                off(11, 4),
+            );
+            v.diplomacy.met.push(TeamId(3));
+        }
+        if siege || !partner {
+            v.diplomacy.relations.push(Relation {
+                a: v.team,
+                b: TeamId(2),
+                state: RelationState::War,
+                effective_turn: v.turn,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: Some(1),
+                declarers: vec![TeamId(2)],
+            });
+        }
+        let board = board.build();
+        v.cities = board.cities;
+        v.units = board.units;
+        v.cities[0].is_capital = true;
+        v.cities[1].is_capital = false;
+        for city in v.cities.iter_mut().filter(|c| c.owner == ME) {
+            for option in &mut city.detail.as_mut().unwrap().options {
+                if matches!(option.item, Item::Unit { .. }) {
+                    option.buy_cost = Some(100);
+                }
+            }
+        }
+        let mut brain = crate::fixture::brain(&v, 42, AiDifficulty::Hard);
+        let orders = brain.orders(&v);
+        let floor = brain.effective_turn_allocation(&v).gold_floor;
+        let buys: Vec<_> = orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::BuyItem {
+                    city,
+                    item: Item::Unit { .. },
+                } => Some(*city),
+                _ => None,
+            })
+            .collect();
+        let payment = orders.iter().find_map(|o| match o {
+            Order::GiveGold { amount, .. } => Some(*amount),
+            _ => None,
+        });
+        let can_pay = partner && !siege && income > 0;
+        assert_eq!(payment, can_pay.then_some(100));
+        assert!(
+            !buys.is_empty(),
+            "income={income}, partner={partner}, siege={siege}, floor={floor}"
+        );
+        if siege {
+            assert!(buys.contains(&CityId(3)), "town undefended: {buys:?}");
+        }
+    }
 }
