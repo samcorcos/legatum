@@ -1,6 +1,6 @@
 //! Limited wars (Beta): occupation, settlements, weariness and the neighbours' answer.
 
-use crate::diplomacy::{RelationState, TreatyKind, pair};
+use crate::diplomacy::{RelationState, TreatyKind, pact, pair};
 use crate::events::Event;
 use crate::game::{blank_game, spawn_unit};
 use crate::hex::Hex;
@@ -1446,4 +1446,90 @@ fn occupied_people_break_no_tie() {
     let (s, _) = turn(&w.s, &[]);
     assert!(s.finished);
     assert_eq!(s.winner, None);
+}
+
+#[test]
+fn a_settlement_that_changes_the_conqueror_dissolves_the_pact() {
+    let mut w = conqueror();
+    let (ta, tb, tc) = (w.s.team_of(A), w.s.team_of(B), w.s.team_of(C));
+    // The conqueror is C; A is about to draw level with it, and ties go to the lowest id.
+    w.s.diplomacy.as_mut().unwrap().limited.conquests[0].team = tc;
+    for x in 0..6 {
+        spawn_unit(&mut w.s, B, UnitKind::Tank, Hex::from_offset(12 + x, 20));
+    }
+    for c in &w.b[1..] {
+        take(&mut w.s, *c, A);
+    }
+    let offer = Order::ProposeSettlement {
+        to: tb,
+        cities: w.b[1..].to_vec(),
+    };
+    let (s, _) = turn(&w.s, &[(A, offer)]);
+    let pledge = Order::Coalition {
+        against: tc,
+        join: true,
+    };
+    let (s, events) = turn(
+        &s,
+        &[(B, answer(&s, true)), (B, pledge.clone()), (A, pledge)],
+    );
+    assert_eq!(pact::pact_target(&s), Some(ta));
+    assert!(s.diplomacy.as_ref().unwrap().pact.is_none(), "{events:?}");
+    let (s, _) = turn(&s, &[]);
+    assert!(!at_war(&s, A, C) && !at_war(&s, B, C));
+}
+
+#[test]
+fn a_pact_ends_as_the_conquest_is_forgotten() {
+    let mut w = conqueror();
+    let ta = w.s.team_of(A);
+    let d = w.s.diplomacy.as_mut().unwrap();
+    d.limited.conquests[0].turn = 1;
+    w.s.turn = limited_wars::CONQUEST_TURNS;
+    for x in 0..6 {
+        spawn_unit(&mut w.s, C, UnitKind::Tank, Hex::from_offset(24 + x, 20));
+    }
+    assert_eq!(pact::pact_target(&w.s), Some(ta));
+    let pledge = Order::Coalition {
+        against: ta,
+        join: true,
+    };
+    let (s, events) = turn(&w.s, &[(B, pledge.clone()), (C, pledge)]);
+    assert!(s.diplomacy.as_ref().unwrap().pact.is_none(), "{events:?}");
+    let (s, _) = turn(&s, &[]);
+    assert!(!at_war(&s, A, C));
+}
+
+#[test]
+fn a_celtic_friend_forecasts_a_rescue_not_a_sack() {
+    let factions = [Faction::Celts, Faction::Germany, Faction::Athens];
+    let mut w = world_with(true, factions);
+    let team = w.s.players[0].team;
+    w.s.player_mut(C).team = team;
+    let town = add_city(&mut w.s, C, Hex::from_offset(8, 14), 4);
+    take(&mut w.s, town, B);
+    w.s.units.clear();
+    w.s.cities.get_mut(&town).unwrap().hp = 0;
+    let at = w.s.cities[&town].pos;
+    let near: Vec<Hex> = at.neighbors().into_iter().take(2).collect();
+    let one = spawn_unit(&mut w.s, A, UnitKind::Tank, near[0]);
+    let two = spawn_unit(&mut w.s, A, UnitKind::Tank, near[1]);
+    let read = |s: &GameState| {
+        let v = player_view(s, A);
+        let single = crate::forecast_attack(&v, one, at).unwrap().sack_gold;
+        let hits = [crate::forecast::AlongsideAttack {
+            unit: two,
+            mode: crate::AttackMode::Melee,
+        }];
+        let pooled =
+            crate::forecast::forecast_city_assault(&v, one, at, crate::AttackMode::Melee, &hits)
+                .unwrap()
+                .sack_gold;
+        (single, pooled)
+    };
+    assert_eq!(read(&w.s), (None, None));
+    // Anyone else's city, and it burns.
+    w.s.cities.get_mut(&town).unwrap().occupied_from = None;
+    let (single, pooled) = read(&w.s);
+    assert!(single.is_some() && pooled.is_some());
 }

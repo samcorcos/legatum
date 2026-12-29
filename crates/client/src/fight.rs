@@ -20,7 +20,6 @@ use crate::route::preview_route;
 use crate::unit_orders::route_steps;
 use legatum_core::combat::{self, CityTileDefender, city_tile_defender};
 use legatum_core::data;
-use legatum_core::experiments::FactionRule;
 use legatum_core::forecast::{
     AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, CityFireOutcome,
     city_fire_outcome, primitive_odds,
@@ -950,13 +949,8 @@ pub fn fight_card(
         None => None,
     };
     let sacked = sack_gold.is_some()
-        || city.is_some_and(|c| {
-            my_faction == Some(Faction::Celts)
-                && !view.rule_experiments.rule_off(FactionRule::CeltsNoKeep)
-                && c.founder != Some(unit.owner)
-                && !c.original_capital
-                && (c.occupied_from).is_none_or(|p| team_of(view, p) != Some(view.team))
-        });
+        || city
+            .is_some_and(|c| my_faction.is_some() && legatum_core::forecast::sacks_city(view, c));
     let mut head = headline(&Ends {
         win: win >= 100,
         loss: loss >= 100,

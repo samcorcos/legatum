@@ -213,12 +213,7 @@ impl Planner<'_> {
                 + softness
                 + (progress - 40).max(0) * 3
                 + c.capture_bounty.unwrap_or(0) / 4
-                + crate::opportunity::sack_gold_value(
-                    self.view().rule_experiments,
-                    c,
-                    self.faction,
-                    self.ctx.me,
-                ) / sack_div
+                + self.sack_gold_value(c) / sack_div
                 + self.mission_denial_value(c)
                 + self.greece_captive_tech_value(c)
                 + 100 * (self.capital_capture_vp(c) + self.capital_race_vp(c))
@@ -232,6 +227,7 @@ impl Planner<'_> {
                 + 3 * crate::hold::denial_priority(v, c.owner, || 0)
                 + threat_bonus;
             let celtic = celt_sack
+                && !legatum_core::forecast::returns_home(v, c)
                 && (self.difficulty != legatum_core::AiDifficulty::Hard || self.sacks_city(c));
             let wall_cost = if c.walls {
                 self.decisions.target_wall_cost
@@ -442,6 +438,7 @@ impl Planner<'_> {
 mod tests {
     use super::*;
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+    use crate::knobs::Knobs;
     use legatum_core::{AiDifficulty, CityId, PlayerView};
 
     fn hard(v: &PlayerView) -> Planner<'_> {
@@ -543,34 +540,32 @@ mod tests {
     #[test]
     fn conquest_values_a_celtic_sack_at_the_forecast_gold() {
         let v = cities().build();
+        let gold = |faction, city: &CityView| {
+            let hard = legatum_core::AiDifficulty::Hard;
+            let knobs = Knobs::for_faction_difficulty(faction, hard);
+            Planner::new(&v, knobs, faction, 1).sack_gold_value(city)
+        };
         let mut city = v.cities[2].clone();
         city.original_capital = false;
         // 3 population x 60: the amount a sack forecast shows, nothing estimated.
-        assert_eq!(
-            crate::opportunity::sack_gold_value(v.rule_experiments, &city, Faction::Celts, ME),
-            3 * 60
-        );
-        assert_eq!(
-            crate::opportunity::sack_gold_value(v.rule_experiments, &city, Faction::Sparta, ME),
-            0
-        );
+        assert_eq!(gold(Faction::Celts, &city), 3 * 60);
+        assert_eq!(gold(Faction::Sparta, &city), 0);
         city.original_capital = true;
-        assert_eq!(
-            crate::opportunity::sack_gold_value(v.rule_experiments, &city, Faction::Celts, ME),
-            0
-        );
+        assert_eq!(gold(Faction::Celts, &city), 0);
     }
 
     #[test]
     fn conquest_values_retaking_our_own_founded_city_as_a_kept_city_not_a_sack() {
         let v = cities().build();
+        let gold = |faction, city: &CityView| {
+            let hard = legatum_core::AiDifficulty::Hard;
+            let knobs = Knobs::for_faction_difficulty(faction, hard);
+            Planner::new(&v, knobs, faction, 1).sack_gold_value(city)
+        };
         let mut city = v.cities[2].clone();
         city.original_capital = false;
         city.founder = Some(ME);
-        assert_eq!(
-            crate::opportunity::sack_gold_value(v.rule_experiments, &city, Faction::Celts, ME),
-            0
-        );
+        assert_eq!(gold(Faction::Celts, &city), 0);
     }
 
     #[test]

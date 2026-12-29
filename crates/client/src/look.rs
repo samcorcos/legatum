@@ -1249,7 +1249,10 @@ fn first_tap(
 
 /// What a Celtic capture does to the city: whether it burns, and the line (TS `celticCapture`).
 fn celtic_capture(view: &PlayerView, city: &CityView) -> Option<(bool, String)> {
-    if my_faction(view) != Some(Faction::Celts) || city.founder == Some(view.me) {
+    if my_faction(view) != Some(Faction::Celts)
+        || city.founder == Some(view.me)
+        || legatum_core::forecast::returns_home(view, city)
+    {
         return None;
     }
     Some(if city.original_capital {

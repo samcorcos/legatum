@@ -602,6 +602,7 @@ pub fn resolve_turn(
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
     if limited {
         scoring::update(&mut s, &mut events, &capitals);
+        crate::diplomacy::pact::finalize(&mut s, &mut events);
     }
     if had_resource_deals
         || s.diplomacy

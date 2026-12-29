@@ -729,20 +729,26 @@ pub fn forecast_attack_mode_quiet(
     forecast_attack_mode_inner::<false>(view, attacker, target, mode)
 }
 
+/// Limited wars: taking `city` sends it home whole, to its legal owner on the viewer's team.
+pub fn returns_home(view: &PlayerView, city: &crate::view::CityView) -> bool {
+    (city.occupied_from).is_some_and(|legal| view.team_of(legal) == view.team)
+}
+
+/// Whether taking `city` burns it: the viewer's Celtic sack (`battle::capture_city`).
+pub fn sacks_city(view: &PlayerView, city: &crate::view::CityView) -> bool {
+    view.faction_of(view.me) == Faction::Celts
+        && !view.rule_experiments.rule_off(FactionRule::CeltsNoKeep)
+        && city.founder != Some(view.me)
+        && !city.original_capital
+        && !returns_home(view, city)
+}
+
 /// Conditional on taking the city. A disabled reward still burns it, unlike a disabled burn.
 fn sack_gold(view: &PlayerView, city: &crate::view::CityView, population: i32) -> Option<i32> {
-    let rules = view.rule_experiments;
-    if population <= 0
-        || view.faction_of(view.me) != Faction::Celts
-        || rules.rule_off(FactionRule::CeltsNoKeep)
-        || city.founder == Some(view.me)
-        || city.original_capital
-        // Limited wars: a city taken back for a teammate goes home whole.
-        || (city.occupied_from).is_some_and(|legal| view.team_of(legal) == view.team)
-    {
+    if population <= 0 || !sacks_city(view, city) {
         return None;
     }
-    Some(if rules.rule_off(FactionRule::CeltsSack) {
+    Some(if view.rule_experiments.rule_off(FactionRule::CeltsSack) {
         0
     } else {
         crate::economy::celts_sack_gold(population)

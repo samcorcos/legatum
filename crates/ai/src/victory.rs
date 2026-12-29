@@ -135,7 +135,21 @@ impl Planner<'_> {
     /// Whether capturing `city` sacks it: the Celtic sack never touches a city we founded
     /// (designer, 2026-11-14) or an original capital (#2044, rules 160), both of which are kept.
     pub(crate) fn sacks_city(&self, city: &CityView) -> bool {
-        self.sacks() && city.founder != Some(self.ctx.me) && !city.original_capital
+        self.sacks()
+            && city.founder != Some(self.ctx.me)
+            && !city.original_capital
+            && !legatum_core::forecast::returns_home(self.view(), city)
+    }
+
+    /// Gold the Celtic AI expects a capture to bring: 60 per population, the exact amount the
+    /// forecast shows (`economy::celts_sack_gold`). A kept city brings nothing here.
+    pub(crate) fn sack_gold_value(&self, city: &CityView) -> i32 {
+        if self.sacks_city(city) && self.rule_on(legatum_core::experiments::FactionRule::CeltsSack)
+        {
+            legatum_core::economy::celts_sack_gold(city.population)
+        } else {
+            0
+        }
     }
 
     pub(crate) fn sacks(&self) -> bool {
@@ -583,7 +597,6 @@ impl Planner<'_> {
 mod celts_capital_tests {
     use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use crate::knobs::Knobs;
-    use crate::opportunity::sack_gold_value;
     use crate::scripted::Planner;
     use legatum_core::{AiDifficulty, Faction};
 
@@ -609,13 +622,7 @@ mod celts_capital_tests {
 
         assert!(!p.sacks_city(cap), "original capitals are kept, not sacked");
         assert!(p.sacks_city(non_cap), "non-capitals are still sacked");
-        assert_eq!(
-            sack_gold_value(v.rule_experiments, cap, Faction::Celts, ME),
-            0
-        );
-        assert_eq!(
-            sack_gold_value(v.rule_experiments, non_cap, Faction::Celts, ME),
-            240
-        );
+        assert_eq!(p.sack_gold_value(cap), 0);
+        assert_eq!(p.sack_gold_value(non_cap), 240);
     }
 }

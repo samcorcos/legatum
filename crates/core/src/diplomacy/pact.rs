@@ -464,23 +464,7 @@ pub(crate) fn resolve(
     events: &mut Vec<Event>,
 ) {
     let effective_turn = before.turn + 1;
-    if let Some(pact) = d.pact.as_mut().filter(|p| p.launched.is_some()) {
-        let target = pact.target;
-        let gone: Vec<TeamId> = pact
-            .members
-            .iter()
-            .filter(|(m, joined)| **joined <= before.turn && !d_at_war(&d.relations, **m, target))
-            .map(|(m, _)| *m)
-            .collect();
-        for m in gone {
-            pact.members.remove(&m);
-            events.push(Event::Coalition {
-                target,
-                team: Some(m),
-                change: PactChange::Left,
-            });
-        }
-    }
+    drop_lapsed(d, before.turn, events);
     let mut pledges: Vec<(PlayerId, TeamId, bool)> = Vec::new();
     for (&player, os) in orders {
         for o in os.iter() {
@@ -551,6 +535,51 @@ pub(crate) fn resolve(
             },
         });
     }
+    // Limited wars: treaties and scoring still to come may change the target (`finalize`).
+    if !crate::limited_wars::enabled(after) {
+        dissolve_obsolete(d, after, events);
+    }
+}
+
+/// Limited wars, after settlements and scoring: close the pact against the coming turn's
+/// target, so nobody plans or launches a War against a team that is no longer it.
+pub(crate) fn finalize(state: &mut GameState, events: &mut Vec<Event>) {
+    let Some(mut d) = state.diplomacy.take() else {
+        return;
+    };
+    drop_lapsed(&mut d, state.turn, events);
+    // Conquest points expire by the turn that is about to be planned.
+    state.turn += 1;
+    dissolve_obsolete(&mut d, state, events);
+    state.turn -= 1;
+    state.diplomacy = Some(d);
+}
+
+/// Drop members of a launched pact, joined by `turn`, that are not at War with its target.
+fn drop_lapsed(d: &mut DiplomacyState, turn: u32, events: &mut Vec<Event>) {
+    let Some(pact) = d.pact.as_mut().filter(|p| p.launched.is_some()) else {
+        return;
+    };
+    let target = pact.target;
+    let gone: Vec<TeamId> = pact
+        .members
+        .iter()
+        .filter(|(m, joined)| **joined <= turn && !d_at_war(&d.relations, **m, target))
+        .map(|(m, _)| *m)
+        .collect();
+    for m in gone {
+        pact.members.remove(&m);
+        events.push(Event::Coalition {
+            target,
+            team: Some(m),
+            change: PactChange::Left,
+        });
+    }
+}
+
+/// Dissolve a pact that has no living member, or whose target is gone or no longer
+/// `pact_target`.
+fn dissolve_obsolete(d: &mut DiplomacyState, after: &GameState, events: &mut Vec<Event>) {
     if let Some(pact) = d.pact.as_mut() {
         pact.members.retain(|m, _| after.team_alive(*m));
     }

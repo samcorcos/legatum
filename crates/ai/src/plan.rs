@@ -1615,12 +1615,7 @@ impl Planner<'_> {
                 // A sack keeps nothing: the Gold taken buys units, the warband camp it raises may complete Raise the Warbands, the
                 // capture itself may score (a Captures objective), and the owner loses the city, its people, land and
                 // output, and the VP that went with them (`sack_vp_denied`).
-                let take = crate::opportunity::sack_gold_value(
-                    self.view().rule_experiments,
-                    city,
-                    self.faction,
-                    self.ctx.me,
-                );
+                let take = self.sack_gold_value(city);
                 let army = self.gold_as_army(base, take);
                 let camp_vp = self.sack_camp_vp(city);
                 adjust(&mut win, v.team, |t| {
