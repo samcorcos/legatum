@@ -424,8 +424,9 @@ it('remembers an actually sent team ping, not entering ping mode or receiving a 
   expect(readAdvisorPreferences().seen).toContain('teamPing');
 });
 
-it('moves guidance into research when the lazy dialog arrives after techOpen', async () => {
-  act(() => useGame.setState({ techOpen: true }));
+it.each([false, true])('moves guidance into research when the lazy dialog arrives (held report: %s)', async (held) => {
+  const report = { turn: 1, hash: 'held', events: [[]], lines: [[]] };
+  act(() => useGame.setState({ techOpen: true, ...(held ? { report, reportOpen: true, heldReportRequest: { report, seat: 0 } } : {}) }));
   render(<Advisor />);
   const dialog = document.createElement('dialog');
   dialog.className = 'tech-modal research-takeover';

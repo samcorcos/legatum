@@ -511,4 +511,6 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-28 (ChatGPT, #3890 / PR #3899): Hard reserves incoming garrisons before filling other threatened centres, protects city marches from optional guard duty and leaves campaign musters, settler escorts and Scouts out of speculative ring recruitment. The first candidate failed the human gate. Revision passed with 123/224 checkpoints against 127/224, defense unchanged and Sparta Next Door down four wins. T13 on the Hard city-fire tape now leaves Mongol Scout 9 on its scouting route. Hosted results on the PR and issue.
 
-2026-12-29  #3954. The AI plans its first Munitions Works at Gunpowder with both inputs available and adds capacity as the army grows. Comparing one and two slots on the same six-player maps.
+2026-12-28 (ChatGPT, #3888 / PR #3900): Retained current Hard Gift payments. Neither full payment nor a 10 Gold minimum met the city-loss criterion in 30-pair pilots. See docs/learnings/2026-12/28-hard-gift-payments.md.
+
+2026-12-29  #3954. The AI plans its first Munitions Works at Gunpowder with both inputs available and adds capacity as the army grows. On the same 48 maps, two slots per Works cut shortages caused by Works capacity from 2,410 to 1,886 unit-turns. Keep two slots. Watch the median delay of 24 turns from Pike and Shot to the first operating Works among builders.
