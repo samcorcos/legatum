@@ -138,6 +138,8 @@ struct Walker {
     ahead: [f32; 2],
     /// How far right of the road's middle it keeps.
     lane: f32,
+    /// Last rear axle centre, in board coordinates. A turn pulls it along the chassis.
+    rear: Option<[f32; 2]>,
 }
 
 /// One as the frame shows it.
@@ -437,9 +439,10 @@ impl Caravans {
     }
 
     /// Everyone on the roads, round the pieces that stand there.
-    pub fn shown(&self, pieces: &[scatter::Stand]) -> impl Iterator<Item = Shown> {
-        self.out.iter().filter(|w| w.gone >= 0.).map(move |w| {
-            let (route, way) = (&self.routes[w.route], &self.ways[w.route]);
+    pub fn shown(&mut self, pieces: &[scatter::Stand]) -> impl Iterator<Item = Shown> {
+        let (routes, ways) = (&self.routes, &self.ways);
+        self.out.iter_mut().filter(|w| w.gone >= 0.).map(move |w| {
+            let (route, way) = (&routes[w.route], &ways[w.route]);
             let place = |gone: f32| {
                 let ([x, y], [a, b]) = way.on(gone.clamp(0., way.long));
                 let mut side = w.lane;
@@ -461,11 +464,36 @@ impl Caravans {
                 }
                 [x - b * side, y + a * side]
             };
-            let (at, front) = (place(w.gone), place(w.gone + 2.));
+            let model = route.kind().0;
+            // Distances ahead of and behind the origin from tools/art/caravans
+            // (horse and rear wheels, lorry axles, tractor and trailer bogie).
+            let axles = match model {
+                "wagon" => Some((1.75 * 4.4, 2.24 * 4.4)),
+                "lorry" => Some((1.8 * 4.4, 1.45 * 4.4)),
+                "semi" => Some((1.47 * 3.9, 3. * 3.9)),
+                _ => None,
+            };
+            let (at, direction) = if let Some((lead, trail)) = axles {
+                let front = place(w.gone + lead);
+                let back = w.rear.unwrap_or_else(|| place(w.gone - trail));
+                let distance = apart(front, back);
+                let axis = if distance > 0.01 {
+                    [0, 1].map(|i| (front[i] - back[i]) / distance)
+                } else {
+                    w.ahead
+                };
+                // Constrain the axle to one wheelbase behind the moving tow point.
+                // Its displacement is parallel to the new heading, with no sideways skid.
+                w.rear = Some([0, 1].map(|i| front[i] - (lead + trail) * axis[i]));
+                ([0, 1].map(|i| front[i] - lead * axis[i]), axis)
+            } else {
+                let (at, front) = (place(w.gone), place(w.gone + 2.));
+                (at, [0, 1].map(|i| front[i] - at[i]))
+            };
             Shown {
                 at,
-                turn: (front[1] - at[1]).atan2(front[0] - at[0]),
-                model: route.kind().0,
+                turn: direction[1].atan2(direction[0]),
+                model,
                 rolled: w.gone,
                 scale: smooth(SHUT, 26., w.gone.min(way.long - w.gone)),
             }
@@ -482,6 +510,7 @@ impl Walker {
             at,
             ahead,
             lane: LANE[1],
+            rear: None,
         }
     }
 }
@@ -835,14 +864,14 @@ mod tests {
             c.set(vec![route(0, 9, 40, before)]);
             c.lay(course);
             let old = route(0, 9, 40, before).kind().0;
-            let count = |c: &Caravans, model| c.shown(&[]).filter(|s| s.model == model).count();
-            let out = count(&c, old);
+            let count = |c: &mut Caravans, model| c.shown(&[]).filter(|s| s.model == model).count();
+            let out = count(&mut c, old);
             assert!(out > 5);
             for load in [40, 30] {
                 c.set(vec![route(0, 9, load, after)]);
                 c.lay(course);
             }
-            assert_eq!(count(&c, old), out, "nobody changes or goes on the way");
+            assert_eq!(count(&mut c, old), out, "nobody changes or goes on the way");
             for k in 1..(200 * 12) {
                 c.go(k as f32 / 12.);
                 let left = |w: &Walker| w.gone.min(c.ways[w.route].long - w.gone);
@@ -854,8 +883,8 @@ mod tests {
                     }
                 }
             }
-            assert_eq!(count(&c, old), 0);
-            assert!(count(&c, route(0, 9, 1, after).kind().0) > 3);
+            assert_eq!(count(&mut c, old), 0);
+            assert!(count(&mut c, route(0, 9, 1, after).kind().0) > 3);
             c.set(vec![route(0, 9, 40, after)]);
             assert_eq!(c.routes.len(), 1);
         }
@@ -895,6 +924,37 @@ mod tests {
         assert!(c.out.iter().map(|w| w.gone).eq(still.iter().copied()));
         c.go(900.);
         assert!(c.out[0].gone - still[0] <= LEAP * 7. + 0.01);
+    }
+
+    #[test]
+    fn rear_wheels_roll_in_the_direction_of_the_load_through_both_turns() {
+        for (era, rear) in [(3, 9.856), (5, 6.38), (7, 11.7)] {
+            for side in [-1., 1.] {
+                let mut c = Caravans::default();
+                c.set(vec![route(0, 2, 1, era)]);
+                c.ways = vec![Way::new([[0., 0.], [80., 0.], [140., side * 80.]])];
+                c.out = vec![Walker::new(0, 40., &c.ways[0])];
+                let mut last = None;
+                for step in 0..=200 {
+                    let gone = 40. + step as f32 * 0.5;
+                    c.out[0].gone = gone;
+                    let p = c.shown(&[]).next().unwrap();
+                    let (sin, cos) = p.turn.sin_cos();
+                    let axle = [p.at[0] - rear * cos, p.at[1] - rear * sin];
+                    if step == 0 {
+                        assert!(apart(p.at, [gone, LANE[1]]) < 0.001);
+                    }
+                    if let Some([x, y]) = last {
+                        let travel = [axle[0] - x, axle[1] - y];
+                        assert!(along(travel, [-sin, cos]).abs() < 0.001);
+                    }
+                    if step == 200 {
+                        assert!((sin - side * 0.8).abs() < 0.03);
+                    }
+                    last = Some(axle);
+                }
+            }
+        }
     }
 
     #[test]

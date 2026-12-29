@@ -4,7 +4,7 @@ description: This skill should be used when creating, changing, generating or re
 ---
 
 # Legatum art
- 
+
 On bends, a horse or cab leads and the load follows on its wheels. Keep the rear axle rolling along the body’s heading when a caravan turns (Sam, 2026-12-29, #3942).
 
 North star (user): refined and grand, "a real 4X that could succeed Civilization": sophisticated and serious, premium, ceremonial, historically weighty. Restrained materials, confident negative space. The map is a place, not a diagram. If a piece of art would look at home in a mobile casual game, a children's book or a clip-art set, it is wrong.
