@@ -186,7 +186,7 @@ describe('Industry (Beta) Web UI', () => {
     expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Germany')).not.toContain('Machinery');
   });
 
-  it('renders the Advanced Setup Industry toggle with Beta badge and disables under Blitz', () => {
+  it('omits the Industry option from host and guest settings', () => {
     const base: Lobby = {
       mode: 'solo',
       slots: [
@@ -198,15 +198,11 @@ describe('Industry (Beta) Web UI', () => {
       difficulty: 'Hard',
     };
     const standardHtml = renderToStaticMarkup(<Settings lobby={base} onChange={() => {}} />);
-    expect(standardHtml).toContain('data-testid="industry-toggle"');
-    expect(standardHtml).toContain('data-testid="industry-beta"');
-    expect(standardHtml).toContain('Coal and Oil sit in contested fields.');
-
-    const blitzHtml = renderToStaticMarkup(<Settings lobby={{ ...base, blitz: true }} onChange={() => {}} />);
-    expect(blitzHtml).toContain('Available in Standard games.');
-
-    const guestHtml = renderToStaticMarkup(<Settings lobby={{ ...base, mode: 'host', industry: true }} />);
-    expect(guestHtml).toContain('data-testid="industry-readonly"');
+    const guestHtml = renderToStaticMarkup(<Settings lobby={{ ...base, mode: 'host', provinces: true }} />);
+    for (const html of [standardHtml, guestHtml]) {
+      expect(html).not.toContain('Industry');
+      expect(html).toContain('Provinces');
+    }
   });
 
   it('hides Steel and Machines chips in Ancient/Classical and shows them once Industrial/Factories exist', () => {

@@ -2180,16 +2180,19 @@ mod tests {
     }
 
     #[test]
-    fn staging_industry_defaults_off_and_reaches_the_setup_when_enabled() {
-        let legacy = room_config();
-        assert!(!legacy.industry);
-        assert!(!legacy.provinces);
-        assert!(!Room::new("ind-off".into(), legacy.clone()).setup().industry);
-        let serialized = serde_json::to_value(&legacy).unwrap();
-        assert!(serialized.get("industry").is_none());
-        assert!(serialized.get("provinces").is_none());
-        let mut on = legacy;
-        on.industry = true;
+    fn staging_always_plays_industry_even_with_legacy_settings() {
+        let mut payload = serde_json::to_value(room_config()).unwrap();
+        assert!(payload.get("industry").is_none());
+        for value in [None, Some(false), Some(true)] {
+            if let Some(on) = value {
+                payload["industry"] = on.into();
+            }
+            let config = serde_json::from_value(payload.clone()).unwrap();
+            let setup = Room::new("legacy".into(), config).setup();
+            assert!(setup.industry);
+            assert!(!setup.rule_experiments.provinces);
+        }
+        let mut on = room_config();
         on.provinces = true;
         let room = Room::new("ind-on".into(), on);
         let setup = room.setup();
@@ -2197,7 +2200,6 @@ mod tests {
         assert!(setup.rule_experiments.provinces);
         assert!(setup.rule_experiments.missions);
         let state = room.state(false);
-        assert!(state.config.industry);
         assert!(state.config.provinces);
     }
 

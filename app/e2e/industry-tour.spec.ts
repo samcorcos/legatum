@@ -1,6 +1,6 @@
-// End-to-end live playtest & visual tour for Industry (Beta) (#3333, Slice 4A) at 1000×600 and 1440×900:
-// 1. Lobby Advanced Settings toggle with Beta badge (checked & unchecked, zero overflow/clipping).
-// 2. Real Industry (Beta) game start & turn progression (Steel/Machines chips hidden in Ancient era).
+// End-to-end live playtest & visual tour for Industry (#3333, Slice 4A) at 1000×600 and 1440×900:
+// 1. Industry is standard and absent from Advanced settings.
+// 2. Real Industry game start & turn progression (Steel/Machines chips hidden in Ancient era).
 // 3. Machine-Age Industry HUD: Steel & Machines chips + click breakdown tooltips, CityPanel working
 //    Factory / blocked Tank / road-corridor transfer / Egypt 0-Production Workshop card, UnitPanel
 //    unsupplied_steel warning, and map rendering with active corridor + enemy-blocked pass cut badge.
@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { Game, initSync } from '../src/wasm-pkg/legatum.js';
-import { buildSetup, newLobby, setIndustry } from '../src/lobby';
+import { buildSetup, newLobby } from '../src/lobby';
 import { loadWasmModule } from '../src/wasmClient';
 import { test, expect } from './fixtures';
 import { seedSave } from './autosave';
@@ -56,7 +56,7 @@ test.beforeAll(async () => {
   await loadWasmModule();
 
   const makeSave = (faction: 'Germany' | 'Egypt', seed: string) => {
-    let lobby = setIndustry(newLobby('solo', seed), true);
+    let lobby = newLobby('solo', seed);
     lobby = {
       ...lobby,
       slots: lobby.slots.map((s, i) =>
@@ -74,10 +74,10 @@ test.beforeAll(async () => {
 });
 
 for (const vp of VIEWPORTS) {
-  test.describe(`Industry (Beta) tour at ${vp.name}`, () => {
+  test.describe(`Industry tour at ${vp.name}`, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
-    test('lobby Advanced Setup toggle, real game start, and turn progression', async ({ page }) => {
+    test('Industry by default, real game start, and turn progression', async ({ page }) => {
       test.setTimeout(120_000);
       await page.addInitScript(() => {
         if (!location.protocol.startsWith('http')) return;
@@ -86,28 +86,21 @@ for (const vp of VIEWPORTS) {
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: 'Single Player' }).click();
 
-      // Open Advanced settings and toggle Industry (Beta).
+      // Open Advanced settings.
       const summary = page.locator('.lobby-advanced > summary');
       await expect(summary).toBeVisible();
       await summary.click();
 
-      const toggle = page.getByTestId('industry-toggle');
-      const beta = page.getByTestId('industry-beta');
-      await expect(toggle).toBeVisible();
-      await expect(toggle).not.toBeChecked();
-      await expect(beta).toHaveText('Beta');
-
-      await toggle.check();
-      await expect(toggle).toBeChecked();
-      await expect(summary).toContainText('Industry on');
-      await expect(page.locator('.lobby-go')).toContainText('Industry ·');
+      await expect(page.getByTestId('industry-toggle')).toHaveCount(0);
+      await expect(page.getByTestId('industry-beta')).toHaveCount(0);
+      await expect(page.getByTestId('beta-toggle-provinces')).toBeVisible();
 
       // Ensure zero horizontal overflow in Advanced settings card.
       const overflow = await page.locator('.lobby-advanced').evaluate((el) => el.scrollWidth > el.clientWidth + 2);
       expect(overflow).toBe(false);
       await shot(page, `industry-lobby-${vp.name}`);
 
-      // Start the real Industry (Beta) game and verify turn 1 hides Steel/Machines in Ancient era.
+      // Start the real Industry game and verify turn 1 hides Steel/Machines in Ancient era.
       await page.getByRole('button', { name: /Start game/i }).click();
       await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 90_000 });
       await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 30_000 });
@@ -532,7 +525,7 @@ for (const vp of VIEWPORTS) {
     });
 
     if (vp.name === '1440x900') {
-      test('Egypt 0-Production Workshop/Forge/Factory card in Industry (Beta)', async ({ page }) => {
+      test('Egypt 0-Production Workshop/Forge/Factory card in Industry', async ({ page }) => {
         test.setTimeout(120_000);
         await openSave(page, egyptIndustrySave);
         await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 30_000 });
@@ -586,7 +579,7 @@ for (const vp of VIEWPORTS) {
   });
 }
 
-test.describe('Industry (Beta) phone supply rail & aircraft stats at 320x568', () => {
+test.describe('Industry phone supply rail & aircraft stats at 320x568', () => {
   test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
 
   test('Steel and Machines coins stay above the city tray, accept real touch taps, and 6 Stealth Fighter stats do not clip', async ({ page }) => {
