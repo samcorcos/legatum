@@ -290,24 +290,45 @@ class EvaluationTests(unittest.TestCase):
             api.initial["head"]["repo"]["full_name"] = "outside/fork"
             self.assertEqual(gate.run(api, 381, lambda *_: {DOCS}, fenced), passes)
 
-    def test_unclear_authorship_needs_the_maintainer_and_an_undeclared_family(self):
+    def test_unclear_authorship_stays_blocked_until_it_is_declared(self):
+        everyone = [comment(f, number=n) for n, f in enumerate(sorted(gate.FAMILIES) + ["human"], 1)]
+        for branch, labels in [("fix/task", []), ("fix/task", ["author:gemini"]), ("gemini/task", []),
+                               ("gemini/task", ["author:claude"]), ("gemini/task", ["author:unknown"])]:
+            with self.subTest(branch=branch, labels=labels), patch("builtins.print") as log:
+                self.assertFalse(self.run_labelled(everyone, branch, labels))
+                self.assertIn("Unclear authorship", log.call_args.args[0])
+
+    def test_declared_human_work_needs_the_maintainer_and_an_uninvolved_family(self):
+        human = comment("human", number=2)
         for branch, labels, reviewer, passes in [
-            ("fix/task", [], "gemini", True),
-            ("fix/task", ["author:gemini"], "gemini", False),
-            ("gemini/task", [], "gemini", False),
-            ("gemini/task", ["author:claude"], "chatgpt", True),
-            ("gemini/task", ["author:unknown"], "claude", True),
+            ("fix/task", ["author:human"], "gemini", True),
+            ("fix/task", ["author:human", "author:gemini"], "claude", True),
+            ("fix/task", ["author:human", "author:gemini"], "gemini", False),
+            ("gemini/task", ["author:human"], "gemini", False),
         ]:
             with self.subTest(branch=branch, labels=labels, reviewer=reviewer):
-                for rows, expected in [([comment(reviewer)], False), ([comment("human")], False),
-                                       ([comment(reviewer), comment("human", number=2)], passes)]:
-                    api = FakeAPI(rows)
-                    api.initial["head"]["ref"] = branch
-                    api.initial["labels"] = [{"name": name} for name in labels]
-                    with patch("builtins.print") as log:
-                        self.assertEqual(gate.run(api, 381, lambda *_: set()), expected)
-                    if not expected:
-                        self.assertIn("Unclear authorship", log.call_args.args[0])
+                self.assertFalse(self.run_labelled([human], branch, labels))
+                self.assertFalse(self.run_labelled([comment(reviewer)], branch, labels))
+                self.assertEqual(self.run_labelled([comment(reviewer), human], branch, labels), passes)
+
+    def test_outside_pr_excludes_every_declared_contributor(self):
+        approvals = f"peer: PASS\n{gate.DESIGN}: PASS"
+        human = comment("human", number=2)
+        for fenced in [[], ["app/package.json"]]:
+            for labels, reviewer, passes in [
+                (["author:chatgpt"], "chatgpt", False),
+                (["author:chatgpt"], "claude", True),
+                ([f"author:{f}" for f in gate.FAMILIES], "claude", False),
+            ]:
+                with self.subTest(fenced=fenced, labels=labels, reviewer=reviewer):
+                    rows = [comment(reviewer, approvals), human]
+                    self.assertEqual(self.run_labelled(rows, "task", labels, "outside/fork", fenced), passes)
+
+    def run_labelled(self, rows, branch, labels, repo=REPOSITORY, fenced=()):
+        api = FakeAPI(rows)
+        api.initial["head"].update(ref=branch, repo={"full_name": repo})
+        api.initial["labels"] = [{"name": name} for name in labels]
+        return gate.run(api, 381, lambda *_: set(), lambda *_: list(fenced))
 
     def test_outside_pr_outside_fence_takes_any_family_peer(self):
         both = f"peer: PASS\n{DOCS}: PASS\n{gate.DESIGN}: PASS"
@@ -317,7 +338,7 @@ class EvaluationTests(unittest.TestCase):
         self.assertIn(gate.DESIGN, api.calls[-1][2]["description"])
         for family in ["claude", "chatgpt", "gemini", "human"]:
             api = FakeAPI([comment(family, both)])
-            api.initial["head"]["repo"]["full_name"] = "outside/fork"
+            api.initial["head"].update(ref="patch-1", repo={"full_name": "outside/fork"})
             api.initial["user"]["login"] = "outside-user"
             api.initial["labels"] = []
             self.assertEqual(gate.run(api, 381, lambda *_: {DOCS}, lambda *_: []), family != "human")
@@ -526,6 +547,15 @@ class MergeGroupTests(unittest.TestCase):
                 self.assertFalse(ok)
                 self.assertEqual(api.calls[-1][2]["state"], "failure")
                 self.assertIn("PR #411", api.calls[-1][2]["description"])
+
+    def test_merge_group_fails_on_a_human_only_constituent(self):
+        prs = {n: {**pr(), "number": n, "head": {**pr()["head"], "sha": sha}}
+               for n, sha in [(411, self.PR1_HEAD), (412, self.PR2_HEAD)]}
+        rows = {411: [comment("human", sha=self.PR1_HEAD)], 412: [comment(sha=self.PR2_HEAD)]}
+        api = MultiPRFakeAPI(prs, rows)
+        queued = [(411, self.PR1_HEAD), (412, self.PR2_HEAD)]
+        self.assertFalse(gate.run_merge_group(api, self.make_mg(), lambda *_: queued, lambda *_: set()))
+        self.assertIn("PR #411: Missing peer PASS", api.calls[-1][2]["description"])
 
     def test_empty_or_unresolvable_merge_group_fails_closed(self):
         api = MultiPRFakeAPI({}, {})

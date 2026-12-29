@@ -187,7 +187,10 @@ def parse_comment(comment):
 
 
 def identity(pr, repository):
-    """Return agent authors, OUTSIDE for an outside PR, or None when the attribution is missing or inconsistent."""
+    """Return the contributors, OUTSIDE for an outside PR, or None when the attribution is missing or inconsistent.
+
+    An `author:human` label declares a person's work: the branch may then have any name, the other
+    author labels name every family that helped, and the maintainer confirms it with a human PASS."""
     if pr["base"]["repo"]["full_name"] != repository or pr["base"]["ref"] != "master":
         raise ValueError("Only pull requests targeting this repository's master are supported")
     if not SHA.fullmatch(pr["head"]["sha"]) or not SHA.fullmatch(pr["base"]["sha"]):
@@ -198,13 +201,15 @@ def identity(pr, repository):
     labels = {x["name"] for x in pr["labels"]}
     authors = {label.removeprefix("author:") for label in labels if label.startswith("author:")}
     prefix, separator, suffix = pr["head"]["ref"].partition("/")
-    if not authors or not authors <= FAMILIES or prefix not in authors or not separator or not suffix:
+    if not authors or not authors <= FAMILIES | {"human"}:
+        return None
+    if "human" not in authors and (prefix not in authors or not separator or not suffix):
         return None
     return authors
 
 
 def declared_families(pr):
-    """Agent families a PR names in its author labels or branch prefix, even when identity() rejects them."""
+    """Agent families a PR names in its author labels or branch prefix. None of them can be its peer."""
     names = {x["name"].removeprefix("author:") for x in pr["labels"] if x["name"].startswith("author:")}
     return (names | {pr["head"]["ref"].partition("/")[0]}) & FAMILIES
 
@@ -503,11 +508,11 @@ def evaluate_pr(api, number, classify=required_roles, expected_sha=None, pr=None
         if fenced and pr["user"]["login"] in DEPENDABOT_LOGINS and dependabot_ok(api, pr, number):
             fenced = []
         comments = api.comments(number)
-        unattributed = authors is None
-        reasons = evaluate(comments, sha, declared_families(pr) if unattributed else authors, required,
-                           needs_human=unattributed or bool(fenced))
-        if reasons and unattributed:
-            reasons.append("Unclear authorship: use a <family>/<task> branch with a matching author:<family> label")
+        reasons = evaluate(comments, sha, declared_families(pr), required,
+                           needs_human=bool(fenced) or (authors is not None and "human" in authors))
+        if authors is None:
+            reasons.insert(0, "Unclear authorship: use a <family>/<task> branch with an author:<family> label per "
+                              "contributor, or add author:human for a person's work")
         if reasons and fenced:
             reasons.append("Outside PR changes maintainer-only paths: " + ", ".join(fenced[:20]))
     # Recheck even when waiting for reviews, so a concurrent close never stamps a failure.

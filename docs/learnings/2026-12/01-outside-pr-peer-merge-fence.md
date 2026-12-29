@@ -12,3 +12,6 @@ ordinary file always gets a design read.
 The path list is a floor, not the judgement: a substantive gameplay change or a new network call in an
 ordinary file is not caught by path, so the reviewer still sends it to `needs-human`. A same-repo branch with
 missing author labels is not an outside PR and still needs a human.
+
+**Superseded in part (2026-12-29, #3914):** a `human` PASS no longer stands alone. Fenced outside PRs need it on top of a peer PASS from a
+family that did not contribute, and missing author labels block a PR until they are fixed. Current rule: `docs/ops/multi-agent.md`, "Required `peer-review` check".
