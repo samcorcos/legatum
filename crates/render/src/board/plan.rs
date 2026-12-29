@@ -1684,4 +1684,30 @@ mod tests {
             }
         });
     }
+
+    /// Even when a cramped walled site leaves no room for the landmark, the grid still ranks fallback centres by `in_the_way`.
+    #[test]
+    fn a_cramped_walled_grid_city_keeps_its_fallback_centre() {
+        let look = (towns::look(4, 8), 4, 8);
+        let lots = town(look.0);
+        let dry = |[x, y]: [f32; 2]| 28.0 - x.hypot(y);
+        let own = walled(look, site(&lots, 50, look, 0, &dry));
+        let plan = of(
+            &lots,
+            look,
+            &Site {
+                room: Room {
+                    shut: 63,
+                    ..own.room
+                },
+                ..own
+            },
+        );
+        assert!(
+            plan.places
+                .iter()
+                .all(|p| lots[p.lot].kind != Some(Kind::Peak))
+        );
+        assert_eq!(plan.places.len(), 32);
+    }
 }

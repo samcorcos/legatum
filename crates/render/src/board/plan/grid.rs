@@ -219,8 +219,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         let place = peak.map(|l| Place::new(l, at, nature.turn, lots[l].half));
         let open = place.is_none_or(|p| town.room(&p));
         let edge = wide && at[0].hypot(at[1]) > reach * bays(at, nature.edge);
-        // Not worth asking where it can't stand.
-        let way = place.filter(|_| open).map_or(0., |p| town.in_the_way(&p));
+        let way = place.map_or(0., |p| town.in_the_way(&p));
         let road = wide && place.is_some_and(|p| town.across(&p) > 0);
         let count = |yes: bool, much: f32| if yes { much } else { 0. };
         let cost = way + count(!open, 1e4) + count(road, 20.) + count(edge, 0.3);

@@ -118,7 +118,7 @@ def room(m, x, y, w, d, high, coat=0, door=DOOR, z=0, foot=0.6, roof='flat', res
         out = ((0, -1), (1, 0), (0, 1), (-1, 0))[k]
         wide = min(1, math.dist(p, q) / 2.4)
         a, b = (0.5 - wide / 2, 0.5 + wide / 2) if face != SIDE else (0, wide)
-        m.face([(*q, z - foot), (*p, z - foot), (*s, z + high), (*r, z + high)], (*out, 0.05), [uv(a, 1), uv(b, 1), uv(b, 0), uv(a, 0)])
+        m.face([(*q, z - foot), (*p, z - foot), (*s, z + high), (*r, z + high)], (*out, 0), [uv(a, 1), uv(b, 1), uv(b, 0), uv(a, 0)])
     if roof != 'flat':
         return
     u0 = 0.02 + 0.2 * ((w * 7 + d) % 1)
