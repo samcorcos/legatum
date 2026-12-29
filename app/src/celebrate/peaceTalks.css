@@ -35,6 +35,8 @@ dialog.peace-talks::backdrop { background: transparent; }
 .pt-actions .btn.primary { background: var(--pt-gold); color: var(--ink); border-color: var(--pt-gold); }
 .pt-actions .btn.primary:hover:not(:disabled) { background: var(--pt-gold); color: var(--ink); border-color: var(--pt-gold); filter: brightness(1.08); }
 .peace-talks.war .pt-actions .btn.primary { background: var(--accent); color: var(--panel); border-color: var(--accent); }
+/* Off (your units are inside): plainly not a live red button, on the dark plate. */
+.peace-talks.war .pt-actions .btn.primary:disabled { background: color-mix(in srgb, var(--ink) 70%, transparent); color: color-mix(in srgb, var(--panel) 70%, var(--ink)); border: 1px dashed color-mix(in srgb, var(--panel) 45%, transparent); opacity: 1; cursor: not-allowed; }
 .peace-talks.war .pt-actions .btn.primary:hover:not(:disabled) { background: var(--accent); color: var(--panel); border-color: var(--accent); filter: brightness(1.08); }
 .pt-actions .btn.quiet { color: var(--panel); border: 1px solid color-mix(in srgb, var(--pt-gold) 65%, transparent); background: color-mix(in srgb, var(--ink) 70%, transparent); }
 .pt-actions .btn.quiet:hover:not(:disabled) { color: var(--panel); background: color-mix(in srgb, var(--ink) 88%, var(--pt-gold) 12%); }

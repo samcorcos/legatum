@@ -29,7 +29,7 @@ for (const { width, height, phone } of SIZES) {
         await page.getByRole('button', { name: 'Answer' }).first().tap();
       } else await takeover(page, { mode: 'offer', id: 3 });
       const call = page.getByTestId(phone ? 'offer-sheet' : 'answer-call');
-      await expect(call).toContainText('You can’t join this War while you have units in their territory');
+      await expect(call).toContainText("You can't join this War while you have units in their territory");
       await expect(inside(call)).toHaveCount(2);
       await expect(call.getByTestId(phone ? 'offer-accept' : 'answer-accept')).toBeDisabled();
       await expect(call.getByTestId(phone ? 'offer-decline' : 'answer-decline')).toBeEnabled();
@@ -39,7 +39,7 @@ for (const { width, height, phone } of SIZES) {
       // The declaration.
       await takeover(page, { mode: 'war', team: 2 });
       const plate = page.getByTestId(phone ? 'war-plate' : 'war-takeover');
-      await expect(plate).toContainText('You can’t declare War while you have units in their territory');
+      await expect(plate).toContainText("You can't declare War while you have units in their territory");
       await expect(plate.getByRole('button', { name: 'Declare War' })).toBeDisabled();
       await expect(inside(plate)).toHaveText([/^Your Spearman/, /^Your Settler/]);
       const sideways = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
@@ -56,6 +56,12 @@ for (const { width, height, phone } of SIZES) {
         return s.views![0].units.find((u) => u.owner === 0 && u.pos.q === hex.q && u.pos.r === hex.r)?.kind;
       });
       expect(at).toBe('Spearman');
+      const selected = await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        const sel = s.selection;
+        return sel?.kind === 'unit' ? s.views![0].units.find((u) => u.id === sel.id)?.kind : null;
+      });
+      expect(selected).toBe('Spearman');
       await shot('map');
     });
   });

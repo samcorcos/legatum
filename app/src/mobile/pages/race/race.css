@@ -201,7 +201,7 @@ div.m-vr-row { cursor: default; }
 .m-war-army dd { display: flex; justify-content: space-between; margin: 4px 0 0; font-size: 15px; }
 .m-war-army dd b { font-variant-numeric: lining-nums tabular-nums; }
 .m-war-army dd.you span { font-weight: 700; }
-.m-btn.pri.m-war-go { background: var(--bad); border-color: var(--bad); color: var(--spend-ink); }
+.m-btn.pri.m-war-go:not(:disabled) { background: var(--bad); border-color: var(--bad); color: var(--spend-ink); }
 
 /* The advisor's card still teaches over the race and empire pages (it rings a row or a dock button), over their
    bottom edge; the body gains room at its foot so the last row can scroll clear of the card. */

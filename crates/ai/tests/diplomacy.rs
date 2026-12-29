@@ -1074,6 +1074,14 @@ fn ally_deterrence_game(ally_near: bool, allied: bool) -> GameState {
     visibility::update_explored(&mut s);
     let teams = s.teams();
     s.diplomacy.as_mut().unwrap().meet_all(&teams);
+    // Borders grew over the poised army, so it doesn't hold up the War (rules 198).
+    let army = (s
+        .units
+        .iter()
+        .filter(|(_, u)| u.owner == PlayerId(0))
+        .map(|(id, _)| *id))
+    .collect::<Vec<_>>();
+    s.diplomacy.as_mut().unwrap().grown_over.extend(army);
     if allied {
         let rel = relation_mut(&mut s, 1, 2);
         rel.state = RelationState::Alliance;

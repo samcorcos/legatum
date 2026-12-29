@@ -594,7 +594,7 @@ it('lists your units and your teammate\u2019s that hold up a declaration, and sh
   Object.assign(relation, { state: 'Peace', war_id: null, guarantee_until: 0, declarers: [] });
   const met = client.view(0);
   const war = met.diplomacy.actions.find((a) => a.order.type === 'DeclareWar')!;
-  const reason = 'You can\u2019t declare War while you have units in their territory';
+  const reason = 'You can\'t declare War while you have units in their territory';
   const mine = met.units.find((u) => u.owner === met.me)!;
   const mate = met.players.find((p) => p.team === met.team && p.id !== met.me)!;
   const theirs = { ...mine, id: 999, owner: mate.id };
