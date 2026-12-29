@@ -690,34 +690,33 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
     );
 
     // A friend's city goes back to them: no upkeep, VP or homecoming.
-    vl.cities.iter_mut().find(|x| x.id == cl).unwrap().freed_for = Some(PlayerId(2));
-    let relation = vl
-        .diplomacy
-        .relations
-        .iter_mut()
-        .find(|r| (r.a, r.b) == (TeamId(0), TeamId(2)));
-    if let Some(r) = relation {
-        r.state = RelationState::Alliance;
+    let mut s3 = game_with(
+        &[0, 1, 2],
+        &[Faction::India, Faction::Rome, Faction::Switzerland],
+        RelationState::War,
+    );
+    for r in &mut s3.diplomacy.as_mut().unwrap().relations {
+        if (r.a, r.b) == (TeamId(0), TeamId(2)) {
+            r.state = RelationState::Alliance;
+        }
     }
+    let c3 = spawn_city(&mut s3, 1, "Lugano", tol);
+    s3.cities.get_mut(&c3).unwrap().occupied_from = Some(PlayerId(2));
+    let u3 = spawn_unit(&mut s3, 0, UnitKind::Spearman, tol.neighbor(3));
+    let v3 = view_of(s3, 0);
     let mut freed = fallen.clone();
     freed.liberated_to = Some(PlayerId(2));
-    let card_freed = fight_card(&vl, unit_view(&vl, ul), tol, &f_lug, Some(&freed), 0);
+    let card_freed = fight_card(&v3, unit_view(&v3, u3), tol, &f_lug, Some(&freed), 0);
     assert_eq!(card_freed.title, "You will free Lugano");
-    let block = &card_freed.why.block.as_ref().unwrap().result;
-    assert!(
-        block.text.starts_with("You free Lugano. It returns to "),
-        "{}",
-        block.text
+    assert_eq!(
+        card_freed.why.block.as_ref().unwrap().result.text,
+        "You free Lugano. It returns to Switzerland."
     );
-    assert!(
-        card_freed
-            .line
-            .as_deref()
-            .unwrap()
-            .starts_with("It returns to ")
+    assert_eq!(
+        card_freed.line.as_deref(),
+        Some("It returns to Switzerland.")
     );
     assert!(note(&card_freed, "upkeep").is_none() && note(&card_freed, "capital-vp").is_none());
-    vl.cities.iter_mut().find(|x| x.id == cl).unwrap().freed_for = None;
 
     // Celtic sack.
     vl.cities.iter_mut().find(|x| x.id == cl).unwrap().founder = Some(PlayerId(1));
