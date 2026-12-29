@@ -91,7 +91,10 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (city && melee) note('hold', captureHoldLine(view, city), 'vp', 'vp');
   if (city) note('homecoming', homecomingLine(city, unit, o.ranged, capturedNow(m)), 'good', 'city');
   if (city && melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view), 'bad', 'yield-gold');
-  if (city && f.sack_gold !== undefined) note('sack', `It burns: +${f.sack_gold} Gold (${RULES.celtsSackGoldPerPopulation} for each population).`, 'good', 'yield-gold');
+  if (city && m.sackGold != null && m.sackGold > 0) {
+    const reward = `+${m.sackGold} Gold (${RULES.celtsSackGoldPerPopulation} per population).`;
+    note('sack', m.takenNow ? `The city burns for ${reward}` : `If you take the city, it burns for ${reward}`, m.takenNow ? 'good' : 'plain', 'yield-gold');
+  }
   const outrider = !o.ranged && !!m.defUnit && outriderBlocks(unit.kind as UnitKind, m.defUnit.kind as UnitKind, distance(unit.pos, target));
   if (m.peak) note('peak', m.peak, 'plain', 'mark-move');
   if (outrider) note('outrider', `If the ${m.defName} moves this turn, it gets away.`, 'bad', 'mark-move');
@@ -167,7 +170,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const air = unitClass(unit.kind as UnitKind) === 'Air';
   // Rules 141: nothing left to defend it, so no strengths to compare.
   const bomb = bombardText(f, city?.name ?? null, air);
-  if (f.bombard && bomb) {
+  if (f.bombard && bomb && m.sackGold == null) {
     return { title: bomb.title, tone: 'good', detail: bomb.detail, detailTone: 'even', strength: null, health: [], result: null, blocks: [],
       notes: [...airDefenceNote(f), ...(bomb.note ? [{ key: 'bombard', text: bomb.note, tone: 'plain' as const, icon: 'ui-alert' }] : [])], rules: [] };
   }

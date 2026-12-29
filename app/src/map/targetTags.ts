@@ -80,7 +80,7 @@ function tagsFrom(view: PlayerView, unit: UnitView, targets: { at: Hex; mode: At
     let assault: CityAssaultForecast | null = null;
     if (assaultFn && view.cities.some((c) => hexEq(c.pos, t.at))) {
       const alongside = assaultAlongside(view, unit.id, t.at, orders);
-      if (alongside.length > 0) {
+      if (alongside.some((a) => a.unit !== unit.id)) {
         try { assault = assaultFn(unit.id, t.at, t.mode, alongside, pending.length ? pending : undefined); } catch { assault = null; }
       }
     }

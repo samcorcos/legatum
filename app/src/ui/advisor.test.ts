@@ -847,6 +847,8 @@ describe('one decision at a time', () => {
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], founder: rival.id, original_capital: false };
     expect(advisorWhy(order, celts, undefined, unit, stub(100))).toBe(`Walking in sacks ${city.name}.`);
     expect(advisorWhy(shot, celts, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in sacks it instead.`);
+    const keep = { ...celts, rule_experiments: { faction_rules_off: ['celts_no_keep'] } };
+    expect(advisorWhy(order, keep, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
     // An original capital cannot burn: the Celts capture it.
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], original_capital: true };
     expect(advisorWhy(order, celts, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
