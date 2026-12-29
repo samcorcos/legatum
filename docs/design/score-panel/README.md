@@ -1,5 +1,7 @@
 # "Every Way to Score", round 3: the score ledger
 
+> **Historical design artifact (October 2026).** This note records the October 2026 score-ledger design when scoring used three contested crowns, era objectives, standalone faction goals (including the retired Byzantine Heir goal), and decadence. Contested crowns, era objectives, standalone faction goals, and the Heir were retired in favour of mission trees and captured original capitals ([2026-12-28 decision](../decisions/2026-12/28-missions-are-the-standard-game.md); see [missions/README.md](../missions/README.md)).
+
 Approved design, 2026-10-24. The production panel is `app/src/ui/ScoreLedger.tsx` with `scoreLedger.css`; it opens from the VP chip or “All objectives” in the victory race. The original mockup shots below use the user's turn-203 save (8 empires, Modern era scored, 7 of 10 VP). The release tour in `app/e2e/tour/score-ledger.spec.ts` covers two and eight empires, teams, a hold countdown, a captured Heir goal, and a crown tie at 1000x600 and 1440x900.
 
 | Shot | 1000x600 | 1440x900 |

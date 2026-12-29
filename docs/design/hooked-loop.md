@@ -1,5 +1,7 @@
 # The Hooked loop in Legatum: reward moments and celebration
 
+> **Historical proposal (September 2026).** This was an early design proposal written before the October 2026 move to a historical setting and later gameplay/UI revisions. Several celebration mechanics shipped in adapted form (tiered moment cards, reduced-motion handling, structured seed-fixed ruin rewards in `crates/core/src/rules/units.rs`), while other ideas below — including the Next Turn strip, Recovery-era science pacing, contested titles, and the sci-fi "Astrarchy Fragments" codex — were superseded or never shipped. The ethics guardrails in §5 remain active principles; see [design-doc.md](design-doc.md) and [celebration-slots.md](celebration-slots.md) for live design and UI behavior.
+
 Playtest: a ruin find was one plain "Economy" line; health bars and battle outcomes were unclear; research barely moved (0 Science before population 2; +1 Science at turn 38, with 44–160-turn estimates). The good moments exist, but the game neither shows them nor sets up the next one.
 
 ## 1. Research summary (Nir Eyal)
@@ -45,7 +47,7 @@ One pure mapping, `momentsForTurn(events, viewer, before, after) → Moment[]`, 
 | **Legendary** | Great Work completed, faction goal, crossing to 1 VP from victory, victory | Full-width banner over a dimmed map with quoted lore (the Civ wonder moment); victory hands off to Game Over | 6 s banner; the map stays interactive underneath; victory itself is the only takeover | Existing `greatWork` / `victory` | `fanfare.legendary` |
 
 - **Stacking.** Highest tier first, at most 3 cards per turn; the rest collapse into a "+N more" chip that opens the turn report there. Haptics follow haptics.md (at most 4 per turn, about 120 ms apart).
-- **Voice.** Lore lines are short, in the chronicle voice of the Astrarchy's heirs ("The vault remembered its keepers. It opened for yours."). Numbers are never inside the lore line; they sit in the effect row, exact and tappable for a breakdown.
+- **Voice.** Lore lines are short, in the chronicle voice of the Astrarchy's heirs ("The vault remembered its keepers. It opened for yours.") *(historical proposal from the original sci-fi setting; superseded by historical peoples in October 2026)*. Numbers are never inside the lore line; they sit in the effect row, exact and tappable for a breakdown.
 - **Reduced motion.** No translate, scale or particles: cards crossfade in at most 120 ms, counters update instantly with a static "+40" delta badge, banners appear without a sweep, and haptics still fire.
 - **Sound** (later): the same `feel.*` call plays the haptic and the sound hook, so no call site changes. It is off when the device is silent.
 - **Partner moments (tribe).** A teammate's notable-or-higher moment shows to you as a smaller card ("Alex's Soldier opened a ruin: +25 Science"), with no haptic and within fog rules.
@@ -53,7 +55,9 @@ One pure mapping, `momentsForTurn(events, viewer, before, after) → Moment[]`, 
 
 ## 4. Ruins: varied, truthful finds
 
-**Today** (`crates/core/src/rules/units.rs`, `explore_ruin`): a deterministic roll from `(seed, turn, RUINS, unit)` gives each of these a one-in-three chance: 40 Gold, 25 stored Science, or +1 population in the nearest city (Gold if there is no city). Byzantium doubles Gold and Science; Athens always get 30 Science. The event carries the reward as a **free-form string**, so the UI cannot fly numbers to counters or tier the moment. The first engineering fix is a structured reward, which changes data only, not rules.
+> *Live status:* `crates/core/src/rules/units.rs::explore_ruin` now emits a structured `RuinReward` fixed per `(seed, tile)` at map generation (Gold, Science, nearest-city Population, or a free Scout, with fallbacks to Gold, Athens's +20 Science bonus, and Inca receiving Science in place of Gold). The "Astrarchy Fragments" codex proposed below was never shipped.
+
+**At the time of this proposal** (`crates/core/src/rules/units.rs`, `explore_ruin`): a deterministic roll from `(seed, turn, RUINS, unit)` gives each of these a one-in-three chance: 40 Gold, 25 stored Science, or +1 population in the nearest city (Gold if there is no city). Byzantium doubles Gold and Science; Athens always get 30 Science. The event carries the reward as a **free-form string**, so the UI cannot fly numbers to counters or tier the moment. The first engineering fix is a structured reward, which changes data only, not rules.
 
 **Within today's rules**, variety and tier come from the reward's *consequence* in real state:
 
