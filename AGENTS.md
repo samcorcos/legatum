@@ -26,6 +26,7 @@ cargo test --workspace --release
 
 ## Conventions
 
+- **Plain language, no riddles** (maintainer, 2026-12-29, `docs/design/decisions/2026-12/29-plain-language-no-riddles.md`): write docs, principles charters, RFCs, PRs, and replies in plain, direct English that states literally what is meant — never riddles, poetic slogans, or cute aphorisms (e.g. "Combat is deterministic", not "The enemy is uncertain. The arithmetic is not.").
 - One engine: rules live only in `crates/core`; never re-implement them elsewhere.
 - Deterministic: integer maths, seeded RNG streams, no hash-map iteration order. Rule changes that change
   outcomes re-pin tapes with `tools/sim/repin.sh`.
