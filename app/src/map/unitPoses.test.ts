@@ -793,14 +793,19 @@ it('holds the clip of a blow that a wait at a body would break off, or let in ha
 
 it('shoves, tips and turns him for every blow, whether its clip plays or not', () => {
   for (const gap of [2, 82, 188, 360]) {
-    const kinds = ['arrows', 'bolts'] as const, both = frame(blows([500, 500 + gap], { kinds: [...kinds] }), 0);
-    const each = kinds.map((kind, i) => frame(blows([500 + i * gap], { kinds: [kind] }), 0)), home = pt(38);
+    // The first from the west, the second from the east.
+    const p = blows([500, 500 + gap], { kinds: ['arrows', 'bolts'] }), home = pt(38);
+    p.shots[1]!.from = pt(40);
+    const both = frame(p, 0), each = p.shots.map(s => frame({ ...p, shots: [s] }, 0));
     for (let t = 480; t < 1500; t += 20) {
       const row = one(both.at(t), 4)!, parts = each.map(f => one(f.at(t), 4)!);
       expect(row.x - home.x).toBeCloseTo(parts.reduce((n, r) => n + r.x - home.x, 0), 3);
       expect(row.lean.x).toBeCloseTo(parts.reduce((n, r) => n + r.lean.x, 0), 5);
       expect([row.gear, row.rest]).toEqual([parts[0]!.gear, parts[0]!.rest]);
-      if (t < 500 + gap + 620) expect([row.clip, row.facing]).toEqual([HIT, parts[t < 500 + gap ? 0 : 1]!.facing || row.facing]);
+      if (t < 500 || t >= 500 + gap + 620) continue;
+      const first = t < 500 + gap;
+      expect([row.clip, row.facing]).toEqual([HIT, Math.fround(first ? Math.PI / 2 : -Math.PI / 2)]);
+      expect(row.progress).toBeCloseTo(first ? 0 : (t - 500 - gap) / 620, 6);
     }
   }
   const fatal = frame(blows([500], { death: 560 }), 0, mourned), before = one(fatal.at(559), 4)!, after = one(fatal.at(560), 4)!;
