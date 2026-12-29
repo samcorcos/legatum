@@ -1374,14 +1374,17 @@ pub fn reset_turn(state: &mut GameState) {
             .get(u.owner.0 as usize)
             .map_or(Faction::India, |p| p.faction);
         // A unit that starts its turn on a road gets extra moves (+2 with Railways, else +1);
-        // an embarked unit starting its turn on Coast gets +1 move (`data::COAST_MOVES`).
+        // Tactical simulations also use Ocean for blocked tiles. Only the Colonies
+        // beta treats deep water as an embarked start.
         let bonus = if state.map.is_road(u.pos) {
             if railways.get(u.owner.0 as usize).copied().unwrap_or(false) {
                 data::RAILWAY_MOVES
             } else {
                 data::ROAD_MOVES
             }
-        } else if state.map.get(u.pos).is_some_and(|t| !t.terrain.is_land()) {
+        } else if state.map.get(u.pos).is_some_and(|t| {
+            t.terrain == Terrain::Coast || (rules.colonies && t.terrain == Terrain::Ocean)
+        }) {
             data::COAST_MOVES
         } else {
             0

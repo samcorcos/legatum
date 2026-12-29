@@ -834,3 +834,23 @@ fn city_assault_forecast_excludes_embarked_ranged_supporter() {
         "embarked ranged supporter must contribute 0 damage in city assault forecast"
     );
 }
+
+#[test]
+fn ocean_start_bonus_only_applies_in_colonies() {
+    let mut s = two_player_map(32, 6, Terrain::Grassland);
+    s.player_mut(P0).techs.insert(TechId::Sailing);
+    s.player_mut(P0).techs.insert(colonies::OCEAN_TECH);
+    let pos = h(4, 2);
+    let unit = spawn_unit(&mut s, P0, UnitKind::Spearman, pos);
+    rules::units::reset_turn(&mut s);
+    let base = s.units[&unit].moves_left;
+
+    // The tactical AI uses Ocean as a placeholder for blocked tiles.
+    s.map.get_mut(pos).unwrap().terrain = Terrain::Ocean;
+    rules::units::reset_turn(&mut s);
+    assert_eq!(s.units[&unit].moves_left, base);
+
+    s.setup.rule_experiments.colonies = true;
+    rules::units::reset_turn(&mut s);
+    assert_eq!(s.units[&unit].moves_left, base + data::COAST_MOVES);
+}
