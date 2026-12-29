@@ -554,7 +554,8 @@ class Man(Pack):
 
     def falls(self, bar, flop=((-7.6, -2.4, 3.2), (-.3, -.4, -.8)), thing=None, held=None, d=None):
         """The old fall with a hand that lets go: the weapon drops beside him and the arm goes down after it. With `held` = (go, land) he
-        grips it through row `go`, and weapon and hand lie still by row `land`: before 0.66 of the clip, where the board starts to sink him."""
+        grips it through row `go`. By row `land` the weapon lies still and the hand is empty: before 0.66 of the clip, where the board starts to
+        sink him. `d` is where the weapon points at `go`."""
         go, land = held or (9, 27)
         count = self.list['clips']['fall']['count']
         bodies = [self.body('fall', i) for i in range(count)]

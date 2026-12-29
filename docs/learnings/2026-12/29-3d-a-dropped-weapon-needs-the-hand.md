@@ -3,10 +3,11 @@
 `falls` in `peoples.py` let every weapon go at row 9 of 40, while the man still stood. Hand and weapon then sank side by side. The Peltast's
 javelin was up to 7.6 units from its grip and seemed to hang in the air.
 
-- **Hold on until the hand is nearly down, in the one pass that solves the arm.** `falls(held=(go, land), d=...)` moves the grip, the release and the
-  landing together. The Peltast lets go at row 21, with the hand still falling, and javelin and hand come to rest by row 25. Moving the release
-  alone fails: the hand had already eased off by then. A second pass over the finished arm wasn't needed.
-- **Everything has to lie still before 0.66 of the clip** (row 25.7 of 40), where the board starts to fade and sink the fallen. The first try moved
+- **Hold on until the hand is most of the way down, in the one pass that solves the arm.** `falls(held=(go, land), d=...)` moves the grip, the release and the
+  landing together. The Peltast lets go at row 21, with the hand still falling. By row 25 the javelin lies still and the hand has finished
+  turning; it then only follows the chest, as before. Moving the release alone fails: the hand has eased off long before. No second pass over
+  the finished arm was needed.
+- **The weapon has to lie still before 0.66 of the clip** (row 25.7 of 40), where the board starts to fade and sink the fallen. The first try moved
   on to row 28 and its butt slid 1.8 units over the grass.
 - **Watch the wrist.** Held at the standing angle, the javelin bent it to 70 degrees, and the empty hand then turned 33 degrees in one row. With the
   head tipped up to 46 degrees as he goes down (`d`), that is 40 and 22.
