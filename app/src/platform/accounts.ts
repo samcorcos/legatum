@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { dropKeptTurn, gamesKeptHere, listAutosaves, listNewestTurns, readAutosaveRecord, type AutosaveDraft, type AutosaveRecord, type AutosaveTurn } from './autosaveStore';
-import { localGet, localSet, safeRemoveItem } from './storage';
+import { localGet, localSet, safeRemoveItem, sessionGet, sessionRemove, sessionSet } from './storage';
 
 /**
  * Optional Legatum accounts & cross-device cloud saves client (infra/accounts).
@@ -57,6 +57,7 @@ export interface CloudSaveSummary {
 export type SyncState = 'idle' | 'syncing' | 'synced' | 'offline';
 
 export interface AccountSnapshot {
+  deletion?: Deletion;
   session: AccountSession | null;
   syncState: SyncState;
   cloudSaves: CloudSaveSummary[];
@@ -423,11 +424,34 @@ export function claimNewCampaignIfSignedIn(campaignId: string): void {
 }
 
 let sessionGeneration = 0;
-/**
- * This session asked to delete its account and got no certain answer: a fresh marker each time, null when there is no
- * doubt. In memory only: a reload forgets it.
- */
-let deleteInDoubt: object | null = null;
+// A reload can interrupt DELETE before fetch settles. Keep only the account ID and
+// whether this tab saw the server sign it out. Never persist credentials or replay a request.
+type Deletion = { id: string; kind: 'pending' | 'uncertain' | 'notice' };
+const DELETION_KEY = 'legatum.accountDeletion.v1';
+
+function restoreDeletion(session: AccountSession | null): Deletion | undefined {
+  const saved = sessionGet(DELETION_KEY);
+  if (!saved) return;
+  if (session && saved === 'attempt:' + session.account.id) return { id: session.account.id, kind: 'uncertain' };
+  if (!session && saved.startsWith('notice:')) return { id: saved.slice(7), kind: 'notice' };
+  // Another tab signed out or switched accounts.
+  sessionRemove(DELETION_KEY);
+}
+
+function persistDeletion(deletion?: Deletion) {
+  if (deletion) sessionSet(DELETION_KEY, (deletion.kind === 'notice' ? 'notice:' : 'attempt:') + deletion.id);
+  else sessionRemove(DELETION_KEY);
+}
+
+function setDeletion(deletion?: Deletion) {
+  persistDeletion(deletion);
+  updateSnapshot({ deletion });
+}
+
+export function dismissDeletionNotice(notice: Deletion) {
+  if (notice.kind === 'notice' && snapshot.deletion === notice) setDeletion();
+}
+
 let uploadChain: Promise<void> = Promise.resolve();
 /** Number of upload / retry tasks currently executing or queued on `uploadChain` for this session. */
 let queuedUploads = 0;
@@ -606,8 +630,13 @@ function finishRefreshOnUploadChain(gen: number, accountId: string, apply: () =>
   return run;
 }
 
+function storedAccount() {
+  const session = readStoredSession();
+  return { session, deletion: restoreDeletion(session) };
+}
+
 let snapshot: AccountSnapshot = {
-  session: readStoredSession(),
+  ...storedAccount(),
   syncState: 'idle',
   cloudSaves: [],
   lastList: null,
@@ -669,7 +698,10 @@ export const playerSignedOut = (): boolean => endedByPlayer;
 function setSession(next: AccountSession | null, byPlayer = false): void {
   endedByPlayer = byPlayer;
   sessionGeneration++;
-  deleteInDoubt = null;
+  const deletion = !next && !byPlayer && snapshot.deletion
+    ? { id: snapshot.deletion.id, kind: 'notice' as const }
+    : undefined;
+  persistDeletion(deletion);
   queuedUploads = 0;
   cloudMutationSeq = 0;
   listRequestSeq = 0;
@@ -687,6 +719,7 @@ function setSession(next: AccountSession | null, byPlayer = false): void {
   }
   updateSnapshot({
     session: next,
+    deletion,
     pendingCount: 0,
     cloudSaves: [],
     lastList: null,
@@ -718,7 +751,7 @@ export function resetAccountStateForTest(): void {
   loadedTabRevisions.clear();
   uploadChain = Promise.resolve();
   updateSnapshot({
-    session: readStoredSession(),
+    ...storedAccount(),
     syncState: 'idle',
     cloudSaves: [],
     lastList: null,
@@ -813,15 +846,18 @@ export async function signOut(): Promise<void> {
 }
 
 /** No certain answer: the account may already be deleted. */
-const DELETE_UNCONFIRMED = 'We could not confirm your account was deleted. Check your connection and try again.';
+export const DELETE_UNCONFIRMED = 'We could not confirm your account was deleted. Check your connection and try again.';
 /** Signed out after such an answer: that is also what a deleted account looks like. The iPhone app says the same. */
-const MAYBE_DELETED = 'You have been signed out. Your account may already be deleted.';
+export const MAYBE_DELETED = 'You have been signed out. Your account may already be deleted.';
 
 export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error: string; signedOut?: 'server' }> {
   const current = snapshot.session;
   const base = accountsUrl();
   if (!current || !base) return { ok: false, error: 'You are not signed in.' };
   const gen = sessionGeneration;
+  const previous = snapshot.deletion;
+  const id = current.account.id;
+  setDeletion({ id, kind: 'pending' });
   try {
     const resp = await fetch(`${base}/v1/account`, {
       method: 'DELETE',
@@ -831,24 +867,27 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     // Deleted, even if a refresh or an upload was refused first and signed out here meanwhile.
     if (resp.ok) {
       if (still) setSession(null, true);
-      forgetAccountGames(current.account.id);
+      else if (snapshot.deletion?.id === id) setDeletion();
+      forgetAccountGames(id);
       return { ok: true };
     }
     if (!still) return { ok: false, error: 'Your session changed.' };
     if (resp.status === 401) {
-      const error = deleteInDoubt ? MAYBE_DELETED : 'You were signed out. Sign in again to delete your account.';
+      const error = previous ? MAYBE_DELETED : 'You were signed out. Sign in again to delete your account.';
+      if (!previous) setDeletion();
       setSession(null);
       return { ok: false, error, signedOut: 'server' };
     }
     // A server error may come after the account is gone.
     if (resp.status >= 500) {
-      deleteInDoubt = {};
+      setDeletion({ id, kind: 'uncertain' });
       return { ok: false, error: DELETE_UNCONFIRMED };
     }
+    setDeletion(previous);
     return { ok: false, error: await readErrorMessage(resp, 'Could not delete your account. Try again.') };
   } catch {
     // Signed out or in as someone else meanwhile: the doubt is not about the account here now.
-    if (isCurrentSession(gen, current.account.id)) deleteInDoubt = {};
+    if (isCurrentSession(gen, current.account.id)) setDeletion({ id, kind: 'uncertain' });
     return { ok: false, error: DELETE_UNCONFIRMED };
   }
 }
@@ -1591,7 +1630,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     if (!isCurrentSession(gen, current.account.id)) return null;
   }
 
-  const doubt = deleteInDoubt;
+  const doubt = snapshot.deletion;
   const listStartSeq = cloudMutationSeq;
   const reqId = ++listRequestSeq;
   inFlightListStarts.set(reqId, listStartSeq);
@@ -1623,7 +1662,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     if (!isCurrentSession(gen, current.account.id)) return null;
     // Asked after that deletion got no answer, and answered: the account was still there then. A list asked for
     // earlier proves nothing.
-    if (deleteInDoubt === doubt) deleteInDoubt = null;
+    if (doubt?.kind === 'uncertain' && snapshot.deletion === doubt) setDeletion();
     if (!Array.isArray(data.saves)) {
       await finishRefreshOnUploadChain(gen, current.account.id, () => {
         updateSnapshot({

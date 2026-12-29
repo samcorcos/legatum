@@ -30,6 +30,7 @@ describe('AccountDialog', () => {
       HTMLDialogElement.prototype.close = function close() { this.removeAttribute('open'); };
     }
     localStorage.clear();
+    sessionStorage.clear();
     setAccountsUrlForTest('https://accounts.playlegatum.com');
     resetAccountStateForTest();
     host = document.body.appendChild(document.createElement('div'));
@@ -389,6 +390,7 @@ describe('AccountDialog', () => {
 
   it.each([
     ['nothing after Sign out', true, null],
+    ['the deletion notice after an uncertain deletion', false, accounts.MAYBE_DELETED],
     ['why after the session ran out', false, 'You were signed out. Sign in again to open your synced games.'],
   ])('a synced game still loading says %s', async (_name, pressed, said) => {
     signIn();
@@ -400,6 +402,10 @@ describe('AccountDialog', () => {
     )) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
     await settled(() => expect(button('Continue')).toBeTruthy());
+    if (said === accounts.MAYBE_DELETED) {
+      vi.mocked(globalThis.fetch).mockRejectedValueOnce(new TypeError('network'));
+      await act(async () => { await accounts.deleteAccount(); });
+    }
     await act(async () => button('Continue').click());
     if (pressed) await act(async () => button('Sign out').click());
     await act(async () => answer(new Response('', { status: 401 })));
@@ -490,6 +496,48 @@ describe('AccountDialog', () => {
     await act(async () => signIn());
     await settled(() => expect(button('Delete account')).toBeTruthy());
     expect(button('Delete permanently')).toBeUndefined();
+  });
+
+  it.each(['list', 'upload', 'download', 'remove', 'delete'])('shows a %s sign-out after doubt until Account closes', async path => {
+    signIn();
+    setCampaignOwner('game', 'acc-1');
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [] }));
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(button('Refresh')).toBeTruthy());
+    globalThis.fetch = vi.fn(async () => Response.json({}, { status: 401 }))
+      .mockRejectedValueOnce(new TypeError('network'));
+    await act(async () => {
+      await accounts.deleteAccount();
+      switch (path) {
+        case 'list': await refreshCloudSaves(); break;
+        case 'upload': await uploadCloudSave({ campaign: 'game', turn: 1, savedAt: '2026-12-01T00:00:00Z', faction: 'Rome', label: 'Player', text: '{}' }); break;
+        case 'download': await accounts.downloadCloudSave('game'); break;
+        case 'remove': await accounts.deleteCloudSave('game'); break;
+        case 'delete': await accounts.deleteAccount(); break;
+      }
+    });
+    expect(alertText()).toBe(accounts.MAYBE_DELETED);
+    await act(async () => root.render(null));
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    expect(alertText()).toBeUndefined();
+  });
+
+  it('waits for the opening refresh and drops the restored warning on success', async () => {
+    signIn();
+    let finish!: (response: Response) => void;
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [] }))
+      .mockRejectedValueOnce(new TypeError('network'))
+      .mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+    await accounts.deleteAccount();
+    resetAccountStateForTest();
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(finish).toBeDefined());
+    expect(alertText()).toBeUndefined();
+    await act(async () => finish(Response.json({}, { status: 500 })));
+    await settled(() => expect(alertText()).toBe(accounts.DELETE_UNCONFIRMED));
+    expect(button('Delete permanently')).toBeUndefined();
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(alertText()).toBeUndefined());
   });
 
   it('still says the account may be gone when a list asked for before the deletion answers after it', async () => {

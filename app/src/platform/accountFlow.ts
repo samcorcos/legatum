@@ -5,6 +5,9 @@ import { FACTION_INFO, factionName } from '../data';
 import type { SaveFile } from '../store';
 import type { Faction } from '../types';
 import {
+  DELETE_UNCONFIRMED,
+  MAYBE_DELETED,
+  dismissDeletionNotice,
   deleteAccount,
   deleteCloudSave,
   findImportableLocalSave,
@@ -245,7 +248,26 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   }
 
   // Project synchronously against the live session so signed-out views cannot flash signed-in state or importable UI.
-  const phase: AccountFlowPhase = flowState.session === session ? flowState.phase : defaultPhaseForSession(session);
+  let phase: AccountFlowPhase = flowState.session === session ? flowState.phase : defaultPhaseForSession(session);
+  const [refreshed, setRefreshed] = useState<AccountSession | null>(null);
+  const notice = account.deletion?.kind === 'notice' ? account.deletion : undefined;
+  const showing = useRef(false);
+  useEffect(() => {
+    showing.current = true;
+    return () => {
+      showing.current = false;
+      // Strict Mode immediately mounts effects again on first open.
+      if (notice) queueMicrotask(() => { if (!showing.current) dismissDeletionNotice(notice); });
+    };
+  }, [notice]);
+
+  if (notice && phase.kind === 'signedOutEmail' && !phase.error) {
+    phase = { ...phase, error: MAYBE_DELETED };
+  } else if (account.deletion?.kind === 'uncertain' &&
+    (phase.kind === 'confirmDeleteAccount' ||
+      (phase.kind === 'signedIn' && refreshed === session && !account.loadingSaves)) && !phase.error) {
+    phase = { ...phase, error: DELETE_UNCONFIRMED };
+  }
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 
@@ -255,7 +277,7 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     if (activeAction.current && activeAction.current.session !== session) {
       activeAction.current = null;
     }
-    if (session) void refreshCloudSaves();
+    if (session) void refreshCloudSaves().then(() => setRefreshed(session));
     else setCode('');
   }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -376,7 +398,7 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
           } else if (liveSession === startedSession) {
             setFlowState({ session: liveSession, phase: { kind: 'signedIn', error: result.error } });
           } else if (!liveSession && result.signedOut === 'server') {
-            setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: result.error } });
+            setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: getAccountSnapshot().deletion ? null : result.error } });
           }
         }
       }
@@ -471,12 +493,13 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
           setImportable(null);
           setFlowState({ session: liveSession, phase: defaultPhaseForSession(liveSession) });
         } else if (liveSession === startedSession) {
+          const error = res.error === DELETE_UNCONFIRMED ? null : res.error;
           setFlowState({
             session: liveSession,
-            phase: fromConfirm ? { kind: 'confirmDeleteAccount', error: res.error } : { kind: 'signedIn', error: res.error },
+            phase: fromConfirm ? { kind: 'confirmDeleteAccount', error } : { kind: 'signedIn', error },
           });
         } else if (!liveSession && res.signedOut === 'server') {
-          setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: res.error } });
+          setFlowState({ session: null, phase: { kind: 'signedOutEmail', error: res.error === MAYBE_DELETED ? null : res.error } });
         }
       }
     }
