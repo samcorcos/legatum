@@ -903,8 +903,8 @@ mod tests {
     use crate::geom;
 
     const LOOKS: [(&str, usize, u32); 12] = [
-        ("ancient-hamlet", 0, 1),
-        ("ancient-town", 0, 4),
+        ("ancient", 0, 1),
+        ("ancient-town", 1, 4),
         ("classical-city", 1, 13),
         ("medieval-town", 2, 4),
         ("medieval-metropolis", 2, 13),
@@ -1160,12 +1160,8 @@ mod tests {
                 let far = houses.iter().flat_map(|p| p.corners(0.));
                 let far = far.map(|[x, y]| x.hypot(y)).fold(0., f32::max);
                 let built: f32 = houses.iter().map(|p| 4. * p.half[0] * p.half[1]).sum();
-                // The Ancient hamlet has as many buildings as the next size up, but some of its own are sheds.
-                let sheds = look.0 == "ancient-town";
                 assert!(
-                    houses.len() + usize::from(sheds) > before.0
-                        && built > 1.1 * before.1
-                        && far > before.2,
+                    houses.len() > before.0 && built > 1.1 * before.1 && far > before.2,
                     "{look:?} {} {built} {far}",
                     houses.len()
                 );

@@ -816,7 +816,7 @@ fn another_player_never_sees_the_walls_of_the_last() {
     assert_ne!(first, next);
     let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
     let (size, texels) = shores(&known, 4., [128, 0, 0, 0]);
-    let packs = ["town-ancient-hamlet", "town-walls"].map(String::from);
+    let packs = ["town-ancient", "town-walls"].map(String::from);
     let new = || {
         let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
         gpu.grounds(&mut board);
@@ -829,7 +829,8 @@ fn another_player_never_sees_the_walls_of_the_last() {
         board
             .update_shores(&gpu.device, &gpu.queue, size, all, &texels)
             .unwrap();
-        let city = (tile, 10, tier, 1, "Switzerland", walls, road, 0);
+        // The larger one is Classical, whose pack is not here yet.
+        let city = (tile, 10, tier, tier + 1, "Switzerland", walls, road, 0);
         let cities = serde_json::json!([seat, [city]]).to_string();
         board.update_cities(&cities).unwrap();
         let mut roads = vec![0; known.len()];

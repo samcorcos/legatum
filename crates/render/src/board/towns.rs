@@ -11,8 +11,13 @@ const INDUSTRIAL: usize = 4;
 /// more and higher buildings in a larger city. The older towns were each made from a painting. There size is read off the
 /// board, so a town still to be made has one of its own size in its place, of the nearest age, and never a larger one.
 const LOOKS: [[&str; 4]; 9] = [
-    ANCIENT,
-    ANCIENT,
+    ["ancient"; 4],
+    [
+        "ancient-town",
+        "ancient-town",
+        "classical-city",
+        "classical-city",
+    ],
     [
         "medieval-town",
         "medieval-town",
@@ -30,12 +35,6 @@ const LOOKS: [[&str; 4]; 9] = [
     ["world-war"; 4],
     ["modern"; 4],
     ["future"; 4],
-];
-const ANCIENT: [&str; 4] = [
-    "ancient-hamlet",
-    "ancient-town",
-    "classical-city",
-    "classical-city",
 ];
 
 /// The pack to draw for a city. `age` counts from 0, and one past the last is the last.
@@ -98,8 +97,8 @@ pub fn walled(walls: u8) -> bool {
 }
 
 /// The lots a city of this age and size has, as places in its pack's list: those of `town`, and those that a city of the same
-/// look has only in some ages: where two ages share it, `early` in the first and `late` in the second. An Ancient city has no
-/// theatre yet, and an Industrial one no gasworks. Two sizes share each look, and its edge tells
+/// look has only in some ages: where two ages share it, `early` in the first and `late` in the second. An Industrial city has no
+/// gasworks yet. The Classical city's pack still holds what the Ancient one had for its theatre. Two sizes share each look, and its edge tells
 /// them apart: `less` at the smaller (gardens, and small houses), `more` at the larger (close houses there instead, and in a
 /// city a second landmark).
 pub fn chosen(lots: &[Lot], age: usize, population: u32) -> Vec<usize> {
@@ -297,9 +296,8 @@ mod tests {
     fn every_town_has_a_pack() {
         for (age, look) in (0..9).flat_map(|age| LOOKS[age].map(|look| (age, look))) {
             let pack = read(&pack(look));
-            // The Ancient hamlet and town have a pack each.
-            // The late ages build on streets.
-            let grows = !look.starts_with("ancient") && age < INDUSTRIAL;
+            // The small Classical towns are alike but for how many houses they have. The late ages build on streets.
+            let grows = look != "ancient-town" && age < INDUSTRIAL;
             let lots = crate::board::plan::lots(&pack).unwrap();
             if age >= INDUSTRIAL {
                 for size in 0..4 {
