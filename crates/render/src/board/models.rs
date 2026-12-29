@@ -120,10 +120,100 @@ pub struct Loaded {
     pub gait: Option<Gait>,
     /// How many it bends by, before `Gait::mount`.
     pub bones: u32,
+    /// Whether it bends by its poses alone ([`Moves::simple`]).
+    simple: bool,
     corners: Buffer,
     order: Buffer,
     holds: Option<Buffer>,
     group: BindGroup,
+}
+
+impl Loaded {
+    /// Its place in [`Models::pipes`].
+    fn way(&self) -> usize {
+        match (&self.holds, self.simple) {
+            (None, _) => 0,
+            (_, false) => 1,
+            (_, true) => 2,
+        }
+    }
+}
+
+/// What a pack's manifest says of its movements, and what is made of it once, as the pack arrives.
+#[derive(serde::Deserialize)]
+struct Moves {
+    #[serde(default)]
+    clips: BTreeMap<String, Clip>,
+    #[serde(default)]
+    base: Option<Base>,
+    #[serde(default)]
+    gait: Option<Gait>,
+    #[serde(skip)]
+    idle: Option<Idle>,
+    #[serde(skip)]
+    flight: Option<Flight>,
+    #[serde(skip)]
+    aloft: Option<Model>,
+}
+
+impl Moves {
+    /// Whether nothing of it needs `wheel`, `run` or `hauled` in models.wgsl: it has no wheels or tracks, and never takes the two rows
+    /// that `Board::crowd` gives in [`Stand::blend`] to the old gun and to a pack that rests where its march left it.
+    fn simple(&self) -> bool {
+        match &self.gait {
+            Some(gait) => gait.wheels.is_empty() && gait.tracks.is_empty(),
+            // The old gun has no idle either: see `read`.
+            None => self.idle.is_some(),
+        }
+    }
+
+    fn read(name: &str, pack: &mut Pack) -> Result<Self, String> {
+        let mut moves: Moves =
+            serde_json::from_value(pack.manifest.clone()).map_err(|e| format!("{name}: {e}"))?;
+        let Moves { clips, gait, .. } = &moves;
+        let rows = pack
+            .bend
+            .as_ref()
+            .map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
+        if !apart(clips, rows) {
+            return Err(format!("{name}: a clip without poses of its own"));
+        }
+        if let (Some(bend), Some(clip)) = (&mut pack.bend, clips.get("march")) {
+            if clip.stride <= 0.
+                || clip.first == 0
+                || (gait.is_none() && u32::from(clip.first) + u32::from(clip.count) > 256)
+            {
+                return Err(format!("{name}: invalid march"));
+            }
+            match gait {
+                None => march::prepare(name, bend, clip),
+                Some(gait) => {
+                    (gait.check(bend.bones, Some(clip))).map_err(|e| format!("{name}: {e}"))?;
+                    gait.plant(bend, clip);
+                }
+            }
+        } else if let Some(gait) = gait {
+            let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
+            gait.check(bones, None)
+                .map_err(|e| format!("{name}: {e}"))?;
+        }
+        let flight = flight::prepare(name, pack, clips);
+        let aloft = flight::aloft(name, pack, clips);
+        let idle = match (clips.get("idle"), &mut pack.bend) {
+            (None, Some(_)) if flight.is_some() => flight.as_ref().map(|f| Idle::Own(f.clip)),
+            // Without a gait, the gun has its wheels where this would go in `Stand::blend`.
+            (Some(&clip), Some(_)) if name != "unit-gun" || gait.is_some() => {
+                Some(Idle::own(clip, rows).ok_or_else(|| format!("{name}: invalid idle"))?)
+            }
+            (Some(_), _) => return Err(format!("{name}: invalid idle")),
+            // That breath knows only the bones of the first people. It would move a declared foot or axle.
+            (None, Some(_)) if gait.is_some() => None,
+            (None, Some(bend)) => idle::prepare(name, bend).map(Idle::Breath),
+            (None, None) => None,
+        };
+        (moves.idle, moves.flight, moves.aloft) = (idle, flight, aloft);
+        Ok(moves)
+    }
 }
 
 /// What of a piece of size 1 lies this low is its foot.
@@ -138,8 +228,8 @@ pub struct Models {
     layout: BindGroupLayout,
     halver: Halver,
     halve: RenderPipeline,
-    /// Still, then bending, each for the eye and for the sun.
-    pipes: [[RenderPipeline; 2]; 2],
+    /// Still, bending, then bending by its poses alone, each for the eye and for the sun.
+    pipes: [[RenderPipeline; 2]; 3],
     /// Still, for the eye, with windows.
     town: RenderPipeline,
     /// Bending and half there, for the eye.
@@ -320,6 +410,10 @@ impl Models {
                     pipe("bending", "solid_color", Into::Picture, &bending),
                     pipe("bending_sun", "", Into::Sun, &bending),
                 ],
+                [
+                    pipe("bending_simply", "solid_color", Into::Picture, &bending),
+                    pipe("bending_simply_sun", "", Into::Sun, &bending),
+                ],
             ],
             town: pipe("still", "town_color", Into::Picture, &still),
             fading: pipe("bending", "solid_color", Into::Fading, &bending),
@@ -339,57 +433,16 @@ impl Models {
         mut pack: Pack,
         pictures: Pictures,
     ) -> Result<(), String> {
-        #[derive(serde::Deserialize)]
-        struct Moves {
-            #[serde(default)]
-            clips: BTreeMap<String, Clip>,
-            #[serde(default)]
-            base: Option<Base>,
-            #[serde(default)]
-            gait: Option<Gait>,
-        }
-        let Moves { clips, base, gait } =
-            serde_json::from_value(pack.manifest.clone()).map_err(|e| format!("{name}: {e}"))?;
-        let rows = pack
-            .bend
-            .as_ref()
-            .map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
-        if !apart(&clips, rows) {
-            return Err(format!("{name}: a clip without poses of its own"));
-        }
-        if let (Some(bend), Some(clip)) = (&mut pack.bend, clips.get("march")) {
-            if clip.stride <= 0.
-                || clip.first == 0
-                || (gait.is_none() && u32::from(clip.first) + u32::from(clip.count) > 256)
-            {
-                return Err(format!("{name}: invalid march"));
-            }
-            match &gait {
-                None => march::prepare(name, bend, clip),
-                Some(gait) => {
-                    (gait.check(bend.bones, Some(clip))).map_err(|e| format!("{name}: {e}"))?;
-                    gait.plant(bend, clip);
-                }
-            }
-        } else if let Some(gait) = &gait {
-            let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
-            gait.check(bones, None)
-                .map_err(|e| format!("{name}: {e}"))?;
-        }
-        let flight = flight::prepare(name, &mut pack, &clips);
-        let aloft = flight::aloft(name, &mut pack, &clips);
-        let idle = match (clips.get("idle"), &mut pack.bend) {
-            (None, Some(_)) if flight.is_some() => flight.as_ref().map(|f| Idle::Own(f.clip)),
-            // Without a gait, the gun has its wheels where this would go in `Stand::blend`.
-            (Some(&clip), Some(_)) if name != "unit-gun" || gait.is_some() => {
-                Some(Idle::own(clip, rows).ok_or_else(|| format!("{name}: invalid idle"))?)
-            }
-            (Some(_), _) => return Err(format!("{name}: invalid idle")),
-            // That breath knows only the bones of the first people. It would move a declared foot or axle.
-            (None, Some(_)) if gait.is_some() => None,
-            (None, Some(bend)) => idle::prepare(name, bend).map(Idle::Breath),
-            (None, None) => None,
-        };
+        let moves = Moves::read(name, &mut pack)?;
+        let simple = moves.simple();
+        let Moves {
+            clips,
+            base,
+            gait,
+            idle,
+            flight,
+            aloft,
+        } = moves;
         // The breath or the lean came after them.
         let rows = (pack.bend.as_ref()).map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
         let [w, h] = pack.size;
@@ -445,6 +498,7 @@ impl Models {
             base,
             gait,
             bones,
+            simple,
             corners: make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX),
             order: make(bytemuck::cast_slice(&pack.indices), BufferUsages::INDEX),
             holds: pack
@@ -593,6 +647,7 @@ impl Models {
             base: None,
             gait: None,
             bones: 0,
+            simple: false,
             corners: buffer(
                 d,
                 name,
@@ -625,12 +680,12 @@ impl Models {
     }
 
     pub fn draw(&self, pass: &mut RenderPass, crowd: &Crowd, sun: bool, ground: &[BindGroup; 2]) {
-        self.draw_those(pass, crowd, ground, false, |bends, windows| {
+        self.draw_those(pass, crowd, ground, false, |way, windows| {
             // The sun sees every town whole.
-            if windows && !sun && !bends {
+            if windows && !sun && way == 0 {
                 &self.town
             } else {
-                &self.pipes[usize::from(bends)][usize::from(sun)]
+                &self.pipes[way][usize::from(sun)]
             }
         });
     }
@@ -646,7 +701,7 @@ impl Models {
         crowd: &Crowd,
         ground: &[BindGroup; 2],
         fading: bool,
-        pipe: impl Fn(bool, bool) -> &'a RenderPipeline,
+        pipe: impl Fn(usize, bool) -> &'a RenderPipeline,
     ) {
         let Some(rows) = crowd
             .rows
@@ -661,7 +716,7 @@ impl Models {
         for (_, pack, level, stands, windows) in crowd.draws.iter().filter(|d| d.0 == fading) {
             let p = &self.packs[*pack];
             // A boat tips by the numbers that are a town's windows.
-            pass.set_pipeline(pipe(p.holds.is_some(), *windows));
+            pass.set_pipeline(pipe(p.way(), *windows));
             pass.set_bind_group(3, &p.group, &[]);
             pass.set_vertex_buffer(0, p.corners.slice(..));
             if let Some(holds) = &p.holds {
@@ -793,6 +848,57 @@ mod tests {
         assert!(!apart(&with(clip(149, 25)), 174));
         assert!(!apart(&with(clip(150, 24)), 173));
         assert!(!apart(&with(clip(150, 0)), 174));
+    }
+
+    /// A pack on the simple way with a wheel, a track or a belt would leave it standing.
+    #[test]
+    fn every_pack_bends_the_way_its_parts_need() {
+        let packs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/tabletop");
+        let mut others = vec![];
+        for entry in std::fs::read_dir(packs).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            if !std::path::Path::new(packs)
+                .join(&name)
+                .join("skin.v")
+                .exists()
+            {
+                continue;
+            }
+            let mut pack = Pack::read(&crate::board::pack::files(&name)).unwrap();
+            let moves = Moves::read(&name, &mut pack).unwrap();
+            if !moves.simple() {
+                others.push(name);
+                continue;
+            }
+            let bend = pack.bend.as_mut().unwrap();
+            let had = bend.bones;
+            assert!(had as usize <= march::WHEEL, "{name}");
+            assert_eq!(moves.gait.map_or(Ok(had), |g| g.mount(bend)), Ok(had));
+            let bones = bend.holds.iter().flat_map(|h| h.bones);
+            assert!(bones.into_iter().all(|b| u32::from(b) < had), "{name}");
+        }
+        others.sort();
+        let expected = [
+            "caravans",
+            "unit-artillery",
+            "unit-autonomous-armour",
+            "unit-carrier",
+            "unit-chariot",
+            "unit-gun",
+            "unit-howitzer",
+            "unit-landship",
+            "unit-main-battle-tank",
+            "unit-panzer",
+            "unit-rockets",
+            "unit-tank",
+        ];
+        assert_eq!(others, expected);
+        // The gun as it was before it had a gait.
+        let mut pack = Pack::read(&crate::board::pack::files("unit-gun")).unwrap();
+        let list = pack.manifest.as_object_mut().unwrap();
+        list.remove("gait");
+        list["clips"].as_object_mut().unwrap().remove("idle");
+        assert!(!Moves::read("unit-gun", &mut pack).unwrap().simple());
     }
 
     #[test]

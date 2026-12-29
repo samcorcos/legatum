@@ -1058,6 +1058,73 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
     );
 }
 
+/// The gun without a gait has its wheels' rows where other packs say how they stand. As it sets off and as it arrives its crew stand in
+/// pose zero all the same, and not in some row of the shot or the fall.
+#[test]
+fn an_old_gun_sets_off_and_arrives_in_pose_zero() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let folder = app().join("../../assets/tabletop/unit-gun");
+    let mut files: BTreeMap<_, _> = ["manifest.json", "mesh.i", "mesh.v", "skin.v", "poses.f32"]
+        .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
+        .into();
+    let mut pack = legatum_render::board::pack::Pack::read(&files).unwrap();
+    let list = pack.manifest.as_object_mut().unwrap();
+    list.remove("gait");
+    let clips = list["clips"].as_object_mut().unwrap();
+    clips.remove("idle");
+    // On this march nobody moves, so whatever differs comes from how they stand.
+    let march = ["first", "count"].map(|k| clips["march"][k].as_u64().unwrap() as usize);
+    let bend = pack.bend.as_mut().unwrap();
+    let width = bend.bones as usize * 12;
+    for row in march[0]..march[0] + march[1] {
+        bend.poses.copy_within(..width, row * width);
+    }
+    files.insert(
+        "manifest.json".into(),
+        serde_json::to_vec(&pack.manifest).unwrap(),
+    );
+    files.insert(
+        "poses.f32".into(),
+        bytemuck::cast_slice(&bend.poses).to_vec(),
+    );
+    let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
+        "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    board.update(&gpu.device, &land.to_string()).unwrap();
+    board
+        .update_units(r#"[0,[{"id":1,"kind":"FieldCannon","color":[20,80,100,255]}]]"#)
+        .unwrap();
+    board
+        .install_pack(&gpu.device, &gpu.queue, "unit-gun", &files, &|_, _, to| {
+            gpu.send(to, &paint);
+            Ok(())
+        })
+        .unwrap();
+    board.set_view([x, y], 2.4, 35., 0., [128., 128.]).unwrap();
+    let mut shot = |clip, share| {
+        let tile = tile as f32;
+        let pose = [
+            0., tile, x, y, 0., 0., clip, share, 1., 0., 0., x, y, x, y, 0., 0.,
+        ];
+        assert_eq!(board.pose_units(&pose), [1]);
+        gpu.picture(&mut board, [256, 256])
+    };
+    let [stands, falls, sets_off, leaves, arrives] =
+        [(0., 0.), (4., 0.9), (1., 0.), (1., 0.1), (1., 0.95)]
+            .map(|(clip, share)| shot(clip, share));
+    let changed = |a: &image::RgbaImage| {
+        let far = |(a, b): &(&u8, &u8)| a.abs_diff(**b) > 1;
+        a.iter().zip(stands.iter()).filter(far).count()
+    };
+    assert!(changed(&falls) > 1000, "{}", changed(&falls));
+    assert_eq!([&sets_off, &leaves, &arrives].map(changed), [0; 3]);
+}
+
 /// A pack whose belts are bones rests where its march left it. A shot and a fall start and end there: no belt jumps to its first link.
 #[test]
 fn a_belt_stays_where_it_stopped_through_a_shot_and_a_fall() {

@@ -81,7 +81,28 @@ fn bone(k: u32, row: u32) -> mat3x4f {
 fn between(k: u32, rows: vec2u, part: f32) -> mat3x4f {
     return bone(k,rows.x)*(1.-part)+bone(k,rows.y)*part;
 }
+// How a bone stands that is no wheel and no belt.
 fn pose(k: u32, s: Stand) -> mat3x4f {
+    let part = f32(s.blend.y)/255.;
+    let moving = between(k,s.rows,s.owner.w);
+    if s.blend.x == 0u { return moving; }
+    // It stands in pose zero, or in the last rows: two of breath (idle::prepare), or a clip that goes round.
+    let count = s.blend.w;
+    let end = textureDimensions(poses).y;
+    var rest = vec2u(0u);
+    var share = part;
+    if count == 1u { rest = vec2(end-2u,end-1u); }
+    if count > 1u {
+        let step = s.blend.y*count;
+        rest = end-count+vec2(step>>8u,((step>>8u)+1u)%count);
+        share = f32(step&255u)/256.;
+    }
+    let weight = f32(s.blend.x)/255.;
+    return moving*(1.-weight)+between(k,rest,share)*weight;
+}
+// The same for a pack whose wheels or belts rest where its march left them. It has a row of those where `pose` looks for how many rows
+// its clip has, so it stands in pose zero.
+fn hauled(k: u32, s: Stand) -> mat3x4f {
     let gun = s.blend.z != 0u;
     let part = f32(s.blend.y)/255.;
     if gun && s.tint.x == 0. {
@@ -96,21 +117,9 @@ fn pose(k: u32, s: Stand) -> mat3x4f {
         let carriage = between(1u,s.rows,s.owner.w);
         return mat4x4f(wheel[0],wheel[1],wheel[2],vec4f(0.,0.,0.,1.))*carriage;
     }
-    let moving = between(k,s.rows,s.owner.w);
-    if s.blend.x == 0u { return moving; }
-    // It stands in pose zero, or in the last rows: two of breath (idle::prepare), or a clip that goes round.
-    let count = s.blend.w;
-    let end = textureDimensions(poses).y;
-    var rest = vec2u(0u);
-    var share = part;
-    if !gun && count == 1u { rest = vec2(end-2u,end-1u); }
-    if !gun && count > 1u {
-        let step = s.blend.y*count;
-        rest = end-count+vec2(step>>8u,((step>>8u)+1u)%count);
-        share = f32(step&255u)/256.;
-    }
-    let weight = f32(s.blend.x)/255.;
-    return moving*(1.-weight)+between(k,rest,share)*weight;
+    var own = s;
+    if gun { own.blend.w = 0u; }
+    return pose(k,own);
 }
 // Where the pose texture tells of the wheel or track of this number.
 fn told(k: u32) -> vec2u { return vec2(textureDimensions(poses).x-3u*(k+1u),0u); }
@@ -129,7 +138,7 @@ fn wheel(k: u32, s: Stand) -> mat3x4f {
     let at = told(k);
     let axle = textureLoad(poses,at,0);
     let part = textureLoad(poses,at+vec2(1u,0u),0);
-    if part.y != 0. { return pose(u32(part.x),s); }
+    if part.y != 0. { return hauled(u32(part.x),s); }
     let a = 6.2831853*rounds(axle,s);
     let c = cos(a);
     let n = sin(a);
@@ -139,7 +148,7 @@ fn wheel(k: u32, s: Stand) -> mat3x4f {
         vec4(0.,c,n,axle.y-c*axle.y-n*axle.z),
         vec4(0.,-n,c,axle.z+n*axle.y-c*axle.z),
         vec4(0.,0.,0.,1.));
-    if part.z == 0. { return spin*pose(u32(part.x),s); }
+    if part.z == 0. { return spin*hauled(u32(part.x),s); }
     // It steers into the corner that the piece leans out of (`lean`), about its own middle.
     let into = clamp(STEERS*dot(s.tip,turned(vec3(1.,0.,0.),s.turn).xy),-1.,1.)*LOCK*part.z;
     let e = cos(into);
@@ -149,7 +158,7 @@ fn wheel(k: u32, s: Stand) -> mat3x4f {
         vec4(-f,e,0.,axle.y+f*axle.x-e*axle.y),
         vec4(0.,0.,1.,0.),
         vec4(0.,0.,0.,1.));
-    return spin*steered*pose(u32(part.x),s);
+    return spin*steered*hauled(u32(part.x),s);
 }
 // A track keeps its shape, and its paint runs along it by the same ground: how far back in the sheet a corner looks.
 fn run(h: Hold, s: Stand) -> vec2f {
@@ -164,7 +173,17 @@ fn bent(h: Hold, s: Stand) -> mat3x4f {
     for (var i = 0; i < 4; i++) {
         if h.shares[i] == 0. { continue; }
         let k = h.bones[i];
-        if k >= 128u { m += h.shares[i]*wheel(k-128u,s); } else { m += h.shares[i]*pose(k,s); }
+        if k >= 128u { m += h.shares[i]*wheel(k-128u,s); } else { m += h.shares[i]*hauled(k,s); }
+    }
+    return m;
+}
+// Without wheels, tracks or belts (`Loaded::simple`). In one program with them, the graphics compiler runs out of registers and every
+// corner of every soldier pays for it.
+fn bent_simply(h: Hold, s: Stand) -> mat3x4f {
+    var m = mat3x4f();
+    for (var i = 0; i < 4; i++) {
+        if h.shares[i] == 0. { continue; }
+        m += h.shares[i]*pose(h.bones[i],s);
     }
     return m;
 }
@@ -225,20 +244,27 @@ fn leant(p: vec3f, s: Stand) -> vec3f {
     return vec3(p.xy-s.tip*high,p.z+dot(s.tip,p.xy)*smoothstep(1.,7.,high));
 }
 fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.turn),s); }
-@vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
-    let m = bent(h,s);
+fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
     v.tint = vec4(vec3(128./255.),s.tint.w);
+    return v;
+}
+@vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
+    var v = ridden(bent(h,s),c,s);
     v.uv -= run(h,s);
     return v;
 }
+@vertex fn bending_simply(c: Corner, h: Hold, s: Stand) -> Solid { return ridden(bent_simply(h,s),c,s); }
 @vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {
     if driven_off(c,s) { return vec4(0.,0.,2.,1.); }
     return board.sun_view*vec4(blown(placed(worked(vec4(c.p,1.),c,s),s),s.at.xyz,s.blend),1.);
 }
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.);
+}
+@vertex fn bending_simply_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
+    return board.sun_view*vec4(rides(vec4(c.p,1.)*bent_simply(h,s),s),1.);
 }
 // How black the fires have left a place, `at` from the town's middle.
 fn charred(fires: u32, at: vec3f) -> f32 {

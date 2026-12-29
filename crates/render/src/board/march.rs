@@ -62,7 +62,7 @@ fn once() -> f32 {
 }
 
 /// A corner held by a bone from this number on hangs on a wheel or a track (models.wgsl).
-const WHEEL: usize = 128;
+pub(super) const WHEEL: usize = 128;
 const WHEELS: usize = 64;
 /// The ground after which the count of it starts again, in map units. Every wheel turns a whole number of times on it, so none jumps.
 const LAP: f32 = 2048.;
