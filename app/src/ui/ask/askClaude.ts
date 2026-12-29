@@ -24,28 +24,34 @@ export const ASK_NOTE = 'In solo and online games, Anthropic gets your typed que
 const YES = 'chat';
 const saved = (): boolean | null => ({ [YES]: true, off: false } as Record<string, boolean>)[localGet(KEY) ?? ''] ?? null;
 /** `allowed`: null until the player has chosen. It says what is saved, so a choice that could not be saved is never shown as made.
- * `changes` counts each time it changed: off and on again is not the yes that was there before. */
-export const useAskClaude = create<{ allowed: boolean | null; changes: number; allow(on: boolean): void }>(() => ({
-  allowed: saved(), changes: 0,
+ * `changes` counts each time it changed: off and on again is not the yes that was there before. `withdrawals` counts those that took a yes back or said no. */
+export const useAskClaude = create<{ allowed: boolean | null; changes: number; withdrawals: number; allow(on: boolean): void }>(() => ({
+  allowed: saved(), changes: 0, withdrawals: 0,
   allow: (on) => {
+    choiceNow();
     localSet(KEY, on ? YES : 'off');
     // Full storage may refuse the no but still let the old yes go.
     if (!on && saved()) safeRemoveItem('local', KEY);
-    choiceNow();
+    choose(saved(), !on);
   },
 }));
-const choose = (allowed: boolean | null) => useAskClaude.setState((s) => ({ allowed, changes: s.changes + Number(allowed !== s.allowed) }));
-/** The saved choice, read again: another tab, or cleared site data, may have taken the yes back. */
+/** What is never sent (`Said.kept`), whatever the player chooses later. */
+export const keep = (past: readonly Said[]) => past.map((p) => ({ ...p, kept: true }));
+/** Every change of the choice comes through here. A no, or a yes taken back in any way, keeps the chat so far on this device. */
+function choose(allowed: boolean | null, no = false) {
+  const was = useAskClaude.getState(), withdrawn = no || allowed !== was.allowed && (allowed === false || was.allowed === true);
+  if (!withdrawn && allowed === was.allowed) return;
+  useAskClaude.setState({ allowed, changes: was.changes + 1, withdrawals: was.withdrawals + Number(withdrawn) });
+  if (withdrawn) useChat.setState((c) => ({ past: keep(c.past), kept: true }));
+}
+/** The saved choice, read again: another tab, or cleared site data, may have changed it. */
 export const choiceNow = () => { choose(saved()); return useAskClaude.getState(); };
 globalThis.addEventListener?.('storage', (e) => {
   if (e.key !== KEY && e.key !== null) return;
-  // A no counts even if a yes has followed it by the time this tab hears.
-  if (e.newValue === 'off') choose(false);
+  // A no or a cleared choice counts even if a yes has followed it by the time this tab hears.
+  if (e.newValue !== YES) choose(e.newValue === 'off' ? false : null, true);
   choiceNow();
 });
-/** What was said before the player turned Claude off, by any way, is never sent (`Said.kept`), whatever they choose later. */
-export const keep = (past: readonly Said[]) => past.map((p) => ({ ...p, kept: true }));
-useAskClaude.subscribe(({ allowed }) => { if (allowed === false) useChat.setState((c) => ({ past: keep(c.past), kept: true })); });
 
 /** Each player on their own device, online or not: what is sent is only what that player can see. A game that ended or that the player was taken out of has no view. */
 export const canAskClaude = (s: Pick<State, 'humans' | 'views' | 'seat'>) => ASK_URL !== '' && s.humans.length === 1 && !!s.views?.[s.seat];

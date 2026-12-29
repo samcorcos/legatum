@@ -431,6 +431,7 @@ it.each([
   ['a second player shares the screen', () => useGame.setState({ humans: [0, 1] })],
   ['the player has said no', () => localStorage.setItem('legatum.askClaude', 'off')],
   ['the player has said no and yes again', () => { useAskClaude.getState().allow(false); useAskClaude.getState().allow(true); }],
+  ['the choice was cleared and made again in another tab', () => { for (const newValue of [null, 'chat']) window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude', newValue })); }],
   ['a no and a yes came from another tab', () => window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude', newValue: 'off' }))],
 ])('does not try again once %s', async (_, change) => {
   let answer!: (r: Response) => void;
@@ -539,7 +540,7 @@ it('never sends what was asked while Claude was off, or refused in another tab',
 
 /** The saved choice as another tab leaves it, before this one hears of it. */
 const elsewhere = (choice: 'chat' | 'off') => localStorage.setItem('legatum.askClaude', choice);
-const heard = (newValue: string) => act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude', newValue })); });
+const heard = (newValue: string) => act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude', newValue: newValue || null })); });
 
 it('keeps a card’s answer private when another tab turned Claude off just before', async () => {
   start();
@@ -586,6 +587,7 @@ it.each([
   ['off then on', true, [['off', true], ['chat', true]], ''],
   ['off then on, then one more key', true, [['off', true], ['chat', true]], '?'],
   ['off then on, heard only once on', true, [['off', false], ['chat', false], ['off', 'late']], ''],
+  ['cleared then on, heard only once on', true, [['', false], ['chat', false], ['', 'late'], ['chat', 'late']], ''],
   ['off, cleared, then on', true, [['off', true], ['', true], ['chat', true]], '?'],
 ] as const)('sends no words on Enter after %s', async (_, first, steps, more) => {
   choose(first);
@@ -600,6 +602,70 @@ it.each([
   expect(fetched).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('option', { name: /Claude/ }));
   await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+});
+
+it('drops a prompt when a no comes from another tab, heard or not', async () => {
+  for (const known of [true, false]) {
+    choose(null);
+    useChat.setState(NO_CHAT, true);
+    fetched.mockClear();
+    start();
+    await type('what is a granary?{Enter}');
+    await type('and why?{Enter}{ArrowDown}');
+    expect(screen.getByRole('option', { selected: true }).textContent).toMatch(/^Yes/);
+    elsewhere('off');
+    if (known) heard('off');
+    await userEvent.keyboard('{Enter}');
+    expect(fetched).not.toHaveBeenCalled();
+    expect(localStorage.getItem('legatum.askClaude')).toBe('off');
+    expect(screen.queryByRole('option', { name: /^Yes/ })).toBeNull();
+    // What came before the no stays here after a new yes.
+    on();
+    const back = screen.queryByRole('option', { name: 'Back to your chat' });
+    if (back) await userEvent.click(back);
+    expect(status()).toContain('granary');
+    await type('go on{Enter}');
+    await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+    expect(fact(0, 'chat')).toBeUndefined();
+    cleanup();
+  }
+});
+
+it('answers here when another tab said no before the prompt could open', async () => {
+  choose(null);
+  start();
+  await type('how do my units heal?');
+  elsewhere('off');
+  await userEvent.keyboard('{Enter}');
+  expect(status()).toContain('Leave the unit alone');
+  expect(screen.queryByRole('option', { name: /^Yes/ })).toBeNull();
+  expect(localStorage.getItem('legatum.askClaude')).toBe('off');
+});
+
+it('keeps the chat private after a no that full storage refused', async () => {
+  start();
+  await type('what is a granary?{Enter}');
+  let kept: string | null = 'chat', full = true;
+  vi.stubGlobal('localStorage', { getItem: () => kept, removeItem: () => { kept = null; },
+    setItem: (_: string, value: string) => { if (full) throw new DOMException('', 'QuotaExceededError'); kept = value; } });
+  act(() => useAskClaude.getState().allow(false));
+  full = false;
+  expect(useAskClaude.getState().allowed).toBeNull();
+  on();
+  await type('and why?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  vi.unstubAllGlobals();
+  expect(fact(0, 'chat')).toBeUndefined();
+});
+
+it('sends what was answered here before a first yes, as the prompt says', async () => {
+  choose(null);
+  start();
+  await type('what is a granary?{Enter}');
+  await type('and why?{Enter}');
+  await userEvent.click(screen.getByRole('option', { name: /^Yes/ }));
+  await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+  expect(fact(0, 'chat')).toContain('Player: what is a granary?');
 });
 
 it('forgets that Claude’s row was picked once the choice has changed', async () => {

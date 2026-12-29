@@ -88,8 +88,8 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const [draft, setDraft] = useState<{ allowed: boolean | null; changes: number; can: boolean }>({ allowed: null, changes: 0, can: false });
   // The bar opens on its list; a chat left earlier in this game is one row away.
   const [talking, setTalking] = useState(false);
-  // A question waiting for the player's yes to Claude, and the game and turn it was asked in.
-  const [consent, setConsent] = useState<{ text: string; at: string } | null>(null);
+  // A question waiting for the player's yes to Claude, with the game, the turn and the choice it was asked under.
+  const [consent, setConsent] = useState<{ text: string; at: string; changes: number } | null>(null);
   const claude = useAskClaude();
   const state = useGame();
   const chat = useChat((c) => c.of === chatOf(state) ? c : NO_CHAT);
@@ -133,7 +133,7 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   };
   /** The next question of the chat, or the first of a new one. */
   const next = (change: Partial<Chat>) => {
-    const now = choiceNow(), off = now.allowed === false, past = talking ? said() : [];
+    const now = choiceNow(), off = now.allowed === false || now.withdrawals !== claude.withdrawals, past = talking ? said() : [];
     const chat: Chat = { ...NO_CHAT, of: chatOf(state), past: off ? keep(past) : past, kept: off || !!query && (draft.allowed === false || draft.changes !== now.changes), ...change };
     useChat.setState(chat);
     setTalking(true); setConsent(null); setPicked(null); setQuery('');
@@ -178,20 +178,22 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const toClaude = context && query.trim() && canFollow && (chatting || isQuestion(query) || !named.length)
     // Its own row after each change of choice, so one picked before is picked no more.
     ? [{ ...row(`Ask “${query.trim()}”`, 'Claude', () => {
+      const now = choiceNow();
+      if (now.allowed === false) return void next({ typed: { text: query, reply: null } });
       if (claude.allowed) return void send(query);
-      setQuery(''); setPicked(null); setConsent({ text: query, at: turnOf(state) });
+      setQuery(''); setPicked(null); setConsent({ text: query, at: turnOf(state), changes: now.changes });
     }), id: `claude ${claude.changes}` }] : [];
   const unanswered = query.trim() ? !found.length && !typed.length && !toClaude.length : !!typedAsk && !waits && !answer;
-  const stale = !!consent && !current(consent.at);
+  const stale = !!consent && (!current(consent.at) || consent.changes !== claude.changes);
   useEffect(() => { if (stale) leave(); }, [stale]);
   const matches: Destination[] = consent ? [
     row('Yes, turn on and ask', '', () => {
-      if (!current(consent.at)) return leave();
+      if (choiceNow().changes !== consent.changes || !current(consent.at)) return leave();
       claude.allow(true); void send(consent.text);
     }),
     row('No, keep questions here', '', () => {
       claude.allow(false);
-      next({ past: keep(talking ? said() : []), typed: { text: consent.text, reply: null }, kept: true });
+      next({ typed: { text: consent.text, reply: null } });
     })]
     : waits ? []
     : answer && !query.trim() ? [
