@@ -216,6 +216,8 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
   return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it ${sacks ? 'sacks' : 'captures'} the city.`;
 }
 
+export const CITY_DESTROYED = 'Kills its last population. Nothing is captured.';
+
 /** One line of the combined card: a thing that takes damage, its HP before and after (all numbers come from core's `CityAssaultForecast`). */
 export interface AssaultRow { key: 'city' | 'garrison'; label: string; hp: number; after: number; note?: string }
 
@@ -250,7 +252,10 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     : a.city_hp_after > 0 ? `${cityName} keeps ${a.city_hp_after} health` : '';
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
-  if (!a.can_capture) {
+  if (a.city_destroyed) {
+    capture = CITY_DESTROYED;
+    captureTone = 'plain';
+  } else if (!a.can_capture) {
     capture = `A shot cannot ${sacked ? 'sack' : 'capture'} a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {
@@ -278,7 +283,7 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
   const behind = a.garrison ? 'the garrison' : 'the defenders';
   const captured = a.can_capture && a.capture_chance >= 100;
   const melee = (x: AssaultShare) => !x.ranged && !x.air;
-  const dealt = (x: AssaultShare) => x.walls + x.city_hp + (x.defenders ?? 0) > 0;
+  const dealt = (x: AssaultShare) => x.walls + x.city_hp + (x.defenders ?? 0) + (x.population ?? 0) > 0;
   // The unit that walks in: the first melee attack left with nothing to hit, else the first melee attack.
   const taker = !captured ? undefined : shares.find((x) => melee(x) && !dealt(x)) ?? shares.find(melee);
   const ordered = [...shares.filter((x) => !melee(x)), ...shares.filter(melee)];
@@ -291,6 +296,7 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
       x.walls > 0 ? `−${x.walls} ${walls}` : null,
       x.city_hp > 0 ? `−${x.city_hp} city health` : null,
       (x.defenders ?? 0) > 0 ? `−${x.defenders} health to ${behind}` : null,
+      x.population ? `−${x.population} population` : null,
       x === taker ? 'takes the city' : null,
     ].filter((p): p is string => p !== null);
     lines.push(`${label(x)}: ${parts.join(', ')}`);

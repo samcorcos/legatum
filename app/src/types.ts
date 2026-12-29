@@ -91,6 +91,8 @@ export interface CityAssaultForecast {
   capture_chance: number;
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
+  /** Bombardment kills the last population before the city can be taken. */
+  city_destroyed?: boolean;
   /** Core `forecast::AssaultShare`: each pooled attack's part, this one first (#2106). */
   shares?: AssaultShare[];
 }
@@ -104,6 +106,8 @@ export interface AssaultShare {
   walls: number;
   city_hp: number;
   defenders?: number;
+  /** Population killed by this hit. Omitted at zero or on older hosts. */
+  population?: number;
   /** The city's Air Defence stops this strike: it deals nothing. */
   intercepted?: boolean;
 }

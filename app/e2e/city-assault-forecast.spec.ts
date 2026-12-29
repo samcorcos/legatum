@@ -9,10 +9,11 @@ import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
-import { assaultFixture } from '../src/test/assaultFixture';
+import { assaultFixture, destructionFixture } from '../src/test/assaultFixture';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 const fx = assaultFixture();
+const destruction = destructionFixture();
 // The largest pooled case (#2114 review): four Spearmen, an Archer and two Bombers on Berea. Aircraft are not map
 // units, so the two Bombers go into the save's hangars as text (the save holds u64 bitsets JSON.parse would round).
 const big = assaultFixture(true);
@@ -52,7 +53,7 @@ test.beforeEach(async ({ page }, info) => {
   }
   // The WASM engine boots slowly on a loaded machine.
   test.setTimeout(120_000);
-  await openGame(page, info.title.includes('Siege line') ? siegeSave : info.title.includes('every attack') ? bigSave : info.title.includes('Celtic sack') ? sackSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], timeout: 60_000 });
+  await openGame(page, info.title.includes('last population') ? coreFixture(destruction.fixture) : info.title.includes('Siege line') ? siegeSave : info.title.includes('every attack') ? bigSave : info.title.includes('Celtic sack') ? sackSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], timeout: 60_000 });
   await mkdir(shots, { recursive: true });
 });
 
@@ -148,6 +149,26 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       await page.screenshot({ path: path.join(shots, `assault-${kind}-pooled-${width}.png`) });
     });
   }
+}
+
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+  test(`shots kill the last population before the Spearman arrives at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(({ id, orders }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders((o) => [...o, ...orders]);
+      s.select({ kind: 'unit', id }, true);
+    }, { id: destruction.open.first, orders: destruction.shots });
+    await revealDone(page);
+    await hoverAssault(page, destruction.open);
+    const card = page.locator('.forecast');
+    await expect(page.getByTestId('forecast-headline')).toHaveText(`Destroys ${destruction.city.name}`);
+    await expect(page.getByTestId('forecast-assault-capture')).toHaveText('Kills its last population. Nothing is captured.');
+    await expect(page.getByTestId('forecast-assault-shares')).toContainText('−1 population');
+    await expect(card).not.toContainText(/Not needed[^·]*Archer|takes the city|stops its|sack|cannot capture|is not captured|attacks once/i);
+    await expectNothingCut(card);
+    await page.screenshot({ path: path.join(shots, `destruction-${width}.png`) });
+  });
 }
 
 // "Each attack" is always shown (a hover card cannot be clicked), so it must fit with the largest case at both sizes.

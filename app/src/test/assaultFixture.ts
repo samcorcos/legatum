@@ -32,3 +32,14 @@ export function assaultFixture(big = false) {
     walled: { city: w.walled, pos: walled.pos, first: w.nearWalled, second: secondWalled.id, hp: 12, more, archer },
   };
 }
+
+/** One shot empties the city, the second kills its only remaining population. */
+export function destructionFixture() {
+  const { fixture, open, garrison } = assaultFixture();
+  fixture.units = fixture.units.filter((u) => u.id !== garrison);
+  const city = fixture.cities.find((c) => c.id === open.city)!;
+  Object.assign(city, { hp: 5, population: 1 });
+  const archers = [1, 2].map((q) => spawnUnit(fixture, 0, 'Archer', { q: city.pos.q + q, r: city.pos.r }, false).id);
+  const shots = archers.map((unit) => ({ type: 'RangedAttack' as const, unit, target: city.pos }));
+  return { fixture, open, city, shots };
+}
