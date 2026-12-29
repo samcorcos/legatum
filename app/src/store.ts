@@ -3714,6 +3714,11 @@ export function stepReport(delta: -1 | 1): void {
   s.set({ reportTurn: next === s.report ? null : next.turn, reportFocus: undefined, reportArrow: null });
 }
 
+// A request behind a story belongs to one report and one viewer until the story ends.
+export function hasHeldReportRequest(s: State): boolean {
+  return s.reportOpen && s.heldReportRequest?.report === s.report && s.heldReportRequest.seat === s.seat;
+}
+
 /** The "Last turn" control and the L key: open the latest report, or close it if it's showing. */
 export function toggleLastTurnReport(): void {
   const s = useGame.getState();

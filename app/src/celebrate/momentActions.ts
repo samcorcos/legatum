@@ -3,7 +3,7 @@
 // No JSX: one rule, two presentations.
 import type { EmpireLocation } from '../empires';
 import { openMissions } from '../missions/state';
-import { useGame } from '../store';
+import { hasHeldReportRequest, useGame } from '../store';
 import type { EraUpCard } from './eraUp';
 import type { Moment } from './moments';
 import type { UnlockCard } from './unlockCard';
@@ -15,9 +15,8 @@ export const FILM_SETTLE_MS = 600;
 /** Open the research screen (a card's "Choose research"). */
 export function chooseResearch(): void {
   // Drop automatic news, but keep the report the player asked for behind this card.
-  const { reportOpen, report, seat, heldReportRequest, set } = useGame.getState();
-  const requested = heldReportRequest?.report === report && heldReportRequest.seat === seat;
-  set({ reportOpen: reportOpen && requested, techOpen: true });
+  const s = useGame.getState();
+  s.set({ reportOpen: hasHeldReportRequest(s), techOpen: true });
 }
 
 /** The era-up's primary action (Return): open the research screen when nothing is set, else nothing. */
