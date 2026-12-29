@@ -1,5 +1,4 @@
-//! The fire that burns in the hearth of each Barbarian Camp in sight (campfire.wgsl). The renderer draws it itself: there is no
-//! pack, and no smoke, which means damage on this map.
+//! Camp hearths and damaged roofs share a depth-tested pass. Only damaged roofs give off smoke.
 //!
 //! How it burns follows from the clock alone, so on a stopped clock it stands still. A remembered camp has a cold hearth.
 use super::gpu;
@@ -18,13 +17,14 @@ pub const RATE: u8 = 8;
 /// for no frames either.
 const NEAR: [f32; 2] = [0.4, 0.7];
 
-/// One camp's fire: the camp's middle, how it is turned, and how much of the fire shows, from 0 to 1.
+/// A camp's middle and turn, or a roof on the board. Kind 0 is a camp, 1 smoke and 2 a burning roof.
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Fire {
     middle: [f32; 3],
     turn: f32,
     shown: f32,
+    kind: f32,
 }
 
 impl Fire {
@@ -35,7 +35,17 @@ impl Fire {
             middle,
             turn,
             shown,
+            kind: 0.,
         })
+    }
+
+    pub fn roof(middle: [f32; 3], burning: bool) -> Self {
+        Self {
+            middle,
+            turn: 0.,
+            shown: 1.,
+            kind: if burning { 2. } else { 1. },
+        }
     }
 
     /// `Stand::rows` of its camp: the mark, then the side it is turned to and how much of the fire shows.
@@ -62,7 +72,7 @@ impl Campfires {
         let rows = VertexBufferLayout {
             array_stride: size_of::<Fire>() as u64,
             step_mode: VertexStepMode::Instance,
-            attributes: &vertex_attr_array![0 => Float32x4, 1 => Float32],
+            attributes: &vertex_attr_array![0 => Float32x4, 1 => Float32x2],
         };
         let color = wgpu::ColorTargetState {
             format: gpu::PICTURE,

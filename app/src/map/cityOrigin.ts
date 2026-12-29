@@ -13,7 +13,7 @@ export type CityRow = [tile: number, id: number, tier: number, era: number, fact
  * Walls: 0 none, 1 to 4 standing, 5 being built with none standing. The Walls of Constantinople: 6 to 8 the stage they are
  * built to with no others standing, 9 standing, 10 to 12 the stage with ordinary Walls standing.
  *
- * Burnt: 0 unhurt, 1 smoke alone, 2 to 4 one to three fires, as `drawTownFires` draws them. The view holds the health last seen, so a
+ * Burnt: 0 unhurt, 1 smoke alone, 2 to 4 one to three fires, as the board draws them. The view holds the health last seen, so a
  * remembered town stays as black as it was left.
  *
  * Color: what the flags over the town wear, its owner's colour on the map.

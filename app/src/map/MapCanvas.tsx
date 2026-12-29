@@ -1551,7 +1551,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (idleTick) lastIdle = t;
       // Damaged cities smoulder while Map animations are on (about 20 frames a second is enough for smoke).
       let smoulderTick = false;
-      if (!still && t - lastSmoulder > 50) {
+      if (!onTable && !still && t - lastSmoulder > 50) {
         lastSmoulder = t;
         smoulderTick = hasVisibleSmoulder(f.view.cities, cam.current, size.current.w, size.current.h);
       }

@@ -22,7 +22,7 @@ pub struct Lot {
     pub half: [f32; 2],
     /// How far from the middle its maker set it: a fountain or a column stood on the square.
     from: f32,
-    house: bool,
+    pub(super) house: bool,
     /// The furthest it goes each way with all it has, its bushes, fences and chimneys too. Among houses these mingle, but none
     /// may stick out through a town wall.
     #[serde(skip)]

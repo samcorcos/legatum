@@ -62,7 +62,7 @@ import { drawClosedLand } from './sakokuLand';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
 import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, builtBoxes, wonderBoxes } from './wonderArt';
 import { deathPos, hpAt, type CombatPlan, type FxDeath, type FxGhost, type FxUnitMotion, type Pt } from './combatFx';
-import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, drawTownFires, siegeAmbientBox, townFiresBox, type FxView } from './combatFxDraw';
+import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, siegeAmbientBox, type FxView } from './combatFxDraw';
 import { drawTableFx, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
@@ -857,15 +857,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   if (table && !isFar(hexPx) && inp.modeledUnits) uncoverPieces(ctx, view, cam, w, h, dpr, inp.modeledUnits, factionOf);
   // A town being founded or growing, walls going up, land changing hands: drawn into the land, under everything else.
   if (moments && momentView) drawMomentGround(ctx, moments.plan, moments.t, momentView);
-  // On the 3D table a damaged town burns here, so that its tall smoke passes behind every badge and plate. With motion off it holds still.
-  const fires: Rect[] = [];
-  if (table) for (const c of view.cities) {
-    if (!smoulderVisible(c, cityHp(c), cam, w, h)) continue;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const middle = hexToPixel(c.pos, HEX_SIZE);
-    drawTownFires(ctx, 1 - cityHp(c) / c.max_hp, c.id * 97 + 5, inp.ambientT ?? 4000, hexPx, (dx, dy) => toScreen({ x: middle.x + dx, y: middle.y + dy }));
-    fires.push(townFiresBox(toScreen(middle), hexPx));
-  }
   // Yield icons draw over the Settle tint, so the lens does not hide them.
   // Tile yields sit under every unit and banner: quiet enough to leave on.
   // A unit resting on a wonder's tile covers its middle: the bonus keeps clear of its counter.
@@ -1129,7 +1120,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
 
   // A damaged city burns for the whole turn: smoke and fires over its art, under banners and units.
   // Each box is what a clipped ambient frame repaints (MapCanvas: smoke and siege rings move without a full redraw).
-  const ambient: Rect[] = fires;
+  const ambient: Rect[] = [];
   // The route's dashes march on the pulse clock, so selection-pulse frames repaint its box too.
   if (routeBox) ambient.push(routeBox);
   if (inp.ambientT != null && !table) {
