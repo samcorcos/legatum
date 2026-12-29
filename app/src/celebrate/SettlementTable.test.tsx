@@ -35,7 +35,7 @@ const phone = () => act(() => root.render(<DealPage view={view} team={1} kind="P
 const shells = [['desktop', desktop], ['phone', phone]] as const;
 
 it.each(shells)('%s: imposes Peace on the cities you occupy, whatever the offer slot says', (_, open) => {
-  war({ impose: true, cities: [city(10, 1, 0), city(11, 1, 0), city(12, 0, 1), city(13, 1, 1)] });
+  war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 0, 2), city(13, 2, 2)] });
   view.diplomacy.actions[0]!.blocked_reason = 'You already have an open offer with them';
   open();
   expect(container.textContent).toContain('You can impose Peace: they can’t refuse.');
@@ -50,7 +50,7 @@ it.each(shells)('%s: imposes Peace on the cities you occupy, whatever the offer 
 });
 
 it.each(shells)('%s: tells the beaten side, whose own offer stays an ordinary one', (_, open) => {
-  war({ imposed_on: true, cities: [city(12, 0, 1)] });
+  war({ imposed_on: true, cities: [city(12, 0, 2)] });
   open();
   expect(tid('settle-impose').textContent).toMatch(/may impose Peace this turn\. You can’t refuse\./);
   expect(tid('settlement-propose').textContent).toBe('Offer Peace');
@@ -60,7 +60,7 @@ it.each(shells)('%s: tells the beaten side, whose own offer stays an ordinary on
 
 it.each(shells)('%s: asks for a city though none is occupied', (_, open) => {
   view.diplomacy.deals = true;
-  war({ cities: [city(13, 1, 1)] });
+  war({ cities: [city(13, 2, 2)] });
   open();
   act(() => tid('deal-ask-city').click());
   act(() => tid('settle-13').querySelector('button')!.click());

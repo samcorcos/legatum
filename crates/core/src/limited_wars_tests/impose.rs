@@ -221,7 +221,8 @@ fn a_city_won_back_from_any_army_or_founded_stops_it() {
     }
     let order = [(A, impose(&w.s, B, &w.b[..1]))];
     let (from_a, from_c) = (w.b[1], w.b[3]);
-    let changes: [(&str, Box<dyn Fn(&mut GameState)>); 4] = [
+    type Change = (&'static str, Box<dyn Fn(&mut GameState)>);
+    let changes: [Change; 4] = [
         (
             "from A",
             Box::new(move |s| battle::capture_city(s, from_a, B, &mut Vec::new())),

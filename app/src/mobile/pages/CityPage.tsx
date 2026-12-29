@@ -42,7 +42,7 @@ import {
   withProvinceSeat,
   withoutCityDisposition,
 } from '../../provinces';
-import { isOccupied } from '../../limitedWars';
+import { isOccupied, occupiedLine } from '../../limitedWars';
 import { razeOffered, razeStep, withRaze, withoutRaze } from '../../razeOrders';
 import { useFocusBack } from '../../useFocusBack';
 import { useGame } from '../../store';
@@ -103,6 +103,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const now = cityNow({ view, city, orders, errors }, automated);
   const occupied = cityOccupiedLine(view, city);
   const unannexed = (Boolean(view.rule_experiments?.provinces) || isOccupied(city)) && isUnannexedOutpost(city);
+  // Limited wars: held by an army until Peace, not one of Provinces' outposts.
+  const held = occupiedLine(view, city), heldFrom = held ? view.players.find((p) => p.id === city.occupied_from)?.team : undefined;
   const provinceMember = !unannexed && isProvinceManagedMember(view, city, orders);
   const provincesOn = Boolean(view.rule_experiments?.provinces) && city.owner === view.me && !unannexed;
   const isSeat = provincesOn && effectiveProvinceSeat(city, orders);
@@ -177,7 +179,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const razeLoss = razeAsk ? razeLossLines(razeLosses(view, city, orders, client)) : [];
   const editOrders = useGame.getState().editOrders;
   const meter = (value: number, max: number, color: string) => <span className="m-meter m-row-meter" role="img" aria-label={`${value} of ${max}`}><i style={{ width: `${Math.min(100, Math.round((100 * value) / Math.max(1, max)))}%`, background: color }} /></span>;
-  const kicker = unannexed
+  const kicker = isOccupied(city) ? `Occupied city · ${city.population} population` : unannexed
     ? `${disp === 'Pending' ? 'Conquered city' : 'Occupied outpost'} · ${city.population} population`
     : `${city.is_capital ? 'Your capital' : 'Your city'} · ${city.population} population`;
   const gold = purchases.gold.toLocaleString('en-US');
@@ -234,7 +236,11 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           producing={act.producing} turns={buildTurns} warning={cityProductionWarning(city, orders, faction, view)}
           options={d.resistance > 0 ? [] : cards.flatMap(c => c.state === 'ready' && c.option ? [c.option] : [])} />}
 
-        {unannexed && <>
+        {held && <ul className="m-rows" data-testid="occupied-city-card">
+          <Row art={<Emblem><Icon name="fortify" size={18} /></Emblem>} line={<b>Settle it at Peace</b>} sub={held}
+            onClick={done || heldFrom === undefined ? undefined : () => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: heldFrom, kind: 'Peace' } })} />
+        </ul>}
+        {unannexed && !held && <>
           <h3 className="m-sec">{disp === 'Pending' ? 'Conquest disposition' : 'Occupied outpost'}</h3>
           <ul className="m-rows" data-testid={disp === 'Pending' ? 'conquest-disposition-card' : 'occupied-outpost-card'} data-advisor-target={disp === 'Pending' ? 'conquestDisposition' : undefined}>
             {disp === 'Occupied' && (

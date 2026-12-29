@@ -248,6 +248,17 @@ describe('Provinces & Conquest Disposition UI', () => {
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetCityDisposition', city: city.id, disposition: 'Annex' }]);
   });
 
+  it('calls a city held under Limited wars occupied, never an outpost or your city', async () => {
+    const { view, city } = await setupView();
+    city.detail!.disposition = 'Occupied';
+    city.detail!.producing = null;
+    city.occupied_from = 1;
+    act(() => root.render(<CityPanel city={city} view={view} />));
+    expect(container.querySelector('.cp-kicker')!.textContent).toBe('Occupied city');
+    expect(container.textContent).not.toMatch(/outpost/i);
+    expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', paused: true })]);
+  });
+
   it('requires inline Raze loss confirmation with Keep it focus, Escape cancel, and Undo on both Pending and Occupied cards', async () => {
     const { view, city } = await setupView();
     city.is_capital = false;

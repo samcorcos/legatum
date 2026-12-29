@@ -83,3 +83,15 @@ it("the tray's growth figure says what takes the Food too", async () => {
   expect(tip()).toBe('Working on the Royal Tomb: this city does not build or grow.');
   view.actions = { ...view.actions, tomb: undefined };
 });
+
+it('calls a city held under Limited wars occupied, never an outpost or your city', async () => {
+  const { city, view, show } = await egypt();
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  Object.assign(city, { occupied_from: rival.id });
+  city.detail!.disposition = 'Occupied';
+  show();
+  expect(container.textContent).toContain('Occupied city · 2 population');
+  expect(container.textContent).not.toMatch(/outpost|Your c/i);
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="occupied-city-card"] button')!.click());
+  expect(useGame.getState().diplomacyTakeover).toEqual({ mode: 'deal', team: rival.team, kind: 'Peace' });
+});
