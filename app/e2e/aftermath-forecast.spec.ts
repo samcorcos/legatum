@@ -17,7 +17,7 @@ import { refreshVision, spawnUnit } from '../src/test/fixtureEngine';
 import { laterAttackFixture } from '../src/test/laterAttackFixture';
 import { p881Scene, type P881Variant } from '../src/test/p881Scene';
 import { siegeFixture } from '../src/test/siegeFixture';
-import { aim, hexPoint as tourHexPoint, loadFixture } from './tour/helpers';
+import { aim, centred, hexPoint as tourHexPoint, loadFixture } from './tour/helpers';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 const shots = path.resolve('../.progress/art/aftermath');
@@ -111,18 +111,16 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.setViewportSize({ width, height });
     const scene = await open(page, 'retreat');
     await selectUnit(page, scene.horseman);
+    await centred(page, scene.horseman);
     // Beside the user's own target (17,11), which the unit panel covers at 1000x600; the plain route starts the same way.
     const target = { q: 18, r: 10 };
     const at = await hexPoint(page, target);
     await page.mouse.move(at.x + 2, at.y + 2);
     await page.mouse.move(at.x, at.y, { steps: 3 });
-    // A safe route exists with the same turns, so there is nothing to warn about.
-    await expect(page.getByTestId('route-warning')).toHaveCount(0);
-    await page.waitForTimeout(250);
+    // Nara fires before the Horseman moves. The safe route adds no further warning.
+    await expect(page.getByTestId('route-warning')).toHaveText('Nara fires at this unit before anyone moves (−30 health).');
     await page.screenshot({ path: path.join(shots, `retreat-preview-${width}.png`) });
-    // The selection camera can finish gliding while the screenshot is captured.
-    const clickAt = await hexPoint(page, target);
-    await page.mouse.click(clickAt.x, clickAt.y, { button: 'right' });
+    await page.mouse.click(at.x, at.y, { button: 'right' });
     const order = await page.evaluate((unit) => {
       const s = (window as unknown as GameWindow).legatum.getState();
       return s.orders[s.seat].find((o) => 'unit' in o && o.unit === unit) ?? null;

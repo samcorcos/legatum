@@ -288,6 +288,31 @@ for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { 
     await build.click();
     await expect(card).not.toHaveAttribute('data-advisor-id', /^city:/);
   });
+  if (size.width === 720) test('the first Ask lesson leaves its button usable', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({
+      enabled: true, seen: [], practice: { endTurn: 3 },
+    })));
+    const card = await openBuild(page);
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      const city = v.cities.find((c) => c.owner === v.me)!.id;
+      s.editOrders((orders) => [...orders, { type: 'SetProduction', city, item: { kind: 'Building', building: 'Granary' } },
+        { type: 'SetResearch', tech: v.research.available[0].tech },
+        ...v.units.filter((u) => u.owner === v.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))]);
+      s.select(null);
+    });
+    await expect(card).toHaveAttribute('data-advisor-id', 'commandBar');
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    const ask = page.locator('.menu > .ask-top');
+    const button = (await ask.boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual((await card.boundingBox())!.y);
+    await ask.click();
+    const input = page.locator('dialog.command-bar').getByRole('combobox');
+    await expect(input).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(input).toBeHidden();
+    await expect(card).toBeHidden();
+  });
   test('a tile the advisor names is never left under a side panel', async ({ page }) => {
     const card = await openBuild(page), tileRing = page.locator('[data-testid="advisor-ring"].map-target');
     const skip = card.getByRole('button', { name: 'Not now' });
@@ -319,14 +344,34 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
   }, size.width === 820);
   if (size.width === 820) await expect(page.locator('.city-panel')).toBeVisible();
   await expect(page.getByTestId('advisor')).toBeVisible();
-  const covered = () => page.evaluate(() => {
-    const c = document.querySelector('.advisor-card')!.getBoundingClientRect();
-    return ['.leader-ribbon', '.sidebar-goal', '.turn-action-dock', '.minimap', '.city-panel'].filter((q) => {
-      const r = document.querySelector(`.game ${q}`)?.getBoundingClientRect();
-      return !!r && r.width > 0 && c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top;
-    });
+  // Placement holds during a pan and for 400 ms afterwards. A single clear frame can precede a collision.
+  const samples = await page.evaluate(async () => {
+    const map = (window as unknown as { legatumMap: { camera: { x: number; y: number; zoom: number } } }).legatumMap;
+    const positions = new Set<string>(), covered = new Set<string>();
+    let camera = '', rest = 0, start = 0;
+    for (;;) {
+      const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      const { x, y, zoom } = map.camera;
+      if (camera !== [x, y, zoom].join()) {
+        camera = [x, y, zoom].join();
+        rest = now;
+        start = 0;
+        positions.clear();
+        covered.clear();
+      }
+      if (now - rest < 500) continue;
+      start ||= now;
+      const c = document.querySelector('.advisor-card')!.getBoundingClientRect();
+      positions.add([c.x, c.y].join());
+      for (const q of ['.leader-ribbon', '.sidebar-goal', '.turn-action-dock', '.minimap', '.city-panel']) {
+        const r = document.querySelector(`.game ${q}`)?.getBoundingClientRect();
+        if (r && r.width > 0 && c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top) covered.add(q);
+      }
+      if (now - start >= 1000) return { positions: [...positions], covered: [...covered] };
+    }
   });
-  await expect.poll(covered, { message: 'the card covers no side panel' }).toEqual([]);
+  expect(samples.covered).toEqual([]);
+  expect(samples.positions).toHaveLength(1);
   if (size.width !== 720) return;
   // High in the smallest window the card keeps the centre: only one low enough to reach the turn button makes way (#2535).
   await page.evaluate(() => {
@@ -375,7 +420,7 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
         continue;
       }
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();
-      if (height === 600 && width < 960) await expect(why).toBeVisible();
+      await expect(why).toBeVisible();
       await expect(card.locator('.advisor-step')).toContainText('Press L to open the Turn report.');
       await page.waitForTimeout(400);
       const sample = () => card.evaluate((el) => {
@@ -389,7 +434,8 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       });
       const first = await sample();
       expect(first.covered).toEqual([]);
-      if (first.strip) expect(first.h).toBeLessThanOrEqual(64);
+      expect(first.strip).toBe(true);
+      expect(first.h).toBeLessThanOrEqual(64);
       if (kind === 'unit' && width <= 800 && height === 600) {
         for (let i = 0; i < 4; i++) {
           await page.waitForTimeout(250);
@@ -423,7 +469,7 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
   await expect(page.getByTestId('turn-number')).toHaveText('117');
 });
 
-for (const width of [720, 900]) test(`the dock shows the whole promotion and leaves later scrolling alone at ${width}`, async ({ page }) => {
+async function openPromotion(page: Page, width: number) {
   await page.setViewportSize({ width, height: 600 });
   await openSaveFile(page, 'sidebar-mid-t117.current.legatum.gz', {
     waitTurn: 117, hints: true, seenHints: ['welcome', 'report', 'howToWin'],
@@ -435,9 +481,49 @@ for (const width of [720, 900]) test(`the dock shows the whole promotion and lea
   await expect(page.getByTestId('advisor-ring')).toBeVisible();
   // Before the reveal only the names fit. Check the effects too, above the scroll hint.
   await expect(picker).toBeInViewport({ ratio: 1 });
+  return card;
+}
+
+for (const width of [720, 900]) test(`the dock shows the whole promotion and leaves later scrolling alone at ${width}`, async ({ page }) => {
+  const card = await openPromotion(page, width);
   const body = page.locator('.unit-panel-body');
   await body.evaluate((el) => { el.scrollTop = 0; });
   await page.waitForTimeout(700);
   expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
   await expect(card).toHaveClass(/dock-foot/);
+  const why = card.getByRole('button', { name: 'Why?' });
+  await why.click();
+  await expect(card).not.toHaveClass(/dock-foot/);
+  await why.click();
+  await expect(card).toHaveClass(/dock-foot/);
+});
+
+for (const choice of [0, 1]) test(`expanded Why? leaves promotion ${choice + 1} clickable at 720x600`, async ({ page }) => {
+  const card = await openPromotion(page, 720);
+  const why = card.getByRole('button', { name: 'Why?' });
+  await why.click();
+  await expect(card).not.toHaveClass(/dock-foot/);
+  // Even a trial locator click scrolls the picker and changes the geometry. Measure both before acting.
+  await page.waitForTimeout(600);
+  const buttons = await card.evaluate((el) => {
+    const c = el.getBoundingClientRect();
+    const clear = (node: Element) => {
+      const r = node.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && (r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom);
+    };
+    return [...document.querySelectorAll('.promote-choice')].map((button) => {
+      const r = button.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      return { x, y, perk: button.getAttribute('data-testid')!.slice('promote-choice-'.length),
+        clear: clear(button) && clear(button.querySelector('small')!) && clear(document.querySelector('.turn-action-dock')!),
+        hit: button.contains(document.elementFromPoint(x, y)) };
+    });
+  });
+  expect(buttons).toHaveLength(2);
+  for (const button of buttons) expect(button).toMatchObject({ clear: true, hit: true });
+  const { x, y, perk } = buttons[choice];
+  await page.mouse.click(x, y);
+  await expect.poll(() => page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    return s.orders[s.seat].find((o) => o.type === 'PromoteUnit' && o.unit === 82);
+  })).toMatchObject({ perk });
 });

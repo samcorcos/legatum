@@ -994,11 +994,9 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         const inRace = step?.target?.kind === 'control' && (step.target.name === 'coalition' || step.target.name === 'rivalRow');
         const race = inRace ? [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover')].map((e) => e.getBoundingClientRect()) : [];
         const every = [target, ...race, selectedTile, inspectedTile, selectedControl, heldTile, tools, legend, connection, feedback, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
-        const blockers = every.filter((r) => r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
         // Keep the step target, the selection, and an open Settle legend and its controls visible.
         const isMust = (r: DOMRect) => r === target || race.includes(r) || r === selectedTile || r === inspectedTile || r === selectedControl || r === heldTile || r === legend || r === feedback || (legend !== null && r === tools);
-        const must = blockers.filter(isMust);
         const home = 76;
         // The desktop frame's console runs along the foot: the card stays above it.
         const floor = innerHeight - box.height - 8 - (document.querySelector('.d-console')?.getBoundingClientRect().height ?? 0);
@@ -1007,12 +1005,6 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         // Only a tile under the card's own column moves it out of the usual slot.
         const topsFor = (rects: DOMRect[]) => [...(tileToClear && rects.includes(tileToClear) ? tileCardTops(tileToClear, box.height, innerHeight) : []),
           home, ...rects.map((r) => r.bottom + 12), ...rects.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
-        const options = topsFor(blockers);
-        const cities = blockers.filter((r) => r !== tools);
-        const best = options.find(clearOf(blockers)) ?? (legend ? undefined : options.find(clearOf(cities))) ?? options.find(clearOf(must))
-          // With no room for all of them, what the step is about comes before the tile being read about.
-          ?? options.find(clearOf(must.filter((r) => r !== inspectedTile)));
-        let next = best === undefined || best === home ? null : Math.round(best);
         // No height clears every banner, the connection banner stands in the usual place, or in a narrow window the usual place covers a side panel: try either map edge, then beside an open panel.
         let nextLeft: number | null = null;
         // Judged for the CSS slot (the centre), not the card's current column, so it cannot flip back and forth.
@@ -1025,6 +1017,15 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         const centreTop = topsFor(atCentre).find(clearOf(atCentre));
         const clipsDock = !!dock?.width && dock.left - 12 < centre + box.width && (centreTop === undefined || centreTop + box.height + 8 > dock.top);
         const slot = clipsDock ? dock.left - 12 - box.width : centre;
+        const blockers = slot === centre ? atCentre : inColumn(every, slot);
+        const must = blockers.filter(isMust);
+        const options = topsFor(blockers);
+        const cities = blockers.filter((r) => r !== tools);
+        const best = options.find(clearOf(blockers)) ?? (legend ? undefined : options.find(clearOf(cities))) ?? options.find(clearOf(must))
+          // With no room for all of them, what the step is about comes before the tile being read about.
+          ?? options.find(clearOf(must.filter((r) => r !== inspectedTile)));
+        let next = best === undefined || best === home ? null : Math.round(best);
+        const fallback = new DOMRect(slot, next ?? home, box.width, box.height);
         // The banner stands in the usual place: a free edge of the map comes before a place further down, where the card could cover a unit.
         const underBanner = !!connection && inColumn([connection], slot).length > 0;
         const slotFits = (rects: DOMRect[]) => {
@@ -1034,6 +1035,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
         const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        const coversPanel = innerWidth <= 960 && cardCovers(panels, fallback);
+        let relaxedCities = false;
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
         const others = every.filter((r) => !named.includes(r));
         // The card keeps its place while it covers nothing. While the map moves it also stays over a banner or the map
@@ -1045,9 +1048,13 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
           next = curTop;
           nextLeft = curLeft;
-        } else if (!slotFits(every) || underBanner || (innerWidth <= 960 && cardCovers(panels, new DOMRect(slot, best ?? home, box.width, box.height)))) {
+        } else if (!slotFits(every) || underBanner || coversPanel) {
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
-          const passes = named.length && !slotFits(others) ? [every, others] : [every];
+          const passes = [every];
+          // A short step can still dock instead of covering a city. Keep named subjects and tools.
+          const withoutCities = coversPanel && ownCities.length ? every.filter((r) => !ownCities.includes(r)) : null;
+          if (withoutCities) passes.push(withoutCities);
+          if (named.length && !slotFits(others)) passes.push(others);
           // The usual column can't even clear what the step is about: a city's banner gives way before that does.
           const musts = every.filter(isMust);
           if (!slotFits(musts)) passes.push(musts);
@@ -1058,17 +1065,20 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
               if (candidate !== null) {
                 nextLeft = candidate;
                 next = edgeTop === home ? null : edgeTop;
+                relaxedCities = rects === withoutCities;
                 break search;
               }
             }
           }
           // A narrow window has no place clear of the side panels too: the control the step rings still wins.
-          if (nextLeft === null && target && !slotFits([target])) {
+          if (nextLeft === null && target && (step?.target?.kind === 'control' ? cardCovers([target], fallback) : !slotFits([target]))) {
             // A tile gives up the clear ring around it before the tile itself is covered.
-            const tight = step?.target?.kind === 'tile' ? [target, new DOMRect(target.x + target.width / 4, target.y + target.height / 4, target.width / 2, target.height / 2)] : [target];
-            last: for (const rect of tight) {
+            const tight = [[target]];
+            if (step?.target?.kind === 'tile') tight.push([new DOMRect(target.x + target.width / 4, target.y + target.height / 4, target.width / 2, target.height / 2)]);
+            else if (selectedTile) tight.unshift([target, selectedTile]);
+            last: for (const rects of tight) {
               for (const edgeTop of edgeTops) {
-                const candidate = cardEdgePosition([rect], box.width, box.height, innerWidth, edgeTop);
+                const candidate = cardEdgePosition(rects, box.width, box.height, innerWidth, edgeTop);
                 if (candidate !== null) {
                   nextLeft = candidate;
                   next = edgeTop === home ? null : edgeTop;
@@ -1117,7 +1127,10 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
             const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
             const strip = new DOMRect(column.left, bottom - 64, column.width, 64);
             const outside = panelElements.filter((e) => e !== panel).map((e) => e.getBoundingClientRect());
-            if (cardCovers(panels, full) && !cardCovers(outside, strip)) {
+            const needsStrip = relaxedCities || cardCovers(panels, full);
+            // A card held during a pan can still need the city retry at rest. Decide again then.
+            if (panning && !needsStrip) decided.current = '';
+            if (needsStrip && !cardCovers(outside, strip)) {
               setFoot({ key: layout, rect: strip, expanded: false });
             }
           }
