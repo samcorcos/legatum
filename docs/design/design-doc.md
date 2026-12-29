@@ -26,6 +26,7 @@ Maintainer-owned, enduring philosophy for each major vertical lives here. When t
 
 | Charter | Read it when changing |
 | --- | --- |
+| [Principles of AI Empires](principles-of-ai-empires.md) | AI empire behaviour, difficulty, learning from AI play |
 | [Principles of Design](principles-of-design.md) | Art, map readability, screens, forecasts, rules text |
 | [Principles of Diplomacy](principles-of-diplomacy.md) | Treaties, alliances, coalitions, reputation, starting or ending wars |
 | [Principles of Economy](principles-of-economy.md) | Resources, production, industry chains, trade, growth |
@@ -171,7 +172,7 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 
 ## AI plan
 
-The AI operates strictly on each seat's fogged `PlayerView` with zero hidden resource bonuses. Full AI architecture lives in [ARCHITECTURE.md](../../ARCHITECTURE.md#ai-layers):
+Enduring philosophy for computer-controlled empires lives in [Principles of AI Empires](principles-of-ai-empires.md). The AI operates strictly on each seat's fogged `PlayerView` with zero hidden resource bonuses at any difficulty. Full AI architecture lives in [ARCHITECTURE.md](../../ARCHITECTURE.md#ai-layers):
 
 - **Deterministic scripted brains (`crates/ai`):** Easy, Normal and Hard scale decision knobs, strategic planning and combat discipline without altering rules or yields.
 - **Seeded tactical search:** human-facing Hard seats wrap the scripted brain in `SearchBrain` (`SearchConfig::live_hard()`), keeping every game deterministically replayable.
