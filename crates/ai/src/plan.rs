@@ -499,11 +499,13 @@ pub struct PlanMemory {
     /// Last turn our units attacked each active enemy team (used by `war_pressure` and `quiet_war_front`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub war_fights: BTreeMap<TeamId, u32>,
-    /// Last turn `quiet_war_front` was true for each active enemy team, so a freshly-arrived
-    /// next-turn Peace proposal honors a quiet 0-Gold quote even if our own unit advances into
-    /// rival city sight on the intervening turn.
+    /// Previous turn's quiet/active status `(turn, was_quiet)` for each active enemy team.
+    /// Recorded before this turn's orders resolve so a freshly-arrived next-turn Peace proposal
+    /// honors turn-before-arrival quotes on both sides: a quiet `0 Gold` quote waives winning
+    /// tribute if our own unit advances, and an active front stays eligible to pay its quoted
+    /// losing tribute if the enemy unit steps back or leaves sight.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub quiet_fronts: BTreeMap<TeamId, u32>,
+    pub front_states: BTreeMap<TeamId, (u32, bool)>,
 }
 
 /// A searched lean on the scripted knobs, held until the next search (Hard+Search only).
@@ -1176,20 +1178,21 @@ impl Planner<'_> {
             || self.diplomatic_target() == Some(team)
     }
 
-    /// Record active war enemies whose front was quiet on this turn (before this turn's orders
-    /// resolve) so a freshly-arrived next-turn Peace proposal honors a quiet 0-Gold quote even if
-    /// our own units advance into rival city sight on the intervening turn.
-    pub(crate) fn note_quiet_fronts(&mut self) {
+    /// Record each active war enemy's quiet/active front status on this turn (before this turn's
+    /// orders resolve) so a freshly-arrived next-turn Peace proposal honors both winning quiet
+    /// quotes (if our own units advance) and losing active quotes (if enemy units step back or
+    /// leave sight).
+    pub(crate) fn note_front_states(&mut self) {
         let turn = self.view().turn;
         let at_war = self.active_war_teams();
-        let quiet_now: Vec<TeamId> = at_war
+        let states_now: Vec<(TeamId, bool)> = at_war
             .iter()
             .copied()
-            .filter(|&t| self.quiet_war_front(t))
+            .map(|t| (t, self.quiet_war_front(t)))
             .collect();
-        let fronts = &mut self.campaigns.plan.quiet_fronts;
-        for t in quiet_now {
-            fronts.insert(t, turn);
+        let fronts = &mut self.campaigns.plan.front_states;
+        for (t, quiet) in states_now {
+            fronts.insert(t, (turn, quiet));
         }
         fronts.retain(|t, _| at_war.contains(t));
     }

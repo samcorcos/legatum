@@ -580,16 +580,12 @@ impl Planner<'_> {
     }
 
     /// Whether the war front with `other` is quiet from `PlayerView` (and our own combat log):
-    /// no visible military (non-Scout) units of `other` within 5 hexes of our team's cities (plus
-    /// 1-turn remembered threats on fresh next-turn Peace replies, #2239), no military (non-Scout)
-    /// units of ours that `other` can see (inside its territory or unobstructed `CITY_SIGHT` of
-    /// its known cities, preventing Pillar 5 fog leaks), no `endangered_by(other)` or attributable
-    /// damaged own city, and no recent recorded attacks (`war_fights`) against `other`.
+    /// no visible military (non-Scout) units of `other` within 5 hexes of our team's cities, no
+    /// military (non-Scout) units of ours that `other` can see (inside its territory or
+    /// unobstructed `CITY_SIGHT` of its known cities, preventing Pillar 5 fog leaks), no
+    /// `endangered_by(other)` or attributable damaged own city, and no recent recorded attacks
+    /// (`war_fights`) against `other`.
     pub(crate) fn quiet_war_front(&self, other: TeamId) -> bool {
-        self.quiet_war_front_inner(other, false)
-    }
-
-    fn quiet_war_front_inner(&self, other: TeamId, include_remembered_home: bool) -> bool {
         let v = self.view();
         let Some(war) = v
             .diplomacy
@@ -643,16 +639,6 @@ impl Planner<'_> {
                 && v.team_of(u.owner) == other
                 && near_team_city(v.team, u.pos, 5)
         });
-        let remembered_near_home = include_remembered_home
-            && self.ctx.remembered_threats.iter().any(|o| {
-                !o.owner.is_barbarian()
-                    && o.kind != UnitKind::Scout
-                    && legatum_core::data::unit_stats(o.kind).military
-                    && v.team_of(o.owner) == other
-                    && o.seen_turn + 1 >= v.turn
-                    && !self.ctx.enemy_units.iter().any(|u| u.id == o.unit)
-                    && near_team_city(v.team, o.pos, 5)
-            });
         // Only count our own units that `other` can also observe (inside its territory or
         // unobstructed `CITY_SIGHT` of its known cities) so "What would it take?" quotes never
         // reveal hidden advancing armies beyond rival sight (Pillar 5).
@@ -674,7 +660,7 @@ impl Planner<'_> {
                             .is_none()
                     }))
         });
-        !(enemy_near_home || remembered_near_home || ours_seen_by_them)
+        !(enemy_near_home || ours_seen_by_them)
     }
 
     /// The `(gold, gold_per_turn)` terms to put in our own offer of `kind` to `to`: positive pays,
@@ -1404,20 +1390,26 @@ impl Planner<'_> {
                 if gpt_pays_us < 0 && -gpt_pays_us > self.available_gpt() {
                     return Ok(-100);
                 }
-                let quiet = self.quiet_war_front_inner(other, fresh_peace_reply);
+                let quiet = self.quiet_war_front(other);
                 // Core sets `created_turn = submit_turn + 1` at the turn boundary (`diplomacy.rs`),
                 // so a proposal sent on Turn T arrives on Turn T+1 with `created_turn == v.turn`
                 // (while synthetic tests may set `created_turn == T`). Gate on `known_proposer`
                 // so live same-turn `suggest_deal_gold` probes (`None`) always price the live front.
-                let was_quiet_at_quote = known_proposer.is_some()
+                let fresh_arrived = known_proposer.is_some()
                     && (p.created_turn == self.view().turn
-                        || p.created_turn + 1 == self.view().turn)
-                    && self
-                        .campaigns
-                        .plan
-                        .quiet_fronts
-                        .get(&other)
-                        .is_some_and(|&turn| turn + 1 == self.view().turn);
+                        || p.created_turn + 1 == self.view().turn);
+                let prev_front_quiet =
+                    if fresh_arrived {
+                        self.campaigns.plan.front_states.get(&other).and_then(
+                            |&(turn, was_quiet)| {
+                                (turn + 1 == self.view().turn).then_some(was_quiet)
+                            },
+                        )
+                    } else {
+                        None
+                    };
+                let was_quiet_at_quote = prev_front_quiet == Some(true);
+                let was_active_at_quote = prev_front_quiet == Some(false);
                 let price = if quiet || was_quiet_at_quote {
                     0
                 } else {
@@ -1433,7 +1425,7 @@ impl Planner<'_> {
                 }
                 let asks_us = pays_us < 0 || lump_pays_us < 0 || gpt_pays_us < 0;
                 if asks_us {
-                    if quiet || self.refuses_pact_target_tribute(other) {
+                    if (quiet && !was_active_at_quote) || self.refuses_pact_target_tribute(other) {
                         return Ok(-100);
                     }
                     let lump_cost = (-lump_pays_us).max(0);
@@ -7276,75 +7268,178 @@ mod tests {
             check_monotone("pact_lose", &v_pact_lose, gpt, false);
         }
 
-        // #2239 1-turn retreat quote-then-answer test:
-        // Turn 25: P1 has a visible Spearman 4 tiles from P0's city (seen by P0's Scout, outside
-        // P0's city sight radius). P0 is losing and quotes -165 Gold.
-        let mut s_t25 = war_state(40, false);
-        s_t25.turn = 25;
-        let threat_pos = Hex::from_offset(8, 6); // distance 4 from P0 city at (4, 6)
-        spawn_unit(
-            &mut s_t25,
+        // Live `resolve_turn` losing-side quote-then-answer regression (#2239 / #4101):
+        // Real offers arrive with `created_turn == v.turn`. Verify all 4 scenarios where P1
+        // stands 4 tiles from P0's city on Turn 50, gets quoted -165 Gold, sends exactly -165
+        // through `resolve_turn`, and then stays / steps into fog / steps back in sight / loses
+        // Scout sight on Turn 51.
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::AiDifficulty;
+
+        let run_live_losing = |step_to: Option<(i32, i32)>, keep_scout: bool| {
+            let mut s = war_state(40, false);
+            spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, Hex::from_offset(7, 6));
+            let enemy_u = spawn_unit(
+                &mut s,
+                PlayerId(1),
+                UnitKind::Spearman,
+                Hex::from_offset(8, 6),
+            );
+            visibility::update_explored(&mut s);
+            let mut v = player_view(&s, PlayerId(0));
+            v.players[0].army = 40;
+            v.players[1].army = 100;
+            let mut brain = ScriptedBrain::with_difficulty(
+                v.players[0].faction,
+                1,
+                PlayerId(0),
+                AiDifficulty::Hard,
+            );
+            assert!(!planner(&v).quiet_war_front(enemy));
+            let q = brain.suggest_deal_gold(&v, enemy, TreatyKind::Peace, 0, 500, 500);
+            assert_eq!(
+                q,
+                DealSuggestion::Accepted {
+                    gold: -165,
+                    affordable: true,
+                },
+                "Turn 50 active front quotes full truce_cap (-165)"
+            );
+            let _ = brain.orders(&v);
+
+            let mut turn_orders = std::collections::BTreeMap::new();
+            turn_orders.insert(
+                PlayerId(1),
+                vec![Order::ProposeTreaty {
+                    to: TeamId(0),
+                    kind: TreatyKind::Peace,
+                    gold: -165,
+                    gold_per_turn: 0,
+                    food_per_turn: 0,
+                    resources: Vec::new(),
+                }],
+            );
+            let (mut s2, _) = rules::resolve_turn(&s, &turn_orders);
+            if let Some((x, y)) = step_to {
+                s2.units.get_mut(&enemy_u).unwrap().pos = Hex::from_offset(x, y);
+            }
+            if !keep_scout {
+                let id = s2
+                    .units
+                    .values()
+                    .find(|u| u.kind == UnitKind::Scout)
+                    .map(|u| u.id);
+                if let Some(id) = id {
+                    s2.units.remove(&id);
+                }
+            }
+            visibility::update_explored(&mut s2);
+            let mut v2 = player_view(&s2, PlayerId(0));
+            v2.players[0].army = 40;
+            v2.players[1].army = 100;
+            let pr = v2
+                .diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.from == enemy && p.kind == TreatyKind::Peace)
+                .expect("arrived Peace proposal")
+                .clone();
+            assert_eq!(
+                pr.created_turn, v2.turn,
+                "core delivers proposals with created_turn == arrival turn"
+            );
+            let quiet_now = planner(&v2).quiet_war_front(enemy);
+            let quote_now = brain.suggest_deal_gold(&v2, enemy, TreatyKind::Peace, 0, 500, 500);
+            let ans = response_accept(&brain.orders(&v2), pr.id);
+            (ans, quiet_now, quote_now)
+        };
+
+        for (label, step_to, keep_scout, expect_quiet) in [
+            ("stay", None, true, false),
+            ("step to fog", Some((11, 6)), false, true),
+            ("step back seen", Some((10, 6)), true, true),
+            ("same tile, fog", None, false, true),
+        ] {
+            let (ans, quiet_now, quote_now) = run_live_losing(step_to, keep_scout);
+            assert_eq!(
+                quiet_now, expect_quiet,
+                "{label}: unexpected quiet_war_front"
+            );
+            assert_eq!(
+                ans,
+                Some(true),
+                "{label}: freshly-arrived Peace proposal must honor quoted -165 Gold"
+            );
+            if expect_quiet {
+                assert_eq!(
+                    quote_now,
+                    DealSuggestion::Accepted {
+                        gold: 0,
+                        affordable: true,
+                    },
+                    "{label}: live Turn 51 suggest_deal_gold probe must still price live quiet front (0 Gold)"
+                );
+            }
+        }
+
+        // Negative controls:
+        // 1) If the front was ALREADY quiet on Turn 50, asking -165 Gold through resolve_turn is refused.
+        let s_quiet = war_state(40, false);
+        let mut v_q50 = player_view(&s_quiet, PlayerId(0));
+        v_q50.players[0].army = 40;
+        v_q50.players[1].army = 100;
+        let mut q_brain = ScriptedBrain::with_difficulty(
+            v_q50.players[0].faction,
+            1,
             PlayerId(0),
-            UnitKind::Scout,
-            Hex::from_offset(7, 6),
+            AiDifficulty::Hard,
         );
-        let enemy_u = spawn_unit(&mut s_t25, PlayerId(1), UnitKind::Spearman, threat_pos);
-        visibility::update_explored(&mut s_t25);
-        let mut v_t25 = player_view(&s_t25, PlayerId(0));
-        v_t25.players[0].army = 40;
-        v_t25.players[1].army = 100;
-        let mut p_t25 = planner(&v_t25);
-        assert!(!p_t25.quiet_war_front(enemy));
-        assert_eq!(
-            p_t25.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 500),
-            DealSuggestion::Accepted {
+        let _ = q_brain.orders(&v_q50);
+        let mut q_orders = std::collections::BTreeMap::new();
+        q_orders.insert(
+            PlayerId(1),
+            vec![Order::ProposeTreaty {
+                to: TeamId(0),
+                kind: TreatyKind::Peace,
                 gold: -165,
-                affordable: true,
-            },
-            "Turn 25 active front quotes full truce_cap (-165)"
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: Vec::new(),
+            }],
+        );
+        let (s_q51, _) = rules::resolve_turn(&s_quiet, &q_orders);
+        let mut v_q51 = player_view(&s_q51, PlayerId(0));
+        v_q51.players[0].army = 40;
+        v_q51.players[1].army = 100;
+        let q_pid = v_q51
+            .diplomacy
+            .proposals
+            .iter()
+            .find(|p| p.from == enemy)
+            .expect("arrived proposal")
+            .id;
+        assert_eq!(
+            response_accept(&q_brain.orders(&v_q51), q_pid),
+            Some(false),
+            "front already quiet on Turn 50 must still refuse -165 Gold on Turn 51"
         );
 
-        // Turn 26: enemy sent the quoted -165 Peace on T25 and stepped its Spearman into fog
-        // (and our Scout left, so `threat_pos` is now non-visible with a 1-turn ThreatObservation).
-        let mut v_t26 = quiet_war_view(40);
-        v_t26.turn = 26;
-        assert!(
-            v_t26.tile(threat_pos).is_some_and(|t| !t.visible),
-            "threat_pos at distance 4 must be in fog on Turn 26"
-        );
-        v_t26
-            .observed_threats
-            .push(legatum_core::state::ThreatObservation {
-                unit: enemy_u,
-                owner: PlayerId(1),
-                kind: UnitKind::Spearman,
-                pos: threat_pos,
-                seen_turn: 25,
-            });
-        let p_t26 = planner(&v_t26);
-        let mut fresh_offer = peace_from_enemy(-165);
-        fresh_offer.created_turn = 25;
-        fresh_offer.respond_by = 26;
-        assert!(
-            p_t26
-                .deal_response_score(&fresh_offer, enemy, Some(20))
-                .is_some_and(|s| s >= 0),
-            "fresh T25->T26 Peace offer must honour 1-turn remembered threat and accept quoted -165"
-        );
-
-        // Same-turn probe (created_turn == 26) or 2-turn stale observation must treat front as quiet.
-        let mut same_turn = fresh_offer.clone();
-        same_turn.created_turn = 26;
+        // 2) A 2-turn stale active front_states entry must NOT override a quiet front.
+        let mut v_stale = quiet_war_view(40);
+        v_stale.turn = 51;
+        let mut p_stale = planner(&v_stale);
+        p_stale
+            .campaigns
+            .plan
+            .front_states
+            .insert(enemy, (49, false));
+        let mut stale_offer = peace_from_enemy(-165);
+        stale_offer.created_turn = 51;
+        stale_offer.respond_by = 53;
         assert_eq!(
-            p_t26.deal_response_score(&same_turn, enemy, Some(20)),
+            p_stale.deal_response_score(&stale_offer, enemy, Some(20)),
             Some(-100),
-            "same-turn probe must not use remembered threats to accept tribute"
-        );
-        v_t26.observed_threats[0].seen_turn = 24;
-        assert_eq!(
-            planner(&v_t26).deal_response_score(&fresh_offer, enemy, Some(20)),
-            Some(-100),
-            "2-turn stale threat must treat front as quiet and refuse tribute"
+            "2-turn stale front_states must treat front as quiet and refuse tribute"
         );
     }
 
@@ -7499,7 +7594,7 @@ mod tests {
             "Turn 50 quiet front must quote 0 Gold"
         );
 
-        // Run Turn 50 orders on the brain (recording `quiet_fronts[enemy] = 50`), while rival
+        // Run Turn 50 orders on the brain (recording `front_states[enemy] = (50, true)`), while rival
         // submits the quoted 0-Gold Peace offer and AI's Spearman advances into distance 3 of
         // rival's city (inside CITY_SIGHT = 3, outside `dead_war`'s distance <= 2 besieging check).
         let _ai_t50_orders = brain.orders(&v_t50);
