@@ -220,7 +220,8 @@ impl Ground {
             .pipeline(d, into)
         };
         let pipes = Pipes {
-            // The ground heightfield triangles wind CCW in the left-handed eye projection and CW in the right-handed sun projection.
+            // The ground heightfield triangles wind CCW in the left-handed eye projection.
+            // Keep ground_sun two-sided so explored-boundary mountain back-slopes still cast shadows.
             ground: Draw {
                 module: &module,
                 groups: &[light, &layouts[0], &layouts[1], &crops.layout],
@@ -230,15 +231,7 @@ impl Ground {
                 strip: false,
             }
             .pipeline_culled(d, Into::Picture, wgpu::FrontFace::Ccw),
-            ground_sun: Draw {
-                module: &module,
-                groups: &[blind, &layouts[0]],
-                vertex: "ground_sun",
-                fragment: None,
-                buffers: &hexes,
-                strip: false,
-            }
-            .pipeline_culled(d, Into::Sun, wgpu::FrontFace::Cw),
+            ground_sun: unlit("ground_sun", None, &hexes, false, Into::Sun),
             skirt: draw("skirt", Some("veil_color"), &edges, true),
             floor: draw("floor_of_fog", Some("veil_color"), &[], true),
         };
@@ -773,7 +766,7 @@ mod tests {
             for t in order.as_chunks::<3>().0 {
                 let [a, b, c] = t.map(|k| corners[k as usize]);
                 // In left-handed (x east, y south) ground coordinates, negative 2D cross product
-                // projects CCW in View::matrix and CW in Sun::over (look_at_rh).
+                // projects CCW in View::matrix for eye-pass backface culling.
                 let cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
                 assert!(cross < -1e-3, "n={n} tri={t:?} cross={cross}");
             }
