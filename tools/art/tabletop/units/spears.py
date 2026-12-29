@@ -1497,7 +1497,7 @@ WEIGHT = dict(tuck=5., drop=4.5, reach=7., over=6.5, against=12., ahead=.4, acro
 
 def stride(stance, more, bones=21, count=32):
     """A march whose feet stand (`STEPS`). The stone carries him, so the foot he stands on keeps its place, and the other knee and
-    foot come past it. His hips turn about the hip he stands on, which leaves no gap there, and are square again as the weight goes over."""
+    foot come past it. His hips turn about the hip he stands on, so that they stay close to that leg, and are square again as the weight goes over."""
     base, keys, w = stance | more, [], WEIGHT
     ways = {s: np.array(v, float) for s, v in SWING.items()}
     for i in range(33):
@@ -1514,7 +1514,7 @@ def stride(stance, more, bones=21, count=32):
         drive = np.sin(np.pi * q) * np.sin(np.pi * (q - .12))  # The knee comes up and through.
         a, b, c = base['hips']
         k['hips'] = hips = (a - w['tuck'] * off, b + w['drop'] * side * off, c - w['reach'] * side * drive)
-        # The hip he stands on stays where it is but for a little give.
+        # The hip he stands on moves only a little.
         hold = np.array([-side * F.HIP, 0, 0])
         k['hip'] = tuple(np.array(base['hip']) + F.facing(*base['hips']) @ hold - F.facing(*hips) @ hold + [-side * w['across'] * off, w['ahead'] * off, .3 * off])
         a, b, c = base['chest']
