@@ -480,7 +480,7 @@ impl Planner<'_> {
     fn team_collapsing(&self) -> bool {
         let v = self.view();
         let ours = |p: PlayerId| v.team_of(p) == v.team;
-        // An occupied city is not its holder's to lose, and stays put when a capital falls.
+        // An occupied city is not its holder's to lose, and outlives its capital.
         let owned = || v.cities.iter().filter(|c| c.occupied_from.is_none());
         owned().filter(|c| ours(c.owner)).any(|c| {
             // The fall of Constantinople, for whichever empire is Byzantium.

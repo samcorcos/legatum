@@ -172,6 +172,7 @@ fn empire(n: u32) -> PlayerView {
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
+        towns: n as i32 - 1,
     }];
     v
 }
@@ -230,33 +231,43 @@ fn a_city_touching_byzantium_wants_a_defender_in_peace() {
 }
 
 #[test]
-fn rivals_value_a_byzantine_capital_as_every_byzantine_city() {
+fn a_city_we_only_occupy_does_not_ride_on_the_capital() {
+    let mut v = empire(7);
+    assert_eq!(planner(&v).byz_capital_riders(&v.cities[0]), 6);
+    for c in &mut v.cities[5..7] {
+        c.occupied_from = Some(ENEMY);
+    }
+    let p = planner(&v);
+    assert_eq!(p.byz_capital_riders(&v.cities[0]), 4);
+    assert_eq!(p.byz_capital_wanted_guards(&v.cities[0]), 2);
+}
+
+#[test]
+fn rivals_want_the_byzantine_towns_before_the_capital() {
     let byz = PlayerId(3);
     let mut v = ViewBuilder::new(40, 24)
         .city(1, ME, off(4, 4), 3)
         .city(30, byz, off(20, 4), 3)
         .city(31, byz, off(26, 4), 3)
-        .city(32, byz, off(26, 10), 3)
         .build();
     v.players[3].faction = Faction::Byzantium;
-    v.players[3].cities = 4; // one unseen
-    v.byzantine_capitals = vec![CapitalFallView {
-        player: byz,
-        capital: Some(CityId(30)),
-    }];
+    let towns = |v: &mut PlayerView, towns| {
+        v.byzantine_capitals = vec![CapitalFallView {
+            player: byz,
+            capital: Some(CityId(30)),
+            towns,
+        }];
+    };
+    towns(&mut v, 3);
+    let town = crate::production::new_city_keep_value(1);
     let p = planner(&v);
-    assert_eq!(p.byz_collapse_cities(&v.cities[1]).len(), 3);
-    let value = p.byz_collapse_value(&v.cities[1]);
-    assert_eq!(
-        value,
-        2 * crate::production::city_keep_value(&v.cities[2])
-            + crate::production::new_city_keep_value(1)
-    );
-    assert_eq!(p.byz_collapse_value(&v.cities[2]), 0, "not the capital");
-
-    let mut p = planner(&v);
-    p.decisions.byz_capital_target = 0;
-    assert_eq!(p.byz_collapse_value(&v.cities[1]), 0);
+    assert_eq!(p.byz_doomed_towns(&v.cities[1]), 3);
+    assert_eq!(p.byz_scatter_cost(&v.cities[1]), (3 * town / 2).min(300));
+    assert_eq!(p.byz_scatter_cost(&v.cities[2]), 0, "not the capital");
+    assert_eq!(p.byz_scatter_cost(&v.cities[0]), 0, "ours");
+    // With no town left to lose, the capital is an ordinary prize.
+    towns(&mut v, 0);
+    assert_eq!(planner(&v).byz_scatter_cost(&v.cities[1]), 0);
 }
 
 #[test]
@@ -465,6 +476,7 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
+        towns: 1,
     }];
     let d = v.cities[0].detail.as_mut().unwrap();
     d.options = vec![
@@ -587,6 +599,7 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
+        towns: 1,
     }];
     let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
@@ -695,6 +708,7 @@ fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
+        towns: 1,
     }];
     let mut p = hard_byz_planner(&v);
     let army: Vec<_> = p
@@ -738,6 +752,7 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
     v.byzantine_capitals = vec![CapitalFallView {
         player: ME,
         capital: Some(CityId(1)),
+        towns: 1,
     }];
     v.units
         .iter_mut()

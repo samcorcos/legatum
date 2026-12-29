@@ -4468,8 +4468,7 @@ impl Planner<'_> {
                     + self.mission_denial_value(city)
                     + self.greece_captive_tech_value(city)
                     + 100 * (self.capital_capture_vp(city) + self.capital_race_vp(city))
-                // The fall of Constantinople: the capital takes every Byzantine city.
-                + self.byz_collapse_value(city)
+                    - self.byz_scatter_cost(city)
                     + self.weakness_value(city)
                     + self.flower_wars_campaign_value(city)
                     + 15 * self

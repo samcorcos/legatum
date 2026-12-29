@@ -158,7 +158,8 @@ fn the_fixture_is_the_users_game_and_its_orders_still_resolve() {
     assert!(!state.player(BYZANTIUM).alive);
     assert_eq!(
         state.cities.values().filter(|c| c.owner == HUMAN).count(),
-        5
+        // Athens's cities. Byzantium's towns turned barbarian when its capital fell (rules 198).
+        3
     );
 }
 

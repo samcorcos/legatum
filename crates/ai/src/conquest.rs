@@ -217,7 +217,7 @@ impl Planner<'_> {
                 + self.mission_denial_value(c)
                 + self.greece_captive_tech_value(c)
                 + 100 * (self.capital_capture_vp(c) + self.capital_race_vp(c))
-                + self.byz_collapse_value(c)
+                - self.byz_scatter_cost(c)
                 + self.weakness_value(c)
                 + self.flower_wars_campaign_value(c)
                 + hubs * 25
