@@ -215,25 +215,28 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await expect(card(page)).toBeVisible();
   });
 
-  test('Turn report requested behind an unlock waits through Choose research', async ({ page }) => {
+  for (const via of ['button', 'T']) test(`Turn report requested behind an unlock waits through Choose research via ${via}`, async ({ page }) => {
     // No earlier first-contact card: on tall screens the report would already be showing.
     const state = researchFixture('India');
     meetAll(state);
     state.players[0].research = 'Currency';
     state.players[0].science = 5000;
-    await openGame(page, coreFixture(state), { turn: 2 });
+    await openGame(page, coreFixture(state), { turn: 2, hints: true, seenHints: ['welcome'] });
     await endPlanning(page);
     await expect(card(page)).toBeVisible();
     const toggle = page.locator('.last-turn:visible').first();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await toggle.click();
     await expect(page.locator('.report')).toHaveCount(0);
-    await card(page).getByRole('button', { name: /^Choose research/ }).click();
+    if (via === 'T') await page.keyboard.press('t');
+    else await card(page).getByRole('button', { name: /^Choose research/ }).click();
+    await expect(page.locator('dialog.tech-modal').getByTestId('advisor')).toBeVisible();
+    await page.screenshot({ path: `test-results/advisor-research-${via}-${size.width}.png`, animations: 'disabled' });
     await page.locator('dialog.tech-modal .tree-node.available').first().click();
     await expect(page.getByTestId('tree-order-badge').first()).toHaveText('1');
     await page.getByRole('button', { name: 'Close research' }).click();
     await expect(page.locator('.report')).toBeVisible();
-    await page.screenshot({ path: `test-results/report-after-research-${size.width}x${size.height}.png`, animations: 'disabled' });
+    await page.screenshot({ path: `test-results/report-after-research-${via}-${size.width}x${size.height}.png`, animations: 'disabled' });
   });
 
   test('Choose research closes the card and opens the tech panel', async ({ page }) => {
