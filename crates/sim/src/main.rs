@@ -75,7 +75,7 @@ struct Cli {
     all_factions: bool,
     /// Draw distinct factions from the full roster for every lobby using its game seed.
     /// Works with any supported player count and does not require complete census cycles.
-    #[arg(long, conflicts_with_all = ["factions", "rotate_factions", "all_factions", "include_faction", "duel_matrix", "mirror", "proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
+    #[arg(long, conflicts_with_all = ["factions", "rotate_factions", "all_factions", "include_faction", "duel_matrix", "mirror", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     random_all_factions: bool,
     /// Pin one faction in a rotating seat (`seed % players`) and fill the remaining seats with a
     /// seeded random draw without replacement from all other factions in `Faction::ALL`
@@ -144,10 +144,12 @@ struct Cli {
     determinism: bool,
     #[arg(long, value_enum, default_value_t = BrainMode::Scripted)]
     brain: BrainMode,
-    /// Seat one human-proxy benchmark opponent (0..7) against seven scripted AIs.
+    /// Seat one human-proxy benchmark opponent against scripted AIs (0..5 with
+    /// `--players 6 --random-all-factions`, or 0..7 with `--players 8`).
     #[arg(long, value_parser = clap::value_parser!(u8).range(0..8), conflicts_with_all = ["difficulty_rotation", "strategies", "strategy_matchups"])]
     proxy: Option<u8>,
-    /// Rotate the Proxy's seat and faction in a balanced 64-game cycle.
+    /// Rotate the Proxy's seat modulo the lobby's player count (keeping the seeded random lineup
+    /// unchanged under `--random-all-factions`, or using the legacy eight-seat cycle without it).
     #[arg(long, requires = "proxy")]
     rotate_proxy: bool,
     /// Policy: 6 or 7 for versioned human playbooks (default 7).
@@ -162,7 +164,7 @@ struct Cli {
     /// comparable with their barbarian-free calibration.
     #[arg(long)]
     barbarians: Option<bool>,
-    /// Difficulty of the seven opponents in a Proxy benchmark, or of every seat otherwise.
+    /// Difficulty of the scripted AI opponents in a Proxy benchmark, or of every seat otherwise.
     #[arg(long, default_value = "normal", value_parser = parse_difficulty)]
     difficulty: legatum_core::AiDifficulty,
     /// Hard+Search: scripted Hard seats decide plan reviews by rollouts. Value: `k=3,h=20,d=2`
@@ -594,9 +596,25 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
     if !cli.factions.is_empty() && cli.factions.len() != players {
         return Err("--factions must name exactly --players factions in seat order".into());
     }
-    // The Proxy benchmark and old eight-seat strategy schedule retain their calibration.
-    if players != 8 && (cli.proxy.is_some() || cli.strategy_matchups) {
-        return Err("--proxy and --strategy-matchups require --players 8".into());
+    if cli.strategy_matchups && players != 8 {
+        return Err("--strategy-matchups requires --players 8".into());
+    }
+    if let Some(proxy_seat) = cli.proxy {
+        // Allow exactly two Proxy protocols: six players with --random-all-factions (new gate)
+        // or eight players without it (legacy deterministic tests).
+        let valid_protocol =
+            (players == 6 && cli.random_all_factions) || (players == 8 && !cli.random_all_factions);
+        if !valid_protocol {
+            return Err(
+                "--proxy requires either --players 6 --random-all-factions or --players 8 without --random-all-factions"
+                    .into(),
+            );
+        }
+        if usize::from(proxy_seat) >= players {
+            return Err(format!(
+                "Proxy seat {proxy_seat} outside this {players}-player lobby"
+            ));
+        }
     }
     if cli.mirror && cli.brain != BrainMode::Scripted {
         return Err("--mirror requires --brain scripted".into());
@@ -1436,7 +1454,6 @@ mod tests {
             &["--include-faction", "Inca"],
             &["--duel-matrix"],
             &["--mirror"],
-            &["--proxy", "0"],
             &["--strategy-matchups"],
             &["--replay", "game.tape"],
             &["--replay-export", "game.tape"],
@@ -1450,6 +1467,203 @@ mod tests {
                 error.kind(),
                 clap::error::ErrorKind::ArgumentConflict,
                 "{incompatible:?}: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn proxy_protocol_allows_only_six_random_or_eight_legacy() {
+        use super::*;
+        // Allowed protocol 1: 6 players WITH --random-all-factions, seats 0..=5.
+        for seat in 0..=5u8 {
+            let cli = Cli::try_parse_from([
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                &seat.to_string(),
+                "--rotate-proxy",
+                "--difficulty",
+                "hard",
+            ])
+            .unwrap();
+            let lobby = lobby_options(&cli).unwrap();
+            assert_eq!(lobby.players, 6);
+            assert!(lobby.random_all_factions);
+            assert_eq!(cli.proxy, Some(seat));
+        }
+
+        // Allowed protocol 2: 8 players WITHOUT --random-all-factions, seats 0..=7.
+        for seat in 0..=7u8 {
+            let cli = Cli::try_parse_from([
+                "sim",
+                "--players",
+                "8",
+                "--proxy",
+                &seat.to_string(),
+                "--rotate-proxy",
+            ])
+            .unwrap();
+            let lobby = lobby_options(&cli).unwrap();
+            assert_eq!(lobby.players, 8);
+            assert!(!lobby.random_all_factions);
+            assert_eq!(cli.proxy, Some(seat));
+        }
+
+        // Refused by lobby_options: anything between or outside the two exact protocols.
+        for args in [
+            vec!["sim", "--players", "6", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "8",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+            ],
+            vec!["sim", "--random-all-factions", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "6",
+            ],
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "7",
+            ],
+            vec!["sim", "--players", "2", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "2",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+            ],
+            vec!["sim", "--players", "3", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "3",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+            ],
+            vec!["sim", "--players", "4", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "4",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+            ],
+            vec!["sim", "--players", "5", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "5",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+            ],
+            vec!["sim", "--players", "7", "--proxy", "0"],
+            vec![
+                "sim",
+                "--players",
+                "7",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+            ],
+            vec!["sim", "--players", "6", "--strategy-matchups"],
+        ] {
+            let cli = Cli::try_parse_from(&args).unwrap();
+            assert!(
+                lobby_options(&cli).is_err(),
+                "expected lobby_options to reject {args:?}"
+            );
+        }
+
+        // Refused at parse time: out-of-range seat and conflicting flags with 6p random proxy.
+        for args in [
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "8",
+            ],
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+                "--all-factions",
+            ],
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+                "--include-faction",
+                "Rome",
+            ],
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+                "--factions",
+                "Rome,Athens,Sparta,Celts,India,Mongols",
+            ],
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+                "--mirror",
+            ],
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+                "--strategy-matchups",
+            ],
+            vec![
+                "sim",
+                "--players",
+                "6",
+                "--random-all-factions",
+                "--proxy",
+                "0",
+                "--opponent-params",
+                "x.json",
+            ],
+        ] {
+            assert!(
+                Cli::try_parse_from(&args).is_err(),
+                "expected parser to reject {args:?}"
             );
         }
     }

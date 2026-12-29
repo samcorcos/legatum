@@ -237,6 +237,11 @@ def _extract_shard_opponent_brains(file_games: list[dict[str, Any]]) -> list[str
     return sorted(prefixes)
 
 
+def _command_has_random_all_factions(command: Any) -> bool:
+    """Return True if RunMeta.command includes `--random-all-factions`; missing means False."""
+    return isinstance(command, list) and any(str(tok) == "--random-all-factions" for tok in command)
+
+
 def _extract_meta_protocol(meta: dict[str, Any]) -> dict[str, Any]:
     """Extract protocol-relevant fields from legatum-sim RunMeta."""
     proxy = meta.get("proxy")
@@ -259,9 +264,58 @@ def _extract_meta_protocol(meta: dict[str, Any]) -> dict[str, Any]:
         "strategies": meta.get("strategies") or [],
         "strategy_matchups": bool(meta.get("strategy_matchups", False)),
         "all_factions": bool(meta.get("all_factions", False)),
+        "random_all_factions": _command_has_random_all_factions(meta.get("command")),
         "safety_cap": meta.get("safety_cap"),
         "turn_limit": meta.get("turn_limit"),
         "first_setup": setup_proto,
+    }
+
+
+def _proxy_lobby_info(
+    games: dict[int, dict[str, Any]],
+    protocol: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Derive lobby size and roster type from RunMeta protocol and/or game records."""
+    player_count: int | None = None
+    if isinstance(protocol, dict):
+        first_setup = protocol.get("first_setup")
+        if isinstance(first_setup, dict) and isinstance(first_setup.get("player_count"), int):
+            player_count = int(first_setup["player_count"])
+
+    observed_counts = {
+        len(g.get("players") or [])
+        for g in games.values()
+        if not _is_panic(g) and isinstance(g.get("players"), list)
+    }
+    if len(observed_counts) > 1:
+        raise ValueError(
+            f"Inconsistent player counts across proxy games: {sorted(observed_counts)}"
+        )
+    if observed_counts:
+        observed = next(iter(observed_counts))
+        if player_count is not None and player_count != observed:
+            raise ValueError(
+                f"Proxy metadata player_count ({player_count}) does not match games ({observed})"
+            )
+        if player_count is None:
+            player_count = observed
+
+    if isinstance(protocol, dict):
+        random_all = bool(protocol.get("random_all_factions", False))
+        if random_all:
+            roster_type = "random_all_factions"
+        elif protocol.get("all_factions"):
+            roster_type = "all_factions"
+        else:
+            roster_type = "legacy_default"
+    else:
+        random_all = None
+        roster_type = "unknown"
+
+    return {
+        "player_count": player_count,
+        "random_all_factions": random_all,
+        "roster_type": roster_type,
     }
 
 
@@ -474,7 +528,12 @@ def _classify_proxy_game(game: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def summarize_proxy_arm(games: dict[int, dict[str, Any]]) -> dict[str, Any]:
+def summarize_proxy_arm(
+    games: dict[int, dict[str, Any]],
+    *,
+    protocol: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    lobby = _proxy_lobby_info(games, protocol)
     seeds = sorted(games)
     scored = panics = stalls = draws = 0
     proxy_wins = hard_stops = proxy_survived = 0
@@ -512,6 +571,9 @@ def summarize_proxy_arm(games: dict[int, dict[str, Any]]) -> dict[str, Any]:
 
     coverage = _seed_coverage_summary(seeds)
     return {
+        "player_count": lobby["player_count"],
+        "random_all_factions": lobby["random_all_factions"],
+        "roster_type": lobby["roster_type"],
         "total_games": len(seeds),
         "scored": scored,
         "panics": panics,
@@ -618,11 +680,24 @@ def compare_proxy_arms(
             proxy_lost += 1
 
     # Paired summaries use the exact same valid-pair population as McNemar.
-    paired_base = summarize_proxy_arm(paired_base_games)
-    paired_cand = summarize_proxy_arm(paired_cand_games)
+    paired_base = summarize_proxy_arm(paired_base_games, protocol=base_protocol)
+    paired_cand = summarize_proxy_arm(paired_cand_games, protocol=cand_protocol)
     # Per-arm descriptive summaries retain all non-panic games for each arm individually.
-    base_descriptive = summarize_proxy_arm(base_games)
-    cand_descriptive = summarize_proxy_arm(cand_games)
+    base_descriptive = summarize_proxy_arm(base_games, protocol=base_protocol)
+    cand_descriptive = summarize_proxy_arm(cand_games, protocol=cand_protocol)
+    lobby = _proxy_lobby_info(base_games, base_protocol)
+    cand_lobby = _proxy_lobby_info(cand_games, cand_protocol)
+    if (
+        lobby["player_count"] is not None
+        and cand_lobby["player_count"] is not None
+        and lobby["player_count"] != cand_lobby["player_count"]
+    ):
+        raise ValueError(
+            f"Proxy player count mismatch between baseline ({lobby['player_count']}) "
+            f"and candidate ({cand_lobby['player_count']})"
+        )
+    if lobby["player_count"] is None:
+        lobby["player_count"] = cand_lobby["player_count"]
 
     paired_scored = len(paired_base_games)
     if cand_panics > 0:
@@ -640,6 +715,9 @@ def compare_proxy_arms(
 
     coverage = _seed_coverage_summary(seeds)
     return {
+        "player_count": lobby["player_count"],
+        "random_all_factions": lobby["random_all_factions"],
+        "roster_type": lobby["roster_type"],
         "seeds": [seeds[0], seeds[-1]],
         "total_seeds": len(seeds),
         "seed_coverage_contiguous": coverage["seed_coverage_contiguous"],
@@ -962,6 +1040,168 @@ def _fmt_pct_ci(rate: float, ci: list[float]) -> str:
     return f"{rate * 100:.1f}% ({ci[0] * 100:.1f}–{ci[1] * 100:.1f}%)"
 
 
+def _roster_label(roster_type: str | None) -> str:
+    if roster_type == "random_all_factions":
+        return "random full roster (--random-all-factions)"
+    if roster_type == "all_factions":
+        return "cyclic all-factions (--all-factions)"
+    if roster_type == "legacy_default":
+        return "legacy default roster"
+    return "unspecified roster (no run metadata)"
+
+
+def _format_proxy_protocol(proxy: dict[str, Any]) -> str:
+    players = proxy.get("player_count")
+    players_txt = f"{players} players" if players is not None else "unknown players"
+    return f"{players_txt}, {_roster_label(proxy.get('roster_type'))}"
+
+
+def build_coverage(
+    report: dict[str, Any],
+    *,
+    split: str | None = None,
+    smoke: bool = False,
+) -> dict[str, Any]:
+    """Summarize which gate parts ran, their counts, splits, smoke flag, and Proxy protocol."""
+    all_parts = ("replay", "checkpoints", "proxy")
+    parts_run = [p for p in all_parts if report.get(p)]
+    parts_missing = [p for p in all_parts if p not in parts_run]
+
+    observed_splits: set[str] = set()
+    replay_cov = None
+    replay = report.get("replay")
+    if isinstance(replay, dict):
+        cells = replay.get("cells") or []
+        game_ids = sorted({str(c["game"]) for c in cells if "game" in c})
+        r_splits = sorted({str(c["split"]) for c in cells if "split" in c})
+        observed_splits.update(r_splits)
+        run_counts = sorted({int(c["runs"]) for c in cells if "runs" in c})
+        replay_cov = {
+            "games": len(game_ids),
+            "splits": r_splits,
+            "runs_per_game_mode": run_counts[0] if len(run_counts) == 1 else run_counts,
+        }
+
+    cp_cov = None
+    ck = report.get("checkpoints")
+    if isinstance(ck, dict):
+        c_splits = sorted((ck.get("by_split") or {}).keys())
+        observed_splits.update(c_splits)
+        if "checkpoints_paired" in ck:
+            cp_cov = {
+                "checkpoints": int(ck["checkpoints_paired"]),
+                "runs": int(ck["total_paired_runs"]),
+                "splits": c_splits,
+            }
+        else:
+            cp_cov = {
+                "checkpoints": int(ck.get("checkpoints_found", 0)),
+                "runs": int(ck.get("total_runs", 0)),
+                "splits": c_splits,
+            }
+
+    proxy_cov = None
+    proxy = report.get("proxy")
+    if isinstance(proxy, dict):
+        if "paired_scored" in proxy:
+            proxy_cov = {
+                "scored": int(proxy["paired_scored"]),
+                "total": int(proxy["total_seeds"]),
+                "seeds": proxy.get("seeds"),
+                "player_count": proxy.get("player_count"),
+                "random_all_factions": proxy.get("random_all_factions"),
+                "roster_type": proxy.get("roster_type"),
+            }
+        else:
+            proxy_cov = {
+                "scored": int(proxy.get("scored", 0)),
+                "total": int(proxy.get("total_games", 0)),
+                "player_count": proxy.get("player_count"),
+                "random_all_factions": proxy.get("random_all_factions"),
+                "roster_type": proxy.get("roster_type"),
+            }
+
+    return {
+        "parts_run": parts_run,
+        "parts_missing": parts_missing,
+        "split_filter": split,
+        "splits_observed": sorted(observed_splits),
+        "smoke": bool(smoke),
+        "replay": replay_cov,
+        "checkpoints": cp_cov,
+        "proxy": proxy_cov,
+    }
+
+
+def coverage_text(
+    report: dict[str, Any],
+    *,
+    split: str | None = None,
+    smoke: bool = False,
+) -> str:
+    """Format the suite coverage summary printed directly above the gate verdict."""
+    cov = report.get("coverage")
+    if not isinstance(cov, dict):
+        cov = build_coverage(report, split=split, smoke=smoke)
+    parts = ", ".join(f"`{p}`" for p in cov["parts_run"]) if cov["parts_run"] else "none"
+    missing = cov["parts_missing"]
+    part_note = (
+        f"{len(cov['parts_run'])}/3 parts"
+        if not missing
+        else f"{len(cov['parts_run'])}/3 parts; missing: " + ", ".join(f"`{p}`" for p in missing)
+    )
+    split_filter = cov.get("split_filter")
+    obs_splits = cov.get("splits_observed") or []
+    if split_filter:
+        split_txt = f"`{split_filter}`"
+    elif obs_splits:
+        split_txt = "`all` (" + ", ".join(f"`{s}`" for s in obs_splits) + ")"
+    else:
+        split_txt = "`all`"
+    smoke_txt = "`yes`" if cov.get("smoke") else "`no`"
+
+    lines = [
+        "## Coverage",
+        "",
+        f"- **Parts run:** {parts} ({part_note})",
+        f"- **Split:** {split_txt} | **Smoke:** {smoke_txt}",
+    ]
+    rc = cov.get("replay")
+    if rc:
+        r_splits = ", ".join(f"`{s}`" for s in rc["splits"]) if rc["splits"] else "none"
+        rpm = rc["runs_per_game_mode"]
+        rpm_txt = f"{rpm}" if isinstance(rpm, int) else "/".join(str(x) for x in rpm)
+        lines.append(
+            f"- **Recorded games (replay):** {rc['games']} game(s) "
+            f"(splits: {r_splits}), {rpm_txt} runs/game-mode"
+        )
+    else:
+        lines.append("- **Recorded games (replay):** not run")
+
+    cc = cov.get("checkpoints")
+    if cc:
+        c_splits = ", ".join(f"`{s}`" for s in cc["splits"]) if cc["splits"] else "none"
+        lines.append(
+            f"- **Checkpoints:** {cc['checkpoints']} checkpoint(s) "
+            f"(splits: {c_splits}), {cc['runs']} run(s)"
+        )
+    else:
+        lines.append("- **Checkpoints:** not run")
+
+    pc = cov.get("proxy")
+    if pc:
+        seed_note = ""
+        if pc.get("seeds") and len(pc["seeds"]) == 2:
+            seed_note = f" (seeds `{pc['seeds'][0]}..{pc['seeds'][1]}`)"
+        lines.append(
+            f"- **Proxy:** {pc['scored']}/{pc['total']} game(s){seed_note}, "
+            f"protocol: `{_format_proxy_protocol(pc)}`"
+        )
+    else:
+        lines.append("- **Proxy:** not run")
+    return "\n".join(lines)
+
+
 def render_markdown(
     report: dict[str, Any],
     *,
@@ -978,7 +1218,26 @@ def render_markdown(
 
     proxy = report.get("proxy")
     if proxy:
-        lines.extend(["## 1. Proxy-vs-Hard Benchmark", ""])
+        lines.extend([
+            "## 1. Proxy-vs-Hard Benchmark",
+            "",
+            f"**Protocol:** `{_format_proxy_protocol(proxy)}`.",
+            "",
+        ])
+        if proxy.get("player_count") == 6 and proxy.get("roster_type") == "random_all_factions":
+            lines.extend([
+                "> **Calibration note:** Six-player random-roster Proxy runs use a different lobby "
+                "size and full-roster draw from the historical eight-player baseline; never "
+                "compare rates across protocols.",
+                "",
+            ])
+        elif proxy.get("player_count") == 8 or proxy.get("roster_type") == "legacy_default":
+            lines.extend([
+                "> **Historical protocol note:** Legacy eight-player / non-random Proxy outputs "
+                "are kept for historical reading only; do not compare against six-player "
+                "random-roster runs or use them as a new acceptance gate.",
+                "",
+            ])
         if "paired_baseline" in proxy and "paired_candidate" in proxy:
             b, c = proxy["paired_baseline"], proxy["paired_candidate"]
             hf = proxy["hard_stop_flips"]
@@ -1183,7 +1442,8 @@ def _run_proxy_arm(
         "--rotate-proxy",
         "--proxy-version", str(proxy_version),
         "--difficulty", "hard",
-        "--players", "8",
+        "--players", "6",
+        "--random-all-factions",
         "--games", str(games),
         "--seed", str(seed),
         "--out-dir", str(out_dir),
@@ -1282,7 +1542,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 cand_planned_seeds=cand_run["planned_seeds"],
             )
         else:
-            report["proxy"] = summarize_proxy_arm(base_run["games"])
+            report["proxy"] = summarize_proxy_arm(base_run["games"], protocol=base_run["protocol"])
 
     if args.mode in ("all", "replay"):
         # --ids names checkpoints or games; in --mode all it selects checkpoints only.
@@ -1327,13 +1587,14 @@ def cmd_run(args: argparse.Namespace) -> int:
         else:
             report["checkpoints"] = summarize_checkpoint_arm(base_cp_dir, manifest)
 
+    report["coverage"] = build_coverage(report, split=args.split, smoke=args.smoke)
     md = render_markdown(
         report,
         baseline_label=args.baseline_label,
         candidate_label=args.candidate_label if paired else None,
     )
     report["gate"] = gate(report) if paired else None
-    md += "\n\n" + gate_text(report, paired)
+    md += "\n\n" + coverage_text(report) + "\n\n" + gate_text(report, paired)
     (out_root / "summary.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     (out_root / "report.md").write_text(md + "\n", encoding="utf-8")
     sys.stdout.write(md + "\n")
@@ -1367,7 +1628,7 @@ def cmd_report(args: argparse.Namespace) -> int:
                 cand_planned_seeds=cand_run["planned_seeds"],
             )
         else:
-            report["proxy"] = summarize_proxy_arm(base_run["games"])
+            report["proxy"] = summarize_proxy_arm(base_run["games"], protocol=base_run["protocol"])
 
     if args.checkpoints_base:
         base_dir = Path(args.checkpoints_base)
@@ -1384,13 +1645,14 @@ def cmd_report(args: argparse.Namespace) -> int:
             Path(args.replay_base), Path(args.replay_cand) if args.replay_cand else None, games
         )
 
+    report["coverage"] = build_coverage(report, split=args.split, smoke=args.smoke)
     md = render_markdown(
         report,
         baseline_label=args.baseline_label,
         candidate_label=args.candidate_label if paired else None,
     )
     report["gate"] = gate(report) if paired else None
-    md += "\n\n" + gate_text(report, paired)
+    md += "\n\n" + coverage_text(report) + "\n\n" + gate_text(report, paired)
     if args.json:
         Path(args.json).parent.mkdir(parents=True, exist_ok=True)
         Path(args.json).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

@@ -1062,6 +1062,13 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
             "Games seat the cyclic rosters of eight over every faction (`--all-factions`), \
              one roster per eight games, turned one seat per game, so every faction plays \
              every seat equally often"
+        } else if meta
+            .command
+            .iter()
+            .any(|arg| arg == "--random-all-factions")
+        {
+            "Games draw distinct factions uniformly at random without replacement from all \
+             factions (`--random-all-factions`) using each game's seed"
         } else {
             "Seat factions follow the recorded command below; with no faction option, \
              the seeded default draws distinct factions from the original nine"
@@ -1098,7 +1105,12 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
         }
     }
     if let Some(proxy) = &s.proxy {
-        o += &crate::proxy_benchmark::render(proxy, meta.proxy);
+        let players = meta.first_setup.players.len();
+        let random_roster = meta
+            .command
+            .iter()
+            .any(|arg| arg == "--random-all-factions");
+        o += &crate::proxy_benchmark::render(proxy, meta.proxy, players, random_roster);
     }
     if meta.strategy_matchups {
         o += "Strategy tournament: 10 unordered pairs, two mirrored eight-seat games per pair. Game i uses seed first_seed + floor(i/2), wrapping in u64; pair floor(i/2) modulo 10, in Strategy::ALL order. Alternating seats use each bias; the second game swaps every seat, holding map and faction assignment fixed. These are free-for-all games, not two allied teams.\n\n";

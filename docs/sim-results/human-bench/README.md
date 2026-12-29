@@ -11,7 +11,7 @@
 
    Metrics per run, from the AI's side: `conquest`, the human seat takes a city by the recorded first capture plus 10 turns (lower is better); `counter`, the human seat loses a city by turn 60 (higher is better); `cities`, the race seat's cities at the start of turn 100 (higher is better).
 2. **Checkpoints** (`tools/sim/fixtures/human-checkpoints.json`, `legatum-sim scenario`). Positions cut from recorded games. Hard plays the selected seat, which is the human's side in most checkpoints. The objectives cover stopping a leader, exploiting a timing window, and defending cities. The defense set includes Athens against a turn-16 Spartan rush and the Aztecs defending Chalco and Texcoco from turn 115. By default `legatum-sim scenario` runs plain `ScriptedBrain` (no search) on the evaluated seat and `fast_hard()` on Hard rivals to keep historical baselines byte-identical; pass `--search <spec>` (e.g. `--search live`) and optionally `--rival-search <spec>` when evaluating searched Hard play on the scenario seat or rivals.
-3. **Proxy** (`legatum-sim --proxy 0 --rotate-proxy --proxy-version 7`). A scripted human-style seat against Hard: Hard stop rate, Proxy win and survival rates.
+3. **Proxy** (`legatum-sim --proxy 0 --rotate-proxy --proxy-version 7 --difficulty hard --players 6 --random-all-factions`). A scripted human-style seat against five Hard scripted AIs on a seeded six-player draw without replacement from all civilizations (rotating only the Proxy's seat modulo 6, without modifying the drawn lineup): Hard stop rate, Proxy win and survival rates.
 
 ## Pass rule
 
@@ -19,9 +19,9 @@ A paired run (baseline against candidate, same salts and seeds) fails when any o
 
 - **Recorded games**, pooled over every game, per mode and metric: the candidate moves the metric the wrong way by more than its margin (`conquest` 5 points, `counter` 10 points, `cities` 0.7), or the paired interval of the move (2.5 standard errors) lies wholly on the wrong side. The margins are about twice the A/A spread between two disjoint 64-salt ranges of the same build (pooled over the three games: `conquest` 2.1 points, `counter` 1.0 to 4.7 points, `cities` 0.35); Z = 2.5 keeps the chance that a neutral change fails one of the five pooled rows near 3%. With the checkpoint and Proxy tests, the whole gate fails a neutral change roughly 10% of the time.
 - **Checkpoints**: pooled, or any one category (`defense` included), loses more runs than it gains with exact McNemar p < 0.05.
-- **Proxy**: the candidate panics, or Hard stops the Proxy less often with McNemar p < 0.05.
+- **Proxy**: the candidate panics, or Hard stops the Proxy less often with McNemar p < 0.05. With 16 paired games, failing requires at least six losses and zero gains (exact two-sided McNemar p = 0.03125); from a 16/16 baseline, that tripwire catches a fall to a 75% Hard stop rate about 19% of the time and a fall to 50% about 90% of the time.
 
-Defaults: 64 runs per recorded game and mode, 16 per checkpoint, 16 Proxy games. A single-arm run reports numbers and no verdict.
+Defaults: 64 runs per recorded game and mode, 16 per checkpoint, 16 Proxy games (seeds 1–16, six-player full random roster). A single-arm run reports numbers and no verdict. Every report prints a `## Coverage` summary directly above the gate verdict listing the parts run, their counts, the split, the smoke flag, and the Proxy protocol; a `--smoke`, `--split train`, or partial run is not a full merge-gate pass.
 
 ## What it is and is not
 
@@ -98,8 +98,10 @@ Today's Hard survives the human's recorded orders in every run, but the scripted
 
 In this baseline, Hard won or held in 64 of 192 runs (33%). Each checkpoint gave the same outcome in all 16 runs, although scores varied by about 10 to 200 points between p10 and p90. The paired gate uses run-level flips, so a partial regression can fail it. Six losses with zero gains give an exact McNemar p-value of 0.03125. Repeats at the same checkpoint share one starting position. More distinct checkpoints would broaden coverage.
 
-**Proxy v7**: Hard stops the Proxy in 16 of 16 games (interval 81 to 100%); the Proxy wins none and survives to the end in 1. The Proxy test can only catch a change that makes Hard clearly worse at stopping it; it says nothing about gains. A Proxy that plays closer to the recorded human tactics (issue #1104) would make it informative.
+**Six-player random-roster Proxy v7 baseline (`--players 6 --random-all-factions`, #3943)**: Pending post-merge calibration on `master` (same-build A/A check followed by one 16-game baseline recording Hard stop rate, Proxy wins, survival, and peoples seen; return to design review if Hard stops fewer than 6 of 16, and re-record whenever simulator defaults change, e.g. #3891 or #3930). Never compare six-player random-roster Proxy rates against the historical eight-seat baseline below — six seats puts fewer rivals on the same 48×32 map and draws uniformly from all 13 civilizations rather than omitting Egypt, Rome, Russia, and Inca.
 
-To reproduce this 12-checkpoint baseline, use the runner, manifest, and simulator from `7fc74e5` and run `python3 tools/sim/human_bench.py run --mode all --sim-bin target/release/legatum-sim --out DIR`.
+**Historical eight-seat Proxy v7 baseline (do not rerun or compare against six-seat runs)**: On `7fc74e5` (rules 124, legacy eight-player `--players 8` without `--random-all-factions`), Hard stopped the Proxy in 16 of 16 games (interval 81 to 100%); the Proxy won none and survived to the end in 1. The Proxy test can only catch a change that makes Hard clearly worse at stopping it; it says nothing about gains. A Proxy that plays closer to the recorded human tactics (issue #1104) would make it informative. Historical eight-seat Proxy outputs remain readable offline via `human_bench.py report`, and pairing six-seat against eight-seat arms is refused.
+
+To reproduce the historical 12-checkpoint and eight-seat Proxy baseline, use the runner, manifest, and simulator from `7fc74e5` (for current six-player random-roster Proxy runs, use `master` with #3943).
 
 Known-bad check (rules 121): the same run with the early Walls defence switched off for the AI seats (`rush_walls` 0, `rush_prior_turn` 0) prints `Gate: FAIL`. The recorded orders then take a city in 34% of runs (100% on rome-3), and the scripted rusher in 98%.
