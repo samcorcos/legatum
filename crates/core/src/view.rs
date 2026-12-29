@@ -3403,10 +3403,12 @@ pub fn player_view_with(state: &GameState, me: PlayerId, public: &PublicView) ->
     player_view_detail(state, me, public, ViewDetail::Full)
 }
 
-/// What a brain is given to plan, price a deal or stand in for a player: `ViewDetail::Decisions`,
-/// so never the charts' record (`PlayerView::history`).
+/// `player_view` for a brain (a deal quote, a stand-in, a rollout): the same view without the charts'
+/// record, `PlayerView::history`. An AI seat's own turn uses `ViewDetail::Decisions`, which has none either.
 pub fn ai_view(state: &GameState, me: PlayerId) -> PlayerView {
-    player_view_detail(state, me, &public_view(state), ViewDetail::Decisions)
+    let mut view = player_view(state, me);
+    view.history = None;
+    view
 }
 
 /// How much of a view to build.

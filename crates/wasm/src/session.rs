@@ -1167,11 +1167,10 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let spy = || Box::new(HistorySpy(seen.clone()));
         session.state = legatum_core::resolve_turn(&session.state, &OrderMap::new()).0;
-        assert!(
-            legatum_core::player_view(&session.state, me)
-                .history
-                .is_some()
-        );
+        let mut full = legatum_core::player_view(&session.state, me);
+        assert!(full.history.take().is_some());
+        // Only the record is gone: a brain reads everything else as before.
+        assert_eq!(legatum_core::ai_view(&session.state, me), full);
 
         // An AI seat's turn, a deal it prices for a player, and an absent player's stand-in.
         session.brains.get_mut(&ai).unwrap().1 = spy();
