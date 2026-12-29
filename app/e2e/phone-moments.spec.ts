@@ -188,7 +188,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
       s.set({ views: s.views!.map((v) => {
         const won = v.standings.find((t) => t.team === v.winner)!;
         const lead = won.members[0]!;
-        const empires = v.history!.empires.map((e, id) => id !== lead ? e : { ...e, vp: e.vp.map((x, i) => (i >= e.vp.length - 10 ? x + won.target - won.vp : x)) });
+        const empires = v.history!.empires.map((e, id) => id !== lead ? e : { ...e, vp: e.vp.map((x, i) => (i >= e.vp.length - 10 ? won.target : x)) });
         return { ...v, standings: v.standings.map((t) => (t === won ? { ...t, vp: t.target } : t)), history: { ...v.history!, empires } };
       }) });
     });

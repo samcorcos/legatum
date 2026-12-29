@@ -11,7 +11,7 @@ export function coreFixture(s: MState): string {
   const leftOut = (s.setup as { rule_experiments?: { industry?: boolean } }).rule_experiments?.industry ? RULES.industry.techsLeftOut : RULES.techsLeftOut;
   return JSON.stringify({
     save_version: RULES.saveVersion, mission_edition: 1,
-    world_age: Math.max(1, ...s.players.flatMap((p) => Object.keys(p.eras ?? {}).map(Number))),
+    world_age: s.world_age ?? 1,
     ...(s.barbarians ? { barbarians: s.barbarians } : {}),
     diplomacy: s.diplomacy,
     setup: s.setup, turn: s.turn, winner: s.winner, finished: s.finished,
@@ -43,7 +43,7 @@ export function coreFixture(s: MState): string {
         gold: p.gold, science_stored: p.science, researching: p.research, research_queue: p.research_queue, techs: [...new Set([...p.techs, ...leftOut])],
         explored: { len: s.terrain.length, words }, tile_memory, ruins_explored: 0,
         settlers_trained: p.settlersTrained, military_purchases: p.militaryPurchases ?? 0, science_history: p.scienceHistory,
-        ...(p.eras ? { eras: p.eras } : {}), faction_goal_done: p.factionGoalDone,
+        faction_goal_done: p.factionGoalDone,
         ...(p.hallCity !== undefined && p.hallCity !== null ? { hall_city: p.hallCity } : {}),
         ...(p.diwanCity !== undefined && p.diwanCity !== null ? { diwan_city: p.diwanCity } : {}),
         ...(p.coloniaCity !== undefined && p.coloniaCity !== null ? { colonia_city: p.coloniaCity } : {}),

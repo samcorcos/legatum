@@ -21,14 +21,11 @@ pub fn begin_great_deed(state: &mut GameState, p: PlayerId) {
     }
 }
 
-/// Put a mission that asks for the world wonder `building` under way in `city`. False when the
-/// owner's people have none.
+/// Put a mission that asks for the world wonder `building` under way in `city`, moved there from
+/// any other. False when the owner's people have none.
 pub fn begin_wonder(state: &mut GameState, city: CityId, building: BuildingKind) -> bool {
     let faction = state.player(state.cities[&city].owner).faction;
-    let missions = &state.player(state.cities[&city].owner).missions;
-    let slot = Slot::all().find(|s| {
-        !missions.contains_key(&s.key()) && wonder_verdict(faction, building, |x| x == *s).is_none()
-    });
+    let slot = Slot::all().find(|s| wonder_verdict(faction, building, |x| x == *s).is_none());
     if let Some(slot) = slot {
         begin(state, slot, city);
     }

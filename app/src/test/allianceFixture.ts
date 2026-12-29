@@ -17,7 +17,7 @@ function createAllianceState(turn: number) {
 /** Review fixture: public alliances formed against the human, the visible leader. */
 export function allianceCoreSave() {
   const s = createAllianceState(50);
-  s.players[0].eras = { 1: { entered: 1 }, 2: { entered: 1 }, 3: { entered: 1 } };
+  s.world_age = 3;
   scoreMissions(s, 0, 4);
   for (const [a, b, id] of [
     [1, 2, 1],
@@ -65,7 +65,7 @@ export function leaderAllianceOfferCoreSave() {
   s.players[2].name = 'Byzantium';
   s.players[3].name = 'Celts';
   s.players[0].gold = 0;
-  s.players[3].eras = { 1: { entered: 1 }, 2: { entered: 1 }, 3: { entered: 1 }, 4: { entered: 1 } };
+  s.world_age = 4;
   s.players[3].faction = 'India';
   scoreMissions(s, 3, 5);
   for (const [i, other] of [0, 1].entries())

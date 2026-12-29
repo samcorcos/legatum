@@ -105,6 +105,11 @@ for (const size of SIZES) test.describe(`era takeover ${size.width}x${size.heigh
     await expect.poll(() => takeover(page).locator('.et-foot').evaluate((el) => Number(getComputedStyle(el).opacity)), { timeout: 1500 }).toBeGreaterThan(0.95);
     await page.keyboard.press('Escape');
     await expect(takeover(page)).toHaveCount(0);
+    // The Age's two missions follow; close them too.
+    const chapter = page.getByTestId('chapter-takeover');
+    await expect(chapter).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(chapter).toHaveCount(0);
     await expect(page.getByTestId('report-panel')).toBeVisible().catch(() => undefined);
     // Its line shows the card again.
     await page.getByRole('button', { name: 'Show card' }).first().click();

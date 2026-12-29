@@ -278,7 +278,7 @@ test('era', async ({ page }) => {
   await page.waitForTimeout(1700);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('era-takeover')).toBeVisible();
-  // The takeover on a staged view: every open Age's card.
+  // The takeover on a staged view, two Ages on.
   const base = await page.evaluate(() => { const s = (window as unknown as W).legatum.getState(); return structuredClone(s.views[s.seat]); });
   const view = withRace(base, { era: 2 });
   await page.evaluate((v) => {

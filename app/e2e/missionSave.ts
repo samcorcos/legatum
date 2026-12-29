@@ -18,6 +18,13 @@ export const LATE: Record<number, MissionRecord> = {
 /** India (an empire the human has met in this save) with two missions of its own. */
 export const RIVAL: Record<number, MissionRecord> = { [key(1, 1)]: done(2, 'Delhi'), [key(2, 1)]: active(2, 'Delhi', 3, [0, 0, 0]) };
 
+/** The save's text with these missions given to `seat`, and the World Age that opens them. */
+export function withMissions(game: string, seat: number, missions: Record<number, MissionRecord>, worldAge: number): string {
+  let at = game.indexOf('"players":[{') + '"players":['.length;
+  for (let i = 0; i < seat; i++) at += objectAt(game, at).length + 1;
+  return `${game.slice(0, at)}{"missions":${JSON.stringify(missions)},${game.slice(at + 1)}`.replace(/"world_age":\d+/, `"world_age":${worldAge}`);
+}
+
 /** The text of one `{...}` that opens at `from`, by its braces (strings hold none in a save). */
 const objectAt = (text: string, from: number) => { let depth = 0, i = from; do { if (text[i] === '{') depth++; else if (text[i] === '}') depth--; i++; } while (depth); return text.slice(from, i); };
 

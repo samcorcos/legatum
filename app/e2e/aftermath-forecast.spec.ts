@@ -296,6 +296,7 @@ test.describe('strike card height', () => {
       view.players.find((p) => p.id === view.me)!.faction = 'Switzerland';
       Object.assign(city, { original_capital: true, original_capital_of: view.players.find((p) => p.id !== rival.id && p.id !== view.me)?.id ?? rival.id });
       rival.vp_sources = [[{ kind: 'CapitalTaken', capital: city.id }, 1], [{ kind: 'Mission', chapter: 1, route: 1 }, standing.target - 1]];
+      view.missions = [...(view.missions ?? []).filter((m) => m.player !== rival.id || m.chapter !== 1 || m.route !== 1), { player: rival.id, chapter: 1, route: 1, status: 'scored' }];
       Object.assign(standing, { vp: standing.target, victory_hold: { turns_held: 5, turns_needed: 10 } });
       store.setState({ views });
     }, id);

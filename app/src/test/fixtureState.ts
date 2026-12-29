@@ -119,8 +119,6 @@ export interface MPlayer {
   science: number;
   settlersTrained: number;
   militaryPurchases?: number;
-  /** The turn it entered each era. */
-  eras?: Record<number, { entered: number }>;
   /** Missions begun, by the core's `Slot::key`: `(chapter - 1) * 2 + route`. */
   missions?: Record<number, MMission>;
   greatWorkCompleted?: BuildingKind;
@@ -166,6 +164,8 @@ export interface MState {
   diplomacy: import('../types').DiplomacyView & { contacts?: [number, number][] | null; next_proposal_id: number; next_war_id: number; next_treaty_id: number };
   setup: GameSetup;
   turn: number;
+  /** The latest era any empire has entered, from 1 (core `GameState::world_age`); absent is 1. It opens the missions of each Age. */
+  world_age?: number;
   width: number;
   height: number;
   terrain: Terrain[];

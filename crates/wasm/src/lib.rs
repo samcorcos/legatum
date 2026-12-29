@@ -2319,7 +2319,7 @@ mod tests {
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
-                14_832_841_764_768_960_693u64,
+                17_720_318_155_856_556_561u64,
                 22_125_347_310_535_228u64,
             ),
             (

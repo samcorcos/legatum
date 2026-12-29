@@ -269,7 +269,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
       attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 25, parts: [] }, damage_to_attacker: 7, damage_to_defender: damage,
       attacker_roll: 100, defender_roll: 100, attacker_hp_after: 93, defender_hp_after: 0, ranged: false, meeting: false }) as unknown as Event;
     const events: Event[] = [...attackers.map((u, i) => hit(u.id, 40 - i * 5)), { type: 'CityCaptured', city: city.id, from: v.me, to: rival.id },
-      { type: 'GreatWorkLost', player: v.me, of: v.me, building: 'GreatLibrary' }];
+      { type: 'MissionLost', player: v.me, chapter: 4, route: 1, name: city.name, vp: 1 }];
     const alarms = alarmsForTurn(events, v, v);
     const lost = alarms.find((a) => a.kind === 'cityLost')!;
     expect(lost.line.text).toMatch(/combined assault.*The attackers shared its counterattack: /);

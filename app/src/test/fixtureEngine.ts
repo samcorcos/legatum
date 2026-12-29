@@ -1,5 +1,5 @@
 /** Test-only editable saves. Every initial map and every resolved turn comes from Rust WASM. */
-import { Game, initSync, explore_step } from '../wasm-pkg/legatum.js';
+import { Game, initSync, explore_step, mission_trees } from '../wasm-pkg/legatum.js';
 import { WasmClient } from '../wasmClient';
 import { FACTIONS, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, unitStatsFor } from '../data';
 import { tileIndex } from '../hex';
@@ -24,6 +24,8 @@ if (typeof window === 'undefined') {
     g[MODULE_KEY] = mod;
   }
   initSync({ module: mod });
+  // The missions' words, for a spec that builds its cards in Node.
+  (globalThis as { __legatumMissionTrees?: () => string }).__legatumMissionTrees ??= mission_trees;
 }
 const engine = () => Game;
 
@@ -51,7 +53,7 @@ export function stateFromCore(save: string): MState {
     id: p.id, name: p.name, faction: p.faction, team: p.team, isHuman: p.is_human,
     alive: p.alive, gold: p.gold, science: p.science_stored, research: p.researching,
     research_queue: p.research_queue ?? [], techs: p.techs, settlersTrained: p.settlers_trained,
-    militaryPurchases: p.military_purchases, eras: p.eras, factionGoalDone: p.faction_goal_done,
+    militaryPurchases: p.military_purchases, factionGoalDone: p.faction_goal_done,
     missions: p.missions,
     hallCity: p.hall_city, diwanCity: p.diwan_city, coloniaCity: p.colonia_city,
     tombWork: p.tomb_work, tombTurns: p.tomb_turns, tombCity: p.tomb_city, freeTechsPending: p.free_techs_pending,
@@ -77,7 +79,7 @@ export function stateFromCore(save: string): MState {
     knownImproved[p.team] = memory.map((t) => t?.improved ? 1 : 0);
   }
   return {
-    version: 2, setup: raw.setup, turn: raw.turn, width, height,
+    version: 2, setup: raw.setup, turn: raw.turn, world_age: raw.world_age, width, height,
     terrain: tiles.map((t) => t.terrain), ruin: tiles.map((t) => t.ruin ? 1 : 0),
     wonder: tiles.map((t) => t.wonder ?? null), resource: tiles.map((t) => t.resource ?? null),
     improved: tiles.map((t) => t.improved ? 1 : 0), road: tiles.map((t) => t.road ?? 0),
@@ -149,12 +151,16 @@ const GREAT_DEED_MISSION: Partial<Record<Faction, [chapter: number, route: numbe
   Rome: [2, 2, 2], Athens: [4, 1, 2], Byzantium: [4, 1, 2], Celts: [4, 1, 2], Germany: [4, 1, 3], Mongols: [4, 2, 2],
   Sparta: [5, 1, 2], Egypt: [6, 2, 3], Inca: [7, 1, 3], Switzerland: [7, 1, 3], India: [7, 2, 3],
 };
+/** Opens the Age of the mission with this save key, as when an empire has entered it. */
+const openAge = (s: MState, key: number) => { s.world_age = Math.max(s.world_age ?? 1, Math.ceil(key / 2) + 1); };
 /** Puts the mission that asks for `player`'s great deed under way in `cityId` (its first city), so the deed can be done. */
 export function beginGreatDeed(s: MState, player: number, cityId?: number): void {
   const p = s.players[player]!, slot = GREAT_DEED_MISSION[p.faction];
   const city = s.cities.find((c) => c.owner === player && (cityId === undefined || c.id === cityId));
   if (!slot || !city) throw new Error(`${p.faction} has no great deed to begin`);
-  p.missions = { ...p.missions, [(slot[0] - 1) * 2 + slot[1]]: { city: city.id, city_name: city.name, started: s.turn, base_population: city.population, base_gold: p.gold, active: true, counts: Array<number>(slot[2]).fill(0) } };
+  const key = (slot[0] - 1) * 2 + slot[1];
+  openAge(s, key);
+  p.missions = { ...p.missions, [key]: { city: city.id, city_name: city.name, started: s.turn, base_population: city.population, base_gold: p.gold, active: true, counts: Array<number>(slot[2]).fill(0) } };
 }
 /** The mission (its save key) that asks each people for a world wonder: any, but Egypt's is the Suez Canal and the Mongols' the Grand Canal. */
 const WONDER_MISSION: Record<Faction, number> = {
@@ -163,6 +169,7 @@ const WONDER_MISSION: Record<Faction, number> = {
 /** Puts the mission that asks for a world wonder under way in `cityId` (`player`'s first city), so the city can build one. */
 export function beginWonder(s: MState, player: number, cityId?: number): void {
   const p = s.players[player]!, city = s.cities.find((c) => c.owner === player && (cityId === undefined || c.id === cityId))!;
+  openAge(s, WONDER_MISSION[p.faction]);
   p.missions = { ...p.missions, [WONDER_MISSION[p.faction]]: { city: city.id, city_name: city.name, started: s.turn, base_population: city.population, base_gold: p.gold, active: true, counts: [0, 0] } };
 }
 /** Gives `player` `n` VP from early missions, which nobody can take away. */
@@ -171,6 +178,7 @@ export function scoreMissions(s: MState, player: number, n: number): void {
   let left = n;
   for (let key = 1; left > 0; key++) {
     if (missions[key]) continue;
+    openAge(s, key);
     missions[key] = { city: city?.id ?? 0, city_name: city?.name ?? '', started: 1, base_population: 1, done: 1, scoring: true, counts: [] };
     left--;
   }

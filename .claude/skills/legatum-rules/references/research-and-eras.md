@@ -37,7 +37,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Medieval | Machinery | 126 | Crossbowman (`Crossbowman`; Composite Archers upgrade to it); Siege reaches Walls level II; Lumber Mills on Forest |
 | Medieval | Guilds (needs Currency and Feudalism) | 130 | Grand Canal (world wonder); +1 Production per Workshop family |
 | Medieval | Chivalry | 132 | Knight (Cataphracts upgrade to it); Agoge (Sparta) |
-| Medieval | Education | 136 | University; **a technology at least one other living empire knows costs a further 5% of its listed cost less** (rules 120, `data::EDUCATION_DIFFUSION_PERCENT`, its own line in `economy::tech_cost`; none for a closed country) |
+| Medieval | Education | 136 | University; **a technology at least one other living empire knows costs a further 5% of its listed cost less** (rules 120, `data::EDUCATION_DIFFUSION_PERCENT`, its own line in `economy::tech_cost`) |
 | Medieval | Crop Rotation | 140 | Farm/Pasture upgrade (Irrigated Farm, Ranch); +1 Food per Granary family |
 | Renaissance | Gunpowder | 216 | Musketman (`Musketman`; Pikemen upgrade to it); Arquebusier (Crossbowmen upgrade to it); Niter visible |
 | Renaissance | Metallurgy | 224 | Cuirassier (Knights upgrade to it); Siege does full damage to Walls up to level III; Machinery reaches level II |

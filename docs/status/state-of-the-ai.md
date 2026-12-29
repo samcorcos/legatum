@@ -2,6 +2,7 @@
 
 # State of the AI (index)
 
+- **The old scoring is gone from the AI (#3872, rules 186, 2026-12-28).** Age-card planning (`age_cards.rs`, `objective_pursuit.rs`), faction goals pursued for VP and world-wonder races are deleted; missions and rival capitals are what every difficulty plays for. Hard and Blitz play the same games as before (34 seeded games, 7,840 turns, compared turn by turn). Normal and Easy change: they still saved Gold for Age cards that a missions game refuses, and now spend it. No strength benchmark was run for that.
 - **Industry's own technology tree (#3784, rules 184, 2026-12-28).** The AI values Pike and Shot, Scientific Method, Automobile, Penicillin and Semiconductors (`research.rs`), and every lookup of what a unit, building or resource needs reads the game's own tree. In Standard its choices are unchanged.
 - **Swiss Alpine Passes (#3353, 2026-12-27).** Swiss armies and Settlers can route over ridges. Rival defense considers that route. Attacks against military units on peaks do not reserve an impassable destination. [First usage measurements](../design/decisions/2026-12/27-swiss-alpine-passes.md).
 - **Designer vs Hard, last 10 finished games:** 10/10 (100% as of 2026-11-09; source: `~/LegatumData/archive/index.jsonl`; run `python3 tools/decision-audit/designer_win_rate.py --write` to refresh).
