@@ -373,7 +373,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
     )}
     {!touchInfo && peaceHere && <PeaceHint anchor={anchor!} team={nameIfMet(view!, peaceHere.team)} mouse={mouse} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} />}
     {!touchInfo && forecast && hover && ownSel && view && (
-      <ForecastCard forecast={forecast} anchor={anchor!} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
+      <ForecastCard forecast={forecast} anchor={{ ...anchor!, hoverBattle: mouse }} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
     )}
     {!touchInfo && !forecast && airForecast && airShot && hover && view && (
       <ForecastCard forecast={airForecast} anchor={anchor!} ranged view={attackView ?? view} unit={airShot.unit} target={hover.hex} combined={combined} />
