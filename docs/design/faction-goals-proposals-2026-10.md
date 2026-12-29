@@ -1,5 +1,7 @@
 # Faction goal proposals (working doc, 2026-10-06)
 
+> **Historical / Superseded Proposal (October 2026):** Retained for historical reference only. Single faction goals and title-based scoring have since been superseded by per-faction mission trees; see [.claude/skills/legatum-rules/references/index.md](../../.claude/skills/legatum-rules/references/index.md) for current rules.
+
 Design research and proposals only. Nothing here is decided until the user picks it; decisions go to the design doc's decisions log and the `legatum-factions` skill. Numbers are Standard speed unless marked (Quick is half), and every "N" is a tuning knob, not a measured value (balance waits for a competent AI).
 
 **The test (user's words):** in theme; inconvenient, "not something I would commonly do in any game"; a strategic tradeoff, not a chore; no map luck; not templated (goals differ in kind); visible and counterable; scales from 1v1 to 8 players.

@@ -6,9 +6,11 @@ overrides the default, and `--archive-dir <directory>` overrides the environment
 The archive is private local data, outside the repository. Games played in the browser stay in that
 browser (below) until they are exported. Histories from the Mac app, before it was dropped on
 2026-11-22, are in the same `~/LegatumData/archive` on that Mac.
-The one upload is the hosted web build's: with `LEGATUM_GAMES_URL` set it sends ordinary game recordings, every
-seat renamed to its default (`Recording::anonymized`, replayed so the hashes still match), to the R2 bucket behind
-`infra/games` (see `infra/games/README.md` and the README's Privacy section).
+When `LEGATUM_GAMES_URL` is configured, both the hosted web build and the native iPhone game screens
+(TestFlight builds) upload ordinary game recordings, every seat renamed to its default
+(`Recording::anonymized`, replayed so the hashes still match), to the R2 bucket behind
+`infra/games` (see `infra/games/README.md` and [README.md](../README.md#privacy); native iPhone
+game screens omit web performance telemetry).
 
 ## Automated browser playtests
 
@@ -23,10 +25,13 @@ retries queued records. Save or export the game for reproduction and attach the 
 to the issue. Use an upload-disabled local build for playtests until the production deployment is
 verified. Agents should use local games for this workflow.
 
+For local smoke checks, run 1–2 six-player random-roster games; run benchmark-scale batches on
+GitHub Actions via `.github/workflows/ai-bench.yml` (see [../.claude/skills/legatum-ai-bench/SKILL.md](../.claude/skills/legatum-ai-bench/SKILL.md)).
+
 ```sh
 export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
-cargo run --release -p legatum-sim -- --games 100 --archive
-cargo run --release -p legatum-sim -- --games 100 --archive --archive-dir /path/to/archive
+cargo run --release -p legatum-sim -- --games 2 --players 6 --random-all-factions --archive
+cargo run --release -p legatum-sim -- --games 2 --players 6 --random-all-factions --archive --archive-dir /path/to/archive
 scripts/archive-stats
 scripts/archive-stats --csv /tmp/legatum-analysis
 cargo run --release -p legatum-sim -- --replay ~/LegatumData/archive/2026/09/<game_id>.tape.json.zst
@@ -86,7 +91,7 @@ Metadata fields:
 New recordings use `elimination` for last-team wins and for last-capital wins even when rival
 teams survive. Outcomes in stored archives stay as recorded.
 
-Names stay as entered, including the names online guests join with, independently of hashed engine state (they are in the state hash, which is why an anonymized recording replays its orders to recompute every hash). The only exception is the recording the hosted web build uploads and queues: seat names are "Player N" / "AI N".
+Names stay as entered, including the names online guests join with, independently of hashed engine state (they are in the state hash, which is why an anonymized recording replays its orders to recompute every hash). The only exception is uploaded recordings (hosted web and native builds when enabled): seat names are "Player N" / "AI N".
 No seat credentials, authorization headers, tokens, pending socket messages or connection
 addresses enter the recording. Archives intentionally contain full game information for the
 owner's analysis, including information hidden by fog in the player UI.
@@ -112,10 +117,10 @@ and is outside the game archive.
 
 Each telemetry snapshot has `turn` and `players`. Player rows contain `player`, `vp`, `cities`,
 `population`, `science` (produced in that resolved turn), `science_stored`, `gold` (treasury),
-`army_strength` (health-weighted Strongest Army title metric), `techs` (completed count),
+`army_strength` (health-weighted army strength), `techs` (completed count),
 `alive`, `wars`, and `peace`. Turn 0 is the starting snapshot for complete histories.
 While this player is alive, `wars` lists living foreign players whose teams are currently
-at War, and `peace` lists living foreign players whose teams are at Peace or in a Pact.
+at War, and `peace` lists living foreign players whose teams are at Peace or in an Alliance.
 Permanent teammates are excluded from both lists; their teams appear in seat metadata.
 Legacy all-war games still list every living foreign player in `wars`. These snapshots
 describe active relationships after resolution, not counts of declarations or agreements.

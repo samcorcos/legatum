@@ -1,5 +1,7 @@
 # AI competitiveness: playtest findings and plan (2026-09-27)
 
+> **Historical Diagnosis (September 2026):** Retained as an early playtest diagnosis from `playtest-1`. Current Hard AI measurement and gating use [docs/sim-results/human-bench/README.md](sim-results/human-bench/README.md) and [.claude/skills/legatum-ai-bench/SKILL.md](../.claude/skills/legatum-ai-bench/SKILL.md).
+
 ## What the user's games show
 
 The user won two games easily; the second was against 7 **Hard** AIs. The playtest build (tag `playtest-1`) predates the game archive, so the only record is the Mac app's autosave of game 2: its final state, turn 197 of a Standard game (the typical length is about 300). By then the human had conquered every AI.

@@ -1,5 +1,7 @@
 # Playtest feedback and delivery queue
 
+> **Historical / Archived Playtest Queue:** This September 2026 playtest queue is archived for historical reference only. Its legacy setting terminology and frozen `/Applications/Legatum.app` Mac release workflow have been superseded by the live web release flow ([docs/ops/releasing.md](../docs/ops/releasing.md)) and GitHub Issues.
+
 The durable list of everything the user has asked for since the first playtest, 2026-09-27. Nothing here gets dropped. Each item has an owner and a status; update this file whenever one moves. The user plays from the frozen build at /Applications/Legatum.app (tag `playtest-1`). Fixes reach them only as a new tagged build (`playtest-2`, …) when they ask.
 
 > 2026-11-22: the desktop (Tauri) app, the iOS simulator build, the native `legatum-server` and LAN play were dropped; the game is web-only. Rows below that mention them are history.
