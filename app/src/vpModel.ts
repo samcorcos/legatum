@@ -180,7 +180,7 @@ export interface VpModel {
   empires: VpEmpire[];
   works: Source[];
   capitalSources: Source[];
-  /** Mission trees (Beta): every mission that scores now. A missions game has these in place of `eras` and `goals`. */
+  /** Every mission that scores now. A missions game has these in place of `eras` and `goals`. */
   missions: Source[];
   missionsOn: boolean;
   /** Every era after the first (VP v2), in order. */

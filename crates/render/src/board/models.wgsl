@@ -51,7 +51,8 @@ struct Stand {
     @location(10) tint: vec4f,
     // What doesn't bend has the wind here (`wind::give`), or how far a work's parts are (`works::moved`).
     @location(11) blend: vec4u,
-    // How a boat tips on the swell (`afloat::ride`), an aircraft banks (`flight::Air`) or a piece leans (`leant`).
+    // How a boat tips on the swell (`afloat::ride`), an aircraft banks (`flight::Air`) or a piece leans (`leant`). On a town of tall
+    // buildings, its windows (`windows::Windows::of`).
     @location(12) tip: vec2f,
 }
 struct Solid {
@@ -65,6 +66,8 @@ struct Solid {
     // The middle of what it stands on, and its fires.
     @location(6) @interpolate(flat) foot: vec3f,
     @location(7) @interpolate(flat) fires: u32,
+    // Where a town's windows begin, and how many it has.
+    @location(8) @interpolate(flat) windows: vec2u,
 }
 fn turned(p: vec3f, a: f32) -> vec3f {
     let c = cos(a);
@@ -167,7 +170,7 @@ fn bent(h: Hold, s: Stand) -> mat3x4f {
 }
 fn placed(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+turned(p*s.at.w,s.turn); }
 fn solid(w: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
-    return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u);
+    return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u,vec2u(0u));
 }
 // How deep in the fog of war a place on a tree or a prop is. Seen from the side, what stands up out of it is clear,
 // but on land just found it comes out with its ground. Now, then at rest, as `fogs_on`.
@@ -192,6 +195,7 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     v.tint = vec4(v.tint.rgb*ruffled(s.at.xy,s.blend),v.tint.w);
     v.extra.z = max(v.extra.z,s.owner.w);
     v.fires = s.rows.x|(s.rows.y<<16u);
+    v.windows = vec2u(s.tip*32767.+.5);
     if driven_off(c,s) { v.clip = vec4(0.,0.,2.,1.); }
     if v.fires == TREE || v.fires == PROP {
         // What is lost in the fog goes back from the eye, so that it cuts no hole in a wonder that stands there.
@@ -322,7 +326,7 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     // Pale water catches less of it, or it would flare.
     return own*(1.+wet*(.4*light+.75*(1.-own.g)*smoothstep(.16,.42,light)));
 }
-@fragment fn solid_color(v: Solid) -> @location(0) vec4f {
+fn coloured(v: Solid) -> vec4f {
     var n = normalize(v.n.xyz);
     let own = textureSample(paint,repeated,v.uv);
     let through = max(v.extra.z,v.extra.w*(1.-own.a));
@@ -370,4 +374,13 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     let away = fog(v.p);
     let passing = max(veil.x-veil.y,0.)/max(1.-veil.y,.001);
     return vec4(mix(mark.rgb+mix(color,away,passing)*(1.-mark.a),away,veil.y),1.-veil.x);
+}
+@fragment fn solid_color(v: Solid) -> @location(0) vec4f { return coloured(v); }
+// A town of tall buildings with a piece behind it or in it. Only this one leaves pixels out, since a chip may draw whatever does
+// that more slowly. It opens in a fixed grain of the screen, so it needs no order and stands still while nothing moves.
+@fragment fn town_color(v: Solid) -> @location(0) vec4f {
+    // Painted first: the paint is read by how it runs on from pixel to pixel, which one that is left out may not tell.
+    let color = coloured(v);
+    if window(v.p,v.foot.z,v.windows) > dither(v.clip.xy) { discard; }
+    return color;
 }

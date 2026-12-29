@@ -2,7 +2,7 @@ import { ERA_COUNT, FACTIONS } from '../data';
 import { unmetSeats } from '../empires';
 import type { CityView, Faction, PlayerView } from '../types';
 import { ownerColor } from './unitModel';
-import { CITY_TIERS, cityTier, ringEraOf } from './cityArt';
+import { CITY_TIERS, cityTier, ringEraOf, type CityTier } from './cityArt';
 
 export type CityRow = [tile: number, id: number, tier: number, era: number, faction: Faction | null, walls: number, approaches: number, burnt: number, color: [number, number, number]];
 
@@ -32,8 +32,19 @@ export function cityRow(view: PlayerView, c: CityView, i: number): CityRow | und
     : met && owner.faction === 'Switzerland' ? 4 : Math.min(4, ringEraOf(c.walls_level ?? 1) + 1);
   // Bit six marks a road node, not an entrance through the walls.
   const approaches = walls ? (tile.road ?? 0) & 63 : 0;
-  return [i, c.id, CITY_TIERS.indexOf(cityTier(c.population)), owner.era, met ? owner.faction : null, walls, approaches, burntBy(c.hp, c.max_hp), ownerColor(view, c.owner)];
+  const { age, size } = townLook(view, c);
+  return [i, c.id, CITY_TIERS.indexOf(size), age + 1, met ? owner.faction : null, walls, approaches, burntBy(c.hp, c.max_hp), ownerColor(view, c.owner)];
 }
+
+/** Whether a town has a ring round it, standing or being built. */
+const ringed = (c: CityView) => !!(c.walls || c.walls_building || c.constantinople_walls_stage);
+
+/** What a solid town's room follows from: its owner's age (0 is Ancient), its size, and whether a ring goes round it. */
+export interface TownLook { age: number; size: CityTier; walled: boolean }
+
+/** The look the renderer is sent (`cityRow`), for the marks that keep clear of the town. */
+export const townLook = (view: Pick<PlayerView, 'players'>, c: CityView): TownLook =>
+  ({ age: (view.players.find((p) => p.id === c.owner)?.era ?? 1) - 1, size: cityTier(c.population), walled: ringed(c) });
 
 /** How far a town with this health left has burnt, as `CityRow` counts it. */
 export function burntBy(hp: number, max: number): number {

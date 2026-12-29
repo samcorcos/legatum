@@ -3,7 +3,7 @@ import { aircraftAsUnit } from '../airWing';
 import { hexAt, hexToPixel } from '../hex';
 import type { UnitView } from '../types';
 import { DEATH_MS, fxUnits, world, type CombatPlan } from './combatFx';
-import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, CITY_UNIT_DROP, HEX_SIZE, pieceOffset } from './grid';
+import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
 import type { RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
 import { pieceHeight, pieceSpot, restingBadges } from './tableMarks';
@@ -47,7 +47,7 @@ function frame(p: CombatPlan, t: number, change: (view: RenderInput['view']) => 
   };
   return { ...at(t), at };
 }
-interface Row { home: number; x: number; y: number; facing: number; turned: number; clip: number; progress: number; total: number; rolled: number; fade: number; gear: { x: number; y: number }; lean: { x: number; y: number } }
+interface Row { home: number; x: number; y: number; facing: number; turned: number; clip: number; progress: number; total: number; rolled: number; fade: number; gear: { x: number; y: number }; rest: { x: number; y: number }; lean: { x: number; y: number } }
 /** One map played through a list of frames: what each unit did on the last one. */
 function player() {
   const poser = unitPoser();
@@ -59,8 +59,8 @@ function player() {
       const { rows, places, settling } = poser.pose(input, clock += ms);
       const out = new Map<number, Row>();
       for (let i = 0; i < rows.length; i += POSE_WIDTH) {
-        const [index, home, x, y, facing, turned, clip, progress, total, rolled, fade, gearX, gearY, leanX, leanY] = rows.slice(i, i + POSE_WIDTH);
-        out.set(ids[index!]!, { home, x, y, facing, turned, clip, progress, total, rolled, fade, gear: { x: gearX, y: gearY }, lean: { x: leanX, y: leanY } } as Row);
+        const [index, home, x, y, facing, turned, clip, progress, total, rolled, fade, gearX, gearY, restX, restY, leanX, leanY] = rows.slice(i, i + POSE_WIDTH);
+        out.set(ids[index!]!, { home, x, y, facing, turned, clip, progress, total, rolled, fade, gear: { x: gearX, y: gearY }, rest: { x: restX, y: restY }, lean: { x: leanX, y: leanY } } as Row);
       }
       // What flies has no marks.
       expect([...places.keys()]).toEqual([...out.keys()].filter(id => id < 0x80000000));
@@ -135,6 +135,8 @@ it('keeps siege gear beside its unit and inside the hex, on a march and through 
   const lunge = p.show(f.at(1700)).get(1)!;
   expect(lunge.x).not.toBeCloseTo(still.x, 0);
   expect([lunge.gear.x, lunge.gear.y]).toEqual([still.gear.x, still.gear.y]);
+  expect([lunge.rest.x, lunge.rest.y]).toEqual([still.x, still.y]);
+  expect([away.rest.x, away.rest.y]).toEqual([away.x, away.y]);
 });
 
 it('adds nobody from a fight another seat saw', () => {
@@ -172,7 +174,7 @@ it('gives the selected aircraft a place clear of whoever is in its city, at ever
   const places = (zoom: number, ...others: UnitView[]) => {
     const { view, cam } = frame(plan(), 0, v => Object.assign(v, { units: others, cities: [{ id: 70, pos: hex(50), owner: 0 }], aircraft: [{ id: 7, kind: 'Bomber', owner: 0, city: 70, hp: 100 }] }));
     const p = player(), rows = p.show({ view, cam: { ...cam, zoom }, selectedAir: 7, unitPos: new Map() } as unknown as RenderInput);
-    const at = [7, ...others.map(u => u.id)].map(id => ({ x: rows.get(id)!.x - pt(50).x, y: rows.get(id)!.y - pt(50).y - HEX_SIZE * CITY_UNIT_DROP }));
+    const at = [7, ...others.map(u => u.id)].map(id => ({ x: rows.get(id)!.x - pt(50).x, y: rows.get(id)!.y - pt(50).y }));
     // Its badge keeps to where it stands, so the town's plate can keep clear of both.
     const c = { ...pt(50), zoom, table: { lean: 50, turn: 0, board: new Board(tableStandIn(16, 5, 0)) } }, plane = aircraftAsUnit(view.aircraft![0]!, view.cities[0]!);
     const boxes = restingBadges(view, c, 1000, 600, new Map(), new Map(others.length ? [[`${hex(50).q},${hex(50).r}`, { sorted: others }] as const] : []), 7, plane);
@@ -187,7 +189,7 @@ it('gives the selected aircraft a place clear of whoever is in its city, at ever
     return at.map(({ x, y }) => [Math.round(x * 100) / 100 + 0, Math.round(y * 100) / 100 + 0]);
   };
   const gun = unit(1, 'FieldCannon', 0, 50), settler = { ...unit(2, 'Settler', 0, 50), military: false };
-  const at = (i: number) => Object.values(pieceOffset(i)).map(n => Math.round(n * 100) / 100);
+  const at = (i: number) => Object.values(townStack(i)).map(n => Math.round(n * 100) / 100);
   for (const zoom of [0.8, 1.25, 4.8]) {
     expect(places(zoom)).toEqual([[0, 0]]);
     expect(places(zoom, gun)).toEqual([at(AIR_BESIDE), at(BESIDE_AIR)]);
@@ -320,14 +322,19 @@ it('walks a bent road without a jump in place, heading or wheels, and turns back
   expect(p.show(at()).settling).toBe(false);
 });
 
-it('stands in front of a town and beside its partner exactly where the painted tokens do at the opening zoom', () => {
+it('leaves its place in a town to the board, and stands beside its partner exactly where the painted tokens do', () => {
   const town = quiet(v => { v.cities.push({ id: 1, pos: hex(33) } as never); });
-  expect(one(town(), 1)!.y).toBeCloseTo(pt(33).y + 10.8, 3);
+  expect(one(town(), 1)!.y).toBeCloseTo(pt(33).y, 3);
   const pair = quiet(v => { v.units.push(unit(20, 'Settler', 0, 33)); v.units.at(-1)!.military = false; });
   const rows = player().show(pair());
   const centre = hexToPixel(hex(33), HEX_SIZE);
   expect(rows.get(1)!.x - centre.x).toBeCloseTo(16.704, 3);
   expect(rows.get(20)!.x - centre.x).toBeCloseTo(-16.704, 3);
+  // In a town, at the same two places however far out the view is.
+  for (const zoom of [0.12, 0.28, 1, 2.4]) {
+    const both = player().show(quiet(v => { v.units.push(unit(20, 'Settler', 0, 33)); v.units.at(-1)!.military = false; v.cities.push({ id: 1, pos: hex(33) } as never); })(undefined, zoom));
+    [1, 20].forEach((id, i) => { expect(both.get(id)!.x - centre.x).toBeCloseTo(townStack(i).x, 3); expect(both.get(id)!.y - centre.y).toBeCloseTo(townStack(i).y, 3); });
+  }
 });
 
 it('steps from the open hex into its place instead of jumping there', () => {
@@ -426,6 +433,22 @@ it('lets a partner stand aside as a unit attacks out of the hex they share, and 
     }
     // Back in his place, or in the middle once he has the hex to himself.
     expect(Math.hypot(last!.x - pt(33).x, last!.y - pt(33).y)).toBeCloseTo(charge ? 0 : Math.hypot(16.704, 4.32), 1);
+  }
+});
+
+it('leaves the board to make way before a small town, and tells a lunge from a place', () => {
+  for (const to of [32, 34, 16, 17, 48, 49]) {
+    const at = attack(to, 9, false, 1), p = player();
+    let far = 0;
+    for (let t = 1000; t < 2900; t += 1000 / 60) {
+      const input = at(t);
+      input.view.cities.push({ id: 1, pos: hex(33), visible: true, population: 2 } as never);
+      const rows = p.show(input, 1000 / 60);
+      [5, 9].forEach((id, i) => { expect(rows.get(id)!.rest.x - pt(33).x).toBeCloseTo(townStack(i).x, 3); expect(rows.get(id)!.rest.y - pt(33).y).toBeCloseTo(townStack(i).y, 3); });
+      const { x, y, rest } = rows.get(5)!;
+      far = Math.max(far, Math.hypot(x - rest.x, y - rest.y));
+    }
+    expect(far).toBeGreaterThan(20);
   }
 });
 

@@ -61,9 +61,8 @@ for (const size of SIZES) {
       await startEightEmpires(page);
       await page.getByTestId('leader-ribbon-ledger').click();
       const sheet = page.getByTestId('objective-sheet');
-      await expect(sheet.locator('.sl-row.k-work')).toHaveCount(1);
-      // No Age has begun on turn 1: its card stays hidden until the first empire enters the era.
-      await expect(sheet.locator('.sl-row.k-era')).toHaveCount(0);
+      // A new game plays missions: its ledger has no row for Age cards or for wonders of their own.
+      await expect(sheet.locator('.sl-row.k-work, .sl-row.k-era')).toHaveCount(0);
       await expect(sheet).not.toContainText(/Developed Empire|Six Technologies|Twenty Population|Most Populous|Most Territory/);
       await page.keyboard.press('Escape');
       await stage(page, { era: 2, scored: [] });

@@ -402,7 +402,8 @@ pub struct RuleExperiments {
     /// contestable road production corridors.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub industry: bool,
-    /// Mission trees (Beta, #3430) replace Age cards and standalone faction goals in Standard.
+    /// Mission trees (#3430): on in every new game the app, a room or the simulator starts, in place
+    /// of Age cards and standalone faction goals.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub missions: bool,
     /// Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern blueprint,

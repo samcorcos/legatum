@@ -19,7 +19,7 @@ it('default setups and room configs carry no rule experiments', () => {
   act(() => root.render(<Settings lobby={lobby} onChange={() => {}} />));
   expect(host.querySelector('[data-testid=rule-experiments]')).toBeNull();
   expect(host.textContent).not.toContain('World Ages (experiment)');
-  expect('rule_experiments' in buildSetup(lobby)).toBe(false);
+  expect(buildSetup(lobby).rule_experiments).toMatchObject({ missions: true });
   expect('rule_experiments' in configFromLobby(newLobby('host', '42'))).toBe(false);
 });
 
@@ -52,66 +52,46 @@ it('flags Blitz mode with a clear Beta badge in solo setup', () => {
   expect(host.querySelector('[data-testid=seg-tag-standard]')).toBeNull();
 });
 
-it('offers Mission trees independently and shows guests the host’s choice', () => {
-  let lobby = newLobby('host', '42');
-  const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
-  render();
-  const toggle = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-missions] input')!;
-  expect(toggle.checked).toBe(false);
-  act(() => { toggle.click(); });
-  expect(toggle.checked).toBe(true);
-  expect(buildSetup(lobby).rule_experiments?.missions).toBe(true);
-  expect(buildSetup(lobby).industry).toBeFalsy();
-  expect(configFromLobby(lobby).missions).toBe(true);
-  act(() => root.render(<Settings lobby={lobby} />));
-  expect(host.querySelector('[data-testid=beta-tag-missions]')?.textContent).toBe('Beta');
-  expect(host.querySelector('[data-testid=beta-toggle-missions]')).toBeNull();
+it('has no Mission trees switch: every game plays them', () => {
+  const lobby = newLobby('solo', '42');
+  act(() => root.render(<Settings lobby={lobby} onChange={vi.fn()} />));
+  expect(host.textContent).not.toContain('Mission trees');
+  expect(buildSetup(lobby).rule_experiments).toMatchObject({ missions: true });
+  expect(buildSetup(setBlitz(lobby, true)).rule_experiments).toMatchObject({ missions: true });
 });
 
-it('offers separate Industry, Provinces & Outposts, and Mission trees Beta toggles in Advanced settings', () => {
+it('offers separate Industry and Provinces & Outposts Beta toggles in Advanced settings', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();
   expect(host.querySelector('[data-testid=industry-beta]')?.textContent).toBe('Beta');
   expect(host.querySelector('[data-testid=beta-tag-provinces]')?.textContent).toBe('Beta');
-  expect(host.querySelector('[data-testid=beta-tag-missions]')?.textContent).toBe('Beta');
   const indInput = host.querySelector<HTMLInputElement>('[data-testid=industry-toggle]')!;
   const provInput = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!;
-  const missionsInput = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-missions] input')!;
   expect(indInput.checked).toBe(false);
   expect(provInput.checked).toBe(false);
-  expect(missionsInput.checked).toBe(false);
-  expect('rule_experiments' in buildSetup(lobby)).toBe(false);
+  expect(buildSetup(lobby).rule_experiments).toMatchObject({ missions: true });
 
   // Toggle Industry independently.
   act(() => { indInput.click(); });
   expect(lobby.industry).toBe(true);
   expect(lobby.provinces).toBeFalsy();
-  expect(lobby.missions).toBeFalsy();
   expect(buildSetup(lobby).industry).toBe(true);
 
   // Toggle Provinces independently.
   act(() => { provInput.click(); });
   expect(lobby.industry).toBe(true);
   expect(lobby.provinces).toBe(true);
-  expect(lobby.missions).toBeFalsy();
   expect(buildSetup(lobby).rule_experiments).toMatchObject({ provinces: true });
-  expect(buildSetup(lobby).rule_experiments?.missions).toBeFalsy();
 
-  // Toggle Mission trees independently too.
-  act(() => { missionsInput.click(); });
-  expect(lobby.provinces).toBe(true);
-  expect(lobby.missions).toBe(true);
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ provinces: true, missions: true });
-
-  // Turning all three off restores the default setup with no rule_experiments key.
-  act(() => { indInput.click(); provInput.click(); missionsInput.click(); });
+  // Turning both off restores the default setup.
+  act(() => { indInput.click(); provInput.click(); });
   expect(buildSetup(lobby).industry).toBeFalsy();
-  expect('rule_experiments' in buildSetup(lobby)).toBe(false);
+  expect(buildSetup(lobby).rule_experiments).toMatchObject({ missions: true });
 });
 
 it('gates beta rules to Standard games and clears them when switching to Blitz', () => {
-  let lobby: Lobby = { ...newLobby('solo', '42'), industry: true, provinces: true, missions: true };
+  let lobby: Lobby = { ...newLobby('solo', '42'), industry: true, provinces: true };
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();
   expect(buildSetup(lobby).industry).toBe(true);
@@ -121,10 +101,6 @@ it('gates beta rules to Standard games and clears them when switching to Blitz',
   lobby = setBlitz(lobby, true);
   render();
   expect(lobby.blitz).toBe(true);
-  expect(lobby.missions).toBeFalsy();
-  const missions = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-missions] input')!;
-  expect(missions.disabled).toBe(true);
-  expect(missions.checked).toBe(false);
   expect(lobby.industry).toBeFalsy();
   expect(lobby.provinces).toBeFalsy();
   expect(host.querySelector('[data-testid=beta-toggle-provinces]')?.textContent).toContain('Available in Standard games.');
@@ -135,7 +111,7 @@ it('gates beta rules to Standard games and clears them when switching to Blitz',
   expect(indInput.checked).toBe(false);
   expect(provInput.checked).toBe(false);
   expect(buildSetup({ ...lobby, industry: true, provinces: true }).industry).toBeFalsy();
-  expect('rule_experiments' in buildSetup({ ...lobby, provinces: true, missions: true })).toBe(false);
+  expect(buildSetup({ ...lobby, provinces: true }).rule_experiments).toMatchObject({ missions: true });
 
   // Switching back to Standard re-enables all toggles.
   lobby = setBlitz(lobby, false);

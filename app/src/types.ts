@@ -91,6 +91,8 @@ export interface CityAssaultForecast {
   capture_chance: number;
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
+  /** Bombardment kills the last population before the city can be taken. */
+  city_destroyed?: boolean;
   /** Core `forecast::AssaultShare`: each pooled attack's part, this one first (#2106). */
   shares?: AssaultShare[];
 }
@@ -104,6 +106,8 @@ export interface AssaultShare {
   walls: number;
   city_hp: number;
   defenders?: number;
+  /** Population killed by this hit. Omitted at zero or on older hosts. */
+  population?: number;
   /** The city's Air Defence stops this strike: it deals nothing. */
   intercepted?: boolean;
 }
@@ -1411,7 +1415,7 @@ export interface MissionView {
 export interface PlayerView {
   /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
   observer?: boolean;
-  /** Mission trees (Beta, #3430): absent or empty with the beta off. */
+  /** Missions (#3430): absent or empty in a game saved before they were the standard. */
   missions?: MissionView[];
   /** Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and catch-up forecasts. */
   provinces?: ProvinceView[];
@@ -2025,7 +2029,7 @@ export interface RuleSwitches {
   industry?: boolean;
   /** Beta: Provinces & Outposts (#3333). */
   provinces?: boolean;
-  /** Beta: Mission trees (#3430). */
+  /** Missions (#3430): on in every new game. */
   missions?: boolean;
 }
 
