@@ -80,7 +80,7 @@ Metadata fields:
 | `created_at`, `finished_at` | RFC3339 UTC timestamps; finish is null while in progress |
 | `source` | `human-local`, legacy `human-hotseat` (2026-11-23, read only), `lan`, or `sim`; online Host games use `lan` (`history::Source::Lan`, a historical name). The legacy value remains readable in old archives |
 | `speed`, `map`, `seed` | Economic speed, generator plus width/height, decimal-string u64 seed |
-| `seats` | Player id, entered name, faction, team, difficulty, human flag, final/current VP and held titles |
+| `seats` | Player id, entered name, faction, team, difficulty, human flag, and final/current VP |
 | `winner`, `outcome` | Winning **team id**, or null; `vp`, `elimination`, `turn-limit`, `draw`, `stalled`, `panic`, `abandoned`, or `in-progress` |
 | `turn_count` | Number of recorded resolved turns; excludes the initial telemetry snapshot |
 | `engine_commit` | Git commit compiled into the engine; see provenance limitation below |
