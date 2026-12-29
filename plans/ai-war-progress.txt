@@ -519,4 +519,6 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-29  #3954 / #4063. Industry planners share Chip Fab batches across land units and aircraft. They budget the extra Oil until Nuclear Fission, value Silicon for Fabs and keep Munitions for Rocket Artillery and bombers. Standard skips the new technology and keeps the existing research jitter keys.
 
+2026-12-29 (Claude, #4081): Limited wars. Attackers valuing Constantinople skip the cities they know Byzantium only occupies (unseen ones still count). Over 400 six-player Hard games, 18 of 30 settlements reaching 3 conquest points with two neighbours in reach drew a new enemy within five turns (13% at 1 point, 22% at 2), so CONQUEST_TARGET stays 3. See docs/learnings/2026-12/29-third-conquest-draws-a-coalition.md.
+
 2026-12-29  #4123. Constantinople's fall no longer hands over the Byzantine towns, so Hard stops pricing the capital as the whole empire. It values it as one city less the raids the lost towns send, and takes the towns first. Benchmarks are on PR #4129.

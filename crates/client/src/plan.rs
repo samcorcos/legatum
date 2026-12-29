@@ -1964,6 +1964,9 @@ impl SimSupply {
             }
             return oil_ok;
         }
+        if sim.producing != Some(item) && sim.has_idle_lower_tier(rules, techs, item) {
+            return false;
+        }
         let Some(r) = resources::item_need_with(rules, techs, item) else {
             return true;
         };
@@ -2242,6 +2245,18 @@ impl<'a> SimCity<'a> {
             d.idle_buildings.iter().any(|ib| ib.building == building)
         })
         .is_some()
+    }
+
+    /// Mirrors `resources::idle_lower_tier`.
+    fn has_idle_lower_tier(
+        &self,
+        rules: legatum_core::experiments::RuleExperiments,
+        known_techs: &KindSet<TechId>,
+        item: ProductionItem,
+    ) -> bool {
+        matches!(item, ProductionItem::Building { building }
+            if data::building_predecessor(building)
+                .is_some_and(|below| self.is_idle_tier(rules, known_techs, below)))
     }
 
     fn has_working_factory(&self, view: &PlayerView, known_techs: &KindSet<TechId>) -> bool {
@@ -3898,15 +3913,12 @@ fn sim_start_supply_blocked(
         }
         return !oil_ok;
     }
+    if sim.has_idle_lower_tier(rules, known_techs, item) {
+        return true;
+    }
     let Some(new_need) = resources::item_need_with(rules, known_techs, item) else {
         return false;
     };
-    if let ProductionItem::Building { building } = item
-        && let Some(below) = data::building_predecessor(building)
-        && sim.is_idle_tier(rules, known_techs, below)
-    {
-        return true;
-    }
     if !supply.has_supply {
         return false;
     }
@@ -8158,6 +8170,83 @@ mod tests {
                 supply.remove_unit(view.rule_experiments, jet.kind);
                 assert!(!supply.can_add_chip(0, 0, 0));
             }
+        }
+    }
+
+    /// The forecast refuses a building over an idle tier exactly when the engine does (#3967).
+    #[test]
+    fn builds_over_an_idle_tier_are_refused_as_the_engine_refuses_them() {
+        let mut state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        let me = PlayerId(0);
+        let home = city(&mut state, 0, hex(2, 2));
+        city(&mut state, 1, hex(10, 8));
+        state.cities.get_mut(&home).unwrap().population = 20;
+        state.player_mut(me).techs.extend(TechId::ALL);
+        state.player_mut(me).gold = 100_000;
+        for b in [BuildingKind::Workshop, BuildingKind::Forge] {
+            economy::install_building(state.cities.get_mut(&home).unwrap(), b);
+        }
+        let factory = ProductionItem::Building {
+            building: BuildingKind::Factory,
+        };
+        for (industry, iron, building) in [
+            (false, false, false),
+            (true, false, false),
+            (true, false, true),
+            (true, true, false),
+        ] {
+            let mut s = state.clone();
+            s.setup.industry = industry;
+            s.setup.rule_experiments.industry = industry;
+            for (x, r) in [(1, Resource::Coal), (2, Resource::Iron)] {
+                let t = s.map.get_mut(hex(x, 3)).unwrap();
+                t.owner = Some(me);
+                t.city = Some(home);
+                t.resource = (r != Resource::Iron || iron).then_some(r);
+                t.improved = true;
+            }
+            s.cities.get_mut(&home).unwrap().producing = building.then_some(factory);
+            resources::update_supply(&mut s, &mut Vec::new());
+            let c = &s.cities[&home];
+            let start = resources::start_blocker(&s, c, factory).is_none();
+            let buy = resources::buy_blocker(&s, c, factory).is_none();
+            assert_eq!((start, buy), (iron, iron || building));
+
+            let view = view_of(s.clone(), 0);
+            let city_view = view.cities.iter().find(|c| c.id == home).unwrap();
+            let d = city_view.detail.as_ref().unwrap();
+            let sim = SimCity {
+                view: city_view,
+                population: city_view.population,
+                food_stored: 0,
+                disposition: CityDisposition::Annexed,
+                razing: false,
+                province_seat: false,
+                province_programme: None,
+                province_pattern: Vec::new(),
+                province_manual_override: false,
+                producing: d.producing,
+                production_queue: Vec::new(),
+                production_stored: 0,
+                production_banked: BTreeMap::new(),
+                buildings: d.buildings.clone(),
+                walls_upgrades: 0,
+                walls_damage: 0,
+                territory: Vec::new(),
+                grown_tiles: Vec::new(),
+            };
+            let (rules, techs) = (view.rule_experiments, &s.player(me).techs);
+            let supply = SimSupply::from_view(&view, None, false);
+            let blocked = sim_start_supply_blocked(&view, rules, techs, &sim, factory, &supply);
+            assert_eq!(!blocked, start, "industry={industry} iron={iron}");
+            assert_eq!(
+                supply.can_supply_buy(&view, rules, techs, &sim, factory),
+                buy
+            );
         }
     }
 

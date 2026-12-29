@@ -200,7 +200,8 @@ pub mod rules;
 /// 194: Industry Chip Fabs supply advanced units in pairs. Nuclear Fission waives the Fab's extra Oil (#3954).
 /// 195: Limited wars (Beta, #4041, `RuleExperiments::limited_wars`, off by default): a captured city is occupied until a Peace settles who owns it (`Order::ProposeSettlement`, `PeaceProposal::settlement`, `Event::WarSettled`), War weariness costs Gold and ends long Wars (`Event::WarWearied`), and recent conquests make a team the coalition pact's target. Save shape gains `DiplomacyState::limited`, omitted when empty; games without the beta play as in 194.
 /// 196: A unit or building a mission hands over is counted for supply the turn it arrives (#4056). `EmpireHistory::score` records each empire's score every turn in a `score_victory` game (#2235), omitted when empty.
-/// 198: When Constantinople falls the captor keeps it and the Byzantine cities it holds; every other Byzantine city becomes a barbarian camp that raids the captor, and Byzantium is out of the game (#4123, `buy_city::collapse`). `CapitalFell::cities` lists those towns, each with its own `CityRazed`; `CapitalFallView` gains `towns`. (197 is #4114's.)
+/// 197: A building can be neither started nor bought over an idle tier below it, whatever it needs itself (#3967). A coalition pact's declaration replaces a member's other diplomatic order to the target, unless that order declares War or accepts the target's offer (#4088). Save shape unchanged.
+/// 198: When Constantinople falls the captor keeps it and the Byzantine cities it holds; every other Byzantine city becomes a barbarian camp that raids the captor, and Byzantium is out of the game (#4123, `buy_city::collapse`). `CapitalFell::cities` lists those towns, each with its own `CityRazed`; `CapitalFallView` gains `towns`.
 pub const RULES_VERSION: u32 = 198;
 pub mod scenario;
 pub mod scoring;
