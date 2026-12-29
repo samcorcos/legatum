@@ -723,3 +723,100 @@ it('leans a rider and a vehicle a little as they set off, turn and stop, and nob
   expect(most(lean('Spearman', 10))).toBe(0);
   expect(most(lean('Horseman', 10, { reducedMotion: true }))).toBe(0);
 });
+
+/** Unit 4 at 38 is struck at each of `hits`, and strikes at each of `strikes`. */
+function blows(hits: readonly number[], { death, strikes = [], steps, kinds = [] }: { death?: number; strikes?: number[]; steps?: { t0: number; t1: number }; kinds?: CombatPlan['shots'][number]['kind'][] } = {}): CombatPlan {
+  const shot = { ...plan().shots[0]!, launch: 0 }, me = unit(4, 'Spearman', 1, 38);
+  return { ...plan(), clashes: [],
+    shots: [...hits.map((at, i) => ({ ...shot, kind: kinds[i] ?? 'arrows' as const, flight: at })), ...strikes.map(launch => ({ ...shot, hit: false, shooter: 4, target: null, from: shot.to, to: shot.from, launch }))],
+    deaths: death === undefined ? [] : [{ unit: me, t: death, seed: 1 }], ghosts: new Map(death === undefined ? [] : [[4, me]]),
+    moves: new Map(steps ? [[4, [{ ...steps, path: [pt(39), pt(38)], from: pt(39), to: pt(38) }]]] : []) };
+}
+const mourned = (v: RenderInput['view']) => { v.units = v.units.filter(u => u.id !== 4); };
+/** When each blow whose clip is played lands. A clip that starts must run to its end: the board can't blend out of the middle of one. */
+function clips(p: CombatPlan, id = 4, change: (v: RenderInput['view']) => void = p.deaths.some(d => d.unit.id === id) ? mourned : () => {}) {
+  const f = frame(p, 0, change), show = player(), out: number[] = [];
+  let was: Row | undefined;
+  const lands = [...p.shots.map(s => s.launch + s.flight), ...p.clashes.map(c => c.t)];
+  for (let t = Math.min(...lands) - 5; t <= Math.max(...lands) + 700; t++) {
+    const row = show.show(f.at(t), 1).get(id), moving = row?.clip === HIT ? row.progress : 0, before = was?.clip === HIT ? was.progress : 0;
+    if (before > 0 && moving <= before) expect(before, `cut off at ${t}`).toBeGreaterThan(0.995);
+    if (moving > 0 && moving < before || moving > 0 && before === 0) { expect(moving, `picked up at ${t}`).toBeLessThan(0.005); out.push(t - 1); }
+    was = row;
+  }
+  return out;
+}
+
+it('plays the clip of a blow only when nothing takes over before it ends', () => {
+  expect(clips(blows([500]))).toEqual([500]);
+  // `planFor` lets a unit fall 60 ms after the blow that kills it.
+  expect(clips(blows([500], { death: 560 }))).toEqual([]);
+  expect(clips(blows([500], { death: 1119 }))).toEqual([]);
+  expect(clips(blows([500], { death: 1120 }))).toEqual([500]);
+  for (const gap of [0, 2, 63, 82, 113, 188, 260, 360, 619]) {
+    expect(clips(blows([500, 500 + gap])), `${gap}`).toEqual([500 + gap]);
+    expect(clips(blows([500, 500 + gap, 500 + 2 * gap])), `${gap} twice`).toEqual([500 + 2 * gap]);
+    expect(clips(blows([500, 500 + gap], { death: 560 + gap })), `${gap}, killed`).toEqual([]);
+    expect(clips(blows([500, 500 + gap, 500 + 2 * gap], { death: 560 + 2 * gap })), `${gap} twice, killed`).toEqual([]);
+  }
+  expect(clips(blows([500, 1120]))).toEqual([500, 1120]);
+  expect(clips(blows([500, 1120, 1740]))).toEqual([500, 1120, 1740]);
+  expect(clips(blows([500, 1120], { death: 1180 }))).toEqual([500]);
+  // Arrows may overtake one another, and a whole volley ends in one answer.
+  expect(clips(blows([900, 500]))).toEqual([900]);
+  expect(clips(blows([500, 690, 880, 1070, 1260]))).toEqual([1260]);
+});
+
+it('gives way to a strike from its wind-up on, standing or on the move, and to one at the same moment', () => {
+  // The strike begins 350 ms before it lands, and 120 ms before when he is still walking.
+  expect(clips(blows([500], { strikes: [1469] }))).toEqual([]);
+  expect(clips(blows([500], { strikes: [1470] }))).toEqual([500]);
+  const steps = { t0: 700, t1: 1300 };
+  expect(clips(blows([500], { strikes: [1239], steps }))).toEqual([]);
+  expect(clips(blows([500], { strikes: [1240], steps }))).toEqual([500]);
+  const clash = plan().clashes[0]!, give = { ...clash, lunge: false }, take = { ...give, attacker: 2, defender: 1, from: clash.to, to: clash.from };
+  for (const clashes of [[give, take], [take, give]]) {
+    const p = { ...plan(), shots: [], deaths: [], ghosts: new Map(), clashes } as CombatPlan, f = frame(p, 0);
+    for (const id of [1, 2]) {
+      expect(clips(p, id)).toEqual([]);
+      for (const t of [1351, 1699, 1700, 1900, 2320, 2349]) expect(one(f.at(t), id)!.clip, `${id} at ${t}`).toBe(STRIKE);
+    }
+  }
+});
+
+it('holds the clip of a blow that a wait at a body would break off, or let in halfway', () => {
+  // The wait is from 2162 to 2400.
+  const p = (at: number) => ({ ...duel(), clashes: [], shots: [{ ...plan().shots[0]!, target: 1, launch: 0, flight: at }] });
+  for (const at of [1543, 1900, 2161, 2162, 2300, 2399]) expect(clips(p(at), 1, killed(34)), `${at}`).toEqual([]);
+  for (const at of [1542, 2400]) expect(clips(p(at), 1, killed(34)), `${at}`).toEqual([at]);
+});
+
+it('shoves, tips and turns him for every blow, whether its clip plays or not', () => {
+  for (const gap of [2, 82, 188, 360]) {
+    const kinds = ['arrows', 'bolts'] as const, both = frame(blows([500, 500 + gap], { kinds: [...kinds] }), 0);
+    const each = kinds.map((kind, i) => frame(blows([500 + i * gap], { kinds: [kind] }), 0)), home = pt(38);
+    for (let t = 480; t < 1500; t += 20) {
+      const row = one(both.at(t), 4)!, parts = each.map(f => one(f.at(t), 4)!);
+      expect(row.x - home.x).toBeCloseTo(parts.reduce((n, r) => n + r.x - home.x, 0), 3);
+      expect(row.lean.x).toBeCloseTo(parts.reduce((n, r) => n + r.lean.x, 0), 5);
+      expect([row.gear, row.rest]).toEqual([parts[0]!.gear, parts[0]!.rest]);
+      if (t < 500 + gap + 620) expect([row.clip, row.facing]).toEqual([HIT, parts[t < 500 + gap ? 0 : 1]!.facing || row.facing]);
+    }
+  }
+  const fatal = frame(blows([500], { death: 560 }), 0, mourned), before = one(fatal.at(559), 4)!, after = one(fatal.at(560), 4)!;
+  expect([before.clip, before.progress, after.clip, after.progress]).toEqual([HIT, 0, FALL, 0]);
+  expect(before.x).not.toBeCloseTo(pt(38).x, 0);
+  expect(one(fatal.at(560 + DEATH_MS / 2), 4)!.progress).toBe(0.5);
+});
+
+it('shows the same blow at a moment however the replay got there', () => {
+  for (const p of [blows([500]), blows([500, 582, 1202]), blows([500, 688], { death: 748 }), blows([500], { strikes: [1400] })]) {
+    const f = frame(p, 0, p.deaths.length ? mourned : () => {}), of = (row?: Row) => row && [row.clip, row.progress, row.x, row.y, row.lean];
+    for (const ms of [1000 / 30, 1000 / 60]) {
+      const p1 = player(), back = player(), times = Array.from({ length: Math.floor(2500 / ms) }, (_, i) => i * ms);
+      const on = times.map(t => of(p1.show(f.at(t), ms).get(4))), rewound = [...times].reverse().map(t => of(back.show(f.at(t), ms).get(4))).reverse();
+      expect(rewound).toEqual(on);
+      expect(times.map(t => of(one(f.at(t), 4)))).toEqual(on);
+    }
+  }
+});
