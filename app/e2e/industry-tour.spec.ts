@@ -150,6 +150,25 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('supply-Machines')).toHaveCount(0);
     });
 
+    test('Command search connects units and materials in both directions', async ({ page }) => {
+      await openSave(page, germanyIndustrySave);
+      await page.keyboard.press('Meta+k');
+      const search = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
+      const description = page.locator('.command-text');
+      for (const [query, expected, name] of [
+        ['Tank', /Uses 1 Machines.*1 Steel.*1 Oil/, 'tank'],
+        ['what units need munitions?', /Musketmen.*Rocket Artillery.*Bombers/, 'munitions'],
+        ['what units need chips?', /Rocket Artillery.*Jet Fighters.*Stealth Bombers/, 'chips'],
+        ['Jet Bomber', /Uses 1 Microchip.*1 Munitions/, 'jet'],
+      ] as const) {
+        await search.fill(query);
+        await expect(description).toContainText(expected);
+        await expect(description).toBeInViewport();
+        expect(await description.evaluate((box) => box.scrollHeight <= box.clientHeight), query).toBe(true);
+        await shot(page, `industry-lookup-${name}-${vp.name}`);
+      }
+    });
+
     test('Research shows supplies from gunpowder through guided missiles', async ({ page }) => {
       await openSave(page, germanyIndustrySave);
       await page.getByRole('button', { name: /^Research/ }).click();
@@ -583,14 +602,16 @@ for (const vp of VIEWPORTS) {
       }, { tankId: staged.tankId, donorId: staged.donorId });
       expect(starvedId).toBe(950);
       await expect(page.getByTestId('supply-Machines')).toHaveText('0/1');
-      await expect(page.getByTestId('unit-unsupplied-steel')).toContainText('no Machines supply — Working Factories make Machines from Steel and Oil');
-      await expect(page.getByTestId('unit-strength-was')).toContainText('was 52: no Machines');
+      // gate-allow: the shared shortage formatter now inserts the material name.
+      const missingMachines = 'no Machines';
+      await expect(page.getByTestId('unit-unsupplied-steel')).toContainText(`${missingMachines} supply — Working Factories make Machines from Steel and Oil`);
+      await expect(page.getByTestId('unit-strength-was')).toContainText(`was 52: ${missingMachines}`);
       await shot(page, `industry-unit-unsupplied-${vp.name}`);
 
       await selectBomber(page, staged.donorId);
       const wing = page.getByTestId('air-wing');
       await expect(wing).toContainText('Uses 1 Machines · 1 Munitions');
-      await expect(wing.getByTestId('unit-unsupplied-steel')).toContainText('−25%: no Machines and Munitions supply');
+      await expect(wing.getByTestId('unit-unsupplied-steel')).toContainText(`−25%: ${missingMachines} and Munitions supply`);
       const supply = wing.locator('.up-stat-wide');
       const amounts = supply.locator('[data-amount]');
       await expect(amounts).toHaveCount(2);
