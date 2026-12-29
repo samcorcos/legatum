@@ -91,7 +91,7 @@ They change only preferences; they do not guarantee a particular outcome or obse
 
 Rush
 bypasses the default opening rule that suspends army production for the first settler.
-Otherwise zero-value/illegal choices remain excluded. Shared faction goals and tactical
+Otherwise zero-value/illegal choices remain excluded. Shared missions and tactical
 responses can override a bias. The existing inheritance sensitivity experiment uses the
 unbiased brain, so biased seats are excluded from that experiment, not compared to the
 wrong counterfactual.

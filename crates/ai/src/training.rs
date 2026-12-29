@@ -924,12 +924,12 @@ fn rollout(
         let seat_orders = if t == 1 {
             first.to_vec()
         } else {
-            let view = legatum_core::player_view(&s, b.seat);
+            let view = legatum_core::ai_view(&s, b.seat);
             let hard = seat_brain.tactical_orders(&view, seat_target);
             stance_orders(&view, stance, hard, centre, REACH + 1, b.city)
         };
         orders.insert(b.seat, seat_orders);
-        let foe_view = legatum_core::player_view(&s, b.enemy);
+        let foe_view = legatum_core::ai_view(&s, b.enemy);
         orders.insert(
             b.enemy,
             match foe {
@@ -1004,7 +1004,7 @@ fn full_rollout(
                 orders.insert(p, first.to_vec());
                 continue;
             }
-            let view = legatum_core::player_view(&s, p);
+            let view = legatum_core::ai_view(&s, p);
             let mut o = crate::Brain::orders(brain, &view);
             if p == b.seat {
                 o = stance_orders(&view, stance, o, b.at, REACH + 1, b.city);
@@ -1265,7 +1265,7 @@ impl BattleSearch {
         hidden_units: u32,
         kept: Option<Stance>,
     ) -> Self {
-        let view = legatum_core::player_view(&arena.state, battle.seat);
+        let view = legatum_core::ai_view(&arena.state, battle.seat);
         let centre = arena.to_arena(battle.at).unwrap_or(battle.at);
         let searched: BTreeSet<UnitId> = battle.units.iter().copied().collect();
         let in_arena: Vec<Order> = hard.iter().filter_map(|o| arena.order_in(o)).collect();
@@ -1737,7 +1737,7 @@ impl BattleSearch {
         if let (Some(real), Some(city), BattleKind::Attack) =
             (self.real.as_deref(), self.battle.city, self.battle.kind)
         {
-            let view = legatum_core::player_view(real, self.battle.seat);
+            let view = legatum_core::ai_view(real, self.battle.seat);
             if let Some(b) = breach_orders(&view, &self.seat_hard, city) {
                 cands.push((hard.0.clone(), Stance::Storm));
                 firsts.push(Some(b));
@@ -2200,7 +2200,7 @@ impl TrainingRun {
             if battles.is_empty() {
                 continue;
             }
-            let visible: BTreeSet<UnitId> = legatum_core::player_view(state, *seat)
+            let visible: BTreeSet<UnitId> = legatum_core::ai_view(state, *seat)
                 .units
                 .iter()
                 .map(|u| u.id)

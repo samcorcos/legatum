@@ -8,7 +8,7 @@ import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
 import type { Faction, ProductionItem, VeteranPerk } from '../types';
-import { destinations, searchDestinations, type Destination } from './commandDestinations';
+import { asksWhatIs, destinations, searchDestinations, type Destination } from './commandDestinations';
 import { CHAPTERS, ROUTES, missionTree } from '../missions/catalog';
 import { useMissionsUi } from '../missions/state';
 import { GUIDE_ALIASES, guideTopics } from './guideIndex';
@@ -78,6 +78,19 @@ it('answers a name typed as a question, and a word from the start only', () => {
   expect(find('What is steel?')[0]).toMatchObject({ label: 'Steel' });
   expect(find('how do I win')[0]!.label).toMatch(/^Winning/);
   expect(find('orders').some((r) => r.label === 'Borders')).toBe(false);
+});
+
+it('answers what a supply is for, however it is asked', () => {
+  load(true);
+  for (const query of ['what are munitions for', 'What are munitions used for?', 'what do munitions do', 'why do I need munitions', 'how do I get munitions', 'what is munitions good for ?']) {
+    expect(find(query)[0], query).toMatchObject({ label: 'Munitions', detail: 'Industry supply' });
+    expect(find(query)[0]!.text![0], query).toMatch(/^Your Riflemen, .*Rocket Artillery each use 1\.$/);
+  }
+  expect(find('what are munitions works for')[0]!.label).toBe('Munitions Works');
+  expect(find('what are riflemen for')[0]!.label).toBe('Rifleman');
+  // The thing itself comes before Claude's row, unlike a question that only shares its word.
+  expect(asksWhatIs('What are munitions for?', find('munitions')[0])).toBe(true);
+  expect(asksWhatIs('how do I get munitions', find('munitions')[0])).toBe(false);
 });
 
 it('names Guide headings that exist', () => {

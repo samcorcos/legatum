@@ -122,6 +122,15 @@ const ownNodes = (view: PlayerView, orders: readonly Order[]): MissionNode[] => 
     return text ? [missionNode(view, view.me, text, orders)] : [];
   });
 };
+/** Only the engine knows how much each team has given back. Never count queued gifts as progress. */
+export function giftLeft(node: MissionNode): number {
+  const deed = node.state === 'active' && node.text.gift !== undefined ? node.view?.deeds?.[node.text.gift] : undefined;
+  return deed && !deed.done ? deed.need - deed.have : 0;
+}
+
+export const pursuingGift = (view: PlayerView, orders: readonly Order[]): boolean =>
+  !view.finished && !!view.missions?.length && ownNodes(view, orders).some((node) => giftLeft(node) > 0);
+
 export function missionSummary(view: PlayerView, orders: readonly Order[] = []): MissionSummary {
   const nodes = ownNodes(view, orders), waits = (n: MissionNode) => Number(wonderToChoose(view, n, orders) === 'now');
   return {

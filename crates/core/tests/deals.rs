@@ -864,7 +864,7 @@ fn trade_resource_lease_transfers_for_thirty_turns_and_idles_users_on_expiry() {
 }
 
 #[test]
-fn resource_lease_cancels_on_war_levy_and_never_mints_or_reexports() {
+fn resource_lease_cancels_on_war_and_never_mints_or_reexports() {
     let mut s = game(3, true);
     for p in &mut s.players {
         p.techs.insert(TechId::IronWorking);

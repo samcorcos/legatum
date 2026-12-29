@@ -225,6 +225,25 @@ says whether it is on.
   turn boundary, cancel immediately on War or elimination, and refresh `resources::update_supply` after
   `diplomacy::resolve_boundary` so expiry/cancellation naturally idles newest users. `DiplomacyView::spare_supply` exposes
   each met living empire's `exportable_spare` for mutually revealed strategic resources when deals are on.
+- **Atomic lease renewal & 5-turn expiry warnings (rules 185, #3691).** Active strategic resource leases with
+  `1 <= turns_left <= LEASE_RENEWAL_WINDOW` (`5`) during planning can be renewed atomically between the exact same
+  supplier and buyer without requiring duplicate export capacity: `resources::renewable_exportable_spare` evaluates the
+  supplier's exportable supply as if those expiring `(supplier, buyer, resource)` leases were replaced (still capped
+  by the supplier's current deposits and domestic usage, so pillaged mines or other buyers' leases are
+  never over-committed). At boundary resolution (after `turns_left` decrements by 1, so planning `6 -> 5` is outside
+  the window and only `1..=4` remain eligible), `add_deal_resources` replaces the pair's expiring `(from, to, resource)`
+  leases (shortest-`turns_left` first) up to the new lease amount while deals are settling so ordinary spare stays
+  available to concurrent acceptances and no intervening deal can rely on uncontracted phantom imports. Once all deals
+  in the boundary pass have settled, any `exportable_spare` still remaining on a supplier restores those replaced
+  expiring leases (longest-`turns_left` first, in settlement order, never exceeding live `exportable_spare`), so failed
+  acceptances leave ordinary spare intact for the renewing buyer and no settlement order can over-commit a supplier or
+  reverse priority. `DiplomacyView` exposes `renewable_import_spare` and `renewable_export_credit`
+  (omitted when empty) for pairs with expiring leases. After `update_supply` at the turn boundary,
+  `diplomacy::emit_expiring_lease_warnings` inspects actually-delivered transfers (`effective_resource_transfers`) so
+  blocked or empty contracts never warn, and emits team-private
+  `Event::ResourceLeaseExpiring { player, from, resource, amount, turns_left }` when a delivering lease reaches `5`
+  turns left and letting all leases ending within `<= 5` turns lapse would leave the buyer short of current demand
+  (including Industry Munitions/Machines demand).
 - **Open Borders** (`TreatyKind::OpenBorders`, no upkeep, no breach cost). Offered and accepted only between two teams
   that have met, are at Peace (not War, not Alliance) and don't already have them. State:
   `DiplomacyState::open_borders` (team pairs, lower id first; omitted when empty); public in
@@ -319,20 +338,22 @@ says whether it is on.
     `GiveGold`, and draws the target's allies in; a breach or other boundary declaration does not block that turn's
     gift, nor does a declaration that core drops because an earlier diplomatic order to the same team took that
     team's one slot (`chosen_orders`) (#1454).
-  - **Moneyless Inca deal legality (`no_gold_rules`, #1406 / PR #1408, 2026-12-10):** for outgoing team treaties,
-    `offer_terms` returns `(0, 0)` and `plan_trade_offers` skips Gold/GPT strategic-resource buy and sell offers whenever
+  - **Moneyless Inca deal legality & barter (`no_gold_rules`, #1406 / PR #1408, rules 184 / #3691):** for outgoing team treaties,
+    `offer_terms` returns `(0, 0)` and `plan_trade_offers` skips Gold/GPT terms whenever
     the AI proposer itself (`no_gold`) or any living member of the target team (`team_has_no_gold`) uses no Gold, matching
-    core's `diplomacy.rs` `INCA_NO_GOLD_REASON` rule; 0-Gold wartime ally resource aid remains legal. For coalition gifts
+    core's `diplomacy.rs` `INCA_NO_GOLD_REASON` rule; 0-Gold wartime ally resource aid and non-Gold barter (`plan_barter_buy_order`:
+    spare strategic-for-strategic swap or surplus connected Food-for-resource swap with `gold = 0, gold_per_turn = 0`) remain legal
+    so Inca can acquire Oil and other needed supplies. For coalition gifts
     (`plan_coalition_gift`), `Order::GiveGold` targets a specific player, so a moneyless proposer skips gifting and Gold-using
     proposers filter out living moneyless players when picking a recipient.
-  - **Food and commercial roads (rules 176).** The AI looks for connected partners. It can offer 2 Gold per turn per Food needed by cities on roads facing starvation. It avoids another purchase during an active import deal and values incoming Food against recurring costs only, up to the remaining deficit. Sales use the connected export limit and strategic-resource seller checks (`crates/ai/src/deals.rs::food_need`, `food_terms_value`, `plan_trade_offers`).
-  - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, gated behind
+  - **Food and commercial roads (rules 176, 185).** The AI looks for connected partners. It can offer 2 Gold per turn per Food needed by cities on roads facing starvation. It avoids another purchase during an active import deal and values incoming Food at the starvation premium up to `food_need()`, plus (only when the actual proposer or AI itself is a moneyless Inca empire via `no_gold_for_food_barter`, never granting growth-Food GPT to a Gold teammate on a mixed team) a modest growth value for connected cities (`TRADE_INCOMING_GPT_PERCENT` = `21` lump Gold per Food/turn, strictly below outgoing Food's `30` cost, capped after existing incoming Food imports so zero arbitrage exists while enabling Inca Food-for-Oil barter; incoming Food can credit outgoing 30-turn strategic resource leases as well as outgoing GPT, never lump cash). Sales use the connected export limit and strategic-resource seller checks (`crates/ai/src/deals.rs::food_need`, `food_terms_value`, `plan_trade_offers`).
+  - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, rules 185 / #3691, gated behind
     `DiplomacyView::deals`, so `deals: false` simulations and pins are unchanged): values 30-turn resource leases from
-    `supply_value::own_gain_cached` / `own_loss_cached` with a strict `bid < ask` spread (marginal bid `40` Gold/PPT capped at
+    `supply_value::own_gain_cached` / `own_loss_cached` (and `resource_renewal_buy_gold` for expiring imports within `LEASE_RENEWAL_WINDOW`) with a strict `bid < ask` spread (marginal bid `40` Gold/PPT capped at
     `240`/unit, `0` for unwanted surplus or after pending/same-turn accepted buys in `resource_bought_committed`; ask
     `max(50, 50 * own_loss)` per unit, `85%` for peaceful allies, `0` for warring-ally aid; refused to threats,
     runaway leaders, betrayers, and enemies of our living allies), reading exportability from core
-    `DiplomacyView::spare_supply` minus pending/same-turn `resource_committed`. Standalone `TreatyKind::Trade` uses an
+    `DiplomacyView::spare_supply` plus `renewable_export_credit` minus pending/same-turn `resource_committed`. Proactively scales multi-unit bids (up to `3` Oil in Industry when Factories demand Oil and sellers hold spare) and proposes renewals for expiring incoming leases within `5` turns. Standalone `TreatyKind::Trade` uses an
     asymmetric `70%` incoming / `100%` outgoing GPT spread (`trade_gpt_value`: `21` vs `30` lump Gold per GPT) and
     applies `loan_allowed` to any lump-Gold outlay exceeding valued inbound goods. Active invasion targets
     (`deals.rs::is_active_invasion_target`, covering routed war plans, offensive `Operation` targets, active

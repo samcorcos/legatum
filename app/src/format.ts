@@ -79,6 +79,10 @@ export interface ReportLine {
   /** From the viewer's side: bad (red), good (green) or neutral. Always shown with an icon too. */
   tone: Tone;
   openInboxTeam?: number;
+  /** Opens Quick deals → Buy pre-filtered to this strategic resource (e.g. Find Oil). */
+  findResource?: Resource;
+  /** Opens the Deal Table pre-filled to renew an expiring strategic resource lease. */
+  renewLease?: { from: PlayerId; resource: Resource; amount: number };
   /** Your own finished technology: clicking the line shows its unlock card again. */
   reopenTech?: TechId;
   /** Your own era-up: clicking the line shows the takeover again (`era` is the 1-based `EraEntered.era`). */
@@ -186,6 +190,8 @@ export interface ReportContext {
   idleSupplyNames?(resource: Resource): string[];
   /** What a city's new population unlocked ("Settler"), from the post-turn view's forecasts. */
   growthUnlocks?(city: number, population: number): string | null;
+  /** Whether the viewer's Machines supply in Industry is limited by Oil (gates the Find Oil action on MachinesShortage). */
+  oilLimitedForMachines?: boolean;
   /** A claimed border tile's terrain and yields as its owner works it, when the viewer knows it. */
   claimedTile?(tile: Hex, owner: PlayerId): { terrain: string; yields: string | null } | null;
 }
@@ -214,6 +220,16 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitKindBefore: (id) => kindsBefore.get(id) ?? null,
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
     industry: isIndustryMode(after),
+    oilLimitedForMachines: (() => {
+      const ind = after.industry;
+      if (!ind) return undefined;
+      const oil = after.supply?.find((s) => s.resource === 'Oil');
+      const oilSupplied = oil?.revealed ? (typeof oil.supplied === 'number' ? oil.supplied : oil.supplied.total) : 0;
+      const oilSupply = ind.oil_available ?? oilSupplied;
+      const factories = ind.factory_cities?.length ?? 0;
+      const steelAvail = ind.steel_for_machines ?? ind.steel_supply;
+      return oilSupply === 0 || (factories > 0 && oilSupply < factories && oilSupply <= steelAvail);
+    })(),
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
@@ -942,6 +958,11 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
     const unitWord = e.idle === 1 ? 'unit is' : 'units are';
     text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Machines: ${e.idle} ${unitWord} idle`
       : e.used > 0 ? `${whose} Machines supply is restored` : `${whose} units no longer use Machines`;
+  }
+  if (e.type === 'ResourceLeaseExpiring') {
+    const rname = RESOURCE_INFO[e.resource].name;
+    const turnWord = e.turns_left === 1 ? 'turn' : 'turns';
+    text = `${whose} ${e.amount} ${rname} lease from ${who(ctx, e.from)} ends in ${e.turns_left} ${turnWord}`;
   }
   return { ...l, text: capEmpire(text), details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map((d) => capEmpire(plain(d))) };
 }
@@ -1857,11 +1878,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'ResourcesRevealed': {
       const name = RESOURCE_INFO[e.resource].name;
       const tech = resourceRevealedBy(e.resource, ctx.industry);
+      const oilCrisis = Boolean(ctx.industry && e.resource === 'Oil');
       return e.city === null
-        ? line('discoveries', `${tech ? techName(tech, ctx.industry) : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
+        ? line('discoveries', oilCrisis
+          ? `${tech ? techName(tech, ctx.industry) : 'Research'} reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit.`
+          : `${tech ? techName(tech, ctx.industry) : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
           players: [e.player],
           weight: mine(e.player) ? 1 : 0,
           tone: toneFor(e.player),
+          ...(oilCrisis && mine(e.player) ? { findResource: 'Oil' as const } : {}),
         })
         : line('economy', `${name} found near ${ctx.cityName(e.city)}: +${e.supply} ${name} supply`, {
           players: [e.player],
@@ -1877,10 +1902,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         : '';
       // Idle fell to 0 because the last user was lost, not because supply came back: no restoration claim.
       if (e.idle === 0 && e.used === 0) return line('economy', `No building or unit uses ${name} any more`, { players: [e.player], weight: 0, tone: 'neutral' });
+      const findOil = e.idle > 0 && mine(e.player) && e.resource === 'Oil' ? { findResource: 'Oil' as const } : {};
       return e.idle === 0
         ? line('economy', `${name} supply restored`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
         : line('economy', `Short of ${name}: ${idleCountText(e.idle)}.${users} You have ${e.supplied > 0 ? `${e.supplied} ${name}` : `no ${name}`} and need ${e.used}. ${fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`, {
-          at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false),
+          at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false), ...findOil,
         });
     }
     case 'SteelShortage': {
@@ -1917,6 +1943,21 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: mine(e.player) ? 2 : 0,
         tone: toneFor(e.player, false),
         details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
+        ...(mine(e.player) && ctx.oilLimitedForMachines !== false ? { findResource: 'Oil' as const } : {}),
+      });
+    }
+    case 'ResourceLeaseExpiring': {
+      const rname = RESOURCE_INFO[e.resource].name;
+      const turnWord = e.turns_left === 1 ? 'turn' : 'turns';
+      const supplier = who(ctx, e.from);
+      const text = e.player === ctx.me
+        ? `Your ${e.amount} ${rname} lease from ${supplier} ends in ${e.turns_left} ${turnWord}. Renew it to keep your supply.`
+        : `${cap(possessive(ctx, e.player))} ${e.amount} ${rname} lease from ${supplier} ends in ${e.turns_left} ${turnWord}.`;
+      return line('economy', text, {
+        players: [e.player, e.from],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player, false),
+        ...(e.player === ctx.me ? { renewLease: { from: e.from, resource: e.resource, amount: e.amount } } : {}),
       });
     }
     case 'SiegeBought':

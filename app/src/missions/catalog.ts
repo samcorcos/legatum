@@ -27,6 +27,8 @@ export interface MissionText {
   great_deed?: number;
   /** Which of `deeds` is a saving of Gold; absent when none is. */
   treasury?: number;
+  /** Index of the deed that counts gifts to other teams. */
+  gift?: number;
   /** Which of `deeds` is the city's growth; absent when none is. */
   grow?: number;
   /** Which deed is a world wonder: the player chooses which, and where. */

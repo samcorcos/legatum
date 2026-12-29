@@ -5,6 +5,7 @@ import type {
   BuildingKind,
   Faction,
   ImprovementKind,
+  ManufacturedGood,
   PlayerView,
   ProductionItem,
   Resource,
@@ -900,12 +901,43 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
   return swapped ? text.replace(/\bGold\b/g, 'Food') : text;
 }
 
+/** Show the payoff before the player has any units drawing on this supply. */
+export function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
+  const first = { Steel: 'Crossbowman', Munitions: 'Rifleman', Machines: 'EarlyTank' } as const;
+  const tech = unitRequires(first[good], true);
+  if (tech && !known.includes(tech)) {
+    const unlock = good === 'Munitions' ? 'lets you upgrade Musketmen to Riflemen'
+      : `unlocks ${pluralUnit(UNIT_NAME[first[good]])}`;
+    return `${techName(tech, true)} ${unlock}. Each needs 1 ${good} supply.`;
+  }
+  switch (good) {
+    case 'Steel': return 'Each Crossbowman needs 1 Steel. Factories use Steel to make Machines.';
+    case 'Munitions': return 'Riflemen, Trench Infantry, Infantry and Rocket Artillery each need 1 Munitions supply.';
+    case 'Machines': return 'Tanks and aircraft each need 1 Machines supply.';
+  }
+}
+
+export function industryProduct(building: BuildingKind): ManufacturedGood | null {
+  switch (building) {
+    case 'Forge': return 'Steel';
+    case 'MunitionsWorks': return 'Munitions';
+    case 'Factory': return 'Machines';
+    default: return null;
+  }
+}
+
+export function industryBuildingLine(building: BuildingKind, faction: Faction | undefined, known: readonly TechId[]): string | null {
+  const recipe = industryBuildingRecipe(building, faction, known.includes('Combustion'));
+  const good = industryProduct(building);
+  return good ? `${recipe} · ${industryUse(good, known)}` : recipe;
+}
+
 /** One short description for every production kind; detail, blockers and forecasts are separate. */
-export function itemSummary(item: ProductionItem, faction?: Faction, industry = false): string {
+export function itemSummary(item: ProductionItem, faction?: Faction, industry = false, known: readonly TechId[] = []): string {
   const deed = missionBuilding(item, faction);
   if (deed) return deed.summary;
   if (industry && item.kind === 'Building') {
-    const recipe = industryBuildingRecipe(item.building, faction);
+    const recipe = industryBuildingLine(item.building, faction, known);
     if (recipe) {
       if (faction === 'Egypt' && isWorkshopLine(item.building)) {
         return `0 Production · ${recipe}`;

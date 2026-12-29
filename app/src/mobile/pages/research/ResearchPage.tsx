@@ -42,8 +42,8 @@ export function Benefit({ entry, faction }: { entry: TechCardUnlock; faction: Fa
     <Art entry={entry} faction={faction} size={32} />
     <span className="m-rp-ben-t"><Amounts text={line} />{entry.yields.map(([k, v]) => <span key={k} className="m-rp-yield"> <YieldIcon k={k} size={13} />{v > 0 ? `+${v}` : v}</span>)}</span>
   </>;
-  if (!entry.strength && entry.notes.length === 0 && full === line) return <div className="m-rp-ben">{row}</div>;
-  return <Tip as="div" placement="top" className="m-rp-ben slip" content={<><b>{full}</b>{entry.strength && <div>Strength {entry.strength}</div>}{entry.notes.length > 0 && <div>{entry.notes.join(' · ')}</div>}</>}>{row}</Tip>;
+  if (!entry.strength && !entry.supply && entry.notes.length === 0 && full === line) return <div className="m-rp-ben">{row}</div>;
+  return <Tip as="div" placement="top" className="m-rp-ben slip" content={<><b>{full}</b>{entry.supply && <div><Amounts text={entry.supply} /></div>}{entry.strength && <div>Strength {entry.strength}</div>}{entry.notes.length > 0 && <div>{entry.notes.join(' · ')}</div>}</>}>{row}</Tip>;
 }
 
 export function ResearchPage() {

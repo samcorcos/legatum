@@ -45,8 +45,8 @@ for (const size of SIZES) test.describe(`Menu sheet at ${size.width}×${size.hei
     await expect(sheet.locator('h2')).not.toBeEmpty();
     await expect(sheet).toContainText(/Turn 1 · /);
     await expect(sheet.getByTestId('menu-kept')).toHaveText(/^Saved/);
-    // The spec's rows (turn 1 has no earlier turn to load), then Exit to title last.
-    for (const id of ['menu-settings', 'menu-guide', 'menu-cities', 'menu-save', 'menu-more', 'menu-exit']) await expect(sheet.getByTestId(id)).toBeVisible();
+    // The spec's rows (turn 1 has no earlier turn to load), then End game, and Exit to title last.
+    for (const id of ['menu-settings', 'menu-guide', 'menu-cities', 'menu-save', 'menu-more', 'menu-end', 'menu-exit']) await expect(sheet.getByTestId(id)).toBeVisible();
     await expect(sheet.getByTestId('menu-earlier')).toHaveCount(0);
     await expect(sheet.locator('.m-rows .m-row').last()).toHaveAttribute('data-testid', 'menu-exit');
     // Nothing in the menu is the next action: no filled button, no tracked capitals.

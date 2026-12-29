@@ -309,6 +309,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['restored, yours', ev({ type: 'MachinesShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
     ['a rival’s', ev({ type: 'MachinesShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
   ],
+  ResourceLeaseExpiring: [
+    ['yours', ev({ type: 'ResourceLeaseExpiring', player: 0, from: 2, resource: 'Oil', amount: 2, turns_left: 5 }), 'bad'],
+    ['a rival’s', ev({ type: 'ResourceLeaseExpiring', player: 2, from: 0, resource: 'Oil', amount: 2, turns_left: 5 }), 'neutral'],
+  ],
   UnitPromoted: [['yours', ev({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Archer', level: 2, healed: 0, at }), 'good']],
   UnitSpecialized: [['yours', ev({ type: 'UnitSpecialized', unit: 7, owner: 0, unit_kind: 'Spearman', perk: 'Shock', at }), 'good']],
   UnitNamed: [['yours', ev({ type: 'UnitNamed', unit: 7, owner: 0, unit_kind: 'Spearman', name: 'Ironsides of Amyclae', deed: 'HeldGround', place: 'Amyclae', at }), 'good']],

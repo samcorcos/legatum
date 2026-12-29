@@ -3,7 +3,7 @@ import { useGame, type State } from '../store';
 import type { Destination } from './commandDestinations';
 
 /** What the menu can do now. The menu and the command bar both show these. */
-export interface MenuAction { id: 'save' | 'load' | 'pause' | 'feedback' | 'sendFeedback' | 'exit'; label: string; aliases: string; run(): void }
+export interface MenuAction { id: 'save' | 'load' | 'pause' | 'feedback' | 'sendFeedback' | 'end' | 'exit'; label: string; aliases: string; run(): void }
 
 /**
  * The orders a player gives by name, by the first words of their buttons, with other words for them. Only these run on Enter
@@ -83,6 +83,7 @@ export function actions(s: State, menu: readonly MenuAction[]): Destination[] {
     // Ready ends your turn, so "end turn" is its name too; taking Ready back is the opposite.
     ...(ready ? { aliases: 'unready undo change orders' } : { name: 'End turn', aliases: 'next finish done submit ready' }), order: true, go: () => { if (current()) requestReady(s.seat); } });
   if (s.canPing()) rows.push({ label: 'Ping a tile', detail: 'For your teammate', aliases: 'mark point show', order: true, go: () => s.setPingMode(true) });
+  if (s.canPin()) rows.push({ label: 'Pin cities', detail: 'On the map', aliases: 'pins map tacks', order: true, go: () => s.setPinMode(true) });
   const card = cardActions(current).flatMap((a, _, all) => {
     const same = all.filter((b) => b.label === a.label), nth = same.indexOf(a);
     if (same.length === 1) return [a];

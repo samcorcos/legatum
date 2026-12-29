@@ -146,7 +146,7 @@
     },
     {
      "k": "p",
-     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **30-turn strategic resource leases**. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can lease spare Iron, Niter, Coal, Oil or Silicon once both sides have revealed them. Gold now moves when the deal starts. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
+     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **30-turn strategic resource leases**. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can lease spare Iron, Niter, Coal, Oil or Silicon once both sides have revealed them. When a strategic resource lease has 5 turns or fewer left, the same two empires can renew it. Any spare supply adds new units first, and the rest replaces the expiring lease with a fresh 30-turn deal. Gold now moves when the deal starts. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
     },
     {
      "k": "p",
@@ -170,7 +170,7 @@
     },
     {
      "k": "p",
-     "t": "**Open Borders** let each side’s units enter the other’s land at Peace. They share no sight. Either side can close them for free, and they also end if the two go to War or sign an Alliance. Units left inside may stay, but can’t attack, heal or fortify there. A closed country (Sakoku) never opens its borders."
+     "t": "**Open Borders** let each side’s units enter the other’s land at Peace. They share no sight. Either side can close them for free, and they also end if the two go to War or sign an Alliance. Units left inside may stay, but can’t attack, heal or fortify there."
     },
     {
      "k": "p",

@@ -450,6 +450,13 @@ fn to_json<T: serde::Serialize>(v: &T) -> Result<String, String> {
     serde_json::to_string(v).map_err(|e| format!("serialize: {e}"))
 }
 
+/// `parse_view` for the advisor and the automation: they plan from a player's own view, without its charts.
+fn parse_planning_view(view_json: &str) -> Result<PlayerView, String> {
+    let mut view = parse_view(view_json)?;
+    view.history = None;
+    Ok(view)
+}
+
 /// Parse and structurally validate an untrusted `PlayerView` JSON before passing it into
 /// core/AI helpers so mismatched dimensions, empty tiles, or unknown player IDs return `Err`
 /// rather than panicking (which would abort WASM).
@@ -1065,6 +1072,12 @@ impl Game {
         Ok(())
     }
 
+    pub fn end_early_inner(&mut self) -> Result<(), String> {
+        self.session.end_early()?;
+        self.invalidate_view();
+        Ok(())
+    }
+
     pub fn save_json(&self) -> String {
         self.session.save_json()
     }
@@ -1231,7 +1244,7 @@ pub(crate) fn suggest_deal_with_resources(
         session.state.team_of(from_id),
         session.state.team_of(to_id),
     );
-    let ai_view = player_view(&state, to_id);
+    let ai_view = legatum_core::ai_view(&state, to_id);
     let requester_view = player_view(&session.state, from_id);
     // A quote is for this exact pair of players, even if their teammates have other
     // connections. Check only what each side can see about its own supply.
@@ -1811,6 +1824,11 @@ impl Game {
         js(guard(|| self.continue_after_victory_inner()))
     }
 
+    /// End the game now, at the player's request ("End game").
+    pub fn end_early(&mut self) -> Result<(), BindErr> {
+        js(guard(|| self.end_early_inner()))
+    }
+
     /// Plan one more AI empire's orders for this turn while the human plans, and return how many
     /// are still to plan (see `Session::plan_ahead`). End Turn uses what is planned and plans
     /// the rest, so calling this any number of times, or never, plays the same game.
@@ -2026,6 +2044,16 @@ impl Game {
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    #[test]
+    fn planning_views_drop_the_charts_a_player_sees() {
+        let setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        game.session.step(&Default::default());
+        let view = to_json(&player_view(&game.session.state, PlayerId(0))).unwrap();
+        assert!(parse_view(&view).unwrap().history.is_some());
+        assert!(parse_planning_view(&view).unwrap().history.is_none());
+    }
 
     #[test]
     fn advisor_plans_turn_one_from_its_own_view() {
@@ -3879,7 +3907,7 @@ pub fn advisor_brain(view: &PlayerView, faction: Faction) -> Box<dyn legatum_ai:
 }
 
 pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
-    let mut view = parse_view(view_json)?;
+    let mut view = parse_planning_view(view_json)?;
     let me = view.me;
     let seat = view
         .players
@@ -3945,7 +3973,7 @@ pub fn visible_events_json(
 }
 
 pub fn explore_step_json(view_json: &str, unit: u32) -> Result<String, String> {
-    let view = parse_view(view_json)?;
+    let view = parse_planning_view(view_json)?;
     to_json(&legatum_ai::explore_step(&view, UnitId(unit)))
 }
 
@@ -3988,7 +4016,7 @@ struct CityAutomationPlan {
 }
 
 pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result<String, String> {
-    let view = parse_view(view_json)?;
+    let view = parse_planning_view(view_json)?;
     let orders: Vec<Order> =
         serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
     let mut result = CityAutomationPlan {

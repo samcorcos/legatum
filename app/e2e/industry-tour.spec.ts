@@ -142,6 +142,19 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('supply-Machines')).toHaveCount(0);
     });
 
+    test('Industrialization explains the first use before Rifling', async ({ page }) => {
+      await openSave(page, germanyIndustrySave);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: true }));
+      await page.locator('.tree-node[data-tech="Industrialization"]').click();
+      const works = page.locator('.tree-inspector .era-unlock').filter({ hasText: 'Munitions Works' });
+      await expect(works).toContainText('Rifling lets you upgrade Musketmen to Riflemen');
+      await works.scrollIntoViewIfNeeded();
+      await shot(page, `industry-works-tech-${vp.name}`);
+      await page.locator('.tree-node[data-tech="Rifling"]').click();
+      await expect(page.locator('.tree-inspector')).toContainText('Uses 1 Munitions');
+      await shot(page, `industry-rifling-${vp.name}`);
+    });
+
     test('Machine-Age HUD, CityPanel Factory/corridor/Egypt, UnitPanel unsupplied_steel, and road-corridor map overlay', async ({ page }) => {
       test.setTimeout(120_000);
       await openSave(page, germanyIndustrySave);
@@ -426,6 +439,7 @@ for (const vp of VIEWPORTS) {
       await expect(page.locator('.city-panel')).toContainText('Uses 1 Munitions');
       await shot(page, `industry-donor-munitions-${vp.name}`);
       await page.locator('.city-panel').getByText('Munitions Works', { exact: true }).scrollIntoViewIfNeeded();
+      await expect(page.locator('.city-panel .prod-effect').filter({ hasText: '1 Niter + 1 Coal' })).toContainText('Riflemen');
       await shot(page, `industry-munitions-card-${vp.name}`);
 
       // Select Cavalry to verify Upgrade to Early Tank shows ONLY "Uses 1 Machines" (never raw Oil).
@@ -452,9 +466,15 @@ for (const vp of VIEWPORTS) {
       await shot(page, `industry-hud-steel-${vp.name}`);
 
       // Click Munitions chip to inspect breakdown tooltip.
+      await page.keyboard.press('Escape');
+      await munitionsChip.hover();
+      await expect(page.getByRole('tooltip').locator('.tip-summary')).toContainText('Riflemen');
+      await expect(page.getByRole('tooltip').locator('.tip-summary')).toBeInViewport();
+      await shot(page, `industry-hover-munitions-${vp.name}`);
       await munitionsChip.click();
       await expect(page.getByTestId('munitions-tip')).toBeVisible();
       await expect(page.getByTestId('munitions-tip')).toContainText(`Munitions Works in ${staged.capName}`);
+      await expect(page.getByTestId('munitions-tip')).toBeInViewport();
       await shot(page, `industry-hud-munitions-${vp.name}`);
 
       // Click Machines chip to inspect breakdown tooltip & bottleneck diagnosis.
@@ -644,6 +664,11 @@ test.describe('Industry (Beta) phone supply rail & aircraft stats at 320x568', (
     await expect(page.getByTestId('steel-tip')).toBeVisible();
     await page.getByRole('button', { name: 'Close' }).first().tap();
     await expect(page.getByTestId('steel-tip')).toHaveCount(0);
+    await munitions.tap();
+    await expect(page.getByTestId('munitions-tip')).toContainText('Rifling lets you upgrade Musketmen to Riflemen');
+    await expect(page.getByTestId('munitions-tip')).toBeInViewport();
+    await shot(page, 'industry-mobile-munitions-320x568');
+    await page.getByRole('button', { name: 'Close' }).first().tap();
     await machines.tap();
     await expect(page.getByTestId('machines-tip')).toBeVisible();
     await expect(page.getByTestId('machines-tip')).toContainText('Stealth Fighter');

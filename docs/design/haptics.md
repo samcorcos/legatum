@@ -26,7 +26,7 @@ This is the single source of truth for Legatum haptics. The iPhone app plays the
 | `select` (haptic only) | Phone-native pages (every phone): a page's Back, a Settings switch row, swiping or tapping the strip to the next people on the faction pager, a medallion, a seat row, a segmented choice, More options | `selectionFeedback()` | `touchHaptic` (`mobile/kit/Page.tsx`, `mobile/pregame/`) |
 | `commit` (haptic only) | Phone-native pages: Start game, Watch AI vs AI, Play as or Choose on the pager, Join, Host a game, Take seat, Ready | `impactFeedback('medium')` | `touchHaptic` |
 | `select` | The first tap of a two-tap action arms it. In the phone shell: End turn anyway, Ready with a player away, a host's Open seat or Remove, a synced game's ×, Delete account; also choosing a turn on Load an earlier turn and Not now on the goal plate. In the desktop Account window: a synced game's × (its second click adds no `commit`) | `selectionFeedback()` | A second tap within about 350 ms of arming is a double tap: ignored, with no haptic (`mobile/kit/useTwoTap.ts`). The armed row says what the second tap does, in its second line or on its button (`mobile/sheets/ThisTurnSheet.tsx`, `TurnExtras.tsx`, `pages/AccountPage.tsx`, `pages/EarlierTurnPage.tsx`, `ui/AccountDialog.tsx`) |
-| `commit` | Phone shell: the second tap of a two-tap action, Go back to turn N, Save and report or End the turn with my orders cleared on the turn-failure plate | `impactFeedback('medium')` | Ordering the faction goal from its plate is the goal action's `commit` above |
+| `commit` | Phone shell: the second tap of a two-tap action, Go back to turn N, Save and report or End the turn with my orders cleared on the turn-failure plate | `impactFeedback('medium')` | Ordering a great deed from its plate is the deed action's `commit` above |
 
 ## Turn resolution (fire when the turn result is applied, in narrative order, spaced about 120 ms apart, at most 4 per turn — the most important win)
 
@@ -41,8 +41,8 @@ This is the single source of truth for Legatum haptics. The iPhone app plays the
 | `cityLost` | The viewer lost a city | `notificationFeedback('error')` |
 | `techComplete` | The viewer completed research | `notificationFeedback('success')` |
 | `buildingComplete` | A viewer building completed (Great Work: see below) | `impactFeedback('light')` |
-| `greatWork` | Viewer Great Work, faction goal or milestone VP gained | `notificationFeedback('success')` + `impactFeedback('heavy')` |
-| `vpGained` | Viewer VP increased from a title | `impactFeedback('medium')` |
+| `greatWork` | The viewer built a world wonder or a great deed's building, or completed a mission | `notificationFeedback('success')` + `impactFeedback('heavy')` |
+| `vpGained` | A mission scores again for the viewer | `impactFeedback('medium')` |
 | `vpGained` | A treaty took effect for the viewer's team (an accepted Peace, Alliance or Open Borders offer, with any deal Gold); its moment card's tier sting voices it (`sting.notable`; `sting.major` for an Alliance) | `impactFeedback('medium')` |
 | `vpLost` | The viewer lost a title | `notificationFeedback('warning')` |
 | `warning` | Bankruptcy disband forecast, a city starving, or an enemy adjacent to a city (first time only); Live game feedback stopped (at once for a blocked or missing mic; after 10 s of the speech service being offline, then every 5 min while it stays down) | `notificationFeedback('warning')` |

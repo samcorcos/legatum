@@ -279,6 +279,10 @@ export function handleGameKey(e: KeyboardEvent) {
     case 'X':
       if (e.shiftKey) disbandSelected();
       break;
+    case 'n':
+    case 'N':
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) s.setPinMode(!s.pinMode);
+      break;
     case 'p':
     case 'P':
       if (e.shiftKey) pillageSelected();

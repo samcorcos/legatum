@@ -246,3 +246,6 @@
 @media (min-height: 600px) { .ms-pick.phone { max-height: 52vh; } }
 .ms-mpage .ms-why-text { font-size: 18px; }
 .ms-pick.phone .ms-cities { overscroll-behavior: contain; }
+
+.ms-gift label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 14px; }
+.ms-gift select { max-width: 100%; padding: 6px; font: inherit; }

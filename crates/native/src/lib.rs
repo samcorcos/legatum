@@ -309,6 +309,7 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
                 .and_then(s),
             "end_turn" => g.end_turn(a.s(0)?).and_then(s),
             "continue_after_victory" => g.continue_after_victory().map(|()| Value::Null),
+            "end_early" => g.end_early().map(|()| Value::Null),
             "plan_ahead" => g.plan_ahead().map(|v| json!(v)),
             "training_game_id" => s(g.training_game_id()),
             "training_begin" => g.training_begin(a.f64(0)?).and_then(s),

@@ -2,6 +2,7 @@ import { unitClass } from '../data';
 import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
+import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
 import { deathPos, DEATH_MS, glideEase, lungeAmount, stepPos, world, type CombatPlan, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, CITY_UNIT_DROP, HEX_SIZE, pieceOffset } from './grid';
 import type { RenderInput } from './render';
@@ -15,6 +16,9 @@ export interface Walk { path: readonly Hex[]; share: number; elapsed: number }
 
 /** crates/render/src/board.rs, `Pose::read`. */
 const enum Clip { Rest, Walk, Strike, Hit, Fall }
+/** Added to the clip of an aircraft in the air, which has no stand. Its height is where the others have what they walk, and its bank where they have how far. */
+const ALOFT = 8;
+const IN_THE_AIR: Record<AirSpot['clip'], Clip> = { cruise: Clip.Rest, strike: Clip.Strike, fall: Clip.Fall };
 /** Share of a strike at which it lands. */
 export const CONTACT = 0.35;
 const STRIKE_MS = 1000;
@@ -383,13 +387,16 @@ export interface Poses {
   rows: Float32Array;
   /** Where each body stands, in map pixels, and the tile it is drawn on. Its marks go there too. */
   places: Map<number, Pt & { home: number }>;
+  /** The aircraft in the air now, by number: the tile each is drawn on, and how much of it this seat sees. */
+  air: Map<number, { home: number; share: number }>;
   /** Someone is still turning or easing into place, so another frame is due. */
   settling: boolean;
 }
 
 /** One map's units, with what each body was doing on the last frame. */
 export function unitPoser() {
-  let shown: { view: PlayerView; plan?: CombatPlan; plane?: number; members: Member[]; pieces: UnitPiece[] } | undefined;
+  let shown: { view: PlayerView; plan?: CombatPlan; plane?: number; members: Member[]; flyers: Flyer[]; pieces: UnitPiece[] } | undefined;
+  let looks = new Map<number, AirLook>();
   let memory = new Map<number, Memory>();
   let rooms = new Map<Beat, number>();
   let giving: ReturnType<typeof givingWay> | undefined;
@@ -399,11 +406,13 @@ export function unitPoser() {
   return {
     /** The units to name, when they differ from the last call's. */
     cast(input: RenderInput): UnitPiece[] | undefined {
-      const { view } = input, plan = input.fx?.plan, plane = shownPlane(input);
+      const { view } = input, plan = input.fx?.plan, plane = shownPlane(input, true);
       if (shown?.view === view && shown.plan === plan && shown.plane === plane?.id) return;
       if (shown?.view.me !== view.me) memory.clear();
       const all = members(view, plan, plane);
-      shown = { view, plan, plane: plane?.id, members: all, pieces: all.map(m => unitPiece(view, m.unit)) };
+      // As with the fallen, only a fight of this seat's own events of this turn.
+      const flyers = plan?.seat === view.me && plan.turn === view.turn ? flyersOf(plan) : [];
+      shown = { view, plan, plane: plane?.id, members: all, flyers, pieces: [...all.map(m => m.unit), ...flyers.map(asPiece)].map(u => unitPiece(view, u)) };
       rooms = new Map();
       const teams = new Map(view.players.map(p => [p.id, p.team]));
       allied = (a, b) => a === b || teams.get(a) !== undefined && teams.get(a) === teams.get(b);
@@ -413,14 +422,14 @@ export function unitPoser() {
     },
     pose(input: RenderInput, now: number): Poses {
       const { view, fx, cam } = input;
-      const rows: number[] = [], places: Poses['places'] = new Map();
+      const rows: number[] = [], places: Poses['places'] = new Map(), air: Poses['air'] = new Map();
       const next = new Map<number, Memory>();
       const dt = Math.max(0, now - last);
       last = now;
       let settling = false;
       if (!shown || !(cam.zoom > 0)) {
         memory = next;
-        return { rows: new Float32Array(), places, settling };
+        return { rows: new Float32Array(), places, air, settling };
       }
       const slots = slotsAt(shown.members, fx?.plan, fx?.t ?? 0, allied);
       const towns = new Set(view.cities.map(c => `${c.pos.q},${c.pos.r}`));
@@ -562,7 +571,23 @@ export function unitPoser() {
         places.set(u.id, { ...place, home });
       });
       memory = next;
-      return { rows: new Float32Array(rows), places, settling };
+      if (fx) shown.flyers.forEach((f, i) => {
+        const spot = f.at(fx.t);
+        if (!spot) return;
+        const { home, share } = sighted(view, f, spot);
+        air.set(f.id, { home, share });
+        // One that set out as a sprite stays one until it is back.
+        if (home >= 0 && looks.get(f.id)?.solid !== false) rows.push(shown!.members.length + i, home, spot.x, spot.y, spot.heading, 1,
+          ALOFT + IN_THE_AIR[spot.clip], clamp(spot.share), spot.height, spot.roll, 1 - clamp(spot.alpha * share), spot.x, spot.y, 0, 0);
+      });
+      return { rows: new Float32Array(rows), places, air, settling };
+    },
+    /** How every aircraft of the fight is drawn, now that the board has said which pieces it `has`. */
+    looks({ air }: Poses, has: ReadonlySet<number>): ReadonlyMap<number, AirLook> {
+      // A solid one's bombs still fall once it is gone.
+      const all = new Map(shown?.flyers.flatMap(f => { const was = looks.get(f.id); return was?.solid ? [[f.id, was] as const] : []; }));
+      for (const [id, { home, share }] of air) all.set(id, { solid: looks.get(id)?.solid !== false && (home < 0 || has.has(id)), share });
+      return looks = all;
     },
   };
 }

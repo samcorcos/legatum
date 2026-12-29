@@ -15,12 +15,14 @@ import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
+import { NO_CHAT, useChat } from './ask/askState';
 import { CommandBar, useCommandBar } from './CommandBar';
 import { RazeConfirm } from './RazeConfirm';
 import { ImproveRow } from './UnitImprovements';
 
 const close = vi.fn(), menu = vi.fn();
 beforeEach(() => {
+  useChat.setState(NO_CHAT, true);
   close.mockClear();
   menu.mockClear();
   useMapDisplay.setState({ enabled: false });

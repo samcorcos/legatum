@@ -1226,7 +1226,7 @@ pub fn chance_in_with(state: &GameState, me: PlayerId, decisions: &crate::Decisi
     {
         return 0;
     }
-    WinFacts::of(&legatum_core::player_view(state, me))
+    WinFacts::of(&legatum_core::ai_view(state, me))
         .with_relative(decisions)
         .search_chance()
 }

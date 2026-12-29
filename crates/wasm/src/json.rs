@@ -126,7 +126,7 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
     Ok(state)
 }
 
-/// Before rules 185 a game could be played without missions, for the Age cards' VP. Tooling reads
+/// Before rules 186 a game could be played without missions, for the Age cards' VP. Tooling reads
 /// such a position as one where no empire has begun a mission yet, in the newest Age it had
 /// reached. A game that did play missions keeps its own edition, which may be refused.
 fn adopt_missions(v: &mut Value) {
@@ -227,9 +227,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-184 saved state as a current (rules-185) one, for analysis that starts from
+/// Read a rules-49 to rules-185 saved state as a current (rules-186) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 184) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 185) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). A state
 /// of another edition of the mission trees, or on rules it does not name, is refused. See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
@@ -684,8 +684,9 @@ mod tests {
         // Rules 182: two missions for each Age, prizes and city automation (#3520). Save shape unchanged.
         // Rules 183: Industry (Beta) composable material chains — Forge Steel, Munitions Works, Factory Machines, Steam Power Iron supply (#3691).
         // Rules 184: Industry (Beta)'s own technology tree; every empire knows the technologies its tree leaves out (#3784).
-        // Rules 185: Age cards, faction goals and wonder races stop scoring; missions and held rival capitals are the only VP (#3872).
-        assert_eq!(legatum_core::RULES_VERSION, 185);
+        // Rules 185: Oil-crisis diplomacy, atomic lease renewal, 5-turn expiry warnings & Inca barter (#3691).
+        // Rules 186: Age cards, faction goals and wonder races stop scoring; missions and held rival capitals are the only VP (#3872).
+        assert_eq!(legatum_core::RULES_VERSION, 186);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

@@ -516,10 +516,26 @@ fn resource_transfers(
     resource_transfers_with_visible(state, viewer, None)
 }
 
+pub(crate) fn effective_resource_transfers_min_turns(
+    state: &GameState,
+    min_turns_left: u32,
+) -> Vec<(PlayerId, PlayerId, Resource, i32, u32)> {
+    resource_transfers_with_visible_min_turns(state, None, None, min_turns_left)
+}
+
 fn resource_transfers_with_visible(
     state: &GameState,
     viewer: Option<PlayerId>,
     visible: Option<&crate::bitset::BitSet>,
+) -> Vec<(PlayerId, PlayerId, Resource, i32, u32)> {
+    resource_transfers_with_visible_min_turns(state, viewer, visible, 1)
+}
+
+fn resource_transfers_with_visible_min_turns(
+    state: &GameState,
+    viewer: Option<PlayerId>,
+    visible: Option<&crate::bitset::BitSet>,
+    min_turns_left: u32,
 ) -> Vec<(PlayerId, PlayerId, Resource, i32, u32)> {
     let Some(d) = state.diplomacy.as_ref() else {
         return Vec::new();
@@ -533,7 +549,7 @@ fn resource_transfers_with_visible(
     let mut active_indices = Vec::with_capacity(d.resource_deals.len());
     let mut remaining: BTreeMap<(PlayerId, Resource), i32> = BTreeMap::new();
     for (idx, deal) in d.resource_deals.iter().enumerate() {
-        if deal.turns_left == 0 || deal.amount <= 0 || !is_strategic(deal.resource) {
+        if deal.turns_left < min_turns_left || deal.amount <= 0 || !is_strategic(deal.resource) {
             continue;
         }
         let from = state.player(deal.from);
@@ -793,6 +809,101 @@ fn exportable_spare_inner(
     let used = in_use(state, p, resource) + reserved(state, p, resource, None).len() as i32;
     (own + imported + synthetic_supply(state, p, resource, &state.player(p).supply) - used)
         .clamp(0, own)
+}
+
+/// Exportable supply `supplier` can commit to `receiver` for `resource` when atomically
+/// replacing live expiring leases (`turns_left <= diplomacy::LEASE_RENEWAL_WINDOW`) between the
+/// exact same `(supplier, receiver, resource)` pair. Never exceeds what `supplier`'s own
+/// deposits and domestic usage actually support if those expiring leases are replaced.
+pub fn renewable_exportable_spare(
+    state: &GameState,
+    supplier: PlayerId,
+    receiver: PlayerId,
+    resource: Resource,
+    viewer: Option<PlayerId>,
+) -> i32 {
+    renewable_exportable_spare_with_window(
+        state,
+        supplier,
+        receiver,
+        resource,
+        viewer,
+        crate::diplomacy::LEASE_RENEWAL_WINDOW,
+    )
+}
+
+/// Same as [`renewable_exportable_spare`] with an explicit upper bound on `turns_left`
+/// (at turn boundary resolution after `turns_left` decrements by 1, callers pass
+/// `LEASE_RENEWAL_WINDOW - 1` so leases that had 6 turns left during planning are not treated as
+/// renewable).
+pub(crate) fn renewable_exportable_spare_with_window(
+    state: &GameState,
+    supplier: PlayerId,
+    receiver: PlayerId,
+    resource: Resource,
+    viewer: Option<PlayerId>,
+    max_turns_left: u32,
+) -> i32 {
+    let mut all_exported = 0i32;
+    let mut expiring_to_receiver = 0i32;
+    for deal in committed_leases(state) {
+        if deal.from == supplier && deal.resource == resource {
+            all_exported += deal.amount;
+            if deal.to == receiver && deal.turns_left <= max_turns_left {
+                expiring_to_receiver += deal.amount;
+            }
+        }
+    }
+    if expiring_to_receiver == 0 {
+        return exportable_spare_inner(state, supplier, resource, viewer);
+    }
+    let other_exported = all_exported - expiring_to_receiver;
+    let own_if_replaced = (deposits_only(state, supplier, resource) - other_exported).max(0);
+    if own_if_replaced == 0 {
+        return 0;
+    }
+    let imported: i32 = resource_transfers(state, viewer)
+        .into_iter()
+        .filter(|(_, to, r, _, _)| *to == supplier && *r == resource)
+        .map(|(_, _, _, amount, _)| amount)
+        .sum();
+    let used =
+        in_use(state, supplier, resource) + reserved(state, supplier, resource, None).len() as i32;
+    (own_if_replaced
+        + imported
+        + synthetic_supply(state, supplier, resource, &state.player(supplier).supply)
+        - used)
+        .clamp(0, own_if_replaced)
+}
+
+/// Extra export capacity `supplier` unlocks specifically when renewing expiring leases to
+/// `receiver` for `resource`, over and above ordinary `exportable_spare`.
+pub(crate) fn renewal_credit(
+    state: &GameState,
+    supplier: PlayerId,
+    receiver: PlayerId,
+    resource: Resource,
+    viewer: Option<PlayerId>,
+) -> i32 {
+    (renewable_exportable_spare(state, supplier, receiver, resource, viewer)
+        - exportable_spare_inner(state, supplier, resource, viewer))
+    .max(0)
+}
+
+/// Whether losing `amount` units of `resource` would leave `buyer` short of current demand
+/// (active users plus builds in progress, including Industry Munitions and Machines demand).
+pub(crate) fn losing_lease_causes_shortage(
+    state: &GameState,
+    buyer: PlayerId,
+    resource: Resource,
+    amount: i32,
+) -> bool {
+    if amount <= 0 {
+        return false;
+    }
+    let demand =
+        in_use(state, buyer, resource) + reserved(state, buyer, resource, None).len() as i32;
+    demand > 0 && supplied(state, buyer, resource) - amount < demand
 }
 
 /// [`exportable_spare`] for every alive player and strategic resource in one pass over the map,

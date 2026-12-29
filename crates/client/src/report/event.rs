@@ -1824,13 +1824,18 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 None => {
                     let tech = resources::revealed_by(ctx.after.rule_experiments, *resource)
                         .map_or("Research", |t| tech_name_in(ctx.after.rule_experiments, t));
-                    line(
-                        Discoveries,
+                    let text = if ctx.after.rule_experiments.industry
+                        && *resource == resources::Resource::Oil
+                    {
+                        format!(
+                            "{tech} reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit."
+                        )
+                    } else {
                         format!(
                             "{tech} reveals {name}: you have no {name} deposit inside your borders yet. Bring one inside to get {name}."
-                        ),
-                    )
-                    .weight(u8::from(mine(*player)))
+                        )
+                    };
+                    line(Discoveries, text).weight(u8::from(mine(*player)))
                 }
                 Some(c) => line(
                     Economy,
@@ -1919,6 +1924,31 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 .weight(if mine(*player) { 2 } else { 0 })
                 .tone(ctx.tone_for(*player, false))
             }
+        }
+        Event::ResourceLeaseExpiring {
+            player,
+            from,
+            resource,
+            amount,
+            turns_left,
+        } => {
+            let rname = resources::name(*resource);
+            let turn_word = if *turns_left == 1 { "turn" } else { "turns" };
+            let supplier = who(*from);
+            let text = if is_me(*player) {
+                format!(
+                    "Your {amount} {rname} lease from {supplier} ends in {turns_left} {turn_word}. Renew it to keep your supply."
+                )
+            } else {
+                format!(
+                    "{} {amount} {rname} lease from {supplier} ends in {turns_left} {turn_word}.",
+                    cap(&ctx.possessive(*player))
+                )
+            };
+            line(Economy, text)
+                .players([*player, *from])
+                .weight(if mine(*player) { 2 } else { 0 })
+                .tone(ctx.tone_for(*player, false))
         }
         Event::SiegeBought { unit, owner, gold } => {
             let unit = ctx.unit(*unit, *owner, None);

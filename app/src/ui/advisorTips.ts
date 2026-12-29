@@ -29,7 +29,7 @@ import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinBut
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { isScoreGame, scoreTurnLimit, thousands } from '../score';
 import { foodEaten, isProvinceManagedMember } from '../provinces';
-import { allDone, cityOf, deedsLeft, missionAt, missionSummary, savingFor, savingWarning, wonderToChoose } from '../missions/model';
+import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, wonderToChoose } from '../missions/model';
 
 /** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -849,6 +849,8 @@ function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: r
   if (!leader) return null;
   for (const o of plan ?? []) {
     if (o.type !== 'GiveGold') continue;
+    // The plan does not say whether this is military aid or a mission gift.
+    if (pursuingGift(v, orders)) return null;
     const team = v.players.find((p) => p.id === o.to && p.alive)?.team;
     if (team === undefined || team === v.team || team === leader.team || !teamsAtWar(v, team, leader.team) || talking(v, orders, team)) continue;
     const name = withThe(empireTitle(v, team));

@@ -349,20 +349,18 @@ it('the build card reads aircraft Oil from the generated core rules', () => {
   expect(needText(unitNeed('Bomber')!)).toBe('Uses 1 Oil');
 });
 
-// #1656: the Levy's row stays in the table so the sum reconciles, and the advice blames the Levy, not a missing Mine.
-const levied = (resource: 'Coal' | 'Oil', until: number | null) => {
-  const s: SupplyView = {
+/** A resource whose whole supply is spoken for, with two idle users. */
+const spentSupply = (resource: 'Coal' | 'Oil'): SupplyView => {
+  return {
     resource, revealed: true, revealed_by: null,
-    supplied: { total: 0, parts: [[`${resource} near Lucerne, with a Mine`, 3], [`${resource} near Lucerne, with a Mine`, 3], ['Given up for the Levy until turn 170', -6]] },
+    supplied: { total: 0, parts: [[`${resource} near Lucerne, with a Mine`, 3], [`${resource} near Lucerne, with a Mine`, 3], ['Exported to Rome (20 turns)', -6]] },
     deposits: [{ hex: { q: 3, r: 4 }, city: 1, mined: true, supply: 3 }, { hex: { q: 5, r: 4 }, city: 1, mined: true, supply: 3 }],
     used: { total: 2, parts: [['Cavalry ×2', 2]] }, idle: ['Cavalry', 'Cavalry'], held: [], spare: -2,
   };
-  const view = { cities: [], me: 0, players: [{ id: 0, faction: 'Switzerland', levy: until === null ? null : { until, resources: [resource] } }] } as unknown as Parameters<typeof SupplyTip>[0]['view'];
-  return { s, view };
 };
 
 it('a supply leased out in full says so, and names the Mine that would add some', () => {
-  const { s: base } = levied('Coal', null);
+  const base = spentSupply('Coal');
   const s: SupplyView = { ...base, idle: [], spare: 0, supplied: { total: 0, parts: [['Coal near Bern', 2], ['Exported to Rome (20 turns)', -2]] } };
   expect(supplySummary(s)).toBe('Coal: all of it is leased out');
   // The missing alert names the lease; with no source at all it says who holds the deposits.

@@ -228,6 +228,8 @@ impl ViewBuilder {
                     resource_deals: Vec::new(),
                     effective_resource_transfers: Vec::new(),
                     spare_supply: Default::default(),
+                    renewable_import_spare: Default::default(),
+                    renewable_export_credit: Default::default(),
                 }
                 .into(),
                 turn: 20,
@@ -306,6 +308,7 @@ impl ViewBuilder {
                 winner: None,
                 finished: false,
                 continued_after_victory: false,
+                ended_early: false,
                 history: None,
             },
         };

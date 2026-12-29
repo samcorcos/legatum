@@ -70,9 +70,6 @@ const listing = (view: { cities: CityView[] }, id: number) => {
 };
 const hallOrders = (city: Pick<MCity, 'id' | 'pos'>): Order[] => [{ type: 'SetProduction', city: city.id, item: hallItem(city) }];
 
-describe('the Yam Relay Station rules and wording the UI reads', () => {
-});
-
 describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavior', () => {
   beforeAll(async () => {
     const mod = await import(/* @vite-ignore */ '../wasm-pkg/legatum.js');

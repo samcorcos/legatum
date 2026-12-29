@@ -58,7 +58,7 @@ We write our own setting, which keeps a commercial release open. Warhammer 40k a
 
 - One rule it bends that nobody else can
 - One unique ship or structure
-- One faction victory goal (see Victory)
+- One mission tree from its own history (see Victory)
 - One real weakness
 
 **Faction count:** 3 for the prototype, to prove asymmetry works. 8 for the full game, one per seat. Until then, AIs may share factions.
@@ -84,7 +84,7 @@ The core loop, which every mechanic must serve:
 1. **Explore:** scouts reveal land, ruins and anomalies. This is the part of Civ and Stellaris that already feels great, so we protect it.
 2. **Expand:** settlers found cities. Cities claim tiles as they grow.
 3. **Build:** cities grow and get buildings. Growth shows on the map, so empires visibly develop (the SimCity feeling).
-4. **Compete:** hold titles, fight wars, make deals, score victory points.
+4. **Compete:** finish missions, fight wars, make deals, score victory points.
 
 **Proposed yields (5), kept close to Civ 6:** Food, Production, Gold and Science as in Civ, plus Influence, which replaces both Culture and Faith and pays for borders and diplomacy. Each must earn its place in playtests.
 
