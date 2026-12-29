@@ -1158,7 +1158,7 @@ fn ally_deterrence_distant_defensive_ally_does_not_deter() {
 
 #[test]
 fn ally_deterrence_does_not_shield_vp_holder_or_diplomatic_target() {
-    let mut s = ally_deterrence_game(true, true);
+    let s = ally_deterrence_game(true, true);
     // Team 1 holds its victory target -> pillar 11 must never shield a leader.
     let mut v = player_view(&s, PlayerId(0));
     for standing in &mut v.standings {
@@ -1186,8 +1186,6 @@ fn ally_deterrence_does_not_shield_vp_holder_or_diplomatic_target() {
         lead_orders.contains(&DECLARE_WAR_1),
         "coalition diplomatic_target must not be shielded by ally_deterrence: {lead_orders:?}"
     );
-    // Keep unused `mut s` clean.
-    let _ = &mut s;
 }
 
 #[test]

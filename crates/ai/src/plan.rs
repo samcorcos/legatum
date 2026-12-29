@@ -825,27 +825,12 @@ impl Planner<'_> {
         }) else {
             return Vec::new();
         };
-        let mut defenders: Vec<TeamId> = action
-            .new_wars
-            .iter()
-            .filter_map(|w| {
-                if w.enemy == v.team && w.team != v.team && w.team != target {
-                    Some(w.team)
-                } else if w.team == v.team && w.enemy != v.team && w.enemy != target {
-                    Some(w.enemy)
-                } else {
-                    None
-                }
-            })
-            .collect();
-        defenders.sort_unstable();
-        defenders.dedup();
-        defenders
+        action.new_wars.iter().map(|w| w.team).collect()
     }
 
     /// Retaliation permille against `team`, plus any direct defensive allies that would join
     /// on a new declaration (`defensive_allies_joining`), capped once at 1,000.
-    fn war_retaliation_permille(&self, team: TeamId, committed: &[UnitId]) -> i32 {
+    pub(crate) fn war_retaliation_permille(&self, team: TeamId, committed: &[UnitId]) -> i32 {
         let base = self.retaliation_permille(team, committed);
         let defenders = self.defensive_allies_joining(team);
         if defenders.is_empty() {
@@ -1083,7 +1068,7 @@ impl Planner<'_> {
 
     /// Terms for opening a new war: the visible aggressor attracts containment, a war on
     /// top of another splits the army, and a fresh peace given up loses its value.
-    fn new_war_terms(&self, team: TeamId, chance: i32, terms: &mut Vec<(String, i32)>) {
+    pub(crate) fn new_war_terms(&self, team: TeamId, chance: i32, terms: &mut Vec<(String, i32)>) {
         let v = self.view();
         if v.teams_at_war(v.team, team) {
             return;
