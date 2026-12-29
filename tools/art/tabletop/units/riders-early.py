@@ -1235,7 +1235,7 @@ def dress_horseman(sheet, levels, line):
         return mix(c, (74, 36, 27), np.abs(v - .5) > .37)
     hairy = lambda u, v: np.array(BLACK, float) * (.75 + .8 * (.5 + .5 * np.sin(u * 6.283 * 5 + 2 * v)) ** 3)[..., None]  # noqa: E731
     pricked = lambda u, v: mix(mix(np.array(DUN, float) * (1.02 - .1 * v)[..., None], (84, 62, 50), ease(np.sin(u * 6.283), .35, .7) * ease(v, .15, .3) * ease(-v, -.95, -.8)), BLACK, ease(v, .86, .97))  # noqa: E731
-    muzzle = Muzzle(10)
+    muzzle = Muzzle(2)  # Turned further to his left, it goes into a War Elephant's siege tower in the hex ahead.
     faces, paint_ = levy()
     got, there = seen(faces[0], paint_, *box['head'][2:])
     paints = {'horse': muzzle.paint, 'trunk': tunic, 'shield': rawhide, 'back': inside, 'sleeve': sleeved, 'arm': flesh(SKIN), 'fist': fingers(SKIN), 'thumb': flesh(np.multiply(SKIN, .97)),
@@ -1262,6 +1262,8 @@ def dress_horseman(sheet, levels, line):
                 x = np.sign(p[p[:, 1].argmax(), 0] - 1.2)
                 end = muzzle.at(8.1, .64, x * 1.1)
                 m.v['p'] = p + ease(p[:, 1], 9, 18)[:, None] * (end - p[p[:, 1] > p[:, 1].max() - .5].mean(0))
+                if x > 0:  # The left one ran through the neck; it goes round it.
+                    m.v['p'][:, 0] += 1.0 * ease(p[:, 1], 5.8, 9) * ease(-p[:, 1], -18.6, -16)
         n = range(11) if level == 0 else (0, 1, 2, 4, 5, 6, 8, 10) if level == 1 else (0, 2, 4, 6, 8, 10)
         parts.append(trunk(level, [rows[i] for i in n], box['trunk'], 30.2, 32.6, (18, 19, 20), (18, 12, 8)))
         ring = [(-.2 + 3.55 * np.sin(a), -1.65 + 2.66 * np.cos(a)) for a in np.linspace(-np.pi, np.pi, (15, 11, 8)[level])]
