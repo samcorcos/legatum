@@ -4697,6 +4697,7 @@ impl Planner<'_> {
             if muster.is_some() && (planned_march || self.conquest_city().is_some()) {
                 let spot = (3..=6).find_map(|radius| self.campaign_staging_spot(u, target, radius));
                 if let Some(to) = spot {
+                    self.mustering.insert(u.id);
                     self.go_to(u, to);
                 }
                 continue;
