@@ -18,7 +18,7 @@ Every design decision is tested against these pillars:
 8. **Nobody waits.** All players submit orders at once, then everything resolves together, like Diplomacy.
 9. **Strategic diversity, no dominant strategy.** Every viable strategy (rush, wide, defensive expand, economic, diplomatic) has a real counter, rock-paper-scissors style, so the best plan depends on your faction, the map, your neighbours and what opponents are doing, and players adapt instead of repeating one recipe. Expansion is the core loop: staying small ("tall") is deliberately not a viable strategy. The measure: in the simulations, winning strategies stay varied (winner-archetype entropy) and no archetype beats every other in the matchup matrix. AI tuning must not converge on one meta.
 
-**Platform and seats:** Web first (static web app; installed desktop and iPhone apps wrap the same build and play offline; see [ARCHITECTURE.md](../../ARCHITECTURE.md)). Configurable 2–8 seats with optional permanent teams; solo defaults to you plus five AI opponents on a Standard map (Blitz defaults to four empires on a Small map). Personal project, built so a commercial release stays possible.
+**Platform and seats:** Web first (static web app; installed desktop and iPhone apps wrap the same build and play offline; see [ARCHITECTURE.md](../../ARCHITECTURE.md)). The design target is two humans on a permanent team plus 6 AI empires, played in 3–6 hours; solo (defaulting to five AI opponents on a Standard map; Blitz defaults to four empires on a Small map) and other seat counts (2–8) are supported. Personal project, built so a commercial release stays possible.
 
 ### What makes the next era worth playing?
 
@@ -44,7 +44,7 @@ These are out by default. A feature comes back only if playtests show the game f
 | Shared ally planning UI | Teammates coordinate directly (with optional map pings) | Agreed |
 | Worker / builder units | Moving workers to improve tiles is pure chores; cities build improvements directly | Agreed |
 | Hand-routed trade units | Replaced by automatic Food sharing over connected roads and diplomatic deals | Agreed |
-| Separate naval fleets | Land units embark across Coast once Sailing is researched instead of adding a parallel naval layer | Agreed |
+| Separate naval fleets | Land units embark across Coast once Sailing is researched (and across Ocean in the Colonies beta with Sailing and Banking) instead of adding a parallel naval layer | Agreed |
 
 ## Setting and factions
 
@@ -55,8 +55,8 @@ These are out by default. A feature comes back only if playtests show the game f
 **How factions are designed:** TI4-style asymmetry with compensating drawbacks, grounded in each people's historical story. Every people gets:
 
 - One or more core rules it bends that nobody else can
-- A special unit and a special building
-- A 16-mission historical tree (including a signature great deed; see Victory)
+- A special unit, and for most peoples a special building (a unique building for every people remains a long-term goal)
+- A 16-mission historical tree (for most peoples including a signature great deed; see Victory)
 - A real, load-bearing drawback that pays for its signature strength
 
 **Balance target:** in AI-vs-AI simulations, the best faction wins at most 1.5× as often as the worst (pillar 7). Inside that band, distinctiveness beats evenness.
@@ -106,7 +106,7 @@ Every player, human or AI, plans at the same time. When everyone locks in (or th
 2. Barbarian planning, unit orders, city orders (including mission starts and moves), one-time empire actions and Gold gifts.
 3. Ranged attacks, including aircraft strikes and city-strike bombardment.
 4. Movement rounds with melee combat (looping until nobody advances; moving onto a hostile unit or city is the attack, and meeting engagements resolve simultaneously), followed by barbarian camp clearing.
-5. City founding and pillaging.
+5. Pillaging and city founding.
 6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), resting heal and fortification, and Heal-order wake-ups.
 7. City production, growth, Gold income and upkeep, research, borders, roads and strategic supply.
 8. Scoring and victory checks, the diplomacy boundary (treaties, calls to arms, Peace, coalition pledges and pact upkeep; under the Limited wars beta, diplomacy and city settlement run just before scoring), and turn advance.
@@ -121,7 +121,7 @@ Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/r
 
 The late game should feel like a growing company's CEO handing off routine work one piece at a time, so the job scales without turning into a jarring phase change.
 
-- **City automation (`SetCityAutomation`):** any city can be handed to the same AI planner used by opponents, off by default and overridable at any time; automation waits automatically while a city is working on a mission.
+- **City automation (`SetCityAutomation`):** any city can be handed to an economic planner (`crates/ai/src/economic_automation.rs::choose`, separate from Hard's war and victory priorities) that picks its buildings, tile improvements and projects. It never trains units, places World Wonders or spends Gold; it is off by default, overridable at any time, and leaves a city alone while the city is working on a mission.
 - **Auto-explore (`Automation::Explore`):** Scouts and land military units can explore automatically, routing around visible or remembered armies and barbarian camps and resting to heal when hurt.
 - **Optional Provinces (Beta):** opt-in rule (`RuleExperiments::provinces`) where Provincial Seats run standing build programmes for member cities and conquered cities choose Annex, Occupy, or Raze.
 - **Player Campaigns removed:** handing a group of land units to the AI to take a city was removed on 2026-12-28 ([decision](decisions/2026-12/28-player-campaigns-removed.md)).
@@ -158,7 +158,7 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
-**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Limited wars) and Blitz (a 40-turn game decided on score).
+**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Limited wars, Colonies) and Blitz (a 40-turn game decided on score).
 
 ## AI plan
 
@@ -173,7 +173,7 @@ The AI operates strictly on each seat's fogged `PlayerView` with zero hidden res
 
 A new player should never make an obviously bad decision because the game hid the consequences. The fix for Civ VI's plugin problem is built in.
 
-- **Every number breaks down on hover.** "+14 Science = 4 base + 3 Library + 5 University + 2 city bonus."
+- **Every number breaks down on hover.** "+11 Science = 2 Capital + 2 Citizens + 3 Library + 4 University."
 - **Every choice shows its forecast,** computed by running the real simulation, not by a hand-written estimate.
 - **Battle forecasts** before you commit an attack: expected damage, losses and city capture odds.
 - **An optional advisor** flags clearly bad moves and teaches optional controls in one line without issuing orders.
@@ -195,7 +195,7 @@ The heart of the game is a deterministic Rust simulation core (`crates/core`, in
 
 ## Open design tracks
 
-Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Provinces and Limited wars betas, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
+Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Provinces, Limited wars, and Colonies betas, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
 
 ## Economy, resources and eras
 

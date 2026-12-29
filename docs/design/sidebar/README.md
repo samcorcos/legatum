@@ -8,7 +8,7 @@ The top bar now opens the score ledger without repeating the points and countdow
 
 The column has one capped scroll area. Its headline sticks while the details scroll; the next action, Ready anyway, and minimap stay outside that scroll area. There is no height-fitting observer or nested standings scroll. The left selection area is reserved for the separate unit/city panel work.
 
-## Screenshot pairs (archived outside the repository)
+## Screenshot pairs (no longer stored in the repository)
 
 | State | 1000 × 600 | 1440 × 900 |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ The column has one capped scroll area. Its headline sticks while the details scr
 | Late, you hold 10 VP; coalition and desertion | `before/holding-1000x600.png` · `after/holding-1000x600.png` | `before/holding-1440x900.png` · `after/holding-1440x900.png` |
 | Late, a rival holds 10 VP | `before/rival-1000x600.png` · `after/rival-1000x600.png` | `before/rival-1440x900.png` · `after/rival-1440x900.png` |
 
-Expanded states (`expanded/`, archived outside the repository) captured the column with disclosures open after the wheel and keyboard reachability checks, with the headline and action still visible. The outline showed keyboard focus on the scroll region.
+Expanded states (`expanded/`, no longer stored in the repository) captured the column with disclosures open after the wheel and keyboard reachability checks, with the headline and action still visible. The outline showed keyboard focus on the scroll region.
 
 ## Provenance and reproduction
 
