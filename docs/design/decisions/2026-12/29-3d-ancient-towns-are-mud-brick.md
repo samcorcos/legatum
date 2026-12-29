@@ -2,7 +2,9 @@
 
 **Decision (recommended by the lead, accepted by the user).** Ancient and Classical towns shared their houses, so only a large city
 told the two ages apart, by its theatre. An Ancient town now has buildings of its own: flat houses of mud brick, thatched houses and
-round huts, walled yards, granaries, a chief's hall and a palace. From the second size on it may have a stepped temple.
+round huts, walled yards, granaries, a chief's hall and a palace. The smallest town has no
+temple. The second size may have a stepped one, and in a large city it is the landmark, which stands clear of every piece
+(`29-3d-city-middles-are-filled.md`).
 
 - The red tiled roofs start with the Classical Age, so a town visibly changes when its owner reaches it.
 - Houses keep the one size of every town, and the Walls are the same as before.

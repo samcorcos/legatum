@@ -328,10 +328,10 @@ def steps(m, base, stages, coat='mud'):
 
 def temple(m, dice):
     """The stepped temple of a large city: three stages, a stair up the front and a white shrine on top."""
-    top = steps(m, (14.6, 12.6), [(2.0, 4.2), (3.9, 3.8), (5.3, 0)])
+    top = steps(m, (12.6, 10.8), [(2.0, 3.6), (3.9, 3.3), (5.3, 0)])
     room(m, 0, -0.3, 3.5, 2.7, 1.9, 1, DOOR, z=top, foot=0.1)
     uv = piece(m, 'mud', 0.55, 0.5, 0.65, 0.95)
-    for x0, x1, y0, y1, z0, z1 in ((-0.9, 0.9, 7.4, 2.2, 0, 5.3),):
+    for x0, x1, y0, y1, z0, z1 in ((-0.9, 0.9, 6.3, 1.85, 0, 5.3),):
         m.face([(x0, y0, z0), (x1, y0, z0), (x1, y1, z1), (x0, y1, z1)], (0, z1 - z0, y0 - y1), [uv(0, 1), uv(1, 1), uv(1, 0), uv(0, 0)])
         for x, s in ((x0, -1), (x1, 1)):
             m.face([(x, y0, -0.8), (x, y1, -0.8), (x, y1, z1), (x, y0, z0)], (s, 0, 0), [uv(0, 1), uv(1, 1), uv(1, 0), uv(0, 0.8)])
@@ -385,7 +385,7 @@ def well(m, dice):
 
 
 LOTS = [
-    ('temple', 'house', (7.5, 7.45), temple), ('palace', 'house', (3.6, 3.4), palace), ('hall', 'house', (3.55, 2.85), hall),
+    ('temple', 'house', (6.55, 6.35), temple), ('palace', 'house', (3.6, 3.4), palace), ('hall', 'house', (3.55, 2.85), hall),
     ('shrine', 'house', (2.9, 2.7), shrine),
     ('yard-a', 'house', (2.15, 2.05), yard(4.2, 4.0, 0, lambda m, c: room(m, -0.45, -0.7, 2.9, 2.3, 2.1, c))),
     ('yard-b', 'house', (2.15, 2.05), yard(4.2, 4.0, 2, lambda m, c: thatched(m, 0, -0.75, 3.2, 1.8, 1.4, 1.2, c, over=0.2))),
