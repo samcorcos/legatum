@@ -6,6 +6,7 @@
 // test-results/screen-tour/<size>/online/.
 import type { Page, Route } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import type { SaveFile } from '../../src/store';
 import { E2E_RELAY, expect, testWithFailingRequests } from '../fixtures';
 import { dismissInterstitials, endPlanning } from '../turnActions';
@@ -389,9 +390,12 @@ for (const size of SIZES) testWithFailingRequests.describe(`online co-op ${size.
     await host.getByRole('button', { name: 'Menu', exact: true }).click();
     const download = host.waitForEvent('download');
     await host.getByRole('button', { name: 'Save to file…', exact: true }).click();
-    const savePath = testWithFailingRequests.info().outputPath('online-save.legatum.json');
-    await (await download).saveAs(savePath);
-    const saveJson = readFileSync(savePath, 'utf8');
+    const done = await download;
+    expect(done.suggestedFilename()).toBe('legatum-turn-2.legatum');
+    const savePath = testWithFailingRequests.info().outputPath('online-save.legatum');
+    await done.saveAs(savePath);
+    const raw = readFileSync(savePath);
+    const saveJson = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw).toString('utf8') : raw.toString('utf8');
     const { turn: savedTurn } = JSON.parse(saveJson) as SaveFile;
     expect(savedTurn).toBe(2);
 
