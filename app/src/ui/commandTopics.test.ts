@@ -106,6 +106,7 @@ it('explains what the unit needs before opening Research', () => {
   expect(says('what units need Niter?')).toMatch(/Musketmen each use 1.*Riflemen.*use Munitions made with Niter/);
   load(true, 'Germany');
   expect(says('Knight')).toMatch(/Uses 1 Steel.*Ruhr Foundry.*1 Iron/);
+  expect(says('which units need Iron?')).toMatch(/Steel for your .*Knights.*Machines for your .*Panzers/);
   load(true, 'Inca');
   expect(says('Tank')).toContain('Build in a city with a working Factory');
   load(true, 'Inca', ['inca_mita']);

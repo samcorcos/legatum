@@ -49,9 +49,14 @@ export function topics(s: State): Destination[] {
   for (const r of RESOURCES) {
     const direct = UNIT_KINDS.filter((u) => unitNeedIn(u, industry) === r);
     const indirect = industry ? UNIT_KINDS.filter((u) => unitUsesResourceIn(u, r, industry) && !direct.includes(u)) : [];
+    const users = direct.length ? [usedBy(direct)] : [];
+    if (indirect.length) users.push(`Your ${unitNames(indirect)} use ${unitManufacturedNeed(indirect[0]!)} made with ${RESOURCE_INFO[r].name}`);
+    // Forges draw the Iron, so unit supply accounting stops before Steel and Machines.
+    if (industry && r === 'Iron') users.push(
+      `Iron makes Steel for your ${unitNames(STEEL_UNITS)}`,
+      `Steel also goes into Machines for your ${unitNames(MACHINES_UNITS)}`);
     rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
-      [...(direct.length ? [usedBy(direct)] : []),
-        ...(indirect.length ? [`Your ${unitNames(indirect)} use ${unitManufacturedNeed(indirect[0]!)} made with ${RESOURCE_INFO[r].name}`] : []),
+      [...users,
         ...resourceBenefitLines(r, research.known, faction, false, undefined, industry),
         ...(isStrategic(r) && !research.known.includes(resourceRevealedBy(r, industry)!) ? [revealHint(r, resourceRevealedBy(r, industry))] : [])],
       guide('cities', 'Resources: strategic supply begins with Iron')));
