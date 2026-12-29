@@ -314,8 +314,7 @@ impl<'a> From<&'a EmpireHistory> for EmpireSeriesRef<'a> {
             era: &e.era,
             production: &e.production,
             territory: &e.territory,
-            // The core does not record a score series yet (#4056 adds `EmpireHistory::score`).
-            score: &[],
+            score: &e.score,
         }
     }
 }
@@ -1990,6 +1989,22 @@ mod tests {
             let r = scored_report(ZERO_VP_WINNER, vec![won(6, 0, reason)], Some(0));
             assert_eq!((labels(&r), r.target), (vec!["VP"], Some(10)));
         }
+    }
+
+    #[test]
+    fn the_scores_the_engine_recorded_reach_the_report() {
+        let mut h = base_history();
+        for (e, score) in h.empires.iter_mut().zip(ZERO_VP_WINNER) {
+            e.score = score.to_vec();
+        }
+        h.chronicle = vec![elim(4, 2), won(6, 0, BY_SCORE)];
+        let mut v = sample_view(Some(h));
+        for (p, score) in v.players.iter_mut().zip(ZERO_VP_WINNER) {
+            p.score = vec![(ScorePart::Cities, 1, score[5])];
+        }
+        let r = game_report(&v, NO_INK).unwrap();
+        assert_eq!(r.measures[0].label, "Score");
+        assert_eq!(r.measures[0].lines[0].values, ZERO_VP_WINNER[0]);
     }
 
     #[test]
