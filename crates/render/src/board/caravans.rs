@@ -419,16 +419,25 @@ impl Caravans {
         self.place();
         let before = self.out.clone();
         for w in &mut self.out {
-            let (_, speed, half) = self.routes[w.route].kind();
+            let (model, speed, half) = self.routes[w.route].kind();
             // By a town it keeps well over, for one that comes out or goes in.
             let town = w.gone.min(self.ways[w.route].long - w.gone);
             let wide = LANE[1] - LANE[0];
+            // A long load cuts inside a bend. Open the passing lanes before the
+            // front reaches the corner and keep them open until the rear clears.
+            let way = &self.ways[w.route];
+            let bend = if model != "packhorse" {
+                let [a, b] = [w.gone - half, w.gone + half].map(|s| way.on(s).1);
+                smooth(0., 0.5, 1. - along(a, b))
+            } else {
+                0.
+            };
             let mut lane = LANE[1] - smooth(20., 45., town) * wide;
             for o in before.iter().filter(|o| o.gone >= 0.) {
                 if along(o.ahead, w.ahead) < -0.3 {
                     let room = half + self.routes[o.route].kind().2 + GAP;
                     let near = 1. - smooth(room, 1.6 * room, apart(o.at, w.at));
-                    lane = lane.max(LANE[0] + near * wide);
+                    lane = lane.max(LANE[0] + near * (wide + 2.5 * bend));
                 }
             }
             w.lane += (lane - w.lane).clamp(-4. * passed, 4. * passed);
@@ -466,11 +475,11 @@ impl Caravans {
             };
             let model = route.kind().0;
             // Distances ahead of and behind the origin from tools/art/caravans
-            // (horse and rear wheels, lorry axles, tractor and trailer bogie).
+            // (horse and rear wheels, lorry axles, steering axle and trailer bogie).
             let axles = match model {
                 "wagon" => Some((1.75 * 4.4, 2.24 * 4.4)),
                 "lorry" => Some((1.8 * 4.4, 1.45 * 4.4)),
-                "semi" => Some((1.47 * 3.9, 3. * 3.9)),
+                "semi" => Some((3.19 * 3.9, 3. * 3.9)),
                 _ => None,
             };
             let (at, direction) = if let Some((lead, trail)) = axles {
@@ -927,15 +936,41 @@ mod tests {
     }
 
     #[test]
+    fn passing_on_a_bend_keeps_the_cab_clear_of_the_wagon() {
+        let mut c = Caravans::default();
+        c.set(vec![route(0, 2, 1, 3), route(2, 0, 1, 7)]);
+        c.lay(|t, _, _| vec![[[0., 0.], [100., 0.], [150., -86.6]][t as usize]]);
+        c.next.fill(1e6);
+        c.out = vec![
+            Walker::new(0, 72., &c.ways[0]),
+            Walker::new(1, 48., &c.ways[1]),
+        ];
+        let mut closest = f32::INFINITY;
+        for frame in 1..100 {
+            c.go(frame as f32 / 12.);
+            let mut shown = c.shown(&[]);
+            let (wagon, semi) = (shown.next().unwrap(), shown.next().unwrap());
+            let point = |p: Shown, x: f32| [p.at[0] + x * p.turn.cos(), p.at[1] + x * p.turn.sin()];
+            for back in -12..=0 {
+                for front in 9..=15 {
+                    closest =
+                        closest.min(apart(point(wagon, back as f32), point(semi, front as f32)));
+                }
+            }
+        }
+        assert!(closest > 7., "only {closest} between the centrelines");
+    }
+
+    #[test]
     fn rear_wheels_roll_in_the_direction_of_the_load_through_both_turns() {
         for (era, rear) in [(3, 9.856), (5, 6.38), (7, 11.7)] {
             for side in [-1., 1.] {
                 let mut c = Caravans::default();
                 c.set(vec![route(0, 2, 1, era)]);
-                c.ways = vec![Way::new([[0., 0.], [80., 0.], [140., side * 80.]])];
+                c.ways = vec![Way::new([[0., 0.], [80., 0.], [200., side * 160.]])];
                 c.out = vec![Walker::new(0, 40., &c.ways[0])];
                 let mut last: Option<[f32; 2]> = None;
-                for step in 0..=200 {
+                for step in 0..=300 {
                     let gone = 40. + step as f32 * 0.5;
                     c.out[0].gone = gone;
                     let p = c.shown(&[]).next().unwrap();
@@ -948,7 +983,7 @@ mod tests {
                         let travel = [axle[0] - x, axle[1] - y];
                         assert!(along(travel, [-sin, cos]).abs() < 0.001);
                     }
-                    if step == 200 {
+                    if step == 300 {
                         assert!((sin - side * 0.8).abs() < 0.03);
                     }
                     last = Some(axle);
