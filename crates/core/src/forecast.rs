@@ -737,6 +737,8 @@ fn sack_gold(view: &PlayerView, city: &crate::view::CityView, population: i32) -
         || rules.rule_off(FactionRule::CeltsNoKeep)
         || city.founder == Some(view.me)
         || city.original_capital
+        // Limited wars: a city taken back for a teammate goes home whole.
+        || (city.occupied_from).is_some_and(|legal| view.team_of(legal) == view.team)
     {
         return None;
     }

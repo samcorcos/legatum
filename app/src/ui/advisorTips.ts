@@ -29,7 +29,7 @@ import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinBut
 import { strongerRivalClose, teamArmy } from '../rivalArmies';
 import { isScoreGame, scoreTurnLimit, thousands } from '../score';
 import { isOccupied, settlementFront } from '../limitedWars';
-import { foodEaten, isProvinceManagedMember } from '../provinces';
+import { foodEaten, isProvinceManagedMember, isUnannexedOutpost } from '../provinces';
 import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, wonderToChoose } from '../missions/model';
 
 /** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
@@ -441,7 +441,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
         steps: [{ instruction: fixClause('Iron', !!iron && suppliesAny(iron), faction), target: null }] };
     }
   }
-  const home = outside && nearest(cities, outside.pos);
+  const home = outside && nearest(cities.filter((c) => !isOccupied(c) && !isUnannexedOutpost(c)), outside.pos);
   if (outside && home) {
     const name = itemName({ kind: 'Unit', unit: outside.kind }, faction);
     return { key, kind: 'siege', title: 'Equip Siege at home',

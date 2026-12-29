@@ -611,6 +611,12 @@ describe('siege tip', () => {
     expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.' }] });
     v.supply = [iron({ supplied: { total: 1, parts: [['Iron near Rome', 1]] }, spare: 1 })];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
+    // A nearer city that you only occupy (Limited wars) refuses Siege.
+    v.cities.push({ ...city, id: 990, name: 'Sardis', occupied_from: walled.owner, pos: unit.pos });
+    city.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, unit.pos) === 1)!;
+    expect(strategyTip(v, {})!.steps[1].target).toEqual({ kind: 'tile', hex: city.pos });
+    city.pos = unit.pos;
+    v.cities.pop();
     walled.walls_breached = true;
     expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
     walled.walls_breached = false;

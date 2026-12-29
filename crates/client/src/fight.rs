@@ -408,7 +408,15 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
 }
 
 /// TS `lastCityWarning`: taking an empire's last city eliminates it, and its army turns barbarian.
-fn last_city_line(view: &PlayerView, city: &CityView) -> Option<String> {
+fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<String> {
+    // Limited wars: a captured city is still its owner's, so only a sack takes a last one.
+    let legally_theirs =
+        |c: &CityView| c.id != city.id && c.occupied_from.unwrap_or(c.owner) == city.owner;
+    if view.rule_experiments.limited_wars
+        && (!sacked || city.occupied_from.is_some() || view.cities.iter().any(legally_theirs))
+    {
+        return None;
+    }
     let owner = view.players.iter().find(|p| p.id == city.owner)?;
     if owner.id == view.me || owner.cities != 1 {
         return None;
@@ -947,6 +955,7 @@ pub fn fight_card(
                 && !view.rule_experiments.rule_off(FactionRule::CeltsNoKeep)
                 && c.founder != Some(unit.owner)
                 && !c.original_capital
+                && (c.occupied_from).is_none_or(|p| team_of(view, p) != Some(view.team))
         });
     let mut head = headline(&Ends {
         win: win >= 100,
@@ -974,7 +983,7 @@ pub fn fight_card(
     let taking = assault.is_some_and(|a| a.can_capture && a.capture_chance > 0);
     let last_city = city
         .filter(|_| taking)
-        .and_then(|c| last_city_line(view, c));
+        .and_then(|c| last_city_line(view, c, sacked));
     let lock = city
         .filter(|c| taking && last_city.is_none() && !sacked && unit.military && c.pos != unit.pos)
         .and_then(|c| c.occupation_lock.map(|by| (c, by)));
@@ -1221,12 +1230,12 @@ pub fn fight_card(
     };
     if let Some(c) = city.filter(|_| !destroyed) {
         if !ranged && capture_scores(view, c) {
-            note(
-                "capital-vp",
-                format!("+1 VP while you hold {}", c.name),
-                Tone::Vp,
-                "vp",
-            );
+            let text = if view.rule_experiments.limited_wars {
+                format!("+1 VP if you keep {} at Peace", c.name)
+            } else {
+                format!("+1 VP while you hold {}", c.name)
+            };
+            note("capital-vp", text, Tone::Vp, "vp");
         }
         if let Some(text) = home_line.clone().filter(|_| !captured_now) {
             note("homecoming", text, Tone::Good, "city");

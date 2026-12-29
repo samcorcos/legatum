@@ -224,6 +224,9 @@ fn a_third_army_occupies_and_a_friend_gives_back() {
     take(&mut w.s, town, C);
     let c = &w.s.cities[&town];
     assert_eq!((c.owner, c.occupied_from, c.population), (C, Some(B), 3));
+    // A's unit would be locked against B, whose city it is, not C.
+    let lock = crate::rules::occupation::entering_lock(&w.s, A, c);
+    assert_eq!(lock, Some(B));
     w.s.units.clear();
     take(&mut w.s, town, B);
     let c = &w.s.cities[&town];
