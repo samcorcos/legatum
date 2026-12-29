@@ -3,6 +3,16 @@
   width: min(460px, calc(100vw - 32px));
 }
 
+/* Only the synced games scroll when the local game and confirmation need room. */
+.account-dialog[open]:has(.account-saves-list) {
+  display: flex;
+  flex-direction: column;
+}
+
+.account-dialog > :not(.account-saves-list) {
+  flex-shrink: 0;
+}
+
 .account-dialog h2 {
   margin: 0 0 10px;
   font: var(--display-weight) 26px/1.15 var(--display);
@@ -133,6 +143,7 @@
 }
 
 .account-save-row {
+  flex-shrink: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
