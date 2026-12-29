@@ -83,9 +83,9 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const [query, setQuery] = useState('');
   // The row the player moved to. Rows come and go under it (the Guide arrives, another tab turns Claude off), and Enter must not take another.
   const [picked, setPicked] = useState<string | null>(null);
-  // The player's choice about Claude, and whether it could answer, when the words were typed. If either changes under them, another row
-  // is first and Enter must not take it unpicked. Words begun while it was off stay so.
-  const [draft, setDraft] = useState<{ allowed: boolean | null; can: boolean }>({ allowed: null, can: false });
+  // The player's choice about Claude, and whether it could answer, when the words were begun. If either changes before the field is
+  // empty again, Enter takes no row unpicked, and an answer given here stays here, as for words begun while Claude was off.
+  const [draft, setDraft] = useState<{ allowed: boolean | null; changes: number; can: boolean }>({ allowed: null, changes: 0, can: false });
   // The bar opens on its list; a chat left earlier in this game is one row away.
   const [talking, setTalking] = useState(false);
   // A question waiting for the player's yes to Claude, and the game and turn it was asked in.
@@ -133,8 +133,8 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   };
   /** The next question of the chat, or the first of a new one. */
   const next = (change: Partial<Chat>) => {
-    const off = choiceNow() === false, past = talking ? said() : [];
-    const chat: Chat = { ...NO_CHAT, of: chatOf(state), past: off ? keep(past) : past, kept: off || !!query.trim() && draft.allowed === false, ...change };
+    const now = choiceNow(), off = now.allowed === false, past = talking ? said() : [];
+    const chat: Chat = { ...NO_CHAT, of: chatOf(state), past: off ? keep(past) : past, kept: off || !!query && (draft.allowed === false || draft.changes !== now.changes), ...change };
     useChat.setState(chat);
     setTalking(true); setConsent(null); setPicked(null); setQuery('');
     return chat;
@@ -176,10 +176,11 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   const canFollow = claude.allowed !== false && canAskClaude(state);
   const chatting = talking && !!(asked || typedAsk), waits = !!typedAsk && reply === undefined;
   const toClaude = context && query.trim() && canFollow && (chatting || isQuestion(query) || !named.length)
-    ? [row(`Ask “${query.trim()}”`, 'Claude', () => {
+    // Its own row after each change of choice, so one picked before is picked no more.
+    ? [{ ...row(`Ask “${query.trim()}”`, 'Claude', () => {
       if (claude.allowed) return void send(query);
       setQuery(''); setPicked(null); setConsent({ text: query, at: turnOf(state) });
-    })] : [];
+    }), id: `claude ${claude.changes}` }] : [];
   const unanswered = query.trim() ? !found.length && !typed.length && !toClaude.length : !!typedAsk && !waits && !answer;
   const stale = !!consent && !current(consent.at);
   useEffect(() => { if (stale) leave(); }, [stale]);
@@ -202,7 +203,7 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
   // Without the Guide, a word it explains looks unknown: that is no reason to send it.
   const unsure = !!places && !guide && !isQuestion(query) && matches[0] === toClaude[0];
   // Questions offered in place of an answer are not one, and a yes must be meant: Enter takes one only once it is picked.
-  const mustChoose = unanswered || !!consent || !!query.trim() && (draft.allowed !== claude.allowed || draft.can !== canAskClaude(state)) || unsure || mustPick(query, matches);
+  const mustChoose = unanswered || !!consent || !!query && (draft.changes !== claude.changes || draft.can !== canAskClaude(state)) || unsure || mustPick(query, matches);
   const ids = idsOf(matches);
   const active = picked !== null ? ids.indexOf(picked) : mustChoose ? -1 : Math.min(0, matches.length - 1);
   const pick = (at: number) => setPicked(ids[at] ?? null);
@@ -233,8 +234,8 @@ export function CommandBar({ close, places, ask = null }: { close(): void; ask?:
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
         placeholder={chatting && canFollow ? 'Ask a follow-up' : places ? 'Ask a question, or find or do anything' : 'Ask a question'} value={query} autoComplete="off" spellCheck={false}
         maxLength={MAX_QUESTION} onChange={(e) => {
-          const allowed = choiceNow(), can = canAskClaude(state);
-          setDraft({ allowed: query && draft.allowed === false ? false : allowed, can });
+          const { allowed, changes } = choiceNow(), can = canAskClaude(state);
+          if (!query) setDraft({ allowed, changes, can });
           setQuery(e.target.value); setPicked(null);
           if (consent || allowed === false || !can) leave();
         }}

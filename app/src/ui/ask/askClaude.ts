@@ -23,24 +23,25 @@ export const ASK_NOTE = 'In solo and online games, Anthropic gets your typed que
 /** An `on` was a yes to solo games only, without the chat: it no longer counts, so those players are asked once more. */
 const YES = 'chat';
 const saved = (): boolean | null => ({ [YES]: true, off: false } as Record<string, boolean>)[localGet(KEY) ?? ''] ?? null;
-/** `allowed`: null until the player has chosen. It says what is saved, so a choice that could not be saved is never shown as made. */
-export const useAskClaude = create<{ allowed: boolean | null; allow(on: boolean): void }>((set) => ({
-  allowed: saved(),
+/** `allowed`: null until the player has chosen. It says what is saved, so a choice that could not be saved is never shown as made.
+ * `changes` counts each time it changed: off and on again is not the yes that was there before. */
+export const useAskClaude = create<{ allowed: boolean | null; changes: number; allow(on: boolean): void }>(() => ({
+  allowed: saved(), changes: 0,
   allow: (on) => {
     localSet(KEY, on ? YES : 'off');
     // Full storage may refuse the no but still let the old yes go.
     if (!on && saved()) safeRemoveItem('local', KEY);
-    set({ allowed: saved() });
+    choiceNow();
   },
 }));
+const choose = (allowed: boolean | null) => useAskClaude.setState((s) => ({ allowed, changes: s.changes + Number(allowed !== s.allowed) }));
 /** The saved choice, read again: another tab, or cleared site data, may have taken the yes back. */
-export const choiceNow = () => { useAskClaude.setState({ allowed: saved() }); return useAskClaude.getState().allowed; };
-const reread = () => choiceNow() === true;
+export const choiceNow = () => { choose(saved()); return useAskClaude.getState(); };
 globalThis.addEventListener?.('storage', (e) => {
   if (e.key !== KEY && e.key !== null) return;
   // A no counts even if a yes has followed it by the time this tab hears.
-  if (e.newValue === 'off') useAskClaude.setState({ allowed: false });
-  reread();
+  if (e.newValue === 'off') choose(false);
+  choiceNow();
 });
 /** What was said before the player turned Claude off, by any way, is never sent (`Said.kept`), whatever they choose later. */
 export const keep = (past: readonly Said[]) => past.map((p) => ({ ...p, kept: true }));
@@ -135,12 +136,14 @@ const troubleOf = (error: unknown, retryAfter: unknown) => {
   return `No questions left for Claude today. Ask again in ${hours > 1 ? `${hours} hours` : 'an hour'}.`;
 };
 
+/** What a request is sent under: this player, this game and this yes, or null if there is none now. */
+const permit = () => { const s = useGame.getState(), { allowed, changes } = choiceNow(); return allowed && canAskClaude(s) ? `${chatOf(s)}/${changes}` : null; };
 /** Claude's answer, or why there is none. Null when the player no longer allows it. */
 export async function askClaude(question: string, c: AskContext, past: readonly Said[] = []): Promise<Reply | { trouble: string } | null> {
-  if (!reread()) return null;
-  return post(requestFor(c, question, past), chatOf(useGame.getState()));
+  const under = permit();
+  return under === null ? null : post(requestFor(c, question, past), under);
 }
-/** `again`: the player and game (`chatOf`) it may be sent once more for, the same request and never one made anew: another player's game may be open by then. */
+/** `again`: the `permit` it may be sent once more under. The same request, never one made anew: another player's game may be open by then. */
 async function post(body: string, again: string | null): Promise<Reply | { trouble: string } | null> {
   try {
     const response = await fetch(`${ASK_URL}/v1/ask`, {
@@ -149,8 +152,7 @@ async function post(body: string, again: string | null): Promise<Reply | { troub
     });
     const r = await response.json() as Partial<Reply> & { error?: string; retry_after?: number };
     // The Worker refuses an answer that fails its check; the next one is nearly always sound.
-    const now = useGame.getState();
-    if (r.error === 'answer' && again === chatOf(now) && canAskClaude(now)) return reread() ? await post(body, null) : null;
+    if (r.error === 'answer' && again) return again === permit() ? await post(body, null) : null;
     if (!response.ok) return { trouble: troubleOf(r.error, r.retry_after) };
     if (r.answer !== null && typeof r.answer !== 'string') return { trouble: NO_ANSWER };
     const ids = new Set(QUESTIONS.map((q) => q.id));

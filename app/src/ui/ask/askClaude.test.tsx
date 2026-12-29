@@ -430,6 +430,8 @@ it.each([
   ['the online game has ended', () => { cleanup(); useGame.setState({ client: null, views: null, screen: 'title', busy: null }); }],
   ['a second player shares the screen', () => useGame.setState({ humans: [0, 1] })],
   ['the player has said no', () => localStorage.setItem('legatum.askClaude', 'off')],
+  ['the player has said no and yes again', () => { useAskClaude.getState().allow(false); useAskClaude.getState().allow(true); }],
+  ['a no and a yes came from another tab', () => window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.askClaude', newValue: 'off' }))],
 ])('does not try again once %s', async (_, change) => {
   let answer!: (r: Response) => void;
   fetched.mockImplementation(() => new Promise((r) => { answer = r; }));
@@ -575,6 +577,49 @@ it.each([['is heard at once', true], ['is not heard yet', false]])('does not sen
   await type(' or not{Enter}');
   expect(fetched).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('option', { name: /Claude/ }));
+  await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+});
+
+it.each([
+  ['a yes heard, then one more key', null, [['chat', true]], '?'],
+  ['a yes not heard, then one more key', null, [['chat', false]], '?'],
+  ['off then on', true, [['off', true], ['chat', true]], ''],
+  ['off then on, then one more key', true, [['off', true], ['chat', true]], '?'],
+  ['off then on, heard only once on', true, [['off', false], ['chat', false], ['off', 'late']], ''],
+  ['off, cleared, then on', true, [['off', true], ['', true], ['chat', true]], '?'],
+] as const)('sends no words on Enter after %s', async (_, first, steps, more) => {
+  choose(first);
+  start();
+  await type('how do my private units heal');
+  for (const [choice, hears] of steps) {
+    if (hears === 'late') { heard(choice); continue; }
+    if (choice) elsewhere(choice); else localStorage.removeItem('legatum.askClaude');
+    if (hears) heard(choice);
+  }
+  await type(more + '{Enter}');
+  expect(fetched).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('option', { name: /Claude/ }));
+  await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+});
+
+it('forgets that Claude’s row was picked once the choice has changed', async () => {
+  start();
+  await type('how do I heal?{ArrowDown}{ArrowUp}');
+  expect(screen.getByRole('option', { selected: true }).textContent).toContain('Claude');
+  off();
+  on();
+  expect(screen.queryByRole('option', { selected: true })).toBeNull();
+  await userEvent.keyboard('{Enter}');
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it('takes Enter as usual for words begun after the change', async () => {
+  start();
+  await type('why');
+  off();
+  on();
+  await userEvent.clear(screen.getByRole('combobox'));
+  await type('why am I poor?{Enter}');
   await waitFor(() => expect(fetched).toHaveBeenCalledOnce());
 });
 
