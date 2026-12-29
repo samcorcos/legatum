@@ -268,6 +268,7 @@ pub fn aircraft_as_unit(
         upgrade_supply_needs: Vec::new(),
         unsupplied: None,
         unsupplied_manufactured: None,
+        also_unsupplied: None,
         unsupplied_siege_steel: false,
         unsupplied_steel: false,
         unsupplied_loss: None,
@@ -864,9 +865,11 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
             let kinds = industry::unit_supply_kinds(rules, option.to);
             let added = industry::upgrade_supply_needs(rules, plane.kind, option.to);
             let need_name = added.first().map(|n| n.name().to_string());
-            let missing = plane
-                .unsupplied_manufactured
-                .filter(|&good| kinds.contains(&SupplyKind::from_manufactured(good)));
+            let missing = [plane.unsupplied_manufactured, plane.also_unsupplied]
+                .into_iter()
+                .flatten()
+                .find(|&good| kinds.contains(&SupplyKind::from_manufactured(good)));
+
             let lacks_munitions = added.contains(&SupplyKind::Munitions)
                 && (view.industry.as_ref().is_none_or(|iv| {
                     (iv.munitions_cities.len() + pending.bought_munitions_works_cities.len()) as i32
@@ -885,6 +888,11 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
                 ))
             } else if let Some(good) = missing {
                 Some(format!("Requires {}.", good.name()))
+            } else if added.contains(&SupplyKind::Microchips)
+                && let Some(reason) =
+                    pending.chip_blocker(view, i32::from(industry::unit_machines_need(plane.kind)))
+            {
+                Some(reason)
             } else if lacks_munitions {
                 Some("Needs 1 spare Munitions from a Munitions Works with Niter and Coal.".into())
             } else {
@@ -911,7 +919,11 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
                         "Uses {}",
                         kinds
                             .iter()
-                            .map(|k| format!("1 {}", k.name()))
+                            .map(|k| if *k == SupplyKind::Microchips {
+                                "1 Microchip".into()
+                            } else {
+                                format!("1 {}", k.name())
+                            })
                             .collect::<Vec<_>>()
                             .join(" · ")
                     )
@@ -5586,7 +5598,7 @@ mod tests {
     /// Conscription releases the Mine tile, core skips `EarlyTank` for lack of `Machines`, the
     /// banked Settler completes, and the incoming Fighter dies. A second Factory saves it unless
     /// a `Cavalry` upgrade consumes the spare Machine first. Same for `AutonomousArmour` with
-    /// `Machines` + `Silicon`.
+    /// a Chip Fab that needs a Machine and Silicon.
     #[test]
     fn rebase_options_accounts_for_industry_machines_and_upgrade_supply_r15() {
         use crate::tests::{city, game_with, hex, unit};
@@ -5735,6 +5747,9 @@ mod tests {
                 h.food_stored = 5;
                 h.producing = None;
                 h.production_queue.clear();
+                if queued_tank == auto_armour {
+                    h.buildings.insert(BuildingKind::ChipFab);
+                }
                 if two_factories {
                     h.buildings.insert(BuildingKind::Factory);
                 }

@@ -45,8 +45,8 @@
 .d-strip[data-compact~='spare'] .supply-idle { display: none; }
 :root .d-strip[data-compact~='spare'] .supply-stat b { font-size: 0; }
 :root .d-strip[data-compact~='spare'] .supply-stat b::after { content: attr(data-spare); font-size: 12px; }
-:root .d-strip[data-compact~='spare'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b { font-size: 12px; }
-:root .d-strip[data-compact~='spare'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b::after { content: none; }
+:root .d-strip[data-compact~='spare'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines, .supply-microchips) b { font-size: 12px; }
+:root .d-strip[data-compact~='spare'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines, .supply-microchips) b::after { content: none; }
 .d-strip[data-compact~='readout'] .gold-hoard-readout { display: none; }
 .d-strip[data-compact~='cities'] .tb-nav .tb-label { display: none; }
 .d-menu .icon-btn { width: 28px; height: 28px; min-width: 0; min-height: 0; }

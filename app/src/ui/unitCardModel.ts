@@ -132,7 +132,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const siegeBalance = spend.available(siegeOrder, siegeAt < 0 ? orders?.length ?? 0 : siegeAt);
   const gold = upgradeBalance.gold;
   const siegeGold = siegeBalance.gold;
-  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply, upgradeBalance.machines, upgradeBalance.steel, upgradeBalance.munitions);
+  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply, upgradeBalance.machines, upgradeBalance.steel, upgradeBalance.munitions, upgradeBalance.microchips);
   const liveUpgradeTarget = upgrade && (!upgrade.blocker || upgradeAt >= 0) && upgrade.cost !== null ? upgrade.to : null;
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).

@@ -49,6 +49,7 @@ export const TECH_QUOTE: Record<TechId, string> = {
   AirPower: 'Whoever holds the sky holds the roads beneath it.',
   MechanisedWarfare: 'The rifleman rides, and keeps pace with the tank.',
   CompositeArmour: 'Layers of ceramic and steel turn the shell aside.',
+  NuclearFission: 'A single atom splits. A whole city lights up.',
   Semiconductors: 'A grain of sand learns to say yes and no.',
   GuidedMissiles: 'The rocket no longer falls where it is sent; it follows the target.',
   JetEngines: 'The aircraft outruns its own noise.',

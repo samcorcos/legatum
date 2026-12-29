@@ -259,8 +259,8 @@ function upgrade(c: AskContext): Answer {
   // The selected unit comes first, and what stops it is said even when another can upgrade.
   for (const u of [...ownUnits(v)].sort((x, y) => Number(y.id === chosen) - Number(x.id === chosen))) {
     if (pendingUnitOrder(given, u.id)) continue;
-    const { gold: left, supply, machines, steel, munitions } = spend.available({ type: 'UpgradeUnit', unit: u.id });
-    const check = upgradeCheck(u, v, left, supply, machines, steel, munitions);
+    const { gold: left, supply, machines, steel, munitions, microchips } = spend.available({ type: 'UpgradeUnit', unit: u.id });
+    const check = upgradeCheck(u, v, left, supply, machines, steel, munitions, microchips);
     if (check?.blocker) {
       const why = `Your ${where(v, u)} can’t become ${a(itemName({ kind: 'Unit', unit: check.to }, factionOf(v)))} yet. ${check.blocker.replace(/\.?$/, '.')}`;
       if (u.id === chosen) text.push(why); else blocked ??= why;

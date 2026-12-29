@@ -495,6 +495,7 @@ pub(crate) fn upgrade_held_back_view(
         crate::industry::SupplyKind::Steel => crate::resources::Resource::Iron,
         crate::industry::SupplyKind::Munitions => crate::resources::Resource::Coal,
         crate::industry::SupplyKind::Machines => crate::resources::Resource::Oil,
+        crate::industry::SupplyKind::Microchips => crate::resources::Resource::Silicon,
         _ => crate::resources::Resource::Iron,
     });
     Some(crate::view::UpgradeHeldBack {

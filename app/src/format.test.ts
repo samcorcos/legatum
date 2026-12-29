@@ -947,6 +947,12 @@ it('reads the supply events: found, short and restored', () => {
     tone: 'bad',
     icon: 'resource-munitions',
   });
+  expect(formatEvent({ type: 'MicrochipsShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
+    text: 'Short of Microchips. Check your Chip Fabs, Machines, Silicon and Oil.',
+    details: ['1 unit is idle (no Microchips; need 1).'],
+    icon: 'resource-microchips',
+  });
+  expect(formatEvent({ type: 'MicrochipsShortage', player: 0, idle: 0, supplied: 2, used: 1 }, ctx).text).toBe('Microchips supply restored');
   expect(formatEvent({ type: 'MachinesShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
     text: 'Short of Machines. Build a working Factory and secure Steel and Oil.',
     tone: 'bad',

@@ -333,6 +333,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   SteelShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
   MunitionsShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
   MachinesShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
+  MicrochipsShortage: (p) => ({ player: p.player(false), idle: p.int(3), supplied: p.int(2), used: p.int(3) }),
   UnitPromoted: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), level: 1 + p.int(3), healed: p.of([0, 20]), at: p.tile() }),
   UnitSpecialized: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), perk: p.of(['Vanguard', 'FieldBattery', 'Raider'] as const), at: p.tile() }),
   UnitNamed: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), name: 'Shield of Bern', deed: 'HeldGround', place: 'Bern', at: p.tile() }),

@@ -756,7 +756,7 @@ META_TECH_ERA: dict[str, int] = {
     **{t: 5 for t in ("ReplaceableParts", "Combustion", "Automobile", "Steel", "AssemblyLine", "Flight", "Electricity")},
     **{t: 6 for t in ("MassMobilisation", "Rocketry", "ArmouredWarfare", "AirPower", "Electronics", "Refrigeration",
                          "Penicillin")},
-    **{t: 7 for t in ("MechanisedWarfare", "CompositeArmour", "Semiconductors", "GuidedMissiles", "JetEngines", "GreenRevolution")},
+    **{t: 7 for t in ("MechanisedWarfare", "CompositeArmour", "Semiconductors", "NuclearFission", "GuidedMissiles", "JetEngines", "GreenRevolution")},
     **{t: 8 for t in ("AutonomousSystems", "Robotics", "FusionPower", "StealthTechnology", "RecursiveAi")},
 }
 META_TECHS = tuple(META_TECH_ERA)

@@ -293,6 +293,35 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
     }
     if prospects
         && view.rule_experiments.industry
+        && matches!(resource, Resource::Silicon | Resource::Oil)
+        && view
+            .research
+            .known
+            .contains(&legatum_core::TechId::Semiconductors)
+        && let Some(ind) = &view.industry
+        && (resource == Resource::Silicon || !ind.nuclear_fission)
+    {
+        // Machine Oil is valued above. A Fab needs one Silicon and (before
+        // Nuclear Fission) a second Oil for each batch, even with one user.
+        let min_pop = view
+            .rule_experiments
+            .building_min_population(BuildingKind::ChipFab);
+        let sites = view
+            .cities
+            .iter()
+            .filter(|c| c.owner == view.me && c.population >= min_pop)
+            .count();
+        let batches =
+            legatum_core::industry::chip_batches(ind.microchips_used + ind.microchips_reserved);
+        let target = sites
+            .max(ind.chip_fab_cities.len())
+            .min(ind.factory_cities.len().max(1)) as i32;
+        let unfilled = (target - batches).max(0);
+        let short = (-supply.spare).clamp(0, batches);
+        aircraft.extend(std::iter::repeat_n(14, (unfilled + short) as usize));
+    }
+    if prospects
+        && view.rule_experiments.industry
         && matches!(resource, Resource::Niter | Resource::Coal)
     {
         // Both deposits arm the same units. Count unfilled capacity at current and
@@ -843,29 +872,43 @@ pub(crate) fn rival_loss(view: &PlayerView, owner: PlayerId, resource: Resource,
     }
     // Include the inputs of manufactured goods when estimating what a captured field denies.
     let uses = |kind| resources::unit_uses_resource_in(view.rule_experiments, kind, resource);
+    let mut batch = Vec::new();
     let troops = view
         .units
         .iter()
-        .filter(|u| u.owner == owner && uses(u.kind))
-        .map(|u| u.kind);
+        .filter(|u| u.owner == owner)
+        .map(|u| (u.kind, false));
     let aircraft = view
         .aircraft
         .iter()
-        .filter(|a| {
-            a.owner == owner
-                && if view.rule_experiments.industry {
-                    uses(a.kind)
-                } else {
-                    resource == Resource::Oil
-                }
-        })
-        .map(|a| a.kind);
-    users.extend(troops.chain(aircraft).map(|kind| {
-        (data::unit_stats_for(faction, kind).cost * resources::UNSUPPLIED_STRENGTH_PERCENT
+        .filter(|a| a.owner == owner)
+        .map(|a| (a.kind, true));
+    for (kind, plane) in troops.chain(aircraft) {
+        let value = (data::unit_stats_for(faction, kind).cost
+            * resources::UNSUPPLIED_STRENGTH_PERCENT
             / 100
             / 30)
-            .max(1)
-    }));
+            .max(1);
+        let uses_direct = if plane && !view.rule_experiments.industry {
+            resource == Resource::Oil
+        } else {
+            uses(kind)
+        };
+        if view.rule_experiments.industry
+            && matches!(resource, Resource::Oil | Resource::Silicon)
+            && legatum_core::industry::unit_microchips_need(kind)
+        {
+            batch.push(value);
+        } else if uses_direct {
+            users.push(value);
+        }
+    }
+    // A lost Fab input can idle both visible users of a batch.
+    users.extend(
+        batch
+            .chunks(legatum_core::industry::MICROCHIPS_PER_FAB as usize)
+            .map(|pair| pair.iter().sum::<i32>()),
+    );
     users.sort_unstable_by(|a, b| b.cmp(a));
     // Half: a rival with deposits elsewhere may have supply to spare.
     users.into_iter().take(lost.max(0) as usize).sum::<i32>() / 2
@@ -1435,6 +1478,21 @@ mod tests {
             assert!(rival_loss(&v, ENEMY, r, 1) > 0);
         }
         assert_eq!(rival_loss(&v, ENEMY, Resource::Oil, 1), 0);
+    }
+
+    #[test]
+    fn industry_values_a_shared_fab_for_rockets_and_drones() {
+        let mut v = ViewBuilder::new(12, 12)
+            .unit(1, ENEMY, UnitKind::RocketArtillery, Hex::new(3, 5))
+            .unit(2, ENEMY, UnitKind::CombatDrone, Hex::new(4, 5))
+            .build();
+        v.rule_experiments.industry = true;
+        for r in [Resource::Oil, Resource::Silicon] {
+            let pair = rival_loss(&v, ENEMY, r, 1);
+            assert!(pair > 0);
+            assert_eq!(pair, rival_loss(&v, ENEMY, r, 2));
+        }
+        assert!(rival_loss(&v, ENEMY, Resource::Niter, 1) > 0);
     }
 
     #[test]

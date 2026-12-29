@@ -309,6 +309,11 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['restored, yours', ev({ type: 'MachinesShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
     ['a rival’s', ev({ type: 'MachinesShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
   ],
+  MicrochipsShortage: [
+    ['short, yours', ev({ type: 'MicrochipsShortage', player: 0, idle: 1, supplied: 0, used: 1 }), 'bad'],
+    ['restored, yours', ev({ type: 'MicrochipsShortage', player: 0, idle: 0, supplied: 1, used: 1 }), 'good'],
+    ['a rival’s', ev({ type: 'MicrochipsShortage', player: 2, idle: 1, supplied: 0, used: 1 }), 'neutral'],
+  ],
   ResourceLeaseExpiring: [
     ['yours', ev({ type: 'ResourceLeaseExpiring', player: 0, from: 2, resource: 'Oil', amount: 2, turns_left: 5 }), 'bad'],
     ['a rival’s', ev({ type: 'ResourceLeaseExpiring', player: 2, from: 0, resource: 'Oil', amount: 2, turns_left: 5 }), 'neutral'],

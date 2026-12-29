@@ -104,7 +104,12 @@ it('explains what the unit needs before opening Research', () => {
   expect(says('Bomber')).toMatch(/1 Machines · 1 Munitions.*working Factory.*1 Steel.*1 Oil.*1 Niter.*1 Coal/);
   expect(says('what units need Munitions?')).toMatch(/Bombers.*Jet Bombers.*Stealth Bombers/);
   expect(says('Rifleman')).toMatch(/Uses 1 Munitions.*1 Niter.*1 Coal/);
-  expect(says('Stealth Fighter')).toMatch(/Uses 1 Machines.*1 Silicon/);
+  expect(says('Stealth Fighter')).toMatch(/Uses 1 Microchip.*Chip Fab.*1 Silicon/);
+  expect(says('Rocket Artillery')).toMatch(/Uses 1 Microchip · 1 Munitions/);
+  expect(says('what units need Microchips?')).toMatch(/Rocket Artillery.*Jet Fighters.*Stealth Bombers/);
+  expect(says('what units need chips?')).toBe(says('what units need Microchips?'));
+  // This fixture already knows Nuclear Fission, so the Fab needs no extra Oil.
+  expect(says('Chip Fab')).toContain('1 Machines + 1 Silicon → 2 Microchips');
   expect(says('Spearman')).not.toContain('Uses 1');
   expect(says('which units use Oil?')).toMatch(/Tanks.*use Machines made with Oil/);
   expect(says('what units need Niter?')).toMatch(/Musketmen, Arquebusiers, Riflemen.*use Munitions made with Niter/);
@@ -216,7 +221,7 @@ it('says all of what an Industry building does, and what aircraft need', () => {
   for (const industry of [false, true]) {
     load(industry);
     const stealth = rows.flatMap((r) => r.body ?? []).find((p) => p.includes('Jet Bombers to Stealth Bombers'))!;
-    expect(stealth).toContain(industry ? '1 Silicon and 1 Machines' : '1 Silicon instead of Oil');
+    expect(stealth).toContain(industry ? 'Each keeps its 1 Microchip' : '1 Silicon instead of Oil');
   }
 });
 

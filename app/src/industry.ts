@@ -7,6 +7,7 @@ import type {
   CorridorView,
   Faction,
   Hex,
+  IndustryView,
   ManufacturedGood,
   PlayerView,
   ProductionItem,
@@ -18,6 +19,7 @@ import type {
 /** Direct supply on the unit card, as exported by core industry::unit_supply_kinds. */
 const unitNeeds = rules.industry.unitNeeds as Record<UnitKind, SupplyKind[]>;
 export const unitIndustrySupplyKinds = (unit: UnitKind): readonly SupplyKind[] => unitNeeds[unit] ?? [];
+export const MICROCHIPS_PER_FAB = rules.industry.microchipsPerFab;
 export const MUNITIONS_PER_WORKS = rules.industry.munitionsPerWorks;
 
 /** Show upgrades in the same order in material answers and in their raw ingredient answers. */
@@ -27,6 +29,7 @@ const users = (good: ManufacturedGood): readonly UnitKind[] =>
   INDUSTRY_UNITS_BY_ERA.filter((u) => unitIndustrySupplyKinds(u).includes(good));
 export const STEEL_UNITS = users('Steel');
 export const MUNITIONS_UNITS = users('Munitions');
+export const MICROCHIP_UNITS = users('Microchips');
 export const MACHINES_UNITS = users('Machines');
 
 /** Buildings that can receive Factory-to-Factory road corridor Production support (and Egypt's stripped line). */
@@ -50,8 +53,39 @@ export const itemMunitionsNeed = (item: ProductionItem): boolean =>
 export const itemMachinesNeed = (item: ProductionItem): boolean =>
   item.kind === 'Unit' && unitMachinesNeed(item.unit);
 
+export const unitMicrochipsNeed = (unit: UnitKind): boolean => unitIndustrySupplyKinds(unit).includes('Microchips');
+export const itemMicrochipsNeed = (item: ProductionItem): boolean => item.kind === 'Unit' && unitMicrochipsNeed(item.unit);
+
+export const chipBatches = (chips: number) => Math.ceil(Math.max(0, chips) / MICROCHIPS_PER_FAB);
+export const chipCommitments = (iv: IndustryView) => (iv.microchips_used ?? 0) + (iv.microchips_reserved ?? 0);
+
+/** Project core's FabInputs for pending orders. Machines include committed batches,
+ * Steel counts only direct users and Oil starts net of the original batches' extra fuel. */
+export function projectMicrochips(iv: IndustryView, delta: {
+  chips?: number; machines?: number; steel?: number; factories?: number; fabs?: number; oil?: number; silicon?: number;
+} = {}) {
+  const committed = chipCommitments(iv) + (delta.chips ?? 0);
+  const direct = Math.max(0, iv.machines_used + (iv.machines_reserved ?? 0) + (delta.machines ?? 0) - chipBatches(committed));
+  const fabs = (iv.chip_fab_cities?.length ?? 0) + (delta.fabs ?? 0);
+  const silicon = (iv.silicon_available ?? 0) + (delta.silicon ?? 0);
+  const factories = (iv.factory_cities?.length ?? 0) + (delta.factories ?? 0) - direct;
+  const steel = iv.steel_supply - (iv.steel_direct_used ?? 0) - (iv.steel_reserved ?? 0) - (delta.steel ?? 0) - direct;
+  const extra = iv.nuclear_fission ? 0 : 1;
+  const oil = (iv.oil_available ?? 0) + chipBatches(chipCommitments(iv)) * extra + (delta.oil ?? 0) - direct;
+  const supply = Math.max(0, Math.min(fabs, silicon, factories, steel, Math.floor(oil / (1 + extra)))) * MICROCHIPS_PER_FAB;
+  const required = chipBatches(committed + 1);
+  const reason = supply > committed ? null
+    : fabs < required ? 'build a Chip Fab'
+    : silicon < required ? 'each Chip Fab needs 1 Silicon'
+    : factories < required ? 'a working Factory must supply Machines'
+    : steel < required ? 'Machines need Steel from a working Forge'
+    : iv.nuclear_fission ? 'Machines need 1 Oil'
+    : 'each batch needs 1 Oil for Machines and 1 extra Oil until Nuclear Fission';
+  return { supply, committed, blocker: reason ? `Needs 1 Microchip: ${reason}.` : null };
+}
+
 const manufactured = (k: SupplyKind): k is ManufacturedGood =>
-  k === 'Steel' || k === 'Munitions' || k === 'Machines';
+  k === 'Steel' || k === 'Munitions' || k === 'Machines' || k === 'Microchips';
 
 export const unitManufacturedNeed = (unit: UnitKind): ManufacturedGood | null =>
   unitIndustrySupplyKinds(unit).find(manufactured) ?? null;
@@ -66,10 +100,10 @@ export function upgradeIndustrySupplyNeeds(from: UnitKind, to: UnitKind): Supply
   return unitIndustrySupplyKinds(to).filter((k) => !have.has(k));
 }
 
-/** Format direct supply kinds as "Uses 1 Machines" or "Uses 1 Machines · 1 Silicon". */
+/** Format direct supply kinds as "Uses 1 Machines" or "Uses 1 Microchip · 1 Munitions". */
 export function formatSupplyNeeds(needs: readonly SupplyKind[]): string | null {
   if (!needs.length) return null;
-  return `Uses ${needs.map((k) => `1 ${k}`).join(' · ')}`;
+  return `Uses ${needs.map((k) => `1 ${k === 'Microchips' ? 'Microchip' : k}`).join(' · ')}`;
 }
 
 export const isCorridorBuilding = (building: BuildingKind): boolean => CORRIDOR_BUILDING_SET.has(building);
@@ -88,11 +122,14 @@ export function industryBuildingRecipe(
   building: BuildingKind,
   faction?: Faction,
   hasCombustion = true,
+  nuclearFission = false,
 ): string | null {
   const forgeName = faction === 'Germany' ? 'Ruhr Foundry' : 'Forge';
   switch (building) {
     case 'Forge':
       return '1 Iron → 1 Steel';
+    case 'ChipFab':
+      return `1 Machines + ${nuclearFission ? '' : '1 Oil + '}1 Silicon → ${MICROCHIPS_PER_FAB} Microchips`;
     case 'MunitionsWorks':
       return `1 Niter + 1 Coal → 1 Munitions · up to ${MUNITIONS_PER_WORKS} per Works`;
     case 'Factory':
@@ -174,9 +211,17 @@ export function showMachinesChip(view: Pick<PlayerView, 'industry' | 'cities' | 
   );
 }
 
+export function showMicrochipsChip(view: Pick<PlayerView, 'industry' | 'research' | 'cities' | 'me'>): boolean {
+  const iv = view.industry;
+  return !!iv && view.cities.some((c) => c.owner === view.me) && Boolean(
+    view.research.known.includes('Semiconductors') || iv.microchips_used || iv.microchips_reserved
+    || iv.microchips_supply || iv.chip_fab_cities?.length || iv.building_chip_fab,
+  );
+}
+
 /** Whether at least one Industry manufactured supply chip should appear in the header / phone rail. */
 export function showIndustryChips(view: Pick<PlayerView, 'industry' | 'cities' | 'me' | 'research'>): boolean {
-  return showSteelChip(view) || showMunitionsChip(view) || showMachinesChip(view);
+  return showSteelChip(view) || showMunitionsChip(view) || showMachinesChip(view) || showMicrochipsChip(view);
 }
 
 export function ammoniaPlant(city: CityView): 'working' | 'building' | null {
@@ -210,7 +255,7 @@ export function blockedCorridorsAt(view: Pick<PlayerView, 'industry'>, hex: Hex)
 export const corridorCityName = (view: Pick<PlayerView, 'cities'>, cityId: number): string =>
   view.cities.find((c) => c.id === cityId)?.name ?? 'another city';
 
-/** Manufactured good (Steel, Munitions, Machines) a unit or aircraft is short of, with legacy fallback for `unsupplied_steel`. */
+/** Manufactured good a unit or aircraft is short of, with legacy fallback for `unsupplied_steel`. */
 export function unsuppliedManufacturedGood(u: { unsupplied_manufactured?: ManufacturedGood | null; unsupplied_siege_steel?: boolean; unsupplied_steel?: boolean }): ManufacturedGood | null {
   return u.unsupplied_manufactured ?? (u.unsupplied_siege_steel || u.unsupplied_steel ? 'Steel' : null);
 }
@@ -220,11 +265,12 @@ export function unsuppliedConverterHint(good: ManufacturedGood): string {
   switch (good) {
     case 'Steel': return 'needs a working Forge and Iron';
     case 'Munitions': return 'needs a working Munitions Works, Niter and Coal';
+    case 'Microchips': return 'needs a working Chip Fab, Machines and Silicon';
     case 'Machines': return 'Working Factories make Machines from Steel and Oil';
   }
 }
 
-/** Combined shortage label ("Silicon and Machines", "Machines", "Iron", or null) for unit/aircraft stat tooltips. */
+/** Combined shortage label ("Microchips and Munitions", "Machines", "Iron", or null) for unit/aircraft stat tooltips. */
 export function unsuppliedShortageName(u: { unsupplied?: Resource | null; also_unsupplied?: ManufacturedGood | null; unsupplied_manufactured?: ManufacturedGood | null; unsupplied_siege_steel?: boolean; unsupplied_steel?: boolean }): string | null {
   const mfg = unsuppliedManufacturedGood(u);
   if (u.also_unsupplied && mfg) return [u.unsupplied, mfg, u.also_unsupplied].filter(Boolean).join(' and ');

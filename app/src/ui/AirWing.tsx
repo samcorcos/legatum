@@ -81,7 +81,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const raw = unitNeed(plane.kind);
   const supplies = isIndustryMode(view) ? unitIndustrySupplyKinds(plane.kind) : raw ? [raw] : [];
   const supplyLine = formatSupplyNeeds(supplies);
-  const amounts = supplies.map((s) => `1 ${s}`);
+  const amounts = supplies.map((s) => `1 ${s === 'Microchips' ? 'Microchip' : s}`);
   const short = unsuppliedShortageName(plane);
   const missingGood = unsuppliedManufacturedGood(plane);
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);

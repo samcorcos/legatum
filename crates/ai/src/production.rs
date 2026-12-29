@@ -1878,6 +1878,12 @@ impl Planner<'_> {
         if !v.rule_experiments.industry {
             return false;
         }
+        if legatum_core::industry::unit_microchips_need(unit) {
+            let budget = crate::supply::AirBudget::after(v, orders);
+            return !budget.can_add_chip()
+                || (legatum_core::industry::unit_munitions_need(unit)
+                    && budget.spare_munitions() < 1);
+        }
         let (spare, machines_spare) = crate::supply::spare_after_with_machines(v, orders);
         if legatum_core::industry::unit_machines_need(unit) {
             if machines_spare < 1 {
@@ -3204,6 +3210,7 @@ impl Planner<'_> {
                 building,
                 BuildingKind::Factory
                     | BuildingKind::MunitionsWorks
+                    | BuildingKind::ChipFab
                     | BuildingKind::FertilizerWorks
                     | BuildingKind::HaberBoschPlant
             ) || (matches!(building, BuildingKind::Workshop | BuildingKind::Forge)
@@ -4611,25 +4618,44 @@ impl Planner<'_> {
         }
     }
 
-    /// Start a Works at Gunpowder, before Pike and Shot unlocks the first users.
-    /// Add another as the army fills the last slot, provided both inputs can feed it.
-    fn munitions_works_value(&self, c: &CityView, threatened: bool) -> i32 {
+    /// Start one converter before its first units unlock. Add another as the army
+    /// fills the last slot, provided the inputs can feed it.
+    fn converter_value(&self, c: &CityView, threatened: bool, building: BuildingKind) -> i32 {
+        use legatum_core::industry;
         let Some(ind) = &self.view().industry else {
             return 0;
         };
-        let item = ProductionItem::Building {
-            building: BuildingKind::MunitionsWorks,
-        };
+        let item = ProductionItem::Building { building };
         let pending = self.ctx.own_cities.iter().filter(|other| {
             other.id != c.id
                 && (crate::supply_value::effective_city_producing(other, &self.orders) == Some(item)
                     || self.orders.iter().any(|o| matches!(o, Order::BuyItem { city, item: bought } if *city == other.id && *bought == item)))
         }).count();
-        let capacity = (ind.munitions_cities.len() + pending) as i32
-            * legatum_core::industry::MUNITIONS_PER_WORKS;
-        let spare = capacity - ind.munitions_used - ind.munitions_reserved;
+        let (capacity, demand, supported) =
+            if building == BuildingKind::ChipFab {
+                let demand = ind.microchips_used + ind.microchips_reserved;
+                let fabs = (ind.chip_fab_cities.len() + pending) as i32;
+                // A fighter or bomber can hand its Machine to the first Fab on upgrade.
+                let release =
+                    i32::from(self.view().aircraft.iter().any(|a| {
+                        a.owner == self.view().me && industry::unit_machines_need(a.kind)
+                    }));
+                let mut inputs = ind.fab_inputs(release);
+                inputs.fabs = fabs + 1;
+                (
+                    fabs * industry::MICROCHIPS_PER_FAB,
+                    demand,
+                    inputs.capacity(),
+                )
+            } else {
+                (
+                    (ind.munitions_cities.len() + pending) as i32 * industry::MUNITIONS_PER_WORKS,
+                    ind.munitions_used + ind.munitions_reserved,
+                    ind.niter_for_munitions.min(ind.coal_available),
+                )
+            };
         let k = self.knobs;
-        if capacity >= ind.niter_for_munitions.min(ind.coal_available) || spare > 1 {
+        if capacity >= supported || capacity - demand > 1 {
             0
         } else if threatened {
             320 + k.military * 2
@@ -5637,7 +5663,9 @@ impl Planner<'_> {
                             opt.fertilizer_food.unwrap_or_default()
                                 * if threatened { 30 } else { 90 }
                         }
-                        B::MunitionsWorks => self.munitions_works_value(c, threatened),
+                        B::MunitionsWorks | B::ChipFab => {
+                            self.converter_value(c, threatened, building)
+                        }
                         BuildingKind::Mill | BuildingKind::Supermarket => {
                             let inca_granaries = self.no_gold()
                                 && (self.goal_pending()
@@ -8014,7 +8042,7 @@ mod bombardment_purchase_tests {
         let value = |view: &PlayerView, orders| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.orders = orders;
-            p.munitions_works_value(&view.cities[0], false)
+            p.converter_value(&view.cities[0], false, BuildingKind::MunitionsWorks)
         };
         let first = value(&v, vec![]);
         assert!(first > 0);
@@ -8032,6 +8060,33 @@ mod bombardment_purchase_tests {
         assert!(fourth > 0 && fourth < first);
         v.industry.as_mut().unwrap().coal_available = 6;
         assert_eq!(value(&v, vec![]), 0);
+    }
+
+    #[test]
+    fn chip_fab_needs_batch_inputs_and_can_reuse_a_fighters_machine() {
+        let mut v = ViewBuilder::new(30, 20)
+            .known_techs(&[legatum_core::TechId::Semiconductors])
+            .city(1, ME, Hex::new(5, 5), 8)
+            .aircraft(1, UnitKind::Fighter, 1)
+            .build();
+        v.rule_experiments.industry = true;
+        v.industry = Some(legatum_core::industry::IndustryView {
+            machines_used: 1,
+            factory_cities: vec![CityId(1)],
+            steel_supply: 1,
+            silicon_available: 1,
+            oil_available: 1,
+            ..Default::default()
+        });
+        let value = |view: &PlayerView| {
+            let p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
+            p.converter_value(&view.cities[0], false, BuildingKind::ChipFab)
+        };
+        assert_eq!(value(&v), 0);
+        v.industry.as_mut().unwrap().nuclear_fission = true;
+        assert!(value(&v) > 0);
+        v.industry.as_mut().unwrap().chip_fab_cities.push(CityId(2));
+        assert_eq!(value(&v), 0);
     }
 
     #[test]

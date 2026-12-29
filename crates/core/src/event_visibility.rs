@@ -418,6 +418,7 @@ pub fn visible_events(
                 | Event::SteelShortage { player, .. }
                 | Event::MunitionsShortage { player, .. }
                 | Event::MachinesShortage { player, .. }
+                | Event::MicrochipsShortage { player, .. }
                 | Event::ResourceLeaseExpiring { player, .. }
                 | Event::ResearchQueueAdvanced { player, .. }
                 | Event::OrderFailed { player, .. } => teammates.contains(player),

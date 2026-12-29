@@ -261,8 +261,9 @@ export function upgradeCheck(
   reservedMachines = 0,
   reservedSteel = 0,
   reservedMunitions = 0,
+  reservedMicrochips = 0,
 ): UpgradeCheck | null {
-  const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines, reservedSteel, reservedMunitions);
+  const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines, reservedSteel, reservedMunitions, reservedMicrochips);
   if (!plan) return null;
   const { to, steps, cost, breakdown, need, blocker: supplyBlocker, heldBack } = plan;
   const industry = isIndustryMode(view);

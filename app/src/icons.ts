@@ -28,6 +28,8 @@ for (const [path, url] of Object.entries(glyphs)) {
 }
 
 export function iconUrl(name: string): string | null {
+  // Fab 18's integrated circuit glyph also marks the Chip Fab and its output.
+  if (name === 'resource-microchips' || name === 'building-chipfab') name = 'building-fab18';
   return byName.get(name) ?? null;
 }
 
@@ -70,6 +72,7 @@ export function resourceArtSprite(resource: string, physicalPixels: number): HTM
 
 /** Static full-colour resource art for UI surfaces. */
 export function resourceArtUrl(resource: string, sourceSize: 32 | 64 | 128 | 256 = 64): string | null {
+  if (/^microchips?$/i.test(resource)) return iconUrl('resource-microchips');
   // The core's pending Future-era rename still sends Lithium in older views and saves.
   const subject = resource.toLowerCase() === 'lithium' ? 'silicon' : resource.toLowerCase();
   return resourceUrls[`./assets/resources/${subject}-${sourceSize}.png`] ?? null;

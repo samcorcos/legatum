@@ -163,7 +163,7 @@ describe('a tech card states a unit once', () => {
     const tech = 'StealthTechnology';
     const view = { unlocks: [unlockOf(tech, 'StealthFighter', 'India')] } as ResearchView;
     const row = techCardUnlocks(view, tech, 'India', true).find((u) => u.label === 'Stealth Fighter')!;
-    expect(row.supply).toBe('Uses 1 Machines · 1 Silicon');
+    expect(row.supply).toBe('Uses 1 Microchip');
     expect(row.notes.join(' ')).not.toContain('Silicon');
     expect(unlockHover(row, 'India', true)).toMatchObject({
       supply: expect.stringContaining(row.supply!), rule: expect.any(String),

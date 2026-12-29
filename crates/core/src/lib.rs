@@ -196,7 +196,8 @@ pub mod rules;
 /// 191: Missions are the only scoring besides rival capitals (#3872). World Age cards, the faction goals as VP, the New Fire, Scorched Earth and Sakoku goals, wonder VP and wonder races are removed, with their orders, events, view and save fields, and so are the `missions` and `objective-scale` experiments. `GameState::world_age` replaces `Player::eras`. The great deeds the mission trees ask for keep their rules. A game with missions plays as before.
 /// 192: Industry (#3954) reveals Coal at Machinery. Gunpowder unlocks Munitions Works, each supplying up to two gunpowder infantry or artillery units at one Niter and one Coal apiece.
 /// 193: Industry bombers require Munitions alongside Machines (#3954).
-pub const RULES_VERSION: u32 = 193;
+/// 194: Industry Chip Fabs supply advanced units in pairs. Nuclear Fission waives the Fab's extra Oil (#3954).
+pub const RULES_VERSION: u32 = 194;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
