@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { CityView, Order, PlayerView } from '../types';
-import { lastCityWarning, compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
+import { lastCityWarning, compassFrom, cityOccupiedLine, occupationLead, occupationLockWarning, occupationNote, occupationRangedRefusal, occupationRefusal, occupationSelectionNotice, occupationTileLine, assaultShareLines, assaultSummary, celticSack, civilianCaptureRace, reinforcementNote, attackerRisk, bankruptcyWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, cityProductionWarning, disbandUnitLabel, forecastWinLabel, garrisonHeadline, guardLine, liberationLine, idleCitiesNeedingProduction, idleProductionWarning, productionStallText, wallsLine, woundedNearEnemies } from './forecastWarnings';
 import type { BattleForecast, UnitView } from '../types';
 import { neighbors } from '../hex';
 import { ownerName } from '../barbarians';
@@ -566,6 +566,19 @@ it('knows which captures are Celtic sacks: not a city the Celts founded, not an 
   expect(celticSack(relation('Peace'), { founder: 1, freed_for: rival.id }, me)).toBe(false);
   const others = { ...view, players: view.players.map((p) => (p.id === me ? { ...p, faction: 'Rome' as const } : p)) };
   expect(celticSack(others, { founder: 1 }, me)).toBe(false);
+});
+
+it('says whom a freed city goes back to, and that its guard cannot return (#4135)', () => {
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const base = view.cities[0]!;
+  const city = { ...base, owner: rival.id, name: 'Bern', freed_for: null as number | null };
+  expect(liberationLine(view, 'Bern', view.me, true)).toBe('You free Bern. It returns to you.');
+  expect(liberationLine(view, 'Bern', view.me)).toBe('Bern returns to you unless a replacement arrives.');
+  const unit = { ...view.units.find((u) => u.owner === view.me)!, pos: base.pos };
+  const held = { ...view, cities: [city] } as unknown as PlayerView;
+  expect(guardLine(held, unit)).toBe("Guards Bern. If it leaves, it can't come back.");
+  expect(guardLine({ ...held, cities: [{ ...city, owner: view.me }] } as unknown as PlayerView, unit)).toBeNull();
+  expect(guardLine(held, { ...unit, owner: rival.id })).toBeNull();
 });
 
 it('says who does what in a pooled city assault, air strikes included (#2106)', () => {

@@ -689,6 +689,35 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         Some("It keeps its full population (you founded it).")
     );
 
+    // A friend's city goes back to them: no upkeep, VP or homecoming.
+    vl.cities.iter_mut().find(|x| x.id == cl).unwrap().freed_for = Some(PlayerId(2));
+    let relation = vl
+        .diplomacy
+        .relations
+        .iter_mut()
+        .find(|r| (r.a, r.b) == (TeamId(0), TeamId(2)));
+    if let Some(r) = relation {
+        r.state = RelationState::Alliance;
+    }
+    let mut freed = fallen.clone();
+    freed.liberated_to = Some(PlayerId(2));
+    let card_freed = fight_card(&vl, unit_view(&vl, ul), tol, &f_lug, Some(&freed), 0);
+    let block = &card_freed.why.block.as_ref().unwrap().result;
+    assert!(
+        block.text.starts_with("You free Lugano. It returns to "),
+        "{}",
+        block.text
+    );
+    assert!(
+        card_freed
+            .line
+            .as_deref()
+            .unwrap()
+            .starts_with("It returns to ")
+    );
+    assert!(note(&card_freed, "upkeep").is_none() && note(&card_freed, "capital-vp").is_none());
+    vl.cities.iter_mut().find(|x| x.id == cl).unwrap().freed_for = None;
+
     // Celtic sack.
     vl.cities.iter_mut().find(|x| x.id == cl).unwrap().founder = Some(PlayerId(1));
     let f_sack = BattleForecast {

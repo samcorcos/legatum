@@ -1428,6 +1428,10 @@ fn pressing_line(
     if let Some((l, why)) = no_war.clone().filter(|_| buy.is_none()) {
         return (Some(l), Some(why));
     }
+    if let Some(home) = legatum_core::forecast::freed_for(view, city) {
+        let home = with_the(&empire(view, home));
+        return say(line(Tone::Good, format!("Taking it returns it to {home}")));
+    }
     if let Some(text) = exposed_line(view, city) {
         return say(line(Tone::Bad, text));
     }
@@ -1465,10 +1469,6 @@ fn pressing_line(
     let owner = view.players.iter().find(|p| p.id == city.owner);
     if let Some(p) = owner.filter(|p| p.team == view.team) {
         return say(line(Tone::Plain, format!("Managed by {}", p.name)));
-    }
-    if let Some(home) = legatum_core::forecast::freed_for(view, city) {
-        let home = with_the(&empire(view, home));
-        return say(line(Tone::Good, format!("Taking it returns it to {home}")));
     }
     if city.greece_captive_tech {
         return say(line(Tone::Good, "Take it: +1 free technology"));
@@ -1615,6 +1615,46 @@ mod tests {
     use super::*;
     use crate::tests::{city, game_with, hex, unit, view_of};
     use legatum_core::diplomacy::RelationState;
+
+    /// A friend's city says whom taking it is for, before any capital or prize line; the unit
+    /// that freed it says it can't come back (TS `freedLine`, `guardLine`).
+    #[test]
+    fn a_freed_city_and_its_guard_say_so() {
+        let mut state = game_with(
+            &[0, 1, 2],
+            &[Faction::India, Faction::Switzerland, Faction::Mongols],
+            RelationState::War,
+        );
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            if (r.a, r.b) == (TeamId(0), TeamId(1)) {
+                r.state = RelationState::Alliance;
+            }
+        }
+        let at = hex(3, 2);
+        let bern = city(&mut state, 2, at);
+        let c = state.cities.get_mut(&bern).unwrap();
+        c.name = "Bern".into();
+        c.founder = PlayerId(1);
+        c.occupied_from = Some(PlayerId(1));
+        let u = unit(&mut state, 0, UnitKind::Spearman, hex(2, 2));
+        let view = view_of(state.clone(), 0);
+        let c = view.cities.iter().find(|c| c.id == bern).unwrap();
+        assert_eq!(c.freed_for, Some(PlayerId(1)));
+        let said = city_look(&view, &[], bern, None).unwrap().line.unwrap();
+        assert_eq!(said.text, "Taking it returns it to Switzerland");
+
+        let c = state.cities.get_mut(&bern).unwrap();
+        c.owner = PlayerId(1);
+        c.occupied_from = None;
+        state.units.get_mut(&u).unwrap().pos = at;
+        let look = unit_look(&view_of(state, 0), u).unwrap();
+        let line = "Guards Bern. If it leaves, it can't come back.";
+        assert!(
+            look.lines.iter().any(|l| l.text == line),
+            "{:?}",
+            look.lines
+        );
+    }
 
     /// A rival unit locked in a city captured from the viewer says lowercase `"you"`, while
     /// third-party locks name a met empire with `"the"` or `"an unknown empire"` when unmet

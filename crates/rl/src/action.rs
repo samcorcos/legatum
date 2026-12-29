@@ -1011,7 +1011,6 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
             _ => {
                 orders.push(Order::SkipUnit { unit: unit.id });
             }
-            _ => {}
         }
     }
 

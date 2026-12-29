@@ -108,6 +108,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
     : city.visible && city.razing ? <p className="m-line warn" data-testid="foreign-city-razing">Being razed: {Math.max(1, city.population)} turn{city.population === 1 ? '' : 's'} left</p>
     : !city.visible ? <p className="m-line" data-testid="look-fog">{city.walls ? `${wallsName} ${wallLevelLabel(Math.max(1, city.walls_level ?? 1))} · ` : ''}Out of sight: details may be old</p>
     : noWar && !buy ? noWar
+    : !watching && freedLine(view, city) ? <p className="m-line" data-testid="look-freed">{freedLine(view, city)}</p>
     : exposed ? <p className="m-line warn" data-testid="look-exposed">{exposed}</p>
     : fall ? <p className="m-line" data-testid="look-fall"><Icon name="capital" size={14} /> {fall}</p>
     : mission ? <p className="m-line" data-testid="look-mission"><Icon name={MISSION_ICON} size={14} /> {mission}</p>
@@ -115,7 +116,6 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
     : mark ? <p className="m-line" data-testid="look-capital"><Tip content={capitalLine(reader, mark)} summary={capitalShort(mark, watching)}><span className="m-look-why">{capitalShort(mark, watching)}</span></Tip></p>
     : replaced ? <p className="m-line" data-testid="look-replaced"><Tip content={replaced} summary="Capturing it scores no VP"><span className="m-look-why">Not the original capital: no VP for taking it</span></Tip></p>
     : teammate ? <p className="m-line">Managed by {owner?.name}</p>
-    : !watching && freedLine(view, city) ? <p className="m-line" data-testid="look-freed">{freedLine(view, city)}</p>
     : city.greece_captive_tech ? <p className="m-line">{watching ? `${upperFirst(withThe(empireOfPlayer(view, view.me)))} ${verbFor(empireOfPlayer(view, view.me), 'get')} 1 free technology for taking it` : 'Take it: +1 free technology'}</p>
     : city.greece_captive_at_risk ? <p className="m-line warn">If a rival takes it, they get a free technology</p>
     : celts ? <p className="m-line" data-testid="look-celts">{celts.line}</p>

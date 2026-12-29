@@ -274,6 +274,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
       {city && !watching && freedLine(view, city) && <div className="tilecard-row" data-testid="tile-freed">{freedLine(view, city)}</div>}
       {city?.greece_captive_tech && <div className="tilecard-row">{watching ? `${upperFirst(withThe(empireOfPlayer(view, view.me)))} ${verbFor(empireOfPlayer(view, view.me), 'get')} 1 free technology for taking it` : 'Capture it: +1 free technology'}</div>}
       {city && (() => {
+        if (!watching && freedLine(view, city)) return null;
         const mark = capitalMark(reader, city);
         const replaced = replacementTileLine(reader, city);
         return mark ? <div className="tilecard-row"><CapitalNote view={reader} mark={mark} testId="tile-capital" /></div>
