@@ -16,6 +16,7 @@ import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFoun
 import { settleTileNote } from './settleAdvice';
 import { SettlementCard, SettlementDetails } from './SettlementCard';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
+import { useMediaQuery } from '../ui/useCoarsePointer';
 import { CombinedForecastCard, ForecastCard, ForecastSummary, forecastTargetName } from '../ui/ForecastCard';
 import { civilianCaptureRace, reinforcementNote } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
@@ -266,6 +267,7 @@ export type MapCardsProps = {
 export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anchor, mouse, gesturing, tileHoverReady, inspectorRef, lens, scoreUnit, siteAt, inspectedSite, canPing, placeNote, placeRefusal, placeLost, airForecast, airShot, blockedSiteNote, clickHex, confirmOrder }: MapCardsProps) {
   const { touchInfo, activePreview, aim, previewDoomed, pathInfo, previewTarget, reachTurnsAt, reinforcementAt, routeWarningAt, settlePreviewBlocker, pathAttack, previewPeace,
     blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView, shellForecast, previewReinforcement, peaceHere } = preview;
+  const shortTablet = useMediaQuery('(pointer: coarse) and (max-height: 730px)');
   const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
   // The phone shell's forecast strip (mobile/trays/ForecastStrip.tsx) shows the aimed attack instead of this tile card:
   // publish it, with the same order a second tap on the target gives.
@@ -333,7 +335,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         </>}
         {activePreview && !previewPeace && <>
           {/* The forecast's headline sits where you confirm; its full breakdown follows below. */}
-          {forecast && ownSel && <ForecastSummary forecast={forecast} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} canShoot={!!shotForecast} />}
+          {forecast && ownSel && <ForecastSummary compact={shortTablet && touchInfo.placement === 'top'} forecast={forecast} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={activePreview.target} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} canShoot={!!shotForecast} />}
           {aim !== 'ranged' && routeWarningAt(activePreview.target) && <p className={isCalmRouteNote(routeWarningAt(activePreview.target)) ? 'route-note' : 'route-warning'} role={isCalmRouteNote(routeWarningAt(activePreview.target)) ? undefined : 'alert'} data-testid="route-warning">{routeWarningAt(activePreview.target)}</p>}
           {settlePreviewBlocker && <p className="route-warning" role="status" data-testid="settle-preview-blocker">{settlePreviewBlocker}</p>}
           {/* A unit the city fire destroys before anyone moves gets no path promise (the warning above says why). */}
