@@ -1116,6 +1116,8 @@ dialog.settings-modal {
   .topbar .tb-stats > *, .topbar .supply-stat { flex: none; }
   .topbar .tb-stats > .research-slot { flex: 1 1 0; min-width: 0; overflow: hidden; }
   .topbar .research-chip { max-width: 100%; overflow: hidden; }
+  /* The shrinking research slot clips any outline outside the button. */
+  :root .topbar .research-chip:focus-visible { outline-offset: -3px; }
   .topbar .research-chip b, .topbar .research-chip-plan { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .topbar .population-counter { padding: 0 12px; }
   /* Compaction steps set by TopBar (TOP_BAR_COMPACTION) when the bar is crowded. */
