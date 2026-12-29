@@ -193,6 +193,17 @@ fn the_capital_guard_grows_with_the_empire() {
     // Another city is not the capital.
     assert_eq!(pb.byz_capital_walls_value(&big.cities[1]), 0);
 
+    // Cities we only occupy don't fall with the capital, so they add no guards.
+    assert_eq!(pb.byz_capital_riders(cb), 6);
+    let mut occupying = empire(7);
+    for c in &mut occupying.cities[2..7] {
+        c.occupied_from = Some(ENEMY);
+    }
+    let po = planner(&occupying);
+    let co = &occupying.cities[0];
+    assert_eq!(po.byz_capital_riders(co), 1);
+    assert_eq!(po.byz_capital_wanted_guards(co), 1);
+
     let mut off_gene = planner(&big);
     off_gene.decisions.byz_capital_guard = 0;
     assert_eq!(off_gene.byz_capital_walls_value(cb), 0);
@@ -253,6 +264,12 @@ fn rivals_value_a_byzantine_capital_as_every_byzantine_city() {
             + crate::production::new_city_keep_value(1)
     );
     assert_eq!(p.byz_collapse_value(&v.cities[2]), 0, "not the capital");
+
+    // A city Byzantium only occupies stays standing; the unseen one still counts.
+    let mut held = v.clone();
+    held.cities[2].occupied_from = Some(ENEMY);
+    let falls = planner(&held).byz_collapse_cities(&held.cities[1]).len();
+    assert_eq!(falls, 2);
 
     let mut p = planner(&v);
     p.decisions.byz_capital_target = 0;
