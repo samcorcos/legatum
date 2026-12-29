@@ -241,7 +241,7 @@ fn doing(
         return if tomb_on(view, &plan.orders) {
             simple("Royal Tomb", false)
         } else if province_will_schedule_build(view, city, &plan.orders) {
-            simple("Province", false)
+            simple(if d.colony { "Colony" } else { "Province" }, false)
         } else if city_automated(view, &plan.orders, city.id) {
             simple("Automated", false)
         } else {

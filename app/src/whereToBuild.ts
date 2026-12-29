@@ -7,7 +7,7 @@ import { isGreatWork, itemName, sameItem } from './data';
 import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuild, setProductionQueue } from './orders';
 import { tombOnAfterOrders } from './goalCities';
 import { vowelSound } from './plural';
-import { cityAfterTombOrder, unlockAfterTombOrder } from './tombForecast';
+import { cityAfterOrders, unlockAfterTombOrder } from './tombForecast';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, Resource } from './types';
 
 /** Supply breakdown chip that a production refusal can open on the top bar. */
@@ -121,7 +121,7 @@ export function blockerChip(blocker: string, need: ProductionOption['supply_need
 }
 
 /** Your own cities that have a city panel (own cities carry detail), as a Royal Tomb order given this turn leaves them. */
-const ownCities = (view: PlayerView, orders: Order[]): CityView[] => view.cities.filter((c) => c.owner === view.me && c.detail).map((c) => cityAfterTombOrder(view, c, orders));
+const ownCities = (view: PlayerView, orders: Order[]): CityView[] => view.cities.filter((c) => c.owner === view.me && c.detail).map((c) => cityAfterOrders(view, c, orders));
 
 function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders: Order[], others: CityView[]): BuildSite {
   const d = city.detail!;

@@ -90,8 +90,16 @@ impl Casters {
             &[
                 gpu::texture(TextureSampleType::Depth, flat, false),
                 gpu::float(flat),
+                wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
             ],
         );
+        let point = d.create_sampler(&wgpu::SamplerDescriptor {
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
         let parts = [include_str!("light.wgsl"), include_str!("casters.wgsl")];
         let module = gpu::module(d, "casters", &parts);
         let pipe = |fragment| {
@@ -122,7 +130,11 @@ impl Casters {
         // A step never reads what it draws into, so the first has only a blank to read.
         let blank = map("blank", 1);
         let groups = [&blank, &maps[0]].map(|heights| {
-            let resources = [dark, heights].map(BindingResource::TextureView);
+            let resources = [
+                BindingResource::TextureView(dark),
+                BindingResource::TextureView(heights),
+                BindingResource::Sampler(&point),
+            ];
             gpu::bind(d, &layout, &resources)
         });
         Self {

@@ -5,7 +5,7 @@ use legatum_core::{AiDifficulty, Event, Faction, GameSetup, GameState, PlayerId}
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const DEFINITIONS: &str = "Proxy win rate uses all requested games (panic/stall/draw are not wins). Winning-turn median uses wins only, averaging the central pair for even samples. City/tech snapshots are after resolving the named turn; games ending earlier are excluded, never filled with zeros or carried forward. AI cities alive is the total across the seven original opponents. AI empires alive counts surviving original opponents. Proxy tech lead subtracts the largest retained tech count among those seven seats, not their average. AI techs at 150 includes those opponents already eliminated (their retained knowledge). Foundings count CityFounded, including capitals but excluding captures, per original AI seat across observed play. Gold is the eliminated AI's treasury after its elimination turn resolves; survivors are excluded. Proxy captures count CityCaptured to the Proxy, including recaptures. Event counts use first plays only. All snapshot and distribution denominators are reported. AI incidents use the master ai-game-analysis detector, default configuration (settler threshold 12 turns), after hash-verified tape replay; exclude the Proxy. Rules overlap; incident categories must not be added as independent failures. Proxy incidents are reported separately, with their own coverage. Per-game diagnostics record first attack/capture, founding and research turns, completed production, destroyed units, disbands and cities lost. Snapshot diagnostics use the resolved state. Null means analysis was unavailable or failed, not zero incidents. Missing policy versions remain unversioned; they are never assigned the current version.";
+pub const DEFINITIONS: &str = "Proxy win rate uses all requested games (panic/stall/draw are not wins). Winning-turn median uses wins only, averaging the central pair for even samples. City/tech snapshots are after resolving the named turn; games ending earlier are excluded, never filled with zeros or carried forward. AI cities alive is the total across the original AI opponents. AI empires alive counts surviving original opponents. Proxy tech lead subtracts the largest retained tech count among those AI seats, not their average. AI techs at 150 includes those opponents already eliminated (their retained knowledge). Foundings count CityFounded, including capitals but excluding captures, per original AI seat across observed play. Gold is the eliminated AI's treasury after its elimination turn resolves; survivors are excluded. Proxy captures count CityCaptured to the Proxy, including recaptures. Event counts use first plays only. All snapshot and distribution denominators are reported. AI incidents use the master ai-game-analysis detector, default configuration (settler threshold 12 turns), after hash-verified tape replay; exclude the Proxy. Rules overlap; incident categories must not be added as independent failures. Proxy incidents are reported separately, with their own coverage. Per-game diagnostics record first attack/capture, founding and research turns, completed production, destroyed units, disbands and cities lost. Snapshot diagnostics use the resolved state. Null means analysis was unavailable or failed, not zero incidents. Missing policy versions remain unversioned; they are never assigned the current version.";
 
 /// How Proxy benchmark games begin. Proxy v2 has no diplomacy and was calibrated when
 /// every game was at war; under Peace starts it can only fight AIs that declare on it.
@@ -28,25 +28,31 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn seat_for(self, index: usize) -> u8 {
+    pub fn seat_for(self, index: usize, players: usize) -> u8 {
+        assert!(
+            (1..=8).contains(&players),
+            "invalid lobby player count: {players}"
+        );
         if self.rotate {
-            (usize::from(self.seat) + index % 8) as u8 % 8
+            ((usize::from(self.seat) + index % players) % players) as u8
         } else {
             self.seat
         }
     }
 
-    pub fn configure(self, setup: &mut GameSetup, index: usize) {
+    pub fn configure(self, setup: &mut GameSetup, index: usize, random_roster: bool) {
         setup.legacy_all_war = self.start == ProxyStart::War;
         for player in &mut setup.players {
             player.difficulty = self.difficulty;
         }
-        if self.rotate {
-            // Each 72-game block covers every (seat, faction) exactly once. The diagonal
-            // cycle also balances both marginal distributions in a partial block.
-            let faction = Faction::ALL[(index % 8 + index / 8) % Faction::ALL.len()];
+        if self.rotate && !random_roster {
+            // Legacy eight-seat balanced schedule: each 8 * faction_count block covers every
+            // (seat, faction) pair once. The diagonal cycle also balances both marginal
+            // distributions in a partial block.
+            let players = setup.players.len();
+            let faction = Faction::ALL[(index % players + index / players) % Faction::ALL.len()];
             let source = setup.players.iter().position(|p| p.faction == faction);
-            let seat = usize::from(self.seat_for(index));
+            let seat = usize::from(self.seat_for(index, players));
             let old = setup.players[seat].faction;
             setup.players[seat].faction = faction;
             if let Some(source) = source {
@@ -598,7 +604,7 @@ pub fn summarize(records: &[GameRecord]) -> Option<Summary> {
     Some(s)
 }
 
-pub fn render(s: &Summary, config: Option<Config>) -> String {
+pub fn render(s: &Summary, config: Option<Config>, players: usize, random_roster: bool) -> String {
     let mut out = format!(
         "## Human-proxy competitiveness\n\nProxy wins: **{}/{} ({:.1}%)**. Median winning turn: **{}**.\n\n",
         s.wins,
@@ -616,18 +622,34 @@ pub fn render(s: &Summary, config: Option<Config>) -> String {
         s.proxy_versions, s.unversioned_games
     );
     if let Some(c) = config {
+        assert!(
+            (2..=8).contains(&players),
+            "invalid proxy lobby player count: {players}"
+        );
+        let opponents = players - 1;
+        let schedule = if c.rotate {
+            if random_roster {
+                format!(
+                    "Random full-roster draw without replacement (`--random-all-factions`). Game i: seat = (initial seat + i) % {players}; the {players}-civilization lineup follows the seeded draw unchanged."
+                )
+            } else {
+                format!(
+                    "Game i: seat = (initial seat + i) % {players}; faction = Faction::ALL[(i % {players} + i / {players}) % faction_count], swapped into the seeded shuffle (or replacing the seat when absent). Every {players} * faction_count games covers all seat/faction pairs."
+                )
+            }
+        } else if random_roster {
+            "Fixed Proxy seat; all seats follow the seeded full-roster draw (`--random-all-factions`)."
+                .into()
+        } else {
+            "Fixed Proxy seat; faction follows the seeded shuffle.".into()
+        };
         out += &format!(
-            "One Proxy vs seven {:?} scripted AIs, eight independent teams. Start: {}. {}\n\n",
+            "One Proxy vs {opponents} {:?} scripted AIs, {players} independent teams. Start: {}. {schedule}\n\n",
             c.difficulty,
             match c.start {
                 ProxyStart::War => "legacy all-war (no diplomacy), as calibrated",
                 ProxyStart::Peace => "Peace (current diplomacy rules)",
             },
-            if c.rotate {
-                "Game i: seat = (initial seat + i) % 8; faction = Faction::ALL[(i % 8 + i / 8) % faction_count], swapped into the seeded shuffle (or replacing the seat when absent). Every 8 * faction_count games covers all seat/faction pairs."
-            } else {
-                "Fixed Proxy seat; faction follows the seeded shuffle."
-            }
         );
     }
     out +=
@@ -738,7 +760,7 @@ mod tests {
                 version: legatum_ai::PROXY_V7_VERSION,
             };
             let mut setup = GameSetup::all_ai(700001);
-            c.configure(&mut setup, 5);
+            c.configure(&mut setup, 5, false);
             assert_eq!(setup.legacy_all_war, legacy);
             let state = legatum_core::new_game(&setup);
             // Legacy all-war means no diplomacy state: every other team is hostile.
@@ -749,10 +771,12 @@ mod tests {
             assert_eq!(json.contains("legacy_all_war"), legacy);
             let back: GameSetup = serde_json::from_str(&json).unwrap();
             assert_eq!(legatum_core::new_game(&back).hash(), state.hash());
-            assert!(render(&Summary::default(), Some(c)).contains(match start {
-                ProxyStart::War => "legacy all-war",
-                ProxyStart::Peace => "Start: Peace",
-            }));
+            assert!(
+                render(&Summary::default(), Some(c), 8, false).contains(match start {
+                    ProxyStart::War => "legacy all-war",
+                    ProxyStart::Peace => "Start: Peace",
+                })
+            );
         }
     }
 
@@ -770,8 +794,8 @@ mod tests {
         let mut factions = BTreeMap::new();
         for i in 0..(32 * Faction::ALL.len()) {
             let mut setup = GameSetup::all_ai(700001 + i as u64);
-            c.configure(&mut setup, i);
-            let seat = c.seat_for(i);
+            c.configure(&mut setup, i, false);
+            let seat = c.seat_for(i, 8);
             let faction = setup.players[usize::from(seat)].faction;
             if i < 8 * Faction::ALL.len() {
                 *pairs.entry((seat, faction)).or_insert(0) += 1;
@@ -798,6 +822,59 @@ mod tests {
         assert!(pairs.values().all(|n| *n == 1));
         assert!(seats.values().all(|n| *n == 4 * Faction::ALL.len()));
         assert!(factions.values().all(|n| *n == 32));
+    }
+
+    #[test]
+    fn six_player_random_rotation_wraps_mod_six_and_preserves_roster() {
+        assert!(!DEFINITIONS.to_ascii_lowercase().contains("seven"));
+        for start_seat in 0..6u8 {
+            let c = Config {
+                seat: start_seat,
+                rotate: true,
+                difficulty: AiDifficulty::Hard,
+                start: ProxyStart::Peace,
+                version: legatum_ai::PROXY_V7_VERSION,
+            };
+            let mut seat_counts = BTreeMap::new();
+            for i in 0..12 {
+                let mut setup = GameSetup::all_ai(1 + i as u64);
+                setup.players.truncate(6);
+                let before: Vec<Faction> = setup.players.iter().map(|p| p.faction).collect();
+                c.configure(&mut setup, i, true);
+                let after: Vec<Faction> = setup.players.iter().map(|p| p.faction).collect();
+                assert_eq!(
+                    after, before,
+                    "random-roster proxy must never alter drawn factions"
+                );
+                assert!(
+                    setup
+                        .players
+                        .iter()
+                        .all(|p| p.difficulty == AiDifficulty::Hard)
+                );
+                let seat = c.seat_for(i, 6);
+                assert!(seat < 6);
+                assert_eq!(seat, (start_seat + (i % 6) as u8) % 6);
+                *seat_counts.entry(seat).or_insert(0usize) += 1;
+            }
+            assert_eq!(seat_counts.len(), 6);
+            assert!(seat_counts.values().all(|&n| n == 2));
+        }
+
+        let cfg = Config {
+            seat: 0,
+            rotate: true,
+            difficulty: AiDifficulty::Hard,
+            start: ProxyStart::Peace,
+            version: legatum_ai::PROXY_V7_VERSION,
+        };
+        let rendered = render(&Summary::default(), Some(cfg), 6, true);
+        assert!(rendered.contains("One Proxy vs 5 Hard scripted AIs, 6 independent teams."));
+        assert!(rendered.contains("--random-all-factions"));
+        assert!(rendered.contains("% 6"));
+        assert!(!rendered.contains("seven"));
+        assert!(!rendered.contains("eight"));
+        assert!(!rendered.contains("% 8"));
     }
 
     #[test]

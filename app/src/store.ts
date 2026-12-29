@@ -330,6 +330,8 @@ export interface State {
   /** Map clicks pin tiles for future cities, over the Settle shading (mapPins.ts; the Pins button, or N). */
   pinMode: boolean;
   reportOpen: boolean;
+  /** A player asked for this report while a story card or fight was holding it back. */
+  heldReportRequest?: { report: TurnReport; seat: Seat };
   reportFocus?: EventCategory;
   /** Seats that have dismissed the latest report's alarm screen (each local seat sees its own). */
   alarmSeen: Seat[];
@@ -422,8 +424,8 @@ export interface State {
   skipFights(): void;
   /** Replays the last turn's engagement at `at` on its own; false when there is none to replay (or animations are off). */
   replayFight(at: Hex): boolean;
-  /** Camera jump requests (the map watches this). `clear` also moves the tile out from under the panels (the report). */
-  focus: { hex: Hex; seq: number; clear?: boolean } | null;
+  /** Camera jump requests (the map watches this). `clear` also moves the tile out from under the panels (the report); `shimmer` picks out the city there once (map/cityShimmer.ts). */
+  focus: { hex: Hex; seq: number; clear?: boolean; shimmer?: boolean } | null;
   busy: string | null;
   /** Training mode: this turn's battle search, while it runs (`training.ts`). */
   training: TrainingUi | null;
@@ -546,7 +548,7 @@ export interface State {
   endTurnWithoutOrders(): void;
   resolveToEnd(): void;
   stopResolving(): void;
-  jumpTo(hex: Hex, clear?: boolean): void;
+  jumpTo(hex: Hex, clear?: boolean, shimmer?: boolean): void;
   /** Show a finished technology's unlock card again (from the turn report). */
   reopenUnlock(tech: TechId): void;
   /** Show an era-up takeover again (from the turn report). */
@@ -691,6 +693,7 @@ export function resetTransientOverlays(): Partial<State> {
     ...mapToolFields({ kind: 'idle' }),
     reportOpen: false,
     reportArrow: null,
+    heldReportRequest: undefined,
     reportFocus: undefined,
     techOpen: false,
     techFocus: null,
@@ -1731,6 +1734,7 @@ export const useGame = create<State>((set, get) => {
       alarmStep: {},
       holdReopen: null,
       reportFocus: undefined,
+      heldReportRequest: undefined,
       eliminationTurns,
       eliminationRanks,
       ...emptySeats(next.length),
@@ -3395,7 +3399,7 @@ export const useGame = create<State>((set, get) => {
     },
     stopResolving,
 
-    jumpTo: (hex, clear) => set({ focus: { hex, seq: ++focusSeq, ...(clear ? { clear } : {}) } }),
+    jumpTo: (hex, clear, shimmer) => set({ focus: { hex, seq: ++focusSeq, ...(clear ? { clear } : {}), ...(shimmer ? { shimmer } : {}) } }),
 
     skipFights: () => {
       const a = get().anim;
@@ -3708,6 +3712,11 @@ export function stepReport(delta: -1 | 1): void {
   const next = s.reportHistory[i + delta];
   if (i < 0 || !next) return;
   s.set({ reportTurn: next === s.report ? null : next.turn, reportFocus: undefined, reportArrow: null });
+}
+
+// A request behind a story belongs to one report and one viewer until the story ends.
+export function hasHeldReportRequest(s: State): boolean {
+  return s.reportOpen && s.heldReportRequest?.report === s.report && s.heldReportRequest.seat === s.seat;
 }
 
 /** The "Last turn" control and the L key: open the latest report, or close it if it's showing. */

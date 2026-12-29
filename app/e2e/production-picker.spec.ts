@@ -318,3 +318,25 @@ test('Strategic Industry shows all five Farms and the cost of ammonia in the cit
   await panel.locator('[data-item="b:FertilizerWorks"] button.prod').click();
   expect(await productionOrders(page)).toMatchObject([{ type: 'SetProductionQueue', queue: [{ building: 'FertilizerWorks' }] }]);
 });
+
+test('Queue after Forge explains the Factory population gate before submission', async ({ page }) => {
+  const panel = await openCity(page, c => Object.assign(c, {
+    population: 4, buildings: ['Workshop'], producing: { kind: 'Unit', unit: 'Spearman' }, prod: 0, productionQueue: [],
+  }), 2, f => { f.players[0].techs = TECHS.slice(0, TECHS.indexOf('Industrialization') + 1); });
+  const button = panel.getByRole('button', { name: 'Queue Factory after Forge' });
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  await expect(panel.locator('.upgrade-reason').filter({ hasText: 'Factory' }).first()).toContainText('Requires population 6');
+  await button.scrollIntoViewIfNeeded();
+  await page.keyboard.press('Tab');
+  await button.focus();
+  const tip = page.getByRole('tooltip').filter({ hasText: 'Requires population 6' });
+  await expect(tip).toBeVisible();
+  await page.keyboard.press('Enter');
+  await button.blur();
+  await page.mouse.move(1, 1);
+  await expect(tip).toBeHidden();
+  await button.hover();
+  await expect(tip).toBeVisible();
+  await button.click({ force: true });
+  expect(await productionOrders(page)).toEqual([]);
+});

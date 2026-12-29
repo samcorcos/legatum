@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
 import { plannedGrowth } from '../../citiesOverview';
-import { cityAfterTombOrder } from '../../tombForecast';
+import { cityAfterOrders } from '../../tombForecast';
 import { itemKey, itemName, sameItem } from '../../data';
 import { empireIfMet } from '../../empires';
 import { feel } from '../../feel';
@@ -211,7 +211,7 @@ export function CitySurface({ city: standing, view }: { city: CityView; view: Pl
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
   const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   // Every card, figure and page below reads the city as the Royal Tomb order given this turn leaves it.
-  const city = useMemo(() => cityAfterTombOrder(view, standing, orders), [view, standing, orders]);
+  const city = useMemo(() => cityAfterOrders(view, standing, orders), [view, standing, orders]);
   const act = useCityOrders(city, view);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   useEffect(() => {

@@ -643,6 +643,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       // Over a card: off the map, as MapCanvas's canvas sees it.
       if (!gesture.current.contacts.length && !onMap(e)) { live.current.setHover(null); return; }
       step({ type: 'move', id: e.pointerId, point: at(e) });
+      if (gesture.current.phase === 'pan' || gesture.current.phase === 'pinch') return;
       // Only a real mouse hovers: a touch screen's tap would stand a hover card over its own card.
       if ((e.pointerType || 'mouse') !== 'mouse' || pointerKind.current !== 'mouse') return;
       const h = hexAt(at(e));

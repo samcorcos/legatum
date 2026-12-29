@@ -49,13 +49,18 @@ test('phone Back keeps the keyboard outline within the viewport', async ({ page 
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   for (const desk of [false, true]) {
-    const controls = desk ? ['.d-turn', '.d-anyway'] : ['.goal-chip > summary'];
+    const controls = desk ? ['.d-turn', '.d-anyway'] : ['.goal-chip > summary', '.topbar .research-chip'];
     test(`inset focus on ${controls.join(' and ')} at ${size.width}×${size.height}`, async ({ page }) => {
       await page.setViewportSize(size);
       await openGame(page, coreFixture(supplyCity('short')), { turn: 12, url: desk ? '/?client=wasm&desk=1' : '/?client=wasm' });
       await page.keyboard.press('Tab');
-      for (const selector of controls) {
-        const control = page.locator(selector);
+      const buttons = controls.map((selector) => page.locator(selector));
+      if (!desk) {
+        const leaders = page.locator('.lr-medallion');
+        await expect(leaders).toHaveCount(2);
+        buttons.push(leaders.first(), leaders.last());
+      }
+      for (const control of buttons) {
         await control.focus();
         await expect(control).toHaveCSS('outline-style', 'solid');
         await expect(control).toHaveCSS('outline-color', desk ? 'rgb(242, 234, 216)' : ink);

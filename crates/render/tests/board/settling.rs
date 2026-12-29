@@ -131,6 +131,9 @@ fn nothing_settles_on_a_stopped_clock_or_on_remembered_land() {
     }
 }
 
+/// The Future. One past it has the same houses, as no other two ages are sure to.
+const LAST: usize = 9;
+
 /// A town with nothing in it to keep rises whole, and one that only changes its age keeps every house.
 #[test]
 fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
@@ -143,7 +146,7 @@ fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
     };
     let mut board = country(&gpu, 0, true);
     let mut names = std::collections::BTreeSet::new();
-    for era in [1, 2, 5] {
+    for era in [1, 5, LAST] {
         town(&mut board, 0, era);
         names.extend(board.packs_wanted());
     }
@@ -167,7 +170,7 @@ fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
         look(&mut board, start + 0.8);
         assert!(!board.rising(), "{era}");
     }
-    town(&mut board, 0, 1);
+    town(&mut board, 0, LAST);
     board.look_away();
     look(&mut board, 10.);
     // The page sends a piece of the shore again, which lays the town out anew. That builds no house either.
@@ -177,7 +180,7 @@ fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
     board
         .update_shores(&gpu.device, &gpu.queue, size, piece, &[255, 0, 90, 58])
         .unwrap();
-    town(&mut board, 0, 2);
+    town(&mut board, 0, LAST + 1);
     look(&mut board, 11.);
     assert!(!board.rising(), "every house was there before");
 }
@@ -230,8 +233,9 @@ fn a_rise_that_waits_for_its_pack_ends_with_what_it_was_for() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
+    // The second and the third size of a Medieval town have a pack each.
     let town = |board: &mut Board, tier: usize| {
-        let rows = serde_json::json!([0, [[TOWN, 7, tier, 1, "Sparta", 0, 0]]]);
+        let rows = serde_json::json!([0, [[TOWN, 7, tier + 1, 3, "Sparta", 0, 0]]]);
         board.update_cities(&rows.to_string()).unwrap();
     };
     // Both boards have one history, and one of them is told to let nothing rise.
@@ -348,9 +352,9 @@ fn an_age_that_changes_no_house_starts_no_rise_and_ends_none() {
     };
     // Its pack comes only once the age has changed.
     let mut board = land(&gpu, true);
-    town(&mut board, 0, 1);
+    town(&mut board, 0, LAST);
     look(&gpu, &mut board, 1.25, 5.);
-    town(&mut board, 0, 2);
+    town(&mut board, 0, LAST + 1);
     look(&gpu, &mut board, 1.25, 6.);
     load(&mut board);
     look(&gpu, &mut board, 1.25, 6.1);

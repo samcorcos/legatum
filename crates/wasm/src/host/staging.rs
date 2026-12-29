@@ -96,6 +96,8 @@ pub struct StagingConfig {
     /// Provinces & Outposts (Beta) (`RuleExperiments::provinces`, #3333). Off unless the host turns it on; omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colonies: bool,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -147,6 +149,8 @@ pub struct StagingSettings {
     pub deals: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub provinces: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colonies: bool,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -316,6 +320,7 @@ impl Room {
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
                 provinces: self.config.provinces,
+                colonies: self.config.colonies,
                 seats: self.config.seats.clone(),
             },
             seed: host.then(|| self.config.seed.clone()),
@@ -615,7 +620,7 @@ impl Room {
             .collect();
         GameSetup {
             seed,
-            width: self.config.width,
+            width: legatum_core::colonies::map_width(self.config.width, self.config.colonies),
             height: self.config.height,
             turn_limit: self.config.turn_limit,
             players,
@@ -624,6 +629,7 @@ impl Room {
             ai_alliances: self.config.ai_alliances,
             rule_experiments: legatum_core::experiments::RuleExperiments {
                 provinces: self.config.provinces,
+                colonies: self.config.colonies,
                 missions: true,
                 ..legatum_core::experiments::RuleExperiments::default()
             },
@@ -677,6 +683,7 @@ mod faction_tests {
                 ai_alliances: false,
                 deals: false,
                 provinces: false,
+                colonies: false,
                 seats,
             },
         );
@@ -775,6 +782,7 @@ mod faction_tests {
             ai_alliances: false,
             deals: false,
             provinces: false,
+            colonies: false,
             seats: vec![
                 StagingSeat {
                     kind: SeatKind::Host,

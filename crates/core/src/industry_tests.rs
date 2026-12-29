@@ -2250,6 +2250,88 @@ mod nitrogen {
     }
 
     #[test]
+    fn upgrade_preview_matches_queue_validation() {
+        use BuildingKind::*;
+        let item = |building| ProductionItem::Building { building };
+        let check = |s: &GameState, path: &[BuildingKind], blocked: Option<BuildingKind>| {
+            let view = crate::view::player_view(s, OWNER);
+            let detail = view
+                .cities
+                .iter()
+                .find(|c| c.id == FIELDS)
+                .unwrap()
+                .detail
+                .as_ref()
+                .unwrap();
+            let queue: Vec<_> = path.iter().copied().map(item).collect();
+            let choice = detail
+                .unavailable
+                .iter()
+                .find(|u| Some(&u.item) == queue.last())
+                .unwrap();
+            let refusal = crate::rules::cities::validate_city_order(
+                s,
+                OWNER,
+                &Order::SetProductionQueue {
+                    city: FIELDS,
+                    queue,
+                },
+            )
+            .err();
+            let preview = choice.queue_blocker.as_ref();
+            assert_eq!(preview.map(|b| b.item), blocked.map(item), "{path:?}");
+            assert_eq!(
+                preview.is_some(),
+                refusal.is_some(),
+                "{path:?}: {refusal:?}"
+            );
+            if let Some(b) = preview {
+                assert!(refusal.unwrap().contains(&b.reason));
+            }
+        };
+        let mut s = fixture();
+        install(&mut s, FIELDS, Granary);
+        for farm in [None, Some(true), Some(false)] {
+            if let Some(pillaged) = farm {
+                for tile in farm_tiles(&mut s) {
+                    s.map.get_mut(tile).unwrap().pillaged = pillaged;
+                }
+            }
+            for producing in [None, Some(item(Mill))] {
+                s.cities.get_mut(&FIELDS).unwrap().producing = producing;
+                check(
+                    &s,
+                    &[Mill, FertilizerWorks],
+                    (farm != Some(false)).then_some(FertilizerWorks),
+                );
+            }
+        }
+        let c = s.cities.get_mut(&FIELDS).unwrap();
+        c.producing = None;
+        c.buildings.remove(&Granary);
+        check(&s, &[Granary, Mill, FertilizerWorks], None);
+        check(&s, &[Walls, UpgradeWalls], None);
+        install(&mut s, FIELDS, Forge);
+        let c = s.cities.get_mut(&FIELDS).unwrap();
+        c.producing = Some(item(Factory));
+        c.population = 5;
+        check(&s, &[Factory, HaberBoschPlant], None);
+        let mut idle = s.clone();
+        idle.map.get_mut(Hex::from_offset(3, 4)).unwrap().resource = None;
+        resources::update_supply(&mut idle, &mut vec![]);
+        check(&idle, &[Factory, HaberBoschPlant], Some(HaberBoschPlant));
+        s.cities.get_mut(&FIELDS).unwrap().producing = None;
+        check(&s, &[Factory, HaberBoschPlant], Some(Factory));
+        install(&mut s, FIELDS, Workshop);
+        s.setup.industry = false;
+        s.setup.rule_experiments.industry = false;
+        for (population, blocked) in [(3, Some(Forge)), (4, Some(Factory)), (6, None)] {
+            s.cities.get_mut(&FIELDS).unwrap().population = population;
+            check(&s, &[Forge, Factory], blocked);
+        }
+    }
+
+    #[test]
     fn industrial_buildings_require_their_tech_and_local_infrastructure() {
         let mut s = fixture();
         assert!(economy::production_blocker(&s, &s.cities[&FIELDS], WORKS, true).is_some());

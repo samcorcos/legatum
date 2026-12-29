@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 187 (2026-12-29).** In Industry, supplied aircraft can upgrade at a base without a Factory (#3988).
+**Rules 188 (2026-12-29).** In Industry, supplied aircraft can upgrade at a base without a Factory (#3988).
+
+**Rules 187 (2026-12-29).** Colonies beta (#4035) adds optional eastern land, Sailing plus Banking ocean travel and permanently automated settlements.
 
 **Rules 186 (2026-12-29).** New Roadworks and Tambos can add a bypass between the owner's cities when all existing routes cross foreign territory (#3941, see `movement.md`). Road layout can change. Saves and tapes from earlier rules are refused.
 

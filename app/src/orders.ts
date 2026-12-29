@@ -17,7 +17,7 @@ import type {
   VeteranPerk,
 } from './types';
 import { sentOfferGold } from './deals';
-import { RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
+import { isWaterTerrain, RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
 import { isIndustryMode } from './industry';
 import { hexEq, tileIndex, toOffset } from './hex';
 import { atWar, diplomaticCost, joinLapse, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
@@ -162,7 +162,12 @@ export function setProductionQueue(
     return rest;
   }
   const buy = rest.findIndex((o) => isPurchase(o, city));
-  const index = buy < 0 ? rest.length : buy;
+  // A move releases the old city's wonder before the destination starts it. Editing
+  // that release must not move it behind the destination's queue.
+  const replaced = orders.findLastIndex((o) => isProductionOrder(o, city) && !kept.has(o));
+  // Everything after the last replacement survives in rest.
+  const position = replaced < 0 ? rest.length : rest.length - (orders.length - replaced - 1);
+  const index = buy < 0 ? position : Math.min(position, buy);
   return [...rest.slice(0, index), { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
 }
 
@@ -350,7 +355,7 @@ export function coord(h: { q: number; r: number }): string {
 /** Scouts, civilians and units embarked on Coast can sleep but do not fortify. */
 export function canUnitFortify(view: PlayerView, unit: UnitView): boolean {
   return unit.military && unit.kind !== 'Scout'
-    && view.tiles[tileIndex(unit.pos, view.width, view.height)]?.terrain !== 'Coast';
+    && !isWaterTerrain(view.tiles[tileIndex(unit.pos, view.width, view.height)]?.terrain);
 }
 
 /** One sentence for a Fortify, Sleep or Heal order, pending or standing: the unit card, the order list and the tile card all use it. */

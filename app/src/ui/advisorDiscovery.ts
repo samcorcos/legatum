@@ -207,7 +207,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   // First Provincial Seat cue: teach how to direct the Seat's standing programme once a Seat exists.
   if (!ctx.placingBuild && v.rule_experiments?.provinces && available('provinceSeat')) {
-    const seat = cities.find((c) => c.detail && c.detail.resistance === 0 && c.occupation_lock == null
+    const seat = cities.find((c) => c.detail && !c.detail.colony && c.detail.resistance === 0 && c.occupation_lock == null
       && c.detail.province_seat && effectiveProvinceSeat(c, ctx.orders)
       && !ctx.orders.some((o) => o.type === 'SetProvinceProgramme' && o.seat === c.id)
       && safe(c.pos)
@@ -238,7 +238,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (!ctx.placingBuild && faction === 'Egypt' && available('egyptGrow') && v.turn >= 4 && !tombOnAfterOrders(v, ctx.orders)) {
     const egyptCity = cities.find((c) => {
       const d = c.detail;
-      if (!d || c.population > 2 || d.resistance > 0 || c.occupation_lock != null || isUnannexedOutpost(c)) return false;
+      if (!d || d.colony || c.population > 2 || d.resistance > 0 || c.occupation_lock != null || isUnannexedOutpost(c)) return false;
       if (d.attacked_last_turn || d.heal_blocked || d.walls_blocked || !safe(c.pos)) return false;
       if (cityAutomationFocus(c.id, v, ctx.orders) || cityOrder(c.id)) return false;
       // A Grow project picked by hand would hold up the city's mission.
@@ -262,7 +262,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // On desktop, CityPanel hides the build picker for abstracted province members until the player clicks Manage city manually,
   // so optional picker lessons wait until the picker is visible (phone's CityTray always shows build cards directly).
   const desktopPickerHidden = !ctx.shell && !ctx.phone && !!city && isProvinceManagedMember(v, city, ctx.orders);
-  if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !isUnannexedOutpost(city) && !desktopPickerHidden && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
+  if (city?.detail && !city.detail.colony && city.detail.resistance === 0 && city.occupation_lock == null && !isUnannexedOutpost(city) && !desktopPickerHidden && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
     // On the phone a terrain improvement with several free tiles opens the tile aim: the lesson then walks the tile too.

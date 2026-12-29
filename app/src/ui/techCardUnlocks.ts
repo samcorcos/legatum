@@ -95,6 +95,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
   const unitRow = (unit: UnitKind) => items.find((item) => item.unlock?.item.kind === 'Unit' && item.unlock.item.unit === unit);
   const effects: TechCardUnlock[] = [];
   const lines = techCardEffectsFor(faction, tech, industry);
+  if (research.ocean_tech === tech) lines.unshift('With Sailing, cross Ocean to the east and found self-managing colonies');
   // A rule that only describes a unit this card unlocks belongs in that unit's row, so the card never states a unit's stats twice.
   for (const label of lines) {
     const detail = parseUpgradeDetail(label);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the packs of the late cities of the 3D map, one for each age: `assets/tabletop/town-{machine,world-war,modern,future}`.
+"""Build the packs of the Ancient and the late cities of the 3D map: `assets/tabletop/town-{ancient,machine,world-war,modern,future}`.
 
     python3 tools/art/tabletop/cities/build.py [age ...]
 
@@ -9,10 +9,11 @@ along the streets (`crates/render/src/board/plan.rs`). A lot is (name, kind, hal
         `peak`    the one landmark of a city: `peak-0` to `peak-3`, by the city's size
         `park`, `garden`   open ground, a whole block or a quarter of one
         `works`   factories, together on one side of the city
-  half  FULL, HALF or QUARTER of `kit.py`. Nothing may stand out past it, trees and roofs too.
+        `house`, `green`   in the Ancient Age, whose houses stand along lanes and not on a grid; its `SQUARE` stands on the square
+  half  FULL, HALF or QUARTER of `kit.py`, or any other for a `house` or a `green`. Nothing may stand out past it, trees and roofs too.
   make  make(mesh, dice): builds it. It is called once for the near copy and once for the far one, with the same dice.
 Where one pack serves two ages, its `EARLY` lots stand only in the first and its `LATE` ones only in the second
-(`chosen` in `towns.rs`).
+(`chosen` in `towns.rs`). Its `LESS` lots stand only at the smaller of each two sizes, and its `MORE` ones only at the larger.
 The city's Walls come from the packs these replaced: `rings/`."""
 import importlib
 import sys
@@ -26,10 +27,10 @@ sys.path[:0] = [str(HERE), str(HERE.parent)]
 from kit import FULL, HALF, QUARTER, Mesh, Sheet  # noqa: E402
 from pack import pack  # noqa: E402
 
-AGES = ['machine', 'world_war', 'modern', 'future']
-RINGS = {'machine': 'machine', 'world_war': 'modern', 'modern': 'contemporary', 'future': 'contemporary'}
+AGES = ['ancient', 'machine', 'world_war', 'modern', 'future']
+RINGS = {'ancient': 'ancient', 'machine': 'machine', 'world_war': 'modern', 'modern': 'contemporary', 'future': 'contemporary'}
 # The most triangles a lot may have, near and far. A large city has some 25 halves of towers and 100 quarters.
-MOST = {'peak': (900, 260), FULL: (420, 130), HALF: (190, 60), QUARTER: (62, 30)}
+MOST = {'peak': (900, 260), FULL: (420, 130), HALF: (190, 60), QUARTER: (62, 30), 'house': (600, 110), 'green': (110, 40)}
 
 
 def ring(age, sheet, crop):
@@ -58,14 +59,17 @@ def build(age, out):
             make(mesh, np.random.default_rng([k, 7]))
             levels.append(mesh.level())
         size = [len(level['tris']) for level in levels]
-        most = MOST['peak' if kind == 'peak' else half]
+        free = kind in ('house', 'green')
+        most = MOST[kind if kind == 'peak' or free else half]
         assert size[0] <= most[0] and size[1] <= most[1], f'{age} {name}: {size} triangles, at most {most}'
         reach = np.abs(np.concatenate([level['pos'] for level in levels])[:, :2]).max(0)
         assert (reach <= np.array(half) + 0.02).all(), f'{age} {name} stands out past its plot: {reach.round(2)}'
         assert len(name) < 16 and name not in models, name
         models[name] = levels if size[1] < size[0] else levels[:1]
-        part = 'early' if name in getattr(art, 'EARLY', ()) else 'late' if name in getattr(art, 'LATE', ()) else 'town'
-        lots.append(dict(model=name, part=part, kind=kind, half=list(half), house=kind == 'block', **{'from': 0.0}))
+        part = next((p for p in ('early', 'late', 'less', 'more') if name in getattr(art, p.upper(), ())), 'town')
+        off = 9.0 if free and name != art.SQUARE else 0.0
+        own = dict(model=name, part=part, half=list(half), house=kind in ('block', 'house'), **{'from': off})
+        lots.append(own if free else own | dict(kind=kind))
     models |= ring(age, sheet, crop)
     pack(out, models, sheet.image, lossy=90, lots=lots)
 

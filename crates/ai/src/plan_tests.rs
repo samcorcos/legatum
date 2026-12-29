@@ -1,6 +1,6 @@
 //! Goal-driven plans (`plan.rs`) and Settler risk, end to end where the rule lives in core.
 
-use crate::fixture::{ENEMY, ME, ViewBuilder};
+use crate::fixture::{ENEMY, ME, ViewBuilder, off};
 use crate::plan::{BlockReason, Plan, PlanEvent, PlanKind};
 use crate::{Brain, Knobs, ScriptedBrain};
 use legatum_core::state::GameSetup;
@@ -979,5 +979,268 @@ fn economy_plan_lock_holds_during_rival_vp_hold() {
         choose(false),
         PlanKind::Economy,
         "without a rival VP hold, Economy keeps its review_turn lock"
+    );
+}
+
+#[test]
+fn ally_deterrence_defensive_allies_joining_exempts_hold_and_diplomatic_target_separately() {
+    let ally_player = legatum_core::PlayerId(3);
+    let mut view = ViewBuilder::new(40, 30)
+        .faction(legatum_core::Faction::Switzerland)
+        .city(1, ME, off(4, 8), 3)
+        .city(2, ENEMY, off(10, 8), 3)
+        .city(3, ally_player, off(8, 12), 3)
+        .unit(1, ME, UnitKind::Spearman, off(5, 8))
+        .unit(2, ally_player, UnitKind::Spearman, off(6, 10))
+        .build();
+    let me = view.team;
+    let rival = view.team_of(ENEMY);
+    let ally = view.team_of(ally_player);
+    view.diplomacy.legacy = false;
+    view.diplomacy
+        .actions
+        .push(legatum_core::diplomacy::DiplomaticAction {
+            new_wars: vec![legatum_core::diplomacy::NewWar {
+                team: ally,
+                enemy: me,
+            }],
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            order: Order::DeclareWar {
+                against: rival,
+                breach: false,
+            },
+            effective_turn: view.turn,
+            cost: 0,
+            blocked_reason: None,
+            upkeep: 0,
+            betrayal: false,
+        });
+    let set_standings = |v: &mut legatum_core::PlayerView,
+                         rival_vp: u32,
+                         hold: Option<legatum_core::view::VictoryHold>| {
+        v.standings = [
+            (me, ME, 2, None),
+            (rival, ENEMY, rival_vp, hold),
+            (ally, ally_player, 2, None),
+        ]
+        .map(
+            |(team, member, vp, victory_hold)| legatum_core::view::TeamStanding {
+                team,
+                members: vec![member],
+                vp,
+                target: 10,
+                victory_hold,
+            },
+        )
+        .to_vec()
+        .into();
+    };
+    fn make_planner(
+        v: &legatum_core::PlayerView,
+        diff: AiDifficulty,
+        gene: i32,
+    ) -> crate::scripted::Planner<'_> {
+        let mut p = crate::scripted::Planner::new(
+            v,
+            Knobs::for_faction(legatum_core::Faction::Switzerland),
+            legatum_core::Faction::Switzerland,
+            7,
+        );
+        p.difficulty = diff;
+        p.decisions.ally_deterrence = gene;
+        p
+    }
+
+    // Ordinary non-leader rival: returns `[ally]` on Hard with gene on; empty when off or Normal.
+    set_standings(&mut view, 3, None);
+    assert_eq!(
+        make_planner(&view, AiDifficulty::Hard, 1).defensive_allies_joining(rival),
+        vec![ally]
+    );
+    assert!(
+        make_planner(&view, AiDifficulty::Hard, 0)
+            .defensive_allies_joining(rival)
+            .is_empty()
+    );
+    assert!(
+        make_planner(&view, AiDifficulty::Normal, 1)
+            .defensive_allies_joining(rival)
+            .is_empty()
+    );
+
+    // Victory hold ONLY (ally is diplomatic_target() with an earlier hold, so
+    // diplomatic_target() != Some(rival)): the rival_hold_of exemption alone clears defenders.
+    let mut hold_only = view.clone();
+    hold_only.standings = [
+        (me, ME, 2, None),
+        (
+            rival,
+            ENEMY,
+            10,
+            Some(legatum_core::view::VictoryHold {
+                turns_held: 2,
+                turns_needed: 10,
+            }),
+        ),
+        (
+            ally,
+            ally_player,
+            10,
+            Some(legatum_core::view::VictoryHold {
+                turns_held: 6,
+                turns_needed: 10,
+            }),
+        ),
+    ]
+    .map(
+        |(team, member, vp, victory_hold)| legatum_core::view::TeamStanding {
+            team,
+            members: vec![member],
+            vp,
+            target: 10,
+            victory_hold,
+        },
+    )
+    .to_vec()
+    .into();
+    let p_hold = make_planner(&hold_only, AiDifficulty::Hard, 1);
+    assert_ne!(
+        p_hold.diplomatic_target(),
+        Some(rival),
+        "fixture must test rival_hold_of independently of diplomatic_target()"
+    );
+    assert!(crate::hold::rival_hold_of(&hold_only, rival).is_some());
+    assert!(
+        p_hold.defensive_allies_joining(rival).is_empty(),
+        "victory holder must be exempt from ally_deterrence"
+    );
+
+    // diplomatic_target() ONLY (8/10 VP, NO victory_hold): leader exemption alone clears defenders.
+    let mut lead_only = view.clone();
+    set_standings(&mut lead_only, 8, None);
+    let p_lead = make_planner(&lead_only, AiDifficulty::Hard, 1);
+    assert_eq!(p_lead.diplomatic_target(), Some(rival));
+    assert!(crate::hold::rival_hold_of(&lead_only, rival).is_none());
+    assert!(
+        p_lead.defensive_allies_joining(rival).is_empty(),
+        "diplomatic_target() must be exempt from ally_deterrence"
+    );
+}
+
+#[test]
+fn ally_deterrence_new_war_terms_prices_near_ally_and_omits_distant_ally() {
+    let ally_player = legatum_core::PlayerId(3);
+    let make_view = |ally_city: legatum_core::Hex, ally_units: &[legatum_core::Hex]| {
+        let mut b = ViewBuilder::new(40, 30)
+            .faction(legatum_core::Faction::Switzerland)
+            .city(1, ME, off(4, 8), 3)
+            .city(2, ENEMY, off(10, 8), 3)
+            .city(3, ally_player, ally_city, 3)
+            .unit(1, ME, UnitKind::Spearman, off(1, 20));
+        for (i, &at) in ally_units.iter().enumerate() {
+            b = b.unit(2 + i as u32, ally_player, UnitKind::Spearman, at);
+        }
+        let mut v = b.build();
+        let me = v.team;
+        let rival = v.team_of(ENEMY);
+        let ally = v.team_of(ally_player);
+        v.diplomacy.legacy = false;
+        v.standings = [(me, ME, 2), (rival, ENEMY, 3), (ally, ally_player, 2)]
+            .map(|(team, member, vp)| legatum_core::view::TeamStanding {
+                team,
+                members: vec![member],
+                vp,
+                target: 10,
+                victory_hold: None,
+            })
+            .to_vec()
+            .into();
+        v.diplomacy
+            .actions
+            .push(legatum_core::diplomacy::DiplomaticAction {
+                new_wars: vec![legatum_core::diplomacy::NewWar {
+                    team: ally,
+                    enemy: me,
+                }],
+                calls: Vec::new(),
+                also_agree: Vec::new(),
+                order: Order::DeclareWar {
+                    against: rival,
+                    breach: false,
+                },
+                effective_turn: v.turn,
+                cost: 0,
+                blocked_reason: None,
+                upkeep: 0,
+                betrayal: false,
+            });
+        v
+    };
+
+    // Near ally (distance 6 <= 8 -> 100% reach): defensive allies term = -5000 * 4 * 100 / 10_000 = -200.
+    let near = make_view(off(6, 12), &[off(5, 8), off(4, 9), off(5, 9), off(3, 8)]);
+    let rival = near.team_of(ENEMY);
+    let mut p_near = crate::scripted::Planner::new(
+        &near,
+        Knobs::for_faction(legatum_core::Faction::Switzerland),
+        legatum_core::Faction::Switzerland,
+        7,
+    );
+    p_near.difficulty = AiDifficulty::Hard;
+    p_near.decisions.ally_deterrence = 1;
+    let mut near_terms = Vec::new();
+    p_near.new_war_terms(rival, 5000, &mut near_terms);
+    assert_eq!(
+        near_terms
+            .iter()
+            .find(|(label, _)| label == "defensive allies")
+            .map(|(_, val)| *val),
+        Some(-200),
+        "near defensive ally must emit scaled 'defensive allies' term: {near_terms:?}"
+    );
+    assert!(
+        p_near.war_retaliation_permille(rival, &[]) > p_near.retaliation_permille(rival, &[]),
+        "near defensive ally army must raise war_retaliation_permille"
+    );
+
+    // Mid-range ally (distance 12 -> 50% reach): term scales to -100.
+    let mid = make_view(off(16, 8), &[off(16, 9)]);
+    let mut p_mid = crate::scripted::Planner::new(
+        &mid,
+        Knobs::for_faction(legatum_core::Faction::Switzerland),
+        legatum_core::Faction::Switzerland,
+        7,
+    );
+    p_mid.difficulty = AiDifficulty::Hard;
+    p_mid.decisions.ally_deterrence = 1;
+    let mut mid_terms = Vec::new();
+    p_mid.new_war_terms(rival, 5000, &mut mid_terms);
+    assert_eq!(
+        mid_terms
+            .iter()
+            .find(|(label, _)| label == "defensive allies")
+            .map(|(_, val)| *val),
+        Some(-100),
+        "mid-range defensive ally must scale by helper_reach_percent: {mid_terms:?}"
+    );
+
+    // Distant ally (> 16 hexes -> 0% reach): 'defensive allies' term is omitted.
+    let far = make_view(off(36, 26), &[off(36, 25)]);
+    let mut p_far = crate::scripted::Planner::new(
+        &far,
+        Knobs::for_faction(legatum_core::Faction::Switzerland),
+        legatum_core::Faction::Switzerland,
+        7,
+    );
+    p_far.difficulty = AiDifficulty::Hard;
+    p_far.decisions.ally_deterrence = 1;
+    let mut far_terms = Vec::new();
+    p_far.new_war_terms(rival, 5000, &mut far_terms);
+    assert!(
+        !far_terms
+            .iter()
+            .any(|(label, _)| label == "defensive allies"),
+        "distant defensive ally (>16 hexes) must omit 'defensive allies' term: {far_terms:?}"
     );
 }

@@ -2,6 +2,7 @@
 // Tile choices): buying a tile or placing a world wonder. Before a tap it says what to tap and, for a tile, the price
 // line the city page uses; once a tile is previewed it names the tile, its price and what it adds or gives up, and the
 // tray's one filled button orders it. No JSX: the tray (trays/TileAim.tsx) only lays this out.
+import { cityAfterMission } from '../../missions/model';
 import { givesUpText, yieldsText } from '../../cityProgress';
 import { tileWhere } from '../../cityTileBuy';
 import { costInFactionYield, itemName, theName } from '../../data';
@@ -64,7 +65,7 @@ export function tileAim(view: PlayerView, city: CityView, place: Place, orders: 
       sub: `${gain === 'no yield' ? 'Adds no yield' : `Adds ${gain}`} · tap the tile again to ${verbOf.toLowerCase()}` };
   }
   const name = place.building ? itemName({ kind: 'Building', building: place.building as never }, faction) : 'the build';
-  const sites = (city.detail?.options ?? []).filter((o) => o.item.kind === 'Wonder' && o.item.building === place.building);
+  const sites = (cityAfterMission(view, city, orders).detail?.options ?? []).filter((o) => o.item.kind === 'Wonder' && o.item.building === place.building);
   const site = at ? sites.find((o) => o.item.kind === 'Wonder' && hexEq(o.item.tile, at)) : undefined;
   const verb = VERB[place.intent];
   // Progress stays with its tile, so the tray says which one holds it.

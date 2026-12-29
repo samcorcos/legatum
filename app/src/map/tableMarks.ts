@@ -1,6 +1,6 @@
 // What stands upright over the pieces of the 3D table: one badge for each unit and one plate for each town. A piece is a
 // painted miniature, so its badge alone has to say what it is, whose, how hurt and how seasoned.
-import { unitClass, unitIconName } from '../data';
+import { isWaterTerrain, unitClass, unitIconName } from '../data';
 import { isColoniaFounder } from '../goalCities';
 import { hexToPixel, tileIndex } from '../hex';
 import { rankLevel } from '../rankInsignia';
@@ -36,7 +36,7 @@ const tileOf = (view: PlayerView, u: UnitView, home: number) => view.tiles[home 
 export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): number {
   const kind = u.kind as UnitKind;
   const tile = tileOf(view, u, home);
-  if (tile?.terrain === 'Coast') return 17;
+  if (isWaterTerrain(tile?.terrain)) return 17;
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
   if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
@@ -60,7 +60,7 @@ const KESHIG_SHOT = from(15, -3, 38.5, true);
 /** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
 export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
   const kind = u.kind as UnitKind, own = kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT : SHOT_START[kind];
-  return own && tileOf(view, u, home)?.terrain !== 'Coast' ? own : from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
+  return own && !isWaterTerrain(tileOf(view, u, home)?.terrain) ? own : from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
 }
 /** Where on the ground that is for a piece that stands at `stand` and shoots from the hex `from` at `to`. It faces along that line wherever it
  *  stands in its hex, beside a partner or before a town, so its weapon is turned that way too and not from `stand` to the mark. */

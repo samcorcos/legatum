@@ -91,7 +91,8 @@ pub(crate) fn can_shoot(view: &PlayerView, unit: &UnitView) -> bool {
         return false;
     }
     view.tile(unit.pos).is_some_and(|t| {
-        t.terrain != Some(Terrain::Coast) && can_enter(view, unit.kind, t.owner, false)
+        !matches!(t.terrain, Some(Terrain::Coast | Terrain::Ocean))
+            && can_enter(view, unit.kind, t.owner, false)
     })
 }
 
@@ -129,7 +130,7 @@ pub fn has_ranged_shot(view: &PlayerView, unit: &UnitView) -> bool {
 pub(crate) fn shot_clear(view: &PlayerView, unit: &UnitView, to: Hex) -> bool {
     let terrain = |h: Hex| view.tile(h).and_then(|t| t.terrain);
     let air = legatum_core::data::unit_class(unit.kind) == Some(UnitClass::Air);
-    if !air && terrain(unit.pos) == Some(Terrain::Coast) {
+    if !air && matches!(terrain(unit.pos), Some(Terrain::Coast | Terrain::Ocean)) {
         return false;
     }
     let walled = view

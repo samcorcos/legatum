@@ -200,7 +200,7 @@ fn eligible_search_seats(
 /// Number of distinct seat/orientation slots in a schedule that can vary seat eligibility.
 fn search_schedule_orientations(opts: &RunOpts) -> usize {
     if opts.proxy.is_some_and(|p| p.rotate) {
-        8
+        opts.lobby.players
     } else if opts.tuning.duel_matrix || opts.lobby.mirror || opts.strategy_matchups {
         2
     } else {
@@ -225,15 +225,15 @@ fn resolve_game_plan(index: usize, first_seed: u64, opts: &RunOpts) -> GamePlan 
     let (seed, opts) = scheduled_game(index, first_seed, *opts);
     let policy_index = if opts.lobby.mirror { index / 2 } else { index };
     let mut setup = setup_for_game(seed, policy_index, &opts);
-    let proxy =
-        opts.proxy
-            .map(|p| (p.seat_for(index), p.version))
-            .or(match opts.tuning.duel_opponent {
-                Some(DuelOpponent::Proxy(version)) if opts.tuning.duel_matrix => {
-                    Some(((1 - index % 2) as u8, version))
-                }
-                _ => None,
-            });
+    let proxy = opts
+        .proxy
+        .map(|p| (p.seat_for(index, opts.lobby.players), p.version))
+        .or(match opts.tuning.duel_opponent {
+            Some(DuelOpponent::Proxy(version)) if opts.tuning.duel_matrix => {
+                Some(((1 - index % 2) as u8, version))
+            }
+            _ => None,
+        });
     let mirrored = opts.lobby.mirror && index % 2 == 1;
     let mut unmirrored_strategies = opts.strategies;
     if mirrored {
@@ -554,7 +554,7 @@ fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
         }
     }
     if let Some(proxy) = opts.proxy {
-        proxy.configure(&mut setup, index);
+        proxy.configure(&mut setup, index, opts.lobby.random_all_factions);
     }
     setup.rule_experiments = opts.rule_experiments;
     // Gift, Friends and Abroad require the diplomatic options in the missions lobby.
@@ -3309,5 +3309,113 @@ mod tests {
             orders_off, orders_on,
             "deals=true orders must diverge from deals=false on the same seed"
         );
+    }
+
+    #[test]
+    fn six_player_random_proxy_matches_ordinary_random_draw_and_rotates_seat_only() {
+        let ordinary_opts = RunOpts {
+            lobby: crate::lobby::Config {
+                players: 6,
+                random_all_factions: true,
+                ..Default::default()
+            },
+            barbarians: true,
+            ..RunOpts::default()
+        };
+
+        for start_seat in 0..6u8 {
+            let proxy_opts = RunOpts {
+                lobby: crate::lobby::Config {
+                    players: 6,
+                    random_all_factions: true,
+                    ..Default::default()
+                },
+                barbarians: false,
+                proxy: Some(crate::proxy_benchmark::Config {
+                    seat: start_seat,
+                    rotate: true,
+                    difficulty: AiDifficulty::Hard,
+                    start: crate::proxy_benchmark::ProxyStart::Peace,
+                    version: legatum_ai::PROXY_V7_VERSION,
+                }),
+                ..RunOpts::default()
+            };
+
+            assert_eq!(super::search_schedule_orientations(&proxy_opts), 6);
+
+            let mut seat_counts = [0usize; 6];
+            for i in 0..16usize {
+                let seed = 1 + i as u64;
+                let ordinary = super::setup_for_game(seed, i, &ordinary_opts);
+                let plan = super::resolve_game_plan(i, 1, &proxy_opts);
+
+                assert_eq!(plan.seed, seed);
+                assert_eq!(plan.setup.players.len(), 6);
+                assert_eq!(
+                    (plan.setup.width, plan.setup.height),
+                    (ordinary.width, ordinary.height)
+                );
+                let ordinary_factions: Vec<_> =
+                    ordinary.players.iter().map(|p| p.faction).collect();
+                let proxy_factions: Vec<_> = plan.setup.players.iter().map(|p| p.faction).collect();
+                assert_eq!(
+                    proxy_factions, ordinary_factions,
+                    "seed {seed} start_seat {start_seat}: Proxy lineup must match ordinary random six-seat draw"
+                );
+                assert_eq!(
+                    proxy_factions
+                        .iter()
+                        .copied()
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len(),
+                    6
+                );
+                // Proxy keeps barbarians off while ordinary six-seat games keep them on.
+                assert!(ordinary.barbarians);
+                assert!(!plan.setup.barbarians);
+                assert!(!plan.setup.legacy_all_war);
+                assert!(
+                    plan.setup
+                        .players
+                        .iter()
+                        .all(|p| p.difficulty == AiDifficulty::Hard)
+                );
+
+                let expected_seat = (start_seat + (i % 6) as u8) % 6;
+                assert_eq!(
+                    plan.proxy,
+                    Some((expected_seat, legatum_ai::PROXY_V7_VERSION))
+                );
+                if i < 12 {
+                    seat_counts[usize::from(expected_seat)] += 1;
+                }
+            }
+            assert_eq!(
+                seat_counts, [2; 6],
+                "12 games from start_seat {start_seat} must cover each of 6 seats twice"
+            );
+        }
+
+        // Preflight search schedule validation works across all 6 rotating proxy orientations.
+        let mut search_proxy = RunOpts {
+            lobby: crate::lobby::Config {
+                players: 6,
+                random_all_factions: true,
+                ..Default::default()
+            },
+            barbarians: false,
+            proxy: Some(crate::proxy_benchmark::Config {
+                seat: 0,
+                rotate: true,
+                difficulty: AiDifficulty::Hard,
+                start: crate::proxy_benchmark::ProxyStart::Peace,
+                version: legatum_ai::PROXY_V7_VERSION,
+            }),
+            ..RunOpts::default()
+        };
+        search_proxy.tuning.search = Some(legatum_ai::search::SearchConfig::fast_hard());
+        search_proxy.tuning.search_rotation = true;
+        search_proxy.tuning.rival_search = Some(legatum_ai::search::SearchConfig::live_hard());
+        assert!(super::validate_search_schedule(&search_proxy, 16).is_ok());
     }
 }

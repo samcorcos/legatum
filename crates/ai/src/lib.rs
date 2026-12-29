@@ -493,7 +493,7 @@ fn path_avoiding(
     let exits = (!open_idx(map.index(from)?))
         .then(|| view.exit_distances_for(map, view.me, |h| view.index(h).is_some_and(open_idx)));
     let can_embark = view.can_embark_coast(view.me);
-    let coast = |i: usize| map.tiles[i].terrain == legatum_core::Terrain::Coast;
+    let coast = |i: usize| !map.tiles[i].terrain.is_land();
     let enemy_at = |h: legatum_core::Hex| {
         view.units
             .iter()

@@ -221,6 +221,15 @@ describe('the road bonus is said where the route is previewed (Railways, hidden 
     expect(says(view(2), { ...rival, owner: 9 })).toBe('Moves this turn: 3, including 1 from starting on a road.');
     expect(says(view(0), { ...rival, owner: 0 })).toBe('Moves this turn: 4, including 2 from starting on a railway.');
   });
+  it('opens the Ocean route only when the engine reports this empire can cross', () => {
+    const v = corridor([]);
+    v.tiles[3] = { ...v.tiles[3], terrain: 'Ocean', road: 0 };
+    v.research = { ...v.research, known: ['Sailing'], ocean_tech: 'Banking' };
+    const route = () => previewPath(v, fromOffset(2, 0), fromOffset(4, 0), []);
+    expect(route()).toBeNull();
+    v.research.ocean_open = true;
+    expect(route()).toEqual([fromOffset(3, 0), fromOffset(4, 0)]);
+  });
   it('counts the extra move of a rival on the coast', () => {
     const v = { ...corridor([]), players: [{ id: 0, team: 0 }, { id: 1, team: 1 }] } as unknown as PlayerView;
     v.tiles[3] = { ...v.tiles[3], terrain: 'Coast', road: 0 };
