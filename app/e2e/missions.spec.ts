@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { MissionTreeText } from '../src/missions/catalog';
-import type { Event, Order } from '../src/types';
+import type { Event, Order, PlayerView } from '../src/types';
 import { initSync, mission_trees } from '../src/wasm-pkg/legatum.js';
 import { expect, test } from './fixtures';
 import { readSaveFile } from './autosave';
@@ -156,8 +156,10 @@ function longest() {
 }
 /** Hand the game a turn in which you completed this mission. */
 const complete = (page: Page, text: MissionTreeText['missions'][number]) => page.evaluate((text) => {
-  const s = (window as unknown as { legatum: { getState(): { seat: number; views: { me: number; turn: number; cities: { id: number; owner: number; name: string }[] }[]; select(x: null): void; set(x: object): void } } }).legatum.getState();
-  const v = s.views[s.seat]!, city = v.cities.find((c) => c.owner === v.me)!, { name: _, rule: __, ...prize } = text.prize;
+  const s = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[]; select(x: null): void; set(x: object): void } } }).legatum.getState();
+  const v = s.views[s.seat]!, { name: _, rule: __, ...prize } = text.prize;
+  const scored = v.missions?.find((m) => m.player === v.me && m.chapter === text.chapter && m.route === text.route);
+  const city = v.cities.find((c) => c.id === scored?.city) ?? v.cities.find((c) => c.owner === v.me)!;
   const done = { type: 'MissionCompleted', player: v.me, chapter: text.chapter, route: text.route, city: city.id, name: city.name, vp: text.vp, prize } as unknown as Event;
   s.select(null);
   s.set({ report: { turn: v.turn - 1, hash: '', events: s.views.map((_v, i) => (i === s.seat ? [done] : [])), lines: s.views.map(() => []) }, alarmSeen: [], alarmStep: {}, reportOpen: false });
@@ -166,6 +168,20 @@ const complete = (page: Page, text: MissionTreeText['missions'][number]) => page
 for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, { width: 1440, height: 900 }, { width: 390, height: 664 }, { width: 320, height: 568 }]) test.describe(`mission completed ${size.width}x${size.height}`, () => {
   const phone = size.width < 500;
   test.use({ viewport: size, hasTouch: phone, isMobile: phone, reducedMotion: 'reduce' });
+  test('a Factory points to the later mission and its population limit', async ({ page }) => {
+    initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+    const tree = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Russia')!;
+    // Zürich is seven tiles out. The turn just resolved awarded the chapter 4 prize there.
+    await openMissionGame(page, { phone, missions: { [key(4, 1)]: { city: 31, city_name: 'Zürich', started: 195, base_population: 5, done: 202, scoring: true, counts: [] } } });
+    await complete(page, tree.missions[key(4, 1) - 1]!);
+    const prize = page.getByTestId('mission-prize');
+    await expect(prize).toContainText(tree.missions[key(6, 1) - 1]!.name);
+    await expect(prize).toContainText('population 10 or less');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect(prize).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId(phone ? 'vp-plate' : 'vp-takeover').getByRole('button', { name: /^Continue/ })).toBeInViewport({ ratio: 1 });
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/prize-${size.width}-${size.height}.png` });
+  });
   test('Continue is inside the window with the longest history', async ({ page }) => {
     test.setTimeout(90_000);
     const { faction, text } = longest();
